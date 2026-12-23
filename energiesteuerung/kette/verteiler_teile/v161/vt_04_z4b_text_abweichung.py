@@ -41,6 +41,36 @@ def _z4b_fremd(e):
         return False
 
 
+_AKKU_EIGEN = True   # AKKU_EIGEN_V1 (V161). Rueckweg: sed -i 's/^_AKKU_EIGEN = True/_AKKU_EIGEN = False/' verteiler_teile/v161/vt_04_z4b_text_abweichung.py
+
+
+def akku_auftrag(ab, jetzt):
+    """AKKU_EIGEN_V1 (V161): was die App dem Hausakku fuer das laufende Viertel zuletzt selbst aufgetragen hat (Datei _AB_DATEI, danach stellt ihr Treiber) ->
+    {'grenze_w': W|None, 'netzladen': bool}, oder None (keine gueltige Zeile fuer jetzt). An einem fremden Haus gibt es den Akku-Manager des Referenzstandorts nicht;
+    ohne dieses Wissen begann jeder Plan, als staende der Akku frei: Halten wechselte an einem Abend elfmal, eine Nachtladung zerfiel in fuenf Stuecke. Es gilt dieselbe
+    Frist wie im Treiber (basis/treiber_hausakku.py: hoechstens 30 min alt, 5 min Zukunft, Plan OK). Rein, wirft nie."""
+    try:
+        import re; j = jetzt.timestamp(); alt = j - parse_iso(ab['stand']).timestamp()
+        if not str(ab.get('status')).startswith('OK') or not re.match(r'OK\b', str(ab.get('plan_status'))) or not -300.0 <= alt <= 1800.0:   # was der Treiber verwirft, stellt niemand
+            return None
+        for z in ab['stellwege']['hausakku']['zeilen']:
+            if parse_iso(z['ab']).timestamp() <= j < parse_iso(z['bis']).timestamp():   # echte Zeit, nicht Wanduhr (Umstellnacht)
+                zs = z.get('zusatz') or {}; g = zs.get('entladen_max_w')
+                return {'grenze_w': None if g is None else float(g), 'netzladen': zs.get('ladeleistung_w') is not None}
+    except Exception:
+        pass
+    return None
+
+
+def akku_auftrag_lesen(jetzt):
+    """AKKU_EIGEN_V1: die letzte eigene Absicht vom Datentraeger -> akku_auftrag | None. Liest nur, wirft nie."""
+    try:
+        with open(os.path.join(os.path.expanduser('~'), 'verteiler', _AB_DATEI), encoding='utf-8') as fh:
+            return akku_auftrag(json.load(fh), jetzt)
+    except Exception:
+        return None
+
+
 def lese_z4b(ha, E):
     """V17: was byd_manager gerade tut, dazu die Marge. Wirft NIE; fehlt etwas, steht es im z4b_status (AUSFALL)."""
     z = {'status': 'OK', 'byd': None, 'band': None, 'ladefaktor': None}
@@ -56,7 +86,9 @@ def lese_z4b(ha, E):
                         'fenster_art': (ba.get('fenster') or {}).get('art') if isinstance(ba.get('fenster'), dict) else None}   # NETZLADEN_GLATT_V1: laedt er gerade aus dem Netz?
         except Exception as e:
             z['status'] = ('AUSFALL: byd_manager nicht lesbar (%s)' % e)[:200]
-            if _z4b_fremd(e): z['status'] = 'OK: kein eigener Akku-Manager an diesem Standort'   # AKKU_RESERVE_FREMD_V1 (V156): der Treiber der App folgt den Viertel-Wuenschen selbst
+            if _z4b_fremd(e):
+                z['status'] = 'OK: kein eigener Akku-Manager an diesem Standort'   # AKKU_RESERVE_FREMD_V1 (V156): der Treiber der App folgt den Viertel-Wuenschen selbst
+                if _AKKU_EIGEN: z['eigen'] = akku_auftrag_lesen(now_tz())   # AKKU_EIGEN_V1
     for k, eid in (('band', ent('regler.pv_guete_p25')),):   # LADEFAKTOR_FEST_V1 (V109, Div. 350): den Helfer input_number.byd_ladefaktor gibt es in HA nicht -- gelesen wurde nie ein Wert; z['ladefaktor'] bleibt None, z4b_marge nimmt dann wie bisher 1,3
         try:
             z[k] = float(ha.state(eid)['state'])
@@ -308,6 +340,9 @@ def _glatt_gewinn(E, out, k):
 def _glatt_ist(E, out):
     """HALTEN_GLATT_V1: haelt der Akku jetzt (letzter byd_manager-Lauf, frisch)? -> Grenze W | None. Wirft nie."""
     try:
+        eg = (E.get('z4b_in') or {}).get('eigen')
+        if eg:   # AKKU_EIGEN_V1
+            return eg['grenze_w']
         _d, gr, _m, frisch, _g = z4b_ist(E.get('z4b_in') or {}, out['jetzt'])
         return gr if frisch else None
     except Exception:
@@ -338,6 +373,16 @@ def z4b_grenze(E, out, k=0, nachbarn=None):
     aus, ohne VOLL_HORIZONT oder bei einem Fehler: wie V135. WP, Auto, Pflicht und Netzladung gehen vor (_z4b_grenze_einzeln; ein Netzlade-Viertel
     glaettet nie, auch roh; Nachbar-Grenze nicht endlich: frei)."""
     w, g = _z4b_grenze_einzeln(E, out, k)
+    if w is not None and HALTEN_GLATT and VOLL_HORIZONT and nachbarn is not None and 'spaetere Viertel' in g and (E.get('z4b_in') or {}).get('eigen'):   # HALTEN_KURZ_V1 (V161, nur fremde Haeuser): ein
+        # einzelnes Viertel Halten zwischen zwei freien kostet auch Beginn und Ende; bringt es weniger, bleibt der Akku frei
+        try:
+            wv, wn = nachbarn() if callable(nachbarn) else nachbarn
+            gew = _glatt_gewinn(E, out, k) if wv is None and wn is None else None
+            if gew is not None and 0.0 <= -gew <= HALTEN_WECHSEL_EUR:
+                return None, 'frei: ein Viertel Halten lohnt den Wechsel nicht (%.1f ct)' % (-gew * 100.0)
+        except Exception:
+            pass
+        return w, g
     if not (HALTEN_GLATT and VOLL_HORIZONT and nachbarn is not None and w is None and g.startswith(_GLATT_FREI)):
         return w, g
     if netzladen_w(out, k)[0] is not None:   # HALTEN_GLATT_V1 (Nacharbeit): ein Netzlade-Viertel wird nie geglaettet (frei wie V135)
@@ -413,7 +458,7 @@ def halten_im_plan(E, out):
 
         def nachbarn(k):   # HALTEN_GLATT_V1: (W davor, W danach) -- davor k = 0 der Akku jetzt, sonst das gehaltene k - 1; danach nur, wenn davor haelt
             wv = _glatt_ist(E, o) if k == 0 else gehalten.get(k - 1)
-            return wv, (nachher(k) if wv is not None else None)
+            return wv, (nachher(k) if wv is not None or (E.get('z4b_in') or {}).get('eigen') else None)   # HALTEN_KURZ_V1 fragt auch danach, wenn davor frei ist
         for k in range(N):
             if R['wp_el'][k] > 1e-9 or R['auto'][k] > 1e-9:
                 continue
@@ -476,7 +521,7 @@ def _netzladen_rechnen(E, out, sperre, cap=None, marge_ct=None):
 def netzladen_im_plan(E, out):
     """NETZLADEN_V1: Netzladung in den Plan (nach dem Halten, vor pruefe). -> out mit R['netzladen'] (AC-kWh je Viertel) und
     out['netzladen'] (status, kwh, eur, viertel, erstes). Viertel mit weniger als NETZLADEN_MIN_KWH werden gesperrt und neu
-    gerechnet (hoechstens 6-mal), damit Plan und Wunsch eins sind. Wirft nie: Fehler -> out ohne Netzladung, Status FEHLER."""
+    gerechnet (am Referenzstandort hoechstens 6-mal, sonst 60-mal: NETZLADEN_RUHE_V1), damit Plan und Wunsch eins sind. Wirft nie: Fehler -> out ohne Netzladung, Status FEHLER."""
     R0 = out['R']
     leer = {'status': 'aus', 'kwh': 0.0, 'eur': 0.0, 'viertel': 0, 'erstes': None}   # Vorlage des Fehlerwegs und (V106) des Standorts ohne Netzladen
     try:
@@ -489,7 +534,7 @@ def netzladen_im_plan(E, out):
             o['netzladen'] = dict(leer, status='aus: Ziel wenig Netzstrom (optimierung netz)')
             return o
         sperre = set()
-        for _ in range(6):
+        for _ in range(60 if 'eigen' in (E.get('z4b_in') or {}) else 6):   # NETZLADEN_RUHE_V1 (V161, nur fremde Haeuser): die Restmenge unter dem Mindestmass wandert je Runde ein Viertel weiter; mit 6 fiel dann die ganze Ladung weg
             R, gewinn = _netzladen_rechnen(E, out, sperre)
             klein = set(i for i in range(N) if 0.0 < R['netzladen'][i] < NETZLADEN_MIN_KWH)
             if not klein:
@@ -541,6 +586,9 @@ def _nl_laeuft(E, out):
     """NETZLADEN_GLATT_V1: steht am Akku gerade eine Netzladung (byd_manager-Fenster 'netzladen', Lauf hoechstens 20 min vor dem laufenden
     Viertel)? Unlesbar -> False (dann rechnet er wie ohne Wissen). Rein, wirft nie."""
     try:
+        eg = (E.get('z4b_in') or {}).get('eigen')
+        if eg:   # AKKU_EIGEN_V1
+            return bool(eg['netzladen'])
         b = (E.get('z4b_in') or {}).get('byd') or {}
         if b.get('fenster_art') != 'netzladen':
             return False

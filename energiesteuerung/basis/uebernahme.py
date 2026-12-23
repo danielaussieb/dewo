@@ -181,6 +181,9 @@ def uebernehmen(S0, SE, KAT):
                 raise EntwurfAbgelehnt('Entwurf: Kennwert %s kennt der Katalog am Platz nicht -- abgelehnt, nie still weggelassen' % ', '.join('%s: %s' % (p, k_) for k_ in weg_))
         if isinstance(e.get('stellweg'), dict):   # UEBERNEHMEN_V7: was der Entwurf nicht nennt, bleibt
             _stellweg_an(n, e)
+        if isinstance(e.get('geraet'), dict) and any((n.get('geraet') or {}).get(k_) != v_ for k_, v_ in e['geraet'].items()):   # GERAET_PLATZ_V1 (22.12.2026, Zweitpr\u00fcfer am echten Motor): womit die App Akku oder W\u00e4rmepumpe stellt, kam nur beim ersten Mal an; danach blieb das alte oder gar keins
+            alt_ = n.get('geraet') if isinstance(n.get('geraet'), dict) and n['geraet'].get('vorlage') == e['geraet'].get('vorlage') else {}
+            U.append(('Geraet am Platz dazu' if not n.get('geraet') else 'Geraet am Platz anders', p)); n['geraet'] = dict(copy.deepcopy(alt_), **copy.deepcopy(e['geraet']))
         D.append(n)
     for p, e in PLE.items():
         if p not in da and not any(x.get('platz') == p for x in S0.get('dinge') or []):
@@ -325,6 +328,17 @@ def leerer_standort(SE=None):
     return {'version': LEER_VERSION, 'standort': n, 'dinge': [], 'bausteine': {}, 'ziele': {}}
 
 
+def geraet_wechsel(KAT, S0, S, sw_alt, sw_neu):
+    """GERAET_PLATZ_V1, rein: -> (neu, alt). neu = die Stellwege, die S ueber Einstellungen in Home Assistant stellt, mit einem anderen Geraet am Platz als S0: ihr Stellweg-Test
+    galt dem alten. alt = die, die S0 so stellte und S mit einem anderen Geraet oder gar nicht mehr: dort kann noch ein eigener Wert stehen."""
+    G = lambda X: {d['platz']: {k: w for k, w in d['geraet'].items() if k in ('vorlage', 'schalten')} for d in X.get('dinge') or [] if isinstance(d, dict) and d.get('platz') and isinstance(d.get('geraet'), dict)}
+    a, b = G(S0), G(S)
+    P = {n: x.get('platz') for n, x in (KAT.get('stellwege') or {}).items() if isinstance(x, dict) and STELLEN_STELLER in (x.get('steller') or ())}
+    an = lambda sw, n: (sw or {}).get(n) == STELLEN_STELLER
+    return ([n for n, p in sorted(P.items()) if an(sw_neu, n) and p in b and a.get(p) != b[p]],
+            [n for n, p in sorted(P.items()) if an(sw_alt, n) and p in a and (a[p] != b.get(p) or not an(sw_neu, n))])
+
+
 def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None):
     """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
     steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
@@ -344,8 +358,10 @@ def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None):
     S, U = uebernehmen(S0 if pruef or heute is None else copy.deepcopy(heute), SE, KAT)
     sw_alt = {} if pruef else dict(steller_von(S0) or {})
     sw_ns = dict(steller_von(S) or {})
+    gn_ = [] if pruef else geraet_wechsel(KAT, S0, S, sw_alt, sw_ns)[0]   # GERAET_PLATZ_V1: ein anderes Geraet ist ungeprueft, auch wenn derselbe Steller schon scharf war
+    sw_alt = {k_: v_ for k_, v_ in sw_alt.items() if k_ not in gn_}
     NS, U_ns = nicht_scharf_bauen(KAT, None if pruef else S0.get('nicht_scharf'), SE.get('nicht_scharf'), sw_alt, sw_ns,
-                                  bestanden_von(stellen_entities(S)), {} if pruef else stellen_entities(S0), stellen_entities(S))
+                                  {(a_, s_) for a_, s_ in bestanden_von(stellen_entities(S)) if a_ not in gn_}, {} if pruef else stellen_entities(S0), stellen_entities(S))
     if NS:
         S['nicht_scharf'] = NS
     else:
@@ -430,6 +446,23 @@ def selftest(kat_pfad=None):
     ck(k5()[0] == {'pv_wr_kw': 8, 'dach1_kwp': 6, 'dach1_neigung_grad': 30, 'dach1_richtung_grad': 0, 'eigenes': 1} and k5()[1] == [], '5 ungenannte Kennwerte bleiben %s' % (k5()[:2],))
     w5 = k5(kennwerte_geaendert={'pv': ['pv_wr_kw', 'dach1_kwp', 'eigenes', 'nie_da'], 'gibt_es_nicht': ['x']})
     ck(w5[0] == {'dach1_kwp': 6, 'dach1_neigung_grad': 30, 'dach1_richtung_grad': 0, 'eigenes': 1} and w5[1] == [('Kennwert weg', 'pv.pv_wr_kw')] and 'kennwerte_geaendert' not in w5[2], '5 der geaenderte, nicht mehr genannte Kennwert faellt %s' % (w5[:2],))
+    # 9 GERAET_PLATZ_V1: womit die App ein Teil der Anlage stellt, kommt auch spaeter an; ein anderes Geraet ist ungeprueft
+    wp9 = lambda g_=None: dict({'id': 'waermepumpe', 'art': 'waermeerzeuger', 'platz': 'waermepumpe', 'text': 'WP', 'kennwerte': {}, 'rollen': {'laeuft': 'binary_sensor.wp'}}, **({'geraet': g_} if g_ else {}))
+    ge9 = lambda n_, **k_: dict({'fassung': 'GERAET_V1', 'vorlage': 'waermepumpe_integration', 'schalten': {'griffe': {'anheben': [{'entity': 'climate.wp', 'plus': n_}]}}}, **k_)
+    e9 = lambda g_, st_='ha_profil': dict(json.loads(json.dumps(SE)), dinge=[netz('haus'), dose, wp9(g_)], stellwege=dict({'ding_dose': 'ha_profil'}, **({'sg_ready': st_} if st_ else {})))
+    g9 = lambda S_: next(d_ for d_ in S_['dinge'] if d_.get('platz') == 'waermepumpe').get('geraet')
+    sg9 = {('sg_ready', 'ha_profil'), ('ding_dose', 'ha_profil')}
+    S9, _u = uebernehmen_app(S3, e9(None, None), KAT, stv, kein)
+    S9b, U9b = uebernehmen_app(S9, e9(ge9(3)), KAT, stv, lambda ents: sg9)
+    ck(g9(S9) is None and g9(S9b) == ge9(3) and ('Geraet am Platz dazu', 'waermepumpe') in U9b and 'sg_ready' in (S9b.get('nicht_scharf') or {}), '9 spaeter dazu: das Geraet kommt an und ist ungeprueft %s %s' % (g9(S9b), S9b.get('nicht_scharf')))
+    an9 = dict({k_: v_ for k_, v_ in S9b.items() if k_ != 'nicht_scharf'}, dinge=[wp9(ge9(3, schutz={'min_lauf_min': 25})) if d_.get('platz') == 'waermepumpe' else d_ for d_ in S9b['dinge']])   # wie nach Test und Einschalten
+    S9c, U9c = uebernehmen_app(an9, e9(ge9(3)), KAT, stv, lambda ents: sg9)
+    S9d, U9d = uebernehmen_app(an9, e9(ge9(2)), KAT, stv, lambda ents: sg9)
+    ck(g9(S9c) == ge9(3, schutz={'min_lauf_min': 25}) and 'nicht_scharf' not in S9c and not any('am Platz' in a_ for a_, _k in U9c), '9 dasselbe Geraet: Schutz von Hand und Einschalten bleiben %s' % U9c)
+    ck(g9(S9d) == ge9(2, schutz={'min_lauf_min': 25}) and ('Geraet am Platz anders', 'waermepumpe') in U9d and list(S9d.get('nicht_scharf') or {}) == ['sg_ready'], '9 ein anderes Geraet gilt und braucht seinen eigenen Test %s' % S9d.get('nicht_scharf'))
+    S9e, _u = uebernehmen_app(an9, e9(None), KAT, stv, kein); S9f, _u = uebernehmen_app(an9, e9(None, 'niemand'), KAT, stv, kein)
+    ck(g9(S9e) == g9(an9) and 'nicht_scharf' not in S9e and stv(S9f)['sg_ready'] == 'niemand', '9 nennt der Entwurf keins, bleibt es; niemand heisst niemand')
+    ck([geraet_wechsel(KAT, an9, x_, stv(an9), stv(x_)) for x_ in (S9c, S9d, S9e, S9f)] == [([], []), (['sg_ready'], ['sg_ready']), ([], []), ([], ['sg_ready'])], '9 geraet_wechsel')
     # 6 Ablehnungen aendern nichts
     P0 = json.dumps(P, sort_keys=True); SE0 = json.dumps(SE, sort_keys=True)
     for wie, b_, e_, x_ in (('ohne Marke', P, dict(SE, entwurf=False), EntwurfAbgelehnt), ('ohne dinge', P, dict(SE, dinge=None), EntwurfAbgelehnt),

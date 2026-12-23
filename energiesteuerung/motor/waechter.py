@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V13 (19.12.2026, Bruder-Paket P2): OHNE_RECHNER_V1 -- die Datei sagt, wer meldet (Feld melder {wer, grund}: rechner |
+"""waechter.py -- WAECHTER_V16 (22.12.2026): EINGANG_TOT_V1 -- an einem Standort ohne Rechner (melder integration) meldet die Regel eingang_tot, wenn ein Wert, aus dem der
+Plan rechnet, laenger als 120 min tot ist (Netzzaehler, Hausakku, PV, Puffer, Warmwasser, Aussentemperatur, Prognose, Waermepumpe, Raum, Preis, Wallbox), die PV-Leistung oder der Ladestand nachweislich steht, die
+PV-Prognose fehlt (Attribut pv_ersatz des Zeitreihen-Plans) oder evcc nicht mehr antwortet (Attribut auto_ladung des Verteilers). Der Beginn jedes Ausfalls steht im Stand (Feld eingang), bis wieder ein Wert kommt. Vorher blieb die App
+dort still (gemessen an fremden Haeusern: nur der Netzzaehler wurde gemeldet). Was zusammen ausfaellt, ist eine Meldung. Nicht erkennbar: ein Puffer- oder Raumfuehler, der
+steht (eine ruhige Temperatur ist gesund). Mit Rechner aendert sich nichts. Rueckweg: Schalter AUSFALL_FREMD unten auf False.
+Vorher WAECHTER_V13 (19.12.2026, Bruder-Paket P2): OHNE_RECHNER_V1 -- die Datei sagt, wer meldet (Feld melder {wer, grund}: rechner |
 integration | unbekannt; in der App aus der Umgebung ES_RECHNER ja/nein, die start.py setzt; ohne ES_IN_APP immer rechner), und an einem Standort
 ohne Rechner (wer integration) schweigen die Regeln und Hinweise OHNE_RECHNER_STILL, deren Eingaenge nur der Rechner oder die HA-Pakete des Referenzstandorts erzeugen
 (gemessen 19.12. am Probelauf-Standort ohne Tabelle: 13 Fehlbefunde, 5 Hinweise -- Liste unten); sie stehen als nicht pruefbar mit Grund in der
@@ -122,7 +127,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V15'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V16'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -159,7 +164,7 @@ WORTE = [('Waechter', 'W' + _AE + 'chter'), ('Luefter', 'L' + _UE + 'fter'), ('A
          (' zaehlt', ' z' + _AE + 'hlt'), (' gezaehlt', ' gez' + _AE + 'hlt'), (' geprueft', ' gepr' + _UE + 'ft'), (' pruefbar', ' pr' + _UE + 'fbar'),
          (' pruefen', ' pr' + _UE + 'fen'), (' frueher', ' fr' + _UE + 'her'), (' faellt', ' f' + _AE + 'llt'), (' haengt', ' h' + _AE + 'ngt'),
          (' gestoert', ' gest' + _OE + 'rt'), (' laedt', ' l' + _AE + 'dt'), (' entlaedt', ' entl' + _AE + 'dt'), (' schlaeft', ' schl' + _AE + 'ft'),
-         (' traegt', ' tr' + _AE + 'gt'), (' unveraendert', ' unver' + _AE + 'ndert'), (' ausserhalb', ' au' + _SZ + 'erhalb')]
+         (' traegt', ' tr' + _AE + 'gt'), ('Netzzaehler', 'Netzz' + _AE + 'hler'), ('Aussentemperatur', 'Au' + _SZ + 'entemperatur'), (' unveraendert', ' unver' + _AE + 'ndert'), (' ausserhalb', ' au' + _SZ + 'erhalb')]
 
 
 def worte(t):
@@ -1361,12 +1366,96 @@ def r_isg_soll(L):   # SYSCHECK_V43 (c)
     return []
 
 
+def quellen_von(L, eid):
+    """QUELLE_NENNEN_V1: hinter einem umgerechneten Wert (basis/norm.py) die Entities in Home Assistant, aus denen er entsteht -- sonst er selbst."""
+    z = L.z(eid)
+    q = z.attributes.get('quellen') if z is not None and isinstance(z.attributes.get('norm'), dict) else None
+    return ([x for x in q if isinstance(x, str)] if QUELLE_NENNEN and isinstance(q, dict) else []) or [eid]
+
+
+def netz_min(L, eid):
+    """QUELLE_NENNEN_V1: Minuten, seit denen der Netzzaehler nichts Neues sagt. Aus zwei Zaehlern (Bezug und Einspeisung) steht nachts einer still auf 0, das ist kein Ausfall:
+    es zaehlt der aelteste, der etwas anderes als 0 zeigt, stehen alle auf 0, der juengste. Am fremden Haus gilt auch eine Meldung mit demselben Wert als neu."""
+    Q = quellen_von(L, eid)
+    if Q == [eid] and not (QUELLE_NENNEN and AUSFALL_FREMD and getattr(L, 'melder', None) == 'integration'):
+        return L.min_seit(L.z(eid).last_updated)
+    A = []
+    for q in Q:
+        z, d = L.z(q), L.Z.get(q)
+        if z is not None:
+            t = max(ts(z.last_updated, 0), ts(d.get('last_reported'), 0) if getattr(L, 'melder', None) == 'integration' else 0)
+            A.append((fl(z.state, 1) == 0, ii((L.jetzt - t) / 60)))
+    an = [m for null, m in A if not null]
+    return max(an) if an else min(m for _n, m in A) if A else L.min_seit(L.z(eid).last_updated)
+
+
+NETZ_TAKT_S, NETZ_TAKT_TAGE, NETZ_WERT_MIN = 172800, 7, 720   # NETZ_TAKT_V1: nach zwei Tagen kennt der Waechter den Takt dieses Zaehlers (laengste gesunde Pause der letzten sieben Tage)
+
+NETZ_TAKT_LUECKE_S, NETZ_NULL_MIN = 900, 1440
+
+
+def _netz_neu(L, eid):
+    """NETZ_TAKT_V1 -> {'sendet': wann er zuletzt sendete, 'wert': seit wann er dieselbe Zahl zeigt}; 0 ist keine klebende Zahl (ein Hausakku regelt darauf)"""
+    aus = {'sendet': L.jetzt - 60 * netz_min(L, eid)}
+    W = [ts(L.z(q).last_changed, 0) for q in quellen_von(L, eid) if L.z(q) is not None and L.z(q).state not in TOT and fl(L.z(q).state, 0) != 0]
+    if W and min(W) > 0:
+        aus['wert'] = min(W)
+    return aus
+
+
+def netz_takt(L):
+    """NETZ_TAKT_V1: der Merker je Art {'neu': letzte Neuigkeit, 'pausen': {Tag: laengste Pause in s}} und 'ab' (Beginn der Beobachtung)"""
+    if 'netz_takt' in L._c:
+        return L._c['netz_takt']
+    alt = L.vorher.get('netz_takt')
+    alt = alt if isinstance(alt, dict) else {}
+    aus = {'ab': min(_eingang_zahl(alt.get('ab')) or L.jetzt, L.jetzt)}
+    z = L.z(L.n('netz.w'))
+    neu = _netz_neu(L, L.n('netz.w')) if z is not None and z.state not in TOT else {}
+    tag, um = int(L.jetzt // 86400), L.vorher.get(EINGANG_MERKER)
+    um = _eingang_zahl(um.get('um')) if isinstance(um, dict) else None   # der vorige Takt
+    for k in ('sendet', 'wert'):
+        a = alt.get(k) if isinstance(alt.get(k), dict) else {}
+        P = {t: x for t, x in (a.get('pausen') if isinstance(a.get('pausen'), dict) else {}).items() if str(t).isdigit() and tag - int(t) <= NETZ_TAKT_TAGE and _eingang_zahl(x)}
+        v = _eingang_zahl(a.get('neu'))
+        if k in neu and v and neu[k] > v + 1 and (um is None or L.jetzt - um <= NETZ_TAKT_LUECKE_S):   # war die App oder Home Assistant weg, ist es nicht seine Pause
+            P[str(tag)] = max(P.get(str(tag), 0), neu[k] - v)
+        aus[k] = {'neu': neu.get(k) if k in neu else None, 'pausen': P}   # fiel er aus, zaehlt die Pause; stand er auf 0, nicht
+    noch = max([ts(L.z(q).last_changed, 0) for q in quellen_von(L, L.n('netz.w')) if L.z(q) is not None and L.z(q).state not in TOT and ts((L.Z.get(q) or {}).get('last_reported'), 0) - ts(L.z(q).last_changed, 0) > 1] or [0])
+    bei = [x for x in (alt.get('gleich_bei') if isinstance(alt.get('gleich_bei'), list) else []) if _eingang_zahl(x) and L.jetzt - x <= NETZ_TAKT_TAGE * 86400]
+    aus['gleich_bei'] = bei = (bei + [noch])[-5:] if noch and noch not in bei else bei
+    aus['gleich'] = L.jetzt if noch and len(bei) >= 5 else _eingang_zahl(alt.get('gleich'))   # sendet er auch dieselbe Zahl noch einmal? Fuenf Zahlen: ein Neustart von HA wiederholt nur eine
+    L._c['netz_takt'] = aus
+    return aus
+
+
+def netz_grob(L, eid):
+    """NETZ_TAKT_V1: zeigt der Zaehler nur grobe Stufen (0.3 kW) oder fast nichts, steht seine Zahl auch gesund stundenlang; 412 W nicht"""
+    W = [_eingang_w(L.z(q)) for q in quellen_von(L, eid)]
+    return not any(w is not None and abs(w) >= 20 and abs(w - 10 * round(w / 10)) > 0.01 for w in W)
+
+
+def netz_grenze(L, art):
+    """NETZ_TAKT_V1: nach so vielen Minuten ohne Neuigkeit ist dieser Zaehler eingefroren: das Dreifache seiner laengsten gesunden Pause, mindestens quelle_netz_max_min"""
+    m = netz_takt(L)
+    lang = max(list(m[art]['pausen'].values()) or [0]) / 60
+    sonst = S['ausfall_max_min'] if art == 'sendet' or not netz_grob(L, L.n('netz.w')) else NETZ_WERT_MIN
+    if art == 'sendet' and 'wert' not in _netz_neu(L, L.n('netz.w')) and not (m.get('gleich') and L.jetzt - m['gleich'] <= NETZ_TAKT_TAGE * 86400):   # auf 0 geregelt: mancher Zaehler sendet erst, wenn sich die Zahl aendert
+        sonst = NETZ_NULL_MIN
+    elif L.jetzt - m['ab'] >= NETZ_TAKT_S and 0 < 3 * lang <= sonst:
+        return max(S['quelle_netz_max_min'], ii(3 * lang))
+    return max(sonst, ii(1.5 * lang))
+
+
 @regel('netzzaehler', r'^Netzzaehler eingefroren')
 def r_netzzaehler(L):   # SYSCHECK_V43 Frische
     z = L.z(L.n('netz.w'))
     if z is None or z.state in TOT:
         return []
-    m = L.min_seit(z.last_updated)
+    if _eingang_an(L):   # NETZ_TAKT_V1: am Haus ohne Rechner sendet jeder Zaehler in seinem eigenen Takt
+        m = [((L.jetzt - t) / 60, netz_grenze(L, k)) for k, t in _netz_neu(L, L.n('netz.w')).items()]
+        return ['Netzzaehler eingefroren: seit ' + js(ii(a)) + ' min ohne neuen Wert (Grenze ' + js(g) + ') -- die Steuerung sieht weder Netzbezug noch Einspeisung' for a, g in m if a > g][:1]
+    m = netz_min(L, L.n('netz.w'))
     if m > S['quelle_netz_max_min']:
         return ['Netzzaehler eingefroren: seit ' + js(m) + ' min ohne neuen Wert (Grenze ' + js(S['quelle_netz_max_min']) + ') -- Netz- und Akku-Stopp der WP sind blind']
     return []
@@ -1393,8 +1482,7 @@ def r_eta_isg(L):   # SYSCHECK_V43 Frische: juengster Wert der ganzen Integratio
     return out
 
 
-@regel('kein_plan', r'^Kein Plan: ')
-def r_kein_plan(L):   # SYSCHECK_V43 Verteiler + V55 EINE_URSACHE_V1
+def _kein_plan(L):   # SYSCHECK_V43 Verteiler + V55 EINE_URSACHE_V1
     ev = L.n('aus.verteiler')
     v = L.z(ev)
     o = L.z(L.n('aus.waermeplan_48h'))
@@ -1403,7 +1491,7 @@ def r_kein_plan(L):   # SYSCHECK_V43 Verteiler + V55 EINE_URSACHE_V1
     alt = st <= 0 or (L.jetzt - st) / 60 > S['wp_verteiler_max_min']
     wtxt = (('der Waermeplan fehlt oder ist veraltet' if alt else 'der Waermeplan ist fehlerhaft') + ' (Stand ' + ('etwa ' if (w is None and st > 0) else '')
             + (tsc(st, '%d.%m. %H:%M') if st > 0 else 'unbekannt') + ')')
-    folge = ' -- solange laufen WP, Hausakku, Auto-Laden und Balkonakku nach Sicherheitsregeln (die WP startet nur bei Einspeisung)'
+    folge = ' -- solange laufen WP, Hausakku, Auto-Laden und Zusatzakku nach Sicherheitsregeln (die WP startet nur bei Einspeisung)'
     if v is None:
         return ['Kein Plan: der Verteiler fehlt (' + ev + ')' + folge] if L.anlauf_min() > S['anlauf_min'] else []
     vm = L.min_seit(v.last_updated)
@@ -1417,6 +1505,11 @@ def r_kein_plan(L):   # SYSCHECK_V43 Verteiler + V55 EINE_URSACHE_V1
             return ['Kein Plan: ' + wtxt + ', dazu meldet der Verteiler ' + vs[:120] + folge]
         return ['Kein Plan: ' + vs[:120] + folge]
     return []
+
+
+@regel('kein_plan', r'^Kein Plan: ')
+def r_kein_plan(L):
+    return kein_plan_text(L)
 
 
 @regel('byd_rueckfall', r'^BYD-Manager im R')
@@ -1439,11 +1532,11 @@ def r_byd_rueckfall(L):   # SYSCHECK_V43 + V69 EINE_URSACHE_V2 + V70 SPERRE_V1, 
 def r_not_aus(L):   # SYSCHECK_V70 SPERRE_V1
     u = L.u70()
     if u['na'] > 0 and (L.jetzt - u['na']) / 3600 > S['not_aus_max_h']:
-        return ['Akku-Steuerung seit ' + tsc(u['na'], '%H:%M') + ' angehalten (mehr als ' + js(S['not_aus_max_h']) + ' h): Hausakku, Ladeziel und Balkonakku stehen im Grundzustand']
+        return ['Akku-Steuerung seit ' + tsc(u['na'], '%H:%M') + ' angehalten (mehr als ' + js(S['not_aus_max_h']) + ' h): Hausakku, Ladeziel und Zusatzakku stehen im Grundzustand']
     return []
 
 
-ANZEIGE = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Balkonakku'}
+ANZEIGE = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Zusatzakku'}
 
 
 @regel('motor_absturz', r'^Nach einem Absturz des Motors ')
@@ -1599,7 +1692,7 @@ def r_rollen(L):   # SYSCHECK_V62 ROLLEN_V1
     return ['Rollen: ' + js(p.attributes.get('rollen_status'))[:100] + ' -- welche, steht nicht im Zeugen (platte.py)']
 
 
-NACH_V68 = ('evcc_hut', 'ausfall', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
+NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
 
 
 @regel('treiber_kanal', r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
@@ -1674,17 +1767,24 @@ def r_evcc_hut(L):   # SYSCHECK_V66 EIN_HUT_V1, Gruppe B seit WAECHTER_V3 (HALTE
     return [js(a) for a in L.riegel_liste('befunde') if js(a).startswith('evcc kann den Hausakku mitsteuern') and js(a)[:40] in r]
 
 
+AUSFALL_FREMD = True   # AUSFALL_FREMD_V1, EINGANG_TOT_V1 (22.12.2026, 79 fremde Haeuser: nur der Netzzaehler wurde gemeldet). Rueckweg: sed -i 's/^AUSFALL_FREMD = True/AUSFALL_FREMD = False/' motor/waechter.py
+QUELLE_NENNEN = True   # QUELLE_NENNEN_V1 (Zweitpruefer 22.12.2026): ein umgerechneter Wert nennt und misst seine tote Quelle. Rueckweg: sed -i 's/^QUELLE_NENNEN = True/QUELLE_NENNEN = False/' motor/waechter.py
+
+
 @regel('ausfall', r'^Ausfall: ')
 def r_ausfall(L):   # SYSCHECK_V45 (2), V63
     oh, oz = L.u63()
     es, ec = L.n_opt('d2.status'), L.n_opt('d2.soc')
     d2leer = L.s(es).lower() not in ('online', 'on') and fl(L.s(ec), 100) <= S['d2_leer_pct']
-    out = []
+    fremd = AUSFALL_FREMD and getattr(L, 'melder', None) == 'integration'
+    out = []   # an einem Haus ohne Rechner stehen die Messwerte in eingang_tot
     for ref, txt, d2 in (('netz.w', 'Netzzaehler (Gen24): der Zeuge der harten Regel (WP zieht Netz) und die Stopp-Klauseln Netz/Akku sind blind', False),
                          ('d2.modus', 'EcoFlow-Modus: ecoflow_ost_manager kann nicht schalten', True),
                          ('d2.ladegrenze', 'EcoFlow-Ladegrenze: ecoflow_ost_manager kann sie nicht setzen', True)):
-        if d2 and oz:
+        if d2 and oz or fremd and not d2:
             continue
+        if fremd:
+            txt = ('Betriebsart' if ref == 'd2.modus' else 'Ladegrenze') + ' des Zusatzakkus: die Steuerung kann sie nicht stellen'
         e = L.n_opt(ref) if d2 else L.n(ref)
         if e is None:
             continue
@@ -1697,6 +1797,346 @@ def r_ausfall(L):   # SYSCHECK_V45 (2), V63
             if m > S['ausfall_max_min']:
                 out.append('Ausfall: ' + e + ' ' + z.state + ' seit ' + js(m) + ' min (Grenze ' + js(S['ausfall_max_min']) + ') -- ' + txt)
     return out
+
+
+# EINGANG_TOT_V1 (WAECHTER_V16): woraus der Plan rechnet, je Geraet: (Name, Folge, Rollen). Nur, wo die App selbst meldet (Haus ohne Rechner); am Referenzstandort pruefen das die
+# Regeln oben. Bewusst nicht dabei, weil gesund lange ohne Wert: Heizstab und Kessel (schlafen), Restdauer und Restenergie des Autos, der Tagesertrag der PV.
+# Jeder Ausfall steht im Stand (Feld eingang) mit seinem Beginn, bis wieder ein Wert kommt: ein Neustart von Home Assistant stempelt alle Zeiten neu und ist keine Entwarnung.
+EINGANG_AKKU, EINGANG_NETZ, EINGANG_PV, EINGANG_WALLBOX, EINGANG_PROGNOSE = 'Hausakku', 'Netzzaehler', 'PV-Anlage', 'Wallbox', 'Solar-Prognose'
+EINGANG_AKKU_W = 'Leistung des Hausakkus'
+EINGANG_OHNE_PLAN = (EINGANG_AKKU, 'Pufferspeicher', 'Aussentemperatur')   # ohne einen dieser Werte rechnet der Verteiler keinen neuen Plan
+EINGANG_TEILE = ((EINGANG_NETZ, 'die Steuerung sieht weder Netzbezug noch Einspeisung', ('netz.w',)),
+                 (EINGANG_AKKU, 'der Plan kennt seinen Ladestand nicht', ('akku.soc',)),
+                 (EINGANG_AKKU_W, 'der Verbrauch im Haus ist nicht zu berechnen', ('akku.lade_w', 'akku.entlade_w')),
+                 (EINGANG_PV, 'die Steuerung sieht keinen Solarstrom', ('pv.w',)),
+                 ('Pufferspeicher', 'der Plan kennt den Vorrat an Waerme nicht', ('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c')),
+                 ('Warmwasserspeicher', 'der Plan kennt den Vorrat an Warmwasser nicht', ('ww.oben_c', 'ww.unten_c')),
+                 ('Aussentemperatur', 'der Plan kennt den Waermebedarf nicht', ('aussen.kessel_c',)),
+                 (EINGANG_PROGNOSE, 'der Plan rechnet mit einem Ersatzwert', ('pv.prognose_rest_kwh', 'pv.prognose_heute_kwh', 'pv.prognose_morgen_kwh')),
+                 ('Waermepumpe', 'die Steuerung sieht nicht, ob sie arbeitet', ('wp.verdichter',)),
+                 ('Raumthermometer', 'der Plan kennt die Raumtemperatur nicht', ('haus.eg_c',)),
+                 ('Strompreis', 'der Plan kennt die Preise nicht', ('preis.tibber',)),
+                 (EINGANG_WALLBOX, 'das Auto fehlt im Plan', ('auto.verbunden', 'auto.laedt', 'auto.w', 'auto.modus')))
+EINGANG_SCHLAEFT_MIT = (EINGANG_AKKU, EINGANG_AKKU_W, EINGANG_NETZ)   # misst mancher Wechselrichter selbst: sie verstummen abends mit ihm
+EINGANG_FOLGE = {n: f for n, f, _r in EINGANG_TEILE}
+EINGANG_WARTET = ('Waermepumpe', EINGANG_WALLBOX)   # nach einem Neustart stehen ihre Werte gesund auf unknown, bis sich etwas aendert: erst nach EINGANG_WARTET_MIN
+EINGANG_WARTET_MIN = 10080       # sieben Tage: im Sommer laeuft ein Verdichter lange nicht an
+EINGANG_ZUSAMMEN_S = 600          # so nah beieinander ausgefallen: eine Ursache, eine Meldung
+EINGANG_HELL_MIN = 180            # nach Sonnenaufgang: Wechselrichter wachen im Winter spaet auf
+EINGANG_DAEMMERUNG_S = (-7200, 5400)   # um den Sonnenuntergang (trueber Tag: frueher): der Wechselrichter geht schlafen, mancher nimmt Akku und Netzzaehler mit
+EINGANG_PV_KLEIN_W = 100.0        # brachte die PV zuletzt weniger, ist der Wechselrichter wohl eingeschlafen
+EINGANG_WACH_S = 1800             # so lange am Stueck Werte: das Geraet schlaeft nicht mehr
+EINGANG_SCHNEE_MIN = 3600         # morgens gar nicht erst aufgewacht: erst nach 60 h (Schnee auf den Modulen)
+EINGANG_PV_STEHT_MIN = 360        # am Tag
+EINGANG_PV_AB_W, EINGANG_SOC_MIN, EINGANG_SOC_ANTEIL_H, EINGANG_FLUSS_MIN = 50.0, 360, 0.2, 60   # Ladestand steht, obwohl seit 60 min mehr als 20 % der Kapazitaet je Stunde fliessen
+EINGANG_PROGNOSE_MIN = 180        # ein kurzer Aussetzer der Prognose weckt niemanden
+EINGANG_PLAN_KOMMT_MIN = 30       # der Messwert ist wieder da, der Verteiler rechnet erst im naechsten Takt
+EINGANG_FEHLT_PLAN = 'Kein Plan: es fehlen Werte, bis dahin gelten die Sicherheitsregeln -- '
+EINGANG_MERKER, EVCC_TOT = 'eingang', 'RUECKFALL: evcc nicht lesbar'     # Feld im Stand; Attribut auto_ladung des Verteilers (vt_03 auto_ladung_evcc)
+EVCC_NICHT_GEFRAGT = ('AUS', 'nicht gelesen', 'RUECKFALL: nur gemessen', 'RUECKFALL: nicht gelesen', 'RUECKFALL: Baustein') + tuple('RUECKFALL: %d Autos' % n for n in range(2, 10))
+
+
+def _eingang_an(L):
+    return AUSFALL_FREMD and getattr(L, 'melder', None) == 'integration'
+
+
+def _eingang_w(z):
+    """Leistung einer Entity in W oder None"""
+    e = z.attributes.get('unit_of_measurement', 'W') if z is not None else None
+    f = {'W': 1.0, 'kW': 1000.0, 'MW': 1e6}.get(e) if isinstance(e, str) else None
+    try:
+        w = float(z.state) * f if f else None
+    except ValueError:
+        return None
+    return w if w is not None and abs(w) < 1e9 else None
+
+
+def _eingang_uhr(t):
+    return tsc(t, '%d.%m. %H:%M')
+
+
+def _eingang_zahl(x):
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 1e11 else None
+
+
+def _eingang_worte(N):
+    """die Namen im Text: ist der Hausakku ganz weg, steht seine Leistung nicht noch einmal daneben"""
+    return [n for n in N if n != EINGANG_AKKU_W or EINGANG_AKKU not in N]
+
+
+def _eingang_satz(L, t, E):
+    """der Text samt Ort, hoechstens so lang, wie der Melder ihn traegt (220): lieber ohne Ort als mitten im Wort zu Ende"""
+    kurz = ' (in Home Assistant: ' + E[0] + ')'
+    return next((t + x for x in (_eingang_wo(L, E), kurz) if len(t + x) <= 220), t)
+
+
+def _eingang_wo(L, E):
+    """wo der Mensch nachsieht: der Name in Home Assistant und die Entity"""
+    z = L.z(E[0])
+    n = z.attributes.get('friendly_name') if z is not None else ''
+    return (' (in Home Assistant: ' + (n + ', ' if isinstance(n, str) and n else '') + E[0] + (' gibt es nicht mehr' if z is None else '')
+            + (' und ' + js(len(E) - 1) + ' weitere' if len(E) > 1 else '') + ')')
+
+
+def _eingang_sonne(L):
+    """(Minuten seit Sonnenaufgang oder None bei Nacht, letzter Sonnenaufgang, letzter Sonnenuntergang). Die Zeiten aus den Attributen (last_changed setzt jeder Neustart
+    neu); fehlen sie, gelten die gemerkten um ganze Tage weiter, und wo es sun.sun nie gab, ein Tag von 9 bis 17 Uhr"""
+    if 'sonne' in L._c:
+        return L._c['sonne']
+    z, alt = L.z('sun.sun'), L.vorher.get(EINGANG_MERKER)
+    v = alt.get('sonne') if isinstance(alt, dict) else None
+    Z = [ts(z.attributes.get(k), 0) if z is not None else 0 for k in ('next_rising', 'next_setting')]
+    bekannt = min(Z) > 0
+    if not bekannt:
+        bekannt = isinstance(v, list) and len(v) == 2 and all(_eingang_zahl(t) for t in v)
+        Z = list(v) if bekannt else [dt.datetime.fromtimestamp(L.jetzt).replace(hour=h, minute=0, second=0, microsecond=0).timestamp() for h in (9, 17)]
+    auf, ab = [t - 86400 * math.ceil((t - L.jetzt) / 86400) for t in Z]
+    L.sonne_bekannt, L.sonne_merker = bekannt, [auf, ab] if bekannt else None
+    L._c['sonne'] = ((L.jetzt - auf) / 60 if auf > ab else None), auf, ab
+    return L._c['sonne']
+
+
+def _eingang_tote(L, alt):
+    """{Name: {seit, wartet, e}} -- was gerade keinen Wert liefert; der Beginn kommt aus dem Stand, solange nie ein Wert dazwischen kam"""
+    out = {}
+    for name, _folge, rollen in EINGANG_TEILE:
+        try:
+            E = list(dict.fromkeys(e for e in (L.n_opt(k) for k in rollen) if e is not None))
+            Q = list(dict.fromkeys(q for e in E for q in quellen_von(L, e)))
+            weg = [q for q in Q if L.z(q) is None]
+            tot = [q for q in Q if L.z(q) is not None and L.z(q).state in TOT]
+            krumm = [] if weg or tot else [e for e in E if L.z(e) is not None and quellen_von(L, e) != [e] and L.z(e).state in TOT
+                                          and not {'reihe', 'zaehler'} & set(L.z(e).attributes['norm'])]   # eine Vorhersage-Reihe und ein Zaehlerstand haben ihre eigenen Luecken
+            if not (weg or tot or krumm):
+                continue
+            wartet = not weg and not krumm and all(L.z(q).state == 'unknown' for q in tot)
+            seit = min([t for t in (ts(L.z(q).last_changed, 0) for q in tot) if t > 0] or [L.jetzt])
+            v = alt.get(name) if isinstance(alt.get(name), dict) else {}
+            if wartet and _eingang_zahl(v.get('seit')) and v.get('wartet') is False and (L.jetzt - v['seit']) / 60 > S['ausfall_max_min']:
+                wartet = False   # der Ausfall zaehlte schon: 'unknown' nach einem Neustart ist noch kein Wert
+            if _eingang_zahl(v.get('seit')) and (v.get('wartet') is True) <= wartet:   # aus 'wartet' wurde ein Ausfall: der zaehlt ab jetzt
+                seit = min(seit, v['seit'])
+            out[name] = {'seit': seit, 'wartet': wartet, 'e': weg + tot or quellen_von(L, krumm[0])}
+        except Exception as x:   # noqa: BLE001 -- ein krummes Ding verdeckt die anderen nicht
+            L.eingang_fehler = '%s: %s' % (name, type(x).__name__)
+    return out
+
+
+def _eingang_zaehlt(L, name, x, evcc):
+    """False: der fehlende Wert ist noch kein Ausfall -- weder allein noch in einer Gruppe noch als Grund fuer 'Kein Plan'"""
+    if x['wartet'] and name in EINGANG_WARTET and (L.jetzt - x['seit']) / 60 <= EINGANG_WARTET_MIN:
+        return False
+    return name != EINGANG_WALLBOX or evcc is not None   # eine Wallbox darf ausgeschaltet sein; kommt sie ueber evcc, ist sie immer da
+
+
+def _eingang_reif(L, name, T):
+    """ist dieser Ausfall fuer sich eine Meldung wert?"""
+    alter, hell = (L.jetzt - T[name]['seit']) / 60, _eingang_sonne(L)[0]
+    if alter <= S['ausfall_max_min']:
+        return False
+    wach = hell is not None and hell > EINGANG_HELL_MIN
+    if name == EINGANG_PV:
+        return wach and (not _eingang_schlaeft(L, T) or alter > EINGANG_SCHNEE_MIN)
+    return wach or not _eingang_schlaeft(L, T, name)
+
+
+def _eingang_schlaeft(L, T, name=EINGANG_PV):
+    """ist dieses Geraet wohl nur mit der Sonne schlafen gegangen? Es verstummte um einen Sonnenuntergang herum (heute oder an einem Tag davor); die PV auch am Tag, wenn sie
+    zuletzt kaum noch etwas brachte (Schnee, Nebel); Hausakku und Netzzaehler auch zusammen mit der PV (derselbe Wechselrichter)"""
+    if name not in T or name not in (EINGANG_PV, *EINGANG_SCHLAEFT_MIT):
+        return False
+    _hell, auf, ab = _eingang_sonne(L)
+    d = (T[name]['seit'] - ab + 43200) % 86400 - 43200
+    if EINGANG_DAEMMERUNG_S[0] <= d <= EINGANG_DAEMMERUNG_S[1]:
+        return True
+    if name == EINGANG_PV:
+        W = [L._c['pv_letzt'].get(q) for q in T[name]['e']]
+        tags = (T[name]['seit'] - auf) % 86400 <= (ab - auf) % 86400
+        return all(w is not None and w <= EINGANG_PV_KLEIN_W for w in W) and (tags or not L.sonne_bekannt)
+    return EINGANG_PV in T and abs(T[name]['seit'] - T[EINGANG_PV]['seit']) <= EINGANG_ZUSAMMEN_S and _eingang_schlaeft(L, T)
+
+
+def eingang_stand(L):
+    """der Merker dieses Takts (einmal gerechnet): tot {Name: Beginn ...}, gruppen [gemeldete Ausfaelle, je Ursache einer], evcc, prognose, fluss, gleich, plan"""
+    if 'eingang' in L._c:
+        return L._c['eingang']
+    alt = L.vorher.get(EINGANG_MERKER)
+    alt = alt if isinstance(alt, dict) else {}
+    st = js(L.a(L.n_opt('aus.verteiler'), 'auto_ladung')) if L.z(L.n_opt('aus.verteiler')) is not None else 'nicht gelesen'
+    evcc = _eingang_zahl(alt.get('evcc'))
+    if st.startswith('AUS') or getattr(L, 'evcc_da', True) is False:   # EVCC_WEG_V1: die App hat keine Adresse (mehr)
+        evcc = None
+    elif not st.startswith(EVCC_TOT) and not st.startswith(EVCC_NICHT_GEFRAGT) and st not in ('', 'None', 'none'):
+        evcc = L.jetzt
+    evcc_tot = _eingang_zahl(alt.get('evcc_tot')) if evcc is not None and evcc < L.jetzt else None   # seit wann es nicht mehr antwortet; ohne Aussage (kein Plan) bleibt es, wie es war
+    if evcc_tot is None and evcc is not None and st.startswith(EVCC_TOT):
+        evcc_tot = evcc if L.jetzt - evcc <= 1800 else L.jetzt
+    alle = _eingang_tote(L, alt.get('tot') if isinstance(alt.get('tot'), dict) else {})
+    T = {k: x for k, x in alle.items() if _eingang_zaehlt(L, k, x, evcc)}
+    hell, _auf, ab = _eingang_sonne(L)
+    vor, pvw = alt.get('pv_letzt') if isinstance(alt.get('pv_letzt'), dict) else {}, L.n_opt('pv.w')
+    L._c['pv_letzt'] = {q: x for q, x in ((q, abs(_eingang_w(L.z(q))) if _eingang_w(L.z(q)) is not None else fl(vor.get(q), None)) for q in (quellen_von(L, pvw) if pvw else ())) if x is not None}
+    um = _eingang_zahl(alt.get('um'))
+    if um and um < ab:   # die App war ueber den Sonnenuntergang aus
+        for x in (EINGANG_PV, *EINGANG_SCHLAEFT_MIT):
+            if x in T and x not in (alt.get('tot') or {}):
+                T[x]['seit'] = min(T[x]['seit'], ab)
+    schlief, wach = {}, {}   # wer nachts einmal kurz antwortet, schlaeft danach weiter; wer EINGANG_WACH_S am Stueck liefert, ist wach
+    va, wa = (alt.get(k) if isinstance(alt.get(k), dict) else {} for k in ('schlief', 'wach'))
+    if hell is not None and any(abs(_eingang_w(L.z(q)) or 0) > EINGANG_PV_KLEIN_W for q in (quellen_von(L, pvw) if pvw else ())):
+        va = {}   # die Sonne ist da und die PV liefert: die Nacht ist vorbei
+    frueh = hell is None or hell <= EINGANG_HELL_MIN
+    for x in (EINGANG_PV, *EINGANG_SCHLAEFT_MIT):
+        v = _eingang_zahl(va.get(x)) if frueh else None
+        if v and x in T and x not in (alt.get('tot') or {}):
+            T[x]['seit'] = min(T[x]['seit'], v)
+        if x in T and _eingang_schlaeft(L, T, x):
+            schlief[x] = T[x]['seit']
+        elif v and x not in T:
+            seit = min(_eingang_zahl(wa.get(x)) or L.jetzt, L.jetzt)
+            if L.jetzt - seit < EINGANG_WACH_S:
+                schlief[x], wach[x] = v, seit
+    if not alt and hell is None and EINGANG_PV in T:   # allererster Takt bei Nacht: wer jetzt mit der PV schweigt, schlaeft seit Sonnenuntergang
+        mit = [x for x in T if abs(T[x]['seit'] - T[EINGANG_PV]['seit']) <= EINGANG_ZUSAMMEN_S]
+        rest = [x for x in alle if x not in (EINGANG_PV, *EINGANG_SCHLAEFT_MIT) and not alle[x]['wartet'] and abs(alle[x]['seit'] - T[EINGANG_PV]['seit']) <= EINGANG_ZUSAMMEN_S]
+        for x in mit if not rest else ():
+            T[x]['seit'] = min(T[x]['seit'], ab)
+    G = []
+    for g in alt.get('gruppen') if isinstance(alt.get('gruppen'), list) else []:
+        if not (isinstance(g, dict) and _eingang_zahl(g.get('seit')) and isinstance(g.get('namen'), list)):
+            continue
+        n = [x for x in g['namen'] if isinstance(x, str) and x in T]
+        if n == [EINGANG_PV] and g['namen'] != n and _eingang_schlaeft(L, T):
+            n = []   # die anderen sind wieder da, der Wechselrichter schlaeft nur
+        if n:
+            G.append({'seit': g['seit'], 'namen': n})
+    frei = sorted((x for x in T if not any(x in g['namen'] for g in G)), key=lambda x: T[x]['seit'])
+    schlaf = _eingang_schlaeft(L, T)
+    kette = []
+    for x in frei:
+        g = next((g for g in G if abs(T[x]['seit'] - g['seit']) <= EINGANG_ZUSAMMEN_S and not (x == EINGANG_PV and schlaf)), None)
+        if g is None and x == EINGANG_PV and hell is not None and hell > EINGANG_HELL_MIN:   # der Wechselrichter starb nachts, morgens fehlt auch die Sonne: dieselbe Ursache
+            g = next((g for g in G if T[x]['seit'] < g['seit'] and (EINGANG_AKKU in g['namen'] or EINGANG_NETZ in g['namen'])), None)
+        if g is not None:
+            g['namen'] = g['namen'] + [x]
+        elif kette and T[x]['seit'] - T[kette[-1][-1]]['seit'] <= EINGANG_ZUSAMMEN_S:
+            kette[-1].append(x)
+        else:
+            kette.append([x])
+    for k in kette:
+        if any(_eingang_reif(L, x, T) for x in k):
+            if EINGANG_PV in k and k != [EINGANG_PV] and schlaf and not (hell is not None and hell > EINGANG_HELL_MIN):
+                k.remove(EINGANG_PV)
+            G.append({'seit': T[k[0]]['seit'], 'namen': k})
+    p = L.z(L.n_opt('aus.zeitreihe_plan_48h'))
+    pe = p.attributes.get('pv_ersatz') if p is not None else None   # zeitreihe.py: art ausfall | keine | kurz (kurz ist kein Fehler), fehlt = alles in Ordnung
+    prog = _eingang_zahl(alt.get('prognose')) if p is None or p.state in TOT else None   # nach einem Neustart fehlt der Plan kurz: keine Entwarnung
+    if isinstance(pe, dict) and pe.get('art') in ('ausfall', 'keine'):
+        prog = min([t for t in (_eingang_zahl(alt.get('prognose')), _eingang_zahl(ts(pe.get('seit'), 0)), L.jetzt) if t])
+    # seit wann ein Wert gleich ist: die juengste Aenderung seiner Quellen; ist es gemeldet, gilt der Beginn ueber einen Neustart hinweg
+    steht = {k: any(isinstance(t, str) and t.startswith(x) for t in L.vorher_liste('befunde')) for k, x in (('pv.w', 'Die PV-Leistung steht'), ('akku.soc', 'Der Ladestand des Hausakkus steht'))}
+    halten, gleich, va = [], {}, alt.get('gleich') if isinstance(alt.get('gleich'), dict) else {}
+    for k in ('pv.w', 'akku.soc'):
+        z = L.z(L.n_opt(k))
+        if z is None or z.state in TOT:   # gemeldet, und Home Assistant startet gerade neu: der Stillstand gilt weiter, bis der Ausfall selbst zaehlt
+            x = alle.get(EINGANG_PV if k == 'pv.w' else EINGANG_AKKU)
+            if steht[k] and isinstance(va.get(k), list) and len(va[k]) == 2 and _eingang_zahl(va[k][1]) and x and (L.jetzt - x['seit']) / 60 <= S['ausfall_max_min']:
+                gleich[k] = list(va[k])
+                halten.append(k)
+        else:
+            t = max([ts(L.z(q).last_changed, 0) for q in quellen_von(L, z.entity_id) if L.z(q) is not None] or [0]) or L.jetzt
+            v = va.get(k)
+            gleich[k] = [z.state, t]
+            if steht[k] and isinstance(v, list) and len(v) == 2 and v[0] == z.state and _eingang_zahl(v[1]):   # gemeldet gilt, bis eine andere Zahl kommt -- auch wenn der Akku gerade ruht
+                gleich[k][1] = min(t, v[1])
+                halten.append(k)
+    w = max([abs(x) for x in (_eingang_w(L.z(L.n_opt(k))) for k in ('akku.lade_w', 'akku.entlade_w')) if x is not None] or [0.0])
+    fluss = (_eingang_zahl(alt.get('fluss')) or L.jetzt) if w > EINGANG_SOC_ANTEIL_H * 1000 * _eingang_kap(L) else None
+    krit = [x for x in T if x in EINGANG_OHNE_PLAN]
+    plan = L.jetzt if krit else _eingang_zahl(alt.get('plan'))   # wann zuletzt ein Wert fehlte, ohne den es keinen Plan gibt
+    L._c['eingang'] = {'tot': alle, 'gruppen': G, 'evcc': evcc, 'evcc_tot': evcc_tot, 'prognose': prog, 'gleich': gleich, 'fluss': fluss, 'plan': plan,
+                       'pv_letzt': L._c['pv_letzt'], 'schlief': schlief, 'wach': wach, 'sonne': L.sonne_merker, 'um': L.jetzt}
+    L._c['halten'] = halten
+    return L._c['eingang']
+
+
+def _eingang_plan_namen(L):
+    """die Geraete, die fehlen, wenn es ihretwegen keinen Plan gibt (samt allem, was zugleich ausfiel); rechnet der Verteiler gar nicht, liegt es nicht an ihnen"""
+    v = L.z(L.n('aus.verteiler'))
+    if v is None or L.min_seit(v.last_updated) > S['lxc_max_min']:
+        return []
+    st = eingang_stand(L)
+    T = {n: x for n, x in st['tot'].items() if _eingang_zaehlt(L, n, x, st['evcc'])}
+    krit = [x for x in T if x in EINGANG_OHNE_PLAN]
+    schlaf = _eingang_schlaeft(L, T)
+    return [x for x in T if x in krit or not (x == EINGANG_PV and schlaf) and any(abs(T[x]['seit'] - T[k]['seit']) <= EINGANG_ZUSAMMEN_S for k in krit)]
+
+
+def kein_plan_text(L):
+    """EINGANG_TOT_V1: gibt es am Haus ohne Rechner keinen Plan, weil ein Messwert fehlt, dann sagt der Text genau das -- eine Ursache, eine Meldung"""
+    texte = _kein_plan(L)
+    if not texte or not _eingang_an(L):
+        return texte
+    st = eingang_stand(L)
+    grund = '. Meldung des Planers: ' + js(L.a(L.n('aus.verteiler'), 'status'))[:80]
+    N = _eingang_plan_namen(L)
+    if N:
+        return [EINGANG_FEHLT_PLAN + ', '.join(_eingang_worte(N)) + _eingang_wo(L, [e for x in N for e in st['tot'][x]['e']]) + grund]
+    if st['plan'] and (L.jetzt - st['plan']) / 60 <= EINGANG_PLAN_KOMMT_MIN and any(isinstance(t, str) and t.startswith(EINGANG_FEHLT_PLAN) for t in L.vorher_liste('befunde')):
+        return [EINGANG_FEHLT_PLAN + 'sie sind wieder da, der neue Plan kommt gleich' + grund]
+    return texte
+
+
+@regel('eingang_tot', r'^Keine Werte seit ', r'^(Die PV-Leistung|Der Ladestand des Hausakkus) steht', r'^Keine PV-Prognose', r'^evcc antwortet nicht')
+def r_eingang_tot(L):   # EINGANG_TOT_V1
+    """Haus ohne Rechner: ein Wert, aus dem der Plan rechnet, ist laenger als ausfall_max_min tot oder steht nachweislich. Eine Ursache, ein Text."""
+    if not _eingang_an(L):
+        return []
+    st = eingang_stand(L)
+    T, out = st['tot'], []
+    try:
+        kein = _eingang_plan_namen(L) if _kein_plan(L) else []
+    except NichtDa:
+        kein = []
+    vor = {n: any(isinstance(t, str) and t.startswith(a) for t in L.vorher_liste('befunde')) for n, a in ((EINGANG_WALLBOX, 'evcc antwortet nicht'), (EINGANG_PROGNOSE, 'Keine PV-Prognose'))}
+    ja = {EINGANG_WALLBOX: st['evcc_tot'] and (L.jetzt - st['evcc_tot']) / 60 > S['ausfall_max_min'], EINGANG_PROGNOSE: st['prognose'] and (L.jetzt - st['prognose']) / 60 > EINGANG_PROGNOSE_MIN}
+    da = {n for g in st['gruppen'] for n in g['namen']}
+    ja = {n for n, x in ja.items() if x and (vor[n] or n not in da)}   # dieselbe Ursache, eine Meldung: es bleibt der Text, der zuerst da war
+    for g in st['gruppen']:
+        N = g['namen']
+        if any(x in kein for x in N) or set(N) <= ja:   # das sagt schon 'Kein Plan'
+            continue
+        t = 'Keine Werte seit ' + _eingang_uhr(g['seit']) + ': ' + ', '.join(_eingang_worte(N)) + ' -- ' + (EINGANG_FOLGE[N[0]] if len(_eingang_worte(N)) == 1 else 'der Plan rechnet ohne sie')
+        if N == [EINGANG_PV] or EINGANG_PV in N and _eingang_schlaeft(L, T):
+            t += '; liegt Schnee auf den Modulen, ist das normal'
+        out.append(_eingang_satz(L, t, [e for x in N for e in T[x]['e']]))
+    # steht: nur, wo eine zweite Groesse es beweist
+    if 'pv.w' in st['gleich']:
+        z, seit = L.n('pv.w'), st['gleich']['pv.w'][1]
+        w, m = _eingang_w(L.z(z)), (L.jetzt - seit) / 60
+        hell, _auf, ab = _eingang_sonne(L)
+        nacht = hell is None and (L.jetzt - ab) / 60 > S['ausfall_max_min']
+        neu = max([ts((L.Z.get(q) or {}).get('last_reported'), 0) for q in quellen_von(L, z)] or [0])   # am Tag steht ein Wechselrichter an seiner Grenze auch gesund auf einer Zahl, sendet sie aber
+        if 'pv.w' in L._c['halten'] or w is not None and w > EINGANG_PV_AB_W and (nacht and m > S['ausfall_max_min'] or m > EINGANG_PV_STEHT_MIN and (L.jetzt - neu) / 60 > EINGANG_PV_STEHT_MIN):
+            out.append(_eingang_satz(L, 'Die PV-Leistung steht seit ' + _eingang_uhr(seit) + ' auf demselben Wert -- die Steuerung rechnet mit einem alten Wert', quellen_von(L, z)))
+    if 'akku.soc' in L._c['halten'] or 'akku.soc' in st['gleich'] and st['fluss'] and (L.jetzt - st['fluss']) / 60 >= EINGANG_FLUSS_MIN and (L.jetzt - st['gleich']['akku.soc'][1]) / 60 > EINGANG_SOC_MIN:
+        out.append(_eingang_satz(L, 'Der Ladestand des Hausakkus steht seit ' + _eingang_uhr(st['gleich']['akku.soc'][1]) + ', obwohl der Akku arbeitet -- der Plan rechnet mit einem alten Stand',
+                                 quellen_von(L, L.n('akku.soc'))))
+    if EINGANG_PROGNOSE in ja:
+        pe = L.a(L.n('aus.zeitreihe_plan_48h'), 'pv_ersatz')
+        keine = isinstance(pe, dict) and pe.get('art') == 'keine'
+        out.append('Keine PV-Prognose seit ' + _eingang_uhr(st['prognose']) + ' -- der Plan ' + ('rechnet ohne Sonne' if keine else 'rechnet mit einem Ersatzwert') + ', bitte die Quelle der Prognose pruefen')
+    if EINGANG_WALLBOX in ja:
+        out.append('evcc antwortet nicht seit ' + _eingang_uhr(st['evcc_tot']) + ' -- das Auto fehlt im Plan, bitte evcc pruefen')
+    return out
+
+
+def _eingang_kap(L):
+    """Kapazitaet des Hausakkus in kWh laut Standort, sonst 10"""
+    try:
+        return next(float(d['kennwerte']['kap_kwh']) for d in L.kat.A.dinge('stromspeicher') if d.get('platz') == 'hausakku' and float(d['kennwerte']['kap_kwh']) > 0)
+    except Exception:   # noqa: BLE001 -- ohne lesbare Angabe die Vorgabe
+        return 10.0
 
 
 SPEICHER_NACHLADEN = True   # WAECHTER_V9: Rueckweg sed -i 's/^SPEICHER_NACHLADEN = True/SPEICHER_NACHLADEN = False/' motor/waechter.py
@@ -2962,6 +3402,8 @@ def liste_befunde(erg):
 def merk_schluessel(t):
     """SYSCHECK_V43/V62: Text ohne Ziffern (40 Zeichen); 'Rolle ...' bis zum ersten ': ' (60 Zeichen)"""
     t = js(t)
+    if t.startswith('Keine Werte seit '):   # EINGANG_TOT_V1: jeder Ausfall behaelt die Zeit seines Beginns, auch wenn Geraete dazukommen oder wieder da sind
+        return t.split(': ')[0][:60]
     return t.split(': ')[0][:60] if t.startswith('Rolle ') else re.sub('[0-9]+', '#', t)[:40]
 
 
@@ -3017,6 +3459,15 @@ def stand_rechnen(L, erg, herb):
             fehler.append('netz_ok_zuletzt: %s' % type(e).__name__)
     st_ = {'befunde': bef, 'hinweise': hin, 'befund_merk': merk, 'befund_reif': reif, 'befund_neu': neu, 'luefter_soll_seit': lss,
            'netz_ok_zuletzt': noz, 'letzter_start': L.vorher.get('letzter_start') or 'unbekannt', 'isg_entry': L.extra.get('isg_entry'), 'fehler': fehler}
+    if _eingang_an(L):   # EINGANG_TOT_V1
+        try:
+            st_[EINGANG_MERKER] = eingang_stand(L)
+            st_['netz_takt'] = netz_takt(L) if L.n_opt('netz.w') is not None else None
+            if getattr(L, 'eingang_fehler', None):
+                fehler.append('%s: %s' % (EINGANG_MERKER, L.eingang_fehler))
+        except Exception as e:
+            st_[EINGANG_MERKER] = L.vorher.get(EINGANG_MERKER)
+            fehler.append('%s: %s' % (EINGANG_MERKER, type(e).__name__))
     if isinstance(L.extra.get('geraete'), list):   # GERAET_ZEUGE_V1: der Merker nur mit Geraeten (sonst der Stand wie V5)
         try:
             st_[GERAET_MERKER] = geraet_zeuge_merker(L)
@@ -3471,6 +3922,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
             ex_['not_aus'] = os.path.lexists(os.path.join(home or heim(), 'motor', 'not_aus.json'))
     L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra=ex_)
     L.melder = wer_   # OHNE_RECHNER_V1
+    L.evcc_da = (os.environ if env is None else env).get('ES_EVCC') != 'nein'   # start.py: gibt es eine evcc-Adresse?
     erg = rechne(L)
     herb = rechne_hinweise(L, liste_befunde(erg))
     stand = stand_rechnen(L, erg, herb)
@@ -3809,6 +4261,64 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
         neu_.append(sum(1 for t in d['stand']['befund_neu'] if t == BYR_T)); reif_.append(K_BYR in d['stand']['befund_reif'])
     ck(neu_ == [0, 0, 0, 1, 0, 0] and reif_ == [False] * 3 + [True] * 3 and d['meldet'] is False and d['gesendet']['grund'].startswith('nicht freigegeben'),
        'ohne Rechner: der Befund wird reif und einmal neu, obwohl kein Name fuer den Sensor da ist (%s %s %s)' % (neu_, reif_, d['gesendet']))
+    def ausfall_(mods, wer='integration'):   # AUSFALL_FREMD_V1, EINGANG_TOT_V1
+        L = fall_lage(_et(mods, wer=wer, eingang={'evcc': j - 60}), TAB_TEST, kat, j)
+        return r_ausfall(L) + r_eingang_tot(L)
+    tot, kurz = {'s': 'unavailable', 'lc': 7260}, {'s': 'unavailable', 'lc': 7200}
+    alle = [(n_, r_) for n_, _f, R_ in EINGANG_TEILE for r_ in R_]
+    ck(ausfall_({}) == [] and ausfall_({r_: kurz for _n, r_ in alle}) == [], 'EINGANG_TOT_V1 gesund und genau an der Grenze: still')
+    for n_, r_ in alle:
+        t_ = ausfall_({r_: tot, '_roh': {'sun' + '.sun': {'s': 'above_horizon', 'lc': 20000, 'a': {'next_rising': '{T+66400}', 'next_setting': '{T+8800}'}}}})
+        ck(len(t_) == 1 and t_[0].startswith('Keine Werte seit 10.11. 09:34: ' + n_ + ' -- ') and 'Gen24' not in t_[0] and 'SG4' not in t_[0], 'EINGANG_TOT_V1 %s tot -> eine Meldung (%s)' % (r_, t_))
+    t_ = ausfall_({r_: dict(tot, lc=7260 + 1200 * list(EINGANG_FOLGE).index(n_)) for n_, r_ in alle if n_ != 'PV-Anlage'})
+    ck(len(t_) == len(EINGANG_TEILE) - 1 == len({merk_schluessel(x_) for x_ in t_}), 'EINGANG_TOT_V1 alles nacheinander tot: je Geraet ein Satz mit eigenem Reife-Schluessel (%s)' % len(t_))
+    t_ = ausfall_({'d2.modus': {'s': 'unknown', 'lc': 7260}})
+    ck(len(t_) == 1 and 'Zusatzakkus' in t_[0] and 'ecoflow' not in t_[0].split(' -- ')[1], 'AUSFALL_FREMD_V1 Zusatzakku ohne Skriptnamen (%s)' % t_)
+    # QUELLE_NENNEN_V1: hinter einem umgerechneten Wert zaehlt und heisst die Quelle
+    S_ = 'sensor' + '.'
+    nz_ = lambda q_, **k_: dict({'s': 'unavailable', 'lc': 1.8e9, 'a': {'norm': {'paar': list(q_)}, 'quellen': {x_: None for x_ in q_}}}, **k_)
+    T_ = lambda **r_: ausfall_({'netz.w': nz_((S_ + 'bezug', S_ + 'einsp')), '_roh': {S_ + k_: w_ for k_, w_ in r_.items() if w_ is not None}})
+    da_ = {'s': '350', 'lc': 30}
+    ck([len(T_(bezug=b_, einsp=e_)) for b_, e_ in ((dict(s='unavailable', lc=1200), dict(s='0', lc=36000)), (dict(s='unavailable', lc=7200), da_))] == [0, 0], 'QUELLE_NENNEN_V1 erst kurz weg: still, auch wenn die andere Quelle laenger auf 0 steht')
+    t_ = T_(bezug=da_, einsp=dict(s='unavailable', lc=7260))
+    ck(len(t_) == 1 and t_[0].startswith('Keine Werte seit 10.11. 09:34: Netzzaehler -- ') and S_ + 'einsp)' in t_[0], 'QUELLE_NENNEN_V1 die tote Quelle mit ihrer eigenen Zeit (%s)' % t_)
+    alt_ = {'_vorher': {'eingang': {'tot': {'Netzzaehler': {'seit': j - 7260}}}}}
+    U_ = lambda **r_: ausfall_(dict({'netz.w': nz_((S_ + 'bezug', S_ + 'einsp')), '_roh': {S_ + k_: w_ for k_, w_ in r_.items()}}, **alt_))
+    t_ = U_(bezug=da_)
+    ck(len(t_) == 1 and 'einsp gibt es nicht mehr' in t_[0] and T_(bezug=da_) == [], 'QUELLE_NENNEN_V1 Quelle verschwunden: nach der Frist gesagt (%s)' % t_)
+    t_ = U_(bezug=da_, einsp=da_)
+    ck(len(t_) == 1 and 'bezug und 1 weitere' in t_[0] and 'es_norm' not in t_[0], 'QUELLE_NENNEN_V1 Quellen leben, der Wert ist unbrauchbar (%s)' % t_)
+    ck(ausfall_({'netz.w': nz_((S_ + 'bezug', S_ + 'einsp'), s='350', lc=60), '_roh': {S_ + 'bezug': da_, S_ + 'einsp': da_}}) == []
+       and ausfall_({'pv.prognose_morgen_kwh': nz_((S_ + 'vorschau',), a={'norm': {'reihe': 'x', 'quelle': S_ + 'vorschau'}, 'quellen': {S_ + 'vorschau': '1'}}), '_roh': {S_ + 'vorschau': da_}, '_vorher': {'eingang': {'tot': {'Solar-Prognose': {'seit': j - 9000}}}}}) == [],
+       'QUELLE_NENNEN_V1 gesund und eine Reihe mit Luecke: still')
+    pv_ = lambda lc_: ausfall_({'pv.w': nz_((S_ + 'dach_a', S_ + 'dach_b'), s='900', a={'unit_of_measurement': 'W', 'norm': {'summe': 'x'}, 'quellen': {S_ + 'dach_a': '1', S_ + 'dach_b': '1'}}),
+                                '_roh': {S_ + 'dach_a': dict(s='450', lc=30000), S_ + 'dach_b': dict(s='450', lc=lc_), 'sun' + '.sun': {'s': 'below_horizon', 'lc': 30000}}})
+    ck([len(pv_(60)), len(pv_(30000))] == [0, 1], 'EINGANG_TOT_V1 PV aus zwei Daechern steht erst, wenn beide stehen (die Zeit kommt aus den Quellen)')
+    ck(ausfall_({'auto.w': nz_((S_ + 'box_kw',)), '_roh': {S_ + 'box_kw': dict(s='unknown', lc=9000)}}) == [], 'QUELLE_NENNEN_V1 Wallbox wartet nach dem Neustart, auch hinter einem umgerechneten Wert: still')
+    # eine Ursache, eine Meldung: fehlt wegen eines Messwerts der Plan, dann sagt 'Kein Plan', welcher
+    kp_ = lambda mods, wer='integration': (lambda L: r_kein_plan(L) + r_eingang_tot(L))(fall_lage(_et(dict({'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': 'FEHLER: x_ladezustand'}}}, **mods), wer=wer, eingang={'evcc': j - 60}), TAB_TEST, kat, j))
+    t_ = [kp_({'akku.soc': dict(tot, lc=x_), 'netz.w': dict(tot, lc=x_)}) for x_ in (1200, 7260)]
+    ck([len(x_) for x_ in t_] == [1, 1] and t_[0] == t_[1] and t_[0][0].startswith(EINGANG_FEHLT_PLAN + 'Netzzaehler, Hausakku (') and t_[0][0].endswith('x_ladezustand'), 'EINGANG_TOT_V1 kein Plan ohne Messwert: ein Satz vor und nach der Frist (%s)' % t_)
+    t_ = kp_({'akku.soc': tot, 'aus.verteiler': {'lu': 20000, 'a': {'status': 'OK'}}})
+    ck(len(t_) == 2 and 'es fehlen Werte' not in t_[0] and 'Hausakku' in t_[1], 'EINGANG_TOT_V1 der Verteiler rechnet gar nicht: der Grund bleibt, der Akku kommt dazu (%s)' % t_)
+    t_ = [kp_({}), kp_({'auto.verbunden': tot}), kp_({'akku.soc': tot}, 'rechner')]
+    L_ = lambda min_: r_kein_plan(fall_lage(_et({'aus.verteiler': {'a': {'status': 'FEHLER: x_ladezustand'}}}, eingang={'plan': j - 60 * min_}, befunde=[EINGANG_FEHLT_PLAN + 'x']), TAB_TEST, kat, j))[0]
+    ck([L_(m_).startswith(EINGANG_FEHLT_PLAN + 'sie sind wieder da') for m_ in (30, 31)] == [True, False], 'EINGANG_TOT_V1 kein Plan: der Messwert ist wieder da, der Planer bekommt 30 min')
+    ck([len(x_) for x_ in t_] == [1, 2, 1] and all('x_ladezustand' in x_[0] for x_ in t_), 'EINGANG_TOT_V1 kein Plan aus anderem Grund: der Grund bleibt, die Wallbox kommt dazu (%s)' % t_)
+
+    def frost_(Q_, wer='integration', neu=None):   # der Netzzaehler: Alter je Quelle
+        L = fall_lage({'_vorher': {}, 'netz.w': nz_(tuple(S_ + k_ for k_ in Q_), s='1', lu=36000), '_roh': {S_ + k_: w_ for k_, w_ in Q_.items()}}, TAB_TEST, kat, j)
+        L.melder = wer
+        for k_ in neu or ():
+            L.Z[S_ + k_]['last_reported'] = dt.datetime.fromtimestamp(j - 5, dt.timezone.utc).isoformat()
+        return netz_min(L, L.n('netz.w'))
+    null_ = dict(s='0', lc=36000)
+    ck([frost_({'b': da_, 'e': null_}), frost_({'b': dict(s='350', lc=900), 'e': null_}), frost_({'b': dict(s='0.0', lc=120), 'e': null_}), frost_({'b': da_, 'e': dict(s='1200', lc=36000)}),
+        frost_({'b': dict(s='350', lc=900)}, neu=('b',)), frost_({'b': dict(s='350', lc=900)}, wer='rechner', neu=('b',))] == [0, 15, 2, 600, 0, 15],
+       'QUELLE_NENNEN_V1 Netzzaehler: die Einspeisung steht nachts still auf 0, das ist kein Ausfall; der Bezug und eine Einspeisung ueber 0 schon')
+    ck(ausfall_({'akku.soc': tot}, 'rechner') == [] and 'Gen24' in ausfall_({'netz.w': tot}, 'rechner')[0], 'AUSFALL_FREMD_V1 mit Rechner wie bisher')
+    L = fall_lage({'_vorher': {}, 'netz.w': {'lu': 7260}}, TAB_TEST, kat, j); L.melder = 'integration'
+    ck('weder Netzbezug' in rechne(L)['netzzaehler']['texte'][0], 'AUSFALL_FREMD_V1 eingefrorener Zaehler ohne WP-Worte')
     globals()['OHNE_RECHNER'] = False
     try:
         L = fall_lage({'_vorher': {}}, TAB_TEST, kat, j)
@@ -3816,6 +4326,141 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
         ck(all((rechne(L).get(k) or {}).get('np') != OHNE_RECHNER_GRUND for k in OHNE_RECHNER_STILL), 'OHNE_RECHNER False: alles rechnet wie V12')
     finally:
         globals()['OHNE_RECHNER'] = True
+
+
+def verlauf_netz(ck, kat, j):   # NETZ_TAKT_V1: drei Tage, der Zaehler sendet nur alle 15 min; danach bleibt er auf einer Zahl
+    v, laut, erst, t0 = None, 0, None, j - 3 * 86400
+    for n in range(3 * 288 + 36):
+        t = t0 + 300 * n
+        neu = min(t - t % 900, j)
+        L = fall_lage(_et({'netz.w': {'s': str(200 + int(neu / 900) % 7), 'a': _W, 'lc': t - neu, 'lu': (t - neu) if t <= j else 20}}, netz_takt=v), TAB_TEST, kat, t)
+        r_ = r_netzzaehler(L)
+        v = json.loads(json.dumps(netz_takt(L)))
+        laut += bool(r_) and t <= j
+        erst = (t - j) / 60 if r_ and erst is None else erst
+    ck(laut == 0 and erst == 50, 'Netzzaehler sendet alle 15 min: nie gemeldet, klebt er, nach dem Dreifachen (%s, %s)' % (laut, erst))
+    v, um, erst = None, None, None   # sendet jede Minute; vor zwei Tagen war die App acht Stunden aus
+    for n in range(3 * 288 + 36):
+        t = t0 + 300 * n
+        if 200 <= n < 296:
+            continue
+        L = fall_lage(_et({'netz.w': {'s': str(201 + (n if t <= j else 0) % 7), 'a': _W, 'lc': 20 if t <= j else t - j, 'lu': 20 if t <= j else t - j}}, netz_takt=v, eingang={'um': um}), TAB_TEST, kat, t)
+        r_ = r_netzzaehler(L)
+        v, um = json.loads(json.dumps(netz_takt(L))), t
+        erst = (t - j) / 60 if r_ and erst is None else erst
+    ck(erst == 20, 'eine Pause der App ist keine Pause des Zaehlers (%s)' % erst)
+    for noch, weg, soll in ((False, False, 1445), (True, True, 20), ('einmal', False, 1445)):   # stirbt auf 0; sendet er sonst auch dieselbe Zahl noch einmal? weg: am Vortag 8 h unavailable
+        v, um, erst, laut = None, None, None, 0
+        for n in range(3 * 288 + 300):
+            t = t0 + 300 * n
+            lebt, tot = t <= j, weg and 400 <= n < 496
+            L = fall_lage(_et({'netz.w': {'s': 'unavailable' if tot else '0' if not lebt or n % 3 else str(200 + n % 7), 'a': _W, 'lc': 300 * (n % 3) + 20 if lebt else t - j, 'lu': 300 * (n % 3) + 20 if lebt else t - j}}, netz_takt=v, eingang={'um': um}), TAB_TEST, kat, t)
+            if noch is True or noch and n % 288 == 7:   # 'einmal': HA startet einmal am Tag neu und liest denselben Wert noch einmal
+                L.Z[L.n('netz.w')]['last_reported'] = dt.datetime.fromtimestamp(t - 5 if lebt else j, dt.timezone.utc).isoformat()
+            r_ = r_netzzaehler(L)
+            v, um = json.loads(json.dumps(netz_takt(L))), t
+            laut += bool(r_) and lebt
+            erst = (t - j) / 60 if r_ and erst is None else erst
+        ck(laut == 0 and erst == soll, 'Netzzaehler stirbt auf 0 (sendet Gleiches %s, vorher weg %s): %s statt %s min, falsch %s' % (noch, weg, erst, soll, laut))
+
+
+def verlaeufe(ck, verlauf):   # EINGANG_TOT_V1: mehrere Tage am Stueck
+    hell = lambda mi: 510 <= mi % 1440 < 930
+    pv = lambda mi, da=True: {'pv.w': str(500 + mi % 7) if hell(mi) and da else 'unavailable'}
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **({} if hell(mi) else {'akku.soc': 'unavailable'})), 3)
+    ck(n_ == [] and l_ == [], 'Verlauf: Wechselrichter und Akku schlafen jede Nacht -> still (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **({'netz.w': 'unavailable'} if mi >= 600 else {})), 2, neustart=(1200, 1980))
+    ck([x_[0] for x_ in n_] == [750] and l_ == [], 'Verlauf: Ausfall ueber zwei Neustarts -> eine Meldung, keine Entwarnung (%s %s)' % (n_, l_))
+    n_, l_ = verlauf(lambda mi: dict(pv(mi, not 1560 <= mi < 3700), **({'netz.w': 'unavailable', 'akku.soc': 'unavailable'} if 1560 <= mi < 3700 else {})), 3)
+    ck(len(n_) == 1 and len(l_) == 1, 'Verlauf: Wechselrichter stirbt nachts -> eine Meldung, auch wenn morgens die PV fehlt, eine Entwarnung (%s %s)' % (n_, l_))
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **{k: 'unavailable' for k, a_, b_ in (('ww.oben_c', 600, 840), ('haus.eg_c', 600, 1300), ('aussen.kessel_c', 780, 1300), ('preis.tibber', 780, 1300)) if a_ <= mi < b_}), 1)
+    ck([x_[0] for x_ in n_] == [750, 930], 'Verlauf: zwei Ursachen -> zwei Meldungen, keine dritte, wenn eine Gruppe schrumpft (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: pv(mi, not 1440 <= mi < 4320), 4, neustart=(2200,))
+    ck(n_ == [], 'Verlauf: zwei Tage Schnee mit Neustart -> still (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: pv(mi, mi < 2010), 2)
+    ck([x_[0] for x_ in n_] == [2160], 'Verlauf: die PV liefert morgens und stirbt um halb zehn -> nach gut zwei Stunden, nicht der Schlaf der Nacht (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: pv(mi, mi < 1970), 2)
+    ck([x_[0] for x_ in n_] == [2130], 'Verlauf: die PV stirbt 20 min nach dem Aufwachen mit 500 W -> am selben Tag (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: {'pv.w': '-%d' % (500 + mi % 7) if hell(mi) and mi < 1970 else 'unavailable'}, 2)
+    ck([x_[0] for x_ in n_] == [2130], 'Verlauf: dasselbe mit einer Quelle, die ihre Erzeugung als Minus meldet (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **({'akku.soc': 'unavailable'} if mi == 960 or mi >= 1200 else {})), 1)
+    ck([x_[0] for x_ in n_] == [1350], 'Verlauf: kurze Luecke am Abend, der Akku stirbt um acht -> am selben Abend (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **({} if hell(mi) or mi % 1440 == 1320 else dict.fromkeys(('netz.w', 'akku.lade_w', 'akku.entlade_w'), 'unavailable'))), 2.5)
+    ck(n_ == [] and l_ == [], 'Verlauf: Netzzaehler und Akku-Leistung schlafen mit und antworten nachts einmal -> still (%s)' % n_)
+
+
+def selbsttest_eingang(ck, tmp, j):   # EINGANG_TOT_V1 (WAECHTER_V16)
+    kat = Katalog(KatAttrappe())
+
+    def merker(st, wer='integration', **v):
+        L = fall_lage(_et({'aus.verteiler': {'a': {'auto_ladung': st}}}, wer=wer, eingang=v), TAB_TEST, kat, j)
+        e = stand_rechnen(L, rechne(L), rechne_hinweise(L)).get(EINGANG_MERKER, 'fehlt')
+        return e if e == 'fehlt' else e['evcc']
+    ck([merker('OK'), merker('RUECKFALL: SoC unbekannt'), merker('AUS: kein Auto', evcc=9), merker(EVCC_TOT, evcc=9), merker('nicht gelesen', evcc=9), merker(EVCC_TOT), merker('OK', wer='rechner')]
+       == [j, j, None, 9.0, 9.0, None, 'fehlt'], 'evcc: der Merker haelt, wann es zuletzt antwortete, und nur ohne Rechner')
+    L = fall_lage(_et(dict(_EV), eingang={'evcc': j - 9400, 'evcc_tot': j - 9260}, befunde=['evcc antwortet nicht seit x']), TAB_TEST, kat, j)
+    L.evcc_da = False
+    ck(r_eingang_tot(L) == [] and eingang_stand(L)['evcc'] is None, 'EVCC_WEG_V1 Adresse entfernt: keine Meldung mehr')
+    for wort, soll in (('nein', None), ('ja', j)):
+        d, _ = lauf(home=os.path.join(tmp, 'evcc_' + wort), jetzt=j, lies=lambda: baue_zustaende(fall_spec(_et(), TAB_TEST), j, TAB_TEST, kat), namen=TAB_TEST, katalog=kat, setze=lambda *a: None, frei=False,
+                    geraete=lambda k_, hh: None, env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein', 'ES_EVCC': wort})
+        ck(d['stand'][EINGANG_MERKER]['evcc'] == soll, 'EVCC_WEG_V1 ES_EVCC=%s kommt aus der Umgebung' % wort)
+    kw = KatAttrappe()
+    kw.dinge = lambda art=None: [{'platz': 'hausakku', 'kennwerte': {'kap_kwh': 5}}]
+    m = _et({'akku.soc': {'s': '50', 'lc': 21660}, 'akku.lade_w': {'s': '1100', 'a': _W}}, eingang={'fluss': '{E-3600}'})
+    ck([len(r_eingang_tot(fall_lage(m, TAB_TEST, k, j))) for k in (kat, Katalog(kw))] == [0, 1], 'Ladestand steht: gemessen an der Groesse des Akkus am Standort')
+    L = fall_lage(_et({'pv.w': {'s': '6', 'lc': 21660, 'a': _KW}}, hell=400), TAB_TEST, kat, j)
+    L.Z[L.n('pv.w')]['last_reported'] = iso(j - 30)
+    ck(r_eingang_tot(L) == [], 'PV sendet am Tag stundenlang dieselbe Zahl (Wechselrichter an seiner Grenze): still')
+    ck(len({merk_schluessel(t) for t in ('Keine Werte seit 10.11. 09:34: A, B -- x', 'Keine Werte seit 10.11. 09:34: B -- y', 'Keine Werte seit 10.11. 09:54: C -- x')}) == 2, 'Schluessel: der Beginn, nicht die Geraete')
+
+    def verlauf(f, tage, neustart=()):
+        """[(Minute, neu reif)] ueber viele Takte mit dem Stand des Vortakts; f(minute) -> {Rolle: Zustand}"""
+        home, neu, leer, lc = os.path.join(tmp, 'verlauf_%d' % len(os.listdir(tmp))), [], [], {}
+        nur = {k: w for k, w in TAB_TEST.items() if k != 'namen'}
+        nur['namen'] = {k: w for k, w in TAB_TEST['namen'].items() if k != 'systemcheck'}
+        t0 = j - j % 86400
+        reif_ = False
+        for n in range(int(tage * 144)):   # alle 10 min
+            mi, t = n * 10, t0 + 600 * n
+            x = dict({k: '20' for _n, _f, R in EINGANG_TEILE for k in R}, **f(mi))
+            tag = 480 <= mi % 1440 < 960
+            if mi in neustart:
+                lc = {k: (v[0], t) for k, v in lc.items()}
+            mods = {}
+            for k, v in dict(x, sonne_='above_horizon' if tag else 'below_horizon').items():
+                if v is not None and lc.get(k, (None,))[0] != v:
+                    lc[k] = (v, t)
+                mods[k] = None if v is None else {'s': v, 'lc': t - lc[k][1], 'lu': 20, 'a': dict(_W)}
+            so = mods.pop('sonne_')
+            Z = baue_zustaende(fall_spec(_et(dict(mods, _roh={})), TAB_TEST), t, TAB_TEST, kat)
+            Z['sun' + '.sun'] = {'state': so['s'], 'last_changed': iso(t - so['lc']), 'last_updated': iso(t - so['lc']),
+                                 'attributes': {'next_rising': iso(t0 + 86400 * ((mi - 480) // 1440 + 1) + 28800), 'next_setting': iso(t0 + 86400 * ((mi - 960) // 1440 + 1) + 57600)}}
+            d, _ = lauf(home=home, jetzt=t, lies=lambda: Z, namen=nur, katalog=kat, setze=lambda *a: None, frei=False, geraete=lambda k_, hh: None, env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
+            neu += [(mi, x_) for x_ in d['stand']['befund_neu'] if x_.startswith(('Keine Werte', 'Kein Plan'))]
+            r_ = any(k_.startswith('Keine Werte') for k_ in d['stand']['befund_reif'])
+            if reif_ and not r_:
+                leer.append(mi)
+            reif_ = r_
+        return neu, leer
+
+    def schnell(pfad, d):   # 1900 Takte: dieselben Daten ohne Einrueckung und ohne fsync, sonst dauert der Selbsttest viermal so lang
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        with open(pfad, 'w', encoding='ascii') as f:
+            f.write(json.dumps(d))
+    verlauf_netz(ck, kat, j)
+    schreibe_echt = schreibe_atomar
+    globals()['schreibe_atomar'] = schnell
+    try:
+        verlaeufe(ck, verlauf)
+    finally:
+        globals()['schreibe_atomar'] = schreibe_echt
+    globals()['AUSFALL_FREMD'] = False
+    try:
+        L = fall_lage(_et({'akku.soc': _U}), TAB_TEST, kat, j)
+        ck(r_eingang_tot(L) == [] and merker('OK') == 'fehlt', 'AUSFALL_FREMD False: wie V15')
+    finally:
+        globals()['AUSFALL_FREMD'] = True
 
 
 def selbsttest_umschalt(ck, tmp, j):   # UMSCHALT_STAND_V1 (WAECHTER_V8)
@@ -4136,6 +4781,75 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    return AUSFALL_FREMD and getattr(L, 'melder', None) == 'integration'", "    return AUSFALL_FREMD", 'V16: auch mit Rechner'),
+    ("not {'reihe', 'zaehler'} & set(L.z(e).attributes['norm'])]", "True]", 'V16: Luecke einer Vorhersage-Reihe gemeldet'),
+    (" if n != EINGANG_AKKU_W or EINGANG_AKKU not in N]", "]", 'V16: der Akku steht zweimal im Text'),
+    (" or getattr(L, 'evcc_da', True) is False:", ":", 'EVCC_WEG_V1: Adresse entfernt, trotzdem gemeldet'),
+    (".get('ES_EVCC') != 'nein'", ".get('ES_EVCC') != 'nie'", 'EVCC_WEG_V1: Auskunft von start.py wirkt nicht'),
+    ("('akku.lade_w', 'akku.entlade_w')),", "()),", 'V16: tote Akku-Leistung bleibt stumm'),
+    (" and (um is None or L.jetzt - um <= NETZ_TAKT_LUECKE_S):", ":", 'NETZ_TAKT_V1: eine Pause der App gilt als Takt des Zaehlers'),
+    (" and tag - int(t) <= NETZ_TAKT_TAGE", "", 'NETZ_TAKT_V1: eine alte Pause verfaellt nie'),
+    ("        sonst = NETZ_NULL_MIN\n    elif", "        pass\n    elif", 'NETZ_TAKT_V1: auf 0 geregelt gilt als eingefroren'),
+    ("    aus['gleich'] = L.jetzt if noch and len(bei) >= 5 else", "    aus['gleich'] = None if noch else", 'NETZ_TAKT_V1: merkt nicht, dass er dieselbe Zahl sendet'),
+    ("L.jetzt if noch and len(bei) >= 5 else", "L.jetzt if noch else", 'NETZ_TAKT_V1: eine Wiederholung nach einem Neustart gilt als Takt'),
+    (" and L.jetzt - m['gleich'] <= NETZ_TAKT_TAGE * 86400)", ")", 'NETZ_TAKT_V1: dieselbe Zahl gilt fuer immer'),
+    ("neu.get(k) if k in neu else None, 'pausen'", "neu.get(k) if k in neu else v, 'pausen'", 'NETZ_TAKT_V1: ein Ausfall gilt als Takt des Zaehlers'),
+    ("((q, abs(_eingang_w(L.z(q)))", "((q, (_eingang_w(L.z(q)))", 'V16: PV mit Minus gilt als schlafend'),
+    ("any(abs(_eingang_w(L.z(q)) or 0) > EINGANG_PV_KLEIN_W", "any((_eingang_w(L.z(q)) or 0) > EINGANG_PV_KLEIN_W", 'V16: PV mit Minus beendet die Nacht nicht'),
+    ("        va = {}   # die Sonne", "        pass   # die Sonne", 'V16: Ausfall am Morgen gilt als Schlaf der Nacht'),
+    ("            if L.jetzt - seit < EINGANG_WACH_S:", "            if True:", 'V16: kurze Luecke am Abend, danach alles Schlaf'),
+    ("                schlief[x], wach[x] = v, seit", "                pass", 'V16: nachts einmal geantwortet, danach ausgefallen'),
+    ("EINGANG_SCHLAEFT_MIT = (EINGANG_AKKU, EINGANG_AKKU_W, EINGANG_NETZ)", "EINGANG_SCHLAEFT_MIT = (EINGANG_AKKU, EINGANG_NETZ)", 'V16: die Akku-Leistung schlaeft nicht mit'),
+    ("            if _eingang_zahl(v.get('seit')) and (v.get('wartet') is True) <= wartet:", "            if False:", 'V16: ein Neustart ist eine Entwarnung'),
+    (" and (v.get('wartet') is True) <= wartet:", ":", 'V16: unknown zaehlt als Ausfall mit'),
+    ("    if alter <= S['ausfall_max_min']:", "    if False:", 'V16: erst nach der Frist'),
+    ("    if x['wartet'] and name in EINGANG_WARTET and", "    if False and", 'V16: Verdichter nach dem Neustart'),
+    ("T[x]['seit'] < g['seit'] and (EINGANG_AKKU", "(EINGANG_AKKU", 'V16: PV-Ausfall am Tag verschwindet in einer alten Meldung'),
+    (" and g['namen'] != n and _eingang_schlaeft(L, T):", " and g['namen'] != n:", 'V16: wieder OK, obwohl die PV am Tag ausfiel'),
+    ("    evcc_tot = _eingang_zahl(alt.get('evcc_tot')) if evcc is not None and evcc < L.jetzt else None", "    evcc_tot = evcc if evcc is not None and evcc < L.jetzt else None", 'V16: evcc gemeldet, weil es keinen Plan gibt'),
+    ("    if v is None or L.min_seit(v.last_updated) > S['lxc_max_min']:\n        return []\n    st = ", "    if v is None:\n        return []\n    st = ", 'V16: falscher Grund bei Kein Plan'),
+    ("    return name != EINGANG_WALLBOX or evcc is not None", "    return True", 'V16: ausgeschaltete Wallbox'),
+    ("        return wach and (not _eingang_schlaeft(L, T) or alter > EINGANG_SCHNEE_MIN)", "        return True", 'V16: PV nachts'),
+    ("    if not alt and hell is None and EINGANG_PV in T:", "    if False:", 'V16: Einrichtung bei Nacht'),
+    (" and (not _eingang_schlaeft(L, T) or alter > EINGANG_SCHNEE_MIN)", "", 'V16: Schnee'),
+    ("    return wach or not _eingang_schlaeft(L, T, name)", "    return True", 'V16: der Akku schlaeft mit dem Wechselrichter'),
+    ("            n = []   # die anderen sind wieder da", "            pass   # die anderen sind wieder da", 'V16: schlafende PV haelt die Meldung'),
+    ("            g = next((g for g in G if T[x]['seit'] < g['seit'] and (EINGANG_AKKU in g['namen'] or EINGANG_NETZ in g['namen'])), None)", "            g = None", 'V16: morgens eine zweite Meldung'),
+    ("        elif kette and T[x]['seit'] - T[kette[-1][-1]]['seit'] <= EINGANG_ZUSAMMEN_S:", "        elif False:", 'V16: je Geraet eine Meldung trotz einer Ursache'),
+    ("        if any(x in kein for x in N) or set(N) <= ja:   # das sagt", "        if set(N) <= ja:   # das sagt", 'V16: Kein Plan und Messwert doppelt'),
+    ("    N = _eingang_plan_namen(L)\n    if N:", "    N = []\n    if N:", 'V16: Kein Plan ohne den Messwert'),
+    ("    if t.startswith('Keine Werte seit '):   # EINGANG_TOT_V1: jeder", "    if False:   # EINGANG_TOT_V1: jeder", 'V16: Schluessel aus dem Text'),
+    ("                gleich[k][1] = min(t, v[1])\n", "", 'V16: gemeldeter Stillstand vergisst seinen Beginn'),
+    (" or set(N) <= ja:", ":", 'V16: Prognose doppelt'),
+    ("if x and (vor[n] or n not in da)}", "if x}", 'V16: evcc ueberschreibt die gemeldete Wallbox'),
+    ("if x and (vor[n] or n not in da)}", "if x and n not in da}", 'V16: evcc gemeldet, dann die Wallbox noch einmal'),
+    ("    if 'akku.soc' in L._c['halten'] or ", "    if ", 'V16: Ladestand wieder OK, weil der Akku ruht'),
+    ("v[0] == z.state and _eingang_zahl(v[1])", "_eingang_zahl(v[1])", 'V16: Stillstand gilt trotz neuer Zahl'),
+    ("                wartet = False   # der", "                pass   # der", 'V16: unknown nach dem Neustart ist eine Entwarnung'),
+    ("    if um and um < ab:", "    if False:", 'V16: App war ueber den Sonnenuntergang aus'),
+    ("    if um and um < ab:", "    if um:", 'V16: Luecke, obwohl die App den Sonnenuntergang sah'),
+    ("            T[x]['seit'] = min(T[x]['seit'], v)\n", "            pass\n", 'V16: nachts einmal geantwortet'),
+    ("w <= EINGANG_PV_KLEIN_W for w in W) and (tags or not L.sonne_bekannt)", "w <= EINGANG_PV_KLEIN_W for w in W)", 'V16: PV starb nachts bei 0 W'),
+    ("        return all(w is not None and w <= EINGANG_PV_KLEIN_W for w in W)", "        return False and all(w is not None and w <= EINGANG_PV_KLEIN_W for w in W)", 'V16: Nebel'),
+    ("        Z = list(v) if bekannt else ", "        Z = ", 'V16: Sonne fehlt einen Takt'),
+    ("prog = _eingang_zahl(alt.get('prognose')) if p is None or p.state in TOT else None", "prog = _eingang_zahl(alt.get('prognose')) if p is None else None", 'V16: Prognose nach dem Neustart wieder OK'),
+    (" + tuple('RUECKFALL: %d Autos' % n for n in range(2, 10))", "", 'V16: zwei Autos'),
+    ("for q in Q if L.z(q) is not None and L.z(q).state in TOT]", "for q in Q if L.z(q) is not None and L.z(q).state in ('unavailable', 'unknown')]", 'V16: leerer Zustand'),
+    ("    if W and min(W) > 0:", "    if False:", 'NETZ_TAKT_V1: Zaehler klebt und sendet weiter'),
+    ("L.z(q).state not in TOT and fl(L.z(q).state, 0) != 0]", "L.z(q).state not in TOT]", 'NETZ_TAKT_V1: 0 klebt nicht'),
+    ("    elif L.jetzt - m['ab'] >= NETZ_TAKT_S and 0 < 3 * lang <= sonst:", "    if 0 < 3 * lang <= sonst:", 'NETZ_TAKT_V1: Takt zu frueh geglaubt'),
+    ("    return max(sonst, ii(1.5 * lang))", "    return sonst", 'NETZ_TAKT_V1: Zaehler, der selten sendet'),
+    ("    return not any(w is not None and abs(w) >= 20", "    return any(w is not None and abs(w) >= 20", 'NETZ_TAKT_V1: grobe Stufen'),
+    ("max(P.get(str(tag), 0), neu[k] - v)", "P.get(str(tag), 0)", 'NETZ_TAKT_V1: lernt den Takt nicht'),
+    (" and (L.jetzt - st['fluss']) / 60 >= EINGANG_FLUSS_MIN", "", 'V16: Ladestand beim ersten Watt'),
+    ("if w > EINGANG_SOC_ANTEIL_H * 1000 * _eingang_kap(L) else None", "", 'V16: ruhender Akku gemeldet'),
+    (" and (L.jetzt - neu) / 60 > EINGANG_PV_STEHT_MIN)", ")", 'V16: Wechselrichter an seiner Grenze'),
+    ("    f = {'W': 1.0, 'kW': 1000.0, 'MW': 1e6}.get(e) if isinstance(e, str) else None", "    f = {'W': 1.0, 'kW': 1000.0, 'MW': 1e6}.get(e)", 'V16: krumme Einheit'),
+    ("    return ([x for x in q if isinstance(x, str)] if QUELLE_NENNEN and isinstance(q, dict) else []) or [eid]", "    return [eid]", 'QUELLE_NENNEN_V1: Name und Zeit des umgerechneten Werts'),
+    ("    return max(an) if an else min(m for _n, m in A) if A else", "    return max(m for _n, m in A) if A else", 'QUELLE_NENNEN_V1: die Einspeisung steht nachts still, Fehlalarm'),
+    ("    return max(an) if an else min(m for _n, m in A) if A else", "    return min(m for _n, m in A) if A else", 'QUELLE_NENNEN_V1: ein stehender Zaehler ueber 0 faellt nicht auf'),
+    ("ts(d.get('last_reported'), 0) if getattr(L, 'melder', None) == 'integration' else 0)", "0)", 'QUELLE_NENNEN_V1: derselbe Wert neu gemeldet zaehlt nicht'),
+    ("    fremd = AUSFALL_FREMD and getattr(L, 'melder', None) == 'integration'", "    fremd = AUSFALL_FREMD", 'AUSFALL_FREMD_V1: mit Rechner wie bisher'),
     ("        elif (L.jetzt - m) / 86400 > TEST_FRIST_TAGE:", "        elif (L.jetzt - m) / 86400 > TEST_TAGE:", 'V13 Frist: 28 Tage'),
     ("        if not isinstance(g, dict) or g.get('scharf') is not True or", "        if not isinstance(g, dict) or", 'V13 Frist: nur scharf'),
     ("        if not isnum(m):\n            out.append('Schalt-Test von ' + nm + ' abgelaufen", "        if not isnum(m):\n            continue\n            out.append('Schalt-Test von ' + nm + ' abgelaufen", 'V13 Frist: abgelaufen meldet'),
@@ -4200,12 +4914,12 @@ def mutanten():   # GERAET_ZEUGE_V1
     src = open(os.path.abspath(__file__), encoding='ascii').read()
     kopf = src[:src.index('MUTANTEN = [')]
     wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    rot = leben = 0
-    for alt, neu, was in MUTANTEN:
+    from concurrent.futures import ThreadPoolExecutor
+
+    def einer(m):
+        alt, neu, was = m
         if kopf.count(alt) != 1:
-            print('  FEHL Mutant nicht eindeutig: %s' % was)
-            leben += 1
-            continue
+            return None, was
         td = tempfile.mkdtemp(prefix='mut_waechter_')
         try:
             for o_ in ('motor', 'basis'):
@@ -4215,9 +4929,12 @@ def mutanten():   # GERAET_ZEUGE_V1
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'motor', 'waechter.py'), '--selbsttest'], capture_output=True, text=True, timeout=600)
         finally:
             shutil.rmtree(td, ignore_errors=True)
-        b = r.returncode != 0
-        print('  %s %s' % ('rot ' if b else 'LEBT', was))
-        rot, leben = rot + b, leben + (not b)
+        return r.returncode != 0, was
+    rot = leben = 0
+    with ThreadPoolExecutor(max(1, int(os.environ.get('ES_MUT_N') or min(4, os.cpu_count() or 1)))) as pool:   # ES_MUT_N wie mutanten_lauf.py
+        for b, was in pool.map(einer, MUTANTEN):
+            print('  FEHL Mutant nicht eindeutig: %s' % was if b is None else '  %s %s' % ('rot ' if b else 'LEBT', was))
+            rot, leben = rot + bool(b), leben + (not b)
     print('MUTANTEN %s: %d rot / %d leben' % (VERSION, rot, leben))
     return 0 if leben == 0 else 1
 
@@ -4662,11 +5379,11 @@ FAELLE = [
     ('not_aus', '12 h 1 min', _sp(not_aus_seit='{T-43260}'), ['Akku-Steuerung seit 23:34 angehalten (mehr als 12 h)']),
     ('not_aus', 'Zeuge alt', dict(_sp(not_aus_seit='{T-86400}'), **{'aus.platte_frei': {'a': {'publiziert_um': '{T-2760}', 'sperre': {'not_aus_seit': '{T-86400}'}}}}), []),
     ('not_aus', 'Zahl statt Zeit', _sp(not_aus_seit=12345), []),
-    ('motor_absturz', 'zwei', _sp(absturz=['hausakku', 'd2']), ['Nach einem Absturz des Motors stellt Hausakku, Balkonakku nicht mehr nach Plan']),
+    ('motor_absturz', 'zwei', _sp(absturz=['hausakku', 'd2']), ['Nach einem Absturz des Motors stellt Hausakku, Zusatzakku nicht mehr nach Plan']),
     ('motor_absturz', 'fremd', _sp(absturz=['x', 3]), ['Nach einem Absturz des Motors stellt x nicht mehr']),
     ('motor_absturz', 'Text statt Liste', _sp(absturz='hausakku'), []),
     ('selbsttest_geraete', 'Version', _sp(selbsttest=['d2'], aus={'d2': 'Selbsttest: integration_version 1 -> 2 (unbekannt)'}),
-     ['Nach einem Update kennt die Steuerung die Version der Anbindung am Balkonakku nicht -- Balkonakku stellt nur noch den Grundzustand']),
+     ['Nach einem Update kennt die Steuerung die Version der Anbindung am Zusatzakku nicht -- Zusatzakku stellt nur noch den Grundzustand']),
     ('selbsttest_geraete', 'Stellglied', _sp(selbsttest=['hausakku'], aus={'hausakku': 'Selbsttest: abgabe.entity a -> b'}), ['Nach einem Update kennt die Steuerung ein Stellglied am Hausakku']),
     ('selbsttest_geraete', 'ohne Grund', _sp(selbsttest=['ladeziel']), ['Nach einem Update kennt die Steuerung einen Stand am Ladeziel']),
     ('selbsttest_geraete', 'anderes Merkmal', _sp(selbsttest=['x'], aus={'x': 'Selbsttest: foo 1'}), ['Nach einem Update kennt die Steuerung foo am x nicht -- x stellt']),
@@ -4839,7 +5556,7 @@ FAELLE += [   # WAECHTER_V3: Gruppe B (Vortakt/Merker in _vorher) und C (_ce)
     ('auto_deckel_rueckfall', 'Hausakku gesperrt', _mit(ADR, _sp(aus={'hausakku': 'aus'})), []),
     ('auto_deckel_rueckfall', 'Nachlauf Hausakku', _mit(ADR, _sp(nachlauf=['hausakku'])), []),
     ('auto_deckel_rueckfall', 'Not-Aus', _mit(ADR, _sp(not_aus_seit='{T-600}')), []),
-    ('auto_deckel_rueckfall', 'nur Balkonakku gesperrt', _mit(ADR, _sp(aus={'d2': 'aus'})), ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('auto_deckel_rueckfall', 'nur Zusatzakku gesperrt', _mit(ADR, _sp(aus={'d2': 'aus'})), ['Auto-Deckel scharf, aber im Rueckfall']),
     ('byd_rueckfall', 'Rueckfall bei frischem Plan', BYR, ['BYD-Manager im Rueckfall: Plan alt -- Drossel und Entlade-Grenze ohne Plan']),
     ('byd_rueckfall', 'Anlauf 15 min', _mit(BYR, {'anlauf': {'lc': 900}}), []),
     ('byd_rueckfall', 'Anlauf 16 min', _mit(BYR, {'anlauf': {'lc': 960}}), ['BYD-Manager im Rueckfall: Plan alt']),
@@ -4867,14 +5584,14 @@ FAELLE += [   # WAECHTER_V3: Gruppe B (Vortakt/Merker in _vorher) und C (_ce)
     ('treiber_kanal', 'Folge, die nicht steht', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'text': 'Hausakku stellt nach Sicherheitsregeln: r', 'folge': ['BYD-Manager im Rueckfall']}]),
      ['Hausakku stellt nach Sicherheitsregeln: r']),
     ('treiber_kanal', 'Folge im eigenen Kanal', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'text': 'Ladeziel folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: a'},
-                                                                                            {'art': 'rueckfall', 'text': 'Balkonakku stellt nach Sicherheitsregeln: b', 'folge': ['Ladeziel folgt']}]),
+                                                                                            {'art': 'rueckfall', 'text': 'Zusatzakku stellt nach Sicherheitsregeln: b', 'folge': ['Ladeziel folgt']}]),
      ['Ladeziel folgt der Vorgabe aus dem Plan nicht']),
     ('treiber_kanal', 'Stellweg gesperrt', _mit(_sp(aus={'hausakku': 'aus'}), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'stellweg': 'hausakku', 'text': 'Hausakku stellt nach Sicherheitsregeln: r'}])), []),
     ('treiber_kanal', 'zwei Stellwege, einer gesperrt', _mit(_sp(aus={'hausakku': 'aus'}), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'stellweg': 'hausakku+d2', 'text': 'Hausakku stellt nach Sicherheitsregeln: r'}])),
      ['Hausakku stellt nach Sicherheitsregeln: r']),
-    ('treiber_kanal', 'Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'ohne_ziel', 'stellweg': 'd2', 'text': 'Balkonakku stellt nach Sicherheitsregeln: n'}])), []),
-    ('treiber_kanal', 'Abweichung trotz Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'stellweg': 'd2', 'text': 'Balkonakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: n'}])),
-     ['Balkonakku folgt der Vorgabe']),
+    ('treiber_kanal', 'Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'ohne_ziel', 'stellweg': 'd2', 'text': 'Zusatzakku stellt nach Sicherheitsregeln: n'}])), []),
+    ('treiber_kanal', 'Abweichung trotz Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'stellweg': 'd2', 'text': 'Zusatzakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: n'}])),
+     ['Zusatzakku folgt der Vorgabe']),
     ('treiber_kanal', 'Anlauf', _mit({'anlauf': {'lc': 600}}, _pl(treiber_status='BEFUND: x')), []),
     ('treiber_kanal', 'Zeuge alt', _pl(treiber_status='BEFUND: x', publiziert_um='{T-2760}'), []),
     ('evcc_hut', 'nicht steuerbar', _pl(evcc_hut=dict(EV, steuerbar=False, automatik='battery', optimizer=True)), []),
@@ -4941,6 +5658,128 @@ T_AB2 = 'Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: '
 ROL = _pl(rollen_status='BEFUND: 1', rollen_befunde=['pv.w: tot (unavailable)'])
 
 # WAECHTER_V3: Reife (befund_merk/befund_reif/befund_neu) -- (Fall, Aenderungen mit Vortakt, Erwartung (Merker, reif, neu)); das Gate vergleicht dazu je Lage mit dem YAML
+
+def _et(mods=None, hell=None, wer='integration', **vorher):   # EINGANG_TOT_V1: ein Haus ohne Rechner mit gesunden Werten, dazu die Aenderungen des Falls; hell = Minuten seit Sonnenaufgang
+    m = {k: {'s': '20', 'a': {'unit_of_measurement': 'W'}} for _n, _f, R in EINGANG_TEILE for k in R}
+    m.update({'pv.w': {'s': '0', 'lc': 9000, 'a': {'unit_of_measurement': 'W'}}, 'akku.lade_w': {'s': '0', 'a': {'unit_of_measurement': 'W'}}, 'akku.entlade_w': {'s': '0', 'a': {'unit_of_measurement': 'W'}},
+              'aus.verteiler': {'a': {'auto_ladung': 'OK'}}, 'aus.zeitreihe_plan_48h': {}, '_melder': wer, '_vorher': vorher,
+              '_roh': {'sun' + '.sun': {'s': 'below_horizon' if hell is None else 'above_horizon', 'lc': 20000 if hell is None else hell * 60,
+                                          'a': {'next_rising': '{T+40000}' if hell is None else '{T%+d}' % (86400 - hell * 60), 'next_setting': '{T%+d}' % (66400 if hell is None else 28800 - hell * 60)}}}})
+    m.update(mods or {})
+    return m
+
+
+_U = {'s': 'unavailable', 'lc': 7260}   # tot seit 121 min
+_S = 'Keine Werte seit 10.11. 09:34: '
+_W, _KW = {'unit_of_measurement': 'W'}, {'unit_of_measurement': 'kW'}
+_EV = {'aus.verteiler': {'a': {'auto_ladung': EVCC_TOT + ' (x)'}}}
+_PV = 'sensor' + '.k_pv_w'
+_NT = {'netz_takt': {'ab': '{E-200000}', 'sendet': {'neu': '{E-660}', 'pausen': {'99999': 200}}, 'wert': {'neu': None, 'pausen': {}}}}
+_PE = lambda art, seit: {'aus.zeitreihe_plan_48h': {'a': {'pv_ersatz': {'art': art, 'seit': seit}}}}
+_DA = {'evcc': '{E-60}'}
+FAELLE += [   # EINGANG_TOT_V1 (WAECHTER_V16)
+    ('eingang_tot', 'gesund bei Nacht', _et(), []),
+    ('eingang_tot', 'gesund am Tag', _et(hell=400), []),
+    ('eingang_tot', 'mit Rechner still', _et({'akku.soc': _U}, wer='rechner'), []),
+    ('eingang_tot', 'Akku 120 min', _et({'akku.soc': {'s': 'unavailable', 'lc': 7200}}), []),
+    ('eingang_tot', 'Akku 121 min', _et({'akku.soc': _U}), [_S + 'Hausakku -- der Plan kennt seinen Ladestand nicht (in Home Assistant: {e:akku.soc})']),
+    ('eingang_tot', 'Akku mit Namen', _et({'akku.soc': dict(_U, a={'friendly_name': 'Batterie'})}), [_S + 'Hausakku -- der Plan kennt seinen Ladestand nicht (in Home Assistant: Batterie, {e:akku.soc})']),
+    ('eingang_tot', 'Akku unknown', _et({'akku.soc': dict(_U, s='unknown')}), [_S + 'Hausakku']),
+    ('eingang_tot', 'Neustart: neuer Stempel, der Beginn bleibt', _et({'akku.soc': dict(_U, lc=60)}, eingang={'tot': {'Hausakku': {'seit': '{E-7260}'}}}), [_S + 'Hausakku']),
+    ('eingang_tot', 'Entity weg, eben erst', _et({'akku.soc': None}), []),
+    ('eingang_tot', 'Entity weg seit 121 min', _et({'akku.soc': None}, eingang={'tot': {'Hausakku': {'seit': '{E-7260}'}}}), [_S + 'Hausakku -- der Plan kennt seinen Ladestand nicht (in Home Assistant: {e:akku.soc} gibt es nicht mehr)']),
+    ('eingang_tot', 'zwei Fuehler, ein Geraet', _et({'puffer.oben_c': _U, 'puffer.unten_c': _U}), [_S + 'Pufferspeicher -- der Plan kennt den Vorrat an Waerme nicht (in Home Assistant: {e:puffer.oben_c} und 1 weitere)']),
+    ('eingang_tot', 'Verdichter unknown nach Neustart', _et({'wp.verdichter': dict(_U, s='unknown')}), []),
+    ('eingang_tot', 'Verdichter unknown seit gestern', _et({'wp.verdichter': dict(_U, s='unknown', lc=604860)}), ['Keine Werte seit 03.11. 11:34: Waermepumpe']),
+    ('eingang_tot', 'aus unknown wird ein Ausfall: der zaehlt ab da', _et({'wp.verdichter': dict(_U, lc=600)}, eingang={'tot': {'Waermepumpe': {'seit': '{E-40000}', 'wartet': True}}}), []),
+    ('eingang_tot', 'gemeldeter Verdichter ist nach dem Neustart unknown: noch kein Wert', _et({'wp.verdichter': dict(_U, s='unknown', lc=300)}, eingang={'tot': {'Waermepumpe': {'seit': '{E-9000}', 'wartet': False}}}), ['Keine Werte seit 10.11. 09:05: Waermepumpe']),
+    ('eingang_tot', 'nur die Leistung des Akkus fehlt', _et({'akku.lade_w': _U, 'akku.entlade_w': _U}), [_S + 'Leistung des Hausakkus']),
+    ('eingang_tot', 'Akku ganz weg: eine Meldung', _et({'akku.soc': _U, 'akku.lade_w': _U, 'akku.entlade_w': _U}), [_S + 'Hausakku -- der Plan kennt seinen Ladestand nicht']),
+    ('eingang_tot', 'leerer Zustand', _et({'akku.soc': dict(_U, s='')}), [_S + 'Hausakku']),
+    ('eingang_tot', 'Sonne fehlt einen Takt: die gemerkte gilt', _et({'netz.w': dict(_U, lc=20000), '_roh': {}}, eingang={'sonne': ['{E-50000}', '{E-20000}']}), []),
+    ('eingang_tot', 'Sonne nie da, Netz tot am Tag', _et({'netz.w': _U, '_roh': {}}), [_S + 'Netzzaehler']),
+    ('eingang_tot', 'Hybrid schlaeft, die PV des anderen Wechselrichters lebt', _et({'akku.soc': dict(_U, lc=21000)}), []),
+    ('eingang_tot', 'Akku fiel lange nach Sonnenuntergang aus', _et({'akku.soc': dict(_U, lc=9000)}), ['Keine Werte seit 10.11. 09:05: Hausakku']),
+    ('eingang_tot', 'PV brachte zuletzt 60 W (Schnee, Nebel)', _et({'pv.w': dict(_U, lc=9000)}, hell=400, eingang={'pv_letzt': {_PV: 60.0}}), []),
+    ('eingang_tot', 'PV brachte zuletzt 600 W', _et({'pv.w': dict(_U, lc=9000)}, hell=400, eingang={'pv_letzt': {_PV: 600.0}}), ['Keine Werte seit 10.11. 09:05: PV-Anlage']),
+    ('eingang_tot', 'nachts 0 W, dann tot: am Morgen gemeldet', _et({'pv.w': dict(_U, lc=40000)}, hell=300, eingang={'pv_letzt': {_PV: 0.0}}), ['Keine Werte seit 10.11. 00:28: PV-Anlage']),
+    ('eingang_tot', 'nachts einmal kurz geantwortet', _et({'netz.w': _U}, eingang={'schlief': {EINGANG_NETZ: '{E-20000}'}}), []),
+    ('eingang_tot', 'die App war ueber den Sonnenuntergang aus', _et({'pv.w': _U, 'netz.w': _U}, eingang={'um': '{E-22000}'}), []),
+    ('eingang_tot', 'die App lief durch', _et({'pv.w': _U, 'netz.w': _U}, eingang={'um': '{E-300}'}), [_S + 'Netzzaehler']),
+    ('eingang_tot', 'Ladestand steht, gemeldet, der Akku ruht', _et({'akku.soc': {'s': '50', 'lc': 40000}}, befunde=['Der Ladestand des Hausakkus steht seit x'], eingang={'gleich': {'akku.soc': ['50', '{E-40000}']}}), ['Der Ladestand des Hausakkus steht seit 10.11. 00:28']),
+    ('eingang_tot', 'Ladestand steht, nach dem Neustart eine andere Zahl', _et({'akku.soc': {'s': '51', 'lc': 40000}}, befunde=['Der Ladestand des Hausakkus steht seit x'], eingang={'gleich': {'akku.soc': ['50', '{E-40000}']}}), []),
+    ('eingang_tot', 'evcc tot, die Wallbox steht auf unknown', _et(dict(_EV, **{'auto.modus': dict(_U, s='unknown', lc=20000)}), eingang={'evcc': '{E-7400}', 'evcc_tot': '{E-7260}'}), ['evcc antwortet nicht seit 10.11. 09:34']),
+    ('eingang_tot', 'evcc gemeldet, dann verschwinden auch seine Werte', _et(dict(_EV, **{'auto.modus': _U}), befunde=['evcc antwortet nicht seit x'], eingang={'evcc': '{E-9400}', 'evcc_tot': '{E-9260}'}), ['evcc antwortet nicht seit 10.11. 09:00']),
+    ('eingang_tot', 'Wallbox gemeldet, dann sagt es auch der Plan', _et(dict(_EV, **{'auto.modus': dict(_U, lc=9000)}), eingang={'evcc': '{E-8400}', 'evcc_tot': '{E-8260}', 'gruppen': [{'seit': '{E-9000}', 'namen': [EINGANG_WALLBOX]}]}), ['Keine Werte seit 10.11. 09:05: Wallbox']),
+    ('eingang_tot', 'Prognose gemeldet, dann verschwindet auch ihr Wert', _et(dict(_PE('ausfall', '{T-20000}'), **{'pv.prognose_rest_kwh': _U}), befunde=['Keine PV-Prognose seit x'], eingang={'prognose': '{E-20000}'}), ['Keine PV-Prognose seit 10.11. 06:01']),
+    ('eingang_tot', 'Prognose gemeldet, der Plan ist nach dem Neustart kurz weg', _et({'aus.zeitreihe_plan_48h': {'s': 'unavailable'}}, befunde=['Keine PV-Prognose seit x'], eingang={'prognose': '{E-20000}'}), ['Keine PV-Prognose seit 10.11. 06:01']),
+    ('eingang_tot', 'zwei Autos: evcc ist nicht gefragt', _et({'auto.modus': _U, 'aus.verteiler': {'a': {'auto_ladung': 'RUECKFALL: 2 Autos (a, b)'}}}), []),
+    ('eingang_tot', 'Wallbox ausgeschaltet', _et({'auto.verbunden': _U, 'aus.verteiler': {'a': {'auto_ladung': 'RUECKFALL: nur gemessen, x'}}}), []),
+    ('eingang_tot', 'Wallbox ueber evcc', _et({'auto.verbunden': _U}, eingang=_DA), [_S + 'Wallbox']),
+    ('eingang_tot', 'eine Ursache, zwei Geraete', _et({'akku.soc': _U, 'puffer.oben_c': dict(_U, lc=6660)}), [_S + 'Hausakku, Pufferspeicher -- der Plan rechnet ohne sie']),
+    ('eingang_tot', 'zwei Ursachen', _et({'akku.soc': dict(_U, lc=7861), 'puffer.oben_c': _U}), ['Keine Werte seit 10.11. 09:23: Hausakku', _S + 'Pufferspeicher']),
+    ('eingang_tot', 'ein Geraet ist wieder da: dieselbe Meldung', _et({'puffer.oben_c': dict(_U, lc=6900)}, eingang={'gruppen': [{'seit': '{E-7260}', 'namen': ['Hausakku', 'Pufferspeicher']}]}), [_S + 'Pufferspeicher']),
+    ('eingang_tot', 'PV schlaeft nachts', _et({'pv.w': dict(_U, lc=20000)}), []),
+    ('eingang_tot', 'PV wacht spaet auf', _et({'pv.w': dict(_U, lc=60000)}, hell=180), []),
+    ('eingang_tot', 'PV wacht gar nicht auf (Schnee)', _et({'pv.w': dict(_U, lc=75000)}, hell=300), []),
+    ('eingang_tot', 'PV fiel gestern mittags aus: am naechsten Morgen', _et({'pv.w': dict(_U, lc=90000)}, hell=300), ['Keine Werte seit 09.11. 10:35: PV-Anlage']),
+    ('eingang_tot', 'Neustart: Verdichter wartet, gehoert nicht zum Ausfall', _et({'haus.eg_c': _U, 'wp.verdichter': dict(_U, s='unknown')}), [_S + 'Raumthermometer -- ']),
+    ('eingang_tot', 'ausgeschaltete Wallbox haelt keine Meldung offen', _et({'auto.verbunden': _U, 'aus.verteiler': {'a': {'auto_ladung': 'AUS: x'}}}, eingang={'gruppen': [{'seit': '{E-7260}', 'namen': ['Raumthermometer', 'Wallbox']}]}), []),
+    ('eingang_tot', 'PV faellt am Tag aus, der Zaehler ist schon gemeldet', _et({'netz.w': dict(_U, lc=40000), 'pv.w': _U}, hell=300, eingang={'gruppen': [{'seit': '{E-40000}', 'namen': ['Netzzaehler']}]}), ['Keine Werte seit 10.11. 00:28: Netzzaehler', _S + 'PV-Anlage']),
+    ('eingang_tot', 'PV fiel am Tag mit dem Zaehler aus, der ist wieder da: keine Entwarnung', _et({'pv.w': dict(_U, lc=43200)}, eingang={'gruppen': [{'seit': '{E-43200}', 'namen': ['Netzzaehler', 'PV-Anlage']}]}), ['Keine Werte seit 09.11. 23:35: PV-Anlage']),
+    ('eingang_tot', 'PV seit 60 h weg', _et({'pv.w': dict(_U, lc=216060)}, hell=300), ['Keine Werte seit 07.11. 23:34: PV-Anlage -- die Steuerung sieht keinen Solarstrom; liegt Schnee auf den Modulen, ist das normal']),
+    ('eingang_tot', 'PV faellt am Tag aus', _et({'pv.w': _U}, hell=300), [_S + 'PV-Anlage']),
+    ('eingang_tot', 'PV gemeldet, bleibt nachts stehen', _et({'pv.w': dict(_U, lc=60)}, eingang={'tot': {'PV-Anlage': {'seit': '{E-40000}'}}, 'gruppen': [{'seit': '{E-40000}', 'namen': ['PV-Anlage']}]}), ['Keine Werte seit 10.11. 00:28: PV-Anlage']),
+    ('eingang_tot', 'Akku geht mit dem Wechselrichter schlafen', _et({'pv.w': dict(_U, lc=20000), 'akku.soc': dict(_U, lc=20000)}), []),
+    ('eingang_tot', 'evcc faellt nachts aus: Akku und PV zusammen', _et({'pv.w': _U, 'akku.soc': _U}, eingang=_DA), [_S + 'Hausakku, PV-Anlage']),
+    ('eingang_tot', 'evcc faellt bei Sonnenuntergang aus: die Wallbox schlaeft nicht', _et({'pv.w': dict(_U, lc=20000), 'akku.soc': dict(_U, lc=20000), 'auto.verbunden': dict(_U, lc=20000)}, eingang=_DA), ['Keine Werte seit 10.11. 06:01: Hausakku, Wallbox']),
+    ('eingang_tot', 'allererster Takt, evcc ist eben weg: die Wallbox schlaeft nicht', _et({'pv.w': _U, 'akku.soc': _U, 'auto.verbunden': _U, 'aus.verteiler': {'a': {'auto_ladung': 'nicht gelesen'}}}), [_S + 'Hausakku, PV-Anlage']),
+    ('eingang_tot', 'der Rest ist wieder da, die PV schlaeft', _et({'pv.w': dict(_U, lc=20000)}, eingang={'gruppen': [{'seit': '{E-20000}', 'namen': ['Hausakku', 'PV-Anlage']}]}), []),
+    ('eingang_tot', 'Wechselrichter starb nachts, morgens fehlt auch die PV', _et({'pv.w': dict(_U, lc=60000), 'akku.soc': dict(_U, lc=40000)}, hell=200, eingang={'gruppen': [{'seit': '{E-40000}', 'namen': ['Hausakku']}]}), ['Keine Werte seit 10.11. 00:28: Hausakku, PV-Anlage']),
+    ('eingang_tot', 'ohne Sonne-Entity keine PV-Meldung', _et({'pv.w': dict(_U, lc=60000), '_roh': {}}), []),
+    ('eingang_tot', 'PV steht nachts', _et({'pv.w': {'s': '60', 'lc': 7260, 'a': {}}}), ['Die PV-Leistung steht seit 10.11. 09:34 auf demselben Wert']),
+    ('eingang_tot', 'PV steht nachts, 50 W Rauschen', _et({'pv.w': {'s': '0.05', 'lc': 9000, 'a': _KW}}), []),
+    ('eingang_tot', 'PV steht am Tag', _et({'pv.w': {'s': '6', 'lc': 21660, 'a': _KW}}, hell=400), ['Die PV-Leistung steht seit ']),
+    ('eingang_tot', 'PV steht, gemeldet, Neustart', _et({'pv.w': {'s': '60', 'lc': 60, 'a': {}}}, befunde=['Die PV-Leistung steht seit x'], eingang={'gleich': {'pv.w': ['60', '{E-7260}']}}), ['Die PV-Leistung steht seit 10.11. 09:34']),
+    ('eingang_tot', 'PV steht, gemeldet, waehrend des Neustarts', _et({'pv.w': {'s': 'unavailable', 'lc': 300, 'a': {}}}, befunde=['Die PV-Leistung steht seit x'], eingang={'gleich': {'pv.w': ['60', '{E-7260}']}}), ['Die PV-Leistung steht seit 10.11. 09:34']),
+    ('eingang_tot', 'PV zufaellig wieder derselbe Wert', _et({'pv.w': {'s': '60', 'lc': 60, 'a': {}}}, eingang={'gleich': {'pv.w': ['60', '{E-7260}']}}), []),
+    ('eingang_tot', 'PV steht am Tag 360 min', _et({'pv.w': {'s': '6', 'lc': 21600, 'a': _KW}}, hell=400), []),
+    ('eingang_tot', 'Einheit krumm', _et({'pv.w': {'s': '6', 'lc': 21660, 'a': {'unit_of_measurement': ['W']}}, 'puffer.oben_c': _U}), [_S + 'Pufferspeicher']),
+    ('eingang_tot', 'Akku voll und ruhig', _et({'akku.soc': {'s': '100', 'lc': 40000}}, eingang={'fluss': '{E-3600}'}), []),
+    ('eingang_tot', 'Akku arbeitet, Ladestand steht', _et({'akku.soc': {'s': '50', 'lc': 21660}, 'akku.entlade_w': {'s': '2.1', 'a': _KW}}, eingang={'fluss': '{E-3600}'}), ['Der Ladestand des Hausakkus steht seit ']),
+    ('eingang_tot', 'Akku arbeitet erst seit eben', _et({'akku.soc': {'s': '50', 'lc': 21660}, 'akku.entlade_w': {'s': '2.1', 'a': _KW}}, eingang={'fluss': '{E-3540}'}), []),
+    ('eingang_tot', 'Akku arbeitet, Ladestand 6 h alt', _et({'akku.soc': {'s': '50', 'lc': 21600}, 'akku.lade_w': {'s': '2.1', 'a': _KW}}, eingang={'fluss': '{E-3600}'}), []),
+    ('eingang_tot', 'Prognose kurz', _et(_PE('kurz', '{T-99999}')), []),
+    ('eingang_tot', 'Prognose 180 min weg', _et(_PE('ausfall', '{T-10800}')), []),
+    ('eingang_tot', 'Prognose 181 min weg', _et(_PE('ausfall', '{T-10860}')), ['Keine PV-Prognose seit 10.11. 08:34 -- der Plan rechnet mit einem Ersatzwert']),
+    ('eingang_tot', 'gar keine Prognose, eben erst', _et(_PE('keine', None)), []),
+    ('eingang_tot', 'gar keine Prognose', _et(_PE('keine', None), eingang={'prognose': '{E-10860}'}), ['Keine PV-Prognose seit 10.11. 08:34 -- der Plan rechnet ohne Sonne']),
+    ('eingang_tot', 'Prognose-Sensor tot und Ersatz: eine Meldung', _et(dict(_PE('ausfall', '{T-10860}'), **{'pv.prognose_rest_kwh': _U})), [_S + 'Solar-Prognose']),
+    ('eingang_tot', 'evcc weg, vorher da', _et(_EV, eingang={'evcc': '{E-7260}', 'evcc_tot': '{E-7260}'}), ['evcc antwortet nicht seit 10.11. 09:34 -- das Auto fehlt']),
+    ('eingang_tot', 'evcc 120 min weg', _et(_EV, eingang={'evcc': '{E-7200}', 'evcc_tot': '{E-7200}'}), []),
+    ('eingang_tot', 'evcc: ohne Plan keine Aussage', _et({'aus.verteiler': {'a': {'status': 'FEHLER: x'}}}, eingang={'evcc': '{E-9000}'}), []),
+    ('eingang_tot', 'evcc gab es hier nie', _et(_EV), []),
+    ('eingang_tot', 'evcc und Wallbox: eine Meldung', _et(dict(_EV, **{'auto.verbunden': _U}), eingang={'evcc': '{E-7260}', 'evcc_tot': '{E-7260}'}), [_S + 'Wallbox']),
+    ('eingang_tot', 'krummer Merker', _et({'akku.soc': _U}, eingang={'tot': [1], 'gruppen': [None, {'seit': 'x'}, {'seit': 5, 'namen': [None]}], 'evcc': 'x', 'gleich': {'pv.w': 3}, 'fluss': True}), [_S + 'Hausakku']),
+    ('ausfall', 'Netz ohne Rechner: eingang_tot meldet', _et({'netz.w': _U}), []),
+    ('netzzaehler', 'Takt noch unbekannt: 120 min', _et({'netz.w': {'lu': 7200}}), []),
+    ('netzzaehler', 'Takt noch unbekannt: 121 min', _et({'netz.w': {'lu': 7260}}), ['Netzzaehler eingefroren: seit 121 min ohne neuen Wert (Grenze 120)']),
+    ('netzzaehler', 'sendet gesund alle 15 min', _et({'netz.w': {'lu': 2700}}, netz_takt={'ab': '{E-200000}', 'sendet': {'pausen': {'99999': 900}}}), []),
+    ('netzzaehler', 'sendet sonst alle 15 min', _et({'netz.w': {'lu': 2760}}, netz_takt={'ab': '{E-200000}', 'sendet': {'pausen': {'99999': 900}}}), ['Netzzaehler eingefroren: seit 46 min ohne neuen Wert (Grenze 45)']),
+    ('netzzaehler', 'eine alte lange Pause verfaellt', _et({'netz.w': {'lu': 7320}}, netz_takt={'ab': '{E-2000000}', 'sendet': {'pausen': {'1': 10800}}}), ['Netzzaehler eingefroren: seit 122 min ohne neuen Wert (Grenze 120)']),
+    ('netzzaehler', 'auf 0 geregelt, sendet nur bei Aenderung', _et({'netz.w': {'s': '0', 'lu': 11000, 'lc': 11000}}, netz_takt={'ab': '{E-200000}', 'sendet': {'pausen': {'99999': 900}}}), []),
+    ('netzzaehler', 'auf 0, sendet sonst auch dieselbe Zahl', _et({'netz.w': {'s': '0', 'lu': 2760, 'lc': 2760}}, netz_takt={'ab': '{E-200000}', 'gleich': '{E-90000}', 'sendet': {'pausen': {'99999': 900}}}), ['Netzzaehler eingefroren: seit 46 min ohne neuen Wert (Grenze 45)']),
+    ('netzzaehler', 'auf 0, vor acht Tagen dieselbe Zahl', _et({'netz.w': {'s': '0', 'lu': 11000, 'lc': 11000}}, netz_takt={'ab': '{E-900000}', 'gleich': '{E-700000}', 'sendet': {'pausen': {'99999': 900}}}), []),
+    ('netzzaehler', 'sendet gesund nur alle 3 h', _et({'netz.w': {'lu': 11000}}, netz_takt={'ab': '{E-200000}', 'sendet': {'pausen': {'99999': 10800}}}), []),
+    ('netzzaehler', 'klebt auf 412 W und sendet weiter', _et({'netz.w': {'s': '412', 'lu': 20, 'lc': 1860}}, netz_takt={'ab': '{E-200000}', 'wert': {'pausen': {'99999': 600}}}), ['Netzzaehler eingefroren: seit 31 min ohne neuen Wert (Grenze 30)']),
+    ('netzzaehler', 'klebt, Takt noch unbekannt: feine Zahl', _et({'netz.w': {'s': '412', 'a': _W, 'lu': 20, 'lc': 7260}}), ['Netzzaehler eingefroren: seit 121 min ohne neuen Wert (Grenze 120)']),
+    ('netzzaehler', 'grobe Stufe steht gesund', _et({'netz.w': {'s': '0.3', 'a': _KW, 'lu': 20, 'lc': 43200}}), []),
+    ('netzzaehler', 'klebt, Takt noch unbekannt', _et({'netz.w': {'s': '0.3', 'a': _KW, 'lu': 20, 'lc': 43260}}, netz_takt={'ab': '{E-100000}', 'wert': {'pausen': {'99999': 600}}}), ['Netzzaehler eingefroren: seit 721 min ohne neuen Wert (Grenze 720)']),
+    ('netzzaehler', 'steht auf 0 und sendet weiter', _et({'netz.w': {'s': '0', 'lu': 20, 'lc': 90000}}, netz_takt={'ab': '{E-200000}', 'wert': {'pausen': {'99999': 600}}}), []),
+    ('netzzaehler', 'ohne Rechner im Klartext', _et({'netz.w': {'lu': 660}}, **_NT), ['Netzzaehler eingefroren: seit 11 min ohne neuen Wert (Grenze 10) -- die Steuerung sieht weder Netzbezug noch Einspeisung']),
+]
+
+
 FAELLE_R = [
     ('kein Befund', {}, (0, 0, 0)),
     ('neu, ohne Vortakt', BYR, (1, 0, 0)),
@@ -5366,9 +6205,12 @@ def fall_lage(mods, tab, kat, j):
     ex.update(_wert(sp.get('_extra') or {}, j))   # WAECHTER_V10: was ein Fall ausserhalb von /api/states braucht (Geraete, Absicht, Not-Aus)
     Z = baue_zustaende(sp, j, tab, kat)
     for eid, x in (sp.get('_roh') or {}).items():   # WAECHTER_V10: Zustaende ohne Verweis (der Kontakt eines Geraets)
-        Z[eid] = {'entity_id': eid, 'state': str(x.get('s')), 'attributes': {}, 'last_changed': dt.datetime.fromtimestamp(j - x.get('lc', 60), dt.timezone.utc).isoformat(),
+        Z[eid] = {'entity_id': eid, 'state': str(x.get('s')), 'attributes': _wert(x.get('a') or {}, j), 'last_changed': dt.datetime.fromtimestamp(j - x.get('lc', 60), dt.timezone.utc).isoformat(),
                   'last_updated': dt.datetime.fromtimestamp(j - x.get('lc', 60), dt.timezone.utc).isoformat()}
-    return Lage(Z, j, tab, kat, vorher=_wert(sp.get('_vorher') or {}, j), extra=ex)
+    L = Lage(Z, j, tab, kat, vorher=_wert(sp.get('_vorher') or {}, j), extra=ex)
+    if '_melder' in sp:   # EINGANG_TOT_V1: Regeln, die nur an einem Haus ohne Rechner gelten
+        L.melder = sp['_melder']
+    return L
 
 
 def erwartung_text(e, L, tab):
@@ -5604,7 +6446,7 @@ def selbsttest():
         for regel_, name, mods, erw in FAELLE:
             if not erw or erw == 'np':
                 continue
-            L = Lage(baue_zustaende(fall_spec(mods, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe())), j, TAB_TEST, Katalog(KatAttrappe()))
+            L = fall_lage(mods, TAB_TEST, Katalog(KatAttrappe()), j)
             zu, ohne, me = zuordnen([worte(t) for t in rechne(L)[regel_]['texte']], L)
             if me:
                 mehr.append((regel_, name))
@@ -5780,6 +6622,7 @@ def selbsttest():
         finally:
             globals()['YAML_ABBAU'] = True
         selbsttest_abbau(ck, j)   # YAML_ABBAU_V1 (WAECHTER_V12)
+        selbsttest_eingang(ck, tmp, j)   # EINGANG_TOT_V1 (WAECHTER_V16)
         selbsttest_ohne_rechner(ck, tmp, j)   # OHNE_RECHNER_V1 (WAECHTER_V13)
         selbsttest_test_frist(ck, tmp, j)   # TEST_FRIST_V1 (WAECHTER_V13)
         selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
@@ -5787,6 +6630,7 @@ def selbsttest():
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen
         src = open(os.path.abspath(__file__), encoding='ascii').read()
         ent = re.findall(r'\b(?:sensor|binary_sensor|switch|input_number|input_boolean|input_text|input_datetime|counter|automation|select|number|sun|button|climate)\.[a-z0-9_]+', src)
+        ent = [e for e in ent if e != 'sun.sun']   # HAs eigene Sonne, ueberall gleich benannt, kein Geraet (wie in zeitreihe.py und grundlast.py)
         ck(not ent, 'kein Entity-Name im Code (%d)' % len(ent))
         ck(not re.search(r'(?<![\d.])(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}', src) and not re.search('dah' + 'me|dan' + 'iel', src, re.I), 'keine private Adresse, kein Orts- oder Klarname')
         ck(not re.search('(?i)(tok' + 'en|pass' + 'word|sec' + 'ret)' + r'\s*[:=]\s*["\'][^"\']{6,}', src), 'kein Geheimnis-Literal')

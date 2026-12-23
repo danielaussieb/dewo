@@ -7,8 +7,18 @@ Regel wie die Vorlage des Referenzstandorts (pv_faktor_7t.yaml): Summe gemessen 
 anheben ist die gefaehrliche Richtung). Vorhergesagt = der ganze Folgetag aus der rohen 48-h-Reihe (Attribut tage, vor dem Faktor), der letzte Stand vor
 Mitternacht. Gemessen = die Rolle pv.heute_kwh. Erst ab MIN_TAGE vollen Tagen; vorher steht 1,0 mit 'lernt noch' im Status, der Plan rechnet wie bisher.
 Ein Tag zaehlt nur mit Prognose vom Vortag und einer Messung nach der letzten Sonnenstunde der Prognose. Andere Quelle oder andere Module -> von vorn.
-Grenze: regelt der Wechselrichter ab (Nulleinspeisung), misst er weniger, als die Sonne hergibt; der Faktor faellt dann zu niedrig aus.
-Grenze: springt der Plan einen Tag auf eine andere Quelle, zaehlt dieser Tag mit (die 48-h-Reihe nennt ihre Quelle nicht).
+Abregelung (PV_ABGEREGELT_V1, 22.12.2026): regelt der Wechselrichter ab (Einspeisegrenze, Nulleinspeisung), misst er weniger, als die Sonne hergibt; der Faktor sank,
+der Plan erwartete weniger und nutzte weniger. Solche Stunden zaehlen jetzt in Messung UND Prognose nicht. Erkannt an der Leistung am Hausanschluss, waehrend
+die PV liefert und der Akku nichts mehr nimmt (oder keiner da ist): sie steht mindestens die halbe Stunde an ihrer Obergrenze (Einspeisegrenze) oder bei null. Null
+gilt nur in einem Haus, das nicht laenger einspeist (SPEIST_EIN_V1: je eine halbe Stunde an zwei Tagen): sonst haelt dort ein geregelter Verbraucher (Heizstab, Wallbox mit Sonnenstrom) das Netz bei null. Eine
+abgeregelte Stunde sagt nur, wie viel Sonne es mindestens gab; sie zaehlt nur mit, wo das ueber dem Rest des Tages liegt. Bleibt weniger als REST_ANTEIL der
+Tagesprognose, zaehlt der Tag nicht. Attribute abgeregelt_heute und abgeregelt_kwh fuer den Verteiler.
+Ein Tag, dessen Prognose geschaetzt war (Attribut pv_ersatz der 48-h-Reihe, basis/pv_letzte.py), zaehlt nicht.
+Grenze: haelt ein Akku das Netz bei null und steigt am Spaetnachmittag kaum noch, gilt die letzte Sonnenstunde manchmal als abgeregelt; im Modell hob das den Faktor um
+hoechstens 0,013. Regelt eine Anlage fast den ganzen Tag ab, lernt sie nichts und rechnet mit 1,0.
+Grenze: hat ein Haus mit geregeltem Heizstab seit SPEIST_EIN_TAGE nicht mehr eingespeist, gilt null dort wieder als abgeregelt.
+Grenze: bremst allein die Ladeleistung des Akkus (Nulleinspeisung, Akku noch nicht voll), ist das von aussen nicht zu sehen; es zaehlt weiter mit.
+Grenze: springt der Plan einen Tag auf eine andere Quelle, zaehlt dieser Tag mit.
 Rein, ohne Netz und Dateien; start.py ruft an und legt ab. Kein Aufrufer am Referenzstandort (die Vorlage lebt dort)."""
 import datetime as _dt
 import hashlib
@@ -16,7 +26,7 @@ import json
 import math
 import sys
 
-FASSUNG = 'PV_FAKTOR_APP_V1'
+FASSUNG = 'PV_FAKTOR_APP_V2'
 EID = 'sensor.pv_faktor_7_tage'
 TAGE = 7            # wie die Vorlage
 MIN_TAGE = 3        # ein einzelner trueber Tag ist kein Muster
@@ -26,6 +36,19 @@ PROG_MIN_KWH = 0.1
 IST_MAX_KWH = 300.0
 SONNE_ANTEIL = 0.05
 EINGEFROREN_H = 3    # so lange vor der letzten Sonnenstunde darf der Zaehler schon stehen
+ABR_PV_W = 300.0     # darunter ist nichts abzuregeln
+ABR_NULL_W = 75.0    # Nulleinspeisung: so nah an 0 haelt der Regler den Hausanschluss
+SPEIST_EIN_TAGE = 120   # so lange gilt: dieses Haus speist ein, hat also keine Nulleinspeisung
+ABR_BAND = 0.02      # Einspeisegrenze: so eng liegen die Werte an der Obergrenze
+ABR_MIN_N = 6        # so viele Messungen der Stunde liegen an der Grenze (Takt 5 min: die halbe Stunde)
+ABR_RAND_N = 2       # die Stunde davor und danach geht schon mit so vielen mit: dort begann oder endete die Abregelung
+AKKU_VOLL_PCT = 99.0   # die letzten Prozent laedt er oft noch mit dem ganzen Ueberschuss
+AKKU_STEHT_PCT = 0.5   # so nah am hoechsten Ladestand des Tages ...
+AKKU_STEHT_MIN = 60    # ... und so lange dort: der Akku nimmt nichts mehr (eigene Obergrenze unter 99 %). Kuerzer ist es nur langsames Laden
+AKKU_HUB_PCT = 5.0     # um so viel muss er heute gestiegen sein, bevor sein Hoechststand eine Obergrenze sein kann
+WR_BAND = 0.01         # die PV steht an ihrer eigenen hoechsten Leistung: der Wechselrichter ist zu klein, das ist dauerhaft und bleibt im Faktor
+REST_ANTEIL = 0.3
+IN_W = {'W': 1.0, 'kW': 1000.0, 'MW': 1e6}
 IN_KWH = {'kWh': 1.0, 'Wh': 0.001, 'MWh': 1000.0}
 
 
@@ -55,9 +78,95 @@ def schluessel(standort):
     return hashlib.md5(json.dumps([pv, zu, nm], sort_keys=True).encode('utf-8')).hexdigest()[:12]
 
 
-def nachziehen(alt, kennung, plan, ist, jetzt, tz):
+def _ortsstunden(w, tag, tz):
+    """Werte je Stunde ab Mitternacht (23, 24 oder 25 am Tag der Zeitumstellung) -> 24 Werte je Ortsstunde; der Zaehlerstand ist nach der Uhr abgelegt"""
+    if len(w) == 24:
+        return w
+    t0, L = _dt.datetime.combine(tag, _dt.time(0), tzinfo=tz).timestamp(), [0.0] * 24
+    for i, x in enumerate(w):
+        L[_dt.datetime.fromtimestamp(t0 + 3600 * i, tz).hour] += x
+    return L
+
+
+def _watt(z):
+    v = _zahl((z or {}).get('state'))
+    je = IN_W.get(((z or {}).get('attributes') or {}).get('unit_of_measurement'))
+    return None if v is None or je is None else v * je
+
+
+def abgeregelt(P, hoechste=0.0, pv_hoechste=None, speist_ein=False):
+    """P = [(pv_w, netz_w, frei)] einer Stunde, netz_w > 0 Bezug, frei = der Akku nimmt nichts mehr (oder keiner da); hoechste/pv_hoechste = groesste
+    Einspeisung/PV-Leistung der letzten Tage in W; speist_ein = keine Nulleinspeisung -> wie viele Messungen an der Einspeisegrenze liegen (oder bei null)"""
+    F = [(p, n) for p, n, frei in P if frei and p >= ABR_PV_W]
+    if not F:
+        return 0
+    null = 0 if speist_ein else sum(abs(n) <= ABR_NULL_W for _p, n in F)
+    ex = max(-n for _p, n in F)
+    G = [p for p, n in F if -n >= ex * (1.0 - ABR_BAND)] if ex >= max(ABR_PV_W, 0.9 * hoechste) else []
+    if pv_hoechste and 2 * sum(p >= pv_hoechste * (1.0 - WR_BAND) for p in G) > len(G):
+        G = []
+    return max(null, len(G))
+
+
+def _akku_frei(x, soc, minute):
+    """fuehrt in x den hoechsten Ladestand des Tages und seit wann er steht -> 1: der Akku nimmt nichts mehr; 0.5: er steht an seinem Hoechststand, aber noch nicht lange
+    (vielleicht laedt er nur langsam); 0: er laedt oder entlaedt"""
+    m = x.get('soc_max') if isinstance(x.get('soc_max'), list) and len(x['soc_max']) == 3 and None not in map(_zahl, x['soc_max']) else [soc, minute, soc]
+    if soc >= m[0] + AKKU_STEHT_PCT:
+        m = [soc, minute, m[2]]
+        x.pop('vielleicht', None)   # er stieg noch: die Stunden davor waren langsames Laden
+    m[2] = min(m[2], soc)
+    x['soc_max'] = m
+    if soc >= AKKU_VOLL_PCT:
+        return 1
+    if soc <= m[0] - AKKU_STEHT_PCT or m[0] - m[2] < AKKU_HUB_PCT:   # entlaedt, oder er wurde heute noch gar nicht geladen (leer am Morgen)
+        return 0
+    return 1 if minute - m[1] >= AKKU_STEHT_MIN else 0.5
+
+
+def stunden_abgeregelt(x):
+    a = (x or {}).get('abr')
+    return sorted(int(h) for h, n in a.items() if str(h).isdigit() and (_zahl(n) or 0) >= ABR_MIN_N) if isinstance(a, dict) else []
+
+
+def _stunden_werte(x, bis=None):
+    """-> [(gemessen, Prognose)] der abgeregelten Stunden des Tages (mit ihrem Rand) in kWh oder None, wenn Stundenwerte fehlen. bis = Stunde mit Bruchteil (heute)"""
+    N = {int(h): _zahl(n) or 0 for h, n in x['abr'].items() if str(h).isdigit()} if isinstance(x.get('abr'), dict) else {}
+    A = stunden_abgeregelt(x)
+    A = sorted(set(A) | {h + d for h in A for d in (-1, 1) if N.get(h + d, 0) >= ABR_RAND_N})
+    if not A:
+        return []
+    w, H = x.get('w'), x.get('h')
+    if not isinstance(w, list) or len(w) != 24 or not isinstance(H, dict):
+        return None
+    L = []
+    for h in A:
+        a, b = 0.0 if h == 0 else _zahl(H.get(str(h - 1))), _zahl(H.get(str(h)))   # Zaehlerstand am Ende der Stunde davor und dieser
+        if a is None or b is None:
+            return None
+        L.append((b - a if b >= a else b, (_zahl(w[h]) or 0.0) * (1.0 if bis is None else min(1.0, max(0.0, bis - h)))))   # b < a: der Zaehler sprang hier auf null
+    return L
+
+
+def ohne_abgeregelt(x):
+    """Tag x -> (ist, prog) ohne die abgeregelten Stunden; (None, None), wenn zu wenig uebrig bleibt oder die Stundenwerte fehlen. Eine abgeregelte Stunde sagt nur,
+    wie viel Sonne es mindestens gab: liegt sie trotzdem ueber dem Verhaeltnis der uebrigen Stunden, zaehlt sie mit (sonst fielen bei Wolken gerade die guten weg)."""
+    L = _stunden_werte(x)
+    tag = _zahl(x['prog'])
+    if L is None or tag is None:
+        return None, None
+    ist, prog = max(0.0, _zahl(x['ist']) - sum(a for a, _p in L)), tag - sum(p for _a, p in L)
+    if prog < REST_ANTEIL * tag:
+        return None, None
+    for a, p in sorted(L, key=lambda z: -z[0] / z[1] if z[1] > 0 else 0.0):
+        if a * prog > ist * p:
+            ist += a; prog += p
+    return ist, prog
+
+
+def nachziehen(alt, kennung, plan, ist, jetzt, tz, leistung=None):
     """alt = {'kennung', 'tage': {Datum: {'prog', 'bis_h', 'ist', 'ist_um'}}} oder None; plan = Zustand der 48-h-Reihe, ist = Zustand der Rolle pv.heute_kwh
-    (je dict oder None) -> neuer Stand. Fehlt etwas, bleibt es weg. Wirft nie bei falschen Werten."""
+    (je dict oder None), leistung = {'pv', 'netz', 'soc', 'akku': bool} (Zustaende, None = nicht da) -> neuer Stand. Fehlt etwas, bleibt es weg. Wirft nie bei falschen Werten."""
     alt = alt if isinstance(alt, dict) else {}
     T = {d: dict(x) for d, x in alt['tage'].items() if isinstance(x, dict)} if alt.get('kennung') == kennung and isinstance(alt.get('tage'), dict) else {}
     lokal = jetzt.astimezone(tz)
@@ -65,16 +174,21 @@ def nachziehen(alt, kennung, plan, ist, jetzt, tz):
     a = (plan or {}).get('attributes') or {}
     um = _zeit(a.get('publiziert_um'))
     R = (a.get('tage') or {}).get(morgen.isoformat()) if isinstance(a.get('tage'), dict) else None
-    if str(a.get('tage_status')) == 'OK' and um is not None and abs((jetzt - um).total_seconds()) < 7200 and um.astimezone(tz).date() == heute and isinstance(R, list):
+    if str(a.get('tage_status')) == 'OK' and um is not None and abs((jetzt - um).total_seconds()) < 7200 and um.astimezone(tz).date() == heute and isinstance(R, list) \
+            and morgen.isoformat() not in ((a.get('pv_ersatz') or {}).get('tage') or ()):   # Geschaetztes ist keine Prognose
         w = [_zahl(x) for x in R]
         if 23 <= len(w) <= 25 and all(x is not None and x >= 0 for x in w) and sum(w) >= PROG_MIN_KWH:
+            w = _ortsstunden(w, morgen, tz)
             sp = max(w)
-            T.setdefault(morgen.isoformat(), {}).update(prog=round(sum(w), 3), bis_h=max(i for i, x in enumerate(w) if x >= SONNE_ANTEIL * sp) + 1)
+            T.setdefault(morgen.isoformat(), {}).update(prog=round(sum(w), 3), w=[round(x, 3) for x in w], bis_h=max(i for i, x in enumerate(w) if x >= SONNE_ANTEIL * sp) + 1)
     v = _zahl((ist or {}).get('state'))
     je = IN_KWH.get(((ist or {}).get('attributes') or {}).get('unit_of_measurement'))
     seit = _zeit((ist or {}).get('last_changed') or (ist or {}).get('last_updated')) or jetzt
     seit = seit.astimezone(tz)
     # 0 gilt auch, wenn sie seit gestern steht (Schnee); jeder andere Stand von gestern nicht
+    if v is not None and je and 0.0 <= v * je <= IST_MAX_KWH and (v == 0 or seit.date() == heute):
+        x = T.setdefault(heute.isoformat(), {})
+        x['h'] = dict(x['h'] if isinstance(x.get('h'), dict) else {}, **{str(lokal.hour): round(v * je, 3)})   # PV_ABGEREGELT_V1: Zaehlerstand je Stunde, auch vor AB_STUNDE
     if v is not None and je and 0.0 <= v * je <= IST_MAX_KWH and lokal.hour >= AB_STUNDE and (v == 0 or seit.date() == heute):
         v *= je
         x = T.setdefault(heute.isoformat(), {})
@@ -84,8 +198,38 @@ def nachziehen(alt, kennung, plan, ist, jetzt, tz):
             x['ist'] = round(v, 3)
             x['seit_h'] = h if v == 0 else seit.hour + round(seit.minute / 60.0, 2)
         x['ist_um'] = h
+    se = [d for d in alt['speist_ein'] if isinstance(d, str)] if alt.get('kennung') == kennung and isinstance(alt.get('speist_ein'), list) else []
+    if leistung:
+        pw, nw = _watt(leistung.get('pv')), _watt(leistung.get('netz'))
+        so = _zahl((leistung.get('soc') or {}).get('state')) if leistung.get('akku') else None
+        x = T.setdefault(heute.isoformat(), {})
+        P = x.get('jetzt') if isinstance(x.get('jetzt'), list) and x.get('jetzt_h') == lokal.hour else []
+        try:
+            if pw is not None and nw is not None and not (leistung.get('akku') and so is None):   # ein Akku ohne lesbaren Stand: nicht zu beurteilen
+                P = P + [[round(pw), round(nw), _akku_frei(x, so, lokal.hour * 60 + lokal.minute) if leistung.get('akku') else 1]]
+                x['ein_w'] = max(_zahl(x.get('ein_w')) or 0.0, min(float(-nw), float(pw)))   # mehr als die PV gibt sie nie her: ein Ausreisser des Netzzaehlers ist keine Grenze
+                x['pv_w'] = max(_zahl(x.get('pv_w')) or 0.0, float(pw))
+                if sum(min(-n, p) >= ABR_PV_W for p, n, _f in P) >= ABR_MIN_N:   # SPEIST_EIN_V1: eine halbe Stunde dieser Stunde; einzelne Messungen sind Regelspitzen
+                    se = sorted(set(se) | {heute.isoformat()})[-2:]
+            x['jetzt'], x['jetzt_h'] = P[-60:], lokal.hour
+            ein = sorted(_zahl(y.get('ein_w')) or 0.0 for y in T.values())
+            hoch = ein[-2] if len(ein) > 2 else ein[-1]   # der zweithoechste Tag: ein Ausreisser hebt die Grenze nicht
+            pvh = max(_zahl(y.get('pv_w')) or 0.0 for y in T.values())
+            darf = len(se) == 2 and se[0] >= (heute - _dt.timedelta(days=SPEIST_EIN_TAGE)).isoformat()   # ein Tag allein kann ein ausgefallener Regler sein
+            N, V = (dict(x[k]) if isinstance(x.get(k), dict) else {} for k in ('abr', 'vielleicht'))
+            V[str(lokal.hour)] = abgeregelt([(p, n, f > 0) for p, n, f in P], hoch, pvh, darf)
+            if P and P[-1][2] == 1:   # steht lange genug: auch die Stunden seit dem Hoechststand zaehlen
+                N.update(V); V = {}
+            else:
+                N[str(lokal.hour)] = abgeregelt([(p, n, f == 1) for p, n, f in P], hoch, pvh, darf)
+            x['abr'], x['vielleicht'] = ({h: n for h, n in D.items() if n} for D in (N, V))
+        except (TypeError, ValueError):   # kaputter Stand: die Stunde von vorn
+            x['jetzt'] = []; x.pop('abr', None)
+    for d, x in T.items():
+        if d < heute.isoformat():
+            [x.pop(k, None) for k in ('jetzt', 'jetzt_h', 'soc_max', 'vielleicht')]
     ab = (heute - _dt.timedelta(days=ALT_TAGE)).isoformat()
-    return {'kennung': kennung, 'tage': {d: x for d, x in sorted(T.items()) if d >= ab}}
+    return dict({'kennung': kennung, 'tage': {d: x for d, x in sorted(T.items()) if d >= ab}}, **({'speist_ein': se} if se else {}))
 
 
 def voll(stand, heute):
@@ -93,8 +237,10 @@ def voll(stand, heute):
     L = []
     for d, x in sorted(((stand or {}).get('tage') or {}).items()):
         if (d < heute.isoformat() and all(_zahl(x.get(k)) is not None for k in ('prog', 'bis_h', 'ist', 'ist_um', 'seit_h'))
-                and x['ist_um'] >= x['bis_h'] and x['seit_h'] >= x['bis_h'] - EINGEFROREN_H):
-            L.append((d, x['ist'], x['prog']))
+                and _zahl(x['ist_um']) >= _zahl(x['bis_h']) and _zahl(x['seit_h']) >= _zahl(x['bis_h']) - EINGEFROREN_H):
+            i, p = ohne_abgeregelt(x)
+            if i is not None and p >= PROG_MIN_KWH:
+                L.append((d, i, p))
     return L[-TAGE:]
 
 
@@ -106,12 +252,18 @@ def zustand(stand, jetzt, tz):
     si, sp = sum(x[1] for x in L), sum(x[2] for x in L)
     genug = len(L) >= MIN_TAGE
     st = 'ok, %d Tage' % len(L) if len(L) == TAGE else 'ok, Anlauf %d von %d Tagen' % (len(L), TAGE) if genug else 'ok, lernt noch: %d von mindestens %d vollen Tagen' % (len(L), MIN_TAGE)
+    hx = ((stand or {}).get('tage') or {}).get(heute.isoformat()) or {}
+    lo = jetzt.astimezone(tz)
+    W = _stunden_werte(hx, lo.hour + lo.minute / 60.0)
+    abr = {'abgeregelt_heute': stunden_abgeregelt(hx)}
+    if W:   # damit rechnet der Verteiler diese Stunden aus gemessen / Prognose von heute heraus
+        abr['abgeregelt_kwh'] = [[round(a, 3), round(p, 3)] for a, p in W]   # je Stunde (gemessen, Prognose)
     return {'state': '%.4f' % (max(0.0001, min(1.0, si / sp)) if genug else 1.0),
             'attributes': {'friendly_name': 'PV Faktor 7 Tage', 'state_class': 'measurement', 'stand': jetzt.astimezone(tz).isoformat(timespec='seconds'), 'status': st,
                            'tage': len(L), 'ist_kwh': round(si, 1), 'prognose_kwh': round(sp, 1), 'roh': round(si / sp, 4) if sp > 0 else -1,
                            'alter_tage': (heute - _dt.date.fromisoformat(L[-1][0])).days if L else -1,
                            'historie': ';'.join('%s:%.1f:%.1f' % (d.replace('-', '')[2:], i, p) for d, i, p in L), 'quelle_nenner': 'Stundenprognose des Plans am Vorabend',
-                           'fassung': FASSUNG}}
+                           **abr, 'fassung': FASSUNG}}
 
 
 def selbsttest():
@@ -195,6 +347,92 @@ def selbsttest():
     S2 = json.loads(json.dumps(S)); S2['dinge'][0]['kennwerte']['dach1_kwp'] = 6
     S3 = json.loads(json.dumps(S)); S3['dinge'][0]['rollen']['w'] = 'sensor.anders'; S3['dinge'][1]['rollen']['w'] = 'sensor.n'
     ck(schluessel(S) != schluessel(S2) and schluessel(S) == schluessel(S3) and schluessel(None) == schluessel({}), 'Kennung: Module ja, fremde Rollen nein')
+    # PV_ABGEREGELT_V1: Haus mit 20 kWh Prognose je Tag, die Sonne liefert genau das, der Wechselrichter begrenzt
+    W_ = lambda v, e='W': {'state': str(v), 'attributes': {'unit_of_measurement': e}}   # noqa: E731
+
+    def haus(tage, grenze=None, last=400.0, akku=0.0, deckel=1.0, wahr=1.0, rauschen=0.3, stand=None, ohne=False, stab=0.0, spitze=0):
+        """alle 5 min; grenze = hoechste Einspeisung in W (0 = Nulleinspeisung), akku = kWh Speicher, deckel = hoechster Ladestand (1 = voll), wahr = Sonne gegen Prognose,
+        stab = W geregelter Heizstab: nimmt den Ueberschuss, bis er 10 kWh hat; spitze = jede so vielte Messung eine Regelspitze ins Netz"""
+        t = d0; z_, d_, soc, heiz = 0.0, None, 0.0, 0.0
+        so_kw = lambda x: 0.0 if not 8.0 < x < 17.0 else 20.0 * 2 / 9.0 * math.sin((x - 8.0) / 9.0 * math.pi) ** 2   # noqa: E731   20 kWh von 8 bis 17 Uhr
+        kurve = [sum(so_kw(h + (k + 0.5) / 12.0) for k in range(12)) / 12.0 for h in range(24)]
+        for i in range(288 * tage):
+            j = _dt.datetime.fromtimestamp(t.timestamp() + 300 * i, tz)
+            if d_ != j.date():
+                d_, z_, soc, heiz = j.date(), 0.0, 0.0, 0.0
+            la = last * (1.0 + rauschen * ((i * 7919) % 13 - 6) / 6.0)
+            so_ = 1000.0 * so_kw(j.hour + j.minute / 60.0 + 1 / 24.0) * wahr
+            lade = min(max(0.0, so_ - la), 5000.0) if soc < akku * deckel else 0.0
+            hs = min(max(0.0, so_ - la - lade), stab) if heiz < 10.0 else 0.0
+            heiz += hs / 12000.0; la += hs
+            pv = so_ if grenze is None else min(so_, la + lade + grenze)
+            if spitze and i % spitze == 0 and pv > 1000.0:
+                la -= 600.0
+            soc += lade / 12000.0; z_ += pv / 12000.0
+            m = j.date() + _dt.timedelta(days=1)
+            p = {'state': '1', 'attributes': {'tage': {m.isoformat(): kurve}, 'tage_status': 'OK', 'publiziert_um': j.isoformat()}}
+            le = None if ohne else {'pv': W_(pv), 'netz': W_((la + lade - pv) / 1000.0, 'kW'), 'akku': akku > 0, 'soc': W_(100.0 * min(1.0, soc / akku) if akku else 0, '%')}
+            stand = nachziehen(stand, 'a', p, dict(W_('%.3f' % z_, 'kWh'), last_changed=(j - _dt.timedelta(minutes=1)).isoformat()), j, tz, le)
+        return stand, _dt.datetime.fromtimestamp(t.timestamp() + 86400 * tage, tz) + _dt.timedelta(minutes=30)
+    f_ = lambda *a, **k: float(zustand(*(haus(*a, **k) + (tz,)))['state'])   # noqa: E731
+    ck(f_(9, 2000.0, ohne=True) < 0.85 and f_(9, 2000.0) > 0.97, 'Einspeisegrenze 2 kW: ohne Erkennung %.2f, mit %.2f' % (f_(9, 2000.0, ohne=True), f_(9, 2000.0)))
+    ck(abs(f_(9, 2000.0, wahr=0.7) - 0.7) < 0.05, 'Grenze und Prognose 30 %% zu hoch: 0,70 bleibt (%.2f)' % f_(9, 2000.0, wahr=0.7))
+    ck(f_(9, 2000.0, rauschen=0.5) > 0.97, 'Grenze bei schwankendem Verbrauch (%.2f)' % f_(9, 2000.0, rauschen=0.5))
+    s7, j7 = haus(9, 0.0, akku=8.0)
+    ck(float(zustand(s7, j7, tz)['state']) > 0.95 and f_(9, 0.0, akku=8.0, ohne=True) < 0.8 and len(voll(s7, j7.date())) >= 3, 'Nulleinspeisung mit Akku (%s)' % zustand(s7, j7, tz)['attributes']['historie'])
+    ck(f_(9, 0.0, akku=10.0, deckel=0.8) > 0.93 and f_(9, 0.0, akku=10.0, deckel=0.8, ohne=True) < 0.85, 'Akku haelt bei 80 %%: auch erkannt (%.2f)' % f_(9, 0.0, akku=10.0, deckel=0.8))
+    s6, j6 = haus(9, None, akku=60.0, wahr=0.7); v6 = [h for x in s6['tage'].values() for h in stunden_abgeregelt(x)]
+    ck(all(h >= 15 for h in v6) and abs(float(zustand(s6, j6, tz)['state']) - 0.7) < 0.015, 'grosser Akku haelt das Netz bei null und laedt noch: hoechstens die letzte Sonnenstunde, der Faktor bleibt (%s, %s)' % (sorted(set(v6)), zustand(s6, j6, tz)['state']))
+    sz = {'tage': {}, 'kennung': 'a'}
+    for k in range(24):   # Akku mit ganzen Prozenten: 30 min je Schritt, dann steht er bei 80 %
+        sz = nachziehen(sz, 'a', None, None, d0 + _dt.timedelta(hours=12, minutes=5 * k), tz, {'pv': W_(2000 + 50 * (k % 3)), 'netz': W_(0), 'akku': True, 'soc': W_(min(80, 74 + 2 * (k // 6)), '%')})
+        if k == 17:
+            ck(stunden_abgeregelt(sz['tage'][d0.date().isoformat()]) == [], 'langsames Laden zaehlt nicht als voll')
+    for k in range(24, 38):
+        sz = nachziehen(sz, 'a', None, None, d0 + _dt.timedelta(hours=12, minutes=5 * k), tz, {'pv': W_(2000 + 50 * (k % 3)), 'netz': W_(0), 'akku': True, 'soc': W_(80, '%')})
+    ck(stunden_abgeregelt(sz['tage'][d0.date().isoformat()]) == [13, 14], 'nach einer Stunde am Hoechststand gelten auch die Stunden davor (%s)' % sz['tage'][d0.date().isoformat()].get('abr'))
+    wk = {'prog': 10.0, 'ist': 8.0, 'w': [0.0] * 10 + [2.0] * 5 + [0.0] * 9, 'h': {'9': 0.0, '10': 1.0, '11': 4.0, '12': 5.0, '13': 6.0, '14': 8.0}, 'abr': {'10': 6, '11': 6}}
+    ck(ohne_abgeregelt(wk) == (7.0, 8.0), 'abgeregelt, aber ueber dem Rest des Tages (3 von 2 kWh): zaehlt mit; darunter (1 von 2): nicht (%s,%s)' % ohne_abgeregelt(wk))
+    ck(ohne_abgeregelt(dict(wk, abr={'10': 6, '9': 1, '11': 2})) == (7.0, 8.0) and ohne_abgeregelt(dict(wk, abr={'10': 6, '13': 5})) == (7.0, 8.0) and ohne_abgeregelt(dict(wk, abr={'12': 5})) == (8.0, 10.0), 'Randstunde erst ab zwei Messungen, allein nie')
+    ck(ohne_abgeregelt(dict(wk, w=[1.0] * 5)) == (None, None) and ohne_abgeregelt(dict(wk, h={})) == (None, None) and ohne_abgeregelt(dict(wk, abr={str(h): 6 for h in range(10, 14)}))[0] is None, 'ohne Stundenwerte oder fast ganz abgeregelt: der Tag zaehlt nicht')
+    P_ = [[3000 + 50 * (k % 5), -2000, 1] for k in range(12)]
+    ck(abgeregelt(P_, 2000) == 12 and abgeregelt(P_, 3000) == 0 and abgeregelt([[p, n, 0] for p, n, _f in P_], 2000) == 0 and abgeregelt([[200, 0, 1]] * 12) == 0 and abgeregelt([[6000, -5500 - k % 2, 1] for k in range(12)], 5500, 6000) == 0,
+       'Grenze nur an der hoechsten Einspeisung, mit ruhendem Akku, ab 300 W; am eigenen Hoechstwert ist es der Wechselrichter')
+    ck({'0', '8', '9'} <= set(haus(2)[0]['tage'][d0.date().isoformat()]['h']), 'Zaehlerstaende auch vor 10 Uhr')
+    mt = d0 + _dt.timedelta(hours=12, minutes=40)
+    zb = zustand({'tage': {mt.date().isoformat(): dict(wk, h={'9': 0.0, '10': 1.0, '11': 4.0, '12': 5.0}, abr={'12': 7})}}, mt, tz)['attributes']
+    ck(zb['abgeregelt_kwh'] == [[1.0, 1.333]], 'heute: gemessen und Prognose der abgeregelten Stunden bis jetzt (%s)' % zb)
+    ck(voll(haus(9, 0.0)[0], j7.date()) == [], 'Nulleinspeisung ohne Akku, fast alles abgeregelt: kein Tag zaehlt, Faktor 1,0')
+    # SPEIST_EIN_V1
+    hz = [f_(20, None, wahr=0.7, stab=5000.0), f_(20, None, wahr=0.7)]
+    ck(max(abs(x - 0.7) for x in hz) < 0.02, 'geregelter Heizstab haelt das Netz stundenlang bei null, danach speist das Haus ein: der Faktor bleibt (%s)' % hz)
+    ck('speist_ein' not in haus(6, 0.0, akku=8.0, spitze=7)[0] and f_(9, 0.0, akku=8.0, spitze=7) > 0.93, 'Nulleinspeisung mit kurzen Regelspitzen bleibt Nulleinspeisung (%.2f)' % f_(9, 0.0, akku=8.0, spitze=7))
+    nu = [[3000, 0, 1]] * 12
+    ck(abgeregelt(nu) == 12 and abgeregelt(nu, 3000, 6000, True) == 0 and abgeregelt(P_, 2000, None, True) == 12, 'wer einspeist, hat keine Nulleinspeisung; seine Einspeisegrenze gilt weiter')
+    tg = lambda k: (d0 + _dt.timedelta(days=k)).date().isoformat()   # noqa: E731
+    halb = lambda st, k: [st := nachziehen(st, 'a', None, None, d0 + _dt.timedelta(days=k, hours=12, minutes=5 * i), tz, {'pv': W_(3000), 'netz': W_(-2000), 'akku': False}) for i in range(7)][-1]   # noqa: E731
+    e1 = halb(None, 0); e2 = halb(halb(e1, 1), 5)
+    ck([e1['speist_ein'], e2['speist_ein']] == [[tg(0)], [tg(1), tg(5)]] and 'speist_ein' not in nachziehen(e2, 'b', None, None, d0 + _dt.timedelta(days=5, hours=13), tz, None),
+       'Einspeisung wird je Tag gemerkt, eine andere Anlage faengt neu an (%s)' % e2['speist_ein'])
+    null_h = lambda st, k: [st := nachziehen(st, 'a', None, None, d0 + _dt.timedelta(days=k, hours=12, minutes=5 * i), tz, {'pv': W_(3000), 'netz': W_(0), 'akku': False}) for i in range(7)][-1]['tage'][tg(k)]['abr']   # noqa: E731
+    ck([bool(null_h(x, k)) for x, k in ((e1, 2), (e2, 6), (e2, 200))] == [True, False, True], 'ein Tag mit Einspeisung kann ein ausgefallener Regler sein, erst zwei zaehlen; nach vier Monaten verfaellt es')
+    for tag, n_ in ((_dt.date(2026, 3, 29), 23), (_dt.date(2026, 10, 25), 25)):   # Umstellungstage: die Stunde 12 Uhr bleibt 12 Uhr, nichts geht verloren
+        o0 = _dt.datetime.combine(tag, _dt.time(0), tzinfo=tz)
+        roh = [1.0 if _dt.datetime.fromtimestamp(o0.timestamp() + 3600 * i, tz).hour == 12 else 0.0 for i in range(n_)]
+        st_ = nachziehen(None, 'a', {'attributes': {'tage': {tag.isoformat(): roh}, 'tage_status': 'OK', 'publiziert_um': (o0 - _dt.timedelta(hours=6)).isoformat()}}, None, o0 - _dt.timedelta(hours=6), tz)
+        x_ = st_['tage'][tag.isoformat()]
+        ck(len(x_['w']) == 24 and x_['w'][12] == 1.0 and sum(x_['w']) == 1.0 and x_['bis_h'] == 13, 'Zeitumstellung %s: Prognose je Ortsstunde (%s)' % (tag, x_))
+    s8, j8 = haus(9, None, wahr=0.7, rauschen=0.5)
+    ck(abs(float(zustand(s8, j8, tz)['state']) - 0.7) < 0.02 and not any(map(stunden_abgeregelt, s8['tage'].values())), 'ohne Grenze: nichts erkannt, 0,70 (%s)' % [x.get('abr') for x in s8['tage'].values()])
+    ck(abs(f_(9, None, wahr=0.7, rauschen=0.0) - 0.7) < 0.02, 'glatte Kurve ohne Grenze: vielleicht eine Stunde zu viel erkannt, der Faktor bleibt')
+    ck(not any('jetzt' in x for d, x in s8['tage'].items() if d < j8.date().isoformat() and d != max(s8['tage'])) and len(json.dumps(s8)) < 12000, 'Stand bleibt klein (%d B)' % len(json.dumps(s8)))
+    sh = None
+    for k in range(8):
+        sh = nachziehen(sh, 'a', None, None, mt - _dt.timedelta(minutes=35 - 5 * k), tz, {'pv': W_(3000 + 100 * (k % 3)), 'netz': W_(-2000), 'akku': False})
+    ck(zustand(sh, mt, tz)['attributes']['abgeregelt_heute'] == [12], 'heute abgeregelt steht im Attribut')
+    ck(nachziehen(sh, 'a', None, None, mt, tz, {'pv': W_('unavailable'), 'netz': None, 'akku': True, 'soc': None})['tage'] != {} and nachziehen({'kennung': 'a', 'tage': {d0.date().isoformat(): {'jetzt': [1], 'jetzt_h': 12, 'abr': 7, 'h': 3}}}, 'a', None,
+       dict(W_(3, 'kWh'), last_changed=mt.isoformat()), mt, tz, {'pv': W_(3000), 'netz': W_(-2000), 'akku': False}) is not None, 'tote Leistung und kaputter Stand werfen nicht')
+    ck(voll(fahre(9, plan_kw={'pv_ersatz': {'art': 'ausfall', 'tage': [(d0.date() + _dt.timedelta(days=i)).isoformat() for i in range(12)]}})[0], j.date()) == [], 'geschaetzte Prognose zaehlt nicht')
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, n[0], n[1]))
     return 1 if n[1] else 0
 

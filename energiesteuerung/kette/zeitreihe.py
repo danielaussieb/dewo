@@ -1116,6 +1116,54 @@ def _pv_evcc():
         return {}
 
 
+PV_LETZTE = True   # PV_LETZTE_V1 (22.12.2026, Gesamtpruefung Paket 1): fehlt die Prognose fuer einen Tag des Plans, stand dort still 0 kWh Sonne. Jetzt der letzte brauchbare
+                   # Stand (DIR/pv_letzte.json), sonst das Mittel der bekannten Tage; was ersetzt ist, steht im Attribut pv_ersatz (basis/pv_letzte.py). Mit lebender
+                   # Prognose bis zum Plan-Ende (Referenzstandort): zeichengleich. Rueckweg: sed -i 's/^PV_LETZTE = True/PV_LETZTE = False/' zeitreihe.py
+PV_ERSATZ_Z = None
+PV_FEHLT = []      # die Tage, deren Wert im Formfallback keine Prognose ist (Sensor tot oder keine Rolle)
+
+
+def pv_serie_ganz():
+    """PV_LETZTE_V1: pv_serie(), Luecken ersetzt und genannt -> (agg, Quelle). Wirft nie."""
+    global PV_ERSATZ_Z
+    agg, quelle = pv_serie()
+    try:
+        if not PV_LETZTE or not basis_anlage.hat_platz('pv'):
+            return agg, quelle
+        from basis import pv_letzte as _pl
+        _pf = os.path.join(DIR, 'pv_letzte.json')
+        try:
+            with open(_pf, encoding='utf-8') as f:
+                alt = json.load(f)
+        except (OSError, ValueError):   # noch keiner oder kaputt
+            alt = None
+        jetzt = ort(dt.datetime.now(UTC))
+        try:   # andere Module oder eine andere Prognose: der alte Stand gilt nicht mehr
+            from basis import pv_faktor as _pfk
+            kenn = _pfk.schluessel(basis_anlage.standort())
+        except Exception:
+            kenn = None
+        if isinstance(alt, dict) and alt.get('kennung', kenn) != kenn:
+            alt = None
+        neu, PV_ERSATZ_Z = _pl.ersetzen(alt, agg, STUNDEN, jetzt, PV_FEHLT, [JETZT.date()] if _rest_ohne_rolle() and JETZT.date() + dt.timedelta(days=1) not in PV_FEHLT else ())
+        if PV_ERSATZ_Z:
+            fehler('  PV-Prognose: %s' % PV_ERSATZ_Z['text'])
+            if PV_ERSATZ_Z['art'] == 'ausfall':
+                quelle = ('%s + ' % quelle if any(t.date() not in PV_FEHLT for t in agg) else '') + 'Ersatz: letzter Stand oder Mittel (%s)' % ', '.join(PV_ERSATZ_Z['tage'])
+            if sum(x for t, x in neu.items() if t.date() == JETZT.date()) > 0:   # heute ist jetzt ersetzt
+                OHNE_VORLAGE[:] = [x for x in OHNE_VORLAGE if not x.startswith('PV-Prognose Rest heute 0')]
+        echt = {t: x for t, x in agg.items() if t.date() not in PV_FEHLT}
+        stand = dict(_pl.merken(alt, echt, jetzt, PV_ERSATZ_Z), kennung=kenn)   # gemerkt wird nur, was eine Quelle sagt (auch Tagessummen in grober Form), nie der Ersatz
+        if stand != alt:
+            with open(_pf + '.neu', 'w', encoding='utf-8') as f:
+                json.dump(stand, f)
+            os.replace(_pf + '.neu', _pf)
+        return neu, quelle
+    except Exception as ex:
+        fehler('  PV-Prognose, letzter Stand: %s: %s' % (type(ex).__name__, ex))
+        return agg, quelle
+
+
 def pv_serie():
     _ers = _kurve_aus(PV_ERSATZ_EID)[0] if PV_KURVE_ZR else {}   # PV_KURVE_ZR_V1
     if PV_KURVE_ZR and PV_WAHL:   # PV_WAHL_V1: was der Standort gewaehlt hat, zuerst
@@ -1142,10 +1190,14 @@ def pv_serie():
     if _ers:   # PV_KURVE_ZR_V1: 2b) die eigene Prognose der App (Open-Meteo-Strahlung auf die Daecher des Standorts)
         return dict(_ers), 'eigene Prognose (Open-Meteo, Daecher des Standorts)'
     # 3) Formfallback: Rest heute + morgen sonnenstandsgeformt
-    rest = num(_rolle('pv.prognose_rest_kwh'), 0.0)
+    rest = num(_rolle('pv.prognose_rest_kwh'), None if PV_LETZTE else 0.0)   # PV_LETZTE_V1: tot ist nicht 0
+    if rest is None:
+        rest = 0.0; PV_FEHLT.append(JETZT.date())
     if _rest_ohne_rolle():   # PROGNOSE_REST_ZR_V1: ohne Rolle und ohne Stundenprognose kein Ersatz -- Rest heute 0 wie bisher, der Status sagt es
         OHNE_VORLAGE.append('PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)')
-    morgen = prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0)   # OHNE_VORLAGE_ZR_V1: ohne Summen-Rolle die Summe je Dach
+    morgen = prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', None if PV_LETZTE else 0.0)   # PV_LETZTE_V1. OHNE_VORLAGE_ZR_V1: ohne Summen-Rolle die Summe je Dach
+    if morgen is None:
+        morgen = 0.0; PV_FEHLT.append(JETZT.date() + dt.timedelta(days=1))
     att = S['sun.sun']['attributes']
     setz = ort(dt.datetime.fromisoformat(att['next_setting']))   # M12_UTC_V1
     aufg = ort(dt.datetime.fromisoformat(att['next_rising']))
@@ -1173,7 +1225,7 @@ def pv_serie():
         agg[t] = morgen * 1000.0 * gew[t] / tot
     return agg, 'FALLBACK-form (grob!)'
 
-PV_WH, PV_QUELLE = pv_serie()
+PV_WH, PV_QUELLE = pv_serie_ganz()
 
 # ============================================================================
 # Preis(h) - Tibber direkt
@@ -1524,6 +1576,7 @@ plan = {'ts': JETZT.isoformat(), 'pv_quelle': PV_QUELLE, 'preis_quelle': PREIS_Q
         {k: (v.isoformat() if isinstance(v, dt.datetime) else v) for k, v in K.items()},
         'jetzt_frei_w': JETZT_FREI_W,
         **({'ohne_vorlage': '; '.join(OHNE_VORLAGE)} if OHNE_VORLAGE else {}),   # OHNE_VORLAGE_ZR_V1: nur mit Ersatz (Referenzstandort zeichengleich)
+        **({'pv_ersatz': PV_ERSATZ_Z} if PV_ERSATZ_Z else {}),   # PV_LETZTE_V1: nur, wenn etwas ersetzt ist
         'frei_bis': FREI_BIS.isoformat() if FREI_BIS else None,
         'preis_bis': PF['preis_bis'], 'preis_tier1': PF['preis_tier1'],
         'guete': PF['guete'], 'preis_status': PF['preis_status'],
@@ -1697,6 +1750,7 @@ if (E.get('MQTT_USER') or _SCHATTEN) and '--no-mqtt' not in sys.argv:   # SCHATT
                 'tage': _tage, 'tage_status': _tage_status, 'profil_kw': _profil_kw,   # SAUNA_WOCHE_V1
                 'last_quelle': LAST_QUELLE,   # KALTSTART_ZR_V1: Status der Lastreihe, woraus sie stammt (guete bleibt die PV-Guete)
                 **({'ohne_vorlage': _pl['ohne_vorlage']} if _pl.get('ohne_vorlage') else {}),   # OHNE_VORLAGE_ZR_V1: nur mit Ersatz
+                **({'pv_ersatz': _pl['pv_ersatz']} if _pl.get('pv_ersatz') else {}),   # PV_LETZTE_V1
                 'quelle_datei': _pn, 'lauf': JETZT.isoformat(), 'publiziert_um': _uhr()}), retain=True)
         except Exception as _ex:
             fehler('PLAN48-Publish fehlgeschlagen (3 Bestands-Sensoren liefen trotzdem): %s' % _ex)

@@ -1165,7 +1165,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         _feuer = [feuer_zu([a_ + l_ >= _fs for a_, l_ in zip(abbrand, _lad_q)], _fz, k, _pp['min_lauf_viertel']) for k in range(N)]   # je Viertel: so viel hebt das Feuer den Puffer bis zu seinem Ende (None: keins)
         _feuer[0] = feuer_zu([a_ >= _fs for a_ in abbrand], [a_ - b_ - s_ for a_, b_, s_ in zip(abbrand, bedarf_p, steh)], 0, _pp['min_lauf_viertel'])   # jetzt zaehlt nur ein Feuer, das wirklich brennt: eine geplante Ladung zuendet erst jemand an -- ist niemand da, staende die Waermepumpe sonst bei jedem neuen Plan wieder still, mitten in der Sonne
     _pmax = E.get('puffer_max_kwh')   # PUFFER_LITER_V1 (V156): Solar und Abbrand waermen den Puffer hoechstens bis zu seiner Hoechsttemperatur (der Kollektor steht dann); ohne die Angabe wie V155
-    wp_an = E['sg4'] and E['verdichter']
+    wp_an = E['sg4'] and E['verdichter']; _wp0 = bool(wp_an) and preis[0] - min(preis[:int(_WW_LAUF[2] / DT_H)]) <= stell(E, 'wp_start_eur') * 100.0 / (_WW_LAUF[0] * max(0.3, wp_pel_kw(E.get('isg_unten_c') or 40.0)))   # WW_LAUF_V1: laeuft sie beim Planbeginn, und kostet eine Stunde Weiterlaufen hoechstens einen Start mehr als in der billigsten Viertelstunde der naechsten vier Stunden?
     lauf = 0; pause = 99
     if wp_an and E.get('sg4_seit') is not None:   # V58 LAUF_LIVE_V1: eine laufende Sitzung zaehlt ab SG4 an
         lauf = max(0, min(999, int((jetzt - E['sg4_seit']).total_seconds() // 900)))
@@ -1416,7 +1416,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                                               else 'Warmwasser: Lauf aus dem Netz (%.1f ct)' if _ww_so or _nur_ww
                                               else 'Haus: Lauf aus dem Netz (%.1f ct)' if _unetto   # VORLAUF_FREMD_V1 (V157): ein fremdes Haus kennt den Schalter 'Holz aus bis' nicht
                                               else 'Holz aus: Pflicht-Lauf aus dem Netz (%.1f ct)') % preis[i]   # URLAUB_V1: dieselbe Regel, eigener Text
-                if (_ww_so or _nur_ww) and s >= pel: g = 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H)   # WW_AUS_PUFFER_V1: der Block liegt in der Sonne
+                if (_ww_so or _nur_ww or _unetto) and s >= pel: g = 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H)   # WW_AUS_PUFFER_V1: der Block liegt in der Sonne; V161: auch fuers Haus (vorher stand 'aus dem Netz' an Laeufen, die nur Sonne brauchten)
             elif opt and not wunsch[i] and not (wp_an and lauf < _mn):
                 g = 'Optimierer: nicht jetzt' + (' (Lauf endet)' if wp_an else '')
             elif opt and (not wp_an) and pv < P['opt_tag_pv_kwh']:
@@ -1622,7 +1622,8 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     if i == 0: _wl_0 = _wl_w[0]   # NETZ_BLEIBT_V1: schon jetzt zu kalt, und die Waermepumpe kann helfen
                     if i == 0: _wl_n = _ww_kq   # WW_KALT_SEIT_V1: so lange ist es schon zu kalt -- nicht je Lauf neu zaehlen
                     _wl_n += 1; _wl_t = max(_wl_t, _kt)
-                    if (HOLZ_LADUNG and (_wl_n * DT_H >= WW_LUECKE_H - 1e-9 and _wl_t >= 1.0 - 1e-9 or _ww_nw and _wl_n * DT_H >= WW_LUECKE_NETZ_H - 1e-9 and _wl_s >= 1.0 - 1e-9) and _luecke_i is None and _wl_i > _ep_ab
+                    if (HOLZ_LADUNG and (_wl_n * DT_H >= WW_LUECKE_H - 1e-9 and _wl_t >= 1.0 - 1e-9 or _ww_nw and _wl_n * DT_H >= WW_LUECKE_NETZ_H - 1e-9 and _wl_s >= 1.0 - 1e-9
+                                        or _ww_nw and _wp0 and _wl_i * DT_H <= _WW_LAUF[2] and _wl_n * DT_H >= _WW_LAUF[0] - 1e-9 and _wl_s >= _WW_LAUF[1] - 1e-9) and _luecke_i is None and _wl_i > _ep_ab
                             and (_wl_i > netz_ab or i >= _nib)):
                         _luecke_i = _wl_i; _luecke_d = _wl_i - 1 if urlaub is not None and _wl_i == _uiq and _uiq > 0 else _wl_i   # URLAUB_V1: warm bis zur Ankunft (der Block liegt davor)
                         _bm_grund = 'Warmwasser'; _ww_l = {'netz': _wl_w[0], 'holz': _wl_w[1]}   # wer kann helfen? Der Netz-Block liegt vor dem Beginn der Strecke (warm bleiben statt 4 h kalt)
@@ -1839,11 +1840,11 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
                 run = 0; ueber = True
             mrun = max(mrun, run)
         ok = ueber if faellig else (mrun <= mo and (not raum or run == 0))
-        ks = range(j, j + L); el = sum(ae[:L])
+        ks = [(x, k) for x, k in enumerate(range(j, j + L)) if not _un or k not in gesetzt]; el = sum(ae[x] for x, _k in ks)   # BLOCK_NEU_V1 (V161): Viertel, in denen sie ohnehin schon laeuft, zaehlen nicht mit
         if el <= 1e-9:
             continue
-        kosten = sum(max(0.0, ae[x] - (R['export'][k] + R['akku_ein'][k] + R['ohm'][k])) * pr[k] for x, k in enumerate(ks)) / 100.0
-        wert = (kosten + (0.0 if (j == 0 and _wl) or ((j - 1) in gesetzt and R['wp_an'][j - 1]) else _st)) / el; _bw = (kosten, sum(aq[:L]))   # NACH_PREIS_V1: EUR und Waerme des Blocks (nur fuer den Preisvergleich mit Holz)
+        kosten = sum(max(0.0, ae[x] - (R['export'][k] + R['akku_ein'][k] + R['ohm'][k])) * pr[k] for x, k in ks) / 100.0
+        wert = (kosten + (0.0 if (j == 0 and _wl) or ((j - 1) in gesetzt and R['wp_an'][j - 1]) else _st)) / el; _bw = (kosten, sum(aq[x] for x, _k in ks))   # NACH_PREIS_V1: EUR und Waerme des Blocks (nur fuer den Preisvergleich mit Holz)
         if faellig:   # so frueh wie moeglich
             best = (ok, 0.0, wert, j, L, _bw)
             break
@@ -3365,6 +3366,8 @@ def aufheiz_lage(E, out):
         mx = E.get('estrich_max_c', ESTRICH_RAUM_MAX_C); rc = E.get('raum_c')
         if AUFHEIZ_V3:   # AUFHEIZ_V3 (V94): Hausmittel gegen den Regler, das EG nur als Obergrenze
             hm = E.get('haus_mittel_c'); normal = E.get('haus_normal_c')
+            if hm is None and HAUS_MITTEL_EID is None:   # OHNE_ABLUFT_V1 (V161)
+                return False, 0, ('aus: %s' % HAUS_MITTEL_OHNE)[:99]
             if hm is None or normal is None:
                 return False, 0, ('aus: Hausmittel unlesbar (%s)' % E.get('haus_mittel_quelle', 'nicht gelesen'))[:99]
             if rc is None:   # Zweitpruefer 04.11. M-2: ohne EG keine Obergrenze -> aus (wie V2, Estrich und estrich_wp_lage)

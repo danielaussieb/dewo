@@ -150,7 +150,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V11'   # STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V12'   # V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -780,6 +780,8 @@ def geraete_glieder(anlage_dir, anlage_mod, out):
                        'normal': e.get('normal')})   # RUECKZUG_V1
             if g.get('werte') is not None or g.get('teil') is not None:   # PROFIL_TOR_V1 (V6): Werte, Ruhe-Werte und Teil eines Profil-Glieds
                 gl[-1].update(werte=g.get('werte'), ruhe=g.get('ruhe'), teil=g.get('teil'))
+            if g.get('ziel_feld'):   # START_AKTION_V1
+                gl[-1].update(ziel_feld=g['ziel_feld'], ziel=g['ziel'])
             if g.get('teil') == 'akku':   # AKKU_WERTE_V1: die Werte der Griffe je Entity
                 gl[-1].update(akku_werte=list(g.get('akku_werte') or []), akku_frei=g.get('akku_frei') is True)
         if (sw not in eigen or akku_) and not grund:
@@ -804,6 +806,12 @@ def geraete_gegen_ziele(glieder, ziele):
 def geraet_wert_pruefen(g, d):
     """GERAETE_GLIEDER_V1 (V5): Koerper eines Geraete-Glieds -> None (passt) oder Grund. Genau entity_id (+ value bei set_value), value endlich im
     Bereich des Geraets (bool ist keine Zahl)."""
+    if g.get('ziel_feld'):   # START_AKTION_V1: GENAU {Feld des Geraets, Feld der Nummer}, das eingerichtete Geraet, eine Nummer aus der Liste
+        if set(d) != {g['ziel_feld'], g['feld']}:
+            return 'Felder: genau %s und %s' % (g['ziel_feld'], g['feld'])
+        v = d[g['feld']]
+        gut = d[g['ziel_feld']] == g.get('ziel') and isinstance(v, int) and not isinstance(v, bool) and v in (g.get('werte') or [])
+        return None if gut else '%s: nur dieses Geraet und seine Programme %s' % (g['feld'], g.get('werte'))
     soll = {'entity_id'} | ({g['feld']} if g['feld'] else set())
     if set(d) != soll:
         return 'Felder: genau %s' % ' und '.join(sorted(soll))
@@ -871,6 +879,10 @@ def rueckzug_pruefen(g, d, heim, sw):
     Koerper und Bereich sind schon geprueft (geraet_wert_pruefen)."""
     if not RUECKZUG:
         return False, 'Rueckzug aus'
+    if g.get('teil') == 'wecken':   # START_AKTION_V1
+        return False, 'ohne scharf wird kein Geraet geweckt'
+    if g.get('teil') == 'start':   # FERNSTART_TOR_V1: ein Start-Knopf (button.press, script.turn_on) hat keinen Grundzustand -- ein Druck ist nie ein Rueckzug
+        return False, 'ein Start-Knopf wird ohne scharf nie gedrueckt'
     n = g.get('normal')
     if g.get('teil') == 'akku':   # AKKU_TOR_V1: nur auf den Grundwert dieser Entity (akku_basis.json); den Vorher-Wert des Tors prueft _geraet
         if not AKKU_TOR or n != 'akku_basis':
@@ -1241,6 +1253,8 @@ class Tor(object):
         g_, self.j_faden.gelesen = getattr(self.j_faden, 'gelesen', None), None
         if self.journal is None or not self.journal_glied(sw, g):
             return None
+        if g.get('ziel_feld'):   # START_AKTION_V1: keine Entity, nichts davor zu lesen
+            return {}
         if g_ is not None and g_[0] == eid:
             return self._journal_wert(g_[1], g.get('feld'))
         try:
@@ -1257,11 +1271,14 @@ class Tor(object):
         try:
             if vor is None:
                 return
-            soll = k.get(g['feld']) if g.get('feld') else {'turn_on': 'on', 'turn_off': 'off'}.get(g['dienst'])
             ok = st is not None and 200 <= st < 300
+            if g.get('teil') == 'start':   # START_KNOPF_JOURNAL_V1: ein Druck hat keinen Wert -- der Zustand des Knopfs ist nur eine Uhrzeit; jeder Druck steht da
+                self.journal.eintrag(sw, 'ha', eid, 'start', None, None, ok=ok, fehler=fehler or (None if ok else 'HTTP %s' % st), name=vor.get('name'), grund=None if plan else '')
+                return
+            soll = k.get(g['feld']) if g.get('feld') else {'turn_on': 'on', 'turn_off': 'off'}.get(g['dienst'])
             alt = vor.get('wert')
             with self.j_lock:
-                if alt is None and self.sj.gleich(self.j_letzt.get(eid), soll):   # davor nicht lesbar, aber von uns schon so gestellt
+                if alt is None and not eid.startswith('script.') and self.sj.gleich(self.j_letzt.get(eid), soll):   # davor nicht lesbar, aber von uns schon so gestellt; ein Skript startet jedes Mal neu
                     return
                 if ok:
                     self.j_letzt[eid] = soll
@@ -1507,6 +1524,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             if f:
                 return self._sperre(pfad_k, f[1], f[0])
             eid = d.get('entity_id')
+            if 'entity_id' not in d and dom == 'miele' and isinstance(d.get('device_id'), str):   # START_AKTION_V1: das Glied findet sich ueber die Kennung des Geraets
+                eid = 'geraet:' + d['device_id'][:40]
             if not isinstance(eid, str):
                 return self._sperre(pfad_k, 'entity_id kein einzelner Text')
             if dom == MELDUNG_DOMAIN:   # PROFIL_TOR_V1 (V6): nie eine Meldung (der Kanal traegt sie)
@@ -1599,7 +1618,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             if c_ is not None:
                 j_ = time.time()
                 tor.vorher(lambda V: vorher_merken(V, eid, c_, j_))
-        k = {'entity_id': eid}
+        k = {g['ziel_feld']: g['ziel']} if g.get('ziel_feld') else {'entity_id': eid}   # START_AKTION_V1
         if g['feld']:
             k[g['feld']] = d[g['feld']]
         vor = tor.journal_vor(sw, g, eid)   # STELLJOURNAL_V1
@@ -3001,6 +3020,18 @@ def selbsttest_journal(ck, td, ha_url, zug, ha_log, ha_art):   # STELLJOURNAL_V1
         t.sj = None
         ck('STELLJOURNAL_V1: Journal kaputt -> der Befehl geht trotzdem durch', r_ == (200, 1) and post('number/set_value', {'entity_id': 'number.j_w', 'value': 200}) == (200, 1), r_)
         t._journal_bauen()
+        n = len(zeilen())
+        for e_, d_ in (('script.j_start', 'turn_on'), ('switch.j_s', 'turn_on')) * 3:
+            t.journal_nach('ding_j', {'dienst': d_, 'geraet': 'j'}, e_, {}, {}, 200)
+        z = [x['ziel'] for x in zeilen()[n:]]
+        ck('STELLJOURNAL_V1: davor nie lesbar -> jeder Start ueber ein Skript steht da, ein Schalter nur einmal', sorted(z) == ['script.j_start'] * 3 + ['switch.j_s'], z)
+        n = len(zeilen())
+        for e_, d_ in (('button.j_starten', 'press'), ('script.j_starten', 'turn_on')) * 2:   # START_KNOPF_JOURNAL_V1
+            t.journal_nach('ding_j', {'dienst': d_, 'geraet': 'j', 'kontakt': 'start', 'teil': 'start', 'feld': None}, e_, {}, {'wert': '2026-01-01T10:00:00+00:00', 'name': 'J'}, 200)
+        time.sleep(0.2)
+        z = zeilen()[n:]
+        ck('START_KNOPF_JOURNAL_V1: jeder Druck steht da, ohne Wert davor, ohne Nachlesen', [(x['ziel'], x['feld'], x['vorher'], x['gesetzt'], x['ok'], 'gelesen' in x) for x in z]
+           == [(e_, 'start', None, None, True, False) for e_ in ('button.j_starten', 'script.j_starten') * 2], z)
         ck('STELLJOURNAL_V1: Helfer, Zeugen und Zaehler sind keine Stellung', [t.journal_glied(sw_, g_) for sw_, g_ in (
             ('ladeziel', {'dienst': 'set_value', 'feld': 'value'}), ('d2', {'dienst': 'set_value'}), ('x', {'dienst': 'increment', 'geraet': 'wp'}), ('x', {'dienst': 'turn_on', 'geraet': 'wp'}))] == [False, True, False, True])
         n = len(zeilen())
@@ -3369,14 +3400,29 @@ def selbsttest_betriebsart(ck):
        all(geraet_wert_pruefen(gw, d_) for d_ in ({'entity_id': 'water_heater.t', 'operation_mode': 'performance'}, {'entity_id': 'water_heater.t', 'operation_mode': 'eco\n'},
                                                  {'entity_id': 'water_heater.t', 'operation_mode': 1}, {'entity_id': 'water_heater.t', 'operation_mode': 'eco', 'x': 1},
                                                  {'entity_id': 'water_heater.t', 'option': 'eco'})))
+    ga = {'domain': 'miele', 'dienst': 'set_program', 'feld': 'program_id', 'entity_id': 'geraet:' + 'a' * 32, 'ziel_feld': 'device_id', 'ziel': 'a' * 32, 'werte': [200, 204], 'teil': 'start'}   # START_AKTION_V1
+    ck('START_AKTION_V1: genau dieses Geraet mit einem Programm der Liste, sonst nichts', geraet_wert_pruefen(ga, {'device_id': 'a' * 32, 'program_id': 204}) is None and all(geraet_wert_pruefen(ga, d_) for d_ in (
+        {'device_id': 'b' * 32, 'program_id': 204}, {'device_id': 'a' * 32, 'program_id': 215}, {'device_id': 'a' * 32, 'program_id': 204.0}, {'device_id': 'a' * 32, 'program_id': '204'},
+        {'device_id': 'a' * 32}, {'device_id': 'a' * 32, 'program_id': 204, 'x': 1}, {'device_id': ['a' * 32], 'program_id': 204}, {'entity_id': 'button.a', 'program_id': 204})))
+    ck('START_AKTION_V1: ohne scharf nie starten, nie wecken', [rueckzug_pruefen(x_, {}, None, 'ding_t')[0] for x_ in (ga, dict(ga, domain='switch', dienst='turn_on', feld=None, teil='wecken', normal='an'))] == [False] * 2)
+    ck('FERNSTART_TOR_V1: ohne scharf wird ein Start-Knopf nie gedrueckt, egal welcher Dienst und welcher Normalwert', [rueckzug_pruefen(
+        {'domain': d_, 'dienst': s_, 'feld': None, 'entity_id': d_ + '.t', 'kontakt': 'start', 'teil': 'start', 'normal': n_}, {'entity_id': d_ + '.t'}, None, 'ding_t')[0]
+        for d_, s_ in (('button', 'press'), ('input_button', 'press'), ('script', 'turn_on'), ('switch', 'turn_off')) for n_ in ('aus', 'an', None)] == [False] * 12)
     ok1, _t = rueckzug_pruefen(gw, {'entity_id': 'water_heater.t', 'operation_mode': 'eco'}, None, 'ding_t')
     ok2, t2 = rueckzug_pruefen(gw, {'entity_id': 'water_heater.t', 'operation_mode': 'heat_pump'}, None, 'ding_t')
     gs = dict(gw, domain='select', dienst='select_option', feld='option', entity_id='select.t')
     ok3, _t = rueckzug_pruefen(gs, {'entity_id': 'select.t', 'option': 'eco'}, None, 'ding_t')
     ck('BETRIEBSART_V1: ohne scharf nur zurueck auf die Normal-Betriebsart (water_heater und select)', ok1 and not ok2 and ok3 if RUECKZUG else not (ok1 or ok2 or ok3), t2)
 
-MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
-    ("            if alt is None and self.sj.gleich", "            if False and self.sj.gleich", 'STELLJOURNAL_V1: unlesbar davor, schon so gestellt'),
+MUTANTEN = [   # START_AKTION_V1
+    ("    if g.get('teil') == 'wecken':   # START_AKTION_V1", "    if False:   # START_AKTION_V1", 'START_AKTION_V1: Wecken ist nie ein Rueckzug'),
+    ("        gut = d[g['ziel_feld']] == g.get('ziel') and isinstance", "        gut = isinstance", 'START_AKTION_V1: nur das eigene Geraet'),
+    (" and not isinstance(v, bool) and v in (g.get('werte') or [])", " and not isinstance(v, bool)", 'START_AKTION_V1: nur Programme der Liste'),
+    # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("if alt is None and not eid.startswith('script.') and", "if alt is None and", 'STELLJOURNAL_V1: ein Skript startet jedes Mal neu'),
+    ("            if alt is None and not eid", "            if False and not eid", 'STELLJOURNAL_V1: unlesbar davor, schon so gestellt'),
+    ("    if g.get('teil') == 'start':   # FERNSTART_TOR_V1", "    if False:   # FERNSTART_TOR_V1", 'FERNSTART_TOR_V1: ein Druck ist nie ein Rueckzug'),
+    ("            if g.get('teil') == 'start':   # START_KNOPF", "            if False:   # START_KNOPF", 'START_KNOPF_JOURNAL_V1: ein Druck ist keine Stellung'),
     ("                ok = gut and not (nein and k not in ja)", "                ok = gut", 'STELLJOURNAL_V1: Ablehnung des Gen24'),
     ("        return g.get('dienst') != 'increment' and (g.get('geraet') is not None or sw == 'd2')", "        return True", 'STELLJOURNAL_V1: Helfer sind keine Stellung'),
     ("                for k, i in auf:\n                    self.journal.gelesen(i, w[k])", "                pass", 'STELLJOURNAL_V1: Gen24 nachgelesen'),

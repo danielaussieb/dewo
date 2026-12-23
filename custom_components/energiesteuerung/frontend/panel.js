@@ -1,4 +1,4 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V14 22.12.2026 Paket 43 BAENDER_V1: unter dem Diagramm je Geraet ein Zeitband (baender.js); alles Weitere zugeklappt: "Fr\u00fchere Tage",
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V15 22.12.2026 Paket 44 NORM_SEITE_V1: umgerechnete Werte rechnet die Seite aus ihren Quellen, statt "Wert fehlt"; PANEL_V14 22.12.2026 Paket 43 BAENDER_V1: unter dem Diagramm je Geraet ein Zeitband (baender.js); alles Weitere zugeklappt: "Fr\u00fchere Tage",
 // "Anhalten und Automatik" (klappt von selbst auf, sobald etwas angehalten ist oder die App schweigt), "F\u00fcr Fachleute"; PANEL_V13 22.12.2026 DASHBOARD_SCHEMA_V1: "Akku-Steuerung anhalten" steht nur in einem Haus mit Akku (oder solange
 // sie angehalten ist), "Waermepumpe anhalten" nur mit Waermepumpe; ohne Anlagenmodell beide wie bisher; ohne Akku, aber mit gesteuerten Geraeten heisst der Knopf
 // "Geraete-Steuerung anhalten" (derselbe Befehl haelt sie an); eine offene Seite uebernimmt ein geaendertes Anlagenmodell im Takt des Plans; PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
@@ -23,6 +23,7 @@
 // ruft keinen Dienst. Teile laden mit eigenem Cache-Bust (md5-8 aus der Panel-Konfiguration); fehlt ein Teil oder
 // scheitert er, steht an seiner Stelle ein Satz -- die Seite bleibt. Reines ASCII: Umlaute als \u-Escapes.
 
+const EINRICHTEN_PFAD = "energiesteuerung-einrichtung";
 const DOMAIN_VORGABE = "energiesteuerung";
 const TITEL = "Strom + W\u00e4rme";
 const PLAN_TAKT_MS = 300000;
@@ -56,6 +57,132 @@ function lernText(l) {
   if (l.status === "LERNT") return "lernt noch" + (n !== null && m !== null ? ": " + n + " von " + m + " F\u00e4llen" : "");
   if (l.status === "AUS") return "aus";
   return "Fehler" + (l.text ? ": " + String(l.text).substring(0, 80) : "");
+}
+// ---- NORM_SEITE_V1 (22.12.2026): umgerechnete Werte (PV in kW, Netz mit anderem Vorzeichen, "laeuft" aus einer Drehzahl). Die App rechnet sie beim Lesen aus
+// (basis/norm.py); in Home Assistant gibt es ihre Entity es_norm_* nicht, darum stand auf der Seite "Wert fehlt". Das Modell nennt je Entity die Form
+// (anzeige.normierung), hier rechnet die Seite dieselbe Regel: aus dem Zustand der Quelle und aus ihrem Verlauf. Alle Teile bekommen nur das fertige hass.
+// Was die Seite nicht rechnen kann (Zaehler je Tag, Preisreihen), bleibt ohne Wert -- nie eine falsche Zahl. Geprueft gegen basis/norm.py: schema_seite_gate.py.
+const NORM_SCHREIB = { "\u20ac/kWh": "EUR/kWh", "\u20ac/MWh": "EUR/MWh", "Cent/kWh": "ct/kWh", "c/kWh": "ct/kWh", ct: "ct/kWh", C: "\u00b0C", "\u2103": "\u00b0C", F: "\u00b0F",
+  kwh: "kWh", KWh: "kWh", wh: "Wh", kw: "kW", w: "W", sec: "s", Sekunden: "s" };
+const NORM_EINHEIT = { W: ["leistung", 1, 0], kW: ["leistung", 1000, 0], MW: ["leistung", 1e6, 0], Wh: ["energie", 0.001, 0], kWh: ["energie", 1, 0], MWh: ["energie", 1000, 0],
+  "ct/kWh": ["preis", 1, 0], "EUR/kWh": ["preis", 100, 0], "EUR/MWh": ["preis", 0.1, 0], "\u00b0C": ["temperatur", 1, 0], K: ["temperatur", 1, -273.15],
+  "\u00b0F": ["temperatur", 5 / 9, -32 * 5 / 9], "%": ["anteil", 1, 0], s: ["dauer", 1, 0], min: ["dauer", 60, 0], h: ["dauer", 3600, 0] };
+const NORM_OP = { ">": (x, w) => x > w, ">=": (x, w) => x >= w, "<": (x, w) => x < w, "<=": (x, w) => x <= w, "==": (x, w) => x === w, "!=": (x, w) => x !== w };
+function normEinheit(u) { if (typeof u !== "string") return null; const t = u.trim(); return (Object.prototype.hasOwnProperty.call(NORM_SCHREIB, t) ? NORM_SCHREIB[t] : t) || null; }
+function normUm(x, von, nach) {
+  const a = normEinheit(von), b = normEinheit(nach), A = NORM_EINHEIT[a], B = NORM_EINHEIT[b];
+  if (a !== null && a === b) return x;
+  return A && B && A[0] === B[0] ? (x * A[1] + A[2] - B[2]) / B[1] : NaN;
+}
+function normZahl(s) { if (typeof s === "number") return isFinite(s) ? s : NaN; return typeof s === "string" && s.trim() !== "" && isFinite(Number(s)) ? Number(s) : NaN; }
+function normTot(s) { return s === undefined || s === null || s === "" || s === "unavailable" || s === "unknown"; }
+export function normQuellen(f) { return typeof f.quelle === "string" ? [f.quelle] : Array.isArray(f.summe) ? f.summe : Array.isArray(f.paar) ? f.paar : []; }
+const NORM_KENNT = ["quelle", "summe", "paar", "einheit", "umkehren", "gedreht", "nur", "an_wenn", "an_wenn_text", "soll", "text"];   // eine Form, die eine neuere App dazulernt, bleibt ohne Wert statt falsch
+export function normKann(f) {
+  return !!f && typeof f === "object" && Object.keys(f).every((k) => NORM_KENNT.indexOf(k) >= 0) && normQuellen(f).length > 0 && (f.nur === undefined || f.nur === "plus" || f.nur === "minus");
+}
+function normZustandsform(f) { return !!(f.an_wenn || f.an_wenn_text); }
+// Zahlen der Quellen (Reihenfolge normQuellen, Einheit je Quelle in HA) -> Zahl der Rolle in f.soll; NaN = kein Wert
+function normRechne(f, werte, einheiten) {
+  const q = normQuellen(f), w = werte.map((x, i) => normUm(x, f.einheit || einheiten[i], f.soll));
+  let v = f.paar ? w[0] - w[1] : w.reduce((s, x, i) => s + (f.gedreht && f.gedreht.indexOf(q[i]) >= 0 ? -x : x), 0);
+  if (f.umkehren) v = -v;
+  if (f.nur) v = isFinite(v) ? Math.max(f.nur === "minus" ? -v : v, 0) : NaN;
+  return isFinite(v) ? Math.round(v * 1e6) / 1e6 + 0 : NaN;
+}
+// Zustaende der Quellen -> Zustand der Norm-Entity, wie basis/norm.py ihn bildet
+export function normZustand(f, zustaende, einheiten) {
+  if (zustaende.some(normTot)) return "unavailable";
+  if (f.an_wenn_text) { const t = String(zustaende[0]).trim().toLowerCase(); return f.an_wenn_text.some((x) => String(x).trim().toLowerCase() === t) ? "on" : "off"; }
+  const w = zustaende.map(normZahl);
+  if (f.an_wenn) {
+    const x = f.einheit && normEinheit(einheiten[0]) ? normUm(w[0], einheiten[0], f.einheit) : w[0];
+    return !isFinite(x) || !NORM_OP[f.an_wenn.op] ? "unavailable" : NORM_OP[f.an_wenn.op](x, Number(f.an_wenn.wert)) ? "on" : "off";
+  }
+  const v = normRechne(f, w, einheiten);
+  return isFinite(v) ? String(v) : "unavailable";
+}
+function normMs(t) { return typeof t === "number" ? (t < 1e11 ? t * 1000 : t) : Date.parse(t); }
+// Statistik der Quellen -> Statistik der Norm-Entity. null = so nicht zu rechnen (dann fragt die Seite den Verlauf der Zustaende).
+// Grenze: eine Richtung (nur) kommt aus dem Mittel von fuenf Minuten; laedt und entlaedt der Akku darin beides, zeigt die Kurve die Differenz.
+export function normStatistik(f, je, einheiten, periode) {
+  if (normZustandsform(f) || je.some((l) => !Array.isArray(l) || !l.length)) return null;
+  if (f.nur && periode !== "5minute") return null;   // eine Richtung aus dem Mittel einer Stunde waere falsch: Laden und Entladen hoeben sich auf
+  const rest = je.slice(1).map((l) => new Map(l.map((e) => [normMs(e.start), e]))), aus = [];
+  for (const e of je[0]) {
+    const z = [e].concat(rest.map((m) => m.get(normMs(e.start))));
+    if (z.some((x) => !x)) continue;
+    const r = { start: e.start, end: e.end };
+    for (const k of ["mean", "state", "sum", "change", "min", "max"]) {
+      if ((k === "min" || k === "max") && (z.length > 1 || f.umkehren || f.nur)) continue;
+      if (z.some((x) => x[k] === null || x[k] === undefined)) continue;
+      const v = normRechne(f, z.map((x) => Number(x[k])), einheiten);
+      if (isFinite(v)) r[k] = v;
+    }
+    if (Object.keys(r).length > 2) aus.push(r);
+  }
+  return aus.length ? aus : null;
+}
+// Verlauf der Quellen -> Verlauf der Norm-Entity: bei jedem Wechsel einer Quelle neu gerechnet, sobald alle bekannt sind
+export function normVerlauf(f, je, einheiten) {
+  if (je.some((l) => !Array.isArray(l) || !l.length)) return [];
+  const p = [], jetzt = je.map(() => undefined), aus = [];
+  je.forEach((l, i) => l.forEach((e) => {
+    const t = e.lu !== undefined ? e.lu * 1000 : e.lc !== undefined ? e.lc * 1000 : normMs(e.last_updated !== undefined ? e.last_updated : e.last_changed);
+    if (isFinite(t)) p.push([t, i, e.s !== undefined ? e.s : e.state]);
+  }));
+  p.sort((a, b) => a[0] - b[0]);
+  const da = new Set();
+  p.forEach((x, n) => {
+    jetzt[x[1]] = x[2]; da.add(x[1]);
+    if (da.size < je.length || (n + 1 < p.length && p[n + 1][0] === x[0])) return;
+    const s = normZustand(f, jetzt, einheiten);
+    if (!aus.length || aus[aus.length - 1].s !== s) aus.push({ s: s, lu: x[0] / 1000 });
+  });
+  return aus;
+}
+// hass fuer die Teile: dieselben Zustaende, dazu die umgerechneten; Verlauf und Statistik einer Norm-Entity kommen aus ihren Quellen.
+// merk (Map) haelt einen Zustand fest, solange seine Quellen dieselben sind: die Teile erkennen eine Aenderung am Objekt.
+export function normHass(hass, N, merk) {
+  const S = hass.states || {}, dazu = {}, einh = (id) => ((S[id] || {}).attributes || {}).unit_of_measurement;
+  for (const eid of Object.keys(N)) {
+    const f = N[eid], q = normQuellen(f).map((id) => S[id]), alt = merk.get(eid);
+    if (S[eid] || !q.some((o) => o)) continue;   // gibt es sie wirklich, gilt sie; ohne jede Quelle fehlt der Wert auch hier
+    if (alt && alt.f === f && alt.q.length === q.length && alt.q.every((o, i) => o === q[i])) { dazu[eid] = alt.o; continue; }
+    const st = normZustand(f, q.map((o) => (o ? o.state : undefined)), q.map((o) => ((o || {}).attributes || {}).unit_of_measurement));
+    const a = { friendly_name: f.text || eid }, dc = (((q[0] || {}).attributes) || {}).device_class;
+    const zeit = q.filter((o) => o).map((o) => o.last_changed || o.last_updated).sort((x, y) => Date.parse(x) - Date.parse(y)).pop();   // die juengste Quelle, wie das Bild bei Listen: nachts steht die Einspeisung stundenlang auf 0
+    if (!normZustandsform(f)) { a.unit_of_measurement = f.soll; a.state_class = "measurement"; if (dc) a.device_class = dc; }
+    const o = { entity_id: eid, state: st, attributes: a, last_changed: zeit, last_updated: zeit };
+    merk.set(eid, { f: f, q: q, o: o });
+    dazu[eid] = o;
+  }
+  const steht = (id, ab) => {   // HA raeumt auch die letzte Zeile weg, wenn sich ein Wert laenger nicht aendert: dann galt der heutige Zustand schon vor dem Fenster
+    const o = S[id], t = Date.parse(ab);
+    return o && Date.parse(o.last_changed) <= t ? [{ s: o.state, lu: t / 1000 }] : undefined;
+  };
+  const holen = (msg) => {
+    const feld = !msg ? null : msg.type === "recorder/statistics_during_period" ? "statistic_ids" : msg.type === "history/history_during_period" ? "entity_ids" : null;
+    const ids = feld && Array.isArray(msg[feld]) ? msg[feld] : [];
+    if (!ids.some((id) => N[id] && !S[id])) return hass.callWS(msg);
+    const fragen = Array.from(new Set([].concat.apply([], ids.map((id) => (N[id] && !S[id] ? normQuellen(N[id]) : [id])))));
+    return hass.callWS(Object.assign({}, msg, { [feld]: fragen })).then((a) => {
+      const aus = {}, r = a || {};
+      for (const id of ids) {
+        const f = N[id] && !S[id] ? N[id] : null, q = f ? normQuellen(f) : [], l = !f ? r[id]
+          : feld === "statistic_ids" ? normStatistik(f, q.map((x) => r[x]), q.map(einh), msg.period) : normVerlauf(f, q.map((x) => (Array.isArray(r[x]) && r[x].length ? r[x] : steht(x, msg.start_time))), q.map(einh));
+        if (l) aus[id] = l;
+      }
+      return aus;
+    });
+  };
+  return Object.assign({}, hass, { states: Object.assign({}, S, dazu), callWS: typeof hass.callWS === "function" ? holen : hass.callWS });
+}
+// das Modell -> {Norm-Entity: Form}, nur was die Seite rechnen kann; null = nichts umzurechnen (dann bekommen die Teile hass unveraendert)
+export function normAus(modell) {
+  const N = modell && modell.normierung, aus = {};
+  if (N && typeof N === "object") for (const eid of Object.keys(N)) if (normKann(N[eid])) aus[eid] = N[eid];
+  return Object.keys(aus).length ? aus : null;
 }
 function aufzaehlung(l) { return l.length < 2 ? (l[0] || "") : l.slice(0, -1).join(", ") + " und " + l[l.length - 1]; }
 
@@ -145,6 +272,13 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._schutzLaeuft = false;
     this._dlgArt = null;
     this.attachShadow({ mode: "open" });
+    this._norm = null;   // NORM_SEITE_V1
+    this._normMerk = new Map();
+    this._hassVon = null;
+    this.addEventListener("hass-more-info", (ev) => {   // eine umgerechnete Entity gibt es in HA nicht: der HA-Dialog zeigt ihre Quelle
+      const d = ev.detail, f = d && this._norm && this._norm[d.entityId];
+      if (f && !(this._hass.states || {})[d.entityId]) d.entityId = normQuellen(f)[0];
+    }, true);
     this._aufSicht = () => { if (document.visibilityState === "visible") this._planHolen(); };
   }
 
@@ -153,9 +287,19 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bauen();
     this._laden();
     if (hass && hass.states !== this._letzteStates) { this._letzteStates = hass.states; this._zeichnen(); }
-    for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", hass);
+    for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", this._hassTeile());
   }
   get hass() { return this._hass; }
+  _hassTeile() {   // NORM_SEITE_V1: was die Teile bekommen
+    if (!this._norm || !this._hass) return this._hass;
+    if (this._hassVon !== this._hass) { this._hassNorm = normHass(this._hass, this._norm, this._normMerk); this._hassVon = this._hass; }
+    return this._hassNorm;
+  }
+  _modellGilt(a) {   // das Modell und seine Formen gelten immer zusammen
+    this._anzeige = a;
+    this._norm = normAus(a.anzeige);
+    this._hassVon = null;
+  }
   set narrow(wert) {
     this._narrow = !!wert;
     this._zeichnen();
@@ -245,6 +389,12 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._zAlter = this._el("span", "alter", "");
     this._zeile.append(this._zWer, this._zWort, this._zGrund, this._zAlter);
     kopf.appendChild(this._zeile);   // KOMPAKT_V1: neben dem Titel
+    this._einr = this._el("button", "einr", "Einrichtung");   // BLAETTERN_V1: nur Admins, nur wenn es die Seite gibt
+    this._einr.type = "button";
+    this._einr.addEventListener("click", () => {
+      window.history.pushState(null, "", "/" + EINRICHTEN_PFAD);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    });
     this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
     this._platz = {};
     this._stelltHinweis = this._el("div", "");   // STELLJOURNAL_V1: laufender oder juengster Schalt-Test, leer ohne
@@ -324,7 +474,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (lv) {   // LERNKARTE_V1: fehlt oder scheitert der Teil, bleibt die Liste unter "Fuer Fachleute"
       import(basis + "/lernen.js?v=" + lv).then((m) => {
         this._lernt = new m.Gelerntes({ ort: this._lernOrt, unter: this._fLern.querySelector(".k-unter"), huelle: this._fLern, holen: () => this._lernenFrage(),
-          senden: (art, name, an) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an }),
+          senden: (art, name, an, wert) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an, ...(wert ? { wert } : {}) }),
           admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin) });
         this._lernt.laden();
       }).catch((e) => { this._lernListe.title = "Karte nicht geladen: " + ((e && e.message) || e); });
@@ -356,7 +506,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bHuelle.appendChild(el);
     this._bHuelle.style.display = "";
     this._teile.baender = el;
-    this._teilSetzen("baender", "hass", this._hass);
+    this._teilSetzen("baender", "hass", this._hassTeile());
   }
   _baenderTat(d) {
     if (d.was === "wp") { if (d.an) this._wAuf.click(); else this._dialogWp(); }   // ein Befehl, eine Stelle: der Knopf im Block Steuerung
@@ -384,7 +534,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _teilEinsetzen(name, element, a) {
     if (this._teile[name]) return;
     if (!a || !a.ok) { this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._wartet = true; return; }
-    this._anzeige = a;
+    this._modellGilt(a);
     this._modellSig = modellSig(a);
     const klasse = customElements.get(element);
     let el = null;
@@ -403,7 +553,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       el.anzeige = a.anzeige;
       if (name === "zeit") el.plan = this._plan;
       if (name === "bild" && this._stellt) el.stellt = this._stellt;   // STELLJOURNAL_V1: "Zuletzt gestellt" im Fenster
-      el.hass = this._hass;
+      el.hass = this._hassTeile();
     } catch (e) {
       this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e));
       return;
@@ -433,8 +583,9 @@ class EnergiesteuerungPanel extends HTMLElement {
       const sig = a && a.ok ? modellSig(a) : this._modellSig, bild = this._teile.bild;
       if (sig === this._modellSig || (bild && bild._bearbeiten)) return;
       this._modellSig = sig;
-      this._anzeige = a;
+      this._modellGilt(a);
       const cfg = this._cfg();
+      for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", this._hassTeile());   // NORM_SEITE_V1: vor dem Modell, sonst fragt es nach Entities, die hass noch nicht traegt
       this._teilSetzen("bild", "detailQuelle", { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static", js: (cfg.teile || {})["detail.js"] || null });
       for (const n of ["bild", "zeit"]) this._teilSetzen(n, "anzeige", a.anzeige);
       this._zeichnen();
@@ -537,6 +688,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     const menue = this._narrow && !this.hasAttribute("data-karte");   // PANEL_V6: im Dashboard hat die Kopfleiste das Menue
     if (menue && !this._menue.isConnected) this._kopf.insertBefore(this._menue, this._kopf.firstChild);
     if (!menue && this._menue.isConnected) this._menue.remove();
+    const einr = !!(this._hass && this._hass.user && this._hass.user.is_admin && this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]);
+    if (einr && !this._einr.isConnected) this._kopf.appendChild(this._einr);
+    if (!einr && this._einr.isConnected) this._einr.remove();
     this._stelltNeu();
     const eigene = this._eigene();
     const status = eigene.find((x) => x.schluessel === "status");
@@ -932,7 +1086,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const box = this._dialogOeffnen("not-aus");
     const st = this._steuerung(), h = this._haeltAn(this._eigene());
     const wer = h && h.length ? aufzaehlung(h) + (h.length > 1 ? " gehen" : " geht") + " in den Grundzustand"   // HAELT_AN_V1
-      : (st === "Steuerung" ? "Die gesteuerten Ger\u00e4te gehen in ihren Grundzustand" : "Hausakku, Ladeziel und Balkonakku gehen in den Grundzustand");
+      : (st === "Steuerung" ? "Die gesteuerten Ger\u00e4te gehen in ihren Grundzustand" : "Hausakku, Ladeziel und Zusatzakku gehen in den Grundzustand");
     const wp = !this._hatPlatz("waermepumpe") ? "." : (h ? "; die W\u00e4rmepumpe folgt weiter dem Plan." : "; W\u00e4rmepumpe und Heizkurve folgen weiter dem Plan.");
     box.appendChild(this._el("div", "d-titel", st + " anhalten"));
     box.appendChild(this._el("div", "d-text", st + " anhalten? " + wer + wp));
@@ -1031,6 +1185,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .kopf { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 6px; }
       .kopf h1 { font-size: 20px; font-weight: 400; margin: 0; }
       .menue { font-size: 22px; background: none; border: none; color: inherit; cursor: pointer; padding: 4px 8px; }
+      .einr { margin-left: auto; min-height: 40px; padding: 0 14px; font: inherit; font-size: 14px; color: var(--primary-color); background: none; border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: 20px; cursor: pointer; }
       .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 10px;
         background: var(--card-background-color, #fff); border-radius: 14px;
         border-left: 5px solid; box-shadow: var(--ha-card-box-shadow, none); }

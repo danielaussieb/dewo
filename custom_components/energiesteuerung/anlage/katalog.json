@@ -1,6 +1,6 @@
 {
  "version": "ANLAGE_KATALOG_V57",
- "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser Steuerung, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die Steuerung am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag . V36 (12.12.2026, Bau 1 Geraetekern, GERAET_V1): geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} = Vorlagen fuer den Block geraet eines Dings (vorschlag = ein vollstaendiger Block mit Vorschlagswerten, Entities null; das Ding nennt vorlage und gewinnt beim tiefen Mischen); geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} = Schrittfolgen beim Einschalten, Ausschalten und Halten (stiebel_wpm_sg4 woertlich aus der WP-Automation des Referenzstandorts, geschuetzte Mechanik); stellwege.heizkurve.test um ha_profil (der Stellweg-Test des Geraete-Treibers); Profile nennen keine Entity, sondern Platzhalter ($kontakt, $fremd_aus, $rolle:<schluessel>), dazu die Rollen wp.heizkurve_steigung, wp.komfort_hk_c, wp.komfort_ww_c, wp.eco_ww_c, wp.betriebsart (Felder der Art waermeerzeuger; die Stopp-Zaehler sind die eigenen zaehler.wp_stopp_*). basis.anlage ANLAGE_V21 . V37 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1): ziele.optimierung (Worauf optimieren: kosten = Vorgabe = wie bisher, netz = wenig Netzstrom; je Wert werte_anzeige und werte_hinweis); geraete_vorlagen.haushaltsgeraet_stecker.modi (empfehlung = Vorgabe = der Vorschlag wie bisher, start_planen = der Stecker schaltet zur geplanten Startzeit, GERAET_V2, ueberschuss = die Regel eigener Schalter); einstellungen [] (Liste {id, gruppe, text, hinweis, einheit, bereich, schritt, vorgabe, rolle, fortgeschritten, leser}; den Inhalt liefert Strang F). basis.anlage ANLAGE_V23 . V38 (17.12.2026, Verteiler V141 SPEICHER_SCHUTZ_V1/NACHLADEN_V1): Einstellungen schutz_pct (Schutzgrenze jedes Speichers mit Lieferplan, Vorgabe 20) und netzladen_max_ct (Bereichsende 100 = ohne Grenze), je Ding als Kennwert; Feld ac_in_w der Art stromspeicher (Rolle d2.ac_in_w: Leistung am AC-Eingang, Fehlerkanal des Nachladens); Kennwert-Liste am Platz zusatzakku (ruheverlust_w = Saat des gelernten Ruheverlusts, schutz_pct, netzladen_max_ct, lade_wirkungsgrad, ladeleistung_w); Vorlage ladeschalter_speicher (ziel.speicher = id des Speichers) . HILFE_V1 (19.12.2026, Rollenhilfe fuer Laien): jede Rolle traegt hilfe {art, beispiel[, nicht][, ausweg]}; art aus hilfe_arten (Wort fuer die Oberflaeche); der Dialog zeigt sie an jedem Feld . RANKING_V1 (19.12.2026): hilfe_regeln {art: {gegen, muss}} und je Rolle gegen_woerter -- Begriffe, die eine Entity fuer die Rolle unpassend machen (gegen) bzw. die sie tragen muss (muss); so eine Entity steht hinten im Angebot und wird nie vorbelegt; vorbelegt wird nur, was mindestens ein Wort der Rolle traegt; muss_woerter je Rolle wie muss; summe_von = die Liste je Dach, deren Summe die Rolle ist (im Vorschlag schlaegt die Summe die Liste; ersatz_eintrag wirkt ebenso) EVCC_ZUERST_V1 (19.12.2026): evcc an einer Rolle = die festen Schluessel der evcc-Integration (evcc_intg); eine solche Entity steht vorn und gilt als Namenstreffer. PROGNOSE_QUELLEN_V1 (19.12.2026): bekannt an einer Rolle = feste Entity-Schluessel verbreiteter Prognose-Integrationen (Forecast.Solar, Open-Meteo Solar Forecast: energy_production_*; Solcast: forecast_*), auch mit _2, _3 je Dach; ein Treffer gilt als Prognose. KURZ_V1 (19.12.2026, Betreiber 22:52 knapp und eindeutig): frage = kurzer Feldname im Dialog (hoechstens 45 Zeichen, eindeutig); Hilfe als eine kurze Zeile. WW_SPEICHER_V1 (V44, 20.12.2026, BAU_2026-12-69): plaetze.warmwasser + volumen_l, max_c, min_c, zapf_kwh_tag, zapf_profil; plaetze.puffer.kennwerte (decke_kwh, zapf_* fuer den Kombispeicher, fuehrung); solarthermie, holzkessel, heizstab je speicher (Wort: ids mit Komma in Vorrang-Reihenfolge) und ihre Kennwerte (ww_abschlag_kwh_tag, ladung_max, p_kw, fuehrung); Leser Verteiler V149. . WP_WW_V1 (V45, 20.12.2026): Kennwert soll_c am Warmwasser; die Waermepumpe darf speicher = warmwasser,puffer tragen (Vorrang Warmwasser). . PREIS_PV_V1 (V46, 20.12.2026, BAU_2026-12-70_PREIS_PV): Rolle pv.prognose_kurve (Kurve ueber mehrere Tage, basis/pv_quelle.py; zeitreihe.py Stufe 1b); plaetze.pv.kennwerte dach1..3 (kWp, Neigung, Richtung als Kompass), pv_verlust_pct, pv_wr_kw fuer die eigene PV-Prognose (basis/pv_ersatz.py, App PV_ERSATZ_APP_V1). . HAUSHALT_START_V1 (Haushaltsgeraete-Paket, als V46 gebaut, zusammengefuehrt in V47): Modus fernstart (Start-Knopf in Home Assistant), Start erkennen (ziel.start_erkennen), ziel.fertig_min. BAUSTEIN_OHNE_V1 (V53, 22.12.2026): baustein_ohne an einer Rolle eines Bausteins = sein Stellweg rechnet auch ohne sie (Restdauer und Restenergie der Wallbox: byd_manager nimmt die uebliche Haltezeit); jede andere Rolle eines Bausteins, der an ist, braucht er weiter. V54 (22.12.2026, Messung an zehn neuen fremden Haeusern): auswahl_braucht an einer Rolle mit select = eine ihrer Optionen nennt eines dieser Woerter; sonst_aus an einer an/aus-Rolle = die Leistungs-Rolle, aus der sie folgt, wenn kein Wert sie selbst nennt; dazu Woerter gegen Stoermelder, moegliche statt aktueller Leistung, Wallboxen und Autos als Messgeraet des Hauses. V55 (22.12.2026): Waermepumpe, Stromaufnahme: gerechnete Werte (Modell, theoretisch) und Teile (Ueberschuss, Netzbezug) sind nicht die Aufnahme. V56 (22.12.2026): Kennwert vorlauf_frost_c am Haus (Vorlauf bei -10 Grad, VORLAUF_FREMD_V1, Verteiler V157). V57 (22.12.2026): Text der Heizwaerme im Jahr ohne Umrechnung (die Seite Verbrauch der Heizung rechnet um, VERBRAUCH_FRAGE_V1); Ziel preis_prognose (PREIS_PROGNOSE_V1).",
+ "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser App, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die App am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag . V36 (12.12.2026, Bau 1 Geraetekern, GERAET_V1): geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} = Vorlagen fuer den Block geraet eines Dings (vorschlag = ein vollstaendiger Block mit Vorschlagswerten, Entities null; das Ding nennt vorlage und gewinnt beim tiefen Mischen); geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} = Schrittfolgen beim Einschalten, Ausschalten und Halten (stiebel_wpm_sg4 woertlich aus der WP-Automation des Referenzstandorts, geschuetzte Mechanik); stellwege.heizkurve.test um ha_profil (der Stellweg-Test des Geraete-Treibers); Profile nennen keine Entity, sondern Platzhalter ($kontakt, $fremd_aus, $rolle:<schluessel>), dazu die Rollen wp.heizkurve_steigung, wp.komfort_hk_c, wp.komfort_ww_c, wp.eco_ww_c, wp.betriebsart (Felder der Art waermeerzeuger; die Stopp-Zaehler sind die eigenen zaehler.wp_stopp_*). basis.anlage ANLAGE_V21 . V37 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1): ziele.optimierung (Worauf optimieren: kosten = Vorgabe = wie bisher, netz = wenig Netzstrom; je Wert werte_anzeige und werte_hinweis); geraete_vorlagen.haushaltsgeraet_stecker.modi (empfehlung = Vorgabe = der Vorschlag wie bisher, start_planen = der Stecker schaltet zur geplanten Startzeit, GERAET_V2, ueberschuss = die Regel eigener Schalter); einstellungen [] (Liste {id, gruppe, text, hinweis, einheit, bereich, schritt, vorgabe, rolle, fortgeschritten, leser}; den Inhalt liefert Strang F). basis.anlage ANLAGE_V23 . V38 (17.12.2026, Verteiler V141 SPEICHER_SCHUTZ_V1/NACHLADEN_V1): Einstellungen schutz_pct (Schutzgrenze jedes Speichers mit Lieferplan, Vorgabe 20) und netzladen_max_ct (Bereichsende 100 = ohne Grenze), je Ding als Kennwert; Feld ac_in_w der Art stromspeicher (Rolle d2.ac_in_w: Leistung am AC-Eingang, Fehlerkanal des Nachladens); Kennwert-Liste am Platz zusatzakku (ruheverlust_w = Saat des gelernten Ruheverlusts, schutz_pct, netzladen_max_ct, lade_wirkungsgrad, ladeleistung_w); Vorlage ladeschalter_speicher (ziel.speicher = id des Speichers) . HILFE_V1 (19.12.2026, Rollenhilfe fuer Laien): jede Rolle traegt hilfe {art, beispiel[, nicht][, ausweg]}; art aus hilfe_arten (Wort fuer die Oberflaeche); der Dialog zeigt sie an jedem Feld . RANKING_V1 (19.12.2026): hilfe_regeln {art: {gegen, muss}} und je Rolle gegen_woerter -- Begriffe, die eine Entity fuer die Rolle unpassend machen (gegen) bzw. die sie tragen muss (muss); so eine Entity steht hinten im Angebot und wird nie vorbelegt; vorbelegt wird nur, was mindestens ein Wort der Rolle traegt; muss_woerter je Rolle wie muss; summe_von = die Liste je Dach, deren Summe die Rolle ist (im Vorschlag schlaegt die Summe die Liste; ersatz_eintrag wirkt ebenso) EVCC_ZUERST_V1 (19.12.2026): evcc an einer Rolle = die festen Schluessel der evcc-Integration (evcc_intg); eine solche Entity steht vorn und gilt als Namenstreffer. PROGNOSE_QUELLEN_V1 (19.12.2026): bekannt an einer Rolle = feste Entity-Schluessel verbreiteter Prognose-Integrationen (Forecast.Solar, Open-Meteo Solar Forecast: energy_production_*; Solcast: forecast_*), auch mit _2, _3 je Dach; ein Treffer gilt als Prognose. KURZ_V1 (19.12.2026, Betreiber 22:52 knapp und eindeutig): frage = kurzer Feldname im Dialog (hoechstens 45 Zeichen, eindeutig); Hilfe als eine kurze Zeile. WW_SPEICHER_V1 (V44, 20.12.2026, BAU_2026-12-69): plaetze.warmwasser + volumen_l, max_c, min_c, zapf_kwh_tag, zapf_profil; plaetze.puffer.kennwerte (decke_kwh, zapf_* fuer den Kombispeicher, fuehrung); solarthermie, holzkessel, heizstab je speicher (Wort: ids mit Komma in Vorrang-Reihenfolge) und ihre Kennwerte (ww_abschlag_kwh_tag, ladung_max, p_kw, fuehrung); Leser Verteiler V149. . WP_WW_V1 (V45, 20.12.2026): Kennwert soll_c am Warmwasser; die Waermepumpe darf speicher = warmwasser,puffer tragen (Vorrang Warmwasser). . PREIS_PV_V1 (V46, 20.12.2026, BAU_2026-12-70_PREIS_PV): Rolle pv.prognose_kurve (Kurve ueber mehrere Tage, basis/pv_quelle.py; zeitreihe.py Stufe 1b); plaetze.pv.kennwerte dach1..3 (kWp, Neigung, Richtung als Kompass), pv_verlust_pct, pv_wr_kw fuer die eigene PV-Prognose (basis/pv_ersatz.py, App PV_ERSATZ_APP_V1). . HAUSHALT_START_V1 (Haushaltsgeraete-Paket, als V46 gebaut, zusammengefuehrt in V47): Modus fernstart (Start-Knopf in Home Assistant), Start erkennen (ziel.start_erkennen), ziel.fertig_min. BAUSTEIN_OHNE_V1 (V53, 22.12.2026): baustein_ohne an einer Rolle eines Bausteins = sein Stellweg rechnet auch ohne sie (Restdauer und Restenergie der Wallbox: byd_manager nimmt die uebliche Haltezeit); jede andere Rolle eines Bausteins, der an ist, braucht er weiter. V54 (22.12.2026, Messung an zehn neuen fremden Haeusern): auswahl_braucht an einer Rolle mit select = eine ihrer Optionen nennt eines dieser Woerter; sonst_aus an einer an/aus-Rolle = die Leistungs-Rolle, aus der sie folgt, wenn kein Wert sie selbst nennt; dazu Woerter gegen Stoermelder, moegliche statt aktueller Leistung, Wallboxen und Autos als Messgeraet des Hauses. V55 (22.12.2026): Waermepumpe, Stromaufnahme: gerechnete Werte (Modell, theoretisch) und Teile (Ueberschuss, Netzbezug) sind nicht die Aufnahme. V56 (22.12.2026): Kennwert vorlauf_frost_c am Haus (Vorlauf bei -10 Grad, VORLAUF_FREMD_V1, Verteiler V157). V57 (22.12.2026): Text der Heizwaerme im Jahr ohne Umrechnung (die Seite Verbrauch der Heizung rechnet um, VERBRAUCH_FRAGE_V1); Ziel preis_prognose (PREIS_PROGNOSE_V1).",
  "eintraege": {
   "akku.deckel_effektiv": {
    "gruppe": "ableitung",
@@ -145,7 +145,7 @@
    ],
    "genuegt": 1,
    "geraet_braucht": [
-    "akku|batter|speicher|storage|lade|laden|ladung|charg|entlad|soc"
+    "akku|batter|speicher|storage|entlad|discharg|soc"
    ],
    "geraet_nie": [
     "kilometer|odometer|mileage|reichweite|range|reifen|tire|session|sitzung|ladevorgang|wallbox|ladepunkt|loadpoint|charging station|evse"
@@ -320,7 +320,7 @@
    "gruppe": "eigen",
    "eid": "sensor.verteiler_absicht",
    "text": "eigene Ausgabe (Verteiler V124 ABSICHT_V1): die Absicht je Stellweg",
-   "anzeige": "Was die Steuerung je Ger\u00e4t als N\u00e4chstes vorhat"
+   "anzeige": "Was die App je Ger\u00e4t als N\u00e4chstes vorhat"
   },
   "aus.byd_manager_modus": {
    "gruppe": "eigen",
@@ -356,7 +356,7 @@
    "gruppe": "eigen",
    "eid": "sensor.grundlast_hausverbrauch_bus",
    "text": "eigene Ausgabe (grundlast.py V2): Hausverbrauch am AC-Bus aus den Rollen (Netz + Wechselrichter-Ausg\u00e4nge, nie unter 0)",
-   "anzeige": "Hausverbrauch am Wechselrichter-Ausgang, von der Steuerung berechnet"
+   "anzeige": "Hausverbrauch am Wechselrichter-Ausgang, von der App berechnet"
   },
   "aus.kaelte_voraus": {
    "gruppe": "eigen",
@@ -392,7 +392,7 @@
    "gruppe": "eigen",
    "eid": "sensor.grundlast_wp_aufnahme",
    "text": "eigene Ausgabe (grundlast.py V2): W\u00e4rmepumpe, Stromaufnahme aus den Rollen (Summe der Betr\u00e4ge der Phasen; ohne Messung bei Verdichter aus 0, an ohne Zahl)",
-   "anzeige": "W\u00e4rmepumpe, Stromaufnahme, von der Steuerung berechnet"
+   "anzeige": "W\u00e4rmepumpe, Stromaufnahme, von der App berechnet"
   },
   "aus.wp_letzter_lauf": {
    "gruppe": "eigen",
@@ -421,7 +421,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "Au\u00dfentemperatur am F\u00fchler des Holzkessels",
+   "text": "Au\u00dfentemperatur",
    "bereich": [
     -45,
     60
@@ -1381,9 +1381,9 @@
    "hilfe": {
     "art": "jetzt",
     "beispiel": "21,5 \u00b0C",
-    "nicht": "Solltemperatur"
+    "nicht": "Solltemperatur", "ausweg": "Der Raum, nach dem du die Heizung einstellst."
    },
-   "frage": "Haus: Raumtemperatur Bezugsraum",
+   "frage": "Haus: Raumtemperatur, meist Wohnzimmer",
    "fehlt": {
     "folge": "Die App plant die Heizung dann nur nach dem Wetter, ohne Raumtemperatur. Mit Holzkessel meldet sie fr\u00fcher, dass Holz gebraucht wird.",
     "ersatz": [
@@ -1395,7 +1395,7 @@
    "gruppe": "eigen",
    "eid": "sensor.grundlast_rechner",
    "text": "Hausverbrauch ohne WP, Heizst\u00e4be und Auto -- eigene Ausgabe (grundlast.py): Grundlast aus den Rollen",
-   "anzeige": "Grundlast, von der Steuerung berechnet"
+   "anzeige": "Grundlast, von der App berechnet"
   },
   "haus.mittel_c": {
    "gruppe": "rolle",
@@ -1485,7 +1485,7 @@
     "beispiel": "3000 W an, 0 W aus",
     "nicht": "Z\u00e4hler in kWh"
    },
-   "frage": "Heizstab: Leistung",
+   "frage": "Heizstab: Leistung jetzt",
    "fehlt": {
     "folge": "Die App rechnet den Heizstab mit seiner angegebenen Leistung. Was er wirklich zieht, sieht sie nicht."
    }
@@ -1497,7 +1497,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": true,
-   "text": "Heizkurve Haus, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "text": "Heizkurve Haus: Vorlauf bei mildem Wetter (der niedrigere Punkt)",
    "bereich": [
     0,
     110
@@ -1515,13 +1515,13 @@
    "platz": "haus",
    "feld": "kurve_a_c",
    "adapter": "heizkurve",
-   "anzeige": "Heizkreis Haus: Heizkurve, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "anzeige": "Heizkreis Haus: Heizkurve, Vorlauf bei mildem Wetter (zum Beispiel +10 \u00b0C drau\u00dfen)",
    "hilfe": {
     "art": "sollwert",
-    "beispiel": "Vorlauf bei -10 \u00b0C au\u00dfen, z. B. 35 \u00b0C",
+    "beispiel": "Vorlauf bei +10 \u00b0C au\u00dfen, z. B. 25 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Heizkreis Haus: Heizkurve Punkt 1",
+   "frage": "Heizkurve Haus: Vorlauf bei +10 \u00b0C",
    "fehlt": {
     "folge": "Die App verstellt die Heizkurve dann nicht."
    }
@@ -1533,7 +1533,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": true,
-   "text": "Heizkurve Haus, zweiter Punkt",
+   "text": "Heizkurve Haus: Vorlauf bei K\u00e4lte (der h\u00f6here Punkt)",
    "bereich": [
     0,
     110
@@ -1551,13 +1551,13 @@
    "platz": "haus",
    "feld": "kurve_b_c",
    "adapter": "heizkurve",
-   "anzeige": "Heizkreis Haus: Heizkurve, zweiter Punkt",
+   "anzeige": "Heizkreis Haus: Heizkurve, Vorlauf bei K\u00e4lte (zum Beispiel -10 \u00b0C drau\u00dfen)",
    "hilfe": {
     "art": "sollwert",
-    "beispiel": "Vorlauf bei +10 \u00b0C au\u00dfen, z. B. 25 \u00b0C",
+    "beispiel": "Vorlauf bei -10 \u00b0C au\u00dfen, z. B. 35 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Heizkreis Haus: Heizkurve Punkt 2",
+   "frage": "Heizkurve Haus: Vorlauf bei -10 \u00b0C",
    "fehlt": {
     "folge": "Die App verstellt die Heizkurve dann nicht."
    }
@@ -1667,7 +1667,7 @@
    "platz": "haus",
    "feld": "schieber_stellwert",
    "adapter": "heizkurve",
-   "anzeige": "Heizkreis Haus: Verschiebung der Heizkurve (hier stellt die Steuerung um)",
+   "anzeige": "Heizkreis Haus: Verschiebung der Heizkurve (hier stellt die App um)",
    "hilfe": {
     "art": "stellen",
     "beispiel": "0 % normal, 20 % angehoben"
@@ -1805,9 +1805,9 @@
    "feld": "w",
    "hilfe": {
     "art": "jetzt",
-    "beispiel": "450 W = Bezug, -2500 W = Einspeisung",
+    "beispiel": "450 W, wenn Strom aus dem Netz kommt, -2500 W, wenn du einspeist",
     "nicht": "Z\u00e4hler in kWh, Leistung nur einer Phase",
-    "ausweg": "Misst der Z\u00e4hler je Phase? Lege einen Helfer \u201eGruppe\u201c (Typ Summe) an."
+    "ausweg": "Zeigt dein Z\u00e4hler nur einen Wert je Phase, lege in Home Assistant einen Helfer vom Typ \u201eGruppe\u201c (Summe) an."
    },
    "evcc": [
     "grid_power"
@@ -1909,7 +1909,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "Heizkurve Nebengeb\u00e4ude, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "text": "Heizkurve Nebengeb\u00e4ude: Vorlauf bei mildem Wetter (der niedrigere Punkt)",
    "bereich": [
     0,
     110
@@ -1927,13 +1927,13 @@
    "platz": "nebengebaeude",
    "feld": "kurve_a_c",
    "adapter": "heizkurve_ng",
-   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, Vorlauf bei mildem Wetter (zum Beispiel +10 \u00b0C drau\u00dfen)",
    "hilfe": {
     "art": "sollwert",
-    "beispiel": "Vorlauf bei -10 \u00b0C au\u00dfen, z. B. 45 \u00b0C",
+    "beispiel": "Vorlauf bei +10 \u00b0C au\u00dfen, z. B. 30 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Nebengeb\u00e4ude: Heizkurve Punkt 1"
+   "frage": "Heizkurve Nebengeb\u00e4ude: Vorlauf bei +10 \u00b0C"
   },
   "ng.kurve_b": {
    "gruppe": "rolle",
@@ -1942,7 +1942,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "Heizkurve Nebengeb\u00e4ude, zweiter Punkt",
+   "text": "Heizkurve Nebengeb\u00e4ude: Vorlauf bei K\u00e4lte (der h\u00f6here Punkt)",
    "bereich": [
     0,
     110
@@ -1960,13 +1960,13 @@
    "platz": "nebengebaeude",
    "feld": "kurve_b_c",
    "adapter": "heizkurve_ng",
-   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, zweiter Punkt",
+   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, Vorlauf bei K\u00e4lte (zum Beispiel -10 \u00b0C drau\u00dfen)",
    "hilfe": {
     "art": "sollwert",
-    "beispiel": "Vorlauf bei +10 \u00b0C au\u00dfen, z. B. 30 \u00b0C",
+    "beispiel": "Vorlauf bei -10 \u00b0C au\u00dfen, z. B. 45 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Nebengeb\u00e4ude: Heizkurve Punkt 2"
+   "frage": "Heizkurve Nebengeb\u00e4ude: Vorlauf bei -10 \u00b0C"
   },
   "ng.mischer_soll_c": {
    "gruppe": "rolle",
@@ -2061,7 +2061,7 @@
    ],
    "einheit": "EUR/kWh",
    "pflicht": false,
-   "text": "Strompreis jetzt (Tibber)",
+   "text": "Strompreis jetzt",
    "bereich": [
     -1,
     5
@@ -2152,7 +2152,7 @@
     "beispiel": "55 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur Mitte",
+   "frage": "Pufferspeicher: Temperatur Mitte",
    "fehlt": {
     "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
     "ersatz": [
@@ -2193,7 +2193,7 @@
     "beispiel": "70 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur oben",
+   "frage": "Pufferspeicher: Temperatur oben",
    "fehlt": {
     "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
     "ersatz": [
@@ -2234,7 +2234,7 @@
     "beispiel": "35 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur unten",
+   "frage": "Pufferspeicher: Temperatur unten",
    "fehlt": {
     "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
     "ersatz": [
@@ -2384,7 +2384,7 @@
    "feld": "heute_kwh",
    "hilfe": {
     "art": "zaehler_tag",
-    "beispiel": "12,4 kWh nachmittags, nach Mitternacht 0",
+    "beispiel": "12,4 kWh",
     "nicht": "Leistung in W, Gesamtz\u00e4hler, Vorhersage",
     "ausweg": "Nur ein Gesamtz\u00e4hler? Die Einrichtung legt den Tagesz\u00e4hler auf Wunsch an."
    },
@@ -2859,7 +2859,7 @@
    "hilfe": {
     "art": "jetzt",
     "beispiel": "6500 W mittags, 0 W nachts, alle D\u00e4cher",
-    "nicht": "Z\u00e4hler in kWh, ein einzelner Wechselrichter",
+    "nicht": "Z\u00e4hler in kWh, Ausgang eines Hybridwechselrichters (enth\u00e4lt den Akku)",
     "ausweg": "Mehrere Wechselrichter? Lege einen Helfer \u201eGruppe\u201c (Typ Summe) an."
    },
    "muss_woerter": [
@@ -3446,7 +3446,7 @@
    "anzeige": "W\u00e4rmepumpe, Stromaufnahme (je Phase oder Messger\u00e4t)",
    "hilfe": {
     "art": "jetzt",
-    "beispiel": "1800 W je Phase bei laufendem Verdichter",
+    "beispiel": "1800 W bei laufendem Verdichter",
     "nicht": "Z\u00e4hler in kWh, Phasen und Summe zugleich",
     "ausweg": "Trage alle Phasen ein oder nur ein Summen-Messger\u00e4t, nicht beides."
    },
@@ -3717,6 +3717,170 @@
     "folge": "Ohne diesen Wert wei\u00df die App nicht, ob die W\u00e4rmepumpe l\u00e4uft, und kann sie nicht planen. Sie l\u00e4sst sie weg.",
     "ohne_platz": "immer"
    },
+   "zustand_text": {
+    "an": [
+     "heating",
+     "heat",
+     "heizen",
+     "heizt",
+     "heizung",
+     "cooling",
+     "kühlen",
+     "kühlung",
+     "dhw",
+     "hot water",
+     "warmwasser",
+     "defrost",
+     "defrosting",
+     "abtauen",
+     "abtauung",
+     "running",
+     "runs",
+     "run",
+     "läuft",
+     "on",
+     "an",
+     "ein",
+     "active",
+     "aktiv",
+     "legionella",
+     "legionellen",
+     "frost",
+     "frostschutz",
+     "starting",
+     "starts",
+     "startup",
+     "minimum runtime",
+     "betrieb",
+     "heizbetrieb",
+     "warmwasserbetrieb",
+     "kühlbetrieb",
+     "abtaubetrieb"
+    ],
+    "aus": [
+     "off",
+     "aus",
+     "not running",
+     "idle",
+     "standby",
+     "stand by",
+     "ready",
+     "bereit",
+     "bereitschaft",
+     "inactive",
+     "inaktiv",
+     "stop",
+     "stops",
+     "stopped",
+     "stopping",
+     "shutdown",
+     "offline",
+     "alarm",
+     "error",
+     "fehler",
+     "fault",
+     "störung",
+     "fail",
+     "lockout",
+     "lead time",
+     "opening",
+     "blocked",
+     "gesperrt",
+     "sperre",
+     "pause",
+     "paused",
+     "pausing",
+     "waiting",
+     "wartet",
+     "none",
+     "valve",
+     "pumping down",
+     "delay",
+     "check",
+     "außer betrieb",
+     "betriebsbereit",
+     "beendet",
+     "ended",
+     "finished",
+     "disabled",
+     "deaktiviert",
+     "abgeschaltet",
+     "ausgeschaltet"
+    ],
+    "offen": [
+     "passive",
+     "passiv",
+     "passives",
+     "passiver",
+     "freie",
+     "freies",
+     "natürlich",
+     "natürliche",
+     "natürliches",
+     "free",
+     "natural",
+     "aux",
+     "auxiliary",
+     "electric",
+     "elektrisch",
+     "elektrische",
+     "elektrisches",
+     "elektrischer",
+     "e heizung",
+     "elektroheizung",
+     "heizpatrone",
+     "heating element",
+     "heating rod",
+     "immersion",
+     "additional",
+     "zusatzheizung",
+     "zusätzliche",
+     "heizstab",
+     "zuheizer",
+     "backup",
+     "booster",
+     "emergency",
+     "demand",
+     "request",
+     "anforderung",
+     "heizanforderung",
+     "wärmeanforderung"
+    ],
+    "bekannt": [
+     "off",
+     "on",
+     "ready",
+     "idle",
+     "standby",
+     "pause",
+     "stopped",
+     "running",
+     "heating",
+     "cooling",
+     "defrost",
+     "defrosting",
+     "heat",
+     "dhw",
+     "heating_dhw",
+     "heating_water",
+     "heating_zones",
+     "legionella_prevention",
+     "frost_protection",
+     "aus",
+     "an",
+     "ein",
+     "bereit",
+     "läuft",
+     "heizen",
+     "kühlen",
+     "warmwasser",
+     "abtauen",
+     "betrieb",
+     "in betrieb",
+     "heizbetrieb",
+     "warmwasserbetrieb"
+    ]
+   },
    "zustand_aus": {
     "Hz": 5,
     "rpm": 100,
@@ -3846,7 +4010,7 @@
    "hilfe": {
     "art": "jetzt",
     "beispiel": "40 \u00b0C",
-    "nicht": "Solltemperatur"
+    "nicht": "Solltemperatur", "ausweg": "Hast du nur einen F\u00fchler, nimm ihn hier."
    },
    "gegen_woerter": [
     "luft|air|aussen|outdoor|verdampf",
@@ -3929,7 +4093,7 @@
    ],
    "einheit": null,
    "pflicht": false,
-   "text": "W\u00e4rmepumpe: Steigung der Heizkurve im Heizkreis 1 (stellt die Steuerung beim Start und Stopp)",
+   "text": "W\u00e4rmepumpe: Steigung der Heizkurve im Heizkreis 1 (stellt die App beim Start und Stopp)",
    "woerter": [
     "heizkurve|heating curve",
     "steigung|rise|slope"
@@ -3951,7 +4115,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Heizkreis 1 (stellt die Steuerung beim Start und Stopp)",
+   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Heizkreis 1 (stellt die App beim Start und Stopp)",
    "woerter": [
     "komfort|comfort",
     "heizkreis|hk1|heating circuit"
@@ -3974,7 +4138,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Warmwasser (stellt die Steuerung beim Start und Stopp)",
+   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Warmwasser (stellt die App beim Start und Stopp)",
    "woerter": [
     "komfort|comfort",
     "warmwasser|water|dhw"
@@ -3997,7 +4161,7 @@
    ],
    "einheit": "\u00b0C",
    "pflicht": false,
-   "text": "W\u00e4rmepumpe: ECO-Solltemperatur Warmwasser (stellt die Steuerung beim Start und Stopp)",
+   "text": "W\u00e4rmepumpe: ECO-Solltemperatur Warmwasser (stellt die App beim Start und Stopp)",
    "woerter": [
     "eco",
     "warmwasser|water|dhw"
@@ -4020,7 +4184,7 @@
    ],
    "einheit": null,
    "pflicht": false,
-   "text": "W\u00e4rmepumpe: Betriebsart (stellt die Steuerung beim Start und Stopp)",
+   "text": "W\u00e4rmepumpe: Betriebsart (stellt die App beim Start und Stopp)",
    "woerter": [
     "betriebsart|operation mode|operating mode"
    ],
@@ -4539,7 +4703,7 @@
       50000
      ],
      "text": "Stromverbrauch im Jahr -- Startprofil der 48-h-Reihe, wenn grundlast_w fehlt (KALTSTART_ZR_V1)",
-     "anzeige": "Stromverbrauch im Jahr (kWh)"
+     "anzeige": "Haushaltsstrom im Jahr (kWh)"
     }
    }
   },
@@ -4848,7 +5012,7 @@
       2000
      ],
      "text": "nutzbarer Waermeinhalt des Puffers ohne Waermepumpe und ohne Messung (sonst gelernt)",
-     "anzeige": "Nutzbarer Inhalt des Puffers (kWh)"
+     "anzeige": "Nutzbarer Inhalt des Pufferspeichers (kWh)"
     },
     "volumen_l": {
      "einheit": "L",
@@ -4866,7 +5030,7 @@
       95
      ],
      "text": "Hoechsttemperatur des Puffers durch Holz und Heizstab (die Waermepumpe hoert frueher auf); wirkt mit volumen_l, ohne Angabe 80 \u00b0C",
-     "anzeige": "Puffer: h\u00f6chste Temperatur durch Holz oder Heizstab (\u00b0C)"
+     "anzeige": "Pufferspeicher: h\u00f6chste Temperatur durch Holz oder Heizstab (\u00b0C)"
     },
     "speicher": {
      "einheit": "Wort",
@@ -4881,7 +5045,7 @@
       40
      ],
      "text": "nur beim Kombispeicher (Warmwasser wird im Puffer bereitet, z. B. Frischwasserstation): Waerme, die das Warmwasser je Tag aus dem Puffer nimmt; ohne Angabe nichts",
-     "anzeige": "Warmwasser aus dem Puffer pro Tag (kWh, je Person etwa 1,7)"
+     "anzeige": "W\u00e4rme f\u00fcr Warmwasser am Tag (kWh, je Person etwa 1,7)"
     },
     "zapf_profil": {
      "einheit": "Wort",
@@ -4932,7 +5096,7 @@
       95
      ],
      "text": "Hoechsttemperatur, bis zu der Solar und Holz das Warmwasser laden, bevor sie an den naechsten Speicher liefern",
-     "anzeige": "H\u00f6chste Temperatur durch Solar und Holz (\u00b0C)"
+     "anzeige": "Wie warm darf das Warmwasser h\u00f6chstens werden? (\u00b0C)"
     },
     "zapf_kwh_tag": {
      "einheit": "kWh/Tag",
@@ -5068,7 +5232,7 @@
       70
      ],
      "text": "Temperatur, bis zu der die Waermepumpe den Puffer laedt (der Sollwert an ihrem Regler); ohne Angabe und ohne den Regler regler.wp_puffer_ziel_temp 50 \u00b0C",
-     "anzeige": "Auf wie viel Grad l\u00e4dt die W\u00e4rmepumpe den Puffer? (\u00b0C)"
+     "anzeige": "Auf wie viel Grad l\u00e4dt die W\u00e4rmepumpe den Pufferspeicher? (\u00b0C)"
     },
     "min_lauf_min": {
      "einheit": "min",
@@ -5076,7 +5240,7 @@
       15,
       360
      ],
-     "text": "Mindestlauf in Minuten (Vielfaches von 15; ohne Angabe der Wert der Steuerung)",
+     "text": "Mindestlauf in Minuten (Vielfaches von 15; ohne Angabe der Wert der App)",
      "anzeige": "Mindestlaufzeit der W\u00e4rmepumpe (Minuten)"
     },
     "min_pause_min": {
@@ -5085,14 +5249,14 @@
       0,
       360
      ],
-     "text": "Mindestpause zwischen zwei Laeufen in Minuten (Vielfaches von 15; ohne Angabe der Wert der Steuerung)",
+     "text": "Mindestpause zwischen zwei Laeufen in Minuten (Vielfaches von 15; ohne Angabe der Wert der App)",
      "anzeige": "Mindestpause der W\u00e4rmepumpe (Minuten)"
     },
     "fuehrung": {
      "einheit": "Wort",
      "wort": true,
      "text": "die Fuehrung des Dings: am Platz immer plan (eine andere ist ein Fehler)",
-     "anzeige": "Art der Steuerung (hier immer: nach Plan)"
+     "anzeige": "Art (hier immer: nach Plan)"
     },
     "speicher": {
      "einheit": "Wort",
@@ -5110,7 +5274,7 @@
   },
   "heizstab": {
    "art": "waermeerzeuger",
-   "text": "Heizstab oder Elektro-Boiler",
+   "text": "Heizstab oder Elektroboiler",
    "kennwerte": {
     "speicher": {
      "einheit": "Wort",
@@ -5125,7 +5289,7 @@
       30
      ],
      "text": "Leistung des Heizstabs",
-     "anzeige": "Leistung des Heizstabs (kW)"
+     "anzeige": "Nennleistung des Heizstabs (kW)"
     },
     "fuehrung": {
      "einheit": "Wort",
@@ -5228,7 +5392,7 @@
       90
      ],
      "text": "nur wenn die Solarthermie erst das Warmwasser und dann den Puffer heizt: bis zu dieser Temperatur bekommt das Warmwasser ihre Waerme (Umschaltventil oder Thermostat), darueber geht sie in den Puffer; ohne Angabe bis zur Hoechsttemperatur des Warmwassers",
-     "anzeige": "Solarthermie heizt erst das Warmwasser bis zu dieser Temperatur, dann den Puffer (\u00b0C)"
+     "anzeige": "Solarthermie heizt erst das Warmwasser bis zu dieser Temperatur, dann den Pufferspeicher (\u00b0C)"
     },
     "ww_abschlag_kwh_tag": {
      "einheit": "kWh/Tag",
@@ -5283,7 +5447,7 @@
   },
   "gen24": {
    "pflicht": false,
-   "text": "Wechselrichter Fronius Gen24 (Webinterface): dort liest und stellt die Steuerung den Hausakku; GEN24_HOST in der Umgebung geht vor"
+   "text": "Wechselrichter Fronius Gen24 (Webinterface): dort liest und stellt die App den Hausakku; GEN24_HOST in der Umgebung geht vor"
   }
  },
  "ziele": {
@@ -5294,17 +5458,17 @@
     "nach_preis"
    ],
    "vorgabe": "nie",
-   "text": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? nie = die harte Regel (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). grundbedarf = die W\u00e4rmepumpe regelt ihren Grundbedarf selbst und darf daf\u00fcr Netz nehmen; die Steuerung gibt nur die Anhebung aus dem \u00dcberschuss frei (Absicht: normal statt gesperrt; Verteiler V128: ohne Puffer ist die W\u00e4rmepumpe eine Last des Plans und gesperrt nie -- auch bei nie --, die Anhebung kommt nur aus dem vorsichtigen \u00dcberschuss; mit grundbedarf kein Netz-Block f\u00fcr Holz aus und Urlaub). nach_preis = die W\u00e4rmepumpe darf Netzstrom nehmen, wenn Sonne und Akku nicht reichen und der Plan es g\u00fcnstiger rechnet: L\u00fccken, die sonst Holz br\u00e4uchten, schlie\u00dft ein Block in den billigsten Viertelstunden; Holz nur, wenn es je kWh W\u00e4rme billiger ist (Verteiler V145 NACH_PREIS_V1). Weitere Werte (z. B. ein Budget) kommen mit dem Ziel-Regler (E6).",
-   "anzeige": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? \u201eNie\u201c hei\u00dft: nur eigener Strom aus PV und Akku (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). \u201eF\u00fcr den Grundbedarf\u201c hei\u00dft: die W\u00e4rmepumpe heizt nach ihrer eigenen Regelung und darf daf\u00fcr Strom aus dem Netz nehmen; das Mehr (die Anhebung) gibt die Steuerung nur frei, wenn eigener Strom \u00fcbrig ist. \u201eWenn es g\u00fcnstiger ist\u201c hei\u00dft: reichen Sonne und Akku nicht, heizt die W\u00e4rmepumpe mit Netzstrom in den billigsten Viertelstunden \u2013 Holz nur, wenn es billiger ist.",
+   "text": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? nie = die harte Regel (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). grundbedarf = die W\u00e4rmepumpe regelt ihren Grundbedarf selbst und darf daf\u00fcr Netz nehmen; die App gibt nur die Anhebung aus dem \u00dcberschuss frei (Absicht: normal statt gesperrt; Verteiler V128: ohne Puffer ist die W\u00e4rmepumpe eine Last des Plans und gesperrt nie -- auch bei nie --, die Anhebung kommt nur aus dem vorsichtigen \u00dcberschuss; mit grundbedarf kein Netz-Block f\u00fcr Holz aus und Urlaub). nach_preis = die W\u00e4rmepumpe darf Netzstrom nehmen, wenn Sonne und Akku nicht reichen und der Plan es g\u00fcnstiger rechnet: L\u00fccken, die sonst Holz br\u00e4uchten, schlie\u00dft ein Block in den billigsten Viertelstunden; Holz nur, wenn es je kWh W\u00e4rme billiger ist (Verteiler V145 NACH_PREIS_V1). Weitere Werte (z. B. ein Budget) kommen mit dem Ziel-Regler (E6).",
+   "anzeige": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? \u201eNein\u201c hei\u00dft: nur eigener Strom aus PV und Akku (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). \u201eJa, f\u00fcr den Grundbedarf\u201c hei\u00dft: die W\u00e4rmepumpe heizt nach ihrer eigenen Regelung und darf daf\u00fcr Strom aus dem Netz nehmen; das Mehr (die Anhebung) gibt die App nur frei, wenn eigener Strom \u00fcbrig ist. \u201eJa, wenn der eigene Strom nicht reicht\u201c hei\u00dft: reichen Sonne und Akku nicht, heizt die W\u00e4rmepumpe mit Netzstrom in den billigsten Viertelstunden \u2013 Holz nur, wenn es billiger ist.",
    "werte_anzeige": {
-    "nie": "Nie \u2013 nur eigener Strom aus PV und Akku",
-    "grundbedarf": "F\u00fcr den Grundbedarf \u2013 die W\u00e4rmepumpe regelt selbst, die Anhebung nur aus eigenem Strom",
-    "nach_preis": "Wenn es g\u00fcnstiger ist \u2013 Netzstrom in den billigsten Viertelstunden"
+    "nie": "Nein \u2013 nur eigener Strom aus PV und Akku",
+    "grundbedarf": "Ja, f\u00fcr den Grundbedarf \u2013 die W\u00e4rmepumpe regelt selbst, die Anhebung nur aus eigenem Strom",
+    "nach_preis": "Ja, wenn der eigene Strom nicht reicht \u2013 dann in den billigsten Viertelstunden"
    },
    "werte_hinweis": {
     "nie": "Die W\u00e4rmepumpe heizt nur mit Strom vom eigenen Dach und aus dem Akku. Reicht das nicht, kommt die W\u00e4rme aus dem Holzkessel oder das Haus \u00fcberbr\u00fcckt mit seiner gespeicherten W\u00e4rme. Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c.",
-    "grundbedarf": "Die W\u00e4rmepumpe heizt nach ihrer eigenen Regelung und nimmt daf\u00fcr auch Netzstrom. Die Steuerung l\u00e4sst sie nur mehr heizen (anheben), wenn eigener Strom \u00fcbrig ist.",
-    "nach_preis": "Zuerst Sonne und Akku. Reicht das nicht, plant die Steuerung die W\u00e4rmepumpe mit Netzstrom in die billigsten Viertelstunden, rechtzeitig bevor es zu kalt wird. Holz plant sie nur, wenn es je kWh W\u00e4rme billiger ist als der Netzstrom."
+    "grundbedarf": "Die W\u00e4rmepumpe heizt nach ihrer eigenen Regelung und nimmt daf\u00fcr auch Netzstrom. Die App l\u00e4sst sie nur mehr heizen (anheben), wenn eigener Strom \u00fcbrig ist.",
+    "nach_preis": "Zuerst Sonne und Akku. Reicht das nicht, plant die App die W\u00e4rmepumpe mit Netzstrom in die billigsten Viertelstunden, rechtzeitig bevor es zu kalt wird. Holz plant sie nur, wenn es je kWh W\u00e4rme billiger ist als der Netzstrom."
    }
   },
   "preis_prognose": {
@@ -5314,7 +5478,7 @@
    ],
    "vorgabe": "epex_predictor",
    "text": "Woher kommt der Strompreis hinter den bekannten Preisen? epex_predictor = die App holt die B\u00f6rsenpreis-Vorhersage des EPEX Predictor und rechnet sie auf den Preis des Hauses um; trifft sie \u00fcber mehrere Tage schlechter als die Wiederholung oder f\u00e4llt sie aus, gilt die Wiederholung. wiederholen = der letzte bekannte Tag, ohne Abruf (wie bis V157). Echte Preise gehen immer vor; ohne dynamischen Tarif ohne Wirkung (PREIS_PROGNOSE_V1). Steht nur unter Konfigurieren, die Einrichtung fragt nicht danach.",
-   "anzeige": "Womit rechnet die Steuerung, wenn der Strompreis noch nicht bekannt ist?",
+   "anzeige": "Womit rechnet die App, wenn der Strompreis noch nicht bekannt ist?",
    "werte_anzeige": {
     "epex_predictor": "Vorhersage nach Wetter und Verbrauch (EPEX Predictor)",
     "wiederholen": "Der letzte bekannte Tag wiederholt sich"
@@ -5330,15 +5494,15 @@
     "netz"
    ],
    "vorgabe": "kosten",
-   "text": "Worauf optimiert die Steuerung? kosten = die kleinsten Stromkosten (wie bisher). netz = m\u00f6glichst wenig Strom aus dem Netz: kein Netzladen des Hausakkus, kein \u201eauch aus dem Netz bis \u2026 ct\u201c der Ger\u00e4te, Haushaltsger\u00e4te starten nach der Sonne statt nach dem Preis. Kein eigener Optimierer, keine Gewichtung (BAU2B E5).",
-   "anzeige": "Worauf soll die Steuerung achten?",
+   "text": "Worauf optimiert die App? kosten = die kleinsten Stromkosten (wie bisher). netz = m\u00f6glichst wenig Strom aus dem Netz: kein Netzladen des Hausakkus, kein \u201eauch aus dem Netz bis \u2026 ct\u201c der Ger\u00e4te, Haushaltsger\u00e4te starten nach der Sonne statt nach dem Preis. Kein eigener Optimierer, keine Gewichtung (BAU2B E5).",
+   "anzeige": "Worauf soll die App achten?",
    "werte_anzeige": {
     "kosten": "Geringste Stromkosten",
     "netz": "M\u00f6glichst wenig Strom aus dem Netz"
    },
    "werte_hinweis": {
-    "kosten": "Die Steuerung rechnet mit dem Strompreis: ist Netzstrom billig, darf er den Hausakku laden und Ger\u00e4te laufen lassen, wenn es insgesamt g\u00fcnstiger ist. So war es bisher.",
-    "netz": "Die Steuerung nimmt so wenig Strom aus dem Netz wie m\u00f6glich, auch wenn es dann manchmal etwas teurer wird: der Hausakku l\u00e4dt nicht aus dem Netz, Ger\u00e4te nehmen keinen Netzstrom, Haushaltsger\u00e4te starten, wenn die Sonne scheint."
+    "kosten": "Die App rechnet mit dem Strompreis: ist Netzstrom billig, laufen Ger\u00e4te dann. Den Hausakku l\u00e4dt sie damit nur, wenn du das erlaubt hast.",
+    "netz": "Die App nimmt so wenig Strom aus dem Netz wie m\u00f6glich, auch wenn es dann manchmal etwas teurer wird: der Hausakku l\u00e4dt nicht aus dem Netz, Ger\u00e4te nehmen keinen Netzstrom, Haushaltsger\u00e4te starten, wenn die Sonne scheint."
    }
   },
   "wp_quelle": {
@@ -5351,14 +5515,14 @@
    "text": "QUELLE_V1 (Verteiler V148): woraus die W\u00e4rmepumpe ihre W\u00e4rme holt -- bestimmt die Quellentemperatur im Wirkungsgrad (COP = G\u00fcte x T_vor / (T_vor - T_quelle)). sole = Erdreich, Rolle wp.quelle_c (sonst der feste Wert des Verteilers); luft = Au\u00dfenluft (die Reihe je Stunde wirkt erst, wenn der Lerner den G\u00fctegrad mit derselben Quelle lernt; bis dahin fest); ansaugluft = Raumluft (Brauchwasser-WP), Rolle wp.quelle_c, sonst fest. Der F\u00fchler gilt nur, solange die W\u00e4rmepumpe l\u00e4uft.",
    "anzeige": "Woher holt die W\u00e4rmepumpe ihre W\u00e4rme?",
    "werte_anzeige": {
-    "sole": "Aus dem Erdreich (Sole)",
-    "luft": "Aus der Au\u00dfenluft",
-    "ansaugluft": "Aus der Raumluft (Ansaugluft)"
+    "sole": "Aus dem Erdreich oder Grundwasser",
+    "luft": "Aus der Au\u00dfenluft (Ger\u00e4t mit Ventilator)",
+    "ansaugluft": "Aus der Raumluft oder Abluft"
    },
    "werte_hinweis": {
-    "sole": "Erdsonde oder Fl\u00e4chenkollektor. Ist ein F\u00fchler der Sole da, rechnet die Steuerung mit ihm.",
-    "luft": "Die Steuerung rechnet vorerst mit festem Wert. Mit der Au\u00dfentemperatur rechnet sie, sobald sie den Wirkungsgrad mit ihr lernt.",
-    "ansaugluft": "Typisch f\u00fcr Brauchwasser-W\u00e4rmepumpen im Keller. Ist ein F\u00fchler der Ansaugluft da, rechnet die Steuerung mit ihm."
+    "sole": "Erdsonde oder Fl\u00e4chenkollektor. Ist ein F\u00fchler der Sole da, rechnet die App mit ihm.",
+    "luft": "Die App rechnet vorerst mit festem Wert. Mit der Au\u00dfentemperatur rechnet sie, sobald sie den Wirkungsgrad mit ihr lernt.",
+    "ansaugluft": "Typisch f\u00fcr Warmwasser-W\u00e4rmepumpen im Keller. Ist ein F\u00fchler der Ansaugluft da, rechnet die App mit ihm."
    }
   }
  },
@@ -5502,7 +5666,7 @@
    "normal": {
     "wort": "normal",
     "zusatz": {},
-    "text": "die Steuerung am Standort regelt selbst -- Ziel nie und nach Preis: Start nur aus gemessener Einspeisung, sonst aus; Ziel grundbedarf: das Ger\u00e4t heizt nach seiner eigenen Regelung (Netz erlaubt), nur die Anhebung kommt aus dem \u00dcberschuss"
+    "text": "die App am Standort regelt selbst -- Ziel nie und nach Preis: Start nur aus gemessener Einspeisung, sonst aus; Ziel grundbedarf: das Ger\u00e4t heizt nach seiner eigenen Regelung (Netz erlaubt), nur die Anhebung kommt aus dem \u00dcberschuss"
    },
    "schutz": [
     {
@@ -6287,7 +6451,7 @@
    }
   },
   "ww_waermepumpe": {
-   "text": "Warmwasser-W\u00e4rmepumpe mit PV-/SG-Eingang (ein Kontakt): sie h\u00e4lt ihr Warmwasser selbst; die Steuerung schlie\u00dft den Eingang nur bei \u00dcberschuss und l\u00e4dt den Speicher dann bis zur Wunschtemperatur \u2013 gef\u00fcllt wird, wenn Sonne da ist",
+   "text": "Warmwasser-W\u00e4rmepumpe mit PV-/SG-Eingang (ein Kontakt): sie h\u00e4lt ihr Warmwasser selbst; die App schlie\u00dft den Eingang nur bei \u00dcberschuss und l\u00e4dt den Speicher dann bis zur Wunschtemperatur \u2013 gef\u00fcllt wird, wenn Sonne da ist",
    "anzeige": "Warmwasser-W\u00e4rmepumpe",
    "schalten_art": "schalter",
    "ziel_art": "temperatur_halten",
@@ -6514,7 +6678,7 @@
    }
   },
   "haushaltsgeraet_stecker": {
-   "text": "Haushaltsger\u00e4t am Stecker (Waschmaschine, Sp\u00fclmaschine): die Steuerung rechnet die beste Startzeit -- je nach Modus empfiehlt sie sie nur (schaltet nie), schaltet den Stecker zur geplanten Startzeit ein, startet es per Fernstart oder schaltet nur bei \u00dcberschuss",
+   "text": "Haushaltsger\u00e4t am Stecker (Waschmaschine, Sp\u00fclmaschine): die App rechnet die beste Startzeit -- je nach Modus empfiehlt sie sie nur (schaltet nie), schaltet den Stecker zur geplanten Startzeit ein, startet es per Fernstart oder schaltet nur bei \u00dcberschuss",
    "anzeige": "Haushaltsger\u00e4t (Waschmaschine, Sp\u00fclmaschine)",
    "schalten_art": "empfehlung",
    "ziel_art": "einmal",
@@ -6576,7 +6740,7 @@
     {
      "id": "start_planen",
      "text": "Der Stecker schaltet \u2013 du dr\u00fcckst vorher Start",
-     "hinweis": "So geht es dann: Programm w\u00e4hlen, Start dr\u00fccken, in der \u00dcbersicht \u201eanmelden\u201c. Der Stecker (er muss die Leistung messen) nimmt den Strom weg und gibt ihn zur besten Zeit frei. Probier vorher aus, ob dein Ger\u00e4t nach einer Stromunterbrechung von selbst weiterl\u00e4uft.",
+     "hinweis": "So geht es dann: Programm w\u00e4hlen, Start dr\u00fccken, dann in Home Assistant auf \u201eanmelden\u201c tippen. Der Stecker (er muss die Leistung messen) nimmt den Strom weg und gibt ihn zur besten Zeit frei. Probier vorher aus, ob dein Ger\u00e4t nach einer Stromunterbrechung von selbst weiterl\u00e4uft.",
      "setzt": {
       "fassung": "GERAET_V2",
       "schalten.art": "schalter",
@@ -6632,7 +6796,7 @@
     },
     {
      "id": "ueberschuss",
-     "text": "An und aus mit der Sonne \u2013 nicht f\u00fcr Wasch- oder Sp\u00fclmaschinen",
+     "text": "Schaltet bei PV-\u00dcberschuss \u2013 nicht f\u00fcr Wasch- oder Sp\u00fclmaschinen",
      "hinweis": "Der Stecker schaltet ein, wenn genug Solarstrom \u00fcbrig ist, und sonst aus \u2013 auch mitten im Lauf.",
      "setzt": {
       "schalten.art": "schalter",
@@ -6808,7 +6972,7 @@
    }
   },
   "aufgabe_frist": {
-   "text": "Ger\u00e4t mit Pflichtlauf an einem Schalter: muss sp\u00e4testens alle paar Tage einmal laufen (z. B. Legionellenschaltung des Warmwassers); die Steuerung legt den Lauf auf die sonnigsten Stunden davor",
+   "text": "Ger\u00e4t mit Pflichtlauf an einem Schalter: muss sp\u00e4testens alle paar Tage einmal laufen (z. B. Legionellenschaltung des Warmwassers); die App legt den Lauf auf die sonnigsten Stunden davor",
    "anzeige": "Pflichtlauf mit Frist",
    "schalten_art": "schalter",
    "ziel_art": "frist",
@@ -6934,7 +7098,7 @@
    }
   },
   "ladeschalter_speicher": {
-   "text": "Zwischenstecker vor dem Netz-Eingang eines Zusatzakkus: er bleibt aus, und die Steuerung l\u00e4dt den Akku nur dann aus dem Netz nach, wenn er sonst unter seine Schutzgrenze fiele -- zur g\u00fcnstigsten Viertelstunde, bis zur Grenze",
+   "text": "Zwischenstecker vor dem Netz-Eingang eines Zusatzakkus: er bleibt aus, und die App l\u00e4dt den Akku nur dann aus dem Netz nach, wenn er sonst unter seine Schutzgrenze fiele -- zur g\u00fcnstigsten Viertelstunde, bis zur Grenze",
    "anzeige": "Ladeschalter (Zusatzakku aus dem Netz nachladen)",
    "schalten_art": "schalter",
    "ziel_art": "ueberschuss",
@@ -7639,7 +7803,7 @@
    "id": "holz_nachlegen_ab_h",
    "gruppe": "Holz",
    "text": "Nachlegen fr\u00fchestens ab",
-   "hinweis": "Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.",
+   "hinweis": "Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt. Liegt der Beginn nicht vor dem Ende, gilt die Vorgabe.",
    "einheit": "Uhr",
    "bereich": [
     0.0,
@@ -7660,7 +7824,7 @@
    "id": "holz_nachlegen_bis_h",
    "gruppe": "Holz",
    "text": "Nachlegen sp\u00e4testens bis",
-   "hinweis": "Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.",
+   "hinweis": "Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt. Liegt der Beginn nicht vor dem Ende, gilt die Vorgabe.",
    "einheit": "Uhr",
    "bereich": [
     0.0,
@@ -7681,7 +7845,7 @@
    "id": "holz_waermepreis_ct",
    "gruppe": "Holz",
    "text": "Was eine Kilowattstunde W\u00e4rme aus Holz kostet",
-   "hinweis": "Danach w\u00e4hlt die Steuerung zwischen Holz und g\u00fcnstigem Netzstrom f\u00fcr die W\u00e4rmepumpe (Ziel \u201enach Preis\u201c) und bewertet ihren Plan. Zu hoch holt mehr Netzstrom, zu niedrig plant \u00f6fter Holz. Unter 10 ct gilt die Vorgabe, damit Sonnenw\u00e4rme der W\u00e4rmepumpe immer vor Holz kommt.",
+   "hinweis": "Danach w\u00e4hlt die App zwischen Holz und g\u00fcnstigem Netzstrom f\u00fcr die W\u00e4rmepumpe (Ziel \u201enach Preis\u201c) und bewertet ihren Plan. Zu hoch holt mehr Netzstrom, zu niedrig plant \u00f6fter Holz. Unter 10 ct gilt die Vorgabe, damit Sonnenw\u00e4rme der W\u00e4rmepumpe immer vor Holz kommt.",
    "einheit": "ct/kWh",
    "bereich": [
     10.0,
@@ -7791,7 +7955,7 @@
    "id": "akku_reserve_pct",
    "gruppe": "Akku",
    "text": "Akku, der immer dem Haus bleibt (die W\u00e4rmepumpe nimmt ihn nie)",
-   "hinweis": "Zu klein holt das Haus nachts Strom aus dem Netz, zu gro\u00df bekommt die W\u00e4rmepumpe weniger Sonnenstrom aus dem Akku.",
+   "hinweis": "Zu klein holt das Haus nachts Strom aus dem Netz, zu gro\u00df bekommt die W\u00e4rmepumpe weniger Solarstrom aus dem Akku.",
    "einheit": "%",
    "bereich": [
     5.0,
@@ -7902,12 +8066,12 @@
  ],
  "hilfe_arten": {
   "jetzt": "Messwert",
-  "zaehler_tag": "Tagesz\u00e4hler, ab Mitternacht ab 0",
+  "zaehler_tag": "Summe seit Mitternacht",
   "zaehler": "Gesamtz\u00e4hler",
   "prognose": "Vorhersage",
   "zustand": "An/aus-Zustand",
   "sollwert": "Sollwert, nur gelesen",
-  "stellen": "Stellt die Steuerung",
+  "stellen": "Stellt die App",
   "preis": "Strompreis",
   "kennwert": "Fester Wert",
   "einstellung": "Einstellung, nur gelesen"

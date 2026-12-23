@@ -1,0 +1,136 @@
+# -*- coding: utf-8 -*-
+"""programm.py -- PROGRAMM_FRAGE_V1 (22.12.2026): was ein Hausgeraet mit Fernstart in Home Assistant noch mitbringt, gefunden ueber das Geraet hinter seinem Start-Knopf.
+
+Freigaben (Fernstart am Geraet an, Tuer zu), das Programm und der Schalter, der es aufweckt (Vertrag: basis/anlage.py FS_PROGRAMM_V1). Gesucht wird nur am selben Geraet
+derselben Integration, nach der Kennung der Entity (translation_key, device_class), nie nach dem Namen. Welche Nummer ein Programm hat, sagt das Geraet; wie die Integration
+es nennt, sagt die Integration. Nur was in beiden steht, kann die App starten."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.translation import async_get_translations
+
+LOGGER = logging.getLogger(__name__)
+
+PROGRAMM = True   # Rueckweg: sed -i 's/^PROGRAMM = True/PROGRAMM = False/' programm.py -- dann fragt der Assistent beim Fernstart nur Knopf und Status
+FERN_AUS, TUER_AUF = 'Fernstart am Ger\u00e4t ist aus', 'T\u00fcr ist offen'
+MARKEN = {   # Integration -> die Teile: (Domain, translation_key oder None, device_class oder None)
+    'miele': {'fern': ('binary_sensor', 'mobile_start', None), 'tuer': ('binary_sensor', None, 'door'), 'programm': ('sensor', 'program_id', None),
+              'wecken': ('switch', 'power', None), 'schlaf': ['off'], 'dienst': 'miele.set_program', 'liste': ('miele', 'get_programs'), 'nur': 'DISHWASHER'},
+}
+# nur: set_program schickt allein die Nummer. Temperatur, Schleudern und Trockenstufe, am Geraet eingestellt, gingen verloren (HA-Core miele/services.py) -- bei Waesche ein Schaden.
+# Waschmaschine, Trockner und Waschtrockner startet darum nur der Knopf, so wie sie eingestellt sind.
+NIE = ('no_program', 'maintenance', 'rinse_salt')   # kein Lauf mit Geschirr oder Waesche: Maschinenpflege, Salz nachspuelen
+NORMAL = 'eco'   # EU 2019/2022 und 2019/2023: beim Einschalten steht das Geraet auf eco
+WARTE_S = 15
+
+
+def teile(hass, knopf):
+    """-> {'marke', 'geraet', 'fern', 'tuer', 'programm', 'wecken'} (Entities oder None) oder None: der Knopf gehoert zu keiner bekannten Integration."""
+    R = er.async_get(hass)
+    k = R.async_get(knopf) if PROGRAMM and isinstance(knopf, str) else None
+    M = MARKEN.get(k.platform) if k is not None and k.device_id else None
+    if M is None:
+        return None
+    aus = {'marke': k.platform, 'geraet': k.device_id}
+    for t in ('fern', 'tuer', 'programm', 'wecken'):
+        dom, tk, dc = M[t]
+        L = [e.entity_id for e in er.async_entries_for_device(R, k.device_id) if e.platform == k.platform and e.domain == dom and (tk is None or e.translation_key == tk)
+             and (dc is None or (e.device_class or e.original_device_class) == dc)]
+        aus[t] = L[0] if len(L) == 1 else None   # zwei Tueren: nicht raten
+    aus['nur_knopf'] = _andere_art(hass, R, aus, M['nur'])
+    if aus['nur_knopf']:
+        aus['wecken'] = None
+    return aus
+
+
+def _listen(marke):
+    return getattr(sys.modules.get('homeassistant.components.%s.const' % marke), 'PROGRAM_IDS', None) or {}
+
+
+def _optionen(hass, R, e):
+    """die Programmnamen, die der Sensor nennt; schlaeft das Geraet, aus dem Verzeichnis."""
+    O = getattr(hass.states.get(e), 'attributes', {}).get('options')
+    return O or (getattr(R.async_get(e), 'capabilities', None) or {}).get('options') or []
+
+
+def _andere_art(hass, R, t, nur):
+    """nennt das Geraet die Programme einer anderen Geraeteart als nur (siehe MARKEN)? None: gerade nicht zu sagen -- dann fragt die App nach keinem Programm, ein eingetragenes bleibt."""
+    O = _optionen(hass, R, t['programm']) if t['programm'] else []
+    a = next((v for k, v in _listen(t['marke']).items() if getattr(k, 'name', k) == nur), None)
+    return None if a is None or not O else sorted(a.keys()) != sorted(O)
+
+
+def freigaben(t):
+    return ([{'entity': t['fern'], 'zustand': 'on', 'text': FERN_AUS}] if t['fern'] else []) + ([{'entity': t['tuer'], 'zustand': 'off', 'text': TUER_AUF}] if t['tuer'] else [])
+
+
+def ergaenzen(sch, t):
+    """schalten eines Fernstart-Geraets mit dem, was sein Geraet mitbringt. Ein Programm von einem anderen Geraet faellt weg. -> neues schalten"""
+    sch = dict(sch)
+    P = sch.get('programm')
+    if P is not None and (t is None or t['nur_knopf'] is True or (P.get('aktion') or {}).get('geraet') != t['geraet']):
+        sch.pop('programm', None)
+        sch.pop('wecken', None)
+    if t is not None and isinstance(sch.get('status'), dict):
+        F = freigaben(t)
+        sch['status'] = dict(sch['status'], **({'nur_wenn': F} if F else {}), **({'schlaf': list(MARKEN[t['marke']]['schlaf'])} if t['wecken'] else {}))
+        if t['nur_knopf']:
+            sch['status'].pop('schlaf', None)
+    return sch
+
+
+def moeglich(t):
+    """kann die App hier ein Programm waehlen? Ohne Freigabe am Geraet startet sie nie eines (Vertrag)."""
+    return bool(t and t['programm'] and t['fern'] and t['nur_knopf'] is False)
+
+
+async def nummern(hass, t):
+    """-> {Name: Nummer} der Programme, die das Geraet nennt und die Integration kennt; {} wenn das Geraet sie gerade nicht nennt."""
+    M = MARKEN[t['marke']]
+    O = _optionen(hass, er.async_get(hass), t['programm'])
+    alle = _listen(t['marke'])
+    art = next((a for a in alle.values() if sorted(a.keys()) == sorted(O)), None)   # dieselbe Liste, aus der der Sensor seine Namen nimmt
+    if art is None:
+        return {}
+    try:
+        async with asyncio.timeout(WARTE_S):
+            r = await hass.services.async_call(*M['liste'], {'device_id': t['geraet']}, blocking=True, return_response=True)
+    except Exception as x:   # noqa: BLE001 -- das Geraet schlaeft oder die Cloud antwortet nicht
+        LOGGER.info('Programme von %s nicht abrufbar: %s', t['programm'], type(x).__name__)
+        return {}
+    N = {}
+    for p in (r or {}).get('programs') or []:
+        z = p.get('program_id') if isinstance(p, dict) else None
+        try:
+            n = art(z).name if isinstance(z, int) and not isinstance(z, bool) and z > 0 else None
+        except (ValueError, AttributeError):
+            n = None
+        if n in O and n not in NIE:
+            N.setdefault(n, z)
+    return N
+
+
+async def namen(hass, marke):
+    """-> {Name: wie Home Assistant das Programm nennt}"""
+    vor = 'component.%s.entity.sensor.program_id.state.' % marke
+    T = await async_get_translations(hass, hass.config.language, 'entity', [marke])
+    return {k[len(vor):]: v for k, v in T.items() if k.startswith(vor)}
+
+
+def name(N, p):
+    return N.get(p) or str(p).replace('_', ' ')
+
+
+def satz(sch):
+    """ein Satz zum Block oder ''."""
+    P, W = sch.get('programm') or {}, [b.get('text') for b in ((sch.get('status') or {}).get('nur_wenn') or [])]
+    L = ['Es l\u00e4uft das Programm, das du am Ger\u00e4t w\u00e4hlst.'] if P else []
+    if P and sch.get('wecken'):
+        L.append('Hat sich das Ger\u00e4t ausgeschaltet, schaltet die App es zum Start wieder ein.')
+    if W:
+        L.append('Gestartet wird nur, wenn ' + ' und '.join({FERN_AUS: 'der Fernstart am Ger\u00e4t an ist', TUER_AUF: 'die T\u00fcr zu ist'}.get(w, str(w)) for w in W) + '.')
+    return ' '.join(L)

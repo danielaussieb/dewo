@@ -1,3 +1,9 @@
+# ---------------- GELERNT_VOR_SCHAETZUNG_V1 (22.12.2026, doku BAU_2026-12-70; Nutzer: 'wird die Energie noch gelernt oder nicht?') ----------------
+# Ein Geraet einmal ohne Anmeldung im Popup (Miele meldet sich selbst an, Knopf) plant mit der gelernten Energie und Dauer (a['geraete'][Name], vt_05: aus den
+#   Laeufen am Zwischenstecker), nicht mehr mit der Schaetzung aus dem Assistenten (ziel.kwh, ziel.dauer_min). Ohne gelerntes Programm gilt die Schaetzung.
+#   Der Name ist ziel.profil, sonst der Name des Geraets. Rueckweg: sed -i 's/^_GT_GELERNT = True/_GT_GELERNT = False/' in diesem Teil.
+# FRIST_FELD_V1: liest das Geraet 'fertig bis' aus einem Feld in HA und hat keinen Anmelde-Schalter, plant auch der Plan mit dem Feld (wie der Treiber).
+#   Mit Anmelde-Schalter gilt das Feld nur, wenn er an ist und das Datum noch kommt, sonst die feste Uhrzeit. Rueckweg: _GT_FRIST_FELD = False.
 # ---------------- V153 (21.12.2026, HAUSHALT_POPUP_V1, doku BAU_2026-12-70): POPUP_PLAN_V1 ----------------
 # Ein Geraet einmal (start_planen/fernstart) mit ziel.profil (Name des Profils im bekannten Geraete-Popup, z. B. 'Geschirrspueler'; ohne profil, aber mit
 #   ziel.anmeldung_helfer -- der Anmelde-Schalter des Popups, gewaehlt im Assistenten -- gilt der Name des Geraets als Profil) nimmt seinen Start
@@ -79,6 +85,9 @@ _GT_LADESCHALTER = True   # NACHLADEN_V1 (V141)
 _GT_EINMAL_MODI = ('start_planen', 'fernstart')   # FERNSTART_PLAN_V1 (V151): fernstart plant wie start_planen (Rueckweg: ('start_planen',))
 _GT_TEILEN = True   # TEILEN_V1 (V151). Rueckweg: sed -i 's/^_GT_TEILEN = True/_GT_TEILEN = False/' verteiler_teile/v151/vt_09_geraete.py (jedes Geraet allein wie V150)
 _GT_POPUP = True   # POPUP_PLAN_V1 (V153). Rueckweg: sed -i 's/^_GT_POPUP = True/_GT_POPUP = False/' verteiler_teile/v153/vt_09_geraete.py
+_GT_GELERNT = True   # GELERNT_VOR_SCHAETZUNG_V1
+_GT_FRIST_FELD = True   # FRIST_FELD_V1
+_GT_FRIST_REGEL = True   # FRIST_REGEL_V1: ziel.fertig_regeln. Rueckweg: sed -i 's/^_GT_FRIST_REGEL = True/_GT_FRIST_REGEL = False/' in diesem Teil
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
@@ -253,21 +262,56 @@ def _gt_wert(v, wo):
     return float(x)
 
 
+def _gt_frist_uhr(z, v, s0, jetzt):
+    """FRIST_REGEL_V1 (gleich im Treiber: basis/treiber_geraet.py frist_uhr): das naechste Ende nach der Anmeldung s0; ziel.fertig_regeln [{ab, bis}] -- die Regel
+    mit dem letzten 'ab' vor der Anmeldung (vor dem ersten: die letzte vom Vortag), sonst die Uhrzeit v. Schon vorbei -> das naechste ab jetzt."""
+    def uhr(x, wo):
+        try:
+            h, m = [int(y) for y in str(x).split(':')[:2]]
+            assert 0 <= h < 24 and 0 <= m < 60
+        except Exception:
+            raise ValueError('%s %r ist keine Uhrzeit HH:MM' % (wo, x))
+        return h, m
+    R = z.get('fertig_regeln') if _GT_FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
+    L = sorted((uhr(r['ab'], 'ziel.fertig_regeln ab'), uhr(r['bis'], 'ziel.fertig_regeln bis')) for r in R)
+    for x in (s0, jetzt):
+        h, m = ([b for a, b in L if a <= (x.hour, x.minute)] or [L[-1][1]])[-1] if L else uhr(v, 'ziel.fertig_bis')
+        k = x.replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
+        if k.timestamp() <= x.timestamp():
+            k = (x + dt.timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
+        if k.timestamp() > jetzt.timestamp():
+            break
+    return k
+
+
 def _gt_fertig_bis(z, anm, jetzt):
     """die Anmeldung zuerst (fertig_bis iso), sonst ziel.fertig_bis 'HH:MM' (Verweis: vorgabe) -- das naechste nach der Anmeldung (wie der Treiber)."""
     fb = anm.get('fertig_bis')
     if isinstance(fb, str) and fb:
         return dt.datetime.fromisoformat(fb).astimezone(TZ)
     v = z.get('fertig_bis')
-    v = v.get('vorgabe') if isinstance(v, dict) else v
-    try:
-        h, m = [int(x) for x in str(v).split(':')[:2]]
-        assert 0 <= h < 24 and 0 <= m < 60
-    except Exception:
-        raise ValueError('ziel.fertig_bis %r ist keine Uhrzeit HH:MM' % (v,))
     s0 = dt.datetime.fromisoformat(anm['seit']).astimezone(TZ) if anm.get('seit') else jetzt
-    k = s0.replace(hour=h, minute=m, second=0, microsecond=0)
-    return k if k > s0 else (s0 + dt.timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0)
+    h_ = z.get('anmeldung_helfer')
+    if _GT_FRIST_FELD and isinstance(v, dict) and _FR_HA is not None and (h_ or not (_GT_FRIST_REGEL and z.get('fertig_regeln'))):   # FRIST_FELD_V1
+        try:
+            if h_ and str(_FR_HA.state(h_['entity'])['state']).lower() != 'on':
+                raise ValueError('im Popup nicht angemeldet')
+            f_ = str(_FR_HA.state(v['entity'])['state']).strip()
+            if len(f_) >= 16:   # Datum mit Uhrzeit: nach der Anmeldung gilt es genau, davor zaehlt nur die Uhrzeit
+                d_ = dt.datetime.strptime(f_[:16].replace('T', ' '), '%Y-%m-%d %H:%M').replace(tzinfo=TZ)
+                if d_ > (jetzt if h_ else s0):
+                    return d_
+                if h_:
+                    raise ValueError('Datum im Popup abgelaufen')
+                f_ = f_[11:16]
+            h__, m__ = [int(x) for x in f_.split(':')[:2]]
+            if not (0 <= h__ < 24 and 0 <= m__ < 60):
+                raise ValueError('keine Uhrzeit')
+            v = f_
+        except Exception:
+            pass   # unlesbar: die feste Uhrzeit (wie der Treiber)
+    v = v.get('vorgabe') if isinstance(v, dict) else v
+    return _gt_frist_uhr(z, v, s0, jetzt)
 
 
 def _gt_optimierung():
@@ -292,7 +336,7 @@ def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Gera
         zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
         if fehler is None and zi.get('art') == 'einmal' and zi.get('modus') in _GT_EINMAL_MODI and (name in anm or _gt_popup(a, g) is not None):
             try:
-                k_ = float(zi.get('kwh') or 0.0)
+                k_ = float((_gt_gelernt(a, g) or (zi.get('kwh'), None))[0] or 0.0)
             except (TypeError, ValueError):
                 k_ = 0.0
             L.append((0 if _gt_popup(a, g) is not None else 1, -k_, str(name), g))   # POPUP_PLAN_V1: die Popup-Starts stehen fest, sie zuerst
@@ -318,6 +362,21 @@ def _gt_popup(a, g):
             return None
         e_ = (a.get('geraete') or {}).get(p_)
         return e_ if isinstance(e_, dict) and e_.get('angemeldet') is True else None
+    except Exception:
+        return None
+
+
+def _gt_gelernt(a, g):
+    """GELERNT_VOR_SCHAETZUNG_V1: (kwh, dauer_min) aus den gemessenen Laeufen dieses Geraets | None (dann gilt die Schaetzung im Ziel). Wirft nie."""
+    try:
+        z_ = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+        e_ = (a.get('geraete') or {}).get(z_.get('profil') or g.get('name')) if _GT_GELERNT and isinstance(a, dict) else None
+        if not isinstance(e_, dict) or not e_.get('programm') or e_.get('fehler') or e_.get('gebucht'):   # gebucht: ein Fenster, kein gemessener Lauf
+            return None
+        w_ = [e_.get('energie_kwh'), e_.get('dauer_min')]
+        if any(isinstance(x_, bool) or not isinstance(x_, (int, float)) or not math.isfinite(x_) or x_ <= 0 for x_ in w_):
+            return None
+        return float(w_[0]), float(w_[1])
     except Exception:
         return None
 
@@ -367,8 +426,9 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
     q0 = q[0]
     jetzt = out.get('jetzt') or q0
     fb = _gt_fertig_bis(z, anm, jetzt)
-    dauer = _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
-    kwh = _gt_wert(z.get('kwh'), 'ziel.kwh')
+    gl_ = _gt_gelernt(a, g)   # GELERNT_VOR_SCHAETZUNG_V1
+    dauer = gl_[1] if gl_ else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
+    kwh = gl_[0] if gl_ else _gt_wert(z.get('kwh'), 'ziel.kwh')
     if not dauer > 0 or kwh < 0:
         raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
     lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))

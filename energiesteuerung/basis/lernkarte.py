@@ -11,7 +11,7 @@ Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist
   akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json
 faelle = [{d, w}] in der Einheit des Werts, aelteste zuerst.
 
-Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}}. Der Motor schreibt sie
+Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}, werte: {heizbedarf: {ja, aus, ausgesetzt}}}. Der Motor schreibt sie
 (POST /api/v1/lernen), zeitreihe.py und modell.py lesen sie selbst (ihre Stuetze kennt dieses Modul nicht). Der Ordner verteiler/ ist der eine, den
 Planer und Kern beide sehen. Eine Ausnahme loescht nie eine Messung: beim Zuruecknehmen zaehlt der Tag wieder."""
 import csv
@@ -23,12 +23,20 @@ import os
 import statistics
 import sys
 
-FASSUNG = 'LERNKARTE_V1'
+try:
+    from basis import heizlerner, lernregel   # HEIZ_LERNER_V1
+except ImportError:
+    import heizlerner
+    import lernregel
+
+FASSUNG = 'LERNKARTE_V2'   # V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
+WERTE = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja, Nein oder Aus sagt
 AUSNAHME_TAGE = 60        # so lange zurueck kann ein Tag ausgenommen werden; aeltere Eintraege bleiben gueltig, bis sie jemand zuruecknimmt
 AUSNAHME_MAX = 200
 GROSS = 5 * 1024 * 1024
+RAHMEN_ALT_S = 86400       # aelter: der Waermeplan laeuft nicht, keine Karte Heizbedarf
 PLAN_ALT_S = 7200         # aelter: keine Aussage, womit der Plan rechnet
 HOCH_FAKTOR, HOCH_KWH = 1.5, 3.0   # ein Tag faellt auf, wenn er beides ueber dem Mittel seiner Art (Werktag, Wochenende) liegt
 STUNDEN_VOLL = 20
@@ -73,17 +81,44 @@ def tag_gut(v):
 def ausnahmen_lesen(heim):
     """-> {'tage': {...}, 'geraete': {...}}; fehlt oder kaputt: leer. Wirft nie."""
     d = _json(os.path.join(heim, AUSNAHME_REL))
-    leer = {'tage': {}, 'geraete': {}}
+    leer = {'tage': {}, 'geraete': {}, 'werte': {}}
     if not isinstance(d, dict) or d.get('fassung') != AUSNAHME_FASSUNG:
         return leer
-    t, g = d.get('tage'), d.get('geraete')
+    t, g, w = d.get('tage'), d.get('geraete'), d.get('werte')
     return {'tage': {k: v for k, v in t.items() if tag_gut(k) and isinstance(v, dict)} if isinstance(t, dict) else {},
-            'geraete': {k: v for k, v in g.items() if isinstance(v, dict)} if isinstance(g, dict) else {}}
+            'geraete': {k: v for k, v in g.items() if isinstance(v, dict)} if isinstance(g, dict) else {},
+            'werte': {k: v for k, v in w.items() if k in WERTE and isinstance(v, dict) and v} if isinstance(w, dict) else {}}
 
 
-def ausnahme_setzen(alt, art, name, an, um, von, bekannt, heute):
+def _wert_setzen(alt, art, name, an, um, von, vorschlag, gesehen=None):
+    """HEIZ_LERNER_V1: art wert = den Vorschlag annehmen (an) oder zur Angabe zurueck; art lernen = diesen Wert nicht mehr lernen (an) oder wieder."""
+    if name not in WERTE:
+        return None, 'Diesen Wert kennt das Lernen nicht'
+    w = dict(alt.get('werte', {}).get(name) or {})
+    if art == 'wert' and an:
+        v = (vorschlag or {}).get(name)
+        if not v:
+            return None, 'Es gibt gerade keinen Vorschlag'
+        v = dict(v)
+        kwh = v.pop('kwh_jahr', None)
+        if gesehen is not None and kwh is not None and abs(gesehen - kwh) > 0.02 * kwh:   # die Seite stand lange offen: angenommen wird nur, was auf dem Knopf stand
+            return None, 'Der Vorschlag hat sich inzwischen ge\u00e4ndert, bitte sieh ihn Dir noch einmal an'
+        w['ja'] = dict(v, um=um, von=von)
+    elif art == 'wert':
+        w.pop('ja', None)
+    elif an:
+        w.setdefault('aus', {'um': um, 'von': von})
+    else:
+        w.pop('aus', None); w.pop('ausgesetzt', None)
+    W = dict(alt.get('werte', {}), **{name: w})
+    return {'tage': dict(alt['tage']), 'geraete': dict(alt['geraete']), 'werte': {k: x for k, x in W.items() if x}, 'fassung': AUSNAHME_FASSUNG}, None
+
+
+def ausnahme_setzen(alt, art, name, an, um, von, bekannt, heute, vorschlag=None, gesehen=None):
     """-> (neu, None) oder (None, Grund). alt aus ausnahmen_lesen; bekannt = Namen der gelernten Geraete. Rein."""
-    neu = {'tage': dict(alt['tage']), 'geraete': dict(alt['geraete'])}
+    if art in ('wert', 'lernen'):
+        return _wert_setzen(alt, art, name, an, um, von, vorschlag, gesehen)
+    neu = {'tage': dict(alt['tage']), 'geraete': dict(alt['geraete']), 'werte': dict(alt.get('werte', {}))}
     if art == 'tag':
         d = tag_gut(name)
         if d is None:
@@ -96,7 +131,7 @@ def ausnahme_setzen(alt, art, name, an, um, von, bekannt, heute):
             return None, 'Dieses Ger\u00e4t kennt das Lernen nicht'
         ziel = neu['geraete']
     else:
-        return None, 'art ist tag oder geraet'
+        return None, 'art ist tag, geraet, wert oder lernen'
     if an:
         if len(ziel) >= AUSNAHME_MAX and name not in ziel:
             return None, 'Zu viele Ausnahmen'
@@ -208,6 +243,33 @@ def _sonne(heim, attr, jetzt):
     return {'id': 'sonne', 'anteil': round(float(pf['wert']), 3), 'faelle': f}
 
 
+def _heizbedarf(heim, jetzt):
+    """HEIZ_LERNER_V1: dasselbe Ergebnis wie im Waermeplan (heizlerner.auswerten). Ohne frischen Rahmen (kein Waermeplan aus Angaben) oder ohne Messung keine Karte."""
+    R = heizlerner.rahmen_lesen(heim)
+    t = _zeit(R.get('stand')) if R else None
+    if t is None or not -300 <= (jetzt - t).total_seconds() <= RAHMEN_ALT_S:
+        return None
+    e = heizlerner.auswerten(heim, jetzt.date(), R)
+    if e['quelle'] is None:
+        return None
+    G = heizlerner.GRADSTUNDEN
+    return {'id': 'heizbedarf', 'wert': e['kwh_jahr'], 'angabe': int(round(e['angabe'] * G, -2)), 'geschaetzt': e['geschaetzt'], 'angenommen': e['angenommen'], 'zustand': e['zustand'],
+            'messwert': e['messwert_kwh_jahr'], 'vorschlag': e['vorschlag_kwh_jahr'], 'fehlen': max(0, lernregel.REGEL['vorschlag_n'] - e['n']), 'sperre_bis': e['sperre_bis'], 'letzter_grund': e['letzter_grund'],
+            'tag_0c': round(e['wert'] * 480.0, 0), 'faelle': [{'d': f['d'], 'w': int(round(f['w'] * G, -2))} for f in e['faelle'][-lernregel.REGEL['fenster']:]]}
+
+
+def vorschlaege(heim, heute):
+    """-> {Name: {'wert', 'bei', 'cop', 'geschaetzt', 'kwh_jahr'}}: was der Mensch gerade annehmen kann. Wirft nie."""
+    try:
+        R = heizlerner.rahmen_lesen(heim)
+        if R is None or abs((heute - dt.date.fromisoformat(str(R.get('stand'))[:10])).days) > 1:   # wie die Karte: ein alter Rahmen zeigt nichts und nimmt nichts an
+            return {}
+        e = heizlerner.auswerten(heim, heute, R)
+        return {'heizbedarf': {'wert': round(e['vorschlag'], 5), 'bei': e['angabe'], 'cop': e['cop'], 'geschaetzt': e['geschaetzt'], 'kwh_jahr': e['vorschlag_kwh_jahr']}} if e['vorschlag'] else {}
+    except Exception:   # noqa: BLE001
+        return {}
+
+
 def karten(heim, jetzt):
     """-> Liste der Karten (Kopf dieser Datei). Wirft nie."""
     out = []
@@ -240,7 +302,7 @@ def karten(heim, jetzt):
         fall = lambda tau: round(15.0 * (1.0 - math.exp(-10.0 / tau)), 2)   # 20 C innen, 5 C aussen, 10 h ohne Heizung
         return {'id': 'haus', 'wert': round(fall(p['wert']), 1), 'faelle': [dict(x, w=fall(x['w'])) for x in _faelle(p, 'tau_h') if x['w'] > 0]} if _gut(p) and p['wert'] > 0 else None
 
-    for f in (lambda: _verbrauch(heim, attr, aus), lambda: _geraete(par, attr, aus), lambda: _sonne(heim, attr, jetzt), akku, wp, puffer, haus):
+    for f in (lambda: _verbrauch(heim, attr, aus), lambda: _geraete(par, attr, aus), lambda: _sonne(heim, attr, jetzt), akku, wp, puffer, lambda: _heizbedarf(heim, jetzt), haus):
         try:
             k = f()
         except Exception:   # noqa: BLE001 -- eine kaputte Quelle kostet ihre Zeile, nie die Seite
@@ -274,7 +336,7 @@ def selbsttest(verteiler=None):
     H = tempfile.mkdtemp(prefix='lernkarte_')
     try:
         jetzt = dt.datetime(2026, 12, 22, 11, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
-        ck(karten(H, jetzt) == [] and ausnahmen_lesen(H) == {'tage': {}, 'geraete': {}} and ohne_lernen(H) == {'hohe_last': 0, 'urlaub': 0}, 'leeres Haus: keine Karten')
+        ck(karten(H, jetzt) == [] and ausnahmen_lesen(H) == {'tage': {}, 'geraete': {}, 'werte': {}} and ohne_lernen(H) == {'hohe_last': 0, 'urlaub': 0}, 'leeres Haus: keine Karten')
         for o in ('modell', 'zeitreihe', 'verteiler'):
             os.makedirs(os.path.join(H, o))
 
@@ -324,6 +386,23 @@ def selbsttest(verteiler=None):
             ck([k['id'] for k in karten(H, jetzt)] == ['sonne'], 'kaputte Datei wirft nie: %s' % x[:20])
         A = {'tage': {}, 'geraete': {}}
         h = jetzt.date()
+        T0 = {(h - dt.timedelta(days=i)).isoformat(): [2.0 + (i % 7)] * 24 for i in range(1, 31)}
+        heizlerner.rahmen_schreiben(H, {'fassung': heizlerner.RAHMEN_FASSUNG, 'stand': jetzt.isoformat(), 'angabe': 0.3, 'geschaetzt': True, 'rechnung': heizlerner.rechnung([{'id': x, 'platz': x} for x in ('haus', 'waermepumpe')]), 'temp': T0})
+        hz = lambda: next((k for k in karten(H, jetzt) if k['id'] == 'heizbedarf'), None)
+        ck(hz() is None, 'Heizbedarf: ohne Messung keine Karte')
+        w('modell/heizbedarf.csv', ','.join(heizlerner.KOPF_ROH) + '\n' + ''.join('%s,waerme,%.2f,24,,,,0,0,\n' % (d_, 0.2 * 24 * (20 - t_[0]) * (1 + .03 * (i % 3 - 1))) for i, (d_, t_) in enumerate(sorted(T0.items()))))
+        w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {}, 'geraete': {'Ofen': {}}})
+        k = hz(); v = vorschlaege(H, h)
+        ck(k and (k['wert'], k['angabe'], k['fehlen'], k['geschaetzt'], len(k['faelle'])) == (25200, 25200, 0, True, 21) and 16500 <= k['vorschlag'] <= 17600 and abs(v['heizbedarf']['wert'] - 0.2) < 0.01 and v['heizbedarf']['bei'] == 0.3, 'Heizbedarf: Karte mit Vorschlag %s' % {a: b for a, b in (k or {}).items() if a != 'faelle'})
+        ja = [ausnahme_setzen(A, 'wert', 'heizbedarf', True, 'u', 'v', (), h, v, z_) for z_ in (k['vorschlag'], k['vorschlag'] * 1.1, None)]
+        ck([bool(x[0]) for x in ja] == [True, False, True] and 'ge\u00e4ndert' in ja[1][1] and 'kwh_jahr' not in ja[0][0]['werte']['heizbedarf']['ja'], 'Heizbedarf: angenommen wird nur die Zahl, die auf dem Knopf stand (%s)' % (ja,))
+        for art, an_, soll in (('wert', True, (17000, True, 'lernt')), ('lernen', True, (17000, True, 'aus')), ('wert', False, (25200, False, 'aus')), ('lernen', False, (25200, False, 'lernt'))):
+            n, g = ausnahme_setzen(ausnahmen_lesen(H), art, 'heizbedarf', an_, '2026-12-22T11:00:00+01:00', 'v', (), h, vorschlaege(H, h) if art == 'wert' else None)
+            ck(g is None and 'Ofen' in n['geraete'], 'Heizbedarf: %s %s %s' % (art, an_, g)); w('verteiler/lern_ausnahmen.json', n); k = hz()
+            ck(abs(k['wert'] - soll[0]) <= 600 and k['angenommen'] is soll[1] and (k['zustand'] == 'aus') is (soll[2] == 'aus') and (k['vorschlag'] is not None) is (art == 'lernen' and not an_), 'Heizbedarf: %s %s -> %s' % (art, an_, {a: b for a, b in k.items() if a != 'faelle'}))
+        ck(ausnahmen_lesen(H)['werte'] == {} and ausnahme_setzen(A, 'wert', 'heizbedarf', True, 'u', 'v', (), h)[1] == 'Es gibt gerade keinen Vorschlag' and ausnahme_setzen(A, 'lernen', 'x', True, 'u', 'v', (), h)[0] is None, 'Heizbedarf: zurueckgenommen, ohne Vorschlag kein Ja, fremder Name')
+        ck(hz() and not [1 for k in karten(H, jetzt + dt.timedelta(days=3)) if k['id'] == 'heizbedarf'], 'Heizbedarf: alter Rahmen, keine Karte')
+        ck(vorschlaege(H, h + dt.timedelta(days=3)) == {}, 'Heizbedarf: alter Rahmen, kein Ja')
         n, g = ausnahme_setzen(A, 'tag', '2026-12-14', True, 'u', 'v', (), h)
         ck(g is None and n['tage'] == {'2026-12-14': {'um': 'u', 'von': 'v'}} and A['tage'] == {} and ausnahme_setzen(n, 'tag', '2026-12-14', False, 'u', 'v', (), h)[0]['tage'] == {}, 'Tag ausnehmen und zur\u00fccknehmen')
         ck(all(ausnahme_setzen(A, a, x, True, 'u', 'v', ('Sauna',), h)[0] is None for a, x in (('tag', '2026-12-22'), ('tag', '2026-12-23'), ('tag', '2026-10-01'), ('tag', '20261214'), ('tag', None), ('geraet', 'X'), ('geraet', None), ('x', 'y'))), 'Heute, Zukunft, zu alt, Unbekanntes: nein')

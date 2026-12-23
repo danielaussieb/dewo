@@ -13,7 +13,7 @@ V17 SCHUTZ_V1 (gesicht.py GESICHT_V8, Nutzer 24.11./01.12.): Not-Aus (jeder) und
 Schreibweg an den Motor (POST mit Schluessel aus /config/energiesteuerung/.motor_schluessel); dazu die Plattform button (Knopf Not-Aus) und
 lesende binary_sensor (Not-Aus, <Name> nach Plan). Kein Dienst, kein Schalter.
 V18 SCHUTZ_AUSSEN_V1 (gesicht.py GESICHT_V9): schweigt der Motor 18 min, stellt die Integration einmal je Ausfall die Akkus mit HA-Stellgliedern
-(Balkonakku) auf den Grundzustand -- die einzige Stelle mit HA-Diensten (select.select_option, number.set_value); binary_sensor Motor schweigt;
+(Zusatzakku) auf den Grundzustand -- die einzige Stelle mit HA-Diensten (select.select_option, number.set_value); binary_sensor Motor schweigt;
 dazu lesend energiesteuerung/lernen und der Selbsttest des Motors je Akku.
 V19 REKONF_V1 + DIAGNOSE_V1 (e3312b): "Neu konfigurieren" am Eintrag (config_flow.async_step_reconfigure, derselbe Baum, vorbelegt aus dem Standort,
 Ergebnis nur der Entwurf; rekonf.py), das Kommando energiesteuerung/aendern_vormerken (gesicht.py GESICHT_V10, nur Admin, nur im Speicher) fuer den
@@ -26,6 +26,7 @@ from homeassistant.helpers import config_validation as cv
 from . import gesicht as _gesicht
 
 PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
+BLAETTERN = True   # BLAETTERN_V1 (E307). Rueckweg: sed -i 's/^BLAETTERN = True/BLAETTERN = False/' __init__.py
 
 DOMAIN = 'energiesteuerung'
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -36,6 +37,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         from . import protokoll as _protokoll
         await _protokoll.einrichten(hass, entry, _gesicht.VERSION)
     await _gesicht.einrichten(hass, entry)
+    if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
+        try:
+            from . import einrichten as _einrichten
+            _einrichten.anmelden(hass)
+            await _einrichten.seite_anlegen(hass, entry)
+        except Exception:   # noqa: BLE001
+            _gesicht.LOGGER.exception('Einrichtungsseite nicht angelegt -- es gilt der Dialog')
     return True
 
 

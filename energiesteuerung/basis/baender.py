@@ -17,6 +17,11 @@ import math
 import re
 import sys
 
+try:
+    from basis.geraet_satz import name_klar   # NAME_KLAR_V1
+except ImportError:   # direkt aufgerufen
+    from geraet_satz import name_klar
+
 FASSUNG = 'BAENDER_V1'
 VIERTEL = 900
 KANAL_ALT_S = 45 * 60        # so alt darf die letzte Rueckmeldung eines Treibers sein (wie zeitstrahl.py PA_KANAL_MAX_S)
@@ -27,14 +32,12 @@ VORPLAN_ALT_S = 3 * 3600
 AN_W = 50.0                  # ab dieser Leistung laeuft ein Geraet
 ABGAS_C = 80.0               # wie zeitstrahl.js: ohne die Vorlage "Holz brennt" gilt der Kessel ab dieser Abgastemperatur als an
 LOHNT_EUR = 0.05             # erst ab diesem Vorteil nennt die Seite einen guten Zeitpunkt
-NAME = {'hausakku': 'Hausakku', 'zusatzakku': 'Balkonakku', 'auto': 'Auto', 'waermepumpe': 'W\u00e4rmepumpe', 'heizstab': 'Heizstab', 'holzkessel': 'Holz',
+NAME = {'hausakku': 'Hausakku', 'zusatzakku': 'Zusatzakku', 'auto': 'Auto', 'waermepumpe': 'W\u00e4rmepumpe', 'heizstab': 'Heizstab', 'holzkessel': 'Holz',
         'solarthermie': 'Solarthermie', 'haus': 'Heizung Haus', 'nebengebaeude': 'Heizung Nebengeb\u00e4ude'}
 FOLGE = ('hausakku', 'zusatzakku', 'waermepumpe', 'heizstab', 'auto', 'holzkessel', 'solarthermie', 'haus', 'nebengebaeude')
 WEGE = {'hausakku': ('hausakku', 'ladeziel'), 'zusatzakku': ('d2',), 'auto': ('evcc_rahmen', 'auto'), 'waermepumpe': ('sg_ready',), 'haus': ('heizkurve',),
         'nebengebaeude': ('heizkurve_ng',)}
 OHNE_ZEILE = ('netz', 'pv', 'pv_zusatzakku', 'puffer', 'warmwasser', 'aussen', 'heizraum')
-WORTE = (('koerper', 'k\u00f6rper'), ('Waerme', 'W\u00e4rme'), ('waerme', 'w\u00e4rme'), ('Luefter', 'L\u00fcfter'), ('luefter', 'l\u00fcfter'),
-         ('gebaeude', 'geb\u00e4ude'), ('spueler', 'sp\u00fcler'))   # Namen, die die App frueher selbst ohne Umlaut vergeben hat
 
 
 def zahl(x):
@@ -54,13 +57,6 @@ def sek(s):
         return t.timestamp() if t.tzinfo is not None else None
     except (TypeError, ValueError):
         return None
-
-
-def name_klar(n):
-    n = str(n or '').strip()
-    for a, b in WORTE:
-        n = n.replace(a, b)
-    return n[:60]
 
 
 def _falten(s):
@@ -279,7 +275,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         gg = [x for x in vorgaenge if x.get('sw') in sws and x.get('art') != 'test'][:LETZTE]
         vp = _vorplan(alt, VORPLAN_REIHE[p], 0.02, jetzt) if p in VORPLAN_REIHE and haupt else []
         hand = [x['sw'] for x in L if x['wort'] == 'Automatik aus']
-        Z.append({'id': i, 'name': (NAME.get(p) if plaetze.count(p) < 2 else None) or name_klar((G or {}).get('name') or d.get('name') or d.get('text') or i), 'platz': p, 'sw': sws, 'mess': m,
+        Z.append({'id': i, 'name': (NAME.get(p) if plaetze.count(p) < 2 else None) or name_klar((G or {}).get('name') or d.get('name') or d.get('text') or i)[:60], 'platz': p, 'sw': sws, 'mess': m,
                   'schalter': handschalter(((G or {}).get('schutz') or {}).get('freigabe')) if z['wort'] == 'von Hand aus' else None,
                   'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': haelt, 'grund': gr,
                   'folge': 'Die App kann es gerade nicht steuern.' if z['zustand'] == 'fehler' else None, 'tun': z['tun'],
@@ -350,11 +346,11 @@ def selbsttest():
     ck({x['id']: x for x in B(roh=r2)['zeilen']}['geschirrspueler']['plan'] == [], 'ohne Vorteil kein Vorschlag')
     st = lambda n, **k: dict(S, stellwege=dict(S['stellwege'], **{n: sw(**k)}))
     x = B(schutz=st('d2', kanal=kan(a=3600)))
-    ck(x['lage']['art'] == 'fehler' and x['lage']['text'] == 'Balkonakku reagiert nicht' and x['lage']['tun'], 'alte Rueckmeldung: Fehler mit Abhilfe')
+    ck(x['lage']['art'] == 'fehler' and x['lage']['text'] == 'Zusatzakku reagiert nicht' and x['lage']['tun'], 'alte Rueckmeldung: Fehler mit Abhilfe')
     x = B(schutz=st('ladeziel', kanal=kan('FEHLER: kaputt')))
     ck({y['id']: y for y in x['zeilen']}['akku']['zustand'] == 'fehler', 'der schlechtere von zwei Stellwegen zaehlt')
     x = B(schutz=st('d2', kanal=kan('RUECKFALL: x')))
-    ck(x['lage']['art'] == 'hinsehen' and 'Balkonakku' in x['lage']['text'], 'Rueckfall: hinsehen')
+    ck(x['lage']['art'] == 'hinsehen' and 'Zusatzakku' in x['lage']['text'], 'Rueckfall: hinsehen')
     x = {y['id']: y for y in B(schutz=st('d2', scharf=False, von='Anna', seit='x'))['zeilen']}['d2']
     ck(x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' and x['hand'] == ['d2'], 'Automatik von Hand aus')
     x = B(schutz=st('d2', scharf=False, von='Motor', seit='x'))
@@ -369,7 +365,7 @@ def selbsttest():
     x = bilden(M, {}, {}, P, jetzt=J)
     ck(x['lage']['art'] == 'ok' and all(y['zustand'] == 'zeigt' for y in x['zeilen']), 'ein Haus, in dem die App noch nichts stellt')
     x = B(schutz=st('d2', kanal=None))
-    ck(x['lage']['art'] == 'hinsehen' and 'Balkonakku' in x['lage']['text'], 'nach Plan, aber nie gemeldet: hinsehen, nie "alles in Ordnung"')
+    ck(x['lage']['art'] == 'hinsehen' and 'Zusatzakku' in x['lage']['text'], 'nach Plan, aber nie gemeldet: hinsehen, nie "alles in Ordnung"')
     ck(B(schutz=st('d2', scharf=False, grund='scharf-Datei unlesbar'))['lage']['art'] == 'hinsehen' and B(schutz=dict(S, fehler='x'))['lage']['art'] == 'hinsehen', 'Einstellungen unlesbar: hinsehen')
     x = B(schutz=dict(S, wp_angehalten={'von': 'Anna'}))
     ck(x['lage']['text'] == 'W\u00e4rmepumpe angehalten' and {y['id']: y for y in x['zeilen']}['wp']['plan'] == [], 'WP angehalten: steht oben, kein Plan im Band')

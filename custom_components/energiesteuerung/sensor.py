@@ -28,7 +28,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
+from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator, stellt_geraete
 from . import melder as _melder, schalt_anzeige as _sa
 
 PARALLEL_UPDATES = 0
@@ -105,8 +105,7 @@ class MotorStatus(MotorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        sch = self._feld('scharf')
-        a = {'grund': self._feld('grund'), 'betrieb': self._feld('betrieb'), 'scharf': sch if isinstance(sch, bool) else None,
+        a = {'grund': self._feld('grund'), 'betrieb': self._feld('betrieb'), 'scharf': stellt_geraete(self.coordinator)[0],   # STELLT_ECHT_V1: eine Wahrheit mit 'Motor stellt Geraete'
              'gestartet_um': self._feld('gestartet_um'), 'version': self._feld('version')}
         if STANDORT_LAGE_ZEIGEN:
             a.update(standort_lage(self.coordinator.data))

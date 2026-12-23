@@ -144,8 +144,9 @@ Dateien: ~/modell/parameter.json (atomar) . ~/modell/<parameter>.csv (je Fall ei
 # ROLLEN_MO_V1 (10.11.2026, e1011c, OPTIMIEREN 4 Schritt 3 = Zielbild E1): die Entities des Kerns ueber Rollen aus ~/anlage (Katalog V7 der Nacht);
 #   fehlt eine Rolle am Standort, fragt der Kern eine Entity, die es nicht gibt (wie ein toter Sensor). Selbsttest-Daten behalten feste
 #   Namen. Rechnung gleich.
-import os, sys, io, re, csv, json, glob, math, shutil, bisect, hashlib, tempfile, statistics, unicodedata, datetime as dt, urllib.request as ur, urllib.parse as up
+import os, sys, time, io, re, csv, json, glob, math, shutil, bisect, hashlib, tempfile, statistics, unicodedata, datetime as dt, urllib.request as ur, urllib.parse as up
 from basis import anlage as basis_anlage   # ROLLEN_MO_V1 (nur B)
+from basis import heizlerner, norm as basis_norm   # HEIZ_ROH_V1
 def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
     try:   # ROLLEN_MO_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_MO_V1 (nur B)
@@ -153,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V42'   # LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V43'   # HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -774,8 +775,12 @@ class Messreihe:
 
     def schreibe(self, neu, schreiben):
         if schreiben and neu:
-            os.makedirs(os.path.dirname(self.pf), exist_ok=True); erst = not os.path.exists(self.pf)
+            os.makedirs(os.path.dirname(self.pf), exist_ok=True); erst = not os.path.exists(self.pf) or not os.path.getsize(self.pf)
             with open(self.pf, 'a', newline='') as fh:
+                if not erst:   # eine abgerissene letzte Zeile verschmilzt nicht mit der neuen
+                    with open(self.pf, 'rb') as fa:
+                        fa.seek(-1, 2)
+                        if fa.read(1) != b'\n': fh.write('\r\n')
                 w = csv.DictWriter(fh, fieldnames=self.kopf)
                 if erst: w.writeheader()
                 for z in neu: w.writerow(z)
@@ -1805,6 +1810,164 @@ def param_haus_tag(m, jetzt, schreiben, still, dirpfad=None, p=HT, urlaub=None):
     return r
 
 
+# ---------------- V43 HEIZ_ROH_V1: Rohwerte fuer den Heizbedarf eines Hauses, dessen Waermeplan aus Angaben rechnet ----------------
+# 22.12.2026 (Nutzer 12:24: "Ist das universell?"; BAU_2026-12-81 Par. 6). haus_kw_k oben misst nur den Referenzstandort (Fuehler im Heizkreis). Hier je
+# Kalendertag, was jedes Haus mit Heizungs-Waermepumpe hat: Zaehler Waerme Heizen > Zaehler Strom Heizen > Stromaufnahme, dazu Puffer, Holz, Solarthermie,
+# Heizstab. Gedeutet wird hier nichts: das tut basis/heizlerner.py mit dem, was der Plan von diesem Haus weiss. Leser: waermefelder.py, lernkarte.py.
+# Eine Groesse, ein Lerner: am Referenzstandort (Regler der Heizgerade, puffer.inhalt_kwh nicht in ohne_vorlage) bleibt es bei haus_kw_k.
+HEIZ_ROH = True   # Rueckweg: sed -i 's/^HEIZ_ROH = True/HEIZ_ROH = False/' ~/modell.py -- die Reihe wird nicht mehr laenger; ein Ja des Menschen gilt weiter (zurueck: HEIZ_LERNER = False in waermefelder.py)
+HB = {'tage_zurueck': 9, 'abgas_c': 50.0, 'pumpe_an': 0.5, 'luecke_h': 2.0, 'zeit_s': 40}   # rund 10 Tage haelt HA den Verlauf; so lange darf ein Nebenfuehler schweigen; so lange misst ein Lauf
+
+
+def hb_aus():
+    """-> None (dieses Haus lernt) oder der Grund. Wirft bei unlesbarem Standort."""
+    if not HEIZ_ROH:
+        return 'AUS: HEIZ_ROH = False'
+    for p_ in ('haus', 'waermepumpe'):
+        if _ohne_platz(p_):
+            return 'AUS: ohne %s an diesem Standort (Platz leer)' % p_
+    if basis_anlage.hat_platz('puffer') and 'puffer.inhalt_kwh' not in basis_anlage.ohne_vorlage():
+        return 'AUS: hier lernt haus_kw_k'
+    if not heizlerner.wp_am_haus(basis_anlage.dinge()):
+        return 'AUS: die Waermepumpe heizt nur das Warmwasser'
+    return None
+
+
+def hb_da(k):
+    """Rolle -> entity_id oder None, wenn sie hier fehlt."""
+    try:
+        return basis_anlage.ent(k)
+    except basis_anlage.RolleFehlt:
+        return None
+
+
+def hb_quelle():
+    """-> (quelle, [entity_id]): waerme | strom | leistung, sonst (None, [])."""
+    for q, k in (('waerme', 'wp.waerme_heizen_kwh'), ('strom', 'wp.strom_heizen_kwh')):
+        e = hb_da(k)
+        if e:
+            return q, [e]
+    try:
+        l = basis_anlage.liste('wp.el_w')
+    except basis_anlage.RolleFehlt:
+        l = None
+    return ('leistung', list(l)) if l else (None, [])
+
+
+def hb_mal(m, e, nach):
+    """Faktor der Einheit von e auf nach (kWh, W). Ohne Einheit: wie der Katalog. None = eine andere Groesse."""
+    try:
+        u = (m.ha.get('/api/states/' + e).get('attributes') or {}).get('unit_of_measurement')
+    except ur.HTTPError as x:
+        if x.code == 404:   # die Entity gibt es nicht mehr: dieses Feld bleibt leer, die anderen nicht
+            return None
+        raise
+    if u is None:
+        return 1.0
+    f_ = {'MJ': 1 / 3.6, 'GJ': 1000 / 3.6}.get(u) if nach == 'kWh' else None
+    try:
+        return f_ or basis_norm.umrechnen(1.0, u, nach)
+    except ValueError:
+        return None
+
+
+def hb_zaehler(r, a, b):
+    """Verlauf eines Zaehlers -> Zuwachs in [a, b) oder None. Faellt er (neuer Tag, neuer Zaehler), beginnt er neu; ein kurzes Loch zaehlt nicht doppelt. Rein."""
+    v = [(t, _f(x)) for t, x in r]
+    offen = not v or v[-1][1] is None or not math.isfinite(v[-1][1])   # am Tagesende tot: der Rest des Tages fehlt
+    v = [(t, x) for t, x in v if x is not None and math.isfinite(x) and t < b]
+    if offen or not v or v[0][0] > a + dt.timedelta(hours=1):   # am Tagesanfang unbekannt: der Zuwachs waere zu klein
+        return None
+    s_, hoch = 0.0, v[0][1]
+    for i, (t, x) in enumerate(v[1:], 1):
+        if x >= hoch:
+            s_ += x - hoch; hoch = x
+        elif i + 1 < len(v) and v[i + 1][1] >= hoch:   # ein einzelner Ausreisser nach unten
+            continue
+        else:
+            hoch = x
+    return s_
+
+
+def hb_mit(r, a, b):
+    """Verlauf [(Zeit, Zahl oder None)] -> [(Zahl, Stunden)] oder None, wenn er zusammen laenger als luecke_h keine Zahl hatte. Rein."""
+    s_ = [(x, max(0.0, (min(n, b) - max(t, a)).total_seconds()) / 3600.0) for (t, x), (n, _) in zip(r, r[1:] + [(b, None)])]
+    g = [(x, h) for x, h in s_ if x is not None]
+    return g if g and (b - a).total_seconds() / 3600.0 - sum(h for _x, h in g) <= HB['luecke_h'] else None
+
+
+def hb_leistung(R, a, b):
+    """[(Verlauf, Faktor auf W)] je Phase -> (kWh aus der Summe der Betraege, Stunden, in denen alle Phasen eine Zahl hatten). Rein."""
+    kwh, std = 0.0, 24.0
+    for r, f_ in R:
+        h = 0.0
+        for (t, x), (n, _) in zip(r, r[1:] + [(b, None)]):
+            w = _f(x)
+            if w is not None and math.isfinite(w):
+                s_ = max(0.0, (min(n, b) - max(t, a)).total_seconds()) / 3600.0
+                kwh += abs(w * f_) / 1000.0 * s_; h += s_
+        std = min(std, h)
+    return kwh, std
+
+
+def hb_tag(m, tag, q, E):
+    """Ein Kalendertag -> Zeile heizlerner.KOPF_ROH. Was hier nicht messbar ist, bleibt leer: dann zaehlt der Tag nicht. Wirft, wenn HA nicht antwortet."""
+    a, b = wand(tag, 0), wand(tag + dt.timedelta(days=1), 0)
+    z = dict.fromkeys(heizlerner.KOPF_ROH, ''); z.update({'datum': tag.isoformat(), 'quelle': q, 'holz': 0, 'solar_min': 0})
+    if q == 'leistung':
+        L = [(reihe(m.ha, e, a, b), hb_mal(m, e, 'W')) for e in E]
+        if all(f_ is not None for _r, f_ in L):
+            w, h = hb_leistung(L, a, b); z.update({'menge_kwh': _r(w, 2), 'stunden': _r(h, 1)})
+    else:
+        f_ = hb_mal(m, E[0], 'kWh'); w = hb_zaehler(reihe(m.ha, E[0], a, b), a, b)
+        if f_ is not None and w is not None:
+            z.update({'menge_kwh': _r(w * f_, 2), 'stunden': 24})
+    da = lambda p: not _ohne_platz(p)
+    zahl_ = lambda e: [(t, _f(x)) for t, x in reihe(m.ha, e, a, b)]
+    if da('puffer'):
+        F = [[x for x in zahl_(e) if x[1] is not None] for e in (hb_da(k) for k in ('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c')) if e]
+        if F and all(r and r[0][0] <= a + dt.timedelta(hours=1) for r in F):
+            n = len(F)
+            mi = [sum(x * (min(u, b) - t).total_seconds() for (t, x), (u, _) in zip(r, r[1:] + [(b, None)])) / (b - r[0][0]).total_seconds() for r in F]
+            z.update({'puffer_von_c': _r(sum(r[0][1] for r in F) / n, 2), 'puffer_bis_c': _r(sum(r[-1][1] for r in F) / n, 2), 'puffer_mittel_c': _r(sum(mi) / n, 2)})
+    if da('holzkessel'):
+        e = hb_da('kessel.abgas_c'); r = hb_mit(zahl_(e), a, b) if e else None
+        z['holz'] = '' if r is None else int(max(x for x, _h in r) >= HB['abgas_c'])
+    if da('solarthermie'):
+        e = hb_da('solar.pumpe'); r = hb_mit(zahl_(e), a, b) if e else None
+        z['solar_min'] = '' if r is None else _r(sum(h for x, h in r if x > HB['pumpe_an']) * 60.0, 0)
+    if da('heizstab'):
+        e = hb_da('heizstab.w'); f_ = hb_mal(m, e, 'W') if e else None
+        if f_ is not None:
+            w, h = hb_leistung([(reihe(m.ha, e, a, b), f_)], a, b)
+            z['heizstab_kwh'] = _r(w, 2) if h >= heizlerner.STUNDEN_MIN else ''
+    return z
+
+
+def param_heizbedarf(m, jetzt, schreiben, still, dirpfad=None, heim=None):
+    """Die vollen Kalendertage der letzten tage_zurueck, fuer die der Waermeplan eine Aussentemperatur hat -> heizbedarf.csv (je Datum einmal, je Tag
+    geschrieben, hoechstens zeit_s lang; der Rest kommt beim naechsten Lauf). Eine andere Quelle beginnt mit dem naechsten Tag."""
+    g = hb_aus()
+    q, E = hb_quelle() if g is None else (None, [])
+    g = g or (None if q else 'AUS: kein Zaehler an der Waermepumpe')
+    if g:
+        return {'wert': None, 'n': 0, 'status': g, 'text': g}
+    temp = (heizlerner.rahmen_lesen(heim or os.path.expanduser('~')) or {}).get('temp') or {}   # ohne Aussentemperatur dieses Tages sagt die Waerme nichts: nicht erst fragen
+    mr = Messreihe(os.path.join(dirpfad or DIR, 'heizbedarf.csv'), heizlerner.KOPF_ROH)
+    neu, ab_ = [], time.monotonic()
+    for i in range(HB['tage_zurueck'], 0, -1):
+        t = (fest(jetzt) - dt.timedelta(days=i)).date()
+        if t.isoformat() in mr.da or t.isoformat() not in temp:
+            continue
+        if time.monotonic() - ab_ > HB['zeit_s']:
+            break
+        neu.append(hb_tag(m, t, q, E))
+        mr.schreibe(neu[-1:], schreiben)
+    mr.zeige(neu, still, lambda x: '  heiz  %s  %-8s %7s kWh  Puffer %s -> %s  Holz %s  Solar %s min  Stab %s' % tuple(x[k] for k in ('datum', 'quelle', 'menge_kwh', 'puffer_von_c', 'puffer_bis_c', 'holz', 'solar_min', 'heizstab_kwh')))
+    n = len(mr.alt) + len(neu)
+    return {'wert': None, 'n': n, 'neu': len(neu), 'quelle': q, 'status': 'OK', 'text': 'Heizbedarf: %d Tage gemessen (%s)' % (n, q)}
+
+
 # ---------------- V23 RAUM_TAU_V1: Zeitkonstante des Wohnhauses aus Naechten ohne Waerme ----------------
 # 19.10.2026 (Betreiber B: Holz-Ueberbrueckung aus der Raum-Vorschau, Verteiler RAUM_VORSCHAU_V1). Je Nacht 19 -> 08 Uhr die laengste
 # Strecke, in der der Dreiklang zu jeder vollen Stunde unter puffer_max_kwh lag (der Hauskreis liefert kaum), mind. min_h Stunden;
@@ -1970,15 +2133,73 @@ def pausen_raus(ab, pri=()):
         ab.remove(g)
     return ab
 
-def geraet_modell(ev, sw, n_max=HAUS['n_ereignisse'], fenster=None):
-    """Ereignisse eines Geraets und des Betreibers Startwert der Saison -> was der Verteiler braucht: die Stichprobe der Abstaende (die
+
+# APP_START_LERN_V1 (22.12.2026, Paket 44): startet die App ein Haushaltsgeraet selbst, ist die Uhrzeit ihre Wahl, nicht die Gewohnheit des Haushalts. So ein
+# Lauf zaehlt weiter fuer Menge, Abstand und 'zuletzt', aber nicht fuer Stunden und Wochentage -- sonst haelt der Plan seine eigene Uhrzeit fuer eine
+# Gewohnheit. Die Starts nennt start.py in ES_APP_STARTS {Messung: [ISO]} (aus dem Stelljournal, das nur Wochen haelt); ~/modell/app_starts.csv sammelt sie.
+# Ohne Variable und Datei rechnet alles wie vorher. Rueckweg: sed -i 's/^APP_START_LERN = True/APP_START_LERN = False/' ~/modell.py
+APP_START_LERN = True
+# Grenze: meldet jemand waehrend des Wartens ab, schaltet die App den Stecker wieder ein; ein Lauf gleich danach zaehlt als ihrer.
+APP_START = {'vor_min': 15, 'nach_min': 1}   # so weit darf der Lauf hinter dem Stellbefehl beginnen (das Programm zieht nicht sofort Strom) bzw. davor (nur
+                                             # Rundung: begann er frueher, hat ihn jemand am Geraet gestartet, und die App hat ihn nur kurz angehalten)
+KOPF_APP_START = ['start', 'quelle']
+
+
+def _zeile_ganz(pfad):
+    with open(pfad, 'rb') as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1) == b'\n'
+
+
+def app_starts(roh, pfad, schreiben):
+    """APP_START_LERN_V1: roh = Text aus ES_APP_STARTS oder None -> {Messung: [Zeit]} aus Datei und roh; Neues haengt an der Datei. Wirft nie."""
+    if not APP_START_LERN:
+        return {}
+    gut = lambda t: isinstance(t, str) and _zeit(t) is not None and _zeit(t).tzinfo is not None
+    try:
+        Z = [(z.get('start'), z.get('quelle')) for z in lese_csv(pfad)]
+    except Exception as e:   # unlesbar: beiseite, die Starts von jetzt gelten trotzdem
+        Z = []
+        print('app_starts: Datei unlesbar (%s)' % type(e).__name__, file=sys.stderr)
+        if schreiben:
+            try:
+                os.replace(pfad, pfad + '.kaputt')
+            except OSError:
+                pass
+    try:
+        d = json.loads(roh) if roh else {}
+        neu = sorted({(t, q) for q, L in d.items() for t in L if gut(t)} - set(Z))
+        Z += neu
+        if schreiben and neu:
+            leer = not os.path.exists(pfad) or os.path.getsize(pfad) == 0
+            with open(pfad, 'a', newline='') as fh:
+                if not leer and not _zeile_ganz(pfad):   # beim Schreiben ging der Strom aus: die halbe Zeile frisst sonst den naechsten Start mit
+                    fh.write('\n')
+                csv.writer(fh).writerows(([KOPF_APP_START] if leer else []) + [list(x) for x in neu])
+    except Exception as e:
+        print('app_starts: %s' % type(e).__name__, file=sys.stderr)
+    out = {}
+    for t, q in Z:
+        if gut(t):
+            out.setdefault(q, []).append(_zeit(t))
+    return out
+
+
+def von_app(t, starts, p=APP_START):
+    """begann der Lauf um t durch einen Stellbefehl der App? Rein."""
+    return any(-p['nach_min'] * 60 <= (t - s).total_seconds() <= p['vor_min'] * 60 for s in starts)
+
+
+def geraet_modell(ev, sw, n_max=HAUS['n_ereignisse'], fenster=None, eigen=None):
+    """Ereignisse eines Geraets und des Betreibers Startwert der Saison -> was der Verteiler braucht (eigen = Ereignisse nur aus Laeufen, die jemand im Haus gestartet hat, None = alle; APP_START_LERN_V1): die Stichprobe der Abstaende (die
     juengsten gemessenen + n_prior Pseudo-Abstaende), Stunden- und Wochentagsgewichte, kWh je Einsatz, letzter Einsatz. Rein."""
-    ev = sorted(ev)[-n_max:]
+    alle = sorted(ev); ev = alle[-n_max:]
     ab = [round((b[0] - a[0]).total_seconds() / 86400.0, 3) for a, b in zip(ev, ev[1:])
           if not urlaub_ueber(a[0], b[0], fenster)]   # URLAUB_LERN_V1: ein Abstand ueber den Urlaub ist kein Alltag
     pri = prior_stichprobe(sw['alle_tage']) if sw else []
     ab = pausen_raus(ab, pri)
     frei = [x for x in ev if x[0].date().isoformat() not in AUSNAHME['tage']]   # LERN_AUSNAHME_V1: ein Lauf am ausgenommenen Tag bleibt der letzte, zaehlt aber nicht fuer Menge und Uhrzeit
+    uhr = frei if eigen is None else [x for x in sorted(eigen) if x[0].date().isoformat() not in AUSNAHME['tage']][-n_max:]   # APP_START_LERN_V1: Uhrzeit und Wochentag
     stich = sorted(ab + pri)
     kw = [float(e) for _, e, _ in frei if e]
     kw_p = [float(sw['kwh'])] * HAUS['prior_n'] if sw and sw.get('kwh') else []
@@ -1988,8 +2209,9 @@ def geraet_modell(ev, sw, n_max=HAUS['n_ereignisse'], fenster=None):
             'abstaende_tage': ab, 'stichprobe_tage': stich, 'alle_tage': round(statistics.median(stich), 2) if stich else None,
             'startwert': ({'alle_tage': sw['alle_tage'], 'stunden': list(sw.get('stunden') or ()), 'tag': sw.get('tag'),
                            'kwh': sw.get('kwh'), 'quelle': 'Betreiber 27.09.'} if sw else None),
-            'stunden_w': gewichte_stunden([t for t, _, _ in frei], (sw or {}).get('stunden')),
-            'wochentag_w': gewichte_tage([t for t, _, _ in frei], (sw or {}).get('tag')),
+            'stunden_w': None if eigen is not None and not uhr and not (sw or {}).get('stunden')   # nur Starts der App: noch keine Gewohnheit, der Verteiler nimmt 7 bis 21 Uhr
+                         else gewichte_stunden([t for t, _, _ in uhr], (sw or {}).get('stunden')),
+            'wochentag_w': gewichte_tage([t for t, _, _ in uhr], (sw or {}).get('tag')),
             'kwh': round(statistics.median(kw + kw_p), 3) if (kw or kw_p) else None, 'quelle': q,
             'status': 'OK' if len(stich) >= 2 else 'ZU WENIG: %d Abstaende, kein Startwert' % len(stich)}
 
@@ -2128,9 +2350,13 @@ def param_haushalt(m, jetzt, schreiben, still, gelernt_pfad=None, dirpfad=None, 
     zeilen = alt + saat + neu
     sev = sorted((_zeit(z['start']), float(z.get('kwh_2h') or 0.0), 1) for z in zeilen
                  if str(z.get('gueltig')) == '1' and _zeit(z.get('start')) is not None)
-    ger = {}
+    ger = {}; apps = app_starts(os.environ.get('ES_APP_STARTS'), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)   # APP_START_LERN_V1
     for g in sorted(laeufe):
-        ger[g] = geraet_modell(ereignisse(laeufe[g]), (STARTWERTE.get(ascii_name(g)) or {}).get(sai), fenster=urlaub)
+        ap_ = apps.get(plugs.get(g)) or (); eig = [x for x in laeufe[g] if not von_app(x[0], ap_)]
+        n_app = len(laeufe[g]) - len(eig)
+        ger[g] = geraet_modell(ereignisse(laeufe[g]), (STARTWERTE.get(ascii_name(g)) or {}).get(sai), fenster=urlaub, eigen=ereignisse(eig) if n_app else None)
+        if n_app:
+            ger[g]['von_app'] = n_app
         ger[g]['plug'] = plugs.get(g)
     if mit_sauna:   # SAUNA_DING_V1
         ger['Sauna'] = geraet_modell(sev, (STARTWERTE.get('sauna') or {}).get(sai), fenster=urlaub); ger['Sauna']['plug'] = None   # STARTWERTE_STANDORT_V1: ohne Startwert lernt sie von null
@@ -2997,6 +3223,10 @@ def lauf(schreiben, still):
         hkw = _aus('haus_kw_k') or param_haus_tag(m, jetzt, schreiben, still, urlaub=uf)
     except Exception as e:
         hkw = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Hauskreis kW/K nicht gerechnet'}
+    try:   # V43 HEIZ_ROH_V1 -- Leser: waermefelder.py, lernkarte.py ueber basis/heizlerner.py
+        hbr = param_heizbedarf(m, jetzt, schreiben, still)
+    except Exception as e:
+        hbr = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Heizbedarf nicht gemessen'}
     try:   # V23 RAUM_TAU_V1 -- Leser Verteiler (lese_raum_tau) ab OK
         rtau = (_aus('raum_tau_h') or param_raum_tau(m, jetzt, schreiben, still)) if RAUM_TAU else {'wert': None, 'status': 'aus (RAUM_TAU = False)', 'n': 0, 'text': 'aus (RAUM_TAU = False)'}
     except Exception as e:
@@ -3038,7 +3268,7 @@ def lauf(schreiben, still):
         teile.append(('urlaub', ur_['status']))
     if str(pz['status']).startswith('FEHLER'):   # V3: ZU WENIG ist kein Befund, nur ein Rechenfehler zaehlt
         teile.append(('platz_faktor', pz['status']))
-    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau)):   # V4/V5/V9/V20: nur ein Rechenfehler zaehlt
+    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau), ('heizbedarf', hbr)):   # V4/V5/V9/V20: nur ein Rechenfehler zaehlt
         if str(r_['status']).startswith('FEHLER'):
             teile.append((n_, r_['status']))
     teile.append(('puffer_morgen', pmo['status']))   # V19: PRUEFEN und FEHLER zaehlen
@@ -3046,6 +3276,8 @@ def lauf(schreiben, still):
     if _ov:   # VORLAGE_ERSATZ_MO_V1: jeder Ersatz steht im Status, nie still (wie der Verteiler 'OK . ohne Vorlage: ...')
         gesamt = '%s . ohne Vorlage: %s' % (gesamt, ', '.join(_ov))
     par = {'entlade_faktor': ef}; par.update(sp); par['platz_faktor'] = pz; par['k_steh_kwh_h_k'] = hv; par['hk_haus_nacht_kwh_h'] = hh; par['haushalt'] = hs; par['profile'] = pf; par['haushalt_abw_kwh'] = nh; par['guetegrad'] = gu; par['ng_kreis_kwh_h'] = ngk; par['puffer_morgen'] = pmo; par['haus_kw_k'] = hkw; par['raum_tau_h'] = rtau; par['last_nachlauf'] = nl; par['buchung'] = {k: bu.get(k) for k in ('n', 'neu', 'status', 'text')}; par['urlaub'] = {k: ur_.get(k) for k in ('n', 'neu', 'status', 'text')}
+    if not hbr['status'].startswith('AUS'):   # HEIZ_ROH_V1: am Referenzstandort bleibt parameter.json wie V42
+        par['heizbedarf'] = hbr
     doc = {'version': VERSION, 'stand': jetzt.isoformat(timespec='seconds'), 'status': gesamt,
            'parameter': par, 'nachtbilanz': nb, 'laufbilanz': lb, 'ausnahmen_ns': AUSNAHME['ns']}   # LERN_AUSNAHME_V1
     if _ov:   # VORLAGE_ERSATZ_MO_V1
@@ -3068,6 +3300,7 @@ def lauf(schreiben, still):
         print('  ng-kreis:       %s . %s' % (ngk['status'], ngk.get('text')))
         print('  puffer-nacht:   %s . %s' % (pmo['status'], pmo.get('text')))
         print('  haus-kw/k:      %s . %s' % (hkw['status'], hkw.get('text')))
+        print('  heizbedarf:     %s . %s' % (hbr['status'], hbr.get('text')))
         print('  raum-tau:       %s . %s' % (rtau['status'], rtau.get('text')))
         print('  nachlauf:       %s . %s' % (nl['status'], nl.get('text')))
         print('  urlaub:         %s . %s' % (ur_['status'], ur_.get('text')))
@@ -3083,6 +3316,7 @@ def lauf(schreiben, still):
                 'entlade_faktor': ef.get('wert'), 'entlade_status': ef['status'], 'entlade_n': ef['n'], 'entlade_spanne': ef.get('spanne'),
                 'kap_kwh': kap, 'kap_wirksam_kwh': round(kap * ef['wert'], 2) if ef.get('wert') and kap else None,
                 'nacht': {k: v for k, v in nb.items() if k != 'text'}, 'nacht_text': nb.get('text'), 'nacht_status': nb.get('status'),
+                **({'heizbedarf_status': hbr['status'], 'heizbedarf_text': str(hbr.get('text'))[:250]} if not hbr['status'].startswith('AUS') else {}),   # HEIZ_ROH_V1
                 **({'hinweis': kern_hinweis(teile, nb)} if HINWEIS_KLARTEXT else {}),   # V16 HINWEIS_KLARTEXT_V1: der Satz fuer den Waechter
                 'satt_ruecklauf_c': sw('satt_ruecklauf_c'), 'satt_unten_c': sw('satt_unten_c'), 'satt_puffer_kwh': sw('satt_puffer_kwh'),
                 'satt_n': sp['satt_ruecklauf_c'].get('n'), 'satt_status': sp['satt_ruecklauf_c']['status'],
@@ -3742,6 +3976,53 @@ def _selftest_kern():
               and _h['geraete']['Sauna']['startwert'] is None and _h['geraete']['Sauna']['ereignisse'] == 0, str(_h['status']))
         STARTWERTE, SAUNA_SAAT, URLAUB_SAAT, STARTWERTE_HINWEIS = startwerte_lesen(_ps)   # die kaputte Datei von oben
         _hk = param_haushalt(None, D(11, 20, 10), False, True, _gp, os.path.join(_tds, 'neu2'))
+        # APP_START_LERN_V1
+        _ae = [(fest(dt.datetime(2026, 11, d_, h_, 10, tzinfo=TZ)), 1.0 + d_ / 100.0, 1) for d_, h_ in ((2, 19), (4, 19), (6, 19), (8, 3), (10, 3), (12, 3))]
+        _ap = {'sensor.wm_w': [(x_[0] - dt.timedelta(minutes=4)).isoformat() for x_ in _ae[3:]] + ['kaputt'], 'sensor.fremd_w': [_ae[0][0].isoformat()]}
+        _af = os.path.join(_tds, 'app_starts.csv')
+        _a1 = app_starts(json.dumps(_ap), _af, True); _a2 = app_starts(None, _af, True); _a3 = app_starts('{kaputt', _af, True); app_starts(json.dumps(_ap), _af, True)
+        check('APP_START_LERN_V1: die Starts bleiben, auch wenn das Journal sie nicht mehr nennt; nichts doppelt, Kaputtes schadet nicht', _a1 == _a2 == _a3
+              and len(_a1['sensor.wm_w']) == 3 and len(lese_csv(_af)) == 4, str((_a1, lese_csv(_af))))
+        _m0 = geraet_modell(_ae, None); _m1 = geraet_modell(_ae, None, eigen=_ae[:3])
+        check('APP_START_LERN_V1: drei Laeufe der App um 03 Uhr machen 03 Uhr nicht zur Gewohnheit, 19 Uhr bleibt; Wochentage nur von eigenen Starts',
+              _m0['stunden_w'][3] > 3 and _m1['stunden_w'][3] < 0.1 and _m1['stunden_w'][19] > _m0['stunden_w'][19] and _m1['wochentag_w'] == gewichte_tage([x_[0] for x_ in _ae[:3]], None), str(_m1['stunden_w']))
+        check('APP_START_LERN_V1: Menge, Abstand und letzter Lauf bleiben', {k_: v_ for k_, v_ in _m1.items() if k_ not in ('stunden_w', 'wochentag_w')}
+              == {k_: v_ for k_, v_ in _m0.items() if k_ not in ('stunden_w', 'wochentag_w')}, str(_m1))
+        _m2 = geraet_modell(_ae, None, n_max=3, eigen=_ae[:3])
+        check('APP_START_LERN_V1: startet laengst die App, gilt die letzte bekannte Gewohnheit weiter', _m2['ereignisse'] == 3 and _m2['stunden_w'][19] > 5, str(_m2['stunden_w']))
+        check('APP_START_LERN_V1: nur Starts der App und kein Startwert -> keine Gewohnheit statt "rund um die Uhr"', geraet_modell(_ae, None, eigen=[])['stunden_w'] is None
+              and geraet_modell(_ae, {'stunden': (18, 21), 'alle_tage': 2.0, 'kwh': 1.0}, eigen=[])['stunden_w'] is not None)
+        AUSNAHME['tage'] = {'2026-11-02'}
+        try:
+            _m3 = geraet_modell(_ae, None, eigen=_ae[:3])
+        finally:
+            AUSNAHME['tage'] = set()
+        check('APP_START_LERN_V1: ein ausgenommener Tag bleibt ausgenommen', _m3['wochentag_w'] == gewichte_tage([x_[0] for x_ in _ae[1:3]], None))
+        _s0 = _ae[0][0]; _dm = lambda m_: _s0 + dt.timedelta(minutes=m_)
+        check('APP_START_LERN_V1: ein Lauf bis 15 min nach dem Befehl ist der App, spaeter nicht; begann er 2 min davor, hat ihn jemand am Geraet gestartet',
+              [von_app(_dm(m_), [_s0]) for m_ in (-3, -2, -1, 0, 15, 16)] == [False, False, True, True, True, False])
+        for _i, _roh in enumerate((b'', b'start,quelle\n\xff\xfe,x\n')):
+            _kf = os.path.join(_tds, 'app_kaputt%d.csv' % _i); open(_kf, 'wb').write(_roh)
+            _k1 = app_starts(json.dumps(_ap), _kf, True); app_starts(json.dumps(_ap), _kf, True)
+            check('APP_START_LERN_V1: leere oder unlesbare Datei -> die Starts von jetzt gelten, die Datei ist danach heil', len(_k1.get('sensor.wm_w') or ()) == 3 and len(lese_csv(_kf)) == 4
+                  and app_starts(None, _kf, False) == _k1, str((_k1, lese_csv(_kf))))
+        _hf = os.path.join(_tds, 'app_starts_halb.csv')
+        app_starts('{"q": ["2026-11-02T19:00:00+01:00"]}', _hf, True)
+        with open(_hf, 'a') as _fh:
+            _fh.write('2026-11-0')
+        _h1 = app_starts('{"q": ["2026-11-03T19:00:00+01:00"]}', _hf, True)
+        check('APP_START_LERN_V1: nach einer halben Zeile geht der naechste Start nicht verloren', _h1 == app_starts(None, _hf, False) and len(_h1.get('q') or []) == 2, str((_h1, lese_csv(_hf))))
+        check('APP_START_LERN_V1: eine Zeit ohne Zone faellt weg, kein Abbruch', app_starts('{"q": ["2026-11-02T19:00:00"]}', os.path.join(_tds, 'gibt_es_nicht.csv'), False) == {})
+        _gz = os.path.join(_tds, 'gelernt_app.json')
+        json.dump({'geraete': {'WM': {'quelle': 'sensor.wm_w', 'programme': {'gelernt': {'laeufe': [[x_[0].isoformat(), x_[1], 60] for x_ in _ae] + [[(_ae[3][0] + dt.timedelta(hours=7)).isoformat(), 1.0, 60]]}}}}}, open(_gz, 'w'))
+        os.environ['ES_APP_STARTS'] = json.dumps(_ap)
+        try:
+            _hz = param_haushalt(None, D(11, 20, 10), False, True, _gz, os.path.join(_tds, 'neu4'))['geraete']['WM']
+        finally:
+            del os.environ['ES_APP_STARTS']
+        check('APP_START_LERN_V1: der Haushalt nimmt die Starts seiner Messung; ein eigener Lauf am selben Tag zaehlt mit seiner Uhrzeit (10 Uhr)', _hz.get('von_app') == 3
+              and _hz['stunden_w'][3] < 0.1 and _hz['stunden_w'][10] > 1 and _hz['ereignisse'] == 6, str(_hz))
+        check('APP_START_LERN_V1: ohne Starts der App kein neues Feld', 'von_app' not in param_haushalt(None, D(11, 20, 10), False, True, _gz, os.path.join(_tds, 'neu5'))['geraete']['WM'])
         _dg, _pg = basis_anlage.dinge, basis_anlage.pruefe
         try:   # SAUNA_DING_V1
             basis_anlage.pruefe = lambda: []
@@ -4370,6 +4651,54 @@ def _selftest_kern():
         check('tag: zweiter Lauf -> keine neue Zeile', param_haus_tag(_M20(), T21(14, 12), True, True, dirpfad=td21)['neu'] == 0)
     finally:
         shutil.rmtree(td21, ignore_errors=True)
+    # ---- V43 HEIZ_ROH_V1 ----
+    zeit_ = lambda h_, d_=11: fest(dt.datetime(2026, 10, d_, 0, 0, tzinfo=TZ)) + dt.timedelta(hours=h_)
+    za_, zb_ = zeit_(0), zeit_(24)
+    ck_ = lambda *v_: hb_zaehler([(zeit_(h_), x_) for h_, x_ in v_], za_, zb_)
+    check('heiz: Zaehler', [ck_((0, '100'), (9, 'unavailable'), (10, '103'), (20, '107.5')), ck_((0, '5'), (1, '0'), (9, '4')), ck_((0, '100'), (5, '0'), (6, '101')), ck_((3, '100'), (5, '101')), ck_(), ck_((0, 'unknown')), ck_((0, '100'), (10, '105'), (10.1, 'unavailable'))]
+          == [7.5, 4.0, 1.0, None, None, None, None], [ck_((0, '100'), (5, '0'), (6, '101'))])
+    lp_ = lambda *v_: [(zeit_(h_), x_) for h_, x_ in v_]
+    check('heiz: Leistung je Phase als Betrag, Luecken zaehlen nicht', hb_leistung([(lp_((0, '-1000'), (12, '0')), 1.0), (lp_((0, '1'), (6, '0')), 1000.0)], za_, zb_) == (18.0, 24.0)
+          and hb_leistung([(lp_((0, '100'), (10, 'unavailable'), (14, '100')), 1.0)], za_, zb_) == (2.0, 20.0) and hb_leistung([([], 1.0)], za_, zb_) == (0.0, 0.0))
+    n_ = lambda *v_: [(zeit_(h_), x_) for h_, x_ in v_]
+    check('heiz: ein Nebenfuehler darf kurz schweigen, nicht lange', [hb_mit(n_((0, 1.0), (3, None), (4, 2.0)), za_, zb_), hb_mit(n_((0, 1.0), (3, None), (6, 2.0)), za_, zb_), hb_mit([], za_, zb_), hb_mit(n_((5, 1.0)), za_, zb_)] == [[(1.0, 3.0), (2.0, 20.0)], None, None, None])
+    class _HA43:
+        ein_ = {'zaehler': ('MWh', [(0, '1'), (20, '1.02')]), 'w': ('kW', [(0, '1')]), 'oben': (None, [(0, '50'), (12, '40')]), 'unten': (None, [(0, '30')]), 'gas': (None, [(0, '30'), (8, '140'), (9, '35')]),
+                'pumpe': ('%', [(0, '0'), (12, '60'), (14, '0')]), 'stab': ('W', [(0, '500')]), 'fremd': ('bar', [(0, '1')]), 'tot': ('kWh', [])}
+        def get(self, p_):
+            e_ = p_.split('filter_entity_id=')[1].split('&')[0] if 'history' in p_ else p_.rsplit('/', 1)[1]
+            if e_ == 'weg' and 'history' not in p_:
+                raise ur.HTTPError(p_, 404, 'x', {}, None)
+            u_, v_ = self.ein_.get(e_, (None, []))
+            return [[{'last_changed': zeit_(h_).isoformat(), 'state': x_} for h_, x_ in v_]] if 'history' in p_ else {'attributes': {} if u_ is None else {'unit_of_measurement': u_}}
+    class _M43:
+        ha = _HA43()
+    G_ = globals(); alt_ = (hb_da, _ohne_platz, hb_quelle, hb_aus); R43 = {'puffer.oben_c': 'oben', 'puffer.unten_c': 'unten', 'kessel.abgas_c': 'gas', 'solar.pumpe': 'pumpe', 'heizstab.w': 'stab'}
+    td43 = tempfile.mkdtemp()
+    try:
+        G_['hb_da'] = R43.get; G_['_ohne_platz'] = lambda p_: False
+        z43 = hb_tag(_M43(), za_.date(), 'strom', ['zaehler'])
+        check('heiz: ein Tag mit allem', z43 == {'datum': '2026-10-11', 'quelle': 'strom', 'menge_kwh': 20.0, 'stunden': 24, 'puffer_von_c': 40.0, 'puffer_bis_c': 35.0, 'puffer_mittel_c': 37.5, 'holz': 1, 'solar_min': 120.0, 'heizstab_kwh': 12.0}, z43)
+        R43.clear(); z43 = hb_tag(_M43(), za_.date(), 'waerme', ['tot'])
+        check('heiz: was es nicht gibt, bleibt leer', [z43[k_] for k_ in ('menge_kwh', 'puffer_von_c', 'holz', 'solar_min', 'heizstab_kwh')] == [''] * 5, z43)
+        G_['_ohne_platz'] = lambda p_: p_ != 'haus' and p_ != 'waermepumpe'
+        check('heiz: fremde Einheit ist keine Leistung, kW schon', hb_tag(_M43(), za_.date(), 'leistung', ['fremd'])['menge_kwh'] == '' and hb_tag(_M43(), za_.date(), 'leistung', ['w', 'w'])['menge_kwh'] == 48.0)
+        R43['heizstab.w'] = 'weg'; G_['_ohne_platz'] = lambda p_: False; z43 = hb_tag(_M43(), za_.date(), 'strom', ['zaehler'])
+        check('heiz: eine geloeschte Entity (404) laesst nur ihr Feld leer', z43['heizstab_kwh'] == '' and z43['menge_kwh'] == 20.0, z43)
+        R43.clear(); G_['_ohne_platz'] = lambda p_: p_ != 'haus' and p_ != 'waermepumpe'
+        G_['hb_aus'] = lambda: None; G_['hb_quelle'] = lambda: ('strom', ['zaehler'])
+        ph_ = lambda d_: param_heizbedarf(_M43(), T21(d_, 9), True, True, dirpfad=td43, heim=td43)
+        check('heiz: ohne Aussentemperatur des Waermeplans keine Frage', ph_(14)['neu'] == 0 and not os.listdir(td43))
+        heizlerner.rahmen_schreiben(td43, {'fassung': heizlerner.RAHMEN_FASSUNG, 'angabe': 0.2, 'rechnung': {}, 'temp': {'2026-10-%02d' % d_: [5.0] * 24 for d_ in range(1, 15)}})
+        p43, q43 = ph_(14), ph_(15); L43 = lese_csv(os.path.join(td43, 'heizbedarf.csv'))
+        check('heiz: neun volle Tage, am naechsten Tag einer mehr, nach Datum', (p43['neu'], q43['neu'], q43['n'], p43['status']) == (9, 1, 10, 'OK') and list(L43[0]) == heizlerner.KOPF_ROH and [z_['datum'] for z_ in L43] == sorted(z_['datum'] for z_ in L43), (p43, q43))
+        os.remove(os.path.join(td43, 'heizbedarf.csv')); hz_ = HB['zeit_s']; HB['zeit_s'] = -1
+        try:
+            check('heiz: ein langsamer Verlauf kostet hoechstens die Zeit des Laufs', ph_(14)['neu'] == 0)
+        finally:
+            HB['zeit_s'] = hz_
+    finally:
+        G_['hb_da'], G_['_ohne_platz'], G_['hb_quelle'], G_['hb_aus'] = alt_; shutil.rmtree(td43, ignore_errors=True)
     zz21 = [dict(z21, datum='2026-10-%02d' % d_) for d_ in range(1, 6)]
     check('tag: 5 gueltige Tage -> OK = Median, Grenzen wie V20', ergebnis(zz21, HT['grenzen'][0], HT['grenzen'][1], 'haus_kw_k')['status'] == 'OK')
     # ---- V21 PM_LEER_V1 ----
@@ -4430,6 +4759,8 @@ def _selftest_kern():
         m6b = Messreihe(pf6, k6); m6b.schreibe([{'datum': '2026-10-02', 'wert': '', 'gueltig': 0, 'grund': 'x, y'}], True)
         b6 = open(pf6, 'rb').read()
         check('reihe: Ordner angelegt, Kopf genau einmal, Zeilen am Ende, CSV-Quoting', b6 == b'datum,wert,gueltig,grund\r\n2026-10-01,1.5,1,OK\r\n2026-10-02,,0,"x, y"\r\n', repr(b6))
+        open(pf6 + 'x', 'w').close(); Messreihe(pf6 + 'x', k6).schreibe(m6b.alt, True); open(pf6 + 'x', 'ab').write(b'2026-10-0'); Messreihe(pf6 + 'x', k6).schreibe(m6b.alt, True)
+        check('reihe: leere Datei bekommt ihren Kopf, eine abgerissene Zeile bleibt fuer sich', open(pf6 + 'x', 'rb').read() == b'datum,wert,gueltig,grund\r\n2026-10-01,1.5,1,OK\r\n2026-10-0\r\n2026-10-01,1.5,1,OK\r\n')
         m6c = Messreihe(pf6, k6)
         check('reihe: zweites Lesen -> da kennt beide Daten', m6c.da == {'2026-10-01', '2026-10-02'} and len(m6c.alt) == 2)
         bu6 = io.StringIO(); so6 = sys.stdout; sys.stdout = bu6

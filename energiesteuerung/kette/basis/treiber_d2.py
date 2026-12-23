@@ -210,13 +210,13 @@ def ab_d2_laden(root=None):
         raise ValueError('verteiler.py: _VT_ORDNER nicht gefunden')
     tdir = os.path.join(root, 'verteiler_teile', ordner)
     body = []
-    for datei, namen in (('vt_01_basis.py', ('iso',)), ('vt_08_absicht.py', ('_ab_plus15', '_ab_hausakku', '_ab_d2_zeile', '_ab_d2'))):
+    for datei, namen in (('vt_01_basis.py', ('iso',)), ('vt_08_absicht.py', ('_ab_plus15', '_ab_akku_kann', '_ab_hausakku', '_ab_d2_zeile', '_ab_d2'))):
         t = ast.parse(open(os.path.join(tdir, datei), encoding='utf-8').read())
         gef = [k for k in t.body if isinstance(k, ast.FunctionDef) and k.name in namen]
         if sorted(k.name for k in gef) != sorted(namen):
             raise ValueError('%s: %s nicht gefunden' % (datei, namen))
         body += gef
-    ns = {'dt': _dt}
+    ns = {'dt': _dt, '_AB_KANN': False}   # AKKU_KANN_V1: der Steller im Selbsttest ist der eigene (alle Griffe)
     exec(compile(ast.Module(body=body, type_ignores=[]), os.path.join(tdir, 'vt_08_absicht.py'), 'exec'), ns)
     return ns['_ab_d2'], ns['_ab_hausakku']
 

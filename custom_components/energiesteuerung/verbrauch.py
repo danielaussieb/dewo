@@ -19,6 +19,7 @@ DUSCHE = [selector.SelectOptionDict(value='ja', label='Ja'), selector.SelectOpti
 FELDER = ('menge', 'einheit', 'menge2', 'einheit2', 'flaeche', 'baujahr')
 COP = {'sole': 4.3}   # wie der Verteiler ohne Angabe rechnet (WP_COP_VORGABE_V1); sonst heizverbrauch.COP
 OHNE_FLAECHE = ' Wohnfl\u00e4che und Baujahr z\u00e4hlen daneben nicht mit.'
+ANDERE_FEHLT = '\n\nDie zweite Heizung fehlt in dieser Zahl. Hat sie mitgeheizt, geh zur\u00fcck und trag sie mit ein.'
 TEXT_MAX = 40         # laenger ist keine Zahl von einer Rechnung
 
 
@@ -76,8 +77,12 @@ async def vorschlag(hass, lage, wahl) -> dict | None:
 class Seite:
     """Ein Durchgang der Seite. heute: die Heizwaerme, mit der der Plan jetzt rechnet (None = ohne Angabe); text: die gespeicherte Eingabe dazu."""
 
-    def __init__(self, heute, text, warmwasser, cop_=None, konfig=False):
+    def __init__(self, heute, text, warmwasser, cop_=None, konfig=False, zuerst=()):
         self.heute, self.warmwasser, self.cop, self.konfig = heute, warmwasser, cop_, konfig
+        self.einheiten = [k for k in zuerst if k in _heiz.EINHEITEN] + [k for k in _heiz.EINHEITEN if k not in zuerst]   # womit das Haus heizt, steht vorn
+        self.frueher = [k for k in _heiz.EINHEITEN if zuerst and k not in zuerst]   # die letzte Rechnung kann noch von der alten Heizung sein
+        self.eine = len({k for k, L in _kern.HEIZ_EINHEITEN if set(L) & set(zuerst)}) == 1
+        self.mehrere = len({k for k, L in _kern.HEIZ_EINHEITEN if set(L) & set(zuerst)}) > 1
         self.ein = lesen(text, heute)
         self.alt = dict(self.ein)
         self.ww, alt = warmwasser, abzug(text)
@@ -85,7 +90,7 @@ class Seite:
         self.dusche = None     # wechsel: das Duschwasser wird heute anders warm als bei der gespeicherten Rechnung -- ob es in dieser Menge steckt, weiss nur der Mensch
         self.erg = None        # das Ergebnis, das auf der zweiten Seite steht bzw. gilt
         self.frage = None      # die Eingabe, nach der gerade gefragt ist (Haken "Zahl und Einheit stimmen so")
-        self.satz, self.fehler, self.leer_gesagt = '', {}, False
+        self.satz, self.fehler = '', {}
 
     def vorschlagen(self, r):
         """VERGANGENHEIT_V1: das Ergebnis aus dem Gaszaehler; es gilt erst nach dem Ja."""
@@ -103,11 +108,7 @@ class Seite:
         if not {'menge', 'menge2', 'flaeche', 'baujahr'} & set(e):
             if not self.alt and (self.heute is not None or self.konfig):
                 return 'bleibt'
-            if not self.leer_gesagt:
-                self.leer_gesagt = True
-                self.fehler = {'menge': 'pflicht_leer'}
-                return 'zeigen'
-            return 'leer'
+            return 'leer'   # EINE_RUNDE_V1: was dann gilt, steht schon auf der Seite
         if {'menge', 'menge2'} & set(e):
             for n, feld in (('', 'menge'), ('2', 'noch')):
                 if 'einheit' + n in e and 'menge' + n not in e:
@@ -122,6 +123,8 @@ class Seite:
             if self.wechsel and self.dusche not in ('ja', 'nein'):
                 self.fehler = {'dusche': 'waehlen'}
                 return 'zeigen'
+            if self.mehrere and not {'menge', 'menge2'} <= set(e):   # zwei Heizungen, eine Menge
+                r = dict(r, text=r['text'] + ANDERE_FEHLT, rueckfrage=r['rueckfrage'] and r['rueckfrage'] + ANDERE_FEHLT)
             ohne = {'flaeche', 'baujahr'} & set(e)   # die Menge geht vor; stehen bliebe es sonst, als zaehlte es mit
             if ohne:
                 self.ein = e = {k: w for k, w in e.items() if k not in ohne}
@@ -141,7 +144,7 @@ class Seite:
 
     def _nein(self, feld, satz):
         """Ein Fehler am Feld; in einem eingeklappten Abschnitt zeigt Home Assistant keinen, dort steht er oben (der Abschnitt ist offen, sobald etwas darin steht)."""
-        self.satz = satz if feld == 'menge' else '%s: %s' % ({'noch': 'Noch ein Brennstoff', 'unbekannt': 'Verbrauch nicht bekannt?'}[feld], satz)
+        self.satz = satz if feld == 'menge' else '%s: %s' % ({'noch': 'Zweite Heizung', 'unbekannt': 'Verbrauch nicht bekannt?'}[feld], satz)
         self.fehler = {'menge' if feld == 'menge' else 'base': 'verbrauch'}
         return 'zeigen'
 
@@ -149,14 +152,15 @@ class Seite:
         e = self.ein
         opt = lambda name, w: vol.Optional(name, description={'suggested_value': w}) if w else vol.Optional(name)
         zahl = selector.TextSelector()   # als Text: ein Zahlenfeld von Home Assistant liest 1.500 als 1,5
-        einheit = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=k, label=x[0]) for k, x in _heiz.EINHEITEN.items()],
+        einheit = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=k, label=_heiz.EINHEITEN[k][0] + (' (fr\u00fchere Heizung)' if k in self.frueher else '')) for k in self.einheiten],
                                                                          mode=selector.SelectSelectorMode.DROPDOWN))
-        zu = lambda *felder: {'collapsed': not any(e.get(k) for k in felder)}
+        zu = lambda *felder, auf=False: {'collapsed': not auf and not any(e.get(k) for k in felder)}
         S = {opt('menge', e.get('menge')): zahl, opt('einheit', e.get('einheit')): einheit}
         if self.wechsel:
             S[opt('dusche', self.dusche)] = selector.SelectSelector(selector.SelectSelectorConfig(options=DUSCHE, mode=selector.SelectSelectorMode.LIST))
+        if not self.eine or e.get('menge2') or e.get('einheit2'):   # ein Haus mit einer Heizung hat keinen zweiten Brennstoff
+            S[vol.Optional('noch')] = section(vol.Schema({opt('menge', e.get('menge2')): zahl, opt('einheit', e.get('einheit2')): einheit}), zu('menge2', 'einheit2', auf=self.mehrere))
         S.update({
-             vol.Optional('noch'): section(vol.Schema({opt('menge', e.get('menge2')): zahl, opt('einheit', e.get('einheit2')): einheit}), zu('menge2', 'einheit2')),
              vol.Optional('unbekannt'): section(vol.Schema({opt('flaeche', e.get('flaeche')): zahl, opt('baujahr', e.get('baujahr')): zahl}), zu('flaeche', 'baujahr'))})
         if self.frage is not None:
             S[vol.Optional('stimmt', default=False)] = selector.BooleanSelector()

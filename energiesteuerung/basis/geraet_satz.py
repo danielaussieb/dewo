@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V9'   # SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V10'   # SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -116,8 +116,19 @@ def _text(x):
     return x.strip() if isinstance(x, str) and x.strip() else None
 
 
+WORTE = (('koerper', 'k\u00f6rper'), ('Waerme', 'W\u00e4rme'), ('waerme', 'w\u00e4rme'), ('Luefter', 'L\u00fcfter'), ('luefter', 'l\u00fcfter'),
+         ('gebaeude', 'geb\u00e4ude'), ('spueler', 'sp\u00fcler'))   # Namen, die die App frueher selbst ohne Umlaut vergeben hat
+
+
+def name_klar(n):   # NAME_KLAR_V1: der Name, wie ihn ein Mensch liest -- ueberall von hier (Zeitband, Journal, Schalt-Test, Sensoren, Meldungen)
+    n = str(n or '').strip()
+    for a, b in WORTE:
+        n = n.replace(a, b)
+    return n
+
+
 def _name(g):
-    n = _text(g.get('name'))
+    n = name_klar(_text(g.get('name')))
     return n[:NAME_MAX] if n else NAME_SONST
 
 
@@ -596,6 +607,16 @@ GRUENDE = [
     (r'nicht gestartet: Geraet nicht mehr startbereit -- .*', 'nicht gestartet: Ger' + AE + 't nicht mehr startbereit ' + STRICH + ' bitte Programm w' + AE + 'hlen und Fernstart einschalten'),
     (r'Frist ' + GRUND_HM + r' erreicht, Geraet nicht startbereit -- .*', 'm' + UE + 'sste jetzt starten, ist aber nicht startbereit ' + STRICH + ' bitte am Ger' + AE + 't starten'),
     (r'wartet -- Geraet nicht startbereit: .*', 'nicht startbereit ' + STRICH + ' Programm w' + AE + 'hlen und Fernstart am Ger' + AE + 't einschalten'),
+    # -- Fernstart mit Programm und Wecken (FS_PROGRAMM_V1, VERPASST_V1)
+    (r'Start gesendet um ' + GRUND_HM + r' -- wartet auf den Anlauf \(.*\)', 'Start um {1} Uhr gesendet ' + STRICH + ' wartet, bis das Ger' + AE + 't anl' + AE + 'uft'),
+    (r'Start um ' + GRUND_HM + r' gesendet, kein Lauf gesehen -- bitte am Geraet nachsehen \(.*\)', 'Start um {1} Uhr gesendet, aber kein Lauf zu sehen ' + STRICH + ' bitte am Ger' + AE + 't nachsehen'),
+    (r'Start um ' + GRUND_HM + ' gesendet, kein Lauf gesehen -- beendet', 'Anmeldung beendet'),
+    (r'Start um ' + GRUND_HM + ' blieb ohne Lauf', 'der Start um {1} Uhr hat nicht geklappt ' + STRICH + ' bitte am Ger' + AE + 't nachsehen'),
+    (r'bis ' + GRUND_HM + ' nicht gestartet, Geraet war nicht startbereit', 'bis {1} Uhr nicht gestartet, das Ger' + AE + 't war nicht startbereit'),
+    (r'Frist ' + GRUND_HM + ' vorbei -- Anmeldung beendet', 'Anmeldung beendet'),
+    (r'geweckt um ' + GRUND_HM + ' -- wartet auf das Geraet', 'Ger' + AE + 't um {1} Uhr eingeschaltet'),
+    (r'Geraet laesst sich nicht wecken \(\d+-mal versucht\) -- bitte am Geraet starten', 'Ger' + AE + 't l' + AE + 'sst sich nicht einschalten ' + STRICH + ' bitte am Ger' + AE + 't starten'),
+    (r'zeigt nur sein Standardprogramm', 'das Standardprogramm steht am Ger' + AE + 't; soll es geplant laufen, bitte hier anmelden'),
     # -- Quellen Akku und Netz (QUELLEN_V1)
     (r'Quelle Akku: ' + GRUND_N + ' % ab ' + GRUND_N + ' %', 'aus dem Akku ({1} %, ab {2} %)'),
     (r'Quelle Netz: ' + GRUND_N + ' ct bis ' + GRUND_N + ' ct', 'aus dem Netz ({1} ct, bis {2} ct)'),
@@ -940,6 +961,17 @@ def selbsttest():
                        'M\u00fcsste jetzt starten, ist aber nicht startbereit \u2013 bitte am Ger\u00e4t starten'),
                       ('wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (Status off)',
                        'Nicht startbereit \u2013 Programm w\u00e4hlen und Fernstart am Ger\u00e4t einschalten'),
+                      ('Start gesendet um 02:11 -- wartet auf den Anlauf (Status off)', 'Start um 02:11 Uhr gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),
+                      ('Start um 02:11 gesendet, kein Lauf gesehen -- bitte am Geraet nachsehen (Status off)',
+                       'Start um 02:11 Uhr gesendet, aber kein Lauf zu sehen \u2013 bitte am Ger\u00e4t nachsehen'),
+                      ('Start um 02:11 gesendet, kein Lauf gesehen -- beendet; Start um 02:11 blieb ohne Lauf',
+                       'Anmeldung beendet; der Start um 02:11 Uhr hat nicht geklappt \u2013 bitte am Ger\u00e4t nachsehen'),
+                      ('Frist 15:00 vorbei -- Anmeldung beendet; bis 15:00 nicht gestartet, Geraet war nicht startbereit',
+                       'Anmeldung beendet; bis 15:00 Uhr nicht gestartet, das Ger\u00e4t war nicht startbereit'),
+                      ('Start nach Plan; geweckt um 02:10 -- wartet auf das Geraet', 'Startet jetzt (g\u00fcnstigste Zeit); Ger\u00e4t um 02:10 Uhr eingeschaltet'),
+                      ('Geraet laesst sich nicht wecken (2-mal versucht) -- bitte am Geraet starten', 'Ger\u00e4t l\u00e4sst sich nicht einschalten \u2013 bitte am Ger\u00e4t starten'),
+                      ('keine Anmeldung -- Normalzustand; zeigt nur sein Standardprogramm',
+                       'Nicht angemeldet; das Standardprogramm steht am Ger\u00e4t; soll es geplant laufen, bitte hier anmelden'),
                       ('fertig -- Normalzustand', 'Fertig')):
         ist = grund_klartext(roh, {})
         pr(ist == soll, 'SATZ_V5 grund %r -> %s' % (roh[:50], ist))
@@ -978,7 +1010,7 @@ def selbsttest():
                     ('Probe: Stufe 1; Leistung 100 W', 'Test l\u00e4uft (Stufe 1); jetzt 100 W'), ('aus: Netzleistung unlesbar', 'Aus: die Netzleistung ist nicht lesbar'),
                     ('aus: Netzleistung aelter als 15 min', 'Aus: die Netzleistung ist \u00e4lter als 15 Minuten'),
                     ('aus: Entladung des Hausakkus unlesbar', 'Aus: die Leistung des Hausakkus ist nicht lesbar'),
-                    ('aus: Entladung von Balkonakku unlesbar', 'Aus: die Leistung von Balkonakku ist nicht lesbar'),
+                    ('aus: Entladung von Zusatzakku unlesbar', 'Aus: die Leistung von Zusatzakku ist nicht lesbar'),
                     ('aus: Entladeleistung von Hausakku fehlt in der Einrichtung', 'Aus: f\u00fcr Hausakku fehlt in der Einrichtung die Entladeleistung'),
                     ('aus: Einheit von number.stab fehlt', 'Aus: die Leistung hat in Home Assistant gerade keine Einheit (W, kW oder %)')):
         pr(grund_klartext(gr_, gl_) == t_, 'SATZ_V8 Klartext %s -> %s' % (gr_, grund_klartext(gr_, gl_)))

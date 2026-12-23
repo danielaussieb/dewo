@@ -39,7 +39,7 @@ WAS = {'d2.modus': 'Betriebsart', 'd2.last_w': 'Abgabeleistung', 'd2.ladegrenze'
        'HYB_BACKUP_RESERVED': 'Reserve f\u00fcr Stromausfall', 'HYB_BACKUP_CRITICALSOC': 'Warnschwelle f\u00fcr Stromausfall',
        'HYB_EM_MODE': 'Energiemanagement', 'HYB_EM_POWER': 'Zielwert am Netzanschluss', 'HYB_EVU_CHARGEFROMGRID': 'Laden aus dem Netz',
        'timeofuse': 'Zeitfenster', 'residual': 'Reserve beim Autoladen', 'prio': 'Vorrang f\u00fcr den Hausakku', 'modus': 'Lademodus',
-       'batteriemodus': 'Akku-Betriebsart'}
+       'batteriemodus': 'Akku-Betriebsart', 'start': 'Start-Knopf', 'wecken': 'Einschalten vor dem Start'}
 EINHEIT = {'BAT_M0_SOC_MAX': '%', 'BAT_M0_SOC_MIN': '%', 'HYB_BACKUP_RESERVED': '%', 'HYB_BACKUP_CRITICALSOC': '%', 'HYB_EM_POWER': 'W',
            'residual': 'W', 'prio': '%', 'd2.last_w': 'W', 'd2.ladegrenze': '%'}
 WEG = {'ha': 'Home Assistant', 'wechselrichter': 'direkt am Wechselrichter', 'evcc': 'evcc'}
@@ -281,6 +281,8 @@ def satz(L):
         F[d.get('feld')] = d
     w = lambda k, x='gesetzt': wert_text(k, F[k].get(x), F[k].get('einheit'))
     von = lambda k: '' if F[k].get('vorher') is None else ' (vorher %s)' % w(k, 'vorher')
+    if 'start' in F:   # START_KNOPF_JOURNAL_V1: der Hersteller startet das Geraet, die App drueckt nur den Knopf
+        return 'gestartet'
     if 'timeofuse' in F:
         return _fenster_satz(F['timeofuse'].get('vorher'), F['timeofuse'].get('gesetzt') or [])
     if 'd2.modus' in F:
@@ -371,7 +373,7 @@ def grund_passt(L):
             return False
         if k == 'batteriemodus' and (g == 'normal') != (w in ('frei', 'normal')):
             return False
-        if k in ('kontakt', 'modus') and g in ('on', 'now') and w in ('aus', 'gesperrt'):
+        if (k == 'start' or k in ('kontakt', 'modus') and g in ('on', 'now')) and w in ('aus', 'gesperrt'):
             return False
         if k in ('kontakt', 'modus') and g == 'off' and w in ('frei', 'gern', 'vorladen', 'an'):
             return False
@@ -393,6 +395,10 @@ def technik(L):
         a = out[-1] if out else None
         a = next((x for x in reversed(out) if x['ziel'] == d['ziel']), None)
         w = lambda x: wert_text(d.get('feld'), x, d.get('einheit'))
+        if d.get('feld') == 'start':   # START_KNOPF_JOURNAL_V1: kein Wert davor, nichts nachzulesen
+            out.append({'um': d['um'], 'weg': WEG.get(d.get('weg'), str(d.get('weg'))), 'ziel': d['ziel'], 'was': WAS['start'], 'vorher': '\u2013', 'gesetzt': 'gedr\u00fcckt', 'gelesen': None,
+                        'bestaetigt': None, 'versuche': 1, 'ok': d.get('ok') is not False, 'fehler': d.get('fehler'), 'folgt': True, '_g': None, '_v': None})
+            continue
         if a is not None and a['_g'] == d.get('gesetzt') and (a['_v'] == d.get('vorher') or not a['ok']):
             a['versuche'] += 1
             a.update(ok=d.get('ok') is not False, fehler=d.get('fehler'), folgt=True)
@@ -530,9 +536,9 @@ def selbsttest():
         J.eintrag('hausakku', 'wechselrichter', 'timeofuse', 'timeofuse', [], [['DISCHARGE_MAX', 0, '05:02', '07:02']])
         E = lesen([J.pfad])
         ck(len(E) == 4 and E[0]['gelesen'] == '400.0' and E[0]['wort'] == 'entladen', 'vier Aenderungen, Nachlese und Wort dabei')
-        V = vorgaenge(E, {'d2': 'Balkonakku', 'hausakku': 'Hausakku'})
+        V = vorgaenge(E, {'d2': 'Zusatzakku', 'hausakku': 'Hausakku'})
         ck([(v['name'], v['satz'], v['grund']) for v in V] == [('Hausakku', 'h\u00e4lt seinen Strom zur\u00fcck', '0,54 kWh sind f\u00fcr teurere Stunden eingeplant (3,2 ct mehr je kWh)'),
-                                                              ('Balkonakku', 'gibt 400 W Strom ins Haus', 'Liefert ins Haus: h\u00f6chster Preis (35,1 ct)')], 'S\u00e4tze und Gr\u00fcnde (%s)' % V)
+                                                              ('Zusatzakku', 'gibt 400 W Strom ins Haus', 'Liefert ins Haus: h\u00f6chster Preis (35,1 ct)')], 'S\u00e4tze und Gr\u00fcnde (%s)' % V)
         T = V[1]['technik']
         ck([(x['was'], x['vorher'], x['gesetzt'], x['gelesen'], x['bestaetigt'], x['versuche']) for x in T]
            == [('Abgabeleistung', '800 W', '400 W', '400 W', True, 1), ('Betriebsart', 'speichern', 'liefern', 'liefern', True, 2)], 'Technik: vorher, gesetzt, gelesen, Versuche (%s)' % T)
@@ -553,7 +559,7 @@ def selbsttest():
             uhr[0] = t0 + (4000 + 5 * k) * s
             J.eintrag('d2', 'ha', 'number.w', 'd2.last_w', a, b)
         ck(J.eintrag('d2', 'ha', 'number.w', 'd2.last_w', 800, 800) is not None, 'im Schalt-Test steht auch derselbe Wert da')
-        te = {'d2': {'phase': 'bestanden', 'start': (t0 + 3998 * s).isoformat(), 'stand': (t0 + 4011 * s).isoformat(), 'name': 'Balkonakku'},
+        te = {'d2': {'phase': 'bestanden', 'start': (t0 + 3998 * s).isoformat(), 'stand': (t0 + 4011 * s).isoformat(), 'name': 'Zusatzakku'},
               'bad': {'phase': 'fehl', 'start': (t0 + 4500 * s).isoformat(), 'stand': None, 'name': 'Bad', 'grund': 'x'}, 'nie': {'phase': 'keiner', 'start': None}}
         V = vorgaenge(lesen([J.pfad]), None, te)
         ck([(v['sw'], v['art'], v['ergebnis'], len(v['technik'])) for v in V[:2]] == [('bad', 'test', 'fehl', 0), ('d2', 'test', 'bestanden', 3)], 'ein Test ist ein Vorgang mit Ergebnis (%s)' % V[:2])
@@ -584,6 +590,10 @@ def selbsttest():
                             ('kontakt', 'off', 'gern'), ('kontakt', 'on', 'gern'), ('kontakt', 'on', 'aus'), ('kontakt', 'off', 'gesperrt'), ('kontakt', 'off', None))]
            == [None, 'Weil es passt', 'Weil es passt', None, 'Weil es passt', None, 'Weil es passt', None, 'Weil es passt', 'Weil es passt'], 'der Grund des Plans steht nur da, wo der Plan das auch wollte')
         ck(test_text([dict(ziel='a', vorher='off', gesetzt='on'), dict(ziel='a', vorher='on', gesetzt='off', ok=False)]) == 'Einmal kurz umgeschaltet', 'zur\u00fcck nur, wenn es geklappt hat')
+        V = vorgaenge([dict(K('button.a_starten', None, _t=t0 + i_ * s, um=(t0 + i_ * s).isoformat(), feld='start', wort='gern', ok=i_ < 90), id='s%d' % i_) for i_ in (1, 90)])
+        ck([(v['satz'], v['ok'], v['folgt'], [(x['was'], x['vorher'], x['gesetzt'], x['gelesen']) for x in v['technik']]) for v in V]
+           == [('gestartet', o_, True, [('Start-Knopf', '\u2013', 'gedr\u00fcckt', None)]) for o_ in (False, True)], 'START_KNOPF_JOURNAL_V1: ein Druck ist ein Start, jeder steht einzeln da, nie \u201efolgt nicht\u201c (%s)' % V)
+        ck([grund_passt([dict(feld='start', gesetzt=None, wort=x)]) for x in ('gern', 'aus')] == [True, False], 'START_KNOPF_JOURNAL_V1: der Grund steht nur da, wenn der Plan den Start wollte')
         t1 = {'x': {'phase': 'bestanden', 'start': t0.isoformat(), 'stand': (t0 + 900 * s).isoformat()}}
         P2 = [K('a', 'on', test=True, _t=t0 + 2 * s), dict(K('a', 'off', test=True, _t=t0 + 600 * s), id='b')]
         ck([len(vorgaenge(P2, None, t1)), len(vorgaenge(P2)), len(vorgaenge([], None, t1)), len(vorgaenge([], None, t1, ab=t0 + s))] == [1, 2, 1, 0], 'ein Test mit langer Pause ist einer; ein alter Test ohne Eintr\u00e4ge steht nicht da')

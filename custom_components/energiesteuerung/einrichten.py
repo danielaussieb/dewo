@@ -1,0 +1,563 @@
+# -*- coding: utf-8 -*-
+"""einrichten.py -- BLAETTERN_V1 (22.12.2026, E307): die Einrichtung als eigene Seite mit Zurueck und Weiter.
+
+Der Dialog von Home Assistant kennt kein Zurueck. Diese Datei laesst dieselben Schritte (geraet_flow.py, optionen.py) ueber eigene Flow-Verwalter laufen und merkt sich
+vor jedem Weiter den Stand des Flows. Zurueck legt diesen Stand wieder hin. Pruefungen, Vorschlaege und der Weg zum Motor bleiben in den Schritten: hier steht
+keine zweite Regel und kein zweiter Schreibweg.
+
+Zurueck endet, wo etwas geschehen ist (SCHRANKE): ein ausgeschaltetes Geraet oder ein gelaufener Schalt-Test laesst sich nicht zurueckblaettern. Lehnt die App etwas ab,
+endet der Schritt nicht: die letzte Seite steht wieder da, mit dem Grund.
+
+Alle Kommandos nur fuer Admins, wie die Flow-Schnittstelle von Home Assistant."""
+from __future__ import annotations
+
+import asyncio
+import copy
+import hashlib
+import json
+import logging
+import os
+import time
+import uuid
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigSubentryFlowManager, OptionsFlowManager
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
+from homeassistant.helpers.data_entry_flow import _BaseFlowManagerView
+from homeassistant.helpers.translation import async_get_translations
+
+LOGGER = logging.getLogger(__name__)
+
+DOMAIN = 'energiesteuerung'
+SPEICHER = DOMAIN + '_einrichten'   # hass.data
+TYP = 'geraet'                      # Subentry-Typ "Geraet hinzufuegen"
+SEITE_PFAD, SEITE_ELEMENT, SEITE_DATEI = 'energiesteuerung-einrichtung', 'energiesteuerung-einrichtung', 'einrichten.js'
+SITZUNGEN_MAX = 12
+SITZUNG_S = 3600                    # so lange bleibt ein offener Stand liegen
+FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
+SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
+ABGELEHNT = ('abgelehnt', 'rechenfehler', 'schreibfehler', 'app_antwortet_nicht')   # nichts gespeichert: die Eingaben bleiben stehen
+NACH_SCHREIBEN = ('aus', 'wieder')   # hier hat die App schon etwas geaendert: ein Nein beendet den Weg wie im Dialog, der Text nennt, was aus ist
+ANDERE_SEITE = ('nr', 'rolle', 'titel', 'gruppe', 'teil')   # derselbe Schritt, aber eine andere Seite (Flaeche 2, der naechste Sensor)
+NICHT_MERKEN = ('hass', 'cur_step', 'context', 'handler', 'flow_id', 'init_data')
+NUR_VERWEIS = ('_K', '_E', '_V0', '_reg')   # gross und nur gelesen
+SEITE = (FlowResultType.FORM, FlowResultType.MENU)
+
+
+class Sitzung:
+    """ein offener Weg durch die Einrichtung: der Flow, sein Verwalter und die Seiten davor."""
+
+    def __init__(self, art, verwalter, flow_id, nutzer):
+        self.id = uuid.uuid4().hex
+        self.art, self.verwalter, self.flow_id, self.nutzer = art, verwalter, flow_id, nutzer
+        self.vorher = []   # [(Stand des Flows, seine Seite)]
+        self.um = time.monotonic()
+        self.heute = None   # HEUTE_GLEICH_V1: der Standort, von dem dieser Weg ausgeht
+        self.schloss = asyncio.Lock()
+
+    @property
+    def flow(self):
+        return self.verwalter._progress.get(self.flow_id)   # noqa: SLF001 -- eigener Verwalter
+
+
+def stand_merken(flow):
+    """-> der Stand des Flows als Kopie. Ein gemeinsames memo: was im Flow dasselbe Objekt ist, ist es auch in der Kopie."""
+    memo, aus = {}, {}
+    for k, v in vars(flow).items():
+        if k in NICHT_MERKEN or k.startswith('_FlowHandler__'):
+            continue
+        if k in NUR_VERWEIS:
+            aus[k] = v
+            continue
+        try:
+            aus[k] = copy.deepcopy(v, memo)
+        except Exception:   # noqa: BLE001 -- eine Aufgabe oder ein Objekt von Home Assistant: der Verweis reicht
+            aus[k] = v
+    return aus
+
+
+def stand_legen(flow, stand, seite):
+    for k in [k for k in vars(flow) if k not in NICHT_MERKEN and not k.startswith('_FlowHandler__') and k not in stand]:
+        delattr(flow, k)
+    vars(flow).update(stand)
+    flow.cur_step = seite
+
+
+def neue_seite(alt, neu):
+    """ist neu eine andere Seite als alt? Dieselbe mit Fehlern oder mit einem Feld mehr ist es nicht."""
+    if neu.get('type') not in SEITE:
+        return False
+    if alt.get('step_id') != neu.get('step_id'):
+        return True
+    if neu.get('errors'):
+        return False
+    na, nb = ({str(k) for k in (getattr(x.get('data_schema'), 'schema', None) or {})} for x in (alt, neu))
+    if na and nb and not na & nb:   # derselbe Schritt mit lauter anderen Fragen (Dein Haus)
+        return True
+    a, b = alt.get('description_placeholders') or {}, neu.get('description_placeholders') or {}
+    return any(a.get(k) != b.get(k) for k in ANDERE_SEITE)
+
+
+def _daten(hass):
+    if SPEICHER not in hass.data:
+        hass.data[SPEICHER] = {'opt': OptionsFlowManager(hass), 'neu': ConfigSubentryFlowManager(hass), 'offen': {}, 'fertig': {}}
+    return hass.data[SPEICHER]
+
+
+def _weg(D, s):
+    D['offen'].pop(s.id, None)
+    try:
+        s.verwalter.async_abort(s.flow_id)
+    except UnknownFlow:
+        pass
+
+
+def aufraeumen(D):
+    for k in [k for k, (um, _n, _a) in D['fertig'].items() if time.monotonic() - um > FERTIG_S]:
+        del D['fertig'][k]
+    alt = sorted(D['offen'].values(), key=lambda s: s.um)
+    for i, s in enumerate(alt):
+        if time.monotonic() - s.um > SITZUNG_S or len(alt) - i > SITZUNGEN_MAX:
+            _weg(D, s)
+
+
+GEAENDERT = 'Dein Haus wurde inzwischen an anderer Stelle ge\u00e4ndert. Beginne noch einmal, deine Antworten sind schon eingetragen.'
+
+
+async def _heute(hass):
+    """HEUTE_GLEICH_V1 -> [Kennung dessen, was heute gilt, oder None, wenn die App nicht antwortet; Kennung des wartenden Entwurfs]. Ein Weg fuer das Haus merkt sich beim Oeffnen
+    das ganze Haus und schreibt am Ende alles: wer spaeter weitermacht, naehme sonst still zurueck, was seither gespeichert wurde."""
+    from . import optionen as _op
+    st = await _op.standort_holen(hass)
+
+    def entwurf():
+        try:
+            z = os.stat(hass.config.path(_op.ENTWURF_ORDNER, _op.ENTWURF_DATEI))
+            return [z.st_mtime_ns, z.st_size]
+        except OSError:
+            return None
+    app = hashlib.md5(json.dumps([st.get('basis_md5'), st.get('uebernommen_um'), st.get('overlay')], sort_keys=True, default=str).encode()).hexdigest() if st.get('ok') else None
+    return [app, await hass.async_add_executor_job(entwurf)]
+
+
+def _vergleicht(art, pfad):
+    """Geraete vergleicht die App selbst (NACHEINANDER_V1); alles andere hier."""
+    return art == 'haus' or art == 'opt' and (pfad or [{}])[0].get('next_step_id') != 'geraete'
+
+
+STUMM = 'Die App antwortet gerade nicht, vielleicht startet sie neu. Bitte in einer Minute noch einmal auf \u201eWeiter\u201c, deine Antworten bleiben stehen.'
+
+
+async def _anders(hass, s):
+    """-> True: inzwischen gilt etwas anderes. None: das laesst sich gerade nicht sagen, weil die App nicht antwortet (sie startet nach jedem Uebernehmen neu)."""
+    if s.heute is None or s.flow is None or s.flow.cur_step.get('step_id') in SCHRANKE:   # davor hat dieser Weg selbst gespeichert
+        return False
+    h = await _heute(hass)
+    if h[1] != s.heute[1]:
+        return True
+    if s.heute[0] is None:   # beim Oeffnen unbekannt: nichts zu vergleichen
+        return False
+    return None if h[0] is None else h[0] != s.heute[0]
+
+
+async def beginnen(hass, nutzer, eintrag, art, pfad, teil=None, merken=True):
+    """-> (Sitzung, Seite). art: opt = Konfigurieren, neu = Geraet hinzufuegen, haus = Neu konfigurieren (teil: nur diesen Teil). pfad: Antworten, die schon feststehen (welches Geraet, welcher Teil); sie laufen durch dieselben Schritte."""
+    D = _daten(hass)
+    aufraeumen(D)
+    m = hass.config_entries.flow if art == 'haus' else D[art]
+    if art == 'haus':
+        r = await m.async_init(DOMAIN, context=dict({'source': 'reconfigure', 'entry_id': eintrag}, **({'dewo_teil': teil} if teil else {})))
+    elif art == 'neu':
+        r = await m.async_init((eintrag, TYP), context={'source': 'user', 'user_id': nutzer})
+    else:
+        r = await m.async_init(eintrag, context={'source': 'user', 'user_id': nutzer})
+    s = Sitzung(art, m, r['flow_id'], nutzer)
+    if s.flow is None:
+        return s, r   # schon zu Ende, mit einem Grund
+    D['offen'][s.id] = s
+    s.heute = await _heute(hass) if merken and _vergleicht(art, pfad) else None
+    try:
+        for x in pfad:
+            if r['type'] not in SEITE:
+                break
+            r = await m.async_configure(s.flow_id, x)
+            if r.get('errors'):
+                break
+    except BaseException:
+        _weg(D, s)
+        raise
+    return s, r
+
+
+async def weiter(hass, s, werte):
+    """-> (Seite, Grund): Grund, wenn die App etwas abgelehnt hat und die Seite von eben wieder da steht."""
+    flow = s.flow
+    if flow is None:
+        raise UnknownFlow
+    seite, stand = flow.cur_step, stand_merken(flow)
+    r = await s.verwalter.async_configure(s.flow_id, werte)
+    if r['type'] is FlowResultType.ABORT and r.get('reason') in ABGELEHNT and seite['step_id'] not in NACH_SCHREIBEN:
+        # der Verwalter hat den Flow beendet: derselbe Flow, mit dem Stand von eben, geht wieder an seinen Platz
+        stand_legen(flow, stand, seite)
+        s.verwalter._async_add_flow_progress(flow)   # noqa: SLF001
+        return seite, r
+    if r['type'] in SEITE and r['step_id'] in SCHRANKE or r['type'] is FlowResultType.SHOW_PROGRESS:
+        s.vorher.clear()
+    elif neue_seite(seite, r):
+        s.vorher.append((stand, seite))
+    return r, None
+
+
+def zurueck(s):
+    flow = s.flow
+    if flow is None:
+        raise UnknownFlow
+    if s.vorher:
+        stand, seite = s.vorher.pop()
+        stand_legen(flow, stand, dict(seite, errors={}) if seite.get('errors') else seite)   # was damals falsch war, ist beim Zurueckkommen nicht mehr falsch
+    return flow.cur_step
+
+
+async def lesen(s):
+    """die Seite von jetzt; nach dem Warten (Schalt-Test) die naechste."""
+    if s.flow is None:
+        raise UnknownFlow
+    r = s.flow.cur_step
+    if r['type'] is FlowResultType.SHOW_PROGRESS_DONE:
+        r = await s.verwalter.async_configure(s.flow_id)
+    return r
+
+
+# ---------------------------------------------------------------- was die Seite zu sehen bekommt
+def _fuellen(t, ph):
+    for k, v in (ph or {}).items():
+        t = t.replace('{%s}' % k, str(v))
+    return t
+
+
+STAB_BEIDE = 'Heizstab oder Elektroboiler'   # so heisst der Platz im Katalog
+
+
+def stab_name(antworten):
+    """-> wie der Teil in diesem Haus heisst (Heizstab, Elektroboiler), oder None, wenn beides oder nichts gesagt ist."""
+    from . import kern as _kern
+    try:
+        if not _kern.hb_da(antworten):
+            return None
+        a = _kern.hb_standort(antworten)[0]
+        stab, eb = bool({'puffer', 'boiler', 'wo'} & set(a.get('stab') or ())), 'eboiler' in (a.get('warmwasser') or ())
+    except Exception:   # noqa: BLE001 -- dann bleibt der Name des Katalogs
+        return None
+    return 'Heizstab' if stab and not eb else 'Elektroboiler' if eb and not stab else None
+
+
+def stab_setzen(x, name, nur=('titel', 'text', 'hilfe', 'label', 'abgelehnt', 'fehler', 'name', 'satz'), hier=False):
+    if isinstance(x, dict):
+        return {k: stab_setzen(v, name, nur, k in nur or hier and k != 'value') for k, v in x.items()}
+    if isinstance(x, list):
+        return [stab_setzen(v, name, nur, hier) for v in x]
+    return x.replace(STAB_BEIDE, name) if hier and isinstance(x, str) else x
+
+
+async def seite_json(hass, s, r, sprache, abgelehnt=None):
+    aus = await _seite_json(hass, s, r, sprache, abgelehnt)
+    antw = getattr(s.flow, '_antw', None)
+    n = stab_name(antw) if antw else _daten(hass).get('stab')   # die Geraeteseiten kennen die Antworten nicht, die Uebersicht hat sie gelesen
+    return stab_setzen(aus, n, ('titel', 'text', 'hilfe', 'label', 'abgelehnt', 'fehler')) if n else aus   # name bleibt: das ist die Kennung des Felds
+
+
+async def _seite_json(hass, s, r, sprache, abgelehnt=None):
+    """eine Seite mit fertigen Texten. Texte kommen aus denselben Uebersetzungen wie im Dialog."""
+    kat = {'neu': 'config_subentries', 'haus': 'config'}.get(s.art, 'options')
+    T = await async_get_translations(hass, sprache, kat, [DOMAIN])
+    vor = 'component.%s.%s.' % (DOMAIN, kat) + (TYP + '.' if s.art == 'neu' else '')
+    ph = r.get('description_placeholders')
+    sid = r.get('step_id')
+
+    def text(*wege):
+        t = next((T[vor + w] for w in wege if vor + w in T), '')
+        return _fuellen(t, ph)
+    art = r['type'].value
+    aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
+    if r.get('step_id') == 'abschluss' and hasattr(s.flow, 'verbundene'):
+        L = s.flow.verbundene()
+        if L:
+            aus['text'] = aus['text'].replace('Werte aus Home Assistant.', 'Werte aus Home Assistant, sie stehen unter \u201eEinzelheiten\u201c.', 1) + '\n\n**Verbunden sind:**\n\n' + '\n'.join(L)
+    if abgelehnt is not None:
+        aus['abgelehnt'] = _fuellen(T.get(vor + 'abort.%s' % abgelehnt.get('reason')) or '{grund}', abgelehnt.get('description_placeholders'))
+    if r['type'] is FlowResultType.FORM:
+        F = _BaseFlowManagerView(s.verwalter)._prepare_result_json(r)['data_schema']   # noqa: SLF001 -- dieselbe Form, die der Dialog bekommt
+
+        def benennen(L, weg):
+            for f in L:
+                n = f['name']
+                if f.get('type') == 'expandable':   # ein Abschnitt zum Aufklappen
+                    w = weg + 'sections.%s.' % n
+                    f['titel'], f['hilfe'] = text(w + 'name') or n, text(w + 'description')
+                    benennen(f['schema'], w)
+                    continue
+                f['titel'] = text(weg + 'data.%s' % n) or n
+                f['hilfe'] = text(weg + 'data_description.%s' % n) or (f.get('description') or {}).get('hilfe') or ''
+        benennen(F, 'step.%s.' % sid)
+        aus['felder'] = F
+        gr = getattr(s.flow, 'grenzen', None) or {}
+        if sid == 'satz':
+            aus['kurz'] = getattr(s.flow, 'kurz', None) or []
+        aus['regeln'] = bool(getattr(s.flow, 'regeln', False))   # FRIST_REGEL_V1: nimmt das Feld mehrere Zeiten?
+        aus['still'] = list(getattr(s.flow, 'still', None) or [])   # STILL_V1: belegt und f\u00fcr diese Wahl ohne Wirkung -- die Seite zeigt es nicht
+        for f in F:
+            if f['name'] in gr:
+                f['grenzen'] = gr[f['name']]
+        aus['fehler'] = {k: text('error.%s' % v) or v for k, v in (r.get('errors') or {}).items()}
+    elif r['type'] is FlowResultType.MENU:
+        O = r['menu_options']
+        aus['wahl'] = [{'id': o, 'text': (O[o] if isinstance(O, dict) else '') or text('step.%s.menu_options.%s' % (sid, o)) or o} for o in O]
+    elif r['type'] is FlowResultType.SHOW_PROGRESS:
+        aus['text'] = text('progress.%s' % r.get('progress_action')) or aus['text']
+    elif r['type'] is FlowResultType.ABORT:
+        aus.update(grund=r.get('reason'), titel='', text=text('abort.%s' % r.get('reason')) or r.get('reason'), ende=True, name=(ph or {}).get('name'))
+    elif r['type'] is FlowResultType.CREATE_ENTRY:
+        aus.update(ende=True, titel='', text='Gespeichert.')
+    return aus
+
+
+# ---------------------------------------------------------------- die Uebersicht: das Haus, die Geraete, alles andere
+UEBER_MENUE = ('init', 'anlage')          # aus diesen Menues kommt "Allgemein": ein neuer Punkt dort steht von selbst auch hier
+EIGENE_STELLE = ('geraete', 'anlage', 'anlage_wert')   # stehen als eigene Abschnitte da
+
+
+def _gelernt(L):
+    """GET lernen -> {Geraetename: {'kwh', 'laeufe'}}; ohne die Auskunft leer."""
+    for k in (L.get('karten') or []) if isinstance(L, dict) else []:
+        if isinstance(k, dict) and k.get('id') == 'geraete':
+            return {g['name']: g for g in k.get('geraete') or [] if isinstance(g, dict) and isinstance(g.get('name'), str)}
+    return {}
+
+
+REIHE = ('pv', 'hausakku', 'zusatzakku', 'pv_zusatzakku', 'netz', 'auto', 'waermepumpe', 'haus', 'puffer', 'warmwasser')   # was man zuerst sucht, steht oben; der Rest nach Namen
+
+
+async def _haus(hass):
+    """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt."""
+    from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk
+    KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
+    res = await hass.async_add_executor_job(_op.anzeige_lesen, hass.config.path(*_op.ANZEIGE_DATEI))
+    S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') and KAT else None
+    if S is None:
+        return []
+    st = await _op.standort_holen(hass)
+    S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True)
+    f = _op.OptionenFlow()
+    f._an = {'KAT': KAT, 'S': S}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
+    R, teil = f._an_rollen()       # noqa: SLF001
+    Z, H = _cf.zustaende(hass), {}
+    for k in R:
+        if k.startswith('geraet.'):   # die stehen unter Geraete
+            continue
+        w = S['wahl'].get(k)
+        L = [x for x in (w if isinstance(w, list) else [w]) if x]
+        p = KAT['eintraege'][k]['platz']
+        H.setdefault(p, {'platz': p, 'name': teil(k), 'werte': []})['werte'].append({
+            'rolle': k, 'name': _kern.anzeige(KAT, k), 'ids': L, 'sensor': ', '.join(str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x) for x in L),
+            'wert': ', '.join(str(_cf._wert_jetzt(Z, x) or '') for x in L[:3]), 'da': bool(L)})
+    from .basis import hausbild as _hb
+    for x in st.get('nur_gezeigt') or () if st.get('ok') else ():   # Pelletkessel, Solarthermie ...: ohne Messwert, aber angegeben -- sie fehlen sonst, als waeren sie verlorengegangen
+        if isinstance(x, dict) and x.get('id') not in H and x.get('id') not in ('haus', 'dusche') and x.get('name'):
+            H[x['id']] = {'platz': x['id'], 'name': _hb.heutig(x['name']), 'werte': [], 'grund': _hb.heutig(x.get('grund'))}
+    return sorted(H.values(), key=lambda h: (REIHE.index(h['platz']) if h['platz'] in REIHE else len(REIHE), h['name'].lower()))
+
+
+async def uebersicht(hass, nutzer, eintrag, sprache):
+    from . import geraet_flow as _gf, gesicht as _g, optionen as _op
+    k = hass.data[DOMAIN][eintrag]
+    await k.async_refresh()
+    st = await _op.standort_holen(hass)
+    L = _gelernt(await _g.lernen_holen(hass))
+
+    def lies(eid):
+        z = hass.states.get(eid) if isinstance(eid, str) else None
+        return {'state': z.state, 'attributes': dict(z.attributes)} if z is not None else None
+    G = []
+    for x in _op.geraete_liste(k.data, st if st.get('ok') else {}):
+        G.append({'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'aus',
+                  'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+    mehr, wartet = [], False
+    for m in UEBER_MENUE:
+        s, r = await beginnen(hass, nutzer, eintrag, 'opt', [] if m == 'init' else [{'next_step_id': m}], merken=False)
+        j = await seite_json(hass, s, r, sprache)
+        _weg(_daten(hass), s)
+        if j['art'] == 'menu' and j['schritt'] == m:
+            wartet = wartet or m == 'init' and bool(j['wahl']) and j['wahl'][0]['id'] == 'uebernehmen'   # vorn steht er nur, wenn der Entwurf noch wartet (optionen.py init)
+            mehr += [{'pfad': ([] if m == 'init' else [{'next_step_id': m}]) + [{'next_step_id': w['id']}], 'id': w['id'], 'text': w['text']} for w in j['wahl'] if w['id'] not in EIGENE_STELLE]
+    try:
+        haus, fehler = await _haus(hass), None
+    except Exception:   # noqa: BLE001 -- die Geraete und alles andere bleiben erreichbar
+        LOGGER.exception('Einrichtungsseite: das Haus ist nicht lesbar')
+        haus, fehler = [], 'Der Stand des Hauses ist gerade nicht lesbar.'
+    if haus:   # was es hier nicht gibt, steht auch nicht zur Wahl (Nutzer 22.12.2026: was nicht da ist, wird nicht gefragt)
+        from . import kern as _kern
+        da = {x['platz'] for x in haus}
+        KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
+        aus = set() if da & {'pv', 'pv_zusatzakku'} else {'anlage_prognose'}
+        if KAT and not _kern.schalt_teile(KAT, da, {z.entity_id: 1 for z in hass.states.async_all()}):
+            aus.add('anlage_schalten')
+        mehr = [m for m in mehr if m['id'] not in aus]
+    neu = False
+    if not haus and not fehler:   # noch nie eingerichtet, oder nur gerade nicht lesbar? Das weiss die App.
+        from . import config_flow as _cf
+        neu = await _cf._anlage_da(hass) is False   # noqa: SLF001
+        fehler = None if neu else 'Der Stand des Hauses ist gerade nicht lesbar.'
+    n = stab_name(st.get('antworten')) if st.get('ok') else None
+    if n is None:   # ohne Antworten (Anlage von Hand entstanden) sagt es der Sensor, den der Mensch dort so genannt hat
+        t = ' '.join(str((hass.states.get(e).attributes if hass.states.get(e) else {}).get('friendly_name') or '') + ' ' + e for x in haus if STAB_BEIDE in x['name'] for w in x['werte'] for e in w.get('ids') or ()).lower()
+        n = 'Heizstab' if ('heizstab' in t or 'heizpatrone' in t) and 'boiler' not in t else None
+    _daten(hass)['stab'] = n
+    if n:
+        haus, G, mehr = stab_setzen(haus, n, ('name',)), stab_setzen(G, n, ('name', 'text')), stab_setzen(mehr, n, ('text',))
+    strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')
+    if 'kabel' in strom and 'wallbox' not in strom:   # ohne Wallbox heisst der Teil, wie er ist
+        haus = [dict(x, name=x['name'].replace('Auto an der Wallbox', 'Auto am Ladekabel')) for x in haus]
+    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fehler': fehler, 'app': bool(k.last_update_success)}
+
+
+# ---------------------------------------------------------------- die Seite in Home Assistant
+async def seite_anlegen(hass, entry) -> None:
+    """die Seite /energiesteuerung-einrichtung, nur fuer Admins und ohne Eintrag in der Seitenleiste. config_panel_domain: das Zahnrad der Integration ("Konfigurieren") fuehrt dorthin."""
+    from homeassistant.components import frontend, panel_custom
+
+    from . import gesicht as _g
+    datei = os.path.join(_g.ORDNER_JS, SEITE_DATEI)
+    if _g._STATIC not in hass.data or not await hass.async_add_executor_job(os.path.isfile, datei) or frontend.async_panel_exists(hass, SEITE_PFAD):   # noqa: SLF001
+        LOGGER.error('Einrichtungsseite /%s nicht angelegt -- es gilt der Dialog', SEITE_PFAD)
+        return
+    await panel_custom.async_register_panel(
+        hass, frontend_url_path=SEITE_PFAD, webcomponent_name=SEITE_ELEMENT, module_url='%s/%s?v=%s' % (_g.STATIC_URL, SEITE_DATEI, await hass.async_add_executor_job(_g._md5_8, datei)),   # noqa: SLF001
+        require_admin=True, config={'zurueck': _g.PANEL_PFAD}, config_panel_domain=DOMAIN)
+    entry.async_on_unload(lambda: frontend.async_remove_panel(hass, SEITE_PFAD, warn_if_unknown=False))
+
+
+# ---------------------------------------------------------------- Kommandos
+@callback
+def anmelden(hass: HomeAssistant) -> None:
+    """einmal je Lauf von Home Assistant (die Kommandos lassen sich nicht abmelden)."""
+    if hass.data.get(SPEICHER + '_ws'):
+        return
+    hass.data[SPEICHER + '_ws'] = True
+
+    def eintrag():
+        return next((e.entry_id for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id in (hass.data.get(DOMAIN) or {})), None)
+
+    async def antworten(connection, msg, los):
+        D = _daten(hass)
+        s = None
+        try:
+            if 'sitzung' in msg:
+                aus = D['fertig'].get(msg['sitzung'])
+                if aus is not None and aus[1] == connection.user.id and time.monotonic() - aus[0] <= FERTIG_S:
+                    connection.send_result(msg['id'], aus[2])
+                    return
+                s = D['offen'].get(msg['sitzung'])
+                if s is None or s.nutzer != connection.user.id or s.flow is None:
+                    raise UnknownFlow
+                s.um = time.monotonic()
+                async with s.schloss:
+                    a = await _anders(hass, s) if msg.get('heute') or s.art == 'haus' and 'werte' in msg else False
+                    if a is None and 'werte' in msg:   # ohne Auskunft nichts eintragen
+                        connection.send_result(msg['id'], await seite_json(hass, s, s.flow.cur_step, msg['sprache'], {'type': FlowResultType.ABORT, 'reason': 'abgelehnt', 'description_placeholders': {'grund': STUMM}}))
+                        return
+                    if a:   # nie still ueber etwas Neueres schreiben
+                        _weg(D, s)
+                        connection.send_result(msg['id'], {'art': 'weg', 'anders': True, 'text': GEAENDERT})
+                        return
+                    r, nein = await los(s)
+            else:
+                s, r = await los(None)
+                nein = None
+            aus = await seite_json(hass, s, r, msg['sprache'], nein)
+        except UnknownFlow:
+            aus = {'art': 'weg', 'text': 'Diese Seite war zu lange offen. Bitte noch einmal beginnen.'}
+        except InvalidData as x:
+            aus = {'art': 'ungueltig', 'fehler': {str(k): str(v) for k, v in (x.schema_errors or {}).items()}}
+        if aus.get('ende') and s is not None:
+            D['offen'].pop(s.id, None)
+            D['fertig'][s.id] = (time.monotonic(), connection.user.id, aus)
+        connection.send_result(msg['id'], aus)
+
+    spr = {vol.Optional('sprache', default='de'): str}
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_beginnen', vol.Required('art'): vol.In(('opt', 'neu', 'haus')), vol.Optional('pfad', default=[]): [dict],
+                                      vol.Optional('teil'): vol.All(str, vol.Length(max=60)), **spr})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_beginnen(hass, connection, msg) -> None:
+        e = eintrag()
+        if e is None:
+            connection.send_result(msg['id'], {'art': 'weg', 'text': 'Die Energiesteuerung ist gerade nicht geladen.'})
+            return
+        await antworten(connection, msg, lambda _s: beginnen(hass, connection.user.id, e, msg['art'], msg['pfad'], msg.get('teil')))
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_weiter', vol.Required('sitzung'): str, vol.Required('werte'): dict, **spr})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_weiter(hass, connection, msg) -> None:
+        await antworten(connection, msg, lambda s: weiter(hass, s, msg['werte']))
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_uebersicht', **spr})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_uebersicht(hass, connection, msg) -> None:
+        e = eintrag()
+        connection.send_result(msg['id'], {'weg': True} if e is None else await uebersicht(hass, connection.user.id, e, msg['sprache']))
+
+    async def _zurueck(s):
+        return zurueck(s), None
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_zurueck', vol.Required('sitzung'): str, **spr})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_zurueck(hass, connection, msg) -> None:
+        await antworten(connection, msg, _zurueck)
+
+    async def _lesen(s):
+        return await lesen(s), None
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_lesen', vol.Required('sitzung'): str, vol.Optional('heute', default=False): bool, **spr})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_lesen(hass, connection, msg) -> None:
+        await antworten(connection, msg, _lesen)
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_ende', vol.Required('sitzung'): str})
+    @websocket_api.require_admin
+    @callback
+    def ws_ende(hass, connection, msg) -> None:
+        D = _daten(hass)
+        s = D['offen'].get(msg['sitzung'])
+        if s is not None and s.nutzer == connection.user.id:
+            _weg(D, s)
+        connection.send_result(msg['id'], {'ok': True})
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_entwurf_weg'})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_entwurf_weg(hass, connection, msg) -> None:
+        """ein Entwurf, den niemand uebernehmen will, wartet nicht mehr: seine Zeit liegt danach vor jeder Uebernahme. Der Inhalt bleibt (die App braucht die Datei, um den Stand davor zurueckzuholen)."""
+        from . import optionen as _op
+
+        def weg():
+            p = hass.config.path(_op.ENTWURF_ORDNER, _op.ENTWURF_DATEI)
+            if os.path.isfile(p) and not os.path.islink(p):
+                os.utime(p, (1, 1))
+                return True
+            return False
+        try:
+            ok = await hass.async_add_executor_job(weg)
+        except OSError:
+            ok = False
+        connection.send_result(msg['id'], {'ok': ok})
+
+    for w in (ws_uebersicht, ws_beginnen, ws_weiter, ws_zurueck, ws_lesen, ws_ende, ws_entwurf_weg):
+        websocket_api.async_register_command(hass, w)

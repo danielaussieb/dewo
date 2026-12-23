@@ -66,6 +66,7 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  nicht_im_not_aus: die Stellwege der Absicht ohne Treiber (Katalog ohne Test; am Referenzstandort sg_ready, heizkurve) [BEREINIGT_V1]
                  haelt_an: (HAELT_AN_V1) [{name, wort}] -- was der Not-Aus an diesem Standort wirklich anhaelt: Stellwege mit Steller und Treiber-Marker, die nach Plan
                  laufen, nie die Waermepumpe (eigener Knopf); null = Standort nicht lesbar. Die Seite zeigt den Knopf danach und nennt genau diese Worte
+                 stellt: (STELLT_ECHT_V1) [{name, wort}] | null -- was die App jetzt in der Hand hat, mit der Waermepumpe, ohne Angehaltenes; null = Standort unlesbar. Das Feld scharf oben bleibt fest false
                  fehler: nur wenn basis/Katalog nicht lesbar ist (dann stellwege leer)
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
                  wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);

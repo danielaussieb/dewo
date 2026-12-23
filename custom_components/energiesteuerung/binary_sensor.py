@@ -11,7 +11,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 
 from . import melder as _melder
-from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, steller_stand
+from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, stellt_geraete, steller_stand
 
 PARALLEL_UPDATES = 0
 
@@ -28,10 +28,18 @@ class MotorScharf(MotorEntity, BinarySensorEntity):
     def __init__(self, k: MotorKoordinator) -> None:
         super().__init__(k, 'binary_sensor', 'scharf', 'Motor stellt Ger\u00e4te')
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        for _n, k2 in self.coordinator.steller:   # STELLT_ECHT_V1: neu schreiben, sobald ein Steller-Motor neu abgefragt ist
+            self.async_on_remove(k2.async_add_listener(self.async_write_ha_state))
+
     @property
     def is_on(self) -> bool | None:
-        w = self._feld('scharf')
-        return w if isinstance(w, bool) else None   # kein bool -> unbekannt, nie still 'aus' (Zweitpruefer 3)
+        return stellt_geraete(self.coordinator)[0]   # STELLT_ECHT_V1: None = unbekannt, nie still 'aus'
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {'stellt': stellt_geraete(self.coordinator)[1]}
 
 
 class NotAus(SchutzEntity, BinarySensorEntity):

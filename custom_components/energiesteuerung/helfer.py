@@ -154,8 +154,9 @@ async def vorzeichen_teilen(hass, quelle, name, laden_positiv):
 
 
 async def _teilen(hass, quelle, name, laden_positiv):
-    _quelle_pruefen(hass, quelle, ('W',), 'Akku-Leistung')
-    teile = (('laden', 1 if laden_positiv else -1), ('entladen', -1 if laden_positiv else 1))
+    s = _quelle_pruefen(hass, quelle, ('W', 'kW'), 'Akku-Leistung')
+    k = 1000 if s.attributes.get('unit_of_measurement') == 'kW' else 1   # AKKU_KW_V1 (Sofar): die Helfer tragen Watt
+    teile = (('laden', k if laden_positiv else -k), ('entladen', -k if laden_positiv else k))
     ziel, angelegt = {}, []
     try:
         for wort, f in teile:

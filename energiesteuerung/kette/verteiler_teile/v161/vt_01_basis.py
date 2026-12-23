@@ -350,6 +350,37 @@ REST_FORM_TEXT = 'PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)'
 
 
 HEUTE_FORM_TEXT = 'PV-Prognose heute unbekannt (nur grobe Form aus dem Rest)'   # PROGNOSE_HEUTE_V1 (V155): Rolle rest da, heute nicht, keine Stundenprognose
+# PV_ERSATZ_SAGEN_V1 (22.12.2026, Gesamtpruefung): fehlt die Solarprognose, rechnet die 48-h-Reihe mit dem letzten Stand oder dem Mittel weiter und nennt es im
+# Attribut pv_ersatz; hier kommt der Satz in den Status. 'kurz' (die Quelle reicht nur nicht bis zum Plan-Ende) ist kein Ausfall und bleibt still.
+# PV_ABGEREGELT_VT_V1: hat der Wechselrichter heute abgeregelt (Attribut abgeregelt_heute des PV-Faktors, basis/pv_faktor.py), sagt gemessen / Prognose nichts
+# ueber die Sonne: diese Stunden fallen aus gemessen und Prognose von heute heraus (Attribut abgeregelt_kwh), und die Leistung von jetzt gilt nicht, solange die Abregelung laeuft oder gerade endete.
+# Ohne die Attribute (Referenzstandort) wie bisher. Rueckweg: sed -i 's/^PV_ABGEREGELT_VT = True/PV_ABGEREGELT_VT = False/'
+PV_ABGEREGELT_VT = True
+
+
+def pv_ersatz_sagen(E, a):
+    z_ = a.get('pv_ersatz')
+    E['pv_ersatz'] = z_ if isinstance(z_, dict) else None
+    ov_ = E.get('ohne_vorlage') or []
+    if E['pv_ersatz'] and z_.get('art') in ('ausfall', 'keine') and z_.get('text') and KEINE_PROGNOSE_TEXT not in ov_:
+        E['ohne_vorlage'] = [x_ for x_ in ov_ if x_ not in (REST_FORM_TEXT, HEUTE_FORM_TEXT)] + [str(z_['text'])[:200]]
+
+
+def abgeregelt_heute(attribute):
+    """-> die Stunden von heute, in denen der Wechselrichter abgeregelt hat (sortiert); [] ohne Angabe oder bei fremder Form"""
+    v_ = (attribute or {}).get('abgeregelt_heute') if PV_ABGEREGELT_VT else None
+    return sorted(h_ for h_ in v_ if isinstance(h_, int) and 0 <= h_ <= 23) if isinstance(v_, list) else []
+
+
+def abgeregelt_kwh(attribute):
+    """-> [(gemessen, Prognose)] je abgeregelter Stunde von heute in kWh oder None"""
+    try:
+        w_ = [(float(i_), float(p_)) for i_, p_ in attribute['abgeregelt_kwh']]
+        return w_ if w_ and all(math.isfinite(x_) and x_ >= 0.0 for z_ in w_ for x_ in z_) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 KEINE_PROGNOSE_TEXT = 'keine PV-Prognose: der Plan rechnet ohne Sonne, bitte die Daecher eintragen'   # PROGNOSE_HEUTE_V1 (V155)
 
 
@@ -444,6 +475,17 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
             w.append(v)
         ist_k, heute_k, rest_k = w
         bisher = heute_k - rest_k
+        if E.get('pv_abgeregelt'):   # PV_ABGEREGELT_VT_V1: diese Stunden messen die Grenze, nicht die Sonne -- aus beiden Seiten heraus; ohne ihre Werte keine Kuerzung
+            ab_ = E.get('pv_abgeregelt_kwh')
+            if ab_ is None or bisher - sum(p_ for _i, p_ in ab_) < PV_HEUTE_MIN_KWH:
+                E['pv_heute'] = {'status': 'OK: Wechselrichter hat heute abgeregelt, keine Kuerzung', 'r': None, 'stunden': 0}
+                if isinstance(E.get('pv_faktor'), dict):
+                    E['pv_faktor']['heute_status'] = E['pv_heute']['status'][:60]
+                return None
+            ist_k = max(0.0, ist_k - sum(i_ for i_, _p in ab_)); bisher -= sum(p_ for _i, p_ in ab_)
+            for i_, p_ in sorted(ab_, key=lambda x_: -x_[0] / x_[1] if x_[1] > 0.0 else 0.0):   # wie basis/pv_faktor.py: lief die Stunde trotz Grenze besser als der Rest, zaehlt sie mit
+                if i_ * bisher > ist_k * p_:
+                    ist_k += i_; bisher += p_
         if bisher < PV_HEUTE_MIN_KWH:
             E['pv_heute'] = {'status': 'OK: zu frueh (%.1f kWh Prognose bisher < %.0f)' % (bisher, PV_HEUTE_MIN_KWH), 'r': None, 'stunden': 0}
             if isinstance(E.get('pv_faktor'), dict):
@@ -661,6 +703,9 @@ def pv_jetzt_anwenden(E, ist, jetzt, verlauf=None):
             E['pv_faktor']['jetzt_status'] = t[:90]
             if r is not None:
                 E['pv_faktor']['jetzt'] = round(r, 3)
+    if E.get('pv_abgeregelt') and E['pv_abgeregelt'][-1] >= jetzt.astimezone(TZ).hour - 1:   # PV_ABGEREGELT_VT_V1: die Leistung von jetzt ist die Grenze, nicht die Sonne
+        melde('OK: Wechselrichter regelt ab, die Messung zaehlt nicht')
+        return None
     try:
         if PV_LIVE:   # PV_LIVE_V1 (V108): die PV-Leistung der letzten 6 min statt des Zaehlers vor 30-75 min; ohne Bezugsdatei, ohne Zaehler
             return _pv_live_anwenden(E, jetzt, melde)
@@ -1325,6 +1370,7 @@ AUFHEIZ2_START_K = 1.5          # zum Anfangen braucht oben so viel ueber angeho
 AUFHEIZ3_START_K = 0.5          # an, wenn das Hausmittel mindestens so weit unter normal liegt
 AUFHEIZ3_STOPP_K = 0.0          # angehoben bis normal
 HAUS_MITTEL_EID = ent_o('haus.mittel_c')   # wie waermefelder.py HAUS_MITTEL_EID (Betreiber 31.10.: die Abluft ist das Mittel aller Raeume)
+HAUS_MITTEL_OHNE = 'kein Fuehler fuer die Haustemperatur eingerichtet'   # OHNE_ABLUFT_V1 (V161): Standort ohne die Rolle haus.mittel_c -- nichts abfragen, nichts 'unlesbar' nennen
 HAUS_NORMAL_EID = ent('regler.haus_mittel_normal_c')     # wie waermefelder.py HAUS_NORMAL_EID
 HAUS_NORMAL_MIN, HAUS_NORMAL_MAX = 17.0, 24.0             # wie waermefelder.py (Regler-Minimum 15 = 'nicht gesetzt')
 HAUS_MITTEL_ALT_MIN = 1440                                # wie waermefelder.py: die Abluft meldet nur Aenderungen (0,1 K), Pausen ueber 3 h gemessen
@@ -1371,7 +1417,7 @@ def holz_haus(E):
             E['holz_t_c'] = float(hm); E['holz_grenze_c'] = g; E['holz_off_k'] = round(float(n) - URLAUB_T_NORMAL_C, 2)
             E['holz_quelle'] = ('Hausmittel %.1f C, Holz unter %.1f C (normal %.1f - %.1f K)' % (hm, g, n, HOLZ_HAUS_ABSTAND_K))[:120]
             return
-        grund = 'Hausmittel unlesbar'
+        grund = 'Hausmittel unlesbar' if HAUS_MITTEL_EID is not None else HAUS_MITTEL_OHNE   # OHNE_ABLUFT_V1
     except Exception as e_:
         grund = 'FEHLER %s' % type(e_).__name__
     E['holz_t_c'] = E.get('raum_c'); E['holz_grenze_c'] = E.get('raum_min_c', P['holz_raum_min_c']); E['holz_off_k'] = 0.0
@@ -1390,6 +1436,8 @@ def lese_haus_mittel(ha, E, jetzt=None):
     zaehlt in HAUS_NORMAL_MIN..HAUS_NORMAL_MAX (15 = nicht gesetzt)."""
     jetzt = jetzt or now_tz(); E['haus_mittel_c'] = None; E['haus_normal_c'] = None; g_ = []
     try:
+        if HAUS_MITTEL_EID is None:   # OHNE_ABLUFT_V1: vorher fragte das Home Assistant mit leerem Namen ('can only concatenate str')
+            raise LookupError(HAUS_MITTEL_OHNE)
         st = ha.state(HAUS_MITTEL_EID); v = float(st.get('state'))
         if not (5.0 <= v <= 35.0):
             raise ValueError('%.1f C unplausibel' % v)
@@ -1398,6 +1446,8 @@ def lese_haus_mittel(ha, E, jetzt=None):
         if alter is None or alter > HAUS_MITTEL_ALT_MIN:
             raise ValueError('still seit %s min' % ('?' if alter is None else '%.0f' % alter))
         E['haus_mittel_c'] = v; g_.append('Abluft %.1f C' % v)
+    except LookupError as e_:
+        g_.append(str(e_) if HAUS_MITTEL_EID is None else 'Abluft unlesbar: %s' % e_)
     except Exception as e_:
         g_.append('Abluft unlesbar: %s' % e_)
     try:
@@ -2065,9 +2115,10 @@ def raum_min_setzen(decke):
 # dem ersten Lauf nie wieder, und stand der Puffer unten auf 33 C, gar nicht (Zweitpruefer 22.12.: 0 kWh, 67 kWh Einspeisung). Ein Haus ohne die Regler des
 # Referenzstandorts bekommt den Abstand START_FREMD_K; dass ein Lauf lohnt, sichert dort der Platz bis zur Decke (raum_min_kwh). Gesetzt, nicht gemessen.
 START_FREMD_K = 3.0          # wie V18 bis V27: Start ab Stopp - 3 K
-STOPP_FREMD_K = 3.0          # STOPP_FREMD_V2 (V160): an einem fremden Haus endet der Lauf, wenn unten 3 K unter dem Ladeziel sind; der volle Puffer liegt dann im Mittel 1,5 K darunter (Decke). Mit 5 K (V156, ein Durchgang
-#                              der Waermepumpe) blieb der Puffer oben 2 K kaelter, der Boiler daran kam nie ueber 43 C und wurde nachts kalt. Gemessen im simulierten Haus (24 h, 800 l, Boiler 300 l): 40,2 statt 39,4 C, keine
-#                              Mehrkosten. Die 7 K des Referenzstandorts sind sein Fuehlerabstand. Hoert die Waermepumpe selbst frueher auf, sieht es der naechste Plan am Verdichter.
+STOPP_FREMD_K = 5.0          # STOPP_FREMD_V3 (V161): an einem fremden Haus endet der Lauf, wenn unten 5 K unter dem Ladeziel sind (ein Durchgang der Waermepumpe); der volle Puffer liegt dann im Mittel 2,5 K darunter
+#                              (Decke). V160 lud bis 3 K darunter: an 64 Zufallshaeusern (48 h, alle 15 min neu geplant) 1,2 % teurer und (18 Haeuser mit Boiler am Puffer) 200 statt 186 h Duschwasser unter 40 C bei gleicher Heizwaerme; Haus mit Holz und
+#                              Waermepumpe, 4 K kaelter: 9 statt 7 Starts. Dass das Duschwasser warm bleibt, sichern seit V160 WW_NETZ_STRENG und seit V161 WW_LAUF, nicht der volle Puffer. Die 7 K des
+#                              Referenzstandorts sind sein Fuehlerabstand. Hoert die Waermepumpe selbst frueher auf, sieht es der naechste Plan am Verdichter.
 _START_RUECKLAUF_K = 2.4     # Abstand Startschranke -> Ruecklauf am Referenzstandort (40,7 zu 38,3)
 
 
@@ -2270,7 +2321,7 @@ def preis_prognose_lesen(ha, jetzt):
         return {}
 
 
-_PREIS_PROGNOSE = True   # PREIS_PROGNOSE_V1 (V159). Rueckweg: sed -i 's/^_PREIS_PROGNOSE = True/_PREIS_PROGNOSE = False/' verteiler_teile/v160/vt_01_basis.py
+_PREIS_PROGNOSE = True   # PREIS_PROGNOSE_V1 (V159). Rueckweg: sed -i 's/^_PREIS_PROGNOSE = True/_PREIS_PROGNOSE = False/' verteiler_teile/v161/vt_01_basis.py
 
 
 def preis_lesen(ha, E, jetzt):
@@ -2367,6 +2418,43 @@ def wp_sg4_lesen(ha):
         if not _WP_OHNE_SG4:
             raise
         return ha.state(ent('wp.verdichter'))
+
+
+# WP_MELDUNG_TOT_V1 (V161): der Kontakt ist ein Stellweg, der Verdichter nur eine Meldung. Fiel an einem Haus ohne Kontakt allein diese Meldung aus, galt sie als toter Stellweg: der Plan
+# sperrte die Waermepumpe, ein eingerichteter Griff schaltete sie ab, und der Puffer lief leer (Probe der Gesamtpruefung 22.12.2026). Jetzt plant er weiter und sagt es im Status. Laeuft sie,
+# gilt der letzte lesbare Zustand, hoechstens LETZT_FRIST_MIN alt; danach zaehlt sie als stehend, und die Fuehler des Puffers fuehren den Platz. Auch eine Entity, die ganz fehlt (404), ist nur
+# eine fehlende Meldung. Rueckweg: _WP_MELDUNG = False (dann wie V160).
+_WP_MELDUNG = True
+
+
+def wp_lauf_lesen(ha, jetzt=None):
+    """WP_MELDUNG_TOT_V1 (V161): -> (sg4, seit, verdichter, meldung). sg4 = Zustand des Stellwegs ('on', 'off' oder tot), seit = last_changed oder None, verdichter = laeuft er, meldung = ''
+    oder was an der Meldung des Verdichters fehlt (nur ohne Kontakt; sg4 ist dann nie tot). Mit Kontakt wie bis V160."""
+    try:
+        s_ = ha.state(ent('wp.sg4'))
+    except _VT_ANLAGE.RolleFehlt:
+        if not (_WP_OHNE_SG4 and _WP_MELDUNG):
+            s_ = wp_sg4_lesen(ha)
+        else:
+            e_ = ent('wp.verdichter'); t_ = jetzt or now_tz()
+            try:
+                s_ = ha.state(e_); z_ = str(s_['state'])
+            except Exception as x_:
+                s_ = {}; z_ = ('unlesbar (%s)' % x_)[:60]
+            if z_ in ('on', 'off'):
+                _LETZT['neu'][e_] = {'v': 1.0 if z_ == 'on' else 0.0, 't': t_.isoformat(timespec='seconds'), 'seit': s_.get('last_changed')}
+                return z_, s_.get('last_changed'), z_ == 'on', ''
+            if _LETZT['alt'] is None:
+                _LETZT['alt'] = letzt_laden()
+            try:
+                a_ = _LETZT['alt'][e_]; m_ = (t_ - parse_iso(a_['t'])).total_seconds() / 60.0
+                if 0.0 <= m_ <= LETZT_FRIST_MIN:
+                    an_ = float(a_['v']) > 0.5
+                    return ('on' if an_ else 'off'), a_.get('seit'), an_, z_
+            except Exception:
+                pass
+            return 'off', None, False, z_
+    return str(s_['state']), s_.get('last_changed'), ha.state(ent('wp.verdichter'))['state'] == 'on', ''
 DINGE_NULL_TEXT = 'Groesse null'
 
 
@@ -2830,6 +2918,8 @@ WW_LUECKE_H = 4.0       # so lange darf das Duschwasser unter der Mindesttempera
 WW_LUECKE_K = 5.0       # ... und nur, wenn es dabei so weit darunter faellt (45 -> 40 C: keine warme Dusche mehr), bei einer kleineren Mindesttemperatur weniger: ww_luecke_k. Vorher zaehlte auch die Menge (ein Drittel des
                         # Tagesbedarfs unter der Mindesttemperatur): acht Stunden bei 43 C riefen im Juni eine ganze Holzladung, obwohl die Sonne am Mittag gereicht haette (Nachmessung 22.12.)
 WW_LUECKE_NETZ_H = 2.0  # WW_NETZ_STRENG_V1 (V160): darf die Waermepumpe Netz nehmen und gibt es kein Holz, reichen zwei Stunden, in denen es unter WW_DUSCH_C faellt. Gesetzt (Mass der Nachmessung: hoechstens zwei Stunden unter 40 C)
+_WW_LAUF = (1.0, 0.5, 4.0)   # WW_LAUF_V1 (V161): laeuft sie schon, hoert sie nur auf, wenn das Duschwasser deutlich reicht -- eine Stunde (statt WW_LUECKE_NETZ_H) auf halbem Weg zwischen Mindesttemperatur und WW_DUSCH_C genuegt,
+                        # solange die Strecke in den naechsten vier Stunden beginnt. Mit einer Schwelle fuer An und Aus endete der Lauf, sobald der Plan knapp reichte, und begann eine halbe Stunde spaeter neu (10 Starts in 30 h). Gesetzt
 WW_DUSCH_C = 40.0       # WW_LAU_V1 (V156): darunter ist es kein Duschwasser. Haelt eine Waermepumpe am Puffer ein kleineres Ladeziel (Fussbodenheizung, 35 C), macht es das Holz am selben Puffer warm (ab hier eine Luecke); gibt es keins,
                         # sagt der Plan, wie warm es hoechstens wird (out['ww']['lau']). Vorher galt 2 K unter dem Ladeziel als warm genug: 48 h 25 C und kein Wort (Nachmessung 22.12.)
 WW_HOLZ_MAX_C = 70.0    # WW_HOLZ_MAX_V1 (V156): so warm macht ein Holzkessel, der zuerst das Warmwasser laedt, den Speicher ohne Angabe max_c (Referenzstandort gemessen: 37 -> 72 C); vorher galt die Grenze des Heizstabs (52 C) und der Plan rief zu frueh nach Holz
@@ -3313,7 +3403,7 @@ def lese_eingaenge(ha):
     E['dinge_status'] = ('OK: ohne %s -- %s' % (', '.join(_fehlt), DINGE_NULL_TEXT)) if _fehlt else 'OK: alle Dinge da'
     if _da('pv'):
         try:   # PV_FAKTOR_V1: einmal an der Quelle -- jeder Planschritt sieht die realistische PV, roh bleibt in plan_pv_w_roh
-            _pf = ha.state(ent('pv.faktor_7t'))['state']
+            _pfz = ha.state(ent('pv.faktor_7t')); _pf = _pfz['state']; E['pv_abgeregelt'] = abgeregelt_heute(_pfz.get('attributes')); E['pv_abgeregelt_kwh'] = abgeregelt_kwh(_pfz.get('attributes'))   # PV_ABGEREGELT_VT_V1
         except Exception as e_pf:
             _pf = e_pf
             if vorlage_fehlt(ent('pv.faktor_7t'), e_pf):   # OHNE_VORLAGE_V126: erklaert fehlend (ohne_vorlage UND HTTP 404) -> Faktor 1,0 im Status, nie 'RUECKFALL'
@@ -3335,6 +3425,8 @@ def lese_eingaenge(ha):
         pv_heute_anwenden(E, _ph[0], _ph[1], _ph[2], _jph)
         lese_pv_live(ha, E, _jph)   # PV_LIVE_V1 (V108): PV-Leistung der letzten 6 min (Rolle pv.w), wirft nie
         pv_jetzt_anwenden(E, _ph[0], _jph)   # PV_JETZT_V1 / PV_LIVE_V1: die Stunden von heute nach der Messung (ohne PV_LIVE: ~/verteiler/pv_jetzt.json)
+    if _da('pv'):
+        pv_ersatz_sagen(E, a)   # PV_ERSATZ_SAGEN_V1
     _wpl = None   # VORLAGE_FREI_V1 (V121): der Waermeplan fuer die Ersatzwerte ohne Vorlage (ohne Puffer keiner)
     if _da('puffer'):
         wf = ha.state(ent('aus.waermeplan_48h')); b = wf['attributes']
@@ -3371,7 +3463,11 @@ def lese_eingaenge(ha):
         E['puffer_schicht'] = puffer_schichtet()
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
     if _da('waermepumpe') and _dwp is None:
-        E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten')
+        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten')
+        except Exception:   # WF_FUEHLER_TOT_V1 (V161): an einem Haus aus Angaben gilt der untere Pufferfuehler, wie ihn der Waermeplan gelesen oder ersetzt hat; der Ausfall steht im Status
+            _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
+            if not _pt: raise
+            E['isg_unten_c'] = f(_pt[2], 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
         _liter = any(x_['platz'] == 'puffer' and 'volumen_l' in x_ for x_ in _wsp)   # PUFFER_LITER_V1 (V156): nennt der Standort die Liter, gelten die kWh-Regler des Referenz-Puffers nicht (Angabe vor Regler)
         E['start_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_start_kwh', 'wp_puffer_start_kwh', 'wp', -1.0, None)   # REGLER_OHNE_HELFER_V1 (V156): -1 = kein Regler (unten: kein eigener Startrahmen)
         E['stopp_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_stopp_kwh', 'wp_puffer_stopp_kwh', 'wp', -1.0, None)   # -1 = kein Regler (unten: Decke aus Ziel und Groesse, die gelernte geht vor)
@@ -3403,10 +3499,10 @@ def lese_eingaenge(ha):
         except Exception as e_sb:   # VORLAGE_FREI_V1: nur ohne die Vorlagen der Waermepumpe (auch die des Bedarfs fehlt): keine Sommer-Sperre, der Bedarf kommt aus dem Waermeplan
             if not (ent('wp.bedarf_heute_kwh') in E.get('vorlage_ersetzt', ()) and vorlage_fehlt(ent('wp.sommer_block'), e_sb)): raise   # FEHLT_STANDORT_V1 (V123): Merker statt Text
             E['sommer_block'] = False; E.setdefault('ohne_vorlage', []).append('keine Sommer-Sperre')
-        _sg = wp_sg4_lesen(ha); E['sg4'] = _sg['state'] == 'on'   # V9: + seit wann; WP_OHNE_SG4_V1 (V152): ohne Kontakt der Verdichter
-        E['sg4_seit'] = parse_iso(_sg['last_changed']) if _sg.get('last_changed') else None
-        if _sg['state'] in SG4_TOT: E['sommer_block'] = True; E['sg4_tot'] = str(_sg['state']); E['wp_gesperrt'] = True   # SG4_TOT_V1 (V118): tot ist nicht 'aus' -- gesperrt, AUSFALL unten
-        E['verdichter'] = ha.state(ent('wp.verdichter'))['state'] == 'on'
+        _sg, _seit, E['verdichter'], _tot = wp_lauf_lesen(ha); E['sg4'] = _sg == 'on'   # V9: + seit wann; WP_OHNE_SG4_V1 (V152): ohne Kontakt der Verdichter; WP_MELDUNG_TOT_V1 (V161)
+        E['sg4_seit'] = parse_iso(_seit) if _seit else None
+        if _tot: E['wp_meldung_tot'] = _tot
+        if _sg in SG4_TOT: E['sommer_block'] = True; E['sg4_tot'] = _sg; E['wp_gesperrt'] = True   # SG4_TOT_V1 (V118): tot ist nicht 'aus' -- gesperrt, AUSFALL unten
         E['wp_quelle'] = wp_quelle_lesen(ha, bool(E['sg4'] and E['verdichter'])) if _da('puffer') else None   # QUELLE_V1 (V148): Art der Quelle und Fuehler unter Last (nur das Paar mit Puffer rechnet mit wp_cop); gerechnet in vt_02 wp_quelle_reihe
         if not waerme_frei(_wer, 'waermepumpe'): E['sommer_block'] = True; E['wp_gesperrt'] = True   # WAERME_LISTE_V1 (V116): eine Waermepumpe, deren Paar der Kern nicht rechnet (ohne Speicher: dinge_hinweis; an einem anderen: waerme_ausfall), ist gesperrt -- ihre Fuehler gelesen wie V115
     if _da('hausakku'):
@@ -3489,6 +3585,11 @@ def lese_eingaenge(ha):
         _zn = ' . ' + _ZIEL_NIE_OHNE_PUFFER_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zn; E['dinge_status'] = E.get('dinge_status', '') + _zn
     if E.get('sg4_tot'):   # SG4_TOT_V1 (V118): der Fehlerkanal ist der Waerme-AUSFALL im Status (main haengt ihn an)
         E['waerme_ausfall'] = ((E['waerme_ausfall'] + '; ') if E.get('waerme_ausfall') else 'AUSFALL: ') + 'Waermepumpe gesperrt: SG4-Schalter %s' % E['sg4_tot']; E['waerme_ausfall'] = E['waerme_ausfall'][:200]
+    _ft = '; '.join(x_ for x_ in ((_wpl or {}).get('fuehler_tot'), E.get('fuehler_tot')) if x_)
+    if _ft:   # WF_FUEHLER_TOT_V1 (V161): derselbe Fehlerkanal; der Plan rechnet mit dem Ersatz
+        E['waerme_ausfall'] = (((E['waerme_ausfall'] + '; ') if E.get('waerme_ausfall') else 'AUSFALL: ') + _ft)[:200]
+    if E.get('wp_meldung_tot'):   # WP_MELDUNG_TOT_V1 (V161): derselbe Fehlerkanal, die Waermepumpe bleibt im Plan
+        E['waerme_ausfall'] = (((E['waerme_ausfall'] + '; ') if E.get('waerme_ausfall') else 'AUSFALL: ') + 'die Meldung, ob die W\u00e4rmepumpe l\u00e4uft, fehlt -- sie wird weiter geplant')[:200]
     if _OPT_NETZ and ziel_optimierung() == 'netz':   # OPTIMIERUNG_V1 (V140): nur mit Ziel netz ein Schluessel mehr in E, der Status nennt es einmal
         E['optimierung'] = 'netz'; _on = ' . ' + _OPT_NETZ_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _on; E['dinge_status'] = E.get('dinge_status', '') + _on
     _wph = wp_angehalten_lesen()   # WP_ANHALTEN_V1 (V134): nur mit der Datei ein Schluessel mehr in E (ohne sie E wie V133)

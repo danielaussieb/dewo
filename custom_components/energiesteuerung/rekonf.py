@@ -126,6 +126,8 @@ def standort_aus_entwurf(E, KAT):
             if isinstance(p, str):
                 k = next((k_ for k_, e_ in sorted(KAT['eintraege'].items()) if e_.get('gruppe') == 'rolle' and e_.get('platz') == p and e_.get('feld') == f), None)
             if isinstance(NM.get(k), dict) and NM[k].get('nur') and isinstance(w, str) and '.es_norm_' in w:   # AKKU_EVCC_V1: wie quelle_statt_norm -- eine Haelfte waehlt niemand
+                if k in _halb(KAT, NM):   # AKKU_RICHTUNG_V1: diese hat der Mensch eingerichtet, der Dialog fuehrt ihre Form
+                    RR[f] = {'schluessel': k, 'entity_id': w}
                 continue
             if k in NM and isinstance(NM[k], dict) and isinstance(NM[k].get('quelle'), str) and isinstance(w, str) and '.es_norm_' in w:
                 w = NM[k]['quelle']
@@ -207,6 +209,14 @@ def antworten_gespeichert(A, Q, plaetze):
     return dict({k: w for k, w in A.items() if k not in G or k.startswith('adapter.')}, **G)
 
 
+def hb_weg(G):
+    """HAUSBILD_V1: gespeicherte Antworten G -> die Pl\u00e4tze, die Home Assistant hier nicht misst. weg.<platz> nennt die Werte, an denen es liegt: was nur mit einem anderen Teil
+    wegfiel, folgt im Hausbild daraus."""
+    from . import kern as _kern
+    KE = _kern._A().katalog()['eintraege']
+    return {k[4:] for k, w in (G or {}).items() if isinstance(k, str) and k.startswith('weg.') and any((KE.get(x) or {}).get('platz') == k[4:] for x in str(w).split(','))}
+
+
 def hb_antworten(A, S, KW, Q, steller=None):
     """HAUSBILD_V1 (22.12.2026): die Antworten der Fragen zum Haus aus dem Standort S -> {hb.<frage>: text, alte Knoten, adapter.*, frage.* wie in A}. KW = Kennwerte je Platz, Q = GET standort
     oder Entwurf (antworten, nur_gezeigt), steller = wer je Stellweg stellt. Die gespeicherten Antworten gelten nur, wenn sie genau diesen Standort ergeben (Pl\u00e4tze,
@@ -219,8 +229,7 @@ def hb_antworten(A, S, KW, Q, steller=None):
     kw = {p: {k: w for k, w in v.items() if k in ('speicher', 'zapf_kwh_tag')} for p, v in KW.items() if isinstance(v, dict)}
     ng = [x for x in Q.get('nur_gezeigt') or () if isinstance(x, dict)]
     G = Q.get('antworten') if isinstance(Q.get('antworten'), dict) else {}
-    KE = _kern._A().katalog()['eintraege']   # weg.<platz> nennt die Werte, an denen es liegt: was nur mit einem anderen Teil wegfiel, folgt im Hausbild daraus
-    ohne = {k[4:] for k, w in G.items() if isinstance(k, str) and k.startswith('weg.') and any((KE.get(x) or {}).get('platz') == k[4:] for x in str(w).split(','))}
+    ohne = hb_weg(G)
 
     T = {k: w for k, w in G.items() if isinstance(k, str) and k.startswith(_kern.HB_VOR) and isinstance(w, str)}
     try:
@@ -238,16 +247,26 @@ def hb_antworten(A, S, KW, Q, steller=None):
     return _kern.antworten_neu(dict(F, **dict({k: w for k, w in A.items() if k not in alt}, **T)))
 
 
-def quelle_statt_norm(S, NM, alle=False):
+def _halb(KAT, NM):
+    """AKKU_RICHTUNG_V1: die Rollen, deren Haelfte eines Werts mit Vorzeichen ein Mensch eingerichtet hat (nicht evccs eigener Wert)."""
+    from . import kern as _kern
+    return _kern.akku_halb_heute(KAT, NM)
+
+
+def quelle_statt_norm(S, NM, alle=False, KAT=None):
     """ROLLEN_NORM_V1 (21.12.2026): S (standort_aus_anzeige) mit der Quelle statt der internen Norm-Entity (NM = normierung des Standorts, GET standort).
-    alle: auch Summe (Liste der Quellen) und Paar (Bezug; die Einspeisung in S['minus']) -- sonst bleiben sie, der Dialog fuehrt ihre Form selbst."""
+    alle: auch Summe (Liste der Quellen) und Paar (Bezug; die Einspeisung in S['minus']) -- sonst bleiben sie, der Dialog fuehrt ihre Form selbst. Ebenso (KAT) Laden und Entladen
+    aus einem Wert mit Vorzeichen (AKKU_RICHTUNG_V1); evccs eigener faellt."""
     if S is None or not isinstance(NM, dict):
         return S
     W, minus = dict(S.get('wahl') or {}), {}
+    halb = _halb(KAT, NM) if KAT is not None else {}
     for k, f in NM.items():
         if not isinstance(f, dict) or not isinstance(W.get(k), str) or '.es_norm_' not in W[k]:
             continue
-        if f.get('nur'):   # AKKU_EVCC_V1: eine Haelfte eines Werts mit Vorzeichen waehlt niemand -- kern.akku_teilen setzt sie beim Bauen wieder
+        if k in halb:
+            W[k] = f['quelle'] if alle else W[k]
+        elif f.get('nur'):   # AKKU_EVCC_V1: eine Haelfte eines Werts mit Vorzeichen waehlt niemand -- kern.akku_teilen setzt sie beim Bauen wieder
             del W[k]
         elif isinstance(f.get('quelle'), str):
             W[k] = f['quelle']
@@ -258,10 +277,10 @@ def quelle_statt_norm(S, NM, alle=False):
     return dict(S, wahl=W, minus=minus)
 
 
-def heute_rollen(S, NM):
+def heute_rollen(S, NM, KAT=None):
     """HEUTE_BLEIBT_V1 (22.12.2026, dritter Blick des Zweitpruefers), rein: die Entities des Standorts S (standort_aus_*; NM seine Umrechnungen) -> {entity: [rolle]}; Quellen
     statt Norm-Entity, gemessene Geraete mit []."""
-    S = quelle_statt_norm(S, NM, alle=True) or {}
+    S = quelle_statt_norm(S, NM, alle=True, KAT=KAT) or {}
     E = {x: [] for x in S.get('geraete') or []}
     for W in (S.get('wahl') or {}, S.get('minus') or {}):
         for k, w in sorted(W.items()):
@@ -301,12 +320,14 @@ def norm_behalten(S, NM, Z, KAT):
         e = K.get(k) or {}
         q = f.get('quelle') if isinstance(f, dict) else None
         d = D.get(e.get('platz'))
+        z = ((Z or {}).get(q) or {}) if isinstance(q, str) else {}
+        if k in da and 'zustand_aus' in e and z.get('heute_fehlt') and isinstance(da[k], dict) and da[k].get('quelle') == q:   # ZUSTAND_TEXT_V1: Home Assistant kennt sie gerade nicht -- geraten ist die Einheit, gewusst die Form von heute
+            neu[k] = (e['platz'], e['feld'], deepcopy(f)); continue
         if k in da or not isinstance(q, str) or d is None or (d.get('rollen') or {}).get(e.get('feld')) != q:
             continue
-        z = (Z or {}).get(q) or {}
-        if str(z.get('state')).lower() in ('unknown', 'unavailable', 'none', '') or f.get('reihe'):
+        if str(z.get('state')).lower() in ('unknown', 'unavailable', 'none', '') or f.get('reihe') or f.get('an_wenn_text'):   # ZUSTAND_TEXT_V1: auch, wenn er gerade einen Text zeigt, den die App nicht kennt
             neu[k] = (e['platz'], e['feld'], deepcopy(f))
-    halb = {k: f for k, f in (NM or {}).items() if isinstance(f, dict) and f.get('nur') and k in K and K[k].get('platz') in D}   # AKKU_EVCC_V1: evcc ist gerade weg
+    halb = {k: f for k, f in (NM or {}).items() if isinstance(f, dict) and f.get('nur') and k in K and K[k].get('platz') in D and k not in _halb(KAT, NM)}   # AKKU_EVCC_V1: evcc ist gerade weg
     if halb and not any((D[K[k]['platz']].get('rollen') or {}).get(K[k]['feld']) or k in (S.get('fehlt_hier') or ()) for k in halb):
         neu.update({k: (K[k]['platz'], K[k]['feld'], deepcopy(f)) for k, f in halb.items()})
     if not neu:
@@ -332,6 +353,7 @@ def kennwerte_geaendert(S, stand, antworten, leer=()):
     alt, neu, KW = baum(stand['antworten'], stand['plaetze']), baum(antworten, {d.get('platz') for d in S.get('dinge') or []}), stand['kennwerte']
     HB = _kern.hausbild()   # HAUSBILD_V1: sagte der Standort von heute nicht alles, hat erst die Antwort den Weg der W\u00e4rme bestimmt
     offen = HB is not None and any(str(k).startswith(_kern.HB_VOR) for k in stand['antworten']) and bool(HB.runde(HB.aus_text(stand['antworten'])))
+    weg = lambda x: {p: k['speicher'] for p, k in x.items() if (k or {}).get('speicher')}
     S = deepcopy(S); W = {}
     for d in S.get('dinge') or []:
         p = d.get('platz')
@@ -345,6 +367,10 @@ def kennwerte_geaendert(S, stand, antworten, leer=()):
                 N[k] = w
             if (k in N and N[k] != w) or (k not in N and ((a_ is not None and n_ is None and (w == a_ or k == 'zapf_kwh_tag')) or (offen and n_ is None and k == 'speicher') or '%s.%s' % (p, k) in leer)):
                 L.add(k)
+        if HB is not None and weg(alt) == weg(neu) and 'speicher' in H and 'speicher' not in N and 'speicher' not in L:   # WEG_AUS_ENTWURF_V1: der Motor nimmt den Weg der W\u00e4rme nur aus dem Entwurf -- was die Antworten nicht \u00e4ndern, steht darum da
+            N['speicher'] = H['speicher']
+        if N.get('speicher') and 'speicher' not in H:   # VERKNUEPFT_V1: unter Konfigurieren abgew\u00e4hlt ('' im Overlay), hier wieder gew\u00e4hlt -- die Antwort von jetzt gilt
+            L.add('speicher')
         if L:
             W[p] = sorted(L)
     if W:

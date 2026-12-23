@@ -1,13 +1,13 @@
 // Energiesteuerung -- "Was die App gelernt hat" (LERNKARTE_V1 22.12.2026; Nutzer 22.12.: sehen, was gelernt wurde, woraus und was es bewirkt, "mit moeglichst
 // wenig Text"; einen Tag oder ein Geraet ausnehmen und das zuruecknehmen). Je Gelerntem eine Zeile mit kleinem Bild; angetippt: Gelernt, Woraus, Wirkung.
 // Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin}). holen() -> Antwort von energiesteuerung/lernen,
-// senden(art, name, an) -> {ok, grund}. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
+// senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "LERNKARTE_V1";
+export const VERSION = "LERNKARTE_V2";   // V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
 const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
 const NS = "http://www.w3.org/2000/svg";
-const NAME = { verbrauch: "Hausverbrauch", geraete: "Haushaltsger\u00e4te", sonne: "Sonnenstrom", akku: "Hausakku", wp: "W\u00e4rmepumpe", puffer: "Puffer", haus: "Haus" };
-const EINHEIT = { sonne: "\u00a0%", akku: "\u00a0kWh", wp: "\u00a0kWh W\u00e4rme", puffer: "\u00a0kWh", haus: "\u00a0\u00b0C" };
+const NAME = { verbrauch: "Hausverbrauch", geraete: "Haushaltsger\u00e4te", sonne: "Sonnenstrom", akku: "Hausakku", wp: "W\u00e4rmepumpe", puffer: "Puffer", heizbedarf: "Heizbedarf", haus: "Haus" };
+const EINHEIT = { sonne: "\u00a0%", akku: "\u00a0kWh", wp: "\u00a0kWh W\u00e4rme", puffer: "\u00a0kWh", heizbedarf: "\u00a0kWh im Jahr", haus: "\u00a0\u00b0C" };
 const STELLEN = { sonne: 0, akku: 1, wp: 1, puffer: 0, haus: 1 };
 const WOTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -31,7 +31,11 @@ export function vor(d, jetzt) {   // Tag -> "heute" | "gestern" | "vor 5 Tagen"
 }
 function alter(d, jetzt) { return Math.round((jetzt - datum(d)) / TAG_MS - 0.5); }
 function takt(t) { return t < 1.5 ? "jeden Tag" : "alle " + Math.round(t) + " Tage"; }
-function wert(id, w) { return zahl(id === "sonne" ? w * 100 : w, STELLEN[id] === undefined ? 1 : STELLEN[id]) + (EINHEIT[id] || ""); }
+function rund(w) { return typeof w === "number" && isFinite(w) ? String(Math.round(w)).replace(/\B(?=(\d{3})+$)/g, ".") : "?"; }   // 17200 -> 17.200
+function wert(id, w) {
+  if (id === "heizbedarf") return rund(w) + EINHEIT[id];
+  return zahl(id === "sonne" ? w * 100 : w, STELLEN[id] === undefined ? 1 : STELLEN[id]) + (EINHEIT[id] || "");
+}
 
 // eine Karte der App -> der Satz ihrer Zeile
 export function satz(k) {
@@ -46,6 +50,7 @@ export function satz(k) {
     case "akku": return "voll geladen kommen " + zahl(k.wert, 1) + " von " + zahl(k.von, 1) + "\u00a0kWh heraus";
     case "wp": return "1 kWh Strom macht " + zahl(k.wert, 1) + "\u00a0kWh W\u00e4rme";
     case "puffer": return "voll bei " + zahl(k.wert, 0) + " kWh";
+    case "heizbedarf": return "rund " + rund(k.wert) + " kWh W\u00e4rme im Jahr" + (k.angenommen ? ", gemessen" : k.geschaetzt ? ", gesch\u00e4tzt" : ", wie angegeben");
     case "haus": return "k\u00fchlt ohne Heizung nachts etwa " + zahl(k.wert, 1) + "\u00a0\u00b0C ab";
     default: return "";
   }
@@ -57,9 +62,20 @@ function wirkung(k) {
     case "akku": return "Aus 10 kWh im Akku plant die App " + zahl((10 * k.wert) / k.von, 1) + " kWh f\u00fcrs Haus ein.";
     case "wp": return "So viel Strom plant die App f\u00fcr W\u00e4rme ein (bei " + zahl(k.bei_c, 0) + " \u00b0C im Puffer" + (k.quelle_c === undefined ? "" : " und " + zahl(k.quelle_c, 1) + " \u00b0C drau\u00dfen oder im Boden") + "; ist es k\u00e4lter, braucht sie mehr).";
     case "puffer": return "Die W\u00e4rmepumpe l\u00e4dt den Puffer h\u00f6chstens bis " + zahl(k.grenze || k.wert, 0) + " kWh" + (k.grenze ? ", so ist es eingestellt." : ".");
+    case "heizbedarf": return "Bei 0\u00a0\u00b0C drau\u00dfen plant die App " + rund(k.tag_0c) + " kWh W\u00e4rme am Tag ein.";
     case "haus": return "Z\u00e4hlt, wenn die Heizung pausiert, etwa im Urlaub (Beispiel: au\u00dfen 5 \u00b0C, 10 Stunden).";
     default: return "";
   }
+}
+// wie weit das Messen des Heizbedarfs ist, ein Satz
+export function heizstand(k) {
+  if (k.zustand === "aus") return "Die App lernt diesen Wert nicht.";
+  if (k.zustand === "ausgesetzt") return "Das Lernen dieses Werts ruht, weil er geschadet hat.";
+  if (k.sperre_bis) return "Der Z\u00e4hler sprang pl\u00f6tzlich. Bis " + kurz(k.sperre_bis) + " gilt die Angabe. Bitte pr\u00fcfe ihn.";
+  if (k.vorschlag) return "Gemessen an den letzten kalten Tagen. Nimm es nicht an, wenn du nebenbei mit einem Ofen heizt.";
+  if (k.angenommen) return "Diesen Wert hast Du angenommen.";
+  if (k.fehlen) return "Noch " + k.fehlen + (k.fehlen === 1 ? " kalter Tag" : " kalte Tage") + ", dann vergleicht die App ihre Messung damit.";
+  return k.messwert && Math.abs(k.messwert / k.wert - 1) > 0.12 ? "Die Messung ist noch nicht eindeutig." : "Die Messung passt dazu.";
 }
 export function auffaellig(karten, jetzt) {   // Tage, die der Mensch ansehen sollte
   const v = (karten || []).find((k) => k.id === "verbrauch");
@@ -82,10 +98,10 @@ export class Gelerntes {
     return Object.keys(a.tage || {}).sort().map((n) => ["tag", n]).concat(Object.keys(a.geraete || {}).sort().map((n) => ["geraet", n]));
   }
   _darf() { return !!(this._d.ausnehmen && this._o.admin()); }
-  _setzen(art, name, an) {
+  _setzen(art, name, an, zahl_) {
     if (this._laeuft) return;
     this._laeuft = true; this._text = "wird gespeichert \u2026"; this._zeichnen(true);
-    this._o.senden(art, name, an).then((r) => {
+    this._o.senden(art, name, an, zahl_).then((r) => {
       this._text = r && r.ok ? "Gespeichert. Der Plan rechnet meist binnen einer Stunde damit." : "Nicht gespeichert: " + ((r && (r.grund || r.fehler)) || "keine Antwort");
     }, (e) => { this._text = "Nicht gespeichert: " + ((e && e.message) || e); })
       .then(() => { this._laeuft = false; return this.laden(); }).then(() => this._zeichnen(true));
@@ -102,9 +118,9 @@ export class Gelerntes {
     const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, this._o.admin(), new Date(jetzt).getDate()]);
     if (!immer && sig === this._sig) return;
     this._sig = sig;
-    const H = auffaellig(this._d.karten, jetzt), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
-    this._o.unter.textContent = H.length ? "Bitte ansehen: " + H.map((t) => kurz(t.d)).join(", ") : "und womit sie rechnet";
-    this._o.unter.classList.toggle("lk-hin", H.length > 0);
+    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
+    this._o.unter.textContent = H.length || V ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(H.map((t) => kurz(t.d))).join(", ") : "und womit sie rechnet";
+    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V);
     box.appendChild(stil());
     for (const k of this._d.karten) box.appendChild(this._zeile(k, H, jetzt));
     const aus = this._ausgenommen();
@@ -129,11 +145,11 @@ export class Gelerntes {
     this._o.ort.replaceChildren(box);
   }
   _zeile(k, H, jetzt) {
-    const auf = this._auf === k.id, box = el("div", "lk-e"), b = el("button", "lk-kopf"), hin = k.id === "verbrauch" && H.length > 0;
+    const auf = this._auf === k.id, box = el("div", "lk-e"), b = el("button", "lk-kopf"), hin = (k.id === "verbrauch" && H.length > 0) || !!k.vorschlag;
     box.setAttribute("data-karte", k.id);
     b.type = "button"; b.setAttribute("aria-expanded", String(auf));
     const t = el("span", "lk-text");
-    t.append(el("b", "", NAME[k.id] || k.id), el("span", hin ? "lk-hin" : "lk-satz", hin ? kurz(H[H.length - 1].d) + " ungew\u00f6hnlich hoch" : satz(k)));
+    t.append(el("b", "", NAME[k.id] || k.id), el("span", hin ? "lk-hin" : "lk-satz", k.vorschlag ? "gemessen eher " + rund(k.vorschlag) + " statt " + rund(k.wert) + " kWh im Jahr" : hin ? kurz(H[H.length - 1].d) + " ungew\u00f6hnlich hoch" : satz(k)));
     b.append(el("span", "lk-pkt " + (hin ? "lk-y" : "lk-ok"), hin ? "!" : "\u2713"), t, mini(k), el("span", "lk-pfeil", auf ? "\u2304" : "\u203a"));
     b.firstChild.title = hin ? "bitte ansehen" : "in Ordnung";
     b.addEventListener("click", () => { this._auf = auf ? null : k.id; this._wahl = null; this._text = ""; this._zeichnen(true); });
@@ -146,19 +162,30 @@ export class Gelerntes {
   _einzeln(k, jetzt) {
     const o = el("div", "lk-det"), v = k.id === "verbrauch";
     const F = v ? k.tage.map((t) => ({ d: t.d, w: t.kwh, aus: t.aus, hoch: t.hoch, we: t.wochenende })) : k.faelle || [];
-    if (v) this._teil(o, "Gelernt", stunden(k)); else this._teil(o, "Gelernt", el("b", "", satz(k)));
+    if (v) this._teil(o, "Gelernt", stunden(k)); else this._teil(o, k.id === "heizbedarf" && !k.angenommen ? "Im Plan" : "Gelernt", el("b", "", satz(k)));
     if (F.length) {
       const w = F.find((x) => this._wahl === x.d), z = el("div", "lk-wahl");
       if (w) {
         z.appendChild(el("b", "", kurz(w.d) + ": " + (v ? zahl(w.w, 1) + " kWh" : wert(k.id, w.w)) + (w.aus === "hand" ? ", ausgenommen" : w.aus ? ", zum Teil nicht mitgelernt" : "")));
         const n = alter(w.d, jetzt);
         if (this._darf() && k.id !== "sonne" && w.aus !== "hand" && n >= 1 && n <= AUS_TAGE) { const b = this._knopf("Diesen Tag nicht mitlernen", () => this._setzen("tag", w.d, true)); b.setAttribute("data-aus", w.d); z.appendChild(b); }
-      } else z.appendChild(el("span", "lk-grau", (v ? F.length + " Tage" : F.length === 1 ? "1 Messung" : F.length + " Messungen") + ", " + kurz(F[0].d) + " bis " + kurz(F[F.length - 1].d) + ". Antippen f\u00fcr Einzelheiten."));
+      } else z.appendChild(el("span", "lk-grau", (v ? F.length + " Tage" : F.length === 1 ? "1 Messung" : F.length + " Messungen") + ", " + kurz(F[0].d) + " bis " + kurz(F[F.length - 1].d) + " Antippen f\u00fcr Einzelheiten."));
       this._teil(o, "Woraus", this._saeulen(k, F, v), z);
     }
     const t = wirkung(k);
     if (t) this._teil(o, "Wirkung", el("span", "", t));
+    if (k.id === "heizbedarf") this._teil(o, k.vorschlag ? "Vorschlag" : "Stand", ...this._heiz(k));
     return o;
+  }
+  // Heizbedarf: annehmen, zurueck, nicht lernen
+  _heiz(k) {
+    const w = el("div", "lk-wahl"), n = (text, art, an, zahl_) => { const b = this._knopf(text, () => this._setzen(art, k.id, an, zahl_)); b.setAttribute("data-wert", art + (an ? "-an" : "-aus")); w.appendChild(b); };
+    if (this._darf()) {
+      if (k.vorschlag) n("Mit " + rund(k.vorschlag) + " kWh rechnen", "wert", true, k.vorschlag);
+      if (k.angenommen) n("Zur\u00fcck zur Angabe (" + rund(k.angabe) + " kWh)", "wert", false);
+      if (k.zustand === "aus" || k.zustand === "ausgesetzt") n("Wieder lernen", "lernen", false); else n("Nicht lernen", "lernen", true);
+    }
+    return [el("span", "", heizstand(k)), w];
   }
   // je Fall eine Saeule (Verbrauch) oder ein Punkt (Messungen), jede ein Knopf
   _saeulen(k, F, v) {

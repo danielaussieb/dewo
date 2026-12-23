@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.45.0
+
+- Ein Ger&auml;t mit Fernstart l&auml;uft durch die ganze App: gew&auml;hltes Programm merken, wecken, einmal starten, Lauf best&auml;tigen. Startet es nicht, bleibt der Fehler sichtbar (Integration 1.42.0).
+- Je Ausfall kommt eine Meldung und eine Entwarnung. Vorher konnten es an manchen Tagen viele werden.
+- Heizt eine W&auml;rmepumpe mit Z&auml;hler, lernt die App den W&auml;rmebedarf deines Hauses aus den eigenen Tagen und schl&auml;gt ihn unter &bdquo;Was die App gelernt hat&ldquo; vor. Er gilt erst, wenn du zustimmst.
+- Bringt deine Anlage weniger als vorhergesagt, z&auml;hlt ein Tag mit Abregelung nicht mehr mit.
+- Bei &bdquo;Strompreis jetzt&ldquo; steht kein Anbieter mehr, und ohne F&uuml;hler f&uuml;r die Abluft nennt die App den Grund statt einer Fehlernummer.
+- F&auml;llt ein Sensor aus, nennt die Meldung aufs Handy den Messwert, der fehlt, und was die App so lange nicht kann: Stromz&auml;hler, Ladestand, Pufferspeicher, Au&szlig;entemperatur, Solar-Prognose und W&auml;rmepumpe.
+- Kommt der Netzwert aus zwei Z&auml;hlern (Bezug und Einspeisung), meldet die App nachts keinen stehenden Z&auml;hler mehr, nur weil nichts eingespeist wird.
+- Was das Warmwasser heizt, l&auml;sst sich &auml;ndern, w&auml;hrend Ger&auml;te schalten (Integration 1.42.0).
+- Teile deines Hauses, die die App nur anzeigt, tragen jetzt die &uuml;blichen Namen: Pufferspeicher, Warmwasserspeicher, Nebengeb&auml;ude.
+- &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo; holt auch wieder, was du davor unter &bdquo;Konfigurieren&ldquo; ge&auml;ndert hattest. Stellt die App an der W&auml;rmepumpe gerade noch etwas zur&uuml;ck, wartet sie damit. Ist das bisherige Ger&auml;t gerade nicht erreichbar, sagt sie dir, was dort noch einzustellen ist.
+- Richtest du die Steuerung von Hausakku oder W&auml;rmepumpe sp&auml;ter &uuml;ber Home Assistant ein oder &auml;nderst sie, &uuml;bernimmt die App das jetzt (Integration 1.42.0).
+- Ein bestandener Schalt-Test gilt weiter, wenn du nur Name, Reihenfolge oder Uhrzeit eines Ger&auml;ts &auml;nderst.
+- Laden und Entladen des Akkus liest die App auch ohne evcc aus einem Wert mit Plus und Minus (Integration 1.42.0). Misst niemand seine Leistung, sagt sie es.
+- Meldet dein Wechselrichter nachts nichts, rechnet die App den Verbrauch deines Hauses trotzdem weiter.
+- F&auml;llt ein F&uuml;hler am Puffer, der Au&szlig;enf&uuml;hler oder die Meldung &bdquo;W&auml;rmepumpe l&auml;uft&ldquo; aus, plant die App weiter und sagt, was fehlt. Vorher gab es so lange keinen Plan oder die W&auml;rmepumpe blieb aus.
+- Der Hausakku wird seltener hin und her geschaltet, auch beim Laden aus dem Netz.
+- L&auml;uft die W&auml;rmepumpe schon f&uuml;rs Warmwasser, macht sie es in einem Zug warm, statt kurz darauf noch einmal zu starten.
+- F&auml;llt die Solar-Prognose aus, rechnet die App mit dem letzten Stand weiter und sagt es.
+- Hast du die Adresse von evcc entfernt, tr&auml;gt die App sie beim n&auml;chsten &Uuml;bernehmen nicht wieder ein.
+
 ## 0.44.0
 
 - Den W&auml;rmebedarf rechnet die App aus deinem bisherigen Verbrauch (Integration 1.41.0). Ohne Angabe nimmt sie ein &uuml;bliches Haus, auch wenn es keinen Heizwasser-Beh&auml;lter gibt.

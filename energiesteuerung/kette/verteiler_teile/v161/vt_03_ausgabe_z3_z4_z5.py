@@ -861,7 +861,7 @@ def auto_gemessen_ladung(ha, E, jetzt=None):
 #   Widerlegt, wenn die geschaetzte Restmenge bei mehr als der Haelfte der Ladungen um mehr als die Haelfte danebenliegt.
 # ZWEITES_AUTO_V1: kennt evcc mehr Autos als Ladepunkte, nennt der Plan, wann nach der laufenden Ladung noch Sonne fuer das andere uebrig ist, und ein Ladeziel des Autos, das
 #   gerade nicht steckt. Nur Text (kein Attribut: die Meldung an HA steht am Referenzstandort an der 16-kB-Grenze), die Rechnung aendert sich nicht: evcc nennt fuer ein nicht angestecktes Auto keinen Ladestand (0.321.1).
-# Rueckweg: sed -i 's/^_LADUNG_GELERNT = True/_LADUNG_GELERNT = False/;s/^_ZWEITES_AUTO = True/_ZWEITES_AUTO = False/' verteiler_teile/v160/vt_03_ausgabe_z3_z4_z5.py
+# Rueckweg: sed -i 's/^_LADUNG_GELERNT = True/_LADUNG_GELERNT = False/;s/^_ZWEITES_AUTO = True/_ZWEITES_AUTO = False/' verteiler_teile/v161/vt_03_ausgabe_z3_z4_z5.py
 _LADUNG_GELERNT = True
 _ZWEITES_AUTO = True
 _LG_FASSUNG = 'LADUNGEN_V1'

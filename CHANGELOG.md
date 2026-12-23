@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.42.0 (Integration) und 0.45.0 (App)
+
+- **Geschirrsp&uuml;ler startet von selbst mit deinem Programm:** Einr&auml;umen, am Ger&auml;t das Programm w&auml;hlen, T&uuml;r zu. Die App merkt sich das Programm, weckt das Ger&auml;t zur g&uuml;nstigsten Zeit und startet es genau einmal. &bdquo;Fertig bis&ldquo; kann von der Tageszeit abh&auml;ngen, zum Beispiel abends bis 6 Uhr. Gebaut f&uuml;r Ger&auml;te mit Fernstart; das Programm setzt sie bei Miele.
+- **Nachricht vor dem Start:** &Uuml;bernimmt die App ein Ger&auml;t von selbst, sagt sie es aufs Handy, mit Startzeit und dem Knopf &bdquo;Nicht starten&ldquo;.
+- **&bdquo;Motor stellt Ger&auml;te&ldquo; stimmt:** Die Anzeige stand immer auf &bdquo;aus&ldquo;. Jetzt nennt sie, was die App gerade in der Hand hat.
+- **Zusatzakku:** Der zweite, kleine Akku hei&szlig;t &uuml;berall so statt &bdquo;Balkonakku&ldquo;.
+- **&Uuml;bliche Begriffe:** Die Einrichtung sagt jetzt Warmwasser, Pufferspeicher, Warmwasserspeicher (Boiler), Solarthermie, Nebengeb&auml;ude und Zusatzakku. Auf jeder Seite steht nur noch ein Thema: Heizung, Warmwasser und Speicher, Strom oder Strom f&uuml;r die W&auml;rmepumpe.
+- **Heizstab beim Warmwasser:** Ob es einen Heizstab gibt, kreuzt du gleich dort an. In welchem Speicher er steckt, fragt die Einrichtung nur, wenn es zwei gibt.
+- **Weniger Fragen:** Ob noch etwas anderes deine Ger&auml;te schaltet (zum Beispiel eine Steuerbox nach &sect; 14a), fragt die Einrichtung nicht mehr. Wer es braucht, tr&auml;gt es unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Wer schaltet was&ldquo; ein.
+- **Dynamischer Tarif:** Kommt dein Preis von Tibber, steht dabei, dass du keinen Preis eintragen musst.
+- **Haushaltsstrom im Jahr:** Gemeint ist, was alle Ger&auml;te im Haus zusammen verbrauchen, egal ob aus dem Netz oder von der eigenen PV. Abziehen musst du nichts.
+- **Himmelsrichtung in Grad:** F&uuml;r deine Module geht jetzt jeder Winkel, nicht nur die acht Himmelsrichtungen.
+- **Kurzer Abschluss:** Oben stehen drei Zeilen: was die App kennt, was noch fehlt und wie es weitergeht. Alles andere steht unter &bdquo;Einzelheiten&ldquo;.
+- **Fragen, auf die du keine Antwort hast:** Kennst du deinen Strompreis oder die Gr&ouml;&szlig;e des Hausakkus nicht, dr&uuml;ckst du noch einmal auf den Knopf. Die App rechnet dann vorerst mit 37 Cent oder 5 kWh und sagt es am Ende.
+- **Fehler stehen an der Frage:** Passt eine Antwort nicht, steht der Grund direkt daran. Tr&auml;gst du einen Preis in Euro statt in Cent ein, fragt die Einrichtung nach.
+- **Stromvertrag &auml;ndern:** Gefragt werden nur noch Vertrag und Preis. Wer deine W&auml;rmepumpe und den Hausakku schaltet, bleibt, wie es war.
+- **Nur, was du &auml;ndern willst:** &bdquo;Wer schaltet was&ldquo; stellt nur noch die Frage, die du ausgew&auml;hlt hast. &bdquo;Neu konfigurieren&ldquo; zeigt nur Felder, die n&ouml;tig sind oder schon einen Wert haben. Freiwillige Sensoren tr&auml;gst du unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; nach.
+- **Angenommene Zahlen:** Rechnet die App mit einer Zahl, die du nicht angegeben hast, steht sie auch sp&auml;ter als angenommen da und nicht als deine Angabe.
+- **Steuerung sp&auml;ter &auml;ndern:** W&auml;hlst du f&uuml;r Hausakku oder W&auml;rmepumpe sp&auml;ter andere Schalter in Home Assistant oder &bdquo;Gar nicht&ldquo;, gilt das nach dem &Uuml;bernehmen (App 0.45.0). L&auml;sst du die Felder leer, bleibt es, wie es ist.
+- **evcc:** Soll evcc bei dir schalten, fragt &bdquo;Entwurf der Einrichtung &uuml;bernehmen&ldquo; gleich nach seiner Adresse.
+- **Was das Warmwasser heizt:** Ob W&auml;rmepumpe, Holzkessel, Solarthermie oder der Pufferspeicher dein Warmwasser heizt, &auml;nderst du jetzt unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; einzeln. Der Plan rechnet nach wenigen Minuten damit, ohne Neustart.
+- **Zur&uuml;ck hei&szlig;t ganz zur&uuml;ck:** &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo; holt auch Sensoren und Zahlen wieder, die du vorher unter &bdquo;Konfigurieren&ldquo; ge&auml;ndert hattest. Was du seitdem eingetragen hast, bleibt.
+- **Uhrzeit &auml;ndern ohne neuen Schalt-Test:** &Auml;nderst du bei einem Ger&auml;t nur den Namen, die Reihenfolge oder bis wann es fertig sein soll, gilt der bestandene Test weiter.
+- **Akku mit einem Wert f&uuml;r Laden und Entladen:** Zeigt dein Akku beides in einem Wert mit Plus und Minus, fragt die Einrichtung, was Plus hei&szlig;t, auch ohne evcc und auch in kW. Vorher z&auml;hlte die App das Laden als Verbrauch im Haus. Nachtragen oder umdrehen: &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; &rarr; &bdquo;Sensor austauschen&ldquo;.
+- **W&auml;rmepumpe, die ihren Betrieb nur als Text meldet:** Ein Wert wie &bdquo;heating&ldquo; und &bdquo;standby&ldquo; gen&uuml;gt jetzt, damit die App wei&szlig;, ob sie l&auml;uft.
+- **Die Ladestation ist kein Akku:** Die Ladeleistung einer Wallbox steht nicht mehr beim Hausakku zur Wahl.
+- **&bdquo;Werte &auml;ndern&ldquo; ohne &Auml;nderung:** Best&auml;tigst du ein Ger&auml;t, ohne etwas zu &auml;ndern, bleibt alles, wie es ist.
+- **Akku sperren, wenn der kleinste Wert nicht 0 ist:** Manche Wechselrichter lassen als Entladegrenze zum Beispiel nur 10 W zu. Die Einrichtung nimmt dann diesen Wert und sagt es.
+- **Kein &bdquo;Wert fehlt&ldquo; mehr im Anlagenbild:** Rechnet die App einen Wert um, weil dein Sensor zum Beispiel in kW misst, andersherum z&auml;hlt oder aus zwei Wechselrichtern kommt, stand auf der Seite &bdquo;Wert fehlt&ldquo;. Jetzt stehen Wert und Verlauf da.
+- **Balkonkraftwerk neben der Dachanlage:** Den Z&auml;hler des einen schl&auml;gt die Einrichtung nicht mehr f&uuml;r beide vor. H&auml;ngt ein Z&auml;hler an einem anderen Ger&auml;t als die PV-Leistung, fragt sie.
+- **Fester Strompreis:** Wechselst du von einem st&uuml;ndlich wechselnden zu einem festen Strompreis, fragt niemand mehr nach dem Aufschlag auf den B&ouml;rsenpreis.
+- **Strom der W&auml;rmepumpe:** Erkennt die Einrichtung den Stromsensor der W&auml;rmepumpe nicht sicher, fragt sie danach. Ohne ihn z&auml;hlt ihr Strom zum Haushalt.
+- **SG-Ready-Kontakt bleibt:** Schaltet die App deine W&auml;rmepumpe &uuml;ber Home Assistant und liest am SG-Ready-Kontakt nur, ob sie l&auml;uft, ging der Kontakt beim Neu konfigurieren verloren. Jetzt bleibt er.
+- **Ger&auml;t gerade nicht erreichbar:** Antwortet dein Akku oder deine W&auml;rmepumpe gerade nicht, kommst du beim Neu konfigurieren trotzdem weiter, und die Einstellungen bleiben. Wechselst du in dem Moment auf ein anderes Ger&auml;t, sagt dir das &Uuml;bernehmen, was am alten noch einzustellen ist (App 0.45.0).
+- **Gr&ouml;&szlig;e des Hausakkus:** Tr&auml;gst du sie nach, rechnet die App eine nur angenommene Lade- und Entladeleistung neu.
+
 ## 1.41.0 (Integration) und 0.44.0 (App)
 
 - **Verbrauch der Heizung:** Plant die App deine Heizung mit, fragt die Einrichtung, wie viel die Heizung bisher im Jahr verbraucht hat, in der Einheit deiner Rechnung: Gas, &Ouml;l, Pellets, Holz, Fernw&auml;rme oder Strom der W&auml;rmepumpe. Wohnfl&auml;che und Baujahr gehen auch. Die App rechnet daraus, wie viel W&auml;rme das Haus bei K&auml;lte braucht, und fragt vorher, ob das stimmt. Kennt Home Assistant deinen Gasz&auml;hler, schl&auml;gt sie die Zahl selbst vor. Sp&auml;ter &auml;nderbar unter &bdquo;Konfigurieren &rarr; Anlage &auml;ndern &rarr; Verbrauch der Heizung&ldquo;.

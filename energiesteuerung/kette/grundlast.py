@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
+"""grundlast.py -- GRUNDLAST_V11 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
+in V10); V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
 noch einmal dazu; jetzt zieht die Grundlast genau das ab, was der Plan dazurechnet -- Abschnitt WP_SCHAETZ_V1); V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
 Weg A die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) -- sonst zaehlte sein Laden als Verbrauch des Hauses und sein Entladen fehlte; gemessen an einem Haus
 mit evcc: 3200 statt 700 W beim Laden, 0 statt 500 W nachts); V8 (14.12.2026, Paket 10, ABZUG_JE_V1: das Attribut teile traegt zusaetzlich abzug_je {Teil: W} -- je lesbarem Abzug
@@ -37,6 +38,7 @@ Tot ist nicht fehlend:
   Netz unlesbar                         -> keine Zahl (Sensor online, Zustand unknown), Status FEHLER
   Wechselrichter unlesbar, Sonne unter dem Horizont (sun.sun)   -> 0 (nachts melden reine PV-Wechselrichter nichts), Status 'NACHT: n ... still'
                                         (nie OK: ein Hybrid mit Akku liefert auch nachts -- still ist dann zu niedrig, darum sichtbar)
+  V11 PV_SCHLAEFT_V1: ohne Wechselrichter-Liste (Weg A) gilt fuer die PV-Leistung dasselbe, nachts und in der Daemmerung
   V4 DAEMMERUNG_V1: Wechselrichter unlesbar, Sonne ueber dem Horizont, Sonnenhoehe (Attribut elevation von sun.sun) lesbar und unter
                                         DAEMMERUNG_GRAD -> 0, Status 'DAEMMERUNG: n von m ... still bei Sonnenhoehe x Grad, als 0' (nie OK);
                                         teile wr_daemmerung_still und sonne_grad (wr_nachts_still bleibt die Nacht). Gemessen 15.11. (G1511):
@@ -69,7 +71,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V10'   # WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V11'   # AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -222,6 +224,7 @@ def standort_lesen():
     netto = None if aus and rein else ein('akku.w_evcc')   # AKKU_NETTO_V1: nur eine Richtung gemessen -> die andere fehlte; dann gilt die Leistung mit Vorzeichen allein
     return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
+            'akku_fehlt': None if li('pv.ac_w') or netto or (aus and rein) or platz('hausakku') is not True else 'Entladen' if rein else 'Laden' if aus else 'Leistung',   # AKKU_FEHLT_V1
             'wp_schaetz': None if li('wp.el_w') else wp_schaetz_lesen(),   # WP_SCHAETZ_V1
             'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
 
@@ -234,19 +237,15 @@ def rechne(S, Z, jetzt=None):
         if netz is None:
             return {'w': None, 'weg': None, 'status': 'FEHLER: Netz unlesbar (%s)' % (S['netz'] or 'keine Rolle netz.w'), 'teile': {}}
         teile['netz_w'] = round(netz)
-        nachts = None; hoehe = None
+        nachts = {'below_horizon': True, 'above_horizon': False}.get((Z.get(S.get('sonne')) or {}).get('state'))
+        hoehe = _hoehe(Z.get(S['sonne'])) if nachts is False else None   # DAEMMERUNG_V1: die Hoehe zaehlt nur bei Sonne ueber dem Horizont (nachts wie V3)
         if S['ac']:
             weg = 'Knoten'; summe = 0.0; still = 0; daemmer = 0
             for e in S['ac']:
                 v = _zahl(Z.get(e))
                 if v is None:
-                    if nachts is None:
-                        s = (Z.get(S['sonne']) or {}).get('state')
-                        nachts = {'below_horizon': True, 'above_horizon': False}.get(s)
-                        if nachts is False:   # DAEMMERUNG_V1: die Hoehe zaehlt nur bei Sonne ueber dem Horizont (nachts wie V3)
-                            hoehe = _hoehe(Z.get(S['sonne']))
-                            if hoehe is not None:
-                                teile['sonne_grad'] = hoehe
+                    if hoehe is not None:
+                        teile['sonne_grad'] = hoehe
                     if nachts is False and hoehe is not None and hoehe < DAEMMERUNG_GRAD:   # DAEMMERUNG_V1: Daemmerung -> 0, nie OK
                         daemmer += 1; v = 0.0
                     elif nachts is not True:
@@ -263,6 +262,9 @@ def rechne(S, Z, jetzt=None):
             for k, sg in (('pv', 1.0), ('akku_aus', 1.0), ('akku_ein', -1.0), ('akku_netto', 1.0)):
                 if S.get(k):
                     v = _zahl(Z.get(S[k]))
+                    if v is None and k == 'pv' and (nachts or hoehe is not None and hoehe < DAEMMERUNG_GRAD):   # PV_SCHLAEFT_V1: wie beim Ausgang oben -- viele Wechselrichter melden nachts nichts
+                        teile.update({'wr_n': 1, 'wr_nachts_still': 1} if nachts else {'wr_n': 1, 'wr_nachts_still': 0, 'wr_daemmerung_still': 1, 'sonne_grad': hoehe})
+                        v = 0.0
                     if v is None:
                         return {'w': None, 'weg': weg, 'status': 'FEHLER: %s unlesbar (%s)' % (k, S[k]), 'teile': teile}
                     teile[k + '_w'] = round(v); bus += sg * v
@@ -297,6 +299,9 @@ def rechne(S, Z, jetzt=None):
                 st.insert(0, geschaetzt)
             else:
                 st.append(geschaetzt if st else 'OK: ' + geschaetzt)
+        if S.get('akku_fehlt'):   # AKKU_FEHLT_V1: gerechnet wird wie immer, aber niemand soll die Zahl fuer genau halten
+            x = 'Hausakku: %s misst niemand, %s' % (S['akku_fehlt'], 'sein Entladen fehlt im Verbrauch' if S['akku_fehlt'] == 'Entladen' else 'sein Laden zaehlt als Verbrauch')
+            st.append(x if st else 'OK: ' + x)
         st = ' . '.join(st) or 'OK'
         return {'w': w, 'weg': weg, 'status': st, 'teile': teile}
     except Exception as x:
@@ -462,11 +467,19 @@ def selbsttest():
     ck(r_['teile']['abzug_je'] == {'wp.el_w': 1200, 'auto.w': 100} and 'heizstab.w unlesbar' in r_['status'], 'V8 abzug_je: Phasen als Betrag, ein toter Teil fehlt (nie 0) %s' % r_['teile'])
     r = rechne(dict(S, ac=None), Z)
     ck(r['w'] == int(800 + 9999 + 9999 - 9999 - 1800) and r['weg'] == 'A', 'Weg A ohne Wechselrichter-Liste %s' % r)
+    pn_ = lambda s_, h_=None, **m: rechne(dict(S, ac=None, abzug=[]), dict(Z, **dict({'ka': st('500'), 'ke': st('0'), 'p': st('unavailable'), 's': {'state': s_, 'attributes': {'elevation': h_}}}, **m)))   # PV_SCHLAEFT_V1 (V11)
+    ck((pn_('below_horizon')['w'], pn_('below_horizon')['status']) == (1300, 'NACHT: 1 von 1 Wechselrichtern still, als 0') and pn_('above_horizon', 3.0)['w'] == 1300 and pn_('above_horizon', 3.0)['status'].startswith('DAEMMERUNG: 1 von 1')
+       and rechne_bus(pn_('below_horizon'))['status'].startswith('NACHT'), 'V11 schlaeft die PV-Leistung nachts, zaehlt sie 0 %s' % pn_('below_horizon'))
+    ck([pn_(*x)['w'] for x in (('above_horizon', 30.0), ('above_horizon',), ('unavailable',))] == [None] * 3 and pn_('below_horizon', ka=st('unavailable'))['w'] is None and 'pv unlesbar' in pn_('above_horizon', 30.0)['status'],
+       'V11 am Tag, ohne Sonnenstand und beim Akku bleibt es ein Ausfall')
     N_ = dict(S, ac=None, akku_aus=None, akku_ein=None, akku_netto='kn', abzug=[])   # AKKU_NETTO_V1 (V9)
     r, r_ = rechne(N_, dict(Z, n=st('-2400'), p=st('9200'), kn=st('-2500'))), rechne(N_, dict(Z, n=st('0'), p=st('0'), kn=st('500')))
     ck(r['w'] == 4300 and r['teile']['akku_netto_w'] == -2500 and r_['w'] == 500 and r_['status'] == 'OK', 'V9 Akku nur ueber die Wallbox-Steuerung: laden ist kein Verbrauch, entladen zaehlt %s %s' % (r, r_))
     ck(rechne(N_, dict(Z, kn=st('unavailable')))['w'] is None and 'akku_netto unlesbar' in rechne(N_, dict(Z, kn=st('unavailable')))['status'], 'V9 Akku-Leistung tot -> keine Zahl')
     ck(rechne(dict(N_, akku_netto=None), Z)['teile'].get('akku_netto_w') is None, 'V9 ohne die Rolle wie V8')
+    F_ = [rechne(dict(N_, akku_netto=None, akku_fehlt=x), Z) for x in (None, 'Leistung', 'Laden', 'Entladen')]   # AKKU_FEHLT_V1 (V11)
+    ck(len({r_['w'] for r_ in F_}) == 1 and [r_['status'] for r_ in F_] == ['OK', 'OK: Hausakku: Leistung misst niemand, sein Laden zaehlt als Verbrauch', 'OK: Hausakku: Laden misst niemand, sein Laden zaehlt als Verbrauch',
+       'OK: Hausakku: Entladen misst niemand, sein Entladen fehlt im Verbrauch'], 'V11 ohne Akku-Leistung dieselbe Zahl, der Status sagt es %s' % [r_['status'] for r_ in F_])
     t0 = dt.datetime(2026, 12, 22, 5, 30, tzinfo=dt.timezone(dt.timedelta(hours=1)))   # WP_SCHAETZ_V1 (V10)
     D_ = {'netz': 'n', 'ac': None, 'abzug': [], 'sonne': 's', 'wp_schaetz': {'art': 'direkt', 'cop': 3.4, 'plan': 'wp48'}}
     P_ = {'state': '50', 'attributes': {'zeiten': ['2026-12-22T%02d:00:00+01:00' % h for h in (4, 5, 6)], 'waermebedarf_kwh': [1.7, 3.4, 6.8]}}

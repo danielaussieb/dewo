@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.44.0 (App) mit der Integration 1.41.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.45.0 (App) mit der Integration 1.42.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -61,31 +61,32 @@ zusammen laufen.
 
 Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rarr; **Neu konfigurieren** (oder beim ersten Mal der Dialog der Integration):
 
-1. **Dein Haus** &ndash; Fragen in Alltagssprache: was die R&auml;ume heizt, ob es einen Beh&auml;lter mit Heizwasser gibt, was das Duschwasser warm macht,
-   Solarmodule, Akku, Wallbox oder Ladekabel, Stromvertrag. Es kommt nur, was zu deinen Antworten passt. Was die Einrichtung in Home Assistant
-   gefunden hat, steht schon da; bei &bdquo;Wei&szlig; ich nicht&ldquo; plant die App diesen Teil nicht.
+1. **Dein Haus** &ndash; kurze Fragen, je Seite ein Thema: Heizung, Warmwasser und Speicher, Strom, Strom f&uuml;r die W&auml;rmepumpe. Es kommt nur, was zu deinen Antworten passt.
+   Was die Einrichtung in Home Assistant gefunden hat, steht schon da; bei &bdquo;Wei&szlig; ich nicht&ldquo; plant die App diesen Teil nicht.
 2. **Stimmt das so?** &ndash; ein Bild deines Hauses, so wie die App es versteht. Durchgezogen hei&szlig;t: damit plant sie. Gestrichelt: das zeigt sie nur.
    Stimmt etwas nicht oder fehlt etwas, sagst du es dort. Danach kommt nur noch, was zu deinem Haus n&ouml;tig ist, auch **wer was schaltet**:
    niemand (die App plant nur), die App selbst oder evcc. L&auml;uft evcc bei dir, steht es an der Wallbox schon da.
 3. **Werte zuordnen** &ndash; je Gruppe eine Seite (Strom, Speicher, Auto, W&auml;rme je Teil, Ger&auml;te, Umgebung, Steuerung). Vorbelegt ist der beste
    Vorschlag aus deinem Home Assistant, aber nur, wenn er zum Feld passt; nach den Vorschl&auml;gen bietet jedes Feld alle passenden Entit&auml;ten an.
    Pflichtfelder sind markiert, jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
-   und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler oder getrenntes Laden/Entladen des Akkus, fragt
-   die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja).
+   und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler, fragt
+   die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja). Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t; daf&uuml;r legt sie nichts an.
    Gibt es einen Wert in deinem Haus nicht, w&auml;hlst du **&bdquo;Gibt es bei mir nicht&ldquo;**. F&auml;llt dadurch ein ganzer Teil weg, sagt es der Dialog
    sofort; womit die App sonst stattdessen rechnet, steht in der Zusammenfassung am Ende. Die Antwort bleibt gemerkt und steht unter &bdquo;Neu
    konfigurieren&ldquo; wieder da. Ohne dynamischen Strompreis gen&uuml;gt der feste Preis
    von deiner Rechnung; liefert dein Preis-Sensor B&ouml;rsenpreise, fragt die Einrichtung nach Aufschlag und Mehrwertsteuer. Mit Akku
-   braucht sie seine nutzbare Gr&ouml;&szlig;e in kWh (steht im Datenblatt): ohne sie gibt es keinen Plan. Soll die App ein Ger&auml;t stellen und fehlt
+   braucht sie seine nutzbare Gr&ouml;&szlig;e in kWh (steht im Datenblatt). Kennst du sie oder den Strompreis nicht, rechnet die App vorerst mit 5 kWh und 37 Cent; der Abschluss sagt es. Soll die App ein Ger&auml;t stellen und fehlt
    ihr daf&uuml;r ein Wert, fragt sie danach; bleibt er leer, plant sie nur, und der Abschluss sagt es.
 4. **Solar-Prognose** &ndash; du w&auml;hlst, woher sie kommt: aus deinen Modulfl&auml;chen (kWp, Neigung, Himmelsrichtung; die App rechnet mit dem Wetter),
    aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren (zum Beispiel Solcast). Angeboten wird nur, was f&uuml;r heute und morgen
    Werte je Stunde liefert; was nicht reicht, steht mit Grund darunter. Fehlt in deiner Prognose gerade ein Dach, sagt es die Seite.
 5. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
+   Kommt dein dynamischer Preis von Tibber oder einem anderen Sensor, steht das dabei, und ein Preis ist nicht einzutragen.
+   **Haushaltsstrom im Jahr** ist, was alle Ger&auml;te zusammen verbrauchen, egal ob aus dem Netz oder von der PV, ohne W&auml;rmepumpe, Heizstab und Auto; danach z&auml;hlt, was die App misst.
    Beim Warmwasser fragt sie die **Mindesttemperatur** (30 bis 60 &deg;C, ohne Angabe 45 &deg;C): bis dahin reicht das Warmwasser laut Plan.
    Plant die App deine Heizung mit (W&auml;rmepumpe oder Holz), fragt sie den **Verbrauch der Heizung** im letzten Jahr in der Einheit der Rechnung (Gas, &Ouml;l, Pellets, Holz,
    Fernw&auml;rme, Strom der W&auml;rmepumpe) oder Wohnfl&auml;che und Baujahr. Vor dem Weiter steht da, was die App daraus rechnet. Leer hei&szlig;t: ein &uuml;bliches Haus.
-6. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
+6. **Abschluss** &ndash; drei Zeilen: was die App kennt, was noch fehlt, wie es weitergeht; alles andere steht unter &bdquo;Einzelheiten&ldquo;. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
    nichts.
 
 **Heizung:** auf der ersten Seite kreuzt du alles an, was heizt (mehrere Haken gehen). Gas, &Ouml;l, Pellets, Fernw&auml;rme und Strom direkt plant die
@@ -96,10 +97,10 @@ ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assista
 Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
 du &bdquo;Nein&ldquo;. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
 
-**Duschwasser aus dem Heizwasser-Beh&auml;lter:** Bei &bdquo;Was macht das Duschwasser warm?&ldquo; gibt es zwei Antworten &ndash; &bdquo;Der Heizwasser-Beh&auml;lter selbst&ldquo;
-(Kombispeicher, auch mit kleinem Beh&auml;lter oder W&auml;rmetauscher darin) und &bdquo;Die Heizung oder Fernw&auml;rme, &uuml;ber einen eigenen Boiler&ldquo;; dann fragt die
-Einrichtung, wovon Rohre in den Boiler f&uuml;hren. Beim Kombispeicher fragt sie, wie viel W&auml;rme das Duschen am Tag braucht. L&auml;dt die W&auml;rmepumpe
-den Beh&auml;lter auf weniger als 50 &deg;C, wird das Duschwasser nicht 45 &deg;C warm; das sagt der Abschluss.
+**Warmwasser und Speicher:** Ein Pufferspeicher h&auml;lt Wasser f&uuml;r die Heizung, ein Warmwasserspeicher (Boiler) das Wasser zum Duschen und Sp&uuml;len. Ein Kombispeicher macht
+beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Direkt im Pufferspeicher&ldquo; (Kombispeicher oder Frischwasserstation) und die Heizung mit eigenem Warmwasserspeicher; dann fragt die
+Einrichtung, was ihn heizt. Einen Heizstab kreuzt du an derselben Stelle an; in welchem Speicher er steckt, fragt sie nur, wenn es zwei gibt. Beim Kombispeicher fragt sie, wie viele Personen im Haus wohnen. L&auml;dt die W&auml;rmepumpe den Pufferspeicher
+auf weniger als 50 &deg;C, wird das Warmwasser nicht 45 &deg;C warm; das sagt die Einrichtung.
 
 **E-Auto ohne steuerbare Wallbox:** ein Ladekabel an der Steckdose kann die App nicht schalten. Misst ein Zwischenz&auml;hler das Laden, tr&auml;gst du ihn
 als Ladeleistung ein; dann rechnet der Plan das Laden mit. Ohne ihn fehlt es im Plan. Nach zwei Ladungen sch&auml;tzt die App w&auml;hrend des Ladens, wie lange es noch
@@ -109,12 +110,16 @@ deiner Sonne. Kommt sie sp&auml;ter dazu, richtest du sie in evcc ein und w&auml
 **Zwei Autos an einer Wallbox:** kennt evcc mehrere Autos, aber nur einen Ladepunkt, sagt die App, wann nach der laufenden Ladung noch Sonne f&uuml;r das andere Auto
 &uuml;brig ist und wenn eins bis zu einer Uhrzeit geladen sein soll, aber nicht steckt. Umstecken musst du selbst.
 
+**Schaltet noch etwas anderes deine Ger&auml;te?** Zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers (&sect; 14a). Die Einrichtung fragt nicht danach und nimmt an, dass es nichts
+gibt. Hast du so etwas, tr&auml;gst du es unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Wer schaltet was&ldquo; ein; die App plant das Ger&auml;t dann nur und schaltet es nicht.
+
 **Z&auml;hler andersherum:** f&uuml;r die App hei&szlig;t Plus beim Netzz&auml;hler &bdquo;Strom kommt aus dem Netz&ldquo; und bei der PV &bdquo;Erzeugung&ldquo;. Manche Z&auml;hler
 melden es umgekehrt. Die Einrichtung sieht sich den Verlauf der letzten 14 Tage an; ist er nicht eindeutig, fragt sie und sagt, wie du es selbst
 pr&uuml;fst (Wasserkocher einschalten). Hast du Bezug und Einspeisung als zwei Sensoren, w&auml;hlst du beide zusammen. &Auml;ndern kannst du es sp&auml;ter unter
 &bdquo;Sensor austauschen&ldquo;.
 
-**Sp&auml;ter etwas &auml;ndern:** &bdquo;Neu konfigurieren&ldquo; zeigt den Stand von heute. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
+**Sp&auml;ter etwas &auml;ndern:** &bdquo;Neu konfigurieren&ldquo; zeigt den Stand von heute, dazu nur Felder, die n&ouml;tig sind; freiwillige Sensoren tr&auml;gst du unter
+&bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; nach. Zahlen, die du nicht angegeben hast, stehen als angenommen da. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
 Assistant einen eingerichteten Sensor gerade nicht (zum Beispiel nach einem Neustart), steht er weiter in seinem Feld, und der Abschluss nennt
 ihn. Gibt es ihn nicht mehr, w&auml;hlst du dort den neuen. F&auml;llt mit deiner &Auml;nderung etwas weg, das heute l&auml;uft, steht es im Abschluss ganz oben. Wartet
 noch ein gesendeter Entwurf auf das &Uuml;bernehmen, sagt es die erste Seite.
@@ -128,7 +133,8 @@ der Oberfl&auml;che: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; Energ
 &uuml;bernehmen&ldquo;** (nur Administratoren). Du siehst zuerst, was sich &auml;ndert und je Ger&auml;t, ob sein Schalt-Test weiter gilt, ob es einen neuen braucht oder nur geplant wird,
 dann w&auml;hlst du &bdquo;Ja, &uuml;bernehmen&ldquo;. Die App startet danach selbst neu (etwa eine Minute); geht das nicht, sagt die Seite, wo du sie neu startest.
 Von da an plant und lernt sie von selbst und meldet sich, wenn etwas nicht stimmt. Das &Uuml;bernehmen schaltet nie etwas: jedes neue Ger&auml;t pr&uuml;fst du danach einzeln (Schalt-Test) und schaltest es dann ein.
-Zur&uuml;ck geht es an derselben Stelle mit &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo;. Wer die Steuerung mit eigenem
+Zur&uuml;ck geht es an derselben Stelle mit &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo;. Auch Sensoren und Zahlen, die du
+davor unter &bdquo;Konfigurieren&ldquo; ge&auml;ndert hattest, kommen wieder; was du seitdem eingetragen hast, bleibt. Wer die Steuerung mit eigenem
 Rechner betreibt, &uuml;bernimmt weiter mit dem Werkzeug der Einrichtung &ndash; dort lehnt die App das &Uuml;bernehmen ab, damit nie zwei Stellen
 den Standort schreiben. Ein eigener Standort startet im Leselauf: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen
 Schalt-Test bestanden hat und eingeschaltet ist.
@@ -169,7 +175,7 @@ Schalt-Test bestanden hat und eingeschaltet ist.
 
 ## Schalt-Tests von Hausakku, Zusatzakku und Ladeziel
 
-Wo die App selbst den Hausakku, den Zusatzakku (Balkonakku) oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
+Wo die App selbst den Hausakku, den Zusatzakku oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
 Schalt-Test, der h&ouml;chstens 30 Tage alt ist. Die App f&auml;hrt ihn selbst: ohne g&uuml;ltigen Test oder ab Tag 21 einmal am Tag im Fenster (Zusatzakku und
 Ladeziel 10 bis 16 Uhr, Hausakku 17 bis 22 Uhr, denn die Probe braucht einen entladenden Akku), je Viertelstunde in Minute 11, h&ouml;chstens ein
 Versuch je Stunde. Der Test liest den Ist-Stand, schreibt ihn unver&auml;ndert, setzt kurz einen harmlosen Wert, liest zur&uuml;ck und stellt alles
@@ -230,9 +236,9 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 - **Holz erst, wenn das Wohnhaus darunter f&auml;llt**: 18 bis 24 &deg;C, Vorgabe 20,5 &deg;C. Braucht einen Raumf&uuml;hler in der Anlage. Zu hoch plant fr&uuml;her Holz und l&auml;sst der W&auml;rmepumpe weniger, zu niedrig wird es kalt, bevor Holz kommt.
 - **&Uuml;berbr&uuml;ckung ohne Holz h&ouml;chstens**: 0 bis 24 h, Vorgabe 6 h. Zu lang l&auml;sst das Haus ausk&uuml;hlen, zu kurz plant Holz, obwohl die Sonne bald reicht.
-- **Nachlegen fr&uuml;hestens ab**: 0 bis 23 Uhr, Vorgabe 6 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
-- **Nachlegen sp&auml;testens bis**: 0 bis 23 Uhr, Vorgabe 21 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
-- **Was eine Kilowattstunde W&auml;rme aus Holz kostet** (fortgeschritten): 10 bis 50 ct/kWh, Vorgabe 15 ct/kWh. Danach w&auml;hlt die Steuerung zwischen Holz und g&uuml;nstigem Netzstrom f&uuml;r die W&auml;rmepumpe (Ziel &bdquo;nach Preis&ldquo;) und bewertet ihren Plan. Zu hoch holt mehr Netzstrom, zu niedrig plant &ouml;fter Holz. Unter 10 ct gilt die Vorgabe, damit Sonnenw&auml;rme der W&auml;rmepumpe immer vor Holz kommt.
+- **Nachlegen fr&uuml;hestens ab**: 0 bis 23 Uhr, Vorgabe 6 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt. Liegt der Beginn nicht vor dem Ende, gilt die Vorgabe.
+- **Nachlegen sp&auml;testens bis**: 0 bis 23 Uhr, Vorgabe 21 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt. Liegt der Beginn nicht vor dem Ende, gilt die Vorgabe.
+- **Was eine Kilowattstunde W&auml;rme aus Holz kostet** (fortgeschritten): 10 bis 50 ct/kWh, Vorgabe 15 ct/kWh. Danach w&auml;hlt die App zwischen Holz und g&uuml;nstigem Netzstrom f&uuml;r die W&auml;rmepumpe (Ziel &bdquo;nach Preis&ldquo;) und bewertet ihren Plan. Zu hoch holt mehr Netzstrom, zu niedrig plant &ouml;fter Holz. Unter 10 ct gilt die Vorgabe, damit Sonnenw&auml;rme der W&auml;rmepumpe immer vor Holz kommt.
 
 ### Puffer
 
@@ -246,7 +252,7 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 ### Akku
 
-- **Akku, der immer dem Haus bleibt (die W&auml;rmepumpe nimmt ihn nie)**: 5 bis 50 %, Vorgabe 15 %. Zu klein holt das Haus nachts Strom aus dem Netz, zu gro&szlig; bekommt die W&auml;rmepumpe weniger Sonnenstrom aus dem Akku.
+- **Akku, der immer dem Haus bleibt (die W&auml;rmepumpe nimmt ihn nie)**: 5 bis 50 %, Vorgabe 15 %. Zu klein holt das Haus nachts Strom aus dem Netz, zu gro&szlig; bekommt die W&auml;rmepumpe weniger Solarstrom aus dem Akku.
 - **Zusatzakku: Untergrenze, unter die er nur mit eigener Sonne liefert** (fortgeschritten): 10 bis 60 %, Vorgabe 30 %. Zu hoch nutzt den Zusatzakku kaum, zu niedrig steht er oft leer.
 - **Zusatzakku: Schutzgrenze, unter die er nie geliefert wird** (fortgeschritten): 0 bis 60 %, Vorgabe 20 %. Zu hoch nutzt den Zusatzakku weniger, zu niedrig l&auml;uft er im Winter leer und geht offline; mit Ladeschalter wird er darunter aus dem Netz nachgeladen.
 - **Zusatzakku: Nachladen aus dem Netz h&ouml;chstens bis zu diesem Preis** (fortgeschritten): 0 bis 100 ct/kWh, Vorgabe 100 ct/kWh. 100 hei&szlig;t ohne Grenze (Vorgabe: der Schutz geht vor den Preis, geladen wird ohnehin in den g&uuml;nstigsten Viertelstunden); zu niedrig l&auml;dt im Winter nicht nach.
@@ -272,13 +278,14 @@ planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist al
 
 Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&auml;ter anpassen, ohne alles neu einzurichten:
 
-- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
-- **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Duschwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
+- **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
+- **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.
 - **&bdquo;Solar-Prognose&ldquo;**: woher die Prognose kommt: aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Angeboten wird nur, was Werte je Stunde f&uuml;r heute und morgen liefert.
 - **&bdquo;Solarmodule&ldquo;**: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Solar-Prognose selbst, wenn du sie unter &bdquo;Solar-Prognose&ldquo; gew&auml;hlt hast oder deine Quelle keine Stundenwerte f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.
 - **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox oder wie das Warmwasser warm wird. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
-- **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und eine Steuerbox des Netzbetreibers. Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
+- **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und ob etwas anderes mitsteuert (zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers). Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
 
 ## Wer bekommt Meldungen?
 

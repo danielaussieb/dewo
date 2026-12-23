@@ -4,7 +4,9 @@
 V2 DASHBOARD_SCHEMA_V1: die Seite zeigt dasselbe Energieschema, das die Einrichtung versteht. Dazu nennt das Modell (1) NUR_GEZEIGT_V1: die Kaesten, die der
 Plan nicht rechnet (Schluessel nur_gezeigt des Standorts: Therme, Kaminofen, Auto am Ladekabel ...), mit ihren Kanten; (2) AKKU_LEISTUNG_V1: hat der Hausakku
 keine eigene Leistungs-Rolle, die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) als sein netto_w; (3) FESTPREIS_V1: ohne Rolle preis_jetzt den angegebenen
-Preis je kWh. Am Referenzstandort aendert sich nichts davon. V1: Schritt 1.
+Preis je kWh. Am Referenzstandort aendert sich nichts davon. V1: Schritt 1. NORM_SEITE_V1: rechnet die App eine Rolle aus anderen Entities aus (normierung des
+Standorts: Einheit, Vorzeichen, Summe, laeuft-ab-Schwelle), gibt es deren Entity es_norm_* in Home Assistant nicht. Das Modell nennt der Seite darum unter
+normierung {norm_eid: Form + soll (Einheit der Rolle) + text}; sie rechnet dieselbe Regel (panel.js). Ohne solche Rollen fehlt der Schluessel.
 
 Bis hier bildete es nur ein(claude)/anzeige_bilden.py am Pruefstand, und die Integration las die gelieferte Datei anzeige.json: ausserhalb des
 Referenzstandorts gab es darum kein Anlagenbild, keinen Zeitstrahl und kein "Anlage aendern". Jetzt gibt es die eine Regel hier: der Motor antwortet damit
@@ -21,6 +23,11 @@ Waermepumpe ohne Puffer -> haus und warmwasser), der Puffer auf haus, nebengebae
 Eine Kante entsteht nur, wenn beide Enden am Standort ein Ding haben.
 """
 import hashlib, os
+
+try:
+    from . import norm
+except ImportError:   # ohne Paket geladen (Pruefstand)
+    import norm
 
 VERSION = 'ANZEIGE_MODELL_V2'
 EIGEN_ANZEIGE = ('haus.grundlast_kw', 'aus.verteiler')   # eigene Ausgaben, die eine Kachel braucht: Grundlast (grosse Zahl der Kachel Verbrauch), der Plan (Attribut warmwasser)
@@ -115,6 +122,24 @@ def gezeigt(A, ids, je_platz=None):
     return dinge, kanten, umweg
 
 
+def normformen(A, E, dinge, ableitungen):
+    """NORM_SEITE_V1: -> {norm_eid: Form + soll + text} fuer jede umgerechnete Rolle, die das Modell nennt. Zaehler je Tag und Reihen (Preis, Prognose) rechnet nur die App."""
+    f = getattr(A, 'normierung', None)
+    try:
+        N = f() if callable(f) else {}
+    except Exception:   # noqa: BLE001 -- eine kaputte Normierung meldet pruefe(); das Bild bleibt
+        N = {}
+    wo = {r['entity_id']: r for x in dinge for r in x['rollen'].values() if r.get('entity_id')}
+    wo.update({r['entity_id']: r for r in ableitungen.values()})
+    out = {}
+    for k, form in sorted(N.items()):
+        e = E.get(k) or {}
+        eid = norm.norm_eid(k, e)
+        if eid in wo and not form.get('zaehler') and not form.get('reihe'):
+            out[eid] = dict(form, soll=norm.einheit(e.get('einheit')), text=e.get('anzeige') or e.get('text') or k)
+    return out
+
+
 def bilden(A):
     """basis.anlage (der heutige Standort) -> das Modell ANZEIGE_V1."""
     K = A.katalog()
@@ -188,5 +213,6 @@ def bilden(A):
         if x['platz'] == 'holzkessel' and 'holz.brennt' in ableitungen and 'brennt' not in x['rollen']:
             x['rollen']['brennt'] = dict(ableitungen['holz.brennt'], ableitung=True)
     o = A.ordner()
-    return {'version': 'ANZEIGE_V1', 'erzeugt': VERSION, 'standort_md5': _md5(os.path.join(o, 'anlage.json')), 'katalog_md5': _md5(os.path.join(o, 'katalog.json')),
+    nf = normformen(A, E, dinge, ableitungen)
+    return {**({'normierung': nf} if nf else {}), 'version': 'ANZEIGE_V1', 'erzeugt': VERSION, 'standort_md5': _md5(os.path.join(o, 'anlage.json')), 'katalog_md5': _md5(os.path.join(o, 'katalog.json')),
             'katalog_version': K.get('version'), 'dinge': dinge, 'kanten': kanten, 'ableitungen': ableitungen}

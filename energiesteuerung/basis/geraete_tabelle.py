@@ -1,5 +1,9 @@
 # -*- coding: ascii -*-
-"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V5 BETRIEBSART_V1 (20.12.2026, Paket 24): schalten art betriebsart -> EIN Glied (select_option bzw. set_operation_mode, Werte = Normal + Stufen, Ruhe = Normal). V4 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau): $fremd_aus erkennt das Profil-Geraet auch an
+"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V9 FERNSTART_TOR_V1 (22.12.2026): schalten art fernstart (Haushaltsgeraet, das der Hersteller startet, z. B. Miele) ->
+EIN Glied: der Start-Knopf (button/input_button.press, script.turn_on), kontakt und teil "start". Bis V8 war die Art hier unbekannt: kein Glied, app False,
+damit weder Schalt-Test noch Einschalten noch Start. Ohne scharf laesst das Schreibtor ihn nie durch (ein Druck ist kein Rueckzug).
+
+basis/geraete_tabelle.py -- GERAETE_TABELLE_V5 BETRIEBSART_V1 (20.12.2026, Paket 24): schalten art betriebsart -> EIN Glied (select_option bzw. set_operation_mode, Werte = Normal + Stufen, Ruhe = Normal). V4 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau): $fremd_aus erkennt das Profil-Geraet auch an
 'geraet:<id>' in schutz.fremd_aus des anderen Geraets -- nur, wenn basis.anlage GERAET_OHNE_HA traegt und True ist (ANLAGE_V24; derselbe Schalter,
 Rueckweg dort). Ohne den Schalter wie V3.
 basis/geraete_tabelle.py -- GERAETE_TABELLE_V3 GERAET_V2_FASSUNG_V1 (15.12.2026, Paket 13 Strang D, BAU2B_V1 par. 2): ein Geraet der Fassung
@@ -46,7 +50,12 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V8'   # V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+try:
+    from basis.geraet_satz import name_klar   # NAME_KLAR_V1
+except ImportError:   # direkt aufgerufen
+    from geraet_satz import name_klar
+
+FASSUNG = 'GERAETE_TABELLE_V9'   # V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -55,7 +64,12 @@ DING_VOR = 'ding_'
 SCHALTER_DOMAINS = ('switch',)                 # GERAETE_TABELLE_V1: Kontakte nur an Schaltern (GERAET_V1 par. 2.1, Bau 1)
 ZAHL_DOMAINS = ('input_number', 'number')      # GERAETE_TABELLE_V1: Zahl nur an Zahl-Helfern bzw. Zahl-Entities
 LEISTUNG = True   # LEISTUNG_V1 (V8, 21.12.2026): schalten.art leistung -- EIN Glied set_value, Bereich 0 bis hoechste Leistung, Normal 0. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/geraete_tabelle.py (dann ohne Glied)
-ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp', 'leistung')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
+FERNSTART = True   # FERNSTART_TOR_V1 (V9): der Start-Knopf eines Haushaltsgeraets. Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/geraete_tabelle.py (dann ohne Glied)
+START_AKTION = True   # START_AKTION_V1 (22.12.2026): Programm + Start in einem Befehl, dazu Wecken. Rueckweg: sed -i 's/^START_AKTION = True/START_AKTION = False/' basis/geraete_tabelle.py (dann ohne Glied)
+START_AKTIONEN = {('miele', 'set_program'): ('device_id', 'program_id')}   # die einzigen Dienste ohne entity_id: Feld des Geraets, Feld der Nummer (wie treiber_geraet FS_AKTIONEN)
+_HEX32 = re.compile(r'^[0-9a-f]{32}\Z')
+KNOPF_DIENSTE = {'button': 'press', 'input_button': 'press', 'script': 'turn_on'}   # wie treiber_geraet FS_DIENSTE
+ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp', 'leistung', 'fernstart')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
 AKKU_GLIEDER = True   # AKKU_HA_V1 (V6). Rueckweg: sed -i 's/^AKKU_GLIEDER = True/AKKU_GLIEDER = False/' basis/geraete_tabelle.py -- ein Akku-Geraet ohne Glied
 AKKU_DIENSTE = {'number': (('set_value', 'value'),), 'input_number': (('set_value', 'value'),), 'select': (('select_option', 'option'),),
                 'input_select': (('select_option', 'option'),), 'switch': (('turn_on', None), ('turn_off', None)),
@@ -239,6 +253,36 @@ def _glieder(g, prof=None, fremd=()):
         return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])
     if art == 'empfehlung':
         return [], None
+    if art == 'fernstart':   # FERNSTART_TOR_V1
+        if not FERNSTART:
+            return [], 'Start-Knopf aus (FERNSTART)'
+        ks = s.get('kontakte')
+        k = ks[0] if isinstance(ks, list) and len(ks) == 1 and isinstance(ks[0], dict) else {}
+        m = _EID.match(k['entity']) if isinstance(k.get('entity'), str) else None
+        if k.get('id') != 'start' or not m or m.group(1) not in KNOPF_DIENSTE:
+            return [], 'schalten.kontakte: genau ein Start-Knopf (%s)' % '/'.join(sorted(KNOPF_DIENSTE))
+        W = []
+        if s.get('wecken') is not None:   # START_AKTION_V1: das schlafende Geraet einschalten, nie ausschalten
+            we = s['wecken'].get('entity') if isinstance(s['wecken'], dict) else None
+            mw = _EID.match(we) if isinstance(we, str) else None
+            if not mw or mw.group(1) != 'switch':
+                return [], 'schalten.wecken: kein Schalter'
+            W = [{'domain': 'switch', 'dienst': 'turn_on', 'feld': None, 'entity_id': we, 'bereich': None, 'kontakt': None, 'teil': 'wecken'}]
+        if s.get('programm') is not None:   # START_AKTION_V1: die Aktion des Herstellers setzt das Programm und startet -- sie ersetzt den Knopf (je Start ein Befehl)
+            p = s['programm'] if isinstance(s['programm'], dict) else {}
+            a = p.get('aktion') if isinstance(p.get('aktion'), dict) else {}
+            d = tuple(a['dienst'].split('.', 1)) if isinstance(a.get('dienst'), str) else None
+            N = p.get('nummern')
+            if not START_AKTION or d not in START_AKTIONEN:
+                return [], 'schalten.programm: Aktion unbekannt (%s)' % ', '.join('.'.join(x) for x in sorted(START_AKTIONEN))
+            if not isinstance(a.get('geraet'), str) or not _HEX32.match(a['geraet']):
+                return [], 'schalten.programm: Geraete-Kennung fehlt'
+            if not isinstance(N, dict) or not N or any(isinstance(x, bool) or not isinstance(x, int) or not 0 < x <= 99999 for x in N.values()):
+                return [], 'schalten.programm: keine Programmnummern'
+            zf, pf = START_AKTIONEN[d]
+            return [{'domain': d[0], 'dienst': d[1], 'feld': pf, 'entity_id': 'geraet:' + a['geraet'], 'ziel_feld': zf, 'ziel': a['geraet'], 'bereich': None, 'kontakt': 'start',
+                     'werte': sorted(set(N.values())), 'ruhe': None, 'teil': 'start'}] + W, None
+        return [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W, None
     if art == 'akku':   # AKKU_HA_V1: je Entity der Griffe ihre Dienste (Zahl set_value, Auswahl select_option, Schalter an/aus), teil 'akku'
         return _akku_glieder(s)
     if art == 'wp':   # WP_HA_V1 (V7): dieselben Griff-Glieder, Griffe anheben/sperren, Soll-Temperatur dazu
@@ -434,7 +478,7 @@ def tabelle(anlage_dir, anlage_mod=None):
                         G = GA
                 except Exception as x_:   # noqa: BLE001 -- fail-closed
                     e['grund'] = e['grund'] or 'Standort: Geraet %s: %s' % (i, str(x_)[:120])
-            e['name'] = str(G.get('name') or i)[:80]
+            e['name'] = name_klar(G.get('name') or i)[:80]
             sw = G.get('stellweg')
             sw = DING_VOR + i if sw in (None, '') else sw
             if not isinstance(sw, str) or not _ID.match(sw) or (sw.startswith(DING_VOR) and sw != DING_VOR + i):
@@ -465,7 +509,7 @@ def tabelle(anlage_dir, anlage_mod=None):
                         pg = 'Profil %s: %s' % (e['profil'], str(x_)[:120])
             kenn = list(hr) + (['geraet:' + i] if getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True else [])   # GERAET_OHNE_HA_V1 (V4)
             gl, gg = _glieder(G, prof, _fremd_kontakte(BL, i, kenn)) if pg is None else ([], pg)
-            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})
+            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus' and not z.get('ziel_feld')})
             e['fremd_aus'] = sorted({z['entity_id'] for z in gl if z.get('teil') == 'fremd_aus'})
             raw = SW.get(sw)
             e['steller'] = raw if isinstance(raw, str) else None
@@ -487,7 +531,7 @@ def tabelle(anlage_dir, anlage_mod=None):
         for e in T['geraete']:
             if e['stellweg']:
                 je_sw.setdefault(e['stellweg'], []).append(e)
-            for x_ in e['entities']:
+            for x_ in e['entities'] + [z['entity_id'] for z in e['glieder'] if z.get('ziel_feld')]:   # START_AKTION_V1: auch das Geraet der Aktion nur einmal
                 je_e.setdefault(x_, []).append(e)
         for sw, L in sorted(je_sw.items()):
             if len(L) > 1:
@@ -735,6 +779,22 @@ def selbsttest():
            and gl_(einheit=None)[0][0]['bereich'] == [0.0, 6000.0] and gl_(50, einheit=None)[0][0]['bereich'] == [0.0, 100.0])
         ck('LEISTUNG_V1: kaputt -> kein Glied (Schalter-Entity, ohne hoechste Leistung, 0, bool, fremde Einheit)',
            all(x[0] == [] and x[1] for x in (gl_(entity='switch.t'), gl_(None), gl_(0), gl_(True), gl_(einheit='A'))))
+        SF = lambda *K, **m_: dict({'art': 'fernstart', 'kontakte': [{'id': i_, 'entity': e_} for i_, e_ in K], 'normal': 'aus'}, **m_)   # noqa: E731  FERNSTART_TOR_V1
+        ck('FERNSTART_TOR_V1: ein Glied, genau der Start-Knopf (button, input_button, script)', [[(g_['domain'], g_['dienst'], g_['feld'], g_['entity_id'], g_['kontakt'], g_['teil'])
+            for g_ in _glieder({'schalten': SF(('start', e_))})[0]] for e_ in ('button.a_start', 'input_button.b', 'script.c')] == [
+            [('button', 'press', None, 'button.a_start', 'start', 'start')], [('input_button', 'press', None, 'input_button.b', 'start', 'start')], [('script', 'turn_on', None, 'script.c', 'start', 'start')]])
+        ck('FERNSTART_TOR_V1: kaputt -> kein Glied (Schalter, zwei Knoepfe, andere id, ohne Entity, ohne Kontakt)', all(
+            _glieder({'schalten': x_})[0] == [] and _glieder({'schalten': x_})[1] for x_ in (SF(('start', 'switch.a')), SF(('start', 'button.a'), ('stop', 'button.b')), SF(('stop', 'button.a')),
+                                                                                    SF(('start', None)), SF(), SF(kontakte=None))))
+        PA = {'entity': 'sensor.p', 'standard': 'eco', 'aktion': {'dienst': 'miele.set_program', 'geraet': 'a' * 32}, 'nummern': {'eco': 200, 'power_wash': 204}}   # START_AKTION_V1
+        ck('START_AKTION_V1: Aktion statt Knopf, dazu Wecken nur turn_on', [(g_['domain'], g_['dienst'], g_['entity_id'], g_['teil'], g_.get('ziel'), g_.get('werte'))
+            for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=PA, wecken={'entity': 'switch.s'})})[0]]
+            == [('miele', 'set_program', 'geraet:' + 'a' * 32, 'start', 'a' * 32, [200, 204]), ('switch', 'turn_on', 'switch.s', 'wecken', None, None)])
+        ck('START_AKTION_V1: Wecken auch ohne Programm', [g_['teil'] for g_ in _glieder({'schalten': SF(('start', 'button.a'), wecken={'entity': 'switch.s'})})[0]] == ['start', 'wecken'])
+        ck('START_AKTION_V1: kaputt -> kein Glied', all(_glieder({'schalten': SF(('start', 'button.a'), **x_)})[0] == [] for x_ in (
+            {'wecken': {'entity': 'light.s'}}, {'wecken': {}}, {'wecken': 'switch.s'}, {'programm': dict(PA, aktion={'dienst': 'homeassistant.turn_on', 'geraet': 'a' * 32})},
+            {'programm': dict(PA, aktion={'dienst': 'miele.set_program', 'geraet': 'x'})}, {'programm': dict(PA, nummern={})}, {'programm': dict(PA, nummern={'eco': True})}, {'programm': dict(PA, nummern={'eco': 0})}, {'programm': 'eco'})))
+        ck('FERNSTART_TOR_V1: kein Normalwert (ein Druck ist kein Rueckzug)', normal_lesen(SF(('start', 'button.a'))) is None)
         ck('LEISTUNG_V1: normal_lesen -> 0.0, sonst None', normal_lesen(SL) == 0.0 and normal_lesen(dict(SL, normal='an')) is None)
         SW = {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}, {'entity': 'water_heater.t_ww', 'wert': 55}],
                                       'sperren': [{'entity': 'select.t_modus', 'wert': 'standby'}]}}
@@ -870,6 +930,7 @@ def selbsttest():
         ck('unbekannte Vorlage: kein Glied', not ge(lauf(d), 'luefter')['app'])
         d = copy.deepcopy(d0)
         d['dinge'][1]['id'] = 'Luefter-1'
+        ck('NAME_KLAR_V1: der Name traegt seine Umlaute', ge(lauf(d0), 'luefter')['name'] == 'L\u00fcfter')
         ck('kaputte id: kein Glied, kein Stellweg', ge(lauf(d), None) is not None and stellwege(lauf(d)) == ['ding_bad_hk', 'heizkurve', 'sg_ready'])
         ck('mischen: tief, Geraet gewinnt, Listen ersetzt', mischen({'a': {'b': 1, 'c': [1]}, 'x': 1}, {'a': {'c': [2]}}) == {'a': {'b': 1, 'c': [2]}, 'x': 1})
         # Datei
@@ -897,6 +958,12 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("d not in START_AKTIONEN:", "d is None:", 'START_AKTION_V1: nur bekannte Aktionen'),
+    ("not _HEX32.match(a['geraet'])", "not a['geraet']", 'START_AKTION_V1: Kennung des Geraets'),
+    ("if not mw or mw.group(1) != 'switch':", "if not mw:", 'START_AKTION_V1: Wecken nur am Schalter'),
+    ("        if k.get('id') != 'start' or not m or m.group(1) not in KNOPF_DIENSTE:", "        if not m or m.group(1) not in KNOPF_DIENSTE:", 'FERNSTART_TOR_V1: nur der Kontakt start'),
+    ("len(ks) == 1 and isinstance(ks[0], dict)", "isinstance(ks[0], dict)", 'FERNSTART_TOR_V1: genau ein Knopf'),
+    ("'kontakt': 'start', 'teil': 'start'}] + W, None", "'kontakt': 'start', 'teil': None}] + W, None", 'FERNSTART_TOR_V1: teil start (das Schreibtor laesst ein Skript sonst als Rueckzug an durch)'),
     ("        return 0.0 if n in (None, 'aus') else None", "        return None", 'LEISTUNG_V1: Normal 0 (Rueckzug ohne scharf)'),
     ("'kW': float(w) / 1000.0", "'kW': float(w)", 'LEISTUNG_V1: Bereich in kW'),
     ("        if not _zahl(w) or w <= 0:", "        if False:", 'LEISTUNG_V1: ohne hoechste Leistung kein Glied'),
@@ -928,7 +995,7 @@ MUTANTEN = [
     ("        if hr & {a for a in fa if isinstance(a, str)}:", "        if fa:", 'V2: $fremd_aus nur mit eigener ha_regel'),
     ("        if not m or m.group(1) != 'counter':\n            return [], 'ziel.e.zaehler_heartbeat", "        if not m:\n            return [], 'ziel.e.zaehler_heartbeat", 'ZAEHLER_HEARTBEAT_V1: nur counter.*'),
     ("        return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])", "        return _profil_glieder(s, prof, set(fremd), [])", 'ZAEHLER_HEARTBEAT_V1: der Zaehler des Zweigs C ist ein Glied'),
-    ("            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})", "            e['entities'] = sorted({z['entity_id'] for z in gl})", 'V2: $fremd_aus nicht in entities'),
+    ("            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus' and not z.get('ziel_feld')})", "            e['entities'] = sorted({z['entity_id'] for z in gl if not z.get('ziel_feld')})", 'V2: $fremd_aus nicht in entities'),
     ("                    e['grund'] = e['grund'] or 'Standort: Geraet %s: %s' % (i, str(x_)[:120])", "                    pass", 'Befund in basis.anlage.geraet sperrt das Geraet'),
     ("            if not stat.S_ISDIR(os.lstat(teil).st_mode):", "            if not os.path.isdir(teil):", 'Kanal: nie einem Ordner-Verweis folgen'),
     ("        return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)", "        return 'aus'", 'RUECKZUG_V1: Schalter-Normal nur aus'),
@@ -954,17 +1021,22 @@ def mutanten():
     src = open(os.path.abspath(__file__), encoding='ascii').read()
     kopf = src[:src.index('MUTANTEN = [')]
     rot = schlecht = 0
-    for alt, neu, was in MUTANTEN:
-        if kopf.count(alt) != 1:
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # die Kopie liegt ausserhalb von basis/ und braucht geraet_satz
+    for alt, neu, was in [('', '', None)] + MUTANTEN:   # None: die unveraenderte Kopie muss gruen sein, sonst beisst keine Gegenprobe
+        if was is not None and kopf.count(alt) != 1:
             print('  FEHL Mutant nicht eindeutig: %s' % was)
             schlecht += 1
             continue
         fd, p = tempfile.mkstemp(suffix='.py', prefix='mut_gt_')
         with os.fdopen(fd, 'w', encoding='ascii') as f:
             f.write(src.replace(alt, neu, 1))
-        r = subprocess.run([sys.executable, '-B', p, '--selbsttest'], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([sys.executable, '-B', p, '--selbsttest'], capture_output=True, text=True, timeout=120, env=env)
         os.remove(p)
         beisst = r.returncode != 0
+        if was is None:
+            print('  %s unveraenderte Kopie' % ('FEHL' if beisst else 'gruen'))
+            schlecht += beisst
+            continue
         print('  %s %s' % ('rot ' if beisst else 'LEBT', was))
         rot += beisst
         schlecht += 0 if beisst else 1

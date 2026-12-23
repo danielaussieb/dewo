@@ -24,7 +24,7 @@ ERG = {
     'groesse': ('Gr\u00f6\u00dfe des Speichers', 'plan', 'Puffer: Liter statt fester 4000 (alles, was daran haengt); Hausakku: Lade- und Entlade-kW'),
     'nachgeheizt': ('Speicher, den auch Ungeplantes heizt', 'plan', 'keine Reichweite und keine Luecke melden: der Plan kennt die andere Heizung nicht'),
     'stab_kw': ('Leistung des Heizstabs', 'plan', 'Kennwert p_kw beim Geraet fragen oder aus der Messung nehmen (heute still 3 kW)'),
-    'puffer_ww': ('Duschwasser aus dem Puffer', 'plan', 'Boiler oder Kombispeicher: der Plan haelt den Puffer oben warm genug und heizt auch im Sommer; heute nur im Winter gerechnet (zapf_kwh_tag)'),
+    'puffer_ww': ('Warmwasser aus dem Pufferspeicher', 'plan', 'Boiler oder Kombispeicher: der Plan haelt den Puffer oben warm genug und heizt auch im Sommer; heute nur im Winter gerechnet (zapf_kwh_tag)'),
     'bwwp': ('Warmwasser-W\u00e4rmepumpe', 'zuordnen', 'Ger\u00e4t mit der Vorlage ww_waermepumpe, im Bild am Boiler; geplant, wenn die App sie schalten kann'),
     'thermostat': ('Heizstab mit eigenem Thermostat', 'zuordnen', 'Ger\u00e4t mit eigener Messung statt Platz heizstab (der Platz hie\u00dfe: nimmt nur \u00dcberschuss)'),
     'andere': ('andere W\u00e4rme', 'zeigen', 'Gas, \u00d6l, Fernw\u00e4rme, Pellets, Strom direkt, Ofen'),
@@ -78,43 +78,52 @@ def _nie_geht(a):
     return 'wp' in h and a.get('zaehler') != 'ja' and _puffer(a) and bool(h & {'holz', *SELBST}) and 'pv' in (a.get('strom') or ()) and ('wp' not in bw or bool(bw - {'wp', 'weiss'}))
 
 
+def _boiler_da(a):
+    """Kann es neben dem Pufferspeicher einen Warmwasserspeicher geben? Wer das Warmwasser ohne eigenen Speicher macht (kombi), hat keinen, auch nicht mit Solarthermie."""
+    w = _w(a)
+    return bool(w & {'heizung', 'weiss', 'bwwp'}) or ('solar' in w and 'kombi' not in w)
+
+
 W = ('weiss', 'Wei\u00df ich nicht', None)
-FRAGEN = (
-    ('heizung', 'Was heizt deine R\u00e4ume?', 'Alles ankreuzen. Ger\u00e4te nur f\u00fcrs Duschwasser kommen gleich.', True,
-     (('wp', 'W\u00e4rmepumpe', None), ('holz', 'Kessel oder Ofen mit Wasseranschluss, in den du Holz nachlegst', None), ('gas', 'Gas oder \u00d6l', None), ('pellet', 'Pellets, die automatisch nachrutschen', None),
-      ('fern', 'Fernw\u00e4rme', None), ('ofen', 'Kamin- oder Kachelofen, der nur den Raum w\u00e4rmt', None), ('strom', 'Strom direkt (Infrarot, Nachtspeicher, Klimager\u00e4t, Elektrokessel)', None)), lambda a: True),
-    ('puffer', 'Gibt es einen Beh\u00e4lter mit Heizwasser (Pufferspeicher)?', 'Wasser f\u00fcr Heizk\u00f6rper oder Fu\u00dfboden, egal wie gro\u00df. Nicht der Beh\u00e4lter f\u00fcrs Duschwasser. Beides in einem: Ja.', False,
+FRAGEN = (   # WORT_V2 (22.12.2026, Nutzer: uebliche Begriffe statt Umschreibungen; je Seite ein Thema): Reihenfolge = THEMEN
+    ('heizung', 'Womit heizt du?', 'Alles ankreuzen, was R\u00e4ume heizt. Eine Hybridheizung ist W\u00e4rmepumpe und Gasheizung zusammen. Nach Warmwasser und Solarthermie fragen wir danach.', True,
+     (('wp', 'W\u00e4rmepumpe', None), ('holz', 'Holzkessel oder wasserf\u00fchrender Kaminofen (Scheitholz)', None), ('gas', 'Gas- oder \u00d6lheizung', None), ('pellet', 'Pellet- oder Hackschnitzelheizung', None),
+      ('fern', 'Fernw\u00e4rme', None), ('ofen', 'Kaminofen oder Kachelofen, der nur den Raum heizt', None), ('strom', 'Elektroheizung (Infrarot, Nachtspeicher, Klimager\u00e4t, Elektrokessel)', None)), lambda a: True),
+    ('puffer', 'Gibt es einen Pufferspeicher?', 'Ein Wasserspeicher f\u00fcr die Heizung, egal wie gro\u00df. Ein Warmwasserspeicher (Boiler) z\u00e4hlt nicht, ein Kombispeicher f\u00fcr beides schon.', False,
      (('ja', 'Ja', None), ('nein', 'Nein', None), W), lambda a: bool(_h(a) - {'ofen'})),
-    ('puffer_l', 'Wie viele Liter fasst er?', 'Steht auf dem Typenschild. Mehrere Heizwasser-Beh\u00e4lter zusammenz\u00e4hlen, den f\u00fcrs Duschwasser nicht. Leer lassen, wenn du es nicht wei\u00dft.', False, 'zahl', lambda a: a.get('puffer') == 'ja'),
-    ('warmwasser', 'Was macht das Duschwasser warm?', 'Alles ankreuzen, was irgendwann im Jahr mithilft. Boiler hei\u00dft: ein Beh\u00e4lter nur f\u00fcrs Duschwasser, auch wenn er in der Therme oder W\u00e4rmepumpe eingebaut ist.', True,
-     (('heizung', 'Die Heizung oder Fernw\u00e4rme, \u00fcber einen eigenen Boiler', lambda a: bool(_h(a) & set(ZENTRAL))), ('kombi', 'Der Heizwasser-Beh\u00e4lter selbst (auch mit kleinem Beh\u00e4lter oder W\u00e4rmetauscher darin)', lambda a: a.get('puffer') in ('ja', 'weiss')),
-      ('eboiler', 'Elektro-Boiler, den sonst nichts heizt', None), ('solar', 'Solarplatten, durch die Wasser flie\u00dft (nicht die f\u00fcr Strom)', None), ('bwwp', 'Kleine W\u00e4rmepumpe nur f\u00fcrs Duschwasser', None),
-      ('ohne', 'Therme oder Durchlauferhitzer, ohne Beh\u00e4lter', None), W), lambda a: True),
-    ('boiler_wer', 'Wer heizt den Boiler?', 'Alles ankreuzen, wovon Rohre in den Boiler f\u00fchren. Solarplatten und Heizstab hier nicht.', True,
-     (('puffer', 'Der Heizwasser-Beh\u00e4lter (die Rohre kommen von ihm)', _puffer),) + tuple((k, t, (lambda k_: lambda a: k_ in _h(a))(k)) for k, t in (('wp', 'W\u00e4rmepumpe'), ('holz', 'Holzkessel'), ('gas', 'Gas oder \u00d6l'), ('pellet', 'Pellets'), ('fern', 'Fernw\u00e4rme'))) + (W,),
+    ('puffer_l', 'Wie viele Liter hat der Pufferspeicher?', 'Steht auf dem Typenschild. Mehrere Pufferspeicher zusammenz\u00e4hlen, den Warmwasserspeicher nicht. Leer lassen, wenn du es nicht wei\u00dft.', False, 'zahl', lambda a: a.get('puffer') == 'ja'),
+    ('neben', 'Heizt diese Heizung auch ein Nebengeb\u00e4ude?', 'Zum Beispiel ein G\u00e4stehaus oder eine Werkstatt am selben Pufferspeicher.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: bool(_h(a) & {'wp', 'holz'}) and _puffer(a)),
+    ('warmwasser', 'Wie wird das Warmwasser erzeugt?', 'Das Wasser f\u00fcr Dusche und K\u00fcche. Alles ankreuzen, was im Lauf des Jahres beteiligt ist.', True,
+     (('heizung', 'Heizung oder Fernw\u00e4rme, mit eigenem Warmwasserspeicher (Boiler, auch im Ger\u00e4t eingebaut)', lambda a: bool(_h(a) & set(ZENTRAL))), ('kombi', 'Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)', lambda a: a.get('puffer') in ('ja', 'weiss')),
+      ('eboiler', 'Elektroboiler, der nur mit Strom heizt', None), ('solar', 'Solarthermie (Kollektoren f\u00fcr W\u00e4rme, nicht f\u00fcr Strom)', None), ('bwwp', 'Warmwasser-W\u00e4rmepumpe (eigenes Ger\u00e4t nur f\u00fcr Warmwasser)', None),
+      ('ohne', 'Durchlauferhitzer oder Kombitherme, ohne Speicher', None), W), lambda a: True),
+    ('boiler_wer', 'Was heizt den Warmwasserspeicher?', 'Alles ankreuzen, was ihn direkt erw\u00e4rmt. Solarthermie und Heizstab z\u00e4hlen hier nicht.', True,
+     (('puffer', 'Pufferspeicher (gibt W\u00e4rme an den Warmwasserspeicher ab)', _puffer),) + tuple((k, t, (lambda k_: lambda a: k_ in _h(a))(k)) for k, t in (('wp', 'W\u00e4rmepumpe'), ('holz', 'Holzkessel'), ('gas', 'Gas- oder \u00d6lheizung'), ('pellet', 'Pellet- oder Hackschnitzelheizung'), ('fern', 'Fernw\u00e4rme'))) + (W,),
      lambda a: 'heizung' in _w(a) and (_puffer(a) or len(_h(a) & set(ZENTRAL)) > 1)),
-    ('solar', 'Was heizen die Solarplatten?', '', False, (('beide', 'Den Boiler und den Heizwasser-Beh\u00e4lter', None), ('boiler', 'Nur den Boiler', None), ('puffer', 'Nur den Heizwasser-Beh\u00e4lter', None), W),
-     lambda a: _puffer(a) and 'solar' in _w(a) and bool(_w(a) - {'solar', 'ohne'}) and (bool(_w(a) & {'heizung', 'bwwp', 'eboiler'}) or 'boiler' in _t(a))),
-    ('stab', 'Wird ein Beh\u00e4lter auch mit Strom geheizt?', 'Heizstab, Heizpatrone, Elektrokessel am Beh\u00e4lter, auch \u00fcber ein Solarstrom-Ger\u00e4t.', True,
-     (('nein', 'Nein', None), ('puffer', 'Ja, im Heizwasser-Beh\u00e4lter', lambda a: a.get('puffer') in ('ja', 'weiss')), ('boiler', 'Ja, im Boiler', lambda a: bool(_w(a) & {'heizung', 'solar', 'weiss', 'bwwp'})),
-      ('wo', 'Ja, ich wei\u00df nur nicht, in welchem', lambda a: a.get('puffer') in ('ja', 'weiss') and bool(_w(a) & {'heizung', 'solar', 'weiss', 'bwwp'})), W),
+    ('bwwp_regelt', 'Wer schaltet die Warmwasser-W\u00e4rmepumpe?', '', False, (('thermostat', 'Sie selbst', None), ('app', 'Home Assistant kann sie schalten', None), ('offen', 'Wei\u00df ich nicht', None)), lambda a: 'bwwp' in _w(a)),
+    ('stab', 'In welchem Speicher steckt der Heizstab?', 'Gibt es zwei, beide ankreuzen.', True,
+     (('nein', 'Es gibt keinen Heizstab', None), ('puffer', 'Im Pufferspeicher', lambda a: a.get('puffer') in ('ja', 'weiss')), ('boiler', 'Im Warmwasserspeicher', _boiler_da),
+      ('wo', 'Wei\u00df ich nicht', lambda a: a.get('puffer') in ('ja', 'weiss') and _boiler_da(a)), W),
      lambda a: a.get('puffer') in ('ja', 'weiss') or bool(_w(a) & {'heizung', 'solar', 'weiss'})),
-    ('stab_regelt', 'Wer schaltet ihn (Heizstab oder Elektro-Boiler)?', '', False,
-     (('sonne', 'Er richtet sich von selbst nach dem Solarstrom', None), ('thermostat', 'Er heizt nach, sobald das Wasser k\u00fchler wird', None), ('app', 'Mein Smart Home kann ihn schalten', None), ('offen', 'Wei\u00df ich nicht', None)),
+    ('solar', 'Was heizt die Solarthermie?', '', False, (('beide', 'Warmwasserspeicher und Pufferspeicher', None), ('boiler', 'Nur den Warmwasserspeicher', None), ('puffer', 'Nur den Pufferspeicher', None), W),
+     lambda a: _puffer(a) and 'solar' in _w(a) and bool(_w(a) - {'solar', 'ohne'}) and (bool(_w(a) & {'heizung', 'bwwp', 'eboiler'}) or 'boiler' in _t(a))),
+    ('stab_regelt', 'Wann heizt der Heizstab oder Elektroboiler?', '', False,
+     (('sonne', 'Von selbst bei \u00fcbersch\u00fcssigem Solarstrom', None), ('thermostat', 'Wenn das Wasser zu k\u00fchl wird (Thermostat)', None), ('app', 'Wenn Home Assistant ihn schaltet (oder es k\u00f6nnte)', None), ('offen', 'Wei\u00df ich nicht', None)),
      lambda a: ('eboiler' in _w(a) and not _zweiter(a)) or bool(_t(a) & {'puffer', 'boiler', 'wo'})),
-    ('bwwp_regelt', 'Wer schaltet die kleine W\u00e4rmepumpe?', '', False, (('thermostat', 'Sie selbst', None), ('app', 'Mein Smart Home kann sie schalten', None), ('offen', 'Wei\u00df ich nicht', None)), lambda a: 'bwwp' in _w(a)),
-    ('neben', 'Heizt ihr damit noch ein anderes Geb\u00e4ude (G\u00e4stehaus, Werkstatt)?', '', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: bool(_h(a) & {'wp', 'holz'}) and _puffer(a)),
-    ('strom', 'Was davon habt ihr?', 'Alles ankreuzen. Solarmodule, deren Strom du ganz verkaufst, nicht.', True,
-     (('pv', 'Solarmodule f\u00fcr Strom', None), ('akku', 'Fest eingebauter Akku', None), ('steck', 'Akku zum Einstecken (Powerstation, Balkon)', None), ('wallbox', 'Wallbox', None),
-      ('kabel', 'E-Auto am Ladekabel (Steckdose, auch Drehstrom)', None), ('geraete', 'Zwischenstecker, die den Verbrauch messen', None)), lambda a: True),
-    ('steck_pv', 'H\u00e4ngen am Akku zum Einstecken eigene Solarmodule?', 'Module, deren Kabel direkt in den Akku gehen.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'steck' in (a.get('strom') or ())),
-    ('kabel_misst', 'Misst etwas, wie viel Strom das Auto am Ladekabel zieht?', 'Zum Beispiel ein Zwischenstecker oder ein Z\u00e4hler davor, den Home Assistant kennt.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)),
+    ('strom', 'Was davon gibt es bei dir?', 'Alles ankreuzen. Eine PV-Anlage, deren Strom du ganz verkaufst (Volleinspeisung), nicht.', True,
+     (('pv', 'Photovoltaik (PV), auch ein Balkonkraftwerk', None), ('akku', 'Hausakku, fest eingebaut', None), ('steck', 'Zusatzakku f\u00fcr die Steckdose (Balkonspeicher, Powerstation)', None), ('wallbox', 'Wallbox', None),
+      ('kabel', 'E-Auto am Ladekabel ohne Wallbox (Steckdose, auch Drehstrom)', None), ('geraete', 'Messsteckdosen, die den Verbrauch einzelner Ger\u00e4te messen', None)), lambda a: True),
+    ('vertrag', 'Welchen Stromtarif hast du?', '', False, (('fest', 'Fester Preis (im Zweifel das)', None), ('zeiten', 'Tag- und Nachtpreis (die App rechnet vorerst mit dem Durchschnitt)', None), ('dynamisch', 'Dynamischer Tarif, der Preis wechselt st\u00fcndlich oder viertelst\u00fcndlich (zum Beispiel Tibber)', None)), lambda a: True),
+    ('steck_pv', 'Hat der Zusatzakku eigene Solarmodule?', 'Module, die direkt am Akku angeschlossen sind.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'steck' in (a.get('strom') or ())),
+    ('kabel_misst', 'Wird der Ladestrom des Autos gemessen?', 'Zum Beispiel von einer Messsteckdose oder einem Zwischenz\u00e4hler, den Home Assistant kennt.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)),
      lambda a: 'kabel' in (a.get('strom') or ()) and 'wallbox' not in (a.get('strom') or ())),   # der Plan kennt einen Platz fuer das Laden (V156 AUTO_GEMESSEN): mit Messung zaehlt es im Plan, gestellt wird nichts
-    ('zaehler', 'Kommt f\u00fcr die W\u00e4rmepumpe eine eigene Stromrechnung?', 'Dann hat sie einen eigenen Z\u00e4hler. Tag- und Nachtpreis auf einer Rechnung: Nein.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'wp' in _h(a)),
-    ('netz', 'Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen?', 'L\u00e4sst sich jederzeit unter Konfigurieren \u00e4ndern.', False,
-     (('nach_preis', 'Ja, dann, wenn es am g\u00fcnstigsten ist', None), ('nie', 'Nein, nur eigenen Strom; den Rest macht die andere Heizung', None)), _nie_geht),   # nur wo "nie" haltbar ist; sonst gilt Ja, ohne Frage
-    ('vertrag', 'Welchen Stromvertrag habt ihr?', '', False, (('fest', 'Fester Preis', None), ('zeiten', 'Tag- und Nachtpreis', None), ('dynamisch', 'Preis wechselt st\u00fcndlich (zum Beispiel Tibber)', None)), lambda a: True),
+    ('zaehler', 'Hat die W\u00e4rmepumpe einen eigenen Stromz\u00e4hler mit eigener Rechnung?', 'Also einen W\u00e4rmepumpentarif. Im Zweifel Nein.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'wp' in _h(a)),
+    ('netz', 'Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen?', 'Das kannst du sp\u00e4ter jederzeit \u00e4ndern.', False,
+     (('nach_preis', 'Ja, wenn der eigene Strom nicht reicht', None), ('nie', 'Nein, nur eigenen Strom. Den Rest heizt die andere Heizung (bei Holz heizt du nach)', None)), _nie_geht),   # nur wo "nie" haltbar ist; sonst gilt Ja, ohne Frage
 )
+STAB_HIER = ('heizstab', 'Heizstab in einem dieser Speicher (auch Heizpatrone; der eingebaute einer W\u00e4rmepumpe z\u00e4hlt nicht)')   # HEIZSTAB_HIER_V1 (22.12.2026, Nutzer: "bei Warmwasser fehlt der Heizstab"): er steht gleich bei der Frage nach dem Warmwasser; wo er steckt, fragt erst die Seite danach
+THEMEN = (('Heizung', ('heizung', 'puffer', 'puffer_l', 'neben')), ('Warmwasser und Speicher', ('warmwasser', 'boiler_wer', 'bwwp_regelt', 'stab', 'solar', 'stab_regelt')),
+          ('Strom', ('strom', 'vertrag', 'steck_pv', 'kabel_misst')), ('Strom f\u00fcr die W\u00e4rmepumpe', ('zaehler', 'netz')))   # WORT_V2: auf einer Seite stehen nur Fragen eines Themas
 
 
 def zahl(x):
@@ -129,6 +138,36 @@ def offene(a):
 def wahl(f, a):
     """Die Antworten, die diese Frage diesem Haus anbietet -> [(wert, Text)]. Nie eine, die nichts bedeuten kann."""
     return [(w, t) for w, t, n in f[4] if n is None or n(a)]
+
+
+def gezeigt(f, a, stab_da=False):
+    """HEIZSTAB_HIER_V1, rein: die Antworten, wie die Seite sie zeigt -- am Warmwasser dazu der Heizstab. stab_da: der Mensch hat ihn eben angekreuzt und zwei Speicher -- dann
+    fragt sie nur, wo er steckt; sonst (der Pufferspeicher kam dazu oder fiel weg) gehoert "keiner" dazu, nie nur eine einzige Antwort."""
+    L = wahl(f, a)
+    if f[0] == 'warmwasser':
+        i = next(n for n, x in enumerate(L) if x[0] == 'ohne')
+        return L[:i] + [STAB_HIER] + L[i:]
+    if f[0] != 'stab':
+        return L
+    nur_wo = stab_da and len([x for x in L if x[0] in ('puffer', 'boiler')]) > 1
+    return [x for x in L if x[0] not in (('nein', 'weiss') if nur_wo else ('wo',))]
+
+
+def mit_stab(a, v):
+    """HEIZSTAB_HIER_V1, rein: Antworten bis hier (samt dem Heizstab von heute) und die Haken am Warmwasser -> ({frage: Antwort}, Fehler am Feld oder None). Fehlt stab im Ergebnis,
+    fragt die naechste Seite, wo er steckt; steht nur ein Speicher zur Wahl, ist es der."""
+    w, alt = [x for x in v if x != STAB_HIER[0]], a.get('stab')
+    if STAB_HIER[0] not in v:
+        return {'warmwasser': w, 'stab': ['weiss'] if alt == ['weiss'] else ['nein']}, None
+    if not w:   # nichts sonst macht das Wasser warm: ohne Pufferspeicher ist das ein Elektroboiler
+        return ({}, 'stab_woher') if a.get('puffer') in ('ja', 'weiss') else ({'warmwasser': ['eboiler']}, None)
+    f = next(x for x in FRAGEN if x[0] == 'stab')
+    b = bereinigen(dict({k: x for k, x in a.items() if k != 'stab'}, warmwasser=w))
+    o = [k for k, _t2 in wahl(f, b) if k in ('puffer', 'boiler')] if f[5](b) else []
+    if not o:   # der Heizstab im Elektroboiler oder in der Warmwasser-Waermepumpe gehoert zu ihr
+        return ({'warmwasser': w}, None) if set(w) & {'eboiler', 'bwwp'} else ({}, 'stab_woher')
+    fort = set(alt or ()) & {'puffer', 'boiler'} and not set(alt) & set(o)   # sein Speicher von heute ist weg: fragen, nie still in den anderen setzen
+    return dict({'warmwasser': w}, **({'stab': o} if len(o) == 1 and not fort else {})), None
 
 
 def bereinigen(a):
@@ -154,6 +193,19 @@ def fehlende(a):
     """Die Fragen, die dieses Haus noch beantworten muss (Liter duerfen leer bleiben)."""
     a = bereinigen(a)
     return [f[0] for f in offene(a) if a.get(f[0]) is None and f[0] != 'puffer_l']
+
+
+def antwort_art(f, a, v):
+    """AM_FELD_V1: (None, '') oder (Kennung des Fehlers am Feld, die Antwort, um die es geht): offen | liter | passt_nicht | allein."""
+    if f[4] == 'zahl':
+        return (None if v is None or (isinstance(v, (int, float)) and 30 <= v <= 20000) else 'liter'), ''
+    da = dict(wahl(f, a)); vs = list(v) if f[3] else [v]
+    if v is None or (f[3] and not vs and f[0] != 'strom'):
+        return 'offen', ''
+    if any(x not in da for x in vs):
+        return 'passt_nicht', ''
+    al = [x for x in vs if x in ALLEIN.get(f[0], ())]
+    return ('allein', da[al[0]]) if al and len(vs) > 1 else (None, '')
 
 
 def antwort_pruefen(f, a, v):
@@ -197,12 +249,12 @@ def haus(a, ohne=()):
     if h or puffer:
         ding('haus', 'Heizung im Haus', 'verbraucher', 'waerme')
     if a.get('neben') == 'ja':
-        ding('nebengebaeude', 'Zweites Geb\u00e4ude', 'verbraucher', 'waerme')
+        ding('nebengebaeude', 'Nebengeb\u00e4ude', 'verbraucher', 'waerme')
     if w:
-        ding('dusche', 'Duschwasser', 'verbraucher', 'waerme', mehr=('offen' if w == {'weiss'} else None,))
+        ding('dusche', 'Warmwasser', 'verbraucher', 'waerme', mehr=('offen' if w == {'weiss'} else None,))
     if puffer:
         l = a.get('puffer_l')
-        ding('puffer', 'Heizwasser-Beh\u00e4lter', 'speicher', 'waerme', groesse=zahl(l) + ' l' if l else 'Gr\u00f6\u00dfe offen', mehr=('groesse',))
+        ding('puffer', 'Pufferspeicher', 'speicher', 'waerme', groesse=zahl(l) + ' l' if l else None, mehr=('groesse',))
         for x in ['haus'] + (['nebengebaeude'] if 'nebengebaeude' in D else []):
             kante('puffer', (x,), 'waerme')
         if ww_puffer:
@@ -211,7 +263,7 @@ def haus(a, ohne=()):
             kante('puffer', ('warmwasser',), 'waerme', 'puffer_ww')
     ww_offen = 'weiss' in w or 'weiss' in bw or (bool(bw) and p_offen)
     if boiler:
-        ding('warmwasser', 'Boiler', 'speicher', 'waerme', mehr=('offen' if ww_offen else None,)); kante('warmwasser', ('dusche',), 'waerme')
+        ding('warmwasser', 'Warmwasserspeicher', 'speicher', 'waerme', mehr=('offen' if ww_offen else None,)); kante('warmwasser', ('dusche',), 'waerme')
     wer = set() if ww_offen else bw
     # Erzeuger
     gross = [(k, n) for k, n in ANDERE if k in h and not (k == 'strom' and 'puffer' in t and h <= {'strom', 'ofen'})]   # heizt nur Strom und steckt er im Behaelter, ist er der Heizstab (Elektrokessel)
@@ -234,29 +286,29 @@ def haus(a, ohne=()):
         z = (('warmwasser',) if 'eboiler' in w and not zweiter or 'boiler' in t else ()) + (('puffer',) if 'puffer' in t and puffer else ()) or (('puffer',) if puffer else ('warmwasser',) if boiler else ('haus',))
         reg = a.get('stab_regelt') or 'offen'
         if 'eboiler' in w and not zweiter:
-            D['warmwasser']['name'] = 'Elektro-Boiler'
+            D['warmwasser']['name'] = 'Elektroboiler'
         ding('heizstab', 'Heizstab', 'erzeuger', 'waerme', reg, zahl(a['stab_kw']) + ' kW' if a.get('stab_kw') else None, 'eigen',
              ('thermostat' if reg == 'thermostat' else None, 'offen' if reg == 'offen' or 'wo' in t else None, None if a.get('stab_kw') else 'stab_kw'))
         kante('heizstab', z, 'waerme', None if z in KETTEN['heizstab'] else 'ventil' if len(z) > 1 else 'offen')
     if zweiter:
-        ding('eboiler', 'Elektro-Boiler', 'erzeuger', 'waerme', 'thermostat', misst='haus', mehr=('zweiter_boiler',)); kante('eboiler', ('dusche',), 'waerme', 'zweiter_boiler')
+        ding('eboiler', 'Elektroboiler', 'erzeuger', 'waerme', 'thermostat', misst='haus', mehr=('zweiter_boiler',)); kante('eboiler', ('dusche',), 'waerme', 'zweiter_boiler')
     if solar:
         z = (('warmwasser',) if so in ('beide', 'boiler') or (so == 'weiss' and _haupt(a)) else ()) + (('puffer',) if so in ('beide', 'puffer') and puffer else ()) or ('puffer',)
-        ding('solarthermie', 'Solarplatten (Wasser)', 'erzeuger', 'waerme', 'selbst', mehr=('offen' if so == 'weiss' else None,))
+        ding('solarthermie', 'Solarthermie', 'erzeuger', 'waerme', 'selbst', mehr=('offen' if so == 'weiss' else None,))
         kante('solarthermie', z, 'waerme', None if puffer else 'solar_allein')
     if 'bwwp' in w:
         ding('bwwp', 'Warmwasser-W\u00e4rmepumpe', 'erzeuger', 'waerme', a.get('bwwp_regelt') or 'offen', misst='eigen', mehr=('bwwp',)); kante('bwwp', ('warmwasser',), 'waerme')
     # Strom: alles haengt am Hausnetz
     ding('hausnetz', 'Hausnetz', 'schiene', 'strom')
-    ding('netz', 'Stromnetz', 'quelle', 'strom', groesse={'fest': 'fester Preis', 'zeiten': 'Tag/Nacht-Preis', 'dynamisch': 'Preis wechselt'}.get(a.get('vertrag')))
+    ding('netz', 'Stromnetz', 'quelle', 'strom', groesse={'fest': 'fester Preis', 'zeiten': 'Tag/Nacht-Preis', 'dynamisch': 'dynamischer Tarif'}.get(a.get('vertrag')))
     kante('netz', ('hausnetz',), 'strom', beide=True)
     if 'pv' in s:
-        ding('pv', 'Solarmodule', 'quelle', 'strom'); kante('pv', ('hausnetz',), 'strom')
-    for k, i, n in (('akku', 'hausakku', 'Hausakku'), ('steck', 'zusatzakku', 'Steckdosenakku')):
+        ding('pv', 'PV', 'quelle', 'strom'); kante('pv', ('hausnetz',), 'strom')
+    for k, i, n in (('akku', 'hausakku', 'Hausakku'), ('steck', 'zusatzakku', 'Zusatzakku')):
         if k in s:
             ding(i, n, 'speicher', 'strom', 'app', mehr=('groesse',) if k == 'akku' else ()); kante(i, ('hausnetz',), 'strom', beide=True)
     if 'steck' in s and a.get('steck_pv') == 'ja':
-        ding('pv_zusatzakku', 'Solarmodule am Steckdosenakku', 'quelle', 'strom'); kante('pv_zusatzakku', ('zusatzakku',), 'strom')
+        ding('pv_zusatzakku', 'Solarmodule am Zusatzakku', 'quelle', 'strom'); kante('pv_zusatzakku', ('zusatzakku',), 'strom')
     if 'wallbox' in s:
         ding('auto', 'Auto an der Wallbox', 'verbraucher', 'strom', 'evcc'); kante('hausnetz', ('auto',), 'strom')
     if 'kabel' in s and 'wallbox' not in s and a.get('kabel_misst') == 'ja':
@@ -292,12 +344,12 @@ def _weiss(x):
 
 
 OFFEN = {   # 'Weiss ich nicht' verschwindet nie still: der Satz unter dem Bild sagt, was offen ist und was die App so lange nicht tut
-    'puffer': 'Ob es einen Heizwasser-Beh\u00e4lter gibt. Solange plant die App die Heizung nicht.', 'warmwasser': 'Was das Duschwasser warm macht. Solange plant die App es nicht.',
-    'boiler_wer': 'Wer den Boiler heizt. Solange plant die App ihn nicht.', 'stab': 'Ob und wo ein Heizstab steckt. Solange plant die App ihn nicht.',
-    'stab_regelt': 'Wer den Heizstab schaltet. Solange plant und schaltet die App ihn nicht.', 'solar': 'Was die Solarplatten heizen. Solange plant die App sie nicht.',
-    'bwwp_regelt': 'Wer die kleine W\u00e4rmepumpe schaltet. Solange schaltet die App sie nicht.'}
+    'puffer': 'Ob es einen Pufferspeicher gibt. Solange plant die App die Heizung nicht.', 'warmwasser': 'Wie das Warmwasser erzeugt wird. Solange plant die App es nicht.',
+    'boiler_wer': 'Was den Warmwasserspeicher heizt. Solange plant die App ihn nicht.', 'stab': 'Ob und wo ein Heizstab steckt. Solange plant die App ihn nicht.',
+    'stab_regelt': 'Wer den Heizstab schaltet. Solange plant und schaltet die App ihn nicht.', 'solar': 'Was die Solarthermie heizt. Solange plant die App sie nicht.',
+    'bwwp_regelt': 'Wer die Warmwasser-W\u00e4rmepumpe schaltet. Solange schaltet die App sie nicht.'}
 GROESSE = {   # fehlende Groessen -> (Kasten, Satz); gesagt nur, wo der Kasten geplant ist
-    'puffer_l': ('puffer', 'Wie gro\u00df der Heizwasser-Beh\u00e4lter ist. Solange rechnet die App mit %s Litern.' % zahl(VOL_VORGABE)), 'stab_kw': ('heizstab', 'Wie viel kW der Heizstab hat. Solange rechnet die App mit %s.' % zahl(STAB_KW)),
+    'puffer_l': ('puffer', 'Wie gro\u00df der Pufferspeicher ist. Solange rechnet die App mit %s Litern.' % zahl(VOL_VORGABE)), 'stab_kw': ('heizstab', 'Wie viel kW der Heizstab hat. Solange rechnet die App mit %s.' % zahl(STAB_KW)),
     'akku_kw': ('hausakku', 'Mit wie viel kW der Akku l\u00e4dt. Solange rechnet die App mit %s.' % zahl(AKKU_KW))}
 
 
@@ -335,7 +387,7 @@ def stimmt_nicht(H, ids=(), fehlt=()):
         von, nach = (i, 'dusche' if was == 'dusche' else 'puffer' if kalt else 'haus') if warm else ('hausnetz', i)
         K.append({'von': von, 'nach': nach, 'seite': 'waerme' if warm else 'strom', 'rang': 0, 'erg': 'fehlt', 'beide': False})
         if warm and nach not in D:
-            D[nach] = {'id': nach, 'name': {'haus': 'Heizung im Haus', 'dusche': 'Duschwasser'}[nach], 'art': 'verbraucher', 'seite': 'waerme', 'regelt': None, 'groesse': None, 'misst': None, 'erg': []}
+            D[nach] = {'id': nach, 'name': {'haus': 'Heizung im Haus', 'dusche': 'Warmwasser'}[nach], 'art': 'verbraucher', 'seite': 'waerme', 'regelt': None, 'groesse': None, 'misst': None, 'erg': []}
     return H
 
 
@@ -347,18 +399,18 @@ def einstufen(H):
     D, K = H['dinge'], H['kanten']; g = {}
     for i, d in D.items():
         e = [x for x in d['erg'] if x in SPERRE] + [k['erg'] for k in K if k['von'] == i and k['seite'] == d['seite'] == 'waerme' and k['erg'] in SPERRE]
-        g[i] = {'offen': 'so nicht best\u00e4tigt' if d.get('falsch') else 'eine Antwort fehlt', 'fuehler': 'Home Assistant hat hier keinen Messwert von ihm', 'thermostat': 'er heizt nach seinem Thermostat', 'zaehler2': 'sie hat eine eigene Stromrechnung', 'ventil': 'zwei Beh\u00e4lter an einem Heizstab plant die App noch nicht',
-                'solar_allein': 'die App plant sie nur mit geplantem Heizwasser-Beh\u00e4lter', 'andere': 'regelt sich selbst' if d['regelt'] == 'selbst' else 'von Hand, nur im Raum' if i == 'ofen' else 'kein Heizwasser-Beh\u00e4lter',
-                'kabel': 'die App sagt nur, wann es g\u00fcnstig ist', 'zweiter_boiler': 'die App plant nur einen Boiler und einen Heizstab', 'fehlt': 'von dir erg\u00e4nzt'}[e[0]] if e else None
+        g[i] = {'offen': 'so nicht best\u00e4tigt' if d.get('falsch') else 'eine Antwort fehlt', 'fuehler': 'Home Assistant hat hier keinen Messwert von ihm', 'thermostat': 'er heizt nach seinem Thermostat', 'zaehler2': 'sie hat eine eigene Stromrechnung', 'ventil': 'zwei Speicher an einem Heizstab plant die App noch nicht',
+                'solar_allein': 'ohne Pufferspeicher kann die App sie nicht planen', 'andere': 'regelt sich selbst' if d['regelt'] == 'selbst' else 'von Hand, nur im Raum' if i == 'ofen' else 'kein Pufferspeicher',
+                'kabel': 'die App sagt nur, wann es g\u00fcnstig ist', 'zweiter_boiler': 'die App plant nur einen Warmwasserspeicher und einen Heizstab', 'fehlt': 'von dir erg\u00e4nzt'}[e[0]] if e else None
     if 'bwwp' in D and g['bwwp'] is None and (D['bwwp']['regelt'] != 'app' or D['warmwasser'].get('falsch')):   # ein eigenes Geraet: geplant nur, wenn die App es schalten kann; im Waermeplan steht es nie
-        g['bwwp'] = 'Boiler: plant die App nicht' if D['bwwp']['regelt'] == 'app' else 'sie regelt sich selbst' if D['bwwp']['regelt'] == 'thermostat' else 'eine Antwort fehlt'
+        g['bwwp'] = 'Warmwasserspeicher: plant die App nicht' if D['bwwp']['regelt'] == 'app' else 'sie regelt sich selbst' if D['bwwp']['regelt'] == 'thermostat' else 'eine Antwort fehlt'
     alt = None
     while alt != g:   # bis nichts mehr kippt (hoechstens so oft, wie es Kaesten gibt: aus geplant wird gezeigt, nie zurueck)
         alt = dict(g)
         # Zweite Heizung: was das Haus warm haelt, ohne im Plan zu stehen, verfaelscht ihn. Der Plan riete falsch zum Einheizen und rechnete einer Waermepumpe ohne Behaelter den ganzen Bedarf zu.
         zweite = [D[i]['name'] for i in D if D[i].get('heizung')]
         if 'waermepumpe' in D and g['waermepumpe'] is None and ('puffer' not in D or 'fuehler' in D['puffer']['erg']) and (zweite or 'holzkessel' in D):
-            g['waermepumpe'] = 'wann %s heizt, wei\u00df die App nicht; ohne Heizwasser-Beh\u00e4lter kann sie beide nicht zusammen planen' % ' + '.join(zweite or [D['holzkessel']['name']])
+            g['waermepumpe'] = 'wann %s heizt, wei\u00df die App nicht; ohne Pufferspeicher kann sie beide nicht zusammen planen' % ' + '.join(zweite or [D['holzkessel']['name']])
         if g.get('waermepumpe'):
             zweite.append(D['waermepumpe']['name'])
         if 'holzkessel' in D and g['holzkessel'] is None and zweite:
@@ -366,7 +418,7 @@ def einstufen(H):
         for i in ('waermepumpe', 'holzkessel', 'heizstab', 'solarthermie'):   # was an einem nicht geplanten Speicher haengt, plant die App auch nicht
             weg = [_ziel(k) for k in K if k['von'] == i and k['seite'] == 'waerme' and g.get(_ziel(k))]
             if i in D and g[i] is None and weg:
-                g[i] = '%s: plant die App nicht' % D[weg[0]]['name']
+                g[i] = 'den %s plant die App hier nicht' % D[weg[0]]['name']
         for i in ('puffer', 'warmwasser', 'haus', 'nebengebaeude', 'dusche'):   # ein Speicher oder Abnehmer ohne geplante Quelle steht nur im Bild (und verlangt keine Fuehler)
             quelle = [k['von'] for k in K if _ziel(k) == i and k['seite'] == 'waerme' and g[k['von']] is None]
             if i == 'warmwasser':   # die kleine Waermepumpe ist ein Geraet, kein Erzeuger des Waermeplans
@@ -374,9 +426,9 @@ def einstufen(H):
             if i in ('puffer', 'haus', 'nebengebaeude'):   # Heizstab und Solar allein tragen das Haus nicht: der Plan kennte die Hauptheizung nicht und meldete Waerme als fehlend
                 quelle = [x for x in quelle if x not in ('heizstab', 'solarthermie')]
             if i in D and g[i] is None and not quelle:
-                g[i] = 'was %s warm h\u00e4lt, plant die App nicht' % ('ihn' if D[i]['art'] == 'speicher' else 'es') if i != 'warmwasser' or 'bwwp' not in D or g['bwwp'] else 'um ihn k\u00fcmmert sich die kleine W\u00e4rmepumpe'
+                g[i] = 'was %s warm h\u00e4lt, plant die App nicht' % ('ihn' if D[i]['art'] == 'speicher' else 'es') if i != 'warmwasser' or 'bwwp' not in D or g['bwwp'] else 'um ihn k\u00fcmmert sich die Warmwasser-W\u00e4rmepumpe'
         if 'solarthermie' in D and g['solarthermie'] is None and g.get('puffer', 'fehlt'):
-            g['solarthermie'] = 'die App plant sie nur mit geplantem Heizwasser-Beh\u00e4lter'
+            g['solarthermie'] = 'den Pufferspeicher plant die App hier nicht' if 'puffer' in D else 'ohne Pufferspeicher kann die App sie nicht planen'
     return g
 
 
@@ -386,6 +438,7 @@ def netz(H, g):
     return 'nie' if H['netz'] == 'nie' and andere and 'pv' in D and g['pv'] is None else 'nach_preis'
 
 
+STAB_FRAGE = ('Wann heizt der Heizstab?', 'Wann heizt der Elektroboiler?')   # passend(): nur einer von beiden
 PLAETZE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'pv_zusatzakku', 'auto', 'puffer', 'warmwasser', 'haus', 'nebengebaeude', 'waermepumpe', 'holzkessel', 'heizstab', 'solarthermie')   # diese Kaesten sind im Datenmodell Plaetze
 
 
@@ -440,10 +493,23 @@ FEHLT_WAS = ('haus', 'raum', 'dusche', 'strom')
 VOR = 'hb.'   # so stehen die Antworten am Standort (Schluessel antworten): hb.<frage> = 'a,b'
 
 
+def passend(f, a):
+    """Eine Frage aus FRAGEN so, wie sie zu den Antworten passt (22.12.2026, Leser: "Heizstab oder Elektroboiler?", obwohl nur eins angekreuzt war). Rein."""
+    stab, eb = bool(_t(a) & {'puffer', 'boiler', 'wo'}), 'eboiler' in _w(a) and not _zweiter(a)
+    return (f[0], STAB_FRAGE[eb]) + tuple(f[2:]) if f[0] == 'stab_regelt' and stab != eb else f
+
+
 def runde(a):
     """-> die Fragen der naechsten Seite: gestellt, unbeantwortet, und alles, wovon sie abhaengen, ist beantwortet. Leer = fertig."""
     b = bereinigen(a); L = [f for f in offene(b) if b.get(f[0]) is None and f[0] not in OHNE_RUNDE]; auf = {f[0] for f in L}
-    return [f for f in L if not auf & (set(WARTET.get(f[0], BRAUCHT[f[0]])) - {f[0]})][:SEITE_MAX]
+    L = [f for f in L if not auf & (set(WARTET.get(f[0], BRAUCHT[f[0]])) - {f[0]})]
+    th = thema(L)   # WORT_V2: je Seite ein Thema, das vordere zuerst
+    return [passend(f, b) for f in L if thema([f]) == th][:SEITE_MAX]
+
+
+def thema(L):
+    """WORT_V2, rein: [Frage] -> das Thema der ersten (Ueberschrift der Seite), '' ohne Frage."""
+    return next((n for n, F_ in THEMEN if L and L[0][0] in F_), '')
 
 
 def zu_text(a):
@@ -517,9 +583,69 @@ def _wege(pl, kw):
 
 def ergibt(a, pl, kw=None, ng=(), ohne=()):
     """Ergeben diese Antworten genau diesen Standort -- dieselben Plaetze, dieselben Wege der Waerme, dasselbe nur Gezeigte? (Das Netz gibt es immer.)"""
-    S = standort(haus(a, ohne)); z = lambda L: sorted((str(x.get('id')), sorted(x.get('nach') or ()), str(x.get('grund') or '')) for x in L or () if isinstance(x, dict))
+    S = standort(haus(a, ohne)); z = lambda L: sorted((str(x.get('id')), sorted(x.get('nach') or ()), heutig(x.get('grund')).replace('ohne Pufferspeicher kann die App sie nicht planen', 'den Pufferspeicher plant die App hier nicht')) for x in L or () if isinstance(x, dict))
     P, Q = set(S['plaetze']) - {'netz'}, set(pl or ()) - {'netz'}
     return P == Q and _wege(P, knapp(S)) == _wege(Q, kw or {}) and z(S['nur_gezeigt']) == z(ng)
+
+
+EINZELN = ('boiler_wer', 'solar')   # VERKNUEPFT_V1 (22.12.2026): diese Fragen lassen sich unter Konfigurieren einzeln beantworten, ohne Entwurf und Uebernehmen
+MEHR = 'Das \u00e4ndert mehr als nur, was den Warmwasserspeicher heizt.'
+NUR_WP = 'Dann bliebe das Warmwasser ohne Sonne kalt: Den Warmwasserspeicher heizte nur noch die W\u00e4rmepumpe, und die darf keinen Strom aus dem Netz nehmen.'
+
+
+def einzeln(a):
+    """VERKNUEPFT_V1: Antworten -> die Fragen aus EINZELN, die dieses Haus zu sehen bekommt."""
+    a = bereinigen(a)
+    return [f for f in offene(a) if f[0] in EINZELN]
+
+
+def umstellen(a, neu, ohne=(), nie=False):
+    """VERKNUEPFT_V1, rein: heutige Antworten a, geaenderte neu ({frage: Antwort}) -> ({platz: Kennwert speicher, '' = es braucht keinen}, [Grund], [Satz]). Nur der Weg der
+    Waerme darf sich aendern: kaeme ein Platz dazu, fiele einer weg oder zeigte die App etwas anderes nur an, steht ein Grund da und nichts gilt. nie = die Waermepumpe
+    darf hier keinen Netzstrom nehmen. [Satz]: was sich im Bild des Hauses aendert."""
+    alt, b = bereinigen(a), bereinigen(dict(a, **neu))
+    H0, H1 = haus(alt, ohne), haus(b, ohne)
+    S0, S1 = standort(H0), standort(H1)
+    G = pruefe(H1)
+    if not G and nie and _nie_geht(alt) and not _nie_geht(b):
+        G = [NUR_WP]
+    rest = lambda S: (S['plaetze'], S['nur_gezeigt'], S['nachgeheizt'], S['geraete'], {i: {k: w for k, w in d.items() if k != 'speicher'} for i, d in S['kennwerte'].items()})
+    if not G and (rest(S0) != rest(S1) or H0['offen'] != H1['offen']):
+        G = [MEHR]
+    if G:
+        return {}, G, []
+    v0, v1 = knapp(S0), knapp(S1); sp = lambda v, i: (v.get(i) or {}).get('speicher') or ''
+    T0 = saetze(H0)
+    return {i: sp(v1, i) for i in sorted(S1['plaetze']) if sp(v0, i) != sp(v1, i)}, [], [x for x in saetze(H1) if x not in T0]
+
+
+def auswahl(a, ohne=(), nie=False):
+    """VERKNUEPFT_V1, rein: was sich an diesem Haus einzeln aendern laesst -> [(Frage, [(Wert, Text)])]. Durchgerechnet mit umstellen(): eine Frage steht nur da, wenn eine
+    andere Antwort hier wirklich geht, und an ihr nur Antworten, mit denen das vorkommt, dazu immer die von heute (auch "Weiss ich nicht"). Leer: hier gibt es nichts zu waehlen."""
+    from itertools import combinations, product
+    a = bereinigen(a); F = einzeln(a)
+    heute = {f[0]: tuple(a.get(f[0]) or ()) if f[3] else (a.get(f[0]),) for f in F}
+    W = {f[0]: [w for w, _t2 in wahl(f, a) if w != 'weiss'] for f in F}
+    arten = [[heute[f[0]]] + [x for n in range(1, len(W[f[0]]) + 1 if f[3] else 2) for x in combinations(W[f[0]], n) if set(x) != set(heute[f[0]])] for f in F]
+    da = {f[0]: set() for f in F}
+    for x in product(*arten):
+        neu = {f[0]: v for f, v in zip(F, x) if v != heute[f[0]]}
+        if any(set(v) - da[k] for k, v in neu.items()):   # sagt nichts Neues: nicht rechnen
+            KN, G, _s = umstellen(a, {f[0]: list(neu[f[0]]) if f[3] else neu[f[0]][0] for f in F if f[0] in neu}, ohne, nie)
+            if KN and not G:
+                for k, v in neu.items():
+                    da[k] |= set(v)
+    return [(f, [(w, t) for w, t in wahl(f, a) if w in da[f[0]] or w in heute[f[0]]]) for f in F if da[f[0]]]
+
+
+def weg_geht(i, kette, pl):
+    """VERKNUEPFT_V1, rein: rechnet der Plan diesen Kennwert speicher am Platz i ('' = keiner) bei diesen Plaetzen? -> None oder der Grund."""
+    if i not in KETTEN and i != 'puffer':
+        return 'an diesem Platz gibt es keinen Weg der W\u00e4rme'
+    if kette == '':
+        return None
+    z = tuple(kette.split(',')); da = (('warmwasser',),) if i == 'puffer' else KETTEN[i] if 'puffer' in pl else DIREKT if i == 'waermepumpe' else (('warmwasser',),)
+    return None if z in da and set(z) <= set(pl) else 'diesen Weg rechnet der Plan nicht'
 
 
 def aus_standort(pl, kw=None, ng=(), ziele=None, mehr=None, ohne=()):
@@ -543,12 +669,26 @@ def aus_standort(pl, kw=None, ng=(), ziele=None, mehr=None, ohne=()):
     return a
 
 
+ALTE_WORTE = (('Heizwasser-Beh\u00e4lter', 'Pufferspeicher'), ('Elektro-Boiler', 'Elektroboiler'), ('Boiler', 'Warmwasserspeicher'), ('zwei Beh\u00e4lter', 'zwei Speicher'), ('kleine W\u00e4rmepumpe', 'Warmwasser-W\u00e4rmepumpe'), ('Solarplatten (Wasser)', 'Solarthermie'),
+              ('Solarmodule am Steckdosenakku', 'Solarmodule am Zusatzakku'), ('Steckdosenakku', 'Zusatzakku'), ('Zweites Geb\u00e4ude', 'Nebengeb\u00e4ude'), ('Duschwasser', 'Warmwasser'),
+              ('Pufferspeicher: plant die App nicht', 'den Pufferspeicher plant die App hier nicht'), ('Warmwasserspeicher: plant die App nicht', 'den Warmwasserspeicher plant die App hier nicht'), ('Elektroboiler: plant die App nicht', 'den Elektroboiler plant die App hier nicht'),
+              ('die App plant sie nur mit geplantem Pufferspeicher', 'ohne Pufferspeicher kann die App sie nicht planen'))   # der letzte Satz ist neu, nicht nur umbenannt: nach den W\u00f6rtern
+
+
+def heutig(t):
+    """WORT_V2, rein: Name oder Grund aus einem Standort, der noch mit den Woertern bis Paket 43 gespeichert ist -> mit den heutigen. Sonst unveraendert."""
+    t = str(t or '')
+    for a, b in ALTE_WORTE:
+        t = t.replace(a, b)
+    return t
+
+
 def _lesen(pl, kw=None, ng=(), ziele=None, mehr=None):
     """Der Rueckweg: Plaetze, Kennwerte (speicher, zapf_kwh_tag) und nur_gezeigt eines Standorts -> die Antworten, die ihn ergeben. Was der Standort nicht sagt, bleibt ungefragt
     (dann stellt die Einrichtung die Frage). mehr = {'geraete': bool, 'vertrag': wert, 'stab_app': bool, 'kabel': bool}: was nur die Rollen und Stellwege zeigen. Rein."""
     pl, kw, mehr = set(pl or ()), kw or {}, mehr or {}
     N = {x['id']: x for x in ng or () if isinstance(x, dict) and isinstance(x.get('id'), str)}
-    grund = lambda i: str((N.get(i) or {}).get('grund') or '')
+    grund = lambda i: heutig((N.get(i) or {}).get('grund'))
     da = lambda i: i in pl or i in N
     offen = einstufen({'dinge': {'x': {'id': 'x', 'erg': ['offen'], 'seite': 'strom', 'regelt': None}}, 'kanten': []})['x']
 
@@ -580,7 +720,7 @@ def _lesen(pl, kw=None, ng=(), ziele=None, mehr=None):
         elif grund('warmwasser') == offen and 'warmwasser' not in nach('solarthermie'):
             w.add('heizung' if set(h) & set(ZENTRAL) and next(f for f in FRAGEN if f[0] == 'boiler_wer')[5](dict(a, warmwasser=['heizung'])) else 'weiss')   # offen ist, wer ihn heizt; steht nur einer zur Wahl, war es die Frage davor
         elif 'bwwp' not in N and 'warmwasser' not in nach('solarthermie') and 'warmwasser' in nach('heizstab'):
-            w |= {'eboiler'} if (N.get('warmwasser') or {}).get('name') != 'Boiler' else set()   # Boiler mit Heizstab, von dem nichts anderes bekannt ist
+            w |= {'eboiler'} if heutig((N.get('warmwasser') or {}).get('name')) != 'Warmwasserspeicher' else set()   # Boiler mit Heizstab, von dem nichts anderes bekannt ist
         elif 'bwwp' not in N and 'warmwasser' not in nach('heizstab') + (() if 'dusche' in nach('puffer') else nach('solarthermie')):   # neben Duschwasser aus dem Puffer gibt es den Boiler nur mit einem zweiten Erzeuger
             w.add('heizung' if grund('warmwasser') == offen else 'bwwp')   # ein Boiler, den niemand Bekanntes heizt: offen gelassen, oder die kleine Waermepumpe als Geraet
     if 'dusche' in nach('puffer'):
@@ -606,7 +746,7 @@ def _lesen(pl, kw=None, ng=(), ziele=None, mehr=None):
     if da('heizstab'):
         a['stab_regelt'] = 'offen' if grund('heizstab') == offen else 'thermostat' if (N.get('heizstab') or {}).get('haelt') else 'app' if mehr.get('stab_app') else 'sonne'
     if 'bwwp' in w:
-        a['bwwp_regelt'] = 'app' if 'bwwp' not in N or grund('bwwp').startswith('Boiler') else 'offen' if grund('bwwp') == offen else 'thermostat'
+        a['bwwp_regelt'] = 'app' if 'bwwp' not in N or grund('bwwp').startswith('Warmwasserspeicher') else 'offen' if grund('bwwp') == offen else 'thermostat'
     a['neben'] = 'ja' if da('nebengebaeude') else 'nein'
     auto = 'auto' in pl
     s = {'pv': da('pv'), 'akku': da('hausakku'), 'steck': da('zusatzakku'), 'wallbox': auto and not mehr.get('kabel'), 'kabel': 'auto_kabel' in N or (auto and bool(mehr.get('kabel'))), 'geraete': bool(mehr.get('geraete'))}
@@ -638,7 +778,8 @@ def pruefe(H):
     for i, d in D.items():
         rein = [k for k in K if k['nach'] == i and k['seite'] == d['seite']]; raus = [k for k in K if k['von'] == i and k['seite'] == d['seite']]
         if d['seite'] == 'waerme' and d['art'] in ('speicher', 'verbraucher') and not rein and 'offen' not in d['erg']:
-            L.append('%s: nichts macht ihn warm.' % d['name'])
+            L.append('%s: Den heizt noch nichts. %s' % (d['name'], 'H\u00e4ngt ein Heizstab oder Elektrokessel daran, kreuze ihn beim Warmwasser an. Gibt es gar keinen Pufferspeicher, antworte dort mit Nein.'
+                                                       if i == 'puffer' else 'W\u00e4hle bei den Fragen, was ihn heizt.'))   # WAS_TUN_V1: der Weg heraus steht dabei
         if d['seite'] == 'waerme' and d['art'] in ('erzeuger', 'speicher') and not raus:
             L.append('%s: die W\u00e4rme geht nirgendwohin.' % d['name'])
         if d['art'] == 'erzeuger' and d['regelt'] is None:
@@ -662,8 +803,8 @@ def saetze(H, gleich=()):
     """Das Haus in Saetzen, zum Gegenlesen: erst Waerme, dann Strom, dann was offen ist. Was die App nicht plant, sagt es mit Grund.
     gleich = Kennungen aus GROESSE, nach denen der Dialog danach noch fragt (GLEICH_V1): die sind nicht offen, sie kommen noch."""
     D, L, g = H['dinge'], [], einstufen(H)
-    wohin = {'haus': 'die R\u00e4ume', 'nebengebaeude': 'das zweite Geb\u00e4ude', 'dusche': 'das Duschwasser', 'warmwasser': 'den Boiler', 'puffer': 'den Heizwasser-Beh\u00e4lter'}
-    eb = D.get('warmwasser', {}).get('name') == 'Elektro-Boiler'
+    wohin = {'haus': 'die R\u00e4ume', 'nebengebaeude': 'das Nebengeb\u00e4ude', 'dusche': 'das Warmwasser', 'warmwasser': 'den Warmwasserspeicher', 'puffer': 'den Pufferspeicher'}
+    eb = D.get('warmwasser', {}).get('name') == 'Elektroboiler'
     for i in ['waermepumpe', 'holzkessel', 'andere', 'ofen', 'solarthermie', 'heizstab', 'bwwp', 'eboiler', 'durchlauf'] + [x for x in D if x.startswith('fehlt') and D[x]['seite'] == 'waerme'] + ['puffer', 'warmwasser']:
         if i not in D:
             continue
@@ -672,16 +813,16 @@ def saetze(H, gleich=()):
             continue   # der Stab eines Elektro-Boilers ist fuer den Bewohner kein eigenes Geraet: der Satz des Boilers sagt, wer schaltet
         zt = z[0] if len(z) == 1 else ', '.join(z[:-1]) + ' und ' + z[-1]
         if any(k['rang'] for k in ks):
-            zt = zt.replace('den Boiler und', 'den Boiler (mit Vorrang) und')
-        t = '%s%s %s %s' % (d['name'], ' (%s)' % d['groesse'] if d['groesse'] else '', 'heizen' if i == 'solarthermie' or ' + ' in d['name'] else 'heizt', zt)
+            zt = 'zuerst %s, dann %s' % (z[0], z[-1]) if len(z) == 2 else zt
+        t = '%s%s %s %s' % (d['name'], ' (%s)' % d['groesse'] if d['groesse'] else '', 'liefert' if i == 'warmwasser' and z == [wohin['dusche']] else 'heizen' if ' + ' in d['name'] else 'heizt', zt)
         if i == 'heizstab' and 'stab' in H['offen']:
-            t = 'Heizstab: in welchem Beh\u00e4lter er steckt, ist offen'
+            t = 'Heizstab: in welchem Speicher er steckt, ist offen'
         reg = D['heizstab']['regelt'] if i == 'warmwasser' and eb else d['regelt']; grund = g['heizstab'] if i == 'warmwasser' and eb else g[i]
         t += {'app': '' if i == 'waermepumpe' else '; die App plant %s' % ('sie als eigenes Ger\u00e4t' if i == 'bwwp' else 'ihn'), 'sonne': ' und richtet sich nach dem Solarstrom'}.get(reg, '') if not grund else ''
         if i == 'waermepumpe' and not grund:
-            t += ', nur mit eigenem Strom' if netz(H, g) == 'nie' else ', mit Netzstrom dann, wenn es am g\u00fcnstigsten ist' if 'puffer' in D else ''
+            t += ', nur mit eigenem Strom' if netz(H, g) == 'nie' else ', mit Netzstrom nur, wenn der eigene Strom nicht reicht' if 'puffer' in D else ''
         L.append(t + ('. Nur gezeigt: %s' % grund if grund else '') + '.')
-    n = {'pv': 'Solarmodule', 'hausakku': 'Akku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Akku zum Einstecken' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App misst ihn nur)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
+    n = {'pv': 'PV', 'hausakku': 'Hausakku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Zusatzakku' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App misst ihn nur)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
     n.update({i: D[i]['name'] for i in D if i.startswith('fehlt') and D[i]['seite'] == 'strom'})
     da = [n[i] + (' (nur gezeigt)' if g[i] and i != 'auto_kabel' else '') for i in n if i in D]; v = D['netz']['groesse'] or 'Vertrag offen'
     if v == 'Tag/Nacht-Preis':   # ZWEI_PREISE_V1
@@ -699,7 +840,7 @@ F = {'strom': '#1c7ed6', 'waerme': '#e8590c', 'grau': '#868e96', 'app': '#2b8a3e
 BR, X0 = 400, 18
 ZE, NZ = 13, 1.15   # Zeilenhoehe; eine Zeile des Namens ist hoeher
 SPALTEN = ((X0, 104), (146, 108), (292, 104))   # Erzeuger, Speicher, Ziele: (x, Breite)
-TRENNEN = {'Heizwasser-Beh\u00e4lter': 'Heizwasser-|Beh\u00e4lter', 'Durchlauferhitzer': 'Durchlauf-|erhitzer', 'Therme/Durchlauferhitzer': 'Therme/|Durchlauf-|erhitzer', 'Steckdosenakku': 'Steckdosen-|akku',
+TRENNEN = {'Pufferspeicher': 'Puffer-|speicher', 'Warmwasserspeicher': 'Warmwasser-|speicher', 'Durchlauferhitzer': 'Durchlauf-|erhitzer', 'Therme/Durchlauferhitzer': 'Therme/|Durchlauf-|erhitzer', 'Nebengeb\u00e4ude': 'Neben-|geb\u00e4ude',
            'Warmwasser-W\u00e4rmepumpe': 'Warmwasser-|W\u00e4rmepumpe'}   # nur, wo das Wort sonst zu klein w\u00fcrde
 
 
@@ -763,8 +904,8 @@ def svg(H, titel=''):
         for i, hi in zip(L, h):
             yy += luft; P[i] = (x, yy, b, hi); yy += hi
     ende = yw + hoch + 14; strich = any(g.values()); hoehe = ende + (38 if strich else 22)
-    T = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="system-ui,Segoe UI,Roboto,sans-serif">' % (BR, hoehe, BR, hoehe),
-         '<rect width="100%" height="100%" rx="10" fill="#ffffff"/>',
+    T = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 0 %d %d" width="%d" height="%d" font-family="system-ui,Segoe UI,Roboto,sans-serif">' % (BR + 14, hoehe, BR + 14, hoehe),
+         '<rect x="-5" width="100%" height="100%" rx="10" fill="#ffffff"/>',
          '<defs>' + ''.join('<marker id="p%s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="%s"/></marker>' % (k, F[k]) for k in ('strom', 'waerme', 'grau')) + '</defs>']
     if titel:
         T.append('<text x="%d" y="24" font-size="%.1f" font-weight="600" fill="#212529">%s</text>' % (X0, min(14, (BR - 26) / (0.56 * max(1, len(titel)))), e(titel)))

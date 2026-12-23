@@ -129,6 +129,7 @@ const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
 const AENDERN_SEITE = "/config/integrations/integration/energiesteuerung?config_entry=";   // AENDERN_V1: dort "Neu konfigurieren"
+const EINRICHTEN_PFAD = "energiesteuerung-einrichtung";   // BLAETTERN_V1: gibt es die Seite Einrichtung, geht es dort gleich zu diesem Wert
 const AENDERN_WORT = "\u00c4ndern \u2026";
 const RASTER_PX = 8;               // Kacheln rasten beim Loslassen auf dieses Raster ein
 const ABSTAND_MIN_PX = 4;          // naeher als so darf eine Kachel einer anderen nicht kommen (sonst rueckt die andere nach, NACHRUECKEN_V1)
@@ -3690,14 +3691,18 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
   _aendern(schluessel, knopf) {   // AENDERN_V1 (REKONF_V1): Rolle vormerken (nur Admin), dann zur Seite der Integration -- dort "Neu konfigurieren"
     if (!this._istAdmin() || !this._hass || typeof this._hass.callWS !== "function" || knopf.disabled) return;
+    const hin = (ziel) => {
+      this._dialogZu();
+      window.history.pushState(null, "", ziel);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    };
+    if (this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]) { hin("/" + EINRICHTEN_PFAD + "?rolle=" + encodeURIComponent(schluessel)); return; }
     knopf.disabled = true;
     setzeText(knopf, "\u00d6ffnet \u2026");
     const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Geht nicht: " + String(t || "ohne Grund").slice(0, 120)); };
     this._hass.callWS({ type: AENDERN_TYP, rolle: schluessel }).then((r) => this._sicher(() => {
       if (!r || r.ok !== true || typeof r.eintrag !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(r.eintrag)) { nein(r && r.grund); return; }
-      this._dialogZu();
-      window.history.pushState(null, "", AENDERN_SEITE + encodeURIComponent(r.eintrag));
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      hin(AENDERN_SEITE + encodeURIComponent(r.eintrag));
     }), (e) => this._sicher(() => nein((e && (e.message || e.code)) || e)));
   }
   _dialogWerte() {

@@ -653,8 +653,16 @@ def _teil_klasse():
                 gesendet = []
                 M = self._M(zustand)
                 for eid, ziel, _k in L:
+                    M[eid]['verlangt'], M[eid]['wand'] = ziel, self.uhr()
                     self._senden(eid, ziel, gesendet)
-                    M.pop(eid, None)
+                    try:   # BEENDEN_BESTAETIGT_V1: der Merker faellt erst, wenn sie auf dem Grundwert steht -- sonst gaelte nach dem Neustart unser Wert als Grundwert
+                        z = self.ha.zustand(eid)
+                    except Exception:   # noqa: BLE001 -- nicht lesbar: der Merker bleibt
+                        continue
+                    if isinstance(z, dict):
+                        self._werte[eid] = z
+                        if _gleich(ist_wert(self._werte, eid), ziel):
+                            M.pop(eid, None)
                 self._ablage_sync()
                 return {'ok': True, 'gesendet': gesendet}
             except Exception as e:
@@ -1144,6 +1152,21 @@ def selbsttest(mut=None):
         r = dev.beenden(zs)
         rahmen.atomar(os.path.join(tr, 'hausakku', 'zustand.json'), zs)   # wie rahmen.beenden: der Zustand nach dem Beenden
         chk('Beenden: Schalter zurueck auf off', r.get('ok') and h.z['switch.t_kein_laden']['state'] == 'off')
+        # BEENDEN_BESTAETIGT_V1: meldet das Geraet den Grundwert noch nicht, bleibt er gemerkt -- der naechste Start stellt ihn her
+        _absicht(ap, h.t, {'laden_max_w': 0})
+        e, dev = lauf_()
+        zs = json.load(open(os.path.join(tr, 'hausakku', 'zustand.json')))
+        h.klebt.add('switch.t_kein_laden')
+        r = dev.beenden(zs)
+        rahmen.atomar(os.path.join(tr, 'hausakku', 'zustand.json'), zs)
+        h.klebt.clear()
+        chk('BEENDEN_BESTAETIGT_V1: noch nicht zurueck -> der Grundwert bleibt gemerkt (%s)' % zs.get('g_akku'), ((zs.get('g_akku') or {}).get('switch.t_kein_laden') or {}).get('basis') == 'off')
+        e, dev = lauf_()
+        chk('BEENDEN_BESTAETIGT_V1: nach dem Neustart ist der Grundwert noch der alte (%s)' % e.get('basis'), (e.get('basis') or {}).get('switch.t_kein_laden') == 'off')
+        zs = json.load(open(os.path.join(tr, 'hausakku', 'zustand.json')))
+        dev.beenden(zs)
+        rahmen.atomar(os.path.join(tr, 'hausakku', 'zustand.json'), zs)
+        chk('BEENDEN_BESTAETIGT_V1: zurueck -> nichts mehr gemerkt', h.z['switch.t_kein_laden']['state'] == 'off' and not (zs.get('g_akku') or {}).get('switch.t_kein_laden'))
         # klebt: Bestaetigung bleibt aus
         h.klebt.add('number.t_min_soc')
         _absicht(ap, h.t, {'entladen_max_w': 0})
@@ -1163,7 +1186,8 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('Abrunden -> Aufrunden', 'x = math.floor(x / st + 1e-9) * st', 'x = math.ceil(x / st - 1e-9) * st'),
+    M = [('BEENDEN_BESTAETIGT_V1 Merker faellt sofort', "                        if _gleich(ist_wert(self._werte, eid), ziel):\n                            M.pop(eid, None)", '                        M.pop(eid, None)'),
+         ('Abrunden -> Aufrunden', 'x = math.floor(x / st + 1e-9) * st', 'x = math.ceil(x / st - 1e-9) * st'),
          ('Kappen statt Ablehnen', "        return None, '%s: %s %s ueber dem Maximum %s' % (eid, x, u, hi)", '        x = hi'),
          ('Reihenfolge zurueck nicht umgekehrt', 'for e in reversed(entities(self.G)) if e in ziel', 'for e in entities(self.G) if e in ziel'),
          ('Hand vergisst nicht', '                    M.pop(e, None)   # der Wert des Menschen gilt', '                    pass   # der Wert des Menschen gilt'),

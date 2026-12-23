@@ -1426,17 +1426,19 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     // NETZ_UNTEN_V1 + STROM_STAPEL_V1: EINE Skala fuer die ganze Strom-Spur (Pixel je kW oben = unten). Oben die Summe des Stapels und die PV,
     // unten der groesste Bezug (hoechstens 45 % der Spur; reicht das nicht, wird die ganze Spur gemeinsam gestaucht).
     const oben = schmal ? 125 : 165;
+    // die Skala folgt nur dem, was im Fenster zu sehen ist: am Handy (24 h) staucht ein Netzladen in 30 h sonst das ganze Bild
+    const imBild = (r) => this._segMess(r).concat(this._segPlan(r)).filter((q) => q[1] > g.T0 && q[0] < g.T1).map((q) => this._anzeigeWert(r, q[2])).concat(r.live.map((l) => this._anzeigeWert(r, l[1]))).filter((w) => isFinite(w));
     let vmax = 1, bmax = 0, unterH = 0, kpx = 0, obenH = oben;
     this._stapel = this._stapelSeg(this._lagen());
     if (hatSpur("strom")) {
       for (const q of this._stapel) { let s = 0; for (const v of q.v) if (isFinite(v)) s += v; if (q.b > g.T0 && q.a < g.T1 && s > vmax) vmax = s; }
-      for (const r of sicht) if (r.def.spur === "strom" && !r.def.unten && !r.def.stapel) for (const w of this._werteVon(r, false)) if (w > vmax) vmax = w;
+      for (const r of sicht) if (r.def.spur === "strom" && !r.def.unten && !r.def.stapel) for (const w of imBild(r)) if (w > vmax) vmax = w;
       if (LIVE_SPITZE && this._spitze) vmax = Math.max(vmax, this._spitze.oben);   // LIVE_SPITZE_V1: die Skala waechst nur bis zum naechsten Abruf
       vmax *= 1.08;
       kpx = oben / vmax;
       const nz = sicht.filter((r) => r.def.spur === "strom" && r.def.unten);
       if (nz.length) {
-        for (const r of nz) for (const w of this._werteVon(r, false)) if (w > bmax) bmax = w;
+        for (const r of nz) for (const w of imBild(r)) if (w > bmax) bmax = w;
         if (LIVE_SPITZE && this._spitze) bmax = Math.max(bmax, this._spitze.unten);
         bmax *= 1.08;
         const umax = oben * 0.45 / 0.55;

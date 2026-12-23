@@ -623,7 +623,9 @@ class Lauf(object):
             st_ = (sch.get('status') or {}).get('entity') if isinstance(sch.get('status'), dict) else None
             if len(k_) != 1 or not isinstance(k_[0], str) or k_[0].split('.', 1)[0] not in FERNSTART_KNOPF_DOM or not isinstance(st_, str):
                 raise KeinTest('Fernstart ohne genau einen Start-Knopf oder ohne Status')
-            return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'bestaetige': None, 'schritt': None}
+            neben = [(x.get('entity'), t_) for x, t_ in [(sch.get('programm'), 'Das Programm'), (sch.get('wecken'), 'Der Schalter zum Einschalten')]   # START_AKTION_V1: nur lesen
+                     + [(b_, 'Die Freigabe am Ger\u00e4t') for b_ in sch['status'].get('nur_wenn') or []] if isinstance(x, dict)]
+            return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'neben': neben, 'bestaetige': None, 'schritt': None}
         raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
 
     def ruhe(self, eid, best, wert, k=None):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
@@ -757,6 +759,13 @@ class Lauf(object):
                     ist0[b['status']] = self.lesen(b['status'])
                 except Exception as x:
                     raise KeinTest('Status nicht lesbar: %s' % rahmen.fehler_text(x, 120), 'Der Zustand des Ger\u00e4ts ist gerade nicht lesbar')
+                for e_, t_ in b.get('neben') or []:   # START_AKTION_V1: muss es geben (jeder Zustand: das Programm ist unknown, solange das Geraet schlaeft)
+                    try:
+                        nz = self.ha.zustand(e_)
+                    except Exception as x:
+                        raise KeinTest('%s nicht lesbar: %s' % (e_, rahmen.fehler_text(x, 120)), 'Home Assistant antwortet gerade nicht')
+                    if not isinstance(nz, dict):
+                        raise KeinTest('%s fehlt in Home Assistant' % e_, '%s fehlt in Home Assistant (%s)' % (t_, e_))
         except KeinTest as x:
             say('KEIN TEST: %s' % x)
             A_.scheitert(x.klar or 'Der Test geht jetzt nicht')

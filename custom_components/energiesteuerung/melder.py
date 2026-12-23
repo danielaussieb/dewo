@@ -169,7 +169,7 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
     elif m['flag'] and befunde and alle[:TEXT_MAX] != m['notiz']:   # gemeldet, die Liste hat sich geaendert: die Benachrichtigung zeigt den Stand (ohne Push)
         a.append({'art': 'notiz', 'id': NOTIZ_BEFUND, 'titel': 'Systemcheck: %d Befund%s' % (len(befunde), 'e' if len(befunde) != 1 else ''), 'text': alle[:TEXT_MAX]})
         m['notiz'] = alle[:TEXT_MAX]
-    if befunde:
+    if befunde or reif:   # ENTWARNUNG_NACH_HALTEN_V1: solange der Waechter den Befund haelt, keine Entwarnung -- sonst gilt derselbe Befund gleich danach als neu
         m['ok_seit'] = None
     else:
         m['ok_seit'] = m['ok_seit'] if m['ok_seit'] is not None else jetzt
@@ -415,6 +415,9 @@ def selbsttest() -> int:
     ck(out == [[], []], 'Anlauf: ein Befund, der vorher verschwand, kommt nie')
     out, _ = lauf([(nach, w(nach - 30, ['k1'], gestartet=nach - 100))])
     ck(out == [[]], 'Anlauf zaehlt ab dem Neustart der App (gestartet_um des Motors)')
+    # ENTWARNUNG_NACH_HALTEN_V1: der Waechter haelt den Befund noch 10 min, der Melder laeuft jede Minute: eine Meldung, eine Entwarnung
+    out, m = lauf([(nach + 60 * n, w(nach + 300 * (n // 5) - 5, ['k1'] if n < 20 else [], befunde=None if n < 10 else [])) for n in range(40)])
+    ck([x['titel'] for a in out for x in a if x['art'] == 'push'] == ['Systemcheck: 1 neu', 'Systemcheck: wieder OK'], 'gehaltener Befund: eine Meldung, eine Entwarnung')
     # 3 zweiter Befund kommt dazu: nur der neue im Push, die Benachrichtigung mit allen
     out, m = lauf([(nach, w(nach - 30, ['k1'])), (nach + 300, w(nach + 290, ['k1', 'k2']))])
     ck(arten(out[1]) == [('notiz', NOTIZ_BEFUND), ('push', NOTIZ_BEFUND)] and 'Text k2' in out[1][1]['text'] and 'Text k1' not in out[1][1]['text']
@@ -492,7 +495,8 @@ MUTANTEN = [
     ("    if m['wer'] != 'integration' or not MELDER:", "    if not MELDER:", 'nie zwei Melder'),
     ("    if lage.get('wer') in WER:\n        m['wer'] = lage['wer']", "    if True:\n        m['wer'] = lage.get('wer')", 'wer vom letzten Stand'),
     ("    m['gemeldet'] = {k: str(v) for k, v in g.items() if isinstance(k, str)} if isinstance(g, dict) else {}", "    m['gemeldet'] = {}", 'Merker ueber den Speicher'),
-    ("        if befunde:\n        m['ok_seit'] = None", "        if False:\n        m['ok_seit'] = None", 'Entwarnung beginnt neu'),
+    ("    if befunde or reif:   # ENTW", "    if False:   # ENTW", 'Entwarnung beginnt neu'),
+    ("    if befunde or reif:   # ENTW", "    if befunde:   # ENTW", 'gehaltener Befund: keine Entwarnung und keine zweite Meldung'),
     ("        if not isinstance(n, str) or not n.startswith(ZIEL_FORM)", "        if not isinstance(n, str)", 'nur Handys'),
     ("    return bool(lage.get('ok')) and s is not None and -60 <= jetzt - s <= STAND_MAX_S", "    return s is not None", 'frisch nur mit ok und Alter'),
 ]

@@ -23,7 +23,7 @@ App: vorbelegt mit seinem Block, Vorlage fest, im Satz nur Uebernehmen mit derse
 V3 GERAET_WAHL_V1, GERAET_AN_V1 (22.12.2026, Echtfall des Nutzers: die Leistung seiner Steckdose nicht gefunden, der Geschirrspueler waere doppelt gewesen):
   RANG        jedes Feld mit einer Entity zeigt zuerst, was der Art nach passt und zum Namen gehoert (oder am selben Geraet in Home Assistant haengt), mit dem
               Wert jetzt; dahinter alles andere der Domain, Tippen findet alles. Vorbelegt nur, was allein in Frage kommt, und nur beim ersten Zeigen.
-  VORHANDEN   kennt die App schon Geraete (gemessen oder gesteuert), fragt der Assistent zuerst, ob es eines davon ist. Ein gemessenes bekommt die Steuerung an
+  VORHANDEN   kennt die App schon Geraete (gemessen oder gesteuert), fragt der Assistent zuerst, ob es eines davon ist. Ein gemessenes bekommt die App an
               denselben Eintrag (Name und Messung stehen schon da), ein gesteuertes geht zu "Werte aendern". Rueckweg: beide Schalter False.
   Wie geschaltet werden soll, fragt ein eigener Schritt (modus) VOR der Frage, womit.
 
@@ -60,8 +60,8 @@ from homeassistant.helpers import selector
 
 from homeassistant.exceptions import HomeAssistantError
 
-from . import kern as _kern
-from .basis import geraet_satz as _satz
+from . import kern as _kern, programm as _prog
+from .basis import anlage as _anlage, geraet_satz as _satz
 from .entwurf import INTEGRATION_VERSION, ziel_ordner
 from .gesicht import ANZEIGE_DATEI, DOMAIN, PFAD_STANDORT, anzeige_lesen, motor_befehl, nutzer_name, standort_holen
 
@@ -74,7 +74,7 @@ MARKE = 'GERAET_ASSISTENT_V1'
 ENTWURF_FASSUNG = 'GERAET_ENTWURF_V1'
 GERAET_FASSUNG = 'GERAET_V1'
 SCHRITTE = ('user', 'modus', 'schalten', 'ziel', 'woraus', 'schutz')
-FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'ziel': 'Was soll es erreichen?', 'woraus': 'Woraus darf es laufen?',
+FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'programm': 'Programm am Ger\u00e4t', 'ziel': 'Was soll es erreichen?', 'woraus': 'Woraus darf es laufen?',
          'schutz': 'Feineinstellungen'}
 # GERAET_KURZ_V1 (22.12.2026, Klickprobe am Handy: sechs Seiten fuer eine Spuelmaschine): gefragt wird, was die App nicht wissen kann. Fuer diese beiden Seiten hat die Vorlage
 # brauchbare Werte -- sie erscheinen nur, wenn dort etwas fehlt oder der Mensch sie auf der letzten Seite aufschlaegt. Beim Aendern steht gleich die Regel mit allen Seiten zur Wahl.
@@ -98,7 +98,7 @@ BA_ENTITY = 'Betriebsart in Home Assistant (Auswahl oder Warmwasserbereiter)'
 GEWAEHLT = 'Vorgew\u00e4hlt: %s. Passt das nicht? Tippen durchsucht alles.'   # GEWAEHLT_V1: das Feld selbst zeigt nur die Kennung
 WAHL_LEER = 'In der Liste steht oben, was am besten passt. Tippen durchsucht alles.'
 BA_HINWEIS = ' Dr\u00fcck danach auf OK: Dann stehen seine Betriebsarten zur Wahl.'
-BA_NORMAL = 'Gewohnte Betriebsart (gilt ohne die Steuerung)'
+BA_NORMAL = 'Gewohnte Betriebsart (gilt ohne die App)'
 BA_STUFE = {'wp': 'Betriebsart bei \u00dcberschuss (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart bei viel \u00dcberschuss (mit Heizstab)'}
 # LEISTUNG_V1 (21.12.2026, Katalog Vorlage heizstab_stufenlos): schalten.art leistung -- eine Zahl traegt die Leistung (W, kW oder %). Gefragt wird die
 # Einheit nur, wenn die gewaehlte Zahl in Home Assistant keine davon nennt. BEZUG_V1: rechnet ein Geraet seinen eigenen Verbrauch heraus (ueberschuss
@@ -118,9 +118,9 @@ _FENSTER = re.compile(r'^\s*([0-9]{1,2}:[0-9]{2})\s*-\s*([0-9]{1,2}:[0-9]{2})\s*
 _UML = {'\u00e4': 'ae', '\u00f6': 'oe', '\u00fc': 'ue', '\u00df': 'ss', '\u00c4': 'ae', '\u00d6': 'oe', '\u00dc': 'ue'}
 OPT = ' (optional)'
 REGLER = ' \u2013 aus einem Regler in Home Assistant (optional)'
-QUELLE = (('plan_ueberschuss', 'Wenn der Plan es will und genug PV-\u00dcberschuss da ist'),
+QUELLE = (('plan_ueberschuss', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt und genug PV-\u00dcberschuss da ist'),
           ('ueberschuss', 'Nur mit PV-\u00dcberschuss, auch ohne Plan (nie aus dem Netz)'),
-          ('plan', 'Wenn der Plan es will'))
+          ('plan', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt'))
 NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
 # der Treiber. "Wenn der Plan es will" allein hiesse Strom aus Netz und Akku und steht dort nicht zur Wahl
 SPEICHERN = 'speichern'
@@ -147,9 +147,9 @@ UEBERNEHMEN_WEG = 'uebernehmen'
 UEBERNEHMEN_TEXT = 'Passt so \u2013 \u00fcbernehmen (es schaltet noch nicht)'
 UEBERNEHMEN_TEXT_NIE = 'Passt so \u2013 \u00fcbernehmen'
 HINWEIS_ENTWURF = 'Gespeichert wird nur ein Entwurf \u2013 nichts wird geschaltet; \u00fcbernommen wird er sp\u00e4ter in einem eigenen Schritt.'
-HINWEIS_UEBERNEHMEN = ('\u00dcbernehmen nimmt das Ger\u00e4t in die Steuerung auf \u2013 geschaltet wird erst, wenn der Schalt-Test bestanden ist und du es '
-                       'unter Konfigurieren \u2192 Ger\u00e4te einschaltest.')
-HINWEIS_EMPFEHLUNG = '\u00dcbernehmen nimmt das Ger\u00e4t in die Steuerung auf. Sie zeigt dir die beste Startzeit und schaltet nichts.'
+HINWEIS_UEBERNEHMEN = ('\u00dcbernehmen nimmt das Ger\u00e4t in die App auf \u2013 geschaltet wird erst, wenn der Schalt-Test bestanden ist und du es '
+                       'in der Einrichtung unter \u201eGer\u00e4te\u201c einschaltest.')
+HINWEIS_EMPFEHLUNG = '\u00dcbernehmen nimmt das Ger\u00e4t in die App auf. Sie zeigt dir die beste Startzeit und schaltet nichts.'
 HINWEIS_AN = ' \u201e%s\u201c gibt es schon: Es bleibt ein Ger\u00e4t, dazu kommt nur, wie es geschaltet wird.'
 HINWEIS_AN_NIE = ' \u201e%s\u201c gibt es schon: Es bleibt ein Ger\u00e4t, dazu kommt nur die beste Startzeit.'
 HINWEIS_AENDERN = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts \u2013 das geht nur, solange es nicht eingeschaltet ist.'
@@ -170,7 +170,7 @@ DOM_KNOPF = ['button', 'input_button', 'script']
 DOM_STATUS = ['sensor']
 FS_KNOPF = 'Start-Knopf des Ger\u00e4ts in Home Assistant (z. B. \u201eStarten\u201c)'
 FS_STATUS = 'Status des Ger\u00e4ts (z. B. \u201eStatus\u201c)'
-ERKENNEN_FRAGE = 'Start am Ger\u00e4t erkennen \u2013 du dr\u00fcckst nur Start, die Steuerung h\u00e4lt es an und startet zur besten Zeit'
+ERKENNEN_FRAGE = 'Start am Ger\u00e4t erkennen \u2013 du dr\u00fcckst nur Start, die App h\u00e4lt es an und startet zur besten Zeit'
 # HAUSHALT_POPUP_V1 (21.12.2026, Treiber V11, Anlage V33): ein Geraet, dessen Start die Steuerung plant (start_planen, fernstart), kann zusaetzlich ueber einen
 # Schalter in Home Assistant angemeldet werden (ziel.anmeldung_helfer) und 'fertig bis' aus einem Datum/Uhrzeit-Feld lesen (ziel.fertig_bis als Verweis, die Uhrzeit
 # bleibt Vorgabe, wenn das Feld nicht lesbar ist). Beides optional; der Schalter nur zusammen mit dem Feld (die Anmeldung gilt bis zu dessen Datum). Rueckweg: sed -i 's/^POPUP_FELDER = True/POPUP_FELDER = False/' geraet_flow.py
@@ -193,6 +193,8 @@ GLEICHE_WORTE = (('geschirrspuler', 'spulmaschine', 'dishwasher'), ('waschtrockn
                  ('warmwasser', 'brauchwasser', 'boiler', 'bwwp', 'hot water'), ('heizstab', 'heizpatrone', 'immersion heater', 'heating rod'), ('entfeuchter', 'dehumidifier'), ('lufter', 'ventilator'),
                  ('warmepumpe', 'heat pump'), ('heizkorper', 'radiator'))   # geglaettet (_glatt)
 OHNE_SINN = ('gerat', 'haushaltsgerat', 'eigener', 'schalter', 'steckdose', 'stecker', 'mit', 'und', 'der', 'die', 'das', 'den', 'dem', 'vom', 'von', 'fur', 'aus', 'bei', 'elektrischer', 'stufenlos', 'home', 'assistant')
+MELDER_ART = ('smoke', 'gas', 'carbon_monoxide', 'moisture', 'motion', 'door', 'window', 'tamper')
+KEIN_SCHALTER = {'herzschlag', 'heartbeat', 'kindersicherung', 'statusanzeige', 'indicator', 'alarm', 'sirene', 'siren', 'summer', 'buzzer', 'led'}   # geglaettet
 NICHT_GEMEINT = {'licht', 'lampe', 'led', 'light'}   # GERAET_GENAU_V1: "Boiler Raum Licht" ist nicht der Boiler
 ORT_WORTE = {'eg', 'og', 'ug', 'dg', 'kg'}
 FS_BEREIT = ('programmed', 'ready')   # FERNSTART_STATUS_V1: so melden die Hersteller 'ein Programm steht bereit' (Miele: programmed, Home Connect: ready) und 'es l\u00e4uft oder ist schon gestartet'
@@ -201,6 +203,41 @@ ANMELDE_WORTE = {'angemeldet', 'anmeldung', 'anmelden'}   # GERAET_WAHL_V2, gegl
 FERTIG_NIE = {'fruhestens', 'ab', 'von', 'start', 'starten', 'beginn'}
 TEIL_WORTE = ('max', 'min', 'maximal', 'minimal', 'mittel', 'mittelwert', 'average', 'limit', 'grenze', 'grenzwert', 'schwelle', 'phase', 'l1', 'l2', 'l3', 'solar', 'einspeisung', 'return', 'returned', 'schein', 'apparent')   # ein Teil oder eine Grenze, nicht die Leistung des Geraets
 START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'programmstart')
+# FRIST_REGEL_V1 (Nutzer 22.12.2026: abends bis frueh, tagsueber bis Nachmittag): dasselbe Feld nimmt eine Uhrzeit oder Regeln "ab 06:00 bis 15:00, ab 19:30 bis 06:00"
+# (ziel.fertig_regeln; fertig_bis bleibt der Rueckfall). Nur, wenn der Vertrag der App sie kennt.
+_REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
+
+
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+
+
+def app_kann_lesen(st):
+    if st.get('ok'):   # ohne Antwort bleibt, was zuletzt galt: speichern geht dann ohnehin nicht
+        k = st.get('kann')
+        for n in APP_KANN:
+            APP_KANN[n] = isinstance(k, list) and n in k
+
+
+def regeln_koennen(z):
+    return APP_KANN['fertig_regeln'] and _d(z).get('modus') in POPUP_MODI and 'fertig_regeln' in getattr(_anlage, 'EINMAL_V2', ())
+
+
+FRIST_VOR = 'ab 06:00 bis 15:00, ab 15:00 bis 06:00'   # FRIST_VOR_V1 (Nutzer 22.12.2026): ein neues Geraet: abends bereit bis frueh, tagsueber bereit bis Nachmittag; steht auf der Seite und laesst sich dort aendern
+
+
+def regeln_text(R):
+    return ', '.join('ab %s bis %s' % (x['ab'], x['bis']) for x in R)
+
+
+def regeln_lesen(t):
+    """'ab 06:00 bis 15:00, ab 19:30 bis 06:00' -> [{'ab', 'bis'}] nach ab geordnet; None, wenn es keine (guten) Regeln sind."""
+    M = [_REGEL.match(x) for x in re.split(r'[,;\n]', t or '') if x.strip()]
+    if not M or not all(M):
+        return None
+    R = sorted(({'ab': '%02d:%s' % (int(m.group(1)), m.group(2)), 'bis': '%02d:%s' % (int(m.group(3)), m.group(4))} for m in M), key=lambda x: x['ab'])
+    return R if len(R) <= getattr(_anlage, 'FERTIG_REGELN_MAX', 4) and len({x['ab'] for x in R}) == len(R) and all(x['ab'] != x['bis'] for x in R) else None
+
+
 EINMAL_FELDER = (('dauer_min', 'So lange l\u00e4uft es (Minuten)', 1, 1440, 'min', True),
                  ('fertig_w', 'Fertig, wenn es weniger braucht als (W)', 0, 100000, 'W', False),
                  ('fertig_min', '\u2026 und das so lange (Minuten)', 1, 240, 'min', True))
@@ -264,7 +301,7 @@ def anzeige(v, vid):
 GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, Trockner \u2013 startet zur besten Zeit'),
               ('heizstab_ww', 'Heizstab an einem Schalter \u2013 heizt mit Solar-\u00dcberschuss'),
               ('heizstab_stufenlos', 'Heizstab mit regelbarer Leistung \u2013 folgt dem Solar-\u00dcberschuss'),
-              ('ww_waermepumpe', 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt, wenn die Sonne scheint'),
+              ('ww_waermepumpe', 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt bei PV-\u00dcberschuss'),
               ('heizkoerper_elektrisch', 'Elektrischer Heizk\u00f6rper \u2013 heizt mit Solar-\u00dcberschuss'),
               ('pool_entfeuchter', 'Entfeuchter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
               ('eigener_schalter', 'Anderes Ger\u00e4t an einem Schalter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
@@ -465,7 +502,9 @@ def passt(f, e, Z, R, vs):
     if i == 'fs_status':
         return 2 if all(fs_zustaende(Z.get(e)) or (0,)) else 1 if u is None else 0
     if i.startswith('kontakt_'):
-        return 1 if _d(R.get(e)).get('kat') else 2   # Kindersicherung, LED: Einstellungen des Geraets, nicht sein Schalter
+        g = _d(R.get(e)).get('geraet')   # Kindersicherung, LED, Herzschlag: Einstellungen des Geraets, nicht sein Schalter; und an einem Rauch- oder Wassermelder haengt nie ein Verbraucher
+        melder = g is not None and any(_d(R.get(x)).get('geraet') == g and _d(_d(Z.get(x)).get('attributes')).get('device_class') in MELDER_ART for x in Z if x.startswith('binary_sensor.'))
+        return 1 if _d(R.get(e)).get('kat') or melder or set(_name_von(e, Z, {}).split()) & KEIN_SCHALTER else 2
     if i == 'ls_entity':
         return 2 if u in LS_EINHEITEN else 1
     if i == 'ba_entity':
@@ -489,14 +528,16 @@ SICHER = ('messung', 'kontakt_0', 'fs_knopf', 'fs_status')   # nur diese Felder 
 def angebot(f, Z, R, name, nah, vs):
     """-> ([Entity ...], sicher | None): zuerst, was der Art nach passt; darin zuerst, was am selben Geraet haengt (nah) oder zum Namen passt, dann nach Namen.
     sicher: die eine Entity, die am selben Geraet haengt bzw. genau so heisst wie das Geraet (heisst_so) -- gibt es zwei, keine."""
+    dosen = {_d(R.get(e)).get('geraet') for e in Z if e.startswith('sensor.') and _d(_d(Z.get(e)).get('attributes')).get('unit_of_measurement') == 'W'} - {None} if f['id'].startswith('kontakt_') else ()
     L, W = [], worte(name) or worte(re.sub(r'[()]', ' ', str(name or '')))   # noch ohne eigenen Namen: "Haushaltsgeraet (Waschmaschine, Spuelmaschine)" reiht die Spuelmaschine nach vorn
     for e in Z:
         if e.split('.', 1)[0] not in (f.get('dom') or ()) or '.es_norm_' in e:
             continue
         n = _name_von(e, Z, R)
         n_ = sum(any((' ' + x) in (' ' + n) or (len(x) > 5 and x in n) for x in g) for g in W)
-        L.append((-passt(f, e, Z, R, vs), 0 if _d(R.get(e)).get('geraet') in nah else 1, -n_, n, e))
-    L.sort()
+        dose = _d(R.get(e)).get('geraet') in dosen or _d(_d(Z.get(e)).get('attributes')).get('device_class') == 'outlet'   # misst es Leistung oder ist es eine Steckdose, haengt eher ein Geraet daran als an "Einbruchalarm"
+        L.append(((-passt(f, e, Z, R, vs), 0 if _d(R.get(e)).get('geraet') in nah else 1, -n_, 0 if dose or not dosen else 1, n, e)))
+    L = [x[:3] + x[4:] for x in sorted(L)]
     P = [x for x in L if x[0] == -2] if f['id'] in SICHER else []
     so = {x[4]: heisst_so(name, x[3]) for x in P}
     for G in ([x for x in P if not x[1] and so[x[4]] is not None], [x for x in P if not x[1]], [x for x in P if so[x[4]] is not None]):
@@ -561,6 +602,12 @@ def schon_geschaltet(da, W, F, eigen=None):
     for i, w in W.items():
         if isinstance(w, str) and w in B and i.startswith(SCHALT_FELDER):
             F.setdefault(i, 'schalter_vergeben')
+
+
+def schaltet_schon(da, W, eigen=None):
+    """-> der Name des Geraets, das einen der gewaehlten Schalter schon schaltet, sonst '' (Text am Feld)."""
+    w_ = {w for i, w in (W or {}).items() if isinstance(w, str)}
+    return next((str(x.get('name') or '') for x in da or () if x['id'] != eigen and x['block'] is not None and w_ & set(entities(_d(x['block'].get('schalten'))))), '')
 
 
 # ---- GERAET_UEBERNEHMEN_V1: Modi der Vorlage, GERAET_V2 (rein)
@@ -736,10 +783,74 @@ def block_md5(b):
 
 
 GRUND_KLAR = ((r'nacheinander|inzwischen', 'das Ger\u00e4t wurde inzwischen an anderer Stelle ge\u00e4ndert. Bitte den Assistenten schlie\u00dfen und neu \u00f6ffnen.'),
-              (r'ist scharf', 'das Ger\u00e4t ist eingeschaltet. Bitte erst unter Konfigurieren \u2192 Ger\u00e4te ausschalten, dann noch einmal.'),
+              (r'ist scharf', 'das Ger\u00e4t ist eingeschaltet. Bitte erst in der Einrichtung unter \u201eGer\u00e4te\u201c ausschalten, dann noch einmal.'),
               (r'Stellweg-Test', 'der Schalt-Test des Ger\u00e4ts l\u00e4uft gerade. Bitte danach noch einmal.'),
               (r'R\u00fcckzug', 'das Ger\u00e4t wird gerade ausgeschaltet. Bitte in ein paar Minuten noch einmal.'),
-              (r'zwei Schreiber', 'das schaltet schon etwas anderes in der Steuerung. Bitte unter \u201eWomit wird es geschaltet?\u201c etwas anderes w\u00e4hlen.'))
+              (r'schalten status --|unbekannt.*Schl', 'das kann erst eine neuere Fassung der App. Bitte zuerst die App aktualisieren.'),
+              (r'zwei Schreiber', 'das schaltet schon etwas anderes in der App. Bitte unter \u201eWomit wird es geschaltet?\u201c etwas anderes w\u00e4hlen.'))
+
+
+def satz_text(g, lies):
+    """der ganze Satz: wann (regel_text) und womit (programm.satz)."""
+    a, b = regel_text(g, lies), _prog.satz(_d(g.get('schalten')))
+    a = a and a.replace('die Steuerung', 'die App').replace('Die Steuerung', 'Die App')   # ein Wort fuer den, der schaltet
+    return a and (a + '\n\n' + b if b else a)
+
+
+def regel_text(g, lies):
+    """die Regel eines Geraets als ein Satz. lies(entity) -> {'state', 'attributes'} oder None. Kann der Satz nicht gebildet werden: None."""
+    try:
+        satz = _satz.satz(g, {e: s for e, s in ((e, lies(e)) for e in entities(g)) if s is not None})
+        satz = satz and satz.replace('die Steuerung', 'die App').replace('Die Steuerung', 'Die App')   # ein Wort fuer den, der schaltet
+    except Exception:   # noqa: BLE001 -- ein Block aus einer anderen Fassung: dann eben kein Satz
+        return None
+    e_, R_ = _d(_d(g.get('ziel')).get('fertig_bis')).get('entity'), _l(_d(g.get('ziel')).get('fertig_regeln'))
+    zeit = re.search(r'fertig bis (\d\d:\d\d) Uhr', satz)
+    if not zeit:
+        return satz
+    n_ = e_ and (_d(_d(lies(e_)).get('attributes')).get('friendly_name') or e_)
+    if R_:   # FRIST_REGEL_V1
+        neu = 'fertig ' + ', '.join('bis %s Uhr (startbereit ab %s Uhr)' % (x['bis'], x['ab']) for x in R_) + (' oder zu der Zeit aus \u201e%s\u201c' % n_ if e_ else '')
+    elif e_:   # GERAET_WAHL_V2: die Zeit kommt jedes Mal neu aus dem Feld; ist es leer, gilt die Vorgabe
+        vor = _wert_vor_text(g['ziel']['fertig_bis'])
+        neu = 'fertig bis %s Uhr (oder zu der Zeit aus \u201e%s\u201c)' % (vor, n_) if isinstance(vor, str) and vor else 'fertig bis zu der Zeit aus \u201e%s\u201c' % n_
+    else:
+        return satz
+    return satz.replace(zeit.group(0), neu)
+
+
+
+def kurz(g, lies):
+    """BLAETTERN_V1: die Regel eines Haushaltsgeraets als kurze Zeilen [[Wort, Wert]] fuer die Seite; alles andere [] (dann steht der Satz da)."""
+    z, sch = _d(g.get('ziel')), _d(g.get('schalten'))
+    if z.get('art') != 'einmal':
+        return []
+    fb, R_ = z.get('fertig_bis'), _l(z.get('fertig_regeln'))
+    vor = _wert_vor_text(fb) if isinstance(fb, dict) else fb
+    L = [['Start', 'du startest, die App nennt die beste Zeit' if sch.get('art') == 'empfehlung' else '@von selbst, sobald am Ger\u00e4t der Fernstart an ist' if sch.get('art') == 'fernstart' else '@von selbst zur g\u00fcnstigsten Zeit' + (', nachdem du am Ger\u00e4t Start gedr\u00fcckt hast' if z.get('start_erkennen') is True else ', nachdem du es angemeldet hast' if z.get('modus') == 'start_planen' else '')]]
+    L += [['Fertig bis', '%s Uhr, wenn ab %s Uhr bereit' % (x['bis'], x['ab'])] for x in R_] if R_ else [['Fertig bis', '%s Uhr' % vor]] if isinstance(vor, str) and vor else []
+    for i, x in enumerate(R_):   # zwischen "bis" und der naechsten Zeit bereit: das ist erst morgen dran (Zweitpruefer 11, C3)
+        n = R_[(i + 1) % len(R_)]
+        if len(R_) > 1 and x['ab'] < x['bis'] < n['ab']:
+            L.append(['Fertig bis', '%s Uhr am n\u00e4chsten Tag, wenn zwischen %s und %s Uhr bereit' % (x['bis'], x['bis'], n['ab'])])
+    if sch.get('programm'):
+        L.append(['Programm', 'w\u00e4hlst du am Ger\u00e4t'])
+    if _zahl(z.get('kwh')) is not None:
+        L.append(['Verbrauch', 'etwa %s kWh je Lauf' % ('%.2g' % _zahl(z['kwh'])).replace('.', ',')])
+    if _zahl(z.get('dauer_min')) is not None:
+        L.append(['Laufzeit', 'etwa %d Minuten' % _zahl(z['dauer_min'])])
+    return [[a, b.lstrip('@')] for a, b in L]
+
+
+PROG_NORMAL = 'Welches Programm zeigt das Ger\u00e4t, wenn du es einschaltest?'
+PROG_WECKEN = 'Die App darf das Ger\u00e4t zum Start einschalten'
+PROG_OHNE = 'Wie weiter?'
+PROG_NOCH = 'Ich habe es eingeschaltet \u2013 noch einmal nachsehen'
+PROG_OHNE_JA = 'Ohne Programme weiter \u2013 die App dr\u00fcckt nur auf Start, solange das Ger\u00e4t eingeschaltet ist. Achte dann selbst darauf, dass kein Pflegeprogramm gew\u00e4hlt ist'
+PROG_WIE = ('Du w\u00e4hlst dein Programm wie gewohnt am Ger\u00e4t. Die App merkt es sich und startet es zur besten Zeit. Schaltet sich das Ger\u00e4t bis dahin aus, ist die Wahl dort verloren. '
+            'Deshalb darf die App es zum Start wieder einschalten.')
+PROG_STUMM_NOCH = 'Das Ger\u00e4t nennt seine Programme noch immer nicht. Nach dem Einschalten dauert es manchmal eine Minute. Du kannst auch ohne Programme weitermachen und es sp\u00e4ter nachholen.'
+PROG_STUMM = 'Das Ger\u00e4t nennt seine Programme gerade nicht. Schalte es bitte kurz ein und sieh dann noch einmal nach.'
 
 
 def grund_klar(x):
@@ -773,9 +884,15 @@ def felder_user(g, V, an=None):
             {'id': 'name', 'k': 'Name (leer: wie in Home Assistant)', 'art': 'text', 'vor': nam, 'pflicht': False}])
 
 
+WASCHT = re.compile(r'wasch|trockner|sp\u00fcl|spuel', re.I)   # solche Geraete darf niemand mitten im Lauf ausschalten
+
+
 def felder_modus(g, V):
-    M = modi(V.get(g.get('vorlage')))   # GERAET_UEBERNEHMEN_V1: nur, wenn die Vorlage welche traegt
-    return [{'id': 'modus', 'k': MODUS_FRAGE, 'art': 'wahl', 'optionen': [(m['id'], m['text']) for m in M], 'vor': modus_ist(g, V), 'pflicht': True}] if M else []
+    M, ist = modi(V.get(g.get('vorlage'))), modus_ist(g, V)   # GERAET_UEBERNEHMEN_V1: nur, wenn die Vorlage welche traegt
+    n = g.get('name') or ''
+    if WASCHT.search(n) and n != anzeige(_d(V.get(g.get('vorlage'))), g.get('vorlage')):
+        M = [m for m in M if m['id'] != 'ueberschuss' or ist == 'ueberschuss']
+    return [{'id': 'modus', 'k': MODUS_FRAGE, 'art': 'wahl', 'optionen': [(m['id'], m['text']) for m in M], 'vor': ist, 'pflicht': True}] if M else []
 
 
 def felder_schalten(g, V):
@@ -867,12 +984,12 @@ def felder_ziel(g, V):
             e0 = (_l(gr.get('entities')) or [None])[0]
             v0 = (_l(_d(GV.get(gid)).get('entities')) or [None])[0]
             if isinstance(v0, dict) and 'soll' in v0:
-                L += _f_wert('soll_%s' % gid, 'Wunschtemperatur' + _gruppe_name(gr, len(G)) + ' (\u00b0C)', _d(e0).get('soll', v0['soll']), v0['soll'], -50, 120, '\u00b0C')
+                L += _f_wert('soll_%s' % gid, 'Wunschtemperatur' + _gruppe_name(gr, len(G)) + ' (\u00b0C)', _d(e0).get('soll', v0['soll']), v0['soll'], *((5, 35) if str(g.get('vorlage')).startswith('heizkoerper') else (-50, 120)), '\u00b0C')   # ein Raum: 90 Grad sind ein Tippfehler
         if 'soll' in zv:
             L += _f_wert('soll', 'Wunschtemperatur (\u00b0C)', z.get('soll', zv['soll']), zv['soll'], -50, 120, '\u00b0C')
-        L.append(_f_zahl('hysterese', 'Schaltabstand (Grad)', z.get('hysterese_k'), lo=0, hi=50))
+        L.append(_f_zahl('hysterese', 'Schaltabstand (Grad)', z.get('hysterese_k'), lo=0, hi=20))
         if 'plus_k' in zv:
-            L += _f_wert('plus', 'Beim Vorladen w\u00e4rmer um (Grad)', z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 50, 'K')
+            L += _f_wert('plus', 'Bei viel PV-Strom w\u00e4rmer heizen um (Grad)', z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 50, 'K')
     elif art == 'waerme_verschieben':
         for t, n in (('quelle', 'F\u00fchler der warmen Seite'), ('ziel', 'F\u00fchler der kalten Seite')):
             L.append(_f_ent(t, n, [x for x in _l(_d(z.get(t)).get('entities')) if isinstance(x, str)] or None, DOM_FUEHLER, pflicht=True, viele=True))
@@ -880,15 +997,17 @@ def felder_ziel(g, V):
         h, hv = _d(z.get('hoechstens')), _d(zv.get('hoechstens'))
         L += _f_wert('noetig', 'Immer bis (\u00b0C)', h.get('noetig'), hv.get('noetig'), -50, 120, '\u00b0C')
         if 'gern' in hv:
-            L += _f_wert('gern', 'Wenn der Plan es will, bis (\u00b0C)', h.get('gern'), hv.get('gern'), -50, 120, '\u00b0C')
+            L += _f_wert('gern', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt, bis (\u00b0C)', h.get('gern'), hv.get('gern'), -50, 120, '\u00b0C')
     elif art == 'sollwert':
         L.append(_f_ent('basis_auto', 'Grundwert dem Plan folgen lassen \u2013 Schalter' + OPT, _d(z.get('basis_auto')).get('entity'), DOM_FREIGABE))
     elif art == 'einmal':
         fb = z.get('fertig_bis')
         fbv = fb.get('vorgabe') if POPUP_FELDER and isinstance(fb, dict) else fb   # HAUSHALT_POPUP_V1: beim Verweis die Uhrzeit, die als Vorgabe gilt
+        if z.get('fertig_regeln') and regeln_koennen(z):
+            fbv = regeln_text(z['fertig_regeln'])
         L.append({'id': 'fertig_bis', 'k': 'Fertig bis (Uhrzeit, z. B. 18:00)', 'art': 'text', 'vor': fbv if isinstance(fbv, str) else None, 'pflicht': True})
         L += _felder_popup(z)   # der Assistent zeigt sie hier nur, wenn sie belegt sind oder passende da sind, sonst bei den Feineinstellungen
-        L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh'), lo=0, hi=1000, einheit='kWh'))
+        L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh'), lo=0, hi=100, einheit='kWh'))
         if MODI:   # GERAET_V2: nur, wenn der Vorschlag die Felder traegt
             L += _felder_einmal(z, zv, ('dauer_min',))
         if FERNSTART and 'start_erkennen' in zv:   # START_ERKENNEN_V1
@@ -898,7 +1017,7 @@ def felder_ziel(g, V):
     elif art == 'frist':   # FRIST_V1 (Verteiler V147): Aufgabe mit Frist
         L += _f_wert('alle_tage', 'Sp\u00e4testens alle (Tage)', z.get('alle_tage'), zv.get('alle_tage'), 1, 60, 'Tage')
         L.append(_f_zahl('dauer_min', 'Laufzeit je Lauf (Minuten)', z.get('dauer_min', zv.get('dauer_min')), lo=15, hi=1440, einheit='min', ganz=True))
-        L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh', zv.get('kwh')), lo=0, hi=1000, einheit='kWh'))
+        L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh', zv.get('kwh')), lo=0, hi=100, einheit='kWh'))
         fb = z.get('fertig_bis', zv.get('fertig_bis'))
         L.append({'id': 'fertig_bis', 'k': 'Am f\u00e4lligen Tag fertig bis (Uhrzeit, z. B. 17:00)', 'art': 'text', 'vor': fb if isinstance(fb, str) else None, 'pflicht': True})
         L.append(_f_zahl('frueh_tage', 'Fr\u00fchestens nach (Tagen)', z.get('frueh_tage', zv.get('frueh_tage')), pflicht=False, lo=1, hi=60, einheit='Tage', ganz=True))
@@ -1012,8 +1131,8 @@ def felder_woraus(g, V):
     if isinstance(bv, dict):
         b = _d(_d(g.get('woraus')).get('budget'))
         L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)', b.get('max_kwh', bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh')
-        L += _f_wert('budget_vorladen', 'Beim Vorladen h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
-        L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (ohne Z\u00e4hler gilt keine Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
+        L += _f_wert('budget_vorladen', 'Bei viel PV-Strom h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
+        L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (nur mit ihm wirkt die Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
     if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl', 'betriebsart') and not lade and not geplant:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
         ge, gv = _d(_d(g.get('woraus')).get('gern')), _d(wv.get('gern'))
         L += _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
@@ -1042,9 +1161,9 @@ def felder_schutz(g, V):
 
 
 def _felder_sperren(s, sv, nur_zeit=False):
-    L, folge = [], 'mischt sich die Steuerung nicht ein' if nur_zeit else 'bleibt das Ger\u00e4t aus'
+    L, folge = [], 'startet die App das Ger\u00e4t nicht' if nur_zeit else 'bleibt das Ger\u00e4t aus'
     fv = sv.get('freigabe') if isinstance(sv.get('freigabe'), dict) else FREIGABE_VORGABE
-    L.append(_f_ent('freigabe', 'Schalter \u201e%s\u201c: steht er aus, %s%s' % (fv.get('text') or 'Freigabe aus', folge, OPT),
+    L.append(_f_ent('freigabe', 'Sperrschalter: steht er auf Aus, %s%s' % (folge, OPT),
                     _d(s.get('freigabe')).get('entity'), DOM_FREIGABE))
     ist = {_d(b).get('text'): b for b in _l(s.get('sperren')) if isinstance(b, dict)}
     for i, b in enumerate(_l(sv.get('sperren'))):
@@ -1278,6 +1397,12 @@ def nimm_ziel(g, V, W, F):
         z['basis_auto'] = dict(_kopie(_d(zv.get('basis_auto')) or {'op': '==', 'wert': 'on', 'unlesbar': 'falsch', 'text': 'Grundwert von Hand'}), entity=e) if e else None
     elif art == 'einmal':
         t = W.get('fertig_bis')
+        z.pop('fertig_regeln', None)
+        R = regeln_lesen(t) if regeln_koennen(z) else None
+        if R:   # eine Regel allein ist einfach eine Uhrzeit
+            t = R[0]['bis']
+            if len(R) > 1:
+                z['fertig_regeln'] = R
         m = _HHMM.match(t or '')
         if t is not None and not m:
             F.setdefault('fertig_bis', 'uhrzeit')
@@ -1621,6 +1746,7 @@ class AssistentMixin:
     _gezeigt = None   # GERAET_WAHL_V1: Felder, die schon einmal zu sehen waren (nur beim ersten Mal wird vorbelegt; geleert bleibt leer, auch nach einer anderen Schaltart)
     _urs = None       # WERTE_BLEIBEN_V1: (Block, Vorlagen), wie das Ger\u00e4t beim \u00d6ffnen war
     _je_modus = None  # MODUS_BLEIBT_V1: {Modus: Block}, wie er dort zuletzt war
+    _nummern = None   # PROGRAMM_FRAGE_V1: (Geraet, {Name: Nummer}), einmal geholt
     _vorher = None    # NACHEINANDER_V1: der Block, von dem dieser Assistent ausgeht (None: noch keiner)
 
     def _lies(self, eid):
@@ -1637,6 +1763,7 @@ class AssistentMixin:
             if not self._V0:
                 return self.async_abort(reason='keine_vorlagen', description_placeholders={'fehler': GRUND_KEINE})
             self._V = _kopie(self._V0)
+            app_kann_lesen(await standort_holen(self.hass))
         return None
 
     async def async_step_user(self, user_input=None):
@@ -1702,6 +1829,51 @@ class AssistentMixin:
     async def async_step_schalten(self, user_input=None):
         return await self._schritt('schalten', user_input)
 
+    def _fs(self):
+        """PROGRAMM_FRAGE_V1: was das Geraet hinter dem Start-Knopf mitbringt, oder None."""
+        sch = _d(_d(self._g).get('schalten'))
+        if sch.get('art') != 'fernstart' or not hasattr(_anlage, 'FS_AKTIONEN_NAMEN') or not APP_KANN['fs_programm']:   # die App kennt Programme ab diesem Vertrag
+            return None
+        return _prog.teile(self.hass, _d((_l(sch.get('kontakte')) or [None])[0]).get('entity'))
+
+    async def async_step_programm(self, user_input=None):
+        """PROGRAMM_FRAGE_V1: der Mensch waehlt sein Programm am Geraet, die App merkt es sich und startet es. Gefragt wird nur, was sie dafuer nicht wissen kann: womit das Geraet
+        nach dem Einschalten von selbst dasteht (das ist keine Wahl), und ob sie es einschalten darf."""
+        t, fehler = self._fs(), {}
+        if not _prog.moeglich(t):
+            return await self._weiter('programm')
+        sch = self._g['schalten']
+        P = _d(sch.get('programm'))
+        if self._nummern is None or self._nummern[0] != t['geraet'] or not self._nummern[1]:
+            self._nummern = (t['geraet'], await _prog.nummern(self.hass, t) or dict(_d(P.get('nummern'))))
+        N, W = self._nummern[1], await _prog.namen(self.hass, t['marke'])
+        noch = _d(user_input).get(PROG_OHNE) == 'noch'
+        if noch:   # nachgesehen: jetzt mit der Liste, oder noch immer ohne
+            user_input = None
+        if user_input is not None:
+            if not N:
+                if user_input.get(PROG_OHNE) == 'ohne':
+                    self._g = dict(self._g, schalten=dict(sch, programm=None, wecken=None))
+                    return await self._weiter('programm')
+                fehler[PROG_OHNE] = 'waehlen'
+            elif user_input.get(PROG_NORMAL) not in N:
+                fehler[PROG_NORMAL] = 'waehlen'
+            else:
+                self._g = dict(self._g, schalten=dict(sch, wecken={'entity': t['wecken']} if t['wecken'] and user_input.get(PROG_WECKEN) else None, programm={
+                    'entity': t['programm'], 'standard': user_input[PROG_NORMAL], 'aktion': {'dienst': _prog.MARKEN[t['marke']]['dienst'], 'geraet': t['geraet']}, 'nummern': dict(N)}))
+                return await self._weiter('programm')
+        if N:
+            vor = P.get('standard') if P.get('standard') in N else _prog.NORMAL if _prog.NORMAL in N else None
+            S = {vol.Optional(PROG_NORMAL, description={'suggested_value': vor} if vor else None): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=n, label=_prog.name(W, n)) for n in sorted(N, key=lambda n: (n != vor, _prog.name(W, n).lower()))], mode=selector.SelectSelectorMode.LIST))}
+            if t['wecken']:
+                S[vol.Required(PROG_WECKEN, default=not P or bool(sch.get('wecken')))] = selector.BooleanSelector()
+        else:
+            S = {vol.Optional(PROG_OHNE): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value='noch', label=PROG_NOCH), selector.SelectOptionDict(value='ohne', label=PROG_OHNE_JA)], mode=selector.SelectSelectorMode.LIST))}
+        return self.async_show_form(step_id='programm', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler, description_placeholders={
+            'wie': PROG_WIE if N else PROG_STUMM_NOCH if noch else PROG_STUMM})
+
     async def async_step_ziel(self, user_input=None):
         return await self._schritt('ziel', user_input)
 
@@ -1718,11 +1890,17 @@ class AssistentMixin:
 
     def _schritte(self):
         """die Schritte mit Feldern; beim Aendern ohne user (die Art des Geraets bleibt)."""
-        return [s for s in SCHRITTE if not (self._aendern and s == 'user') and self._felder(s)]
+        L = [s for s in SCHRITTE if not (self._aendern and s == 'user') and self._felder(s)]
+        return [x for s in L for x in ((s, 'programm') if s == 'schalten' and _prog.moeglich(self._fs()) else (s,))]
 
     async def _schritt(self, sid, user_input, eingabe=None, befund=None):
         """eingabe: das Formular kommt mit neuen Feldern noch einmal; was schon eingetragen ist, bleibt stehen. befund: {id: Fehler}, der erst beim \u00dcbernehmen auffiel."""
         L = self._felder(sid)
+        if sid == 'ziel' and self._aendern is None and 'ziel' not in (self._dran or ()) and regeln_koennen(_d(self._g).get('ziel')) and not _d(_d(self._g).get('ziel')).get('fertig_regeln'):   # FRIST_VOR_V1
+            v_ = _d(_vs(self._g, self._V).get('ziel')).get('fertig_bis')
+            L = [dict(f, vor=FRIST_VOR) if f['id'] == 'fertig_bis' and f.get('vor') == (v_.get('vorgabe') if isinstance(v_, dict) else v_) else f for f in L]
+        self.regeln = sid == 'ziel' and regeln_koennen(_d(self._g).get('ziel'))
+        self.still = [f['k'] for f in L if f['id'] == 'leistung' and _zahl(f.get('vor')) and nur_geplant(_vs(self._g, self._V))] if sid == 'schalten' else []   # STILL_V1
         fehler = {f['k']: befund[f['id']] for f in L if f['id'] in (befund or {})}
         if user_input is not None:
             if sid == 'modus':   # GERAET_UEBERNEHMEN_V1: ein anderer Modus legt seine Werte auf Vorschlag und Block, danach kommen die Fragen dazu
@@ -1796,12 +1974,15 @@ class AssistentMixin:
                 if sid == 'user' and self._an is not None and self._an['w'] and not _d(g.get('leistung')).get('messung') and _d(_d(self._lies(self._an['w'])).get('attributes')).get('unit_of_measurement') == 'W':
                     g['leistung'] = dict(_d(g.get('leistung')), messung=self._an['w'])
                 self._g = g
+                if sid == 'schalten' and _d(g.get('schalten')).get('art') == 'fernstart':   # PROGRAMM_FRAGE_V1
+                    self._g = dict(g, schalten=_prog.ergaenzen(g['schalten'], self._fs()))
                 return await self._weiter(sid)
             k = {f['id']: f['k'] for f in L}
             fehler = {k.get(i, 'base'): c for i, c in F.items()}
         L = self._mit_angebot(sid, L)
+        self.grenzen = {f['k']: [f['lo'], f['hi']] for f in L if f.get('art') == 'zahl' and f.get('lo') is not None and f.get('hi') is not None}   # BLAETTERN_V1: die Seite nennt sie, wenn eine Zahl nicht passt
         return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema(L), fehler or eingabe, user_input or eingabe), errors=fehler,
-                                    description_placeholders=self._platz(sid, L, user_input or eingabe))
+                                    description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon(self._da, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App'))
 
     def _name_da(self, W):
         """NAME_DA_V1: ohne eigenen Namen heisst das Geraet wie in Home Assistant: der Schalter, sonst das Geraet hinter dem Knopf oder der Messung."""
@@ -1856,6 +2037,9 @@ class AssistentMixin:
     async def _weiter(self, sid):
         """die naechste Seite. GERAET_KURZ_V1: neu ist nur, was noch nicht dran war; die Feineinstellungen und beim Aendern alles nur, wenn dort etwas fehlt."""
         self._dran = (self._dran or set()) | {sid}
+        if sid == 'schalten' and _prog.moeglich(self._fs()) and ('programm' not in self._dran or not _d(self._g['schalten']).get('programm')):   # PROGRAMM_FRAGE_V1
+            return await self.async_step_programm()
+        sid = 'schalten' if sid == 'programm' else sid
         for s in SCHRITTE if KURZ else SCHRITTE[SCHRITTE.index(sid) + 1:]:
             if s == sid or self._aendern and s == 'user' or not self._felder(s):
                 continue
@@ -1958,11 +2142,8 @@ class AssistentMixin:
     async def async_step_satz(self, user_input=None, nein=None):
         """Die Regel als EIN SATZ (geraet_satz.satz mit den Werten aus hass.states) -- Uebernehmen (Admin, POST standort), Entwurf speichern oder zurueck."""
         g = fassung_bilden(self._g)
-        satz = _satz.satz(g, self._werte())
-        e_ = _d(_d(g.get('ziel')).get('fertig_bis')).get('entity')
-        if e_:   # GERAET_WAHL_V2: die Zeit kommt jedes Mal neu aus dem Feld, sein Inhalt von heute sagt nichts
-            n_ = _d(_d(self._lies(e_)).get('attributes')).get('friendly_name') or e_
-            satz = re.sub(r'fertig bis \d\d:\d\d Uhr', lambda m: 'fertig bis zu der Zeit aus \u201e%s\u201c' % n_, satz)
+        self.kurz = kurz(g, self._lies)
+        satz, womit = regel_text(g, self._lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
         ueb = await self._darf_uebernehmen()
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
         wege = ([(UEBERNEHMEN_WEG, UEBERNEHMEN_TEXT_NIE if nie else UEBERNEHMEN_TEXT)] if ueb else []) + ([] if self._aendern or ueb else [(SPEICHERN, SPEICHERN_TEXT)]) \
@@ -1986,7 +2167,7 @@ class AssistentMixin:
         S = vol.Schema({vol.Required(WIE_WEITER, default=vor): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=w, label=t) for w, t in wege], mode=selector.SelectSelectorMode.LIST))})
         hinweis = ('**Noch nicht \u00fcbernommen:** %s\n\n' % nein if nein else '') + (HINWEIS_AENDERN if self._aendern else ((HINWEIS_EMPFEHLUNG if nie else HINWEIS_UEBERNEHMEN) + ((HINWEIS_AN_NIE if nie else HINWEIS_AN) % self._an['name'] if self._an else '') if ueb else HINWEIS_ENTWURF))
-        return self.async_show_form(step_id='satz', data_schema=S, description_placeholders={'satz': satz, 'name': str(g.get('name') or ''), 'hinweis': hinweis})
+        return self.async_show_form(step_id='satz', data_schema=S, description_placeholders={'satz': satz, 'name': str(g.get('name') or ''), 'hinweis': (womit + '\n\n' if womit else '') + hinweis})
 
     async def _uebernehmen(self, g):
         """POST /api/v1/standort geraet_uebernehmen -- neue id aus dem Namen (nie eine des Standorts, des Overlays, des Zustands), beim Aendern die eigene."""
@@ -2009,6 +2190,8 @@ class AssistentMixin:
                     self._name, self._an, self._g = self._g.get('name'), x, dict(_kopie(self._g), name=x['name'])
                     return await self.async_step_satz()
             gid = geraet_id(g.get('name'), set(self._belegt) | belegt_aus(st, getattr(k, 'data', None)))
+        if self._aendern and block_md5(fassung_bilden(g)) == block_md5(self._vorher):   # NICHTS_NEU_V1 (22.12.2026): ohne Aenderung kein Auftrag an die App
+            return self.async_abort(reason='geraet_gleich', description_placeholders={'name': str(g.get('name') or '')})
         uid = (self.context or {}).get('user_id')
         try:
             res = await motor_befehl(self.hass, PFAD_STANDORT, uebernehmen_body(gid, g, await nutzer_name(self.hass, uid), an, self._vorher))
@@ -2016,7 +2199,7 @@ class AssistentMixin:
             return await self.async_step_satz(None, grund_klar(x))
         if res.get('ok') is False:
             return await self.async_step_satz(None, grund_klar(res.get('grund')))
-        return self.async_abort(reason='geraet_empfehlung' if _d(g.get('schalten')).get('art') == 'empfehlung' else 'geraet_uebernommen', description_placeholders={'name': str(g.get('name') or '')})
+        return self.async_abort(reason='geraet_empfehlung' if _d(g.get('schalten')).get('art') == 'empfehlung' else 'geraet_test_gilt' if res.get('test_gilt') is True else 'geraet_uebernommen', description_placeholders={'name': str(g.get('name') or '')})
 
 
 class GeraetFlow(AssistentMixin, ConfigSubentryFlow):

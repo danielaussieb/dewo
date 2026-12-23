@@ -21,6 +21,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from . import start_meldung as _start_meldung
 from .gesicht import (PFAD_ANMELDUNG, PFAD_NOT_AUS, SOFORT, WP_UNBEKANNT, MotorKoordinator, SchutzEntity, geraet_name, geraet_planbar, geraete_liste,
                       koordinator, motor_befehl, nutzer_name, nutzer_rolle, schutz_befehl, sofort_bis, wp_bekannt, wp_body)
 
@@ -45,6 +46,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                                + ([AnmeldeKnopf(k, i, True, bekannt, sofort=True) for i in neu] if SOFORT else []))   # SOFORT_V1
     neue_geraete()
     entry.async_on_unload(k.async_add_listener(neue_geraete))
+    await _start_meldung.einrichten(hass, entry, k)   # START_MELDUNG_V1: die App hat ein Geraet von sich aus uebernommen -> Handy
 
 
 class NotAusKnopf(SchutzEntity, ButtonEntity):

@@ -133,6 +133,19 @@ def _einheit(zustand, attr_einheit=None):
     return None
 
 
+def _leer(p):
+    """PREIS_LEER_V1 (22.12.2026, Gesamtpruefung): ein Eintrag mit Zeit und leerem Preis ist eine Luecke, keine fremde Form -- aeltere Nord-Pool-Fassungen und
+    ENTSO-E listen morgen so, bevor die Preise da sind; bis hierher fielen damit auch die Preise von heute weg"""
+    if isinstance(p, dict):
+        W = [p[k] for k in WERT_K if k in p]
+        return bool(W) and all(map(_leer_wert, W))
+    return _leer_wert(p[2 if len(p) >= 3 else 1])
+
+
+def _leer_wert(w):
+    return w is None or isinstance(w, float) and math.isnan(w) or isinstance(w, str) and w.strip().lower() in ('', 'unknown', 'unavailable', 'none', 'null', 'nan')
+
+
 def _aus_liste(L, tz):
     """[dict|list] -> [(start, ende|None, wert)] oder None (Form passt nicht)."""
     out = []
@@ -146,7 +159,7 @@ def _aus_liste(L, tz):
             w = _zahl(p[2] if len(p) >= 3 else p[1])
         else:
             return None
-        if s is None or w is None:
+        if s is None or w is None and not _leer(p):
             return None
         out.append((s, e, w))
     return out
@@ -205,18 +218,20 @@ def intervalle(zustand, tz, einheit=None):
                 d = a.get(k)
                 if isinstance(d, dict) and d:
                     L = [(_zeit(t, tz), None, _zahl(w)) for t, w in d.items()]
-                    if all(x[0] is not None and x[2] is not None for x in L):
+                    if all(x[0] is not None and (x[2] is not None or _leer_wert(w)) for x, w in zip(L, d.values())) and any(x[2] is not None for x in L):   # PREIS_LEER_V1
                         iv, form = L, 'zeitpunkte:' + k
                         break
         if not iv:
             return {'form': None, 'grund': 'keine Preisreihe in den Attributen erkannt'}
-        iv = sorted(iv)
+        iv = sorted(iv, key=lambda x: x[:1])
         # RASTER_KAPPE_V1: ein fehlendes Ende ist der naechste Anfang, hoechstens ein Raster (kleinster Abstand der Anfaenge)
         # weiter -- eine Luecke in der Reihe bleibt Luecke und wird nie still mit dem Wert davor gefuellt.
         schritte = [b[0] - a_[0] for a_, b in zip(iv, iv[1:]) if b[0] > a_[0]]
         raster = min(schritte) if schritte else None
         voll = []
         for i, (s, e, w) in enumerate(iv):
+            if w is None:   # PREIS_LEER_V1: eine Luecke; Raster und naechster Anfang kennen sie
+                continue
             if e is None:
                 if raster is None:
                     return {'form': None, 'grund': 'Preisreihe mit nur einem Eintrag ohne Ende'}
@@ -226,6 +241,8 @@ def intervalle(zustand, tz, einheit=None):
             if e <= s:
                 return {'form': None, 'grund': 'Preisreihe: Ende vor Anfang'}
             voll.append((s, e, w))
+        if not voll:
+            return {'form': None, 'grund': 'Preisreihe ohne einen einzigen Wert'}
         u = einheit or _einheit(zustand, ae)
         if u is None:
             return {'form': None, 'grund': 'Preisreihe ohne Einheit (bitte in der Einrichtung angeben)'}
@@ -449,6 +466,15 @@ def selbsttest():
         zel = aus_zustand(enl, jetzt, tz)
         ck(zel['state'] == 'unavailable' and 'kommende' in zel['attributes']['grund'],
            'ENTSO-E ohne Ende, Viertel 15:00 fehlt -> Luecke bleibt (nicht mit 14:45 gefuellt)')
+        for w_, wie in ((None, True), ('', True), ('unknown', True), (float('nan'), True), ('kaputt', False)):   # PREIS_LEER_V1: morgen gelistet, aber noch leer -> heute gilt; Text statt Zahl bleibt fremde Form
+            zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_tomorrow=[dict(x, price=w_) for x in en['attributes']['prices_tomorrow']])), jetzt, tz)
+            ck((zl['state'] == ze['state'] and 'morgen_viertel' not in zl['attributes']) == wie and (zl['state'] == 'unavailable') != wie, 'morgen %r (%s)' % (w_, zl['state']))
+        zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_today=[dict(x, price=None) if i == 60 else x for i, x in enumerate(en['attributes']['prices_today'])])), jetzt, tz)
+        ck(zl['state'] == 'unavailable' and 'kommende' in zl['attributes']['grund'], 'ein leeres Viertel heute bleibt eine Luecke, nie der Wert davor')
+        zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_today=[dict(x, price=None) if i % 2 else x for i, x in enumerate(en['attributes']['prices_today'])])), jetzt, tz)
+        ck(zl['state'] == 'unavailable' and intervalle(dict(en, attributes={'unit_of_measurement': 'EUR/MWh', 'prices_today': [dict(x, price=None) if i % 2 else x for i, x in enumerate(en['attributes']['prices_today'])]}), tz)['raster_min'] == 15,
+           'jedes zweite Viertel leer: das Raster bleibt 15 min, nichts wird gefuellt')
+        ck(intervalle(dict(en, attributes={'unit_of_measurement': 'EUR/MWh', 'prices_today': [dict(x, price=None) for x in en['attributes']['prices_today']]}), tz)['form'] is None, 'nur leere Preise: keine Reihe')
         # Nordpool HACS: raw_today/raw_tomorrow start/end/value, price_in_cents
         npl = {'state': '20', 'attributes': {'price_in_cents': True, 'unit': 'c/kWh',
                'raw_today': [{'start': iso(i), 'end': iso(i + 1), 'value': 20.0} for i in range(24)], 'raw_tomorrow': []}}

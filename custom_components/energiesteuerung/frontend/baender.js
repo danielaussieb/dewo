@@ -151,7 +151,7 @@ class EnergiesteuerungBaender extends HTMLElement {
   }
   async _verlauf() {
     const h = this._hass, E = Array.from(new Set(this._d.zeilen.flatMap((z) => entities(z.mess)))), jetzt = Date.now();
-    if (!E.length || (jetzt - this._verlaufUm < VERLAUF_MS && E.every((e) => e in this._roh))) return;
+    if (!E.length || (jetzt - this._verlaufUm < VERLAUF_MS && E.every((e) => e in this._roh) && !(this._ohne || []).some((e) => h.states[e]))) return;   // eine Entity, die hass eben noch nicht trug, wird nachgeholt
     const T0 = Math.floor((jetzt - VOR) / SLOT) * SLOT, n = Math.ceil((jetzt - T0) / SLOT), roh = {}, von = { start_time: new Date(T0).toISOString(), end_time: new Date(jetzt).toISOString() };
     try {
       const Z = E.filter((e) => e.startsWith("sensor.") && (((h.states[e] || {}).attributes) || {}).unit_of_measurement);
@@ -165,6 +165,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       const R = E.filter((e) => !roh[e]);
       const hi = R.length ? (await h.callWS(Object.assign({ type: "history/history_during_period", entity_ids: R, minimal_response: true, no_attributes: true, significant_changes_only: false }, von))) || {} : {};
       for (const e of R) roh[e] = slots(hi[e], T0, n, jetzt);
+      this._ohne = E.filter((e) => !h.states[e]);
       this._roh = roh; this._T0 = T0; this._verlaufUm = jetzt; this._vFehler = "";
     } catch (x) { this._vFehler = "Der Verlauf ist gerade nicht lesbar."; this._verlaufUm = jetzt - VERLAUF_MS + NEU_MS; }
   }

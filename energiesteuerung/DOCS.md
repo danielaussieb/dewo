@@ -216,13 +216,14 @@ Die App holt drei Dinge selbst, und nur, wenn dein Zuhause sie braucht. Solar-Pr
   nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
 
 F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
-noch vier Stunden. Den Grund nennt die Auskunft.
+noch vier Stunden. Danach plant die App mit dem letzten brauchbaren Stand oder dem Mittel der letzten Tage statt ganz ohne Sonne. Den Grund nennt die Auskunft.
 
 ## Wenn die Solar-Prognose dauerhaft zu hoch liegt
 
 Schatten, Schnee oder falsch eingetragene Module: Die App vergleicht jeden Tag die Prognose vom Vorabend mit dem, was deine Anlage wirklich erzeugt hat. Aus den
 letzten sieben vollen Tagen bildet sie einen Faktor und plant mit entsprechend weniger Sonne. Das beginnt nach drei vollen Tagen. Nach oben korrigiert sie nie.
-Wechselst du die Prognose oder &auml;nderst du die Module, lernt sie neu. Regelt dein Wechselrichter die Anlage oft herunter (Nulleinspeisung), rechnet sie mit etwas zu wenig Sonne.
+Wechselst du die Prognose oder &auml;nderst du die Module, lernt sie neu. Stunden, in denen dein
+Wechselrichter die Anlage herunterregelt (Einspeisegrenze, Nulleinspeisung), z&auml;hlen nicht mit; die App erkennt sie an der Leistung am Hausanschluss.
 
 ## Update und R&uuml;ckweg
 

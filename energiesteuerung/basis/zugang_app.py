@@ -24,6 +24,7 @@ import tempfile
 FASSUNG = 'ZUGANG_APP_V1'
 ORDNER = 'zugang'                      # unter dem Datenordner der App (/data)
 DATEIEN = {'evcc': 'evcc.json', 'tibber': 'tibber.json', 'schreiber': 'schreiber.json'}
+EVCC_WEG = 'evcc_weg'                  # EVCC_WEG_V1 (22.12.2026): leere Datei daneben -- der Mensch hat die Adresse der App entfernt; das naechste Uebernehmen traegt sie nicht wieder ein
 TEXT = {'evcc': 'Die evcc-Adresse', 'tibber': 'Der Tibber-Zugang', 'schreiber': 'Die Liste, was die App f\u00fchrt'}   # Klartext fuer die Oberflaeche
 DATEI_MAX = 4096                       # wie start.py KONFIG_DATEI_MAX
 EVCC_URL = re.compile(r'^http://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\Z')   # wie start.py EVCC_URL
@@ -118,6 +119,21 @@ def quelle(konfig, data, name):
     return None
 
 
+def entfernt(data, name):
+    """EVCC_WEG_V1: hat der Mensch diesen Zugang entfernt (und seitdem nicht neu gesetzt)? Nur evcc: nur seine Adresse traegt die App von selbst ein."""
+    return name == 'evcc' and ordner_ok(data) and os.path.lexists(os.path.join(ordner(data), EVCC_WEG))
+
+
+def _merken(data, weg):
+    try:
+        if weg:
+            os.close(os.open(os.path.join(ordner(data), EVCC_WEG), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600))
+        else:
+            os.unlink(os.path.join(ordner(data), EVCC_WEG))
+    except (FileExistsError, FileNotFoundError):
+        pass
+
+
 def pfad(konfig, data, name):
     """der Pfad, den start.py liest: im Konfigurationsordner, sonst unter data/zugang, sonst der Konfigurationsordner (dann meldet der Leser 'fehlt')."""
     q = quelle(konfig, data, name)
@@ -156,6 +172,8 @@ def schreiben(konfig, data, name, wert):
         except OSError:
             pass
         raise
+    if name == 'evcc':
+        _merken(data, False)
     return True, None
 
 
@@ -170,7 +188,9 @@ def loeschen(konfig, data, name):
     try:
         os.unlink(os.path.join(ordner(data), DATEIEN[name]))
     except FileNotFoundError:
-        pass
+        return True, None
+    if name == 'evcc':
+        _merken(data, True)
     return True, None
 
 
@@ -180,6 +200,8 @@ def auskunft(konfig, data):
     for n_ in DATEIEN:
         q = quelle(konfig, data, n_)
         e = {'quelle': q}
+        if q is None and entfernt(data, n_):   # EVCC_WEG_V1
+            e['entfernt'] = True
         if q == 'app' and n_ in ('evcc', 'schreiber'):
             try:
                 with open(os.path.join(ordner(data), DATEIEN[n_]), encoding='ascii') as f:
@@ -228,6 +250,11 @@ def selbsttest():
         ck(not ok_ and 'Konfigurationsordner' in g_ and pfad(kf, da, 'evcc') == os.path.join(kf, 'evcc.json') and quelle(kf, da, 'evcc') == 'konfig', 'Konfigurationsordner geht vor, die App schreibt nicht')
         ck(loeschen(kf, da, 'evcc')[0] is False and os.path.exists(os.path.join(kf, 'evcc.json')), 'loeschen laesst den Konfigurationsordner')
         ck(loeschen(kf, da, 'tibber') == (True, None) and quelle(kf, da, 'tibber') is None, 'loeschen des App-Werts')
+        d2 = os.path.join(td, 'data2'); k2 = os.path.join(td, 'konfig2'); os.mkdir(d2); os.mkdir(k2)
+        ck(loeschen(k2, d2, 'evcc') == (True, None) and not entfernt(d2, 'evcc'), 'EVCC_WEG_V1 nichts da, nichts entfernt')
+        ck(schreiben(k2, d2, 'evcc', 'http://192.0.2.21:7070')[0] and not entfernt(d2, 'evcc') and loeschen(k2, d2, 'evcc')[0] and entfernt(d2, 'evcc') and loeschen(k2, d2, 'evcc')[0] and entfernt(d2, 'evcc')
+           and not entfernt(d2, 'tibber') and quelle(k2, d2, 'evcc') is None and auskunft(k2, d2)['evcc'] == {'quelle': None, 'entfernt': True} and auskunft(k2, d2)['tibber'] == {'quelle': None}, 'EVCC_WEG_V1 entfernt bleibt gemerkt, auch nach dem zweiten Loeschen')
+        ck(schreiben(k2, d2, 'evcc', 'http://192.0.2.22:7070')[0] and not entfernt(d2, 'evcc') and os.listdir(ordner(d2)) == ['evcc.json'], 'EVCC_WEG_V1 neu gesetzt: vergessen')
         ck(not [x for x in os.listdir(os.path.join(da, ORDNER)) if x.startswith('.')], 'keine Reste')
     f = [n for c, n in T if not c]
     for c, n in T:

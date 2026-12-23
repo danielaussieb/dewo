@@ -31,7 +31,7 @@
 #   der Lerner selbst am Puffer, dann gilt die Angabe). Fehlen Angabe und Lernwert: 'AUS: kein Puffer an diesem Standort -- ohne Puffer:
 #   kein Verlust je Kelvin angegeben ...', rc 0, keine Reihe, nichts publiziert (kein Code-Wert). Haus-Normal: der Regler
 #   haus_mittel_normal_c (17..24 C), sonst HAUS_T_REF mit Grund. Ohne Ding am Platz aussen gilt die Prognose der Stunde 0 ungeprueft
-#   (wie WF_DING_V1); ein toter Aussenfuehler bricht ab (tot ist nicht fehlend), ebenso eine fehlende Prognose (ABBRUCH-Zeile, kein
+#   (wie WF_DING_V1); ein toter Aussenfuehler steht als Ausfall da (WF_FUEHLER_TOT_V1), eine fehlende Prognose bricht ab (ABBRUCH-Zeile, kein
 #   Traceback). Attribute wie der Waermeplan mit Puffer, soweit sie ohne Puffer Sinn haben: lauf, zeiten, t_aussen, ghi, waermebedarf_kwh,
 #   stehverlust_kwh / solar_kwh / abbrand_kwh (je 48 x 0,0: Groesse null wie dinge_null im Verteiler), quelle, bedarf_48h_kwh,
 #   bedarf_24h_kwh, bedarf_haus_48h_kwh, bedarf_quelle (nennt die Quelle des Verlusts), wetter_*, publiziert_um; OHNE puffer_t,
@@ -80,6 +80,7 @@ def melden_pruefen(umg=None):   # MELDEN_APP_V1: vor jedem paho-Weg -- meldet di
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # ROLLEN_WF_V1 (nur B): geladen per Datei (winterprobe) liegt ~/basis sonst nicht im Suchpfad
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # ROLLEN_WF_V1 (nur B)
 from basis import anlage as basis_anlage   # ROLLEN_WF_V1 (nur B)
+from basis import heizlerner   # HEIZ_LERNER_V1
 def _rolle(schluessel):   # ROLLEN_WF_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (HTTP 404 wie ein toter Sensor)
     try:   # ROLLEN_WF_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_WF_V1 (nur B)
@@ -161,6 +162,7 @@ HK_LEITUNG_KW = 0.5            # GEBAEUDE_V1: die Nahwaermeleitung verliert ~0,4
 #   Rueckweg: sed -i 's/^HAUS_NACHLADEN = True/HAUS_NACHLADEN = False/' ~/waermefelder.py
 HAUS_NACHLADEN = True
 HAUS_MITTEL_EID = _rolle('haus.mittel_c')
+HAUS_MITTEL_OHNE = 'kein Fuehler fuer die Haustemperatur eingerichtet'   # OHNE_ABLUFT_V1: wie vt_01_basis.py -- ohne die Rolle keine Abfrage
 # ABBRAND_UHR_V1 (01.11.2026, b0111e; M0111C 01.11.: Abbrand seit 12:33, der Plan um 13:36 legte 4,9 h ab 13:00 -- Ende 17:56 statt
 #   18:33): der Kern rechnet den laufenden Abbrand ab jetzt (Bestand, Reichweite), die Leser (Verteiler stunde_zu_viertel, Zeitstrahl)
 #   legen abbrand_kwh aber auf die Uhrstunde ab Stunde 0 (PLAN48-Beginn, vor jetzt). Darum geht abbrand_kwh ab dem Beginn von Stunde 0
@@ -1256,6 +1258,13 @@ def selftest():
     _an9, _me9, _q9 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(dict(_st, **{HAUS_MITTEL_EID: {'state': '20.0', 'last_updated': _alt10h, 'last_reported': _jz}})),
                                       holen=lambda schreiben: (_fp, 'test'), ww={}, schreiben=False)
     chk3('LIVE: Abluft 30 h ohne Aenderung, last_reported frisch -> Fehlbetrag 1,2 K gezaehlt', 'jetzt 1.20 K' in _q9[-1], _q9)
+    _hm0, _gefragt = HAUS_MITTEL_EID, []; globals()['HAUS_MITTEL_EID'] = 'sensor.rolle_fehlt_haus_mittel_c'   # OHNE_ABLUFT_V1
+    try:
+        _an10, _me10, _q10 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=lambda p: (_gefragt.append(p), _lies(_st)(p))[1], holen=lambda schreiben: (_fp, 'test'), ww={}, schreiben=False)
+    finally:
+        globals()['HAUS_MITTEL_EID'] = _hm0
+    chk3('LIVE: ohne Fuehler fuer die Haustemperatur keine Abfrage, Klartext statt HTTP 404, kein Fehlbetrag', _q10[-1].endswith('(jetzt 0.00 K: ohne Messung: %s)' % HAUS_MITTEL_OHNE)
+         and not any('rolle_fehlt' in p for p in _gefragt) and 'RUECKFALL' not in ' . '.join(_q10), (_q10, _gefragt))
     _an5, _me5, _q5 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: (dict(_fp, slots=[[[0, 1440], None, None] for _ in range(7)]), 'heute'), ww={}, schreiben=False)
     _me5b, _ = haus_speicher([haus_stunde(t) for t in _t2], _p2, [1.0] * 48, 1.2)
     chk3('LIVE: heutige ETA (00-24 Heizen) -> keine Absenkung; Nachladen nur aus dem gemessenen Fehlbetrag 1,2 K', _an5 == [1.0] * 48 and _me5 == _me5b, (_q5, sum(_me5)))
@@ -1588,9 +1597,65 @@ def selftest():
         _q.count('if _SCHATTEN and not ' + '_MELDET:   # SCHATTEN_REST_V1: kein paho') == 2
         and all(_q.count(_i + _g + chr(10) + _i + 'import paho.mqtt.client as mqtt' + chr(10)) == 1 for _i in (' ' * 8, ' ' * 12)))
     selftest_angabe(chk)
+    selftest_fuehler_tot(chk)
+    selftest_heizlerner(chk)
     print('SELFTEST %s' % ('BESTANDEN' if ok[0] else 'FEHLGESCHLAGEN'))
     sys.exit(0 if ok[0] else 1)
 
+
+
+def selftest_fuehler_tot(chk):
+    """WF_FUEHLER_TOT_V1: ein toter Aussen- oder Pufferfuehler wird ersetzt und genannt. Fragt nichts ab."""
+    global ha, aussen_ist, WF_FUEHLER_TOT, _rolle
+    chk('WF_FUEHLER_TOT: ein toter Pufferfuehler aus den uebrigen (Mitte: Mittel von oben und unten; oben, unten: die Mitte)', [puffer_ersatz(w_) for w_ in ([60.0, None, 40.0], [None, 50.0, 40.0], [60.0, 50.0, None], [60.0, None, None], [None, None, 40.0], [None] * 3)]
+        == [[60.0, 50.0, 40.0], [50.0, 50.0, 40.0], [60.0, 50.0, 50.0], [60.0] * 3, [40.0] * 3, None])
+    chk('WF_FUEHLER_TOT: oben tot -> der letzte echte Abstand (62 gegen 35), nach 3 h der halbe, nach 6 h keiner; faellt die Mitte, faellt oben mit',
+        [puffer_ersatz([None, m_, 30.0], [62.0, 35.0, 30.0], h_)[0] for m_, h_ in ((35.0, 0.0), (35.0, 3.0), (35.0, 6.0), (35.0, 90.0), (33.0, 0.0))] == [62.0, 48.5, 35.0, 35.0, 60.0])
+    chk('WF_FUEHLER_TOT: oben und Mitte tot, unten tot, Mitte tot -> dito; lebende Fuehler gelten immer', puffer_ersatz([None, None, 31.0], [60.0, 58.0, 35.0], 0.0) == [56.0, 54.0, 31.0]
+        and puffer_ersatz([60.0, 58.0, None], [60.0, 58.0, 35.0], 0.0) == [60.0, 58.0, 35.0] and puffer_ersatz([60.0, None, 40.0], [60.0, 58.0, 40.0], 0.0) == [60.0, 58.0, 40.0])
+    alt = ha, aussen_ist, WF_FUEHLER_TOT, list(FUEHLER_TOT), _rolle; Z = {'o': '60', 'm': '50', 'u': '40'}
+
+    def _text(f, *a):
+        try:
+            return f(*a)
+        except SystemExit as x:
+            return 'SystemExit ' + str(x)
+    try:
+        def ha(pfad):
+            z = Z[pfad.rsplit('/', 1)[-1]]
+            if z is None:
+                raise SystemExit('ABBRUCH: HTTP 404')
+            return z if isinstance(z, dict) else {'state': z}
+
+        def _rolle(k):
+            return 'plan'
+        Z['plan'] = None; del FUEHLER_TOT[:]
+        chk('WF_FUEHLER_TOT: leben alle, gelten sie, kein Ausfall', puffer_lesen(['o', 'm', 'u'])[0] == [60.0, 50.0, 40.0] and puffer_lesen(['o', 'm', 'u'])[1]['t'] == [60.0, 50.0, 40.0] and not FUEHLER_TOT)
+        erg = []
+        for z in ('unavailable', None, 'Text', '-127'):
+            del FUEHLER_TOT[:]; Z['u'] = z; erg.append((puffer_lesen(['o', 'm', 'u'])[0], list(FUEHLER_TOT)))
+        chk('WF_FUEHLER_TOT: unten tot, weg, kein Wert oder -127 Grad -> die Mitte, der Ausfall mit Namen %s' % erg[:1], all(e == ([60.0, 50.0, 50.0], ['Pufferf\u00fchler unten liefert nichts, es gelten die \u00fcbrigen']) for e in erg))
+        um = lambda h_: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=h_)).isoformat(timespec='seconds'); erg = []
+        for e_ in ({'um': um(0), 't': [62.0, 50.0, 40.0]}, {'um': um(3), 't': [62.0, 50.0, 40.0]}, {'um': um(-2), 't': [62.0, 50.0, 40.0]}, {'um': 'x', 't': [1]}, None):
+            Z.update(o='unavailable', u='40', plan={'attributes': {'puffer_echt': e_}}); erg.append(puffer_lesen(['o', 'm', 'u']))
+        chk('WF_FUEHLER_TOT: der eigene letzte Plan traegt die letzten echten Werte weiter; aus der Zukunft, kaputt oder ohne -> nur die uebrigen %s' % [e_[0][0] for e_ in erg],
+            [round(e_[0][0]) for e_ in erg] == [62, 56, 50, 50, 50] and erg[1][1]['t'] == [62.0, 50.0, 40.0] and abs((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(erg[1][1]['um'])).total_seconds() / 3600.0 - 3.0) < 0.1 and erg[2][1] is None)
+        Z.update(o='unavailable', m=None, u='unavailable'); t = _text(puffer_lesen, ['o', 'm', 'u'])
+        chk('WF_FUEHLER_TOT: alle tot -> ABBRUCH, nichts erfunden', str(t).startswith('SystemExit ABBRUCH'))
+        Z.update(o='60', m='50'); WF_FUEHLER_TOT = False; t = _text(puffer_lesen, ['o', 'm', 'u']); WF_FUEHLER_TOT = True
+        chk('WF_FUEHLER_TOT: Schalter aus -> ABBRUCH wie vorher', str(t).startswith('SystemExit ABBRUCH'))
+        erg = []
+        for w in (3.0, SystemExit('ABBRUCH: x steht auf "unavailable"'), ValueError('x'), 85.0):
+            del FUEHLER_TOT[:]
+
+            def aussen_ist(w=w):
+                if isinstance(w, BaseException):
+                    raise w
+                return w
+            erg.append((aussen_geprueft(1.0), len(FUEHLER_TOT)))
+        chk('WF_FUEHLER_TOT: draussen gilt der Fuehler; tot oder 85 Grad im Winter -> die Vorhersage, der Ausfall genannt %s' % erg, erg == [(3.0, 0), (1.0, 1), (1.0, 1), (1.0, 1)])
+    finally:
+        ha, aussen_ist, WF_FUEHLER_TOT = alt[:3]; FUEHLER_TOT[:] = alt[3]; _rolle = alt[4]
 
 
 def selftest_angabe(chk):
@@ -1639,6 +1704,48 @@ def selftest_angabe(chk):
         chk('WF_ANGABE: Standort mit Befund -> nie "fehlt"', b2_regler_fehlen() is False)
     finally:
         basis_anlage, ha, _ohne, _rolle, _zugang = alt
+
+
+def selftest_heizlerner(chk):
+    """HEIZ_LERNER_V1: der Weg vom Rohwert zum Plan in einem Wegwerf-Heim. Fragt nichts ab."""
+    global basis_anlage, HOME, HEIZ_LERNER
+    import csv, json, tempfile
+    alt = basis_anlage, HOME, HEIZ_LERNER
+    D = [{'id': 'h', 'platz': 'haus', 'kennwerte': {}}, {'id': 'w', 'platz': 'waermepumpe', 'kennwerte': {'cop': 4.0}}]
+
+    class _B:
+        def dinge(s): return D
+        def standort(s): return {}
+        def puffer_faktor(s): return 1.0
+    jetzt = dt.datetime(2026, 12, 1, 8, 0); tag = lambda i: (jetzt.date() - dt.timedelta(days=i)).isoformat()
+    om = {'hourly': {'time': ['%sT%02d:00' % (tag(0), h) for h in range(24)], 'temperature_2m': [3.0] * 24}}
+    try:
+        with tempfile.TemporaryDirectory() as heim:
+            basis_anlage, HOME = _B(), heim
+            r = heiz_lerner(0.2, 'Angabe', True, om, jetzt, False)
+            chk('HEIZ_LERNER: erster Lauf ohne Messung -> die Angabe; ein Trockenlauf schreibt nichts', r[:2] == (0.2, 'Angabe') and r[2]['n'] == 0 and not os.listdir(heim))
+            heiz_lerner(0.2, 'Angabe', True, om, jetzt, True)
+            R = heizlerner.rahmen_lesen(heim)
+            chk('HEIZ_LERNER: mit --publish liegt der Rahmen samt Temperatur von heute', R['temp'] == {tag(0): [3.0] * 24} and R['angabe'] == 0.2 and R['geschaetzt'] is True)
+            R['temp'] = {tag(i): [2.0 + i % 7] * 24 for i in range(1, 31)}; heizlerner.rahmen_schreiben(heim, R); os.makedirs(os.path.join(heim, 'modell'))
+            with open(os.path.join(heim, heizlerner.ROH_REL), 'w', newline='') as f:
+                w = csv.DictWriter(f, heizlerner.KOPF_ROH); w.writeheader()
+                for i in range(30, 0, -1):
+                    w.writerow({'datum': tag(i), 'quelle': 'strom', 'menge_kwh': 0.3 * 24 * (18 - i % 7) / 4 * (1 + .03 * (i % 3 - 1)), 'stunden': 24, 'holz': 0, 'solar_min': 0})
+            r = heiz_lerner(0.2, 'Angabe', True, om, jetzt, False)
+            chk('HEIZ_LERNER: 30 Tage gemessen -> Vorschlag, der Plan rechnet ohne Ja weiter mit der Angabe', r[0] == 0.2 and 23000 <= r[2]['vorschlag_kwh_jahr'] <= 27000)
+            with open(os.path.join(heim, heizlerner.AUSNAHME_REL), 'w') as f:
+                json.dump({'werte': {'heizbedarf': {'ja': {'wert': 0.3, 'bei': 0.2, 'um': tag(1)}}}}, f)
+            r = heiz_lerner(0.2, 'Angabe', True, om, jetzt, False)
+            chk('HEIZ_LERNER: nach dem Ja plant er mit der Messung und sagt es', abs(r[0] - 0.3) < 0.01 and 'bestaetigten Messung' in r[1] and r[2]['angenommen'])
+            HEIZ_LERNER = False
+            chk('HEIZ_LERNER: Rueckweg -> allein die Angabe', heiz_lerner(0.2, 'Angabe', True, om, jetzt, True) == (0.2, 'Angabe', None))
+            HEIZ_LERNER = True; D[1]['kennwerte'] = {'speicher': 'ww'}
+            chk('HEIZ_LERNER: die Waermepumpe macht nur Warmwasser -> kein Lerner', heiz_lerner(0.2, 'Angabe', True, om, jetzt, True) == (0.2, 'Angabe', None))
+            D[1]['kennwerte'] = None
+            chk('HEIZ_LERNER: ein Fehler darin -> die Angabe, der Lauf geht weiter', heiz_lerner(0.2, 'Angabe', True, {'hourly': 5}, jetzt, True)[0] == 0.2)
+    finally:
+        basis_anlage, HOME, HEIZ_LERNER = alt
 
 
 def selftest_weitblick(chk):
@@ -2041,6 +2148,8 @@ def hk_fenster_live(achse, t_korr, hk_g, hk_pumpe, lies=None, holen=None, ww=Non
         d0, dq = 0.0, 'Nachladen aus'
         if HAUS_NACHLADEN:
             try:
+                if HAUS_MITTEL_EID.startswith('sensor.rolle_fehlt_'):   # OHNE_ABLUFT_V1: vorher eine Abfrage ins Leere und 'ABBRUCH: HTTP 404 ...' im Text
+                    raise LookupError(HAUS_MITTEL_OHNE)
                 ms = lies('/api/states/' + HAUS_MITTEL_EID)
                 _lu = ms.get('last_reported') or ms.get('last_updated')
                 ma = ((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(_lu.replace('Z', '+00:00'))).total_seconds() / 60.0
@@ -2048,7 +2157,7 @@ def hk_fenster_live(achse, t_korr, hk_g, hk_pumpe, lies=None, holen=None, ww=Non
                 ns_ = ww.get('normal') if ww.get('normal') is not None else lies('/api/states/' + HAUS_NORMAL_EID).get('state')
                 d0, dq = haus_fehl_k(ms.get('state'), ma, ns_)
             except (Exception, SystemExit) as e:
-                d0, dq = 0.0, 'ohne Messung: %s' % str(e)[:40]
+                d0, dq = 0.0, 'ohne Messung: %s' % str(e)[:60]
         mehr, _d = haus_speicher([haus_stunde(t) for t in t_korr], hk_pumpe, anteil, d0)
         q.append('Nachladen %.1f kWh in 48 h (jetzt %.2f K: %s)' % (sum(mehr), d0, dq))
     except (Exception, SystemExit) as e:
@@ -2077,6 +2186,87 @@ def aussen_ist():   # OHNE_VORLAGE_WF_V1
         OHNE_VORLAGE.append('Aussentemperatur aus der Rolle aussen.kessel_c')
     print('ohne Vorlage: Aussentemperatur aus der Rolle aussen.kessel_c (%s)' % HK_AUSSEN)
     return v
+
+
+# WF_FUEHLER_TOT_V1 (22.12.2026, Probe der Gesamtpruefung, Fund B10): faellt an einem Haus aus Angaben der Aussenfuehler oder ein Pufferfuehler aus, gab es gar keinen Plan, auch nicht fuer
+# Akku und Auto; ein Haus, das diesen Fuehler nie hatte, wurde geplant. Jetzt gelten dieselben Ersatzwerte wie dort: draussen die Vorhersage (mit ihr rechnet der Plan ohnehin, der Fuehler
+# prueft sie nur), im Puffer die uebrigen Fuehler und sechs Stunden lang ausklingend der letzte echte Abstand (Attribut puffer_echt). Der Ausfall steht im Attribut fuehler_tot, der Verteiler nennt ihn als AUSFALL. Tot sind alle Pufferfuehler: ABBRUCH wie bisher. Der Weg des
+# Referenzstandorts (main mit den Reglern der Heizgerade) bleibt beim ABBRUCH. Rueckweg: WF_FUEHLER_TOT = False.
+WF_FUEHLER_TOT = True
+FUEHLER_TOT = []
+
+
+def fuehler_tot(text):
+    if text not in FUEHLER_TOT:
+        FUEHLER_TOT.append(text)
+    print('AUSFALL: ' + text)
+
+
+def aussen_geprueft(t0):
+    """WF_FUEHLER_TOT_V1: die gemessene Aussentemperatur fuer die Abnahme der Stunde 0; liefert der Fuehler nichts oder Unsinn, die Vorhersage t0."""
+    try:
+        t = aussen_ist()
+        if not WF_FUEHLER_TOT or abs(t - t0) <= T0_TOLERANZ_K:
+            return t
+        fuehler_tot('Au\u00dfenf\u00fchler zeigt %.0f \u00b0C, es gilt die Vorhersage (%.0f \u00b0C)' % (t, t0))
+    except (SystemExit, ValueError, TypeError) as e:
+        if not WF_FUEHLER_TOT:
+            raise
+        fuehler_tot('Au\u00dfenf\u00fchler liefert nichts, es gilt die Vorhersage'); print('  Grund: %s' % str(e)[:160])
+    return t0
+
+
+PUFFER_ECHT_H = 6.0   # so lange zaehlt nach dem Ausfall eines Pufferfuehlers noch der letzte echte Abstand zu den uebrigen (linear ausklingend)
+
+
+def puffer_ersatz(w, echt=None, alter_h=None):
+    """WF_FUEHLER_TOT_V1: [oben, mitte, unten], None = tot -> dieselbe Liste ohne Luecken aus den uebrigen; None, wenn keiner lebt. echt = die letzten drei
+    Werte, als alle lebten, alter_h ihr Alter: der letzte Abstand klingt ueber PUFFER_ECHT_H aus. Ohne ihn galt ein oben heisser Puffer nach dem Ausfall des oberen
+    Fuehlers sofort als kalt, und die Waermepumpe lief aus dem Netz an (Zweitpruefer 22.12.). Rein."""
+    def fuellen(o, m, u):
+        if m is None:
+            m = (o + u) / 2.0 if o is not None and u is not None else o if o is not None else u
+        return [m if o is None else o, m, m if u is None else u]
+    if all(x is None for x in w):
+        return None
+    r = fuellen(*w)
+    if echt is None or alter_h is None or not 0.0 <= alter_h < PUFFER_ECHT_H:
+        return r
+    a = fuellen(*[None if x is None else y for x, y in zip(w, echt)])
+    return [x if x is not None else y + (e - z) * (1.0 - alter_h / PUFFER_ECHT_H) for x, y, e, z in zip(w, r, echt, a)]
+
+
+def puffer_echt_lesen():
+    """WF_FUEHLER_TOT_V1: aus dem eigenen letzten Waermeplan (Attribut puffer_echt) -> ({'um', 't'}, Alter in Stunden) oder (None, None). Wirft nie."""
+    try:
+        e = ha('/api/states/' + _rolle('aus.waermeplan_48h'))['attributes']['puffer_echt']
+        t = [float(x) for x in e['t']]; h = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(e['um'])).total_seconds() / 3600.0
+        if len(t) == 3 and all(-20.0 < x < 120.0 for x in t) and h > -0.1:
+            return {'um': e['um'], 't': t}, max(0.0, h)
+    except (Exception, SystemExit):
+        pass
+    return None, None
+
+
+def puffer_lesen(eids):
+    """WF_FUEHLER_TOT_V1: die drei Pufferfuehler -> (Werte, puffer_echt fuer den Sensor); ein toter wird aus den uebrigen ersetzt und gemeldet, sind alle tot: ABBRUCH (zahl)."""
+    w, fehler = [], None
+    for e in eids:
+        try:
+            v = zahl(e)
+            w.append(v if -20.0 < v < 120.0 else None)
+            if w[-1] is None:
+                fehler = fehler or SystemExit('ABBRUCH: %s meldet %.0f Grad C' % (e, v))
+        except (SystemExit, ValueError, TypeError) as x:
+            fehler = fehler or x; w.append(None)
+    if fehler is None:
+        return w, {'um': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 't': w}
+    echt, h = puffer_echt_lesen() if WF_FUEHLER_TOT else (None, None)
+    r = puffer_ersatz(w, echt and echt['t'], h)
+    if r is None or not WF_FUEHLER_TOT:
+        raise fehler if isinstance(fehler, SystemExit) else SystemExit('ABBRUCH: Pufferfuehler unlesbar (%s)' % str(fehler)[:80])
+    fuehler_tot('Pufferf\u00fchler %s liefert nichts, es gelten die \u00fcbrigen' % ' und '.join(n for n, v in zip(('oben', 'Mitte', 'unten'), w) if v is None))
+    return [round(x, 1) for x in r], echt
 
 
 def zahl(eid):
@@ -2459,13 +2649,13 @@ def solar_angabe():
 
 def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     """WF_ANGABE_V1: die Felder des Puffers -- Inhalt, Stehverlust, Solar, laufender Abbrand (Rechenkern fortschreibung.lauf mit den Groessen dieses
-    Standorts). Tote Pufferfuehler: ABBRUCH (zahl). gti: W/m2 je Stunde auf der Kollektorebene oder None. -> dict fuer den Sensor."""
+    Standorts). Alle Pufferfuehler tot: ABBRUCH (zahl), einer: WF_FUEHLER_TOT_V1. gti: W/m2 je Stunde auf der Kollektorebene oder None. -> dict fuer den Sensor."""
     global FS, FS_ABGAS
     if HOME not in sys.path:
         sys.path.insert(0, HOME)
     import fortschreibung as FS
     f = basis_anlage.puffer_faktor()
-    p_t = [zahl(e) for e in ETA_PUFFER]
+    p_t, echt = puffer_lesen(ETA_PUFFER)   # WF_FUEHLER_TOT_V1
     best = bestand_kwh(p_t) * f
     FS_ABGAS = _rolle('kessel.abgas_c')
     dauer = basis_anlage.angabe('holzkessel', 'brenn_h', FS.ABBRAND_DAUER_H)
@@ -2489,7 +2679,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     ab_uhr, ab_v = abbrand_uhr(l['abbrand'], brennt, rest, achse, rate)
     rw = FS.reichweite([b / f for b in l['bestand']], zeiten)
     gel = FS.letzte_gelegenheit(zeiten, rw['von'])
-    return {'puffer_t': p_t, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
+    return {'puffer_t': p_t, 'puffer_echt': echt, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
             'stehverlust_kwh': [round(x, 3) for x in l['stehverlust']], 'solar_kwh': [round(x, 3) for x in l['solar']],
             'solar_brutto_kwh': [round(x, 3) for x in l['solar_brutto']], 'solar_abschlag_kwh': [round(x, 3) for x in l['solar_abschlag']],
             'solar_unten_c': [round(x, 1) for x in l['solar_unten_c']], 'solar_verlust_kwh_k': round(FS.SOLAR_Q * ((sol[0] / SOLAR_REF_M2) if sol else 1.0), 4),   # SOLAR_BOILER_V1: der Verteiler rechnet damit nach, was gegen einen waermeren Boiler uebrig bleibt
@@ -2524,16 +2714,47 @@ def wp_heizt_haus():
         return None
 
 
+# HEIZ_LERNER_V1 (22.12.2026, BAU_2026-12-81 Par. 6): heizt eine Waermepumpe dieses Haus, plant der Waermeplan aus Angaben mit dem gemessenen Heizbedarf, soweit
+# basis/lernregel.py ihn freigibt (von selbst hoechstens 15 % mehr als die Angabe und nur bei offenem Netz-Tor, das noch niemand misst; sonst erst nach dem Ja
+# des Menschen). Der Plan mit den
+# Reglern des Referenzstandorts (main) kennt das nicht. Rueckweg: HEIZ_LERNER = False -- wieder allein die Angabe.
+HEIZ_LERNER = True
+
+
+def heiz_lerner(kw_k, text, geschaetzt, omj, jetzt, schreiben):
+    """-> (kW/K fuer den Plan, Text, Feld fuer den Sensor oder None). Legt mit schreiben den Rahmen dieses Laufs ab. Wirft nie: im Zweifel die Angabe."""
+    if not HEIZ_LERNER:
+        return kw_k, text, None
+    try:
+        if not heizlerner.wp_am_haus(basis_anlage.dinge()):
+            return kw_k, text, None
+        h = omj.get('hourly') or {}
+        rahmen = heizlerner.rahmen_neu(heizlerner.rahmen_lesen(HOME), kw_k, text, geschaetzt,
+                                       heizlerner.rechnung(basis_anlage.dinge(), (basis_anlage.standort().get('ziele') or {}).get('wp_quelle'), basis_anlage.puffer_faktor()),
+                                       list(zip(h.get('time') or [], h.get('temperature_2m') or [])), jetzt)
+        if schreiben:
+            heizlerner.rahmen_schreiben(HOME, rahmen)
+        e = heizlerner.auswerten(HOME, jetzt.date(), rahmen)
+        feld = {k: e[k] for k in ('zustand', 'n', 'letzter', 'angabe', 'angenommen', 'kwh_jahr', 'messwert_kwh_jahr', 'vorschlag_kwh_jahr')}
+        print('Heizbedarf: %s, %d Tage, Angabe %.3f, Plan %.3f kW/K%s' % (e['zustand'], e['n'], kw_k, e['wert'], ', Vorschlag %d kWh im Jahr' % e['vorschlag_kwh_jahr'] if e['vorschlag'] else ''))
+        if abs(e['wert'] - kw_k) < 1e-4:
+            return kw_k, text, feld
+        return e['wert'], '%s (%s %.3f)' % ('der bestaetigten Messung' if e['angenommen'] else 'der Messung an der Waermepumpe', text[:80], kw_k), feld
+    except Exception as ex:
+        print('Heizbedarf nicht ausgewertet, es gilt die Angabe (%s: %s)' % (type(ex).__name__, str(ex)[:120]))
+        return kw_k, text, {'zustand': 'fehler', 'grund': type(ex).__name__}
+
+
 def ohne_puffer_lauf(mit_puffer=False):
     """WF_OHNE_PUFFER_V1: der Waermeplan ohne Puffer, mit Gebaeude -- Angabe/Lernwert, Prognose, Reihe, --json, --publish.
     mit_puffer (WF_ANGABE_V1): derselbe Lauf an einem Haus mit Puffer ohne die Regler des Referenzstandorts, dazu puffer_felder().
-    Ohne Verlust je Kelvin: mit Puffer oder mit Heizungs-Waermepumpe das uebliche Haus, sonst AUS (rc 0, nichts publiziert). Fehlende Prognose, toter Fuehler, alter Plan: ABBRUCH wie der Plan mit Puffer."""
+    Ohne Verlust je Kelvin: mit Puffer oder mit Heizungs-Waermepumpe das uebliche Haus, sonst AUS (rc 0, nichts publiziert). Fehlende Prognose, alter Plan: ABBRUCH wie der Plan mit Puffer; ein toter Fuehler: WF_FUEHLER_TOT_V1."""
     global E, ERGEBNIS, H, TOK, URL
     if not mit_puffer and wp_heizt_haus() is False:   # VORGABE_OHNE_PUFFER_V1: der Verteiler buchte den Bedarf des Hauses sonst als Strom dieser Waermepumpe
         print('AUS: kein Puffer an diesem Standort, die Waermepumpe heizt nur das Warmwasser -- kein Waermeplan, nichts publiziert')
         return
     kw_k, kq = verlust_angabe(basis_anlage.dinge('waermespeicher'))
-    lq = 'der Lernwert gilt nicht (HAUS_KERN aus)'
+    geschaetzt, lq = False, 'der Lernwert gilt nicht (HAUS_KERN aus)'
     if HAUS_KERN:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
         _zugang()
         try:
@@ -2547,6 +2768,7 @@ def ohne_puffer_lauf(mit_puffer=False):
     if kw_k is None and (mit_puffer or wp_heizt_haus()):   # WF_ANGABE_V1: ohne Zahl fuer das Haus stuende der ganze Plan (Akku, Auto, Haushalt) -- uebliches Haus, sichtbar im Sensor; VORGABE_OHNE_PUFFER_V1
         kw_k = VERLUST_VORGABE_KW_K
         kq = 'einem ueblichen Haus angenommen (%s)' % kq[:120]
+        geschaetzt = True
         OHNE_VORLAGE.append('Waermebedarf des Hauses geschaetzt, bitte die Heizwaerme im Jahr eintragen')
     if kw_k is None:
         print('AUS: kein Puffer an diesem Standort -- ohne Puffer: %s und kein gelernter Wert (%s) -- kein Waermeplan, keine erfundene Reihe, '
@@ -2580,7 +2802,7 @@ def ohne_puffer_lauf(mit_puffer=False):
             ohne_aussen = _ohne('aussen')   # wie WF_DING_V1: ohne Ding am Platz aussen gilt die Prognose der Stunde 0 ungeprueft
             if ohne_aussen:
                 print('Abnahme Stunde 0: ohne Aussenfuehler an diesem Standort (kein Ding am Platz aussen) -- die Prognose gilt ungeprueft')
-            t_ist = t_aussen[0] if ohne_aussen else aussen_ist()   # WF_OHNE_PUFFER_V1: tot ist nicht fehlend (ABBRUCH); OHNE_VORLAGE_WF_V1
+            t_ist = t_aussen[0] if ohne_aussen else aussen_geprueft(t_aussen[0])   # WF_FUEHLER_TOT_V1: tot ist ein Ausfall mit Namen, kein ABBRUCH; OHNE_VORLAGE_WF_V1
             abw = abs(t_aussen[0] - t_ist)
             print('Abnahme Stunde 0: Prognose %.1f gegen Messung %.1f Grad C -> Abweichung %.1f K' % (t_aussen[0], t_ist, abw))
             if abw > T0_TOLERANZ_K:
@@ -2605,6 +2827,8 @@ def ohne_puffer_lauf(mit_puffer=False):
         normal, nq = HAUS_T_REF, 'Vorgabe' if mit_puffer and 'HTTP 404' in str(_e) else 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
     try:
         grenze = basis_anlage.angabe('haus', 'heizgrenze_c', HEIZGRENZE_VORGABE_C) if WF_ANGABE else 99.0   # WF_ANGABE_V1
+        from zoneinfo import ZoneInfo
+        kw_k, kq, heiz = heiz_lerner(kw_k, kq, geschaetzt, omj, dt.datetime.now(ZoneInfo(tz)), '--publish' in ARGS)   # HEIZ_LERNER_V1
         warm = warme_tage(achse, tag_q, grenze)
         bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal, warm)
     except ValueError as _e:
@@ -2616,6 +2840,8 @@ def ohne_puffer_lauf(mit_puffer=False):
                 'bedarf_quelle': ('%s, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
                                   'der Prognose), nie negativ%s' % ('WF_ANGABE_V1: mit Puffer aus Angaben' if mit_puffer else 'WF_OHNE_PUFFER_V1: ohne Puffer', kw_k, kq, normal, nq,
                                                                     ', %d h ueber der Heizgrenze %.0f C ohne Bedarf' % (sum(warm), grenze) if any(warm) else ''))[:300]}
+    if heiz:   # HEIZ_LERNER_V1
+        ERGEBNIS['heizbedarf'] = heiz
     if mit_puffer:   # WF_ANGABE_V1: ohne lesbare Einstrahlung kein Solar (keine erfundene Sonne), alles andere rechnet
         gti = None
         if sol and not (wi.get('wetter_quelle') == 'Speicher' and wi.get('wetter_alter_h', 0.0) > WETTER_SOLAR_MAX_H):
@@ -2628,6 +2854,8 @@ def ohne_puffer_lauf(mit_puffer=False):
     ERGEBNIS.update(wi)
     if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
+    if FUEHLER_TOT:   # WF_FUEHLER_TOT_V1
+        ERGEBNIS['fuehler_tot'] = '; '.join(FUEHLER_TOT)
     ERGEBNIS['publiziert_um'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
     print(ERGEBNIS['bedarf_quelle'])
     print('Summe Waermebedarf ueber 48 h: %.1f kWh_th (24 h: %.1f) | groesster Stundenwert %.3f' % (sum(bedarf), sum(bedarf[:24]), max(bedarf)))
