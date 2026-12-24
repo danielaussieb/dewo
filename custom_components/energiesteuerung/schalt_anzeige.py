@@ -62,6 +62,13 @@ def uhr(iso, jetzt):
     return '%s %s' % ({0: 'heute', 1: 'gestern'}.get(tage, t.strftime('%d.%m.')), t.strftime('%H:%M'))
 
 
+def von_bis(von, bis, jetzt):
+    """TEST_ZEIT_V1: 'heute 14:03 bis 14:06' -- der Beginn steht vorn wie auf der Hauptseite; eine Zeit allein, wenn die andere fehlt oder dieselbe Minute ist."""
+    a, b = zeit(von), uhr(bis, jetzt)
+    a = uhr(von, jetzt) if a is not None and b and a <= zeit(bis) else ''
+    return b if not a or a == b else '%s bis %s' % (a, b.split(' ', 1)[1] if a.split(' ')[0] == b.split(' ')[0] else b)
+
+
 def alter(iso, jetzt):
     """'gerade eben', 'vor 5 min', 'vor 3 h', 'vor 2 Tagen'; ohne brauchbare Zeit oder aus der Zukunft ''."""
     t = zeit(iso)
@@ -130,7 +137,7 @@ def text_ergebnis(e, jetzt, danach=''):
     w = wort(e)
     if w == 'keiner':
         return '\n\n'.join(x for x in (NOCH_KEINER, SELBST if _d(e).get('selbst') is True else '', glatt(_d(e).get('grund'))) if x)
-    wann = ', '.join(x for x in (uhr(_d(e).get('stand'), jetzt), alter(_d(e).get('stand'), jetzt)) if x)
+    wann = ', '.join(x for x in (von_bis(_d(e).get('start'), _d(e).get('stand'), jetzt), alter(_d(e).get('stand'), jetzt)) if x)
     kopf = '%s **%s**%s' % (WORT_ZEICHEN[w], WORTE[w][0].upper() + WORTE[w][1:], ' \u2013 %s' % wann if wann else '')
     g = glatt(_d(e).get('grund')) if w != 'bestanden' else ''
     offen = glatt(_d(e).get('offen')) if w == 'bestanden' else ''   # WIRKUNG_OFFEN_V1: was der Test nicht geprueft hat
@@ -201,8 +208,10 @@ def selbsttest():
     ck('Schritt 7 von 14' in text_lauf(lang(6, 14), j) and 'S13' in text_ergebnis(dict(lang(13, 14), phase='bestanden'), j) and 'S0 ' in text_ergebnis(dict(lang(13, 14), phase='bestanden'), j), 'Ergebnis zeigt alle Schritte')
     gut = {'name': 'Hausakku', 'phase': 'bestanden', 'start': iso(500), 'stand': iso(300), 'gilt_bis': (j + timedelta(days=30)).isoformat(), 'selbst': True, 'grund': 'egal',
            'schritte': [{'text': 'Der Akku folgt: 623 W', 'stand': 'ok'}]}
+    ck([von_bis(a, b, j) for a, b in ((iso(500), iso(300)), (iso(300), iso(290)), (None, iso(300)), ('x', iso(300)), (iso(200), iso(300)), (iso(300), None), (iso(15 * 3600), iso(300)))]
+       == ['heute 14:01 bis 14:05', 'heute 14:05', 'heute 14:05', 'heute 14:05', 'heute 14:05', '', 'gestern 23:10 bis heute 14:05'], 'TEST_ZEIT_V1 %s' % von_bis(iso(15 * 3600), iso(300), j))
     t = text_ergebnis(gut, j, 'Danach.')
-    ck(t.split('\n\n') == ['\u2705 **Bestanden** \u2013 heute 14:05, vor 5 min', '| | Schritt |\n|:-:|:-|\n| \u2705 | Der Akku folgt: 623 W |',
+    ck(t.split('\n\n') == ['\u2705 **Bestanden** \u2013 heute 14:01 bis 14:05, vor 5 min', '| | Schritt |\n|:-:|:-|\n| \u2705 | Der Akku folgt: 623 W |',
                            'Gilt bis 21.01.2027. Die App erneuert ihn rechtzeitig selbst.', EINZELHEITEN, 'Danach.'], 'bestanden: %r' % t)
     t = text_ergebnis(dict(gut, offen='Nur gesendet.'), j).split('\n\n')
     ck(t[1] == 'Nur gesendet.' and t[2].startswith('| | Schritt') and 'Nur gesendet.' not in text_ergebnis(dict(gut, phase='fehl', offen='Nur gesendet.'), j), 'WIRKUNG_OFFEN_V1: %r' % t)

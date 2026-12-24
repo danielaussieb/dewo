@@ -76,7 +76,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V16'   # V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V17'   # V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -409,7 +409,7 @@ def stromheizung_abzug(Z, schon, jetzt=None):
 
 def abzug_w(e, f, Z):
     """-> W eines Eintrags aus S['abzug']; None = unlesbar. Phasen (Liste): Betrag, wegen der Einbaurichtung; einzeln: geklemmt"""
-    vs = [_zahl(Z.get(x)) for x in (e if isinstance(e, list) else [e])]
+    vs = [_watt(Z.get(x)) if f == 1.0 else _zahl(Z.get(x)) for x in (e if isinstance(e, list) else [e])]   # MESSUNG_KW_V1: der eigene Zaehler eines Geraets darf in kW zaehlen (auto.w ist im Katalog kW, dort rechnet f)
     if any(v is None for v in vs):
         return None
     return (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f
@@ -866,6 +866,8 @@ def selbsttest():
         basis_anlage.dinge = lambda art=None: [{'id': 'bad', 'rollen': {'w': 'b1'}, 'kennwerte': {'steuerbar': True}}, {'id': 'lu', 'rollen': {'w': 'b2'}, 'kennwerte': {}},
                                                {'id': 'x', 'rollen': {'w': 'b3'}, 'kennwerte': {'steuerbar': 'ja'}}]
         S3 = standort_lesen()
+        ck([abzug_w('b1', 1.0, {'b1': {'state': '2.2', 'attributes': {'unit_of_measurement': u_}}}) for u_ in ('kW', 'W')] == [2200.0, 2.2] and abzug_w('a', 1000.0, {'a': {'state': '11', 'attributes': {'unit_of_measurement': 'kW'}}}) == 11000.0,
+           'MESSUNG_KW_V1: der Zaehler eines Geraets in kW zieht 2200 W ab, auto.w (Katalog kW) rechnet nicht doppelt')
         ck([n_ for n_, _e, _f in S3['abzug']] == ['verbraucher bad'], 'V3: steuerbar zieht ab, ohne Kennwert und steuerbar=ja nicht %s' % S3['abzug'])
     except Exception as x:
         ck(False, 'V3 steuerbar wirft %s' % x)

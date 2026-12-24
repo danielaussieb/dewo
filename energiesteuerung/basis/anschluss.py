@@ -185,6 +185,8 @@ def last_urteil(ordner, name, rang, jetzt_s, max_kw, netz_w, an, w, kann, fest=F
     start = jetzt_s if an and m.get('an') is not True else _zahl(m.get('start'))
     neu = {'fassung': 'ANSCHLUSS_LAST_V1', 'um': jetzt_s, 'rang': rang, 'an': bool(an), 'w': round(w), 'kann': bool(kann), 'fest': bool(fest), 'seit': seit,
            'start': start, 'ab': _zahl(m.get('ab')), 'bis': _zahl(m.get('bis'))}
+    aus = m.get('an') is True and not an
+    neu.update(aus=jetzt_s if aus else _zahl(m.get('aus')), aus_w=(_zahl(m.get('w')) or 0.0) if aus else _zahl(m.get('aus_w')))
     pause = neu['bis'] is not None and 0 < neu['bis'] - jetzt_s <= HALTE_S   # eine zurueckgestellte Uhr sperrt nie laenger
     dauer = LAST_AKKU_S if ueber and n - akku_w <= grenze + SPIEL_W else LAST_DAUER_S
     if not (an and w > 0 and start is not None and jetzt_s - start > LAST_LIEF_S):
@@ -204,16 +206,21 @@ def last_urteil(ordner, name, rang, jetzt_s, max_kw, netz_w, an, w, kann, fest=F
     if frei is not None:
         alle = dict(andere, **{name: neu})
         laufend = lambda r: dict((x, j) for x, j in alle.items() if j.get('an') is True and j.get('kann') is True and (_zahl(j.get('rang')) or 0) > r and not _pausiert(jetzt_s, j))
+        # was eben ausging oder gleich ausgeht, zeigt der Zaehler vielleicht noch: auch das wird frei, sonst startete darin die naechste kleine Last mit ihrem Mindestlauf
+        geht_aus = lambda j: _zahl(j.get('w')) if _pausiert(jetzt_s, j) and _vor(jetzt_s + LAST_VORLAUF_S, j.get('ab'), LAST_ABSTAND_S + LAST_VORLAUF_S) else 0.0
+        ging_aus = lambda j: _zahl(j.get('aus_w')) if _vor(jetzt_s + LAST_VORLAUF_S, j.get('aus'), LAST_ABSTAND_S + LAST_VORLAUF_S) else 0.0
+        eben = sum((geht_aus(j) if j.get('an') is True else ging_aus(j)) or 0.0 for j in alle.values())
         for x, j in sorted(andere.items(), key=lambda k: (_zahl(k[1].get('rang')) or 0, k[0])):
             r, will = _zahl(j.get('rang')) or 0, _wartet(jetzt_s, j)
             if will is None or r >= rang:
                 continue
             L = laufend(r)
             fehlt = halten + will - SPIEL_W - frei - neue   # am Zaehler, wie er steht: was eben startete, zeigt er gleich, und fuer nichts muss niemand weichen
-            if fehlt > sum(_zahl(k.get('w')) or 0.0 for k in L.values() if not _vor(jetzt_s + LAST_VORLAUF_S, k.get('start'), LAST_START_S + LAST_VORLAUF_S)):   # auch dann kein Platz: niemand muss fuer sie weichen. Was eben startete, zeigt ein traeger Zaehler noch nicht
+            geht = sum(_zahl(k.get('w')) or 0.0 for k in L.values() if not _vor(jetzt_s + LAST_VORLAUF_S, k.get('start'), LAST_START_S + LAST_VORLAUF_S))   # was eben startete, zeigt ein traeger Zaehler noch nicht
+            if fehlt > geht + eben:   # auch dann kein Platz: niemand muss fuer sie weichen
                 continue
             halten += will
-            if fehlt <= 0 or pause or not (an and kann) or neu['fest'] or _pausiert(jetzt_s, j) or not _vor(jetzt_s, j.get('will_seit'), 1e9) or jetzt_s - j['will_seit'] < LAST_DAUER_S \
+            if fehlt <= 0 or fehlt > geht or pause or not (an and kann) or neu['fest'] or _pausiert(jetzt_s, j) or not _vor(jetzt_s, j.get('will_seit'), 1e9) or jetzt_s - j['will_seit'] < LAST_DAUER_S \
                     or any(_vor(jetzt_s + LAST_VORLAUF_S, k.get('ab'), LAST_ABSTAND_S + LAST_VORLAUF_S) for k in andere.values()):
                 continue
             K = dict((y, k) for y, k in L.items() if k.get('fest') is not True)
@@ -389,6 +396,21 @@ def _selbsttest_last(ck):
         _last_schreiben(os.path.join(o, 'stab', LAST_DATEI), {'um': 1e9 - 30, 'rang': RANG_GERAET, 'an': True, 'kann': False, 'w': 3000, 'start': 1e9 - 90})
         a = last_urteil(o, 'infrarot', RANG_HEIZUNG, 1e9, 10.0, 6400.0, True, 3000.0, True)
         ck(not a['ab'], 'Last: ein Start, den der Zaehler schon zeigt, zaehlt beim Weichen nicht doppelt: %s' % a)
+        shutil.rmtree(o)   # traeger Zaehler, 7 kW: die Waermepumpe wartet auf 4,5 kW, eine Heizung (2 kW) weicht ihr eben, eine zweite (0,8 kW) ist im Mindestlauf, eine dritte moechte starten
+        a, F = [], lambda i: 1e9 + 60 * i
+        for i in range(8):
+            last_urteil(o, 'sg_ready', RANG_WP, F(i), 7.0, 4800.0, False, 0.0, True); last_will(o, 'sg_ready', F(i), 4500.0)
+            x = last_urteil(o, 'a', RANG_HEIZUNG, F(i) + 3, 7.0, 4800.0, i < 6, 2000.0 if i < 6 else 0.0, True, i < 5)
+            last_urteil(o, 'b', RANG_HEIZUNG, F(i) + 6, 7.0, 4800.0, True, 800.0, True, True)
+            a.append((x['ab'], last_urteil(o, 'c', RANG_HEIZUNG, F(i) + 9, 7.0, 4800.0, False, 0.0, True)['frei_w']))
+        ck(a[4:] == [(x, -2300.0) for x in (False, True, True, True)], 'Last: was eben weicht, macht der Waermepumpe Platz, auch bevor der Zaehler es zeigt, und niemand startet hinein: %s' % a)
+        a = []
+        shutil.rmtree(o)
+        for i in range(9):   # endet eine Last nach Plan, muss keine zweite umsonst weichen, nur weil der Zaehler die erste noch zeigt
+            last_urteil(o, 'sg_ready', RANG_WP, F(i), 7.0, 4800.0, False, 0.0, True); last_will(o, 'sg_ready', F(i), 4500.0)
+            last_urteil(o, 'a', RANG_HEIZUNG, F(i) + 3, 7.0, 4800.0, i < 7, 2000.0 if i < 7 else 0.0, True, True)
+            a.append(last_urteil(o, 'b', RANG_HEIZUNG, F(i) + 6, 7.0, 4800.0, True, 800.0, True, i < 7)['ab'])
+        ck(not any(a), 'Last: was von selbst eben ging, reicht vielleicht schon: %s' % a)
         # die Meldung: wer seit Stunden keinen Platz bekommt
         haus(V, vorrang=True, grund=lambda i: 9000.0, minuten=126, laeuft=['infrarot']); a = last_wartende(o, 1e9 + 126 * 60)
         ck([(x[0], x[2]) for x in a] == [('sg_ready', 3000)] and a[0][1] == 1e9 + 1 and last_wartende(o, 1e9 + 200 * 60) == [], 'Last: nach gut zwei Stunden ohne Platz steht die Waermepumpe in der Meldung, die Stromheizung noch nicht: %s' % (a,))

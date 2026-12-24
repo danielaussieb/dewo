@@ -2366,9 +2366,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._rekonf['rolle'] = None   # einmal (ein Zurueck auf Stufe 2 springt nicht noch einmal)
 
     def _geraet_misst(self, x):
-        """Misst diese Entity eine Leistung in W? Ein Geraet des Standorts, das gerade nicht erreichbar ist, traegt keine Einheit -- es bleibt."""
+        """Misst diese Entity eine Leistung (W, kW oder MW)? Ein Geraet des Standorts, das gerade nicht erreichbar ist, traegt keine Einheit -- es bleibt."""
         z = self._Z.get(x) or {}
-        return isinstance(x, str) and x.startswith('sensor.') and ((z.get('attributes') or {}).get('unit_of_measurement') == 'W'
+        return isinstance(x, str) and x.startswith('sensor.') and ((z.get('attributes') or {}).get('unit_of_measurement') in _kern.MESS_WATT
                                                                     or (x in self._geraete_platz and str(z.get('state')).lower() in ('unavailable', 'unknown')))
 
     def _geraete_gueltig(self, ents):
@@ -3246,7 +3246,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 A_ = [a for a, L in BO.items() if k in L and ('steller', a) not in self._bestaetigt]
                 if A_ and k not in gn:
                     fehler.setdefault(name, 'pflicht_leer')
-                    saetze.append('%s: leer \N{EN DASH} ohne diesen Wert stellt die App hier nichts: %s. Geplant wird trotzdem.' % (_kern.anzeige(self._KAT, k), ', '.join('\N{DOUBLE LOW-9 QUOTATION MARK}%s\N{LEFT DOUBLE QUOTATION MARK}' % _kern.anzeige(self._KAT, a) for a in A_)))
+                    saetze.append('%s: leer \N{EN DASH} ohne diesen Wert stellt die App hier nichts: %s. %s.' % (_kern.anzeige(self._KAT, k), ', '.join('\N{DOUBLE LOW-9 QUOTATION MARK}%s\N{LEFT DOUBLE QUOTATION MARK}' % _kern.anzeige(self._KAT, a) for a in A_), 'Das Auto fehlt dann auch im Plan' if 'auto' in A_ and not w2.get('auto.w') else 'Geplant wird trotzdem'))   # AUTO_OHNE_PLAN_TEXT_V1
             self._bestaetigt.update(('steller', a) for a, L in BO.items() if any(k in L for k, *_r in info))
         if not fehler:   # FEHLT_HIER_V1: faellt mit dieser Antwort ein ganzer Teil des Hauses weg, erst sagen, dann beim zweiten Weiter annehmen
             hier = {k: name for k, name, *_r in info}

@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V19'   # V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V20'   # V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -228,6 +228,10 @@ FS_TUER_TEXT = 'T\u00fcr ist offen'          # wie programm.py TUER_AUF
 ANSAGE = True   # GERAET_ANGESAGT_V1 (P1-C29, Paket 49): die Integration fragt alle 30 s. Starb die App in den Sekunden nach dem Einschalten, kannte ihr Schutz das nicht, und das Geraet
                 # blieb an. Jetzt nennt der Kanal den neuen Wert vorher (stellt_hier); gesendet wird, sobald die Integration danach gefragt hat (1 bis 2 min). Zurueckstellen wartet nie.
                 # Rueckweg: sed -i 's/^ANSAGE = True/ANSAGE = False/' basis/treiber_geraet.py
+WERT_ANGESAGT = True   # WERT_ANGESAGT_V1 (Paket 51): auch ein anderer Wert an einer Entity, die schon von uns steht (Zahl 40 -> 70, andere Betriebsart, Hausakku halten -> laden),
+                # wird erst angesagt. Der Kanal nennt ihn im Feld angesagt neben dem alten in stellt_hier: Faellt die App gleich danach aus, stellt die Integration von beiden zurueck,
+                # statt den neuen fuer den Handgriff eines Menschen zu halten. Nie wartet: der Normalzustand (auch am vollen Hausanschluss), eine Leistung, die jede Minute
+                # folgt, eine Waermepumpe, die gesperrt, und ein Thermostat, das abgesenkt wird. Rueckweg: sed -i 's/^WERT_ANGESAGT = True/WERT_ANGESAGT = False/' basis/treiber_geraet.py
 ANSAGE_NACH_S = 25.0    # die Frage der Integration muss mindestens so viel juenger sein als die Ansage (der Kanal liegt erst am Ende des Laufs)
 ANSAGE_ALT_S = 150.0    # so lange nicht mehr verlangt: die Ansage verfaellt
 ANSAGE_MAX_S = 300.0    # laenger wartet kein Geraet, auch wenn sich der Wert staendig aendert
@@ -317,6 +321,17 @@ def _roh(werte, eid, attribut=None):
     if st is None or (isinstance(st, str) and st.strip().lower() in TOT):
         return None
     return st
+
+
+IN_WATT = {'kW': 1000.0, 'KW': 1000.0, 'kw': 1000.0, 'MW': 1000000.0}   # MESSUNG_KW_V1
+
+
+def _watt(werte, eid):
+    """MESSUNG_KW_V1 (24.12.2026): die Leistungsmessung eines Geraets in W, umgerechnet nach ihrer Einheit; None = unlesbar. Bis dahin las nur eigen_w kW: fertig_w (Haushaltsgeraet)
+    und der Ueberschuss ohne eigenen Verbrauch nahmen 2,2 kW als 2 W -- das Geraet galt mitten im Lauf als fertig."""
+    v = _zahl(_roh(werte, eid))
+    u = ((_z(werte, eid) or {}).get('attributes') or {}).get('unit_of_measurement') if v is not None else None
+    return v * IN_WATT.get(u.strip(), 1.0) if isinstance(u, str) else v
 
 
 def _state(werte, eid):
@@ -534,7 +549,7 @@ def _reserve_bezug(g2, werte, t, w, laeuft, will, vorladen=False):
     if ein and ein[0] is not None:
         w = ein[0] if ist_leistung(g2) or len(ein) > 1 else max(w, ein[0])
         if laeuft and bezug_zaehlt(ue) and 0 < n < len(ein) and ein[n] is not None:   # es laeuft: frei bleibt, was seine naechste Stufe dazu braucht
-            eig = eigen_w(g2, werte, t) if m and not ba else sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m])) if m else nenn()
+            eig = eigen_w(g2, werte, t) if m and not ba else sum(_watt(werte, x) or 0.0 for x in (m if isinstance(m, list) else [m])) if m else nenn()
             w, laeuft = max(0.0, ein[n] - eig), False
     z = g2.get('ziel') or {}
     if z.get('art') == 'temperatur_halten' and z.get('fuehler'):   # warm genug ist, wer an keinem Kontakt mehr etwas braucht, der noch aus ist
@@ -592,7 +607,7 @@ def reserve_w(g, werte, t, umfeld, teile, frei=None, merk=None):   # GERAET_V1 p
             laeuft = _state(werte, le['laeuft']) == 'on'
         else:
             m = le.get('messung')
-            laeuft = bool(m) and eigen_w(g2, werte, t) > 10 if netto else any((_zahl(_roh(werte, x)) or 0) > 10 for x in (m if isinstance(m, list) else [m] if m else []))   # EIGEN_W_V1
+            laeuft = bool(m) and eigen_w(g2, werte, t) > 10 if netto else any((_watt(werte, x) or 0) > 10 for x in (m if isinstance(m, list) else [m] if m else []))   # EIGEN_W_V1
         w = le.get('w')
         try:
             w = max(_zahl(x) or 0 for x in w) if isinstance(w, list) else (verweis(w, werte, t) or 0.0)
@@ -644,10 +659,10 @@ def eigen_w(g, werte, t):   # EIGEN_W_V1 (P1-B39): was das Geraet jetzt aufnimmt
         return eigen_nenn_w(g, werte, t)
     r = 0.0
     for e in m if isinstance(m, list) else [m]:
-        x = _zahl(_roh(werte, e))
+        x = _watt(werte, e)   # MESSUNG_KW_V1
         if x is None:
             return eigen_nenn_w(g, werte, t)
-        r += x * (1000.0 if str(_roh(werte, e, 'unit_of_measurement')).strip().lower() == 'kw' else 1.0)
+        r += x
     return r
 
 
@@ -745,7 +760,7 @@ def _ueberschuss(g, ue, werte, t, zn, umfeld, teile):
     if bezug_zaehlt(ue):   # BEZUG_V1
         return _ueberschuss_netto(g, ue, werte, t, zn, umfeld, teile)
     m = (g.get('leistung') or {}).get('messung')
-    eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m] if m else []))
+    eig = sum(_watt(werte, x) or 0.0 for x in (m if isinstance(m, list) else [m] if m else []))
     res = reserve_w(g, werte, t, umfeld, teile) if ue.get('reserve') == 'rang' else (_zahl(ue.get('reserve')) or 0.0)
     gl = (_zahl(ue.get('glaetten_min')) or 1.0) * 60.0
     L = [p for p in (zn.get('g_minuten') or []) if isinstance(p, list) and len(p) == 2 and _zahl(p[0]) is not None and t - gl < p[0] <= t]
@@ -922,7 +937,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         gern_gilt = hg is not None and (not gg or gg[0] <= hg <= gg[1])
         gern = gern_gilt and gern_frei and zz['wert'] < hg
         if noetig:
-            quelle = 'noetig'
+            quelle = 'noetig' if immer or not nur_ueberschuss(g) else 'gern'   # NIE_NETZ_V1: "nie aus dem Netz" gilt auch unter der noetigen Grenze, solange "Wenn noetig, auch ohne Plan laufen" aus ist
         elif gern:
             quelle = 'gern'
         else:
@@ -1535,16 +1550,19 @@ def regeln_text(g):   # REGEL_NEU_V1 (rein; auch der Motor): ziel.fertig_regeln 
 
 FRIST_WEITER = True   # FRIST_WEITER_V1 (Paket 48). Rueckweg: sed -i 's/^FRIST_WEITER = True/FRIST_WEITER = False/' basis/treiber_geraet.py (Start sofort, Ende zu spaet wie zuvor)
 FRIST_ZU_SPAET_S = 900   # so viel zu spaet ist noch rechtzeitig
+FRIST_LUECKE = True   # FRIST_LUECKE_V1 (Paket 51): war die App ueber den spaetesten Start hinweg aus, nimmt der Motor die naechste Frist, statt sofort zu starten. Rueckweg: sed -i 's/^FRIST_LUECKE = True/FRIST_LUECKE = False/' basis/treiber_geraet.py
+FRIST_LUECKE_S = 600.0   # FRIST_LUECKE_V1: so lange wartet der Treiber auf die neue Frist des Motors (danach startet er wie zuvor) und nach ihr auf einen Plan, der sie kennt
 
 
-def frist_weiter(z, s0, dauer_min, t=None):   # FRIST_WEITER_V1 (rein; ruft der Motor beim Anmelden): ist das Ende der Regel ab s0 mit dieser Laufdauer nicht mehr zu schaffen -> (naechstes Ende, das zu schaffen ist; das alte)
+def frist_weiter(z, s0, dauer_min, t=None, k=None):   # k: die Frist, die jetzt gilt (ohne: das Ende der Regel ab s0).
+    # FRIST_WEITER_V1 (rein; ruft der Motor beim Anmelden): ist das Ende der Regel ab s0 mit dieser Laufdauer nicht mehr zu schaffen -> (naechstes Ende, das zu schaffen ist; das alte)
     # sonst None. Nur mit Regeln je Tageszeit und mindestens zwei verschiedenen Zeiten: bei einer einzigen waere das naechste erst am Tag darauf.
     R = z.get('fertig_regeln') if FRIST_WEITER and FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
     B = {_hhmm_text(r['bis'], 'ziel.fertig_regeln bis') for r in R}
     if len(B) < 2 or not dauer_min or not dauer_min > 0:
         return None
     t = s0 if t is None else max(t, s0)   # REGEL_NEU_V1: die Regeln aendern sich, waehrend es schon seit s0 wartet -> gerechnet ab t
-    k, da = frist_uhr(z, None, s0, t), t + dauer_min * 60.0 - FRIST_ZU_SPAET_S
+    k, da = frist_uhr(z, None, s0, t) if k is None else k, t + dauer_min * 60.0 - FRIST_ZU_SPAET_S
     if da <= k:
         return None
     d, L = dt.datetime.fromtimestamp(k), []
@@ -1625,7 +1643,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     zn['g_regel_t'] = t
     m_ = (g.get('leistung') or {}).get('messung')
     ml = [x for x in (m_ if isinstance(m_, list) else [m_] if m_ else [])]
-    mw = [_zahl(_roh(werte, x)) for x in ml]
+    mw = [_watt(werte, x) for x in ml]
     w = None if (not ml or any(x is None for x in mw)) else sum(mw)
     fw = verweis(z.get('fertig_w', EINMAL_FERTIG_W), werte, t, fm, wo='ziel.fertig_w')
     fmin = verweis(z.get('fertig_min', EINMAL_FERTIG_MIN), werte, t, fm, wo='ziel.fertig_min')
@@ -1702,6 +1720,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 teile['einmal'].update(geplant_ende=_iso_lokal(en_), programm=(teile.get('fernstart') or {}).get('programm'), geplant=_iso_lokal(gp_) if teile['einmal']['phase'] == 'wartet' else None,
                                        ohne_lauf=_iso_lokal(ol_),
                                        unbereit=_iso_lokal(ub_) if ub_ is not None and t - ub_ >= FS_UNBEREIT_S else None)
+                if M.get('phase') == 'wartet' and _zahl(M.get('spaet')) is not None:   # FRIST_LUECKE_V1: der Motor sieht daran auch nach einem Ausfall, dass der spaeteste Start verging
+                    teile['einmal'].update(seit=M.get('seit'), spaetester=_iso_lokal(M['spaet']))
         if fs:   # FERNSTART_V1: kein Takt-Schutz am Knopf (er haelt nie etwas an)
             v_ = zn.get('g_verpasst') if isinstance(zn.get('g_verpasst'), dict) else None   # VERPASST_V1: bleibt sichtbar, bis er laeuft, neu gewaehlt oder neu angemeldet wird
             if v_ and (any(an.values()) or not 0 <= t - (_zahl(v_.get('t')) or 0.0) < FS_MERKER_S or (_t((anm or {}).get('seit')) or 0.0) > v_['t']
@@ -1799,6 +1819,12 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     M['dauer_gemessen'] = fs_dauer(g, zn, (teile.get('fernstart') or {}).get('programm')) if PG and anm.get('von') == 'popup' and M.get('phase') != 'laeuft' else M.get('dauer_gemessen')   # LAUF_DAUER_V1: die Empfehlung des Popups kennt nur den gelernten Lauf. Eigener Merker: im dauer_plan bliebe die eines frueher gewaehlten Programms haengen
     dauer = max(dauer, M['dauer_gemessen'] or 0.0)
     frist = M['fertig_bis'] - dauer * 60.0
+    M['spaet'] = frist if (FRIST_LUECKE and not anm.get('fertig_bis') and anm.get('von') != 'popup' and not popup_k and not dr_ and _zahl(M.get('unbereit_ab')) is None
+                           and not (fs and len(F_.get('geweckt') or []) >= FS_WECKE)) else None   # FRIST_LUECKE_V1: nur die Frist je Tageszeit rueckt weiter, und nur, solange noch nichts gesendet ist
+    if M.get('frist_ab') != anm.get('frist_ab'):   # die Frist ist weitergerueckt: der alte Plan zaehlt nicht mehr
+        M.update(frist_ab=anm.get('frist_ab'), geplant_t=None, spaet_seit=None)
+    ab_ = _t(M.get('frist_ab')) if FRIST_LUECKE else None
+    plan_seit = max(_zahl(M.get('wartet_seit')) or t, ab_ or 0.0)
     teile['einmal_messung_w'] = w
     if PG and not dr_ and anm.get('von') == 'erkannt' and M.get('phase') == 'wartet' and (zn.get('g_programm') or {}).get('wahl_neu') == t and t - (_t(M['seit']) or t) >= FS_NEU_S:
         M.update(phase='fertig', fertig_t=t)   # am naechsten Tag neu gewaehlt: neue Anmeldung mit neuer Frist statt der alten (sie liefe bald ab)
@@ -1913,19 +1939,25 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         return ende([], 'wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (%s)' % fs_text)
     if fs and anm.get('von') == 'erkannt' and not dr_ and 0 <= t - max(_t(M['seit']) or 0.0, _zahl((zn.get('g_programm') or {}).get('wahl_neu')) or 0.0) < FS_BEDENK_S:   # BEDENKZEIT_V1: wer am Geraet noch blaettert, bekaeme sonst das falsche Programm; 'Nicht starten' braucht auch seine Zeit
         return ende([], 'eben uebernommen -- startet fruehestens in einer Minute')
+    if M['spaet'] is not None and t - frist > FRIST_ZU_SPAET_S and frist_weiter(z, _t(M['seit']) or t, dauer, t, M['fertig_bis']):   # FRIST_LUECKE_V1: der spaeteste Start verging ungesehen
+        M['spaet_seit'] = t if luecke_ else _zahl(M.get('spaet_seit')) or t
+        if t - M['spaet_seit'] < FRIST_LUECKE_S:
+            return ende([], 'bis %s nicht mehr zu schaffen -- wartet auf die naechste Frist' % _hhmm(M['fertig_bis']))
     if t >= frist:   # Frist: spaetestens jetzt starten
         M.update(phase='laeuft', start=t, frist=True)
         if t - frist > FRIST_VERFEHLT_S:   # GRUND_SOFORT_V1: 'jetzt starten' (Frist = gleich) oder zu spaet dran -- keine Uhrzeit nennen, bis zu der es nicht fertig wird
             return ende(ids, 'Frist: Start sofort')
         return ende(ids, 'Frist: Start spaetestens %s fuer fertig bis %s' % (_hhmm(frist), _hhmm(M['fertig_bis'])))
     wort = az.get('wort') if isinstance(az, dict) else None
+    if wort in ('gern', 'vorladen') and ab_ is not None and (t < ab_ + FRIST_LUECKE_S or (_t((az.get('zusatz') or {}).get('start')) or t) < ab_ - FRIST_ZU_SPAET_S):   # FRIST_LUECKE_V1: das ist noch der Plan zur alten Frist
+        return ende([], 'wartet auf den Plan')
     if wort is None:
         if fs:   # FERNSTART_V1: ohne frischen Plan wartet es bis zur Frist (der Normalzustand drueckt nie)
             return ende([], 'kein frischer Plan -- wartet bis spaetestens %s' % _hhmm(frist))
         gm_ = _zahl(M.get('geplant_t'))   # WARTET_LUECKE_V1: der zuletzt geplante Start gilt weiter (ein gescheiterter Plan liesse es sonst sofort los)
         if gm_ is not None and t < gm_:
             return ende([], 'kein frischer Plan -- wartet auf den zuletzt geplanten Start %s' % _hhmm(gm_))
-        if gm_ is None and t - (_zahl(M.get('wartet_seit')) or t) < EINMAL_PLAN_WARTE_MIN * 60.0:
+        if gm_ is None and t - plan_seit < EINMAL_PLAN_WARTE_MIN * 60.0:
             return ende([], 'wartet auf den Plan')
         M.update(phase='laeuft', start=t)   # sie laeuft jetzt an: ein Plan, der gleich wieder da ist, schaltet nicht noch einmal aus
         return ende(ids, 'kein frischer Plan -- Normalzustand (an)')
@@ -1936,7 +1968,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         st_ = _t(((az.get('zusatz') or {}).get('start')))
         M['geplant_t'] = st_   # WARTET_LUECKE_V1
         return ende([], 'wartet auf den Start %s' % _hhmm(st_) if st_ is not None else 'wartet auf den Start')
-    if t - (_zahl(M.get('wartet_seit')) or t) < EINMAL_PLAN_WARTE_MIN * 60.0:   # frei/normal: der Plan kennt die Anmeldung noch nicht
+    if t - plan_seit < EINMAL_PLAN_WARTE_MIN * 60.0:   # frei/normal: der Plan kennt die Anmeldung noch nicht
         return ende([], 'wartet auf den Plan')
     if fs or (POPUP and anm.get('von') == 'popup'):   # HAUSHALT_POPUP_V1: im Popup angemeldet -- ohne Startzeit im Plan wartet es bis zur Frist (nie sofort)
         return ende([], 'Plan ohne Startzeit -- wartet bis spaetestens %s' % _hhmm(frist))
@@ -3025,17 +3057,21 @@ class GeraetTeil(object):
 
     # --- GERAET_ANGESAGT_V1 ---
     def _neu_gestellt(self, zustand):
-        """-> [(Eintrag aus _diff, entity, Wert, Grundwert|None)]: was jetzt aus dem Normalzustand heraus gestellt wird. Wechselt nur ein Wert,
-        der schon von uns steht, geht er sofort hinaus (oft ist es ein Herunterstellen)."""
+        """-> [(Eintrag aus _diff, entity, Wert, Grundwert|None)]: was jetzt aus dem Normalzustand heraus gestellt wird, und (WERT_ANGESAGT_V1) ein anderer
+        Wert an einer Entity, die schon auf einem Wert von uns steht. Zurueck in den Normalzustand steht nie dabei."""
         if self.art() == 'zahl':
             zz = zustand.get('g_zahl') or {}
             d_ = self._diff[0]
             b = _zahl(zz.get('basis'))
             b = _zahl(_state(self._werte, d_[0])) if b is None else b
-            neu = not ((self._E or {}).get('teile') or {}).get('basis_neu') and b is not None and abs(d_[1] - b) > TOL and not self._unsere_nicht_normal(zustand)
+            neu = not ((self._E or {}).get('teile') or {}).get('basis_neu') and b is not None and abs(d_[1] - b) > TOL and (WERT_ANGESAGT or not self._unsere_nicht_normal(zustand))
             return [(d_, d_[0], d_[1], b)] if neu else []
         nn = nicht_normal_kontakt(self.g)
         return [(d_, d_[0], nn, None) for d_ in self._diff if d_[1] == nn]
+
+    def _wartet_nie(self, zustand):
+        """WERT_ANGESAGT_V1: geht dieser Wechsel hinaus, ohne auf die Integration zu warten (angesagt wird er im selben Lauf trotzdem)?"""
+        return False
 
     def _ansage_halten(self, N):
         """nimmt aus _diff, was noch warten muss -> geht trotzdem etwas hinaus?"""
@@ -3059,6 +3095,8 @@ class GeraetTeil(object):
         A, B = vor if isinstance(vor, dict) else {}, {}
         for _d, e, w, _b in N:
             a = A.get(e)
+            if isinstance(a, dict) and a.get('seit') is None and a.get('raus'):   # WERT_ANGESAGT_V1: der angesagte Wert ging hinaus, und danach war Ruhe -- die Hoechstdauer beginnt neu
+                a = None
             if isinstance(a, dict) and a.get('seit') is None and t - (_zahl(a.get('zuletzt')) or 0.0) <= ANSAGE_ALT_S:   # der Lauf dazwischen sagte nichts an
                 a = {'erst': a.get('erst'), 'seit': t, 'zuletzt': t, 'wert': w}
             if not (isinstance(a, dict) and all(_zahl(a.get(x)) is not None for x in ('erst', 'seit', 'zuletzt')) and a['erst'] <= a['seit'] <= a['zuletzt'] <= t and t - a['zuletzt'] <= ANSAGE_ALT_S):
@@ -3069,8 +3107,10 @@ class GeraetTeil(object):
         zustand['g_ansage'] = B
         self._angesagt = dict((e, (w, b)) for _d, e, w, b in N)
         s_ = ev_.waechter_stand(tr)
-        offen = [n for n in N if t - B[n[1]]['erst'] < ANSAGE_MAX_S and not (s_ is not None and s_ >= B[n[1]]['seit'] + ANSAGE_NACH_S)]
+        offen = [] if self._wartet_nie(zustand) else [n for n in N if t - B[n[1]]['erst'] < ANSAGE_MAX_S and not (s_ is not None and s_ >= B[n[1]]['seit'] + ANSAGE_NACH_S)]
         if not offen:
+            for n in N:
+                B[n[1]]['raus'] = True
             return None, True
         self._ansage_wartet = True
         return ANSAGE_GRUND, self._ansage_halten(offen)
@@ -3588,9 +3628,10 @@ class BetriebsartTeil(GeraetTeil):
 
     def _neu_gestellt(self, zustand):   # GERAET_ANGESAGT_V1: eine Entity, eine Betriebsart
         w = ((self._E or {}).get('teile') or {}).get('betriebsart')
-        if self._unsere_nicht_normal(zustand) or not isinstance(w, str) or w == self.ha.sch.get('normal'):
+        U = bool(self._unsere_nicht_normal(zustand))
+        if (U and not WERT_ANGESAGT) or not isinstance(w, str) or w == self.ha.sch.get('normal'):
             return []
-        return [(d_, self._entity(), w, None) for d_ in self._diff if d_[1] == 'on']
+        return [(d_, self._entity(), w, None) for d_ in self._diff if U or d_[1] == 'on']   # WERT_ANGESAGT_V1: auch eine Stufe tiefer ist eine andere Betriebsart
 
     def _dienst(self, eid, ziel, gesendet):   # nur gemerkt; _ba_senden schreibt EINEN Dienst
         if self.ha._k(eid) is None:
@@ -3905,7 +3946,7 @@ class LeistungTeil(GeraetTeil):
             self._ls_nicht_rauf = True
             return _zahl(L['eigen_w'])
         M = [self.ha.zustand(x) for x in self._messungen()]
-        W = [_zahl(_state({'x': x}, 'x')) if isinstance(x, dict) else None for x in M]
+        W = [_watt({'x': x}, 'x') if isinstance(x, dict) else None for x in M]
         if not M or any(w is None for w in W):
             return ist
         if jung and any(alt(x) for x in M):
@@ -5553,7 +5594,7 @@ def anmeldung_eintrag(obj, name):   # EINMAL_V1 (rein): Inhalt von anmeldung.jso
         return None, 'anmeldung.json: Eintrag %s ohne gueltiges seit -- keine Anmeldung' % name
     if e.get('fertig_bis') is not None and (not isinstance(e.get('fertig_bis'), str) or _t(e['fertig_bis']) is None):
         return None, 'anmeldung.json: Eintrag %s mit ungueltigem fertig_bis -- keine Anmeldung' % name
-    return dict({'seit': e['seit'], 'fertig_bis': e.get('fertig_bis'), 'von': e.get('von')}, **{k: e[k] for k in ('frist', 'frist_statt', 'dauer_min', 'regeln') if e.get(k) or (k == 'regeln' and e.get(k) == '')}), None
+    return dict({'seit': e['seit'], 'fertig_bis': e.get('fertig_bis'), 'von': e.get('von')}, **{k: e[k] for k in ('frist', 'frist_statt', 'frist_ab', 'dauer_min', 'regeln') if e.get(k) or (k == 'regeln' and e.get(k) == '')}), None
 
 
 def anmeldung_lesen(name):   # EINMAL_V1: <motor>/anmeldung.json wie probe.json (_sperre_json: Verweis/zu gross/kaputt = keine Anmeldung). Wirft nie.
@@ -5804,6 +5845,8 @@ def ansage_kanal(dev, erg):
         if not erg['stellt_hier']:   # noch steht der Normalzustand
             erg['stufe'] = len(dev.kontakte()) if normal_an(dev.g) else 0
     for e_, (w_, _b) in dev._angesagt.items():
+        if e_ in erg['stellt_hier'] and erg['stellt_hier'][e_] != w_:   # WERT_ANGESAGT_V1: noch steht der alte Wert von uns -- der Schutz nimmt beide zurueck
+            erg.setdefault('angesagt', {})[e_] = w_
         erg['stellt_hier'].setdefault(e_, w_)
 
 
@@ -7767,6 +7810,65 @@ def _selbsttest_angesagt(chk, D, tmp, mo):   # GERAET_ANGESAGT_V1 (P1-C29)
     w = Welt(H, hw)
     r = [w.lauf('anheben', {'stufe': 10 + i % 2}) for i in range(8)]
     chk('GA13 aendert sich der Wert jede Minute, wartet die Zahl hoechstens fuenf Minuten (%s)' % [len(x) for x in r], [len(x) for x in r][:6] == [0, 0, 0, 0, 0, 1])
+    # WERT_ANGESAGT_V1: ein anderer Wert, waehrend das Geraet schon auf einem Wert von uns steht
+    def stand(w):
+        return [w.k.get('stellt_hier'), w.k.get('angesagt'), w.k.get('basis'), w.k.get('grund') == ANSAGE_GRUND]
+    w = Welt(H, hw)
+    w.lauf('anheben', {'stufe': 10}, 2)
+    n = len(w.h.log)
+    r = [len(w.lauf('anheben', {'stufe': 40})) - n] + stand(w)
+    chk('GA15 Zahl 40 -> 70: der erste Lauf sagt nur an, der Kanal nennt den alten und den neuen Wert (%s)' % r, r == [0, {HK: 40.0}, {HK: 70.0}, {HK: 30.0}, True])
+    r = [len(w.lauf('anheben', {'stufe': 40})) - n, w.h.z[HK]['state']] + stand(w)
+    chk('GA16 ... danach gestellt, das Feld ist wieder weg (%s)' % r, r[0] == 1 and _zahl(r[1]) == 70.0 and r[2:] == [{HK: 70.0}, None, {HK: 30.0}, False])
+    r = [len(w.lauf('anheben', {'stufe': 10})) - n, w.k.get('angesagt'), len(w.lauf('normal')) - n, w.k.get('stellt_hier'), w.k.get('angesagt')]
+    chk('GA17 herunter auf 40 ist auch ein neuer Wert; will der Plan dann den Normalzustand, geht der sofort hinaus (%s)' % r, r == [1, {HK: 40.0}, 2, {}, None])
+    w = Welt(H, hw)
+    w.lauf('anheben', {'stufe': 10}, 2)
+    w.lauf('anheben', {'stufe': 40})
+    echt = w.h.dienst
+    w.h.dienst = lambda dom, dn_, daten: w.h.log.append((w.h.t, dom, dn_, json.dumps(daten)))
+    w.lauf('anheben', {'stufe': 40})
+    r = [w.e['status'][:6]] + stand(w)[:2]
+    chk('GA18 gesendet, noch nicht bestaetigt: der Kanal nennt weiter beide (%s)' % r, r == ['FEHLER', {HK: 40.0}, {HK: 70.0}])
+    w.h.dienst = echt
+    w = Welt(H, hw)
+    w.lauf('anheben', {'stufe': 10}, 2)
+    w.ab_s = None
+    os.remove(os.path.join(w.o, 'waechter.json'))
+    n = len(w.h.log)
+    r = [len(w.lauf('anheben', {'stufe': 40})) - n, w.k.get('angesagt')]
+    chk('GA19 fragt keine Integration, wartet auch der andere Wert nicht (%s)' % r, r == [1, None])
+    globals()['WERT_ANGESAGT'] = False
+    try:
+        w = Welt(H, hw)
+        w.lauf('anheben', {'stufe': 10}, 2)
+        n = len(w.h.log)
+        r = [len(w.lauf('anheben', {'stufe': 40})) - n, w.k.get('angesagt')]
+    finally:
+        globals()['WERT_ANGESAGT'] = True
+    chk('GA20 Rueckweg WERT_ANGESAGT = False: der andere Wert geht sofort hinaus (%s)' % r, r == [1, None])
+    w = Welt(H, hw)
+    w.lauf('anheben', {'stufe': 10}, 2)
+    r = []
+    for wort, zus in (('normal', None), ('anheben', {'stufe': 10}), ('anheben', {'stufe': 10}), ('normal', None), ('anheben', {'stufe': 10}), ('anheben', {'stufe': 10}), ('anheben', {'stufe': 40}), ('anheben', {'stufe': 40})):
+        n = len(w.h.log)
+        w.lauf(wort, zus)
+        r.append(len(w.h.log) - n)
+    chk('GA23 mehrere Wechsel kurz nacheinander: jeder wird angesagt, die Hoechstdauer laeuft nicht ueber sie hinweg (%s)' % r, r == [1, 0, 1, 1, 0, 1, 0, 1])
+    w, E = Welt(ba, dict(ba_w, **{'sensor.test_netz_w': -1000.0})), ba['schalten']['entity']
+    w.lauf('gern', None, 3)
+    r = [w.h.z[E]['state']]
+    w.h.setze('sensor.test_netz_w', -5000.0)
+    for _ in range(4):
+        n = len(w.h.log)
+        w.lauf('gern')
+        r.append((len(w.h.log) - n, w.h.z[E]['state'], (w.k.get('stellt_hier') or {}).get(E), (w.k.get('angesagt') or {}).get(E)))
+    a = [x for x in r[1:] if x[3]]
+    chk('GA21 Betriebsart, eine Stufe hoeher: angesagt neben der alten, dann gestellt (%s)' % r, r[0] == 'heat_pump' and a == [(0, 'heat_pump', 'heat_pump', 'electric')] and r[-1][1:] == ('electric', 'electric', None))
+    w.h.setze('sensor.test_netz_w', 3000.0)
+    w.h.setze('sensor.test_ww_w', 0.0)
+    w.lauf('aus')
+    chk('GA22 ... aus geht sofort hinaus (%s)' % w.h.z[E]['state'], w.h.z[E]['state'] == 'off' and w.k.get('stellt_hier') == {})
 
 
 def _selbsttest_last(chk, tmp, mo):   # ANSCHLUSS_LAST_V1: mehrere Geraete, ein Zaehler, die Grenze am Hausanschluss
@@ -8186,6 +8288,13 @@ def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
     _ueberschuss(_ls_testgeraet(leistung={'art': 'stufenlos', 'w': 9000, 'messung': None}), u_, {'sensor.test_netz_w': {'state': '3000', 'attributes': {}, 'last_updated': dt.datetime.now(dt.timezone.utc).isoformat()}},
                  time.time(), zn_, {}, te1)
     chk('LS28 NETZ_ROLLE_V1: kehrt der Standort das Vorzeichen um, ist +3000 W Einspeisung (%s)' % te1.get('ueberschuss_jetzt'), u_.get('netz_faktor') == -1 and te1.get('ueberschuss_jetzt') == 3000.0)
+    r_ = []   # MESSUNG_KW_V1: die eigene Aufnahme zaehlt zum Ueberschuss, gleich in welcher Einheit
+    for x_, un_ in (('3000', 'W'), ('3', 'kW'), ('0.003', 'MW')):
+        W_, te_ = {k_: {'state': s_, 'attributes': {'unit_of_measurement': q_}, 'last_updated': dt.datetime.now(dt.timezone.utc).isoformat()} for k_, s_, q_ in (('sensor.test_netz_w', '-1000', 'W'), ('sensor.test_hs_w', x_, un_))}, {}
+        _ueberschuss(_ls_testgeraet(), {'netz_w': 'sensor.test_netz_w', 'ein_w': [500], 'aus_w': [100]}, W_, time.time(), {}, {}, te_)
+        um_ = {'geraete': [_ls_testgeraet(id='v', stellweg='ding_v', rang=10)], 'absicht': {'ding_v': {'jetzt': 'gern'}}}
+        r_.append((te_.get('ueberschuss_jetzt'), reserve_w({'id': 'x', 'rang': 60}, W_, time.time(), um_, {}), eigen_w(_ls_testgeraet(), W_, time.time())))
+    chk('LS28b MESSUNG_KW_V1: 3000 W, 3 kW und 0,003 MW geben denselben Ueberschuss, dieselbe Reserve, dieselbe Aufnahme (%s)' % r_, r_ == [r_[0]] * 3 and r_[0][0] == 4000.0 and r_[0][2] == 3000.0)
     h_ = HaAttrappe(0)
     h_.setze('number.test_hs', '0', min=0, max=3500, step=100, unit_of_measurement='W')
     v_ = _LsHa(h_)
@@ -8523,6 +8632,14 @@ def _selbsttest_ueberschuss(chk, tmp):   # P1-B39: Geraete, die nur Ueberschuss 
     g['woraus']['gern']['absicht'] = False
     r_ = [fahren([g], 3000, 60, w_)[2]['a'] > 1.5 for w_ in ('gern', 'frei', None)] + [fahren([g], 3000, 60, 'aus')[2]['a'], fahren([g], 0, 60)[2]['a'], fahren([ger('a')], 3000, 60, 'frei')[2]['a']]
     chk('UE4 AUCH_OHNE_PLAN_V1: "Nur mit PV-Ueberschuss, auch ohne Plan" laeuft bei jedem Wort ausser aus und ohne Plan, nie ohne Sonne; sonst entscheidet das Wort (%s)' % r_, r_ == [True, True, True, 0.0, 0.0, 0.0])
+    zv = {'art': 'waerme_verschieben', 'gefaelle_min_k': 5, 'quelle': {'id': 'quelle', 'entities': ['sensor.q'], 'wahl': 'erster', 'bereich': [0, 95]}, 'ziel': {'id': 'ziel', 'entities': ['sensor.z'], 'wahl': 'erster', 'bereich': [0, 95]},
+          'hoechstens': {'noetig': 45, 'gern': 55, 'gern_gueltig': [40, 65]}}
+    def pumpe(ziel_c, sonne, absicht, immer, wort='frei'):
+        g_ = ger('a', ziel=zv)
+        g_['woraus']['gern']['absicht'], g_['woraus']['noetig'] = absicht, {'immer': immer, 'ohne_plan': immer}
+        return fahren([g_], 3000 if sonne else 0, 60, wort, dazu={'sensor.q': {'state': '70'}, 'sensor.z': {'state': str(ziel_c)}})[2]['a'] > 1.5
+    r_ = [pumpe(40, False, False, False), pumpe(50, False, False, False), pumpe(40, True, False, False), pumpe(50, True, False, False), pumpe(56, True, False, False), pumpe(40, False, False, True), pumpe(40, False, True, False, 'gern')]
+    chk('UE4b NIE_NETZ_V1: Waerme umpumpen "Nur mit PV-Ueberschuss (nie aus dem Netz)" steht ohne Sonne auch unter der noetigen Grenze, mit Sonne laeuft es bis zur oberen; "Wenn noetig" oder der Plan duerfen dort weiter (%s)' % r_, r_ == [False, False, True, True, False, True, True])
     b, s, k = fahren([ger('a', ziel={'art': 'ueberschuss', 'budget_kwh_tag': 1.0}), ger('b')], 2500)
     chk('UE5 TAGESMENGE_V1: 1 kWh am Tag, dann ist Schluss und das naechste Geraet bekommt den Ueberschuss (%s)' % k, 0.9 <= k['a'] <= 1.2 and k['b'] > 5.0 and b < 0.2)
     b, s, k = fahren([ger('a', ziel={'art': 'ueberschuss', 'budget_kwh_tag': 1.0})], 2500, 240, t0=dt.datetime(2026, 6, 1, 22, 0).timestamp())
@@ -9071,6 +9188,14 @@ def _selbsttest_v5(chk, D, tmp, mo):   # TREIBER_GERAET_V5 (Vertrag BAU2B_V1 par
     e = ent(G, hw('on', 2.0), _zeile('aus', {'start': st_}), e['zustand'], t=T0 + dt.timedelta(minutes=6))
     chk('EINMAL E7b 5 min unter fertig_w -> fertig, Normalzustand an (%s)' % e['grund'], e['teile']['einmal']['phase'] == 'fertig' and e['soll'] == {'stecker': 'on'}
         and e['grund'].startswith('fertig'))
+    kw_ = lambda x_, u_='kW': {'switch.test_hg': _w('on'), 'sensor.test_hg_w': {'state': str(x_), 'attributes': {'unit_of_measurement': u_}, 'last_updated': rahmen.iso(T0)}}   # MESSUNG_KW_V1: 0,3 kW sind 300 W -- vorher galt es mitten im Lauf als fertig
+    r_ = []
+    for x_, u_ in ((0.3, 'kW'), (0.002, 'kW'), (0.0003, 'MW'), (2, 'W')):
+        z_ = z6
+        for m_ in (1, 5.5, 6):
+            q_ = ent(G, kw_(x_, u_), _zeile('aus', {'start': st_}), z_, t=T0 + dt.timedelta(minutes=m_)); z_ = q_['zustand']
+        r_.append(q_['teile']['einmal']['phase'])
+    chk('EINMAL E7d MESSUNG_KW_V1: 0,3 kW und 0,0003 MW laufen, 0,002 kW und 2 W sind nach 5 min fertig (%s)' % r_, r_ == ['laeuft', 'fertig', 'laeuft', 'fertig'])
     e = ent(G, hw('on', 0.5), _zeile('aus', {'start': st_}), e['zustand'], t=T0 + dt.timedelta(minutes=8))
     chk('EINMAL E7c nach fertig bleibt Normalzustand, auch mit Wort aus', e['soll'] == {'stecker': 'on'} and e['teile']['einmal']['phase'] == 'fertig')
     e = ent(G, hw('on', 0.5), _zeile('aus', {'start': st_}), e['zustand'], anm=dict(ANM, seit=rahmen.iso(T0 + dt.timedelta(minutes=9))), t=T0 + dt.timedelta(minutes=10))
@@ -9698,6 +9823,21 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     zf = von_(zm)
     r_ = [L_(zf, warte, **AUS)[0], L_(zf, warte, min_=500, **AUS)[0], L_(zf, los, **AUS)[0], L_(zf, los)[0]]
     chk('PGZ1h Uhrzeit-Frist ungesehen vorbei -> nie am naechsten Tag aus der alten Anmeldung (%s)' % dd._E['grund'], r_ == [[]] * 4 and phase(dd._E) == 'fertig')
+    gz_ = dd.g['ziel']   # FRIST_LUECKE_V1 am Geraet mit Programm: es schlaeft, die App war ueber den spaetesten Start weg
+    try:
+        zl_, tl_ = von_(zm), t0 + 20 * 60
+        rel_ = lambda h_: (dt.datetime.fromtimestamp(tl_) + dt.timedelta(hours=h_)).strftime('%H:%M')   # noqa: E731
+        dd.g['ziel'] = dict(gz_, dauer_min=120, fertig_regeln=[{'ab': rel_(-1), 'bis': rel_(5)}, {'ab': rel_(5), 'bis': rel_(17)}])
+        dd.g['ziel'].pop('fertig_bis', None)
+        a0_ = dict(ANM, seit=rahmen.iso(dt.datetime.fromtimestamp(tl_ - 60, dt.timezone.utc)))
+        r_ = [L_(zl_, warte, anm=a0_, **AUS), L_(zl_, dict(los, zusatz={'start': rahmen.iso(dt.datetime.fromtimestamp(tl_ + 3 * 3600, dt.timezone.utc))}), min_=225, anm=a0_, **AUS)]
+        ab_ = rahmen.iso(dt.datetime.fromtimestamp(hh.t, dt.timezone.utc))
+        al_ = dict(a0_, frist=rahmen.iso(dt.datetime.fromtimestamp(tl_ + 17 * 3600, dt.timezone.utc)), frist_ab=ab_)
+        r_ += [L_(zl_, los, anm=al_, **AUS), L_(zl_, warte, min_=20, anm=al_, **AUS), L_(zl_, los, min_=60, anm=al_, **AUS), L_(zl_, los, anm=al_, st='on', pr='eco')]
+    finally:
+        dd.g['ziel'] = gz_
+    chk('FL6 FRIST_LUECKE_V1 Geschirrspueler schlaeft, App ueber den spaetesten Start weg -> weder wecken noch starten; zur neuen Zeit wecken und genau ein Start (%s)' % [(x_[0], x_[1]['grund'][:60]) for x_ in r_],
+        [x_[0] for x_ in r_] == [[]] * 4 + [[WECK], [START]])
     zk = von_(zg)
     r_ = [L_(zk, los, min_=30, **AUS)[0], L_(zk, los, min_=1, **dict(ECO, pr='intensive'))[0], L_(zk, los)[0]]
     chk('PGZ1f kurz nach dem Start anders gewaehlt -> kein zweiter Befehl, der erste Lauf koennte noch laufen', r_ == [[]] * 3)
@@ -10316,6 +10456,37 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     r_ = [frist_weiter(RD, t2_, 120, t2_ + x_ * 3600.0) for x_ in (0, 0.5, 2)]
     chk('FW8 REGEL_NEU_V1 seit 17:00, gerechnet ab 17:00, 17:30, 19:00 -> 06:00, 06:00, None (18:00 ist vorbei, die Regel sagt selbst 06:00)', r_[0] == r_[1] == frist_weiter(RD, t2_, 120) and r_[0] and r_[2] is None)
     chk('FW6 frist und frist_statt kommen aus anmeldung.json mit', {k_: v_ for k_, v_ in (anmeldung_eintrag({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'x': ANW}}, 'x')[0] or {}).items() if 'frist' in k_} == {k_: ANW[k_] for k_ in ('frist', 'frist_statt')})
+    # FL: FRIST_LUECKE_V1 -- angemeldet, 2 h Laufzeit, fertig bis in 5 h, spaetester Start in 3 h; die Regel laeuft einmal und dann erst nach der Luecke wieder
+    GL_ = json.loads(json.dumps(GrF))
+    GL_['ziel'].update(dauer_min=120, fertig_regeln=[{'ab': hm_(-1), 'bis': hm_(5)}, {'ab': hm_(5), 'bis': hm_(17)}])
+    AL_ = dict(ANM, fertig_bis=None, regeln=regeln_text(GL_))
+    zp_ = lambda h_: rahmen.iso(T0 + dt.timedelta(hours=h_))   # noqa: E731
+    pl_ = lambda wort_, h_=3: _zeile(wort_, {'start': zp_(h_), 'ende': zp_(h_ + 2)})   # noqa: E731
+    AN2_ = dict(AL_, frist=zp_(17), frist_statt=zp_(5), frist_ab=zp_(3.5))
+    def fl_(schritte, g_=GL_, w_=None):   # schritte: (Stunde, Zeile des Plans, Anmeldung) -> je Schritt Kontakt an?, Grund, einmal
+        z_, aus_ = {}, []
+        for h_, p_, a_ in schritte:
+            x_ = ent(g_, w_ or pw('off'), p_, z_, anm=a_, t=T0 + dt.timedelta(hours=h_))
+            z_ = json.loads(json.dumps(x_['zustand']))
+            aus_.append((x_['soll'] == {'stecker': 'on'}, x_['grund'], x_['teile']['einmal']))
+        return aus_
+    m_ = 1 / 60.0
+    r_ = fl_([(0, pl_('aus'), AL_), (3.5, pl_('gern'), AL_), (3.5 + m_, pl_('gern'), AN2_), (3.5 + 11 * m_, pl_('gern'), AN2_), (3.5 + 12 * m_, pl_('aus', 12), AN2_), (12, pl_('gern', 12), AN2_)])
+    chk('FL1 FRIST_LUECKE_V1 App ueber den spaetesten Start hinweg aus -> kein Start, wartet auf die naechste Frist; der alte Plan zaehlt nicht, der neue startet (%s)' % [x_[1] for x_ in r_],
+        [x_[0] for x_ in r_] == [False] * 5 + [True] and 'naechste Frist' in r_[1][1] and r_[2][1] == r_[3][1] == 'wartet auf den Plan' and r_[2][2]['fertig_bis'] == _iso_lokal(_t(zp_(17)))
+        and _t(r_[0][2]['spaetester']) == _t(r_[1][2]['spaetester']) == _t(zp_(3)) and r_[0][2]['seit'] == AL_['seit'])
+    r_ = fl_([(0, pl_('aus'), AL_), (3.5, None, AL_), (3.5 + m_, None, AN2_), (3.5 + 15 * m_, None, AN2_)])
+    chk('FL2 dasselbe ohne frischen Plan -> wartet auf den neuen, kein Start zur alten Zeit (%s)' % [x_[1] for x_ in r_], not any(x_[0] for x_ in r_))
+    EINE_, FEST_ = json.loads(json.dumps(GL_)), dict(AL_, fertig_bis=zp_(5))
+    EINE_['ziel']['fertig_regeln'] = [{'ab': hm_(-1), 'bis': hm_(5)}]
+    for n_, r_ in (('nur 10 min zu spaet: startet noch', fl_([(0, pl_('aus'), AL_), (3 + 10 * m_, pl_('gern'), AL_)])), ('feste Zeit gesetzt: startet', fl_([(0, pl_('aus'), FEST_), (3.5, pl_('gern'), FEST_)])),
+                   ('nur eine Uhrzeit: startet', fl_([(0, pl_('aus'), AL_), (3.5, pl_('gern'), AL_)], EINE_)),
+                   ('Zeit im Popup: startet', fl_([(0, pl_('aus'), AL_), (3.5, pl_('gern'), AL_)], w_=pw('on', fb=lok(T0 + dt.timedelta(hours=5))))),
+                   ('der Motor liefert keine neue Frist: startet nach 10 min doch', fl_([(0, pl_('aus'), AL_), (3.5, pl_('gern'), AL_), (3.5 + 5 * m_, pl_('gern'), AL_), (3.5 + 10 * m_, pl_('gern'), AL_)]))):
+        chk('FL3 FRIST_LUECKE_V1 %s (%s)' % (n_, r_[-1][1]), r_[-1][0] and not any(x_[0] for x_ in r_[:-1]))
+    r_ = fl_([(0, pl_('aus'), FEST_), (0, pl_('aus'), AL_)]) + fl_([(0, pl_('aus'), AL_)], w_=pw('on', fb=lok(T0 + dt.timedelta(hours=5))))
+    chk('FL4 den spaetesten Start nennt der Kanal nur, wenn die Frist je Tageszeit gilt', ['spaetester' in (x_[2] or {}) for x_ in r_] == [False, True, False])
+    chk('FL5 frist_ab kommt aus anmeldung.json mit', (anmeldung_eintrag({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'x': AN2_}}, 'x')[0] or {}).get('frist_ab') == AN2_['frist_ab'])
     chk('FR2 ohne Regeln die feste Uhrzeit; schon vorbei -> das naechste Mal', frist_uhr({}, '18:00', zu_(10), zu_(10, 1)) == zu_(18) and frist_uhr({}, '18:00', zu_(10), zu_(20)) == zu_(18, 0, 1))
     Gr = dict(Gp, ziel=dict(Gp['ziel'], **RG))
     e_ = ent(Gr, pw('on', fb=lok(T0 + dt.timedelta(hours=26))), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=2))}), {}, anm=ANM)
@@ -11521,11 +11692,14 @@ MUTANTEN = [
     ("    return ge.get('absicht') is False and bezug_zaehlt(ge.get('ueberschuss'))", "    return False", 'AUCH_OHNE_PLAN_V1: laeuft nie'),
     ("    return ge.get('absicht') is False and bezug_zaehlt(ge.get('ueberschuss'))", "    return True", 'AUCH_OHNE_PLAN_V1: laeuft gegen den Plan'),
     ("        elif nur_ueberschuss(g):   # AUCH_OHNE_PLAN_V1", "        elif False:", 'AUCH_OHNE_PLAN_V1: ohne Plan steht es'),
+    ("            quelle = 'noetig' if immer or not nur_ueberschuss(g) else 'gern'", "            quelle = 'noetig'", 'NIE_NETZ_V1: unter der noetigen Grenze aus dem Netz'),
+    ("            quelle = 'noetig' if immer or not nur_ueberschuss(g) else 'gern'", "            quelle = 'noetig' if immer else 'gern'", 'NIE_NETZ_V1: auch gegen den Plan'),
+    ("            quelle = 'noetig' if immer or not nur_ueberschuss(g) else 'gern'", "            quelle = 'noetig' if not nur_ueberschuss(g) else 'gern'", 'NIE_NETZ_V1: "Wenn noetig" gilt nicht mehr'),
     ("    if quelle == 'gern' and mx_tag is not None and heute >= mx_tag:", "    if False:", 'TAGESMENGE_V1: ohne Grenze'),
     ("            if _laeuft_ungemessen(g2, k, t) or nimmt and", "            if nimmt and", 'LAEUFT_SCHON_V1: die laufende Spuelmaschine zaehlt doppelt'),
     ("em.get('phase') == 'laeuft'", "em.get('phase') in ('laeuft', 'geplant')", 'LAEUFT_SCHON_V1: auch vor dem Start nichts frei'),
     (" >= LAEUFT_ZIEHT_S))", " >= 0))", 'LAEUFT_SCHON_V1: gleich nach dem Start nichts frei'),
-    ("            if isinstance(a, dict) and a.get('seit') is None and", "            if False and", 'GERAET_ANGESAGT_V1 faellt jeder zweite Lauf aus, startet es nie'),
+    ("            if isinstance(a, dict) and a.get('seit') is None and t - ", "            if False and t - ", 'GERAET_ANGESAGT_V1 faellt jeder zweite Lauf aus, startet es nie'),
     ("ist_einmal(g2) and not le.get('messung') and", "ist_einmal(g2) and", 'LAEUFT_SCHON_V1: mit Zaehler gilt der Zaehler'),
     ("        will = will and not (netto and g2.get('id') in (umfeld.get('ruht') or ()))", "        pass", 'TAGESMENGE_V1: sattes Geraet sperrt die anderen'),
     ("else _will_ueberschuss(g2, ab)", "else (ab.get('jetzt') in WILL_WOERTER)", 'RUHT_V1: wer frei hat, sperrt die anderen'),
@@ -11539,7 +11713,10 @@ MUTANTEN = [
     ("k.get('betrieb_echt', k.get('betrieb')) != 'scharf'", "k.get('betrieb') != 'scharf'", 'RUHT_V1: uebersprungen gilt als ausgeschaltet'),
     ("bool(m) and eigen_w(g2, werte, t) > 10 if netto else any(", "any(", 'EIGEN_W_V1: laeuft der andere, zaehlt nur seine Messung'),
     ("        if x is None:\n            return eigen_nenn_w(g, werte, t)", "        if x is None:\n            return r", 'EIGEN_W_V1: schweigende Messung zaehlt als 0'),
-    ("(1000.0 if str(_roh(", "(1.0 if str(_roh(", 'EIGEN_W_V1: kW als W'),
+    ("return v * IN_WATT.get(u.strip(), 1.0) if isinstance(u, str) else v", "return v", 'EIGEN_W_V1, MESSUNG_KW_V1: kW als W'),
+    ("    mw = [_watt(werte, x) for x in ml]", "    mw = [_zahl(_roh(werte, x)) for x in ml]", 'MESSUNG_KW_V1: 0,3 kW gelten mitten im Lauf als fertig'),
+    ("    eig = sum(_watt(werte, x) or 0.0 for x in (m if", "    eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if", 'MESSUNG_KW_V1: eigene Aufnahme in kW fehlt im Ueberschuss'),
+    ("any((_watt(werte, x) or 0) > 10 for x in", "any((_zahl(_roh(werte, x)) or 0) > 10 for x in", 'MESSUNG_KW_V1: das Geraet mit Vorrang laeuft in kW und gilt als aus'),
     ("if a.get('tag') == tag else 0.0", "if True else 0.0", 'TAGESMENGE_V1: nie ein neuer Tag'),
     ('            jetzt = jetzt.astimezone()\n', '            pass\n', 'ORTSZEIT_V1: Zeitfenster in Weltzeit'),
     ('        st = FRIST_STARTS   # FRIST_AN_V1', '        pass', 'FRIST_AN_V1: endlos neu geschaltet'),
@@ -11595,6 +11772,17 @@ MUTANTEN = [
     ('        return max(0.6 * st / self.faktor(z)', '        return max(1.0 * st / self.faktor(z)', 'LEISTUNG_V1: eine Stufe daneben ist Hand'),
     ('                if k_ in self._z and not isinstance(self._z[k_], dict):', '                if False:', 'LEISTUNG_V1: kaputter Merker'),
     ('        um = None if um is not None and um > t else um', '        um = um', 'LEISTUNG_V1: Uhr zurueckgestellt'),
+    ("    if M['spaet'] is not None and t - frist > FRIST_ZU_SPAET_S and", "    if False and", 'FRIST_LUECKE_V1: Sofortstart nach der Luecke'),
+    ("    if wort in ('gern', 'vorladen') and ab_ is not None and (", "    if False and (", 'FRIST_LUECKE_V1: der alte Plan startet'),
+    ("(t < ab_ + FRIST_LUECKE_S or (", "(False or (", 'FRIST_LUECKE_V1: ein Plan ohne Startzeit gleich nach der neuen Frist'),
+    (" or (_t((az.get('zusatz') or {}).get('start')) or t) < ab_ - FRIST_ZU_SPAET_S)", ")", 'FRIST_LUECKE_V1: der alte Plan startet nach zehn Minuten'),
+    ("frist_ab=anm.get('frist_ab'), geplant_t=None,", "frist_ab=anm.get('frist_ab'),", 'FRIST_LUECKE_V1: der alte Start gilt ohne Plan weiter'),
+    ("    plan_seit = max(_zahl(M.get('wartet_seit')) or t, ab_ or 0.0)", "    plan_seit = _zahl(M.get('wartet_seit')) or t", 'FRIST_LUECKE_V1: keine Wartezeit auf den neuen Plan'),
+    ("        if t - M['spaet_seit'] < FRIST_LUECKE_S:", "        if True:", 'FRIST_LUECKE_V1: ohne neue Frist nie ein Start'),
+    ("FRIST_LUECKE and not anm.get('fertig_bis') and", "FRIST_LUECKE and", 'FRIST_LUECKE_V1: eine feste Zeit rueckt weiter'),
+    ("anm.get('von') != 'popup' and not popup_k and not dr_ and", "anm.get('von') != 'popup' and not dr_ and", 'FRIST_LUECKE_V1: eine Zeit aus dem Popup rueckt weiter'),
+    ("update(seit=M.get('seit'), spaetester=_iso_lokal(M['spaet']))", "update(seit=M.get('seit'))", 'FRIST_LUECKE_V1: der Motor erfaehrt den spaetesten Start nicht'),
+    ("'frist_statt', 'frist_ab', 'dauer_min'", "'frist_statt', 'dauer_min'", 'FRIST_LUECKE_V1: frist_ab geht verloren'),
     (' or self._wartet_einmal(zustand):', ':', 'WARTET_LUECKE_V1: nach der Luecke laeuft die Maschine los'),
     (' and not spaet_) or', ') or', 'WARTET_LUECKE_V1: fehlt sie im Plan, bleibt sie fuer immer aus'),
     ("        M.update(phase='laeuft', start=t)   # sie laeuft jetzt an", "        pass   # sie laeuft jetzt an", 'WARTET_LUECKE_V1: der Plan ist wieder da und schaltet aus'),
@@ -11909,10 +12097,15 @@ MUTANTEN = [
     ("                    M['phase'] = 'wartet'\n                    M.pop('start', None)", "                    pass", 'ANSCHLUSS_LAST_V1 die wartende Maschine bleibt angemeldet'),
     ("not einmal and any(k not in self._pausiert for k in an), fest", "not einmal and any(k not in self._pausiert for k in an), False", 'ANSCHLUSS_LAST_V1 der Mindestlauf geht zuletzt'),
     ("        E = self._anschluss_regel(E, zustand) if self.anschluss else E", "        pass", 'ANSCHLUSS_LAST_V1 die Regel laeuft im Treiber'),
+    # WERT_ANGESAGT_V1 (Paket 51)
+    ("WERT_ANGESAGT = True ", "WERT_ANGESAGT = False ", 'WERT_ANGESAGT_V1 ein anderer Wert wird erst angesagt'),
+    ("            erg.setdefault('angesagt', {})[e_] = w_", "            pass", 'WERT_ANGESAGT_V1 der Bericht nennt den alten und den neuen Wert'),
+    ("for d_ in self._diff if U or d_[1] == 'on']", "for d_ in self._diff if d_[1] == 'off']", 'WERT_ANGESAGT_V1 Betriebsart: andere Stufe'),
     # TREIBER_GERAET_V18: GERAET_ANGESAGT_V1
-    ("        if not offen:\n            return None, True", "        if True:\n            return None, True", 'GERAET_ANGESAGT_V1 erst ansagen, dann einschalten'),
+    ("and a.get('raus'):   # WERT_ANGESAGT_V1", "and False:   # WERT_ANGESAGT_V1", 'WERT_ANGESAGT_V1 nach Ruhe beginnt die Hoechstdauer neu'),
+    ("        if not offen:\n            for n in N:", "        if True:\n            for n in N:", 'GERAET_ANGESAGT_V1 erst ansagen, dann einschalten'),
     ("        return [(d_, d_[0], nn, None) for d_ in self._diff if d_[1] == nn]", "        return [(d_, d_[0], nn, None) for d_ in self._diff]", 'GERAET_ANGESAGT_V1 Schalter: zurueck wartet nie'),
-    (" and not self._unsere_nicht_normal(zustand)\n            return [(d_, d_[0], d_[1], b)] if neu else []", "\n            return [(d_, d_[0], d_[1], b)]", 'GERAET_ANGESAGT_V1 Zahl: zurueck wartet nie'),
+    (" and (WERT_ANGESAGT or not self._unsere_nicht_normal(zustand))\n            return [(d_, d_[0], d_[1], b)] if neu else []", "\n            return [(d_, d_[0], d_[1], b)]", 'GERAET_ANGESAGT_V1 Zahl: zurueck wartet nie'),
     ("s_ >= B[n[1]]['seit'] + ANSAGE_NACH_S)]", "s_ >= B[n[1]]['seit'])]", 'GERAET_ANGESAGT_V1 der Bericht liegt erst am Ende des Laufs'),
     ("            if not ev_.waechter_frisch(tr, t)[0]:", "            if False:", 'GERAET_ANGESAGT_V1 ohne Integration wartet niemand'),
     ("t - a['zuletzt'] <= ANSAGE_ALT_S):", "True):", 'GERAET_ANGESAGT_V1 eine alte Ansage verfaellt'),

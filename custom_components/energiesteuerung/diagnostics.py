@@ -44,7 +44,7 @@ _ENT = re.compile(r'\b[a-z][a-z0-9_]*\.(?!(?:json|txt|py|tgz|gz|log|csv|md|yaml|
 _HEX = re.compile(r'(?<![0-9a-fA-F])[0-9a-fA-F]{24,}(?![0-9a-fA-F])')
 _UUID = re.compile(r'(?<![0-9a-fA-F-])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F-])')
 _ROLLE = re.compile(r'[a-z_]+(?:\.[a-z0-9_]+)+')   # Form eines Katalog-Schluessels; gilt nur, wenn der Katalog ihn kennt (eine Entity-ID hat dieselbe Form)
-_GEHEIM = re.compile(r'(?P<kw>(?<![A-Za-z0-9])\w{0,40}?(?:TOKEN|PASSWORD|PASSWORT|PASSWD|PASS|PWD|PW|SECRET|GEHEIMNIS|KENNWORT|API_?KEY|KEY|SCHLUESSEL|AUTH)\w{0,20}["\']?\s*[:=]\s*(?:(?:Bearer|Basic|Token|Digest|Negotiate)\s+)?)(?:"(?:[^"\\\n]|\\.)*"?|\'(?:[^\'\\\n]|\\.)*\'?|[^\s"\']{3,})'
+_GEHEIM = re.compile(r'(?P<kw>(?<![A-Za-z0-9])\w{0,40}?(?:TOKEN|PASSWORD|PASSWORT|PASSWD|(?<!ENG)PASS|PWD|PW|SECRET|GEHEIMNIS|KENNWORT|API_?KEY|KEY|SCHLUESSEL|AUTH)\w{0,20}["\']?\s*[:=]\s*(?:(?:Bearer|Basic|Token|Digest|Negotiate)\s+)?)(?:"(?:[^"\\\n]|\\.)*"?|\'(?:[^\'\\\n]|\\.)*\'?|[^\s"\']{3,})'
                      r'|(?P<b>\bBearer\s+)[\w.-]{6,}'
                      r'|eyJ[\w-]{10,}\.[\w.-]*|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.I)   # wie ein.py GEHEIM, nur breiter
 _TOT = ('unavailable', 'unknown')

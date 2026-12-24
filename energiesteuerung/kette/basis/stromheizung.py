@@ -117,7 +117,7 @@ def strom(d, Z):
     if d['messung']:
         v = [_zahl((Z.get(e) or {}).get('state')) for e in d['messung']]
         if all(x is not None for x in v):
-            f = [1000.0 if ((Z.get(e) or {}).get('attributes') or {}).get('unit_of_measurement') == 'kW' else 1.0 for e in d['messung']]
+            f = [{'kW': 1000.0, 'MW': 1000000.0}.get(((Z.get(e) or {}).get('attributes') or {}).get('unit_of_measurement'), 1.0) for e in d['messung']]   # MESSUNG_KW_V1: auch MW
             return max(0.0, sum(x * y for x, y in zip(v, f))) / 1000.0, 'gemessen'
         return None, None   # die Messung ist gerade tot: keine zweite Wahrheit
     if d['kontakte']:
@@ -364,16 +364,34 @@ def _uhr(t):
     return t.strftime('%H:%M')
 
 
+def _laeufe(d, S, r, n):
+    """[(erstes, letztes Viertel) | (erstes, None)]: die Laeufe des Plans. None: er gleicht nur aus, was verloren geht.
+    VOLL_IST_VOLL_V1: Ein Speicher bleibt bis zum Ende der billigen Zeit freigegeben, auch wenn er laengst voll ist und nur noch nachschiebt, was der Raum ihm nimmt. Geladen wird
+    vom ersten bis zum letzten Viertel, das mindestens die halbe Leistung braucht -- sonst stuenden bis zu 2,6 von 18 h zu viel im Zeitplan."""
+    L, k = [], 0
+    while k < n:
+        if not r['an'][k]:
+            k += 1; continue
+        j = k
+        while j < n and r['an'][j]:
+            j += 1
+        V = [i for i in range(k, j) if d['bauart'] != 'speicher' or r['kwh'][i] >= 0.5 * d['kw'] * S[i]['h']]
+        if V and sum(r['kwh'][V[0]:V[-1] + 1]) >= 0.05 * d['kw']:
+            L.append((V[0], V[-1] + 1))
+        elif any(e > 1e-6 for e in r['kwh'][k:j]):
+            L.append((k, None))
+        k = j
+    return L
+
+
 def _grund(d, S, r, n):
     """ein kurzer Satz fuer die Karte: was jetzt gilt und wann es weitergeht"""
     was = 'l\u00e4dt' if d['bauart'] == 'speicher' else 'heizt vor'
-    k = next((i for i in range(n) if r['an'][i] and r['kwh'][i] > 1e-6), None)
-    if k is None:
+    L = _laeufe(d, S, r, n)
+    if not L:
         return ('l\u00e4dt in den n\u00e4chsten zwei Tagen nicht' if d['bauart'] == 'speicher' else 'h\u00e4lt die Soll-Temperatur') + (', es ist warm genug' if not any(r['kwh'][:n]) else '')
-    j = k
-    while j < n and r['an'][j]:
-        j += 1
-    if sum(r['kwh'][k:j]) < 0.05 * d['kw']:
+    k, j = L[0] if L[0][0] == 0 else next((x for x in L if x[1]), L[0])   # was jetzt gilt, sonst der naechste richtige Lauf
+    if j is None:
         return 'gleicht nur aus, was der Speicher verliert' if d['bauart'] == 'speicher' else 'h\u00e4lt die Soll-Temperatur'
     e = sum(r['kwh'][k:j]); so = sum(r['pv_kwh'][k:j]); netz = e - so
     ct = sum((a - b) * s['ct'] for a, b, s in zip(r['kwh'][k:j], r['pv_kwh'][k:j], S[k:j])) / netz if netz > 1e-6 else None
@@ -384,16 +402,12 @@ def _grund(d, S, r, n):
     return '%s %s (%s)' % (was, wann, woher)
 
 
-def _voraus(d, r, n):
-    """GEPLANT_GERAETE_V1: je Viertel, ob hier geladen oder vorgeheizt wird -- ohne die Laeufe, die nur ausgleichen, was verloren geht (dieselbe Grenze wie _grund)"""
-    aus, k = [False] * n, 0
-    while k < n:
-        j = k
-        while j < n and r['an'][j]:
-            j += 1
-        if j > k and sum(r['kwh'][k:j]) >= 0.05 * d['kw']:
+def _voraus(d, S, r, n):
+    """GEPLANT_GERAETE_V1: je Viertel, ob hier geladen oder vorgeheizt wird -- dieselben Laeufe wie im Satz (_grund)"""
+    aus = [False] * n
+    for k, j in _laeufe(d, S, r, n):
+        if j is not None:
             aus[k:j] = [True] * (j - k)
-        k = max(j, k + 1)
     return aus
 
 
@@ -584,7 +598,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None):
                       'inhalt_pct': int(round(100.0 * x0 / d['voll_kwh'])), 'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1),
                       'fehlt_kwh_48h': round(rl['fehlt_kwh'], 1), 'bedarf_quelle': d['je_k_quelle'], 'kw_je_k': round(d['je_k'], 4), 'stellt': stellt, 'gezaehlt': zaehlt,
                       'wieder': w_['wieder'].isoformat() if w_ is not None else None,
-                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, r, n_plan) if stellt and not ruhig else []}
+                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, S, r, n_plan) if stellt and not ruhig else []}
         for s, e in zip(S, rl['pv_kwh']):
             s['pv'] = max(0.0, s['pv'] - e)
     return A, M
@@ -707,6 +721,8 @@ def selbsttest():
     a = fortschreiben(lesen('m', zo_), dict(m0, lief=True), {'switch.a': zd('on'), 'switch.b': zd('on'), 'sensor.w': zd(1000)}, 0.0, j); ck('der kleine von zwei Oefen laedt noch: nicht voll', not a['voll'], a)
     kg_ = _block('raum'); kg_['schalten'] = {'art': 'thermostat', 'entity': 'climate.a'}; kg_['leistung'] = {'messung': 'sensor.w'}
     a = fortschreiben(lesen('k', kg_), m0, {'climate.a': zd('cool', hvac_action='cooling'), 'sensor.w': zd(500)}, 0.0, j); ck('Kuehlen ist kein Heizbedarf', a['tage'] == {}, a)
+    r_ = [round(strom(me, {'switch.a': zd('on'), 'sensor.w': zd(x_, unit_of_measurement=u_)})[0], 6) for x_, u_ in ((2900, 'W'), (2.9, 'kW'), (0.0029, 'MW'))]
+    ck(r_ == [2.9] * 3, 'MESSUNG_KW_V1: 2900 W, 2,9 kW und 0,0029 MW sind dieselbe Leistung %s' % r_)
     a = fortschreiben(me, m0, {'switch.a': zd('on'), 'sensor.w': zd(2.9, unit_of_measurement='kW')}, 0.0, j)
     ck('gemessen in kW: Tag zaehlt', abs(a['tage']['2026-12-22']['kwh'] - 0.725) < 1e-6 and abs(a['tage']['2026-12-22']['h'] - 0.25) < 1e-9 and abs(a['tage']['2026-12-22']['kh'] - 3.75) < 1e-9, a)
     a = fortschreiben(ra, None, {'switch.a': zd('off'), 'sensor.t': zd(20.75)}, 0.0, j); ck('Raum: der Fuehler sagt den Inhalt (halbe Anhebung)', abs(a['inhalt_kwh'] - ra['voll_kwh'] / 2) < 1e-3, a)
@@ -764,6 +780,15 @@ def selbsttest():
     lg_ = {'dinge': {'m': {'stand': (j - dt.timedelta(minutes=15)).isoformat(), 'ladungen': list(tag(5, 1.0, 24.0, sp).values()), 'inhalt_kwh': 10.0, 'an': False}}}
     _, Ml = rechnen([me], {'switch.a': zd('off'), 'sensor.w': zd(0)}, lg_, j, S, 0.08, 192)
     ck('Speicher mit gemessenem Bedarf laeuft mit 10 % Reserve leer', abs(Ml['m']['inhalt_kwh'] - (10.0 * 0.9975 - 0.25 * 15 * sp['je_k'] * SICHER)) < 2e-3, Ml['m']['inhalt_kwh'])
+    # VOLL_IST_VOLL_V1: im Zeitplan endet das Laden, wenn der Speicher voll ist, nicht erst mit der billigen Zeit
+    nv_, An_ = lesen('sp', _block('speicher', laden=[['22:00', '06:00']])), achse(t=0.0, sonne=0.0, ct=lambda h: 20.0 if h >= 22 or h < 6 else 30.0); uv_ = lambda x_, S_: (lambda r_: (r_, _voraus(nv_, S_, r_, 192), _grund(nv_, S_, r_, 192)))(planen(nv_, S_, x_, False, 0.08))
+    rv_, vv_, gv_ = uv_(0.6 * nv_['voll_kwh'], An_); la_ = [i for i in range(192) if rv_['an'][i]]; ge_ = [i for i in range(192) if vv_[i]]; st1 = sum(1 for i in la_ if i < 60); ze1 = sum(1 for i in ge_ if i < 60)
+    ck('Zeitplan: geladen wird, bis der Speicher voll ist; freigegeben bleibt er bis zum Ende der billigen Zeit', st1 == 32 and 0 < ze1 < 28 and abs(ze1 * 0.25 * nv_['kw'] - sum(rv_['kwh'][i] for i in ge_ if i < 60)) <= 0.25 * nv_['kw'], (st1, ze1))
+    ck('Zeitplan: der Satz nennt dieselben Zeiten wie der Balken', '%s bis %s' % (_uhr(An_[ge_[0]]['ab']), _uhr(An_[ge_[ze1 - 1] + 1]['ab'])) in gv_, gv_.encode('ascii', 'replace'))
+    k1 = ge_[ze1 - 1] + 2; Nn_ = An_[k1:]; rn_ = planen(nv_, Nn_, rv_['inhalt'][k1], True, 0.08); vn_, gn_ = _voraus(nv_, Nn_, rn_, 150), _grund(nv_, Nn_, rn_, 150)
+    ck('Zeitplan: eben voll geworden und noch freigegeben -- jetzt gleicht er nur aus, die naechste Nacht steht da', rn_['an'][0] and not any(vn_[:24]) and any(vn_[60:]) and gn_.startswith('gleicht nur aus'), (gn_.encode('ascii', 'replace'), sum(vn_)))
+    rs_ = dict(rn_, an=[False] + rn_['an'][1:]); ck('Zeitplan: kommt das Ausgleichen erst, nennt der Satz den naechsten richtigen Lauf', '22:' in _grund(nv_, Nn_, rs_, 150) or '23:' in _grund(nv_, Nn_, rs_, 150), _grund(nv_, Nn_, rs_, 150).encode('ascii', 'replace'))
+    Kn_ = [dict(s_, t=-15.0) for s_ in An_]; rk_, vk_, _g = uv_(0.0, Kn_); ck('Zeitplan: reicht die Nacht nicht, steht sie ganz da', [i for i in range(192) if vk_[i]] == [i for i in range(192) if rk_['an'][i]] and sum(vk_) == 64, sum(vk_))
     ck('Grund nennt Uhrzeit und Herkunft', 'bis' in A['a']['grund'] and ('ct' in A['a']['grund'] or 'Sonne' in A['a']['grund']), A['a']['grund'].encode('ascii', 'replace'))
     ck('Fenster ueber Mitternacht', erlaubt([['22:00', '06:00']], q0.replace(hour=23)) and erlaubt([['22:00', '06:00']], q0.replace(hour=5)) and not erlaubt([['22:00', '06:00']], q0.replace(hour=6)) and erlaubt(None, q0))
     # Schritte
@@ -876,6 +901,9 @@ def selbsttest():
 
 
 MUTANTEN = (
+    ('Zeitplan: Satz nur zum ersten Lauf', "k, j = L[0] if L[0][0] == 0 else next((x for x in L if x[1]), L[0])", 'k, j = L[0]'),
+    ('Zeitplan: voll zaehlt als laden', "if d['bauart'] != 'speicher' or r['kwh'][i] >= 0.5 * d['kw'] * S[i]['h']", 'if True'), ('Zeitplan: Satz bis zum Ende der Freigabe', "            L.append((V[0], V[-1] + 1))", "            L.append((V[0], j if S[0]['h'] > 1 else V[-1] + 2))"),
+    ('Zeitplan: ausgleichen als laden', "        elif any(e > 1e-6 for e in r['kwh'][k:j]):\n            L.append((k, None))", "        elif any(e > 1e-6 for e in r['kwh'][k:j]):\n            L.append((k, j))"),
     ('Aufheizen: feste Auskuehlzeit', "tau = _zahl(alt.get('tau_h')) or TAU_RAUM_H", 'tau = TAU_RAUM_H'), ('Aufheizen: immer 20 Grad', "soll = grenze + weg['dk'] if soll is None else soll", "soll = grenze + weg['dk']"),
     ('Aufheizen: geschenkte Waerme wie im Alltag', 'draussen = t_aussen + GEWINN_LEER_K', 'draussen = t_aussen + soll - GRENZE_C'), ('Aufheizen: Bedarf wie im Alltag', 'max(0.0, soll - GEWINN_LEER_K - s[', 'max(0.0, GRENZE_C - s['),
     ('Aufheizen: misst bei laufender Heizung', "was == 'kuehl' and (kw or 0.0) > KUEHL_AUS * d['kw'] or ", ''), ('Aufheizen: Luecke egal', 'if not 0 <= e <= KUEHL_LUECKE_H:', 'if False:'), ('Aufheizen: zu frueh gemessen', 'KUEHL_MIN_K = 1.5', 'KUEHL_MIN_K = 0.5'),
@@ -903,7 +931,7 @@ MUTANTEN = (
     ('Verlust umgekehrt', "(1.0 - min(1.0, d['verlust_h'] * s['h']))", "(1.0 + min(1.0, d['verlust_h'] * s['h']))"),
     ('Voll-Erkennung weg', "x = max(x, min([d['voll_kwh'], 24.0 * n_tag] + ([] if tag_kwh is None else [tag_kwh])))", 'pass'),
     ('Milder Tag zaehlt nicht', '[] if tag_kwh is None else [tag_kwh]', '[]'),
-    ('kW als W', "[1000.0 if", "[1.0 if"),
+    ('kW als W', "{'kW': 1000.0, 'MW': 1000000.0}.get(((Z.get(e)", "{}.get(((Z.get(e)"),
     ('tote Messung faellt auf Schalter', 'return None, None   # die Messung', 'pass   # die Messung'),
     ('Luecke egal', 'if std <= LUECKE_H and offen', 'if True and offen'),
     ('Anhebung als Wunsch', "s_ -= d['plus_k']", 's_ -= 0.0'),

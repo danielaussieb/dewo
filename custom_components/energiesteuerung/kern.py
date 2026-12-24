@@ -25,7 +25,8 @@ def _A():
     return _anlage
 
 
-KEIN_FUND = ('wp.komfort_hk_c', 'wp.komfort_ww_c', 'wp.eco_ww_c', 'wp.heizkurve_steigung')   # FUND_BEWEIST_V1 (23.12.2026, ein Gaskessel an BSB-LAN stand als Waermepumpe da): das kann jede Heizung einstellen, es zeigt keine Waermepumpe
+KEIN_FUND = ('wp.komfort_hk_c', 'wp.komfort_ww_c', 'wp.eco_ww_c', 'wp.heizkurve_steigung', 'akku.w_evcc', 'auto.puffer_soc')   # FUND_BEWEIST_V1 (23.12.2026, ein Gaskessel an BSB-LAN stand als Waermepumpe da): das kann jede Heizung einstellen, es zeigt keine Waermepumpe. Die zwei letzten (EVCC_AKKU_ALLEIN_V1): evcc hat sie auch ohne Ladepunkt, sie zeigen keine Wallbox
+MESS_WATT = ('W', 'kW', 'MW')   # MESSUNG_KW_V1 (24.12.2026): so darf der Zaehler eines Geraets messen; Plan, Lernen und Anzeige rechnen um
 HAUS_REGELN = True
 REGELN = (('haus', 'raum_soll_c', 22), ('haus', 'raum_min_c', 20.5), ('waermepumpe', 'aufnahme_kw', None), ('haus', 'raum_max_c', None), ('warmwasser', 'min_c', 45), ('warmwasser', 'ww_max_c', None), ('puffer', 'max_c', 80), ('hausakku', 'floor_pct', 15),
           ('waermepumpe', 'min_lauf_min', 30), ('waermepumpe', 'min_pause_min', 30))
@@ -88,6 +89,7 @@ HB_TEILE = (   # HAUSBILD_V1: Konfigurieren -> Teil hinzufuegen oder aendern: (i
     ('hb.strom', 'Photovoltaik (PV), Akku, Wallbox, Ger\u00e4te', ('strom', 'steck_pv', 'kabel_misst'), ('pv', 'hausakku', 'zusatzakku', 'pv_zusatzakku', 'auto')),
     ('hb.vertrag', 'Stromvertrag', ('vertrag',), ('netz',)),
     ('hb.netzentgelt', 'Zeitvariables Netzentgelt (Modul 3)', (), ('netz',)))   # PREIS_ZEITEN_V1: nur hier und nur auf Wunsch, nie in der ersten Einrichtung; Konfigurieren zeigt ihn nur, wenn die App es rechnen kann
+ZIEL_BLEIBT = True   # ZIEL_BLEIBT_V1 (24.12.2026): eine Wahl unter Konfigurieren weicht keinem Ziel, nach dem die Einrichtung nicht gefragt hat. Rueckweg: sed -i 's/^ZIEL_BLEIBT = True/ZIEL_BLEIBT = False/' werkzeug/einrichtung.py, Integration neu bauen
 HB_FUND = (('strom', (('pv', 'pv'), ('akku', 'hausakku'), ('steck', 'zusatzakku'), ('wallbox', 'auto'))), ('puffer', (('ja', 'puffer'),)), ('steck_pv', (('ja', 'pv_zusatzakku'),)))   # HAUSBILD_V1: diese Antwort steht vorgewaehlt da, wenn die Suche diesen Platz wirklich traegt
 HB_HINWEIS_FUND = (('warmwasser', 'solar', 'solarthermie'),)   # HAUSBILD_V1: nur der Hinweis an der Option, kein Haken (es kann noch mehr das Wasser waermen)
 _HB_C = {}
@@ -135,7 +137,7 @@ NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle, die Einrichtun
 AKKU_HALB = ('akku.lade_w', 'akku.entlade_w')   # AKKU_RICHTUNG_V1: beide aus einem Wert mit Vorzeichen
 AKKU_DOPPELT = ('\u201e%s\u201c enth\u00e4lt schon, was der Hausakku abgibt. Zusammen mit Laden und Entladen z\u00e4hlt er doppelt, und der Verbrauch deines Hauses stimmt nicht. '
                 'Nimm als PV-Leistung den Wert der Module (oft \u201ePV-Leistung\u201c oder \u201eDC\u201c)')
-VERSION = 'EINRICHTUNG_V36'   # V36 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, HAUS_REGELN_V1 (alle Regeln auf einer Seite), NUR_ZEIGEN_V1 (ein neues Haus startet darin). V35 (Paket 48, 24.12.2026): WP_GEGENPROBE_V1 (die eingetragene Leistung der Waermepumpe wird gegen die Messung geprueft), LADEZIEL_VORLAUF_V1, ZWEI_WR_V1. V34 (Paket 46, 24.12.2026): griff_evcc erkennt evcc mitten im Namen; NETZLADEN_KANN_V1 (Laden aus dem Netz nur, wo der Stellweg es kann; ueber evcc seit EVCC_NETZLADEN_V1), Batteriespeicher am Hybrid-Wechselrichter, nie die eigenen Entities der App, SG_RELAIS_V1, EVCC_VORRANG_V1, WP_EVCC_V1. V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V37'   # V37 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox), ZIEL_BLEIBT_V1 (die Netzstrom-Regel aendert sich nie ungefragt). V36 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, HAUS_REGELN_V1 (alle Regeln auf einer Seite), NUR_ZEIGEN_V1 (ein neues Haus startet darin). V35 (Paket 48, 24.12.2026): WP_GEGENPROBE_V1 (die eingetragene Leistung der Waermepumpe wird gegen die Messung geprueft), LADEZIEL_VORLAUF_V1, ZWEI_WR_V1. V34 (Paket 46, 24.12.2026): griff_evcc erkennt evcc mitten im Namen; NETZLADEN_KANN_V1 (Laden aus dem Netz nur, wo der Stellweg es kann; ueber evcc seit EVCC_NETZLADEN_V1), Batteriespeicher am Hybrid-Wechselrichter, nie die eigenen Entities der App, SG_RELAIS_V1, EVCC_VORRANG_V1, WP_EVCC_V1. V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'einspeisung_ct_kwh'), ('netz', 'jahresverbrauch_kwh'), ('heizstab', 'p_kw'), ('hausakku', 'kap_kwh'), ('puffer', 'zapf_kwh_tag'),
                    ('puffer', 'volumen_l'), ('haus', 'heizwaerme_kwh_jahr'), ('haus', 'vorlauf_frost_c'), ('hausakku', 'lade_kw'))   # HAUSBILD_V1: die drei bewegen den Plan am meisten
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'), ('hausakku', 'kap_kwh'))   # NUR_PFLICHT_V1: leer geht nicht (den Preis kennt jeder von der Rechnung, die Groesse des Akkus steht im Datenblatt; ohne sie gibt es keinen Plan); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
@@ -282,7 +284,7 @@ HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12
     (r'Angabe: Solarw\u00e4rme im Plan', 'damit der Plan wei\u00df, wie viel W\u00e4rme vom Dach kommt'),
     (r'Angabe: Holz im Plan', 'damit der Plan wei\u00df, was ein voller Ofen bringt'),
     (r'Angabe: Solar-Prognose', 'damit die Prognose nie mehr verspricht, als der Wechselrichter abgeben kann'),   # DACH_FRAGE_V1
-    (r'Stellweg: gebraucht', 'ohne diesen Wert plant die App hier nur und stellt nichts'),   # STELLER_BRAUCHT_V1
+    (r'Stellweg: gebraucht', 'ohne diesen Wert stellt die App hier nichts'),   # STELLER_BRAUCHT_V1
     (r'Bisher: (\S+)', 'bisher \u201e{0}\u201c, den gibt es in Home Assistant gerade nicht'),   # TEIL_STAND_V1
     (r'Laden zaehlt', 'ohne diesen Wert fehlt das Laden im Plan'),   # LADEKABEL_V1
     (r'Strom zaehlt', 'ohne diesen Wert z\u00e4hlt ihr Strom zum Haushalt'),   # WP_STROM_V1
@@ -391,6 +393,7 @@ EVCC_VORRANG = 'evcc_vorrang'   # EVCC_VORRANG_V1 (23.12.2026, Gesamtpruefung P1
 EVCC_VORRANG_ID = 'frage.evcc_vorrang'
 RAHMEN_SW = 'evcc_rahmen'
 EVCC_VORRANG_TEXT = 'evcc, und die App sagt ihm, wann %s'
+EVCC_ALLEIN_PLATZ = 'hausakku'   # EVCC_AKKU_ALLEIN_V1: diesen Platz stellt evcc auch ohne Wallbox (dieselbe Regel in basis/anlage.py, pruefe)
 EVCC_VORRANG_WER = {('hausakku', 'waermepumpe'): 'Hausakku und W\u00e4rmepumpe Vorrang haben', ('hausakku',): 'der Hausakku Vorrang hat', ('waermepumpe',): 'die W\u00e4rmepumpe Vorrang hat'}
 EVCC_ALLEIN_TEXT = 'evcc allein (ein Programm, das E-Autos l\u00e4dt)'
 WP_EVCC_TEXT = '\u00dcber evcc (dort ist sie als W\u00e4rmepumpe eingerichtet)'   # WP_EVCC_V1 (P1-B29): evcc kann sie nur freigeben, nicht sperren -- angeboten nur, wo sie Netzstrom nehmen darf (Katalog allein.evcc)
@@ -1332,15 +1335,19 @@ def hb_gefunden(voll, V, PK=()):
 
 def hb_ziel(antworten, stand=None):
     """HAUSBILD_V1: netz_fuer_wp aus den Antworten -> Wert des Ziels oder None (keine geplante Waermepumpe: die Vorgabe). Eine WP, die allein heizt, braucht das Netz -- nie still 'nie'.
-    stand = {'plaetze', 'ziel'} (Neu konfigurieren): war die Frage hier nicht zu stellen und heizt dieselbe Anlage, bleibt der Wert von heute."""
+    stand = {'plaetze', 'ziel'} (Neu konfigurieren): war die Frage hier nicht zu stellen und heizt dieselbe Anlage, bleibt der Wert von heute.
+    ZIEL_BLEIBT_V1: auch, wenn nur etwas dazukommt (Solarmodule, zweite Heizung); und ein Ja zum Netzstrom macht aus dem heutigen 'grundbedarf' nicht still 'nach_preis' -- die Frage unterscheidet beide nicht."""
     a, _H, S = hb_standort(antworten); pl = S['plaetze']
     if 'waermepumpe' not in pl:
         return None
     gefragt = any(f[0] == 'netz' for f in hausbild().offene(hausbild().bereinigen(a)))
     w = set(HB_TEILE[0][3]) | {'pv', 'warmwasser'}
-    if not gefragt and stand and stand.get('ziel') and set(stand.get('plaetze') or ()) & w == pl & w:
+    alt, z = set((stand or {}).get('plaetze') or ()) & w, S['ziele'].get('netz_fuer_wp')
+    if not gefragt and stand and stand.get('ziel') and (alt == pl & w or ZIEL_BLEIBT and 'waermepumpe' in alt and alt <= pl):
         return stand['ziel']
-    return S['ziele'].get('netz_fuer_wp')
+    if ZIEL_BLEIBT and gefragt and 'waermepumpe' in alt and (stand.get('ziel'), z) == ('grundbedarf', 'nach_preis'):
+        return 'grundbedarf'
+    return z
 
 
 def hb_angabe(antworten, p, n, art):
@@ -2454,8 +2461,8 @@ def seiten(E, KAT, antworten, Z=None):
 
 
 def _w_sensoren(Z, G):
-    """EINRICHTUNG_V4: die gemessenen Leistungen fuer die Geraete-Wahl -> [(entity, text, schalter|None)]: sensor in W, mit Geraet aus der Registry (ohne
-    Registry: jeder sensor in W), nicht versteckt, Geraet nicht deaktiviert und kein Dienst; Reihenfolge nach Text. schalter = ein switch am selben Geraet."""
+    """EINRICHTUNG_V4: die gemessenen Leistungen fuer die Geraete-Wahl -> [(entity, text, schalter|None)]: sensor in W, kW oder MW, mit Geraet aus der Registry (ohne
+    Registry: jeder solche sensor), nicht versteckt, Geraet nicht deaktiviert und kein Dienst; Reihenfolge nach Text. schalter = ein switch am selben Geraet."""
     L = []
     GE = (G or {}).get('entities') or {}
     GG = (G or {}).get('geraete') or {}
@@ -2464,7 +2471,7 @@ def _w_sensoren(Z, G):
         if e.startswith('switch.') and (v or {}).get('geraet'):
             sw.setdefault(v['geraet'], []).append(e)
     for e, z in Z.items():
-        if not e.startswith('sensor.') or not isinstance(z, dict) or ((z.get('attributes') or {}).get('unit_of_measurement')) != 'W':
+        if not e.startswith('sensor.') or not isinstance(z, dict) or ((z.get('attributes') or {}).get('unit_of_measurement')) not in MESS_WATT:
             continue
         n = (z.get('attributes') or {}).get('friendly_name')
         t, s = (n if isinstance(n, str) and n else e), None
@@ -3250,11 +3257,19 @@ def evcc_erkannt(KAT, Z, S):
     return L
 
 
+def evcc_kennt(KAT, Z, platz):
+    """EVCC_AKKU_ALLEIN_V1 (24.12.2026), rein: evcc arbeitet hier und kennt das Geraet am Platz -- einer seiner eigenen Werte dazu (Katalog evcc: battery_soc, battery_power) steht
+    mit einem brauchbaren Wert in Home Assistant. Fuer den Hausakku genuegt das: evcc stellt ihn auch, wo es keine Wallbox fuehrt."""
+    X = {'sensor.evcc_%s' % x for k, e in KAT['eintraege'].items() if (e.get('platz') == platz or e.get('pflicht_mit_platz') == platz) for x in e.get('evcc') or ()}
+    return any(isinstance(Z.get(x), dict) and (Z[x].get('state') not in _TOT or bool(Z[x].get('heute'))) for x in X)   # HEUTE_BLEIBT_V1: Pause ist kein Weggang
+
+
 def steller_angebot(Z, KAT, antworten, ziele, wahl, a, geraete=None):
     """EINRICHTUNG_V12: wer den Stellweg a an diesem Standort stellen kann -> (Werte, Texte), gerechnet: je Steller aus steller_werte() der Entwurf mit
     dieser Antwort (die uebrigen Antworten wie gegeben) und pruefe() daran (abschluss(), Wegwerf-Ordner) -- angeboten wird er nur, wenn er keinen
     Stellweg-Befund dazubringt (gemessen gegen den ersten Wert niemand: ein Befund, der mit jeder Antwort steht, nimmt keinem Steller das Angebot);
-    'evcc' an einem Stellweg, den auch andere stellen koennen, nur wenn evcc an diesem Entwurf erkannt ist (evcc_erkannt). Bleibt nichts, der erste Wert."""
+    'evcc' an einem Stellweg, den auch andere stellen koennen, nur wenn evcc an diesem Entwurf erkannt ist (evcc_erkannt), am Hausakku
+    auch ohne Wallbox, wenn evcc ihn kennt (evcc_kennt). Bleibt nichts, der erste Wert."""
     W0, T0 = steller_werte(KAT, a)
     if W0[0] == 'nein':
         return W0, T0
@@ -3276,7 +3291,7 @@ def steller_angebot(Z, KAT, antworten, ziele, wahl, a, geraete=None):
             grund = sw_bef(AB)
         if sw_bef(AB) - grund:
             continue
-        if s == 'evcc' and a not in nur_evcc and not AB['evcc']:
+        if s == 'evcc' and a not in nur_evcc and not AB['evcc'] and not (EVCC_ALLEIN_PLATZ == ((KAT.get('adapter') or {}).get(a) or {}).get('platz') and evcc_kennt(KAT, Z, EVCC_ALLEIN_PLATZ)):
             continue
         W.append(s); T.append(t)
     return (W, T) if W else (W0[:1], T0[:1])
@@ -4813,8 +4828,8 @@ def baustein_offen(KAT, antworten, wahl, fehlt=()):
             if L:
                 R[a] = L
     ev = next((R[a] for a in evcc_wege(KAT) if a in R), None)
-    for a in sorted(KAT.get('adapter') or {}) if ev else ():   # evcc gilt an jedem anderen Stellweg nur, solange es an der Wallbox stellt (basis.anlage: "Steller evcc, aber Baustein auto aus")
-        if a not in R and antworten.get('adapter.' + a) == 'evcc':
+    for a in sorted(KAT.get('adapter') or {}) if ev else ():   # evcc gilt an jedem anderen Stellweg nur, solange es an der Wallbox stellt (basis.anlage: "Steller evcc, aber Baustein auto aus"), ausser am Hausakku
+        if a not in R and antworten.get('adapter.' + a) == 'evcc' and (KAT['adapter'][a] or {}).get('platz') != EVCC_ALLEIN_PLATZ:
             R[a] = ev
     return R
 
@@ -4828,8 +4843,9 @@ def baustein_offen_text(KAT, antworten, wahl, fehlt=(), heute=None):
         an_ev = a not in ev and bool(ev & set(BO)) and (antworten_neu(antworten) or {}).get('adapter.' + a) == 'evcc'   # evcc stellt hier nur, solange es an der Wallbox stellt
         wo = '\u201eWer schaltet was\u201c' + (' \u2013 zuerst \u201e%s\u201c und \u00fcbernehmen, danach dies' % anzeige(KAT, sorted(ev & set(BO))[0]) if an_ev else '')
         war = (heute or {}).get(a) not in (None, 'niemand')
-        L.append((not war, '%s \u2013 %s: es fehlt %s. Die App plant damit, stellt aber nichts. Nachholen kannst du es unter %s.' % (
-            STELLWEG_KURZ[a] + ' \u00fcber evcc' if a == 'sg_ready' and an_ev else anzeige(KAT, a), 'war eingerichtet und f\u00e4llt mit diesem Entwurf weg' if war else 'noch nicht', n, wo)))
+        folge = 'Das Auto fehlt dann auch im Plan' if a == 'auto' and not (wahl or {}).get('auto.w') else 'Die App plant damit, stellt aber nichts'   # AUTO_OHNE_PLAN_TEXT_V1: ohne Wert ist der Baustein auto aus; ohne Ladeleistung kennt der Plan dann kein Auto
+        L.append((not war, '%s \u2013 %s: es fehlt %s. %s. Nachholen kannst du es unter %s.' % (
+            STELLWEG_KURZ[a] + ' \u00fcber evcc' if a == 'sg_ready' and an_ev else anzeige(KAT, a), 'war eingerichtet und f\u00e4llt mit diesem Entwurf weg' if war else 'noch nicht', n, folge, wo)))
     return [x for _w, x in sorted(L, key=lambda y: y[0])]
 
 

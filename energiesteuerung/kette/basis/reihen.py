@@ -389,6 +389,15 @@ def _messung(u, eid):
     return u if u is not None else eid   # HA: ohne Einheit die volle entity_id (ohne default_measurement)
 
 
+IN_WATT = {'kW': 1000.0, 'MW': 1000000.0}   # MESSUNG_KW_V1
+
+
+def _nach_watt(m, w, messung):
+    """MESSUNG_KW_V1 (24.12.2026): ist nur W gefragt, zaehlt auch, was in kW oder MW aufgezeichnet ist, umgerechnet -> (messung, wert). Je Punkt: wer die Einheit in
+    Home Assistant umstellt, behaelt eine Reihe. Bis dahin wurde ein Geraet mit einem Sensor in kW nie gelernt."""
+    return ('W', w * IN_WATT[m]) if messung == 'W' and m in IN_WATT else (m, w)
+
+
 def tabellen(oid, start, stop, every_s, fn, create_empty, time_src='_stop', fill_previous=False, messung=None, ordner=None, info=None):
     """Objekt-ID -> [(messung, domain, [(t, wert|None)])] je Serie (Einheit x Domain), in der Reihenfolge des Serienschluessels
     (F8); messung gesetzt = nur diese Einheit (wie r._measurement == ...). Liest Ordner fuer Ordner in die Fenster-Akkus
@@ -402,14 +411,14 @@ def tabellen(oid, start, stop, every_s, fn, create_empty, time_src='_stop', fill
         dom = eid.split('.', 1)[0]
         if eid in sp:   # NORM_REIHEN_V1: aus den Quellen, eine Serie in der Einheit der Rolle
             for t, w, u in _norm_punkte(eid, sp, a, b, o, info):
-                m = _messung(u, eid)
+                m, w = _nach_watt(_messung(u, eid), w, messung)
                 if messung is not None and m != messung:
                     continue
                 _einwerfen(je.setdefault((m, dom), {}), t, w, e)
             continue
         for tag in _tage(a, b):
             for t, w, u in _ordner_punkte(eid, tag, a, b, o, info):
-                m = _messung(u, eid)
+                m, w = _nach_watt(_messung(u, eid), w, messung)
                 if messung is not None and m != messung:
                     continue
                 _einwerfen(je.setdefault((m, dom), {}), t, w, e)

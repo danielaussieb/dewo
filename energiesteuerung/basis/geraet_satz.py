@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V16'   # V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V17'   # V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -260,8 +260,46 @@ def _bis(x):
     return ('bis ' + _mit(x, GRAD_C)) if x is not None else 'bis zur einstellbaren Grenze'
 
 
+OHNE_PLANSIGNAL = ('umwaelzpumpe',)   # PUMPE_ERWARTET_V1: fuer diese Vorlagen hat der Verteiler keine Regel (vt_09 _GT_REGEL), er sagt immer 'frei'; geraete_kette.py haelt die Liste gegen ihn
+
+
+def _plan_schweigt(g):
+    """PUMPE_ERWARTET_V1: 'wenn der Plan es will' kommt bei diesem Geraet nie vor. Mit PV-Ueberschuss schon: dann gilt die Regel des eigenen Schalters."""
+    return g.get('vorlage') in OHNE_PLANSIGNAL and not isinstance(_d(_d(g.get('woraus')).get('gern')).get('ueberschuss'), dict)
+
+
+def _ohne_plan(g):
+    """dasselbe Geraet ohne die Freigabe durch den Plan"""
+    wo = _d(g.get('woraus'))
+    return dict(g, woraus=dict(wo, gern=dict(_d(wo.get('gern')), absicht=False)))
+
+
+def erwartung(g):
+    """PUMPE_ERWARTET_V1 (A9, 24.12.2026): wann ein Geraet laeuft, das der Plan nicht nach Uhrzeit fuehrt, sondern die Temperatur -> ein bis zwei Saetze oder None. Im Zeitplan stand dort nur 'nach Bedarf'.
+    Haengt eine Grenze an einem Regler, steht keine Zahl da: der eingestellte Wert ist hier nicht bekannt. Wirft nie."""
+    try:
+        z = _d(g.get('ziel'))
+        if z.get('art') != 'waerme_verschieben' or g.get('vorlage') not in OHNE_PLANSIGNAL:   # wo der Plan eine Regel hat (Abwaerme-Luefter), entscheidet wirklich er jedes Viertel
+            return None
+        fest = lambda v: None if isinstance(v, dict) and v.get('entity') else wert(v)
+        h, q, zz = _d(z.get('hoechstens')), _text(_d(z.get('quelle')).get('id')), _text(_d(z.get('ziel')).get('id'))
+        hn, hg, gf = fest(h.get('noetig')), fest(h.get('gern')), fest(z.get('gefaelle_min_k'))
+        f, immer, ut = _freigabe(_ohne_plan(g))
+        warm, kalt = ('die warme Seite', 'die kalte Seite') if (q, zz) == ('quelle', 'ziel') else (_gruppe_name(z.get('quelle'), 'Quelle'), _gruppe_name(z.get('ziel'), 'Ziel'))   # wie die Fragen der Einrichtung
+        w = 'wenn %s unter %s liegt und %s %s w%srmer ist' % (kalt, _mit(hn, GRAD_C) if hn is not None else 'der eingestellten Temperatur', warm, 'mindestens %s Grad' % zahl_text(gf) if gf is not None else 'genug', AE)
+        womit = [x for x in ('mit genug ' + UEBERSCHUSS if ut else None, f) if x]
+        if not immer and not womit:
+            return 'L%suft so nie: Es wartet auf den Plan, der f%sr diese Ger%steart keine Zeiten vorgibt. Unter \u201eWenn n%stig, auch ohne Plan laufen\u201c l%ssst es sich freigeben.' % (AE, UE, AE, OE, AE)
+        bis = ' Bis %s %s.' % (_mit(hg, GRAD_C) if hg is not None else 'zur h%sheren Grenze' % OE, ' oder '.join(womit)) if womit and (hg is None or hn is None or hg > hn) else ''
+        return 'L%suft, %s%s.%s' % (AE, w, '' if immer else ', ' + ' oder '.join(womit), bis)
+    except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
+        return None
+
+
 def _waerme_verschieben(g, z, werte, N):
     q, zz = _gruppe_name(z.get('quelle'), 'Quelle'), _gruppe_name(z.get('ziel'), 'Ziel')
+    stumm = _plan_schweigt(g)
+    g = _ohne_plan(g) if stumm else g
     h = _d(z.get('hoechstens'))
     hn, hg = wert(h.get('noetig'), werte), wert(h.get('gern'), werte)
     gg = _l(h.get('gern_gueltig'))
@@ -280,7 +318,8 @@ def _waerme_verschieben(g, z, werte, N):
     u = ('nur bei mindestens %s Grad Unterschied' % zahl_text(gf)) if gf is not None else 'nur bei einstellbarem Unterschied'
     if ut:
         u += ', ' + ut
-    return '%s bringt W%srme %s %s: %s %s %s.' % (N, AE, ORT_KLAR.get(q, ('von ' + q,))[0], ORT_KLAR.get(zz, ('', 'nach ' + zz))[1], ', '.join(teile), STRICH, u)
+    nie = ' F%sr mehr, bis %s, ist keine Stromquelle gew%shlt, zum Beispiel %s.' % (UE, _mit(hg, GRAD_C), AE, UEBERSCHUSS) if stumm and not f and immer and hg is not None and hn is not None and hg > hn else ''
+    return '%s bringt W%srme %s %s: %s %s %s.%s' % (N, AE, ORT_KLAR.get(q, ('von ' + q,))[0], ORT_KLAR.get(zz, ('', 'nach ' + zz))[1], ', '.join(teile), STRICH, u, nie)
 
 
 def _bedingung_wahr(b, werte):
@@ -654,6 +693,7 @@ GRUENDE = [
     (r'keine Anmeldung -- Normalzustand \(an\)', 'nicht angemeldet ' + STRICH + ' Stecker an'),
     (r'wartet auf den Start ' + GRUND_HM, 'wartet auf den Start um {1} Uhr'),
     (r'wartet auf den Start', 'wartet auf den Start'),
+    (r'bis ' + GRUND_HM + ' nicht mehr zu schaffen -- wartet auf die naechste Frist', 'bis {1} Uhr nicht mehr zu schaffen ' + STRICH + ' nimmt gleich die n' + AE + 'chste Frist'),   # FRIST_LUECKE_V1
     (r'wartet auf den Plan', 'angemeldet ' + STRICH + ' die Startzeit wird gerechnet'),
     (r'Plan ohne Startzeit -- Normalzustand \(an\)', 'keine Startzeit im Plan ' + STRICH + ' Stecker an'),
     (r'kein frischer Plan -- Normalzustand \(an\)', 'kein aktueller Plan ' + STRICH + ' Stecker an'),
@@ -734,6 +774,7 @@ GRUENDE = [
     (r'Netz-Stopp: .*', 'gesperrt: ohne Netzstrom reicht es gerade nicht'),
     (r'ABGELEHNT: Start wartet: Pause bis ' + GRUND_HM + '.*', 'Pause bis {1} Uhr'),
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Netzbezug ' + GRUND_N + ' W ueber ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W aus dem Netz, erlaubt sind {2} W'),
+    (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Einspeisung -\d+ W unter der Schwelle ' + GRUND_N + ' W.*', 'startet noch nicht: 0 W ' + UE + 'brig, n' + OE + 'tig sind {1} W'),   # LAUF_KLAR_V1: das Haus nimmt Strom aus dem Netz
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Einspeisung ' + GRUND_N + ' W unter der Schwelle ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W ' + UE + 'brig, n' + OE + 'tig sind {2} W'),
     (r'ABGELEHNT: Start wartet: angesagt, .*', 'startet in ein bis zwei Minuten'),   # START_ANGESAGT_V1
     (r'Start angesagt, .*', 'wird in wenigen Minuten umgestellt'),   # GERAET_ANGESAGT_V1
@@ -879,8 +920,9 @@ ERWARTET = {
 
 # Vorlagen des Katalogs mit festem Satz (nur Woerter des Katalogs, kein Standort)
 ERWARTET_VORLAGE = {
-    'umwaelzpumpe': 'Umw\u00e4lzpumpe bringt W\u00e4rme von Quelle nach Ziel: immer bis 45 \u00b0C, wenn der Plan es will bis 55 \u00b0C \u2013 nur bei '
-                    'mindestens 5 Grad Unterschied. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
+    'umwaelzpumpe': 'Umw\u00e4lzpumpe bringt W\u00e4rme von Quelle nach Ziel: immer bis 45 \u00b0C \u2013 nur bei '
+                    'mindestens 5 Grad Unterschied. F\u00fcr mehr, bis 55 \u00b0C, ist keine Stromquelle '
+                    'gew\u00e4hlt, zum Beispiel PV-\u00dcberschuss. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
     'haushaltsgeraet_stecker': 'Haushaltsger\u00e4t: die Steuerung sucht die beste Startzeit, fertig bis 18:00 Uhr (etwa 1 kWh) \u2013 sie empfiehlt nur '
                                'und schaltet nicht selbst.',
     'nachtspeicher': 'Nachtspeicherheizung l\u00e4dt nach Plan in den g\u00fcnstigen Stunden. Ohne Plan bleibt der Strom an. L\u00e4uft mindestens 10 Minuten am St\u00fcck, '
@@ -1100,6 +1142,8 @@ def selbsttest():
     for gr_, pl_, soll_ in (('Absicht ab 14:00: halten', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck'), ('Absicht ab 14:00: halten, nicht_laden', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck; l\u00e4dt gerade nicht, der Platz bleibt f\u00fcr sp\u00e4ter frei'),
                             ('Absicht ab 14:00: sperren', 'Puffer voll', 'Angehalten: Puffer voll'), ('Absicht ab 14:00: anheben, Leistung 900 W -- die Waermepumpe nimmt 900.0 nicht an (x)', 'Haus braucht W\u00e4rme', 'W\u00e4rme angehoben; mit 900 W: Haus braucht W\u00e4rme'),
                             ('ABGELEHNT: Start wartet: angesagt, Home Assistant sichert ihn gleich ab (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet in ein bis zwei Minuten'),
+                            ('ABGELEHNT: Start wartet: Einspeisung -2000 W unter der Schwelle 1879 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 0 W \u00fcbrig, n\u00f6tig sind 1879 W'),
+                            ('ABGELEHNT: Mindestlauf: frei erst ab 14:54 (nach dem Netz-Stopp) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:54 Uhr (Mindestlaufzeit)'),
                             ('ABGELEHNT: Start wartet: Einspeisung 800 W unter der Schwelle 1000 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 800 W \u00fcbrig, n\u00f6tig sind 1000 W'),
                             ('ABGELEHNT: Mindestlauf: gesperrt erst ab 14:28 (Lauf seit 17 min, Mindestlauf 30 min) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:28 Uhr (Mindestlaufzeit)'),
                             ('Absicht ab 14:00: sperren', 'Puffer voll.', 'Angehalten: Puffer voll.'),
@@ -1146,6 +1190,7 @@ def selbsttest():
                        'Nicht gestartet: Ger\u00e4t nicht mehr startbereit \u2013 bitte Programm w\u00e4hlen und Fernstart einschalten'),
                       ('Frist 16:00 erreicht, Geraet nicht startbereit -- bitte am Geraet starten (Start-Knopf nicht bereit)',
                        'M\u00fcsste jetzt starten, ist aber nicht startbereit \u2013 bitte am Ger\u00e4t starten'),
+                      ('bis 18:00 nicht mehr zu schaffen -- wartet auf die naechste Frist', 'Bis 18:00 Uhr nicht mehr zu schaffen \u2013 nimmt gleich die n\u00e4chste Frist'),
                       ('eben uebernommen -- startet fruehestens in einer Minute', 'Eben \u00fcbernommen \u2013 startet gleich, am Ger\u00e4t l\u00e4sst sich noch umw\u00e4hlen'),
                       ('wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (Status off)',
                        'Nicht startbereit \u2013 Programm w\u00e4hlen und Fernstart am Ger\u00e4t einschalten'),
@@ -1179,6 +1224,22 @@ def selbsttest():
     pr(_anmeldung_satz(fs_g, {'fertig_bis': '2026-12-20T17:00:00+01:00'}) == 'Angemeldet, fertig bis 17:00 Uhr.', 'SATZ_V5 Anmeldung auch bei fernstart')
     se_ = satz({'name': 'Trockner', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'einmal', 'modus': 'start_planen', 'fertig_bis': '18:00', 'start_erkennen': True}})
     pr('Von Hand gestartet' in se_, 'SATZ_V5 start_erkennen im Satz (%s)' % se_)
+    # PUMPE_ERWARTET_V1 (A9): was der Zeitplan ueber ein Geraet sagt, das der Temperatur folgt
+    up_ = lambda **k: {'vorlage': k.pop('vorlage', 'umwaelzpumpe'), 'name': 'U', 'ziel': dict({'art': 'waerme_verschieben', 'quelle': {'id': 'quelle'}, 'ziel': {'id': 'ziel'}, 'gefaelle_min_k': 5,
+        'hoechstens': {'noetig': {'entity': None, 'vorgabe': 45}, 'gern': {'entity': None, 'vorgabe': 55}}}, **k.pop('ziel', {})),
+        'woraus': {'noetig': {'immer': k.pop('immer', True)}, 'gern': dict({'absicht': True, 'wenn': [], 'ueberschuss': None}, **k)}}
+    kalt_ = 'L' + AE + 'uft, wenn die kalte Seite unter 45 \u00b0C liegt und die warme Seite mindestens 5 Grad w' + AE + 'rmer ist'
+    ue_ = {'ein_w': [40], 'aus_w': [28], 'bezug_zaehlt': True}
+    pr(erwartung(up_()) == kalt_ + '.', 'PUMPE_ERWARTET_V1 die Temperaturen, bei denen sie laeuft: %s' % erwartung(up_()))
+    pr(erwartung(up_(ueberschuss=ue_)) == kalt_ + '. Bis 55 \u00b0C mit genug ' + UEBERSCHUSS + '.', 'PUMPE_ERWARTET_V1 mit Ueberschuss auch hoeher: %s' % erwartung(up_(ueberschuss=ue_)))
+    pr(erwartung(up_(immer=False, ueberschuss=ue_)) == kalt_ + ', mit genug ' + UEBERSCHUSS + '. Bis 55 \u00b0C mit genug ' + UEBERSCHUSS + '.', 'PUMPE_ERWARTET_V1 nur mit Ueberschuss')
+    pr(erwartung(up_(immer=False)).startswith('L' + AE + 'uft so nie: ') and 'ohne Freigabe l' + AE + 'uft es nie' in satz(up_(immer=False)), 'PUMPE_ERWARTET_V1 nur nach Plan heisst nie, denn der Plan sagt ihr nichts: %s' % satz(up_(immer=False)))
+    r_ = erwartung(up_(ziel={'hoechstens': {'noetig': {'entity': 'input_number.t', 'vorgabe': 45}, 'gern': None}, 'gefaelle_min_k': {'entity': 'input_number.g', 'vorgabe': None}}))
+    pr('unter der eingestellten Temperatur liegt' in r_ and 'genug w' + AE + 'rmer' in r_ and '45' not in r_, 'PUMPE_ERWARTET_V1 haengt die Grenze an einem Regler, steht keine Vorgabe da: %s' % r_)
+    pr(erwartung(up_(ziel={'quelle': {'id': 'heizraum'}})).startswith('L' + AE + 'uft, wenn Ziel unter'), 'PUMPE_ERWARTET_V1 eigene Namen der Seiten')
+    pr(all(erwartung(x) is None for x in (None, {}, {'vorlage': 'umwaelzpumpe', 'ziel': {'art': 'temperatur_halten'}}, 5, up_(vorlage='luefter_abwaerme'))), 'PUMPE_ERWARTET_V1 sonst nichts')
+    pr('wenn der Plan es will' not in satz(up_()) and 'wenn der Plan es will bis 55' in satz(up_(ueberschuss=ue_)) and 'wenn der Plan es will bis 55' in satz(up_(vorlage='luefter_abwaerme')),
+       'PUMPE_ERWARTET_V1 der Satz verspricht den Plan nur, wo er etwas sagt: %s' % satz(up_()))
     gl_ = {'name': 'L', 'ziel': {'art': 'waerme_verschieben', 'quelle': {'id': 'heizraum'}, 'ziel': {'id': 'dachboden'}, 'hoechstens': {'gern': 16}, 'gefaelle_min_k': 4},
            'woraus': {'gern': {'wenn': [{'text': 'Kreis heizt'}, {'text': 'Fest'}]}}, 'schutz': {'freigabe': {'text': 'X Manager aus'}, 'sperren': [{'text': 'Tor vermutet'}, {'text': 'Frost'}]}}
     pr(satz(gl_) == 'L bringt W\u00e4rme vom Heizraum nach Dachboden: wenn der Heizkreis l\u00e4uft oder bei Fest bis 16 \u00b0C \u2013 nur bei mindestens 4 Grad Unterschied. '
@@ -1263,6 +1324,9 @@ MUTANTEN = [
      "        ut = 'nur mit Ueberschuss'", 'Wort nicht aus der Wortliste'),
     ("        if 'akku_reserve' in w:\n", "        if 'akku_reserve' in z:\n", 'WP: Akku-Untergrenze fehlt'),
     ("        teile.append('immer ' + _bis(hn))", "        teile.append('immer ' + _bis(hg))", 'Waerme verschieben: falsche Grenze'),
+    ("    stumm = _plan_schweigt(g)\n", "    stumm = False\n", 'PUMPE_ERWARTET_V1: der Satz verspricht den Plan'),
+    ("isinstance(v, dict) and v.get('entity') else wert(v)", "False else wert(v)", 'PUMPE_ERWARTET_V1: Vorgabe statt Regler'),
+    ("        if not immer and not womit:\n", "        if False:\n", 'PUMPE_ERWARTET_V1: laeuft nie bleibt ungesagt'),
     ("    return gleich if b['op'] == '==' else not gleich", "    return not gleich if b['op'] == '==' else gleich", 'Bedingung verdreht'),
 ]
 

@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V22'   # V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V23'   # V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -557,7 +557,7 @@ def regel(schluessel, *muster):
     return deko
 
 
-@regel('isg_entry', r'^WP-Anbindung: ISG-Entry ')
+@regel('isg_entry', r'^Waermepumpe: Ihre Verbindung zu Home Assistant ', r'^WP-Anbindung: ISG-Entry ')
 def r_isg_entry(L):   # WP-LESESEITE (MASTER 55), Gruppe C seit WAECHTER_V3: config_entry_attr(<Kennung>, 'state') rechnet HA (POST /api/template)
     L.n('isg_entry')   # Kennung des Config-Entry aus der Standort-Tabelle; fehlt sie: nicht pruefbar
     e = L.extra.get('isg_entry')
@@ -566,11 +566,23 @@ def r_isg_entry(L):   # WP-LESESEITE (MASTER 55), Gruppe C seit WAECHTER_V3: con
     return [e['txt']] if e['ne'] else []
 
 
+CE_VOR = 'WP-Anbindung: ISG-Entry '   # nur zwischen Vorlage und ce_aus_text
+
+
 def ce_vorlage(kennung):
     """WAECHTER_V3: die Vorlage, mit der HA den Zweig der ISG-Anbindung genau wie das YAML rechnet (Kennung aus der Tabelle, nie im Code)"""
     k = json.dumps(str(kennung))
     return ("{% set x = config_entry_attr(" + k + ", 'state') %}{{ {'ne': (x != 'loaded'), "
-            "'txt': ('WP-Anbindung: ISG-Entry ' ~ (x if x is not none else 'FEHLT'))} | to_json }}")
+            "'txt': ('" + CE_VOR + "' ~ (x if x is not none else 'FEHLT'))} | to_json }}")
+
+
+CE_TEXT = {None: 'fehlt', 'loaded': 'steht', 'setup_error': 'laesst sich nicht herstellen (Fehler beim Einrichten)', 'setup_retry': 'kommt gerade nicht zustande, Home Assistant versucht es weiter',
+           'setup_in_progress': 'wird gerade aufgebaut', 'not_loaded': 'ist ausgeschaltet oder nicht geladen', 'migration_error': 'laesst sich nach einem Update nicht herstellen',
+           'failed_unload': 'liess sich nicht sauber neu laden', 'unload_in_progress': 'wird gerade neu geladen'}   # ISG_KLAR_V1: die Zustaende eines Eintrags in Home Assistant, wie ein Mensch sie versteht
+
+
+def ce_satz(zustand):
+    return 'Waermepumpe: Ihre Verbindung zu Home Assistant ' + (CE_TEXT.get(zustand) or 'steht nicht (%s)' % js(zustand)[:60])
 
 
 def ce_aus_text(s):
@@ -580,13 +592,14 @@ def ce_aus_text(s):
     except (TypeError, ValueError):
         return None
     if isinstance(d, dict) and isinstance(d.get('ne'), bool) and isinstance(d.get('txt'), str):
-        return {'ne': d['ne'], 'txt': d['txt'][:220]}
+        z = d['txt'][len(CE_VOR):] if d['txt'].startswith(CE_VOR) else None   # ISG_KLAR_V1: die Vorlage nennt den Zustand von Home Assistant, der Mensch liest den Satz
+        return {'ne': d['ne'], 'txt': (d['txt'] if z is None else ce_satz(None if z == 'FEHLT' else z))[:220]}
     return None
 
 
 def ce_lage(zustand):
     """Selbsttest/Gate: der Zustand des Entry (Text oder None) -> {ne, txt} wie die Vorlage (StrEnum: Vergleich und Text wie der Wert)"""
-    return {'ne': zustand != 'loaded', 'txt': 'WP-Anbindung: ISG-Entry ' + ('FEHLT' if zustand is None else js(zustand))}
+    return {'ne': zustand != 'loaded', 'txt': ce_satz(zustand)}
 
 
 @regel('sg_ready', r'^WP-Leseseite tot: ')
@@ -1940,10 +1953,69 @@ EVCC_AUTOMATIK = {'battery': 'den Hausakku automatisch', 'full': 'den Hausakku u
 EVCC_MODUS = {'normal': 'auf frei', 'hold': 'auf halten', 'charge': 'auf laden', 'holdcharge': 'auf halten und laden', 'discharge': 'auf entladen'}
 
 
+# EVCC_ABGLEICH_V1 (24.12.2026): am fremden Haus gibt es den Zeugen platte.py nicht. Dort liest die App evcc alle 5 min selbst (basis/evcc_quelle.py, Zustand evcc.abgleich); fuehrt sie den
+# Hausakku ohne evcc und schaltet ihn wirklich, gilt dieselbe Regel. Stellt sie ihn ueber evcc, sagt es schon der Treiber (EVCC_KANAL_V1). Dazu der Strompreis: evcc plant das Laden der Autos mit seinem
+# eigenen Tarif, der Plan mit dem der App. Rueckweg: sed -i 's/^EVCC_ABGLEICH = True/EVCC_ABGLEICH = False/' motor/waechter.py
+EVCC_ABGLEICH = True
+
+
+def evcc_abgleich_lesen(L, katalog, home, steller_home):
+    """-> {'stand', 'akku': die App stellt den Hausakku ohne evcc, 'auto': evcc laedt die Autos, 'hut': wie evcc_hut in platte.py, 'preisgrenze', 'preis', 'pv': die Vergleiche mit dem juengsten Plan}
+    oder None (die App liest hier kein evcc). Wirft nie."""
+    try:
+        oben = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if oben not in sys.path:
+            sys.path.insert(0, oben)
+        from basis import evcc_quelle as EQ
+        z = L.z(EQ.EIDS['evcc.abgleich']) if EVCC_ABGLEICH else None
+        if z is None or not isinstance(z.attributes, dict) or z.attributes.get('stand') is None:
+            return None
+        a = z.attributes
+
+        def wer(sw):
+            try:
+                return katalog.A.stellweg(sw).get('steller')
+            except Exception:   # noqa: BLE001 -- diesen Stellweg gibt es hier nicht
+                return None
+        out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku'), 'auto': wer('auto') == 'evcc', 'preisgrenze': a.get('preisgrenze') is True,
+               'hut': dict({k: a.get(k) for k in ('steuerbar', 'optimizer', 'automatik', 'netzlade_grenze', 'entladesperre', 'modus_extern', 'netz_entladen', 'netz_entlade_grenze')}, status=js(z.state), stand=a['stand']),
+               'preis': None, 'pv': None}
+    except Exception:   # noqa: BLE001
+        return None
+    try:
+        ord_ = os.path.join(steller_home, 'verteiler')
+        with open(os.path.join(ord_, max(x for x in os.listdir(ord_) if re.match(r'plan_[0-9]{8}_[0-9]{4}\.json\Z', x))), encoding='utf-8') as f:
+            d = json.load(f)
+        if not -300 <= L.jetzt - ts(d.get('stand'), 0) <= 3600:
+            return out
+        t_ = [int(ts(x, 0)) for x in d['zeiten']]
+        out['preis'] = EQ.preis_vergleich(a.get('preis_ab'), a.get('preis_ct'), {t: c for t, c, q in zip(t_, d['preis_ct'], d['preis_quelle']) if q in ('heute', 'morgen')})   # was die App selbst nur schaetzt, zaehlt nicht
+        m_ = (dt.datetime.fromtimestamp(L.jetzt).astimezone().date() + dt.timedelta(days=1)).isoformat()
+        P = [x for t, x in zip(d['zeiten'], d['reihen']['pv']) if js(t)[:10] == m_]
+        out['pv'] = EQ.pv_vergleich(a.get('pv_morgen_kwh'), sum(P)) if len(P) >= 92 else None
+    except Exception:   # noqa: BLE001 -- kein Plan, ein alter Plan: dann gibt es nichts zu vergleichen
+        pass
+    return out
+
+
+def _evcc_hut(L):
+    """-> (evcc_hut, Minuten seit der Zeuge schrieb): vom Rechner, sonst von der App (EVCC_ABGLEICH_V1)"""
+    x = L.extra.get('evcc_abgleich')
+    try:
+        p, pm = L.platte()
+    except NichtDa:
+        if not x:
+            raise
+        p, pm = None, 9999
+    h = p.attributes.get('evcc_hut') if p is not None else None
+    if isinstance(h, dict) or not x:
+        return h, pm
+    return (x['hut'], 0) if x.get('akku') else (None, pm)
+
+
 @regel('evcc_hut', r'^evcc kann den Hausakku mitsteuern')
 def r_evcc_hut(L):   # SYSCHECK_V66 EIN_HUT_V1, Gruppe B seit WAECHTER_V3 (HALTEN aus befund_reif des Vortakts)
-    p, pm = L.platte()
-    h = p.attributes.get('evcc_hut') if p is not None else None
+    h, pm = _evcc_hut(L)
     if not (pm <= S['lxc_max_min'] and isinstance(h, dict) and not js(h.get('status')).startswith('AUS')):
         return []
     if js(h.get('status')) == 'OK' and (L.jetzt - ts(h.get('stand'), 0)) / 60 <= S['evcc_max_min']:
@@ -3832,11 +3904,11 @@ def evcc_kanal_texte(L):   # EVCC_KANAL_V1
         out.append((satz([EVCC_KANAL_NAMEN[x] for x in weg]) + ' seit ' + _eingang_uhr(min(S_[x][1] for x in weg)) + ' -- ' +
                     ('die Adresse von evcc fehlt in der App' if getattr(L, 'evcc_da', True) is False else 'die App erreicht die Steuerung ueber evcc nicht, bitte die App neu starten'), weg))
     try:
-        hut = bool(r_evcc_hut(L))
+        hut = ' '.join(r_evcc_hut(L))
     except Exception:   # noqa: BLE001 -- dort gibt es diesen Zeugen nicht
-        hut = False
+        hut = ''
     for x in A:
-        if x in S_ and S_[x][0] == 'fehler' and reif([x]) and not (hut and x != 'sg_ready' and any(S_[x][2] == w for _m, w in EVCC_KANAL_WORTE[2:])):   # das sagt schon evcc_hut
+        if x in S_ and S_[x][0] == 'fehler' and reif([x]) and not (hut and x != 'sg_ready' and any(S_[x][2] == w for _m, w in EVCC_KANAL_WORTE[2:]) and (S_[x][2] != EVCC_KANAL_WORTE[2][1] or 'Optimierer' in hut)):   # das sagt schon evcc_hut
             out.append((satz([EVCC_KANAL_NAMEN[x]]) + ' seit ' + _eingang_uhr(S_[x][1]) + ' -- ueber evcc: ' + S_[x][2], [x]))
     return out
 
@@ -4634,6 +4706,24 @@ def h_evcc(L):   # SYSCHECK_V66 EIN_HUT_V1 (Hinweis)
         return []
     if (st != 'OK' or m > S['evcc_max_min']) and m > S['evcc_karenz_min']:
         return ['evcc nicht lesbar seit ' + js(m) + ' min (Grenze ' + js(S['evcc_karenz_min']) + ') -- ob evcc den Hausakku mitsteuert, ist nicht geprueft']
+    return []
+
+
+@hinweis('h_evcc_preis', r'^evcc (kennt die wechselnden Strompreise nicht|rechnet mit |haelt andere Stunden )')
+def h_evcc_preis(L):   # EVCC_ABGLEICH_V1: nur, wo evcc die Autos laedt
+    x = L.extra.get('evcc_abgleich') or {}
+    v = x.get('preis') or {}
+    if not (x.get('auto') and v.get('art')) or (L.jetzt - ts(x.get('stand'), 0)) / 60 > S['evcc_max_min']:
+        return []
+    ct = lambda y: ('%.1f' % y).replace('.', ',')
+    if v['art'] == 'evcc_fest':
+        return ['evcc kennt die wechselnden Strompreise nicht -- ein Ladeplan dort trifft die billigen Stunden nicht, bitte in evcc deinen Stromtarif eintragen']
+    if v['art'] == 'app_fest':
+        return ['evcc rechnet mit wechselnden Strompreisen, die App mit einem festen -- bitte unter Konfigurieren den Strompreis pruefen']
+    if v['art'] == 'zeit':
+        return ['evcc haelt andere Stunden fuer billig als die App, im Mittel sind sie ' + ct(v['mehr_ct']) + ' ct je kWh teurer -- bitte den Stromtarif in evcc pruefen, vielleicht fehlt dort das Netzentgelt']
+    if x.get('preisgrenze'):   # ohne eine Preisgrenze in evcc aendert die Hoehe allein nichts am Laden
+        return ['evcc rechnet mit einem anderen Strompreis als die App, im Mittel ' + ct(v['evcc_ct']) + ' statt ' + ct(v['app_ct']) + ' ct je kWh -- deine Preisgrenze in evcc greift dann anders als im Plan, bitte den Stromtarif in evcc pruefen']
     return []
 
 
@@ -5468,7 +5558,16 @@ def katalog_laden():
 def ha_lesen():
     """-> {entity_id: zustand} ueber basis.zugang/basis.ha (ein GET /api/states, Zeitgrenze HA_ZEIT_S)"""
     from basis import ha, zugang
-    return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).zustaende()
+    Z = ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).zustaende()
+    if Z and EVCC_ABGLEICH:   # EVCC_ABGLEICH_V1: zustaende() bringt aus der Ablage der App nur mit, was der Standort als Rolle nennt; der Abgleich ist keine
+        try:
+            from basis import evcc_quelle as EQ
+            z = ha._app_quelle(EQ.EIDS['evcc.abgleich'])
+            if z is not None:
+                Z.setdefault(z['entity_id'], z)
+        except Exception:   # noqa: BLE001 -- dann gibt es den Vergleich nicht, der Waechter laeuft weiter
+            pass
+    return Z
 
 
 def schreibe_atomar(pfad, d):
@@ -5599,6 +5698,9 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
         ex_['last_wartet'] = lw_   # ANSCHLUSS_LAST_V1
     if lf_ is not None:
         ex_[LADEN_FEHLT_MERKER] = lf_
+    ea_ = evcc_abgleich_lesen(L0, katalog, home, sh_ if os.path.isabs(sh_) else home)
+    if ea_:
+        ex_['evcc_abgleich'] = ea_   # EVCC_ABGLEICH_V1
     L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra=ex_)
     L.melder = wer_   # OHNE_RECHNER_V1
     L.evcc_da = (os.environ if env is None else env).get('ES_EVCC') != 'nein'   # start.py: gibt es eine evcc-Adresse?
@@ -5625,6 +5727,8 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
         stand['befund_neu'] = []
     d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml={'lesbar': False, 'grund': 'V4: der Sensor ist der eigene'}, zustaende=len(Z),
              saat=L.vorher.get('saat'), stand=stand, gesendet=pub, **v)
+    if ea_ and (jetzt - ts(ea_['stand'], 0)) / 60 <= S['evcc_max_min']:
+        d['evcc_abgleich'] = {k: ea_[k] for k in ('stand', 'auto', 'preisgrenze', 'preis', 'pv')}   # Leser: motor.py zugang_schreiben (Konfigurieren, Zugaenge der App)
     d['meldet'] = pub['ok']
     d['anzeige'] = dict(anzeige_teil(stand), jung=[worte(t) for t in jung_])   # OHNE_RECHNER_V1: die Texte in der Wortliste fuer die Integration (Systemcheck-Sensor, Melder)
     d['je_geschrieben'] = d['je_geschrieben'] or pub['ok']
@@ -6279,6 +6383,81 @@ def selbsttest_last_wartet(ck, tmp, j):   # ANSCHLUSS_LAST_V1
         ck([len(b) for b in x] == [0, 1, 0] and ': Waermepumpe braucht etwa 3,0 kW, erlaubt sind 10,0 kW' in x[1][0] and len(worte(x[1][0])) <= 220, 'netz_grenze: die Waermepumpe wartet gut zwei Stunden auf Platz -> Meldung, laeuft sie, ist es vorbei (%s)' % x)
     finally:
         anschluss.last_grenze_kw = alt
+
+
+def selbsttest_evcc_abgleich(ck, tmp, j):   # EVCC_ABGLEICH_V1
+    """was die App selbst aus evcc liest, mit dem echten Leser (basis/evcc_quelle.py), dem juengsten Plan und dem ganzen Lauf"""
+    global EVCC_ABGLEICH
+    from basis import evcc_quelle as EQ
+    from zoneinfo import ZoneInfo
+    h = os.path.join(tmp, 'evcc_abgleich')
+    for x in ('motor', 'verteiler'):
+        os.makedirs(os.path.join(h, x))
+    j = int(j) // 900 * 900 + 420
+    iso = lambda t: dt.datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')
+    tz = ZoneInfo('Europe/Berlin'); q0 = j - 420
+
+    class A(KatAttrappe):
+        W = {}
+
+        def stellweg(self, n):
+            return {'steller': self.W[n]}
+
+    def plan(name='plan_20261224_1200.json', ct=None, stand=None, pv=0.05):
+        zt = [q0 + 900 * i for i in range(192)]
+        with open(os.path.join(h, 'verteiler', name), 'w') as f:
+            json.dump({'stand': iso(j - 60 if stand is None else stand), 'zeiten': [iso(t) for t in zt], 'preis_ct': [preis(t) if ct is None else ct for t in zt],
+                       'preis_quelle': ['heute'] * 60 + ['morgen'] * 60 + ['prognose'] * 72, 'reihen': {'pv': [pv] * 192}}, f)
+    preis = lambda t: 30.0 + 8.0 * ((t // 3600) % 24 > 12)
+
+    def lies(steller='ha_profil', scharf=True, auto='evcc', minus=0.0, kat=True, ganz=False, spaet=0, **k):
+        with open(os.path.join(h, 'motor', 'scharf.json'), 'w') as f:
+            json.dump({'fassung': 'SCHARF_V1', 'stellwege': {'hausakku': {'scharf': scharf}}}, f)
+        a = A(); a.W = {n: w for n, w in (('hausakku', steller), ('auto', auto)) if w}
+        st = dict({'battery': {'devices': [{'controllable': True}]}, 'loadpoints': [{'title': 'A', 'smartCostLimit': 0.1}], 'optimizer': False, 'optimizerAutomatic': 'off', 'batteryDischargeControl': False,
+                   'forecast': {'grid': [[q0 + 900 * i, q0 + 900 * (i + 1), (preis(q0 + 900 * i) - minus) / 100.0] for i in range(150)]}}, **k)
+        Z = {e: dict(z, entity_id=e, last_changed=iso(j), last_updated=iso(j)) for e, z in EQ.zustaende(st, dt.datetime.fromtimestamp(j, tz), tz)['zustaende'].items()}
+        L0 = Lage(Z, j, {}, Katalog(a)); x = evcc_abgleich_lesen(L0, Katalog(a) if kat else None, h, h)
+        if ganz:   # der ganze Takt: liest selbst, meldet und legt den Vergleich fuer die Oberflaeche ab
+            return lauf(home=h, jetzt=j + spaet, lies=lambda: Z, namen={}, katalog=Katalog(a), setze=lambda *y: None, frei=False, geraete=lambda k_, hh: None, env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})[0]
+        return x, Lage(Z, j, {}, Katalog(a), extra={'evcc_abgleich': x} if x else {})
+    texte = lambda f, x: f(x[1])
+    np_ = lambda x: _wirft_nichtda(lambda: r_evcc_hut(x[1]))
+    an = {'batteryDischargeControl': True}
+    x = lies(**an); ck(x[0]['akku'] is True and x[0]['auto'] is True and x[0]['preis'] is None and x[0]['pv'] is None and 'evcc sperrt das Entladen' in ''.join(texte(r_evcc_hut, x)), 'evcc_abgleich: am fremden Haus ohne Rechner meldet dieselbe Regel die Entladesperre (%s)' % x[0])
+    ck([len(texte(r_evcc_hut, lies(**k))) for k in ({}, {'batteryGridChargeLimit': 0.0}, {'optimizer': True, 'optimizerAutomatic': 'battery'}, {'optimizer': True}, {'batteryModeExternal': 'hold'}, dict(an, battery={'devices': [{'controllable': False}]}))] == [0, 1, 1, 0, 1, 0],
+       'evcc_abgleich: Netzladen, Automatik, ein anderes Programm; nicht, wenn evcc den Akku nicht stellen kann')
+    ck([texte(r_evcc_hut, lies(**dict(an, **k))) for k in ({'steller': 'evcc'}, {'steller': 'niemand'}, {'steller': None}, {'scharf': False})] == [[]] * 4 or [np_(lies(**dict(an, **k))) for k in ({'steller': 'evcc'}, {'steller': 'niemand'}, {'steller': None}, {'scharf': False})] == [True] * 4,
+       'evcc_abgleich: stellt die App den Akku ueber evcc, gar nicht oder noch nicht, steuern nicht zwei')
+    plan()
+    ck(lies()[0]['preis'] == {'art': None, 'evcc_ct': lies()[0]['preis']['app_ct'], 'app_ct': lies()[0]['preis']['app_ct'], 'mehr_ct': 0.0, 'viertel': 120} and texte(h_evcc_preis, lies()) == [], 'evcc_abgleich: gleicher Preis, verglichen nur, was die App wirklich kennt (%s)' % lies()[0]['preis'])
+    t = [texte(h_evcc_preis, lies(minus=14.0, **k)) for k in ({}, {'auto': 'ha_profil'}, {'loadpoints': [{'title': 'A'}]})]
+    ck(len(t[0]) == 1 and 'im Mittel ' in t[0][0] and t[1:] == [[], []], 'evcc_abgleich: evcc ohne Netzentgelt -> ein Hinweis, nur wo evcc laedt und eine Preisgrenze steht (%s)' % t)
+    g_ = {'forecast': {'grid': [[q0 + 900 * i, q0 + 900 * (i + 1), 0.3] for i in range(150)]}}; plan('plan_20261224_1215.json', pv=0.2)
+    y = lies(**dict(g_, loadpoints=[])); ck('wechselnden Strompreise nicht' in ''.join(texte(h_evcc_preis, y)), 'evcc_abgleich: ein fester Tarif in evcc')
+    plan('plan_20261224_1230.json', ct=33.0); ck('die App mit einem festen' in ''.join(texte(h_evcc_preis, lies())), 'evcc_abgleich: der juengste Plan zaehlt; fest in der App')
+    plan('plan_20261224_1245.json', stand=j - 3700); ck(lies()[0]['preis'] is None and texte(h_evcc_preis, lies()) == [], 'evcc_abgleich: ein alter Plan zaehlt nicht')
+    plan('plan_20261224_1300.json', pv=0.2); s_ = {'solar': {'tomorrow': {'energy': 4000.0, 'complete': True}}}
+    ck(lies(forecast=s_)[0]['pv'] == {'evcc_kwh': 4.0, 'app_kwh': 19.2, 'weit': True} and lies()[0]['pv'] is None, 'evcc_abgleich: PV morgen (%s)' % lies(forecast=s_)[0]['pv'])
+    d = lies(ganz=True, minus=14.0, **an); w_ = d.get('evcc_abgleich') or {}
+    ck([t_ for t_ in d['stand']['hinweise'] if t_.startswith('evcc rechnet mit einem anderen')] and [t_ for t_ in d['stand']['befunde'] if t_.startswith('evcc kann den Hausakku mitsteuern')]
+       and sorted(w_) == ['auto', 'preis', 'preisgrenze', 'pv', 'stand'] and w_['preis']['art'] == 'hoehe', 'evcc_abgleich: der ganze Takt meldet beides und legt den Vergleich ab (%s)' % w_)
+    ck('evcc_abgleich' not in lies(ganz=True, spaet=1000), 'evcc_abgleich: liest die App evcc nicht mehr, steht kein alter Vergleich in der Datei')
+    x = lies(**an); x[1].jetzt += 1000; ck(texte(r_evcc_hut, x) == [] and texte(h_evcc_preis, x) == [], 'evcc_abgleich: liest die App evcc nicht mehr, wird nichts neu gemeldet')
+    ck(lies(kat=False, **an)[0]['akku'] is False and evcc_abgleich_lesen(Lage({}, j, {}, None), None, h, h) is None, 'evcc_abgleich: ohne lesbaren Standort, ohne evcc')
+    EVCC_ABGLEICH = False
+    try:
+        ck(lies(**an)[0] is None, 'evcc_abgleich: Rueckweg')
+    finally:
+        EVCC_ABGLEICH = True
+
+
+def _wirft_nichtda(f):
+    try:
+        f()
+    except NichtDa:
+        return True
+    return False
 
 
 def selbsttest_laden_fehlt(ck, tmp, j):   # LADEN_FEHLT_V1 (WAECHTER_V18)
@@ -7301,12 +7480,14 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
        and '-- die App erreicht' in r([K(ak, be, alter=400)])[0], 'EVCC_KANAL_STOPP_V1: bleibt es bei BEENDET, laeuft der Treiber nicht')
     ck(r([K(ak, fo)]) == satz_('Hausakku', EVCC_KANAL_WORTE[0][1]), 'EVCC_KANAL_STOPP_V1: der Folge-Befund in Klartext')
     alt_h, m_ = globals()['r_evcc_hut'], []
-    globals()['r_evcc_hut'] = lambda L: ['evcc kann den Hausakku mitsteuern']   # noqa: E731
+    globals()['r_evcc_hut'] = lambda L: ['evcc kann den Hausakku mitsteuern -- der evcc-Optimierer steuert den Hausakku automatisch']   # noqa: E731
     try:
         m_ = [r([K(ak, Q['opt'])]), len(r([K(ak, fo)])), len(r([K(wp, Q['opt'])]))]
+        globals()['r_evcc_hut'] = lambda L: ['evcc kann den Hausakku mitsteuern -- evcc sperrt das Entladen des Hausakkus']   # noqa: E731
+        m_.append(len(r([K(ak, Q['opt'])])))
     finally:
         globals()['r_evcc_hut'] = alt_h
-    ck(m_ == [[], 1, 1], 'EVCC_KANAL_STOPP_V1: den Optimierer am Akku meldet schon evcc_hut (%s)' % m_)
+    ck(m_ == [[], 1, 1, 1], 'EVCC_KANAL_STOPP_V1: den Optimierer am Akku meldet schon evcc_hut, sonst bleibt die Meldung (%s)' % m_)
     ck(r([K(wp, LEER)], grund='alt')[0].endswith(': alt') and r([K(wp, LEER), K(ak, 'FEHLER: Schreiben: y')])[1:] == ['Hausakku folgt dem Plan nicht seit ' + U(-300) + ' -- ueber evcc: Schreiben: y'],
        'EVCC_KANAL_V1: der gemeldete Grund bleibt; zwei Ursachen, zwei Meldungen')
     ck(r([K(wp, alter=299)]) == [] and r([K(wp, alter=400), K(ak, alter=400)]) == ['Waermepumpe und Hausakku folgen dem Plan nicht seit ' + U(-300) + ' -- die App erreicht die Steuerung ueber evcc nicht, bitte die App neu starten'],
@@ -7947,6 +8128,18 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     (" and u.get('absenken_ab') is None", "", 'RAUM_FEHLT_V1: schweigt schon ab dem Eintragen des Urlaubs'),
     (" or _abgesenkt(a):", ":", 'RAUM_FEHLT_V1: meldet im Urlaub'),
     ("if alt.get('wert') == raum else jetzt}", "if False else jetzt}", 'RAUM_FEHLT_V1: merkt nicht, seit wann der Wert steht'),
+    ("        ex_['evcc_abgleich'] = ea_ ", "        pass ", 'EVCC_ABGLEICH_V1: der Lauf reicht den Vergleich nicht weiter'),
+    ("                Z.setdefault(z['entity_id'], z)", "                pass", 'EVCC_ABGLEICH_V1: der Waechter der App findet den Vergleich nicht'),
+    ("    if ea_ and (jetzt - ts(ea_['stand'], 0)) / 60 <= S['evcc_max_min']:", "    if ea_:", 'EVCC_ABGLEICH_V1: ein alter Vergleich bleibt in der Datei'),
+    ("in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku')", "in ('eigen', 'ha_profil')", 'EVCC_ABGLEICH_V1: meldet, bevor die App schaltet'),
+    ("wer('hausakku') in ('eigen', 'ha_profil') and", "wer('hausakku') in ('eigen', 'ha_profil', 'evcc') and", 'EVCC_ABGLEICH_V1: meldet doppelt, was der Treiber sagt'),
+    ("if q in ('heute', 'morgen')})", "})", 'EVCC_ABGLEICH_V1: vergleicht mit geschaetzten Preisen'),
+    ("        if not -300 <= L.jetzt - ts(d.get('stand'), 0) <= 3600:\n            return out\n", "", 'EVCC_ABGLEICH_V1: ein alter Plan zaehlt'),
+    ("os.path.join(ord_, max(x for x", "os.path.join(ord_, min(x for x", 'EVCC_ABGLEICH_V1: der aelteste Plan'),
+    ("    if isinstance(h, dict) or not x:\n        return h, pm\n", "    if not x:\n        return h, pm\n", 'EVCC_ABGLEICH_V1: der Rechner geht nicht mehr vor'),
+    ("    if x.get('preisgrenze'):   #", "    if True:   #", 'EVCC_ABGLEICH_V1: meldet die Hoehe auch ohne Preisgrenze'),
+    ("if not (x.get('auto') and v.get('art'))", "if not v.get('art')", 'EVCC_ABGLEICH_V1: auch wo evcc nicht laedt'),
+    (" or 'Optimierer' in hut)", ")", 'EVCC_ABGLEICH_V1: die Entladesperre verdeckt den Optimierer'),
     ("'raum': raum, 'kalt': kalt, 'steht_ab': sab, 'kuehl_ab': kab, 'steht': steht}\n    L._c", "'kalt': kalt}\n    L._c", 'RAUM_FEHLT_V1: der Merker fehlt'),
 ]
 
@@ -8059,6 +8252,10 @@ def _job(tab, kl):
 
 def _pl(**a):
     return {'aus.platte_frei': {'a': a}}
+
+
+def _EA(x=None, **p):   # EVCC_ABGLEICH_V1
+    return {'_extra': {'evcc_abgleich': dict({'stand': '{T-60}', 'auto': True, 'preisgrenze': True, 'preis': dict({'evcc_ct': 15.1, 'app_ct': 29.3, 'mehr_ct': 4.2}, **p)}, **(x or {}))}}
 
 
 def _sp(**s):
@@ -8593,8 +8790,8 @@ KO = {'wp_letzter_verdichterlauf': {'s': '8.5', 'a': {'start': '{T-1500}', 'ende
 
 FAELLE += [   # WAECHTER_V3: Gruppe B (Vortakt/Merker in _vorher) und C (_ce)
     ('isg_entry', 'geladen', {'_ce': 'loaded'}, []),
-    ('isg_entry', 'Fehler beim Einrichten', {'_ce': 'setup_error'}, ['WP-Anbindung: ISG-Entry setup_error']),
-    ('isg_entry', 'Entry fehlt', {'_ce': '-'}, ['WP-Anbindung: ISG-Entry FEHLT']),
+    ('isg_entry', 'Fehler beim Einrichten', {'_ce': 'setup_error'}, ['Waermepumpe: Ihre Verbindung zu Home Assistant laesst sich nicht herstellen (Fehler beim Einrichten)']),
+    ('isg_entry', 'Entry fehlt', {'_ce': '-'}, ['Waermepumpe: Ihre Verbindung zu Home Assistant fehlt']),
     ('isg_entry', 'nicht gelesen', {'_ce': '?'}, 'np'),
     ('auto_deckel_rueckfall', 'scharf', {}, []),
     ('auto_deckel_rueckfall', 'Rueckfall bei frischem Plan', ADR, ['Auto-Deckel scharf, aber im Rueckfall (evcc tot) -- beim Laden sperrt F1']),
@@ -8657,6 +8854,9 @@ FAELLE += [   # WAECHTER_V3: Gruppe B (Vortakt/Merker in _vorher) und C (_ce)
     ('evcc_hut', 'fuenf Gruende', _pl(evcc_hut=dict(EV, netzlade_grenze=0.2, entladesperre=True, modus_extern='hold', netz_entladen=True)),
      [EVT + 'evcc laedt den Hausakku aus dem Netz, sobald der Strom billig genug ist, evcc sperrt das Entladen des Hausakkus beim schnellen oder geplanten Laden des Autos, '
       'ein anderes Programm stellt den Hausakku ueber evcc auf halten, evcc darf den Hausakku ins Netz entladen -- in evcc']),
+    ('evcc_hut', 'der Rechner liest evcc selbst, die App auch', dict(_pl(evcc_hut=dict(EV)), **_EA({'akku': True, 'hut': dict(EV, entladesperre=True)})), []),
+    ('evcc_hut', 'nur die App liest evcc', _EA({'akku': True, 'hut': dict(EV, entladesperre=True)}), [EVT + 'evcc sperrt das Entladen des Hausakkus beim schnellen oder geplanten Laden des Autos']),
+    ('evcc_hut', 'nur die App liest evcc, den Akku stellt sie nicht', _EA({'akku': False, 'hut': dict(EV, entladesperre=True)}), []),
     ('evcc_hut', 'Modus unbekannt', _pl(evcc_hut=dict(EV, modus_extern='Laber')), [EVT + 'ein anderes Programm stellt den Hausakku ueber evcc (Modus unbekannt)']),
     ('evcc_hut', 'Modus leer', _pl(evcc_hut=dict(EV, modus_extern='unknown')), []),
     ('evcc_hut', 'Baustein aus', _pl(evcc_hut={'status': 'AUS: kein Auto'}), []),
@@ -9003,6 +9203,14 @@ FAELLE_H = [
     ('h_text_leck', 'leer', _ve(text_leck=''), []),
     ('h_3em', 'unavailable', {'wp.leistung_gemessen_w': {'s': 'unavailable'}}, ['3EM unlesbar: {o:wp.leistung_gemessen_w} = unavailable']),
     ('h_3em', 'Null gilt', {'wp.leistung_gemessen_w': {'s': '0'}}, []),
+    ('h_evcc_preis', 'fester Tarif in evcc', _EA(art='evcc_fest'), ['evcc kennt die wechselnden Strompreise nicht']),
+    ('h_evcc_preis', 'fester Preis in der App', _EA(art='app_fest'), ['evcc rechnet mit wechselnden Strompreisen, die App mit einem festen']),
+    ('h_evcc_preis', 'andere Stunden', _EA(art='zeit'), ['evcc haelt andere Stunden fuer billig als die App, im Mittel sind sie 4,2 ct je kWh teurer']),
+    ('h_evcc_preis', 'andere Hoehe', _EA(art='hoehe'), ['evcc rechnet mit einem anderen Strompreis als die App, im Mittel 15,1 statt 29,3 ct je kWh']),
+    ('h_evcc_preis', 'andere Hoehe, keine Preisgrenze', _EA({'preisgrenze': False}, art='hoehe'), []),
+    ('h_evcc_preis', 'evcc laedt hier nicht', _EA({'auto': False}, art='zeit'), []),
+    ('h_evcc_preis', 'passt', _EA(art=None), []),
+    ('h_evcc_preis', '16 min alt', _EA({'stand': '{T-960}'}, art='zeit'), []),
     ('h_kosten_zeuge', 'ohne status', {'netz_saldo': {'a': {'status': DEL}}}, ['Kosten-Zeuge: kein status']),
     ('h_kosten_zeuge', 'FEHLER', {'netz_saldo': {'a': {'status': 'FEHLER: Tibber tot'}}}, ['Kosten-Zeuge: FEHLER: Tibber tot']),
     ('h_kosten_zeuge', 'OK', {'netz_saldo': {'s': '-3.1', 'a': {'status': 'OK'}}}, []),
@@ -9939,8 +10147,9 @@ def selbsttest():
            and not v2['saat'] and v2['befunde'] == ['eigen'] and v2['letzter_start'] == ya['letzter_start'] and v3['letzter_start'] == 'alt',
            'Vortakt: Saat aus dem YAML vor V3, danach der eigene Stand; letzter_start aus dem YAML, solange es ihn gibt')
         # 4e Config-Entry: Vorlage und Antwort
-        ck('KENNUNG' in ce_vorlage('KENNUNG') and 'config_entry_attr' in ce_vorlage('K') and ce_aus_text('{"ne": true, "txt": "WP-Anbindung: ISG-Entry not_loaded"}') == {'ne': True, 'txt': 'WP-Anbindung: ISG-Entry not_loaded'}
-           and ce_aus_text('kaputt') is None and ce_aus_text('{"ne": 1, "txt": "x"}') is None and ce_lage('loaded') == {'ne': False, 'txt': 'WP-Anbindung: ISG-Entry loaded'},
+        ck('KENNUNG' in ce_vorlage('KENNUNG') and 'config_entry_attr' in ce_vorlage('K') and ce_aus_text('{"ne": true, "txt": "WP-Anbindung: ISG-Entry not_loaded"}') == {'ne': True, 'txt': 'Waermepumpe: Ihre Verbindung zu Home Assistant ist ausgeschaltet oder nicht geladen'}
+           and ce_aus_text('{"ne": true, "txt": "WP-Anbindung: ISG-Entry FEHLT"}')['txt'] == ce_satz(None) and ce_satz('ganz_neu').endswith('steht nicht (ganz_neu)')
+           and ce_aus_text('kaputt') is None and ce_aus_text('{"ne": 1, "txt": "x"}') is None and ce_lage('loaded') == {'ne': False, 'txt': 'Waermepumpe: Ihre Verbindung zu Home Assistant steht'},
            'Config-Entry: Vorlage mit Kennung, Antwort streng gelesen')
         # 5 Zuordnung und Vergleich
         L = fall_lage({'kreis_haus': None, 'kreis_ng': {'s': 'unavailable'}, 'luefter_tor': {'lu': 960}}, TAB_TEST, Katalog(KatAttrappe()), j)   # V12: Tor statt Politik (YAML_ABBAU_V1)
@@ -10121,6 +10330,18 @@ def selbsttest():
             d4, p4 = lauf(home2, j, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
             ck(d4['ok'] and d4['zustaende'] == len(Zh) and gesehen == [('/api/states', True)] and tok not in open(p4).read(),
                'echter Leseweg: ein GET /api/states mit Bearer aus der Umgebung, Token nicht in der Datei (%s)' % [g[0] for g in gesehen])
+            from basis import evcc_quelle as EQ   # EVCC_ABGLEICH_V1: was die App aus evcc holt, liegt nur in ihrer Ablage, nie in HA
+            ea_, abl_ = [], os.path.join(tmp, 'ablage_app'); os.makedirs(abl_)
+            es_ = {'state': 'OK', 'attributes': {'stand': iso(j - 60), 'preisgrenze': True}, 'entity_id': EQ.EIDS['evcc.abgleich'], 'last_changed': iso(j - 60), 'last_updated': iso(j - 60)}
+            for ab_ in (3600, -60):   # frisch, danach verfallen
+                with open(os.path.join(abl_, es_['entity_id'] + '.json'), 'w') as f:
+                    json.dump({'eid': es_['entity_id'], 'overlay': es_, 'verfall': {'s': 900, 'ab': iso(time.time() + ab_), 'zustand': dict(es_, state='unavailable', attributes={})}}, f)
+                os.environ['ES_ABLAGE'] = abl_
+                try:
+                    ea_.append((lauf(os.path.join(tmp, 'home_ablage'), j, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))[0].get('evcc_abgleich') or {}).get('preisgrenze'))
+                finally:
+                    os.environ.pop('ES_ABLAGE', None)
+            ck(ea_ == [True, None], 'evcc_abgleich: der Waechter der App liest ihn aus ihrer Ablage, nach dem Verfall nicht mehr (%s)' % ea_)
             os.environ['HASS_TOKEN'] = 'falsch-' + tok[:4]
             d5, _ = lauf(home2, j, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
             ck(d5['ok'] is False and d5['grund'] == 'HA nicht lesbar (HTTPError)', 'falsches Token -> ok false (HTTPError), kein Befund aus Luft')
@@ -10157,6 +10378,7 @@ def selbsttest():
         selbsttest_vorgabe_fehlt(ck, tmp, j)   # VORGABE_FEHLT_V1
         from basis import anschluss as anschluss_
         anschluss_.mit_last(selbsttest_last_wartet, ck, tmp, j)
+        selbsttest_evcc_abgleich(ck, tmp, j)   # EVCC_ABGLEICH_V1
         selbsttest_laden_fehlt(ck, tmp, j)   # LADEN_FEHLT_V1 (WAECHTER_V18)
         selbsttest_ohne_rechner(ck, tmp, j)   # OHNE_RECHNER_V1 (WAECHTER_V13)
         selbsttest_test_frist(ck, tmp, j)   # TEST_FRIST_V1 (WAECHTER_V13)

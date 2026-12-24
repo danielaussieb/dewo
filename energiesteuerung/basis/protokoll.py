@@ -56,7 +56,7 @@ GEHEIM_ENV = re.compile(r'token|pass|secret|key|schluessel|zugang|cred|auth', re
 GEHEIM_JSON_KEY = re.compile(r'token|passw|secret|api_?key|zugang|cred|auth', re.I)
 JWT = re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}')
 BEARER = re.compile(r'(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}')
-GEHEIM_RX = re.compile(r'(?P<kw>(?<![A-Za-z0-9])\w{0,40}?(?:TOKEN|PASSWORD|PASSWORT|PASSWD|PASS|PWD|PW|SECRET|GEHEIMNIS|KENNWORT|API_?KEY|KEY|SCHLUESSEL|AUTH)\w{0,20}["\']?\s*[:=]\s*(?:(?:Bearer|Basic|Token|Digest|Negotiate)\s+)?)(?:"(?:[^"\\\n]|\\.)*"?|\'(?:[^\'\\\n]|\\.)*\'?|[^\s"\']{3,})'
+GEHEIM_RX = re.compile(r'(?P<kw>(?<![A-Za-z0-9])\w{0,40}?(?:TOKEN|PASSWORD|PASSWORT|PASSWD|(?<!ENG)PASS|PWD|PW|SECRET|GEHEIMNIS|KENNWORT|API_?KEY|KEY|SCHLUESSEL|AUTH)\w{0,20}["\']?\s*[:=]\s*(?:(?:Bearer|Basic|Token|Digest|Negotiate)\s+)?)(?:"(?:[^"\\\n]|\\.)*"?|\'(?:[^\'\\\n]|\\.)*\'?|[^\s"\']{3,})'
                        r'|(?P<b>\bBearer\s+)[\w.-]{6,}'
                        r'|eyJ[\w-]{10,}\.[\w.-]*|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.I)   # wortgleich diagnostics.py _GEHEIM (Integration, DIAGNOSE_V1)
 GESCHWAERZT = '<GEHEIM>'
@@ -351,6 +351,22 @@ def _starts(texte, quelle, wort):
     return aus
 
 
+def _wert_rahmen(kw, v):
+    """JSON_LESBAR_V1 (24.12.2026), rein: (Wert ohne Rahmen, was davor, was danach stehen bleibt). Anfuehrungszeichen, Komma und Klammern gehoeren nicht zum
+    Geheimnis: ohne sie war jede Datei mit "schluessel": true oder "engpass": null kein JSON mehr (Export 24.12.: Zustand des Motors und alle Plaene).
+    Eine nackte Zahl hinter einem JSON-Schluessel bekommt Anfuehrungszeichen."""
+    if v[:1] in ('"', "'"):
+        zu = len(v) > 1 and v.endswith(v[0])
+        return (v[1:-1] if zu else v[1:]).strip('"\''), v[0], v[0] if zu else ''
+    if not re.sub(r'true|false|null|[][{},:;]', '', v):   # leere Liste, leeres Objekt, nur Wahrheitswerte
+        return '', '', ''
+    rest = v.rstrip(',;}])')
+    q = '"' if re.search(r'"\s*:\s*$', kw) else ''
+    if q and v[0] == '[':   # eine Liste nackter Zahlen bleibt eine Liste
+        return rest[1:], '["', q + (v[len(rest):] or '')
+    return rest, q, q + v[len(rest):]
+
+
 class _Geheim:
     def __init__(self, werte):
         self.werte = sorted({w for w in werte if isinstance(w, str) and len(w) >= WERT_MIN}, key=len, reverse=True)
@@ -368,11 +384,12 @@ class _Geheim:
         self.n += k
 
         def kv(m):
-            v = m.group(0)[len(m.group('kw') or m.group('b') or ''):]
-            if GESCHWAERZT in v or v.strip('"\'') in ('', 'null', 'None', 'none', 'true', 'false', '-'):
+            kw = m.group('kw') or m.group('b') or ''
+            v, vorn, hinten = _wert_rahmen(kw, m.group(0)[len(kw):])
+            if GESCHWAERZT in v or v in ('', 'null', 'None', 'none', 'true', 'false', '-'):
                 return m.group(0)
             self.n += 1
-            return (m.group('kw') or m.group('b') or '') + GESCHWAERZT
+            return kw + vorn + GESCHWAERZT + hinten
         text = GEHEIM_RX.sub(kv, text)
         return text, self.n - n0
 
@@ -390,10 +407,37 @@ class _Geheim:
         return None
 
 
+def _unter_schluessel(g, v):   # der Wert eines Schluessels, dessen Name ein Geheimnis meint
+    if isinstance(v, (list, tuple)):
+        return [_unter_schluessel(g, x) for x in v]
+    if isinstance(v, (str, int, float)) and not isinstance(v, bool) and v not in ('', GESCHWAERZT):
+        g.n += 1
+        return GESCHWAERZT
+    return _werte_schwaerzen(g, v)
+
+
+def _einmalig(paare):
+    """JSON_LESBAR_V1: ein doppelter Schluessel -> ValueError; json.loads behielte nur den letzten Wert, der erste ginge ungesehen hinaus."""
+    d = dict(paare)
+    if len(d) != len(paare):
+        raise ValueError('Schluessel doppelt')
+    return d
+
+
+def _json_schwaerzen(g, t):
+    """JSON_LESBAR_V1: eine JSON-Datei Wert fuer Wert (auch JSON als Text in JSON) -> (Text, True); kein JSON -> (t, False). Unveraendert, wenn nichts darin stand."""
+    try:
+        x = json.loads(t, object_pairs_hook=_einmalig)
+        neu = _werte_schwaerzen(g, x)
+        return (t if neu == x else json.dumps(neu, ensure_ascii=True, indent=1 if '\n' in t.strip() else None)), True
+    except (ValueError, RecursionError):
+        return t, False
+
+
 def _werte_schwaerzen(g, x):
     """x (dict, list, Text, Zahl) mit geschwaerzten Texten, Wert fuer Wert: so bleibt eine JSON-Zeile eine JSON-Zeile, auch wenn ein Text auf 'key:' endet."""
     if isinstance(x, dict):
-        return {g.schwaerzen(str(k))[0]: GESCHWAERZT if isinstance(v, (str, int, float)) and GEHEIM_RX.search('%s: xxxxxx' % k) else _werte_schwaerzen(g, v) for k, v in x.items()}
+        return {g.schwaerzen(str(k))[0]: _unter_schluessel(g, v) if GEHEIM_RX.search('%s: xxxxxx' % k) else _werte_schwaerzen(g, v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
         return [_werte_schwaerzen(g, v) for v in x]
     return g.schwaerzen(x)[0] if isinstance(x, str) else x
@@ -501,7 +545,9 @@ class _Paket:
         if text:
             t = b.decode('utf-8', 'replace')
             if not geheim_fertig:   # sonst schon Wert fuer Wert (_werte_schwaerzen)
-                t, _n = self.geheim.schwaerzen(t)
+                t, ist_json = _json_schwaerzen(self.geheim, t) if rel.endswith('.json') else (t, False)
+                if not ist_json:
+                    t, _n = self.geheim.schwaerzen(t)
             if art not in ('index', 'md5'):   # deren Pfade sind schon ohne Namen, die Pruefsummen bleiben unberuehrt
                 t = self.w.text(t, von=rel.startswith(VON_ORDNER))
             b = t.encode('utf-8')

@@ -226,7 +226,7 @@ START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'program
 _REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
 
 
-APP_KANN = {'fertig_regeln': True, 'fs_programm': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
 
 
 def app_kann_lesen(st):
@@ -234,6 +234,13 @@ def app_kann_lesen(st):
         k = st.get('kann')
         for n in APP_KANN:
             APP_KANN[n] = isinstance(k, list) and n in k
+
+
+MESS_WATT = {'W': 1.0, 'kW': 1000.0, 'MW': 1000000.0}   # MESSUNG_KW_V1 (24.12.2026): so darf ein Geraet messen; Treiber, Plan, Lernen und Anzeige rechnen nach W um
+
+
+def leistung_geht(u):
+    return u == 'W' or (u in MESS_WATT and APP_KANN['messung_kw'])
 
 
 def regeln_koennen(z):
@@ -545,7 +552,7 @@ def passt(f, e, Z, R, vs):
     a, i = _d(_d(Z.get(e)).get('attributes')), f['id']
     u, k = a.get('unit_of_measurement'), a.get('device_class')
     if i == 'messung':
-        return (1 if set(_eigen(e, Z, R).split()) & set(TEIL_WORTE) else 2) if u == 'W' else 0
+        return (1 if set(_eigen(e, Z, R).split()) & set(TEIL_WORTE) else 2) if leistung_geht(u) else 0
     if i == 'fs_knopf' and e.split('.', 1)[0] in ('select', 'sensor'):   # MARKEN_V1: nur, was wirklich startet, und nur ohne Start-Knopf am selben Geraet
         r = _d(R.get(e))
         return 2 if _prog.startet(r.get('platt'), r.get('tk'), e, a.get('options') or []) and not any(x.startswith('button.') and _d(R.get(x)).get('geraet') == r.get('geraet') and passt(f, x, Z, R, vs) == 2 for x in Z) else 0
@@ -584,7 +591,7 @@ SICHER = ('messung', 'kontakt_0', 'fs_knopf', 'fs_status')   # nur diese Felder 
 def angebot(f, Z, R, name, nah, vs):
     """-> ([Entity ...], sicher | None): zuerst, was der Art nach passt; darin zuerst, was am selben Geraet haengt (nah) oder zum Namen passt, dann nach Namen.
     sicher: die eine Entity, die am selben Geraet haengt bzw. genau so heisst wie das Geraet (heisst_so) -- gibt es zwei, keine."""
-    dosen = {_d(R.get(e)).get('geraet') for e in Z if e.startswith('sensor.') and _d(_d(Z.get(e)).get('attributes')).get('unit_of_measurement') == 'W'} - {None} if f['id'].startswith('kontakt_') else ()
+    dosen = {_d(R.get(e)).get('geraet') for e in Z if e.startswith('sensor.') and _d(_d(Z.get(e)).get('attributes')).get('unit_of_measurement') in MESS_WATT} - {None} if f['id'].startswith('kontakt_') else ()
     L, W = [], worte(name) or worte(re.sub(r'[()]', ' ', str(name or '')))   # noch ohne eigenen Namen: "Haushaltsgeraet (Waschmaschine, Spuelmaschine)" reiht die Spuelmaschine nach vorn
     for e in Z:
         if e.split('.', 1)[0] not in (f.get('dom') or ()) or '.es_norm_' in e:
@@ -744,6 +751,27 @@ def modus_setzen(V0, vid, mid):
         V[vid]['vorschlag'] = _tief_mischen(V0[vid]['vorschlag'], _setzt_objekt(m['setzt']))
         V[vid]['_modus'] = mid
     return V
+
+
+def art_gewechselt(n, g, Va, V):
+    """ART_BLEIBT_V1 (24.12.2026): eine andere Art des Geraets (n: der Block der neuen, g: der von vorher) nimmt mit, was der Mensch schon eingetragen hat: Leistung, Messung und Schalter.
+    Eine Leistung, die nur die Vorlage vorschlug, bleibt zurueck, ebenso eine, die die neue Art nicht kennt oder fuer die sie zu klein waere. Den Namen setzt nimm_user."""
+    n0, n = n, _kopie(n)
+    ln, lg, la = _d(n.get('leistung')), _d(_d(g).get('leistung')), _d(neu(g['vorlage'], Va).get('leistung'))
+    if isinstance(lg.get('messung'), str) and not ln.get('messung'):
+        ln['messung'] = lg['messung']
+    sn, sg = _d(n.get('schalten')), _d(g.get('schalten'))
+    if sn.get('art') == sg.get('art') == 'schalter':   # derselbe Schalter, auch wenn der Kontakt in der neuen Art anders heisst
+        for k, x in zip(_l(sn.get('kontakte')), _l(sg.get('kontakte'))):
+            if isinstance(k, dict) and _d(x).get('entity'):
+                k['entity'] = _d(x)['entity']
+    liste = lambda x: list(x) if isinstance(x, list) else [x]
+    w, wn = liste(lg.get('w')), liste(ln.get('w'))
+    fragt = {f['id'] for f in felder_schalten(n, V)} & {'leistung', 'leistung_0', 'ls_max'}
+    if fragt and 0 < len(w) <= len(wn) and w != liste(la.get('w'))[:len(w)] and all((_zahl(x) or 0) >= max(1, WATT_AB.get(n['vorlage'], 0)) for x in w):
+        ln['w'] = w + wn[len(w):] if isinstance(ln.get('w'), list) else w[0]
+        _schwellen_folgen(n0, n)
+    return n
 
 
 def modus_block(g, V0, vid, mid, alt=None, gemerkt=None):
@@ -1020,7 +1048,7 @@ def felder_schalten(g, V):
     m = le.get('messung')
     pm = _d(vs.get('ziel')).get('modus') == 'start_planen'   # GERAET_V2: start_planen erkennt am Strom, wann das Geraet fertig ist (ANLAGE_V23)
     alle = ' (optional, nur wenn sie alle zusammen misst)' if _d(vs.get('waerme')) and len(_l(_d(vs['schalten']).get('kontakte'))) > 1 else OPT
-    L.append(_f_ent('messung', 'Leistungsmessung in W' + ('' if pm else alle), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
+    L.append(_f_ent('messung', 'Leistungsmessung' + ('' if pm else alle), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
     return L
 
 
@@ -1291,8 +1319,8 @@ def _pruefe_feld(f, w, lies, F):
             if f.get('dom') and e.split('.', 1)[0] not in f['dom']:
                 F[f['id']] = 'falsche_art'; return None
             u = _d(_d(lies(e)).get('attributes')).get('unit_of_measurement')
-            if f.get('w') and (not e.startswith('sensor.') or u != 'W'):
-                F[f['id']] = 'leistung_kw' if u == 'kW' else 'keine_leistung'; return None
+            if f.get('w') and (not e.startswith('sensor.') or not leistung_geht(u)):
+                F[f['id']] = 'leistung_kw' if u in MESS_WATT and e.startswith('sensor.') else 'keine_leistung'; return None
         if len(set(L)) != len(L):
             F[f['id']] = 'doppelt'; return None
         if f.get('null') and any((_zahl(_d(_d(lies(e)).get('attributes')).get('min')) or 0) > 0 for e in L):   # LEISTUNG_V1: ohne 0 kein Ausschalten
@@ -1876,6 +1904,7 @@ class AssistentMixin:
     _da = None        # GERAET_AN_V1: was die App schon kennt (None = noch nicht gefragt)
     _griffe: list = []   # ZWEI_SCHREIBER_V1: was die App an Akku und Waermepumpe ueber Home Assistant stellt
     _name = None      # GERAET_AN_V1: der Name vor dem Fund an der Messung
+    _bestaetigt = frozenset()   # MESSUNG_HAUS_V1: Sensoren, die nach der Nachfrage noch einmal kamen
     _nochmal = frozenset()   # Seiten, die noch einmal gezeigt werden, weil eine fruehere Antwort sie aendert
     _dran = None      # GERAET_KURZ_V1: die Seiten, die der Mensch schon hatte
     _umgestellt = False   # GERAET_KURZ_V1: ein anderer Weg (Modus) ist gewaehlt, dessen Fragen er noch nicht kennt
@@ -1950,7 +1979,8 @@ class AssistentMixin:
     def _wert(self, eid):
         s = self._lies(eid)
         z = _zahl(s['state']) if s else None
-        return ' (%s W)' % ('%.0f' % z) if z is not None and s['attributes'].get('unit_of_measurement') == 'W' else ''
+        f = MESS_WATT.get(s['attributes'].get('unit_of_measurement')) if z is not None else None
+        return ' (%.0f W)' % (z * f) if f else ''
 
     async def _aendern_ab(self, gid, name, block, an):
         """Werte aendern: der Assistent mit dem Block belegt, die Art des Geraets bleibt; uebernommen wird unter derselben id."""
@@ -2046,7 +2076,7 @@ class AssistentMixin:
             L = [dict(f, vor=FRIST_VOR) if f['id'] == 'fertig_bis' and f.get('vor') == (v_.get('vorgabe') if isinstance(v_, dict) else v_) else f for f in L]
         self.regeln = sid == 'ziel' and regeln_koennen(_d(self._g).get('ziel'))
         self.still = [f['k'] for f in L if f['id'] == 'leistung' and _zahl(f.get('vor')) and nur_geplant(_vs(self._g, self._V))] if sid == 'schalten' else []   # STILL_V1
-        fehler = {f['k']: befund[f['id']] for f in L if f['id'] in (befund or {})}
+        fehler, was = {f['k']: befund[f['id']] for f in L if f['id'] in (befund or {})}, ''
         if user_input is not None:
             if sid == 'modus':   # GERAET_UEBERNEHMEN_V1: ein anderer Modus legt seine Werte auf Vorschlag und Block, danach kommen die Fragen dazu
                 w = user_input.get(L[0]['k'])
@@ -2111,6 +2141,11 @@ class AssistentMixin:
                 self._name = self._g.get('name') if self._name is None else self._name   # so hiess es vorher: waehlt er danach eine andere Messung, steht es wieder allein
                 self._an = x
                 self._g = dict(_kopie(self._g), name=x['name'] if x else self._name_da(W) if self._name == anzeige(_d(self._V.get(self._g['vorlage'])), self._g['vorlage']) else self._name)
+            if sid == 'schalten' and 'messung' not in F and isinstance(W.get('messung'), str) and W['messung'] != next((f.get('vor') for f in L if f['id'] == 'messung' and self._aendern), None):
+                was = await self._misst_das_haus(W['messung'])   # MESSUNG_HAUS_V1: einmal nachfragen, das zweite Weiter nimmt ihn
+                if was and W['messung'] not in self._bestaetigt:
+                    self._bestaetigt = set(self._bestaetigt) | {W['messung']}
+                    F['messung'] = 'messung_haus'
             if self._aendern:   # WERTE_BLEIBEN_V1
                 g, F = nimm_aendern(sid, self._g, self._V, L, {f['id']: user_input.get(f['k']) for f in L}, W, F, self._lies, self._urs)
             else:
@@ -2120,14 +2155,16 @@ class AssistentMixin:
                     _stufen_angleichen(g0, g, self._V)
             if not F:
                 if sid == 'user' and g.get('vorlage') != vorher_vid:   # MODI: die Vorgabe der Vorlage gilt ab der Wahl
-                    m = modus_vorgabe(self._V0.get(g['vorlage']))
+                    m, V_alt = modus_vorgabe(self._V0.get(g['vorlage'])), self._V
                     self._V = modus_setzen(self._V0, g['vorlage'], m) if m else _kopie(self._V0)
                     if m:
                         g = modus_block(g, self._V0, g['vorlage'], m)
+                    if self._g is not None:   # ART_BLEIBT_V1
+                        g = art_gewechselt(g, self._g, V_alt, self._V)
                     self._gezeigt, self._je_modus, self._dran = set(), {}, set()
                 if sid == 'user' and self._an is None:
                     self._name = None   # NAME_FREI_V1: umbenannt gilt der neue Name
-                if sid == 'user' and self._an is not None and self._an['w'] and not _d(g.get('leistung')).get('messung') and _d(_d(self._lies(self._an['w'])).get('attributes')).get('unit_of_measurement') == 'W':
+                if sid == 'user' and self._an is not None and self._an['w'] and not _d(g.get('leistung')).get('messung') and leistung_geht(_d(_d(self._lies(self._an['w'])).get('attributes')).get('unit_of_measurement')):
                     g['leistung'] = dict(_d(g.get('leistung')), messung=self._an['w'])
                 if sid == 'schalten' and W.get('thermostat') and W['thermostat'] != _d(_d(self._g).get('schalten')).get('entity'):   # STROMHEIZUNG_FRAGEN_V1: was kuehlen kann, ist ein Klimageraet
                     modi_ = _l(_d(_d(self._lies(W['thermostat'])).get('attributes')).get('hvac_modes'))
@@ -2143,7 +2180,19 @@ class AssistentMixin:
         L = self._mit_angebot(sid, L)
         self.grenzen = {f['k']: [f['lo'], f['hi']] for f in L if f.get('art') == 'zahl' and f.get('lo') is not None and f.get('hi') is not None}   # BLAETTERN_V1: die Seite nennt sie, wenn eine Zahl nicht passt
         return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema(L), fehler or eingabe, user_input or eingabe), errors=fehler,
-                                    description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon((self._da or []) + self._griffe, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App'))
+                                    description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon((self._da or []) + self._griffe, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App', misst=was or ''))
+
+    async def _misst_das_haus(self, e):
+        """MESSUNG_HAUS_V1 (24.12.2026): -> was dieser Sensor laut Einrichtung schon misst (Netz, Hausakku, Photovoltaik ...), sonst ''. Damit gemessen liefe das Geraet scheinbar immer oder nie.
+        Ein Geraet, das die App schon kennt, meldet dieselbe_messung."""
+        if any(e == x['w'] for x in self._da or ()):
+            return ''
+        from . import einrichten as _er   # erst hier: einrichten bindet diesen Assistenten ein
+        try:
+            return next((str(h['name']) for h in await _er._haus(self.hass) for w in h['werte'] if e in w['ids']), '')   # noqa: SLF001 -- dieselbe Liste wie "Dein Haus"
+        except Exception:   # noqa: BLE001 -- ohne Auskunft wird nicht gefragt
+            _er.LOGGER.exception('Geraet: die Sensoren des Hauses sind nicht lesbar')
+            return ''
 
     def _name_da(self, W):
         """NAME_DA_V1: ohne eigenen Namen heisst das Geraet wie in Home Assistant: der Schalter, sonst das Geraet hinter dem Knopf oder der Messung."""

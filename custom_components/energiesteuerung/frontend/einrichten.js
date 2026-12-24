@@ -47,7 +47,7 @@ const ANDERS = [
 const NEBENBEI = [   // woher die Zahl kommt und wie genau sie sein muss
   [/^Energie je Lauf/, "Eine Sch\u00e4tzung gen\u00fcgt. Misst ein Stecker mit, zeigt die App hier nach einigen L\u00e4ufen den gemessenen Verbrauch."],
   [/^So lange l\u00e4uft es/, "Ungef\u00e4hr gen\u00fcgt, lieber etwas zu lang."],
-  [/^Leistung \(W\)/, "So viel Watt braucht es, wenn es l\u00e4uft. Das steht auf dem Typenschild."],
+  [/^Leistung \(W\)/, "So viel braucht es, wenn es l\u00e4uft. Das steht auf dem Typenschild."],
   [/^H\u00f6chstens am Tag/, "Mehr Strom gibt ihm die App an einem Tag nicht, auch wenn die Sonne scheint."],
 ];
 const TITEL_FRAGT = ["modus", "anlage_teil", "anlage_schalten", "geraet_wahl", "user"];   // hier fragt die Ueberschrift selbst
@@ -260,6 +260,7 @@ export function verteilen(text, felder) {   // "- **Antwort**: Erklaerung" an di
   return rest.join("\n").split(/\n\s*\n/).filter((x) => !/^(Noch ohne Angabe:|Als Zahl eintragen:|\u201e\(Pflicht\)\u201c muss gef\u00fcllt sein.*)\s*$/.test(x.trim())).join("\n\n");
 }
 const blatt = (r) => r.schritt + "|" + (r.felder || []).map((f) => f.name).join("|");   // eine Seite: derselbe Schritt kann mehrere haben (Dein Haus)
+const LEISTUNG = /^Leistung( aller zusammen| Stufe 1)? \(W\)$/;
 const leer = (v) => v === "" || v === null || v === undefined || (Array.isArray(v) && !v.length);
 const opt = (f) => ((f.selector.select || {}).options || []).map((o) => (typeof o === "string" ? { value: o, label: o } : o));
 const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -340,9 +341,9 @@ button.k{display:flex;gap:14px;align-items:flex-start;min-height:52px}button.k:h
 .rechts{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none;max-width:100%}.sz{display:flex;gap:12px;justify-content:space-between;padding:3px 0}.sz small{flex:1}.sz .wert{font-size:16px;text-align:right}
 .link{color:var(--ptx);font-weight:500;min-height:44px;padding:0 8px;border-radius:10px}.link:hover{background:var(--soft)}
 input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--mut);border-radius:12px;min-height:50px;padding:0 14px;width:100%}
-:host([dunkel]) input{color-scheme:dark}
+:host([dunkel]) input,:host([dunkel]) select{color-scheme:dark}
 input[type=time]{font-size:24px;font-weight:500;border:2px solid var(--pri);min-height:56px;max-width:220px}
-.zahl{display:flex;align-items:center;gap:10px;max-width:260px}.zahl span{color:var(--mut);white-space:nowrap}
+.zahl{display:flex;align-items:center;gap:10px;max-width:260px}.zahl span{color:var(--mut);white-space:nowrap}.zahl select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--mut);border-radius:12px;min-height:50px;padding:0 10px;flex:none}
 .regel{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}.regel.eine{grid-template-columns:220px;border:0}.regel label{color:var(--mut);font-size:14px}.regel input[type=time]{display:block;max-width:none;padding:0 8px;font-size:21px}
 .liste{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}.liste .wahl{max-height:320px;overflow:auto;margin-top:8px}
 .liste button{display:flex;width:100%;gap:12px;align-items:center;min-height:48px;padding:6px 10px;border-radius:10px}.liste button:hover{background:var(--soft)}.liste button.an{background:var(--soft)}
@@ -518,6 +519,7 @@ class Einrichtung extends HTMLElement {
   _spur() {
     if (!this.isConnected || this._geht || location.pathname !== this._pfad) return;
     const n = this._tiefe(), da = stufe();
+    if (n > da && (this._wisch || this._sperre && !this._lange)) return;   // ein Eintrag ohne Tippen z\u00e4hlt f\u00fcr die Geste nicht: erst die Antwort abwarten
     this._soll = n;
     for (let k = da + 1; k <= n; k++) history.pushState(Object.assign({}, history.state, { einrichtung: k }), "");
     if (da > n) { this._geht = true; history.go(n - da); }
@@ -528,13 +530,31 @@ class Einrichtung extends HTMLElement {
     const o = this._ort, liste = this._bereich && !this._frage && (!o || o.art === "haus" && !this._schmalJetzt());
     if (stufe() >= this._soll || !o && !liste) { this._spur(); return; }
     this._soll = stufe();
+    if (this._sperre) { this._lange = false; this._wisch = true; return; }   // ZURUECK_WARTET_V1: die App arbeitet noch. Der Schritt zur\u00fcck folgt, sobald die Antwort da ist
     if (liste) { this._bereichZu(); return; }
     if (this._frage) { this._frage(); this._spur(); return; }
-    if (this._lange) { this._lange = false; return; }   // die App arbeitet noch: die Geste verpufft, statt das Ergebnis zu verdecken
     this._geste = true;
     const fertig = this._zurueck();
     this._geste = false;
     fertig.then(() => this._spur());
+  }
+
+  // ZURUECK_WARTET_V1: wer w\u00e4hrend "Einen Moment" zur\u00fcckwischt, landet einen Schritt vor der Antwort. Was schon gespeichert oder gestartet ist, bleibt stehen: das muss man sehen
+  async _nachholen() {
+    if (this._holt || this._sperre) return;
+    this._holt = true;
+    while (this._wisch && this._ort && !(this._ort.r && this._ort.r.ende)) {
+      const vor = this._tiefe();
+      if (vor <= stufe()) break;
+      this._geste = true;
+      const fertig = this._zurueck();
+      this._geste = false;
+      await fertig;
+      if (this._tiefe() >= vor) break;
+    }
+    if (this._wisch && !this._ort && this._bereich && this._tiefe() > stufe()) this._bereichZu();
+    this._wisch = this._holt = false;
+    this._spur();
   }
 
   async _holen() {
@@ -821,9 +841,12 @@ class Einrichtung extends HTMLElement {
     if (r.art === "form" && !["satz", "bild", "abschluss", "stellweg_test"].includes(r.schritt) && (r.schritt !== "uebernehmen" || o.erst) && !Object.keys(r.fehler || {}).length && ein.textContent.length > 230) {   // der Anfang reicht meist
       const p1 = ps[0], j = p1.tagName === "P" && p1.children.length === 0 ? p1.textContent.search(/[.!?] (?=[A-Z\u00c4\u00d6\u00dc\u201e])/) : -1, rest = el("div");
       if (j > 0 && p1.textContent.length > 230) { rest.append(el("p", "", p1.textContent.slice(j + 2))); p1.textContent = p1.textContent.slice(0, j + 1); }
-      rest.append(...ps.slice(r.schritt === "preis_app" ? 2 : 1)); rest.hidden = true;   // dort sagt erst der zweite Absatz, was einzutragen ist
+      rest.append(...ps.slice(r.schritt === "preis_app" || /:$/.test(p1.textContent.trim()) ? 2 : 1)); rest.hidden = true;   // dort sagt erst der zweite Absatz, was einzutragen ist. LISTE_DAZU_V1: nach einem Doppelpunkt ("Das \u00e4ndert sich:") bleibt die Liste stehen
       const b = knopf("link", () => { rest.hidden = !rest.hidden; b.textContent = rest.hidden ? "Mehr dazu" : "Weniger"; }, "Mehr dazu");
       ein.append(b, rest);
+      const L = [...rest.children];   // WARNUNG_OFFEN_V1: was zu tun ist, steht nie hinter "Mehr dazu"; endet die Warnung auf einen Doppelpunkt, bleibt ihre Liste dabei
+      L.forEach((p, k) => { if (/^Achtung:/.test(p.textContent.trim())) { b.before(p); if (/:$/.test(p.textContent.trim()) && L[k + 1]) b.before(L[k + 1]); } });
+      if (!rest.childNodes.length) b.remove();
     }
     if (r.schritt === "satz" && !nein) {   // eine kurze Liste oder ein Satz reicht
       if ((r.kurz || []).length) ein.replaceChildren(); else ein.replaceChildren(...[...ein.children].slice(0, 1));
@@ -914,7 +937,7 @@ class Einrichtung extends HTMLElement {
     for (const b of this._fuss.children) b.disabled = true;
     clearTimeout(this._lang);
     const f = this._fuss.lastChild;
-    if (this._ort.r && f) this._lang = setTimeout(() => { if (f.isConnected && f.disabled) { f.textContent = "Einen Moment \u2026"; this._lange = true; this._spur(); } }, 900);
+    if (this._ort.r && f) this._lang = setTimeout(() => { if (f.isConnected && f.disabled) f.textContent = "Einen Moment \u2026"; }, 900);
     if (!this._ort.r) this._inhalt.replaceChildren(el("div", "dreh"), el("p", "ein", text || "Einen Moment \u2026"));
   }
 
@@ -1012,6 +1035,10 @@ class Einrichtung extends HTMLElement {
       const da = L.filter((x) => (m.wert.includes(x) && !damals.includes(x)) || (heute.includes(x) && (m.wert.includes(x) || !damals.includes(x))));   // nur, was der Mensch dazu- oder weggenommen hat; was sich seither am Haus geaendert hat, bleibt
       return da.length || !m.wert.length ? da : undefined;   // alles abgewaehlt ist auch eine Antwort
     }
+    if (LEISTUNG.test(f.name) && /^(neu|g)\|/.test(this._ort.schluessel)) {   // ART_BLEIBT_V1: eine andere Art des Geraets schlaegt eine andere Leistung vor, die eingetippte gilt weiter
+      const w = [...this._merk].reverse().filter(([k, x]) => k.startsWith(vorn) && Object.keys(x).some((y) => LEISTUNG.test(y))).map((x) => x[1][Object.keys(x[1]).find((y) => LEISTUNG.test(y))])[0];
+      if (w && w.anders && w.wert !== "") return w.wert;
+    }
     if (!m || !gleich(m.vor, vorgabe(f))) return undefined;
     if (s && !s.custom_value) {
       const L = opt(f).map((x) => x.value);
@@ -1050,25 +1077,28 @@ class Einrichtung extends HTMLElement {
     await this._schicken(() => this._ruf("weiter", { sitzung: r.sitzung, werte: W }));
   }
 
-  async _schicken(tun) {
-    const o = this._ort;
+  async _schicken(tun, zurueck) {
+    const o = this._ort, tippt = !zurueck && !this._geste && (!navigator.userActivation || navigator.userActivation.isActive);
     this._sperre = true;
     this._warten();
+    if (tippt && !this._wisch) { this._lange = true; this._spur(); }   // der Eintrag f\u00fcr die n\u00e4chste Seite entsteht beim Tippen, nicht erst mit der Antwort
     if (o.unklar) {   // die letzte Antwort kam nicht an, der Auftrag vielleicht schon: erst nachsehen, wo es steht
       const n = await this._sicher(() => this._ruf("lesen", { sitzung: o.r.sitzung }));
-      if (this._ort !== o) { this._sperre = false; return null; }
+      if (this._ort !== o) { this._sperre = this._wisch = false; return null; }
       if (n.art === "stumm" || n.ende || n.art === "weg" || n.art !== o.r.art || blatt(n) !== blatt(o.r)) {
         this._sperre = false;
         if (n.art !== "stumm") o.unklar = false;
         this._zeigen(n);
+        if (this._wisch) this._nachholen();
         return n;
       }
       o.unklar = false;
     }
     const r = await this._sicher(tun);
     this._sperre = false;
-    if (this._ort !== o) return null;
+    if (this._ort !== o) { this._wisch = false; return null; }
     this._zeigen(r);
+    if (this._wisch) this._nachholen();
     return r;
   }
 
@@ -1081,8 +1111,9 @@ class Einrichtung extends HTMLElement {
     if (o.art === "haus") { if (o.weg.length > 1) this._haus(o.weg[o.weg.length - 2]); else this._zurUebersicht(); return; }
     if (!o.r || o.r.ende || !o.r.zurueck) { if (o.davor && o.r && !o.r.ende) this._darf(() => this._gang(o.davor)); else this._darf(() => this._schliessen()); return; }
     this._merken();
+    if (!WAEHLT.includes(o.r.schritt) && this._felder.some((f) => !gleich(f.roh(), f.anfang))) o.beruehrt = true;   // ZURUECK_MERKT_V1: auch was man vor dem Zur\u00fcck ge\u00e4ndert hat, ist eine Eingabe
     o.weg.pop();
-    await this._schicken(() => this._ruf("zurueck", { sitzung: o.r.sitzung }));
+    await this._schicken(() => this._ruf("zurueck", { sitzung: o.r.sitzung }), true);
   }
   async _zuSchritt(x) {
     const o = this._ort;
@@ -1380,6 +1411,7 @@ class Einrichtung extends HTMLElement {
         v = Math.round(gelernt.kwh * 100) / 100;
         f = x.f = Object.assign({}, f, { hilfe: "Gemessen, im Schnitt aus " + gelernt.n + " L\u00e4ufen." });
       }
+      let kw = null;
       const i = el("input");
       i.inputMode = "decimal"; i.autocomplete = "off"; i.value = leer(v) ? "" : String(v).replace(".", ",");
       i.setAttribute("aria-labelledby", kopfId);
@@ -1390,11 +1422,25 @@ class Einrichtung extends HTMLElement {
         x.wert = () => (i.value ? +i.value.slice(0, 2) : "");
         x.pruefen = () => (!i.value && f.required ? "Hier fehlt noch die Uhrzeit." : i.value && !i.value.endsWith(":00") ? "Bitte eine volle Stunde, zum Beispiel " + i.value.slice(0, 2) + ":00." : "");
       } else {
-      x.roh = () => i.value;
+      const hoch = [c.max, (f.grenzen || [])[1], n.max].find((w) => typeof w === "number");
+      if (c.unit_of_measurement === "W" && !(hoch < 1000)) {   // WATT_KW_V1: auf dem Typenschild steht oft kW; gemerkt und gesendet wird immer Watt
+        kw = el("select", "", el("option", "", "W"), el("option", "", "kW"));
+        kw.setAttribute("aria-label", "Einheit");
+        let hin = null;   // der Text vor und nach dem letzten Umschalten
+        kw.addEventListener("change", () => {   // 2000 W sind 2 kW; wer aber 2,2 getippt hat und dann kW waehlt, meint 2,2 kW. Gleich wieder zurueck: wie vorher
+          if (hin && hin[1] === i.value) { i.value = hin[0]; hin = null; return; }
+          hin = [i.value];
+          const z = zahl(i.value), klein = kw.value === "kW";
+          if (i.value.trim() && isFinite(z) && (klein ? z >= 50 : z < 1000)) i.value = String(+(klein ? z / 1000 : z * 1000).toFixed(6)).replace(".", ",");
+          hin[1] = i.value;
+        });
+      }
+      const text = () => { const z = zahl(i.value); return !kw || kw.value === "W" || !i.value.trim() || !isFinite(z) ? i.value : String(+(z * 1000).toFixed(3)).replace(".", ","); };
+      x.roh = text;
       if (g !== undefined) i.value = g;
-      x.wert = () => (i.value.trim() === "" ? "" : zahl(i.value));
+      x.wert = () => (text().trim() === "" ? "" : zahl(text()));
       x.pruefen = () => {
-        const t = i.value.trim(), z = zahl(t);
+        const t = text().trim(), z = zahl(t);
         if (!t) return f.required ? "Hier fehlt noch eine Zahl." : "";
         if (!isFinite(z)) return "Das ist keine Zahl.";
         if (typeof n.min === "number" && (z < n.min || z > n.max)) return "Das passt nicht. M\u00f6glich ist " + n.bereich + (n.einheit ? " " + n.einheit : "") + ".";
@@ -1408,7 +1454,7 @@ class Einrichtung extends HTMLElement {
         ort.append(rot); x.fehler(fehler); return x;
       }
       const e = { min: "Minuten", h: "Stunden", L: "Liter", m2: "m\u00b2", "kWh/kWh": "", "kW/K": "kW je Grad", "Grad C": "\u00b0C" }[c.unit_of_measurement];
-      ort.append(el("div", "zahl", i, el("span", "", e === undefined ? c.unit_of_measurement || n.einheit || "" : e)));
+      ort.append(el("div", "zahl", i, kw || el("span", "", e === undefined ? c.unit_of_measurement || n.einheit || "" : e)));
       if (i.type === "time") ort.lastChild.lastChild.remove();
     } else if (art === "boolean") {
       v = v === true;

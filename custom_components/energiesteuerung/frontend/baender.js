@@ -119,12 +119,19 @@ class EnergiesteuerungBaender extends HTMLElement {
   set hass(h) {
     const alt = this._hass;
     this._hass = h;
-    if (!alt) { this.laden(); return; }
+    if (!alt) { this._nutzt = this._nutztBilden(); this._schutzSig = this._schutz(); this.laden(); return; }
     if (h.entities !== alt.entities || !this._nutzt) this._nutzt = this._nutztBilden();   // HA setzt hass bei jeder Aenderung im Haus: nur zeichnen, wenn eine der eigenen dabei ist
     if (h.entities !== alt.entities || this._nutzt.some((e) => h.states[e] !== alt.states[e])) this._zeichnen();
+    const s = this._schutz();   // NUR_ZEIGEN_SOFORT_V1: "Nur zeigen" wurde ein- oder ausgeschaltet: gleich nachlesen, nicht erst mit dem Takt
+    if (s !== this._schutzSig) { this._schutzSig = s; if (this._holt) this._nochmal = true; else this.laden(); }
+  }
+  _schutz() {
+    const z = this._schutzId && this._hass.states[this._schutzId];
+    return z ? z.state + "|" + ((z.attributes || {}).nur_zeigen === true) : "";
   }
   _nutztBilden() {
     const E = this._hass.entities || {}, eigen = Object.keys(E).filter((x) => E[x] && E[x].platform === "energiesteuerung");
+    this._schutzId = eigen.find((x) => E[x].translation_key === "not_aus");
     return Array.from(new Set(eigen.concat(this._d ? this._d.zeilen.flatMap((z) => alle(z.mess).concat(z.schalter || [])) : [])));
   }
   get hass() { return this._hass; }
@@ -210,6 +217,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       if (this._d) await this._verlauf();
     } finally { this._holt = false; }
     this._zeichnen();
+    if (this._nochmal) { this._nochmal = false; this.laden(); }   // was gerade gelesen wurde, ist von vor dem Umschalten
   }
   async _verlauf() {
     const h = this._hass, E = Array.from(new Set(this._d.zeilen.flatMap((z) => alle(z.mess)))), jetzt = Date.now();
@@ -303,10 +311,30 @@ class EnergiesteuerungBaender extends HTMLElement {
       k.append(feld, this._zeichen(Z.some((x) => x.plan.some((p) => p[2] === "anheizen"))));
     }
     this._ort.replaceChildren(k);
+    this._namenKuerzen();
     this._g = g;
     this._obenSetzen();
     this._zeigerSetzen();
     if (fk) { const b = Array.from(this._ort.querySelectorAll("[data-k]")).find((x) => x.getAttribute("data-k") === fk); if (b) b.focus({ preventScroll: true }); }
+  }
+  // NAME_GANZ_V1: passt ein Name am kleinen Handy nicht in seine zwei Zeilen, faellt die Mitte weg, nicht das Ende -- "... am Fenster links" und "... rechts" bleiben zu unterscheiden; angetippt steht er ganz da
+  _namenKuerzen() {
+    for (const b of this._ort.querySelectorAll(".b-nt b")) {
+      const passt = () => b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1;
+      if (!b.clientHeight || passt()) continue;
+      const Z = Array.from(b.textContent), zeile = b.closest(".b-zeile"), d = zeile.nextElementSibling;
+      let u = 4, o = Z.length - 1;
+      while (u < o) {   // die laengste Fassung, die passt
+        const n = Math.ceil((u + o) / 2), e = Math.floor(n / 2);
+        b.textContent = Z.slice(0, n - e).join("").trimEnd() + "\u2026" + Z.slice(-e).join("").trimStart();
+        if (passt()) u = n; else o = n - 1;
+      }
+      const e = Math.floor(u / 2), vorn = Z.slice(0, u - e).join(""), hinten = Z.slice(-e).join("");   // angeschnittene Worte ganz weg, solange auf jeder Seite eines bleibt
+      b.textContent = (/\S\s/.test(vorn) ? vorn.replace(/\s\S*$/, "") : vorn) + " \u2026 " + (/\s\S/.test(hinten) ? hinten.replace(/^\S*\s+/, "") : hinten);
+      if (!passt()) b.textContent = vorn.trimEnd() + "\u2026" + hinten.trimStart();
+      b.title = Z.join(""); b.setAttribute("aria-label", b.title);
+      if (d && d.getAttribute("data-rolle") === "detail") d.prepend(el("b", "b-ganz", b.title));
+    }
   }
   _x(t, g) { return (Math.max(g.T0, Math.min(g.T1, t)) - g.T0) / (g.T1 - g.T0) * (g.b - g.l - g.r); }
   _zeigerSetzen() {
@@ -439,7 +467,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
     } else if (p) r("Geplant", (p[2] === "starten" ? "gut zum Starten: " : p[2] === "senkt" ? "abgesenkt " : z.platz === "hausakku" ? "aus dem Netz laden, " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
       plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere" : "") + "." : "");
-    else if (z.bedarf) r("Geplant", "nach Bedarf", "Die App entscheidet alle 15 Minuten neu, ob es l\u00e4uft.");
+    else if (z.bedarf) r("Geplant", "nach Bedarf", z.erwartet || "Die App entscheidet alle 15 Minuten neu, ob es l\u00e4uft.");   // PUMPE_ERWARTET_V1
     else if (z.platz === "zusatzakku") r("Geplant", "", "L\u00e4dt, wenn die Sonne scheint.");
     else if (z.platz === "hausakku") r("Geplant", "", "Siehe Akku-Kurve im Diagramm.");
     else if (z.platz === "waermepumpe" || z.platz === "heizstab" || z.platz === "auto") r("Geplant", "", "In den n\u00e4chsten zwei Tagen nichts.");
@@ -523,6 +551,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       .schmal .b-nm { z-index: 1; } .schmal .b-nt, .schmal .b-rest-text { background: var(--card-background-color, #fff); padding-right: 6px; } .schmal .b-rest-text { z-index: 1; line-height: 40px; right: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
       .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: min(240px, 62vw); } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
       .schmal .b-zeile.b-kurz { height: 44px; } .schmal .b-pfeil { line-height: 36px; } .schmal .b-rest .b-pfeil { line-height: 42px; } .schmal .b-rest-text { left: 36px; }
+      .b-ganz { display: block; padding: 4px 0 6px; font-weight: 600; overflow-wrap: anywhere; }
       .b-det { padding: 2px 14px 14px 44px; } .schmal .b-det { padding-left: 12px; }
       .b-dz { display: grid; grid-template-columns: 90px 1fr; padding: 7px 0; border-top: 1px solid var(--divider-color, #eef1f4); } .b-dz:first-child { border-top: 0; } .b-dz b { font-weight: 600; }
       .b-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .b-knopf { border: 1.5px solid var(--primary-color, #155a8a); border-radius: 18px; padding: 5px 14px; font-weight: 500; } .b-fuss { font-size: 13px; margin-top: 10px; }

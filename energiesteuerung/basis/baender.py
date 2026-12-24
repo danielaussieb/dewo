@@ -11,7 +11,7 @@ Den gemessenen Verlauf holt die Seite selbst aus Home Assistant (wie das Diagram
           letzte [{um, satz, grund}] (was die App zuletzt stellte, neueste zuerst)}
   zustand: ok (steuert, alles gut) | hinsehen | fehler | hand (ein Mensch hat die Automatik angehalten) | zeigt (die App steuert dieses Geraet nicht)
   was: laeuft | laedt | versorgt | anheizen (Bitte an den Menschen) | starten (guter Zeitpunkt, den ein Mensch nutzt) | senkt (Heizung abgesenkt)
-  bedarf: der Plan nennt keine Uhrzeit, die App entscheidet jedes Viertel neu
+  bedarf: der Plan nennt keine Uhrzeit, die App entscheidet jedes Viertel neu; erwartet: wann das Geraet dann laeuft, wenn es die Temperatur entscheidet (Satz oder None)
 GEPLANT_V1 (23.12.2026): plan kommt aus der einen Liste des Plans (basis/geplant.py), nicht mehr je Geraet aus einer eigenen Quelle. Was dort steht und keine Zeile
 hat, bekommt eine -- es gibt nichts Eingeplantes, das hier fehlt.
 Zeiten in Sekunden seit 1970. Liest nur; steuert nichts."""
@@ -23,11 +23,11 @@ import sys
 try:
     from basis import geplant as GP   # GEPLANT_V1
     from basis import gemeinsam_text as GT
-    from basis.geraet_satz import name_klar   # NAME_KLAR_V1
+    from basis.geraet_satz import name_klar, erwartung   # NAME_KLAR_V1
 except ImportError:   # direkt aufgerufen
     import geplant as GP
     import gemeinsam_text as GT
-    from geraet_satz import name_klar
+    from geraet_satz import name_klar, erwartung
 
 FASSUNG = 'BAENDER_V1'
 VIERTEL = 900
@@ -349,7 +349,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
                   'schalter': handschalter(((G or {}).get('schutz') or {}).get('freigabe')) if z['wort'] == 'von Hand aus' else None,
                   'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': haelt, 'grund': gr,
                   'folge': 'Die App kann es gerade nicht steuern.' if z['zustand'] == 'fehler' else None, 'tun': z['tun'],
-                  'plan': [f for f in F if f[1] > jetzt], 'bedarf': bool(bedarf and not F), 'vorplan': vp, 'hand': hand, 'nur': bool(z.get('nur')),
+                  'plan': [f for f in F if f[1] > jetzt], 'bedarf': bool(bedarf and not F), 'erwartet': erwartung(G) if bedarf and not F else None, 'vorplan': vp, 'hand': hand, 'nur': bool(z.get('nur')),
                   'letzte': [{'um': int(sek(x.get('um')) or 0), 'satz': x.get('satz'), 'grund': x.get('grund')} for x in gg]})
     for e in EP:   # eingeplant, aber keine Zeile: sie bekommt eine
         if any(e is x for x in gezeigt) or e.get('vorschlag') or not e.get('fenster'):
@@ -365,7 +365,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
             continue
         Z.append({'id': i, 'name': (NAME.get(e.get('platz')) if e.get('ding') is None else None) or _wie(e.get('name') or i)[:60], 'platz': e.get('platz'), 'sw': [sw] if sw else [],
                   'mess': None, 'schalter': None, 'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': False, 'grund': z['grund'], 'folge': None, 'tun': z['tun'],
-                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'vorplan': [], 'hand': [], 'nur': bool(z.get('nur')), 'letzte': []})
+                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'erwartet': None, 'vorplan': [], 'hand': [], 'nur': bool(z.get('nur')), 'letzte': []})
     n = {z['id']: k for k, z in enumerate(Z)}
     Z.sort(key=lambda z: (FOLGE.index(z['platz']) if z['platz'] in FOLGE else len(FOLGE) + (0 if z['sw'] else 1), n[z['id']]))
     F_, H_ = [z for z in Z if z['zustand'] == 'fehler'], [z for z in Z if z['zustand'] == 'hinsehen']
@@ -545,6 +545,12 @@ def selbsttest():
     ck('leer' not in x and x['bad']['plan'] == [], 'GEPLANT_V1: was die App nicht stellt oder von Hand aus ist, ist nicht eingeplant')
     x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(0, 2, 'gern')]), geraete=dict(G, ding_leer=gn))['zeilen']}
     ck(x['leer']['bedarf'] and not x['leer']['plan'] and not x['wp']['bedarf'], 'GEPLANT_V1: entscheidet die App jedes Viertel neu, sagt die Zeile es statt eine Uhrzeit zu erfinden')
+    ck(x['leer']['erwartet'] is None and all('erwartet' in y for y in x.values()), 'PUMPE_ERWARTET_V1: ohne bekannte Temperaturen bleibt der allgemeine Satz')
+    import json, os
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage', 'katalog.json'), encoding='utf-8') as fh_:
+        pu_ = json.load(fh_)['geraete_vorlagen']['umwaelzpumpe']['vorschlag']
+    y = next(y_ for y_ in B(absicht=ab_(ding_leer=[zl(0, 2, 'frei')]), geraete=dict(G, ding_leer=gn), dinge={'leer': pu_})['zeilen'] if y_['id'] == 'leer')   # vt_09 sagt ihr immer 'frei'
+    ck(y['bedarf'] and 'unter 45' in y['erwartet'] and 'mindestens 5 Grad' in y['erwartet'], 'PUMPE_ERWARTET_V1: die Zeile sagt, bei welchen Temperaturen sie laeuft: %s' % ascii(y['erwartet']))
     for an_, soll in ((True, [[q + 3600, q + 7200, 'laeuft']]), (False, [[q, q + 9000, 'laeuft']])):
         x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(4, 8, 'gern')]), geraete=dict(G, ding_leer=dict(gn, scharf=an_)), roh={'buchung': {'leer': {'von': iso(q), 'bis': iso(q + 9000)}}})['zeilen']}
         ck(x['leer']['plan'] == soll, 'GEPLANT_V1: Lauf der App vor der Buchung; stellt sie das Geraet nicht, gilt die Buchung (%s)' % an_)
@@ -559,6 +565,10 @@ def selbsttest():
     x = {y['id']: y for y in B(plan=dict(P, reihen=P['reihen'] + [{'name': 'auto', 'punkte': [[q, 11.0]]}, {'name': 'ladepunkt_1', 'titel': 'Kwauto', 'punkte': [[q, 0]]}, {'name': 'ladepunkt_2', 'titel': 'Garage', 'punkte': [[q + 900, 11.0]]}]),
                                 modell={'dinge': [dict(y, rollen={'lade_kw': {'entity_id': 'sensor.evcc_kwauto_power'}}) if y['id'] == 'auto' else y for y in M['dinge']]})['zeilen']}
     ck(x['auto']['plan'] == [] and x['plan_Garage']['name'] == 'Garage' and x['plan_Garage']['plan'] == [[q + 900, q + 1800, 'laedt']], 'GEPLANT_V1: das Auto am zweiten Ladepunkt hat seine eigene Zeile')
+    x = {y['id']: y for y in B(plan=dict(P, reihen=P['reihen'] + [{'name': 'auto', 'punkte': [[q, 11.0]]}, {'name': 'ladepunkt_1', 'titel': 'Kwauto', 'punkte': [[q, 0]]}, {'name': 'ladepunkt_2', 'titel': 'Garage', 'punkte': [[q + 900, 11.0]]}]),
+                                modell={'dinge': [dict(y, rollen={'lade_kw': {'entity_id': 'sensor.evcc_kwauto_power'}}) if y['id'] == 'auto' else y for y in M['dinge']]
+                                        + [{'id': 'wb2', 'art': 'verbraucher', 'platz': None, 'text': 'Wallbox Garage', 'rollen': {'w': {'entity_id': 'sensor.evcc_garage_charge_power'}}}]})['zeilen']}
+    ck('plan_Garage' not in x and x['wb2']['name'] == 'Wallbox Garage' and x['wb2']['plan'] == [[q + 900, q + 1800, 'laedt']] and x['wb2']['mess'], 'WALLBOX_MESSUNG_V1: die zweite Wallbox mit eigener Messung steht einmal da, mit Verlauf und Fahrplan')
     ck(bilden(None, jetzt=J)['zeilen'] == [] and bilden({'dinge': [{}]}, plan={'ok': True, 'reihen': [{}]}, jetzt=J)['zeilen'] == [], 'leere und kaputte Eingaben')
     print('SELBSTTEST %s: %d Pruefungen, %d Fehler' % (FASSUNG, len(f), f.count(False)))
     return 1 if False in f else 0

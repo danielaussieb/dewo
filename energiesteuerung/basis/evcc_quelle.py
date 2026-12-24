@@ -20,18 +20,29 @@ Entities (EIDS; Einheit und Form wie die Rollen des Katalogs):
                                                               heute, soweit die Reihe reicht. Waehlbar als PV-Prognose (zeitreihe.py), Stundenwerte und Deckung rechnet pv_quelle.py
   sensor.es_evcc_preis               preis.tibber            Zustand = Preis jetzt in ct/kWh; heute_viertel/morgen_viertel in ct/kWh je Viertel
     des Kalendertags (92/96/100), viertel_abruf = jetzt, viertel_status; morgen_viertel nur, wenn der ganze Tag in forecast.grid steht.
+  sensor.es_evcc_abgleich            (keine Rolle)           EVCC_ABGLEICH_V1 (24.12.2026): was in evcc den Hausakku mitsteuern kann (SCHALTER, dieselben Felder wie evcc_hut in platte.py),
+    dazu preis_ab/preis_ct (der Preis je Viertel ab jetzt) und pv_morgen_kwh zum Vergleich mit dem Plan der App. Zustand OK oder UNVOLLSTAENDIG. Leser: motor/waechter.py.
+
+EVCC_ABGLEICH_V1, rein: mitsteuern() sagt, was in evcc aus sein muss und wo man es dort findet (Seite "Uebernehmen", "Zugaenge der App"; dieselbe Bedingung wie EVCC_SOLL_V1 in
+treiber_evcc.py, das prueft ein/claude/evcc_quelle_gate.py), preis_vergleich() und pv_vergleich() halten evcc gegen den Plan. Diese Datei liegt byte-gleich in der Integration (basis/).
 """
 import datetime as _dt
 import math
 
-FASSUNG = 'EVCC_QUELLE_V3'   # V3 PV_EVCC_KURVE_V1 (22.12.2026): dazu die ganze Reihe als sensor.es_pv_evcc. V2 EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
+FASSUNG = 'EVCC_QUELLE_V4'   # V4 EVCC_ABGLEICH_V1 (24.12.2026). V3 PV_EVCC_KURVE_V1 (22.12.2026): dazu die ganze Reihe als sensor.es_pv_evcc. V2 EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
                            # (zeitreihe.py in der App) las Zahlen als 'Eintrag unlesbar' und rechnete mit 30 ct. Rueckweg: ein --zurueck mit dem Buendel.
 FELDER = ('forecast', 'tariffGrid', 'tariffFeedIn', 'currency', 'timezone')   # die EINZIGEN Felder aus /api/state, die hier gelesen werden
 FORECAST_FELDER = ('solar', 'grid', 'feedin')
 EIDS = {'pv.prognose_heute_kwh': 'sensor.es_evcc_pv_heute_kwh', 'pv.prognose_rest_kwh': 'sensor.es_evcc_pv_rest_kwh',
         'pv.prognose_morgen_kwh': 'sensor.es_evcc_pv_morgen_kwh', 'pv.prognose_uebermorgen_kwh': 'sensor.es_evcc_pv_uebermorgen_kwh',
-        'pv.prognose_kurve': 'sensor.es_pv_evcc', 'preis.tibber': 'sensor.es_evcc_preis'}
+        'pv.prognose_kurve': 'sensor.es_pv_evcc', 'preis.tibber': 'sensor.es_evcc_preis', 'evcc.abgleich': 'sensor.es_evcc_abgleich'}
 VIERTEL_S = 900
+PREIS_VIERTEL = 144          # EVCC_ABGLEICH_V1: so viele Viertel ab jetzt (36 h) gehen in den Vergleich
+PREIS_MIN_VIERTEL = 32       # so viele muessen beide kennen (8 h)
+PREIS_HOEHE_CT = 2.0         # im Mittel so weit auseinander: eine Preisgrenze in evcc greift anders als im Plan
+PREIS_ZEIT_CT = 1.0          # so viel teurer waeren die vier Stunden, die evcc fuer die billigsten haelt
+PREIS_FEST_CT, PREIS_BEWEGT_CT = 0.1, 3.0   # hoechstens so viel Bewegung: fester Preis; ab so viel: wechselnder
+PV_WEIT_KWH, PV_WEIT_MAL = 5.0, 2.0         # so weit und um diesen Faktor auseinander: in einer der beiden Prognosen stimmt die Anlage nicht
 
 
 def _zahl(x):
@@ -53,7 +64,86 @@ def auszug(state):
     f = st.get('forecast')
     if isinstance(f, dict):
         out['forecast'] = {k: f[k] for k in FORECAST_FELDER if k in f}
+    s = st['schalter'] if isinstance(st.get('schalter'), dict) else schalter(st)   # EVCC_ABGLEICH_V1; ein Auszug bleibt, wie er ist
+    if s is not None:
+        out['schalter'] = s
     return out
+
+
+# ---------------- EVCC_ABGLEICH_V1 ----------------
+def _aus(x):
+    return x in (None, False) or str(x).strip().lower() in ('off', 'false', '0', '', 'none', 'unknown')
+
+
+def schalter(st):
+    """/api/state -> was in evcc den Hausakku oder die Waermepumpe mitsteuern kann (nur Schalter und Namen der Waerme-Ladepunkte), None: kein /api/state. Felder wie evcc_felder in
+    platte.py. steuerbar None: evcc sagt es nicht."""
+    if not isinstance(st, dict) or not isinstance(st.get('loadpoints'), list) and 'battery' not in st:
+        return None
+    b = st.get('battery')
+    D = b.get('devices') if isinstance(b, dict) else b if isinstance(b, list) else []
+    K = [d.get('controllable') for d in D if isinstance(d, dict)] if isinstance(D, list) else [None]
+    da = lambda k: st[k] if isinstance(st.get(k), bool) else None
+    me, L = st.get('batteryModeExternal'), [lp for lp in st.get('loadpoints') or [] if isinstance(lp, dict)] if isinstance(st.get('loadpoints'), list) else []
+    return {'steuerbar': True if True in K else False if all(c is False for c in K) and not (isinstance(b, dict) and b and not isinstance(D, list)) else None,
+            'optimizer': da('optimizer'), 'automatik': None if st.get('optimizerAutomatic') is None else str(st['optimizerAutomatic'])[:20], 'netzlade_grenze': _zahl(st.get('batteryGridChargeLimit')),
+            'entladesperre': da('batteryDischargeControl'), 'modus_extern': None if isinstance(me, bool) or _aus(me) else str(me).strip()[:20], 'netz_entladen': da('batteryGridDischarge'),
+            'netz_entlade_grenze': _zahl(st.get('batteryGridDischargeLimit')), 'preisgrenze': any(_zahl(lp.get('smartCostLimit')) is not None for lp in L),
+            'waerme': [' '.join(str(lp.get('title') or k + 1).split())[:40] for k, lp in enumerate(L) if lp.get('chargerFeatureHeating') and str(lp.get('mode') or '') != 'off'][:6]}
+
+
+def unvollstaendig(s):
+    """sagt evcc nicht, ob es den Akku steuern kann oder ob seine Automatik laeuft? (wie evcc_luecke in platte.py)"""
+    klar = s['netzlade_grenze'] is not None or s['entladesperre'] is True or s['modus_extern'] is not None or s['netz_entladen'] is True or s['netz_entlade_grenze'] is not None
+    return s['steuerbar'] is None or s['steuerbar'] is True and s['automatik'] is None and s['optimizer'] is None and not klar
+
+
+def mitsteuern(s, akku, streng, wp):
+    """-> [{'feld', 'text'}]: was in evcc umzustellen ist, damit nie zwei dasselbe stellen, und wo es dort steht (Oberflaeche von evcc 0.321). akku: die App fuehrt den Hausakku. streng: die App
+    stellt etwas ueber evcc -- dann haelt sie schon an, sobald der Optimizer nur an ist; sonst stoert erst seine Automatik. wp: die App fuehrt die Waermepumpe ohne evcc. Rein, wirft nie."""
+    if not isinstance(s, dict):
+        return []
+    out, p = [], lambda feld, text: out.append({'feld': feld, 'text': text})
+    if (akku or streng) and (not _aus(s.get('automatik')) or streng and s.get('optimizer') is True):
+        p('optimizer', 'In der Konfiguration den \u201eOptimizer\u201c ausschalten.')
+    if akku and s.get('steuerbar') is not False:
+        if s.get('entladesperre') is True:
+            p('batteryDischargeControl', 'Unter \u201eHausbatterie\u201c ausschalten: \u201eEntladung der Hausbatterie im Schnell-Modus und bei geplantem Laden verhindern\u201c.')
+        if s.get('netzlade_grenze') is not None:
+            p('batteryGridChargeLimit', 'Unter \u201eHausbatterie\u201c, \u201eNetzladen\u201c die Grenze l\u00f6schen.')
+        if s.get('netz_entladen') is True or s.get('netz_entlade_grenze') is not None:
+            p('batteryGridDischarge', 'Unter \u201eHausbatterie\u201c, \u201eNetzentladen\u201c die Entladung ins Stromnetz ausschalten.')
+    if wp and s.get('waerme'):
+        p('waerme_ladepunkt', 'Ist \u201e%s\u201c deine W\u00e4rmepumpe? Dann dort auf \u201eAus\u201c stellen, denn sie steuert schon die App.' % '\u201c oder \u201e'.join(s['waerme']))
+    return out
+
+
+def preis_vergleich(ab, ct, app):
+    """ab (unix, ein Viertelanfang) und ct [ct/kWh oder None je Viertel] aus evcc, app {unix: ct/kWh} aus dem Plan -> {'art', 'evcc_ct', 'app_ct', 'mehr_ct', 'viertel'} oder None (zu wenig
+    gemeinsame Viertel). art: None (passt), 'evcc_fest' (evcc kennt die wechselnden Preise nicht), 'app_fest', 'zeit' (andere Stunden gelten als billig), 'hoehe'. Rein, wirft nie."""
+    try:
+        P = [(float(x), float(app[int(ab) + VIERTEL_S * i])) for i, x in enumerate(ct) if _zahl(x) is not None and _zahl(app.get(int(ab) + VIERTEL_S * i)) is not None]
+        n = len(P)
+        if n < PREIS_MIN_VIERTEL:
+            return None
+        e, a = [x for x, _y in P], [y for _x, y in P]
+        d, bewegt, k = sorted(x - y for x, y in P), lambda v: max(v) - min(v), min(16, n // 4)
+        T = [y for x, y in P if x <= sorted(e)[k - 1] + 1e-6]   # die billigsten vier Stunden nach evcc; bei gleichem Preis alle
+        mehr = (sum(T) - sum(sorted(a)[:len(T)])) / len(T)
+        fest = [bewegt(v) <= PREIS_FEST_CT for v in (e, a)]
+        art = ('evcc_fest' if fest[0] and bewegt(a) >= PREIS_BEWEGT_CT else 'app_fest' if fest[1] and bewegt(e) >= PREIS_BEWEGT_CT else 'zeit' if not any(fest) and mehr >= PREIS_ZEIT_CT
+               else 'hoehe' if abs(d[n // 2]) >= PREIS_HOEHE_CT else None)
+        return {'art': art, 'evcc_ct': round(sum(e) / n, 1), 'app_ct': round(sum(a) / n, 1), 'mehr_ct': round(mehr, 1), 'viertel': n}
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def pv_vergleich(evcc_kwh, app_kwh):
+    """die Prognose fuer morgen in evcc und im Plan -> {'evcc_kwh', 'app_kwh', 'weit'} oder None, wenn eine fehlt. Rein."""
+    e, a = _zahl(evcc_kwh), _zahl(app_kwh)
+    if e is None or a is None or e < 0 or a < 0:
+        return None
+    return {'evcc_kwh': round(e, 1), 'app_kwh': round(a, 1), 'weit': abs(e - a) >= PV_WEIT_KWH and max(e, a) >= PV_WEIT_MAL * min(e, a)}
 
 
 def viertel_des_tags(tag, tz):
@@ -173,6 +263,21 @@ def zustaende(state, jetzt, tz):
                     if m is not None:
                         at['morgen_viertel'] = m
                     Z[EIDS['preis.tibber']] = {'state': '%.4f' % jw[0], 'attributes': at}
+        # EVCC_ABGLEICH_V1
+        s = st.get('schalter')
+        if isinstance(s, dict):
+            q0 = int(jetzt.timestamp()) // VIERTEL_S * VIERTEL_S
+            R = sorted((float(x[0]), float(x[1]), float(x[2]) * 100.0) for x in gr if isinstance(x, (list, tuple)) and len(x) >= 3 and all(_zahl(y) is not None for y in x[:3])) if isinstance(gr, list) else []
+            ct, k = [], 0
+            for q in range(q0, q0 + PREIS_VIERTEL * VIERTEL_S, VIERTEL_S):   # der Preis in der Mitte des Viertels (evcc fuehrt Viertel oder Stunden)
+                while k < len(R) and R[k][1] <= q + VIERTEL_S / 2.0:
+                    k += 1
+                ct.append(round(R[k][2], 2) if k < len(R) and R[k][0] <= q + VIERTEL_S / 2.0 else None)
+            while ct and ct[-1] is None:
+                ct.pop()
+            m_ = Z.get(EIDS['pv.prognose_morgen_kwh'])
+            Z[EIDS['evcc.abgleich']] = {'state': 'UNVOLLSTAENDIG' if unvollstaendig(s) else 'OK',
+                                        'attributes': dict(s, preis_ab=q0, preis_ct=ct, pv_morgen_kwh=_zahl(m_['state']) if m_ else None, quelle='evcc', stand=stand)}
     except Exception as e:   # nie werfen: dann keine Zustaende
         return {'zustaende': {}, 'gruende': ['evcc_quelle: %s' % type(e).__name__]}
     return {'zustaende': Z, 'gruende': G}
@@ -248,6 +353,31 @@ def selbsttest():
     ck('sensor.es_evcc_pv_heute_kwh' not in zustaende(S6, jetzt, tz)['zustaende'], 'PV-Reihe ohne Tagesanfang -> kein PV heute')
     ck(zustaende(None, jetzt, tz)['zustaende'] == {}, 'kein State -> nichts')
     ck(zustaende({'forecast': 'x'}, jetzt, tz)['zustaende'] == {}, 'forecast kein Objekt -> nichts')
+    # EVCC_ABGLEICH_V1
+    G = {'battery': {'devices': [{'controllable': True}, {'controllable': False}]}, 'loadpoints': [{'title': 'Auto', 'mode': 'pv'}], 'optimizer': False, 'optimizerAutomatic': 'off',
+         'batteryDischargeControl': False, 'influx': {'token': 'GEHEIM-T'}}
+    s_ = lambda **k: schalter(dict(G, **k)); f_ = lambda s, akku=True, streng=False, wp=False: [x['feld'] for x in mitsteuern(s, akku, streng, wp)]
+    ck(f_(s_()) == [] and f_(s_(), True, True, True) == [] and s_()['steuerbar'] is True and s_()['preisgrenze'] is False and 'GEHEIM' not in repr(auszug(G)), 'Abgleich: alles aus -> nichts zu tun')
+    ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.0, batteryGridDischarge=True)) == ['batteryDischargeControl', 'batteryGridChargeLimit', 'batteryGridDischarge'], 'Abgleich: Entladesperre, Netzladen (auch 0 ct), Netzentladen')
+    ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.1), False, True) == [] and f_(s_(batteryDischargeControl=True, battery={'devices': [{'controllable': False}]})) == [], 'Abgleich: fuehrt die App den Akku nicht oder kann evcc ihn nicht stellen, stoert nichts')
+    ck(f_(s_(optimizer=True)) == [] and f_(s_(optimizer=True), True, True) == ['optimizer'] and f_(s_(optimizer=True, optimizerAutomatic='battery')) == ['optimizer'] and f_(s_(optimizerAutomatic='full'), False, False) == []
+       and f_(s_(optimizerAutomatic='full'), False, True) == ['optimizer'], 'Abgleich: der Optimizer stoert mit seiner Automatik, ueber evcc schon eingeschaltet')
+    W_ = [{'title': ' WP  Keller ', 'chargerFeatureHeating': True, 'mode': 'pv'}, {'title': 'Stab', 'chargerFeatureHeating': True, 'mode': 'off'}, {'smartCostLimit': 0.1}, 'x']
+    ck(f_(s_(loadpoints=W_), wp=True) == ['waerme_ladepunkt'] and f_(s_(loadpoints=W_)) == [] and s_(loadpoints=W_)['waerme'] == ['WP Keller'] and s_(loadpoints=W_)['preisgrenze'] is True, 'Abgleich: Waerme-Ladepunkt nur, wenn die App die Waermepumpe fuehrt')
+    ck(unvollstaendig(s_(battery={'power': 1})) and unvollstaendig(s_(optimizer=None, optimizerAutomatic=None)) and not unvollstaendig(s_(battery=[])) and not unvollstaendig(s_()) and s_(batteryModeExternal='unknown')['modus_extern'] is None
+       and s_(batteryModeExternal='hold')['modus_extern'] == 'hold' and not unvollstaendig(s_(optimizer=None, optimizerAutomatic=None, batteryDischargeControl=True)), 'Abgleich: sagt evcc es nicht, gilt es als unbekannt')
+    ck(schalter(None) is None and schalter({'forecast': {}}) is None and mitsteuern(None, True, True, True) == [] and auszug(auszug(G)) == auszug(G), 'Abgleich: kein evcc, nichts; der Auszug vom Auszug ist derselbe')
+    A_ = zustaende(dict(demo(tag), **G), jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']
+    ck(A_['state'] == 'OK' and A_['attributes']['preis_ab'] == int(_dt.datetime(2026, 12, 19, 13, 0, tzinfo=tz).timestamp()) and A_['attributes']['preis_ct'][:5] == [20.0, 21.0, 22.0, 23.0, 20.0]
+       and len(A_['attributes']['preis_ct']) == 144 and A_['attributes']['pv_morgen_kwh'] == 6.0 and 'GEHEIM' not in repr(A_), 'Abgleich: Preis je Viertel ab jetzt, PV morgen')
+    ck(zustaende(dict(G, forecast={'grid': [[a_ * 3600 + 1.7e9, a_ * 3600 + 1.7e9 + 3600, 0.3] for a_ in range(3)]}), jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']['attributes']['preis_ct'] == [], 'Abgleich: eine alte Preisreihe gibt keinen Preis')
+    q_ = 1800000000; ap = [30.0 + 5.0 * math.sin(i / 8.0) for i in range(144)]; app = {q_ + 900 * i: x for i, x in enumerate(ap)}; v_ = lambda ct, a__=None: (preis_vergleich(q_, ct, app if a__ is None else a__) or {}).get('art', '-')
+    ck(v_(ap) is None and v_([x + 1.5 for x in ap]) is None and v_([x - 14.0 for x in ap]) == 'hoehe' and v_(ap[72:] + ap[:72]) == 'zeit' and v_([30.0] * 144) == 'evcc_fest' and v_(ap, dict.fromkeys(app, 30.0)) == 'app_fest'
+       and v_([30.0] * 144, dict.fromkeys(app, 30.4)) is None and v_([25.0] * 144, dict.fromkeys(app, 30.4)) == 'hoehe', 'Abgleich Preis: gleich, ohne Netzentgelt, andere Stunden, fest gegen wechselnd')
+    ck(v_(ap[:31]) == '-' and v_([None] * 20 + ap[20:60]) is None and v_('x') == '-' and v_([sum(ap[i // 4 * 4:i // 4 * 4 + 4]) / 4.0 for i in range(144)]) is None, 'Abgleich Preis: zu wenig Viertel -> kein Urteil; Stunden gegen Viertel ist kein Unterschied')
+    ck(v_([20.0] * 40 + [30.0] * 104, dict(zip(sorted(app), [24.0] * 16 + [20.0] * 24 + [30.0] * 104))) is None, 'Abgleich Preis: gelten viele Stunden als gleich billig, zaehlen alle')
+    ck(preis_vergleich(q_, [x - 14.0 for x in ap], app)['evcc_ct'] < preis_vergleich(q_, [x - 14.0 for x in ap], app)['app_ct'] - 13.9, 'Abgleich Preis: die Zahlen gehoeren zur richtigen Seite')
+    ck([(pv_vergleich(x, y) or {}).get('weit') for x, y in ((12.0, 14.0), (4.0, 9.5), (3.0, 7.0), (0.0, 5.0), (None, 5.0), (30.0, 16.0))] == [False, True, False, True, None, False], 'Abgleich PV: weit erst ab 5 kWh und dem Doppelten')
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
     return 0 if not fehl else 1
 

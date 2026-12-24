@@ -318,6 +318,7 @@ class EchtTeil(object):
                     if not (b['art'] == 'akku' and self.spaet(b, e)):
                         raise KeinTest(rahmen.fehler_text(x, 100), 'Das Ger\u00e4t ist gerade nicht erreichbar')
             self.probe_steht_schon(b)
+            self.grenze_haelt(b)
             E = self.echt_lage(name, g, b)
             n = str(g.get('name') or 'Das Ger\u00e4t')
             if E is None:
@@ -336,6 +337,19 @@ class EchtTeil(object):
         if P and self._steht_auf(P):
             raise KeinTest('Griff %s steht schon' % b['probe'][0], 'Der Akku steht schon auf dieser Einstellung, so zeigt der Test nichts. Stell ihn am Ger\u00e4t auf Normalbetrieb. Ist er das schon, ist '
                            'unter Konfigurieren die falsche Einstellung gew\u00e4hlt')
+
+    def grenze_haelt(self, b):
+        """SOLL_GRENZE_V1 (Gesamtpruefung 24.12.2026): steht die Soll-Temperatur ausserhalb dessen, was das Geraet selbst angibt (15 Grad bei mindestens 16), lehnt Home Assistant schon
+        denselben Wert ab, und nach dem Test liesse er sich nicht zuruecksetzen -- KeinTest, und der Satz nennt die Grenze"""
+        for e in [x['entity'] for x in b['entities']] if b['art'] in ('thermostat', 'wp') else []:
+            if self.felder.get(e) != 'temperature':
+                continue
+            z = self.lesen(e)
+            w, lo, hi = te._zahl(z['wert']), te._zahl(z['attr'].get('min')), te._zahl(z['attr'].get('max'))
+            unten = w is not None and lo is not None and w < lo - 1e-6
+            if unten or w is not None and hi is not None and w > hi + 1e-6:
+                raise KeinTest('%s steht auf %s, erlaubt %s bis %s' % (e, w, lo, hi), 'Die Temperatur steht auf %s Grad, das Ger\u00e4t nimmt aber nur %s %s Grad an. Stell sie am Ger\u00e4t um, dann geht der Test'
+                               % (sa.wert_text(w), 'mindestens' if unten else 'h\u00f6chstens', sa.wert_text(lo if unten else hi)))
 
     def _steht_auf(self, P):
         for e, w in P:
@@ -450,6 +464,8 @@ class EchtTeil(object):
         if heizt() == 'heating' if kennt else p is not None and p >= max(ECHT_MIN_W, 0.2 * (nenn or 0.0)):   # THERMO_HEIZT_V1: ohne hvac_action sagt es der Strom
             z = math.floor((min(soll, raum if raum is not None else soll) - 2.0) / st) * st
             z = z if lo is None else max(lo, z)
+            if z > soll - 1e-6:   # SOLL_GRENZE_V1: tiefer geht es nicht, derselbe Wert zeigt nichts
+                raise KeinTest('heizt und steht schon auf dem Minimum %s' % lo, 'Das Thermostat heizt gerade und steht schon auf seiner kleinsten Temperatur (%s Grad). Der Test geht, sobald der Raum warm genug ist' % sa.wert_text(soll))
             lauf([(eid, z)], False, warte_s=ECHT_THERMO_S, folgt=(lambda: heizt() != 'heating') if kennt else None, frei_zurueck=True)
             ls['was'] = '%s heizt gerade: Die Temperatur geht kurz auf %s Grad herunter und dann zur\u00fcck.' % (ls['name'], sa.wert_text(z))
             return
@@ -467,6 +483,8 @@ class EchtTeil(object):
         if p is not None and p > max(ECHT_WP_AN_W, 0.2 * (nenn or 0.0)):
             raise KeinTest('die Waermepumpe laeuft (%.0f W)' % p, 'Die W\u00e4rmepumpe l\u00e4uft gerade. Der Test geht, sobald sie steht')
         lauf_s = lauf_s or wh.MIN_LAUF_MIN_VORGABE * 60.0
+        if self.erneuern and self._wp_steht_an(name, g, W, ls, lauf, lauf_s):
+            return
         try:
             nie = am.ziel('netz_fuer_wp') == 'nie'
         except Exception:
@@ -484,6 +502,32 @@ class EchtTeil(object):
                            'unter Konfigurieren die falsche Einstellung gew\u00e4hlt')
         lauf([(e, Z[e]) for e in R], True, warte_s=ECHT_ANLAUF_S, halten_s=lauf_s, frei_zurueck=True)
         ls['was'] = 'Die W\u00e4rmepumpe springt gleich wirklich an. Damit sie nicht zu kurz l\u00e4uft, dauert das %d Minuten. Danach regelt sie wieder selbst.' % round(lauf_s / 60.0)
+
+    def _wp_steht_an(self, name, g, W, ls, lauf, lauf_s):
+        """WP_STEHT_AN_V1 (Gesamtpruefung 24.12.2026): "Noch einmal testen", waehrend sie schon freigegeben ist -- einschalten zeigt dann nichts. Mit dem Griff sperren geht der Test
+        in die Gegenrichtung: anhalten, Mindestpause, wieder frei. Ohne ihn geht er erst, wenn die App sie zurueckgestellt hat. -> True, wenn der Lauf feststeht"""
+        from basis import wp_ha as wh, treiber_geraet as tg
+        G, _F = wh.griffe(g)
+        try:   # hebt sie die App gerade an, zaehlt "um 3 Grad hoeher" ab dem Grundwert, den ihr Treiber sich gemerkt hat, nicht ab dem Wert von jetzt
+            with open(os.path.join(self.treiber_heim(), 'treiber', name, 'kanal.json'), encoding='utf-8') as fh:
+                B = json.load(fh).get('basis')
+        except Exception:   # noqa: BLE001 -- noch kein Kanal: dann hat die App auch nichts angehoben
+            B = None
+        B = B if isinstance(B, dict) else {}
+        Z, R, f = wh.soll_werte(G, 'anheben', W, B)
+        if f or not self._steht_auf([(e, Z[e]) for e in R]):
+            return False
+        Zs, Rs, fs = wh.soll_werte(G, 'sperren', W, B) if 'sperren' in G else ({}, [], 'ohne Griff sperren')
+        if fs or self._steht_auf([(e, Zs[e]) for e in Rs]):
+            raise KeinTest('Griff anheben steht schon, %s' % (fs or 'sperren steht auch'), 'Die W\u00e4rmepumpe ist gerade schon eingeschaltet, so zeigt der Test nichts. Er geht, sobald die App sie '
+                           'wieder zur\u00fcckgestellt hat', ab=self.plan_ab(name, ('normal', 'gesperrt')))
+        S = [tg._t((W.get(e.split('@', 1)[0]) or {}).get('last_changed')) for e in R]
+        self._schutz_wartet(None if None in S else max(S), lauf_s, 'Die W\u00e4rmepumpe ist gerade erst eingeschaltet worden und soll eine Mindestzeit durchlaufen')
+        pause_s = self._min_s(g, 'pause_min', W) or wh.MIN_PAUSE_MIN_VORGABE * 60.0
+        ls['misst'] = False   # sie nimmt gerade keinen Strom auf (sonst ginge der Test nicht) oder niemand misst ihn: am Anhalten ist nichts zu messen
+        lauf([(e, Zs[e]) for e in Rs], False, halten_s=pause_s)
+        ls['was'] = 'Die W\u00e4rmepumpe ist gerade eingeschaltet. Die App h\u00e4lt sie gleich an und gibt sie nach %d Minuten Pause wieder frei. Danach regelt sie wieder nach Plan.' % round(pause_s / 60.0)
+        return True
 
     def _lage_profil(self, name, g, W):
         """die Waermepumpe mit eigenem Ablauf: laufen laesst sie nur ihr Treiber (PROBE_V1), nie dieses Werkzeug. Ob es jetzt geht, sagt seine Regel selbst"""
@@ -1571,6 +1615,7 @@ class Lauf(EchtTeil):
                         continue
                     raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(x, 120), 'Das Ger\u00e4t ist gerade nicht erreichbar')
             self.probe_steht_schon(b)
+            self.grenze_haelt(b)
             if b['art'] == 'akku':
                 b['entities'] = [e for e in b['entities'] if e['entity'] in ist0]
             if b['bestaetige']:
@@ -3147,6 +3192,13 @@ def _selbsttest_echt(chk, welt, bericht, tmp):   # ECHT_TEST_V1: jede Art schalt
             h.physik = ph
             ph(h)
         return f
+    for echt_, soll_, wort_ in ((True, 4.0, 'mindestens 5 Grad'), (False, 4.0, 'mindestens 5 Grad'), (True, 31.0, 'h\u00f6chstens 30 Grad')):
+        R = fahre('ding_th', TH, th(soll=soll_), echt=echt_)
+        chk('SOLL_GRENZE_V1 das Thermostat steht auf %s, ausserhalb seiner Grenzen (echt %s): kein Test, nichts gesendet, der Satz nennt die Grenze (%s)' % (soll_, echt_, R['v']['grund']),
+            R['rc'] == 1 and not R['log'] and not R['v']['geht'] and wort_ in str(R['v']['grund']))
+    chk('SOLL_GRENZE_V1 genau auf dem Minimum: der Test laeuft', fahre('ding_th', TH, th(soll=5.0, raum=6.0))['rc'] == 0)
+    R = fahre('ding_th', TH, th(soll=5.0, raum=4.0))
+    chk('SOLL_GRENZE_V1 heizt schon auf dem Minimum: tiefer geht es nicht, kein Test (%s)' % R['v']['grund'], R['rc'] == 1 and not R['log'] and 'kleinsten Temperatur' in str(R['v']['grund']))
     R = fahre('ding_th', TH, th())
     chk('ECHT Thermostat: ueber die Raumtemperatur, heizt, zurueck (%s)' % akt(R), R['rc'] == 0 and [x[2] for x in akt(R)] == [20.5, 23.0, 20.5] and 'nicht_geprueft' not in R['be'])
     R = fahre('ding_th', TH, th(soll=23.0))
@@ -3203,6 +3255,48 @@ def _selbsttest_echt(chk, welt, bericht, tmp):   # ECHT_TEST_V1: jede Art schalt
     chk('ECHT WP laeuft schon: wartet, sendet den alten Wert nicht noch einmal', R['rc'] == 1 and not R['log'] and 'l\u00e4uft gerade' in R['v']['grund'])
     R = fahre('sg_ready', WP, wp(verzug=1e9), trotz=True)
     chk('ECHT WP springt nicht an -> nicht bestanden, Sollwert zurueck (%s)' % R['be'].get('befund'), R['rc'] == 1 and float(R['h'].z['number.wp_soll']['state']) == 35.0)
+    # WP_STEHT_AN_V1: noch einmal testen, waehrend sie schon freigegeben ist
+    AN_ = {'anheben': [{'entity': 'switch.wp_an', 'wert': 'on'}]}
+    HE_ = dict(WP, schalten={'art': 'wp', 'normal': 'frei', 'griffe': dict(AN_, sperren=[{'entity': 'switch.wp_an', 'wert': 'off'}])})
+
+    def noch(G, setzen, basis=None, **k):
+        h, L, home = neu('sg_ready', setzen, **k)
+        L.erneuern, L.heim_treiber = True, home
+        L.app.zustand = lambda: {'geraete': {'sg_ready': {'scharf': True}}}
+        L.treiber_test_sperre = lambda: True
+        os.makedirs(os.path.join(home, 'treiber', 'sg_ready'), exist_ok=True)
+        rahmen.atomar(os.path.join(home, 'treiber', 'sg_ready', 'kanal.json'), {'basis': basis or {}})
+        n0, v = len(h.log), L.vorschau('sg_ready', G)
+        del ZEILEN[:]
+        rc = L.test_geraet('sg_ready', G, True, os.path.join(home, 'b'))
+        return {'rc': rc, 'v': v, 'log': [(x[0], x[2], json.loads(x[3])) for x in h.log[n0:]], 'be': bericht(home) or {}, 'h': h, 'zl': ' '.join(ZEILEN)}
+
+    def wpan(st='on', seit=9999.0, watt=None):
+        def f(h):
+            h.setze('switch.wp_an', st, lc=h.t - seit)
+            h.setze('number.wp_soll', '38', lc=h.t - seit, min=20, max=60, step=1)
+            h.setze('sensor.r_netz_w', '0', unit_of_measurement='W')
+            h.setze('sensor.r_wp_el_w', watt or 'unavailable', unit_of_measurement='W')
+        return f
+    R = noch(HE_, wpan())
+    chk('WP_STEHT_AN_V1 schon eingeschaltet, niemand misst: aus, Mindestpause 30 min, wieder an; die Frage sagt es und fragt nicht nach Netzstrom (%s, %s)' % ([x[1] for x in R['log']], R['v']),
+        R['rc'] == 0 and [x[1] for x in R['log']] == ['turn_on', 'turn_off', 'turn_on'] and R['log'][2][0] - R['log'][1][0] >= 1800 and R['v']['geht'] and 'springt' not in R['v']['was'] and '30 Minuten Pause' in R['v']['was']
+        and R['be'].get('nicht_geprueft') and R['h'].z['switch.wp_an']['state'] == 'on')
+    R = noch(HE_, wpan(watt='20'))
+    chk('WP_STEHT_AN_V1 eingeschaltet, sie ruht gerade (20 W): ebenso, das Ruhen gilt nie als Beweis', R['rc'] == 0 and [x[1] for x in R['log']] == ['turn_on', 'turn_off', 'turn_on'] and R['be'].get('nicht_geprueft'))
+    R = noch(HE_, wpan(watt='1800'))
+    chk('WP_STEHT_AN_V1 sie laeuft gemessen: nie unterbrochen', R['rc'] == 1 and not R['log'] and 'l\u00e4uft gerade' in R['v']['grund'])
+    R = noch(HE_, wpan(seit=300))
+    chk('WP_STEHT_AN_V1 erst 5 min eingeschaltet: der Mindestlauf geht vor (%s)' % R['v'], R['rc'] == 1 and not R['log'] and R['v']['ab'] and not R['v']['trotz'])
+    R = noch(dict(HE_, schutz={'pause_min': 45}), wpan())
+    chk('WP_STEHT_AN_V1 eigene Mindestpause 45 min gehalten', R['rc'] == 0 and R['log'][2][0] - R['log'][1][0] >= 2700)
+    R = noch(dict(HE_, schalten=dict(HE_['schalten'], griffe=AN_)), wpan())
+    chk('WP_STEHT_AN_V1 ohne Griff zum Anhalten: kein Test, Satz in Klartext (%s)' % R['v']['grund'], R['rc'] == 1 and not R['log'] and 'schon eingeschaltet' in R['v']['grund'] and not R['v']['trotz'])
+    PL_ = dict(WP, schalten=dict(WP['schalten'], griffe=dict(WP['schalten']['griffe'], sperren=[{'entity': 'number.wp_soll', 'wert': 25}])))
+    R = noch(PL_, wpan(), basis={'number.wp_soll': 35.0})
+    chk('WP_STEHT_AN_V1 die App hebt sie gerade um 3 Grad an: nicht noch einmal 3 Grad drauf, sondern anhalten und zurueck auf 38 (%s)' % akt(R), [x[2] for x in akt(R)] == [38.0, 25.0, 38.0] and R['rc'] == 0)
+    R = noch(HE_, wpan('off'), ziel='nach_preis')
+    chk('WP_STEHT_AN_V1 gesperrt: sie springt wie bisher wirklich an (%s)' % R['v']['was'], R['rc'] == 0 and [x[1] for x in R['log']] == ['turn_off', 'turn_on', 'turn_off'] and 'springt' in R['v']['was'])
     # --- Akku
     AK = {'id': 'akku', 'name': 'Hausakku', 'stellweg': 'hausakku', 'schalten': {'art': 'akku', 'griffe': {'halten': [{'entity': 'number.ak_ent', 'wert': 0}],
           'netzladen': [{'entity': 'number.ak_lad', 'wert': '$w', 'einheit': 'W'}]}}}
@@ -3461,6 +3555,8 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     ("        if P and self._steht_auf(P):", "        if False:", 'STEHT_SCHON_V1: Akku ungefragt'),
     ("            if not self.gleich(e, z['wert'], w, z['attr']):\n                return False\n        return True", "            if self.gleich(e, z['wert'], w, z['attr']):\n                return True\n        return False", 'STEHT_SCHON_V1: einer genuegt'),
     ("            except Exception:   # noqa: BLE001 -- nicht lesbar (SPAET_V1: erst nach dem Umschalten da) heisst: steht nicht\n                return False", "            except Exception:   # noqa: BLE001\n                continue", 'STEHT_SCHON_V1: unlesbar gilt als steht'),
+    ("        if self.erneuern and self._wp_steht_an(", "        if False and self._wp_steht_an(", 'WP_STEHT_AN_V1: eingeschaltete Waermepumpe noch einmal eingeschaltet'),
+    ("            unten = w is not None and lo is not None and w < lo - 1e-6", "            unten = False", 'SOLL_GRENZE_V1: Soll-Temperatur unter dem Minimum'),
     ("        if not self.erneuern and self._steht_auf([", "        if False and self._steht_auf([", 'STEHT_SCHON_V1: Waermepumpe ungefragt'),
     (" and not self.lief_echt(name, g):", ":", 'FS_ECHT_V1: der Start der Automatik zaehlt nicht'),
     ("            bereit = fehlt is None\n        if not bereit or fehlt:", "            bereit = True\n        if not bereit:", 'ECHT_TEST_V1: Start bei offener Tuer'),

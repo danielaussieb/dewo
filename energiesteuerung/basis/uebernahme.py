@@ -24,7 +24,7 @@ STELLEN_VOR = 'ding_'
 STELLEN_STELLER = 'ha_profil'
 STELLEN_STELLER_TEXT = 'Die App, \u00fcber Home Assistant'
 GLEICH_MIT_EINRICHTUNG = ('ENTWURF_STRENG', 'TEST_FASSUNG', 'TEST_TAGE', 'STELLER_TEXT', 'OHNE_TEST_GRUND', 'KEIN_TEST_GRUND', 'STELLEN_ART',
-                          'STELLEN_VOR', 'STELLEN_STELLER', 'STELLEN_STELLER_TEXT')
+                          'STELLEN_VOR', 'STELLEN_STELLER', 'ZIEL_VORGABE_GLEICH', 'STELLEN_STELLER_TEXT')
 FUNKTIONEN_WIE_EINRICHTUNG = ('stellen_im_entwurf', 'stellen_entities', 'nicht_scharf_bauen', 'bestanden_tests', '_form', 'EntwurfAbgelehnt', 'uebernehmen')
 
 def stellen_im_entwurf(S):
@@ -119,6 +119,11 @@ def _form(x):
 
 class EntwurfAbgelehnt(ValueError):
     """ENTWURF_STRENG_V1 (UEBERNEHMEN_V4): der Entwurf traegt etwas, das das Uebernehmen nicht nehmen kann -- abgelehnt (CLI rc 1), nie still weggelassen."""
+
+
+# VORGABE_GLEICH_V1 (24.12.2026): fehlt eines dieser Ziele, rechnet die App mit der Vorgabe; steht sie danach ausdruecklich da, aendert sich nichts. Ohne wp_quelle: das
+# lesen grundlast.py und der Heizlerner ohne die Vorgabe
+ZIEL_VORGABE_GLEICH = ('optimierung', 'netz_fuer_wp', 'preis_prognose')
 
 
 def uebernehmen(S0, SE, KAT):
@@ -219,7 +224,8 @@ def uebernehmen(S0, SE, KAT):
         S.pop('entwurf', None)
     for k in ('bausteine', 'ziele'):
         if isinstance(SE.get(k), dict) and SE[k] != S0.get(k):
-            U += [('%s anders' % k.capitalize().rstrip('e'), x) for x in sorted(set(SE[k]) | set(S0.get(k) or {})) if SE[k].get(x) != (S0.get(k) or {}).get(x)]
+            U += [('%s anders' % k.capitalize().rstrip('e'), x) for x in sorted(set(SE[k]) | set(S0.get(k) or {})) if SE[k].get(x) != (S0.get(k) or {}).get(x)
+                  and not (k == 'ziele' and x in ZIEL_VORGABE_GLEICH and x not in (S0.get(k) or {}) and SE[k].get(x) == ((KAT.get('ziele') or {}).get(x) or {}).get('vorgabe'))]   # VORGABE_GLEICH_V1
             S[k] = copy.deepcopy(SE[k])
     # NORM_UEBERNEHMEN_V1: Vorzeichen und Umrechnung gehoeren zur Entity. Was der Entwurf nennt, gilt; vom Standort bleibt nur, wessen Entity dieselbe ist
     ent_ = lambda st, k_: next(((d_.get('rollen') or {}).get((K.get(k_) or {}).get('feld')) for d_ in st or [] if isinstance(d_, dict) and d_.get('platz') and d_.get('platz') == (K.get(k_) or {}).get('platz')), None)
@@ -435,6 +441,11 @@ def selftest(kat_pfad=None):
     S4, U4 = uebernehmen_app(S3, E4, KAT, stv, kein)
     ck(S4['standort'] == 'Haus Test' and 'nicht_scharf' not in S4 and ('Rolle anders', 'netz.w') in U4,
        '4 eigener Standort: S0 = Basis, ein schon stellender Stellweg bleibt scharf %s %s' % (S4.get('nicht_scharf'), U4))
+    # 4z VORGABE_GLEICH_V1: eine ausdruecklich genannte Vorgabe ist keine Aenderung, ein anderer Wert schon; der Wert steht in jedem Fall danach da
+    B4z = json.loads(json.dumps(S3)); B4z['ziele'] = {x: w for x, w in (B4z.get('ziele') or {}).items() if x != 'optimierung'}
+    z4 = lambda w: uebernehmen_app(B4z, dict(json.loads(json.dumps(E4)), ziele=dict(B4z['ziele'], optimierung=w)), KAT, stv, kein)
+    zz_ = [(z4(w)[0]['ziele'].get('optimierung'), [u for u in z4(w)[1] if u[0] == 'Ziel anders']) for w in ('kosten', 'netz')]
+    ck(zz_ == [('kosten', []), ('netz', [('Ziel anders', 'optimierung')])], '4z Vorgabe ausdruecklich genannt ist keine Aenderung %s' % zz_)
     S4b, _u = uebernehmen_app(S, E4, KAT, stv, kein)
     ck(S.get('nicht_scharf') is not None and S4b.get('nicht_scharf') == S.get('nicht_scharf'), '4 war nicht scharf -> bleibt nicht scharf %s' % S4b.get('nicht_scharf'))
     B4 = json.loads(json.dumps(S3)); B4['dinge'] = [d_ for d_ in B4['dinge'] if d_.get('id') != 'dose']; B4.pop('stellwege', None)

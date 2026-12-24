@@ -2,10 +2,10 @@
 configuration:
   pruefstandort:
     name: "Demo mode with sample values"
-    description: "For testing only. The app plans with made-up devices and switches nothing. Normally off. You set up your home not here but via the \"Info\" tab."
+    description: "For testing only. The app plans with made-up devices and switches nothing. Normally off. You set up your home not here but under Settings \u2192 Devices & services \u2192 DEWO Energiesteuerung."
   discovery:
     name: "Announce to the integration"
-    description: "Lets Home Assistant find the app by itself. Normally on. You set up your home not here but via the \"Info\" tab."
+    description: "Lets Home Assistant find the app by itself. Normally on. Off is fine once the integration is set up. You set up your home not here but under Settings \u2192 Devices & services \u2192 DEWO Energiesteuerung."
   lan_probe:
     name: "Network test (experts only)"
     description: "Leave empty."
@@ -13,4 +13,4 @@ configuration:
     name: "Own control computer (experts only)"
     description: "Leave empty."
 network:
-  8772/tcp: "Experts with their own control computer on the home network only (read only). Leave empty."
+  8772/tcp: "Experts with their own control computer on the home network only (read only). Without one, the field stays empty. If a number is already there, keep it."

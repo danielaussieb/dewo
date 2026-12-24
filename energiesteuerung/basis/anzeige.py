@@ -161,7 +161,7 @@ def bilden(A):
         for feld, wert in sorted((d.get('rollen') or {}).items()):
             k = je_feld.get((art, platz, feld))
             e = E.get(k) or {}
-            r = {'schluessel': k, 'anzeige': e.get('anzeige') or e.get('text'), 'einheit': e.get('einheit')}
+            r = {'schluessel': k, 'anzeige': e.get('anzeige') or e.get('text'), 'einheit': e.get('einheit') or ('W' if art == 'verbraucher' and feld == 'w' else None)}   # MESSUNG_KW_V1: auch ohne Platz -- danach rechnet das Bild einen Zaehler in kW um
             if isinstance(wert, list):
                 r['entity_ids'] = [w for w in wert if isinstance(w, str)]
             elif isinstance(wert, str):

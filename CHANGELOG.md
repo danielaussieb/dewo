@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.49.0 (Integration) und 0.52.0 (App)
+
+- **Einrichtung:** Wer zur&uuml;ckgeht, w&auml;hrend die App noch rechnet, kommt jetzt genau einen Schritt zur&uuml;ck. Was auf einer Seite schon ge&auml;ndert war, bleibt unter &bdquo;Angefangen&ldquo; liegen, auch nach dem Neuladen.
+- **Ger&auml;t einrichten:** Die Leistung l&auml;sst sich in W oder kW eintragen. Wechselt die Art des Ger&auml;ts, bleiben Name und Leistung stehen. Misst der gew&auml;hlte Sensor schon das Netz oder den Akku, fragt die Einrichtung einmal nach.
+- **Einrichtung:** Die letzte Seite zeigt gleich, was sich &auml;ndert, und z&auml;hlt nur, was wirklich anders wird.
+- **Ziele:** Ein Ziel, das unter &bdquo;Neu einrichten&ldquo; ge&auml;ndert wird, gilt jetzt auch, wenn es fr&uuml;her unter &bdquo;Konfigurieren&ldquo; anders gew&auml;hlt war. Die Regel zum Netzstrom der W&auml;rmepumpe &auml;ndert sich nie ungefragt.
+- **Zeitplan:** Lange Ger&auml;tenamen bleiben auch am kleinen Handy unterscheidbar.
+- **Wallbox:** Fehlen ihre Werte in Home Assistant, sagt die Einrichtung jetzt auch, dass das Auto im Plan fehlt.
+- **Ger&auml;te:** Der Leistungssensor eines Ger&auml;ts darf jetzt auch in kW messen. Die App rechnet &uuml;berall um: beim Schalten, beim Lernen und in der Anzeige.
+
 ## 1.48.0 (Integration) und 0.51.0 (App)
 
 - **Name und Bild:** Die Integration hei&szlig;t in Home Assistant jetzt &bdquo;DEWO Energiesteuerung&ldquo; wie die App und hat ein eigenes Bild. Hast du ihr selbst einen Namen gegeben, bleibt er.

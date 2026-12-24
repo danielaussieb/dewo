@@ -2,10 +2,10 @@
 configuration:
   pruefstandort:
     name: "Vorf\u00fchrmodus mit Beispielwerten"
-    description: "Nur zum Testen. Die App rechnet mit erfundenen Ger\u00e4ten und schaltet nichts. Normalerweise aus. Dein Haus richtest du nicht hier ein, sondern auf der Seite \u201eInfo\u201c \u00fcber \u201eZur Einrichtung\u201c."
+    description: "Nur zum Testen. Die App rechnet mit erfundenen Ger\u00e4ten und schaltet nichts. Normalerweise aus. Dein Haus richtest du nicht hier ein, sondern unter Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 DEWO Energiesteuerung."
   discovery:
     name: "Bei der Integration melden"
-    description: "Damit findet Home Assistant die App von selbst. Normalerweise an. Dein Haus richtest du nicht hier ein, sondern auf der Seite \u201eInfo\u201c \u00fcber \u201eZur Einrichtung\u201c."
+    description: "Damit findet Home Assistant die App von selbst. Normalerweise an. Aus ist in Ordnung, wenn die Integration schon eingerichtet ist. Dein Haus richtest du nicht hier ein, sondern unter Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 DEWO Energiesteuerung."
   lan_probe:
     name: "Netzwerktest (nur f\u00fcr Fachleute)"
     description: "Leer lassen."
@@ -13,4 +13,4 @@ configuration:
     name: "Eigener Steuerrechner (nur f\u00fcr Fachleute)"
     description: "Leer lassen."
 network:
-  8772/tcp: "Nur f\u00fcr Fachleute mit eigenem Steuerrechner im Heimnetz (nur lesen). Leer lassen."
+  8772/tcp: "Nur f\u00fcr Fachleute mit eigenem Steuerrechner im Heimnetz (nur lesen). Ohne eigenen Rechner bleibt das Feld leer. Steht schon eine Zahl da, lass sie stehen."

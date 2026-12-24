@@ -73,11 +73,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
+from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
 from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, grund_klar, mit_eingabe, vorhandene
 from .ohmpilot_ha import OhmpilotOptionen   # OHMPILOT_V1
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
-                      evcc_da, evcc_waerme, nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
+                      evcc_da, evcc_schalter, evcc_waerme, nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
 NETZ_BESTAETIGEN = True   # NETZ_BESTAETIGEN_V1 (K3). Rueckweg: sed -i 's/^NETZ_BESTAETIGEN = True/NETZ_BESTAETIGEN = False/' optionen.py (ohne eigene Bestaetigung wie V1)
@@ -189,7 +190,7 @@ ZUG_TEILE = {'verteiler': 'Plan rechnen', 'zeitstrahl': 'Diagramm rechnen', 'mod
              'kaelte_voraus': 'K\u00e4lte vorausschauen', 'poll_guard': 'Verbindungen zu Ger\u00e4ten wiederbeleben', 'deckel_zeuge': 'Ladeziel des Hausakkus nachf\u00fchren'}
 ZUG_QUELLE = {'konfig': 'steht im Konfigurationsordner der App (hier nicht \u00e4nderbar)', 'app': 'hier eingetragen', None: 'nicht eingetragen'}
 ZUG_NEUSTART = 'Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.'
-ERSTER_PLAN = ' Der erste Plan braucht etwa eine Viertelstunde, so lange steht dort \u201eKein Plan\u201c.'   # ERSTER_PLAN_V1 (23.12.2026, Gesamtpruefung): nur nach dem ersten Uebernehmen
+ERSTER_PLAN = ' Der erste Plan braucht ein paar Minuten, so lange steht dort \u201eKein Plan\u201c.'   # ERSTER_PLAN_V1 (23.12.2026, Gesamtpruefung): nur nach dem ersten Uebernehmen
 ZUG_FEST_GRUND = 'geh\u00f6rt dem Rechner'   # ZUG_FEST_V1: so sagt es die App (motor.py zugang_schreiben), wenn ein eigener Rechner die Zugaenge mitbringt
 ZUG_FEST = 'Die Zug\u00e4nge sind an dieser Anlage fest hinterlegt. Hier ist nichts einzutragen.'
 ZUG_SELBST = 'Die App startet jetzt selbst neu (etwa eine Minute).'
@@ -248,6 +249,39 @@ def zug_text(a):
     if zug_quelle(a, 'schreiber') == 'konfig':   # sonst steht es als Liste zum Ankreuzen darunter
         L.append('Was die App selbst macht: %s' % ZUG_QUELLE['konfig'])
     return '\n'.join(L)
+
+
+def evcc_umstellen(schalter, steller):
+    """EVCC_ABGLEICH_V1 (24.12.2026), rein: was in evcc umzustellen ist, damit evcc und die App nicht dasselbe steuern -> [Satz]; None: die App stellt hier nichts, was evcc mitsteuern koennte.
+    Dieselbe Bedingung wie im Treiber (basis/evcc_quelle.py mitsteuern)."""
+    w = {n: x for n, x in _d(steller).items() if x not in (None, 'niemand')}
+    akku, wp = 'hausakku' in w, w.get('sg_ready') not in (None, STELLER_EVCC)
+    streng = any(w.get(n) == STELLER_EVCC for n in EVCC_STELLT) or w.get(RAHMEN_SW) == STELLER_EIGEN
+    return [x['text'] for x in _evcc.mitsteuern(schalter, akku, streng, wp)] if akku or streng or wp else None
+
+
+def evcc_umstellen_text(L):
+    return '\u26a0\ufe0f Stell in evcc noch um, damit nicht zwei dasselbe steuern:\n\n' + '\n'.join('- ' + t for t in L) if L else ''
+
+
+def evcc_vergleich(x):
+    """EVCC_ABGLEICH_V1, rein: Strompreis und PV-Prognose in evcc gegen den Plan -> [Satz]. x: evcc_abgleich aus der Antwort zeigen, gemessen vom W\u00e4chter der App (alle 5 min)."""
+    x = _d(x)
+    p, v = _d(x.get('preis')), _d(x.get('pv'))
+    z = lambda w: ('%.1f' % float(w)).replace('.', ',')
+    L = []
+    if p and x.get('auto'):   # nur, wo evcc die Autos l\u00e4dt, rechnet es mit dem Preis
+        L.append({'evcc_fest': '\u26a0\ufe0f Strompreis: evcc kennt die wechselnden Preise nicht. Trag dort unter \u201eTarife & Vorhersagen\u201c deinen Stromtarif ein.',
+                  'app_fest': '\u26a0\ufe0f Strompreis: evcc rechnet mit wechselnden Preisen, die App mit einem festen. Pr\u00fcfe den Strompreis unter \u201eAnlage \u00e4ndern\u201c.',
+                  'zeit': '\u26a0\ufe0f Strompreis: evcc h\u00e4lt andere Stunden f\u00fcr billig als die App. Pr\u00fcfe dort den Stromtarif, vielleicht fehlt das Netzentgelt.',
+                  'hoehe': '%sStrompreis: evcc rechnet im Mittel mit %s ct, die App mit %s ct je kWh. %s' % (
+                      ('\u26a0\ufe0f ', z(p['evcc_ct']), z(p['app_ct']), 'Deine Preisgrenze in evcc greift deshalb anders als im Plan. Pr\u00fcfe, ob beide Netzentgelt und Steuern enthalten.') if x.get('preisgrenze')
+                      else ('', z(p['evcc_ct']), z(p['app_ct']), 'Das st\u00f6rt erst, wenn du in evcc eine Preisgrenze setzt.')),
+                  }.get(p.get('art'), '\u2713 Strompreis: evcc und die App rechnen gleich, im Mittel %s ct je kWh.' % z(p['app_ct'])))
+    if v:
+        L.append('%sPV-Prognose f\u00fcr morgen: evcc %s kWh, die App %s kWh.%s' % (('\u26a0\ufe0f ', z(v['evcc_kwh']), z(v['app_kwh']), ' Das weicht stark ab. Pr\u00fcfe in evcc die Angaben zu deinen Modulen.')
+                                                                             if v.get('weit') else ('', z(v['evcc_kwh']), z(v['app_kwh']), '')))
+    return L
 
 
 def zug_teile(a):
@@ -1020,18 +1054,34 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             self._K = await self.hass.async_add_executor_job(katalog_lesen) or {}
         W_ = user_input or {}
         S_ = {vol.Optional('evcc', description={'suggested_value': ev_}): selector.TextSelector()} if ev_ or (res.get('zugang') or {}).get('evcc_fehlt') else {}   # EVCC_FRAGE_V1
-        WP_ = await self._wp_in_evcc(E, st_)   # EVCC_WELCHER_V1
+        WP_, hin_ = await asyncio.gather(self._wp_in_evcc(E, st_), self._evcc_hin(res))   # EVCC_WELCHER_V1, EVCC_ABGLEICH_V1
         if WP_[0]:
             vor_ = W_['evcc_wp'] if W_.get('evcc_wp') in WP_[0] else WP_[1]
             S_[vol.Optional('evcc_wp', default=vor_) if vor_ else vol.Optional('evcc_wp')] = selector.SelectSelector(selector.SelectSelectorConfig(options=WP_[0], mode=selector.SelectSelectorMode.LIST))
         S_[vol.Optional('was', default=W_['was']) if W_.get('was') in UEB_WAHL else vol.Optional('was')] = selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items() if k_ != 'verwerfen' or not res.get('pruefstandort_vorher')], mode=selector.SelectSelectorMode.LIST))
-        return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema(S_), description_placeholders={'text': self._ueb_text(res, E, True) + ('\n\nIn evcc hat nicht jeder W\u00e4rmeerzeuger einen eigenen Namen. Gib ihn dort ein, sonst findet die App deine W\u00e4rmepumpe nicht.' if WP_[2] else '')})
+        return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema(S_), description_placeholders={'text': self._ueb_text(res, E, True) + ('\n\nIn evcc hat nicht jeder W\u00e4rmeerzeuger einen eigenen Namen. Gib ihn dort ein, sonst findet die App deine W\u00e4rmepumpe nicht.' if WP_[2] else '') + hin_})
 
     def _evcc_mit(self):
         """UEB_FUEHRT_V1: die Adresse aus dem Feld (EVCC_FRAGE_V1) oder aus der evcc-Integration geht mit; der Motor nimmt sie nur, wenn er noch keine hat."""
         u = getattr(self, '_ueb_evcc', '') or evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG else ''
         return {'evcc': u} if u else {}
+
+    async def _evcc_adresse(self):
+        """zuerst die Adresse, mit der die App schaltet, sonst die aus dem Feld oder aus der evcc-Integration"""
+        try:
+            zg = await motor_befehl(self.hass, PFAD_ZUGANG, {'aktion': 'zeigen', 'von': await self._von()})
+        except HomeAssistantError:
+            zg = {}
+        return ((zg.get('zugaenge') or {}).get('evcc') or {}).get('url') or self._evcc_mit().get('evcc')
+
+    async def _evcc_hin(self, res, neu=False):
+        """EVCC_ABGLEICH_V1: der Absatz, was in evcc umzustellen ist, oder ''. neu: nur zu der Adresse, die eben erst eingetippt wurde -- vorher konnte die Seite nichts davon wissen."""
+        if evcc_umstellen(None, res.get('steller')) is None:
+            return ''
+        u = getattr(self, '_ueb_evcc', '') if neu else await self._evcc_adresse()
+        t = evcc_umstellen_text(evcc_umstellen(await evcc_schalter(self.hass, u), res['steller'])) if u else ''
+        return '\n\n' + t if t else ''
 
     async def _wp_in_evcc(self, E, st=None):
         """EVCC_WELCHER_V1 (24.12.2026): schaltet evcc die W\u00e4rmepumpe und f\u00fchrt es mehrere W\u00e4rmeerzeuger (oder den gew\u00e4hlten nicht mehr), muss der Mensch sagen, welcher es ist
@@ -1044,11 +1094,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         st = await standort_holen(self.hass) if st is None else st
         if 'evcc_name' not in app_kann(st):   # KANN_V1: eine \u00e4ltere App lehnt den Kennwert ab
             return [], None, False
-        try:
-            zg = await motor_befehl(self.hass, PFAD_ZUGANG, {'aktion': 'zeigen', 'von': await self._von()})
-        except HomeAssistantError:
-            zg = {}
-        u = ((zg.get('zugaenge') or {}).get('evcc') or {}).get('url') or self._evcc_mit().get('evcc')   # zuerst die Adresse, mit der die App schaltet
+        u = await self._evcc_adresse()
         T = await evcc_waerme(self.hass, u) if u else None
         L = [t for t in T or () if t and T.count(t) == 1]
         war = (wp.get('kennwerte') or {}).get('evcc_name') or ((st.get('kennwerte') or {}).get('waermepumpe') or {}).get('evcc_name')
@@ -1090,7 +1136,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
                 return await self.async_step_wieder()
             return self._fertig('Nichts zu tun: der Standort ist schon so.')
         aus_ = self._aus_zeile() if nach_aus else ''   # Zweitpruefer SOLL 2: die eben ausgeschalteten Geraete beim Namen
-        ueb_ = self._ueb_text(res, E)
+        ueb_ = self._ueb_text(res, E) + await self._evcc_hin(res, True)
         danach = (' Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' if ERST_ZEIGEN not in ueb_ and any(str(g).startswith(OHNE_TEST) for g in (res.get('nicht_scharf') or {}).values()) else '') + ' Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.' + (ERSTER_PLAN if res.get('pruefstandort_vorher') else '')
         if await self._app_neu_starten():   # NEUSTART_APP_V1
             return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute).%s%s' % (ueb_, danach, aus_))
@@ -2008,6 +2054,16 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             return self._fertig(ZUG_FEST) if ZUG_FEST_GRUND in str(res.get('grund')) else self._nein(res.get('grund'))   # ZUG_FEST_V1: kein Fehler, es gibt hier nur nichts einzutragen
         self._zug = res
         F = {}
+        ev_u, ev_ = ((res.get('zugaenge') or {}).get('evcc') or {}).get('url'), []   # EVCC_ABGLEICH_V1
+        ev_k = zug_quelle(res, 'evcc') == 'konfig' and not ev_u   # EVCC_KONFIG_V1: die Adresse aus dem Konfigurationsordner nennt die App nicht, die evcc-Integration kennt sie meist auch
+        if ev_k:
+            ev_u = self._evcc_mit().get('evcc')
+        if ev_u:
+            S_ = await evcc_schalter(self.hass, ev_u)
+            L_ = evcc_umstellen(S_, (await standort_holen(self.hass)).get('steller')) if S_ else None
+            ev_ = ([] if ev_k else ['\u26a0\ufe0f evcc antwortet dort gerade nicht.']) if S_ is None else [evcc_umstellen_text(L_) or '\u2713 In evcc steuert nichts gegen die App.'] if L_ is not None else []
+        if ev_u or ev_k:
+            ev_ += evcc_vergleich(res.get('evcc_abgleich'))
         vs_ = ''   # EVCC_VORSCHLAG_V1
         if zug_quelle(res, 'evcc') != 'konfig':
             alt = ((res.get('zugaenge') or {}).get('evcc') or {}).get('url') or ''
@@ -2026,7 +2082,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             F[vol.Optional('teile', default=[n for n in an if n in ZUG_TEILE])] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=ZUG_TEILE[n]) for n in zug_teile(res)], multiple=True, mode=selector.SelectSelectorMode.LIST))
         return self.async_show_form(step_id='zugaenge', data_schema=vol.Schema(F), description_placeholders={
-            'text': zug_text(res) + (('\n' + EVCC_VORSCHLAG_TEXT % vs_) if vs_ else '')})
+            'text': zug_text(res) + (('\n' + EVCC_VORSCHLAG_TEXT % vs_) if vs_ else '') + ''.join('\n\n' + t for t in ev_)})
 
     # ---------------------------------------------------------------- Geraete
     async def async_step_geraete(self, user_input=None):

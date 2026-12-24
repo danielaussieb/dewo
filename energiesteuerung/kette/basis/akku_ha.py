@@ -945,19 +945,29 @@ def _teil_klasse():
                     F.append('Knopf: %s' % rahmen.fehler_text(x, 80))
 
         def _neu_gestellt(self, zustand):
-            """GERAET_ANGESAGT_V1: was die Griffe neu stellen und noch nicht von uns steht"""
+            """GERAET_ANGESAGT_V1, WERT_ANGESAGT_V1: was die Griffe neu oder anders stellen"""
+            from basis import treiber_geraet as tg_
             H, M, r = self.stellt_hier(zustand), self._M(zustand), []
-            if any(d_[0] in self._reihe and d_[0] in H and d_[0] not in self._erneuern for d_ in self._diff):
-                return []   # ein Wechsel an einer Entity, die schon von uns steht (Netzladen -> halten): nie halb stehen bleiben
+            self._wechsel = [d_[0] for d_ in self._diff if d_[0] in self._reihe and d_[0] in H and d_[0] not in self._erneuern]   # ein anderer Wert an einer Entity, die schon von uns steht (Netzladen -> halten)
+            if self._wechsel and not tg_.WERT_ANGESAGT:
+                return []
+            self._wechsel = [e for e in self._wechsel if e not in self._folgt()]
             for d_ in self._diff:
                 e, ist = d_[0], ist_wert(self._werte, d_[0])
                 b = (M.get(e) or {}).get('basis', ist)
-                if e in self._reihe and e not in H and ist is not None and not _gleich(d_[1], b):
+                if e in self._reihe and (e not in H or e in self._wechsel) and ist is not None and not _gleich(d_[1], b):
                     r.append((d_, e, d_[1], b))
             return r
 
-        def _ansage_halten(self, N):   # die Griffe warten als Ganzes (ihre Reihenfolge zaehlt), Ruecknahmen und ein offener Druck gehen hinaus
-            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]
+        def _folgt(self):
+            return getattr(self, 'folgt', None) or []
+
+        def _ansage_halten(self, N):
+            """die Griffe warten als Ganzes (ihre Reihenfolge zaehlt), Ruecknahmen und ein offener Druck gehen hinaus. Wechselt dabei eine Entity, die schon von uns steht, warten
+            auch die Ruecknahmen: bis dahin gilt der alte Griff ganz, nie halb. Was jede Minute folgt oder nur aufgefrischt wird, geht weiter hinaus."""
+            H = self.stellt_hier(self._z)
+            weiter = [e for e in list(self._folgt()) + list(self._erneuern) if e in H]
+            self._diff = [d_ for d_ in self._diff if d_[0] in weiter or (d_[0] not in self._reihe and not self._wechsel)]
             return bool(self._diff) or bool(self._knopf(self._z))
 
         def schreiben(self, soll, ist, zustand):
@@ -1453,7 +1463,7 @@ def _absicht(pfad, t, zusatz, wort=None, status='OK'):
     rahmen.atomar(pfad, a)
 
 
-def _ansage_pruefen(tg, chk, h, tr, ap, lauf_):
+def _ansage_pruefen(tg, chk, h, tr, ap, lauf_, G_, lebt):
     """GERAET_ANGESAGT_V1 am Hausakku: halten und Netzladen erst ansagen, zurueck sofort; beim Wechsel geht das Alte gleich zurueck"""
     wj, r, t0 = os.path.join(tr, 'waechter.json'), [], h.t
     tg.ANSAGE = True
@@ -1470,10 +1480,44 @@ def _ansage_pruefen(tg, chk, h, tr, ap, lauf_):
         chk('GERAET_ANGESAGT_V1 Wechsel auf halten: Netzladen endet sofort, halten ist angesagt und folgt (%s)' % r[3:5], r[3][0] == 2 and r[3][1] == halt and r[3][3] and r[4][0] == 1 and r[4][1:4] == (halt, halt, False))
         chk('GERAET_ANGESAGT_V1 frei: sofort zurueck (%s)' % (r[5],), r[5][0] == 1 and r[5][1] == [])
         chk('GERAET_ANGESAGT_V1: das Wort der wartenden Zeile gilt noch nicht als gestellt (%s)' % [x[4] for x in r], r[0][4] == 'frei' and r[3][4] == r[2][4])
+        # WERT_ANGESAGT_V1: halten und Netzladen stellen dieselbe Auswahl -- ein anderer Wert an einer Entity, die schon von uns steht
+        halt = G_['halten']
+        G_['halten'] = [{'entity': 'select.t_modus', 'wert': 'halten'}]
+        h.z['select.t_modus']['attributes']['options'].append('halten')
+        M_, N_ = 'select.t_modus', 'number.t_netz_soll'
+
+        def fahre(L):
+            r = []
+            for zus in L:
+                lebt(h)
+                rahmen.atomar(wj, {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(dt.datetime.fromtimestamp(h.t - 20, dt.timezone.utc).astimezone()), 'akku': WAECHTER_AKKU})
+                _absicht(ap, h.t, zus)
+                n = len(h.log)
+                e, _dev = lauf_()
+                r.append((len(h.log) - n, h.z[M_]['state'], float(h.z[N_]['state']), e.get('stellt_hier'), e.get('angesagt'), e.get('basis')))
+                h.t += 60
+            return r
+        ladet, haelt, frei = {'ladeleistung_w': 3000}, {'entladen_max_w': 0}, {}
+        r = fahre([haelt, haelt, ladet, ladet, haelt, haelt, frei])
+        B_ = {M_: 'optimiert', N_: 30.0}
+        chk('WERT_ANGESAGT_V1 halten -> laden: angesagt neben dem alten Wert, die Leistung wartet mit (%s)' % r[2:4], r[1][1] == 'halten' and r[2] == (0, 'halten', 30.0, {M_: 'halten', N_: 3000.0}, {M_: 'extern'}, B_)
+            and r[3] == (2, 'extern', 3000.0, {M_: 'extern', N_: 3000.0}, None, B_))
+        chk('WERT_ANGESAGT_V1 laden -> halten: bis dahin gilt das Laden ganz, auch die Leistung geht noch nicht zurueck (%s)' % r[4:6], r[4] == (0, 'extern', 3000.0, {M_: 'extern', N_: 3000.0}, {M_: 'halten'}, B_)
+            and r[5][:5] == (2, 'halten', 30.0, {M_: 'halten'}, None))
+        chk('WERT_ANGESAGT_V1 frei: sofort zurueck (%s)' % (r[6],), r[6][:5] == (1, 'optimiert', 30.0, {}, None))
+        r = fahre([frei, ladet, ladet, haelt, frei])[1:]
+        chk('WERT_ANGESAGT_V1 frei, waehrend ein Wechsel wartet: alles sofort zurueck (%s)' % (r[3],), r[2][0] == 0 and r[3][:5] == (2, 'optimiert', 30.0, {}, None))
+        tg.WERT_ANGESAGT = False
+        r = fahre([frei, haelt, haelt, ladet, frei])[1:]
+        tg.WERT_ANGESAGT = True
+        chk('WERT_ANGESAGT_V1 Rueckweg: der Wechsel geht sofort hinaus (%s)' % (r[2],), r[2][:5] == (2, 'extern', 3000.0, {M_: 'extern', N_: 3000.0}, None))
+        G_['halten'] = halt
+        h.z['select.t_modus']['attributes']['options'].remove('halten')
     finally:
         tg.ANSAGE = False
         os.remove(wj)
         h.t = t0
+        lebt(h)
         _absicht(ap, h.t, {'ladeleistung_w': 3000})
 
 
@@ -1585,7 +1629,7 @@ def selbsttest(mut=None):
         chk('frei: zurueck auf den Grundwert 10, Merker vergessen (%s)' % e['status'], h.z['number.t_min_soc']['state'] == '10.0' and e.get('stellt_hier') == {}
             and e.get('basis') == {} and not os.path.exists(os.path.join(tr, 'hausakku', BASIS_DATEI)))
         _absicht(ap, h.t, {'ladeleistung_w': 3000})
-        _ansage_pruefen(tg, chk, h, tr, ap, lauf_)
+        _ansage_pruefen(tg, chk, h, tr, ap, lauf_, g['schalten']['griffe'], motor_lebt)
         n_log = len(h.log)
         e, dev = lauf_()
         chk('AKKU_WAECHTER_V1: netzladen ohne waechter.json -> ABGELEHNT, nichts gesendet (%s)' % e['status'],
@@ -2242,8 +2286,10 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('GERAET_ANGESAGT_V1 die Griffe gehen gleich hinaus', "            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]\n            return", "            return"),
-         ('GERAET_ANGESAGT_V1 auch die Ruecknahme wartet', "            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]\n            return bool(self._diff) or bool(self._knopf(self._z))", "            return False"),
+    M = [('GERAET_ANGESAGT_V1 die Griffe gehen gleich hinaus', "            self._diff = [d_ for d_ in self._diff if d_[0] in weiter or (d_[0] not in self._reihe and not self._wechsel)]\n", ""),
+         ('GERAET_ANGESAGT_V1 auch die Ruecknahme wartet', "            self._diff = [d_ for d_ in self._diff if d_[0] in weiter or (d_[0] not in self._reihe and not self._wechsel)]\n            return bool(self._diff) or bool(self._knopf(self._z))", "            return False"),
+         ('WERT_ANGESAGT_V1 beim Wechsel geht die Ruecknahme schon hinaus', "(d_[0] not in self._reihe and not self._wechsel)]", "(d_[0] not in self._reihe)]"),
+         ('WERT_ANGESAGT_V1 der andere Wert wird nicht angesagt', "(e not in H or e in self._wechsel)", "(e not in H)"),
          ('GERAET_ANGESAGT_V1 der Grundwert fehlt im Bericht', "                erg['basis'].setdefault(e_, b_)", "                pass"),
          ('Eigener Bericht aus', 'EIGEN_KANAL = True   #', 'EIGEN_KANAL = False   #'),
          ('Eigener Bericht: ohne den gestellten Wert', "'geschrieben': dict((e, [v]) for e, v in E.items())})", "})"),

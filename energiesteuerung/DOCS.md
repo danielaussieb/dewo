@@ -92,6 +92,8 @@ Ab hier geht es um Dateien, Schnittstellen und den Betrieb mit einem eigenen Rec
   **evcc** (Ladepunkt des Autos): liegt im Konfigurationsordner der App eine Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}`,
   liest der Planer evcc &uuml;ber das Lesetor (nur `GET /api/state`, alles andere gesperrt) &ndash; wie auf dem eigenen Rechner. Fehlt
   sie oder ist sie ung&uuml;ltig, l&auml;uft alles andere, und der Status nennt den Grund (`kette_status.json`, Feld `lesetor.evcc`).
+  Was in evcc ausgeschaltet sein muss, damit nicht zwei dasselbe steuern, und ob evcc mit denselben Strompreisen und derselben PV-Prognose rechnet, steht unter
+  *Konfigurieren* &rarr; *Zug&auml;nge der App*; steuert dort im Betrieb doch etwas den Hausakku mit, meldet es die App.
 - Meldet sich bei der Integration &bdquo;DEWO Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;DEWO Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).

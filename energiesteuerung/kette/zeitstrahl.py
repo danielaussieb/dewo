@@ -940,6 +940,15 @@ def schlank(att, grenze=ATTR_MAX):
     return att
 
 
+def geraet_faktor(e):
+    """MESSUNG_KW_V1 (24.12.2026): Faktor nach W aus der Einheit der Entity; unlesbar -> 1 (wie bisher). Bis dahin fehlte ein Geraet mit einem Sensor in kW im Zeitstrahl."""
+    try:
+        u = ((ha('/api/states/' + e) or {}).get('attributes') or {}).get('unit_of_measurement')
+    except Exception:   # noqa: BLE001
+        return 1.0
+    return {'kW': 1000.0, 'MW': 1000000.0}.get(u.strip(), 1.0) if isinstance(u, str) else 1.0
+
+
 def verlauf(a, b):
     q = urllib.parse.urlencode({'filter_entity_id': ','.join(ALLE), 'end_time': dt.datetime.fromtimestamp(b, dt.timezone.utc).isoformat(),
                                 'significant_changes_only': '0', 'minimal_response': '1', 'no_attributes': '1'})
@@ -950,6 +959,10 @@ def verlauf(a, b):
             continue
         e = L[0]['entity_id']
         out[e] = [(dt.datetime.fromisoformat(x['last_changed'].replace('Z', '+00:00')).timestamp(), x['state']) for x in L]   # V3: roh
+    for e in GERAETE:   # MESSUNG_KW_V1: der Verlauf kommt ohne Einheit; ein Geraet darf in kW zaehlen
+        f = geraet_faktor(e) if e in out else 1.0
+        if f != 1.0:
+            out[e] = [(t, s if zahl(s) is None else zahl(s) * f) for t, s in out[e]]
     return basis_anlage.umkehren_reihen(out)   # UMKEHREN_V1 (ANLAGE_V8): umgekehrte Messwandler des Standorts -- hier, wo die Werte hereinkommen
 
 
@@ -1290,6 +1303,19 @@ def selftest():
         chk('Verbraucher: je Ding mit Rolle w ein Geraet in der Reihenfolge des Standorts; kurz aus dem Kennwert, sonst der erste Buchstabe der id (auch bei kurz mit zwei Zeichen); ohne w keins',
             vb == (('sensor.kt_w', 'K'), ('sensor.sp_w', 'S'), ('sensor.l_w', 'L')) and vf is None, (vb, vf))
         basis_anlage.dinge = lambda art=None: []
+        g_ = globals(); h0_, G0_ = g_['ha'], g_['GERAETE']   # MESSUNG_KW_V1
+        try:
+            g_['GERAETE'] = ('sensor.kt_w', 'sensor.sp_w', 'sensor.l_w')
+            u_ = {'sensor.kt_w': 'kW', 'sensor.sp_w': 'W'}
+            def ha_(pfad, daten=None):
+                if pfad.startswith('/api/history'):
+                    return [[{'entity_id': e_, 'last_changed': '2026-12-24T10:00:00+00:00', 'state': '0.06'}, {'last_changed': '2026-12-24T10:05:00+00:00', 'state': 'unavailable'}] for e_ in g_['GERAETE']]
+                return {'attributes': {'unit_of_measurement': u_[pfad.rsplit('/', 1)[1]]}}   # die dritte Entity wirft: Faktor 1
+            g_['ha'] = ha_
+            v_ = verlauf(0, 1)
+        finally:
+            g_['ha'], g_['GERAETE'] = h0_, G0_
+        chk('MESSUNG_KW_V1: der Verlauf eines Geraets in kW steht in W, die anderen bleiben', [v_[e_][0][1] for e_ in ('sensor.kt_w', 'sensor.sp_w', 'sensor.l_w')] == [60.0, '0.06', '0.06'] and v_['sensor.kt_w'][1][1] == 'unavailable', v_)
         chk('Verbraucher: ein Standort ohne Verbraucher -> keine Geraete, kein Fehler', _verbraucher() == ((), None))
         basis_anlage.dinge = lambda art=None: [{'id': 'pumpe', 'rollen': {'w': 'sensor.p_w'}, 'kennwerte': {}}]
         chk('Verbraucher: ein Verbraucher -> ein Geraet', _verbraucher() == ((('sensor.p_w', 'P'),), None), _verbraucher())

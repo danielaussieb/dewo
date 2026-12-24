@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.52.0
+
+- **Zeitplan:** Jedes Ger&auml;t steht nur noch einmal da, auch eine Wallbox, die zus&auml;tzlich als Messpunkt eingetragen ist. Eine Nachtspeicherheizung steht nur noch so lange als ladend da, bis sie voll ist.
+- **Umw&auml;lzpumpe:** Der Zeitplan sagt jetzt, bei welchen Temperaturen sie l&auml;uft, statt nur &bdquo;nach Bedarf&ldquo;. Soll sie nur mit PV-&Uuml;berschuss laufen, zieht sie auch bei kaltem Boiler keinen Netzstrom mehr, wenn &bdquo;Wenn n&ouml;tig, auch ohne Plan laufen&ldquo; ausgeschaltet ist.
+- **Zusammen mit evcc:** Die App zeigt jetzt, was in evcc ausgeschaltet sein muss, damit nicht beide denselben Akku steuern, und meldet sich, wenn sich das sp&auml;ter &auml;ndert. Sie vergleicht auch, ob evcc mit denselben Strompreisen und derselben PV-Prognose rechnet.
+- **Hausakku &uuml;ber evcc:** Das geht jetzt auch ohne Wallbox, und die Einrichtung kreuzt dort keine mehr an. F&auml;llt die Wallbox sp&auml;ter weg, bleibt die Steuerung des Akkus erhalten.
+- **Haushaltsger&auml;te:** War die App l&auml;nger aus und hat dabei den sp&auml;testen Start eines wartenden Ger&auml;ts verpasst, startet es danach nicht mehr sofort. Es nimmt die n&auml;chste Zeit, die noch zu schaffen ist, und die Nachricht auf dem Handy nennt sie.
+- **Neues Haus:** Der erste Plan kommt etwa eine Minute nach dem Einrichten, nicht erst nach bis zu einer Viertelstunde.
+- **Nach einem Neustart** sagt die App &bdquo;startet gerade&ldquo; statt eines Fehlers, und wartet ein Ger&auml;t auf den ersten Plan, steht es dort.
+- **Schalt-Test:** Eine laufende W&auml;rmepumpe l&auml;sst sich noch einmal testen. Nach dem Test l&auml;uft sie mindestens ihre Mindestzeit, statt gleich wieder gesperrt zu werden. Das Fenster nennt Beginn und Ende.
+- **Systemcheck:** Fehlt die Verbindung zur W&auml;rmepumpe, steht dort jetzt in einem Satz, was los ist, statt eines Fachworts.
+- **Sicherheit:** Bevor die App an einem laufenden Ger&auml;t einen anderen Wert einstellt, sagt sie ihn der Integration an. F&auml;llt die App gleich danach aus, geht das Ger&auml;t trotzdem in seinen Normalzustand zur&uuml;ck.
+- **Reiter &bdquo;Konfiguration&ldquo; der App:** Dort steht nur noch, was vom &Uuml;blichen abweicht, und der Weg zur Einrichtung.
+- **Protokoll:** Die Dateien im Export lassen sich jetzt auch dann lesen, wenn darin etwas unkenntlich gemacht ist.
+- **Grenze am Hausanschluss:** Die W&auml;rmepumpe wartet nicht mehr unn&ouml;tig, wenn gerade ein anderes Ger&auml;t ausgegangen ist.
+
 ## 0.51.0
 
 - Im Reiter Konfiguration musst du nichts mehr einstellen; die Schalter dort sind nur f&uuml;r Fachleute und jetzt erkl&auml;rt.

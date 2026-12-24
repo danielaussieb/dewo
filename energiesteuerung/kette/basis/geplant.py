@@ -16,6 +16,7 @@ import datetime as dt
 import math
 import re
 import sys
+import unicodedata
 
 FASSUNG = 'GEPLANT_V1'
 VIERTEL = 900
@@ -61,6 +62,11 @@ def falten(s):
     for a, b in (('\u00e4', 'ae'), ('\u00f6', 'oe'), ('\u00fc', 'ue'), ('\u00df', 'ss')):
         s = s.replace(a, b)
     return re.sub(r'[^a-z0-9]', '', s)
+
+
+def ohne_punkte(s):
+    """ae, oe, ue mit Punkten wie in einer Entity-Id von Home Assistant: nur der Buchstabe"""
+    return ''.join(c for c in unicodedata.normalize('NFKD', str(s)) if not unicodedata.combining(c))
 
 
 def _dict(x):
@@ -127,25 +133,45 @@ def _namen(d):
     return {falten(x) for x in (_dict(g.get('ziel')).get('profil'), _dict(d.get('kennwerte')).get('name'), g.get('name'), d.get('name'), d.get('text'), d.get('id')) if isinstance(x, str) and x}
 
 
+LADEN_WORT = re.compile('evcc|chargepower|charger|ladeleistung|ladepunkt|ladestation|ladesaeule|wallbox|evse')   # daran ist ein blosser Messpunkt als Wallbox zu erkennen ("Garage" allein heisst auch der Kuehlschrank dort)
+
+
+def _entities(d):
+    return [falten(e) for r in _dict(d.get('rollen')).values() for e in ([r] if isinstance(r, str) else r if isinstance(r, list) else [_dict(r).get('entity_id')] + _liste(_dict(r).get('entity_ids'))) if e]
+
+
 def _ladepunkte(P, reihen, dinge):
-    """ab zwei Ladepunkten: [(Ding | None, Name, Punkte)]; [] ohne -- dann steht die Summe am Auto. Ist keiner dem Auto des Hauses zuzuordnen, zeigt dessen Zeile die Summe."""
+    """ab zwei Ladepunkten: [(Ding | None, Name, Punkte)]; [] ohne -- dann steht die Summe am Auto. Ist keiner dem Auto des Hauses zuzuordnen, zeigt dessen Zeile die Summe.
+    WALLBOX_MESSUNG_V1: steht der andere Ladepunkt schon als Geraet mit Leistungsmessung da, ist das seine Zeile (sonst stuende er zweimal im Zeitplan: einmal gemessen, einmal geplant)."""
     L = [(r.get('titel') or r['name'], r.get('punkte')) for r in _liste(reihen) if str(_dict(r).get('name')).startswith('ladepunkt_')]
     A = [d for d in dinge if d.get('platz') == 'auto']
     if len(L) < 2 or not A:
         return []
-    alle = [[falten(e) for r in _dict(d.get('rollen')).values() for e in ([r] if isinstance(r, str) else r if isinstance(r, list) else [_dict(r).get('entity_id')] + _liste(_dict(r).get('entity_ids'))) if e] for d in A]
-    je, N = {}, [falten(t) for t, _p in L]
-    passt = lambda n, E: len(n) > 2 and any(n in e for e in E)
-    for i, n in enumerate(N):   # heisst ein anderer Ladepunkt genauer (Garage links neben Garage) und passt auch, ist er gemeint
-        T = [k for k, E in enumerate(alle) if passt(n, E) and not any(n != m and n in m and passt(m, E) for m in N)]
-        if len(T) == 1 and T[0] not in je.values():
-            je[i] = T[0]
+    N = [falten(t) for t, _p in L]
+    ha = {falten(t): falten(ohne_punkte(t)) for t, _p in L}   # Home Assistant macht aus "Tuer" mit Umlaut "tur"
+    passt = lambda n, E: any(len(x) > 2 and any(x in e for e in E) for x in {n, ha[n]})
+
+    def zuordnen(alle, offen):
+        z = {}
+        for i in offen:   # heisst ein anderer Ladepunkt genauer (Garage links neben Garage) und passt auch, ist er gemeint
+            T = [k for k, E in enumerate(alle) if passt(N[i], E) and not any(N[i] != m and N[i] in m and passt(m, E) for m in N)]
+            if len(T) == 1 and T[0] not in z.values():
+                z[i] = T[0]
+        return z
+    je = zuordnen([_entities(d) for d in A], range(len(L)))
     if not je:
         return []
     frei, rest = [k for k in range(len(A)) if k not in je.values()], [i for i in range(len(L)) if i not in je]
     if len(frei) == 1 and len(rest) == 1:   # ein Auto und ein Ladepunkt bleiben: sie gehoeren zusammen
         je[rest[0]] = frei[0]
-    return [(A[je[i]] if i in je else None, t, p) for i, (t, p) in enumerate(L)]
+    V = [d for d in dinge if d.get('art') == 'verbraucher' and not d.get('geraet') and LADEN_WORT.search(' '.join(_worte(d)))]
+    mess = zuordnen([_worte(d) for d in V], [i for i in range(len(L)) if i not in je])
+    return [(A[je[i]] if i in je else V[mess[i]] if i in mess else None, t, p) for i, (t, p) in enumerate(L)]
+
+
+def _worte(d):
+    """wie ein Messpunkt heissen kann: seine Entities und sein Name, gefaltet"""
+    return _entities(d) + [falten(x) for x in (d.get('text'), d.get('name')) if isinstance(x, str)]
 
 
 def bilden(P, reihen, absicht, dinge, jetzt):
@@ -278,6 +304,21 @@ def selbsttest():
     ck(x['auto']['fenster'] == [[q + 900, q + 1800, 'laedt']] and x['Garage']['fenster'] == [[q, q + 900, 'laedt']], 'zweites Auto: jeder Ladepunkt mit seinem Fahrplan')
     x = B(R=(au, lp[1], re_('ladepunkt_3', 11, titel='Hof')))['liste']
     ck([(e['platz'], e['fenster']) for e in x] == [('auto', [[q, q + 1800, 'laedt']])], 'kein Ladepunkt dem Auto zuzuordnen: die Summe, nichts doppelt')
+    dm = lambda i, e_, t_: {'id': i, 'art': 'verbraucher', 'platz': None, 'text': t_, 'rollen': {'w': e_}}
+    dl = lambda *V: sorted(((e['ding'], e['name'], e['fenster']) for e in bilden({}, [au, *lp], None, D + list(V), q)['liste']), key=str)
+    x, w1, w2 = dl(dm('m1', 'sensor.evcc_garage_charge_power', 'Zweite Wallbox')), [('auto', 'Auto', [[q + 900, q + 1800, 'laedt']])], [[q, q + 900, 'laedt']]
+    ck([(a, c) for a, _b, c in x] == [('auto', w1[0][2]), ('m1', w2)], 'WALLBOX_MESSUNG_V1: die zweite Wallbox steht als Geraet mit Leistungsmessung da -- eine Zeile, nicht zwei %s' % x)
+    x = dl(dm('m1', 'sensor.shelly_3em_power', 'Wallbox Garage'))
+    ck([a for a, _b, c in x if c == w2] == ['m1'], 'WALLBOX_MESSUNG_V1: auch am Namen zu erkennen')
+    x = dl(dm('m1', 'sensor.garage_kuehlschrank_power', 'Kuehlschrank Garage'), dm('m2', 'sensor.garage_rolladen_leistung', 'Rolladen Garage'))
+    ck([(a, b) for a, b, c in x if c == w2] == [(None, 'Garage')], 'WALLBOX_MESSUNG_V1: anderes in der Garage bekommt den Fahrplan nicht %s' % x)
+    x = dl(dm('m1', 'sensor.evcc_garage_charge_power', 'A'), dm('m2', 'sensor.wallbox_garage_w', 'B'))
+    ck([(a, b) for a, b, c in x if c == w2] == [(None, 'Garage')], 'WALLBOX_MESSUNG_V1: zwei passen -- keiner, nicht der falsche')
+    tl = [lp[0], {'name': 'ladepunkt_2', 'titel': 'T\u00fcr', 'punkte': [[q, 11.0]]}, dict(lp[1], name='ladepunkt_3', titel='T\u00fcr links')]; dt_ = lambda *V: {(e['ding'], e['name'] if e['ding'] is None else '') for e in bilden({}, [au, *tl], None, D + list(V), q)['liste'] if e['fenster'] == w2}
+    x = [dt_(*V) for V in ((dm('m1', 'sensor.evcc_tur_charge_power', 'A'), dm('m2', 'sensor.evcc_tur_links_charge_power', 'B')), (dm('m1', 'sensor.evcc_tur_charge_power', 'A'),), (dm('m2', 'sensor.evcc_tur_links_charge_power', 'B'),), (dm('m2', 'sensor.wallbox_neu', 'Wallbox T\u00fcr links'),))]
+    ck(x == [{('m1', ''), ('m2', '')}, {('m1', ''), (None, 'T\u00fcr links')}, {(None, 'T\u00fcr'), ('m2', '')}, {(None, 'T\u00fcr'), ('m2', '')}], 'WALLBOX_MESSUNG_V1: Umlaut, zwei aehnliche Namen, umbenannte Entity %s' % ascii(x))
+    x = dl(dm('m1', 'sensor.evcc_carport_charge_power', 'Wallbox'))
+    ck([(a, b) for a, b, c in x if c == w2] == [(None, 'Garage')] and ('auto', w1[0][2]) in [(a, c) for a, _b, c in x] and not any(a == 'm1' for a, _b, _c in x), 'WALLBOX_MESSUNG_V1: was dem Auto gehoert, bleibt beim Auto')
     D2 = [{'id': 'a1', 'platz': 'auto', 'rollen': {'lade_kw': 'sensor.evcc_carport_charge_power'}}, {'id': 'a2', 'platz': 'auto', 'rollen': {'lade_kw': 'sensor.zwei'}}]
     x = [(e['ding'], e['fenster']) for e in bilden({}, [au, *lp], None, D2, q)['liste']]; y = [(e['ding'], e['fenster']) for e in bilden({}, [au, *lp], None, D2[::-1], q)['liste']]
     ck(x == y == [('a1', [[q + 900, q + 1800, 'laedt']]), ('a2', [[q, q + 900, 'laedt']])], 'zwei Autos mit je einer Zeile: jedes bekommt seinen Ladepunkt')
