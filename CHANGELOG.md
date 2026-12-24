@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.46.0 (Integration) und 0.49.0 (App)
+
+- **Zeitstrahl:** Alles, was die App einplant, steht jetzt von selbst als Balken im Zeitstrahl, auch was sp&auml;ter dazukommt.
+- **Zeitstrahl:** Die Zeitlinie l&auml;sst sich &uuml;berall ziehen, auch auf den Zeilen der Ger&auml;te. Die Uhrzeit bleibt beim Scrollen sichtbar.
+- **Zeitstrahl am Handy:** Aufgeklappt nennt eine Zeile auch, was morgen eingeplant ist. Bisher endete sie am Rand des Bildes.
+- **Zeitstrahl:** Sagt ein Haushaltsger&auml;t selbst, dass es l&auml;uft, steht das auch dort. Bisher stand ein Geschirrsp&uuml;ler mitten im Lauf als &bdquo;aus&ldquo; da, weil er beim Sp&uuml;len lange wenig Strom braucht.
+- **Fr&uuml;here Tage:** Zu mehr &Auml;nderungen steht jetzt der Grund in verst&auml;ndlichen Worten. Ein gelungener Start steht nicht mehr als &bdquo;nicht angenommen&ldquo; da.
+- **Haushaltsger&auml;te:** &Uuml;bernimmt die App ein Ger&auml;t mit Fernstart, kommt die Nachricht wenige Sekunden nach dem T&uuml;rschlie&szlig;en. Kurz danach steht in derselben Nachricht auch die Startzeit, ohne noch einmal zu klingeln.
+- **Anhalten:** Nach einer eingespielten Sicherung oder einer neu installierten App wirken die Kn&ouml;pfe zum Anhalten sofort. Bisher kam &bdquo;Schl&uuml;ssel falsch&ldquo;.
+- **Neu installiert:** Vor der Einrichtung sagt die Seite &bdquo;Strom + W&auml;rme&ldquo; jetzt, was zu tun ist, und f&uuml;hrt mit einem Knopf dorthin. Bisher stand dort eine Fehlermeldung.
+- **Einrichtung am Handy:** Die Zur&uuml;ck-Geste geht genau einen Schritt zur&uuml;ck, deine Eingaben bleiben liegen.
+- **Nur empfehlen:** F&uuml;r solche Ger&auml;te verlangt die Einrichtung keinen Schalt-Test mehr.
+- **evcc mit zwei W&auml;rmeerzeugern:** Beim &Uuml;bernehmen fragt die App, welcher davon die W&auml;rmepumpe ist, und schaltet nur diesen.
+- **Zwei Wechselrichter:** Die Einrichtung h&auml;lt keinen mehr f&uuml;r die ganze Anlage. Sie schl&auml;gt beide vor oder l&auml;sst dich w&auml;hlen. Das gilt auch f&uuml;r ein Dach mit Balkonkraftwerk daneben.
+- **Urlaub:** Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; tr&auml;gst du ein, wann niemand zu Hause ist. Es gilt f&uuml;r alles, was die App plant oder stellt.
+- **Automatik aus:** Ist die Automatik eines Ger&auml;ts aus oder noch nie eingeschaltet, steht das jetzt so auf der Kachel und im Zeitstrahl. Bisher stand dort &bdquo;Nicht angemeldet&ldquo; oder ein Satz, der nicht stimmte.
+- **Haushaltsger&auml;te:** Verschiebt sich der geplante Start um mehr als eine halbe Stunde, nennt die Nachricht auf dem Handy die neue Zeit, ohne noch einmal zu klingeln.
+- **Leistung der W&auml;rmepumpe:** Liegt die eingetragene Leistung an kalten Tagen weit neben der Messung, steht es auf der Karte &bdquo;Was die App gelernt hat&ldquo;.
+- **Schalt-Test:** Nach dem Test bietet die Seite &bdquo;Einschalten&ldquo; nur noch an, wenn die App es auch annimmt. Sonst steht dort, warum nicht.
+- **Heizkurve:** Ein Nein in der Einrichtung kommt jetzt auch in der App an, ein sp&auml;teres Ja ebenso.
+- **evcc:** Antwortet unter der eingetragenen Adresse nichts, sagt es das Feld vor dem &Uuml;bernehmen.
+- **Speicher:** Vertauschte F&uuml;hler (oben k&auml;lter als unten) fallen beim Eintragen auf.
+- **Zeitstrahl am Handy:** Soll das Holz erst sp&auml;ter angeheizt werden, steht dort die Uhrzeit. &bdquo;Holz anheizen&ldquo; ohne Uhrzeit hei&szlig;t: jetzt gleich.
+
 ## 1.45.0 (Integration) und 0.48.0 (App)
 
 - **Schalt-Test:** Bei W&auml;rmepumpe, Betriebsart und Thermostat steht jetzt dabei, dass nur der Befehl gepr&uuml;ft ist. Sieh beim ersten Einschalten einmal nach, ob das Ger&auml;t wirklich folgt.

@@ -203,6 +203,7 @@ WAHL_FRAGE = 'Welches Ger\u00e4t?'
 WAHL_NEU = '_neu'
 WAHL_NEU_TEXT = 'Ein anderes Ger\u00e4t'
 WAHL_MISST = '%s \u00b7 wird schon gemessen%s'
+WAHL_EMPFIEHLT = '%s \u00b7 wird schon empfohlen: Werte \u00e4ndern'   # NUR_EMPFOHLEN_V1
 WAHL_STEUERT = '%s \u00b7 wird schon gesteuert: Werte \u00e4ndern'
 PLATZ_VORLAGE = {'geschirrspueler': 'haushaltsgeraet_stecker', 'waschmaschine': 'haushaltsgeraet_stecker', 'trockner': 'haushaltsgeraet_stecker', 'waschtrockner': 'haushaltsgeraet_stecker'}
 HEIZSTAB_VORLAGEN = ('heizstab_ww', 'heizstab_stufenlos')
@@ -352,6 +353,9 @@ def ohne_pv_marke(V, antworten):
     return V
 
 
+OHNE_REGEL = ('heizkurve',)   # P1-B39: ein hier angelegtes Geraet bekommt seinen eigenen Stellweg, und dort gibt der Plan der Heizkurve nichts vor -- es schriebe nur immer den Grundwert. Wer die Kurve schon ueber ein Geraet stellt, behaelt die Zeile
+
+
 def art_wahl(V, ist=None):
     """[(Vorlage, Zeile zur Auswahl)]. Den Ladeschalter gibt es nur mit einem Zusatzakku (LADESCHALTER_V1: seine Wahl steht an der Vorlage).
     OHNE_PV_V1: was nur von Ueberschuss lebt, gibt es ohne PV nicht; mit wechselndem Preis laeuft es stattdessen, wenn Strom billig ist. ist: diese Vorlage bleibt immer."""
@@ -359,7 +363,7 @@ def art_wahl(V, ist=None):
     O = [vid for vid, _t in GERAET_ART if vid in V] + [vid for vid in V if vid not in A]
     O = [vid for vid in O if vid == ist or not V[vid].get(OHNE_PV) or V[vid][OHNE_PV] == 'preis' and vid not in NUR_SONNE + ('ww_waermepumpe', 'heizkoerper_elektrisch')]   # die gibt der Plan nur mit Einspeisung oder geheiztem Puffer frei
     return [(vid, SONNE_ZEILE.sub(' \u2013 l\u00e4uft, wenn Strom billig ist', A.get(vid) or anzeige(V[vid], vid)) if V[vid].get(OHNE_PV) else A.get(vid) or anzeige(V[vid], vid))
-            for vid in O if vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []]
+            for vid in O if (vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []) and (vid not in OHNE_REGEL or vid == ist)]
 
 
 def geraet_id(name, belegt):
@@ -865,8 +869,9 @@ def regel_text(g, lies):
     if not zeit:
         return satz
     n_ = e_ and (_d(_d(lies(e_)).get('attributes')).get('friendly_name') or e_)
-    if R_:   # FRIST_REGEL_V1
-        neu = 'fertig ' + ', '.join('bis %s Uhr (startbereit ab %s Uhr)' % (x['bis'], x['ab']) for x in R_) + (' oder zu der Zeit aus \u201e%s\u201c' % n_ if e_ else '')
+    if R_:   # FRIST_REGEL_V1: die Fristen je Tageszeit nennt schon der Satz (geraet_satz.py _fertig_bis)
+        alt = _satz._fertig_bis(g['ziel'], None)
+        return satz.replace(alt, '%s oder zu der Zeit aus \u201e%s\u201c' % (alt, n_)) if e_ and alt else satz
     elif e_:   # GERAET_WAHL_V2: die Zeit kommt jedes Mal neu aus dem Feld; ist es leer, gilt die Vorgabe
         vor = _wert_vor_text(g['ziel']['fertig_bis'])
         neu = 'fertig bis %s Uhr (oder zu der Zeit aus \u201e%s\u201c)' % (vor, n_) if isinstance(vor, str) and vor else 'fertig bis zu der Zeit aus \u201e%s\u201c' % n_
@@ -1927,7 +1932,7 @@ class AssistentMixin:
                 return await self.async_step_user()
             elif not wahl_pruefen(x, fehler):
                 return await self._aendern_ab(x['id'], x['name'], x['block'], x['an'])
-        O = [(x['id'], WAHL_STEUERT % x['name'] if x['block'] is not None else WAHL_MISST % (x['name'], self._wert(x['w']))) for x in self._da] + [(WAHL_NEU, WAHL_NEU_TEXT)]
+        O = [(x['id'], (WAHL_EMPFIEHLT if _d(_d(x['block']).get('schalten')).get('art') == 'empfehlung' else WAHL_STEUERT) % x['name'] if x['block'] is not None else WAHL_MISST % (x['name'], self._wert(x['w']))) for x in self._da] + [(WAHL_NEU, WAHL_NEU_TEXT)]
         S = vol.Schema({vol.Optional(WAHL_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=w, label=t) for w, t in O], mode=selector.SelectSelectorMode.LIST))})   # nichts vorgewaehlt: der Mensch sagt, welches er meint
         return self.async_show_form(step_id='geraet_wahl', data_schema=mit_eingabe(S, fehler, user_input), errors=fehler)

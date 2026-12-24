@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from . import gesicht as _gesicht, ohmpilot_ha as _ohmpilot   # OHMPILOT_V1
+from . import gesicht as _gesicht, ohmpilot_ha as _ohmpilot, urlaub as _urlaub   # OHMPILOT_V1, URLAUB_ALLE_V1
 
 PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
 BLAETTERN = True   # BLAETTERN_V1 (E307). Rueckweg: sed -i 's/^BLAETTERN = True/BLAETTERN = False/' __init__.py
@@ -40,6 +40,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _ohmpilot.vorbereiten(hass, entry)   # OHMPILOT_V1: nur mit Eintrag in den Optionen
     await _gesicht.einrichten(hass, entry)
     await _ohmpilot.starten(hass, entry)
+    try:   # URLAUB_ALLE_V1
+        await _urlaub.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Urlaub: Felder nicht angelegt')
     if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
         try:
             from . import einrichten as _einrichten
@@ -53,6 +57,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await _ohmpilot.entladen(hass, entry):   # OHMPILOT_V1: zuerst die Heizleistung auf 0
         return False
+    if not await _urlaub.entladen(hass, entry):   # URLAUB_ALLE_V1
+        return False
     if PROTOKOLL:   # IPROTOKOLL_V1
         from . import protokoll as _protokoll
         await _protokoll.entladen(hass)
@@ -64,3 +70,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
         return
     await Store(hass, _gesicht.PROFIL_STORE_FASSUNG, _gesicht.PROFIL_STORE).async_remove()
+    await _urlaub.entfernen(hass)   # URLAUB_ALLE_V1

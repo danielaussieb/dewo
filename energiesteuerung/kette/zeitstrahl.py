@@ -81,13 +81,15 @@ from basis import ha as basis_ha, zugang  # noqa: E402
 # ROLLEN_ZS_V1 (10.11.2026, e1011g, OPTIMIEREN 4 Schritt 3 = Zielbild E1): die Entities des Zeitstrahls ueber Rollen aus ~/anlage;
 #   fehlt eine Rolle am Standort (z. B. ein Geraet), liest der Zeitstrahl eine Entity, die es nicht gibt (wie ein toter Sensor).
 from basis import anlage as basis_anlage   # ROLLEN_ZS_V1 (nur B)
+from basis import geplant as basis_geplant   # GEPLANT_V1
+from basis.geraet_satz import name_klar   # NAME_KLAR_V1
 def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
     try:   # ROLLEN_ZS_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_ZS_V1 (nur B)
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V18'   # V18 ZEITSTRAHL_KLAR_V1 (22.12.2026): plan_anzeige.json traegt zusaetzlich die Plan-Reihen akku_leistung (kW, > 0 gibt ab, < 0 laedt; aus akku_aus - akku_ein) und einspeisung (kW, aus export) sowie preis_geschaetzt_ab (ab da gibt es keinen Boersenpreis, der Plan rechnet mit einer Annahme); sensor.zeitstrahl sonst Byte fuer Byte wie V17. V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V19'   # V19 GEPLANT_V1 (23.12.2026): plan_anzeige.json traegt die eine Liste alles Eingeplanten (Feld geplant, basis/geplant.py). V18 ZEITSTRAHL_KLAR_V1 (22.12.2026): plan_anzeige.json traegt zusaetzlich die Plan-Reihen akku_leistung (kW, > 0 gibt ab, < 0 laedt; aus akku_aus - akku_ein) und einspeisung (kW, aus export) sowie preis_geschaetzt_ab (ab da gibt es keinen Boersenpreis, der Plan rechnet mit einer Annahme); sensor.zeitstrahl sonst Byte fuer Byte wie V17. V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
 SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
 VOR_H = 24
@@ -619,7 +621,7 @@ def _pa_kanal_urteil(k, t):
     Kanal ohne lesbaren Stand (der Aufrufer macht daraus 'Kanal nicht lesbar')."""
     st, alter = str(k.get('status') or ''), t - dt.datetime.fromisoformat(str(k.get('stand'))).timestamp()
     if alter > PA_KANAL_MAX_S:
-        return 'Kanal alt', 'Kanal des Treibers %d min alt' % (alter // 60)
+        return 'Kanal alt', 'letzte R\u00fcckmeldung vor %d min' % (alter // 60)
     if k.get('betrieb') != 'scharf':
         return 'Schatten', 'Schatten: der Treiber rechnet mit, stellt aber nicht'
     if st.startswith('OK'):
@@ -758,7 +760,7 @@ def pa_akku_netz(R, q0, k0):
     return aus
 
 
-def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_halten=None):
+def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_halten=None, absicht=None, dinge=None):
     """-> PLAN_V1 fuer die Seite: Reihen ab dem laufenden Viertel ([epoch s, Wert]), Absicht je Stellweg. Rein (Selbsttest ohne Dateien).
     V10 AKKU_HALTEN_ANZEIGE_V1: akku_halten (pa_akku_halten) steht, wenn gegeben, als eigenes Feld daneben (der Motor reicht die Datei ganz durch)."""
     b = int(jetzt.timestamp()) // SCHRITT * SCHRITT
@@ -788,6 +790,10 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
     if LADEPUNKTE_ANZEIGE:   # LADEPUNKTE_ANZEIGE_V1 (V14): ab zwei Auto-Ladepunkten je Ladepunkt eine Reihe (Plan, kW), Name in evcc als titel
         reihen.extend(pa_ladepunkte(P, q0, k0))
     roh.update(ok=True, reihen=reihen, absicht=absicht_liste)
+    try:
+        roh['geplant'] = basis_geplant.bilden(P, reihen, absicht, dinge, jetzt.timestamp())   # GEPLANT_V1: die Seite zeigt genau diese Liste
+    except Exception as e:   # noqa: BLE001 -- der Plan der Seite haengt nie an der Liste; ohne sie nimmt basis/baender.py die Reihen
+        print('FEHLER geplant: %s: %s' % (type(e).__name__, e), file=sys.stderr)
     ge = next((q0 + i * 900 for i, v in enumerate(Pl.get('ctq') or []) if i >= k0 and not v), None)   # ZEITSTRAHL_KLAR_V1: ab hier ist der Preis angenommen
     if ge is not None:
         roh['preis_geschaetzt_ab'] = ge
@@ -797,11 +803,31 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         roh['puffer_voll'] = {'fassung': PA_PUFFER_VOLL, 'voll_kwh': round(float(dk), 1), 'leer_kwh': 0.0, 'quelle': str(A_.get('decke_quelle') or '')[:120]}
     if A_.get('akku_blind'):   # AKKU_BLIND_ANZEIGE_V1 (V19, Paket 46): der Plan rechnet ohne den Hausakku -- die Seite sagt es ueber dem Diagramm
         roh['hinweis'] = str(A_['akku_blind'])[:200] + '.'
+    if isinstance(A_.get('urlaub'), dict):   # URLAUB_ALLE_V1 (Paket 48): die Karte Urlaub sagt, was der Plan daraus macht
+        roh['urlaub'] = dict(A_['urlaub'], warmwasser=isinstance(A_.get('warmwasser'), dict))
+        if isinstance(roh['urlaub'].get('geraete'), list):   # Namen, wie sie ueberall auf der Seite stehen
+            roh['urlaub']['geraete'] = [[name_klar(x[0])] + list(x[1:]) for x in roh['urlaub']['geraete'] if isinstance(x, (list, tuple)) and x]
     if akku_halten is not None:   # AKKU_HALTEN_ANZEIGE_V1
         roh['akku_halten'] = akku_halten
     if absicht_satz:
         roh['absicht_satz'] = absicht_satz
     return roh
+
+
+def pa_geplant_ein(absicht_liste):
+    """GEPLANT_V1: -> (absicht.json oder None, Dinge des Standorts oder []). Nur eine Absicht, die pa_absicht gelten laesst (frisch, Status OK). Wirft nie."""
+    ab, di = None, []
+    try:
+        if absicht_liste:
+            with open(PA_ABSICHT) as f:
+                ab = json.load(f)
+    except Exception:   # noqa: BLE001
+        ab = None
+    try:
+        di = basis_anlage.dinge()
+    except Exception:   # noqa: BLE001 -- ohne lesbaren Standort heissen die Eintraege nach ihrer Kennung
+        pass
+    return ab, di
 
 
 def pa_schreiben(d, pfad=None):
@@ -994,7 +1020,7 @@ def lauf(apply):
                 except Exception as e_:   # noqa: BLE001
                     ah_ = None
                     print('FEHLER akku_halten: %s: %s' % (type(e_).__name__, e_), file=sys.stderr)
-                pa_schreiben(plan_anzeige(P, Pl_, jetzt, al_, as_, os.path.basename(neu), ah_))
+                pa_schreiben(plan_anzeige(P, Pl_, jetzt, al_, as_, os.path.basename(neu), ah_, *pa_geplant_ein(al_)))
             else:
                 pa_schreiben({'schnittstelle': 1, 'fassung': PA_FASSUNG, 'zeitstrahl': VERSION, 'ok': False,
                               'geschrieben': jetzt.astimezone().isoformat(timespec='seconds'), 'grund': ('Zeitstrahl: %s' % att.get('fehler'))[:200]})
@@ -1468,6 +1494,8 @@ def selftest():
     Pbl = dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='x'), reihen=dict(Pz['reihen'], soc=[0.0] * len(Pz['zeiten'])))
     chk('AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve; mit Ladestand 0 % bleibt sie', all(v is None for v in plan_mit_waerme(Pbl, 19.68, None)[0]['soc']) and plan_mit_waerme(dict(Pbl, attr=Pz.get('attr')), 19.68, None)[0]['soc'][0] == 0.0)
     chk('AKKU_BLIND_ANZEIGE_V1: fehlt der Ladestand, traegt die Plan-Datei den Satz mit Punkt; sonst kein Feld', pbl.get('hinweis') == 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn.' and 'hinweis' not in plan_anzeige(Pz, Plz, jetzt, [], None), pbl.get('hinweis'))
+    ul_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, urlaub={'aktiv': True, 'geraete': [['Bad-Heizkoerper', 'aus'], ['Pumpe', 'weiter'], None]})), Plz, jetzt, [], None).get('urlaub')
+    chk('URLAUB_ALLE_V1: die Karte nennt die Geraete, wie sie ueberall auf der Seite heissen', ul_ == {'aktiv': True, 'geraete': [['Bad-Heizk\u00f6rper', 'aus'], ['Pumpe', 'weiter']], 'warmwasser': isinstance((Pz.get('attr') or {}).get('warmwasser'), dict)}, ul_)
     chk('V10 plan_anzeige ohne akku_halten: kein Feld (wie V9)', 'akku_halten' not in plan_anzeige(Pz, Plz, jetzt, [], None))
     json.dumps(pah, ensure_ascii=True).encode('ascii')
     # ---- V11 AKKU_HALTEN_WEIT_V1: die ganze geplante Haltezeit (z4b_viertel, dahinter halten.liste) ----

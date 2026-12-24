@@ -578,10 +578,12 @@
         "description": "{text}\n\nApplying does not switch anything on or off.",
         "data": {
           "was": "What should happen?",
-          "evcc": "Address of evcc"
+          "evcc": "Address of evcc",
+          "evcc_wp": "Which entry in evcc is the heat pump?"
         },
         "data_description": {
-          "evcc": "The way you open evcc in the browser, for example http://evcc.local:7070. If you do not know it, leave the field empty and enter it later under \u201cApp access\u201d."
+          "evcc": "The way you open evcc in the browser, for example http://evcc.local:7070. If you do not know it, leave the field empty and enter it later under \u201cApp access\u201d.",
+          "evcc_wp": "evcc knows these heat generators. The app only switches the one you choose here."
         }
       },
       "zugaenge": {
@@ -836,7 +838,8 @@
       "ohm_anders": "Another device answers there, not an Ohmpilot. Please check the address.",
       "ohm_nenn": "Please enter the maximum power in watts, between 100 and 20000.",
       "preis_euro": "That is less than 1 cent. Do you mean euros? 0.18 euros are 18 cents. If the number is right, press the button below again.",
-      "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost)."
+      "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
+      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more."
     },
     "abort": {
       "erledigt": "{text}",

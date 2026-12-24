@@ -110,11 +110,12 @@ def gruende(E, out):
     g['netz'] = '%.1f kWh geplant, %.2f EUR' % (sum(R['netz']), sum(R['netz'][i] * out['preis'][i] / 100.0 for i in range(N)))
     # GRUND_OHNE_GERAET_V1 (V156): was es an diesem Standort nicht gibt, hat keinen Grund -- vorher 'kein Waermebedarf (Sommer)' ohne Waermepumpe, 'Heizstab aus' ohne Heizstab (wie 'kein Auto' in z5_felder)
     _nu = E.get('dinge_null') or (); _wwd = out.get('ww') or {}
-    if E.get('direkt'): g['wp'] = 'heizt das Haus direkt, nach ihrer eigenen Regelung'
+    _ga = (E.get('wp_angehalten') or {}).get('geraet') is True   # WP_GERAET_AUS_V1 (V166)
+    if E.get('direkt'): g['wp'] = 'heizt das Haus direkt, nach ihrer eigenen Regelung' if not _ga else E['wp_angehalten']['text']
     elif 'waermepumpe' in _nu: g['wp'] = 'keine W\u00e4rmepumpe'
     if 'hausakku' in _nu: g['akku'] = 'kein Akku' if not E.get('akku_blind') else AKKU_BLIND_KURZ   # AKKU_BLIND_V1
-    if ('heizstab' in _nu and not E.get('ww_ersatz')) or E.get('ww_geschaetzt'):
-        g['warmwasser'] = ('' if not E.get('ww_geschaetzt') else 'aus dem Puffer gesch\u00e4tzt: ') + ('kein Warmwasser im Plan' if not _wwd else 'warm genug bis zum Ende des Plans' if _wwd.get('unter') is None else 'reicht etwa bis %s (unter %.0f \u00b0C)' % (_wwd['unter'].strftime('%d.%m. %H:%M'), _wwd['min_c']))
+    if ('heizstab' in _nu and not E.get('ww_ersatz')) or E.get('ww_geschaetzt') or E.get('ww_gerechnet'):
+        g['warmwasser'] = ('ohne F\u00fchler gerechnet: ' if E.get('ww_gerechnet') else '' if not E.get('ww_geschaetzt') else 'aus dem Puffer gesch\u00e4tzt: ') + ('kein Warmwasser im Plan' if not _wwd else 'warm genug bis zum Ende des Plans' if _wwd.get('unter') is None else 'reicht etwa bis %s (unter %.0f \u00b0C)' % (_wwd['unter'].strftime('%d.%m. %H:%M'), _wwd['min_c']))
     if _wwd.get('lau'): g['warmwasser'] = lau_text(_wwd['lau'])   # WW_LAU_V1
     if 'holzkessel' in _nu: g['holz'] = 'kein Holzkessel' if not out['holz_ab'] or 'puffer' in _nu else 'kein Holzkessel \u2013 ab %s fehlt W\u00e4rme' % out['holz_ab'].strftime('%d.%m. %H:%M')
     if 'puffer' in _nu and exp48 > 0.05: g['export'] = '%.1f kWh geplant \u2013 PV-\u00dcberschuss' % exp48
@@ -151,16 +152,21 @@ def stunden(out, key):
 # minus die Akku-Bruecke (400 W, nur mit >= 2 kWh ueber dem Floor) -- so startet die WP nur, wenn die Wirklichkeit den Plan
 # traegt: morgens zu optimistische PV (Div. 242) haelt den Start zurueck statt ihn aus dem Akku zu bezahlen. Das Template
 # nimmt das nur, solange der Verteiler frisch ist (<= 30 min, status OK); sonst gilt die alte Regel.
+def wp_frei(out, k):
+    """Gibt der Plan die Waermepumpe in Viertel k frei? SELBST_HEIZT_V1 (V166): ein Lauf, den ihr eigener Regler beginnt (Ziel grundbedarf), ist keine Freigabe -- die hiesse 'mehr heizen'. Rein."""
+    return bool(out['R']['wp_an'][k]) and k not in (out.get('_selbst') or ())
+
+
 def z3_felder(E, out):
     """-> dict der Z3-Attribute. Wirft nicht bei fehlenden Planfeldern -- dann Freigabe aus (fail-safe = alte Regel im Template)."""
     try:
         R = out['R']; q = out['q']
-        an = bool(R['wp_an'][0])
+        an = wp_frei(out, 0)
         _nw = 'waermepumpe' in (E.get('dinge_null') or ()) or E.get('direkt') is not None   # GRUND_OHNE_GERAET_V1 (V156): ohne Waermepumpe oder ohne Puffer (sie heizt direkt) kein 'Sommer' im Dezember
-        d = {'wp_freigabe': 'an' if an else 'aus', 'wp_freigabe_grund': str(R['grund_wp'][0]) if not _nw or an else 'heizt nach ihrer eigenen Regelung' if E.get('direkt') else 'keine W\u00e4rmepumpe',   # KLARTEXT_VOLL_V1
+        d = {'wp_freigabe': 'an' if an else 'aus', 'wp_freigabe_grund': str(R['grund_wp'][0]) if not _nw or an else E['wp_angehalten']['text'] if (E.get('wp_angehalten') or {}).get('geraet') is True else 'heizt nach ihrer eigenen Regelung' if E.get('direkt') else 'keine W\u00e4rmepumpe',   # KLARTEXT_VOLL_V1
              'wp_freigabe_viertel': iso(q[0]), 'wp_freigabe_bis': None, 'wp_schwelle_w': None, 'wp_schwelle_grund': None}
         if an:
-            ende = next((q[j] for j in range(1, N) if not R['wp_an'][j]), None)
+            ende = next((q[j] for j in range(1, N) if not wp_frei(out, j)), None)
             d['wp_freigabe_bis'] = iso(ende) if ende else None
             pv_w = (R['wp_el'][0] - R['wp_akku'][0] - (R.get('wp_netz') or [0.0])[0]) / DT_H * 1000.0   # NETZ_WP_V1: im Pflicht-Viertel nur der PV-Anteil
             luft = kap_plan(E) * E['soc_pct'] / 100.0 - (max(out['floor_kwh'], (R.get('floor_eff') or [0.0] * N)[0]) if AKKU_VOR_WP else out['floor_kwh'])   # V20; AKKU_VOR_WP_V1: die Bruecke nur ueber dem Bedarf fuer Abend und Nacht
@@ -170,7 +176,7 @@ def z3_felder(E, out):
         # GRENZ_FREIGABE_V1 (fest seit V101) (09.10.2026, Betreiber: "kann der plan nicht puenktlich zur viertelstunde"): der Plan laeuft
         # 6 min nach der Grenze; die Freigabe fuer das NAECHSTE Viertel kennt er schon -- die Vorlagen nehmen sie ab ihrem Anfang
         # (wp_freigabe_naechste_ab), die Steuerung startet dann zur Grenze statt ~13 min spaeter (09.10.: Plan 09:15, Start 09:28).
-        an1 = bool(R['wp_an'][1])
+        an1 = wp_frei(out, 1)
         d['wp_freigabe_naechste'] = 'an' if an1 else 'aus'; d['wp_freigabe_naechste_ab'] = iso(q[1]); d['wp_schwelle_naechste_w'] = None
         if an1:
             pv1 = (R['wp_el'][1] - R['wp_akku'][1] - (R.get('wp_netz') or [0.0, 0.0])[1]) / DT_H * 1000.0   # NETZ_WP_V1
@@ -178,9 +184,9 @@ def z3_felder(E, out):
             br1 = P['z3_bruecke_w'] if s1 - (max(out['floor_kwh'], (R.get('floor_eff') or [0.0] * N)[1]) if AKKU_VOR_WP else out['floor_kwh']) >= P['z3_bruecke_min_kwh'] else 0.0   # AKKU_VOR_WP_V1
             d['wp_schwelle_naechste_w'] = int(round(max(0.0, pv1 - br1)))
         if NETZ_WP and out.get('wp_netz') is not None:   # NETZ_WP_V1: der zweite Schluessel fuer Start- und Stop-Bedingung ('ja' nur im Pflicht-Viertel mit WP an)
-            pf = set(out.get('pflicht') or ())
+            pf = set(out.get('pflicht') or ()) if '_selbst' not in out else ()   # SELBST_HEIZT_V1: angehoben wird nur aus dem Ueberschuss
             d['wp_freigabe_netz'] = 'ja' if (0 in pf and an) else 'nein'
-            d['wp_freigabe_netz_naechste'] = 'ja' if (1 in pf and bool(R['wp_an'][1])) else 'nein'
+            d['wp_freigabe_netz_naechste'] = 'ja' if (1 in pf and an1) else 'nein'
         if AKKU_VOR_WP:   # AKKU_VOR_WP_V2 (V90, Betreiber 03.11. 11:47 'dann a'): 'ja', wenn der Plan die WP aus hat, weil der Akku zuerst fuer Abend und
             # Nacht laedt (Schritt 2c nahm die PV, die fuer die WP gereicht haette) -- die Stop-Vorlage in HA stoppt damit auch eine laufende WP
             # (nach Mindestlaufzeit, nur ohne Einspeisung). Laufendes und naechstes Viertel (GRENZSTOPP-Uhr). Schalter aus: keine Felder = V89.
@@ -1246,6 +1252,7 @@ def lieferplaene(E, out, jetzt):
             p_, t_ = z5_delta2(out, jetzt, e, belegt=(dict(belegt) if belegt else None), liefert=lf, spitze=(haus and not vergeben), hausspeicher=haus)
             for i_, x_ in lf.items():
                 belegt[i_] = belegt.get(i_, 0.0) + x_
+            out.setdefault('liefer_viertel', {})[str(e.get('id'))] = sorted(i_ for i_, x_ in lf.items() if x_ > 0)   # GEPLANT_GERAETE_V1 (V166): alle Viertel, fuer den Zeitplan der Seite
             vergeben = vergeben or bool((p_.get('spitze') or {}).get('viertel'))
             erg.append((e, p_, t_, None))
         except Exception as x:
@@ -2193,6 +2200,7 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
                'tief_pct': _nl['tief_pct'], 'tief_um': _nl['tief_um'], 'ladeschalter': _lw.get('geraet'),
                'nachladen': {'bedarf_kwh': _nl['bedarf_kwh'], 'kwh': _nl['kwh'], 'netz_kwh': _nl['netz_kwh'], 'zeilen': _nl['zeilen'][:8],
                              **({'pv_kwh': _nl['pv_kwh']} if 'pv_kwh' in _nl else {})}}   # NACHLADEN_HAUS_V1
+        out.setdefault('nachlade_zeilen', {})[str(K.get('did') or d2.get('id') or 'zusatzakku')] = _nl['zeilen']   # GEPLANT_GERAETE_V1 (V166)
         if _nl.get('status'):
             _sc['nachladen']['status'] = _nl['status']
         if _nl.get('pv_um') and (_lw.get('geraet') or _nl['zeilen']):   # NACHLADEN_SPERRE_V1: nur wo rv_merken es liest (Ladeschalter da oder Zeilen) -- ohne Ladeschalter bleibt die Ausgabe wie V141

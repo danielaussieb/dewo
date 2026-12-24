@@ -51,7 +51,7 @@ const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_
   hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
   guetegrad: "W\u00e4rmepumpe: G\u00fctegrad", ng_kreis_kwh_h: "Nebengeb\u00e4ude-Kreis nachts", puffer_morgen: "Puffer am Morgen",
   haus_kw_k: "Haus: W\u00e4rme je Grad", raum_tau_h: "Haus: Zeitkonstante", last_nachlauf: "Nachlauf hoher Last", buchung: "Buchungen hoher Last",
-  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
+  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten", wp_strom: "W\u00e4rmepumpe: Strom im Betrieb" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
 function lernText(l) {
   const n = Number.isInteger(l.n) ? l.n : null, m = Number.isInteger(l.n_min) ? l.n_min : null;
   if (l.status === "OK") return "gelernt" + (n !== null ? " (" + n + (n === 1 ? " Fall)" : " F\u00e4lle)") : "");
@@ -403,7 +403,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._einr = this._el("button", "einr", "Einrichtung");   // BLAETTERN_V1: nur Admins, nur wenn es die Seite gibt
     this._einr.type = "button";
     this._einr.addEventListener("click", () => {
-      window.history.pushState(null, "", "/" + EINRICHTEN_PFAD);
+      window.history.pushState({ einrichtungVon: 1 }, "", "/" + EINRICHTEN_PFAD);
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     });
     this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
@@ -427,6 +427,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fTage = this._klapp("tage", "Fr\u00fchere Tage", "was die App geregelt hat", this._stelltOrt);
     this._fTage.style.display = "none";
     this._fSteuer = this._klapp("steuerung", "Anhalten und Automatik", "", this._steuer);   // PANEL_V9: der Block Steuerung
+    this._urlOrt = this._el("div", "");   // URLAUB_ALLE_V1: zu sehen, sobald Home Assistant die zwei Zeiten kennt (urlaub.js)
+    this._fUrl = this._klapp("urlaub", "Urlaub", " ", this._urlOrt);
+    this._fUrl.style.display = "none";
     this._kostOrt = this._el("div", "");   // KOSTEN_V1: zu sehen, sobald die App den ersten Tag gemessen hat (kosten.js)
     this._fKost = this._klapp("kosten", "Was der Strom gekostet hat", " ", this._kostOrt);
     this._fKost.style.display = "none";
@@ -435,7 +438,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fLern.style.display = "none";
     const fach = this._el("div", "fach");
     this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Lernen, Protokoll", fach);
-    seite.append(this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
+    seite.append(this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
     motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
@@ -483,6 +486,16 @@ class EnergiesteuerungPanel extends HTMLElement {
         if (this._teile.bild) this._teile.bild.stellt = this._stellt;
         this._stellt.laden();
       }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + ((e && e.message) || e); });
+    }
+    const uv = teile["urlaub.js"];
+    if (uv) {   // URLAUB_ALLE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
+      import(basis + "/urlaub.js?v=" + uv).then((m) => {
+        this._url = new m.Urlaub({ ort: this._urlOrt, unter: this._fUrl.querySelector(".k-unter"), huelle: this._fUrl,
+          holen: () => this._hass.callWS({ type: this._domain() + "/urlaub" }).catch(() => ({ ok: false })),
+          senden: (ab, bis) => this._hass.callWS({ type: this._domain() + "/urlaub_setzen", ab, bis }) });
+        if (this._plan) this._url.plan(this._plan);
+        this._url.laden();
+      }).catch((e) => { this._stand.title = "Urlaub nicht geladen: " + ((e && e.message) || e); });
     }
     const kv = teile["kosten.js"];
     if (kv) {   // KOSTEN_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
@@ -555,7 +568,8 @@ class EnergiesteuerungPanel extends HTMLElement {
 
   _teilEinsetzen(name, element, a) {
     if (this._teile[name]) return;
-    if (!a || !a.ok) { this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._wartet = true; return; }
+    if (!a || !a.ok) { this._leer = !!(a && a.fehlt); this._leerDa = this._appDa(); this._leerUm = Date.now(); if (!this._leer) this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._leerZeigen(); this._wartet = true; return; }
+    if (this._leer) { this._leer = false; this._leerZeigen(); }
     this._modellGilt(a);
     this._modellSig = modellSig(a);
     const klasse = customElements.get(element);
@@ -623,6 +637,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .then((p) => {
         this._plan = p;
         this._teilSetzen("zeit", "plan", p);
+        if (this._url) { this._url.plan(p); this._url.laden(); }   // URLAUB_ALLE_V1
       });
     this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
     if (this._stellt) this._stellt.laden();   // STELLJOURNAL_V1
@@ -659,6 +674,23 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (p.status && p.status !== "OK" && p.grund) zeilen.push(this._el("div", "lern-zeile lern-fehler", "Hinweis: " + p.grund));
     }
     this._lernListe.replaceChildren(...zeilen);
+  }
+
+  // NICHTS_DA_V1: noch keine Anlage -- statt des Dateinamens der eine Schritt, der weiterhilft; Verlauf, Plan und "kein Stand" haben dann nichts zu zeigen
+  _appDa() { const st = this._eigene().find((x) => x.schluessel === "status"); return !!st && st.st.state !== "unavailable"; }
+  _leerZeigen() {
+    const p = this._platz && this._platz.bild, app = this._appDa(), da = app && this._leerDa;   // "noch nicht eingerichtet" nur, wenn die App das selbst gesagt hat
+    if (this._leer && app && Date.now() - this._leerUm > 8000) { this._leerUm = Date.now(); this._nachholen(); }   // sie kam wieder oder ein anderer richtet gerade ein: nicht erst mit dem Takt des Plans
+    const art = !this._leer ? "" : da ? "beginnen" : "wartet";
+    if (art) this._seite.setAttribute("data-leer", art); else this._seite.removeAttribute("data-leer");
+    if (!p || !p.satz || !p.satz.parentNode || (p.satz.getAttribute("data-leer") || "") === art) return;
+    if (!art) { p.satz.removeAttribute("data-leer"); return; }   // ein anderer Grund: der Satz sagt ihn
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin && this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]);
+    p.satz.setAttribute("data-leer", art);
+    p.satz.replaceChildren(this._el("b", "", da ? "Dein Haus ist noch nicht eingerichtet" : "Die App antwortet gerade nicht"),
+      this._el("p", "", !da ? "Sobald sie l\u00e4uft, geht es hier weiter. In Home Assistant unter Einstellungen, Apps nachsehen, ob sie gestartet ist."
+        : admin ? "Die App sucht in Home Assistant nach allem, was sie kennt, und du best\u00e4tigst es Seite f\u00fcr Seite." : "Das kann nur jemand mit Verwalter-Rechten in Home Assistant."));
+    if (da && admin) { const k = this._el("button", "los", "Einrichtung beginnen"); k.type = "button"; k.addEventListener("click", () => this._einr.click()); p.satz.appendChild(k); }
   }
 
   _satz(name, text) {
@@ -715,6 +747,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (einr && !this._einr.isConnected) this._kopf.appendChild(this._einr);
     if (!einr && this._einr.isConnected) this._einr.remove();
     this._stelltNeu();
+    if (this._leer) this._leerZeigen();   // NICHTS_DA_V1: die App kam oder ging
     const eigene = this._eigene();
     const status = eigene.find((x) => x.schluessel === "status");
     const herz = eigene.find((x) => x.schluessel === "heartbeat");
@@ -1238,6 +1271,9 @@ class EnergiesteuerungPanel extends HTMLElement {
       .teil h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; color: var(--secondary-text-color); }
       .satz { padding: 12px 16px; background: var(--card-background-color, #fff); border-radius: 12px;
         border: 1px dashed var(--divider-color, rgba(0,0,0,.2)); font-size: 15px; }
+      .satz[data-leer] { padding: 20px; border-style: solid; } .satz[data-leer] b { font-size: 18px; font-weight: 500; } .satz[data-leer] p { margin: 6px 0 0; color: var(--secondary-text-color); }
+      .los { margin-top: 14px; min-height: 44px; padding: 0 20px; font: inherit; color: var(--text-primary-color, #fff); background: var(--primary-color); border: 0; border-radius: 22px; cursor: pointer; }
+      [data-leer] .teil-zeit, [data-leer="beginnen"] .teil-baender { display: none !important; }
       .stand { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
       .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
       .kachel { background: var(--card-background-color, #fff); border-radius: var(--ha-card-border-radius, 12px);

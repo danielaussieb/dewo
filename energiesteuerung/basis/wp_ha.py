@@ -60,7 +60,7 @@ GRIFFE = ('anheben', 'sperren', 'leistung')
 WOERTER = ('frei', 'gesperrt', 'normal')
 AUS = ('gesperrt', 'normal')
 ART_T = 'thermostat'   # THERMOSTAT_V1
-WOERTER_T = ('frei', 'gern', 'aus', 'normal', 'vorladen')   # nur vorladen hebt an
+WOERTER_T = ('frei', 'gern', 'aus', 'normal', 'vorladen', 'absenken')   # nur vorladen hebt an; absenken (URLAUB_ALLE_V1, Zusatz wert): im Urlaub hoechstens so warm
 HEIZT_T = ('heat', 'auto', 'heat_cool')   # Betriebsarten, in denen eine hoehere Soll-Temperatur mehr heizt
 ZUSAETZE = ['schwelle_w', 'netz_erlaubt', 'stopp_akku_zuerst', 'gilt_bis', 'anhebung', 'leistung_w', 'leistung_min_w', 'leistung_max_w', 'leistung_akku_w']
 AUSKUNFT = ['startschranke_c', 'akku_untergrenze_pct']
@@ -634,12 +634,21 @@ def _teil_klasse():
             Werten (eine um 5 Grad tiefere Soll-Temperatur ist kein Aus) und nur, wo die App sie nicht selbst mit anheben wieder einschaltet. Wirft nie."""
             try:
                 L = self.G.get('sperren') or []
+                if self._fremd:   # eine Regel in HA stellt gerade: unsere Merker sind dann leer, der Sperrwert kann von uns sein
+                    return False
                 Z = dict((ak.schluessel(s), s['wert']) for s in L if 'wert' in s and not (domain_art(ak.schluessel(s)) == 'zahl'))
                 if not L or len(Z) != len(L) or set(Z) & set(ak.schluessel(s) for s in self.G.get('anheben') or []):
                     return False
                 return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not set(Z) & set(stellt_hier or {})
             except Exception:
                 return False
+
+        def aus_unklar(self):
+            """laesst sich gerade nicht sagen, ob sie am Geraet aus ist (ein Sperr-Griff unlesbar, oder eine Regel in HA stellt)? Wirft nie."""
+            try:
+                return bool(self._fremd) or not self._werte or any(ak.ist_wert(self._werte, ak.schluessel(s)) in ak.UNLESBAR for s in self.G.get('sperren') or [])
+            except Exception:
+                return True
 
         def pruefe(self, wort, zusatz):
             """ABGELEHNT (nichts geschrieben) nur, wo das harmlos ist: ein Start, der wartet (es steht der Grundwert, nach einer Sperre der Sperrwert: so laeuft sie nicht mit Netzstrom an), und der Mindestlauf eines
@@ -827,6 +836,7 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             self.rollen = {}
             self._heizt_nicht = None   # Text, wenn nicht angehoben wird
             self._aus = False   # off: die App stellt gar nichts
+            self._tief = None   # URLAUB_ALLE_V1: die Soll-Temperatur in der Abwesenheit
 
         def art(self):
             return ART_T
@@ -879,17 +889,36 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             g = Basis._waechter_grund(self)
             return g.replace('Waermepumpe', 'Soll-Temperatur', 1).replace('die Waermepumpe', 'Thermostate') if g else None
 
+        def _absenken(self, zusatz, zustand):
+            """URLAUB_ALLE_V1: die tiefere Soll-Temperatur aus dem Zusatz wert, auf den Schritt des Geraets aufgerundet und nie unter seinem Minimum; None, wenn sie nicht tiefer
+            waere als seine eigene oder nicht zu lesen ist (dann bleibt die eigene)."""
+            e, x = self.G['anheben'][0]['entity'], tg.absenken_wert(zusatz)
+            b = _zahl(self.basis_kanal(zustand).get(e))
+            b = ak.ist_wert(self._werte, e) if b is None else b
+            if x is None or _zahl(b) is None:
+                return None
+            lo, _hi, st = _grenzen(self._werte, e)
+            st = st if st > 0 else 0.5
+            x = math.ceil((x if lo is None else max(x, lo)) / st - 1e-9) * st
+            return round(x, 3) if x < b - TOL else None
+
         def entscheiden(self, soll, zustand):
             plan = bool(soll) and soll.get('quelle') == 'Absicht'
             wort = soll.get('wort') if plan else None
             hebt = wort == 'vorladen' and not self._heizt_nicht
-            E = Basis.entscheiden(self, dict(soll, wort='frei' if hebt else 'normal') if plan else soll, zustand)
+            self._tief = self._absenken(soll.get('zusatz') or {}, zustand) if wort == 'absenken' and not self._heizt_nicht else None
+            self.G.pop('sperren', None)
+            if self._tief is not None:
+                self.G['sperren'] = [{'entity': self.G['anheben'][0]['entity'], 'wert': self._tief}]
+            E = Basis.entscheiden(self, dict(soll, wort='frei' if hebt else 'gesperrt' if self._tief is not None else 'normal') if plan else soll, zustand)
             if self._aus:
                 self._ziele, self._reihe, self._teile = {}, [], []
                 E.update(soll={}, stufe=0)
                 E['teile']['griffe'] = []
             if self._heizt_nicht:
                 self._schutz_grund = E['grund'] = self._heizt_nicht
+            elif self._teile and self._tief is not None:
+                E['grund'] = 'Urlaub: Soll-Temperatur auf %.1f Grad gesenkt' % self._tief
             elif self._teile:
                 e = self._reihe[0]
                 b = _zahl(self.basis_kanal(zustand).get(e))
@@ -1028,7 +1057,9 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
                 erg['wort'] = 'gesperrt'
             aus_ = dev.am_geraet_aus(erg.get('stellt_hier'))   # GERAET_AUS_V1: Leser Anzeige (motor, gesicht) und motor/waechter.py
             alt_ = vor_.get('am_geraet_aus') if isinstance(vor_, dict) else None
+            alt_ = alt_ or (vor_.get('geraet_aus_merk') if isinstance(vor_, dict) else None)
             erg['am_geraet_aus'] = (alt_ if isinstance(alt_, str) and alt_ else rahmen.iso(t)) if aus_ else None
+            erg['geraet_aus_merk'] = alt_ if not aus_ and isinstance(alt_, str) and dev.aus_unklar() else None   # sie war aus und ist gerade nicht lesbar: der Plan (WP_GERAET_AUS_V1) laesst sie weiter aus
             if aus_:
                 erg['wort'], erg['grund'] = 'aus', AM_GERAET_AUS
         erg.pop('fassung_akku', None)
@@ -1186,6 +1217,17 @@ def _selbsttest_sperre(chk):   # WAERME_FEHLT_V1: das Feld sperre_steht im Kanal
         chk('AUS: wieder ein -> weg (%s)' % (aus(k),), aus(k) == (None, None))
         q.h.z['select.t_modus']['state'] = 'unavailable'
         chk('AUS: nicht lesbar -> nein', aus(q.minuten(1, 'frei', {'netz_erlaubt': True}))[0] is None)
+        # WP_GERAET_AUS_V1 (Leser: Verteiler V166)
+        merk = lambda k: (k.get('am_geraet_aus'), k.get('geraet_aus_merk'))
+        q = neu('merk1'); q.minuten(40, 'frei', {'netz_erlaubt': True}); q.h.setze('select.t_modus', 'standby', options=['auto', 'standby'])
+        s0 = q.minuten(1, 'normal')['stand']; k1 = q.minuten(40, 'normal'); q.h.z['select.t_modus']['state'] = 'unavailable'; k2 = q.minuten(5, 'normal')
+        q.h.setze('select.t_modus', 'standby', options=['auto', 'standby']); k3 = q.minuten(1, 'normal')
+        chk('AUS_MERK: kurz nicht lesbar -> der Plan weiss es weiter, seit bleibt (%s, %s, %s)' % (merk(k1), merk(k2), merk(k3)), merk(k1) == merk(k3) == (s0, None) and merk(k2) == (None, s0))
+        q.h.setze('select.t_modus', 'auto', options=['auto', 'standby']); k = q.minuten(3, 'normal')
+        chk('AUS_MERK: der Mensch schaltet sie ein -> weg, und normal schaltet sie nicht wieder aus (%s)' % (merk(k),), merk(k) == (None, None) and q.h.z['select.t_modus']['state'] == 'auto')
+        q = neu('merk2', geraet=dict(_geraet(), ha_regel=['input_boolean.t_regel'])); q.h.setze('input_boolean.t_regel', 'off'); q.minuten(3, 'gesperrt')
+        q.h.setze('input_boolean.t_regel', 'on'); k = q.minuten(3, 'gesperrt')
+        chk('AUS_MERK: unsere Sperre steht, dann stellt eine Regel in HA -> nicht am Geraet aus (%s, %s)' % (merk(k), k['status'][:30]), merk(k) == (None, None) and q.h.z['select.t_modus']['state'] == 'standby')
         q = neu('ruhe'); k = q.minuten(3, 'frei', plan=False)
         chk('GRUND: ohne Plan steht der Normalzustand nur einmal da (%s)' % k.get('grund'), str(k.get('grund')).count('Normalzustand') == 1)
         def weg(q, *f):   # EIGEN_KANAL_V1: die Merkdateien gehen mitten in der Sperre verloren
@@ -2133,13 +2175,13 @@ def _selbsttest_thermostat(chk):   # THERMOSTAT_V1
     tg.motor_scharf_grund = lambda n, wp=False: None if wp else aus_.get('grund')
     tg.motor_sofort = lambda n, wp=False: bool(aus_.get('grund')) and not wp
 
-    def lauf_(worte=None, minuten=1, wp=WAECHTER_WP, plan=True):
+    def lauf_(worte=None, minuten=1, wp=WAECHTER_WP, plan=True, wert=None):
         """alle Thermostate, je Minute einmal -> (Soll bad, Soll flur)"""
         for _ in range(minuten):
             t = dt.datetime.fromtimestamp(h.t, dt.timezone.utc).astimezone()
             rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': rahmen.iso(t)})
             rahmen.atomar(os.path.join(tr, 'waechter.json'), dict({'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(t)}, **({'wp': wp} if wp else {})))
-            Z = {'bauart': 'raum', 'inhalt_pct': 0, 'kw': 2.0}
+            Z = dict({'bauart': 'raum', 'inhalt_pct': 0, 'kw': 2.0}, **({} if wert is None else {'wert': wert}))
             sw = dict(('ding_' + i, {'platz': None, 'status': 'OK', 'zusatz': dict(Z, rang=20), 'zeilen': [{'ab': rahmen.iso(t - dt.timedelta(minutes=1)), 'bis': rahmen.iso(t + dt.timedelta(minutes=20)),
                                                                                                          'wort': w, 'zusatz': Z, 'grund': {'text': 'test'}}]}) for i, w in (worte or {}).items())
             rahmen.atomar(ap, {'fassung': rahmen.ABSICHT_FASSUNG, 'verteiler': 'TEST', 'stand': rahmen.iso(t if plan else t - dt.timedelta(hours=9)), 'status': 'OK', 'plan_status': 'OK', 'stellwege': sw})
@@ -2184,6 +2226,13 @@ def _selbsttest_thermostat(chk):   # THERMOSTAT_V1
         chk('TH11 aus: auch Not-Aus und Beenden schalten es nicht ein', len(h.log) == n and dev.beenden({'g_akku': {'climate.t_bad': {'basis': 19.0, 'geschrieben': 20.5}}})['gesendet'] == [] and len(h.log) == n)
         h.z['climate.t_bad']['state'] = 'heat'; lauf_({'bad': 'frei'}); lauf_({'bad': 'vorladen'}); h.t += 1200; r_ = lauf_({'bad': 'vorladen'})
         chk('TH12 nach 20 min ohne Lauf erst zurueck auf den Grundwert (%s)' % K['bad']['status'], r_[0] == 19.0)
+        r_ = [lauf_({'bad': 'absenken', 'flur': 'absenken'}, wert=14.0), K['bad']['grund'], lauf_({'bad': 'absenken'}, 5, wert=14.2)[0], lauf_({'bad': 'vorladen'})[0], lauf_({'bad': 'absenken'}, wert=14.0)[0], lauf_({'bad': 'frei', 'flur': 'frei'})]
+        chk('TH17 URLAUB_ALLE_V1: absenken -> 14 Grad, auf den Schritt aufgerundet, von dort anheben und zurueck auf den Grundwert (%s)' % r_, r_ == [(14.0, 14.0), 'Urlaub: Soll-Temperatur auf 14.0 Grad gesenkt', 14.5, 20.5, 14.0, (19.0, 18.0)])
+        h.z['climate.t_bad']['attributes']['min_temp'] = 16; r_ = [lauf_({'bad': 'absenken'}, wert=14.0)[0], lauf_({'bad': 'absenken'}, plan=False, wert=14.0)[0], lauf_({'bad': 'absenken'}, wert=25.0)[0], K['bad']['grund'], lauf_({'bad': 'absenken'})[0], lauf_({'bad': 'absenken'}, wert=2.0)[0]]
+        chk('TH18 absenken nie unter das Minimum des Geraets, nie ueber den Grundwert, ohne frischen Plan oder ohne gueltigen Wert die eigene Soll-Temperatur (%s)' % r_, r_ == [16.0, 19.0, 19.0, 'eigene Soll-Temperatur', 19.0, 19.0])
+        lauf_({'bad': 'absenken'}, wert=16.0); h.z['climate.t_bad']['attributes']['temperature'] = 21.0; r_ = [lauf_({'bad': 'absenken'}, 5, wert=16.0)[0], K['bad']['status'][:5]]
+        chk('TH19 im Urlaub von Hand hochgedreht: bleibt so (%s)' % r_, r_ == [21.0, 'PAUSE'])
+        h.z['climate.t_bad']['attributes'].update(temperature=19.0, min_temp=5); lauf_({'bad': 'frei'}, 70)
         lauf_({'bad': 'vorladen'}); z_, _g = rahmen.json_lesen(os.path.join(tr, 'ding_bad', 'zustand.json')); r_ = dev.beenden(z_)
         chk('TH13 Beenden -> Grundwert (%s)' % (T(),), T()[0] == 19.0 and r_['ok'])
         h.z['climate.t_bad']['state'] = 'unavailable'; lauf_({'bad': 'vorladen'})
@@ -2209,6 +2258,8 @@ def mutanten():
          ('Am Geraet aus: auch abgesenkt', "if not L or len(Z) != len(L) or", "if not L or"),
          ('Am Geraet aus: auch, wo anheben sie einschaltet', " or set(Z) & set(ak.schluessel(s) for s in self.G.get('anheben') or [])", ""),
          ('Am Geraet aus: seit jeder Minute neu', "(alt_ if isinstance(alt_, str) and alt_ else rahmen.iso(t))", "rahmen.iso(t)"),
+         ('AUS_MERK: nicht lesbar vergisst es', "alt_ if not aus_ and isinstance(alt_, str) and dev.aus_unklar() else None", "None"),
+         ('AUS: eine Regel in HA stellt, unsere Sperre gilt als aus', "                if self._fremd:   # eine Regel in HA stellt gerade: unsere", "                if False:   # eine Regel in HA stellt gerade: unsere"),
          ('Anzeige: gesperrt heisst laeuft', "                erg['wort'] = 'gesperrt'\n", "                pass\n"),
          ('Anzeige: immer gesperrt', "if erg['sperre_steht'] is True:", "if True:"),
          ('Sperre: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x)", "return any(_gleich(ak.ist_wert(self._werte, e), x)"),
@@ -2217,6 +2268,8 @@ def mutanten():
          ('Sperre: jede Setzung muss von uns sein', "bool(set(Z) & set(stellt_hier or {}))", "set(Z) <= set(stellt_hier or {})"),
          ('Sperre: das Wort der Zeile genuegt', "= dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))", "= (erg.get('absicht_soll') or {}).get('wort') == 'gesperrt'"),
          ('Thermostat: frei hebt an', "wort == 'vorladen' and not self._heizt_nicht", "wort is not None and not self._heizt_nicht"),
+         ('Thermostat: Absenken unter das Minimum', 'x if lo is None else max(x, lo)', 'x'),
+         ('Thermostat: Absenken ueber den Grundwert', 'return round(x, 3) if x < b - TOL else None', 'return round(x, 3)'),
          ('Thermostat aus wird angehoben', "None if b in HEIZT_T else", "None if True else"),
          ('Thermostat aus wird gestellt', "            self._aus = b == 'off'", "            self._aus = False"),
          ('Thermostat aus ist ein Fehler', "            if self._aus and not r.get('ok') and", "            if False and"),

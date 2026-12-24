@@ -62,6 +62,7 @@ def _seit(alt):
 
 def _ganz(L):
     """deckt der Tag seine Sonnenstunden? Fehlen darf nur, was am Rand liegt und bei Nacht waere: Luecken innen oder ein Abbruch bei Sonne nicht"""
+    L = [0.0 if x is None and 0 < i <= 4 and L[i - 1] == 0 and L[i + 1] == 0 else x for i, x in enumerate(L)]   # UMSTELLTAG_V1: die Stunde, die es im Maerz nicht gibt
     w = [i for i, x in enumerate(L) if x is not None]
     if not w or w[-1] - w[0] + 1 != len(w):
         return False
@@ -247,6 +248,10 @@ def selbsttest():
         Sx = merken(None, quelle(j, 8), j)
         w, z = ersetzen(Sx, {}, std(j, 48), j)
         ck(kwh(w, tag + _dt.timedelta(days=1)) == 3.8 and z['art'] == 'ausfall' and len(w) >= 47, 'Umstelltag %s (%s)' % (tag, kwh(w, tag + _dt.timedelta(days=1))))
+    j = _dt.datetime(2027, 3, 27, 18, tzinfo=tz)
+    w, z = ersetzen(None, {t: x for t, x in quelle(j, 8).items() if j <= t and t.date() <= _dt.date(2027, 3, 28)}, std(j, 48), j)   # frisch eingerichtet, die Quelle reicht bis morgen
+    ck(kwh(w, _dt.date(2027, 3, 29)) == 3.8 and z['art'] == 'kurz' and 'Mittel' in z['text'], 'UMSTELLTAG_V1 im Maerz ist ein ganzer Tag (%s)' % z)
+    ck(not _ganz([0.0] * 3 + [None] + [50.0] * 20) and not _ganz([0.0, None, None] + H[3:]) and not _ganz(H[:10] + [None] + H[11:]), 'UMSTELLTAG_V1 jede andere Luecke bleibt eine')
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, n[0], n[1]))
     return 1 if n[1] else 0
 

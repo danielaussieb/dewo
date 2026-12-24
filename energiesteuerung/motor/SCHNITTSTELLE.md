@@ -177,7 +177,8 @@ Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; a
   Status 'W\u00e4rmepumpe angehalten (seit HH:MM, von Rolle)'); fehlt sie: wie vor e3412c; kaputt, fremde Fassung, Symlink, Ordner, ohne Rolle =
   angehalten (fail-safe). Leser basis/treiber.py wp_anhalten_lesen (Verteiler, platte.py) und motor.py wp_lesen (gleicher Vertrag, sperre_gate W).
   Akkus, Heizkurve und der Akku-Not-Aus bleiben davon unberuehrt; nach einem Absturz aendert der Motor an ihr nichts.
-- Neustart nach Absturz (`neustart.grund` "nach Absturz"): jeder Stellweg mit Test, der scharf ist, wird aus mit grund
+- Neustart nach Absturz (`neustart.grund` "nach Absturz"): Ist seither der ganze Rechner neu gestartet (Stromausfall) oder ist es der erste Absturz binnen
+  einer Stunde, geht es nach Plan weiter (`ABSTURZ_WEITER_V1`, Merker `lauf/absturz.json`). Beim zweiten Absturz binnen einer Stunde: jeder Stellweg mit Test, der scharf ist, wird aus mit grund
   `Motor nach Absturz neu gestartet (HH:MM)`, von `Motor`; WARNUNG 1 h. Ein Admin schaltet ihn mit POST /scharf true wieder an (ohne neuen Test).
   Sauberer Stopp und Start aendern nichts.
 

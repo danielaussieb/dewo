@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V13'   # V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V14'   # V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -350,12 +350,18 @@ def _uhr(v, werte):   # SATZ_V2: 'HH:MM' (Text, Verweis auf ein input_datetime o
     return '%s:%s' % (p[0][-2:].zfill(2), p[1][:2]) if len(p) >= 2 and p[0][-2:].isdigit() and p[1][:2].isdigit() else None
 
 
-def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
+def _fertig_bis(z, werte):   # FRIST_SATZ_V1: ', fertig bis 12:00 Uhr'; mit Regeln je Tageszeit nennt der Satz sie: es gilt nicht die eine feste Uhrzeit
+    R = z.get('fertig_regeln') if isinstance(z.get('fertig_regeln'), list) else []
+    L = sorted((_uhr(_d(r).get('ab'), None) or '', _uhr(_d(r).get('bis'), None) or '') for r in R)
+    if L and all(a and b for a, b in L):
+        return ', fertig ' + ', '.join('bis %s Uhr (startbereit ab %s Uhr)' % (b, a) for a, b in L)
     fb = _uhr(z.get('fertig_bis'), werte)
+    return ', fertig bis %s Uhr' % fb if fb else ''
+
+
+def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
     k = wert(z.get('kwh'), werte)
-    s = '%s: nach der Anmeldung h%slt die Steuerung den Stecker aus und schaltet zur g%snstigsten Zeit ein' % (N, AE, UE)
-    if fb:
-        s += ', fertig bis %s Uhr' % fb
+    s = '%s: nach der Anmeldung h%slt die Steuerung den Stecker aus und schaltet zur g%snstigsten Zeit ein' % (N, AE, UE) + _fertig_bis(z, werte)
     if k is not None:
         s += ' (etwa %s)' % _mit(k, 'kWh')
     if SATZ_V5 and z.get('start_erkennen') is True:
@@ -364,11 +370,8 @@ def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
 
 
 def _einmal_fernstart(g, z, werte, N):   # SATZ_V5 HAUSHALT_START_V1: modus fernstart
-    fb = _uhr(z.get('fertig_bis'), werte)
     k = wert(z.get('kwh'), werte)
-    s = '%s: Programm w%shlen und Fernstart am Ger%st einschalten %s die Steuerung startet es zur g%snstigsten Zeit' % (N, AE, AE, STRICH, UE)
-    if fb:
-        s += ', fertig bis %s Uhr' % fb
+    s = '%s: Programm w%shlen und Fernstart am Ger%st einschalten %s die Steuerung startet es zur g%snstigsten Zeit' % (N, AE, AE, STRICH, UE) + _fertig_bis(z, werte)
     if k is not None:
         s += ' (etwa %s)' % _mit(k, 'kWh')
     return s + '.'
@@ -377,7 +380,7 @@ def _einmal_fernstart(g, z, werte, N):   # SATZ_V5 HAUSHALT_START_V1: modus fern
 def _anmeldung_satz(g, anmeldung):   # SATZ_V2: die laufende Anmeldung als eigener Satz
     if not (SATZ_V2 and isinstance(anmeldung, dict)) or _d(g.get('ziel')).get('modus') not in (('start_planen', 'fernstart') if SATZ_V5 else ('start_planen',)):
         return None
-    fb = _uhr(anmeldung.get('fertig_bis'), None) or _uhr(_d(g.get('ziel')).get('fertig_bis'), None)
+    fb = _uhr(anmeldung.get('fertig_bis'), None) or _uhr(anmeldung.get('frist'), None) or (None if _d(g.get('ziel')).get('fertig_regeln') else _uhr(_d(g.get('ziel')).get('fertig_bis'), None))
     return 'Angemeldet%s.' % ((', fertig bis %s Uhr' % fb) if fb else '')
 
 
@@ -550,6 +553,8 @@ GRUENDE = [
     (r'Speicherheizung laedt nach Plan', 'l' + AE + 'dt nach Plan'),
     (r'Speicherheizung bleibt an', 'bleibt an'),
     (r'heizt auf ' + GRUND_N + ' Grad', 'heizt auf {1} ' + GRAD_C),
+    (r'heizt auf ' + GRUND_N + r' Grad \(Urlaub\)', 'Urlaub: heizt nur bis {1} ' + GRAD_C),   # URLAUB_ALLE_V1
+    (r'Urlaub: Soll-Temperatur auf ' + GRUND_N + ' Grad gesenkt', 'Urlaub: eingestellte Temperatur auf {1} ' + GRAD_C + ' gesenkt'),
     (r'heizt vor auf ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor auf {1} ' + GRAD_C),
     (r'Raumfuehler liefert keine Temperatur -- heizt nicht', 'heizt nicht: der F' + UE + 'hler im Raum meldet keine Temperatur'),
     (r'Soll-Temperatur angehoben: ' + GRUND_N + r' \+ ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor, eingestellt {1} ' + GRAD_C + ' plus {2} ' + GRAD_C),
@@ -597,6 +602,8 @@ GRUENDE = [
     (r'Motor .* -- nur der Normalzustand', 'Steuerung angehalten ' + STRICH + ' nur der Grundzustand'),
     # -- Teile hinter dem Grund (je Kontakt)
     (r'\w+: Hand ruht', 'von Hand gestellt'),
+    (r'von Hand ausgeschaltet -- die App wartet', 'von Hand ausgeschaltet ' + STRICH + ' die Steuerung wartet'),
+    (r'Plan abgelehnt -- die App stellt nichts', 'Fehler ' + STRICH + ' die App kann den Plan hier nicht ausf' + UE + 'hren'),
     (r'\w+: unlesbar', 'ein Schalter ist nicht lesbar'),
     (r'\w+: Mindestlauf bis ' + GRUND_HM, L_ + ' mindestens bis {1} Uhr'),
     (r'\w+: Mindestpause bis ' + GRUND_HM, 'Pause bis {1} Uhr'),
@@ -652,12 +659,18 @@ GRUENDE = [
     (r'kein frischer Plan -- Normalzustand \(an\)', 'kein aktueller Plan ' + STRICH + ' Stecker an'),
     (r'Start nach Plan', 'startet jetzt (g' + UE + 'nstigste Zeit)'),
     (r'Frist: Start spaetestens ' + GRUND_HM + ' fuer fertig bis ' + GRUND_HM, 'startet jetzt, damit es bis {2} Uhr fertig ist'),
+    (r'Frist: Start sofort', 'startet jetzt'),   # GRUND_SOFORT_V1
     (r'laeuft seit ' + GRUND_HM + r' \(von Hand gestartet\)', L_ + ' seit {1} Uhr (von Hand gestartet)'),
     (r'laeuft seit ' + GRUND_HM, L_ + ' seit {1} Uhr'),
     (r'fertig(?:: .*)? -- Normalzustand \(an\)', 'fertig ' + STRICH + ' Stecker an'),
     (r'Leistung unlesbar -- fertig nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' das Ende ist nicht erkennbar'),
     # -- Haushaltsgeraet fernstart / Start erkennen (HAUSHALT_START_V1, TREIBER_GERAET_V8)
     (r'keine Anmeldung -- Normalzustand', 'nicht angemeldet'),
+    (r'Empfehlung: beste Startzeit ((?:morgen |am \d\d\.\d\d\. )?\d\d:\d\d), fertig bis ((?:morgen |am \d\d\.\d\d\. )?\d\d:\d\d)', 'beste Startzeit {1} Uhr, fertig bis {2} Uhr ' + STRICH + ' du startest selbst'),   # EMPFEHLUNG_PLAN_V1
+    (r'Empfehlung: jetzt starten, fertig bis ((?:morgen |am \d\d\.\d\d\. )?\d\d:\d\d)', 'am besten jetzt starten, fertig bis {1} Uhr ' + STRICH + ' du startest selbst'),
+    (r'Empfehlung: keine Startzeit, Angaben zum Geraet nicht lesbar', 'keine Startzeit: bitte Energie, Dauer und ' + '\u201e' + 'fertig bis' + '\u201c' + ' in der Einrichtung pr' + UE + 'fen'),
+    (r'Empfehlung: beste Startzeit ' + GRUND_HM, 'beste Startzeit {1} Uhr ' + STRICH + ' du startest selbst'),
+    (r'Empfehlung: noch keine Startzeit im Plan', 'gerade keine Startzeit ' + STRICH + ' sie kommt mit dem n' + AE + 'chsten Plan'),
     (r'keine Anmeldung -- laeuft ohne Steuerung \(Normalzustand(?: \(an\))?\)', L_ + ' ohne Steuerung'),
     (r'Leistung unlesbar, Start nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' Start nicht erkennbar'),
     (r'fertig(?: \(.*\))? -- Normalzustand', 'fertig'),
@@ -668,6 +681,7 @@ GRUENDE = [
     (r'Fernstart \d+-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten', 'Ger' + AE + 't startet nicht ' + STRICH + ' bitte am Ger' + AE + 't starten'),
     (r'nicht gestartet: Geraet nicht mehr startbereit -- .*', 'nicht gestartet: Ger' + AE + 't nicht mehr startbereit ' + STRICH + ' bitte Programm w' + AE + 'hlen und Fernstart einschalten'),
     (r'Frist ' + GRUND_HM + r' erreicht, Geraet nicht startbereit -- .*', 'm' + UE + 'sste jetzt starten, ist aber nicht startbereit ' + STRICH + ' bitte am Ger' + AE + 't starten'),
+    (r'eben uebernommen -- startet fruehestens in einer Minute', 'eben ' + UE + 'bernommen ' + STRICH + ' startet gleich, am Ger' + AE + 't l' + AE + 'sst sich noch umw' + AE + 'hlen'),
     (r'wartet -- Geraet nicht startbereit: .*', 'nicht startbereit ' + STRICH + ' Programm w' + AE + 'hlen und Fernstart am Ger' + AE + 't einschalten'),
     # -- Fernstart mit Programm und Wecken (FS_PROGRAMM_V1, VERPASST_V1)
     (r'Start gesendet um ' + GRUND_HM + r' -- wartet auf den Anlauf \(.*\)', 'Start um {1} Uhr gesendet ' + STRICH + ' wartet, bis das Ger' + AE + 't anl' + AE + 'uft'),
@@ -1015,10 +1029,14 @@ def selbsttest():
     s_ = satz({'name': 'S', 'ziel': {'art': 'absicht'}, 'waerme': {'bauart': 'speicher', 'laden': [['22:00', '06:00'], ['13:00', '15:00']]}})
     pr(s_.endswith('Strom zum Laden kommt nur von 22:00 bis 06:00 Uhr und von 13:00 bis 15:00 Uhr.'), 'Nachtspeicher mit Ladezeiten: ' + s_)
     for gr_, soll_ in (('heizt auf 20.0 Grad; h: Mindestpause bis 11:05', 'Heizt auf 20 \u00b0C; Pause bis 11:05 Uhr'), ('heizt vor auf 21.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor auf 21,5 \u00b0C'),
+                       ('Empfehlung: beste Startzeit 03:45, fertig bis 18:00', 'Beste Startzeit 03:45 Uhr, fertig bis 18:00 Uhr \u2013 du startest selbst'), ('Empfehlung: noch keine Startzeit im Plan', 'Gerade keine Startzeit \u2013 sie kommt mit dem n\u00e4chsten Plan'), ('Empfehlung: beste Startzeit morgen 03:45, fertig bis 18:00', 'Beste Startzeit morgen 03:45 Uhr, fertig bis 18:00 Uhr \u2013 du startest selbst'),
+                       ('Empfehlung: jetzt starten, fertig bis morgen 18:00', 'Am besten jetzt starten, fertig bis morgen 18:00 Uhr \u2013 du startest selbst'), ('Empfehlung: beste Startzeit 16:30, fertig bis am 25.12. 09:00', 'Beste Startzeit 16:30 Uhr, fertig bis am 25.12. 09:00 Uhr \u2013 du startest selbst'),
                        ('Raumfuehler liefert keine Temperatur -- heizt nicht', 'Heizt nicht: der F\u00fchler im Raum meldet keine Temperatur'), ('Speicherheizung bleibt an', 'Bleibt an'), ('Speicherheizung laedt nach Plan', 'L\u00e4dt nach Plan'),
-                       ('Soll-Temperatur angehoben: 21.0 + 1.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor, eingestellt 21 \u00b0C plus 1,5 \u00b0C'), ('eigene Soll-Temperatur', 'Es gilt die am Thermostat eingestellte Temperatur')):
+                       ('Soll-Temperatur angehoben: 21.0 + 1.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor, eingestellt 21 \u00b0C plus 1,5 \u00b0C'), ('eigene Soll-Temperatur', 'Es gilt die am Thermostat eingestellte Temperatur'),
+                       ('heizt auf 14.0 Grad (Urlaub)', 'Urlaub: heizt nur bis 14 \u00b0C'), ('Urlaub: Soll-Temperatur auf 14.5 Grad gesenkt', 'Urlaub: eingestellte Temperatur auf 14,5 \u00b0C gesenkt')):
         pr(grund_klartext(gr_) == soll_, 'Grund: ' + grund_klartext(gr_))
     for gr_, soll_ in (('FEHLER: Geraet nicht lesbar: unlesbar: switch.sg -- nichts geschrieben', 'Das Ger\u00e4t antwortet nicht \u2013 die App kann gerade nichts stellen'),   # NICHTS_GESTELLT_V1
+                       ('von Hand ausgeschaltet -- die App wartet', 'Von Hand ausgeschaltet \u2013 die Steuerung wartet'), ('Plan abgelehnt -- die App stellt nichts', 'Fehler \u2013 die App kann den Plan hier nicht ausf\u00fchren'),
                        ('FEHLER: Schreiben: switch.sg: OSError: HTTP 500', 'Der Befehl kam nicht an \u2013 die App versucht es wieder'), ('FEHLER: Standort: ValueError: x -- stellt nichts', 'Fehler \u2013 die App stellt gerade nichts'),
                        ('FEHLER: Regel: ValueError: x', 'Fehler in der Regel \u2013 das Ger\u00e4t steht im Grundzustand')):
         pr(grund_klartext(gr_) == soll_, 'NICHTS_GESTELLT_V1: ' + grund_klartext(gr_))
@@ -1095,12 +1113,14 @@ def selbsttest():
                       ('Start erkannt (1450 W) -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
                       ('Start erkannt -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
                       ('Start gedrueckt -- wartet auf den Anlauf (Status programmed)', 'Start gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),
+                      ('Frist: Start sofort', 'Startet jetzt'),
                       ('Start nach Plan; gedrueckt um 13:05 -- wartet auf den Anlauf', 'Startet jetzt (g\u00fcnstigste Zeit); Start um 13:05 Uhr gesendet'),
                       ('Fernstart 2-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten', 'Ger\u00e4t startet nicht \u2013 bitte am Ger\u00e4t starten'),
                       ('nicht gestartet: Geraet nicht mehr startbereit -- bitte Programm waehlen und Fernstart einschalten (Status off)',
                        'Nicht gestartet: Ger\u00e4t nicht mehr startbereit \u2013 bitte Programm w\u00e4hlen und Fernstart einschalten'),
                       ('Frist 16:00 erreicht, Geraet nicht startbereit -- bitte am Geraet starten (Start-Knopf nicht bereit)',
                        'M\u00fcsste jetzt starten, ist aber nicht startbereit \u2013 bitte am Ger\u00e4t starten'),
+                      ('eben uebernommen -- startet fruehestens in einer Minute', 'Eben \u00fcbernommen \u2013 startet gleich, am Ger\u00e4t l\u00e4sst sich noch umw\u00e4hlen'),
                       ('wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (Status off)',
                        'Nicht startbereit \u2013 Programm w\u00e4hlen und Fernstart am Ger\u00e4t einschalten'),
                       ('Start gesendet um 02:11 -- wartet auf den Anlauf (Status off)', 'Start um 02:11 Uhr gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),
@@ -1124,6 +1144,12 @@ def selbsttest():
     fs_g = {'name': 'Geschirrsp\u00fcler', 'schalten': {'art': 'fernstart'}, 'ziel': {'art': 'einmal', 'modus': 'fernstart', 'fertig_bis': '17:00', 'kwh': 1.0}}
     st_ = satz(fs_g)
     pr('Fernstart am Ger\u00e4t einschalten' in st_ and '17:00' in st_ and 'Stecker' not in st_, 'SATZ_V5 Satz fernstart nennt Fernstart und Frist, keinen Stecker (%s)' % st_)
+    fr_ = [{'ab': '18:00', 'bis': '06:00'}, {'ab': '06:00', 'bis': '12:00'}]
+    fm_ = lambda R_, m_='fernstart': satz(dict(fs_g, ziel=dict(fs_g['ziel'], modus=m_, fertig_regeln=R_)))   # noqa: E731
+    pr(all(', fertig bis 12:00 Uhr (startbereit ab 06:00 Uhr), bis 06:00 Uhr (startbereit ab 18:00 Uhr) (etwa 1 kWh)' in fm_(fr_, m_) and '17:00' not in fm_(fr_, m_) for m_ in ('fernstart', 'start_planen'))
+       and 'fertig bis 12:00 Uhr' in fm_(fr_[1:]) and all('fertig bis 17:00 Uhr' in fm_(x_) for x_ in ([], None, [{'ab': 'x', 'bis': '06:00'}], ['x'])), 'FRIST_SATZ_V1 Fristen je Tageszeit im Satz: %s' % fm_(fr_))
+    pr([_anmeldung_satz(dict(fs_g, ziel=dict(fs_g['ziel'], fertig_regeln=fr_)), x_) for x_ in ({}, {'frist': '2026-12-24T06:00:00+01:00'})] == ['Angemeldet.', 'Angemeldet, fertig bis 06:00 Uhr.'],
+       'FRIST_SATZ_V1 mit Regeln nennt die Anmeldung nie die feste Uhrzeit')
     pr(_anmeldung_satz(fs_g, {'fertig_bis': '2026-12-20T17:00:00+01:00'}) == 'Angemeldet, fertig bis 17:00 Uhr.', 'SATZ_V5 Anmeldung auch bei fernstart')
     se_ = satz({'name': 'Trockner', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'einmal', 'modus': 'start_planen', 'fertig_bis': '18:00', 'start_erkennen': True}})
     pr('Von Hand gestartet' in se_, 'SATZ_V5 start_erkennen im Satz (%s)' % se_)

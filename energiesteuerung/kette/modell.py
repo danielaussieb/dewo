@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V46'   # AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V47'   # WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -1910,10 +1910,10 @@ def hb_da(k):
         return None
 
 
-def hb_quelle():
+def hb_quelle(nur=('waerme', 'strom', 'leistung')):
     """-> (quelle, [entity_id]): waerme | strom | leistung, sonst (None, [])."""
     for q, k in (('waerme', 'wp.waerme_heizen_kwh'), ('strom', 'wp.strom_heizen_kwh')):
-        e = hb_da(k)
+        e = hb_da(k) if q in nur else None
         if e:
             return q, [e]
     try:
@@ -2035,6 +2035,139 @@ def param_heizbedarf(m, jetzt, schreiben, still, dirpfad=None, heim=None):
     mr.zeige(neu, still, lambda x: '  heiz  %s  %-8s %7s kWh  Puffer %s -> %s  Holz %s  Solar %s min  Stab %s' % tuple(x[k] for k in ('datum', 'quelle', 'menge_kwh', 'puffer_von_c', 'puffer_bis_c', 'holz', 'solar_min', 'heizstab_kwh')))
     n = len(mr.alt) + len(neu)
     return {'wert': None, 'n': n, 'neu': len(neu), 'quelle': q, 'status': 'OK', 'text': 'Heizbedarf: %d Tage gemessen (%s)' % (n, q)}
+
+
+# ---------------- V47 WP_GEGENPROBE_V1: eingetragene Stromaufnahme der Waermepumpe gegen die Messung ----------------
+# 23.12.2026 (Nutzer 22.12. 13:14, BAU_2026-12-84). Der Plan rechnet die Waermepumpe mit einer Leistung aus der Anlage (aufnahme_kw, ohne Angabe WK_VORGABE_KW). Gemessen am
+# Verteiler (Haus mit Puffer, 48 h, bau/selbst_besser/echt/viele): halb so gross eingetragen kostet im Januar 0,81 Euro, doppelt so gross im April 0,66 Euro, und im Januar wird das
+# Haus 0,3 Grad kaelter. Haeufigster Grund: Heizleistung statt Strom eingetragen, oder gar nichts. Hier je Kalendertag, was sie im Betrieb wirklich zieht. Der Plan nimmt es nie von
+# selbst: die Karte "Was die App gelernt hat" zeigt es, die Angabe aendert der Mensch. Es zaehlen nur kalte Tage: bei mildem Wetter und beim Warmwasser im Sommer zieht eine
+# stufenlose viel weniger oder mehr, und wer die Angabe danach aenderte, laege im Winter falsch. Aus: ohne Puffer (dort ist die Angabe nur die Schwelle fuer eigenen Strom), wo
+# die App ihr die Leistung selbst vorgibt (sie saehe ihr eigenes Drosseln) und am Referenzstandort (Regler der Heizgerade; dort lernt guetegrad).
+WP_GEGENPROBE = True   # Rueckweg: sed -i 's/^WP_GEGENPROBE = True/WP_GEGENPROBE = False/' ~/modell.py
+WK = {'tage_zurueck': 9, 'zeit_s': 20, 'stunden': 22.0, 'kalt_c': 5.0,   # so viele Stunden eines Tages muessen gemessen sein; so kalt ist es im Mittel des Tages
+      'lauf_h': 1.0, 'lauf_kw': 0.5, 'tief': 0.75, 'tage': (5, 14), 'summe_h': 12.0, 'alt_tage': 60,   # ein Tag zaehlt ab lauf_h; so viele Tage und Stunden braucht ein Urteil; aelter zaehlt nichts
+      'angabe': (0.25, 1.8), 'stab_kw': 1.3}   # gemessen / Angabe: ausserhalb passt sie nicht. Zu gross: eine reichlich ausgelegte stufenlose zeigt nie ihre volle Leistung, darum so tief.
+#                       lauf_kw: mancher Zaehler traegt 200 bis 400 W Dauerlast, das ist kein Verdichter. stab_kw: so viel mehr als die Angabe kann schon ein Heizstab am selben Zaehler sein (die
+#                       kleinsten haben 1,5 bis 2 kW), dann kein Urteil; zu klein gibt es also nur bei Angaben unter 1,6 kW. Gemessen an 2400 simulierten Haeusern mit richtiger Angabe (bau/
+#                       selbst_besser/akku_angabe/wp_welt400.py): 2 falsche Hinweise, mit der Zahl bei -7 Grad eingetragen 7. Der Vergleich mit der mittleren Leistung im Lauf gab an 2000 davon 819.
+WK_VORGABE_KW = 2.062   # = grundlast.WP_KW_VORGABE
+KOPF_WK = ['datum', 'lauf_kwh', 'lauf_h', 'stunden', 'aussen_c', 'hoch_kw', 'tief_kw']
+
+
+def wk_plan():
+    """-> (kW, angenommen) wie der Plan die Waermepumpe rechnet, oder der Grund, warum es hier nichts zu vergleichen gibt. Welche Speicher der Plan ihr zutraut: dieselbe Regel wie
+    grundlast.wp_schaetz_lesen() und der Verteiler (waerme_liste: 'kern')."""
+    if not WP_GEGENPROBE:
+        return 'AUS: WP_GEGENPROBE = False'
+    if _ohne_platz('waermepumpe'):
+        return 'AUS: ohne waermepumpe an diesem Standort (Platz leer)'
+    if not basis_anlage.hat_platz('puffer'):
+        return 'AUS: ohne Puffer rechnet der Plan nicht mit der Leistung'
+    if 'puffer.inhalt_kwh' not in basis_anlage.ohne_vorlage():
+        return 'AUS: am Referenzstandort lernt guetegrad'
+    if basis_anlage.wp_leistung():
+        return 'AUS: die App gibt ihr die Leistung vor'
+    W = [d for d in basis_anlage.dinge('waermeerzeuger') if d.get('platz') == 'waermepumpe']
+    if len(W) != 1:
+        return 'AUS: %d Waermepumpen' % len(W)
+    k = W[0].get('kennwerte') or {}; P = {str(d['id']): d.get('platz') for d in basis_anlage.dinge('waermespeicher')}
+    kette = tuple(P.get(x.strip()) for x in k['speicher'].split(',')) if isinstance(k.get('speicher'), str) else None
+    if kette not in (None, ('puffer',), ('warmwasser', 'puffer')):
+        return 'AUS: der Plan rechnet diese Waermepumpe nicht'
+    kw = _f(k.get('aufnahme_kw'))
+    return (kw, False) if kw else (WK_VORGABE_KW, True)
+
+
+def wk_lauf(V, R, a, b):
+    """V: Verlauf 'laeuft' (on/off), R: [(Verlauf, Faktor auf W)] je Phase -> (kWh im Lauf, Stunden im Lauf, Stunden, in denen alles gemessen war, hoch: kW, die sie zusammen
+    lauf_h lang erreicht hat, tief: kW, die sie in tief der Laufzeit nicht unterschritten hat). Rein."""
+    E = sorted(((max(t, a), i, v) for i, r in enumerate([V] + [r_ for r_, _k in R]) for t, v in r), key=lambda x: x[:2])
+    W, kwh, lauf_h, da_h, S = [None] * (len(R) + 1), 0.0, 0.0, 0.0, []
+    for (t, i, v), n in zip(E, [e[0] for e in E[1:]] + [b]):
+        x = _f(v) if i else {'on': 1.0, 'off': 0.0}.get(str(v))
+        W[i] = None if x is None or not math.isfinite(x) else abs(x * R[i - 1][1]) if i else x
+        h = max(0.0, (min(n, b) - t).total_seconds()) / 3600.0
+        if None in W:
+            continue
+        da_h += h
+        if W[0]:
+            kwh += sum(W[1:]) / 1000.0 * h; lauf_h += h; S.append((sum(W[1:]) / 1000.0, h))
+    S.sort(reverse=True)
+
+    def stufe(h):   # wie eine Dauerlinie: so viel kW hatte sie zusammen h Stunden lang mindestens
+        for kw, dauer in S:
+            h -= dauer
+            if h <= 1e-9:
+                return kw
+    return kwh, lauf_h, da_h, stufe(WK['lauf_h']), stufe(WK['tief'] * lauf_h)
+
+
+def wk_tage(zeilen, heute):
+    """Zeilen von wp_strom.csv -> die juengsten Tage, die zaehlen (kalt, ganz gemessen, mit Betrieb): [(hoch, tief, Stunden, Datum)], juengster zuerst. Rein."""
+    F = []
+    for z in sorted(zeilen, key=lambda z: str(z.get('datum')), reverse=True):
+        hoch, tief, h, da, ta = (_f(z.get(x)) for x in ('hoch_kw', 'tief_kw', 'lauf_h', 'stunden', 'aussen_c'))
+        if str(z.get('datum')) < (heute - dt.timedelta(days=WK['alt_tage'])).isoformat() or len(F) >= WK['tage'][1]:
+            break
+        if None not in (hoch, tief, h, da, ta) and h >= WK['lauf_h'] and hoch >= WK['lauf_kw'] and da >= WK['stunden'] and ta <= WK['kalt_c'] and not ausgenommen(z):
+            F.append((hoch, tief, h, str(z.get('datum'))[:10]))
+    return F
+
+
+def wk_urteil(F, plan_kw):
+    """F: wk_tage() -> {'kw': gemessen im Betrieb, 'angabe': passt | zu_gross | zu_klein, 'faelle': [...]} oder {} (noch zu wenig). Zu gross ist die Angabe erst, wenn auch die
+    staerksten Stunden aller Tage weit darunter liegen (sonst traefe es jede stufenlose, die nur wenig zu tun hat), zu klein erst, wenn sie an allen Tagen fast immer weit darueber
+    lief, aber nicht so weit, dass es ein Heizstab sein kann; je ein Tag darf anders sein. 'kw' ist genau diese Zahl. Rein."""
+    if len(F) < WK['tage'][0] or sum(f[2] for f in F) < WK['summe_h'] or not plan_kw:
+        return {}
+    hoch, tief = sorted(f[0] for f in F)[-2], sorted(f[1] for f in F)[1]
+    lo, hi = (x * plan_kw for x in WK['angabe'])
+    u = 'zu_gross' if hoch < lo else 'zu_klein' if hi < tief < plan_kw + WK['stab_kw'] else 'passt'; j = 1 if u == 'zu_klein' else 0
+    return {'kw': round((hoch, tief)[j], 2), 'angabe': u, 'faelle': [{'datum': f[3], 'kw': round(f[j], 2)} for f in reversed(F)]}
+
+
+def param_wp_strom(m, jetzt, schreiben, still, dirpfad=None, heim=None):
+    """Die vollen Kalendertage der letzten tage_zurueck, fuer die der Waermeplan eine Aussentemperatur hat -> wp_strom.csv (je Datum einmal, hoechstens zeit_s lang) und der
+    Vergleich mit dem Plan. Leser: basis/lernkarte.py."""
+    p = wk_plan()
+    E, v = (None, None) if isinstance(p, str) else (hb_quelle(('leistung',))[1], hb_da('wp.verdichter'))
+    temp = (heizlerner.rahmen_lesen(heim or os.path.expanduser('~')) or {}).get('temp')
+    g = p if isinstance(p, str) else 'AUS: niemand misst die Leistung der Waermepumpe' if not E else 'AUS: niemand misst, ob die Waermepumpe laeuft' if not v else \
+        None if temp else 'AUS: der Waermeplan kennt hier keine Aussentemperatur'   # sie heizt nur Warmwasser, oder der Plan ist noch neu
+    if g:
+        return {'wert': None, 'n': 0, 'status': g, 'text': g}
+    mr = Messreihe(os.path.join(dirpfad or DIR, 'wp_strom.csv'), KOPF_WK)
+    neu, ende, grund = [], time.monotonic() + WK['zeit_s'], ''
+
+    def hole(f_, *a_):   # eine haengende Abfrage kostet hoechstens diesen Vergleich, nie den Lauf (er hat fuer alles 300 s)
+        m.ha.zeit_s = ende - time.monotonic()
+        if m.ha.zeit_s < 0.5:
+            raise TimeoutError('die Zeit reicht heute nicht')
+        return f_(*a_)
+    try:
+        for i in range(WK['tage_zurueck'], 0, -1):
+            t = (fest(jetzt) - dt.timedelta(days=i)).date(); T = [x for x in map(_f, temp.get(t.isoformat()) or []) if x is not None]
+            if t.isoformat() in mr.da or not T:
+                continue
+            a, b = wand(t, 0), wand(t + dt.timedelta(days=1), 0)
+            L = [(hole(reihe, m.ha, e, a, b), hole(hb_mal, m, e, 'W')) for e in E]
+            if any(f_ is None for _r2, f_ in L):   # keine Leistung oder gerade nicht da: beim naechsten Lauf wieder
+                break
+            kwh, lauf_h, da_h, hoch, tief = wk_lauf(hole(reihe, m.ha, v, a, b), L, a, b)
+            if not da_h:   # HA hat (noch) keinen Verlauf dieses Tages
+                continue
+            neu.append({'datum': t.isoformat(), 'lauf_kwh': _r(kwh, 2), 'lauf_h': _r(lauf_h, 2), 'stunden': _r(da_h, 1), 'aussen_c': _r(sum(T) / len(T), 1),
+                        'hoch_kw': _r(hoch, 2), 'tief_kw': _r(tief, 2)})
+            mr.schreibe(neu[-1:], schreiben)
+    except OSError as x:   # Home Assistant antwortet langsam oder gar nicht: Urteil aus den Tagen, die da sind; der Rest morgen
+        grund = ' . Verlauf nicht ganz gelesen (%s)' % str(x)[:60]
+    finally:
+        m.ha.zeit_s = HA.zeit_s
+    mr.zeige(neu, still, lambda x: '  wp    %s  im Betrieb %6s h  %6s kWh  staerkste Stunde %s kW, meist ab %s kW  (gemessen %s h, aussen %s C)' % tuple(x[k] for k in ('datum', 'lauf_h', 'lauf_kwh', 'hoch_kw', 'tief_kw', 'stunden', 'aussen_c')))
+    F = wk_tage(mr.alt + neu, jetzt.date()); u = wk_urteil(F, p[0])
+    return dict({'wert': None, 'n': len(F), 'neu': len(neu), 'plan_kw': round(p[0], 2), 'angenommen': p[1], 'status': 'OK' if u else 'ZU WENIG: %d gueltige Faelle (mind. %d)' % (len(F), WK['tage'][0]),
+                 'text': 'Waermepumpe im Betrieb %s kW gemessen, der Plan rechnet mit %s kW%s' % (u.get('kw', '-'), round(p[0], 2), ' (keine Angabe)' if p[1] else '') + grund}, **u)
 
 
 # ---------------- V44 ZEUGNIS_V1: was der erste Plan des Tages erwartet hat, neben dem, was die Zaehler sagen ----------------
@@ -3308,7 +3441,7 @@ _TEIL_NAME = {'entlade_faktor': 'Akku-Entladefaktor', 'satt_ruecklauf_c': 'Satt-
               'satt_puffer_kwh': 'Satt-Punkt der WP', 'haushalt': 'Haushalt-Lerner', 'profile': 'Ger\u00e4teprofile',
               'haushalt_abw_kwh': 'Haushaltsabweichung', 'last_nachlauf': 'Nachlauf', 'buchung': 'Buchungen', 'platz_faktor': 'Platz-Faktor',
               'k_steh_kwh_h_k': 'Stehverlust Puffer', 'hk_haus_nacht_kwh_h': 'Heizkreis Haus', 'guetegrad': 'G\u00fctegrad', 'ng_kreis_kwh_h': 'Heizkreis Nebengeb\u00e4ude',
-              'puffer_morgen': 'Puffer \u00fcber Nacht', 'urlaub': 'Urlaub-Fenster'}
+              'puffer_morgen': 'Puffer \u00fcber Nacht', 'urlaub': 'Urlaub-Fenster', 'heizbedarf': 'Heizbedarf', 'wp_strom': 'Strom der W\u00e4rmepumpe'}
 
 def nacht_hinweis(nb):
     """HINWEIS_KLARTEXT_V1: Nachtbilanz -> ein Satz fuer die Front, '' wenn sie OK ist. Rein."""
@@ -3724,6 +3857,10 @@ def lauf(schreiben, still):
         hbr = param_heizbedarf(m, jetzt, schreiben, still)
     except Exception as e:
         hbr = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Heizbedarf nicht gemessen'}
+    try:   # V47 WP_GEGENPROBE_V1 -- Leser: basis/lernkarte.py, nie der Plan
+        wst = param_wp_strom(m, jetzt, schreiben, still)
+    except Exception as e:
+        wst = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Strom der Waermepumpe nicht gemessen'}
     try:   # V23 RAUM_TAU_V1 -- Leser Verteiler (lese_raum_tau) ab OK
         rtau = (_aus('raum_tau_h') or param_raum_tau(m, jetzt, schreiben, still)) if RAUM_TAU else {'wert': None, 'status': 'aus (RAUM_TAU = False)', 'n': 0, 'text': 'aus (RAUM_TAU = False)'}
     except Exception as e:
@@ -3765,7 +3902,7 @@ def lauf(schreiben, still):
         teile.append(('urlaub', ur_['status']))
     if str(pz['status']).startswith('FEHLER'):   # V3: ZU WENIG ist kein Befund, nur ein Rechenfehler zaehlt
         teile.append(('platz_faktor', pz['status']))
-    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau), ('heizbedarf', hbr)):   # V4/V5/V9, sein Fehler steht in seinem Status und auf der Seite/V20: nur ein Rechenfehler zaehlt
+    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau), ('heizbedarf', hbr), ('wp_strom', wst)):   # V4/V5/V9, sein Fehler steht in seinem Status und auf der Seite/V20: nur ein Rechenfehler zaehlt
         if str(r_['status']).startswith('FEHLER'):
             teile.append((n_, r_['status']))
     teile.append(('puffer_morgen', pmo['status']))   # V19: PRUEFEN und FEHLER zaehlen
@@ -3775,6 +3912,8 @@ def lauf(schreiben, still):
     par = {'entlade_faktor': ef}; par.update(sp); par['platz_faktor'] = pz; par['k_steh_kwh_h_k'] = hv; par['hk_haus_nacht_kwh_h'] = hh; par['haushalt'] = hs; par['profile'] = pf; par['haushalt_abw_kwh'] = nh; par['guetegrad'] = gu; par['ng_kreis_kwh_h'] = ngk; par['puffer_morgen'] = pmo; par['haus_kw_k'] = hkw; par['raum_tau_h'] = rtau; par['last_nachlauf'] = nl; par['buchung'] = {k: bu.get(k) for k in ('n', 'neu', 'status', 'text')}; par['urlaub'] = {k: ur_.get(k) for k in ('n', 'neu', 'status', 'text')}
     if not hbr['status'].startswith('AUS'):   # HEIZ_ROH_V1: am Referenzstandort bleibt parameter.json wie V42
         par['heizbedarf'] = hbr
+    if not wst['status'].startswith('AUS'):   # WP_GEGENPROBE_V1: ebenso
+        par['wp_strom'] = wst
     lernen_anhalten(par)
     doc = {'version': VERSION, 'stand': jetzt.isoformat(timespec='seconds'), 'status': gesamt,
            'parameter': par, 'nachtbilanz': nb, 'laufbilanz': lb, 'ausnahmen_ns': AUSNAHME['ns']}   # LERN_AUSNAHME_V1
@@ -3799,6 +3938,7 @@ def lauf(schreiben, still):
         print('  puffer-nacht:   %s . %s' % (pmo['status'], pmo.get('text')))
         print('  haus-kw/k:      %s . %s' % (hkw['status'], hkw.get('text')))
         print('  heizbedarf:     %s . %s' % (hbr['status'], hbr.get('text')))
+        print('  wp-strom:       %s . %s' % (wst['status'], wst.get('text')))
         print('  raum-tau:       %s . %s' % (rtau['status'], rtau.get('text')))
         print('  nachlauf:       %s . %s' % (nl['status'], nl.get('text')))
         print('  urlaub:         %s . %s' % (ur_['status'], ur_.get('text')))
@@ -5256,6 +5396,79 @@ def _selftest_kern():
             HB['zeit_s'] = hz_
     finally:
         G_['hb_da'], G_['_ohne_platz'], G_['hb_quelle'], G_['hb_aus'] = alt_; shutil.rmtree(td43, ignore_errors=True)
+    # ---- V47 WP_GEGENPROBE_V1 ----
+    zw_ = lambda h_: fest(dt.datetime(2026, 12, 1, tzinfo=TZ)) + dt.timedelta(hours=h_); lw_ = lambda *P_: [(zw_(h_), w_) for h_, w_ in P_]
+    l7 = wk_lauf(lw_((0, 'off'), (6, 'on'), (8, 'off'), (21, 'on')), [(lw_((0, '350'), (6, '1500'), (8, '350'), (20, 'unavailable'), (21, '3000')), 1.0)], zw_(0), zw_(24))
+    check('wp-strom: nur der Betrieb zaehlt, auch wenn am Zaehler immer etwas laeuft; tot ist kein Lauf', [round(x_, 3) for x_ in l7] == [12.0, 5.0, 23.0, 3.0, 1.5], l7)
+    l7 = wk_lauf(lw_((0, 'on'), (12, 'unknown')), [(lw_((0, '0'), (6, '0.6'), (8, '0')), 1000.0), (lw_((0, '0'), (6, '-600'), (8, '0'), (10, 'unknown')), 1.0)], zw_(0), zw_(24))
+    check('wp-strom: Phasen zusammen, kW und W, negativ gemeldet; fehlt eine, zaehlt die Zeit nicht', [round(x_, 3) for x_ in l7] == [2.4, 10.0, 10.0, 1.2, 0.0]
+          and wk_lauf(lw_((0, 'unavailable'), (3, 'on')), [(lw_((0, '1000')), 1.0)], zw_(0), zw_(24)) == (21.0, 21.0, 21.0, 1.0, 1.0), l7)
+    l7 = [wk_lauf(lw_((0, 'on')), [(lw_((0, '80'), (6, '2000'), (6 + d_, '80'), (12, '1800'), (12 + e_, '80')), 1.0)], zw_(0), zw_(24))[3:] for d_, e_ in ((0.5, 0.5), (0.5, 0.4), (1, 0), (12, 6))]
+    check('wp-strom: hoch zaehlt Zeit zusammen, tief ist drei Viertel der Laufzeit; steht als laeuft nur die Betriebsart da, verduennt das hoch nicht', l7 == [(1.8, 0.08), (0.08, 0.08), (2.0, 0.08), (2.0, 0.08)]
+          and wk_lauf(lw_((0, 'on')), [(lw_((0, '3000'), (6, '1000')), 1.0)], zw_(0), zw_(24))[4] == 1.0 and [wk_lauf(lw_((0, 'on')), [(lw_((0, '80'), (h_, '1000')), 1.0)], zw_(0), zw_(24))[4] for h_ in (5.9, 6.5)] == [1.0, 0.08] and wk_lauf(lw_((0, 'off')), [(lw_((0, '80')), 1.0)], zw_(0), zw_(24)) == (0.0, 0.0, 24.0, None, None), l7)
+    wz_ = lambda *T_, **x_: [dict({'datum': '2026-12-%02d' % (i_ + 1), 'lauf_kwh': '9', 'lauf_h': str(h_), 'stunden': '24.0', 'aussen_c': '2.0', 'hoch_kw': str(max(np_(k_))), 'tief_kw': str(min(np_(k_)))}, **x_) for i_, (k_, h_) in enumerate(T_)]
+    np_ = lambda k_: k_ if isinstance(k_, tuple) else (k_,); wu_ = lambda Z_, h_=dt.date(2026, 12, 20), p_=1.0: wk_urteil(wk_tage(Z_, h_), p_).get('angabe'); wg_ = lambda Z_: wu_(Z_, p_=4.0)   # Leistung eines Tages: kW oder (tief, hoch)
+    check('wp-strom: passt, zu gross, zu klein', [wg_(wz_(*[(k_, 5)] * 5)) for k_ in (0.6, 0.98, 1.02, 4.0)] + [wu_(wz_(*[(k_, 5)] * 5)) for k_ in (1.0, 1.75, 1.85, 2.25)] == ['zu_gross', 'zu_gross', 'passt', 'passt', 'passt', 'passt', 'zu_klein', 'zu_klein'])
+    check('wp-strom: regelt sie herunter, zaehlen fuer zu gross die staerksten Stunden, fuer zu klein die schwachen', [f_(wz_(*[(k_, 20)] * 9)) for f_, k_ in ((wg_, (0.1, 0.98)), (wg_, (0.1, 1.02)), (wu_, (1.75, 2.2)), (wu_, (1.85, 2.9)))] == ['zu_gross', 'passt', 'passt', 'zu_klein'])
+    check('wp-strom: so weit darueber kann ein Heizstab am selben Zaehler sein', [wu_(wz_(*[(k_, 5)] * 9), p_=p_) for k_, p_ in ((2.25, 1.0), (2.35, 1.0), (8.0, 1.0), (3.9, 2.0), (1.0, 0.5))] == ['zu_klein', 'passt', 'passt', 'passt', 'zu_klein'])
+    check('wp-strom: zieht sie nie so viel wie ein Verdichter, lief sie nicht (nur die Betriebsart steht auf heizen)', [wg_(wz_(*[(k_, 24)] * 9)) for k_ in ((0.3, 0.48), (0.3, 0.52))] == [None, 'zu_gross'] and wg_(wz_(*[(0.3, 24)] * 9 + [(4.0, 24)] * 4)) is None)
+    check('wp-strom: vier Tage, zu wenig Stunden, kurze oder halb gemessene Tage, alte Tage, Tage ohne Stufen -> kein Urteil', [wu_(*x_) for x_ in ((wz_(*[(2.0, 5)] * 4),), (wz_(*[(2.0, 2)] * 5),),
+          (wz_(*[(2.0, 0.9)] * 14),), (wz_(*[(2.0, 5)] * 9, stunden='21'),), (wz_(*[(2.0, 5)] * 9), dt.date(2027, 2, 15)), (wz_(*[(2.0, 5)] * 9, hoch_kw=''),), (wz_(*[(2.0, 5)] * 9, tief_kw=''),))] == [None] * 7)
+    check('wp-strom: milde Tage und Tage ohne Aussentemperatur zaehlen nicht (stufenlos im Fruehjahr, nur Warmwasser im Sommer)', [f_(wz_(*[(k_, 5)] * 9, aussen_c=t_)) for f_, k_, t_ in ((wg_, 0.7, '5.1'), (wu_, 2.0, '18.0'), (wg_, 0.7, ''), (wg_, 0.7, '5.0'))] == [None] * 3 + ['zu_gross']
+          and wg_(wz_(*[(0.7, 8)] * 6) + [dict(z_, datum='2026-12-1%d' % i_, aussen_c='9.0') for i_, z_ in enumerate(wz_(*[(4.0, 12)] * 9))]) == 'zu_gross')
+    check('wp-strom: ein einzelner Tag (Heizstab, kaputter Wert) macht kein Urteil und verhindert keins', [f_(wz_(*[(k_, 5)] * 5 + [(e_, 5)])) for f_, k_, e_ in ((wg_, 4.0, 0.6), (wu_, 1.0, 90.0), (wg_, 0.7, 90.0), (wu_, 2.0, 0.6))] == ['passt', 'passt', 'zu_gross', 'zu_klein']
+          and [f_(wz_(*[(k_, 5)] * 5 + [(e_, 5)] * 2)) for f_, k_, e_ in ((wg_, 0.7, 90.0), (wu_, 2.0, 0.6))] == ['passt'] * 2)
+    wv_ = lambda Z_, p_: wk_urteil(wk_tage(Z_, dt.date(2026, 12, 20)), p_); w7 = wv_(wz_(*[(9.0, 10)] * 3 + [((2.0, 3.0), 5)] * 14), 1.0); w8 = wv_(wz_(*[((0.1, 0.7), 5), ((0.1, 0.8), 5), ((0.1, 0.9), 5)] * 2), 4.0)
+    check('wp-strom: die juengsten 14 Tage, Faelle aelteste zuerst, die Zahl passt zum Urteil', (w7['kw'], len(w7['faelle']), w7['faelle'][0], w7['angabe']) == (2.0, 14, {'datum': '2026-12-04', 'kw': 2.0}, 'zu_klein')
+          and (w8['kw'], w8['faelle'][0]['kw'], w8['angabe']) == (0.9, 0.7, 'zu_gross'), (w7, w8))
+    G_ = globals(); alt_ = {n_: G_[n_] for n_ in ('_ohne_platz', 'hb_quelle', 'hb_da', 'basis_anlage', 'AUSNAHME')}; td7 = tempfile.mkdtemp(); an7 = {}
+    class _BA:
+        puffer, ohne, stellt, W = True, ('puffer.inhalt_kwh',), False, [{'platz': 'waermepumpe', 'kennwerte': {'aufnahme_kw': 9.0}}]
+        hat_platz = staticmethod(lambda p_: _BA.puffer); ohne_vorlage = staticmethod(lambda: _BA.ohne); wp_leistung = staticmethod(lambda: _BA.stellt); umkehren_reihe = staticmethod(lambda e_, r_: r_)
+        dinge = staticmethod(lambda g_: _BA.W + [{'platz': 'holzkessel'}] if g_ == 'waermeerzeuger' else [{'id': 'pu', 'platz': 'puffer'}, {'id': 'ww', 'platz': 'warmwasser'}, {'id': 'hs', 'platz': 'haus'}])
+    class _HA7:
+        zeit_s = 120.0
+        def get(self, p_):
+            if 'history' not in p_:
+                return {'attributes': {'unit_of_measurement': an7.get('einheit', 'W')}}
+            if 'falsch' in p_: return []
+            d_ = dt.datetime.fromisoformat(p_.split('period/')[1].split('?')[0].replace('%3A', ':').replace('Z', '+00:00')); an7['n'] = an7.get('n', 0) + 1; an7.setdefault('zeit', []).append(self.zeit_s)
+            if an7['n'] == an7.get('haengt'): raise TimeoutError('timed out')
+            if (d_ + dt.timedelta(hours=2)).day == an7.get('leer'): return [[]]
+            return [[{'last_changed': (d_ + dt.timedelta(hours=h_)).isoformat(), 'state': x_} for h_, x_ in (((0, 'off'), (8, 'on'), (14, 'off')) if 'sensor.v' in p_ else ((0, '230'), (8, '2100'), (14, '230')))]]
+    class _M7:
+        ha = _HA7()
+    try:
+        G_['_ohne_platz'] = lambda p_: False; G_['basis_anlage'] = _BA; G_['hb_quelle'] = lambda nur=(): ('leistung', ['sensor.p']) if nur == ('leistung',) else ('strom', ['falsch']); G_['AUSNAHME'] = dict(AUSNAHME, tage=set()); G_['hb_da'] = {'wp.verdichter': 'sensor.v'}.get
+        heizlerner.rahmen_schreiben(td7, {'fassung': heizlerner.RAHMEN_FASSUNG, 'angabe': 0.2, 'rechnung': {}, 'temp': {'2026-12-%02d' % d_: [9.0 if d_ == 7 else 1.0, 4.0] * 12 for d_ in range(1, 20) if d_ != 6}})
+        p7 = lambda tag_, s_=True: param_wp_strom(_M7(), dt.datetime(2026, 12, tag_, 9, tzinfo=TZ), s_, True, dirpfad=os.path.join(td7, 'm'), heim=td7)
+        c7 = p7(14, False); check('wp-strom: ohne Schreiben keine Datei', c7['neu'] == 8 and not os.path.exists(os.path.join(td7, 'm')))
+        a7, n7 = p7(14), an7['n']; b7 = p7(15); L7 = lese_csv(os.path.join(td7, 'm', 'wp_strom.csv'))
+        check('wp-strom: acht Tage (einer ohne Aussentemperatur), am naechsten einer, der milde zaehlt nicht; 9 kW Heizleistung eingetragen, 2,1 kW Strom gemessen', (a7['neu'], n7, b7['neu'], b7['n'], b7['kw'], b7['plan_kw'], b7['angenommen'], b7['angabe'], b7['status'], b7['wert']) == (8, 32, 1, 8, 2.1, 9.0, False, 'zu_gross', 'OK', None)
+              and list(L7[0]) == KOPF_WK and list(L7[0].values()) == ['2026-12-05', '12.6', '6.0', '24.0', '2.5', '2.1', '2.1'], (a7, b7, L7[:1]))
+        check('wp-strom: jede Abfrage hat nur den Rest der Zeit, danach gilt wieder die normale Grenze', WK['zeit_s'] >= an7['zeit'][0] > an7['zeit'][1] > an7['zeit'][-3] > 0.5 and _M7.ha.zeit_s == HA.zeit_s, an7)
+        z7_ = WK['zeit_s']; WK['zeit_s'] = -1; d7 = p7(16); WK['zeit_s'] = z7_; an7['haengt'] = an7['n'] + 1; e7 = p7(16)
+        check('wp-strom: ein langsames Home Assistant kostet nur die fehlenden Tage, nie das Urteil oder den Lauf', [(x_['neu'], x_['angabe'], x_['status'], 'nicht ganz gelesen' in x_['text']) for x_ in (d7, e7)] == [(0, 'zu_gross', 'OK', True)] * 2 and _M7.ha.zeit_s == HA.zeit_s, (d7, e7))
+        an7['leer'] = 15; d7 = p7(16); del an7['leer']; check('wp-strom: ein Tag ohne Verlauf wird nicht gespeichert', (d7['neu'], d7['n']) == (0, 8), d7)
+        _BA.W = [{'platz': 'waermepumpe', 'kennwerte': {}}]; c7 = p7(15)
+        import inspect as in7; l_ = in7.getsource(lauf); check('wp-strom: jeder Lauf misst; wo sie aus ist, bleibt parameter.json, wie es war', l_.count('wst = param_wp_strom(m, jetzt, schreiben, still)') == 1
+              and "    if not wst['status'].startswith('AUS'):   # WP_GEGENPROBE_V1: ebenso\n        par['wp_strom'] = wst\n" in l_ and l_.count("par['wp_strom']") == 1)
+        check('wp-strom: ohne Angabe gegen die Vorgabe des Plans', (c7['angabe'], c7['plan_kw'], c7['angenommen'], c7['neu']) == ('passt', 2.06, True, 0), c7)
+        an7['einheit'] = 'bar'; d7 = p7(16); an7['einheit'] = 'W'
+        check('wp-strom: keine Leistung mehr -> der Tag wird nicht gespeichert', d7['neu'] == 0 and p7(16)['neu'] == 1)
+        def aus7(**x_):
+            alt7 = {k_: getattr(_BA, k_) for k_ in x_}; [setattr(_BA, k_, v_) for k_, v_ in x_.items()]
+            try: return p7(16)['status']
+            finally: [setattr(_BA, k_, v_) for k_, v_ in alt7.items()]
+        w_ = lambda **k_: {'W': [{'platz': 'waermepumpe', 'kennwerte': k_}]}
+        check('wp-strom: Referenzstandort, zwei Waermepumpen, ohne Puffer, die App gibt die Leistung vor -> aus', [aus7(**x_)[:9] for x_ in ({'ohne': ()}, {'W': _BA.W * 2}, {'puffer': False}, {'stellt': True})] == ['AUS: am R', 'AUS: 2 Wa', 'AUS: ohne', 'AUS: die '])
+        check('wp-strom: nur Waermepumpen, die der Plan rechnet (Speicher wie grundlast.py)', [aus7(**w_(aufnahme_kw=2, speicher=s_))[:3] for s_ in ('pu', 'ww, pu', 'ww', 'hs', 'x')] == ['OK', 'OK', 'AUS', 'AUS', 'AUS'])
+        G_['hb_da'] = lambda k_: None; check('wp-strom: niemand sagt, ob sie laeuft -> aus', p7(16)['status'].startswith('AUS: niemand misst, ob'))
+        G_['hb_da'] = {'wp.verdichter': 'sensor.v'}.get; os.remove(os.path.join(td7, heizlerner.RAHMEN_REL)); check('wp-strom: ohne Aussentemperatur (nur Warmwasser, Plan noch neu) -> aus, nicht ewig lernend', p7(16)['status'].startswith('AUS: der Waermeplan'))
+        G_['hb_quelle'] = lambda nur=(): (None, []); check('wp-strom: niemand misst sie -> aus', p7(16)['status'].startswith('AUS: niemand misst die'))
+        G_['AUSNAHME'] = dict(AUSNAHME, tage={'2026-12-%02d' % d_ for d_ in range(1, 12)}); check('wp-strom: ausgenommene Tage zaehlen nicht', wu_(wz_(*[(2.0, 5)] * 14)) is None and wu_(wz_(*[(2.0, 5)] * 16)) == 'zu_klein')
+    finally:
+        G_.update(alt_); shutil.rmtree(td7, ignore_errors=True)
     # ---- V44 ZEUGNIS_V1 ----
     za4, zb4 = zeit_(0), zeit_(24)
     l4 = zg_leistung(lp_((0, '1000'), (0.5, '-500'), (1, 'unavailable'), (1.05, '40'), (3, '60'), (4, 'x'), (4.5, '1')), 1.0, za4, zb4)

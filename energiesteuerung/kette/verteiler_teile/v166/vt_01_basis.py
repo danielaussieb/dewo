@@ -1466,6 +1466,58 @@ URLAUB_VH_EID = ent('regler.urlaub_vorheizen')   # Zweitpruefung 22.10.: ohne Ge
 URLAUB_VHB_EID = ent('regler.urlaub_vorheizen_bis')   # ... fuer welche Ankunft (Sekunden); eine andere Ankunft = kein Gedaechtnis
 URLAUB_AB_EID = ent('regler.urlaub_ab')   # Betreiber 22.10. 19:18: 'Urlaub ab' -- bis dahin darf der Vorrat auslaufen; leer/vorbei = ab sofort
 URLAUB_MAX_TAGE = 31
+# ---------------- URLAUB_ALLE_V1 (V166, Paket 48, E310): Urlaub an jedem Haus ----------------
+# Die Integration legt 'Urlaub ab' und 'Urlaub bis' selbst an (datetime.*, Katalog-Feld eid_app), wo es die Helfer des Referenzstandorts nicht gibt. Dort senkt keine Automation
+# ab, sondern der Treiber der App -- aber nur, wenn ein Geraet am Stellweg heizkurve eingeschaltet ist. Ohne es bleibt das Haus warm, und ein Plan, der mit abgesenktem Haus rechnet,
+# laesst den Puffer leer laufen. Ohne Raumfuehler griffe keine Notgrenze: dann wird nicht abgesenkt. Faellt der Raum auf die Notgrenze, endet das Absenken, bis er
+# URLAUB_NOT_AB_K darueber liegt. u['steller']: 'ok' | 'kein' (kein Geraet) | 'aus' (nicht eingeschaltet); die Auskunft steht als heizung im Attribut urlaub:
+# 'app' (senkt ab) | 'kein' | 'aus' | 'raum' (kein Raumfuehler) | 'not' (Notgrenze). Das Gedaechtnis 'Vorheizen begonnen' ist hier der Vorplan. Der Referenzstandort rechnet wie V166.
+URLAUB_ALLE = True   # Rueckweg: sed -i 's/^URLAUB_ALLE = True/URLAUB_ALLE = False/' (diese Datei), dann wie V166: ohne die Helfer kein Urlaub
+URLAUB_APP = None    # (Urlaub bis, Urlaub ab) der Integration
+try:
+    _ua_ = [_VT_ANLAGE.katalog()['eintraege'][k_].get('eid_app') for k_ in ('regler.urlaub_bis', 'regler.urlaub_ab')]
+    URLAUB_APP = tuple(_ua_) if URLAUB_ALLE and all(isinstance(x_, str) for x_ in _ua_) else None
+except Exception:
+    URLAUB_APP = None
+URLAUB_RAUM_ALT_MIN = 360.0   # so lange darf der Raumfuehler schweigen (ein Haus verliert in 6 h unter 2 K). Gesetzt
+URLAUB_NOT_AB_K = 1.0         # Notgrenze: erst so viel waermer wird wieder abgesenkt. Gesetzt
+
+def urlaub_steller():
+    """URLAUB_ALLE_V1 -> 'ok', wenn ein Geraet am Stellweg heizkurve eingeschaltet ist, sonst 'aus' oder 'kein'. Wirft nie."""
+    try:
+        if _VT_ANLAGE.geraet_zu_stellweg('heizkurve') is None: return 'kein'
+        return 'ok' if _ss_scharf('heizkurve') else 'aus'
+    except Exception:
+        return 'kein'
+
+def urlaub_heizung(E, u, ts, ng):
+    """URLAUB_ALLE_V1 -> wer das Haus im Urlaub absenkt: None am Referenzstandort (die Automation), sonst 'app' oder der Grund, warum niemand. Rein."""
+    if u.get('feld') != 'app': return None
+    if u.get('steller') != 'ok': return u.get('steller') or 'kein'
+    rc, al = E.get('raum_c'), E.get('raum_alter_min')
+    if rc is None or al is None or al > URLAUB_RAUM_ALT_MIN: return 'raum'
+    war = (_urlaub_vor(E, ts) or {}).get('heizung') == 'not'
+    return 'not' if rc <= ng or (war and rc < ng + URLAUB_NOT_AB_K) else 'app'
+
+def _urlaub_ab_da(ha):
+    """URLAUB_ALLE_V1: die Helfer gelten nur als Paar, wie in der Integration. False nur, wenn 'Urlaub ab' fehlt und die Felder der App da sind."""
+    try:
+        if ha.state(URLAUB_AB_EID) is not None: return True
+    except Exception:
+        pass
+    try:
+        return ha.state(URLAUB_APP[0]) is None
+    except Exception:
+        return True
+
+def _urlaub_vor(E, ts):
+    """URLAUB_ALLE_V1 -> das Attribut urlaub des Vorplans, wenn es dieselbe Ankunft meint, sonst None. Rein."""
+    a = (E.get('vorplan') or {}).get('urlaub')
+    try:
+        return a if isinstance(a, dict) and a.get('aktiv') and abs(parse_iso(a['bis']).timestamp() - ts) < 60.0 else None
+    except Exception:
+        return None
+
 URLAUB_REGLER = (('notgrenze_c', ent('regler.urlaub_notgrenze_c'), 10.0, 18.0, 14.0),   # Notgrenze Haus (Betreiber 22.10. b: der einzige Fall fuer Netz)
                  ('vorheiz_h', ent('regler.urlaub_vorheiz_h'), 0.0, 48.0, 12.0),         # Vorheizen mindestens (Betreiber 22.10. 17:26: Estrich ~12 h)
                  ('auslauf_h', ent('regler.urlaub_auslauf_h'), 0.0, 24.0, 6.0))          # Absenken vor dem Beginn (Betreiber 22.10. 19:20: 'mindestens beginn minus 6h')
@@ -1643,8 +1695,19 @@ def lese_urlaub(ha, E):
     'regler': 'HA' oder Gruende}. Wirft nie.
     Ein Regler ausserhalb seines Bereichs, unlesbar oder fehlend -> der Code-Wert aus URLAUB_REGLER, Grund in regler."""
     u = {}
+    e_ab = URLAUB_AB_EID
     try:
-        st = ha.state(URLAUB_EID)
+        try:
+            st = ha.state(URLAUB_EID)
+            if URLAUB_APP is not None and not _urlaub_ab_da(ha): raise ValueError('nur einer der zwei Helfer')
+        except Exception:   # URLAUB_ALLE_V1: die Helfer gehen vor; gibt es sie nicht, gelten die Felder der Integration
+            if URLAUB_APP is None: raise
+            try:
+                st = ha.state(URLAUB_APP[0])
+            except Exception:
+                st = None
+            if st is None: raise
+            u['feld'] = 'app'; e_ab = URLAUB_APP[1]; u['steller'] = urlaub_steller()
         ts = (st.get('attributes') or {}).get('timestamp')
         if ts is None:
             raise ValueError('ohne Datum und Zeit (%s)' % st.get('state'))
@@ -1652,7 +1715,7 @@ def lese_urlaub(ha, E):
     except Exception as e_:
         u['bis_ts'] = None; u['quelle'] = ('unlesbar: %s' % e_)[:80]
     try:   # 'Urlaub ab': fehlt oder ohne Datum -> ab sofort
-        st = ha.state(URLAUB_AB_EID)
+        st = ha.state(e_ab)
         ts = (st.get('attributes') or {}).get('timestamp')
         if ts is None:
             raise ValueError('ohne Datum und Zeit (%s)' % st.get('state'))
@@ -1684,6 +1747,21 @@ def lese_urlaub(ha, E):
     u['regler'] = 'HA' if not rq else ' . '.join(rq)[:120]
     E['urlaub'] = u
 
+def _urlaub_vorlauf(E, aa, bis, rc, ziel, unten, tau, vh):
+    """URLAUB_ALLE_V1 -> Stunden vor der Ankunft, ab denen die App ein fremdes Haus wieder heizt; gerechnet wie die Raum-Vorschau des Plans: abgesenkt steht die Waermepumpe, das Haus kuehlt
+    mit tau gegen die Aussentemperatur, nie unter die Notgrenze (unten), und gewinnt danach 1 K je URLAUB_H_JE_K. Mit dem festen Abstand am Referenzstandort begann es zu spaet, auch ein starkes Haus war bei
+    der Rueckkehr zu kuehl. None = Wetter nicht lesbar. Rein."""
+    t48, _ = holz_t_aussen(E)
+    if t48 is None: return None
+    t0 = (E.get('wf_zeiten') or [None])[0]; t0 = t0 if isinstance(t0, dt.datetime) and t0.tzinfo else aa
+    H = (bis - aa).total_seconds() / 3600.0; t = rc; best = H; x = 0.0; n = max(1, int(math.ceil(H * 4.0))); mittel = sum(t48[24:]) / 24.0
+    for i in range(n + 1):   # der spaeteste Beginn, der noch reicht
+        x = min(H, i / 4.0)
+        if t + (H - x) / URLAUB_H_JE_K >= ziel: best = H - x
+        h_ = (aa - t0).total_seconds() / 3600.0 + x; ta = t48[max(0, int(h_))] if h_ < 48 else mittel
+        t = max(min(t, unten), t - (t - ta) / tau * 0.25) if ta < t else t
+    return max(vh, best)
+
 def urlaub_lage(E, jetzt):
     """URLAUB_V1 -> {'aktiv', 'bis', 'ab', 'absenk_ab', 'vorheiz_ab', 'notgrenze_c', 'vorheiz_h', 't_ankunft_c', 'grund'}. Rein; ohne Schalter nie aktiv.
     'Urlaub ab' (Betreiber 22.10. 19:18/19:20): bis absenk_ab = ab - auslauf_h laeuft alles normal (das Haus normal, Holz wie immer, kein Netz
@@ -1696,7 +1774,7 @@ def urlaub_lage(E, jetzt):
     URLAUB_T_NORMAL_C minus die Absenkung. Raum nicht lesbar -> nur vorheiz_h."""
     u = E.get('urlaub') or {}
     ng = u.get('notgrenze_c', URLAUB_REGLER[0][4]); vh = u.get('vorheiz_h', URLAUB_REGLER[1][4])
-    d = {'aktiv': False, 'bis': None, 'ab': None, 'absenk_ab': None, 'vorheiz_ab': None, 'notgrenze_c': ng, 'vorheiz_h': vh, 't_ankunft_c': None}
+    d = {'aktiv': False, 'bis': None, 'ab': None, 'absenk_ab': None, 'vorheiz_ab': None, 'notgrenze_c': ng, 'vorheiz_h': vh, 't_ankunft_c': None, 'heizung': None}
     if not NETZ_WP:   # URLAUB fest seit V105 (SCHALTER_ABBAU_V3)
         d['grund'] = 'aus (%s = False)' % 'NETZ_WP'; return d
     ts = u.get('bis_ts')
@@ -1723,13 +1801,21 @@ def urlaub_lage(E, jetzt):
         ta = tz_ + (rc - tz_) * math.exp(-(bis - aa).total_seconds() / 3600.0 / tau)   # bis absenk_ab bleibt das Haus, wie es ist
         d['t_ankunft_c'] = round(ta, 1)
         kk = max(0.0, g_hz - ta)
-        if URLAUB_H_JE_K * kk > vh:
+        vl_ = _urlaub_vorlauf(E, aa, bis, rc, g_hz + 0.5, ng + off_hz, tau, vh) if urlaub_heizung(E, u, float(ts), ng) == 'app' else None
+        if vl_ is not None: vor = vl_; wie = 'mindestens %g h' % vh if vl_ <= vh else '%.0f h vorher' % vl_
+        elif URLAUB_H_JE_K * kk > vh:
             vor = URLAUB_H_JE_K * kk; wie = '%.0f h fuer %.1f K' % (vor, kk)
     else:
         wie += ' (Raum nicht lesbar)'
     d['vorheiz_ab'] = max(aa, dt.datetime.fromtimestamp(float(ts) - vor * 3600.0, TZ)); d['aktiv'] = True   # nie vor dem Absenken (Zweitpruefung 22.10.)
     if u.get('vorheizen') and aa <= jetzt:   # urlaub.yaml: das Vorheizen hat fuer diese Ankunft begonnen -- es bleibt (nie vor dem Absenken)
         d['vorheiz_ab'] = min(d['vorheiz_ab'], jetzt); wie = 'begonnen'
+    d['heizung'] = hz = urlaub_heizung(E, u, float(ts), ng); d['ww_ab'] = d['vorheiz_ab']   # URLAUB_ALLE_V1
+    if hz is not None and aa <= jetzt:   # begonnen bleibt begonnen, auch wenn das Haus beim Aufheizen schon warm wird
+        vp = _urlaub_vor(E, ts) or {}
+        if vp.get('wieder_ab') and parse_iso(vp['wieder_ab']) <= jetzt: d['vorheiz_ab'] = d['ww_ab'] = min(d['vorheiz_ab'], parse_iso(vp['wieder_ab'])); wie = 'begonnen'
+    if hz not in (None, 'app'):
+        d['vorheiz_ab'] = aa; d['grund'] = 'aktiv bis %s, Heizung wie immer (%s)' % (bis.strftime('%d.%m. %H:%M'), hz); return d
     d['grund'] = ('aktiv bis %s, %sVorheizen ab %s (%s)' % (bis.strftime('%d.%m. %H:%M'), ('Absenken ab %s, ' % aa.strftime('%d.%m. %H:%M')) if aa > jetzt else '',
                                                            d['vorheiz_ab'].strftime('%d.%m. %H:%M'), wie))[:100]
     return d
@@ -1761,6 +1847,7 @@ def lese_raum(ha, E, jetzt=None):
             raise ValueError('%.1f C unplausibel' % v)
         alter = (jetzt - parse_iso(st.get('last_updated'))).total_seconds() / 60.0 if st.get('last_updated') else None
         E['raum_c'] = v
+        _ml = st.get('last_reported') or st.get('last_updated'); E['raum_alter_min'] = (jetzt - parse_iso(_ml)).total_seconds() / 60.0 if _ml else None   # URLAUB_ALLE_V1
         E['raum_quelle'] = '%s %.1f C (%s)' % (eid, v, 'Alter %.0f min' % alter if alter is not None else 'Alter ?')
     except Exception as e:
         E['raum_c'] = None; E['raum_quelle'] = ('%s nicht lesbar: %s -- Ueberbrueckung wie V67' % (eid, e))[:140]
@@ -2203,7 +2290,7 @@ def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None):   # VORLAGE_FR
 # bleibt ein toter oder geloeschter Regler ein Fehler. Die Groesse des Hausakkus hat keine Vorgabe (nie geraten): ohne sie kein Plan, mit klarem Grund.
 _REGLER_OHNE = True   # Rueckweg: _REGLER_OHNE = False -- jeder fehlende Regler ist ein Fehler wie V155 (die Angaben gelten weiter)
 _REGLER_MARKE = {'akku': ('akku.floor_wp', 'akku.floor_effektiv'), 'wp': ('wp.bedarf_heute_kwh', 'wp.sommer_block')}
-_WP_ZIEL_VORGABE_C = 50.0     # uebliches Ladeziel eines Puffers mit Waermepumpe; Angabe ziel_c
+_WP_ZIEL_VORGABE_C = 50.0     # uebliches Ladeziel eines Puffers mit Waermepumpe; Angabe ziel_c; braucht das Haus mehr: LADEZIEL_VORLAUF_V1
 _WP_SATT_UNTER_ZIEL_K = 2.3   # am Referenzstandort gemessen: satt bei 161 kWh = 57,7 C im Mittel bei Ziel 60 C
 _AKKU_ETA_VORGABE_PCT = 86.4  # wie der Rueckfall in zeitreihe.py und byd_manager.py
 _GUETEGRAD_VORGABE = 0.40     # Mitte ueblicher Waermepumpen (COP 3,6 bei 43 C Vorlauf und 7,5 C Quelle); der Kern lernt ihn, die Angabe cop geht vor
@@ -2314,6 +2401,33 @@ def vorlauf_fremd(E):
     return E
 
 
+# LADEZIEL_VORLAUF_V1 (V166, 23.12.2026): ohne Angabe ziel_c galt an jedem Haus 50 C. Mit alten Heizkoerpern (55 C bei Frost) plante der Verteiler damit einen Puffer, der dem Haus nie reicht (gemessen:
+# 4,8 h zu kuehl in zwei Tagen). Braucht das Haus mehr, liegt das Ladeziel jetzt LADEZIEL_UEBER_K ueber dem angegebenen Vorlauf bei Frost, hoechstens LADEZIEL_MAX_C: dieselben 5 K, mit denen
+# vorlauf_fremd den Vorlauf aus dem Ladeziel schaetzt. Weniger als 50 C nimmt der Plan nie von selbst an (gemessen): Laedt die Waermepumpe an der Fussbodenheizung in Wahrheit bis 50, verschenkte ein Haus
+# ohne Netzstrom fuer sie zwei Drittel ihrer Sonnenwaerme und heizte mit Holz; laedt sie nur bis 40, kostet die hoehere Annahme es nichts. Umgekehrt kostet sie ein
+# Haus mit 55 C Vorlauf, dessen Regler auf 50 steht, bei 0 bis 4 C Aussentemperatur 2 bis 9 % (gemessen), darum bittet die Einrichtung um die Zahl. Die Annahme bleibt unter der Hoechsttemperatur des
+# Puffers (max_c). Fuers Duschwasser und fuer die Leistungszahl gilt weiter 50 C (E['ziel_sicher_c']): Steht ihr Regler auf 50, verlangte der Plan oben sonst Waerme, die sie nie macht, und gab sie im
+# Sommer fast dauernd frei (gemessen: 39 statt 3 h in zwei Tagen).
+LADEZIEL_VORLAUF = True      # Rueckweg: LADEZIEL_VORLAUF = False -- immer 50 C wie V165
+LADEZIEL_UEBER_K = 5.0
+LADEZIEL_MAX_C = 60.0
+
+
+def ladeziel_vorgabe():
+    """LADEZIEL_VORLAUF_V1 -> Ladeziel der Waermepumpe im Puffer (C) an einem Haus, das keines nennt. Wirft nie."""
+    v = _VT_ANLAGE.angabe('haus', 'vorlauf_frost_c') if LADEZIEL_VORLAUF else None
+    if v is None: return _WP_ZIEL_VORGABE_C
+    mx = _VT_ANLAGE.angabe('puffer', 'max_c')
+    return max(_WP_ZIEL_VORGABE_C, min(LADEZIEL_MAX_C, v + LADEZIEL_UEBER_K, LADEZIEL_MAX_C if mx is None else mx))
+
+
+def ladeziel_lesen(ha, E):
+    """LADEZIEL_VORLAUF_V1 -> E['ziel_c'] (Angabe > Regler > ladeziel_vorgabe) und E['ziel_sicher_c']: so warm macht sie den Puffer sicher (eine Annahme zaehlt hier nur bis 50 C)."""
+    v = ladeziel_vorgabe(); n = len(E.get('ohne_vorlage') or ())
+    E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', v, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % v)
+    E['ziel_sicher_c'] = min(E['ziel_c'], _WP_ZIEL_VORGABE_C) if len(E.get('ohne_vorlage') or ()) > n else E['ziel_c']
+
+
 def kurve_fremd(E, kv):
     """VORLAUF_FREMD_V1: die Heizkurve des fremden Hauses in kv: Angabe > Kurvenpunkte aus HA > Vorgabe; ohne den Regler des Referenzstandorts kein Schieber."""
     if str(kv.get('s_quelle', 'Code')).startswith('Code'): kv['s'] = 0.0; kv['s_quelle'] = 'ohne Schieber'
@@ -2323,9 +2437,17 @@ def kurve_fremd(E, kv):
     kv['quelle'] = E['vorlauf_quelle'] if E['vorlauf_quelle'] == 'Angabe' or KURVE_P_EID[0] is None else 'Rueckfall'   # KURVE_TOT_V1: eine zugeordnete, tote Kurve ist kein OK, die Zeile nennt sie
 
 
+LADEZIEL_KNAPP = True   # LADEZIEL_KNAPP_V1 (V166, 24.12.2026): liegt das Ladeziel nur wenig ueber dem noetigen Vorlauf (oder darunter), passt zwischen Grenze und Decke kein Lauf von der Mindestlaufzeit.
+#                         Der Plan senkte dafuer die Grenze, hielt die Waermepumpe an der Decke an und liess das Haus auskuehlen, obwohl sie es ohne die App warm gehalten haette (gerechnetes Haus, 500 l,
+#                         -4 bis 4 C, Heizkurve am Geraet: nach einem Tag 19,1 statt 20,9 C). Jetzt hebt er die Decke, bis der Lauf einen Durchgang ueber den Vorlauf der kaeltesten Stunde hinaus laden
+#                         kann, hoechstens um zwei Durchgaenge und nie ueber die Hoechsttemperatur des Puffers. Wie warm der Puffer wirklich wird, bestimmt ihr eigener Regler. Rueckweg: False
+LADEZIEL_LUFT_K = 1.5 * STOPP_FREMD_K   # so weit soll das Ladeziel ueber dem Vorlauf liegen: die Decke liegt einen halben Durchgang unter dem Ladeziel, darunter bleibt ein ganzer
+
+
 def grenze_fremd(E):
     """VORLAUF_FREMD_V1: die Untergrenze darf bis an die Decke der Waermepumpe heran, soweit ein Lauf von der Mindestlaufzeit noch hineinpasst; der Platz, ab dem ein Lauf lohnt, macht dafuer Platz
-    (P raum_min_kwh, nur kleiner). Ohne Waermepumpe gilt die Hoechsttemperatur des Puffers. Wirft nie."""
+    (P raum_min_kwh, nur kleiner). LADEZIEL_KNAPP_V1: mit Netz nach Preis macht zuerst die Decke Platz (E stopp_kwh und satt_unten_c). Ohne Waermepumpe gilt die Hoechsttemperatur des Puffers.
+    Wirft nie."""
     E['grenze_max_kwh'] = None
     if not E.get('start_fremd'):
         P['holz_max_kwh'] = max(P['holz_max_kwh'], E.get('puffer_max_kwh') or 0.0); return
@@ -2333,6 +2455,14 @@ def grenze_fremd(E):
         p_ = paar(E, 'plan'); d_ = p_['decke_kwh']; P['holz_max_kwh'] = d_; r_ = P['raum_min_kwh']
         q_ = max([0.0] + [b_ + s_ for b_, s_ in zip(E.get('wf_bedarf') or (), E.get('wf_steh') or ())]) * DT_H   # so viel geht in einem Viertel hinaus: die Waermepumpe darf starten, kurz bevor die Grenze erreicht ist
         t_, _ = holz_t_aussen(E)
+        if LADEZIEL_KNAPP and t_ is not None and wp_darf_netz(E) and not wp_heizt_selbst(E):   # LADEZIEL_KNAPP_V1
+            v_ = E['kurve']; f_ = min(VORLAUF_FROST_C, E['ziel_c'])   # Vorlauf nicht angegeben: vorlauf_fremd schaetzt ihn 5 K unter dem Ladeziel. Hier zaehlt der unguenstigere Fall, dass es bei Frost gerade reicht
+            if E.get('vorlauf_quelle') != 'Angabe' and v_.get('quelle') != 'HA' and v_['pm10'] < f_: v_ = dict(v_, pm10=f_, p10=20.0 + VORLAUF_P10 * (f_ - 20.0), vmax=f_ + 10.0)
+            vl_ = holz_vl2_c(v_, min(t_), v_['s']); k_ = P['holz_kwh_je_k'] * min(2.0 * STOPP_FREMD_K, vl_ + LADEZIEL_LUFT_K - E['ziel_c'])
+            if E.get('puffer_max_kwh') is not None: k_ = min(k_, E['puffer_max_kwh'] - d_)
+            if k_ > 0.0 and not (vl_ > E['ziel_c'] + STOPP_FREMD_K and hat_platz('holzkessel')):   # fehlt ihr mehr als ein Durchgang zum Vorlauf und gibt es einen Holzkessel, ruft der Plan das Holz wie bisher (eine Heizkurve am Geraet hebt ihr Ladeziel mit dem Frost, dort fehlt weniger)
+                E['decke_warm_kwh'] = d_; E['ziel_mehr_k'] = k_ / P['holz_kwh_je_k']; E['satt_unten_c'] = unten_grenzen(E)[0] + E['ziel_mehr_k']; E['stopp_kwh'] = d_ = P['holz_max_kwh'] = d_ + k_   # der Lauf endet unten um dasselbe spaeter; die Seite zeigt den Puffer weiter am Ladeziel als voll
+                E['decke_quelle'] = '%s, im Plan bis %.0f kWh, damit ein Lauf Platz hat' % (E.get('decke_quelle'), d_)
         if t_ is not None:
             g_ = holz_grenze2_kwh(E, min(t_), E['kurve']['s'])
             r_ = max(min(r_, p_['min_lauf_viertel'] * p_['pth_kw'] * DT_H), min(r_, d_ - g_ - q_))
@@ -2341,9 +2471,16 @@ def grenze_fremd(E):
         E['grenze_max_kwh'] = P['decke_kwh_fallback'] - P['raum_min_kwh']; E['kurve']['zeile'] = ('RUECKFALL Grenze: %s' % e_)[:119]
 
 
+def wp_heizt_selbst(E):
+    """SELBST_HEIZT_V1 (V166): mit Ziel grundbedarf heizt die Waermepumpe nach ihrem eigenen Regler, auch aus dem Netz. Der Plan rechnete bis V165 wie mit 'nie': er sagte 'steht', waehrend sie lief,
+    rief Holz, das niemand brauchte, und der Akku-Plan kannte ihren Verbrauch nicht. Jetzt steht ihr Lauf dort, wo ihr Regler ihn beginnt: sobald der Puffer die Waerme fuers Haus nicht mehr hat
+    (netz_block, der spaeteste Beginn). Die Absicht bleibt dort 'normal', angehoben wird nur aus dem Ueberschuss. -> True an einem fremden Haus mit grundbedarf. Rein."""
+    return SELBST_HEIZT and bool(E.get('start_fremd')) and ziel_netz_fuer_wp() == 'grundbedarf' and not (E.get('wp_gesperrt') or E.get('wp_angehalten'))
+
+
 def wp_darf_netz(E):
-    """Darf die Waermepumpe an einem fremden Haus jetzt Netzstrom nehmen (Ziel nach_preis, nicht gesperrt, nicht angehalten)? Rein."""
-    return bool(E.get('start_fremd')) and ziel_netz_fuer_wp() == 'nach_preis' and not (E.get('wp_gesperrt') or E.get('wp_angehalten'))
+    """Darf die Waermepumpe an einem fremden Haus jetzt Netzstrom nehmen (Ziel nach_preis oder grundbedarf, nicht gesperrt, nicht angehalten)? Rein."""
+    return bool(E.get('start_fremd')) and (ziel_netz_fuer_wp() == 'nach_preis' or wp_heizt_selbst(E)) and not (E.get('wp_gesperrt') or E.get('wp_angehalten'))
 
 
 def ohne_raum_h(E):
@@ -2730,11 +2867,14 @@ def wp_seit(s_, z_, e_, t_, ha=None):
     return neu
 
 
-def wp_lauf_lesen(ha, jetzt=None):
+def wp_lauf_lesen(ha, jetzt=None, selbst=False):
     """WP_MELDUNG_TOT_V1 (V161): -> (sg4, seit, verdichter, meldung). sg4 = Zustand des Stellwegs ('on', 'off' oder tot), seit = last_changed oder None, verdichter = laeuft er, meldung = ''
-    oder was an der Meldung des Verdichters fehlt (nur ohne Kontakt; sg4 ist dann nie tot). Mit Kontakt wie bis V160."""
+    oder was an der Meldung des Verdichters fehlt (nur ohne Kontakt; sg4 ist dann nie tot). Mit Kontakt wie bis V160.
+    selbst (SELBST_HEIZT_V1, V166): sie heizt nach ihrem eigenen Regler, der Kontakt hebt nur an -- im eigenen Lauf steht er aus. Dann zaehlt der Verdichter wie ohne Kontakt (vorher sah der Plan sie nie laufen)."""
+    _k_an = False
     try:
         s_ = ha.state(ent('wp.sg4'))
+        if selbst and _WP_MELDUNG and str(s_['state']) in ('on', 'off'): _k_an = str(s_['state']) == 'on'; raise _VT_ANLAGE.RolleFehlt('wp.sg4')
     except _VT_ANLAGE.RolleFehlt:
         if not (_WP_OHNE_SG4 and _WP_MELDUNG):
             s_ = wp_sg4_lesen(ha)
@@ -2747,7 +2887,7 @@ def wp_lauf_lesen(ha, jetzt=None):
             if z_ in ('on', 'off'):
                 b_ = wp_seit(s_, z_, e_, t_, ha)
                 _LETZT['neu'][e_] = {'v': 1.0 if z_ == 'on' else 0.0, 't': t_.isoformat(timespec='seconds'), 'seit': b_}
-                return z_, b_, z_ == 'on', ''
+                return ('on' if _k_an else z_), b_, z_ == 'on', ''   # der Kontakt steht noch: sie hat von selbst aufgehoert (selbst_gestoppt)
             if _LETZT['alt'] is None:
                 _LETZT['alt'] = letzt_laden()
             try:
@@ -3100,7 +3240,8 @@ WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
 WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'aufnahme_min_kw': 'plan', 'ziel_c': 'plan', 'ww_abschlag_kwh_tag': 'reihe', 'ww_bis_c': 'reihe',
-                             'flaeche_m2': 'reihe', 'neigung_grad': 'reihe', 'richtung_grad': 'reihe', 'ladung_kwh': 'hand', 'brenn_h': 'hand'}   # WF_ANGABE_V1 (V156): Solarflaeche und Holzladung des Standorts   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
+                             'flaeche_m2': 'reihe', 'neigung_grad': 'reihe', 'richtung_grad': 'reihe', 'ladung_kwh': 'hand', 'brenn_h': 'hand',
+                             'evcc_name': None}   # evcc_name (EVCC_WELCHER_V1, P1-B41): liest nur der Treiber; ohne ihn hier stand jedes Haus mit der Waermepumpe an evcc ganz ohne Plan   # WF_ANGABE_V1 (V156): Solarflaeche und Holzladung des Standorts   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
 WAERME_KERN_PAAR = {'waermepumpe': 'puffer', 'heizstab': 'warmwasser', 'holzkessel': 'puffer', 'solarthermie': 'puffer'}   # Erzeuger-Platz -> Speicher-Platz im Kern
 # WW_SPEICHER_V1 (V149, 20.12.2026, BAU_2026-12-69 Stufe 1): ein Erzeuger traegt im Kennwert speicher eine Liste von Speicher-ids mit Vorrang (Text,
 #   durch Komma getrennt, z. B. 'warmwasser,puffer'): was der erste bis zu seiner Grenze nicht nimmt, geht an den naechsten. Ohne Kennwert gilt sein
@@ -3218,14 +3359,14 @@ def ww_kern(E, q):
             'holz_ww': k_.get('holzkessel', ('puffer',))[0] == 'warmwasser',
             'solar_rest': 'puffer' in k_.get('solarthermie', ('puffer',)), 'holz_rest': 'puffer' in k_.get('holzkessel', ('puffer',)),
             'heizstab_puffer': k_.get('heizstab') == ('puffer',),
-            'wp_ww': k_.get('waermepumpe', ('puffer',))[0] == 'warmwasser' and not E.get('wp_gesperrt'),   # WP_WW_V1: die WP haelt das Warmwasser auf soll_c (ihre eigene Regelung); gesperrt (SG4 tot) wie V149
+            'wp_ww': k_.get('waermepumpe', ('puffer',))[0] == 'warmwasser' and not E.get('wp_gesperrt') and E.get('wp_angehalten') is None,   # WP_WW_V1: die WP haelt das Warmwasser auf soll_c (ihre eigene Regelung); gesperrt (SG4 tot) wie V149
             'soll_c': E.get('ww_soll_c') if E.get('ww_soll_c') is not None else P['ohm_grenze_c']}
     d_['solar_max_c'] = min(d_['max_c'], E['ww_solar_bis_c']) if E.get('ww_solar_bis_c') is not None else d_['max_c']   # SOLAR_WW_BIS_V1 (V156)
     d_['min_c'] = E.get('ww_min_c') if E.get('ww_min_c') is not None else WW_MIN_C   # WW_WIRKT_V1 (V151)
     d_['aus_puffer'] = bool(E.get('ww_aus_puffer')) and not d_['wp_ww']; d_['wp_puffer'] = False; d_['oben_min'] = d_['oben_soll'] = None; d_['soll_max'] = d_['soll_c']; d_['wp_dusch'] = d_['wp_ww']; d_['wp_oben'] = _lau = _hz = False   # WW_AUS_PUFFER_V1 (V156)
     if d_['aus_puffer'] or kz is not None:   # das Duschwasser haengt am Puffer: so warm muss er oben sein (oben_min: es reicht noch, oben_soll: Ziel), hoechstens so warm, wie seine Erzeuger ihn machen
-        _wk = k_.get('waermepumpe', ('puffer',)); d_['wp_puffer'] = paar(E, 'plan')['im_kern'] and not E.get('wp_gesperrt') and (_wk[0] == 'puffer' or (kz is not None and 'puffer' in _wk))
-        _mx = puffer_max_c(E); _r = E['ziel_c'] if d_['wp_puffer'] else _mx
+        _wk = k_.get('waermepumpe', ('puffer',)); d_['wp_puffer'] = paar(E, 'plan')['im_kern'] and not E.get('wp_gesperrt') and E.get('wp_angehalten') is None and (_wk[0] == 'puffer' or (kz is not None and 'puffer' in _wk))
+        _mx = puffer_max_c(E); _r = E.get('ziel_sicher_c', E['ziel_c']) if d_['wp_puffer'] else _mx   # LADEZIEL_VORLAUF_V1
         _rh = _r - 0.5 * STOPP_FREMD_K + 1.0 if d_['wp_puffer'] and unten_netto(E) and P['holz_ladung_max'] <= 0 else _r   # WW_HALTBAR_V1 (V163): so warm haelt die Waermepumpe den vollen Puffer wirklich (sein Mittel liegt 2,5 K unter dem Ladeziel), und 1 K darunter muss reichen. Die Untergrenze lag vorher genau an dem, was sie gerade noch schafft: sie lief die ganze Nacht aus dem Netz, und das Duschwasser wurde davon kaum waermer. Gibt es Holz am Puffer, bleibt die Grenze: das macht es waermer
         _lau = _r - WW_ABSTAND_K < WW_DUSCH_C - 1e-9; _hz = _lau and d_['wp_puffer'] and P['holz_ladung_max'] > 0 and ((d_['holz_rest'] and _mx - WW_ABSTAND_K >= WW_DUSCH_C + 2.0 - 1e-9) or (d_['holz_ww'] and kz is None)); d_['wp_oben'] = d_['wp_puffer'] and not _lau; d_['wp_dusch'] = d_['wp_ww'] or d_['wp_oben']   # WW_LAU_V1: wp_oben = sie macht den Puffer oben warm genug zum Duschen, wp_dusch = Puffer oder Speicher
         if d_['aus_puffer']:
@@ -3242,7 +3383,7 @@ def ww_kern(E, q):
     if d_['min_c'] > _wtop - 2.0: d_['min_c'] = _wtop - 2.0; d_['min_gekappt'] = True   # Widerspruch in den Angaben: 2 K unter dem Erreichbaren, im Attribut genannt
     if d_['aus_puffer']:
         d_['oben_soll'] = max(d_['oben_soll'] or 0.0, d_['soll_c'] + WW_ABSTAND_K); d_['kombi_min'] = d_['oben_min']; d_['oben_min'] = max(d_['oben_min'] or 0.0, d_['min_c'] + WW_ABSTAND_K)   # beides an einem Puffer: das Waermere
-    d_['oben_wp'] = d_['oben_min'] if not _lau or not d_['wp_puffer'] or d_['oben_min'] is None else min(d_['oben_min'], E['ziel_c'] - 2.0)   # WW_LAU_V1: worauf die Waermepumpe achten kann
+    d_['oben_wp'] = d_['oben_min'] if not _lau or not d_['wp_puffer'] or d_['oben_min'] is None else min(d_['oben_min'], E.get('ziel_sicher_c', E['ziel_c']) - 2.0)   # WW_LAU_V1: worauf die Waermepumpe achten kann
     return d_
 
 
@@ -3338,6 +3479,30 @@ def ww_merker(E, jetzt, alt, oben_c):
     while h > 1e-9:   # je Ortsstunde ihr Verbrauch
         x = min(h, DT_H); ww -= (E['ww_zapf_h'][t.astimezone(TZ).hour] if E.get('ww_zapf_h') else P['ww_abfluss_kwh_h']) * x / kk; t += dt.timedelta(hours=x); h -= x
     return max(unten, ww)
+
+
+WW_OHNE_FUEHLER = True    # WW_OHNE_FUEHLER_V1 (V166): Rueckweg sed -i 's/^WW_OHNE_FUEHLER = True/WW_OHNE_FUEHLER = False/' (Ordner v166, diese Datei), dann wie V165
+WW_BLIND_WAERME = 0.67    # so viel von dem, was die Waermepumpe liefert, zaehlt als im Boiler angekommen: ihr Lauf darf dann gut die Haelfte laenger dauern als gerechnet. Ist er frueher voll, hoert sie von selbst auf. Gesetzt
+
+
+def ww_merker_direkt(E, jetzt, alt, lauf, wp_th_h, selbst):
+    """WW_OHNE_FUEHLER_V1 (V166): wie warm ist ein Boiler, den die Waermepumpe selbst laedt und den niemand misst? Der Stand vom vorigen Lauf (alt, raum.json: ww_c, ww_laedt, lauf)
+    minus dem ueblichen Verbrauch (ww_merker), plus ihre Waerme (wp_th_h, kWh je Stunde bei soll_c). Ohne Vorgeschichte soll_c: bis eben regelte sie selbst. Braucht das Haus Waerme, laedt
+    sie ihn erst, wenn er so weit abgekuehlt ist wie im Plan (ww_direkt_an), dann bis soll_c. Ruht das Haus, laeuft sie nur fuer ihn, und hoert sie von selbst auf (selbst), ist er voll.
+    Vorher galt er in jedem Plan neu als voll: ruhte das Haus, kam nie ein Lauf, die App liess die Waermepumpe gesperrt, und das Duschwasser wurde kalt. -> (C, laedt gerade). Rein."""
+    k_ = ww_kern(E, [jetzt]); soll = k_['soll_c']
+    try:
+        ww = float(alt['ww_c']); h = (jetzt - parse_iso(alt['stand'])).total_seconds() / 3600.0
+    except Exception:
+        return soll, False
+    if not (0.0 <= h <= WW_MERK_MAX_H and 0.0 <= ww <= 100.0):
+        return soll, False
+    ruht = haus_ruht(E); laedt = ruht or bool(alt.get('ww_laedt')) or ww <= ww_direkt_an(k_)[0]
+    ww = min(ww_merker(dict(E, ww_c=None, ww_aus_puffer=True), jetzt, alt, 0.0), max(ww, soll))   # Sonne und Holz zaehlen hoechstens bis Soll: wie warm sie ihn wirklich machen, sieht niemand (wie WW_VORSICHT_V1)
+    if alt.get('lauf') and laedt and ww < soll:
+        ww = min(soll, ww + WW_BLIND_WAERME * max(0.0, wp_th_h) * min(h, 1.0) / P['ww_kwh_je_k'])
+        if ruht and not lauf and selbst: ww = soll
+    return ww, bool(lauf and laedt and ww < soll - 1e-9)
 
 
 def ww_abfluss_h(E, t, h=None):
@@ -3716,6 +3881,31 @@ def wp_angehalten_lesen(home=None):   # WP_ANHALTEN_V1 (V134)
     return {'seit': w_.get('seit') if hm_ else None, 'von': w_.get('von') if hm_ else None, 'rolle': w_.get('rolle') if hm_ else None, 'kaputt': not hm_, 'text': t_}
 
 
+# WP_GERAET_AUS_V1 (V166, P1-B33): hat jemand die Waermepumpe am Geraet ausgeschaltet, schaltet die App sie nicht wieder ein (basis/wp_ha.py GERAET_AUS_V1) -- der Plan
+# rechnete sie trotzdem ein: Strom und Waerme, die nie kommen, und weder Holz noch Akku wussten davon. Jetzt gilt im Plan dasselbe wie bei 'Waermepumpe anhalten'; ohne
+# Puffer faellt auch ihr Grundbedarf als Last weg. Die Absicht sagt dabei 'normal' statt 'gesperrt': schaltet der Mensch sie wieder ein, schaltet die App sie nicht gleich
+# aus, sondern folgt ab dem naechsten Plan wieder ihm. geraet_aus_merk: aus, gerade aber nicht lesbar (Sicherung raus, Cloud weg) -- sie bleibt aus dem Plan. Rueckweg: sed -i 's/^_WP_GERAET_AUS = True/_WP_GERAET_AUS = False/' vt_01_basis.py
+_WP_GERAET_AUS = True
+_WP_GERAET_AUS_MIN = 15   # so alt darf der Kanal des Treibers sein (er schreibt jede Minute)
+_WP_GERAET_AUS_AB_MIN = 30   # erst dann ist sie wirklich aus und nicht nur kurz (dieselbe Zeit wie der Hinweis: motor/waechter.py GERAET_HAND_AUS_MIN)
+
+
+def wp_geraet_aus_lesen(home=None):
+    """-> None (an, unklar oder der Kanal ist alt: der Plan rechnet mit ihr) | dieselbe Form wie wp_angehalten_lesen(), dazu geraet True. Wirft nie."""
+    if not _WP_GERAET_AUS:
+        return None
+    try:
+        with open(os.path.join(HOME if home is None else home, 'treiber', 'sg_ready', 'kanal.json')) as f_:
+            K = json.load(f_)
+        s_ = K.get('am_geraet_aus') or K.get('geraet_aus_merk'); min_ = lambda x_: (dt.datetime.now(dt.timezone.utc) - parse_iso(x_)).total_seconds() / 60.0
+        if not isinstance(s_, str) or not -5.0 <= min_(K['stand']) <= _WP_GERAET_AUS_MIN or min_(s_) < _WP_GERAET_AUS_AB_MIN:
+            return None
+        return {'seit': s_, 'von': None, 'rolle': None, 'kaputt': False, 'geraet': True,
+                'text': 'W\u00e4rmepumpe am Ger\u00e4t ausgeschaltet (seit %s)' % parse_iso(s_).astimezone(TZ).strftime('%d.%m. %H:%M')}
+    except Exception:
+        return None
+
+
 def puffer_schichtet():
     """KONTO_FUEHLER_V1 (V157): haben oben und unten im Puffer je einen eigenen Fuehler (raum_fortschreiben)? Ein Fuehler fuer beides oder keiner -> False. Wirft nie."""
     try: return ent('puffer.oben_c') != ent('puffer.unten_c')
@@ -3839,7 +4029,7 @@ def lese_eingaenge(ha):
     E['raum_tau_h'], E['raum_tau_quelle'] = lese_raum_tau()   # RAUM_TAU_V1, wirft nie
     _wp_da = _da('waermepumpe') and _dwp is None
     if _wp_da and E['stopp_kwh'] < 0.0:   # REGLER_OHNE_HELFER_V1 (V156): ohne den Regler ist die Decke der Waermepumpe ihr Ladeziel in diesem Puffer; die gelernte Decke geht vor (keine Obergrenze von Hand)
-        E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', _WP_ZIEL_VORGABE_C, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % _WP_ZIEL_VORGABE_C)
+        ladeziel_lesen(ha, E)
         P['decke_kwh_fallback'] = max(1.0, E['ziel_c'] - 0.5 * STOPP_FREMD_K - P['holz_t_bezug_c']) * P['holz_kwh_je_k']; raum_min_setzen(P['decke_kwh_fallback'])
         E['start_fremd'] = True   # START_FREMD_V1 (gesetzt unten, wenn der Satt-Punkt gelesen ist)
         if E.get('puffer_max_kwh') is None and _da('puffer'): E['puffer_max_kwh'] = max(0.0, PUFFER_MAX_C - P['holz_t_bezug_c']) * P['holz_kwh_je_k']   # PUFFER_LITER_V1: auch ohne Angabe laden Holz und Sonne ueber das Ladeziel der Waermepumpe hinaus
@@ -3849,10 +4039,10 @@ def lese_eingaenge(ha):
         E['stopp_kwh_hand'] = E['stopp_kwh']; decke_waehlen(E, *lese_satt_puffer())   # DECKE_KERN_V1 (wirft nie); DECKE_EINE_V1
     if _wp_da:
         if 'ziel_c' not in E:
-            E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', _WP_ZIEL_VORGABE_C, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % _WP_ZIEL_VORGABE_C)
+            ladeziel_lesen(ha, E)
         if E['start_kwh'] < 0.0:   # REGLER_OHNE_HELFER_V1: kein eigener Startrahmen -- es gilt der Platz bis zur Decke
             E['start_kwh'] = 2.0 * max(E['stopp_kwh'], P['decke_kwh_fallback'])
-        wp_angabe(E, _wer); _ga = guetegrad_angabe(_wer, E['ziel_c'])   # WP_ANGABE_V1 (V156)
+        wp_angabe(E, _wer); _ga = guetegrad_angabe(_wer, E.get('ziel_sicher_c', E['ziel_c']))   # WP_ANGABE_V1 (V156)
         guetegrad_waehlen(E, _ga if _ga is not None else regler_lesen(ha, E, 'regler.wp_guetegrad', 'wp_guetegrad', 'wp', _GUETEGRAD_VORGABE, 'G\u00fctegrad der W\u00e4rmepumpe %.2f' % _GUETEGRAD_VORGABE))   # V57 GUETE_KERN_V1: Kern ab n >= 5, sonst der Helfer (immer lesbar)
         lese_pth_max(ha, E)   # PTH_DECKE_V1: die Decke der WP-Waerme (wp_kennfeld.yaml), wirft nie
         E['bedarf_heute'] = vorlage_frei(ha, E, ent('wp.bedarf_heute_kwh'), 'wp_bedarf_heute_kwh', lambda: (f(_wpl.get('bedarf_24h_kwh'), 'waermeplan bedarf_24h_kwh') if _wpl is not None else 0.0),
@@ -3862,7 +4052,7 @@ def lese_eingaenge(ha):
         except Exception as e_sb:   # VORLAGE_FREI_V1: nur ohne die Vorlagen der Waermepumpe (auch die des Bedarfs fehlt): keine Sommer-Sperre, der Bedarf kommt aus dem Waermeplan
             if not (ent('wp.bedarf_heute_kwh') in E.get('vorlage_ersetzt', ()) and vorlage_fehlt(ent('wp.sommer_block'), e_sb)): raise   # FEHLT_STANDORT_V1 (V123): Merker statt Text
             E['sommer_block'] = False; E.setdefault('ohne_vorlage', []).append('keine Sommer-Sperre')
-        _sg, _seit, E['verdichter'], _tot = wp_lauf_lesen(ha); E['sg4'] = _sg == 'on'   # V9: + seit wann; WP_OHNE_SG4_V1 (V152): ohne Kontakt der Verdichter; WP_MELDUNG_TOT_V1 (V161)
+        _sg, _seit, E['verdichter'], _tot = wp_lauf_lesen(ha, selbst=wp_heizt_selbst(E)); E['sg4'] = _sg == 'on'   # V9: + seit wann; WP_OHNE_SG4_V1 (V152): ohne Kontakt der Verdichter; WP_MELDUNG_TOT_V1 (V161)
         E['sg4_seit'] = parse_iso(_seit) if _seit else None
         if _tot: E['wp_meldung_tot'] = _tot
         if _sg in SG4_TOT: E['sommer_block'] = True; E['sg4_tot'] = _sg; E['wp_gesperrt'] = True   # SG4_TOT_V1 (V118): tot ist nicht 'aus' -- gesperrt, AUSFALL unten
@@ -3965,6 +4155,7 @@ def lese_eingaenge(ha):
     if _OPT_NETZ and ziel_optimierung() == 'netz':   # OPTIMIERUNG_V1 (V140): nur mit Ziel netz ein Schluessel mehr in E, der Status nennt es einmal
         E['optimierung'] = 'netz'; _on = ' . ' + _OPT_NETZ_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _on; E['dinge_status'] = E.get('dinge_status', '') + _on
     _wph = wp_angehalten_lesen()   # WP_ANHALTEN_V1 (V134): nur mit der Datei ein Schluessel mehr in E (ohne sie E wie V133)
+    if _wph is None: _wph = wp_geraet_aus_lesen()   # WP_GERAET_AUS_V1 (V166)
     if _wph is not None:   # der Status nennt es (main: 'OK . ...'), nie still
         E['wp_angehalten'] = _wph; _wht = ' . ' + _wph['text']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _wht; E['dinge_status'] = E.get('dinge_status', '') + _wht
     E['eingang_ersatz'] = (' . '.join(_LETZT['ersatz']))[:200]   # EINGANG_LETZT_V1: '' = alles frisch
@@ -4136,6 +4327,7 @@ def ziel_optimierung():
         raise RuntimeError('Ziel optimierung = %r: der Verteiler rechnet nur %s -- kein Plan' % (w, ' / '.join(_OPTIMIERUNG_UMGESETZT)))
     return w
 
+SELBST_HEIZT = True   # SELBST_HEIZT_V1 (V166): wp_heizt_selbst. Rueckweg: False = V165 (der Plan rechnet mit grundbedarf wie mit nie)
 _ZIEL_GRUNDBEDARF_TEXT = 'Ziel Netz fuer die Waermepumpe: Grundbedarf'
 _ZIEL_NACH_PREIS_TEXT = 'Ziel Netz fuer die Waermepumpe: nach Preis'   # NACH_PREIS_V1 (Unterstrich: kein Schalter im Mitschnitt)   # ZIEL_GRUNDBEDARF_V1: der Status-Text (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
 
@@ -4249,6 +4441,7 @@ def _direkt_urlaub(E, d, q, jetzt=None):
     if not ul_.get('aktiv') or ul_.get('bis') is None or ul_.get('absenk_ab') is None:
         return None
     von_ = ul_['absenk_ab']; bis_ = ul_['bis'] - dt.timedelta(hours=URLAUB_DIREKT_VOR_H)
+    if ul_.get('heizung') == 'app': bis_ = min(bis_, ul_['vorheiz_ab'])   # URLAUB_ALLE_V1: wer frueher anfaengt, darf auch frueher
     if bis_ <= von_:
         return None
     soll_ = float(ul_['notgrenze_c'])
@@ -4307,6 +4500,7 @@ def direkt_lesen(ha, E, wp, sp):
         if s_ not in ('on', 'off') and d['tot'] is None:
             d['tot'] = '%s %s' % (k_, s_)
     try:   # der Grundbedarf als Last (E3)
+        if wp_geraet_aus_lesen() is not None: raise ValueError('sie ist am Geraet ausgeschaltet')   # WP_GERAET_AUS_V1 (V166)
         if d['cop'] is None:   # WP_COP_VORGABE_V1 (V156): ohne Angabe die mittlere Jahresarbeitszahl der Bauart -- ihr Strom fehlte sonst ganz im Plan
             d['cop'], d['cop_quelle'] = wp_cop_vorgabe()
         w_ = ha.state(ent('aus.waermeplan_48h'))

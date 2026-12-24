@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.48.0 (App) mit der Integration 1.45.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.49.0 (App) mit der Integration 1.46.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -22,6 +22,7 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
   Aus- und wieder einschalten kannst Du ihn unter Konfigurieren &rarr; Ger&auml;te.
 - Ist die W&auml;rmepumpe in evcc eingerichtet, kann die App sie auch dar&uuml;ber freigeben (&bdquo;Wie schaltet die App die W&auml;rmepumpe?&ldquo;). evcc kann sie nur
   freigeben, nicht sperren. Deshalb steht dieser Weg nur da, wenn sie Strom aus dem Netz nehmen darf.
+  Stehen in evcc mehrere W&auml;rmeerzeuger, zum Beispiel Heizung und Warmwasser, fragt das &Uuml;bernehmen, welcher die W&auml;rmepumpe ist; nur den schaltet die App.
 
 ## In drei Schritten (die Reihenfolge ist egal)
 
@@ -188,9 +189,10 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   Test l&auml;uft weiter. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund, dazu
   **Einschalten**, **Noch einmal pr&uuml;fen** und **Alle Schalt-Tests ansehen**. Ein Test gilt 30 Tage; ab Tag 21 erneuert
   die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er auch am eingeschalteten Ger&auml;t.
+  Bei W&auml;rmepumpe, Betriebsart und Thermostat pr&uuml;ft er nur den Befehl: Sieh beim ersten Einschalten einmal nach, ob das Ger&auml;t wirklich folgt.
 - **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
   auch die Tests, die die App selbst f&auml;hrt. Auf dem Dashboard sagt der Sensor **Schalt-Test** dasselbe.
-- **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. Andere Ger&auml;te schaltest du vorher selbst aus.
+- **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. &Auml;nderst du, wor&uuml;ber geschaltet wird, kommt davor ein Schalt-Test. Andere Ger&auml;te schaltest du vorher selbst aus.
 - **Zur&uuml;cksetzen:** Hast du die Werte eines Ger&auml;ts aus der Einrichtung ge&auml;ndert, gelten danach wieder die aus der Einrichtung. Nur, solange es ausgeschaltet ist.
 - **Entfernen:** Die App schaltet das Ger&auml;t dann nicht mehr, das Ger&auml;t selbst bleibt, wie es ist. Nur f&uuml;r Ger&auml;te, die du hinzugef&uuml;gt hast, und nur, solange sie ausgeschaltet sind.
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
@@ -202,6 +204,11 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   &bdquo;Home Assistant startet es &ndash; zum Beispiel Miele&ldquo;: Programm w&auml;hlen und am Ger&auml;t den Fernstart einschalten, den Rest macht die App.
   Die vierte Wahl, &bdquo;Schaltet bei PV-&Uuml;berschuss&ldquo;, ist nichts f&uuml;r diese Ger&auml;te: Sie schaltet auch mitten im Lauf aus.
   Mit &bdquo;abmelden&ldquo; nimmst du ein Ger&auml;t wieder heraus, mit &bdquo;jetzt starten&ldquo; wartet es nicht auf die beste Zeit.
+- **Fertig bis, je Tageszeit:** Im Feld &bdquo;Fertig bis&ldquo; steht eine Uhrzeit oder mehrere, zum Beispiel &bdquo;ab 06:00 bis 15:00, ab 15:00 bis 06:00&ldquo;: Morgens bereit hei&szlig;t
+  bis 15 Uhr fertig, abends bereit bis 6 Uhr fr&uuml;h. Ist eine Zeit nicht mehr zu schaffen, gilt die n&auml;chste, und am Ger&auml;t steht, warum. Soll es trotzdem sofort laufen,
+  nimm &bdquo;jetzt starten&ldquo;. &Auml;nderst du die Zeiten, w&auml;hrend ein Ger&auml;t wartet, gelten gleich die neuen.
+- **Nachricht zum Start:** &Uuml;bernimmt die App ein Ger&auml;t, das Home Assistant startet, kommt wenige Sekunden nach dem T&uuml;rschlie&szlig;en eine Nachricht mit dem Knopf &bdquo;Nicht starten&ldquo;. Start und Ende folgen darin, sobald der Plan steht. Verschiebt sich der
+  Start um eine halbe Stunde oder mehr, &auml;ndert sich die Nachricht, ohne noch einmal zu klingeln. Wer sie bekommt, w&auml;hlst du unter &bdquo;Wer bekommt Meldungen?&ldquo;.
 - **Haushaltsger&auml;t &uuml;ber das Ger&auml;te-Fenster:** wer Sp&uuml;ler oder Waschmaschine schon in einem eigenen Ger&auml;te-Fenster anmeldet (ein Schalter
   &bdquo;angemeldet&ldquo; und ein Datum &bdquo;fertig bis&ldquo; in Home Assistant), tr&auml;gt beide im Assistenten ein (&bdquo;Anmelden auch &uuml;ber einen Schalter&ldquo;,
   &bdquo;Fertig bis aus einem Feld&ldquo;). Die Steuerung startet das Ger&auml;t dann zu der Zeit, die sie dort empfiehlt, einmal je Anmeldung &ndash; auch
@@ -236,8 +243,25 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 
 - **Die Zeichen:** Gr&uuml;n ist in Ordnung (auch wenn das Ger&auml;t gerade aus ist), Gelb hei&szlig;t bitte hinsehen, Rot ist ein Fehler, Grau hei&szlig;t von Hand angehalten, ein
   Fragezeichen: Gerade fehlt der Messwert oder er ist zu alt. Ohne Zeichen: Die App zeigt das Ger&auml;t nur, sie steuert es nicht.
+- **Alles Eingeplante:** Was die App einplant, steht von selbst als Balken da, auch bei Ger&auml;ten, die du sp&auml;ter hinzuf&uuml;gst.
+- **Zu einer Uhrzeit nachsehen:** Zieh die senkrechte Linie, im Diagramm oder auf den Zeilen der Ger&auml;te. Die Uhrzeit bleibt beim Scrollen oben stehen.
 - **Ger&auml;t antippen:** Dann stehen dort zuletzt, jetzt und geplant, mit dem Grund, und die Kn&ouml;pfe zum Bedienen.
+- **Haushaltsger&auml;te:** Wartet eines auf seinen Start, steht in seiner Zeile, von wann bis wann es geplant ist. Bei &bdquo;Nur empfehlen&ldquo; steht dort die beste Startzeit.
+- **&bdquo;Automatik aus&ldquo;:** Das Ger&auml;t ist angelegt, aber nicht eingeschaltet. Die App schaltet dort nichts.
+- **W&auml;rmepumpe am Ger&auml;t ausgeschaltet:** Nach 30 Minuten plant die App ohne sie und sagt, seit wann. Schaltest du sie wieder ein, plant sie wieder mit ihr.
 - **Darunter, zugeklappt:** &bdquo;Fr&uuml;here Tage&ldquo;, &bdquo;Anhalten und Automatik&ldquo;, &bdquo;Was der Strom gekostet hat&ldquo;, &bdquo;Was die App gelernt hat&ldquo; und &bdquo;F&uuml;r Fachleute&ldquo;. Antippen klappt auf.
+
+## Urlaub eintragen
+
+Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; tr&auml;gst du unter &bdquo;Urlaub&ldquo; ein, wann niemand zu Hause ist: &bdquo;Urlaub ab&ldquo; und &bdquo;Urlaub bis&ldquo;. Das gilt f&uuml;r alles, was die App plant oder stellt, auch f&uuml;r Ger&auml;te, die du sp&auml;ter hinzuf&uuml;gst. Zur R&uuml;ckkehr sind Haus und Warmwasser wieder warm, soweit die Anlage das schafft; sonst steht es dort.
+
+- **Heizung**: Die App senkt sie nur ab, wenn sie deine Heizung wirklich stellt und einen Messwert vom Raumf&uuml;hler hat. Sonst sagt dir die Karte, was du vor der Abreise selbst niedriger stellst.
+- **Warmwasser und elektrische Raumheizungen**: Sie bleiben aus oder halten nur die Mindesttemperatur und laufen rechtzeitig vor der R&uuml;ckkehr wieder. Eine eigene Warmwasser-W&auml;rmepumpe regelt sich selbst, stell sie am Ger&auml;t auf Urlaub.
+- **Nachtspeicherheizung**: Sie l&auml;dt weniger, wenn ein Raumf&uuml;hler misst, sonst wie immer.
+- **Laufen weiter**: L&uuml;fter, ein Heizstab im Pufferspeicher (nur mit &Uuml;berschuss), Pool, eigene Schalter, Aufgaben mit Frist (zum Beispiel gegen Legionellen) und angemeldete Haushaltsger&auml;te.
+- **Fr&uuml;her zur&uuml;ck?** L&ouml;sch den Urlaub, dann heizt die App normal.
+
+Wie weit und wie fr&uuml;h die App absenkt und wieder aufheizt, stellst du unter Einstellungen, &bdquo;Urlaub&ldquo; ein.
 
 ## Was die App geregelt hat
 
@@ -298,6 +322,7 @@ und Haus. Tippst du eine Zeile an, siehst du den gelernten Wert, die Messungen d
   Speicher im Stillstand und wie lange ein hoher Verbrauch anh&auml;lt. Gemessen wird weiter, und nach &bdquo;Wieder lernen&ldquo; gilt das Gelernte wieder. Nur Hausverbrauch,
   Haushaltsger&auml;te und Strompreise lernt die App weiter und plant damit.
 - **Lange nicht gelaufen:** Bleibt ein Ger&auml;t viel l&auml;nger aus als sonst, plant die App es von selbst nicht mehr ein. Nach dem n&auml;chsten Lauf ist es wieder dabei.
+- **Passt eine Angabe nicht zur Messung?** Weicht die eingetragene Gr&ouml;&szlig;e des Hausakkus oder die Leistung der W&auml;rmepumpe deutlich von der Messung ab, sagt es die Zeile und wo du sie &auml;nderst.
 
 Die erste Zeile, **Plan und Messung**, zeigt, wie weit der Plan zuletzt neben den Z&auml;hlern lag: Sonnenstrom, Hausverbrauch, W&auml;rmepumpe und Netzbezug, im Mittel
 der letzten 14 Tage. Beim Netzbezug sind die Autos abgezogen: Wann sie laden, bestimmt nicht der Plan. Verglichen wird, was der Plan um Mitternacht f&uuml;r den Tag erwartet hat. Sie erscheint nach f&uuml;nf gemessenen Tagen. Traf die reine Vorhersage beim
@@ -455,7 +480,9 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 - **Zur&uuml;ck auf die vorige Fassung:** die Daten der App wandern mit jeder Fassung vorw&auml;rts; der einzige R&uuml;ckweg ist das **Teil-Backup vor
   dem Update** (Einstellungen &rarr; System &rarr; Sicherungen &rarr; die Sicherung w&auml;hlen &rarr; wiederherstellen). Die Integration danach auf den
   passenden Stand zur&uuml;ck (den Ordner aus dem Stand des Repositorys der vorigen Fassung, von Hand) und Home Assistant neu starten.
-- **Ganz entfernen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; &rarr; L&ouml;schen; danach die Integration im
+- **Ganz entfernen:** Zuerst auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ger&auml;te&ldquo; jedes Ger&auml;t antippen, das auf &bdquo;an&ldquo; steht, und
+  &bdquo;Ausschalten&ldquo; w&auml;hlen. Danach zwei Minuten warten. Dann l&auml;uft alles wieder von selbst, so wie ohne die App. Sonst bleibt stehen,
+  was die App zuletzt gestellt hat, zum Beispiel ein gesperrter Akku oder eine ausgeschaltete W&auml;rmepumpe. Dann Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; &rarr; L&ouml;schen; danach die Integration im
   Marketplace entfernen (bzw. den Ordner `/config/custom_components/energiesteuerung` l&ouml;schen) und Home Assistant neu starten; dann
   die App deinstallieren (ihre Daten gehen mit) und das Repository unter Apps &rarr; Repositories entfernen. Der Ordner
   `/config/energiesteuerung/` (Entwurf, Protokoll der Integration) bleibt liegen, bis du ihn l&ouml;schst.

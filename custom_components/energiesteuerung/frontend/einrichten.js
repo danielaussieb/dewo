@@ -159,6 +159,8 @@ const WAS = {   // was ein Handgriff am Geraet bewirkt
   test_ansehen: "So lief die letzte Pr\u00fcfung", aendern: "Start, Zeit und Sensoren", entfernen: "Die App schaltet es dann nicht mehr und vergisst die Einstellungen", steuern: "Die App soll es starten oder schalten",
 };
 
+const WAS_RAT = { aendern: "Auch, ob die App es schalten soll", entfernen: "Die App nennt daf\u00fcr dann keine beste Zeit mehr und vergisst die Einstellungen" };   // NUR_EMPFOHLEN_V1
+
 const FEHLT = { programm: "Programm am Ger\u00e4t", test: "Schalt-Test", an: "Einschalten" };   // ES_FEHLT_V1: der eine naechste Schritt, bis ein Geraet nach Plan schaltet (optionen.py es_fehlt)
 
 // ---------------------------------------------------------------- Kleinkram
@@ -368,6 +370,7 @@ const AUS = (() => { try { return JSON.parse(localStorage.getItem(FACH + "-aus")
 function ausMerken(id, name) { if (name) AUS[id] = { name, um: Date.now() }; else delete AUS[id]; try { localStorage.setItem(FACH + "-aus", JSON.stringify(AUS)); } catch (x) { /* dann nur bis zum Neuladen */ } }
 function ausLassen(r) { for (const x of opt(r.felder[0])) ausMerken(x.value); }   // mit Absicht aus: daran erinnert niemand
 const RUHT_MS = 55 * 60000, LIEGT_MS = 7 * 864e5;
+const stufe = () => (history.state && +history.state.einrichtung) || 0;   // EIN_SCHRITT_V1
 class Einrichtung extends HTMLElement {
   constructor() {
     super();
@@ -393,6 +396,7 @@ class Einrichtung extends HTMLElement {
 
   connectedCallback() {
     karteAn = false;
+    this._pfad = location.pathname; this._soll = stufe(); this._geht = false;
     window.addEventListener("popstate", this._pop);
     window.addEventListener("pagehide", this._weg);
     document.addEventListener("visibilitychange", this._weg);
@@ -402,7 +406,7 @@ class Einrichtung extends HTMLElement {
     window.removeEventListener("popstate", this._pop);
     window.removeEventListener("pagehide", this._weg);
     document.removeEventListener("visibilitychange", this._weg);
-    clearTimeout(this._uhr); clearTimeout(this._testUhr);
+    clearTimeout(this._uhr); clearTimeout(this._testUhr); clearTimeout(this._spurUhr);
     this._ablegen();
   }
   _ablegen(spaeter) {   // nichts verwerfen: ein Blick auf eine andere Seite oder ein Neuladen kostet keine Eingaben. Schluessel (Tibber) stehen nie darin: roh() gibt sie nicht her.
@@ -430,7 +434,7 @@ class Einrichtung extends HTMLElement {
     const gesucht = WAEHLT.map((x) => h.ort.schluessel + "|" + x + "|"), anders = [...h.merk].some(([k, M]) => !gesucht.some((x) => k.startsWith(x)) && Object.values(M || {}).some((m) => m.anders));   // ein gew\u00e4hltes Thema ist keine Eingabe
     for (const [k, v] of h.merk) this._merk.set(k, v);
     this._ort = Object.assign(h.ort, { r: null, beruehrt: h.ort.schluessel !== "uebernehmen" && (h.ort.beruehrt || anders) });   // was hier wieder da steht, ist eingetragen und noch nicht gespeichert
-    this._teile.classList.add("auf"); this._wache(); this._uebersicht();
+    this._teile.classList.add("auf"); this._uebersicht();   // der Verlauf bleibt, bis die Seite wieder da steht (_knoepfe): was jetzt entsteht, entsteht ohne Tippen
     if (r.sitzung) { this._zeigen(r); return true; }
     if (r.art === "weg" && !r.anders && !h.ort.davor) { this._gang(Object.assign(wieder(h.ort), { gut: h.ort.beruehrt ? "Deine Antworten sind noch eingetragen. Bl\u00e4ttere mit \u201eWeiter\u201c bis dorthin, wo du warst." : "" })); return true; }
     this._nochEinmal(h.ort, r.art === "weg" && r.anders ? r.text : r.art === "stumm" ? r.text + " Deine Antworten sind noch da." : "Beginne noch einmal, deine Antworten sind schon eingetragen.");   // neu gestartet, zu lange her oder inzwischen geaendert: die Antworten sind noch hier
@@ -463,6 +467,7 @@ class Einrichtung extends HTMLElement {
     if (this._frage) { this._frage(); return; }
     if (this._ort && this._schmalJetzt()) { if (this._ort.art === "gang") this._zurueck(); else this._zurUebersicht(); return; }
     const raus = () => {
+      if (history.state && history.state.einrichtungVon) { this._geht = false; history.go(-stufe() - 1); return; }   // von dort gekommen: dorthin zurueck, sonst fuehrte die naechste Geste wieder hierher
       history.pushState(null, "", "/" + (((this._panel || {}).config || {}).zurueck || "energiesteuerung"));
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     };
@@ -473,16 +478,38 @@ class Einrichtung extends HTMLElement {
   _schmalJetzt() { return matchMedia("(max-width:760px)").matches; }
 
   // der Zurueck-Knopf des Handys blaettert zurueck, statt die Seite zu verlassen
-  _wache() { if (!(history.state && history.state.einrichtung)) history.pushState({ einrichtung: 1 }, ""); }
+  // EIN_SCHRITT_V1: im Verlauf des Browsers liegt je Schritt ein Eintrag, angelegt beim Tippen. Wer sie erst nach der Geste nachlegt, verliert sie: Chrome und Android ueberspringen
+  // Eintraege, die ohne Tippen entstanden sind, und die zweite Geste fuehrte ganz hinaus.
+  _tiefe() {   // so viele Gesten sind es bis zur Uebersicht
+    const o = this._ort, schmal = this._schmalJetzt();
+    if (!o) return 0;
+    if (o.art === "haus") return schmal ? o.weg.length : 0;
+    const r = o.r && !o.r.ende ? o.r : null, v = o.von;
+    return (schmal && v && v.art === "haus" ? (v.weg || [0]).length : 0) + 1 + (r ? (r.tiefe || 0) + (o.davor ? 1 : 0) + (o.warAn || r.schritt === "wieder" ? 1 : 0) : 0) + (this._frage || this._lange ? 1 : 0);
+  }
+  _spur() {
+    if (!this.isConnected || this._geht || location.pathname !== this._pfad) return;
+    const n = this._tiefe(), da = stufe();
+    this._soll = n;
+    for (let k = da + 1; k <= n; k++) history.pushState(Object.assign({}, history.state, { einrichtung: k }), "");
+    if (da > n) { this._geht = true; history.go(n - da); }
+  }
   _browserZurueck() {
-    if (!this._ort) return;
-    if (this._frage) { this._frage(); this._wache(); return; }
-    this._zurueck().then(() => { if (this._ort && !(this._schmalJetzt() === false && this._ort.art === "haus")) this._wache(); });
+    if (location.pathname !== this._pfad) return;
+    if (this._geht) { this._geht = false; this._spur(); return; }   // das waren wir selbst
+    if (stufe() >= this._soll || !this._ort) { this._spur(); return; }
+    this._soll = stufe();
+    if (this._frage) { this._frage(); this._spur(); return; }
+    if (this._lange) { this._lange = false; return; }   // die App arbeitet noch: die Geste verpufft, statt das Ergebnis zu verdecken
+    this._geste = true;
+    const fertig = this._zurueck();
+    this._geste = false;
+    fertig.then(() => this._spur());
   }
 
   async _holen() {
     let teil = null;
-    try { if (!this._u) teil = sessionStorage.getItem(TEIL); } catch (x) { /* dann vorn */ }
+    try { if (!this._u || this._u.fehler) teil = sessionStorage.getItem(TEIL); } catch (x) { /* dann vorn */ }
     try {
       const u = await this._ruf("uebersicht");
       this._u = u.weg ? { haus: [], geraete: [], mehr: [], fehler: "Die Energiesteuerung ist gerade nicht geladen." } : u;
@@ -539,7 +566,7 @@ class Einrichtung extends HTMLElement {
     for (const g of U.geraete) {
       const f = FEHLT[g.fehlt], stand = (g.stand || "").replace(/^aus(?= |$)/, "Automatik aus").replace(/^eingeschaltet/, "Automatik an");
       const b = knopf(o.geraet === g.id ? "da" : "", () => this._darf(() => this._geraet(g)), el("span", "txt", el("b", "", g.name), el("small", "", g.art === "messen" ? "wird nur gemessen" : f ? "Es fehlt noch: " + f : stand)));
-      b.append(el("span", "m" + (f ? " w" : g.art === "an" ? " ok" : ""), g.art === "messen" ? "einrichten" : g.art === "an" ? "an" : f ? "offen" : "aus"));
+      b.append(el("span", "m" + (f || g.steht ? " w" : g.art === "an" ? " ok" : ""), g.art === "messen" ? "einrichten" : g.steht ? "steht" : g.art === "an" ? "an" : f ? "offen" : g.art === "rat" ? "Tipp" : "aus"));
       N.append(b);
     }
     this._nachziehen();
@@ -589,12 +616,11 @@ class Einrichtung extends HTMLElement {
   // ---------------------------------------------------------------- ein Teil des Hauses: was ist angeschlossen, stimmt es?
   _haus(i, meldung) {
     this._ende();
-    const H = this._u.haus, h = H[i];
+    const H = this._u.haus, h = H[i], vor = this._ort && (this._ort.art === "haus" ? this._ort : this._ort.von), w0 = (vor && vor.art === "haus" && vor.weg) || [];
     if (!h) { this._zurUebersicht(); return; }   // die Uebersicht hat sich inzwischen geaendert
-    this._ort = { art: "haus", i };
+    this._ort = { art: "haus", i, weg: w0[w0.length - 1] === i ? w0 : w0[w0.length - 2] === i ? w0.slice(0, -1) : [...w0, i] };
     try { sessionStorage.setItem(TEIL, h.name); } catch (x) { /* ohne Ablage beginnt das Neuladen vorn */ }
     this._teile.classList.add("auf");
-    if (this._schmalJetzt()) this._wache();
     this._uebersicht();
     this._kopfZeile(h.name, "Teil " + (i + 1) + " von " + H.length);
     const I = this._inhalt;
@@ -631,7 +657,7 @@ class Einrichtung extends HTMLElement {
     this._ort = Object.assign({ art: "gang", weg: [], von: this._ort && this._ort.art === "gang" ? this._ort.von : this._ort }, g, { ruf: g.art, art: "gang" });
     const o = this._ort;
     this._teile.classList.add("auf");
-    this._wache();
+    this._spur();
     this._uebersicht();
     this._kopfZeile(o.name);
     this._warten();
@@ -773,7 +799,8 @@ class Einrichtung extends HTMLElement {
   }
 
   _knoepfe(zurueck, tunZ, weiter, tunW, um = Date.now()) {
-    this._frage = null; this._rausName();
+    this._frage = null; this._lange = false; this._rausName();
+    clearTimeout(this._spurUhr); this._spurUhr = setTimeout(() => this._spur());
     this._fuss.replaceChildren();
     const einmal = (tun) => () => { if (Date.now() - um > DOPPEL_MS) tun(); };   // der zweite Klick eines Doppelklicks gilt nicht der naechsten Seite
     if (zurueck) this._fuss.append(knopf("", einmal(tunZ), zurueck));
@@ -783,7 +810,7 @@ class Einrichtung extends HTMLElement {
     for (const b of this._fuss.children) b.disabled = true;
     clearTimeout(this._lang);
     const f = this._fuss.lastChild;
-    if (this._ort.r && f) this._lang = setTimeout(() => { if (f.isConnected && f.disabled) f.textContent = "Einen Moment \u2026"; }, 900);
+    if (this._ort.r && f) this._lang = setTimeout(() => { if (f.isConnected && f.disabled) { f.textContent = "Einen Moment \u2026"; this._lange = true; this._spur(); } }, 900);
     if (!this._ort.r) this._inhalt.replaceChildren(el("div", "dreh"), el("p", "ein", text || "Einen Moment \u2026"));
   }
 
@@ -793,14 +820,17 @@ class Einrichtung extends HTMLElement {
     if (!o || o.art !== "gang" || !o.r || o.r.ende || o.schluessel === "uebernehmen") { tun(); return; }
     if (this._frage) this._felder = this._frage.felder;   // es wurde schon gefragt, jetzt geht es woandershin
     if (o.r.schritt === "wieder") { this._nochAus(tun); return; }
-    if (this._ungeschaltet()) { this._nochNichtAn(tun); return; }
+    if (this._ungeschaltet() && !this._geste) { this._nochNichtAn(tun); return; }   // nach der Geste steht es in der Uebersicht
     if (!["form", "menu"].includes(o.r.art) || !(o.beruehrt || !WAEHLT.includes(o.r.schritt) && this._felder.some((f) => (f.voll && f.voll()) || !gleich(f.roh(), f.anfang)))) { tun(); return; }
     this._merken();
     const alt = o.r, F = this._felder, los = () => { this._frage = null; this._felder = F; };
+    const spaeter = () => { los(); this._ablegen(true); this._felder = []; this._ort = null; tun(); this._nav.scrollTop = 0; setTimeout(() => { this._nav.scrollTop = 0; }, 60); };
+    if (this._geste) { spaeter(); return; }   // eine Geste ist ein Schritt und verliert nichts: die Antworten liegen oben in der Uebersicht bereit
+    o.beruehrt = true;   // nach "Weitermachen" stehen die Antworten wieder da und sind weiter nicht gespeichert
     this._felder = [];
     this._inhalt.replaceChildren(this._ueber("Eingaben verwerfen?"), el("p", "ein", "\u201e" + this._wegName({ ort: o, merk: this._merk }) + "\u201c ist noch nicht gespeichert. Gespeichert wird erst ganz am Ende."));
     this._knoepfe("Verwerfen", () => { this._vergessen(o.schluessel); o.beruehrt = false; this._frage = null; this._felder = []; tun(); }, "Weitermachen", () => { los(); this._zeigen(alt); });
-    this._inhalt.append(knopf("k", () => { los(); this._ablegen(true); this._felder = []; this._ort = null; tun(); this._nav.scrollTop = 0; setTimeout(() => { this._nav.scrollTop = 0; }, 60); }, el("span", "txt", el("b", "", "Sp\u00e4ter weitermachen"), el("small", "", "Deine Antworten bleiben auf diesem Ger\u00e4t eine Woche liegen. Du findest sie oben in der \u00dcbersicht."))));
+    this._inhalt.append(knopf("k", spaeter, el("span", "txt", el("b", "", "Sp\u00e4ter weitermachen"), el("small", "", "Deine Antworten bleiben auf diesem Ger\u00e4t eine Woche liegen. Du findest sie oben in der \u00dcbersicht."))));
     this._frage = Object.assign(() => { los(); this._zeigen(alt); }, { felder: F });
     this._inhalt.querySelector("h3").focus({ preventScroll: true });
   }
@@ -844,7 +874,7 @@ class Einrichtung extends HTMLElement {
     }
     this._ende();
     if (v && v.art === "haus" && !this._schmalJetzt()) { this._ort = null; this._haus(v.i); this._nachsehen(); this._nav.scrollTop = 0; return; }
-    if (v && v.art === "haus") { this._ort = null; this._haus(v.i); return; }
+    if (v && v.art === "haus") { this._ort = v; this._haus(v.i); return; }
     this._zurUebersicht();
   }
 
@@ -938,8 +968,8 @@ class Einrichtung extends HTMLElement {
   async _zurueck() {
     const o = this._ort;
     if (this._sperre || !o) return;
-    if (o.art === "haus") { if (o.i) this._haus(o.i - 1); else this._zurUebersicht(); return; }
-    if (!o.r || !o.r.zurueck) { if (o.davor && o.r && !o.r.ende) this._darf(() => this._gang(o.davor)); else this._darf(() => this._schliessen()); return; }
+    if (o.art === "haus") { if (o.weg.length > 1) this._haus(o.weg[o.weg.length - 2]); else this._zurUebersicht(); return; }
+    if (!o.r || o.r.ende || !o.r.zurueck) { if (o.davor && o.r && !o.r.ende) this._darf(() => this._gang(o.davor)); else this._darf(() => this._schliessen()); return; }
     this._merken();
     o.weg.pop();
     await this._schicken(() => this._ruf("zurueck", { sitzung: o.r.sitzung }));
@@ -1052,7 +1082,7 @@ class Einrichtung extends HTMLElement {
       return;
     }
     if (r.schritt === "wieder") { this._knoepfe("Aus lassen", () => ausLassen(r) || this._weiter({ [r.felder[0].name]: [] }), "Wieder einschalten", () => this._weiter()); return; }
-    this._knoepfe(r.zurueck || o.davor ? "Zur\u00fcck" : ueb ? "Sp\u00e4ter" : "Abbrechen", () => this._zurueck(), weiter || ueb ? "\u00dcbernehmen" : (this._felder.some((x) => x.trotz) || [r.abgelehnt, (r.fehler || {}).base, r.text].some((t) => (t || "").includes(NOCHMAL))) && !this._felder.some((x) => x.hart) ? "Trotzdem weiter" : SPEICHERT.includes(r.schritt) ? "Speichern" : "Weiter", hinten || (() => this._weiter()));
+    this._knoepfe(r.zurueck || o.davor ? "Zur\u00fcck" : ueb ? "Sp\u00e4ter" : "Abbrechen", () => this._zurueck(), weiter || ueb && !this._felder.some((x) => x.trotz) ? "\u00dcbernehmen" : (this._felder.some((x) => x.trotz) || [r.abgelehnt, (r.fehler || {}).base, r.text].some((t) => (t || "").includes(NOCHMAL))) && !this._felder.some((x) => x.hart) ? "Trotzdem weiter" : SPEICHERT.includes(r.schritt) ? "Speichern" : "Weiter", hinten || (() => this._weiter()));
   }
 
   _zurueckholen(r, tun, nein) {   // der alte Stand ersetzt den heutigen: nie mit einem Tipp
@@ -1081,12 +1111,12 @@ class Einrichtung extends HTMLElement {
     else if (erst) this._inhalt.append(el("p", "", "Als N\u00e4chstes der Schalt-Test: Die App pr\u00fcft einmal, ob das Schalten klappt. Danach kannst du die Automatik einschalten."));
     for (const w of L) {
       if ((r.schritt === "test_ergebnis" || jetztAn) && w.id === "scharf_an") continue;
-      const [a, c] = teilen(ohneBild(w.text)), b = c || (r.schritt === "geraet" ? WAS[w.id] : "");
+      const [a, c] = teilen(ohneBild(w.text)), b = c || (r.schritt === "geraet" ? (g && g.art === "rat" && WAS_RAT[w.id]) || WAS[w.id] : "");
       this._inhalt.append(knopf("k", () => { o.weg.push("menue"); if (w.id === "scharf_aus") ausMerken(o.geraet); if (o.ruf !== "opt") o.beruehrt = true; this._weiter({ next_step_id: w.id }); }, el("span", "txt", el("b", "", a), b ? el("small", "", b) : null)));
     }
     const kurzAus = () => { o.danach = "aendern"; ausMerken(o.geraet, o.name); this._weiter({ next_step_id: "scharf_aus" }); };
     if (r.schritt === "geraet" && aus && /hier hinzugef/.test(r.text)) {   // ein eingeschaltetes Geraet aendert die App nie: der Weg fuehrt uebers Ausschalten, ohne dass man ihn suchen muss
-      this._inhalt.append(knopf("k", kurzAus, el("span", "txt", el("b", "", "Werte \u00e4ndern"), el("small", "", "Daf\u00fcr geht die Automatik kurz aus. Danach schaltest du sie wieder ein."))));
+      this._inhalt.append(knopf("k", kurzAus, el("span", "txt", el("b", "", "Werte \u00e4ndern"), el("small", "", "Daf\u00fcr geht die Automatik kurz aus. Danach schaltest du sie wieder ein. \u00c4nderst du, wor\u00fcber geschaltet wird, kommt davor ein Schalt-Test."))));
     }
     const an = (r.schritt === "test_ergebnis" || o.wiederAn || jetztAn) && L.find((w) => w.id === "scharf_an");   // bestanden: der naechste Schritt liegt auf dem Knopf
     this._knoepfe(r.zurueck ? "Zur\u00fcck" : this._schmalJetzt() ? "Zur \u00dcbersicht" : null, () => (r.zurueck ? this._zurueck() : this._gefragt(() => this._schliessen())), prog ? "Programm w\u00e4hlen" : erst ? "Zum Schalt-Test" : an ? (o.wiederAn ? "Wieder einschalten" : "Einschalten") : null,
@@ -1292,7 +1322,7 @@ class Einrichtung extends HTMLElement {
       else knapp.textContent = "Fast genauso gut passt \u201e" + sensorTeile(y.label, y.value).name + "\u201c (jetzt " + this._stand(y.value) + "). Bitte vergleichen.";
     }
     ort.append(rot);
-    ort.addEventListener("input", () => { x.fehler(""); const w = ort.querySelector(":scope>.weich"); if (w) w.remove(); x.weich = x.trotz = false; const v = this._fuss.querySelector(".vor"); if (v && v.textContent === "Trotzdem weiter" && !this._felder.some((y) => y.trotz)) v.textContent = "Weiter"; });   // was gerade berichtigt wird, ist nicht mehr falsch
+    ort.addEventListener("input", () => { x.fehler(""); const w = ort.querySelector(":scope>.weich"); if (w) w.remove(); x.weich = x.trotz = false; const v = this._fuss.querySelector(".vor"); if (v && v.textContent === "Trotzdem weiter" && !this._felder.some((y) => y.trotz)) v.textContent = this._ort && this._ort.r && this._ort.r.schritt === "uebernehmen" ? "\u00dcbernehmen" : "Weiter"; });   // was gerade berichtigt wird, ist nicht mehr falsch
     x.trotz = (fehler || "").includes(NOCHMAL);
     x.weich = /^Noch leer\. Zum \u00dcberspringen/.test(fehler || "") || (!fehler && !!f.weich);
     if (f.weich || x.weich) {   // kein Fehler, nur ein Hinweis: "Trotzdem weiter" unten nimmt es an

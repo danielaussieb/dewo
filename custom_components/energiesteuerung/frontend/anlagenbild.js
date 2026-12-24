@@ -1109,8 +1109,8 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .ton-orange .k-wort { color: #e8820c; }
 .ton-gelb .z { color: #c99a06; }
 .ton-violett .k-wort { color: #7048e8; }
-.g-zeile { display: flex; gap: 6px; min-height: ${GESTALT.zeilen_abstand_px}px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; }
-.g-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: ${GESTALT.grau}; }
+.g-zeile { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; min-height: ${GESTALT.zeilen_abstand_px}px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; }
+.g-name { flex: 1 1 0; min-width: min-content; max-width: 100%; overflow-wrap: break-word; color: ${GESTALT.grau}; }
 .g-wert { flex: 0 0 auto; font-weight: 600; }
 .tank { height: auto; padding: 0; }
 .t-kopf { position: absolute; left: ${GESTALT.innen_links_px}px; right: 10px; top: 10px; z-index: 2; font-size: ${GESTALT.titel_px}px; font-weight: 800;
@@ -2748,7 +2748,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       for (const d of x.geraete) {
         const w = this._wert(d, "w");
         if (w.lc && (!lc || Date.parse(w.lc) > Date.parse(lc))) lc = w.lc;
-        if (w.st === "ok" && isFinite(w.n)) { gemessen = true; summe += Math.max(0, w.n); if (w.n > SCHWELLE_WORT_GERAET_W) laufen.push({ name: d.name || d.text || d.id, n: w.n }); }
+        if (w.st === "ok" && isFinite(w.n)) { gemessen = true; summe += Math.max(0, w.n); if (w.n > SCHWELLE_WORT_GERAET_W || this._laeuftSelbst(d)) laufen.push({ name: this._dingName(d), n: Math.max(0, w.n) }); }
       }
       // GRUNDLAST_KACHEL_V1 (Paket 10, D-08): mit der Rolle grundlast (Rechner grundlast.py) ist die grosse Zahl die Grundlast; was der Rechner
       // abzieht (WP, Heizstab, Auto: Attribut teile.abzug_je) laeuft als Geraet mit -- die Verbraucher-Dinge stehen schon oben in der Liste.
@@ -3496,7 +3496,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.setAttribute("data-rolle", "dialog");
     dlg.setAttribute("data-fenster", x.id);
     const kopf = el("div", "d-kopf");
-    kopf.appendChild(el("span", "d-titel", x.def.name));
+    kopf.appendChild(el("span", "d-titel", x.art === "geraet" ? this._dingName(x.ding) : x.def.name));
     if (x.art !== "gruppe" && this._istAdmin()) {   // QUELLEN_V1: Zahnrad = Rolle, Entity und ob sie liefert (nur lesen)
       const q = el("button", "d-quellen", "\u2699");
       q.type = "button";
@@ -3564,7 +3564,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (f === "plan") continue;   // WW_REICHT_V1: der Plan traegt nur das Wort der Kachel, kein eigener Wert
         const r = d.rollen[f];
         const ids = this._ids(r);
-        const name = d === x.ding ? (r.anzeige || r.schluessel || f) : (d.name || d.text || d.id);
+        const name = d === x.ding ? (r.anzeige || r.schluessel || f) : this._dingName(d);
         const liste2 = Array.isArray(r.entity_ids);
         this._dlgZeilen.push(this._dlgZeile(rumpf, name + (liste2 ? " (zusammen)" : ""), ids[0], d, f, -1, false));
         if (liste2) ids.forEach((id, i) => this._dlgZeilen.push(this._dlgZeile(rumpf, null, id, d, f, i, true)));
@@ -3603,6 +3603,14 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.remove();
   }
   // ---- SATZ_ANZEIGE_V1: Geraete (Sensor je Geraet) im Fenster ----
+  _dingName(d) {   // DING_NAME_V1: ein Geraet, das die App stellt, heisst im Fenster wie in Zeitband und Einrichtung (Name seines Sensors), sonst wie im Standort
+    const eid = this._geraetEid(d), o = eid && this._hass.states[eid], n = o && o.attributes && o.attributes.friendly_name;
+    return (typeof n === "string" && n.trim()) || d.name || d.text || d.id;
+  }
+  _laeuftSelbst(d) {   // STATUS_LAEUFT_V1: ein Haushaltsgeraet mitten im Programm laeuft, auch wenn es gerade kaum Strom braucht (Trocknen) -- wie Zeitband und Geraete-Fenster
+    const eid = this._geraetEid(d), o = eid && this._hass.states[eid], e = o && o.attributes && o.attributes.einmal;
+    return !!e && e.phase === "laeuft";
+  }
   _geraetEid(d) {   // die Entity des Sensors je Geraet, nur wenn es sie gibt (das Geraet stellt die App) -- sonst null
     if (!d || typeof d.id !== "string" || !GERAET_ID.test(d.id)) return null;
     const h = this._hass || {};
@@ -3636,7 +3644,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const b = el("button", "d-zeile");
     b.setAttribute("type", "button");
     b.setAttribute("data-geraet", d.id);
-    const n = el("span", "d-name", d.name || d.text || d.id), w = el("span", "d-wert", "\u2013"), a = el("span", "d-alter", "\u00a0");
+    const n = el("span", "d-name", this._dingName(d)), w = el("span", "d-wert", "\u2013"), a = el("span", "d-alter", "\u00a0");
     b.appendChild(n);
     b.appendChild(w);
     b.appendChild(a);
@@ -3720,12 +3728,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
   _aendern(schluessel, knopf) {   // AENDERN_V1 (REKONF_V1): Rolle vormerken (nur Admin), dann zur Seite der Integration -- dort "Neu konfigurieren"
     if (!this._istAdmin() || !this._hass || typeof this._hass.callWS !== "function" || knopf.disabled) return;
-    const hin = (ziel) => {
+    const hin = (ziel, z) => {
       this._dialogZu();
-      window.history.pushState(null, "", ziel);
+      window.history.pushState(z || null, "", ziel);
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     };
-    if (this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]) { hin("/" + EINRICHTEN_PFAD + "?rolle=" + encodeURIComponent(schluessel)); return; }
+    if (this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]) { hin("/" + EINRICHTEN_PFAD + "?rolle=" + encodeURIComponent(schluessel), { einrichtungVon: 1 }); return; }
     knopf.disabled = true;
     setzeText(knopf, "\u00d6ffnet \u2026");
     const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Geht nicht: " + String(t || "ohne Grund").slice(0, 120)); };
@@ -3860,6 +3868,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     for (const l of linien) for (const v of l.a) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
     const einheit = linien[0].r.einheit;
     if (einheit === "W" || einheit === "kW" || einheit === "%") lo = Math.min(lo, 0);
+    if (einheit === "W" && hi - lo < 10) hi = lo + 10;   // ACHSE_NULL_V1: durchgehend (fast) 0 W -> 0/5/11 W statt 0/1/1 W
     if (hi - lo < 1e-9) { hi = lo + 1; }
     const rand = (hi - lo) * 0.06;
     hi += rand;

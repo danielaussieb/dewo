@@ -2461,6 +2461,26 @@ def waechter_stand(ordner):
         return None
 
 
+FORT_S = 3600.0   # EVCC_WELCHER_V1: so lange muss unser Waermeerzeuger in einer vollstaendigen Antwort von evcc fehlen, bis unser now als erledigt gilt
+FORT_STUMM_S = 3 * 86400.0   # ... und so lange, wenn evcc keine oder unvollstaendige Ladepunkte nennt (nach einem Fehler startet es alle 15 Minuten neu, bis die Wallbox wieder da ist)
+
+
+def waerme_name(lp):
+    """EVCC_WELCHER_V1: so heisst ein Waerme-Ladepunkt -- hier und in der Einrichtung (gesicht.py evcc_waerme) gleich. '' ohne Namen: dann ist er nicht waehlbar, denn seine Stelle in der Liste wechselt."""
+    return ' '.join(str(lp.get('title') or '').split())
+
+
+def waerme_gewaehlt():
+    """EVCC_WELCHER_V1 (24.12.2026, zwei Waermeerzeuger in evcc: Heizung und Warmwasser): der Name, den der Mensch beim Uebernehmen als Waermepumpe gewaehlt hat (Kennwert evcc_name),
+    oder None. Wirft nie -- ist der Standort unlesbar, stellt schon der Rahmen nichts."""
+    try:
+        from basis import anlage as _a
+        w = [d['kennwerte']['evcc_name'] for d in _a.dinge() if d.get('platz') == 'waermepumpe' and (d.get('kennwerte') or {}).get('evcc_name')]
+        return ' '.join(str(w[0]).split()) or None if len(w) == 1 else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
 class EvccWaerme(EvccRahmen):
     """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
     treiber = 'evcc'   # WAERME_STELLT_V1 (P1-B32): der Standort nennt an sg_ready evcc; geerbt war 'eigen' -- jeder Lauf endete mit FREMD und stellte nichts
@@ -2471,12 +2491,14 @@ class EvccWaerme(EvccRahmen):
         if lp_nr is not None and (isinstance(lp_nr, bool) or not isinstance(lp_nr, int) or lp_nr < 1):
             raise ValueError('Ladepunkt-Nummer: ganze Zahl ab 1')
         self.lp_nr = lp_nr
+        self.gewaehlt = waerme_gewaehlt   # EVCC_WELCHER_V1
         self._totmann_vorgabe = None if totmann_aussen is None else bool(totmann_aussen)
         self._totmann_grund = None
         self.ablage = None   # ERNEUERN_EVCC_V1: <ordner>/<stellweg> (setzt schleife) -- dort test.json des Stellweg-Tests
         self._netz = []
         self._netz_bis = None
         self._nr = None
+        self._weg = False   # EVCC_WELCHER_V1: dieser Lauf schaltet nur den bisherigen Waermeerzeuger aus
         self._zw, self._modus = None, None   # START_ANGESAGT_V1: zustand['waerme'] und der Modus dieses Laufs (setzt lesen)
 
     @property
@@ -2501,12 +2523,80 @@ class EvccWaerme(EvccRahmen):
             w = [x for x in w if x[0] == self.lp_nr]
             if not w:
                 raise RuntimeError('Ladepunkt %d ist kein Waerme-Ladepunkt in evcc' % self.lp_nr)
+        n = self.gewaehlt() if w and self.lp_nr is None else None
+        if n is not None:   # EVCC_WELCHER_V1: der gewaehlte oder keiner -- nie der andere, auch wenn er allein uebrig ist
+            w = [x for x in w if waerme_name(x[1]) == n]
+            if len(w) != 1:
+                raise RuntimeError(('in evcc heissen zwei Waermeerzeuger "%s", bitte dort verschieden benennen' if w else 'in evcc fehlt der Waermeerzeuger "%s", bitte "Neu konfigurieren" waehlen') % n[:28])   # der Systemcheck zeigt 100 Zeichen
         if len(w) != 1:
-            raise RuntimeError('%d Waerme-Ladepunkte in evcc -- welcher, muss die Einrichtung sagen' % len(w) if w else 'kein Waerme-Ladepunkt in evcc')
+            if len({waerme_name(x[1]) for x in w} - {''}) < len(w):
+                raise RuntimeError('bitte jedem Waermeerzeuger in evcc einen eigenen Namen geben, dann "Neu konfigurieren" waehlen')
+            raise RuntimeError('in evcc stehen %d Waermeerzeuger, welcher die Waermepumpe ist, fragt "Neu konfigurieren"' % len(w) if w else 'kein Waerme-Ladepunkt in evcc')
         nr, lp = w[0]
         if lp.get('mode') not in ('off', 'now', 'minpv', 'pv', 'smart'):
             raise RuntimeError('Waerme-Ladepunkt %d: Modus %r unbekannt' % (nr, lp.get('mode')))
         return nr, lp
+
+    def _waehle(self, st, z):
+        """EVCC_WELCHER_V1 (24.12.2026): -> ((Nummer, Ladepunkt), weg). weg: dort steht noch unser now, aber er ist nicht (mehr) der, den die App schaltet -- umbenannt, anders gewaehlt, nicht mehr
+        eindeutig: erst geht er aus, dann gilt der neue oder kommt der Grund. Wirft, wo nur der Mensch sagen kann, welcher es ist. Vorher blieb der Treiber nach so einer Aenderung in evcc stehen, und
+        unser now mit ihm."""
+        T = lambda lp: str(lp.get('title') or lp.get('name') or '')
+        try:
+            neu, grund = self._lp(st), None
+        except RuntimeError as x:
+            neu, grund = None, x
+        v = next((x for x in enumerate(st.get('loadpoints') or [], 1) if z.get('vermisst') and isinstance(x[1], dict) and x[1].get('chargerFeatureHeating') is True and T(x[1]) == z['vermisst'] and x[1].get('mode')), None)
+        if v is not None and (v[1]['mode'] != 'now' or z.get('wir') is None and z.get('gesendet') is None):   # er war aus evcc verschwunden, waehrend unser now stand (dort abgeschaltet und wieder eingeschaltet)
+            z.pop('vermisst')
+            if v[1]['mode'] == 'now':
+                z.update(nr=v[0], titel=T(v[1]), wir='now', seit=self.uhr() - WAERME_MIN_LAUF_S)
+        nr, titel, fort = z.get('nr'), z.get('titel'), z.pop('fort_seit', None)
+        ohne_wahl = self.lp_nr is not None or self.gewaehlt() is None
+        gleich = nr is None or neu is not None and T(neu[1]) == (titel or '') and (bool(titel) or neu[0] == nr)
+        if nr is not None and 'now' in (z.get('wir'), z.get('gesendet')):
+            W = [(i + 1, lp) for i, lp in enumerate(st.get('loadpoints') or []) if isinstance(lp, dict) and lp.get('chargerFeatureHeating') is True]
+            N = sorted((x for x in W if titel and T(x[1]) == titel), key=lambda x: x[0] != nr)   # heissen zwei so, zuerst der an seiner Stelle: der andere laeuft vielleicht, weil der Mensch ihn eingeschaltet hat
+            alt = next((x for x in N + [y for y in W if y[0] == nr] if x[1].get('mode') == 'now'), None)   # am Namen erkannt, sonst an der Nummer
+            if alt is not None and (neu is None or alt[0] != neu[0] or not gleich and ohne_wahl):
+                return alt, True
+            if alt is None and not gleich:
+                L = [lp for lp in st.get('loadpoints') or [] if isinstance(lp, dict)]
+                da = bool(N) or any(x[0] == nr for x in W)
+                aus = any(titel and T(lp) == titel and lp.get('disabled') is True for lp in L)   # in evcc deaktiviert: ohne Modus und Merkmal, wieder aktiviert steht er auf now wie zuvor (gemessen an 0.319.0)
+                voll = bool(L) and all(lp.get('mode') for _n, lp in W) and not any(titel and T(lp) == titel and lp.get('chargerFeatureHeating') is not True and lp.get('disabled') is not True for lp in L)
+                laeuft = not N and any(lp.get('mode') == 'now' for _n, lp in W)
+                t = self.uhr()
+                fort = fort if _zahl(fort) and fort <= t else t
+                if not (da and voll) and (not titel or t - fort < (FORT_S if voll else FORT_STUMM_S)):   # evcc startet gerade, oder er fehlt ganz: er kann mit unserem now wiederkommen, also nichts vergessen
+                    if not aus:   # deaktiviert laeuft keine Frist
+                        z['fort_seit'] = fort
+                    if not voll:
+                        raise grund or RuntimeError('evcc meldet noch nicht, ob jeder Waermeerzeuger an oder aus ist')
+                    if laeuft and not aus:
+                        raise RuntimeError('bitte den laufenden Waermeerzeuger in evcc ausschalten, vermutlich hat ihn die App eingeschaltet')
+                    vergessen = neu is not None and not ohne_wahl   # der Mensch hat danach einen anderen gewaehlt
+                elif da and laeuft:
+                    raise RuntimeError('bitte den laufenden Waermeerzeuger in evcc ausschalten, vermutlich hat ihn die App eingeschaltet')
+                else:
+                    vergessen = True
+                if vergessen:
+                    if titel and not N:
+                        z['vermisst'] = titel
+                    for k in ('wir', 'seit', 'gesendet', 'gesendet_seit', 'fort_seit'):
+                        z.pop(k, None)
+        if grund is not None or not gleich and ohne_wahl:
+            n = next((waerme_name(lp) for lp in st.get('loadpoints') or [] if isinstance(lp, dict) and lp.get('disabled') is True and waerme_name(lp) and waerme_name(lp) == (self.gewaehlt() or titel)), None)
+            if n is not None:
+                raise RuntimeError('"%s" ist in evcc deaktiviert, bitte dort aktivieren oder "Neu konfigurieren" waehlen' % n[:18])
+        if grund is not None:
+            raise grund
+        if not gleich:
+            if ohne_wahl:   # ZP-Nr. 5: nie still einen anderen Ladepunkt fuer unseren halten
+                n = waerme_name(neu[1])
+                raise RuntimeError('in evcc heisst der Waermeerzeuger jetzt "%s", bitte "Neu konfigurieren" waehlen' % n[:18] if n else 'in evcc hat der Waermeerzeuger keinen Namen, bitte dort einen geben')
+            z.pop('angesagt', None)
+        return neu, False
 
     def faehigkeiten(self):
         return {'woerter': list(WAERME_WOERTER), 'zusaetze': ['netz_erlaubt', 'schwelle_w', 'gilt_bis', 'anhebung', 'stopp_akku_zuerst'], 'auskunft': list(WAERME_AUSKUNFT),
@@ -2568,18 +2658,14 @@ class EvccWaerme(EvccRahmen):
                 return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None,
                         'stellbar': False, 'grund': text, 'hinweise': []}
         st = self._state()
-        nr, lp = self._lp(st)
-        self._nr = nr
-        g_ = st.get('grid') if isinstance(st.get('grid'), dict) else {}
-        modus = lp['mode']
         if not isinstance(zustand.get('waerme'), dict):
             zustand['waerme'] = {}
         z = zustand['waerme']
-        titel = str(lp.get('title') or lp.get('name') or '')
-        if z.get('nr') not in (None, nr) or z.get('titel') not in (None, titel):   # ZP-Nr. 5: nie still einen anderen Ladepunkt fuer unseren halten
-            raise RuntimeError('Waerme-Ladepunkt gewechselt (war %s %r, jetzt %s %r) -- unser Zustand gilt nicht mehr, bitte in evcc pruefen'
-                               % (z.get('nr'), z.get('titel'), nr, titel))
-        z['nr'], z['titel'] = nr, titel
+        (nr, lp), self._weg = self._waehle(st, z)
+        self._nr = nr
+        g_ = st.get('grid') if isinstance(st.get('grid'), dict) else {}
+        modus = lp['mode']
+        z['nr'], z['titel'] = nr, z.get('titel') if self._weg else str(lp.get('title') or lp.get('name') or '')
         alt_n = z.get('netz') if isinstance(z.get('netz'), list) else []   # ZP-Nr. 10: die Messungen ueberleben --einmal
         self._netz = (alt_n[-1:] + [float(g_['power']) if _zahl(g_.get('power')) else None])[-2:]
         z['netz'] = self._netz
@@ -2630,6 +2716,8 @@ class EvccWaerme(EvccRahmen):
         if self._netz_bis:
             z['netz_bis'] = self._netz_bis
         roh = ist.get('roh') or {}
+        if self._weg:   # EVCC_WELCHER_V1: am bisherigen steht noch unser now
+            return {'modus': 'off'}
         ziel = WAERME_MODUS.get(soll.get('wort'))
         if ziel is None:
             return {}
@@ -2685,7 +2773,7 @@ class EvccWaerme(EvccRahmen):
         t0 = self.mono()
         m = (self._ziel or {}).get('modus')
         while True:
-            nr, lp = self._lp(self._state())
+            lp = dict(enumerate(self._state().get('loadpoints') or [], 1)).get(self._nr) or {}
             if lp.get('mode') == m:
                 return {'ok': True, 'hinweise': []}
             if self.mono() - t0 >= LP_NACHLAUF_S:
@@ -3139,6 +3227,48 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     absicht('frei', netz_erlaubt=True)
     lauf(f, g, o)
     chk('W9b Nummer 3 -> Ladepunkt 3 now (%s)' % f.post, f.post == [(3, 'now')])
+    # W9c EVCC_WELCHER_V1: der beim Uebernehmen gewaehlte Name -- nur dieser Eintrag, nie der andere; der Name wandert mit, wenn sich die Reihenfolge aendert
+    for name, alle, soll, wort in (('Heizstab', None, [(3, 'now')], None), ('Heat pump', None, [(2, 'now')], None), ('Ladepunkt 2', ['', 'Heizstab'], [], 'fehlt der Waermeerzeuger "Ladepunkt 2"'), ('Heizstab', ['', 'Heizstab'], [(3, 'now')], None),
+                                   ('Heizstab', ['Heizstab', 'Heat  pump '], [(2, 'now')], None), ('Heat pump', ['Heizstab', ' Heat  pump '], [(3, 'now')], None),
+                                   ('Therme', None, [], 'fehlt der Waermeerzeuger "Therme"'), ('Heizstab', ['Heizstab', 'Heizstab'], [], 'zwei Waermeerzeuger "Heizstab"'), (None, None, [], '2 Waermeerzeuger'), (None, ['', 'Heizstab'], [], 'einen eigenen Namen'), (None, ['a', 'a'], [], 'einen eigenen Namen')):
+        f, g, o = neu(zwei=True)
+        g.gewaehlt = lambda n_=name: n_
+        for lp_, t_ in zip(f.st['loadpoints'][1:], alle or ()):
+            lp_['title'] = t_
+        absicht('frei', netz_erlaubt=True)
+        e = lauf(f, g, o)
+        chk('W9c gewaehlt %r unter %s -> %s (%s, %s)' % (name, alle, soll, f.post, str(e.get('grund') or e.get('fehler') or e.get('status'))[:160]), f.post == soll and (wort is None or wort in json.dumps(e, ensure_ascii=False).replace('\\"', '"')))
+    lang_ = 'Luft-Wasser-Waermepumpe im Keller hinten links neben der Treppe'
+    for titel_, alt_t in (([lang_, lang_], None), (['a', 'b'], None), (['a', None], None), ([lang_], 'Heat pump')):   # der Systemcheck zeigt hinter "Geraet nicht lesbar: RuntimeError: " 100 Zeichen
+        g = EvccWaerme('http://127.0.0.1:7070')
+        g.gewaehlt = lambda n_=(None if None in titel_ or alt_t else lang_): n_
+        st_ = {'loadpoints': [{'title': t_, 'mode': 'now', 'chargerFeatureHeating': True} for t_ in titel_]}
+        for z_ in ({'nr': 1, 'titel': alt_t} if alt_t else {}, {'nr': 9, 'titel': 'x', 'wir': 'now'}):
+            try:
+                g._waehle(st_, z_)
+                x_ = 'kein Fehler'
+            except RuntimeError as ex_:
+                x_ = str(ex_)
+            chk('W9g der Satz passt in den Systemcheck: %d Zeichen, %s' % (len(x_), x_), ('bitte' in x_ or 'fragt "Neu konfigurieren"' in x_) and len(x_) <= 100 and ' -- ' not in x_)
+    f, g, o = neu()
+    g.gewaehlt = lambda: 'Therme'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    chk('W9d nur noch ein anderer Waermeerzeuger da -> nichts (%s)' % f.post, f.post == [])
+    f, g, o = neu(zwei=True, lp_nr=3)
+    g.gewaehlt = lambda: 'Heat pump'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    chk('W9e die Nummer aus dem Aufruf geht vor (%s)' % f.post, f.post == [(3, 'now')])
+    from basis import anlage as an_
+    alt_ = an_.dinge
+    try:
+        for D_, soll in (([{'platz': 'waermepumpe', 'kennwerte': {'evcc_name': ' Heat  pump '}}, {'platz': 'heizstab', 'kennwerte': {'evcc_name': 'x'}}], 'Heat pump'), ([{'platz': 'waermepumpe', 'kennwerte': {}}], None),
+                         ([{'platz': 'waermepumpe'}], None), ([], None), (None, None)):
+            an_.dinge = lambda d_=D_: d_
+            chk('W9f waerme_gewaehlt %s -> %r' % (D_, soll), waerme_gewaehlt() == soll)
+    finally:
+        an_.dinge = alt_
     # W10 beenden: nur unser now -> off
     f, g, o = neu()
     absicht('frei', netz_erlaubt=True)
@@ -3209,7 +3339,236 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     lauf(f, g, o)
     f.st['loadpoints'].insert(0, {'title': 'Neu', 'mode': 'off', 'chargerFeatureHeating': False})
     e = lauf(f, g, o, 60)
-    chk('W5b Nummer gewechselt -> FEHLER, nichts gesendet (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('FEHLER'))
+    chk('W5b derselbe Name an anderer Stelle -> es bleibt unserer (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('OK'))
+    absicht('normal')
+    lauf(f, g, o, 2000)
+    chk('W5b2 und wird dort ausgeschaltet (%s)' % f.post, f.post == [(2, 'now'), (3, 'off')])
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['title'] = 'Therme'
+    e = lauf(f, g, o, 60)
+    chk('W5b3 anderer Name, keiner gewaehlt -> erst geht unser now aus (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('OK'))
+    e = lauf(f, g, o, 120)
+    chk('W5b3b dann FEHLER mit dem Ausweg (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('FEHLER') and 'jetzt \\"Therme' in json.dumps(e))
+    f, g, o = neu()
+    absicht('normal')
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['title'] = 'Therme'
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o, 60)
+    chk('W5b4 dasselbe, ohne dass etwas von uns steht -> auch FEHLER: wer das ist, weiss nur der Mensch (%s, %s)' % (f.post, e.get('status')), f.post == [] and str(e.get('status')).startswith('FEHLER'))
+    # W5d EVCC_WELCHER_V1: der Mensch waehlt einen anderen -- erst geht der bisherige aus, dann gilt der neue; ein now des Menschen bleibt
+    zs_ = lambda o_: json.load(open(os.path.join(o_, 'sg_ready', 'zustand.json')))['waerme']
+
+    def umzug(vorher, weg=None, titel=None):
+        f_, g_, o_ = neu(zwei=True)
+        g_.gewaehlt = lambda: 'Heat pump'
+        absicht('frei', netz_erlaubt=True)
+        if vorher:
+            lauf(f_, g_, o_)
+        else:
+            absicht('normal'); lauf(f_, g_, o_); absicht('frei', netz_erlaubt=True)
+        g_.gewaehlt = lambda: 'Heizstab'
+        if weg:
+            f_.st['loadpoints'][1]['mode'] = weg
+        if titel:
+            f_.st['loadpoints'][1]['title'] = titel
+        return f_, g_, o_
+    f, g, o = umzug(True)
+    e = lauf(f, g, o, 60)
+    chk('W5d unser now am bisherigen -> der geht zuerst aus, auch im Mindestlauf (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('OK') and zs_(o)['nr'] == 2)
+    lauf(f, g, o, 120)
+    chk('W5d2 danach der neue (%s)' % f.post, f.post == [(2, 'now'), (2, 'off'), (3, 'now')] and zs_(o)['nr'] == 3 and zs_(o)['titel'] == 'Heizstab')
+    f, g, o = umzug(True)
+    rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+    chk('W5d3 der Rueckzug schaltet den bisherigen aus (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    f, g, o = umzug(False, weg='now')
+    lauf(f, g, o, 60)
+    chk('W5d4 am bisherigen steht nichts von uns -> sein now bleibt, der neue gilt sofort (%s)' % f.post, f.post == [(3, 'now')])
+    f, g, o = umzug(True)
+    f.st['loadpoints'][2]['mode'] = 'now'
+    e = lauf(f, g, o, 60)
+    chk('W5d8 der neue laeuft schon von Hand -> geprueft wird der bisherige (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('OK'))
+    f, g, o = umzug(True, weg='off')
+    lauf(f, g, o, 60)
+    chk('W5d5 der bisherige ist schon aus -> der neue gilt sofort (%s, %s)' % (f.post, zs_(o).get('hand_bis')), f.post == [(2, 'now'), (3, 'now')] and not zs_(o).get('hand_bis'))
+    f, g, o = umzug(True, titel='Umbenannt')
+    lauf(f, g, o, 60)
+    lauf(f, g, o, 120)
+    chk('W5d6 der bisherige heisst jetzt anders -> an seiner Nummer erkannt, aus, dann der neue (%s)' % f.post, f.post == [(2, 'now'), (2, 'off'), (3, 'now')])
+    f, g, o = umzug(True, titel='Umbenannt')
+    f.st['loadpoints'].insert(0, {'title': 'Neu', 'mode': 'now', 'chargerFeatureHeating': False})
+    e = lauf(f, g, o, 60)
+    chk('W5d7 umbenannt und verschoben -> niemand weiss, wem das now gehoert, der Mensch schaltet aus (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and 'laufenden Waermeerzeuger in evcc ausschalten' in json.dumps(e))
+    f.st['loadpoints'][2]['mode'] = 'off'
+    lauf(f, g, o, 120)
+    chk('W5d7b danach geht es von selbst weiter (%s)' % f.post, f.post == [(2, 'now'), (4, 'now')])
+    # W5e Gegenleser: unser now steht, und in evcc aendert sich etwas -- es geht immer erst aus, dann kommt der Grund; auch im Rueckzug
+    heiz_ = lambda t_, m_='off': {'title': t_, 'mode': m_, 'chargerFeatureHeating': True}
+
+    def um_dazu(L):
+        L.append(heiz_('Heizstab'))
+
+    def um_gleich(L):
+        L.append(heiz_('Heat pump'))
+
+    def um_name(L):
+        L[1]['title'] = 'Therme'
+
+    def um_tausch(L):
+        L[1]['title'] = 'Heizstab'; L.append(heiz_('Heat pump'))
+    for wie, wahl, tun, danach in (('umbenannt', 'Heat pump', um_name, 'fehlt der Waermeerzeuger'), ('ohne Wahl, ein zweiter dazu', None, um_dazu, '2 Waermeerzeuger'), ('ein zweiter mit demselben Namen', 'Heat pump', um_gleich, 'heissen zwei'),
+                                   ('gewaehlt ist einer, den es nicht gibt', 'Kessel', um_dazu, 'fehlt der Waermeerzeuger'), ('die Namen getauscht', 'Heat pump', um_tausch, None)):
+        for rueckzug in (False, True):
+            f, g, o = neu()
+            g.gewaehlt = (lambda n_: lambda: n_)(None if wahl is None else 'Heat pump')
+            absicht('frei', netz_erlaubt=True)
+            lauf(f, g, o)
+            tun(f.st['loadpoints']); g.gewaehlt = (lambda n_: lambda: n_)(wahl)
+            if rueckzug:
+                rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+            else:
+                lauf(f, g, o, 60)
+            chk('W5e %s%s -> unser now geht aus (%s)' % (wie, ', Rueckzug' if rueckzug else '', f.post), f.post == [(2, 'now'), (2, 'off')])
+        e = lauf(f, g, o, 120)
+        chk('W5e danach %s (%s, %s)' % (danach or 'der richtige', f.post, e.get('status')), f.post[2:] == ([] if danach else [(3, 'now')]) and (danach is None or danach in json.dumps(e)))
+    f, g, o = umzug(True)
+    f.st['loadpoints'].insert(1, heiz_('Boiler', 'now'))
+    lauf(f, g, o, 60)
+    lauf(f, g, o, 120)
+    chk('W5e3 anders gewaehlt und verschoben -> am Namen erkannt, der fremde an seiner alten Stelle bleibt an (%s)' % f.post, f.post == [(2, 'now'), (3, 'off'), (4, 'now')])
+    # W5f Gegenleser: startet evcc nach einem Fehler, antwortet es bis zu 15 Minuten ohne Ladepunkte, ohne Merkmale oder ohne Modus -- unser now ist danach noch unseres
+    for wie, luecke in (('ohne loadpoints', lambda s_: s_.pop('loadpoints')), ('Liste leer', lambda s_: s_.update(loadpoints=[])), ('ohne Merkmal', lambda s_: [x.pop('chargerFeatureHeating', None) for x in s_['loadpoints']]),
+                        ('ohne Modus', lambda s_: [x.pop('mode', None) for x in s_['loadpoints']]), ('nur der andere', lambda s_: s_.update(loadpoints=[s_['loadpoints'][0], {'title': 'Auto 2', 'mode': 'off'}, heiz_('Boiler')])),
+                        ('der andere, noch ohne Modus', lambda s_: s_.update(loadpoints=[s_['loadpoints'][0], dict(heiz_('Boiler'), mode='')]))):
+        for wahl in ('Heat pump', None):
+            f, g, o = neu()
+            g.gewaehlt = (lambda n_: lambda: n_)(wahl)
+            absicht('frei', netz_erlaubt=True)
+            lauf(f, g, o)
+            heil = json.loads(json.dumps(f.st))
+            luecke(f.st)
+            e = lauf(f, g, o, 60)
+            mitte = list(f.post) if json.load(open(os.path.join(o, 'sg_ready', 'zustand.json'), encoding='utf-8'))['waerme'].get('wir') == 'now' else 'unser now vergessen, der Waechter wuesste nichts davon'
+            f.st.clear(); f.st.update(heil)
+            absicht('normal')
+            lauf(f, g, o, 3600)
+            chk('W5f evcc %s, Wahl %s -> danach geht unser now aus (%s, %s)' % (wie, wahl, f.post, str(e.get('grund') or e.get('fehler') or e.get('status'))[:90]), mitte == [(2, 'now')] and f.post == [(2, 'now'), (2, 'off')])
+    # W5j Gegenleser: fehlt er ganz, gilt unser now nach einer Stunde als erledigt -- wer danach an seine Stelle kommt und vom Menschen eingeschaltet wird, bleibt an; kommt er selbst mit unserem now wieder, geht er aus. Solange evcc keine Ladepunkte nennt, erst nach drei Tagen
+    for name, (wie, rest, wahl, stunden, bleibt) in ((n_, x_) for n_ in ('Boiler', 'Heat pump') for x_ in (('aus evcc entfernt', 1, None, 1.1, True), ('gerade erst entfernt', 1, None, 0.9, False), ('entfernt, mit Wahl', 1, 'Heat pump', 1.1, True), ('evcc startet seit zwei Tagen nicht', 0, None, 48, False), ('evcc nennt seit vier Tagen nichts', 0, None, 96, True))):
+        f, g, o = neu()
+        g.gewaehlt = (lambda n_: lambda: n_)(wahl)
+        absicht('frei', netz_erlaubt=True)
+        lauf(f, g, o)
+        heil = json.loads(json.dumps(f.st['loadpoints']))
+        f.st['loadpoints'] = heil[:rest]
+        absicht('normal')
+        lauf(f, g, o, 60)
+        lauf(f, g, o, 60 + stunden * 1800)
+        lauf(f, g, o, 60 + stunden * 3600)
+        f.st['loadpoints'] = heil[:1] + [heiz_(name, 'now')]
+        lauf(f, g, o, 120 + stunden * 3600)
+        lauf(f, g, o, 180 + stunden * 3600)
+        bleibt = bleibt and name == 'Boiler'
+        chk('W5j %s, Wahl %s, dann laeuft dort %s -> %s (%s)' % (wie, wahl, name, 'das now danach bleibt' if bleibt else 'unser now geht aus', f.post), f.post == [(2, 'now')] + ([] if bleibt else [(2, 'off')]))
+    # W5k ihm fehlt nur das Merkmal, und der Mensch waehlt derweil einen anderen: erst geht unseres aus
+    f, g, o = neu(zwei=True)
+    g.gewaehlt = lambda: 'Heat pump'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1].pop('chargerFeatureHeating')
+    lauf(f, g, o, 60)
+    g.gewaehlt = lambda: 'Heizstab'
+    e = lauf(f, g, o, 120)
+    mitte = list(f.post)
+    f.st['loadpoints'][1]['chargerFeatureHeating'] = True
+    lauf(f, g, o, 180)
+    lauf(f, g, o, 240)
+    chk('W5k ohne Merkmal, dann anders gewaehlt -> erst geht unseres aus (%s, %s)' % (f.post, e.get('status')), mitte == [(2, 'now')] and f.post == [(2, 'now'), (2, 'off'), (3, 'now')] and 'meldet noch nicht' in json.dumps(e))
+    # W5l Gegenleser: in evcc deaktiviert -- der Platz bleibt ohne Modus und Merkmal, wieder aktiviert steht unser now noch da: es geht aus, auch nach Tagen und auch, wenn der Mensch derweil einen anderen waehlte (der laeuft gleich)
+    for wahl, danach in (('Heat pump', None), (None, None), ('Heat pump', 'Heizstab')):
+        f, g, o = neu(zwei=wahl is not None)
+        g.gewaehlt = (lambda n_: lambda: n_)(wahl)
+        absicht('frei', netz_erlaubt=True)
+        lauf(f, g, o)
+        unser = f.st['loadpoints'][1]
+        f.st['loadpoints'][1] = {'name': 'lp-2', 'title': 'Heat pump', 'disabled': True}
+        e = lauf(f, g, o, 60)
+        if danach:
+            g.gewaehlt = (lambda n_: lambda: n_)(danach)
+            lauf(f, g, o, 120)
+        absicht('normal')
+        lauf(f, g, o, 7200)
+        lauf(f, g, o, 4 * 86400)
+        merkt = danach or json.load(open(os.path.join(o, 'sg_ready', 'zustand.json'), encoding='utf-8'))['waerme'].get('wir') == 'now'   # der Waechter braucht es, falls die App derweil steht
+        f.st['loadpoints'][1] = unser
+        lauf(f, g, o, 4 * 86400 + 60)
+        lauf(f, g, o, 4 * 86400 + 120)
+        x_ = json.dumps(e, ensure_ascii=False)
+        chk('W5l deaktiviert, Wahl %s, danach %s -> unser now geht aus, sobald er wieder da ist (%s)' % (wahl, danach, f.post), merkt and '\\"Heat pump\\" ist in evcc deaktiviert' in x_ and f.post == [(2, 'now')] + ([(3, 'now'), (3, 'off')] if danach else []) + [(2, 'off')])
+    # W5n Gegenleser: ein aelteres evcc nennt keinen Namen -- am Namen ist er nicht wiederzuerkennen, also bleibt unser now gemerkt
+    f, g, o = neu()
+    f.st['loadpoints'][1]['title'] = ''
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    unser = f.st['loadpoints'].pop(1)
+    absicht('normal')
+    for t_ in (60, 3000, 7200):
+        lauf(f, g, o, t_)
+    f.st['loadpoints'].append(unser)
+    lauf(f, g, o, 7260)
+    chk('W5n ohne Namen, nach zwei Stunden wieder da -> unser now geht aus (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    # W5m Gegenleser: fehlte er, waehrend die App schon den anderen schaltet, und kommt er ausgeschaltet wieder, gehoert ein spaeteres now dort dem Menschen
+    f, g, o = neu(zwei=True)
+    g.gewaehlt = lambda: 'Heat pump'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    unser = dict(f.st['loadpoints'].pop(1), mode='off')
+    g.gewaehlt = lambda: 'Heizstab'
+    lauf(f, g, o, 60)
+    f.st['loadpoints'].append(unser)
+    lauf(f, g, o, 120)
+    unser['mode'] = 'now'
+    lauf(f, g, o, 180)
+    absicht('normal')
+    lauf(f, g, o, 7200)
+    lauf(f, g, o, 7260)
+    chk('W5m kommt ausgeschaltet wieder, der Mensch schaltet ihn ein -> bleibt an (%s)' % f.post, f.post == [(2, 'now'), (2, 'now'), (2, 'off')])
+    f, g, o = neu()
+    g.gewaehlt = lambda: 'Heat pump'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'].insert(1, heiz_('Boiler'))
+    lauf(f, g, o, 60)
+    f.st['loadpoints'][1].update(title='Heat pump', mode='now')
+    lauf(f, g, o, 60)
+    e = lauf(f, g, o, 60)
+    chk('W5g zwei heissen jetzt gleich, beide an -> unseres geht aus, das des Menschen nicht, dann der Grund (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (3, 'off')] and 'heissen zwei' in json.dumps(e))
+    f, g, o = neu()
+    g.gewaehlt = lambda: 'Heat pump'
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'].insert(1, heiz_('Heat pump'))
+    lauf(f, g, o, 60)
+    chk('W5g2 ein zweiter gleichen Namens rueckt an seine Stelle -> unseres geht trotzdem aus (%s)' % f.post, f.post == [(2, 'now'), (3, 'off')])
+    f, g, o = neu()
+    g.gewaehlt = lambda: None
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1].update(title='', mode='off')
+    e = lauf(f, g, o, 60)
+    chk('W5h ohne Namen -> der Grund sagt, wo er hingehoert (%s)' % e.get('status'), f.post == [(2, 'now')] and 'keinen Namen, bitte dort einen geben' in json.dumps(e))
+    f, g, o = neu()
+    g.gewaehlt = lambda: None
+    for x_ in f.st['loadpoints']:
+        x_.pop('title', None); x_.pop('name', None)
+    absicht('normal')
+    lauf(f, g, o)
+    f.st['loadpoints'].insert(0, {'mode': 'off'})
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o, 60)
+    chk('W5i nie benannt und an eine andere Stelle gerueckt -> nichts, der Grund (%s, %s)' % (f.post, e.get('status')), f.post == [] and 'keinen Namen, bitte dort einen geben' in json.dumps(e))
     # W10d ZP-Nr. 7: Beenden direkt nach verlorener Antwort -> off
     f, g, o = neu()
     f.verliere = 1

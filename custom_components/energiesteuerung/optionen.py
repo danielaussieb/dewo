@@ -74,10 +74,10 @@ from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
-from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, mit_eingabe, vorhandene
+from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, grund_klar, mit_eingabe, vorhandene
 from .ohmpilot_ha import OhmpilotOptionen   # OHMPILOT_V1
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
-                      nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
+                      evcc_da, evcc_waerme, nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
 NETZ_BESTAETIGEN = True   # NETZ_BESTAETIGEN_V1 (K3). Rueckweg: sed -i 's/^NETZ_BESTAETIGEN = True/NETZ_BESTAETIGEN = False/' optionen.py (ohne eigene Bestaetigung wie V1)
@@ -157,6 +157,7 @@ WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
 WORT_APP = 'hier hinzugef\u00fcgt'
 WORT_BASIS = 'aus der Einrichtung'
+WORT_EMPFIEHLT = 'empfiehlt nur, schaltet nicht'   # NUR_EMPFOHLEN_V1
 WORT_MISST = 'wird nur gemessen'   # GERAET_AN_V1: noch ohne Steuerung
 TEST_TEXT = {'laeuft': 'Schalt-Test l\u00e4uft', 'bestanden': 'Schalt-Test bestanden', 'fehl': 'Schalt-Test nicht bestanden', 'keiner': 'noch kein Schalt-Test',
              'kein_test': 'Schalt-Test nicht gelaufen'}
@@ -328,7 +329,29 @@ def start_hinweis(block, ziele):
                                             'steht eine Nachricht in Home Assistant. Aufs Handy kommt sie, sobald du unter \u201eWer bekommt Meldungen?\u201c eines ausw\u00e4hlst.')
 
 
-def geraete_wahl(zustand, standort):
+RAHMEN_WARTET_S = 3600   # RAHMEN_WARTET_V1: so lange nach Test oder Einschalten ist es normal, dass der Treiber noch nicht laeuft (sonst ein bis zwei Minuten)
+
+
+def rahmen_wartet(s, t, jetzt):
+    """RAHMEN_WARTET_V1: Der Rahmen fuers Autoladen ist geprueft und eingeschaltet, sein Treiber schaltet aber nicht -> {'probe': Satz, 'steht': bool}. Die erste Stunde nach Test oder
+    Einschalten wartet er nur, danach steht dort, dass er nicht schaltet und woran es liegt. Rein."""
+    ab = [z for z in (sa.zeit(t.get('bestanden_am')), sa.zeit(s.get('an_seit'))) if z is not None]
+    if ab and (jetzt - max(ab)).total_seconds() < RAHMEN_WARTET_S:
+        return {'probe': 'schaltet gleich, meist in ein bis zwei Minuten', 'steht': False}
+    k = _d(s.get('kanal'))
+    st = sa.zeit(k.get('stand'))
+    if st is None or (jetzt - st).total_seconds() > RAHMEN_WARTET_S:
+        g = 'Die Steuerung \u00fcber evcc l\u00e4uft nicht. Pr\u00fcfe die Adresse von evcc oder starte die App neu'
+    elif s.get('an_moeglich') is False and 'nicht scharf' in str(s.get('an_grund')):
+        g = 'In den Angaben zu deinem Haus ist es gesperrt'
+    elif str(k.get('status')).startswith('FEHLER'):
+        g = 'evcc antwortet nicht richtig'
+    else:
+        g = 'Die App rechnet hier nur mit. Pr\u00fcfe in ihrer Konfiguration den Haken \u201eGer\u00e4te schalten\u201c'
+    return {'probe': 'schaltet nicht: ' + g, 'steht': True}
+
+
+def geraete_wahl(zustand, standort, jetzt=None):
     """zustand (GET zustand) + standort (GET standort) -> [{stellweg, id, name, quelle, scharf, steller, profil, zahl, test, block}] in der Reihenfolge
     des Zustands. quelle: das Feld des Motors, sonst app, wenn die id im Overlay steht, sonst basis. block: der Block GERAET aus dem Overlay (nur app)."""
     O = {_d(x).get('id'): _d(x) for x in _l(_d(_d(standort).get('overlay')).get('dinge_dazu'))}
@@ -352,8 +375,11 @@ def geraete_wahl(zustand, standort):
         if r_ and not r_.get('verwaist') and s_ and not any(x['stellweg'] == RAHMEN_SW for x in out):
             t_ = _d(s_.get('test'))
             hand_ = s_.get('scharf') is False and bool(s_.get('seit'))   # RAHMEN_AN_AUS_V1: von Hand aus (auch fuers Uebernehmen) -- das gilt, bis ihn jemand wieder einschaltet
-            out.append({'stellweg': RAHMEN_SW, 'id': RAHMEN_SW, 'name': RAHMEN_NAME, 'quelle': 'basis', 'scharf': s_.get('stellt_hier') is True and not hand_, 'hand_aus': hand_,
+            wartet_ = s_.get('scharf') is True and s_.get('stellt_hier') is False and bool(t_.get('bestanden_am'))   # RAHMEN_WARTET_V1 (Messung an der ganzen App: bis zum ersten Plan stand er minutenlang als aus da)
+            out.append({'stellweg': RAHMEN_SW, 'id': RAHMEN_SW, 'name': RAHMEN_NAME, 'quelle': 'basis', 'scharf': (s_.get('stellt_hier') is True or wartet_) and not hand_, 'hand_aus': hand_,
                         'steller': STELLER_EIGEN, 'profil': False, 'zahl': False, 'test': 'bestanden' if t_.get('bestanden_am') else 'keiner', 'block': None})
+            if wartet_ and not hand_:
+                out[-1].update(rahmen_wartet(s_, t_, jetzt or dt_util.now()))
     for sw, name in EVCC_STELLT.items():   # AKKU_EVCC_APP_V1
         s_ = _d(_d(_d(_d(zustand).get('schutz')).get('stellwege')).get(sw))
         if s_ and _d(_d(standort).get('steller')).get(sw) == STELLER_EVCC and not any(x['stellweg'] == sw for x in out):
@@ -381,9 +407,27 @@ def geraete_liste(zustand, standort):
     return L
 
 
+def laeuft_nach(x):
+    """LAEUFT_NACH_V1 (P1-C28): was die App eingeschaltet hat, schaltet sie nach dem Ausschalten der Automatik noch selbst aus, aber erst nach der Mindestlaufzeit
+    (treiber_geraet.py nachsorge B). Der Satz dazu, sonst ''. Rein."""
+    b = _d(x.get('block'))
+    s = _d(b.get('schalten'))
+    if s.get('art') != 'schalter' or s.get('normal') != 'aus' or not (_zahl(_d(b.get('schutz')).get('min_lauf_min')) or 0) > 0:
+        return ''
+    return ' L\u00e4uft es gerade, weil die App es eingeschaltet hat, schaltet sie es nach seiner Mindestlaufzeit noch aus.'
+
+
+def empfiehlt(x):
+    """NUR_EMPFOHLEN_V1: die App nennt fuer dieses Geraet nur die beste Zeit (schalten.art empfehlung); einen Schalt-Test oder ein Einschalten gibt es nicht. Ist es
+    noch eingeschaltet (frueher anders geschaltet), bleibt der Weg zum Ausschalten. Rein."""
+    return not x.get('scharf') and _d(_d(x.get('block')).get('schalten')).get('art') == 'empfehlung'
+
+
 def geraet_label(x):
     if x.get('gemessen'):
         return '%s \u00b7 %s' % (x['name'], WORT_MISST)
+    if empfiehlt(x):
+        return '%s \u00b7 %s \u00b7 %s' % (x['name'], WORT_EMPFIEHLT, WORT_APP if x['quelle'] == 'app' else WORT_BASIS)
     t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
     if x.get('test') in TEST_TEXT and (not x['scharf'] or x['test'] == 'laeuft'):
         t.append(TEST_TEXT[x['test']])
@@ -398,6 +442,8 @@ def aktionen(x):
     Einrichtung mit eigenem Schaltweg, dort heisst Entfernen Zuruecksetzen), nur aus. Ein nur gemessenes Geraet laesst sich steuern."""
     if x.get('gemessen'):
         return ['steuern']
+    if empfiehlt(x):
+        return (['zuruecksetzen' if x.get('basis') else 'entfernen'] if x['quelle'] == 'app' else []) + ['aendern']
     if RAHMEN_GERAET and x.get('stellweg') == RAHMEN_SW and x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: der Test (scharf: Marker nach bestandenem Test); RAHMEN_AN_AUS_V1: aus, solange er laeuft, und wieder ein
         return ['stellweg_test'] + (['test_ansehen'] if x.get('ansehen') else []) + (['scharf_aus'] if x['scharf'] else ['scharf_an'] if x.get('hand_aus') and x.get('test') == 'bestanden' else [])
     A = []
@@ -441,12 +487,24 @@ def es_fehlt(zustand, x, programm=False):
     return 'an' if 'scharf_an' in A and not gesperrt else None
 
 
-def test_aelter(zustand, sw, e):
-    """Der angesehene Test ist bestanden, die App hat das Geraet aber danach selbst ausgeschaltet und verlangt vor dem Einschalten einen neuen (Motor an_pruefen). Ein frischer Test ist
-    juenger als das Abschalten, auch wenn der Zustand hier noch der von vorhin ist. Rein."""
+TEST_FRISCH_S = 300   # so lange nach dem Test kann der Zustand hier noch der von vorher sein
+
+
+def an_gesperrt(zustand, sw, e, jetzt):
+    """AN_GESPERRT_V1: Der angesehene Test ist bestanden, die App lehnt das Einschalten aber ab (Motor an_pruefen) -> 'aus' (sie hat das Geraet danach selbst ausgeschaltet und will
+    einen neuen Test), 'alt' (der Test gilt nicht mehr: aelter als 30 Tage oder ein anderer Schaltweg), 'haus' (die Angaben zum Haus sperren es, ein Test hilft nicht) oder None.
+    Ein frischer Test ist juenger als der Zustand hier: dann zaehlt nur, was ein Test nicht aendert. Rein."""
     s = _d(_d(_d(_d(zustand).get('schutz')).get('stellwege')).get(sw))
-    aus, um = sa.zeit(s.get('seit')), sa.zeit(_d(e).get('stand'))
-    return s.get('an_moeglich') is False and 'erst den Test' in str(s.get('an_grund')) and s.get('von') == 'Motor' and aus is not None and um is not None and um <= aus
+    if s.get('an_moeglich') is not False:
+        return None
+    g, um, aus = str(s.get('an_grund')), sa.zeit(_d(e).get('stand')), sa.zeit(s.get('seit'))
+    if 'nicht scharf' in g:
+        return 'haus'
+    if 'erst den Test' not in g or um is None:
+        return None
+    if s.get('von') == 'Motor' and aus is not None and um <= aus:
+        return 'aus'
+    return 'alt' if (jetzt - um).total_seconds() > TEST_FRISCH_S else None
 
 
 def probe_dauer(x):
@@ -493,12 +551,25 @@ def einst_filter(E, plaetze):
             and all(p in plaetze for p in _l(x.get('nur_alle')))}
 
 
-def einst_regler(E, S, da):
+URLAUB_EINST = ('urlaub_notgrenze_c', 'urlaub_vorheiz_h', 'urlaub_auslauf_h')
+
+
+def einst_urlaub(E, K, V):
+    """URLAUB_ALLE_V1: die Einstellungen zum Urlaub, die an diesem Haus auch ohne Regler in Home Assistant wirken -> Menge der ids. V: Vorlagen der eingerichteten Geraete (GET
+    standort geraete_vorlagen). Die Heizkurve und jede Heizung, die ihr Haus selbst warm haelt, brauchen die Notgrenze;
+    vor der Abreise faengt nur an, was traege ist (Heizkurve, Speicherheizung), zur Rueckkehr alles."""
+    A = {'kurve' if v == 'heizkurve' else _d(_d(_d(K).get('geraete_vorlagen')).get(v)).get('abwesend') for v in _l(V)}
+    W = {'urlaub_notgrenze_c': {'kurve', 'tiefer', 'weniger'}, 'urlaub_vorheiz_h': {'kurve', 'tiefer', 'weniger', 'aus', 'sonne', 'selbst'}, 'urlaub_auslauf_h': {'kurve', 'weniger'}}
+    return {i for i in URLAUB_EINST if i in E and A & W[i]}
+
+
+def einst_regler(E, S, da, auch=()):
     """NUR_WIRKT_V1: eine Einstellung mit nur_regler (Urlaub) gehoert zu einem Regler in Home Assistant, den es nur an manchen Haeusern gibt: ohne ihn bewirkt sie
-    nichts und wird nicht gezeigt. S: einst_stand. Unklar (der Motor nennt die Entity nicht oder weiss gerade nicht, ob es sie gibt) -> zeigen, der Grund steht im Feld."""
+    nichts und wird nicht gezeigt. S: einst_stand. Unklar (der Motor nennt die Entity nicht oder weiss gerade nicht, ob es sie gibt) -> zeigen, der Grund steht im Feld.
+    auch: ids, die hier trotzdem wirken (einst_urlaub)."""
     def weg(s):
         return 'entity' in s and (s['entity'] is None or (s.get('entity_da') is False and not da(s['entity'])))
-    return {i: x for i, x in E.items() if x.get('nur_regler') is not True or not weg(_d(S.get(i)))}
+    return {i: x for i, x in E.items() if x.get('nur_regler') is not True or i in auch or not weg(_d(S.get(i)))}
 
 
 def einst_baustein(E, B, ST=None):
@@ -658,12 +729,19 @@ def netz_bestaetigen(ziele, vor):
     return vor in (NETZ_NIE, None) and ziele.get('netz_fuer_wp', NETZ_NIE) != NETZ_NIE
 
 
-def netz_text(K, w):
-    """NETZ_BESTAETIGEN_V1: katalog + neuer Wert -> {neu, erklaerung} fuer die Seite der Bestaetigung (Klartext aus dem Katalog)."""
+NETZ_AUSNAHMEN = ' (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c)'
+NETZ_URLAUB = ' (Ausnahme: das Vorheizen vor der R\u00fcckkehr aus dem Urlaub)'   # URLAUB_ALLE_V1: hier gibt es nur die Felder "Urlaub ab" und "Urlaub bis"
+
+
+def netz_text(K, w, regler=True):
+    """NETZ_BESTAETIGEN_V1: katalog + neuer Wert -> {neu, erklaerung} fuer die Seite der Bestaetigung (Klartext aus dem Katalog). regler: gibt es hier die beiden Regler der
+    Ausnahmen? Ohne sie faellt der Satz weg; 'urlaub': es gibt nur die eigenen Felder fuer den Urlaub."""
     zz = _d(_d(_d(K).get('ziele')).get('netz_fuer_wp'))
     neu = next((t for x, t in ziel_werte(K, 'netz_fuer_wp') if x == w), str(w))
     h = _d(zz.get('werte_hinweis')).get(w)
     a = zz.get('anzeige')
+    if isinstance(a, str) and regler is not True:
+        a = a.replace(NETZ_AUSNAHMEN, NETZ_URLAUB if regler == 'urlaub' else '')
     erk = '\n\n'.join(x.strip().replace(' -- ', ' \u2013 ') for x in (a, h) if isinstance(x, str) and x.strip())
     return {'neu': neu, 'erklaerung': erk}
 
@@ -771,13 +849,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         """Der eine Weg zum Motor fuer Handlungen (scharf ueber schutz_befehl, sonst motor_befehl) -> Antwort; HomeAssistantError wie dort."""
         return await (schutz_befehl(self.hass, pfad, body) if pfad == PFAD_SCHARF else motor_befehl(self.hass, pfad, body))
 
-    async def _senden(self, pfad, body, ok_text):
+    async def _senden(self, pfad, body, ok_text, klar=str):
         try:
             res = await self._befehl(pfad, body)
         except HomeAssistantError as x:
-            return self._nein(x)
+            return self._nein(klar(x))
         if res.get('ok') is False:
-            return self._nein(res.get('grund'))
+            return self._nein(klar(res.get('grund')))
         return self._fertig(ok_text)
 
     async def async_step_init(self, user_input=None):
@@ -887,11 +965,20 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         self._ueb_evcc = evcc_vorschlag([{'host': ev_}]) if ev_ else ''
         if ev_ and not self._ueb_evcc:
             fehlt['evcc'] = 'evcc_adresse'
+        elif ev_ and not fehlt and user_input.get('was') == 'uebernehmen' and self._ueb_evcc != getattr(self, '_ueb_stumm', None) and not await evcc_da(self.hass, self._ueb_evcc):   # EVCC_ERREICHT_V1: ein Tippfehler fiel erst auf, wenn das Auto nicht lud
+            fehlt['evcc'], self._ueb_stumm = 'evcc_stumm', self._ueb_evcc   # dieselbe Adresse ein zweites Mal: evcc ist nur gerade aus
+        E_ = self._ueb_E if getattr(self, '_ueb_E', None) is not None else E   # ZP 20a: genau der gezeigte Entwurf
         if user_input is not None and not fehlt:
             w = user_input.get('was')
             if w not in UEB_WAHL:
                 return self._nein('keine Auswahl')
-            return await self._ueb_senden(w, self._ueb_E if getattr(self, '_ueb_E', None) is not None else E)   # ZP 20a: genau der gezeigte Entwurf
+            WP_ = await self._wp_in_evcc(E_) if w == 'uebernehmen' else ([], None, False)   # EVCC_WELCHER_V1
+            n_ = user_input.get('evcc_wp')
+            if WP_[0] and n_ not in WP_[0]:
+                fehlt['evcc_wp'] = 'waehlen'
+            else:   # antwortet evcc jetzt nicht, gilt, was der Mensch eben gewaehlt hat
+                n_ = n_ or WP_[1]
+                return await self._ueb_senden(w, self._wp_eintragen(E_, n_) if n_ and w == 'uebernehmen' else E_)
         try:
             res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, dict({'aktion': 'zeigen', 'entwurf': E, 'von': await self._von()}, **self._evcc_mit()))
         except HomeAssistantError as x:
@@ -905,14 +992,48 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             self._K = await self.hass.async_add_executor_job(katalog_lesen) or {}
         W_ = user_input or {}
         S_ = {vol.Optional('evcc', description={'suggested_value': ev_}): selector.TextSelector()} if ev_ or (res.get('zugang') or {}).get('evcc_fehlt') else {}   # EVCC_FRAGE_V1
+        WP_ = await self._wp_in_evcc(E, st_)   # EVCC_WELCHER_V1
+        if WP_[0]:
+            vor_ = W_['evcc_wp'] if W_.get('evcc_wp') in WP_[0] else WP_[1]
+            S_[vol.Optional('evcc_wp', default=vor_) if vor_ else vol.Optional('evcc_wp')] = selector.SelectSelector(selector.SelectSelectorConfig(options=WP_[0], mode=selector.SelectSelectorMode.LIST))
         S_[vol.Optional('was', default=W_['was']) if W_.get('was') in UEB_WAHL else vol.Optional('was')] = selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items() if k_ != 'verwerfen' or not res.get('pruefstandort_vorher')], mode=selector.SelectSelectorMode.LIST))
-        return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema(S_), description_placeholders={'text': self._ueb_text(res, E, True)})
+        return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema(S_), description_placeholders={'text': self._ueb_text(res, E, True) + ('\n\nIn evcc hat nicht jeder W\u00e4rmeerzeuger einen eigenen Namen. Gib ihn dort ein, sonst findet die App deine W\u00e4rmepumpe nicht.' if WP_[2] else '')})
 
     def _evcc_mit(self):
         """UEB_FUEHRT_V1: die Adresse aus dem Feld (EVCC_FRAGE_V1) oder aus der evcc-Integration geht mit; der Motor nimmt sie nur, wenn er noch keine hat."""
         u = getattr(self, '_ueb_evcc', '') or evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG else ''
         return {'evcc': u} if u else {}
+
+    async def _wp_in_evcc(self, E, st=None):
+        """EVCC_WELCHER_V1 (24.12.2026): schaltet evcc die W\u00e4rmepumpe und f\u00fchrt es mehrere W\u00e4rmeerzeuger (oder den gew\u00e4hlten nicht mehr), muss der Mensch sagen, welcher es ist
+        -> (ihre Namen, der bisher gew\u00e4hlte oder None, einem fehlt der eigene Name); f\u00fchrt es nur einen -> ([], sein Name, False): der geht mit, damit die App ihn wiedererkennt, wenn dort
+        ein zweiter dazukommt. Antwortet evcc nicht, fragt die Seite nicht; dann sagt es der Schalt-Test."""
+        wp = next((d for d in E.get('dinge') or [] if isinstance(d, dict) and d.get('platz') == 'waermepumpe'), None)
+        if wp is None or (E.get('stellwege') or {}).get('sg_ready') != STELLER_EVCC:
+            return [], None, False
+        from .config_flow import app_kann
+        st = await standort_holen(self.hass) if st is None else st
+        if 'evcc_name' not in app_kann(st):   # KANN_V1: eine \u00e4ltere App lehnt den Kennwert ab
+            return [], None, False
+        try:
+            zg = await motor_befehl(self.hass, PFAD_ZUGANG, {'aktion': 'zeigen', 'von': await self._von()})
+        except HomeAssistantError:
+            zg = {}
+        u = ((zg.get('zugaenge') or {}).get('evcc') or {}).get('url') or self._evcc_mit().get('evcc')   # zuerst die Adresse, mit der die App schaltet
+        T = await evcc_waerme(self.hass, u) if u else None
+        L = [t for t in T or () if t and T.count(t) == 1]
+        war = (wp.get('kennwerte') or {}).get('evcc_name') or ((st.get('kennwerte') or {}).get('waermepumpe') or {}).get('evcc_name')
+        if not T or len(T) == 1 and war is None and not L:
+            return [], None, False
+        if len(T) == 1 and L and war in (None, L[0]):
+            return [], L[0], False
+        return L, war if war in L else None, len(L) < len(T)
+
+    @staticmethod
+    def _wp_eintragen(E, name):
+        """EVCC_WELCHER_V1, rein: der Entwurf mit dem gew\u00e4hlten Namen an der W\u00e4rmepumpe."""
+        return dict(E, dinge=[dict(d, kennwerte=dict(d.get('kennwerte') or {}, evcc_name=name)) if isinstance(d, dict) and d.get('platz') == 'waermepumpe' else d for d in E['dinge']])
 
     async def _ueb_senden(self, w, E, nach_aus=False):
         """Uebernehmen/Verwerfen an den Motor; KONFIG_VOLL_V1: schalten Geraete gerade selbst (409 mit stellwege), erst fragen, ob sie aus sollen."""
@@ -1061,6 +1182,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
                 weich = [t for art, _x, t in bef if art in _kern.FELD_WEICH]
                 if k == 'pv.w' or k in _kern.AKKU_HALB:
                     weich += self._akku_doppelt({k: w})
+                weich += [x[-1] for x in _cf.reihe_falsch(KAT, Z, dict(S['wahl'], **{k: w}), (k,))]   # FUEHLER_REIHE_V1
                 p_ = _cf.netz_paar(Z, el[0]) if paar and len(el) == 1 else None   # NETZ_HALB_V1 (22.12.2026, Klickprobe): nur der Bezug -- die App s\u00e4he nie einen \u00dcberschuss
                 if p_:
                     bezug = p_[0] == el[0]
@@ -1996,9 +2118,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             A = aktionen(x)
             if w == 'bestanden' and x['stellweg'] == RAHMEN_SW and not x.get('hand_aus'):
                 danach = 'Die App stellt ihn danach selbst.'
-            elif w == 'bestanden' and 'stellweg_test' in A and test_aelter(k.data if k is not None else None, x['stellweg'], t['e']):
-                m.append('stellweg_test')
-                danach = 'Danach hat die App das Ger\u00e4t ausgeschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.'
+            elif w == 'bestanden' and 'scharf_an' in A and an_gesperrt(k.data if k is not None else None, x['stellweg'], t['e'], dt_util.now()):   # AN_GESPERRT_V1: kein Knopf, den die App ablehnt
+                art = an_gesperrt(k.data, x['stellweg'], t['e'], dt_util.now())
+                if art != 'haus' and 'stellweg_test' in A:
+                    m.append('stellweg_test')
+                danach = {'aus': 'Danach hat die App das Ger\u00e4t ausgeschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.',
+                          'alt': 'Er gilt nicht mehr: Er ist \u00e4lter als 30 Tage, oder das Ger\u00e4t wird jetzt anders geschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.',
+                          'haus': 'Einschalten l\u00e4sst es sich hier trotzdem nicht: In den Angaben zu deinem Haus ist es gesperrt.'}[art]
             elif w == 'bestanden' and 'scharf_an' in A:
                 m.append('scharf_an')
                 danach = 'Jetzt kannst du das Ger\u00e4t einschalten.'
@@ -2037,7 +2163,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
     async def async_step_scharf_aus(self, user_input=None):
         x = self._x
         return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': False, 'von': await self._von()},
-                                  'Die Automatik f\u00fcr %s ist aus. Die App schaltet hier nichts mehr%s.' % (x['name'], ', das Ger\u00e4t l\u00e4uft nach seiner eigenen Regelung weiter' if x['stellweg'] in ('sg_ready', 'hausakku', 'auto', 'ww_wp', 'd2') else ', das Auto l\u00e4dt wie zuvor' if x['stellweg'] == RAHMEN_SW else ''))
+                                  'Die Automatik f\u00fcr %s ist aus. Die App schaltet hier nichts mehr%s.' % (x['name'], ', das Ger\u00e4t l\u00e4uft nach seiner eigenen Regelung weiter' if x['stellweg'] in ('sg_ready', 'hausakku', 'auto', 'ww_wp', 'd2') else ', das Auto l\u00e4dt wie zuvor' if x['stellweg'] == RAHMEN_SW else '')
+                                  + laeuft_nach(x))
 
     async def async_step_entfernen(self, user_input=None):
         x = self._x
@@ -2046,7 +2173,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
 
         async def los():
             r_ = await self._senden(PFAD_STANDORT, {'aktion': 'geraet_entfernen', 'id': x['id'], 'von': await self._von()},
-                                    '%s ist entfernt.' % x['name'])
+                                    '%s ist entfernt.' % x['name'], grund_klar)   # LAEUFT_NACH_V1: laeuft es noch, sagt der Grund: gleich noch einmal
             if PUTZ_NACH_ENTFERNEN and r_.get('reason') == 'erledigt':   # PUTZ_NACH_ENTFERNEN_V1: Sensor und Knoepfe gleich mit
                 try:
                     await putz_nach_entfernen(self.hass, self.config_entry, x['id'])
@@ -2099,7 +2226,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             return self._nein(st.get('grund'))
         self._st = st
         if NUR_MIT:   # NUR_WIRKT_V1
-            self._E = einst_regler(self._E, einst_stand(st), lambda e_: self.hass.states.get(e_) is not None)
+            self._E = einst_regler(self._E, einst_stand(st), lambda e_: self.hass.states.get(e_) is not None, einst_urlaub(self._E, self._K, st.get('geraete_vorlagen')))
             self._E = einst_baustein(self._E, st.get('bausteine'), st.get('steller'))
             self._E = einst_wenn(self._E, R_, st.get('ziele'), lambda r_: self.hass.states.get(str(_d(_d(self._K.get('eintraege')).get(r_)).get('eid'))) is not None)
         self._rollen_alt = {} if SCHREIBWEG_MOTOR else await self._rollen()
@@ -2189,7 +2316,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
 
         async def los():
             return await self._ziele_schreiben(ziele, AW, akf)
-        return await self._bestaetigt('ziele_netz', JA_NETZ, user_input, los, ph=netz_text(self._K, ziele['netz_fuer_wp']))
+        return await self._bestaetigt('ziele_netz', JA_NETZ, user_input, los, ph=netz_text(self._K, ziele['netz_fuer_wp'], any(self.hass.states.get(e_) is not None for e_ in ('input_datetime.holz_aus_bis', 'input_datetime.urlaub_bis'))
+                                                                                         or self.hass.states.get('datetime.energiesteuerung_urlaub_bis') is not None and 'urlaub'))
 
     def _nie_allein(self):
         """NIE_ALLEIN_V1: heizt bei diesem Haus ausser der Waermepumpe nichts? (Antworten der Einrichtung, GET standort)"""
@@ -2217,7 +2345,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
                 if ziele.get('netz_fuer_wp') == NETZ_NIE and 'netz_fuer_wp' in str(res.get('grund')):   # NIE_SPERRT_V1: die App muesste sperren koennen und kann hier nur freigeben
                     return self._nein('Ohne Netzstrom geht es hier noch nicht: Die App kann deine W\u00e4rmepumpe bisher nur freigeben, nicht sperren. \u00c4ndere es \u00fcber \u201eNeu konfigurieren\u201c, dort fragt sie auch, womit sie sperren kann.')
                 return self._nein(res.get('grund'))
-            T.append('Ziele gespeichert.')
+            # ZIELE_GENANNT_V1: der gespeicherte Wert steht da, wie bei den Einstellungen
+            T.append('Gespeichert: ' + '; '.join('%s %s' % (fr_, t_.rstrip('.')) for z_, fr_, W_, _v in self._ziele_felder()[0] for w_, t_ in W_ if ziele.get(z_) == w_) + '.')
             if 'wp_quelle' in ziele and KONFIG_VOLL:
                 T += [x for x in [await self._verbrauch_nachziehen()] if x]
         if AW:

@@ -250,6 +250,68 @@ def _z4b_zuteilen_voll(pool0, ein, defizit, preis, e):
     return zut, rest
 
 
+AKKU_PLATZ = True   # AKKU_PLATZ_V1 (V166, 24.12.2026): Rueckweg sed -i 's/^AKKU_PLATZ = True/AKKU_PLATZ = False/' (Ordner v166, diese Datei) -- dann wie V165
+
+
+def _z4b_zuteilen_platz(pool0, ein, defizit, preis, e, pmax):
+    """AKKU_PLATZ_V1: wie _z4b_zuteilen_voll, dazu die Decke: Nach jedem Viertel mit Ladung ist hoechstens pmax im Akku, was nicht mehr passt, verfaellt. Damit gilt fuer jeden
+    Zeitraum nach einer Ladung: Zuteilung <= pmax + Zufluss darin; ab jetzt: <= Vorrat + Zufluss. Diese Mengen bilden ein Polymatroid (Fluesse aus dem Akku), darum ist teuerstes zuerst
+    das Optimum. Rein. -> zut"""
+    voll, frei_ab, x = [], [], 0.0   # voll[t] = Zufluss minus Zuteilung bis t; frei_ab[t] = dasselbe, nur wo die Decke greifen kann
+    for i in range(e):
+        x += ein[i]; voll.append(x); frei_ab.append(x if ein[i] > 1e-12 else -math.inf)
+    zut = [0.0] * e
+    for j in sorted((i for i in range(e) if defizit[i] > 1e-9), key=lambda i: (-float(preis[i]), i)):
+        g = min(defizit[j], min(voll[j:]) + min(pool0, pmax - max(frei_ab[:j], default=-math.inf)))
+        if g <= 1e-12:
+            continue
+        zut[j] = g
+        voll[j:] = [y - g for y in voll[j:]]; frei_ab[j:] = [y - g for y in frei_ab[j:]]
+    return zut
+
+
+def _z4b_segment(out, k, eta, pool0, defizit, pmax):
+    """AKKU_PLATZ_V1 -> (Zufluss je Viertel ab k in kWh im Akku, Ende). Ende (exklusiv) = nach dem ersten Viertel, in dem der Akku auch dann voll wird, wenn er bis dahin alles abgibt, was er
+    kann: Was danach kommt, haengt nicht mehr davon ab, was davor gehalten wurde. Bis dahin zaehlt als Zufluss auch, was der Plan nur einspeist oder verheizt, weil der Akku voll ist: Hat er
+    vorher mehr abgegeben, laedt er es. Rein."""
+    R = out['R']; fl = out.get('floor_haus_kwh', out['floor_kwh']); lim = P['akku_p_max_kw'] * DT_H; ein = []
+    for i in range(k, N):
+        x = R['akku_ein'][i]
+        if R['soc'][i] - fl >= pmax - VOLL_EPS_KWH:
+            x = max(x, min(lim, x + R['export'][i] + R['ohm'][i]))
+        ein.append(x * eta)
+    x = pool0
+    for t, y in enumerate(ein):
+        x += y; x -= min(defizit[t], x)
+        if y > 1e-12 and x > pmax + 1e-9:
+            return ein, t + 1
+    return ein, N - k
+
+
+def _z4b_bestes(E, out, k, pool0, pool, defizit, pr, pmax):
+    """-> (Zufluss, Zuteilung nach Preis, Ende des Segments, voll) -- die eine Rechnung hinter _z4b_grenze_voll und _glatt_gewinn. voll = Index des Viertels ab k, in dem der Akku voll ist"""
+    if AKKU_PLATZ:
+        ein, e = _z4b_segment(out, k, E['eta'], pool0, defizit, pmax)
+        return ein, _z4b_zuteilen_platz(pool0, ein, defizit, pr, e, pmax), e, e - 1 if e < N - k else e
+    ein = [out['R']['akku_ein'][i] * E['eta'] for i in range(k, N)]
+    e = _z4b_voll_ende(pool, pmax, [out['R']['export'][i] + out['R']['ohm'][i] for i in range(k, N)])
+    for _ in range(8 if e else 0):   # endet das Segment frueher, weil Ladung nicht mehr passt
+        zut, rest = _z4b_zuteilen_voll(pool0, ein, defizit, pr, e)
+        ueber = next((t for t in range(e) if ein[t] > 1e-12 and rest[t] > pmax + 1e-9), None)   # verloren geht nur Ladung, die nicht mehr passt
+        if ueber is None:
+            break
+        e = max(1, ueber)
+    return ein, zut if e else [], e, e
+
+
+def _z4b_ohne_jetzt(pool0, ein, defizit, pr, e, pmax, zc0):
+    """dieselbe Zuteilung, wenn das erste Viertel zc0 schon bekommen hat (chronologisch)"""
+    x = pool0 + ein[0] - zc0; ein_, def_ = [0.0] + list(ein[1:e]), [0.0] + list(defizit[1:e])
+    if not AKKU_PLATZ:
+        return _z4b_zuteilen_voll(x, ein_, def_, pr, e)[0]
+    return _z4b_zuteilen_platz(min(x, max(pmax, pool0 - zc0)) if ein[0] > 1e-12 else x, ein_, def_, pr, e, pmax)
+
+
 NACHKAUF = True   # NACHKAUF_V1 (23.12.2026): Rueckweg sed -i 's/^NACHKAUF = True/NACHKAUF = False/' (Ordner v164, diese Datei) -- dann wie V163
 NACHKAUF_VORTEIL_EUR = 0.02   # so viel muss der Plan mit der Regel billiger sein, sonst gilt der ohne sie
 
@@ -361,30 +423,25 @@ def _z4b_grenze_voll(E, out, k, pool0, pool, defizit, pr, fl):
     fuer abend speichert wo es ja sehr offenbar deutlich teurer war"): eine kWh im Akku ist so viel wert wie das teuerste Netz-Viertel,
     bevor der Akku das naechste Mal voll waere -- nicht nur bis zur naechsten PV-Ladung. Laedt die Sonne den Akku nicht voll, kommt
     ihre Ladung obendrauf, und Halten kostet nichts (10.10.: der Akku kam nie ueber 16,5 %, gab mittags zu 17,2 ct ab und stand ab
-    17:45 bei 31-38 ct leer). Segment = bis zum ersten Vollwerden im Plan; laeuft der Akku unter der Zuteilung frueher voll (das
-    Gehaltene verdraengt Ladung), endet es dort. Sonst wie V46: Spread, Totband, nie bei WP oder Auto (z4b_grenze davor)."""
-    R = out['R']; p = Z4B_ENTLADE
+    17:45 bei 31-38 ct leer). Segment = bis zum ersten Vollwerden im Plan. Sonst wie V46: Spread, Totband, nie bei WP oder Auto (z4b_grenze davor).
+    AKKU_PLATZ_V1 (V166, Betreiber 24.12.2026: "warum ist der akku jetzt bei 18 ct freigegeben und nachher bei ueber 20 ct gesperrt"): Passt das Gehaltene mittags nicht neben die
+    Sonne, wird nur so viel Platz gemacht, wie fehlt, und zwar in den teuersten Vierteln davor. Bis V165 endete die Rechnung am Ueberlauf: Aller Vorrat bis dorthin galt als
+    verfallend, und auch das billigste Viertel gab ab."""
+    p = Z4B_ENTLADE
     pmax = max(0.0, out['deckel_kwh'] - fl)
-    ein = [R['akku_ein'][i] * E['eta'] for i in range(k, N)]
-    zc0 = min(defizit[0], max(0.0, pool0 + ein[0]))
+    zc0 = min(defizit[0], max(0.0, pool0 + out['R']['akku_ein'][k] * E['eta']))
     if zc0 <= 1e-9:
         return None, 'frei: der Akku gibt hier ohnehin nichts ab (Vorrat leer)'
-    e = _z4b_voll_ende(pool, pmax, [R['export'][i] + R['ohm'][i] for i in range(k, N)])
-    if e == 0:
-        return None, 'frei: der Akku ist im Plan jetzt voll'
     pr = _nachkauf_preise(E, out, k, pr, defizit, fl)   # NACHKAUF_V1
-    for _ in range(8):
-        zut, rest = _z4b_zuteilen_voll(pool0, ein, defizit, pr, e)
-        ueber = next((t for t in range(e) if ein[t] > 1e-12 and rest[t] > pmax + 1e-9), None)   # verloren geht nur Ladung, die nicht mehr passt
-        if ueber is None:
-            break
-        e = max(1, ueber)
-    hz = ('bis voll %s' % out['q'][k + e].strftime('%H:%M')) if k + e < N else 'Akku im Plan nicht voll'
+    ein, zut, e, voll = _z4b_bestes(E, out, k, pool0, pool, defizit, pr, pmax)
+    if voll == 0:
+        return None, 'frei: der Akku ist im Plan jetzt voll'
+    hz = ('bis voll %s' % out['q'][k + voll].strftime('%H:%M')) if k + voll < N else 'Akku im Plan nicht voll'
     if zut[0] >= zc0 - p['totband_kwh'] * DT_H:
         return None, 'frei: Vorrat deckt dieses Viertel (%.2f von %.2f kWh, %s)' % (zut[0], defizit[0], hz)
     v = max(0.0, zc0 - zut[0])   # was der Akku hier weniger gibt als chronologisch
     # wohin es wirklich geht: dieselbe Zuteilung mit Viertel 0 zuerst bedient (chronologisch) -- die Differenz in den anderen Vierteln
-    zf, _ = _z4b_zuteilen_voll(pool0 + ein[0] - zc0, [0.0] + list(ein[1:e]), [0.0] + list(defizit[1:e]), pr, e)
+    zf = _z4b_ohne_jetzt(pool0, ein, defizit, pr, e, pmax, zc0)
     menge = 0.0; summe = 0.0
     for i in range(1, e):
         dz = zut[i] - zf[i]
@@ -451,20 +508,14 @@ def _glatt_gewinn(E, out, k):
     pool = [max(0.0, R['soc'][i] - fl) for i in range(k, N)]
     defizit = [R['akku_aus'][i] + R['netz'][i] for i in range(k, N)]
     pmax = max(0.0, out['deckel_kwh'] - fl)
-    ein = [R['akku_ein'][i] * E['eta'] for i in range(k, N)]
-    zc0 = min(defizit[0], max(0.0, pool0 + ein[0]))
-    e = _z4b_voll_ende(pool, pmax, [R['export'][i] + R['ohm'][i] for i in range(k, N)])
-    if e == 0:
-        return None
+    zc0 = min(defizit[0], max(0.0, pool0 + R['akku_ein'][k] * E['eta']))
     pr = _nachkauf_preise(E, out, k, pr, defizit, fl)   # NACHKAUF_V1: dieselbe Bewertung wie die Entscheidung
-    for _ in range(8):   # wie _z4b_grenze_voll: endet das Segment frueher, weil Ladung nicht mehr passt
-        zut, rest = _z4b_zuteilen_voll(pool0, ein, defizit, pr, e)
-        ueber = next((t for t in range(e) if ein[t] > 1e-12 and rest[t] > pmax + 1e-9), None)
-        if ueber is None:
-            break
-        e = max(1, ueber)
-    zf, _ = _z4b_zuteilen_voll(pool0 + ein[0] - zc0, [0.0] + list(ein[1:e]), [0.0] + list(defizit[1:e]), pr, e)   # frei: k zuerst, dann nach Preis
-    zh, _ = _z4b_zuteilen_voll(pool0, ein, [0.0] + list(defizit[1:e]), pr, e)   # gehalten: k bekommt nichts
+    ein, _zut, e, voll = _z4b_bestes(E, out, k, pool0, pool, defizit, pr, pmax)
+    if voll == 0:
+        return None
+    zf = _z4b_ohne_jetzt(pool0, ein, defizit, pr, e, pmax, zc0)   # frei: k zuerst, dann nach Preis
+    halt = [0.0] + list(defizit[1:e])   # gehalten: k bekommt nichts
+    zh = _z4b_zuteilen_platz(pool0, ein, halt, pr, e, pmax) if AKKU_PLATZ else _z4b_zuteilen_voll(pool0, ein, halt, pr, e)[0]
     return zc0 * float(pr[0]) - sum(max(0.0, zh[i] - zf[i]) * float(pr[i]) for i in range(1, e))
 
 
@@ -1133,6 +1184,7 @@ _KLAR = [
     (r'^Mindestlauf aus dem Akku nicht gedeckt \(([\d.]+) kWh noetig, ([\d.]+) frei\)$',   # MINLAUF_AKKU_V1
      lambda m: 'Akku reicht nicht f\u00fcr 30 min Lauf (%s kWh n\u00f6tig, %s kWh %s)' % (_k(m.group(1), 2), _k(m.group(2), 2), _FREI)),
     (r'^Aufnahme nicht ohne Netz deckbar$', lambda m: 'ginge nur mit Netzstrom'),
+    (r'^Eigene Regelung: Lauf (aus dem Netz|aus dem Akku|aus Akku und Netz) \((Netz )?([\d.]+) ct\)$', lambda m: 'heizt nach eigener Regelung \u00b7 %s (%s%s ct/kWh)' % (m.group(1), m.group(2) or '', _k(m.group(3)))),   # SELBST_HEIZT_V1 (V166): die Kachel nimmt den Teil vor dem Mittelpunkt
     (r'^Haus: Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'das Haus braucht W\u00e4rme: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # VORLAUF_FREMD_V1 (V157)
     (r'^Haus: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'das Haus braucht W\u00e4rme: die WP heizt %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1 (V163)
     (r'^Warmwasser: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'Warmwasser: die WP l\u00e4uft daf\u00fcr %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1
@@ -1370,7 +1422,7 @@ def attrs(E, out, status, verletz):
          'einspeisung_quelle': E.get('einspeisung_quelle'),   # K08_EINSPEISUNG_V1
          'eingang_ersatz': E.get('eingang_ersatz'),   # EINGANG_LETZT_V1: '' = alle Messwerte frisch, sonst welcher aus dem letzten Lesen (None = Schalter aus)
          'guetegrad': E.get('guetegrad'), 'guetegrad_quelle': E.get('guetegrad_quelle'),   # V57 GUETE_KERN_V1
-         'decke_kwh': out['decke'], 'decke_quelle': E.get('decke_quelle'), 'start_kwh': out['start'], 'floor_kwh': round(out['floor_kwh'], 2), 'deckel_kwh': round(out['deckel_kwh'], 2),
+         'decke_kwh': min(out['decke'], E.get('decke_warm_kwh', out['decke'])), 'decke_quelle': E.get('decke_quelle'), 'start_kwh': out['start'], 'floor_kwh': round(out['floor_kwh'], 2), 'deckel_kwh': round(out['deckel_kwh'], 2),
          'floor_haus_kwh': round(out.get('floor_haus_kwh', out['floor_kwh']), 2), 'haus_floor': E.get('haus_floor_quelle'),   # V19
          'entlade_faktor': E.get('entlade_faktor'), 'entlade_quelle': E.get('entlade_quelle'),   # V20
          'platz_faktor': E.get('platz_faktor'), 'platz_quelle': E.get('platz_quelle'), 'raum_bilanz_kwh': E.get('raum_bilanz_kwh'),   # PLATZ_FAKTOR_V1
@@ -1421,6 +1473,7 @@ def attrs(E, out, status, verletz):
     a.update(plan_spiegel(E, out))   # V60 PLAN_SPIEGEL_V1 (fest seit V143)
     if E.get('wp_angehalten') is not None:   # WP_ANHALTEN_V1 (V134): nur angehalten (ohne Datei die Attribute wie V133)
         a['wp_angehalten'] = {k_: E['wp_angehalten'].get(k_) for k_ in ('seit', 'von', 'rolle', 'kaputt', 'text')}
+        if E['wp_angehalten'].get('geraet') is True: a['wp_angehalten']['geraet'] = True   # WP_GERAET_AUS_V1 (V166)
     return klartext_attrs(a)   # V12
 
 def drucke(E, out, verletz, status):

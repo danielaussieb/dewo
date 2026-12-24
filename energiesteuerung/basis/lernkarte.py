@@ -9,7 +9,8 @@ Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist
   geraete    modell/parameter.json haushalt [{name, alle_tage, kwh, letztes, n, zustand laeuft|pause|aus|lernt, plan_kwh}]
   sonne      der juengste Plan, zeitreihe/log.csv   anteil, faelle (7 Tage)
   akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json; akku dazu angabe zu_gross|zu_klein und gemessen (kWh), wenn die angegebene Groesse
-                                            nicht zur Messung passt (AKKU_GEGENPROBE_V1)
+                                            nicht zur Messung passt (AKKU_GEGENPROBE_V1); wp ebenso (WP_GEGENPROBE_V1): dann sind wert, gemessen, von (so rechnet der Plan) und
+                                            faelle kW Strom im Betrieb, angenommen: es fehlt die Angabe
   zeugnis    modell/zeugnis.csv             wie gut der Plan die Zaehler traf (basis/zeugnis.py): werte [{id, fehler, schief, ist, n, ohne, schlechter, ohne_auto}]
 aus: der Mensch hat das Lernen dieses Werts angehalten (werte.<id>.aus oder werte.alles.aus): wert ist dann, was gelernt waere, im_plan, womit der Plan rechnet (wo er es sagt).
 folgt: wieder erlaubt, aber der Plan rechnet bis zum naechsten Lauf noch ohne den Wert.
@@ -34,7 +35,7 @@ except ImportError:
     import lernregel
     import zeugnis
 
-FASSUNG = 'LERNKARTE_V4'   # V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
+FASSUNG = 'LERNKARTE_V5'   # V5: WP_GEGENPROBE_V1. V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
 WERTE_JA = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja oder Nein sagt; anhalten kann er alle aus lernregel.ANHALTEN
@@ -307,6 +308,10 @@ def karten(heim, jetzt):
                     **({'angabe': a, 'gemessen': round(g, 1)} if a in ('zu_gross', 'zu_klein') and g else {}))
 
     def wp():
+        s = par.get('wp_strom') if isinstance(par.get('wp_strom'), dict) else {}   # WP_GEGENPROBE_V1: die eingetragene Leistung passt nicht zur Messung; sonst keine Zeile, der Plan rechnet mit der Angabe
+        g, von = _zahl(s.get('kw')), _zahl(s.get('plan_kw'))
+        if s.get('angabe') in ('zu_gross', 'zu_klein') and g and von:
+            return {'id': 'wp', 'angabe': s['angabe'], 'wert': round(g, 1), 'gemessen': round(g, 1), 'von': round(von, 1), 'angenommen': bool(s.get('angenommen')), 'faelle': _faelle(s, 'kw')}
         p = par.get('guetegrad')
         w, e = _lernwert(p), _zahl(attr.get('guetegrad'))
         return {'id': 'wp', 'wert': round(cop(w), 1), 'im_plan': round(cop(e), 1) if e else None, 'bei_c': WP_BEI_C, 'quelle_c': WP_QUELLE_C, 'faelle': [dict(x, w=round(cop(x['w']), 2)) for x in _faelle(p, 'guete')]} if w is not None else None
@@ -417,6 +422,11 @@ def selbsttest(verteiler=None):
         ck('angabe' not in K['akku'] and [ak(angabe='passt', akku_kwh=16.5), ak(angabe='zu_gross', akku_kwh=9.16, wert=0.7), ak(angabe='zu_klein', akku_kwh=30.0, wert=1.0), ak(angabe='zu_klein', akku_kwh=None), ak(angabe='x', akku_kwh=30.0)]
            == [(None, None, 16.0), ('zu_gross', 9.2, 14.0), ('zu_klein', 30.0, 20.0), (None, None, 16.0), (None, None, 16.0)], 'Akku: die Karte nennt die Messung nur, wenn die Angabe nicht passt')
         ck((K['wp']['wert'], K['haus']['wert'], ohne_lernen(H)['hohe_last']) == (3.4, 0.7, 2), 'W\u00e4rmepumpe, Haus, hohe Last')
+        def wk(**x):   # WP_GEGENPROBE_V1
+            w('modell/parameter.json', {'parameter': {'wp_strom': dict({'status': 'OK', 'wert': None, 'kw': 2.14, 'plan_kw': 8.0, 'angenommen': False, 'angabe': 'zu_gross', 'faelle': [{'datum': '2026-12-20', 'kw': 2.1}]}, **x)}})
+            return next((k for k in karten(H, jetzt) if k['id'] == 'wp'), None)
+        ck(wk() == {'id': 'wp', 'aus': False, 'angabe': 'zu_gross', 'wert': 2.1, 'gemessen': 2.1, 'von': 8.0, 'angenommen': False, 'faelle': [{'d': '2026-12-20', 'w': 2.1}]} and wk(angabe='zu_klein', kw=4.1, plan_kw=2.06, angenommen=True)['angenommen']
+           and [wk(**x) for x in ({'angabe': 'passt'}, {'angabe': None}, {'kw': None}, {'plan_kw': 'x'})] == [None] * 4, 'W\u00e4rmepumpe: die Zeile kommt nur, wenn die eingetragene Leistung nicht zur Messung passt (%s)' % wk())
         w('modell/parameter.json', {'parameter': dict(P, satt_puffer_kwh={'status': 'OK', 'wert': 161.0, 'faelle': []})})
         ck([(k['wert'], k['grenze']) for k in karten(H, jetzt) if k['id'] == 'puffer'] == [(161.0, 150.0)] and [k['grenze'] for k in karten(H, jetzt + dt.timedelta(hours=3)) if k['id'] == 'puffer'] == [None], 'Puffer: die kleinere Einstellung gilt')
         # LERN_AUS_V1: angehalten bleibt die Zeile stehen (sonst kaeme niemand zurueck) und sagt, was gelernt waere und womit der Plan rechnet

@@ -15,6 +15,9 @@ NORM_HA_V1 (20.12.2026, Thread Normierung, doku BAU_2026-12-70): traegt der Stan
 Norm-Entities (sensor.es_norm_*, binary_sensor.es_norm_*) hier wie HA-Entities lesbar: zustaende() haengt sie an, zustand(eid) rechnet sie aus
 den Quellen, verlauf() bildet ihre Reihen aus den Reihen der Quellen -- nur, wenn die Gegenseite sie nicht schon liefert (das Lesetor rechnet sie
 selbst; dann gilt seine Antwort). Gerechnet wird in basis/norm.py. Ohne Normierung, ohne lesbaren Standort oder mit NORM_HA = False: wie bisher.
+APP_QUELLEN_V1 (24.12.2026): was die App selbst holt (Boersenpreis, Solar-Prognose, Werte aus evcc), legt sie nur in ihr Lesetor, in HA steht es nie. Motor und
+Waechter der App lesen HA direkt; sie bekommen diese Entities aus der Ablage des Lesetors (Umgebung ES_ABLAGE, setzt start.py motor_umgebung), sonst hiesse es am
+Haus mit eigenem Boersenpreis nach zwei Stunden immer 'Keine Werte: Strompreis'. Was HA selbst kennt, gewinnt. Ohne ES_ABLAGE (Rechner, Kette): wie bisher.
 """
 import copy
 import json
@@ -25,6 +28,8 @@ import urllib.parse
 import urllib.request
 
 NORM_HA = True   # NORM_HA_V1. Rueckweg: sed -i 's/^NORM_HA = True/NORM_HA = False/' basis/ha.py
+APP_QUELLEN = True   # APP_QUELLEN_V1. Rueckweg: sed -i 's/^APP_QUELLEN = True/APP_QUELLEN = False/' basis/ha.py
+APP_QUELLEN_RE = re.compile(r'sensor\.es_(?:boersenpreis|pv_ersatz|pv_evcc|evcc_[a-z0-9_]{1,60})')   # basis/boersenpreis.py, pv_ersatz.py, evcc_quelle.py -- nie die Ausgaben der Kette
 ABSENDER = True   # ABSENDER_V1. Rueckweg: sed -i 's/^ABSENDER = True/ABSENDER = False/' basis/ha.py
 
 
@@ -44,6 +49,39 @@ def _norm_spec():
         return _n, _a.norm_quellen()
     except Exception:
         return None, {}
+
+
+def _app_quelle(eid):
+    """APP_QUELLEN_V1: -> Zustand einer Entity, die die App selbst holt, wie ihn das Lesetor ausliefert (nach Ablauf 'unavailable'), oder None. Wirft nie."""
+    d = str(os.environ.get('ES_ABLAGE') or '').strip()
+    if not APP_QUELLEN or not d or not APP_QUELLEN_RE.fullmatch(str(eid)):
+        return None
+    import datetime as _dt
+    try:
+        with open(os.path.join(d, eid + '.json'), encoding='utf-8') as f:
+            r = json.load(f)
+        v = r.get('verfall')
+        z = v['zustand'] if v and _dt.datetime.fromisoformat(v['ab']) <= _dt.datetime.now(_dt.timezone.utc) else r['overlay']
+        return z if z['entity_id'] == eid and isinstance(z['state'], str) and isinstance(z['attributes'], dict) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def _app_eids(n, sp):
+    """APP_QUELLEN_V1: -> [entity_id], die dieser Standort nennt (Rolle oder Quelle einer Normierung) und die die App selbst holt. Wirft nie."""
+    if not APP_QUELLEN or not os.environ.get('ES_ABLAGE'):
+        return []
+    E = {q for _k, f, _e in sp.values() for q in n.quellen(f)}
+    try:
+        try:
+            from . import anlage as _a
+        except ImportError:
+            import anlage as _a
+        S = _a.standort()
+        E |= {e for R in [S.get('zuordnung')] + [d.get('rollen') for d in S.get('dinge') or []] if isinstance(R, dict) for e in R.values() if isinstance(e, str)}
+    except Exception:
+        pass
+    return sorted(e for e in E if isinstance(e, str) and APP_QUELLEN_RE.fullmatch(e))
 
 
 def _tz(name):
@@ -128,7 +166,7 @@ class HA:
             return self.json('/api/states/' + eid)
         except urllib.error.HTTPError as x:
             if x.code == 404:
-                return None
+                return _app_quelle(eid)   # APP_QUELLEN_V1
             raise
 
     def zustand(self, eid):
@@ -166,6 +204,10 @@ class HA:
         """Sammel-GET: alle Zustaende -> {entity_id: zustand}. NORM_HA_V1: dazu die Norm-Entities, die die Gegenseite nicht schon liefert."""
         Z = {z['entity_id']: z for z in (self.json('/api/states') or []) if isinstance(z, dict) and 'entity_id' in z}
         n, sp = _norm_spec()
+        for q in _app_eids(n, sp) if Z else ():   # APP_QUELLEN_V1; eine leere Antwort von HA bleibt leer
+            z = _app_quelle(q) if q not in Z else None
+            if z is not None:
+                Z[q] = z
         fehlt = {e: v for e, v in sp.items() if e not in Z}
         if fehlt:
             Z.update(n.zustaende_dazu(Z, fehlt, **self._norm_zeit(n, fehlt)))

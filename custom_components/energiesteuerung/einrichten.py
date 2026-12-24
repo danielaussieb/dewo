@@ -304,7 +304,7 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         t = next((T[vor + w] for w in wege if vor + w in T), '')
         return _fuellen(t, ph)
     art = r['type'].value
-    aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
+    aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'tiefe': len(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
     if r.get('step_id') == 'abschluss' and hasattr(s.flow, 'verbundene'):
         L = s.flow.verbundene()
         if L:
@@ -408,8 +408,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         sch = (x.get('block') or {}).get('schalten')
         K = (sch.get('kontakte') or [None])[0] if isinstance(sch, dict) and sch.get('art') == 'fernstart' else None
         G.append({'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity')))),   # ES_FEHLT_V1
-                  'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'aus',
-                  'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+                  'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
+                  'steht': x.get('steht') is True, 'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
     mehr, wartet = [], False
     for m in UEBER_MENUE:
         s, r = await beginnen(hass, nutzer, eintrag, 'opt', [] if m == 'init' else [{'next_step_id': m}], merken=False)

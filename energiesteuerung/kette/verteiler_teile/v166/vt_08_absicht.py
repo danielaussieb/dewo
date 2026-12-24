@@ -12,7 +12,9 @@
 # 'schalter' auf -- so bleibt er (und sein Groessen-Text im Attribut opt.mitschnitt von sensor.verteiler) wie in V123.
 _AB_FASSUNG = 'ABSICHT_V1'
 _AB_DATEI = 'absicht.json'
-_AB_MAX_B = 8000   # die Attribute des eigenen Sensors bleiben deutlich unter der Recorder-Grenze (16384 B); darueber FEHLER statt einer gekuerzten Absicht
+_AB_MAX_B = 8000   # ABSICHT_GROSS_V1: nur noch die Grenze des Sensors (Recorder 16384 B): darueber kuerzt absicht_sensor. Die Treiber lesen absicht.json, die bleibt ganz. Vorher verwarf
+# schon das fuenfzehnte Geraet die ganze Absicht, und Heizung, Waermepumpe und Akku fielen alle auf den Grundzustand (Gesamtpruefung P1-B38)
+_AB_DATEI_MAX_B = 65000   # so viel darf die Datei tragen (gemessen rund 500 B je Geraet); darueber faellt der groesste Stellweg einzeln aus, nie alle
 _AB_PLATZ = (('hausakku', 'hausakku'), ('ladeziel', 'hausakku'), ('d2', 'zusatzakku'), ('sg_ready', 'waermepumpe'), ('heizkurve', 'haus'))   # Stellweg -> Platz im Katalog
 
 
@@ -234,7 +236,10 @@ def _ab_sg_ready(E, out, a):
         s['zeilen'].append({'ab': ab1, 'bis': _ab_plus15(ab1), 'wort': _ab_wp_wort(a['wp_freigabe_naechste'] == 'an'),
                             'zusatz': _ab_wp_zusatz(a, 'wp_schwelle_naechste_w', 'wp_freigabe_netz_naechste', 'wp_stopp_akku_naechste'), 'grund': _ab_grund(R['grund_wp'][1])})
         for k in range(2, Z4B_VIERTEL_N):
-            s['zeilen'].append({'ab': iso(q[k]), 'bis': _ab_plus15(iso(q[k])), 'wort': _ab_wp_wort(R['wp_an'][k]), 'zusatz': {}, 'grund': _ab_grund(R['grund_wp'][k])})
+            s['zeilen'].append({'ab': iso(q[k]), 'bis': _ab_plus15(iso(q[k])), 'wort': _ab_wp_wort(wp_frei(out, k)), 'zusatz': {}, 'grund': _ab_grund(R['grund_wp'][k])})
+    if (E.get('wp_angehalten') or {}).get('geraet') is True:   # WP_GERAET_AUS_V1 (V166): sie ist schon aus; gesperrt schaltete sie gleich wieder aus, wenn der Mensch sie einschaltet
+        for z_ in s['zeilen']:
+            if z_['wort'] == 'gesperrt': z_['wort'] = 'normal'
     if isinstance(out.get('anhebung'), dict):   # DIREKT_PAAR_V1 (V128, E6): die Anhebung ohne Puffer -- nur die Absicht
         _ab_anhebung(s, out)
     if E.get('wp_min_anteil') or (E.get('direkt') or {}).get('min_anteil', 1.0) < 1.0: _ab_leistung(s, E, out)   # WP_STUFENLOS_V1 (V163)
@@ -297,7 +302,7 @@ def _ab_heizkurve(E, out, a):
         if a.get(k) is not None:
             zs[k] = a[k]
     u = a.get('urlaub')
-    if isinstance(u, dict) and u.get('aktiv'):
+    if isinstance(u, dict) and u.get('aktiv') and u.get('heizung') in (None, 'app'):   # URLAUB_ALLE_V1: sonst merkt sich der Treiber ein Vorheizen, das keins ist, und senkt nie mehr ab
         if 'bis' in u:
             zs['urlaub_bis'] = u['bis']
         if 'vorheizen_ab' in u:
@@ -339,10 +344,19 @@ def absicht_bilden(E, out, a):
         geraet_absicht(E, out, a, sw)   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
         ladepunkte_absicht(E, out, a, sw)   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
         rahmen_absicht(E, out, a, sw)   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
-        txt_ = json.dumps(sw, ensure_ascii=False)
-        n = len(json.dumps(dict(ab, stellwege={}), ensure_ascii=False).encode('utf-8')) + len(txt_.encode('utf-8'))
-        if n > _AB_MAX_B:
-            raise ValueError('%d B ueber der Grenze %d' % (n, _AB_MAX_B))
+        txt_ = json.dumps(sw)   # gezaehlt wie geschrieben (absicht_ausgeben: ein Umlaut hat dort 6 Bytes)
+        n = len(json.dumps(dict(ab, stellwege={}))) + len(txt_)
+        if n > _AB_DATEI_MAX_B:   # ABSICHT_GROSS_V1
+            sw = json.loads(txt_)
+            for z_ in [z_ for k_, v_ in sw.items() if k_.startswith('ding_') and isinstance(v_, dict) for z_ in v_.get('zeilen') or []]:   # zuerst faellt weg, was nur angezeigt wird: die Begruendungen der Geraete
+                if isinstance(z_.get('grund'), str): z_['grund'] = ''
+            ab['ohne_begruendung'] = True   # daran sieht der Waechter, dass es eng wird, obwohl die Datei wieder kleiner ist
+            n = len(json.dumps(dict(ab, stellwege=sw)))
+            gr_ = {k_: len(json.dumps(v_)) for k_, v_ in sw.items()}
+            for k_ in sorted(gr_, key=lambda x_: (not x_.startswith('ding_'), -gr_[x_], x_)):   # zuerst die Geraete, Akku und Heizung zuletzt
+                if n <= _AB_DATEI_MAX_B: break
+                sw[k_] = {'platz': (sw[k_] or {}).get('platz'), 'status': 'FEHLER: %d B, zu gro\u00df f\u00fcr die Absicht' % gr_[k_], 'zeilen': []}; n -= gr_[k_] - len(json.dumps(sw[k_]))
+            txt_ = json.dumps(sw)
         ab['stellwege'] = json.loads(txt_)   # eine eigene Kopie: die Absicht teilt kein Objekt mit den Attributen des Plans
     except Exception as e_:
         ab['status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:200]; ab['stellwege'] = {}
@@ -352,6 +366,22 @@ def absicht_bilden(E, out, a):
             except Exception:
                 pass
     return ab
+
+
+def absicht_sensor(ab):
+    """ABSICHT_GROSS_V1: die Absicht, wie sie als Attribute nach HA geht -> ab selbst, wenn sie passt; sonst eine Kopie ohne Gruende, dann ohne Zusaetze, dann nur Status und Woerter je
+    Stellweg; gekuerzt nennt die volle Groesse. Kein Treiber liest den Sensor. Rein."""
+    gross = lambda x_: len(json.dumps(x_, ensure_ascii=False).encode('utf-8'))
+    n = gross(ab)
+    if n <= _AB_MAX_B: return ab
+    k = dict(json.loads(json.dumps(ab)), gekuerzt='%d B, ganz in %s' % (n, _AB_DATEI))
+    for weg_ in ('grund', 'zusatz'):
+        for s_ in k['stellwege'].values():
+            s_.pop(weg_, None)
+            for z_ in s_.get('zeilen') or []: z_.pop(weg_, None)
+        if gross(k) <= _AB_MAX_B: return k
+    k['stellwege'] = {n_: {'status': str(s_.get('status'))[:40], 'woerter': '/'.join(str(z_.get('wort')) for z_ in (s_.get('zeilen') or [])[:8])} for n_, s_ in k['stellwege'].items()}
+    return k if gross(k) <= _AB_MAX_B else dict(k, stellwege={})
 
 
 def absicht_kurz(ab):
@@ -388,7 +418,7 @@ def absicht_ausgeben(ha, ab, outdir):
         eid = ent('aus.absicht')
         gut = str(ab.get('status')) == 'OK'
         zahl = sum(len(s.get('zeilen') or []) for s in (ab.get('stellwege') or {}).values())
-        rc = ha.post_state(eid, zahl if gut else 'unavailable', dict(ab, friendly_name='Absicht (Verteiler)', icon='mdi:directions-fork'))
+        rc = ha.post_state(eid, zahl if gut else 'unavailable', dict(absicht_sensor(ab), friendly_name='Absicht (Verteiler)', icon='mdi:directions-fork'))
         teile.append('%s HTTP %s' % (eid, rc))
     except Exception as e_:
         teile.append(('Sensor FEHLER %s: %s' % (type(e_).__name__, e_))[:120])
@@ -452,8 +482,7 @@ def rahmen_absicht(E, out, a, sw):
     hp = af.get('auto_hart_pct')
     zeilen = []
     for i in range(n_):
-        an = bool(R['wp_an'][i])
-        startet = an and not (lief if i == 0 else bool(R['wp_an'][i - 1]))
+        startet = wp_frei(out, i) and not (lief if i == 0 else bool(R['wp_an'][i - 1]))   # SELBST_HEIZT_V1: ihr eigener Regler startet auch ohne Ueberschuss
         w = int(round(min(max(0.0, R['wp_el'][i]) * 4000.0, deckel) / _RAHMEN_RUND_W) * _RAHMEN_RUND_W) if startet else 0
         z = {'reserve_w': w}
         if isinstance(hp, (int, float)) and not isinstance(hp, bool) and 0 <= hp <= 100:

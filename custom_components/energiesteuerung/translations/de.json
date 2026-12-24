@@ -487,7 +487,7 @@
       },
       "stellweg_test": {
         "title": "Schalt-Test",
-        "description": "Die App pr\u00fcft einmal, ob das Schalten bei \u201e{name}\u201c klappt und danach wieder alles aus ist. Erst danach l\u00e4sst sich die Automatik einschalten."
+        "description": "Die App pr\u00fcft einmal, ob das Schalten bei \u201e{name}\u201c klappt, und stellt danach alles wieder wie vorher. Die Automatik l\u00e4sst sich nur mit bestandenem Test einschalten."
       },
       "test_lauf": {
         "title": "Schalt-Test l\u00e4uft"
@@ -578,10 +578,12 @@
         "description": "{text}\n\nDurch das \u00dcbernehmen schaltet sich nichts ein oder aus.",
         "data": {
           "was": "Was soll geschehen?",
-          "evcc": "Adresse von evcc"
+          "evcc": "Adresse von evcc",
+          "evcc_wp": "Welcher Eintrag in evcc ist die W\u00e4rmepumpe?"
         },
         "data_description": {
-          "evcc": "So, wie du evcc im Browser \u00f6ffnest, zum Beispiel http://evcc.local:7070. Wei\u00dft du sie nicht, lass das Feld leer und trag sie sp\u00e4ter unter \u201eZug\u00e4nge der App\u201c ein."
+          "evcc": "So, wie du evcc im Browser \u00f6ffnest, zum Beispiel http://evcc.local:7070. Wei\u00dft du sie nicht, lass das Feld leer und trag sie sp\u00e4ter unter \u201eZug\u00e4nge der App\u201c ein.",
+          "evcc_wp": "Diese W\u00e4rmeerzeuger stehen in evcc. Die App schaltet nur den, den du hier w\u00e4hlst."
         }
       },
       "zugaenge": {
@@ -836,7 +838,8 @@
       "ohm_anders": "Dort antwortet ein anderes Ger\u00e4t, kein Ohmpilot. Bitte die Adresse pr\u00fcfen.",
       "ohm_nenn": "Bitte die h\u00f6chste Leistung in Watt eintragen, zwischen 100 und 20000.",
       "preis_euro": "Das ist weniger als 1 Cent. Meinst du Euro? 0,18 Euro sind 18 Cent. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
-      "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost)."
+      "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
+      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten."
     },
     "abort": {
       "erledigt": "{text}",

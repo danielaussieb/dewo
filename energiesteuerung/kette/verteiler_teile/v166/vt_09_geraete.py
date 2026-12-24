@@ -96,6 +96,7 @@ _GT_GELERNT = True   # GELERNT_VOR_SCHAETZUNG_V1
 _GT_FRIST_FELD = True   # FRIST_FELD_V1
 _GT_FRIST_REGEL = True   # FRIST_REGEL_V1: ziel.fertig_regeln. Rueckweg: sed -i 's/^_GT_FRIST_REGEL = True/_GT_FRIST_REGEL = False/' in diesem Teil
 _GT_STROMHEIZUNG = True   # STROMHEIZUNG_PLAN_V1
+_GT_EMPFEHLUNG = True   # EMPFEHLUNG_PLAN_V1. Rueckweg: sed -i 's/^_GT_EMPFEHLUNG = True/_GT_EMPFEHLUNG = False/' in diesem Teil
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
@@ -113,6 +114,9 @@ _FR_GUETE = {'fein': 1.0, 'prognose': 0.9, 'grob': 0.75}
 _FR_SCHREIBEN = False            # FRIST_V1 (B4): verteiler.py setzt es nur im Lauf mit --apply (ohne --probe)
 _FR_HA = None                    # FRIST_V1 (B2): das HA-Objekt des Laufs (verteiler.py), fuer die Bestaetigung aus der Geschichte des Kontakts
 _FR_BESTAETIGT = 0.75            # FRIST_V1 (B2): erledigt, wenn der Kontakt mindestens 75 % der Laufzeit an war
+_FR_HALTEN = True                 # FRIST_HALTEN_V1 (P1-B40): der angesagte Start gilt, sobald seine Zeit da ist. Der Treiber schaltet zur vollen Viertelstunde nach dem alten Plan, der neue kam eine Minute spaeter und schnitt den Lauf ab
+_FR_NACHLESEN_H = 6               # FRIST_HALTEN_V1: ist die Geschichte nicht lesbar, wird so lange nachgelesen, bevor der Lauf ungemessen als erledigt gilt
+_FR_VERSUCHE = 2                  # FRIST_HALTEN_V1: hoechstens so viele Laeufe am Tag, die anfingen und nicht reichten; dann erst morgen wieder
 _FR_PV_MIN = 0.1                 # FRIST_V1 (B3): unter 10 % der Energie aus PV bis zur Frist -> Netz erst am Tag der Frist
 _GT_TAGE = 31                    # urlaub.yaml: bis <= jetzt + 31 * 86400
 
@@ -230,9 +234,9 @@ def _gt_luefter(E, out, a, g):
 
 
 def _gt_ww_wp(E, out, a, g):
-    """WW_WP_V1 (V147): Vorlage ww_waermepumpe (PV-/SG-Eingang einer Warmwasser-Waermepumpe) -- gern, wenn der Plan im laufenden oder naechsten
-    Viertel mindestens woraus.gern.ueberschuss.ein_w[0] einspeist (nach Akku und Waermepumpe, R['export']); sonst frei (der Treiber laesst den
-    Eingang aus, die Waermepumpe haelt ihr Warmwasser selbst). Ob der Ueberschuss JETZT da ist, prueft der Treiber an der Messung (Stufe gern)."""
+    """WW_WP_V1 (V147): Vorlage ww_waermepumpe (PV-/SG-Eingang einer Warmwasser-Waermepumpe) -- gern: ob der Ueberschuss JETZT da ist, prueft der Treiber an der Messung (wie _gt_heizstab, UEBERSCHUSS_V1).
+    WW_WP_V2 (P1-C36): vorher nur gern, wenn der PLAN genug einspeist; bei mehr Sonne als vorhergesagt nahm der Heizstab den Strom und diese Waermepumpe stand. frei, solange die Heizungs-Waermepumpe
+    jetzt den Ueberschuss bekommt und zu wenig bleibt. Schwellen ohne den eigenen Verbrauch (altes Geraet): wie vorher nach dem Plan, sonst hielte es sich nach dem Einschalten selbst an."""
     ue = ((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}
     ein = (ue.get('ein_w') or [None])[0]
     if isinstance(ein, bool) or not isinstance(ein, (int, float)):
@@ -240,6 +244,11 @@ def _gt_ww_wp(E, out, a, g):
     ex = out['R']['export']
     w_ = max(float(ex[0]), float(ex[1]) if len(ex) > 1 else 0.0) * 4000.0   # kWh je Viertel -> W
     gr = 'Plan: %d W Einspeisung jetzt (Warmwasser laden ab %d W)' % (round(w_), round(ein))
+    an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}
+    if (an.get('viertel') or [0])[0] and _gt_rest_w(E, out, 0) < ein:
+        return _gt_zeile(out, 'frei', 'Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe')
+    if w_ < ein and ue.get('bezug_zaehlt') is True:
+        return _gt_zeile(out, 'gern', 'Plan: nimmt, was sonst eingespeist w\u00fcrde (ab %d W)' % round(ein))
     return _gt_zeile(out, 'gern' if w_ >= ein else 'frei', gr)
 
 
@@ -253,6 +262,151 @@ def _gt_heizstab(E, out, a, g):
         return _gt_zeile(out, 'aus', 'Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', {'grund': 'W\u00e4rmepumpe zuerst'})
     kw = float((hs or out['R'].get('ohm') or [0.0])[0]) * 4.0
     return _gt_zeile(out, 'gern', ('Plan: jetzt %.1f kW f\u00fcr den Heizstab' % kw) if kw >= 0.05 else 'Plan: nimmt, was sonst eingespeist w\u00fcrde')
+
+
+def _gt_ein_w(g):
+    """UEBERSCHUSS_V1: ab so viel Watt Ueberschuss darf dieses Geraet laufen (erste Schwelle; ohne Schwelle die eigene Leistung) oder None. Rein."""
+    ue = ((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')
+    e_ = (ue.get('ein_w') or [None])[0] if isinstance(ue, dict) else (g.get('leistung') or {}).get('w')
+    e_ = (e_ or [None])[0] if isinstance(e_, list) else e_.get('vorgabe') if isinstance(e_, dict) else e_
+    return float(e_) if isinstance(e_, (int, float)) and not isinstance(e_, bool) and e_ > 0 else None
+
+
+def _gt_rest_w(E, out, k):
+    """UEBERSCHUSS_V1: Watt, die der Plan im Viertel k uebrig hat: die Einspeisung ohne das, was dort die Anhebung der Waermepumpe nimmt (Waermepumpe zuerst, wie _gt_heizstab). Rein."""
+    an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}
+    w_ = float(out['R']['export'][k]) * 4000.0
+    if any((an.get('viertel') or [])[k:k + 1]):
+        w_ -= float(an['leistung_w'][k]) if an.get('leistung_w') else float((E.get('direkt') or {}).get('aufnahme_kw') or 0.0) * 1000.0
+    return max(0.0, w_)
+
+
+def _gt_im_zeitfenster(g, t):
+    """FENSTER_IM_PLAN_V1 (P1-B40): darf dieses Geraet zur Zeit t laufen (schutz.zeitfenster 'nur zu diesen Zeiten', Ortszeit)? Wie treiber_geraet._schutz_takt: ausserhalb schaltet er ab, nur ein Schalter mit Normalzustand an bleibt frei. Rein."""
+    sch, zf = g.get('schalten') or {}, (g.get('schutz') or {}).get('zeitfenster')
+    if not zf or sch.get('art') == 'schalter' and sch.get('normal') == 'an' and not sch.get('profil'):
+        return True
+    hm = t.astimezone(TZ).strftime('%H:%M')
+    return any(a_ <= hm < b_ if a_ <= b_ else (hm >= a_ or hm < b_) for a_, b_ in zf)
+
+
+def _gt_nimmt_ueberschuss(g):
+    """UEBERSCHUSS_V1 -> ab so viel Watt laeuft dieses Geraet mit Ueberschuss, oder None: es gehoert nicht dazu (eine eigene Regel, nur nach Preis, Schwellen ohne den eigenen Verbrauch). Eine Regel fuer Absicht und Zeitplan. Rein."""
+    ein = _gt_ein_w(g); ge_ = (g.get('woraus') or {}).get('gern') or {}; ue_ = ge_.get('ueberschuss')
+    return None if ein is None or (ue_.get('bezug_zaehlt') is not True if isinstance(ue_, dict) else ge_.get('absicht') is False) else ein
+
+
+def _gt_heute_kwh(name):
+    """TAGESMENGE_V1 -> {Tag: kWh}: was das Geraet am Stellweg name heute schon nahm (der Treiber zaehlt es in seinem Zustand, g_tag; Ordner wie basis/treiber.py _sauber_name). Unlesbar: leer. Wirft nie."""
+    try:
+        with open(os.path.join(os.path.expanduser('~'), 'treiber', ''.join(c if c.isalnum() or c in '-_' else '_' for c in str(name))[:60], 'zustand.json'), encoding='utf-8') as fh:
+            a_ = json.load(fh)['g_tag']
+        return {dt.date.fromisoformat(a_['tag']): float(a_['kwh'])}
+    except Exception:
+        return {}
+
+
+def _gt_ue_plan(E, out, g, n=None):
+    """UEBERSCHUSS_TEILEN_V1 (P1-B39) -> je Viertel (die ersten n): laeuft g dort nach dem Plan mit Ueberschuss? Alle Geraete dieser Regel teilen sich, was uebrig ist, nach Rang und Name (wie GLEICHER_RANG_V1 im Treiber);
+    jedes nimmt hoechstens seine Tagesmenge, und wer in der Abwesenheit steht oder dessen Automatik aus ist, nimmt anderen nichts. Vorher rechnete jedes Geraet mit dem ganzen Rest, und zwei ohne Schwellen liefen zusammen aus dem Netz. Rein."""
+    ich = g.get('stellweg'); L = []; weg = _gt_weg(E, out.get('jetzt') or out['q'][0])
+    for gid, _p, g2, f_ in _gt_geraete():
+        s_ = g2.get('stellweg') or (_GT_DING_VOR + str(gid))
+        if f_ is None and s_ != ich and _GT_REGEL.get(_gt_regel(g2)) is _gt_ueberschuss and (g2.get('ziel') or {}).get('art') != 'frist' and _gt_nimmt_ueberschuss(g2) is not None:
+            L.append((s_, g2))
+    L = sorted([x for x in L if _ss_scharf(x[0])] + [(ich, g)], key=lambda x: (_gt_rang(x[1]) if _gt_rang(x[1]) is not None else 999, str(x[0]))); D = []
+    for s_, g2 in L:
+        ein = _gt_nimmt_ueberschuss(g2); mx = (g2.get('ziel') or {}).get('budget_kwh_tag'); mx = mx.get('vorgabe') if isinstance(mx, dict) else mx   # TAGESMENGE_V1: hoechstens so viel am Tag
+        mx = mx if isinstance(mx, (int, float)) and not isinstance(mx, bool) else None
+        D.append((s_ == ich, ein, _gt_ein_w(dict(g2, woraus={})) or ein, mx, _gt_aus_fenster(E, g2, weg, s_), _gt_heute_kwh(s_) if mx is not None else {}, g2))
+    an = []; jz = out.get('jetzt') or out['q'][0]
+    for k_, t_ in enumerate(out['q'][:len(out['R']['export']) if n is None else n]):
+        rest = _gt_rest_w(E, out, k_); d_ = t_.astimezone(TZ).date()
+        for ich_, ein, w, mx, f_, tag, g2 in D:
+            ja = ein is not None and rest >= ein and _gt_im_zeitfenster(g2, max(t_, jz)) and (mx is None or tag.get(d_, 0.0) < mx) and not (f_ is not None and max(t_, jz) >= f_[1] and t_ < f_[2])
+            if ich_:
+                an.append(ja); break   # wer danach kommt, nimmt diesem nichts
+            if ja:
+                rest -= w; tag[d_] = tag.get(d_, 0.0) + w / 4000.0
+        if ja and ich_: tag[d_] = tag.get(d_, 0.0) + w / 4000.0
+    return an
+
+
+def _gt_ueberschuss(E, out, a, g):
+    """UEBERSCHUSS_V1 (P1-B39): jedes Geraet, das laeuft, wenn Solarstrom uebrig ist, und keine eigene Regel hat (eigener Schalter, Entfeuchter, Haushaltsgeraet 'schaltet bei PV-Ueberschuss',
+    kuenftige Vorlagen). Mit Schwellen: gern -- ob der Ueberschuss JETZT da ist, misst der Treiber (nach dem Akku, je Rang). Ohne Schwellen (nur 'wenn die App es fuer guenstig haelt') misst niemand: gern nur,
+    wenn der Plan die Leistung des Geraets jetzt uebrig hat und kein Geraet mit Vorrang sie nimmt (UEBERSCHUSS_TEILEN_V1). Nimmt die Waermepumpe jetzt den Ueberschuss und bleibt zu wenig: frei. Vorher stand hier immer frei, und kein solches Geraet lief je."""
+    ein = _gt_ein_w(g); ge_ = (g.get('woraus') or {}).get('gern') or {}
+    if ein is None or ge_.get('absicht') is False and not isinstance(ge_.get('ueberschuss'), dict):   # nur nach Preis: den misst der Treiber
+        return _gt_frei(E, out, a, g)
+    if isinstance(ge_.get('ueberschuss'), dict) and ge_['ueberschuss'].get('bezug_zaehlt') is not True:   # ohne den eigenen Verbrauch in der Rechnung hielte es sich nach dem Einschalten selbst an, auch aus dem Netz
+        return _gt_zeile(out, 'frei', 'Schwellen rechnen den eigenen Verbrauch nicht mit: Ger\u00e4t bitte neu anlegen')
+    an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}; w_ = _gt_rest_w(E, out, 0)
+    if (an.get('viertel') or [0])[0] and w_ < ein:
+        return _gt_zeile(out, 'frei', 'Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe')
+    if isinstance(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss'), dict):
+        return _gt_zeile(out, 'gern', 'Plan: nimmt, was sonst eingespeist w\u00fcrde (ab %d W)' % round(ein))
+    if not _gt_im_zeitfenster(g, max(out['q'][0], out.get('jetzt') or out['q'][0])):
+        return _gt_zeile(out, 'frei', 'ausserhalb der Zeitfenster')
+    if w_ >= ein and not _gt_ue_plan(E, out, g, 1)[0]:
+        return _gt_zeile(out, 'frei', 'Plan: der \u00dcberschuss reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn' if (g.get('ziel') or {}).get('budget_kwh_tag') is None else 'Plan: jetzt ist nichts f\u00fcr dieses Ger\u00e4t \u00fcbrig')
+    return _gt_zeile(out, 'gern' if w_ >= ein else 'frei', 'Plan: %d W \u00fcbrig (l\u00e4uft ab %d W)' % (round(w_), round(ein)))
+
+
+# ---------------- URLAUB_ALLE_V1 (V166, Paket 48, E310; Betreiber 23.12.: "ohne Aufwand automatisch skalieren") ----------------
+# Was ein Geraet in der Abwesenheit tut, steht an seiner Vorlage im Katalog (abwesend); basis/anlage.py lehnt eine Vorlage ohne diese Angabe ab. So gilt der Urlaub auch
+# fuer jedes spaeter angelegte Geraet und jede spaetere Vorlage, ohne Regel je Geraet: aus (bis zum Aufheizen aus), selbst (kein Signal, es regelt sich allein), tiefer (haelt die Notgrenze), weniger (Speicherheizung,
+# rechnet stromheizung.py), plan (Waermepumpe, Heizkurve, Akku), weiter (wie immer: angemeldete Geraete, Hygiene, Schalter, von denen die App nicht weiss, was daran haengt).
+_URLAUB_GERAETE = True   # Rueckweg: sed -i 's/^_URLAUB_GERAETE = True/_URLAUB_GERAETE = False/' (Ordner v166, diese Datei)
+
+def _gt_weg(E, jetzt):
+    """URLAUB_ALLE_V1 -> None (kein Urlaub) oder {'von', 'wieder', 'bis', 'dk', 'speicher', 'grenze', ...}: das Fenster der Abwesenheit fuer alle Geraete. dk = um so viel kuehler ist es im Haus.
+    von = die Abreise; vorlauf = Stunden davor, ab hier braucht nur eine traege Speicherheizung nichts mehr. sonne = Beginn des Tages vor der Rueckkehr: wer nur aus Ueberschuss heizt, braucht noch einen Sonnentag.
+    speicher: es gibt einen frischen Raumfuehler ueber der Notgrenze -- eine Speicherheizung hat keinen eigenen, ohne ihn laedt sie wie immer. Rein."""
+    try:
+        ul = urlaub_lage(E, jetzt) if _URLAUB_GERAETE else {}
+    except (KeyError, TypeError, ValueError):   # ein Regler fehlt: dann gilt der Alltag
+        return None
+    if not ul.get('aktiv'): return None
+    ng, rc, al = ul['notgrenze_c'], E.get('raum_c'), E.get('raum_alter_min')
+    t0 = (E.get('urlaub') or {}).get('ab_ts'); bl = ul['bis'].astimezone(TZ)
+    return {'von': ul['ab'] or ul['absenk_ab'], 'vorlauf': ul['absenk_ab'], 'begann': dt.datetime.fromtimestamp(float(t0), TZ) if t0 is not None else None,
+            'sonne': dt.datetime(bl.year, bl.month, bl.day, tzinfo=TZ) - dt.timedelta(days=1), 'wieder': ul['ww_ab'], 'bis': ul['bis'], 'dk': max(0.0, URLAUB_T_REF_C - ng), 'grenze': ng,
+            'speicher': rc is not None and al is not None and al <= URLAUB_RAUM_ALT_MIN and rc > ng + URLAUB_NOT_AB_K}
+
+def _gt_abwesend(E, g):
+    """URLAUB_ALLE_V1 -> die Angabe der Vorlage dieses Geraets. Ein Heizstab im Pufferspeicher heizt weiter aus Ueberschuss: der Puffer gehoert dem Waermeplan. Rein."""
+    k_ = getattr(_VT_ANLAGE, 'katalog', None); a_ = ((((k_() if k_ else None) or {}).get('geraete_vorlagen') or {}).get(g.get('vorlage')) or {}).get('abwesend') or 'weiter'
+    return 'weiter' if a_ == 'sonne' and (E.get('ww_kette') or {}).get('heizstab') == ('puffer',) else a_
+
+def _gt_aus_fenster(E, g, weg, name=None):
+    """URLAUB_ALLE_V1 -> (was, von, wieder): von .. wieder steht dieses Geraet wegen der Abwesenheit; None = laeuft wie immer. Eine Regel fuer die Absicht und den Zeitplan (vt_11). Rein."""
+    tut = _gt_abwesend(E, g)
+    if weg is None or tut not in ('aus', 'selbst', 'tiefer', 'sonne'): return None
+    wieder = min(weg['wieder'], weg['sonne']) if tut == 'sonne' else weg['wieder']; w_ = ((E.get('stromheizung') or {}).get(name) or {}).get('wieder')
+    return tut, weg['von'], min(wieder, parse_iso(w_)) if w_ else wieder   # so frueh, wie dieser Raum mit seiner Heizung braucht
+
+def _gt_urlaub(E, out, g, s, weg, name=None):
+    """URLAUB_ALLE_V1: die Zeilen eines Geraets in der Abwesenheit. Aendert s."""
+    f_ = _gt_aus_fenster(E, g, weg, name)
+    if f_ is None or s['status'] != 'OK': return
+    tut, von, wieder = f_
+    for z in s['zeilen']:
+        t_ = max(parse_iso(z['ab']), out.get('jetzt') or parse_iso(z['ab']))
+        if not von <= t_ < wieder: continue
+        if tut != 'tiefer': z.update(wort='aus', grund='Urlaub: niemand da')
+        else: z.update(wort='absenken', grund='Urlaub: h\u00e4lt %s Grad' % _gt_zahl(weg['grenze'])); z['zusatz'] = dict(z.get('zusatz') or {}, wert=weg['grenze'])
+
+def _gt_urlaub_liste(E, L, weg):
+    """URLAUB_ALLE_V1 -> [[Name, was es in der Abwesenheit tut]] fuer die Karte: aus | selbst | tiefer | weniger | weiter | hand (die App stellt es noch nicht). Rein bis auf scharf.json."""
+    r = []
+    for g, name in L:
+        tut = _gt_abwesend(E, g)
+        if tut == 'plan': continue
+        if tut not in ('weiter', 'selbst') and not _ss_scharf(name): tut = 'hand'
+        elif tut == 'weniger' and not (weg['speicher'] if weg is not None else E.get('raum_c') is not None and (E.get('raum_alter_min') or 0) <= URLAUB_RAUM_ALT_MIN): tut = 'weiter'
+        r.append([str(g.get('name') or name)[:40], 'aus' if tut == 'sonne' else tut])
+    return r
 
 
 def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
@@ -284,7 +438,7 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
                 n_ = min(max(0.0, float(x_)), kwh_)
                 if n_ > 1e-6:
                     S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
-        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf)
+        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt))
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_['last'] or []):
@@ -299,12 +453,15 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         E['stromheizung_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
 
 
+_GT_WAERME_ZUSAETZE = ('bauart', 'inhalt_pct', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt')   # muss treiber_geraet.WAERME_ZUSAETZE kennen, sonst lehnt der Treiber jede Zeile ab (Gate geraete_kette)
+
+
 def _gt_stromheizung(E, out, a, g):
     """STROMHEIZUNG_PLAN_V1: zwei Zeilen (dieses Viertel, das naechste, jede mit ihrem Satz) aus stromheizung_einplanen. Ohne Rechnung wirft es (Stellweg FEHLER, Grundzustand)."""
     a_ = (E.get('stromheizung') or {}).get(g.get('stellweg'))
     if a_ is None:
         raise ValueError(E.get('stromheizung_status') or 'nicht gerechnet')
-    zus = dict((k_, a_[k_]) for k_ in ('bauart', 'inhalt_pct', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt'))
+    zus = dict((k_, a_[k_]) for k_ in _GT_WAERME_ZUSAETZE)
     z1 = _gt_zeile(out, a_['wort'], a_['grund'], zus)
     if a_['naechstes'] == a_['wort'] or not _GT_ZWEI_VIERTEL:
         return z1
@@ -349,9 +506,10 @@ def _gt_wert(v, wo):
     return float(x)
 
 
-def _gt_frist_uhr(z, v, s0, jetzt):
+def _gt_frist_uhr(z, v, s0, jetzt, frist=None):
     """FRIST_REGEL_V1 (gleich im Treiber: basis/treiber_geraet.py frist_uhr): das naechste Ende nach der Anmeldung s0; ziel.fertig_regeln [{ab, bis}] -- die Regel
-    mit dem letzten 'ab' vor der Anmeldung (vor dem ersten: die letzte vom Vortag), sonst die Uhrzeit v. Schon vorbei -> das naechste ab jetzt."""
+    mit dem letzten 'ab' vor der Anmeldung (vor dem ersten: die letzte vom Vortag), sonst die Uhrzeit v. Schon vorbei -> das naechste ab jetzt.
+    frist (FRIST_WEITER_V1, iso): die naechste zu schaffende Frist aus der Anmeldung; sie gilt mit Regeln, bis sie vorbei ist."""
     def uhr(x, wo):
         try:
             h, m = [int(y) for y in str(x).split(':')[:2]]
@@ -361,6 +519,13 @@ def _gt_frist_uhr(z, v, s0, jetzt):
         return h, m
     R = z.get('fertig_regeln') if _GT_FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
     L = sorted((uhr(r['ab'], 'ziel.fertig_regeln ab'), uhr(r['bis'], 'ziel.fertig_regeln bis')) for r in R)
+    if L and isinstance(frist, str) and frist:
+        try:
+            f = dt.datetime.fromisoformat(frist).astimezone(TZ)
+        except ValueError:
+            f = jetzt   # unlesbar: wie ohne (der Treiber ebenso)
+        if f.timestamp() > jetzt.timestamp():
+            return f
     for x in (s0, jetzt):
         h, m = ([b for a, b in L if a <= (x.hour, x.minute)] or [L[-1][1]])[-1] if L else uhr(v, 'ziel.fertig_bis')
         k = x.replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
@@ -398,7 +563,7 @@ def _gt_fertig_bis(z, anm, jetzt):
         except Exception:
             pass   # unlesbar: die feste Uhrzeit (wie der Treiber)
     v = v.get('vorgabe') if isinstance(v, dict) else v
-    return _gt_frist_uhr(z, v, s0, jetzt)
+    return _gt_frist_uhr(z, v, s0, jetzt, anm.get('frist'))
 
 
 def _gt_optimierung():
@@ -641,13 +806,30 @@ def _fr_bestaetigt(g, st_, en_, dauer):
         R_ = ha.history(k_, st_, en_)
     except Exception as e_:
         return None, ('nicht gemessen (%s)' % e_)[:80]
+    if _FR_HALTEN and not any(str(w_) in ('on', 'off') for _t, w_ in R_):   # z. B. im Recorder ausgeschlossen: nichts gemessen ist nicht 'nicht gelaufen' (sonst liefe er endlos neu)
+        return None, 'nicht gemessen (keine Aufzeichnung)'
     an_ = 0.0
     for i_, (t_, w_) in enumerate(R_):
         b_ = R_[i_ + 1][0] if i_ + 1 < len(R_) else en_
         if str(w_) == 'on':
-            an_ += max(0.0, (min(b_, en_) - max(t_, st_)).total_seconds() / 60.0)
+            an_ += max(0.0, (min(b_.timestamp(), en_.timestamp()) - max(t_.timestamp(), st_.timestamp())) / 60.0)
     ok_ = an_ >= _FR_BESTAETIGT * dauer
     return ok_, 'gemessen %d von %d min an' % (round(an_), round(dauer))
+
+
+def _fr_versuche(v, tag):
+    """der Merker versuche [Tag, Zahl] -> die Zahl von heute; alter oder unleserlicher Merker: 0"""
+    return v[1] if isinstance(v, list) and len(v) == 2 and v[0] == tag and isinstance(v[1], int) else 0
+
+
+def _fr_plus(t, minuten):
+    """t + minuten in echter Zeit, auch ueber die Zeitumstellung (Ortszeit + timedelta rechnet auf der Wanduhr: im Herbst lief der Pflichtlauf eine Stunde zu lang)."""
+    return (t.astimezone(dt.timezone.utc) + dt.timedelta(minutes=minuten)).astimezone(TZ)
+
+
+def _fr_im_fenster(g, st_, dauer):
+    """FRIST_HALTEN_V1: liegt der ganze Lauf in den Zeitfenstern des Geraets (schutz.zeitfenster, Ortszeit)? Der Treiber schaltet ausserhalb ab."""
+    return not _FR_HALTEN or all(_gt_im_zeitfenster(g, _fr_plus(st_, i_)) for i_ in list(range(0, int(math.ceil(dauer)), 5)) + [max(0, dauer - 1)])
 
 
 
@@ -688,21 +870,40 @@ def _gt_frist(E, out, a, g, name):
     D = _fr_lesen(); M = D.get(name) if isinstance(D.get(name), dict) else {}
     zt = lambda s_: dt.datetime.fromisoformat(s_).astimezone(TZ)   # noqa: E731
     lauf = M.get('lauf') if isinstance(M.get('lauf'), dict) else None
+    try:
+        lauf and zt(lauf['start'])
+    except Exception:   # unleserlicher Merker: wie keiner
+        lauf = None
+    if _FR_HALTEN and M.get('geplant'):   # FRIST_HALTEN_V1
+        try:
+            sg_ = zt(M['geplant'])
+        except Exception:
+            sg_ = None
+        M = {k_: v_ for k_, v_ in M.items() if k_ != 'geplant'}
+        if lauf is None and sg_ is not None and sg_.timestamp() <= jetzt.timestamp() < sg_.timestamp() + dauer * 60:
+            lauf = {'start': iso(sg_)}; M = dict(M, lauf=lauf)
+        D[name] = M; _fr_schreiben(D)
     notiz = ''
     if lauf:
         try:
-            st_ = zt(lauf['start']); en_ = st_ + dt.timedelta(minutes=dauer)   # B6: das Ende folgt dem heutigen Ziel
+            st_ = zt(lauf['start']); en_ = _fr_plus(st_, dauer)   # B6: das Ende folgt dem heutigen Ziel
         except Exception:
             lauf = None
         else:
-            if jetzt < en_:   # der begonnene Lauf wird zu Ende gefuehrt, nicht neu gewaehlt
-                return [{'ab': iso(q0), 'bis': iso(max(en_, q0 + dt.timedelta(minutes=15))), 'wort': 'gern',
+            if jetzt.timestamp() < en_.timestamp():   # der begonnene Lauf wird zu Ende gefuehrt, nicht neu gewaehlt
+                return [{'ab': iso(q0), 'bis': iso(max(en_, _fr_plus(q0, 15), key=lambda x_: x_.timestamp())), 'wort': 'gern',
                          'zusatz': {'start': iso(st_), 'ende': iso(en_), 'frist': True}, 'grund': 'Pflichtlauf bis %s' % en_.strftime('%H:%M')}]
             ok_, txt_ = _fr_bestaetigt(g, st_, en_, dauer)
+            if _FR_HALTEN and ok_ is None and 'history' in txt_ and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:   # gleich noch einmal lesen, nicht raten
+                return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
             if ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
-                M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}; notiz = 'letzter Lauf %s nicht erfolgt (%s)' % (st_.strftime('%d.%m. %H:%M'), txt_)
+                M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}
+                if _FR_HALTEN and not txt_.startswith('gemessen 0 '):   # er lief an und reichte nicht: zaehlt als Versuch
+                    vs_ = M.get('versuche'); tg_ = jetzt.astimezone(TZ).date().isoformat()
+                    M['versuche'] = [tg_, (vs_[1] if _fr_versuche(vs_, tg_) else 0) + 1]
+                notiz = 'letzter Lauf %s nicht erfolgt (%s)' % (st_.strftime('%d.%m. %H:%M'), txt_)
             else:
-                M = {'zuletzt': iso(en_), 'wie': txt_}; notiz = 'letzter Lauf %s' % txt_
+                M = dict({'zuletzt': iso(en_), 'wie': txt_}, **({'begann': iso(st_)} if _FR_HALTEN and st_.date() != en_.date() else {})); notiz = 'letzter Lauf %s' % txt_
             D[name] = M; _fr_schreiben(D)
     lt = jetzt.astimezone(TZ)
     try:
@@ -722,15 +923,32 @@ def _gt_frist(E, out, a, g, name):
         ft_ = int(round(_gt_wert(ft_, 'ziel.frueh_tage'))) if ft_ is not None else max(1, int(round(tage)) // 2)   # FRIST_TEMP_V1: Einstellung, sonst die halbe Spanne
         ed = (zl + dt.timedelta(days=max(1, min(ft_, int(round(tage)))))).date()   # B1: fruehestens nach frueh_tage, nie zweimal am Tag
         frueh = dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ)
+        if _FR_HALTEN and frueh > frist - dt.timedelta(minutes=dauer):   # so frueh am Tag fertig, dass kein Lauf dieses Tages mehr passt: am Tag davor, nie am Tag des letzten Laufs
+            fv_ = frist - dt.timedelta(minutes=dauer); m1_ = (zl + dt.timedelta(days=1)).date()
+            frueh = min(frueh, max(dt.datetime(fv_.year, fv_.month, fv_.day, tzinfo=TZ), dt.datetime(m1_.year, m1_.month, m1_.day, tzinfo=TZ)))
+        try:   # der letzte Lauf ging ueber Mitternacht: die Spanne zaehlt ab seinem Beginn, sonst liefe eine taegliche Aufgabe nur jeden zweiten Tag; nie weniger als 20 h nach Beginn
+            bg_ = zt(M['begann']) if M.get('begann') else None
+        except Exception:
+            bg_ = None
+        if bg_ is not None:
+            ed = ed - dt.timedelta(days=(zl.date() - bg_.date()).days)
+            frueh = max(dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ), bg_ + dt.timedelta(hours=20), zl)
         wie = 'zuletzt %s' % zl.strftime('%d.%m.')
     else:
         frist = None; wie = 'noch kein Lauf bekannt'
     if frist is None or frist <= lt:   # unbekannt oder ueberfaellig: heute bis fertig_bis, sonst morgen
         wie = wie if frist is None else 'ueberfaellig seit %s' % frist.strftime('%d.%m. %H:%M')
         frist = lt.replace(hour=fh, minute=fm, second=0, microsecond=0)
-        if frist <= lt + dt.timedelta(minutes=dauer):
+        if frist < q0 + dt.timedelta(minutes=dauer):   # ab dem laufenden Viertel, nicht ab jetzt: sonst springt die Frist mitten im letztmoeglichen Start auf morgen
             frist = frist + dt.timedelta(days=1)
         frueh = None
+    vs_ = M.get('versuche')
+    if _FR_HALTEN and _fr_versuche(vs_, lt.date().isoformat()) >= _FR_VERSUCHE:
+        mg_ = (lt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        frueh = mg_ if frueh is None else max(frueh, mg_)
+        while frist < frueh + dt.timedelta(minutes=dauer):
+            frist = frist + dt.timedelta(days=1)
+        wie = '%s; heute %d Versuche, naechster morgen' % (wie, vs_[1])
     if notiz:
         wie = '%s; %s' % (wie, notiz)
     nh = max(1, int(math.ceil(dauer / 60.0 - 1e-9)))
@@ -753,6 +971,10 @@ def _gt_frist(E, out, a, g, name):
             if len(w) < nh or any(w[k][0] != w[0][0] + dt.timedelta(hours=k) for k in range(nh)):
                 continue
             st_ = max(w[0][0], q0)
+            if not _fr_im_fenster(g, st_, dauer):   # FRIST_HALTEN_V1: auch zur Viertelstunde, wenn die volle Stunde nicht ins Fenster passt
+                st_ = next((x_ for x_ in (w[0][0] + dt.timedelta(minutes=15 * i_) for i_ in range(1, 4)) if x_ > st_ and _fr_im_fenster(g, x_, dauer)), None)
+                if st_ is None:
+                    continue
             if frueh is not None and st_ < frueh:
                 continue
             if st_ + dt.timedelta(minutes=dauer) > frist:
@@ -766,7 +988,8 @@ def _gt_frist(E, out, a, g, name):
             return None
         mx = max(c[1] for c in C)
         if mx < _FR_PV_MIN * kwh:   # B3: kein nennenswerter Ueberschuss bis zur Frist -> Netz erst am Tag der Frist (der Plan rechnet jedes Viertel neu)
-            C = [c for c in C if c[0].date() == frist.date()]   # nur am Tag der Frist; liegt er hinter dem Horizont: warten
+            ls_ = next((x_ for x_ in (frist - dt.timedelta(minutes=dauer + 15 * i_) for i_ in range(97)) if _fr_im_fenster(g, x_, dauer)), None) if (g.get('schutz') or {}).get('zeitfenster') else None   # mit Zeitfenster: der letzte Start, der vor der Frist noch ganz hineinpasst
+            C = [c for c in C if (c[0].date() == frist.date() if ls_ is None else c[0] > ls_ - dt.timedelta(days=1))]   # nur am Tag der Frist; liegt er hinter dem Horizont: warten
             if not C:
                 return None
         key = (lambda c: (round(kwh - c[1], 3), round(c[2], 4))) if opt == 'netz' else (lambda c: (round(c[2], 4),))
@@ -777,7 +1000,7 @@ def _gt_frist(E, out, a, g, name):
     if best is None and quelle == 'Weitblick':   # B5: Luecken im Weitblick -> der 48-h-Plan
         S, quelle = _fr_stunden({}, out, jetzt); best = waehle(S); quelle = '48-h-Plan (Weitblick mit Luecken)'
     if best is None:
-        if frist - dt.timedelta(minutes=dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0):   # B5: noch Zeit -> warten, nie blind jetzt
+        if frist - dt.timedelta(minutes=dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0) or not _fr_im_fenster(g, q0, dauer):   # B5: noch Zeit -> warten, nie blind jetzt
             gr = 'Pflichtlauf wartet: kein passendes Fenster bekannt, Frist %s (%s, %s)' % (frist.strftime('%d.%m. %H:%M'), wie, quelle)
             return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {'frist': iso(frist)}, 'grund': gr}]
         st_, ged, ko = q0, None, None
@@ -786,13 +1009,35 @@ def _gt_frist(E, out, a, g, name):
         st_, ged, ko = best
         gr = 'Pflichtlauf %s, Frist %s (%s, %.1f von %.1f kWh aus PV, %s)' % (st_.strftime('%d.%m. %H:%M'), frist.strftime('%d.%m. %H:%M'), wie,
                                                                            ged, kwh, quelle)
-    en_ = st_ + dt.timedelta(minutes=dauer)
+    en_ = _fr_plus(st_, dauer)
     Z = {'start': iso(st_), 'ende': iso(en_), 'frist': iso(frist), 'kosten_eur': None if ko is None else round(ko, 2)}
     if st_ <= q0:   # der Lauf beginnt jetzt: merken (nur im echten Lauf) und bis zum Ende halten
         D[name] = dict(M, lauf={'start': iso(q0)}); _fr_schreiben(D)
         return [{'ab': iso(q0), 'bis': iso(en_), 'wort': 'gern', 'zusatz': Z, 'grund': gr}]
+    if _FR_HALTEN:   # der naechste Plan haelt sich daran, wenn die Zeit dann da ist
+        D[name] = dict(M, geplant=iso(st_)); _fr_schreiben(D)
     return [{'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr},
             {'ab': iso(st_), 'bis': iso(en_), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr}]
+
+def _gt_empfehlung(E, out, a, g):
+    """EMPFEHLUNG_PLAN_V1 (V166): 'Nur empfehlen' -- die beste Startzeit, als waere das Geraet jetzt bereit; gerechnet wie start_planen, aber nur Auskunft: Wort frei,
+    nichts belegt den Ueberschuss, keine Last im Plan. Reicht die Zeit bis zur naechsten Frist nicht mehr, gilt die danach (nie 'Start jetzt' aus Not)."""
+    z = g.get('ziel') or {}
+    jetzt = out.get('jetzt') or out['q'][0]
+    gl_ = _gt_gelernt(a, g)
+    dauer = gl_[1] if gl_ else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
+    fb = _gt_fertig_bis(z, {}, jetzt)
+    if fb - dt.timedelta(minutes=dauer) < jetzt:
+        fb = _gt_fertig_bis(z, {}, fb)
+    L = _gt_einmal(E, out, a, g, {'seit': None, 'fertig_bis': iso(fb)})
+    if L[0]['grund'].startswith('Frist: Start jetzt'):   # kein ganzer Lauf passt in den Plan: keine Zeit erfinden
+        return _gt_zeile(out, 'frei', 'Empfehlung: noch keine Startzeit im Plan')
+    zu = L[0]['zusatz']
+    st_ = dt.datetime.fromisoformat(zu['start']).astimezone(TZ)
+    tag = lambda x: {0: '', 1: 'morgen '}.get((x.date() - jetzt.date()).days, x.strftime('am %d.%m. '))   # noqa: E731
+    return _gt_zeile(out, 'frei', 'Empfehlung: %s, fertig bis %s%s' % ('jetzt starten' if st_ <= jetzt else 'beste Startzeit %s%s' % (tag(st_), st_.strftime('%H:%M')),
+                                                                      '' if fb.date() == st_.date() else tag(fb), fb.strftime('%H:%M')), zu)
+
 
 def _gt_frei(E, out, a, g):
     """Jede andere Vorlage: frei (keine Freigabe der Stufe gern; noetig nach der Regel des Geraets)."""
@@ -800,7 +1045,17 @@ def _gt_frei(E, out, a, g):
 
 
 _GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab,
+             'eigener_schalter': _gt_ueberschuss, 'pool_entfeuchter': _gt_ueberschuss,   # UEBERSCHUSS_V1
              'nachtspeicher': _gt_stromheizung, 'stromheizung_raum': _gt_stromheizung, 'stromheizung_thermostat': _gt_stromheizung}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
+
+
+def _gt_regel(g):
+    """UEBERSCHUSS_V1: die Regel eines Geraets -> Schluessel in _GT_REGEL oder None. Eine Vorlage ohne eigene Regel, die Ueberschuss-Schwellen traegt, folgt der des eigenen Schalters. Rein."""
+    v_, z_ = g.get('vorlage'), g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+    if z_.get('art') == 'einmal': return 'eigener_schalter' if z_.get('modus') == 'ueberschuss' else None
+    if z_.get('art') == 'frist': return None
+    if v_ in _GT_REGEL: return v_
+    return 'eigener_schalter' if isinstance(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss'), dict) and _gt_ein_w(g) is not None else None
 
 
 def _gt_ts(s):
@@ -840,6 +1095,7 @@ def _gt_heizkurve(E, out, a, s):
     """Das Geraet am Stellweg heizkurve: jede Zeile behaelt Wort und Zusaetze, dazu zusatz absenken (null | {wert, ab, bis}); das Wort absenken, wenn
     jetzt im Fenster [beg, vab) und d = 0 (keine Anhebung). Aendert s."""
     aktiv, beg, vab, jetzt = _gt_fenster(E, out, a)
+    if (E.get('urlaub') or {}).get('feld') == 'app' and (a.get('urlaub') or {}).get('heizung') != 'app': aktiv = False   # URLAUB_ALLE_V1: kein Raumfuehler oder Notgrenze -- dann nie absenken
     fe = {'wert': _GT_ABSENKEN_WERT, 'ab': _gt_iso_s(beg), 'bis': _gt_iso_s(vab)} if aktiv else None
     im = aktiv and beg <= jetzt < vab
     for z in s.get('zeilen') or []:
@@ -858,6 +1114,7 @@ def geraet_absicht(E, out, a, sw):
     Wort absenken am Stellweg heizkurve, zusatz rang. Ohne Geraete am Standort aendert es nichts. Ein Fehler an einem Geraet: nur dessen Stellweg
     FEHLER. Wirft nur, wenn die Lesestelle wirft (wie dinge()). V140: start_planen mit Anmeldung -> _gt_einmal (mehrere Zeilen)."""
     anm = None   # EINMAL_PLAN_V1: die Anmeldungen, erst gelesen, wenn ein Geraet start_planen sie braucht
+    weg = _gt_weg(E, out.get('jetzt') or out['q'][0]); alle = []   # URLAUB_ALLE_V1
     teil = {}    # TEILEN_V1 (V151): {stellweg: [Zeilen] | Exception} der angemeldeten Geraete, gemeinsam geplant
     for gid, platz, g, fehler in _gt_geraete():
         rang = _gt_rang(g); name = g.get('stellweg') or (_GT_DING_VOR + str(gid))
@@ -876,7 +1133,7 @@ def geraet_absicht(E, out, a, sw):
             if rang is not None:
                 s['zusatz'] = dict(s.get('zusatz') or {}, rang=rang)
             continue
-        s = {'platz': platz, 'status': 'OK', 'zeilen': []}
+        s = {'platz': platz, 'status': 'OK', 'zeilen': []}; alle.append((g, name))
         try:
             if fehler is not None:
                 raise fehler
@@ -899,18 +1156,23 @@ def geraet_absicht(E, out, a, sw):
                         s['zeilen'].extend(_gt_einmal(E, out, a, g, anm.get(name) or {'seit': None, 'fertig_bis': None}))
                 else:
                     s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
+            elif _GT_EMPFEHLUNG and zi.get('art') == 'einmal' and (g.get('schalten') or {}).get('art') == 'empfehlung':   # EMPFEHLUNG_PLAN_V1
+                s['zeilen'].append(_gt_empfehlung(E, out, a, g))
             elif zi.get('art') == 'frist':   # FRIST_V1 (V147)
                 s['zeilen'].extend(_gt_frist(E, out, a, g, name) if _FRIST else [_gt_zeile(out, 'frei', 'Aufgabe mit Frist aus (_FRIST)')])
             elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'ueberschuss':   # EINMAL_PLAN_V1: die Regel des eigenen Schalters
-                s['zeilen'].append(_GT_REGEL.get('eigener_schalter', _gt_frei)(E, out, a, dict(g, vorlage='eigener_schalter')))
+                s['zeilen'].append(_gt_ueberschuss(E, out, a, g))
             else:
-                z_ = _GT_REGEL.get(g.get('vorlage'), _gt_frei)(E, out, a, g)
+                z_ = _GT_REGEL.get(_gt_regel(g), _gt_frei)(E, out, a, g)
                 s['zeilen'].extend(z_ if isinstance(z_, list) else [z_])   # STROMHEIZUNG_PLAN_V1: eine Regel darf zwei Zeilen nennen
         except Exception as e_:
             s['status'] = _gt_fehler(e_); s['zeilen'] = []
+        _gt_urlaub(E, out, g, s, weg, name)
         if rang is not None:
             s['zusatz'] = {'rang': rang}
         sw[name] = s
+    if alle and _URLAUB_GERAETE and isinstance(a.get('urlaub'), dict) and (weg is not None or (E.get('urlaub') or {}).get('feld') == 'app'):
+        a['urlaub'] = dict(a['urlaub'], geraete=_gt_urlaub_liste(E, alle, weg))
 
 
 # ---------------- NACHLADEN_V1 (V141): der Ladeschalter eines Speichers (Leser: vt_03 z5_delta2 und ss_ladeweg_lesen; die Regel steht im Kopf von vt_03) ----------------

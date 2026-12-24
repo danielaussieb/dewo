@@ -272,10 +272,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._zeigt = null;        // ABLESE_LEISTE_V1: {t (Zeigerlage ms), fest} oder null (= jetzt)
     this._sichtbar = () => { if (!document.hidden) this._pruefeAbruf(); };
     this._aussen = (e) => {   // ABLESE_LEISTE_V1: ein Tipp/Klick ausserhalb des Bildes und der Leiste loest den festen Zeitpunkt
+      const ab = this._aussenAb;   // Wischen (die Seite scrollt) laesst den Zeitpunkt stehen, erst ein Tipp loest ihn
+      this._aussenAb = null;
       if (!this._zeigt || !this._zeigt.fest) return;
+      if (e.type === "pointerup") { if (ab && ab.id === e.pointerId && Math.abs(ab.x - e.clientX) < 8 && Math.abs(ab.y - e.clientY) < 8) this._loesen(); return; }
       const pfad = typeof e.composedPath === "function" ? e.composedPath() : [];
       if (pfad.indexOf(this._elBild) >= 0 || pfad.indexOf(this._elAblese) >= 0 || pfad.indexOf(this._elLinks) >= 0 || (this._elBaender && pfad.indexOf(this._elBaender) >= 0)) return;
-      this._loesen();
+      this._aussenAb = { id: e.pointerId, x: e.clientX, y: e.clientY };
     };
     this.attachShadow({ mode: "open" });
     this._bauen();
@@ -312,6 +315,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._takt = window.setInterval(() => { if (!document.hidden) { this._pruefeAbruf(); if (this._elStand) this._kopfZeichnen(); } }, 30000);   // Alter laeuft mit der Uhr
     document.addEventListener("visibilitychange", this._sichtbar);
     window.addEventListener("pointerdown", this._aussen, true);
+    window.addEventListener("pointerup", this._aussen, true);
     if (window.ResizeObserver && !this._ro) {
       this._ro = new ResizeObserver(() => {
         const b = Math.round(this.clientWidth || 0);
@@ -327,6 +331,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._takt = null;
     document.removeEventListener("visibilitychange", this._sichtbar);
     window.removeEventListener("pointerdown", this._aussen, true);
+    window.removeEventListener("pointerup", this._aussen, true);
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
   }
 
@@ -403,6 +408,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .zl .kz b { font-size: 15px; }
       .schmal .zl .kopfz > * { flex: none; }
       .schmal .zl .kopfz .zu { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      /* neben "Holz morgen 10 Uhr" steht das Wort zum Zustand ganz oder gar nicht: passt es nicht, rutscht es in die verdeckte zweite Zeile (die Farbe bleibt, das Wort steht auch im Band) */
+      .schmal .zl .kopfz .knapp { display: flex; flex-wrap: wrap; align-items: baseline; height: 17px; }
+      .schmal .zl .kopfz .knapp::before { content: "\\200b"; width: 0; }
+      .schmal .zl .kopfz .knapp i { margin-bottom: -1px; }
+      .schmal .zl .kopfz .knapp span { max-width: 100%; overflow: hidden; }
       .schmal .zl .kopfz { width: max-content; max-width: 100%; background: var(--card-background-color, #fff); border-radius: 4px; padding-right: 6px; }
       .zl .qu { font-size: 12px; color: var(--secondary-text-color); height: 18px; }
       .zl .heizen { display: flex; align-items: center; gap: 3px; color: inherit; font-weight: 600; white-space: nowrap; }
@@ -1370,7 +1380,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     while (j < p.length && p[j][1] > 0) j++;
     const uhr = (t) => uhrVoll(t) + " Uhr";
     const ab = p[i][0], bis = j < p.length ? " bis " + uhr(p[j][0]) : "";
-    return ab <= this._jetzt + VIERTEL ? "Holz anheizen|" + bis : "Holz anheizen| " + (this._tagName(ab + 1800000, this._jetzt) === "heute" ? "ab " : this._tagName(ab + 1800000, this._jetzt) + " ") + uhr(ab);
+    if (ab <= this._jetzt + VIERTEL) return "Holz anheizen|" + bis;
+    const tag = this._tagName(ab + 1800000, this._jetzt), wann = (tag === "heute" ? "ab " : tag + " ") + uhr(ab);
+    // ANHEIZEN_WANN_V1: am Handy heisst "Holz anheizen" jetzt; spaeter steht die Zeit statt "anheizen" da, hinter dem Bildrand nichts
+    if (this._schmal) return ab < this._geo.T1 ? "Holz " + wann + "|" : "";
+    return "Holz anheizen| " + wann;
   }
   // EINE Regel fuer Band und Wort: laden schlaegt gesperrt (eine Sperre haelt nur das Entladen an)
   _akkuWort(p, n, halt, soc, pv) {
@@ -1664,7 +1678,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _mitBaendern() { return !!customElements.get(BAENDER) && !(this._elBaender && this._elBaender.leer); }
   _baenderSetzen(g, da) {
     if (!da) { if (this._elBaender) { this._elBaender.remove(); this._elBaender = null; } this._elAbsicht.hidden = false; return; }
-    if (!this._elBaender) { this._elBaender = document.createElement(BAENDER); this._elAbsicht.before(this._elBaender); }
+    if (!this._elBaender) {
+      this._elBaender = document.createElement(BAENDER);
+      this._elBaender.addEventListener("energiesteuerung-zeit", (e) => { e.preventDefault(); const t = e.detail && e.detail.t; if (typeof t === "number") this._zeigen(t, true); else this._loesen(); });   // ZEITLINIE_UEBERALL_V1
+      this._elAbsicht.before(this._elBaender);
+    }
     const b = this._elBaender;
     b.anzeige = this._anzeige;
     b.plan = this._plan;
@@ -2040,7 +2058,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         for (const f of this._elFahnen) f.style.display = "none";
       }
     }
-    if (this._elBaender) this._elBaender.zeiger = z ? t : null;
+    if (this._elBaender) { this._elBaender.uhr = z ? hm(t) : ""; this._elBaender.zeiger = z ? z.t : null; }   // die Linie steht am Finger, die Uhrzeit ist die des Werts
     if (schl === this._ableseSchl) return;
     this._ableseSchl = schl;
     const a = this._ablesen(t, nun, !z);
@@ -2061,7 +2079,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const nameVon = (n, wort) => { const r = this._name(n); return r && r.haupt ? '<button type="button" class="na" data-reihe="' + esc(n) + '" data-haupt="' + esc(r.haupt) + '" title="Verlauf">' + esc(wort) + "</button>" : '<span class="na" data-reihe="' + esc(n) + '">' + esc(wort) + "</span>"; };
     const feld = (x) => '<b class="za" data-wert="' + esc(x[3]) + '">' + esc(x[1]) + "</b>";
     const muster = (k) => { const q = ZUSTAND[k]; return q.muster ? "repeating-linear-gradient(135deg, #5f6b78 0 2px, transparent 2px 4px);border:1px solid #5f6b78" : q.f; };
-    const zust = (x) => x && !x[4] ? '<div class="zu" data-wert="' + esc(x[3]) + '">' + (x[5] ? '<i style="background:' + muster(x[5]) + '"></i>' : "") + esc(x[0]) + (x[1] && !x[4] ? " \u00b7 " + esc(x[1]) : "") + "</div>" + (x[2] ? '<div class="grund">' + esc(x[2]) + "</div>" : "") : "";
+    const zust = (x, knapp) => x && !x[4] ? '<div class="zu' + (knapp ? " knapp" : "") + '" data-wert="' + esc(x[3]) + '">' + (x[5] ? '<i style="background:' + muster(x[5]) + '"></i>' : "") + "<span>" + esc(x[0]) + (x[1] && !x[4] ? " \u00b7 " + esc(x[1]) : "") + "</span></div>" + (x[2] ? '<div class="grund">' + esc(x[2]) + "</div>" : "") : "";
     const pz = e("puffer_zustand"), heizen = pz && pz[2] ? '<div class="grund heizen" data-rolle="anheizen">' + SYMBOL.flamme + "<span>" + esc(pz[2].split("|")[0]) + '</span><span class="wann">' + esc(pz[2].split("|")[1] || "") + "</span></div>" : "";
     const zeile = (sp, kopf, rest, kl) => '<div class="zl' + (kl || "") + '" style="top:' + Math.round((schmal ? sp.k0 : sp.k0 - 4)) + 'px">' + kopf + rest + "</div>";
     const block = (sp, sym, n, wort, w, neben, z) => zeile(sp, sym, schmal
@@ -2089,7 +2107,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, "", zust(e("akku_leistung")));
     }
     const pu = e("puffer");
-    if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust([heizen && eng ? "" : heizen && schmal && g.W < 330 ? ZUSTAND[pz[5]].w[1] || pz[0] : pz[0], pz[1]].concat(["", pz[3], pz[4], pz[5]])) : "") + heizen);
+    if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust([heizen && eng ? "" : heizen && schmal && g.W < 330 ? ZUSTAND[pz[5]].w[1] || pz[0] : pz[0], pz[1]].concat(["", pz[3], pz[4], pz[5]]), heizen) : "") + heizen);
     for (const n of Object.keys(g.spuren)) if (n.indexOf("x_") === 0) {
       const x = e(n.slice(2));
       if (x) h += block(g.spuren[n], n === "x_warmwasser" ? SYMBOL.warmwasser : "", n.slice(2), x[0], x, "", zust(e(n.slice(2) + "_zustand")));

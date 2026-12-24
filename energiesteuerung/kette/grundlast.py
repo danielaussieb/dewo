@@ -37,6 +37,7 @@ V2 (rechne_bus, rechne_wp; kein Leser umgestellt -- Umschalten wie U8c-2 ueber d
                       eine feste Zahl gilt nur fuer Referenzstandort), unlesbar -> keine Zahl (FEHLER); ohne Ding am Platz waermepumpe 0 mit Status AUS
 Tot ist nicht fehlend:
   Netz unlesbar                         -> keine Zahl (Sensor online, Zustand unknown), Status FEHLER
+  Wechselrichter in kW oder MW          -> umgerechnet nach der Einheit seines Zustands (ZWEI_WR_V1, 23.12.2026)
   Wechselrichter unlesbar, Sonne unter dem Horizont (sun.sun)   -> 0 (nachts melden reine PV-Wechselrichter nichts), Status 'NACHT: n ... still'
                                         (nie OK: ein Hybrid mit Akku liefert auch nachts -- still ist dann zu niedrig, darum sichtbar)
   V11 PV_SCHLAEFT_V1: ohne Wechselrichter-Liste (Weg A) gilt fuer die PV-Leistung dasselbe, nachts und in der Daemmerung
@@ -75,7 +76,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V14'   # WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V15'   # V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -112,6 +113,17 @@ def _zahl(z):
         return float(z.get('state'))
     except (TypeError, ValueError):
         return None
+
+
+IN_WATT = {'kW': 1000.0, 'KW': 1000.0, 'kw': 1000.0, 'MW': 1000000.0, 'mW': 0.001}   # ZWEI_WR_V1
+
+
+def _watt(z):
+    """ZWEI_WR_V1 (23.12.2026): der Ausgang eines Wechselrichters in W. Mehrere in kW gehen nicht durch die Normierung (nachts meldet einer nichts, die Summe fiele ganz aus) --
+    bis dahin zaehlten 3,2 kW als 3 W, und der Verbrauch des Hauses fehlte um die ganze PV."""
+    v = _zahl(z)
+    u = (z.get('attributes') or {}).get('unit_of_measurement') if v is not None and isinstance(z.get('attributes'), dict) else None
+    return v * IN_WATT.get(u.strip(), 1.0) if isinstance(u, str) else v
 
 
 def _hoehe(z):
@@ -365,7 +377,7 @@ def rechne(S, Z, jetzt=None):
         if S['ac']:
             weg = 'Knoten'; summe = 0.0; still = 0; daemmer = 0
             for e in S['ac']:
-                v = _zahl(Z.get(e))
+                v = _watt(Z.get(e))
                 if v is None:
                     if hoehe is not None:
                         teile['sonne_grad'] = hoehe
@@ -677,6 +689,12 @@ def selbsttest():
     ck(r['teile']['abzug_je'] == {'wp.el_w': 1500, 'heizstab.w': 200, 'auto.w': 100} and r['teile']['abzug_w'] == 1800, 'V8 abzug_je: je Teil die Watt, Summe = abzug_w %s' % r['teile'])
     r_ = rechne(S, dict(Z, hs=st('unavailable'), wp1=st('-700')))
     ck(r_['teile']['abzug_je'] == {'wp.el_w': 1200, 'auto.w': 100} and 'heizstab.w unlesbar' in r_['status'], 'V8 abzug_je: Phasen als Betrag, ein toter Teil fehlt (nie 0) %s' % r_['teile'])
+    kw_ = lambda v, u: {'state': v, 'attributes': {'unit_of_measurement': u}}   # ZWEI_WR_V1
+    for a1, a2 in ((kw_('1.2', 'kW'), kw_('0.3', 'kW')), (kw_('1.2', ' kW '), kw_('300', 'W')), (kw_('0.0012', 'MW'), kw_('300000', 'mW')), (kw_('1200', None), {'state': '300', 'attributes': None})):
+        r_ = rechne(S, dict(Z, a1=a1, a2=a2))
+        ck(r_['w'] == rechne(S, Z)['w'] and r_['teile']['wr_w'] == 1500 and r_['status'] == 'OK', 'ZWEI_WR_V1 jeder Wechselrichter in seiner Einheit %s' % r_)
+    r_ = rechne(S, dict(Z, a1=kw_('-1.2', 'kW'), a2=kw_('unavailable', 'kW'), s=st('below_horizon'), n=st('4000')))
+    ck(r_['teile']['wr_w'] == -1200 and r_['teile']['wr_nachts_still'] == 1 and r_['w'] == 1000, 'ZWEI_WR_V1 ein Hybrid laedt nachts aus dem Netz, der andere schlaeft %s' % r_)
     r = rechne(dict(S, ac=None), Z)
     ck(r['w'] == int(800 + 9999 + 9999 - 9999 - 1800) and r['weg'] == 'A', 'Weg A ohne Wechselrichter-Liste %s' % r)
     pn_ = lambda s_, h_=None, **m: rechne(dict(S, ac=None, abzug=[]), dict(Z, **dict({'ka': st('500'), 'ke': st('0'), 'p': st('unavailable'), 's': {'state': s_, 'attributes': {'elevation': h_}}}, **m)))   # PV_SCHLAEFT_V1 (V11)

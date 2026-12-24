@@ -330,6 +330,9 @@ def satz(L):
                                   '' if d.get('vorher') is None else ' (vorher %s)' % wert_text(d.get('feld'), d.get('vorher'), d.get('einheit')))
 
 
+SONST = 'Regel des Ger\u00e4ts'   # geraet_satz.GRUND_SONST: sein Uebersetzer hat keinen Eintrag
+EIGENE_REGEL = 'Nach der eingestellten Regel, nicht nach Plan'
+ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'
 GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und nach Rechensprache aussieht, wird nicht gezeigt
     (re.compile(r'GRENZE \d+ W: ([\d.]+) kWh fuer spaetere Viertel \(\+([\d.]+) ct/kWh'), lambda m: '%s kWh sind f\u00fcr teurere Stunden eingeplant (%s ct mehr je kWh)' % (_de(m.group(1)), _de(m.group(2)))),
     (re.compile(r'GRENZE \d+ W: Pflicht-Lauf aus dem Netz'), lambda m: 'Die W\u00e4rmepumpe l\u00e4uft gerade aus dem Netz, der Akku wird geschont'),
@@ -341,6 +344,13 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^frei: der Akku gibt hier'), lambda m: 'Der Akku ist leer'),
     (re.compile(r'^Laden wartet: Platz'), lambda m: 'Der Akku h\u00e4lt Platz f\u00fcr Sonnenstrom, der sonst nichts einbringt'),
     (re.compile(r'^Laden frei: hier bringt|^Laden nach dem Wert'), lambda m: 'Der Akku l\u00e4dt jetzt, weil Einspeisen gerade wenig bringt'),
+    (re.compile(r'Luecke geglaettet'), lambda m: 'F\u00fcr die kurze Zeit lohnt sich das Umschalten nicht'),   # JOURNAL_GRUND_V1 (24.12.2026, eine Woche Journal gelesen)
+    (re.compile(r'Aufheizen: Haus ([\d.]+) C, normal ([\d.]+) C'), lambda m: 'Aufheizen: Im Haus sind es %s \u00b0C, normal sind %s \u00b0C' % (_de(m.group(1)), _de(m.group(2)))),
+    (re.compile(r'^Netz ([\d.]+) kWh zu ([\d.]+) ct'), lambda m: 'Netzstrom ist gerade g\u00fcnstig (%s ct)' % _de(m.group(2))),
+    (re.compile(r'^Start (?:\w+\.? )?\d\d:\d\d, fertig bis (.*?\d\d:\d\d)(?: \(([\d.]+) EUR)?'), lambda m: 'Fertig bis %s Uhr%s' % (m.group(1), ', Strom f\u00fcr etwa %s \u20ac' % m.group(2).replace('.', ',') if m.group(2) else '')),
+    (re.compile(r'^Frist: Start jetzt, fertig bis (.*?\d\d:\d\d)'), lambda m: 'Damit es bis %s Uhr fertig ist' % m.group(1)),
+    (re.compile(r'^Frist: Start spaetestens (\d\d:\d\d)'), lambda m: 'Start sp\u00e4testens %s Uhr, sonst wird es nicht rechtzeitig fertig' % m.group(1)),
+    (re.compile(r'^Start .*Popup'), lambda m: 'Im Ger\u00e4te-Fenster angemeldet'),
     (re.compile(r'^Plan knapp'), lambda m: 'Die Sonne reicht heute knapp, der Akku l\u00e4dt ungebremst'),
     (re.compile(r'^speichert: ([\d.,]+) kWh frei'), lambda m: 'Nur noch %s kWh \u00fcber der Reserve' % _de(m.group(1).replace(',', '.'))),
     (re.compile(r'^(kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus)'), lambda m: 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'),
@@ -356,7 +366,7 @@ def grund_text(g, L=()):
     if isinstance(g, dict):
         laden = any(isinstance(d.get('gesetzt'), list) and d['gesetzt'] and all(str(f[0]).startswith('CHARGE') for f in d['gesetzt'] if isinstance(f, list) and f) for d in L)
         frei = any(d.get('gesetzt') == [] for d in L)
-        g = g.get('laden') if laden else g.get('entladen')
+        g = (g.get('netzladen') or g.get('laden')) if laden else g.get('entladen')
         if frei and isinstance(g, str) and g.startswith('GRENZE'):   # freigegeben, aber der Plan nennt noch das Halten: kein Grund ist besser als der falsche
             return None
     if not isinstance(g, str) or not g.strip():
@@ -375,9 +385,10 @@ def grund_text(g, L=()):
 
 def _nur_verlaengert(L):
     """dieselben Fenster mit neuer Uhrzeit: keine neue Entscheidung"""
-    k = lambda x: sorted('%s %s' % (f[0], zahl(f[1])) for f in x if isinstance(f, list) and len(f) == 4)
+    k = lambda x: sorted((str(f[0]), zahl(f[1])) for f in x if isinstance(f, list) and len(f) == 4 and zahl(f[1]) is not None)
+    selbe = lambda a, b: len(a) == len(b) and all(x[0] == y[0] and (x[1] == y[1] or x[0] == 'CHARGE_MIN' and abs(x[1] - y[1]) <= 0.1 * max(abs(x[1]), abs(y[1]))) for x, y in zip(a, b))   # JOURNAL_GRUND_V1: laden aus dem Netz rechnet jedes Viertel ein paar Watt anders
     return all(d.get('feld') == 'timeofuse' and isinstance(d.get('vorher'), list) and isinstance(d.get('gesetzt'), list) and d['vorher']
-               and d.get('ok') is not False and k(d['vorher']) == k(d['gesetzt']) for d in L)
+               and d.get('ok') is not False and selbe(k(d['vorher']), k(d['gesetzt'])) for d in L)
 
 
 def grund_passt(L):
@@ -392,6 +403,8 @@ def grund_passt(L):
         if k == 'batteriemodus' and (g == 'normal') != (w in ('frei', 'normal')):
             return False
         if (k == 'start' or k in ('kontakt', 'modus') and g in ('on', 'now')) and w in ('aus', 'gesperrt'):
+            return False
+        if k in ('start', 'kontakt') and w == 'frei' and str(d.get('sw')).startswith('ding_'):   # frei: die eigene Regel des Geraets hat geschaltet, nicht der Plan
             return False
         if k in ('kontakt', 'modus') and g == 'off' and w in ('frei', 'gern', 'vorladen', 'an'):
             return False
@@ -485,14 +498,15 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
             offen[d['sw']] = g
             fertig.append((d['sw'], g))
         g['L'].append(d)
-    out, mit = [], set()
+    out, mit, stand = [], set(), {}
     for sw, g in fertig:
         L = g['L']
         if not g['test'] and _nur_verlaengert(L):
             continue
         v = {'id': L[0]['id'], 'um': L[0]['um'], 'sw': sw, 'name': namen.get(sw, sw), 'art': 'test' if g['test'] else 'regelung', 'grund': None, 'ergebnis': None,
              'technik': technik(L)}
-        v['ok'] = all(x['ok'] for x in v['technik'])
+        lief = any(x.get('feld') == 'start' and x.get('ok') is not False for x in L)   # JOURNAL_GRUND_V1: das Einschalten davor meldete einen Fehler, der Start kam danach trotzdem an (24.12.2026, erster Nachtlauf)
+        v['ok'] = all(x['ok'] for x in v['technik'] if not (lief and x['was'] == WAS['wecken']))
         v['folgt'] = all(x['folgt'] for x in v['technik'])
         if g['test']:
             v['grund'] = test_text(L)
@@ -507,7 +521,15 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
         else:
             g_ = next((x.get('grund') for x in reversed(L) if x.get('grund')), None)
             kt = klartext(sw, g_) if klartext is not None and isinstance(g_, str) else None
+            if isinstance(kt, str) and SONST in kt:   # der Uebersetzer der Geraete kennt den Satz des Planers nicht
+                kt = None
             v.update(satz=satz(L), grund=None if not grund_passt(L) else kt if isinstance(kt, str) and kt and kt != g_ else grund_text(g_, L))
+            if v['grund'] is None and L[-1].get('wort') == 'frei' and L[-1].get('feld') == 'kontakt' and sw.startswith('ding_'):   # der Plan laesst dem Geraet seine eigene Regel
+                a = stand.get(L[-1]['ziel'])
+                v['grund'] = ZWISCHEN_AUS if a == 'on' and L[-1].get('gesetzt') == 'on' and L[-1].get('vorher') == 'off' else EIGENE_REGEL
+            for x in L:
+                if x.get('ok') is not False:
+                    stand[x['ziel']] = x.get('gesetzt')
             if all(x.get('feld') == 'modus' and x.get('name') for x in L):
                 v['name'] = ' und '.join(sorted(set(x['name'] for x in L)))
         out.append(v)
@@ -618,6 +640,22 @@ def selbsttest():
         V = vorgaenge([dict(K('button.a_starten', None, _t=t0 + i_ * s, um=(t0 + i_ * s).isoformat(), feld='start', wort='gern', ok=i_ < 90), id='s%d' % i_) for i_ in (1, 90)])
         ck([(v['satz'], v['ok'], v['folgt'], [(x['was'], x['vorher'], x['gesetzt'], x['gelesen']) for x in v['technik']]) for v in V]
            == [('gestartet', o_, True, [('Start-Knopf', '\u2013', 'gedr\u00fcckt', None)]) for o_ in (False, True)], 'START_KNOPF_JOURNAL_V1: ein Druck ist ein Start, jeder steht einzeln da, nie \u201efolgt nicht\u201c (%s)' % V)
+        G_ = lambda ok_, g_='Start 02:45, fertig bis 06:00 (0.15 EUR)': vorgaenge([dict(K('switch.strom', 'on', feld='wecken', wort='gern', grund=g_, ok=False, fehler='HTTP 500'), id='w'),
+                                   dict(K('geraet:a', None, feld='start', wort='gern', grund=g_, ok=ok_, _t=t0 + 53 * s, um=(t0 + 53 * s).isoformat()), id='s')], klartext=lambda s_, x_: SONST)
+        ck([(len(v_), v_[0]['satz'], v_[0]['ok'], v_[0]['grund']) for v_ in (G_(True), G_(False))] == [(1, 'gestartet', o_, 'Fertig bis 06:00 Uhr, Strom f\u00fcr etwa 0,15 \u20ac') for o_ in (True, False)],
+           'JOURNAL_GRUND_V1: das Einschalten davor meldete HTTP 500, der Start kam an: kein \u201enicht angenommen\u201c; scheitert der Start selbst, steht es da')
+        ck([grund_text(x_) for x_ in ('an +60 bis Haus 21.4 C . Aufheizen: Haus 20.6 C, normal 21.4 C', {'entladen': 'GRENZE 0 W: Luecke geglaettet (Gewinn 0.2 ct <= 4 ct Wechsel)'}, 'Frist: Start jetzt, fertig bis 17:11', 'Frist: Start spaetestens 04:39',
+                                      'Start 03:00, fertig bis 06:00 (0.15 EUR, wenig Netzstrom)')]
+           == ['Aufheizen: Im Haus sind es 20,6 \u00b0C, normal sind 21,4 \u00b0C', 'F\u00fcr die kurze Zeit lohnt sich das Umschalten nicht', 'Damit es bis 17:11 Uhr fertig ist',
+               'Start sp\u00e4testens 04:39 Uhr, sonst wird es nicht rechtzeitig fertig', 'Fertig bis 06:00 Uhr, Strom f\u00fcr etwa 0,15 \u20ac'], 'JOURNAL_GRUND_V1: Gr\u00fcnde aus dem echten Journal')
+        R_ = lambda sw_, *F: [(v_['satz'], v_['grund']) for v_ in vorgaenge([dict(K('switch.l', g_, vorher='off' if g_ == 'on' else 'on', wort='frei', grund='Plan: 0 kWh Einspeisung in 48 h (gern ab 5 kWh)', _t=t0 + i_ * 3600 * s, um=(t0 + i_ * 3600 * s).isoformat()), sw=sw_, id='r%d' % i_)
+                                                              for i_, g_ in enumerate(F)], klartext=lambda s_, x_: SONST)][::-1]
+        ck(R_('ding_l', 'on', 'on', 'off', 'on') == [('eingeschaltet', EIGENE_REGEL), ('eingeschaltet', ZWISCHEN_AUS), ('ausgeschaltet', EIGENE_REGEL), ('eingeschaltet', EIGENE_REGEL)] and R_('sg_ready', 'on')[0][1] not in (EIGENE_REGEL, None),
+           'JOURNAL_GRUND_V1: die eigene Regel des Ger\u00e4ts nennt nie den Plan als Grund; ging es zwischendurch von allein aus, steht das da')
+        F_ = lambda w_: ['CHARGE_MIN', w_, '02:15', '02:45']
+        T_ = lambda *P: len(vorgaenge([dict(K('akku', [b_], feld='timeofuse', vorher=[a_], wort='laden', grund={'netzladen': 'Netz 0.90 kWh zu 17.6 ct', 'laden': 'frei: Netzladung'}, _t=t0 + i_ * 900 * s, um=(t0 + i_ * 900 * s).isoformat()), id='f%d' % i_) for i_, (a_, b_) in enumerate(P)]))
+        ck([T_((['DISCHARGE_MAX', 0.0, 'a', 'b'], F_(3586.0)), (F_(3586.0), F_(3491.0)), (F_(3491.0), F_(3506.0))), T_((F_(3500.0), F_(1500.0))), T_((['DISCHARGE_MAX', 100.0, 'a', 'b'], ['DISCHARGE_MAX', 95.0, 'a', 'b']))] == [1, 1, 1]
+           and grund_text({'netzladen': 'Netz 0.90 kWh zu 17.6 ct', 'laden': 'frei: Netzladung'}, [{'gesetzt': [F_(3586.0)]}]) == 'Netzstrom ist gerade g\u00fcnstig (17,6 ct)', 'JOURNAL_GRUND_V1: Laden aus dem Netz steht einmal da, nicht jedes Viertel')
         ck([grund_passt([dict(feld='start', gesetzt=None, wort=x)]) for x in ('gern', 'aus')] == [True, False], 'START_KNOPF_JOURNAL_V1: der Grund steht nur da, wenn der Plan den Start wollte')
         t1 = {'x': {'phase': 'bestanden', 'start': t0.isoformat(), 'stand': (t0 + 900 * s).isoformat()}}
         P2 = [K('a', 'on', test=True, _t=t0 + 2 * s), dict(K('a', 'off', test=True, _t=t0 + 600 * s), id='b')]

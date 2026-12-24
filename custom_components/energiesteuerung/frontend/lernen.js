@@ -32,10 +32,13 @@ export function vor(d, jetzt) {   // Tag -> "heute" | "gestern" | "vor 5 Tagen"
 function alter(d, jetzt) { return Math.round((jetzt - datum(d)) / TAG_MS - 0.5); }
 function takt(t) { return t < 1.5 ? "jeden Tag" : "alle " + Math.round(t) + " Tage"; }
 function rund(w) { return typeof w === "number" && isFinite(w) ? String(Math.round(w)).replace(/\B(?=(\d{3})+$)/g, ".") : "?"; }   // 17200 -> 17.200
-function wert(id, w) {
+function wert(id, w, k) {
+  if (k && kw(k)) return zahl(w, 1) + "\u00a0kW";
   if (id === "heizbedarf") return rund(w) + EINHEIT[id];
   return zahl(id === "sonne" ? w * 100 : w, STELLEN[id] === undefined ? 1 : STELLEN[id]) + (EINHEIT[id] || "");
 }
+
+function kw(k) { return k.id === "wp" && !!k.angabe; }   // WP_GEGENPROBE_V1: die Zeile zeigt dann kW Strom statt W\u00e4rme je kWh
 
 // eine Karte der App -> der Satz ihrer Zeile
 export function satz(k) {
@@ -48,7 +51,7 @@ export function satz(k) {
     }
     case "sonne": return k.anteil >= 0.995 ? "liefert so viel wie vorhergesagt" : "liefert " + zahl(k.anteil * 100, 0) + " % der Vorhersage";
     case "akku": return k.angabe ? "gibt gemessen rund " + zahl(k.gemessen, 1) + " kWh her, eingetragen sind " + zahl(k.von, 1) : "voll geladen kommen " + zahl(k.wert, 1) + " von " + zahl(k.von, 1) + "\u00a0kWh heraus";
-    case "wp": return "1 kWh Strom macht " + zahl(k.wert, 1) + "\u00a0kWh W\u00e4rme";
+    case "wp": return k.angabe ? "zieht an kalten Tagen " + (k.angabe === "zu_gross" ? "auch in den st\u00e4rksten Stunden meist nur rund " : "fast immer mehr als rund ") + zahl(k.gemessen, 1) + " kW Strom, " + (k.angenommen ? "gerechnet wird mit " : "eingetragen sind ") + zahl(k.von, 1) : "1 kWh Strom macht " + zahl(k.wert, 1) + "\u00a0kWh W\u00e4rme";
     case "puffer": return "voll bei " + zahl(k.wert, 0) + " kWh";
     case "heizbedarf": return "rund " + rund(k.wert) + " kWh W\u00e4rme im Jahr" + (k.angenommen ? ", gemessen" : k.geschaetzt ? ", gesch\u00e4tzt" : ", wie angegeben");
     case "zeugnis": {
@@ -77,7 +80,7 @@ function wirkung(k) {
     case "verbrauch": return k.plan_24h === null || k.plan_24h === undefined ? "" : "Der Plan rechnet f\u00fcr die n\u00e4chsten 24 Stunden mit " + zahl(k.plan_24h, 1) + " kWh.";
     case "sonne": return "Sagt die Vorhersage f\u00fcr morgen 10 kWh, plant die App mit " + zahl(k.anteil * 10, 1) + ".";
     case "akku": return k.angabe ? "Der Plan rechnet mit " + zahl(k.im_plan || k.wert, 1) + " kWh, also mit " + (k.angabe === "zu_gross" ? "mehr" : "weniger") + ", als der Akku hergibt." : "Aus 10 kWh im Akku plant die App " + zahl((10 * k.wert) / k.von, 1) + " kWh f\u00fcrs Haus ein.";
-    case "wp": return "So viel Strom plant die App f\u00fcr W\u00e4rme ein (bei " + zahl(k.bei_c, 0) + " \u00b0C im Puffer" + (k.quelle_c === undefined ? "" : " und " + zahl(k.quelle_c, 1) + " \u00b0C drau\u00dfen oder im Boden") + "; ist es k\u00e4lter, braucht sie mehr).";
+    case "wp": return k.angabe ? "Die App plant sie mit " + (k.angabe === "zu_gross" ? "zu viel" : "zu wenig") + " Strom ein." : "So viel Strom plant die App f\u00fcr W\u00e4rme ein (bei " + zahl(k.bei_c, 0) + " \u00b0C im Puffer" + (k.quelle_c === undefined ? "" : " und " + zahl(k.quelle_c, 1) + " \u00b0C drau\u00dfen oder im Boden") + "; ist es k\u00e4lter, braucht sie mehr).";
     case "puffer": return "Die W\u00e4rmepumpe l\u00e4dt den Puffer h\u00f6chstens bis " + zahl(k.grenze || k.wert, 0) + " kWh" + (k.grenze ? ", so ist es eingestellt." : ".");
     case "heizbedarf": return "Bei 0\u00a0\u00b0C drau\u00dfen plant die App " + rund(k.tag_0c) + " kWh W\u00e4rme am Tag ein.";
     case "haus": return "Z\u00e4hlt, wenn die Heizung pausiert, etwa im Urlaub (Beispiel: au\u00dfen 5 \u00b0C, 10 Stunden).";
@@ -105,7 +108,8 @@ export function schadet(karten) {   // der gelernte Sonnenwert lag zuletzt weite
 }
 
 // der Akku gibt gemessen viel mehr oder weniger her, als eingetragen ist (AKKU_GEGENPROBE_V1); wer das Lernen hier anhaelt, hat es gesehen
-export function angabeFalsch(k) { return k.id === "akku" && !!k.angabe && !k.aus; }
+// ebenso die W\u00e4rmepumpe, die viel mehr oder weniger Strom zieht (WP_GEGENPROBE_V1)
+export function angabeFalsch(k) { return (k.id === "akku" || k.id === "wp") && !!k.angabe && !k.aus; }
 
 export class Gelerntes {
   constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; o.ort.replaceChildren(); }
@@ -150,9 +154,9 @@ export class Gelerntes {
     const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, this._o.admin(), new Date(jetzt).getDate()]);
     if (!immer && sig === this._sig) return;
     this._sig = sig;
-    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.some(angabeFalsch), S = schadet(this._d.karten), alles = this._alles(), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
-    this._o.unter.textContent = H.length || V || S || A ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(A ? [NAME.akku] : [], S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : alles ? "Lernen angehalten" : "und womit sie rechnet";
-    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V || S || A);
+    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
+    this._o.unter.textContent = H.length || V || S || A.length ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(A, S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : alles ? "Lernen angehalten" : "und womit sie rechnet";
+    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V || S || A.length > 0);
     box.appendChild(stil());
     for (const k of this._d.karten) box.appendChild(this._zeile(k, H, jetzt));
     const aus = this._ausgenommen();
@@ -207,7 +211,7 @@ export class Gelerntes {
     if (F.length) {
       const w = F.find((x) => this._wahl === x.d), z = el("div", "lk-wahl");
       if (w) {
-        z.appendChild(el("b", "", kurz(w.d) + ": " + (v ? zahl(w.w, 1) + " kWh" : wert(k.id, w.w)) + (w.aus === "hand" ? ", ausgenommen" : w.aus ? ", zum Teil nicht mitgelernt" : "")));
+        z.appendChild(el("b", "", kurz(w.d) + ": " + (v ? zahl(w.w, 1) + " kWh" : wert(k.id, w.w, k)) + (w.aus === "hand" ? ", ausgenommen" : w.aus ? ", zum Teil nicht mitgelernt" : "")));
         const n = alter(w.d, jetzt);
         if (this._darf() && k.id !== "sonne" && w.aus !== "hand" && n >= 1 && n <= AUS_TAGE) { const b = this._knopf("Diesen Tag nicht mitlernen", () => this._setzen("tag", w.d, true)); b.setAttribute("data-aus", w.d); z.appendChild(b); }
       } else z.appendChild(el("span", "lk-grau", (v ? F.length + " Tage" : F.length === 1 ? "1 Messung" : F.length + " Messungen") + ", " + kurz(F[0].d) + " bis " + kurz(F[F.length - 1].d) + " Antippen f\u00fcr Einzelheiten."));
@@ -215,7 +219,9 @@ export class Gelerntes {
     }
     const ruht = !!k.aus && k.id !== "heizbedarf", t = ruht ? "" : wirkung(k);
     if (t) this._teil(o, "Wirkung", el("span", "", t));
-    if (angabeFalsch(k)) this._teil(o, "Angabe", el("span", "", this._darf() ? "Passt die eingetragene Gr\u00f6\u00dfe nicht, \u00e4ndere sie unter Konfigurieren \u2192 Angaben zum Haus. Die App vergleicht einmal am Tag. Stimmt die Gr\u00f6\u00dfe, misst sie das Entladen nicht richtig. Dann w\u00e4hle hier \u201eNicht lernen\u201c."
+    if (angabeFalsch(k) && k.id === "wp") this._teil(o, "Angabe", el("span", "", this._darf() ? (k.angenommen ? "Trage ihre Stromaufnahme im Betrieb" : "Pr\u00fcfe ihre Stromaufnahme im Betrieb") + " unter Konfigurieren \u2192 Anlage \u00e4ndern \u2192 Angaben zum Haus" + (k.angenommen ? " ein" : "") + ". Gemeint ist der Strom bei voller Leistung an kalten Tagen, nicht die Heizleistung" + (k.angabe === "zu_klein" ? ", ohne Heizstab" : "") + "." + (k.angabe === "zu_gross" ? " Lief sie noch nie mit voller Kraft, ist der richtige Wert h\u00f6her als der gemessene." : "") + " Die App vergleicht einmal am Tag. " + (k.angenommen ? "Soll es so bleiben" : "Stimmt die Angabe") + ", w\u00e4hle hier \u201eNicht lernen\u201c."
+      : (k.angenommen ? "Ihre Leistung ist nicht eingetragen. Eintragen" : "Passt die eingetragene Leistung nicht? \u00c4ndern") + " kann sie, wer Home Assistant verwaltet."));
+    else if (angabeFalsch(k)) this._teil(o, "Angabe", el("span", "", this._darf() ? "Passt die eingetragene Gr\u00f6\u00dfe nicht, \u00e4ndere sie unter Konfigurieren \u2192 Anlage \u00e4ndern \u2192 Angaben zum Haus. Die App vergleicht einmal am Tag. Stimmt die Gr\u00f6\u00dfe, misst sie das Entladen nicht richtig. Dann w\u00e4hle hier \u201eNicht lernen\u201c."
       : "Passt die eingetragene Gr\u00f6\u00dfe nicht? \u00c4ndern kann sie, wer Home Assistant verwaltet."));
     if (ruht && imPlan(k)) this._teil(o, "Im Plan", el("b", "", imPlan(k)), k.id === "sonne" ? el("span", "", " F\u00fcr heute passt die App sie am Z\u00e4hler an.") : "");
     if (k.aus !== undefined && k.id !== "heizbedarf" && (ruht || this._darf())) this._teil(o, "Lernen", ...this._lernen(k, ruht));
@@ -227,7 +233,7 @@ export class Gelerntes {
     const w = el("div", "lk-wahl"), alles = this._alles();
     if (this._darf() && !alles) { const b = this._knopf(ruht ? "Wieder lernen" : "Nicht lernen", () => this._setzen("lernen", k.id, !ruht)); b.setAttribute("data-lernen", ruht ? "an" : "aus"); w.appendChild(b); }
     return [el("span", "", alles ? "Das ganze Lernen ist angehalten." : ruht ? (this._frisch(k.id) ? "Angehalten. Das wirkt meist binnen einer Stunde." : "Angehalten. Die App misst weiter, der Plan rechnet nicht damit.")
-      : k.id === "sonne" && schadet(this._d.karten) ? "In den letzten Tagen traf die reine Vorhersage besser als dieser Wert." : k.folgt ? "Wieder erlaubt. Das wirkt meist binnen einer Stunde." : "Der Plan rechnet mit dem gelernten Wert."), w];
+      : k.id === "sonne" && schadet(this._d.karten) ? "In den letzten Tagen traf die reine Vorhersage besser als dieser Wert." : k.folgt ? "Wieder erlaubt. Das wirkt meist binnen einer Stunde." : kw(k) ? "Gemessen wird nur zum Vergleich. Der Plan rechnet weiter mit " + zahl(k.von, 1) + "\u00a0kW." : "Der Plan rechnet mit dem gelernten Wert."), w];
   }
   // Plan gegen Zaehler, je Groesse eine Zeile (ZEUGNIS_V1)
   _zeugnis(k) {
@@ -263,7 +269,7 @@ export class Gelerntes {
     for (const x of F) {
       const b = el("button", "lk-tag" + (this._wahl === x.d ? " lk-an" : "")), m = el("span", v ? "lk-balken" + (x.we ? " lk-we" : "") + (x.aus ? " lk-weg" : "") + (x.hoch ? " lk-hoch" : "") : "lk-punkt");
       b.type = "button"; b.setAttribute("data-tag", x.d); b.setAttribute("aria-pressed", String(this._wahl === x.d));
-      b.title = kurz(x.d) + ": " + (v ? zahl(x.w, 1) + " kWh" : wert(k.id, x.w)); b.setAttribute("aria-label", b.title);
+      b.title = kurz(x.d) + ": " + (v ? zahl(x.w, 1) + " kWh" : wert(k.id, x.w, k)); b.setAttribute("aria-label", b.title);
       if (v) m.style.height = Math.max(2, y(x.w)) + "%"; else m.style.bottom = y(x.w) + "%";
       b.appendChild(m);
       b.addEventListener("click", () => { this._wahl = this._wahl === x.d ? null : x.d; this._text = ""; this._zeichnen(true); });

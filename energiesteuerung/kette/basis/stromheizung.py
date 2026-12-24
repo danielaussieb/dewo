@@ -197,9 +197,10 @@ def merker_schreiben(heim, m):
     os.replace(p + '.neu', p)
 
 
-def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None):
+def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None, weg=False):
     """Inhalt und Tagessummen bis jetzt -> der neue Merker des Geraets {stand, inhalt_kwh, an, tage}. Der Raum misst sich selbst (Fuehler), der Speicher nicht.
-    tag_kwh = Bedarf der naechsten 24 h laut Vorhersage: wird es tagsueber mild, laedt der Ofen weniger, als die kalte Nacht vermuten laesst (B19)."""
+    tag_kwh = Bedarf der naechsten 24 h laut Vorhersage: wird es tagsueber mild, laedt der Ofen weniger, als die kalte Nacht vermuten laesst (B19).
+    weg (URLAUB_ALLE_V1): niemand da, das Haus ist abgesenkt oder heizt wieder auf -- daraus lernt niemand seinen Bedarf."""
     alt = alt if isinstance(alt, dict) else {}
     kw, wie = strom(d, Z); n_tag = bedarf_kw(d, t_aussen); voll = False
     stand = _zeit(alt.get('stand')); x = _zahl(alt.get('inhalt_kwh'))
@@ -213,10 +214,10 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None):
         n = d['je_k'] * max(0.0, GRENZE_C - t_aussen) * d['sicher']
         q = (kw or 0.0) * d['cop'] if std <= LUECKE_H and offen else 0.0
         x = x * max(0.0, 1.0 - d['verlust_h'] * std) + (q - n) * std
-        if wie == 'gemessen' and std <= LUECKE_H and not ruht(d, Z):
+        if wie == 'gemessen' and std <= LUECKE_H and not ruht(d, Z) and not weg:
             t = tage.setdefault(jetzt.date().isoformat(), {'kwh': 0.0, 'kh': 0.0, 'h': 0.0})
             t['kwh'] = round(t['kwh'] + kw * std, 4); t['kh'] = round(t['kh'] + max(0.0, GRENZE_C - t_aussen) * std, 3); t['h'] = round(t['h'] + std, 4)
-    lad = [dict(x_) for x_ in alt.get('ladungen') or [] if isinstance(x_, dict)]; seit = alt.get('seit_voll') if isinstance(alt.get('seit_voll'), dict) else None
+    lad = [dict(x_) for x_ in alt.get('ladungen') or [] if isinstance(x_, dict)]; seit = alt.get('seit_voll') if isinstance(alt.get('seit_voll'), dict) and not weg else None
     if seit is not None and std is not None and std > 0:
         seit = {'kwh': round(seit.get('kwh', 0.0) + kw * std, 4), 'kh': round(seit.get('kh', 0.0) + max(0.0, GRENZE_C - t_aussen) * std, 3)} if wie == 'gemessen' and std <= LUECKE_H else None
     auf = [(Z.get(e) or {}).get('state') == 'on' for e in d['kontakte']]
@@ -225,7 +226,7 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None):
     if d['bauart'] == 'speicher' and lief and frei_vorher and kw < grenze and erlaubt(d['laden'], jetzt):
         x = max(x, min([d['voll_kwh'], 24.0 * n_tag] + ([] if tag_kwh is None else [tag_kwh])))   # sie hat geladen und nimmt nichts mehr: sie hat, was sie fuer einen Tag will. Physisch voll muss sie nicht sein (viele laden nach dem Wetter)
         if seit is None:
-            seit = {'kwh': 0.0, 'kh': 0.0}
+            seit = None if weg else {'kwh': 0.0, 'kh': 0.0}
         elif seit['kh'] >= LERN_LADUNG_KH and alt.get('voll') is not True:   # eben voll geworden: eine Ladung ist abgeschlossen
             lad = (lad + [seit])[-LERN_TAGE:]; seit = {'kwh': 0.0, 'kh': 0.0}
         voll = True
@@ -263,8 +264,9 @@ def planen(d, S, x0, an0, verguetung, immer=None):
     immer: statt der Rechnung eine feste Regel (fuer Geraete, die die App nicht schaltet): True = laden, wann es geht, False = nur halten. Rein."""
     voll, cop = d['voll_kwh'], d['cop']; spe = d['bauart'] == 'speicher'; dx = voll / NX
     N = [bedarf_kw(d, s['t'], s.get('tag_c')) * s['h'] for s in S]
-    F = [erlaubt(d['laden'], s['ab']) and (spe or n > 0.0) for s, n in zip(S, N)]   # ein Raum wird nur an Heiztagen angehoben, auch nicht mit geschenkter Sonne
+    F = [erlaubt(d['laden'], s['ab']) and (spe or n > 0.0 and not s.get('weg')) for s, n in zip(S, N)]   # ein Raum wird nur an Heiztagen angehoben, auch nicht mit geschenkter Sonne
 
+    N = [n + s.get('auf', 0.0) for s, n in zip(S, N)]   # URLAUB_ALLE_V1: das Aufheizen vor der Rueckkehr
     R = [min(voll / 3.0, VORRAT_H * n / s['h']) if spe else 0.0 for s, n in zip(S, N)]
 
     def schritt(k, x, an):
@@ -382,10 +384,76 @@ def _grund(d, S, r, n):
     return '%s %s (%s)' % (was, wann, woher)
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None):
+def _voraus(d, r, n):
+    """GEPLANT_GERAETE_V1: je Viertel, ob hier geladen oder vorgeheizt wird -- ohne die Laeufe, die nur ausgleichen, was verloren geht (dieselbe Grenze wie _grund)"""
+    aus, k = [False] * n, 0
+    while k < n:
+        j = k
+        while j < n and r['an'][j]:
+            j += 1
+        if j > k and sum(r['kwh'][k:j]) >= 0.05 * d['kw']:
+            aus[k:j] = [True] * (j - k)
+        k = max(j, k + 1)
+    return aus
+
+
+def mit_urlaub(d, S, weg):
+    """URLAUB_ALLE_V1: die Schritte S eines Geraets, wenn niemand da ist -> S. weg = {'von', 'wieder', 'dk'}: von 'von' bis 'wieder' gilt eine um dk Grad tiefere Raumtemperatur
+    (so, als waere es draussen dk Grad waermer) und niemand heizt vor; danach holt eine Raumheizung die dk Grad wieder auf. Rein."""
+    if weg is None:
+        return S
+    r, voll = [], None
+    for s in S:
+        s = dict(s)
+        if weg['von'] <= s['ab'] < weg['wieder']:
+            s.update(t=s['t'] + weg['dk'], weg=True)
+            if s.get('tag_c') is not None:
+                s['tag_c'] += weg['dk']
+        elif s['ab'] >= weg['wieder'] and d['bauart'] == 'raum':
+            voll = weg['dk'] / d['plus_k'] * d['voll_kwh'] if voll is None else voll
+            s['auf'] = e = max(0.0, min(voll, (d['kw'] * d['cop'] - bedarf_kw(d, s['t'], s.get('tag_c'))) * s['h'])); voll -= e
+            if (s['t'] if s.get('tag_c') is None else s['tag_c']) >= GRENZE_C:   # so warm ist es draussen: das Haus kommt von selbst wieder hoch
+                s['auf'] = 0.0
+        elif weg.get('mehr') and weg['wieder'] <= s['ab'] < weg['bis']:   # Speicherheizung: das Haus ist noch kuehl und braucht mehr als an einem gewoehnlichen Tag
+            s['t'] -= weg['dk']
+            if s.get('tag_c') is not None:
+                s['tag_c'] -= weg['dk']
+        r.append(s)
+    return r
+
+
+SPEICHER_AUF_H = 48.0   # so lange vor der Rueckkehr laedt eine Speicherheizung wieder: zwei Naechte. Gesetzt
+
+
+def rueckkehr(d, S, weg, alt, jetzt):
+    """URLAUB_ALLE_V1 -> weg fuer dieses Geraet: ab wann heizt es wieder? Ein Raum so frueh, wie seine Heizung bei diesem Wetter fuer die dk Grad braucht (vorher immer gleich viele Stunden: ein grosser
+    Raum mit kleiner Heizung war bei der Rueckkehr kalt). Hat es begonnen, bleibt es dabei. Rein."""
+    w = dict(weg); bis = weg.get('bis'); da = S[0]['ab']   # das laufende Viertel zaehlt ganz: gerechnet wird um :07, das Viertel begann um :00
+    if weg['von'] <= jetzt:
+        w['von'] = min(weg['von'], da)
+    if bis is None:
+        return w
+    if d['bauart'] != 'raum':
+        v_ = weg.get('vorlauf') or weg['von']; w['von'] = min(v_, da) if v_ <= jetzt else v_; w['wieder'] = min(weg['wieder'], bis - dt.timedelta(hours=SPEICHER_AUF_H))
+        w['mehr'] = weg.get('begann') is None or weg['begann'] < w['wieder']   # war es ueberhaupt kuehler?
+        return w
+    voll = weg['dk'] / d['plus_k'] * d['voll_kwh']
+    luecke = max(0.0, (bis - S[-1]['ab']).total_seconds() / 3600.0 - S[-1]['h'])   # so weit liegt die Rueckkehr hinter dem letzten bekannten Schritt
+    voll -= max(0.0, d['kw'] * d['cop'] - bedarf_kw(d, S[-1]['t'], S[-1].get('tag_c'))) * luecke
+    for s in reversed([s for s in S if w['von'] <= s['ab'] < bis]):
+        if voll <= 1e-9 or luecke >= SPEICHER_AUF_H:   # noch lange hin: das Wetter der Rueckkehr kennt niemand
+            break
+        voll -= max(0.0, (d['kw'] * d['cop'] - bedarf_kw(d, s['t'], s.get('tag_c'))) * s['h']); w['wieder'] = min(w['wieder'], s['ab'])
+    if (alt or {}).get('auf_bis') == int(bis.timestamp()):
+        w['wieder'] = min(w['wieder'], da)
+    return w
+
+
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None):
     """Alle Geraete nacheinander nach Rang; jedes sieht nur die Sonne, die das vorige uebrig laesst.
     -> ({id: {wort, naechstes, grund, inhalt_pct, kwh, last, fehler, ...}}, {id: neuer Merker}). last = kWh je Viertel des Plans oder None (nicht dazurechnen).
-    scharf(stellweg) -> bool: stellt die App dieses Geraet? Sonst traegt die Last, was es von selbst tut."""
+    scharf(stellweg) -> bool: stellt die App dieses Geraet? Sonst traegt die Last, was es von selbst tut.
+    weg (URLAUB_ALLE_V1): None oder {'von', 'wieder', 'bis', 'dk', 'speicher'} -- speicher False: ohne Raumfuehler laedt eine Speicherheizung wie immer."""
     A, M = {}, {}
     S = [dict(s) for s in S]
     for d in L:
@@ -394,11 +462,15 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None):
         if g:
             f = g[0] / d['je_k']   # mehr Verlust je Grad heisst beim Raum auch mehr Masse
             d = dict(d, je_k=g[0], je_k_quelle=g[1], voll_kwh=d['voll_kwh'] * (f if d['bauart'] == 'raum' else 1.0), sicher=SICHER if d['bauart'] == 'speicher' else 1.0)
-        neu = fortschreiben(d, alt, Z, S[0]['t'], jetzt, sum(bedarf_kw(d, s['t']) * s['h'] for s in S[:96]))   # 96 Viertel
-        x0 = neu['inhalt_kwh']; an0 = (alt or {}).get('wort') in ('gern', 'vorladen')
-        ruhig = ruht(d, Z); S_ = [dict(s, t=GRENZE_C) for s in S] if ruhig else S   # aus oder auf Kuehlen: kein Bedarf
-        r = planen(d, S_, x0, an0, verguetung)
         stellt = scharf is None or bool(scharf(d['stellweg']))
+        w_ = weg if stellt and (d['bauart'] == 'raum' or (weg or {}).get('speicher')) else None
+        w_ = rueckkehr(d, S, w_, alt, jetzt) if w_ is not None else None; Sd = mit_urlaub(d, S, w_)
+        neu = fortschreiben(d, alt, Z, Sd[0]['t'], jetzt, sum(bedarf_kw(d, s['t']) * s['h'] for s in Sd[:96]), weg is not None and weg['von'] <= jetzt < weg['bis'])   # 96 Viertel; auch wer selbst herunterstellt, verfaelscht sonst das Gelernte
+        if w_ is not None and d['bauart'] == 'raum' and max(w_['von'], w_['wieder']) <= jetzt < w_['bis']:
+            neu['auf_bis'] = int(w_['bis'].timestamp())   # begonnen bleibt begonnen
+        x0 = neu['inhalt_kwh']; an0 = (alt or {}).get('wort') in ('gern', 'vorladen')
+        ruhig = ruht(d, Z); S_ = [dict(s, t=GRENZE_C) for s in S] if ruhig else Sd   # aus oder auf Kuehlen: kein Bedarf
+        r = planen(d, S_, x0, an0, verguetung)
         rl = r if stellt else planen(d, S_, x0, an0, verguetung, immer=d['bauart'] == 'speicher')
         ein, aus = ('gern', 'aus') if d['bauart'] == 'speicher' else ('vorladen', 'frei')
         wort = ein if r['an'][0] else aus
@@ -410,7 +482,8 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None):
         A[d['id']] = {'wort': wort, 'naechstes': ein if len(r['an']) > 1 and r['an'][1] else aus, 'grund': ruhe_ or _grund(d, S, r, n_plan), 'naechster_grund': ruhe_ or _grund(d, S1, r1, n_plan - 1), 'stellweg': d['stellweg'], 'bauart': d['bauart'], 'kw': d['kw'],
                       'inhalt_pct': int(round(100.0 * x0 / d['voll_kwh'])), 'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1),
                       'fehlt_kwh_48h': round(rl['fehlt_kwh'], 1), 'bedarf_quelle': d['je_k_quelle'], 'kw_je_k': round(d['je_k'], 4), 'stellt': stellt, 'gezaehlt': zaehlt,
-                      'last': rl['kwh'][:n_plan] if zaehlt else None}
+                      'wieder': w_['wieder'].isoformat() if w_ is not None else None,
+                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, r, n_plan) if stellt and not ruhig else []}
         for s, e in zip(S, rl['pv_kwh']):
             s['pv'] = max(0.0, s['pv'] - e)
     return A, M
@@ -620,15 +693,48 @@ def selbsttest():
         os.remove(os.path.join(h_, 'verteiler', 'lern_ausnahmen.json'))
         open(os.path.join(h_, MERKER_REL), 'w').write('{'); ck('Merker kaputt: leer', merker_lesen(h_)['dinge'] == {})
         merker_schreiben(h_, {'fassung': FASSUNG, 'dinge': {'a': {'inhalt_kwh': 24.0}}}); ck('Grundlast: voller Nachtspeicher ohne Messung zieht nichts', abzug(An(a=zwei), {'switch.a': zd('on')}, (), h_)[0][1] == 0.0)
+    # URLAUB_ALLE_V1: niemand da von +6 h bis +60 h, zurueck bei +72 h
+    U = achse(); weg = {'von': q0 + dt.timedelta(hours=6), 'wieder': q0 + dt.timedelta(hours=60), 'bis': q0 + dt.timedelta(hours=72), 'dk': 6.0, 'speicher': True}; Zu = {'switch.a': zd('off'), 'sensor.t': zd(20.0), 'sensor.w': zd(0)}; mu_ = {'dinge': {}}
+    Su = mit_urlaub(ra, U, weg); i6, i60 = (next(i for i, s in enumerate(U) if s['ab'] >= weg[k_]) for k_ in ('von', 'wieder'))
+    pn, pu = planen(ra, U, 0.0, False, 0.08), planen(ra, Su, 0.0, False, 0.08)
+    ck('Urlaub: davor wie immer, darin weniger Bedarf und nie vorgeheizt', Su[:i6] == U[:i6] and any(pn['an'][i6:i60]) and not any(pu['an'][i6:i60]) and 0 < sum(pu['kwh'][i6:i60]) < 0.75 * sum(pn['kwh'][i6:i60]), (sum(pu['kwh'][i6:i60]), sum(pn['kwh'][i6:i60])))
+    auf = sum(s.get('auf', 0.0) for s in Su); ck('Urlaub: vor der Rueckkehr werden die 6 Grad wieder aufgeheizt, so schnell sie kann', abs(auf - 6.0 / ra['plus_k'] * ra['voll_kwh']) < 1e-6 and all(s.get('auf', 0) == 0 for s in Su[:i60]) and pu['kwh'][i60] > 0.99 * ra['kw'] * U[i60]['h'], auf)
+    ck('Urlaub: kein Urlaub aendert nichts', mit_urlaub(ra, U, None) is U and all('auf' not in s for s in mit_urlaub(sp, U, weg)))
+    R_ = lambda d, w, **k_: rechnen([d], Zu, mu_, q0, U, 0.08, 192, weg=w, **k_)[0][d['id']]['kwh_48h']
+    weit = dict(weg, wieder=q0 + dt.timedelta(hours=130), bis=q0 + dt.timedelta(hours=142))
+    ck('Urlaub: Speicherheizung laedt weniger, ohne Raumfuehler im Haus wie immer, ein Geraet ohne die App auch', R_(sp, weit) < R_(sp, None) == R_(sp, dict(weit, speicher=False)) and R_(ra, weit, scharf=lambda n: False) == R_(ra, None, scharf=lambda n: False) > R_(ra, weit), (R_(sp, weit), R_(sp, None)))
+    st_ = lambda x: (x - q0).total_seconds() / 3600.0; klein = dict(ra, kw=ra['kw'] / 3.0); w3 = [st_(rueckkehr(d_, U, weg, None, q0)['wieder']) for d_ in (dict(ra, kw=ra['kw'] * 5), klein)]
+    e_ = rueckkehr(klein, U, weg, None, q0)['wieder']; hub = sum(max(0.0, (klein['kw'] * klein['cop'] - bedarf_kw(klein, s['t'], s.get('tag_c'))) * s['h']) for s in U if e_ <= s['ab'] < weg['bis']); br = 6.0 / klein['plus_k'] * klein['voll_kwh']
+    ck('Urlaub: eine kleine Heizung faengt frueher an, genau so frueh, wie sie braucht; eine grosse nie spaeter als eingestellt', w3[0] == 60.0 and 6.0 <= w3[1] < 60.0 and (hub >= br > hub - 2.0 * klein['kw'] * klein['cop'] or w3[1] == 6.0), (w3, hub, br))
+    ck('Urlaub: begonnenes Aufheizen bleibt fuer diese Rueckkehr', st_(rueckkehr(ra, U, dict(weg, von=q0), {'auf_bis': int(weg['bis'].timestamp())}, q0)['wieder']) == 0.0 and st_(rueckkehr(ra, U, weg, {'auf_bis': 5}, q0)['wieder']) > 0.0
+       and rechnen([ra], Zu, mu_, q0, U, 0.08, 192, weg=dict(weg, von=q0, wieder=q0))[1]['ra'].get('auf_bis') == int(weg['bis'].timestamp()) and 'auf_bis' not in rechnen([ra], Zu, mu_, q0, U, 0.08, 192, weg=weg)[1]['ra'])
+    ws = rueckkehr(sp, U, dict(weit, vorlauf=q0, begann=weit['von']), None, q0); Sp = mit_urlaub(sp, U, ws); a_, b_ = (next(i for i, s in enumerate(U) if s['ab'] >= x_) for x_ in (ws["wieder"], q0 + dt.timedelta(hours=142)))
+    ck('Urlaub: die Speicherheizung laedt zwei Naechte vor der Rueckkehr wieder, und mehr als sonst', st_(ws["wieder"]) == 94.0 and ws['von'] == q0 and Sp[a_ - 1]['t'] == U[a_ - 1]['t'] + 6.0 and Sp[a_]['t'] == U[a_]['t'] - 6.0 and Sp[b_]['t'] == U[b_]['t'], st_(ws['wieder']))
+    heiss = mit_urlaub(ra, [dict(s, t=28.0, tag_c=28.0) for s in U], weg); ck('Urlaub: ist es draussen warm, heizt vor der Rueckkehr niemand auf', all(not s.get('auf') for s in heiss) and heiss[0]['t'] == 28.0)
+    j7 = q0 + dt.timedelta(minutes=7); w7 = dict(weg, von=j7, vorlauf=j7)
+    ck('Urlaub: gerechnet wird um :07, trotzdem zaehlt das laufende Viertel ganz zur Abwesenheit und zum begonnenen Aufheizen', all(rueckkehr(d_, U, w7, None, j7)['von'] == q0 and mit_urlaub(d_, U, rueckkehr(d_, U, w7, None, j7))[0]['t'] == U[0]['t'] + 6.0 for d_ in (ra, sp))
+       and rueckkehr(ra, U, w7, {'auf_bis': int(weg['bis'].timestamp())}, j7)['wieder'] == q0 and rueckkehr(ra, U, w7, None, q0)['von'] == j7)
+    Uk = [dict(s, t=-10.0) for s in U]; e7 = U[-1]['ab'] + dt.timedelta(hours=U[-1]['h']); fern = lambda d_, S_, h_: st_(rueckkehr(d_, S_, dict(weg, von=q0, wieder=e7 + dt.timedelta(hours=h_ - 1), bis=e7 + dt.timedelta(hours=h_)), None, q0)['wieder']) - st_(e7)
+    zu_klein = dict(ra, kw=0.1); f_ = (fern(zu_klein, Uk, 300), fern(zu_klein, Uk, 10), fern(dict(ra, kw=ra['kw'] * 5), U, 10))
+    ck('Urlaub: liegt die Rueckkehr weit hinter dem bekannten Wetter, heizt noch niemand auf; liegt sie knapp dahinter, zaehlt die Luecke mit', f_[0] == 299.0 and f_[1] < 0.0 and f_[2] == 9.0, f_)
+    kurz = rueckkehr(sp, U, dict(weg, begann=q0 + dt.timedelta(hours=30)), None, q0); ck('Urlaub: war es kaum weg, aendert sich an der Speicherheizung nichts', kurz['mehr'] is False and mit_urlaub(sp, U, dict(kurz, von=q0 + dt.timedelta(hours=30))) == U, kurz)
+    au_ = {'stand': (q0 - dt.timedelta(minutes=15)).isoformat(), 'inhalt_kwh': 5.0, 'seit_voll': {'kwh': 3.0, 'kh': 20.0}}; w1 = dict(weg, von=q0); mr, ms = dict(ra, messung=['sensor.w']), dict(sp, messung=['sensor.w'])
+    M_ = lambda d, w, **k_: rechnen([d], Zu, {'dinge': {d['id']: au_}}, q0, U, 0.08, 192, weg=w, **k_)[1][d['id']]
+    ck('Urlaub: aus der Abwesenheit lernt niemand den Bedarf, eine angefangene Ladung zaehlt nicht', M_(mr, None)['tage'] and not M_(mr, w1)['tage'] and not M_(mr, w1, scharf=lambda n: False)['tage'] and M_(ms, None)['seit_voll'] and M_(ms, w1)['seit_voll'] is None, (M_(mr, w1), M_(ms, w1)))
     return T
 
 
-MUTANTEN = (   # (Name, alt, neu): jeder muss den Selbsttest rot machen
+MUTANTEN = (
+    ('Urlaub: heizt vor', " and not s.get('weg'))", ')'), ('Urlaub: kein Aufheizen', "s['auf'] = e =", 'e ='), ('Urlaub: voller Bedarf', "t=s['t'] + weg['dk'], weg", "t=s['t'], weg"),
+    ('Urlaub: heizt immer gleich lang vor', "w['wieder'] = min(w['wieder'], s['ab'])", "pass"), ('Urlaub: Aufheizen vergisst', "(alt or {}).get('auf_bis') == int(bis.timestamp())", 'False'), ('Urlaub: Speicher ohne Zuschlag', "s['t'] -= weg['dk']", 'pass'),
+    ('Urlaub: wer selbst stellt, verfaelscht', "weg is not None and weg['von'] <= jetzt < weg['bis'])", "w_ is not None and w_['von'] <= jetzt < w_['bis'])"),
+    ('Urlaub: lernt daraus', 'and not ruht(d, Z) and not weg:', 'and not ruht(d, Z):'), ('Urlaub: Speicher ohne Raumfuehler', "(d['bauart'] == 'raum' or (weg or {}).get('speicher'))", 'True'), ('Urlaub: ohne die App', 'w_ = weg if stellt and (', 'w_ = weg if (' ),
+    ('Urlaub: angefangene Ladung zaehlt', "if isinstance(alt.get('seit_voll'), dict) and not weg else", "if isinstance(alt.get('seit_voll'), dict) else"),   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('Verguetung vergessen', "sonne * s.get('verg', verguetung) + (e - sonne)", 'sonne * s["ct"] / 100.0 + (e - sonne)'),
     ('Verguetung je Schritt egal', "s.get('verg', verguetung) + (e", 'verguetung + (e'),
     ('Anhalten ohne Wirkung', "None if m.get('lernen_aus') else gelernt(d, alt or {})", 'gelernt(d, alt or {})'),
     ('Fenster egal', "F = [erlaubt(d['laden'], s['ab']) and", 'F = [True and'),
-    ('Raum im Sommer', '(spe or n > 0.0)', 'True'),
+    ('Raum im Sommer', 'spe or n > 0.0 and', 'spe or'),
     ('Strafe weg', 'fehl * STRAFE_EUR, max', 'fehl * 0.0, max'),
     ('Vorrat weg', 'VORRAT_H, VORRAT_EUR = 8.0', 'VORRAT_H, VORRAT_EUR = 0.0'),
     ('Startkosten weg', 'START_EUR = 0.02', 'START_EUR = 0.0'),
@@ -643,7 +749,7 @@ MUTANTEN = (   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('Klemme weg', 'r = max(LERN_KLEMME[0], min(LERN_KLEMME[1], ', 'r = max(0.0, min(99.0, '),
     ('Sonne doppelt vergeben', "s['pv'] = max(0.0, s['pv'] - e)", 'pass'),
     ('ungestellt wie gestellt', 'rl = r if stellt else', 'rl = r if True else'),
-    ('Last ohne Beleg', 'if zaehlt else None}', 'if True else None}'),
+    ('Last ohne Beleg', 'if zaehlt else None, ', 'if True else None, '),
     ('Rang egal', "key=lambda d: (d['rang'], str(d['id']))", "key=lambda d: str(d['id'])"),
     ('Grundlast doppelt', "if any(e in schon for e in d['messung']):", 'if False:'),
     ('voller Speicher zieht weiter', ">= 0.98 * d['voll_kwh']", ">= 9.0 * d['voll_kwh']"),
@@ -652,8 +758,8 @@ MUTANTEN = (   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('eben freigegeben gilt als voll', 'lief and frei_vorher and kw', 'lief and kw'),
     ('Voll ausserhalb des Fensters', "kw < grenze and erlaubt(d['laden'], jetzt):", 'kw < grenze:'),
     ('fuellt ausserhalb des Fensters', "offen = wie == 'gemessen' or erlaubt(d['laden'], jetzt)", 'offen = True'),
-    ('Kuehlen als Heizen', "and not ruht(d, Z):", 'and True:'),
-    ('Last trotz Thermostat aus', 'if ruhig else S ', 'if False else S '),
+    ('Kuehlen als Heizen', "and not ruht(d, Z) and not weg:", 'and not weg:'),
+    ('Last trotz Thermostat aus', 'if ruhig else Sd ', 'if False else Sd '),
     ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'),
     ('Wort trotz nicht gestellt', "neu['wort'] = wort if stellt else aus", "neu['wort'] = ein"),
     ('gemessener Bedarf ohne Reserve', "sicher=SICHER if d['bauart']", "sicher=1.0 if d['bauart']"),
@@ -664,6 +770,12 @@ MUTANTEN = (   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('Reserve weg', 'SICHER_UNBEKANNT if art', '1.0 if art'),
     ('Tagessumme als Bedarf', "if d['bauart'] == 'speicher':\n        v = ", "if False:\n        v = "),
     ('Ladung nie abgeschlossen', "elif seit['kh'] >= LERN_LADUNG_KH and", 'elif False and'),
+    ('Urlaub: laufendes Viertel zaehlt als zu Hause', "        w['von'] = min(weg['von'], da)\n", "        pass\n"),
+    ('Urlaub: Speicherheizung, laufendes Viertel zu Hause', "min(v_, da) if v_ <= jetzt else v_", "v_"),
+    ('Urlaub: begonnenes Aufheizen ab dem naechsten Viertel', "min(w['wieder'], da)", "min(w['wieder'], jetzt)"),
+    ('Urlaub: heizt im Sommer auf', "                s['auf'] = 0.0\n", "                pass\n"),
+    ('Urlaub: heizt schon Wochen vorher auf', "or luecke >= SPEICHER_AUF_H", ""),
+    ('Urlaub: Luecke hinter dem Wetter zaehlt nicht', "S[-1].get('tag_c'))) * luecke", "S[-1].get('tag_c'))) * 0.0"),
     ('ohne Wetter weiter', "raise ValueError('keine Aussentemperatur im Waermeplan')", "return []"),
 )
 

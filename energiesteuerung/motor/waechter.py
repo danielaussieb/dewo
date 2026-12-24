@@ -116,6 +116,7 @@ Aufrufe (Interpreter ~/wp/bin/python -B bzw. python3.11):
   waechter.py --selbsttest               ohne Netz, ohne HA, feste Uhr; letzte Zeile 'WAECHTER SELBSTTEST n ok / m FEHL'
 """
 import argparse
+import ast
 import collections
 import datetime as dt
 import json
@@ -127,7 +128,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V19'   # V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V20'   # V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -165,17 +166,72 @@ WORTE = [('Waechter', 'W' + _AE + 'chter'), ('Luefter', 'L' + _UE + 'fter'), ('A
          (' zaehlt', ' z' + _AE + 'hlt'), (' gezaehlt', ' gez' + _AE + 'hlt'), (' geprueft', ' gepr' + _UE + 'ft'), (' pruefbar', ' pr' + _UE + 'fbar'),
          (' pruefen', ' pr' + _UE + 'fen'), (' frueher', ' fr' + _UE + 'her'), (' faellt', ' f' + _AE + 'llt'), (' haengt', ' h' + _AE + 'ngt'),
          (' gestoert', ' gest' + _OE + 'rt'), (' laedt', ' l' + _AE + 'dt'), (' entlaedt', ' entl' + _AE + 'dt'), (' schlaeft', ' schl' + _AE + 'ft'),
-         (' traegt', ' tr' + _AE + 'gt'), ('Netzzaehler', 'Netzz' + _AE + 'hler'), ('Aussentemperatur', 'Au' + _SZ + 'entemperatur'), (' unveraendert', ' unver' + _AE + 'ndert'), (' ausserhalb', ' au' + _SZ + 'erhalb')]
+         (' traegt', ' tr' + _AE + 'gt'), ('Netzzaehler', 'Netzz' + _AE + 'hler'), ('Aussentemperatur', 'Au' + _SZ + 'entemperatur'), (' unveraendert', ' unver' + _AE + 'ndert'), (' ausserhalb', ' au' + _SZ + 'erhalb'), (' zu gross', ' zu gro' + _SZ), (' gueltigen', ' g' + _UE + 'ltigen'), (' fuer jetzt', ' f' + _UE + 'r jetzt')]
+
+# WORTE_GANZ_V1: ganze Woerter, gross oder klein, nie in entity_ids, Dateinamen und Aufrufen (--ausfuehren). Neue Woerter hier eintragen; der Selbsttest findet, was fehlt.
+# Rueckweg: sed -i 's/^WORTE_GANZ = True/WORTE_GANZ = False/' motor/waechter.py
+WORTE_GANZ = True
+WORTE_UM = '''abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung
+drueckt druecken Eintraege Eintraegen entfaellt enthaelt entlaedt erfuellt erhoeht erklaert erschoepft faehrt faellig faellt faengt frueh frueher fruehestens fuehrt fuenf fuer fuers
+Fuehler geaendert Gebaeude gedaempft gedrueckt Gefaelle gehoeren gehoert geloescht genuegt geprueft Geraet Geraete Geraeten Geraets geschaetzt geschaetzte geschaetzten gestoert
+gewaehlt gewaehlten gewuenscht Gesamtzaehler gezaehlt Groesse Gruende gueltig gueltige gueltigen gueltiger gueltiges haelt haengen haengt Heizkoerper hoechste hoechsten hoechstens
+Hoechsttemperatur hoeher hoehere juenger juengster Kapazitaet koennen koennte kuehlt kuenftig Ladegeraet laedt laenger laesst laeufe laeuft Laufluecke loeschen Loesch-Regel Luecke Luecken moeglich
+muessen naechste naechsten naechster naechstes Nebengebaeude noetig nuetzt oeffnen Pruefung pruefbar pruefen prueft Raumfuehler Ruecklauf Ruecknahme Rueck-Sync Rueckzug schlaeft Schluessel schuetzt
+Sendeluecke spaet spaeter spaetestens stoert taeglich Tagesablaeufe traegt Tuer ueber uebergeht ueberholt ueberlaesst uebermorgen uebernehmen uebernimmt uebernommen Ueberschuss
+ueberschuessig uebersprungen uebertraegt ueblich uebliche ueblichen uebrig uebrige uebrigen unabhaengig unberuehrt ungeprueft ungueltig ungueltigem unveraendert unvollstaendig urspruengliche
+veraendert verfaellt verfuegbar verlaesst vertraegt vollstaendig Waechter waehlen waehlt waehrend waere Waerme waermer Woerter wuerde wuerden zaehlen zaehlt Zaehler zufaellig zurueck
+zurueckgebaut zurueckgenommen zurueckgesetzt zurueckgestellt Zuruecklesen Zuruecknehmen Zurueckstellen zusaetzlich Zusaetze Zusaetzen Zustaende'''.split()
+WORTE_SS = 'aussen Ausreisser ausser ausserhalb Groesse gross grosse grosser heissen heisst liess weiss'.split()
+WORTE_ECHT = re.compile(r'(?i)\w*(neue|steuer|dauer|quell|aktuell|zuerst|true|value|virtuell|does)\w*$')   # kein Umlaut (nur fuer den Selbsttest)
+
+
+def _wort_um(w):
+    for a, b in (('Ae', chr(196)), ('Oe', chr(214)), ('Ue', _UUE), ('ae', _AE), ('oe', _OE), ('ue', _UE)):
+        w = w.replace(a, b)
+    return w
+
+
+def _gross_klein(w):   # beide Schreibweisen am Wortanfang
+    return w[0].lower() + w[1:], w[0].upper() + w[1:]
+
+
+WORTE_VOR = {g: _wort_um(g) for w in WORTE_UM for g in _gross_klein(w)}
+WORTE_VOR.update({g: _wort_um(g.replace('ss', _SZ)) for w in WORTE_SS for g in _gross_klein(w)})
+WORTE_ZURUECK = {v: k for k, v in WORTE_VOR.items()}
+WORTE_RE, WORTE_ZURUECK_RE = (re.compile(r'(?<![\w./])(?<!--)(%s)(?![\w/]|\.\w)' % '|'.join(sorted(d, key=len, reverse=True))) for d in (WORTE_VOR, WORTE_ZURUECK))
 
 
 def worte(t):
     for a, b in WORTE:
         t = t.replace(a, b)
-    return t
+    return WORTE_RE.sub(lambda m: WORTE_VOR[m.group()], t) if WORTE_GANZ else t
+
+
+def worte_fehlen(quellen=None):
+    """WORTE_GANZ_V1, nur fuer den Selbsttest: die Texte dieser Datei und der Treiber (ohne deren Tests und Kommentare) -> Woerter, die am Ausgang ohne Umlaut blieben"""
+    if quellen is None:
+        hier = os.path.dirname(os.path.abspath(__file__))
+        basis = os.path.join(os.path.dirname(hier), 'basis')
+        quellen = []
+        for q in [os.path.abspath(__file__)] + [os.path.join(basis, 'treiber%s.py' % n) for n in ('', '_evcc', '_geraet', '_hausakku', '_ladeziel', '_d2', '_entity', '_ha')]:
+            if os.path.exists(q):
+                with open(q, encoding='utf-8') as f:
+                    quellen.append(f.read())
+    aus = set()
+    for q in quellen:
+        for oben in ast.parse(q).body:
+            if not isinstance(oben, (ast.FunctionDef, ast.ClassDef, ast.Assign)) or re.match(r'(?i)_?selbsttest|_?mutanten|_testgeraete|faelle|basis|tab_test|worte', getattr(oben, 'name', '') or getattr(oben.targets[0], 'id', '')):
+                continue
+            doku = {id(n.body[0].value) for n in ast.walk(oben) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and isinstance(n.body[0], ast.Expr)}
+            for n in ast.walk(oben):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and ' ' in n.value and id(n) not in doku:
+                    aus.update(w for w in re.findall(r'(?<![\w./])(?<!--)[A-Za-z]*(?:[aou]e)[A-Za-z]*(?![\w/]|\.\w)', worte(n.value)) if not WORTE_ECHT.match(w))
+    return sorted(aus)
 
 
 def rueck(t):
     """nur fuer die Zuordnung zu einer Regel (nie fuer den Vergleich): die Wortliste rueckwaerts"""
+    t = WORTE_ZURUECK_RE.sub(lambda m: WORTE_ZURUECK[m.group()], t) if WORTE_GANZ else t
     for a, b in reversed(WORTE):
         t = t.replace(b, a)
     return t
@@ -307,6 +363,8 @@ class Katalog:
 REF_RE = re.compile(r'^([a-z0-9_]+(?:\.[a-z0-9_]+)?)(?:\[([0-9]+)\])?$')
 
 
+URLAUB_FELDER = ('regler.urlaub_ab', 'regler.urlaub_bis')   # URLAUB_ALLE_V1 (Paket 48, E310). Rueckweg: = ()
+
 class Lage:
     def __init__(self, zustaende, jetzt, namen=None, katalog=None, vorher=None, extra=None):
         self.Z = zustaende if isinstance(zustaende, dict) else {}
@@ -350,11 +408,21 @@ class Lage:
                 if int(idx) >= len(l):
                     raise NichtDa('Rolle %s hat hier keinen Eintrag %s' % (k, idx))
                 return l[int(idx)]
-            return self.kat.ent(k)
+            return self.eigenes_feld(k, self.kat.ent(k))
         e = (self.tab.get('namen') or {}).get(k)
         if not isinstance(e, str) or not e:
             raise NichtDa('%s steht nicht in der Standort-Tabelle' % k)
         return e
+
+    def eigenes_feld(self, k, e):
+        """URLAUB_ALLE_V1: 'Urlaub ab' und 'Urlaub bis' legt die Integration selbst an (Katalog-Feld eid_app), wo es die Helfer nicht gibt. Der Helfer geht vor."""
+        if k not in URLAUB_FELDER or all(self.kat.ent(x) in self.Z for x in URLAUB_FELDER):   # nur als Paar, wie in der Integration
+            return e
+        try:
+            a = self.kat.A.katalog()['eintraege'][k].get('eid_app')
+        except Exception:
+            a = None
+        return a if isinstance(a, str) and a in self.Z else e
 
     def n_opt(self, ref):
         try:
@@ -810,6 +878,36 @@ def _luefter_v25(L, e):
     return out
 
 
+PV_ERSTER_WERT = True   # PV_ERSTER_WERT_V1; Rueckweg: sed -i 's/^PV_ERSTER_WERT = True/PV_ERSTER_WERT = False/' motor/waechter.py
+PV_ERSTER_KWH, PV_ERSTER_TAGE = 3, 7   # so viel hat die Anlage seither geliefert (grobe Gesamtzaehler springen in ganzen kWh), oder so lange ganz ohne Sonne
+PV_ERSTER_MERKER = 'pv_erster_wert'    # Feld des Stands {eid, seit, um: letzter Takt, kwh: seither geliefert} -- nur, solange der Zaehler keinen ersten Wert hat
+
+
+def pv_erster_wert(L):
+    """PV_ERSTER_WERT_V1: ein Verbrauchszaehler von Home Assistant hat keine Einheit, bis sich seine Quelle zum ersten Mal aendert (abends eingerichtet: bis zum Morgen).
+    Um Mitternacht springt er dabei von unknown auf 0, last_reset auf jetzt, und jeder Neustart setzt last_changed neu: darum ein eigener Merker, der auch Ausfaelle
+    des Zaehlers uebersteht. -> der Merker oder None"""
+    if PV_ERSTER_MERKER in L._c:
+        return L._c[PV_ERSTER_MERKER]
+    e, alt, m = L.n_opt('pv.heute_kwh'), L.vorher.get(PV_ERSTER_MERKER), None
+    if PV_ERSTER_WERT and _fremd(L) and e is not None:
+        o = L.z(e)
+        alt = alt if isinstance(alt, dict) and alt.get('eid') == e and _eingang_zahl(alt.get('seit')) and _eingang_zahl(alt.get('um')) else None
+        if _pv_wartet(o):
+            w = _eingang_w(L.z(L.n_opt('pv.w'))) or 0.0
+            m = {'eid': e, 'seit': min(alt['seit'], L.jetzt) if alt else L.jetzt, 'um': L.jetzt,
+                 'kwh': round((_eingang_zahl(alt.get('kwh')) or 0.0) + max(w, 0.0) * min(max(L.jetzt - alt['um'], 0), 900) / 3.6e6, 4) if alt else 0.0}
+        elif o is None or o.state == 'unavailable':   # Home Assistant startet gerade
+            m = alt
+    L._c[PV_ERSTER_MERKER] = m
+    return m
+
+
+def _pv_wartet(o):
+    return (o is not None and o.state in ('unknown', '0') and o.attributes.get('unit_of_measurement') is None and o.attributes.get('last_valid_state') == 'None'
+            and o.attributes.get('last_reset') is not None)
+
+
 @regel('pv_wh', r'^<o:pv.heute_kwh>(: | steht auf )')
 def r_pv_wh(L):   # SYSCHECK_V15 Div. 139, V39 Anlauf
     if L.anlauf_min() <= S['anlauf_min']:
@@ -817,6 +915,10 @@ def r_pv_wh(L):   # SYSCHECK_V15 Div. 139, V39 Anlauf
     e = L.n('pv.heute_kwh')
     out = []
     u = L.a(e, 'unit_of_measurement')
+    m = pv_erster_wert(L)
+    if m and _pv_wartet(L.z(e)):
+        return [] if m['kwh'] < PV_ERSTER_KWH and L.jetzt - m['seit'] < PV_ERSTER_TAGE * 86400 else [
+            obj(e) + ': hat seit dem Einrichten noch keinen Wert -- der Solarertrag von heute ist nicht zu zeigen (zaehlt der Gesamtzaehler des Wechselrichters?)']
     if u is None:
         out.append(obj(e) + (': keine Einheit -- Entity fehlt (Div. 139)' if not _fremd(L) else ': fehlt oder hat keine Einheit -- der Solarertrag von heute ist nicht zu zeigen'))
     elif u != 'kWh':
@@ -944,6 +1046,8 @@ def r_kennlinie(L):   # SYSCHECK_V19 Div. 158
 
 @regel('preisregel', r'^Preisregel')
 def r_preisregel(L):   # SYSCHECK_V21 Div. 169
+    if L.n_opt('automation_wp_steuerung') is None:   # PREISREGEL_FREMD_V1: der Rang war nur fuer sie da. Fehlende Preise meldet an jedem Haus der Eingang 'Strompreis'
+        return []
     p = L.n('aus.zeitreihe_plan_48h')
     pu = L.a(p, 'publiziert_um')
     alt = 9999 if pu is None else L.min_seit(pu)
@@ -1318,9 +1422,36 @@ def r_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1
     return []
 
 
+def _urlaub_app(L):
+    """URLAUB_ALLE_V1 -> None, wo die Helfer gelten; sonst {'ab', 'bis', 'plan': Attribut urlaub des frischen Plans oder None, 'grenze'} -- die Felder legt die Integration an."""
+    e = L.n('regler.urlaub_bis')
+    if not e.startswith('datetime' + '.'):
+        return None
+    v = L.z(L.n('aus.verteiler'))
+    f = v is not None and (L.jetzt - ts(v.attributes.get('stand'), 0)) / 60 <= 30 and js(v.attributes.get('status')).startswith('OK')
+    alt = v.attributes.get('urlaub') if v is not None else None; a = alt if f else None
+    a = a if isinstance(a, dict) and a.get('aktiv') else None
+    return {'ab': fl(L.a(L.n('regler.urlaub_ab'), 'timestamp'), 0), 'bis': fl(L.a(e, 'timestamp'), 0), 'plan': a, 'grenze': fl(alt.get('notgrenze_c') if isinstance(alt, dict) else None, 10)}   # 10 = das Kleinste, was sich einstellen laesst: ohne Plan kein Fehlalarm
+
+
+def _grad(x):
+    return ('%.1f' % x).replace('.', ',') + ' \u00b0C'
+
+
 @regel('urlaub', r'^Urlaub: ')
 def r_urlaub(L):   # SYSCHECK_V49 URLAUB_V1
     j = L.jetzt
+    w = _urlaub_app(L)
+    if w is not None:   # URLAUB_ALLE_V1: am fremden Haus senkt die App ab oder niemand, und es ist niemand da, der die Kaelte merkt
+        if not (0 < w['ab'] <= j < w['bis'] <= j + 31 * 86400):
+            return []
+        out = []; r = L.s(L.n_opt('haus.eg_c'))
+        if isnum(r) and fl(r) < w['grenze']:
+            out.append('Urlaub: Im Haus sind nur noch ' + _grad(fl(r)) + ', eingestellt sind mindestens ' + _grad(w['grenze'])
+                       + ('. Die App senkt nicht weiter ab und heizt wieder normal. Wird es nicht w\u00e4rmer, l\u00e4uft die Heizung nicht' if (w['plan'] or {}).get('heizung') == 'not' else '. Bitte die Heizung pr\u00fcfen lassen'))
+        if (w['plan'] or {}).get('warm') is False and (w['plan'] or {}).get('heizung') in ('app', 'not'):   # senkt niemand ab, steht es nur auf der Karte
+            out.append('Urlaub: Haus oder Warmwasser werden bis zur R\u00fcckkehr am ' + tsc(w['bis'], '%d.%m. %H:%M') + ' voraussichtlich nicht ganz warm')
+        return out
     u = fl(L.a(L.n('regler.urlaub_bis'), 'timestamp'), 0)
     ba = fl(L.a(L.n('regler.urlaub_ab'), 'timestamp'), 9999999999)
     bg = ba - fl(L.s(L.n('regler.urlaub_auslauf_h')), 6) * 3600
@@ -1596,8 +1727,14 @@ def r_not_aus(L):   # SYSCHECK_V70 SPERRE_V1
 ANZEIGE = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Zusatzakku'}
 
 
-@regel('motor_absturz', r'^Nach einem Absturz des Motors ')
+@regel('motor_absturz', r'^Nach einem Absturz des Motors ', r'^Die App ist mehrmals abgestuerzt ')
 def r_motor_absturz(L):   # SYSCHECK_V70 SPERRE_V1
+    # ABSTURZ_WEITER_V1 (P1-B46): was die App selbst weiss, zuerst -- den eigenen Rechner (u70) gibt es an einem fremden Haus nicht; nur Geraete, die die App hier stellt
+    G = {g['stellweg']: g.get('name') for n in ('geraete', 'evcc_kanaele') for g in L.extra.get(n) or [] if isinstance(g, dict) and isinstance(g.get('stellweg'), str)}
+    N = [js(G[x] or VORGABE_FEHLT_NAMEN.get(x) or x)[:24] for x in (L.extra.get('sperre_lage') or {}).get('absturz') or [] if x in G]
+    if N:
+        return ['Die App ist mehrmals abgestuerzt und stellt vorsichtshalber nicht mehr nach Plan: ' + ', '.join(N[:3]) + ('' if len(N) < 4 else ' und %d weitere' % (len(N) - 3))
+                + ' -- bitte auf der Seite Einrichtung unter Geraete wieder einschalten']
     a = L.u70()['absturz']
     if len(a) > 0:
         return ['Nach einem Absturz des Motors stellt ' + ', '.join(ANZEIGE.get(x, x) for x in a) + ' nicht mehr nach Plan -- ein Admin schaltet es wieder an']
@@ -1749,7 +1886,7 @@ def r_rollen(L):   # SYSCHECK_V62 ROLLEN_V1
     return ['Rollen: ' + js(p.attributes.get('rollen_status'))[:100] + ' -- welche, steht nicht im Zeugen (platte.py)']
 
 
-NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'netz_grenze', 'waerme_fehlt', 'laden_fehlt', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
+NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'netz_grenze', 'waerme_fehlt', 'laden_fehlt', 'absicht_gross', 'vorgabe_fehlt', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
 
 
 @regel('treiber_kanal', r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
@@ -1924,7 +2061,7 @@ def _eingang_worte(N):
     return [n for n in N if n != EINGANG_AKKU_W or EINGANG_AKKU not in N]
 
 
-NORM_NAME_RE = re.compile(r'^\w+\.es_(norm_|boersenpreis)')   # basis/norm.py norm_eid; der eingebaute Boersenpreis
+NORM_NAME_RE = re.compile(r'^\w+\.es_(norm_|boersenpreis|pv_ersatz|pv_evcc|evcc_)')   # basis/norm.py norm_eid; was die App selbst holt (basis/ha.py APP_QUELLEN_V1): beides gibt es in Home Assistant nicht
 
 
 def _eingang_satz(L, t, E):
@@ -2400,7 +2537,7 @@ def steht_stand(L):
     alt = L.vorher.get(STEHT_MERKER)
     alt = alt if isinstance(alt, dict) else {}
     um = _eingang_zahl(alt.get('um'))
-    start = min([t for t in (ts(d.get('last_updated'), 0) for d in L.Z.values() if isinstance(d, dict)) if t > 0] or [0])   # aelter ist kein Zustand: so spaet startete Home Assistant hoechstens
+    start = min([t for t in (ts(d.get('last_updated'), 0) for e, d in L.Z.items() if isinstance(d, dict) and not NORM_NAME_RE.match(e)) if t > 0] or [0])   # aelter ist kein Zustand: so spaet startete Home Assistant hoechstens; eine Quelle der App behaelt ihre Zeit
     Q, T, E = {}, {}, {}
     va = alt.get('quellen') if isinstance(alt.get('quellen'), dict) else {}
     for name, _wort, rollen, frist in STEHT_TEILE:
@@ -2544,7 +2681,9 @@ def waerme_fehlt_haus(katalog, geraet, regler=None):
             return None
         z = fl(A.regler_angabe('regler.wp_puffer_ziel_temp'), None)
         z = z if z is not None else fl(regler(), None) if regler else None
-        return {'deckel_c': (z if z is not None and 25 <= z <= 75 else 50.0) - WAERME_FEHLT_LUFT_K, 'holz': any(d.get('platz') == 'holzkessel' for d in er), 'kanal': geraet.get('kanal')}
+        if z is None or not 25 <= z <= 75:   # ohne Ladeziel dieselbe Vorgabe wie der Verteiler (ladeziel_vorgabe, LADEZIEL_VORLAUF_V1)
+            z = max(50.0, min(60.0, (fl(A.angabe('haus', 'vorlauf_frost_c'), None) or 0.0) + 5.0, fl(A.angabe('puffer', 'max_c'), None) or 60.0))
+        return {'deckel_c': z - WAERME_FEHLT_LUFT_K, 'holz': any(d.get('platz') == 'holzkessel' for d in er), 'kanal': geraet.get('kanal')}
     except Exception:   # noqa: BLE001 -- unlesbar: keine Meldung, die nur geraten ist
         return None
 
@@ -2956,6 +3095,171 @@ def ladeschalter_halt(g, z, jetzt, not_aus, vorher):
     return sa, h, hk
 
 
+ABSICHT_DATEI_MAX_B = 65000   # wie _AB_DATEI_MAX_B in verteiler_teile vt_08_absicht.py (der Selbsttest vergleicht)
+ABSICHT_WARN_B = 49152        # drei Viertel davon: Zeit, etwas zu tun, bevor ein Geraet keinen Auftrag mehr bekommt
+
+
+def absicht_lage(pfad, jetzt):
+    """ABSICHT_GROSS_V1 (P1-B38): -> {'bytes', 'eng', 'fehler', 'weg'} der frischen Absicht mit einem guten Plan, sonst None (kein Plan, alter Plan: das melden andere Regeln). eng = die Begruendungen passten schon nicht mehr; fehler = der Status, wenn sie
+    nicht gebildet werden konnte; weg = die Stellwege, die als zu gross herausfielen. Ohne diese Regel merkt es niemand: die Treiber stellen dann den Grundzustand und melden OK. Wirft nie."""
+    try:
+        if not pfad or os.path.islink(pfad) or os.path.getsize(pfad) > 4 * 1024 * 1024:
+            return None
+        with open(pfad, encoding='utf-8') as f:
+            a = json.load(f)
+        if a.get('fassung') != LADESCHALTER_FASSUNG or not str(a.get('plan_status') or '').startswith('OK') or ts(a.get('stand'), 0) <= 0 or not -5.0 <= (jetzt - ts(a.get('stand'), 0)) / 60.0 <= LADESCHALTER_FRISCH_MIN:
+            return None
+        st = str(a.get('status') or '')
+        sw = a.get('stellwege') if isinstance(a.get('stellwege'), dict) else {}
+        return {'bytes': os.path.getsize(pfad), 'eng': a.get('ohne_begruendung') is True, 'fehler': None if st.startswith('OK') else (st or 'ohne Status')[:120],
+                'weg': sorted(k for k, v in sw.items() if isinstance(v, dict) and 'f\u00fcr die Absicht' in str(v.get('status')))}
+    except Exception:   # noqa: BLE001 -- fehlt oder unlesbar: kein Plan, das melden andere Regeln
+        return None
+
+
+@regel('absicht_gross', r'^Der Plan erreicht die Geraete nicht: ', r'^Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: ', r'^Der Plan wird bald zu gross')
+def r_absicht_gross(L):   # ABSICHT_GROSS_V1
+    a = L.extra.get('absicht_lage')
+    if not isinstance(a, dict):
+        return []
+    if a.get('fehler'):
+        return ['Der Plan erreicht die Geraete nicht: ' + a['fehler'] + ' -- alle Geraete stehen im Grundzustand']
+    G = {g.get('stellweg'): g for g in L.extra.get('geraete') or [] if isinstance(g, dict)}
+    weg = [js((G.get(k) or {}).get('name') or ANZEIGE.get(k) or k) for k in a.get('weg') or [] if (G.get(k) or {}).get('scharf') is not False]
+    if weg:   # der Anfang ist laenger als der Schluessel der Meldung: wechselt die Liste, bleibt es dieselbe
+        return ['Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: ' + ', '.join(weg[:3]) + (' und %d weitere' % (len(weg) - 3) if len(weg) > 3 else '') + ' -- nicht mehr gebrauchte Geraete entfernen']
+    if a.get('bytes', 0) >= ABSICHT_WARN_B or a.get('eng') or a.get('weg'):
+        return ['Der Plan wird bald zu gross: sehr viele Geraete, noch bekommt jedes seinen Auftrag -- vor weiteren Geraeten nicht mehr gebrauchte entfernen']
+    return []
+
+
+VORGABE_FEHLT = True   # VORGABE_FEHLT_V1 (Paket 48). Rueckweg: sed -i 's/^VORGABE_FEHLT = True/VORGABE_FEHLT = False/' motor/waechter.py
+VORGABE_FEHLT_MERKER = 'vorgabe_fehlt'
+VORGABE_FEHLT_MIN = 20       # so lange am Stueck: nach einem Start und nach einem neuen Geraet kommt der erste Plan mit dem naechsten Viertel, ein ausgefallener Planlauf laesst hoechstens sieben Minuten ohne Zeile
+VORGABE_FEHLT_LUECKE_MIN = 12   # so lange zaehlt die letzte Auskunft weiter (ein uebersprungenes Geraet, ein fehlender Takt); danach beginnt es neu, etwa nach dem Einspielen
+SPERRE_WP_KAPUTT = 'Die Waermepumpe ist angehalten: '
+NICHT_IM_NOT_AUS = ('sg_ready', 'heizkurve', 'heizkurve_ng')   # wie motor.py NICHT_IM_NOT_AUS_FEST (der Selbsttest vergleicht)
+VORGABE_FEHLT_NAMEN = {'sg_ready': 'Waermepumpe', 'hausakku': 'Hausakku', 'evcc_rahmen': 'Autoladen', 'heizkurve': 'Heizkurve'}
+VORGABE_FEHLT_GRUND = (   # was der Treiber in seinen Kanal schreibt (basis/treiber.py absicht_lesen, soll_aus_absicht) -> (betrifft es den ganzen Plan, Klartext); None = gewollt oder anderswo gemeldet
+    (r"^Not-Aus|NICHT SCHARF|zu gro\S+ f\S+r die Absicht|meldet AUS\b", None),
+    (r'^(?:keine Absicht|Absicht ist kein|Absicht ohne)', (True, 'die Datei mit dem Plan fehlt oder ist unlesbar')),
+    (r'^Absicht hat Fassung', (True, 'der Plan passt nicht zu dieser Fassung der App')),
+    (r'^Absicht alt', (True, 'der gespeicherte Plan ist zu alt')),
+    (r'^Absicht-Zeitstempel', (True, 'der Plan traegt eine falsche Uhrzeit')),
+    (r'^(?:Plan der )?Absicht meldet (?:FEHLER: )?(.*)', (True, 'der Plan meldet ')),
+    (r'^Stellweg \S+ meldet (?:FEHLER: )?(?:Geraet: )?(.*)', (False, 'der Plan konnte das nicht rechnen: ')),
+    (r'^Stellweg \S+ fehlt in der Absicht', (False, 'nicht im Plan enthalten, bitte die Angaben dazu pruefen')),
+    (r'^keine Zeile fuer jetzt', (False, 'der Plan sagt fuer jetzt nichts')),
+    (r'', (False, 'der Plan ist an dieser Stelle unlesbar')))
+
+
+def _vorgabe_kanal(k, sw, jetzt):
+    """was der Treiber selbst ueber seinen Auftrag schreibt -> None (nichts Frisches, oder er kam nicht bis zum Plan), False (er hat einen gueltigen, oder die App stellt hier mit Absicht nicht)
+    oder (ganz, Grund): er soll stellen und nahm den Normalzustand, weil ihm der Auftrag fehlt"""
+    if not isinstance(k, dict) or not -60 <= jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S or 'betrieb_echt' in k:   # betrieb_echt: dieser Lauf liess das Geraet aus
+        return None
+    st, so = js(k.get('status')), k.get('absicht_soll') if isinstance(k.get('absicht_soll'), dict) else k.get('soll')
+    if k.get('betrieb') != 'scharf' or st.startswith(('EMPFEHLUNG', 'FREMD', 'OK: nur Empfehlung')):
+        return False
+    if st.startswith('NICHT GESTELLT: '):
+        grund = st[16:]
+        if sw == 'evcc_rahmen':   # ohne Auto im Plan gibt es nichts freizuhalten
+            return False
+    elif not isinstance(so, dict) or 'quelle' not in so:
+        return None
+    elif so['quelle'] != 'Normalzustand':   # aus dem Plan, oder eine Schutzregel haelt ihn zurueck: die greift nur gegen einen Auftrag
+        return False
+    else:
+        grund = js(so.get('grund'))
+    m, x = next((m, x) for m, x in ((re.search(r_, grund), x_) for r_, x_ in VORGABE_FEHLT_GRUND) if m)
+    return False if x is None else (x[0], (x[1] + (m.group(1) if m.groups() else ''))[:90])
+
+
+def vorgabe_fehlt_stand(L):
+    """VORGABE_FEHLT_V1: der Merker je Stellweg, der stellen soll und keinen gueltigen Auftrag hat: {'seit', 'um' (zuletzt gesehen), 'ganz', 'grund'}; leer, solange eine andere Regel
+    dieselbe Ursache sagt (kein Plan, der Plan erreicht die Geraete nicht) oder Home Assistant eben gestartet ist"""
+    if VORGABE_FEHLT_MERKER in L._c:
+        return L._c[VORGABE_FEHLT_MERKER]
+    alt, out = L.vorher.get(VORGABE_FEHLT_MERKER), {}
+    alt = alt if isinstance(alt, dict) else {}
+    al = L.extra.get('absicht_lage') if isinstance(L.extra.get('absicht_lage'), dict) else {}
+    G = [g for n in ('geraete', 'evcc_kanaele') for g in L.extra.get(n) or [] if isinstance(g, dict) and isinstance(g.get('stellweg'), str)]
+    if not G or L.anlauf_min() <= S['anlauf_min'] or L.u55kein() or al.get('fehler'):
+        G = []
+    zeuge = any(js(b).startswith('Die Vorgabe aus dem Plan kommt nicht an') for b in L.bisher)   # platte.py auf dem eigenen Rechner: dieselbe Ursache
+    for g in G:
+        sw, x = g['stellweg'], _vorgabe_kanal(g.get('kanal'), g['stellweg'], L.jetzt)
+        v = alt.get(sw) if isinstance(alt.get(sw), dict) else {}
+        seit, um = _eingang_zahl(v.get('seit')), _eingang_zahl(v.get('um'))
+        weiter = bool(seit and um and seit <= um <= L.jetzt and L.jetzt - um <= VORGABE_FEHLT_LUECKE_MIN * 60)
+        if x is None and weiter:
+            out[sw] = v
+        elif x and not (x[0] and zeuge):
+            out[sw] = {'seit': seit if weiter else L.jetzt, 'um': L.jetzt, 'ganz': x[0], 'grund': x[1]}
+    L._c[VORGABE_FEHLT_MERKER] = out
+    return out
+
+
+def sperre_lage(home, wp):
+    """-> None (niemand haelt die App an) oder {'ruht': 'not_aus' (alles ausser NICHT_IM_NOT_AUS) | 'alle' | None, 'absturz': [Stellwege, die motor.py nach Abstuerzen aus gesetzt hat],
+    'kaputt': Klartext}: kaputt, wenn eine der drei Dateien unlesbar ist, mit
+    denen man die App anhaelt. Dann stellt sie vorsichtshalber nichts, und niemand hat das so gewollt. wp: die Waermepumpe ist in der App eingeschaltet. Wirft nie."""
+    try:
+        if not VORGABE_FEHLT:
+            return None
+        oben = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if oben not in sys.path:
+            sys.path.insert(0, oben)
+        from basis import treiber as T
+        sp = T.sperre_lesen(home)
+        na, r = sp.get('not_aus'), {}
+        ab = sorted(n for n, e in (sp.get('eintraege') or {}).items() if str(e.get('grund') or '').startswith('Motor nach Absturz'))   # motor.py ABSTURZ_GRUND
+        if ab:
+            r['absturz'] = ab   # ABSTURZ_WEITER_V1
+        if na is not None or sp.get('alle_aus'):
+            r['ruht'] = 'alle' if sp.get('alle_aus') else 'not_aus'
+        if sp.get('alle_aus'):
+            r['kaputt'] = 'Die App stellt nichts mehr: welche Geraete eingeschaltet sind, ist unlesbar -- bitte in der App alle Geraete wieder einschalten'
+        elif na is not None and not na.get('seit'):
+            r['kaputt'] = 'Die Steuerung ist angehalten: ob jemand das wollte, ist unlesbar -- ein Admin schaltet sie unter "Anhalten und Automatik" wieder an'
+        elif wp and (T.wp_anhalten_lesen(home) or {}).get('kaputt'):
+            r['kaputt'] = SPERRE_WP_KAPUTT + 'ob jemand das wollte, ist unlesbar -- ein Admin schaltet sie unter "Anhalten und Automatik" wieder nach Plan'
+        return r or None
+    except Exception:   # noqa: BLE001 -- im Zweifel still wie bisher
+        return None
+
+
+def geraet_ruht(L, g):
+    """True, wenn die App Geraet g nicht stellt, weil sie angehalten ist -- der Not-Aus gilt nicht fuer die Waermepumpe (motor.py NICHT_IM_NOT_AUS_FEST)"""
+    r = (L.extra.get('sperre_lage') or {}).get('ruht')
+    return r == 'alle' or r == 'not_aus' and g.get('stellweg') not in NICHT_IM_NOT_AUS
+
+
+def _vorgabe_satz(L, W, n):
+    """der Satz mit hoechstens n Namen"""
+    G = {g.get('stellweg'): g.get('name') for g in L.extra.get('geraete') or [] if isinstance(g, dict)}
+    N = [js(G.get(sw) or VORGABE_FEHLT_NAMEN.get(sw) or sw)[:24] for sw in W]
+    v, mehr = min(W.values(), key=lambda x: (not x['ganz'], x['seit'])), len(N) - n   # fehlt der ganze Plan, erklaert das alle
+    return ('Ohne gueltigen Auftrag aus dem Plan seit ' + _eingang_uhr(min(x['seit'] for x in W.values())) + ': ' + ', '.join(N[:n]) + ('' if mehr <= 0 else ' und ein weiteres' if mehr == 1 else ' und %d weitere' % mehr)
+            + ' -- ' + v['grund'] + ('. Bleibt es so: App neu starten' if v['ganz'] else ''))
+
+
+@regel('vorgabe_fehlt', r'^Ohne gueltigen Auftrag aus dem Plan seit ', r'^Die App stellt nichts mehr: ', r'^Die Steuerung ist angehalten: ', r'^Die Waermepumpe ist angehalten: ')
+def r_vorgabe_fehlt(L):   # VORGABE_FEHLT_V1 (24.12.2026): die App soll stellen, und es gibt keinen gueltigen Auftrag -- aus welchem Grund auch immer. Die Treiber melden dann 'OK: frei (Normalzustand)'
+    if not VORGABE_FEHLT:
+        return []
+    kaputt = (L.extra.get('sperre_lage') or {}).get('kaputt')
+    if kaputt:
+        return [] if kaputt.startswith(SPERRE_WP_KAPUTT) and any(js(b).startswith('Waermepumpe angehalten, aber die Sperre') for b in L.bisher) else [kaputt]
+    W = {sw: v for sw, v in vorgabe_fehlt_stand(L).items() if L.jetzt - v['seit'] >= VORGABE_FEHLT_MIN * 60}
+    if not W:
+        return []
+    plan = ts(L.z(L.n('aus.verteiler')).last_updated, 0)
+    if min(v['seit'] for v in W.values()) > plan and L.min_seit(plan) > S['treiber_plan_max_min'] and not any(js(b).startswith('Ohne gueltigen Auftrag') for b in L.vorher_liste('befunde')):
+        return []   # der Planer selbst schweigt, und erst seither fehlt der Auftrag: das wird gleich 'Kein Plan' und sonst nichts
+    return [next((t for t in (_vorgabe_satz(L, W, n) for n in (3, 2)) if len(worte(t)) <= 220), _vorgabe_satz(L, W, 1))]
+
+
 def ladeschalter_absicht(pfad, jetzt):
     """LADESCHALTER_KANAL_V1: -> stellwege der Absicht, wenn sie gilt wie im Rahmen (Fassung, echter Zeitstempel -5..30 min, status und plan_status OK);
     sonst None. Nie einem Verweis folgend, hoechstens 4 MB. Wirft nie."""
@@ -3138,6 +3442,7 @@ GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) lae
 EVCC_KANAL = True          # EVCC_KANAL_V1 (23.12.2026, Paket 46). Rueckweg: sed -i 's/^EVCC_KANAL = True/EVCC_KANAL = False/' motor/waechter.py
 EVCC_KANAL_MERKER = 'evcc_kanal_seit'   # Feld des Stands {stellweg: {seit, grund: sobald gemeldet, art: weg oder stumm, gut}} -- nur, solange ein Stellweg ueber evcc nicht folgt
 EVCC_KANAL_MIN = 4         # so lange am Stueck: der zweite Takt des Waechters (alle 5 min); ein Neustart von evcc ist kuerzer
+RAHMEN_WARTET, RAHMEN_WARTET_S = True, 3600   # RAHMEN_WARTET_V1 (Paket 48). Rueckweg: sed -i 's/^RAHMEN_WARTET, RAHMEN_WARTET_S = True/RAHMEN_WARTET, RAHMEN_WARTET_S = False/' motor/waechter.py
 EVCC_KANAL_NAMEN = {'sg_ready': 'Waermepumpe', 'hausakku': 'Hausakku', 'evcc_rahmen': 'Autoladen'}   # auch die Reihenfolge im Text
 EVCC_KANAL_STUMM = re.compile(r'FEHLER: Geraet nicht lesbar: (evcc nicht erreichbar|RuntimeError: evcc /api/state HTTP|(?!(Runtime|Value|Key|Type|Attribute)Error))')   # basis/treiber_evcc.py: evcc selbst antwortet nicht
 EVCC_KANAL_STOPP = True    # EVCC_KANAL_STOPP_V1 (23.12.2026, Paket 47). Rueckweg: sed -i 's/^EVCC_KANAL_STOPP = True/EVCC_KANAL_STOPP = False/' motor/waechter.py
@@ -3281,6 +3586,8 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
         st = js(k.get('status'))
         if st.startswith('FEHLER'):
             out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): ' + st[6:].lstrip(': ')[:120])
+        elif st.startswith('ABGELEHNT') and ' kann der Treiber ' in st:   # ABGELEHNT_SICHTBAR_V1 (P1-B40): der Plan will etwas, das der Treiber nicht versteht -- das Geraet steht, und bisher sagte es niemand
+            out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): der Plan wird abgelehnt, ' + st[9:].lstrip(': ')[:100])
         z = k.get('zeuge')
         if isinstance(z, dict) and z.get('gleich') is False:
             seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit
@@ -3305,7 +3612,7 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
             seit = ts(falt.get(i), 0)
             if seit > 0 and L.jetzt - seit > GERAET_FUEHLER_MIN * 60:
                 out.append('Temperatur fehlt: ' + nm + ' (' + i + ') seit ' + js(ii((L.jetzt - seit) / 60)) + ' min -- kein Fuehler liefert einen Wert, so lange bleibt die Heizung aus')
-        if geraet_niemand(g, L.jetzt):   # NIEMAND_STELLT_V1
+        if geraet_niemand(g, L.jetzt) and not geraet_ruht(L, g):   # NIEMAND_STELLT_V1
             nalt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
             seit = ts(nalt.get(i), 0)
             if seit > 0 and L.jetzt - seit > GERAET_NIEMAND_MIN * 60:
@@ -3406,7 +3713,7 @@ def geraet_niemand_merker(L):   # NIEMAND_STELLT_V1
     alt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
     neu = {}
     for g in L.extra.get('geraete') or []:
-        if geraet_niemand(g, L.jetzt):
+        if geraet_niemand(g, L.jetzt) and not geraet_ruht(L, g):
             i = js(g.get('id'))
             neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)
     return neu
@@ -3563,8 +3870,32 @@ def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
     return out or None
 
 
+def rahmen_steht(katalog, home, k, jetzt):   # RAHMEN_WARTET_V1
+    """-> True, wenn der Rahmen fuers Autoladen eingeschaltet und geprueft ist, der Treiber aber seit ueber einer Stunde nicht mehr laeuft (Kanal fehlt oder ist alt). Laeuft er im
+    Schatten, ist das gewollt (Schalter der App, Angaben zum Haus) und keine Meldung. Wirft nie."""
+    try:
+        if not RAHMEN_WARTET or isinstance(k, dict) and jetzt - ts(k.get('stand'), 0) <= RAHMEN_WARTET_S:
+            return False
+        ort = os.path.join(home or heim(), 'motor')
+        if os.path.lexists(os.path.join(ort, 'not_aus.json')) or 'evcc_rahmen' in (katalog.A.nicht_scharf() or {}):
+            return False
+        seit, p = test_jung(home or heim(), 'evcc_rahmen', 'eigen', jetzt), os.path.join(ort, SCHARF_DATEI)
+        if seit is None:
+            return False
+        if os.path.exists(p):
+            with open(p, encoding='utf-8') as f:
+                d = json.load(f)
+            e = d['stellwege'].get('evcc_rahmen')
+            if d.get('fassung') != 'SCHARF_V1' or e is not None and e.get('scharf') is not True:
+                return False
+            seit = max(seit, os.path.getmtime(p))
+        return jetzt - seit > RAHMEN_WARTET_S
+    except Exception:   # noqa: BLE001 -- im Zweifel still wie bisher
+        return False
+
+
 def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
-    """-> [{stellweg, kanal, kanal_grund}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft).
+    """-> [{stellweg, kanal, kanal_grund}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft oder laufen muesste).
     Wirft nie."""
     out = []
     if not EVCC_KANAL or katalog is None:
@@ -3584,7 +3915,7 @@ def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
             if w != ('eigen' if sw == 'evcc_rahmen' else 'evcc'):
                 continue
             k, g = GT.kanal_lesen(sh, sw)
-            if sw != 'evcc_rahmen' or isinstance(k, dict) and k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein':
+            if sw != 'evcc_rahmen' or isinstance(k, dict) and k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein' or rahmen_steht(katalog, home, k, time.time()):
                 out.append({'stellweg': sw, 'kanal': k, 'kanal_grund': g})
     except Exception:   # noqa: BLE001 -- ohne lesbaren Standort wie bisher
         return []
@@ -4100,6 +4431,13 @@ def h_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1 (Hinweis)
 @hinweis('h_urlaub', r'^Urlaub (bis|ab) ', r'^Urlaub: das Haus ist nicht abgesenkt')
 def h_urlaub(L):   # SYSCHECK_V49 URLAUB_V1, V52 ESTRICH_URLAUB_V1 (Hinweis)
     j = L.jetzt
+    w = _urlaub_app(L)
+    if w is not None:   # URLAUB_ALLE_V1: was die App daraus macht, steht in der Karte Urlaub; hier nur, was nicht gilt
+        if w['bis'] > j + 31 * 86400:
+            return ['Urlaub bis ' + tsc(w['bis'], '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus und gilt noch nicht']
+        if w['bis'] > j and not 0 < w['ab'] < w['bis']:
+            return ['Urlaub ab fehlt oder liegt nach Urlaub bis: Der Urlaub gilt nicht']
+        return []
     u = fl(L.a(L.n('regler.urlaub_bis'), 'timestamp'), 0)
     if u > j + 31 * 86400:
         return ['Urlaub bis ' + tsc(u, '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus -- gilt nicht, Datum pruefen']
@@ -4442,6 +4780,13 @@ def stand_rechnen(L, erg, herb):
         except Exception as e:
             st_[ERSTER_PLAN] = L.vorher.get(ERSTER_PLAN)
             fehler.append('%s: %s' % (ERSTER_PLAN, type(e).__name__))
+        try:   # PV_ERSTER_WERT_V1
+            pe_ = pv_erster_wert(L)
+        except Exception as e:
+            pe_ = L.vorher.get(PV_ERSTER_MERKER)
+            fehler.append('%s: %s' % (PV_ERSTER_MERKER, type(e).__name__))
+        if pe_:
+            st_[PV_ERSTER_MERKER] = pe_
     if isinstance(L.extra.get(WAERME_FEHLT_MERKER), dict):   # WAERME_FEHLT_V1: der Merker nur, wo die Regel gilt
         try:
             st_[WAERME_FEHLT_MERKER] = waerme_fehlt_stand(L)
@@ -4457,6 +4802,15 @@ def stand_rechnen(L, erg, herb):
             fehler.append('%s: %s' % (LADEN_FEHLT_MERKER, type(e).__name__))
         if lf_ is not None:
             st_[LADEN_FEHLT_MERKER] = lf_
+    if VORGABE_FEHLT:   # VORGABE_FEHLT_V1: der Merker nur, solange einem Stellweg der Auftrag fehlt
+        try:
+            vf_ = vorgabe_fehlt_stand(L)
+        except Exception as e:
+            vf_ = L.vorher.get(VORGABE_FEHLT_MERKER)
+            if not isinstance(e, NichtDa):
+                fehler.append('%s: %s' % (VORGABE_FEHLT_MERKER, type(e).__name__))
+        if vf_:
+            st_[VORGABE_FEHLT_MERKER] = vf_
     if L.extra.get('evcc_kanaele'):   # EVCC_KANAL_V1: der Merker nur, solange etwas nicht folgt
         try:
             ek_ = evcc_kanal_merker(L)
@@ -4944,6 +5298,13 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
             sh_ = sh_ if os.path.isabs(sh_) else (home or heim())
             ex_['absicht_stellwege'] = ladeschalter_absicht(os.path.join(sh_, 'verteiler', 'absicht.json'), jetzt)
             ex_['not_aus'] = os.path.lexists(os.path.join(home or heim(), 'motor', 'not_aus.json'))
+    sh_ = os.environ.get('MOTOR_STELLER_HOME') or ''
+    al_ = absicht_lage(os.path.join(sh_ if os.path.isabs(sh_) else (home or heim()), 'verteiler', 'absicht.json'), jetzt)   # ABSICHT_GROSS_V1
+    if al_ is not None:
+        ex_['absicht_lage'] = al_
+    sk_ = sperre_lage(home or heim(), any(g_.get('stellweg') == 'sg_ready' and g_.get('scharf') is True for g_ in ge_ or [])) if ge_ or ek_ else None
+    if sk_:
+        ex_['sperre_lage'] = sk_   # VORGABE_FEHLT_V1
     pl_ = plan_lage_app(home, jetzt)
     if pl_:
         ex_['plan_lage'] = pl_   # PLAN_LAGE_V1
@@ -5222,13 +5583,16 @@ def selbsttest_ladeschalter(ck, tmp, j):   # LADESCHALTER_KANAL_V1 (WAECHTER_V10
 def selbsttest_waerme_fehlt(ck, tmp, j):   # WAERME_FEHLT_V1 (WAECHTER_V17)
     """wo die Regel gilt, und der Merker im ganzen Lauf: ohne Freigabe oder mit Ziel nie steht nichts im Stand"""
     class A(KatAttrappe):
-        ziel_, er, sp, angabe_, schalten, sonst = 'nach_preis', None, None, None, {'art': 'wp', 'griffe': {'sperren': [1]}}, []
+        vorlauf_, max_, ziel_, er, sp, angabe_, schalten, sonst = None, None, 'nach_preis', None, None, None, {'art': 'wp', 'griffe': {'sperren': [1]}}, []
 
         def ziel(self, n):
             return self.ziel_
 
         def regler_angabe(self, k):
             return self.angabe_
+
+        def angabe(self, p, n):
+            return {('haus', 'vorlauf_frost_c'): self.vorlauf_, ('puffer', 'max_c'): self.max_}[p, n]
 
         def geraet(self, i):
             return {'wp': {'schalten': self.schalten}}[i]
@@ -5250,6 +5614,9 @@ def selbsttest_waerme_fehlt(ck, tmp, j):   # WAERME_FEHLT_V1 (WAECHTER_V17)
     ck(haus() == {'deckel_c': 45.0, 'holz': False, 'kanal': 'k'}, 'waerme_fehlt: gilt mit Puffer, Netzstrom nach Preis und Freigabe (Ladeziel 50 ohne Angabe)')
     ck([haus(angabe_=48.0)['deckel_c'], haus(regler=lambda: '55')['deckel_c'], haus(angabe_=48.0, regler=lambda: '55')['deckel_c'], haus(regler=lambda: 'unavailable')['deckel_c'], haus(angabe_=76.0)['deckel_c'], haus(angabe_=24.0)['deckel_c']]
        == [43.0, 50.0, 43.0, 45.0, 45.0, 45.0], 'waerme_fehlt: Ladeziel aus der Angabe, sonst dem Regler, sonst 50 C')
+    ck([haus(vorlauf_=v_)['deckel_c'] for v_ in (None, 35.0, 48.0, 55.0, 70.0)] + [haus(vorlauf_=55.0, angabe_=48.0)['deckel_c'], haus(vorlauf_=55.0, regler=lambda: '52')['deckel_c']] == [45.0, 45.0, 48.0, 55.0, 55.0, 43.0, 47.0],
+       'waerme_fehlt: ohne Ladeziel dieselbe Vorgabe wie im Plan, 5 K ueber dem Vorlauf bei Frost, zwischen 50 und 60 C')
+    ck([haus(vorlauf_=v_, max_=x_)['deckel_c'] for v_, x_ in ((55.0, 55.0), (70.0, 75.0), (55.0, 45.0))] == [50.0, 55.0, 45.0], 'waerme_fehlt: die Vorgabe bleibt unter der Hoechsttemperatur des Puffers, mindestens 50 C')
     ck([haus(er=wp() + [{'platz': p_, 'id': 'x'}])['holz'] for p_ in ('holzkessel', 'heizstab')] == [True, False], 'waerme_fehlt: Holzkessel erkannt, ein Heizstab ist keiner')
     ck([haus(None), haus(geraet(scharf=False)), haus(geraet(id='fremd')), haus(ziel_='nie'), haus(ziel_='grundbedarf'), haus(er=[]), haus(sp=[{'platz': 'haus', 'id': 'eg'}]), haus(er=wp(speicher='ww')), haus(er=wp(speicher='puf2')),
         waerme_fehlt_haus(None, geraet())] == [None] * 10, 'waerme_fehlt: gilt nicht ohne Geraet oder Freigabe, mit Ziel nie, ohne Waermepumpe, ohne Puffer, nur fuers Warmwasser oder einen anderen Puffer')
@@ -5317,6 +5684,221 @@ def selbsttest_waerme_fehlt(ck, tmp, j):   # WAERME_FEHLT_V1 (WAECHTER_V17)
     ck(x[WAERME_FEHLT_MERKER] == st_[-1][WAERME_FEHLT_MERKER] and any(WAERME_FEHLT_MERKER in f for f in x['fehler']), 'waerme_fehlt: ein Fehler in der Regel steht im Stand und kostet den Merker nicht (%s)' % x['fehler'])
     a.ziel_ = 'nie'
     ck(WAERME_FEHLT_MERKER not in takt(414), 'waerme_fehlt: Ziel nie (Referenzstandort) -> kein Merker')
+
+
+def selbsttest_absicht_gross(ck, tmp, j):   # ABSICHT_GROSS_V1: die Datei des Verteilers lesen
+    p = os.path.join(tmp, 'absicht_gross.json')
+
+    def lies(**k):
+        with open(p, 'w', encoding='utf-8') as f:
+            json.dump(dict({'fassung': 'ABSICHT_V1', 'stand': iso(j - 60), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {'a': {'status': 'OK', 'zeilen': []}}}, **k), f)
+        return absicht_lage(p, j)
+    r = lies()
+    ck(r == {'bytes': os.path.getsize(p), 'eng': False, 'fehler': None, 'weg': []} and lies(ohne_begruendung=True)['eng'] is True, 'absicht_gross: guter Plan (%s)' % r)
+    r = lies(stellwege={'a': {'status': 'OK'}, 'b': {'status': 'FEHLER: 900 B, zu gro\u00df f\u00fcr die Absicht'}, 'c': {'status': 'FEHLER: Geraet: x'}})
+    ck(r['weg'] == ['b'], 'absicht_gross: nur die herausgefallenen Stellwege (%s)' % r)
+    r = lies(status='FEHLER: ValueError: y', stellwege={})
+    ck(r['fehler'] == 'FEHLER: ValueError: y', 'absicht_gross: nicht gebildet (%s)' % r)
+    r = [lies(plan_status='FEHLER: x', status='FEHLER: Plan nicht OK'), lies(stand=iso(j - 1900)), lies(stand=None), lies(fassung='X'), absicht_lage(os.path.join(tmp, 'gibt_es_nicht.json'), j)]
+    ck(r == [None] * 5, 'absicht_gross: schlechter, alter oder kein Plan gehoert den anderen Regeln (%s)' % r)
+    eins, zwei = ('Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: ' + x + ' -- nicht' for x in ('Boiler', 'Pumpe, Akku'))
+    ck(merk_schluessel(worte(eins)) == merk_schluessel(worte(zwei)), 'absicht_gross: wechselt die Liste, bleibt es dieselbe Meldung')
+    teile = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verteiler_teile')
+    if os.path.isdir(teile):   # beim Bau: dieselbe Grenze und derselbe Text wie im Verteiler
+        neu = max((x for x in os.listdir(teile) if re.match(r'v\d+$', x)), key=lambda x: int(x[1:]))
+        with open(os.path.join(teile, neu, 'vt_08_absicht.py'), encoding='utf-8') as f:
+            t = f.read()
+        ck(re.search(r'^_AB_DATEI_MAX_B = %d\b' % ABSICHT_DATEI_MAX_B, t, re.M) is not None and 'zu gro\\u00df f\\u00fcr die Absicht' in t and ABSICHT_WARN_B < ABSICHT_DATEI_MAX_B, 'absicht_gross: Grenze und Text wie im Verteiler')
+
+
+def _vf_kanaele(ordner):
+    """{Lage: kanal.json} aus dem echten Rahmen aller Treiber (basis/treiber.py): was steht darin, wenn der Auftrag gilt, wenn er fehlt, und wenn die App mit Absicht nicht stellt"""
+    from basis import treiber as TR, wp_ha
+    T0, aus = dt.datetime.fromtimestamp(1798714860.0, dt.timezone.utc).astimezone(), {}
+    vor = lambda m: T0 - dt.timedelta(minutes=m)   # noqa: E731
+    gut, env = [TR._zeile(T0, 20, 'halten', {'entladen_max_w': 0})], os.environ.get(TR.MOTOR_ORDNER_ENV)
+    scharf = lambda an: json.dumps({'fassung': TR.SCHARF_FASSUNG, 'stellwege': {'hausakku': {'scharf': an, 'seit': TR.iso(vor(60)), 'von': 'Test', 'grund': 't'}}})   # noqa: E731
+
+    def lage(name, stand=T0, zeilen=gut, roh=None, motor=None, steller='eigen', an=True, schutz=(), sw='hausakku', geraet=None, **k):
+        d = os.path.join(ordner, name)
+        mo, tr, ap = os.path.join(d, 'motor'), os.path.join(d, 'treiber'), os.path.join(d, 'absicht.json')
+        for x in (mo, os.path.join(tr, sw)):
+            os.makedirs(x)
+        open(os.path.join(tr, sw, TR.MARKER), 'w').close()
+        os.environ[TR.MOTOR_ORDNER_ENV] = mo
+        for n, t in dict(motor or {}).items():
+            with open(os.path.join(mo, n), 'w') as f:
+                f.write(t)
+        if roh is None:
+            TR._absicht(ap, stand, zeilen, **k)
+        elif roh:
+            with open(ap, 'w') as f:
+                f.write(roh)
+        g = TR._Attrappe(woerter=('frei', 'halten', 'gesperrt'))
+        for a, w in (geraet or {}).items():
+            setattr(g, a, w)
+        r = TR.lauf(sw, g, an, {'name': sw, 'platz': sw, 'steller': steller, 'normal': {'wort': 'frei', 'zusatz': {}, 'text': 'x'}, 'schutz': [{'name': x} for x in schutz]},
+                    {x: (lambda so, la: (True, 'zu viel')) for x in schutz}, tr, ap, T0)
+        aus[name] = TR.json_lesen(os.path.join(tr, sw, 'kanal.json'))[0] or r
+    try:
+        lage('gut')
+        lage('schutz', schutz=('stopp_bei_netzbezug',))
+        lage('schatten', an=False, roh='')
+        lage('empfehlung', steller='niemand', roh='')
+        lage('not_aus', motor={'not_aus.json': json.dumps({'fassung': TR.NOT_AUS_FASSUNG, 'seit': TR.iso(vor(60)), 'von': 'Test'})})
+        lage('ausgeschaltet', motor={'scharf.json': scharf(False)})
+        lage('eingeschaltet', motor={'scharf.json': scharf(True)})
+        lage('zu_gross', sw_status='FEHLER: 900 B, zu gro\u00df f\u00fcr die Absicht', zeilen=[])
+        lage('kein_ding', sw_status='AUS: kein Hausakku', zeilen=[])
+        lage('wp_haelt', sw='sg_ready', roh='', geraet={'vorrang': lambda a, ga, t: (wp_ha.angehalten_absicht(t, {'grund': 'Waermepumpe angehalten'}), 'Waermepumpe angehalten')})
+        lage('tot', geraet={'lesefehler': True})
+        lage('datei_fehlt', roh='')
+        lage('datei_kaputt', roh='{"fassung": ')
+        lage('datei_liste', roh='[]')
+        lage('fassung', fassung='ABSICHT_V0')
+        lage('alt', stand=vor(31))
+        lage('zukunft', stand=vor(-6))
+        lage('plan_fehler', plan_status='FEHLER: x')
+        lage('nicht_gebildet', status='FEHLER: ValueError: y')
+        lage('geraet_fehler', sw_status='FEHLER: Geraet: ValueError: fassung', zeilen=[])
+        lage('ausfall', sw_status='AUSFALL: x', zeilen=[])
+        lage('nicht_im_plan', ohne=True)
+        lage('zeile_vorbei', zeilen=[{'ab': TR.iso(vor(40)), 'bis': TR.iso(vor(10)), 'wort': 'halten', 'zusatz': {}}])
+        lage('zeile_unlesbar', zeilen=[{'ab': 'gestern', 'wort': 'halten'}])
+        lage('hand', roh='', geraet={'hand': 'jemand'})
+    finally:
+        os.environ.pop(TR.MOTOR_ORDNER_ENV, None)
+        if env is not None:
+            os.environ[TR.MOTOR_ORDNER_ENV] = env
+    return aus
+
+
+def selbsttest_vorgabe_fehlt(ck, tmp, j):   # VORGABE_FEHLT_V1
+    """der Kanal des echten Rahmens in jeder Lage, der Merker ueber viele Takte, und was bewusst angehalten ist, bleibt still"""
+    global VORGABE_FEHLT
+    from basis import akku_ha
+    K = _vf_kanaele(os.path.join(tmp, 'vf_treiber'))
+    g = lambda n, sw='hausakku', **k: _vorgabe_kanal(dict(K[n], stand=iso(j - 30), **k), sw, j)   # noqa: E731
+    still = ('gut', 'schutz', 'schatten', 'empfehlung', 'not_aus', 'ausgeschaltet', 'eingeschaltet', 'zu_gross', 'kein_ding', 'wp_haelt')
+    ck({n: g(n) for n in still} == {n: False for n in still} and g('tot') is None, 'vorgabe_fehlt: hat er einen Auftrag, oder ist es gewollt, ist nichts zu melden (%s)' % {n: (g(n), K[n].get('status')) for n in still if g(n) is not False})
+    D = 'die Datei mit dem Plan fehlt oder ist unlesbar'
+    ist = {n: g(n) for n in K if n not in still + ('tot',)}
+    ck(ist == {'datei_fehlt': (True, D), 'datei_kaputt': (True, D), 'datei_liste': (True, D), 'hand': (True, D), 'fassung': (True, 'der Plan passt nicht zu dieser Fassung der App'), 'alt': (True, 'der gespeicherte Plan ist zu alt'),
+               'zukunft': (True, 'der Plan traegt eine falsche Uhrzeit'), 'plan_fehler': (True, 'der Plan meldet x'), 'nicht_gebildet': (True, 'der Plan meldet ValueError: y'),
+               'geraet_fehler': (False, 'der Plan konnte das nicht rechnen: ValueError: fassung'), 'ausfall': (False, 'der Plan konnte das nicht rechnen: AUSFALL: x'), 'nicht_im_plan': (False, 'nicht im Plan enthalten, bitte die Angaben dazu pruefen'), 'zeile_vorbei': (False, 'der Plan sagt fuer jetzt nichts'),
+               'zeile_unlesbar': (False, 'der Plan ist an dieser Stelle unlesbar')}, 'vorgabe_fehlt: jede Ursache, die der Rahmen kennt (%s)' % ist)
+    ck(g('nicht_im_plan', 'evcc_rahmen') is False and g('datei_fehlt', 'evcc_rahmen') == (True, D) and g('datei_fehlt', betrieb_echt='scharf') is None and _vorgabe_kanal(dict(K['datei_fehlt'], stand=iso(j - 301)), 'x', j) is None
+       and _vorgabe_kanal(None, 'x', j) is None, 'vorgabe_fehlt: ohne Auto kein Rahmen; ein ausgelassener Lauf und ein alter Kanal sagen nichts')
+    z_ = _lf_kanaele(akku_ha, os.path.join(tmp, 'vf_akku'), True)
+    ck({n: _vorgabe_kanal(dict(k, stand=iso(j - 30)), 'hausakku', j) for n, k in z_.items()} == dict({n: False for n in z_}, ohne_plan=(True, D)),
+       'vorgabe_fehlt: ebenso am Akku ueber Home Assistant (%s)' % {n: js(k.get('status'))[:60] for n, k in z_.items()})
+    # der ganze Lauf ueber viele Takte
+    h, kat = os.path.join(tmp, 'vf_heim'), Katalog(KatAttrappe())
+    for x in ('motor', 'verteiler'):
+        os.makedirs(os.path.join(h, x))
+
+    def takt(n, lagen=('datei_fehlt', 'datei_fehlt'), datei=None, **mods):
+        t = j + 300 * n
+        pa = os.path.join(h, 'verteiler', 'absicht.json')
+        if datei is not None:
+            with open(pa, 'w', encoding='utf-8') as f:
+                json.dump(dict({'fassung': LADESCHALTER_FASSUNG, 'stand': iso(t - 60), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {}}, **datei), f)
+        elif os.path.exists(pa):
+            os.remove(pa)
+        G = [{'id': i, 'name': nm, 'stellweg': sw, 'scharf': True, 'ha_regel': [], 'kanal_grund': None, 'kanal': dict(K[lg], stand=iso(t - 30), meldungen=[], zeuge=None)}
+             for (i, nm, sw), lg in zip((('w', 'Waermepumpe', 'sg_ready'), ('h', 'Heizkurve', 'heizkurve'), ('p', 'Poolpumpe', 'ding_p'), ('b', 'Bad', 'ding_b')), lagen)]
+        d, _ = lauf(home=h, jetzt=t, lies=lambda: baue_zustaende(fall_spec(mods, TAB_TEST), t, TAB_TEST, kat), namen=TAB_TEST, katalog=kat, ce=lambda e: None, setze=lambda *x: None, frei=True, geraete=lambda k, hh: G)
+        return d['stand']
+    vf = lambda st: [b for b in st['befunde'] if b.startswith(('Ohne gueltigen Auftrag', 'Die App stellt '))]   # noqa: E731
+    ck(VORGABE_FEHLT_MERKER not in takt(0, ('gut', 'gut')) and vf(takt(1, ('gut', 'gut'))) == [], 'vorgabe_fehlt: stellt alles nach Plan, steht nichts im Stand')
+    S_ = [takt(n) for n in range(2, 12)]
+    ck([bool(vf(x)) for x in S_] == [False] * 4 + [True] * 6 and sum(len([b for b in x['befund_neu'] if b.startswith('Ohne gueltigen')]) for x in S_) == 1 and not any(x['fehler'] for x in S_),
+       'vorgabe_fehlt: ab 20 min der Befund, genau einmal neu (%s)' % [vf(x) for x in S_[-1:]])
+    ck(vf(S_[-1]) == ['Ohne gueltigen Auftrag aus dem Plan seit ' + _eingang_uhr(j + 600) + ': Waermepumpe, Heizkurve -- ' + D + '. Bleibt es so: App neu starten'], 'vorgabe_fehlt: der Satz (%s)' % vf(S_[-1]))
+    x = [takt(12, ('gut', 'datei_fehlt')), takt(13, ('gut', 'gut'))]
+    ck([len(vf(y)) for y in x] == [1, 0] and VORGABE_FEHLT_MERKER not in x[-1], 'vorgabe_fehlt: hat jeder wieder einen Auftrag, ist es vorbei')
+    x = [takt(n, lagen) for n, lagen in enumerate([('datei_fehlt',), ('datei_fehlt',), ('tot',), ('datei_fehlt',), ('datei_fehlt',)], 20)]
+    ck([bool(vf(y)) for y in x] == [False] * 4 + [True], 'vorgabe_fehlt: ein Lauf ohne Auskunft dazwischen setzt die Uhr nicht zurueck')
+    x = [takt(n, ('datei_fehlt',)) for n in (40, 41, 42, 46, 47, 48, 49)]
+    ck([bool(vf(y)) for y in x] == [False] * 7 and vf(takt(50, ('datei_fehlt',))) != [], 'vorgabe_fehlt: nach dem Einspielen (20 min ohne Waechter) beginnt die Uhr neu')
+    x = [takt(n, ('gut' if n % 3 else 'zeile_vorbei',)) for n in range(60, 75)]
+    ck(not any(vf(y) for y in x), 'vorgabe_fehlt: ein Loch von einem Takt je Viertel meldet nichts')
+    x = [takt(n, ('datei_fehlt',), **{'aus.verteiler': {'a': {'status': 'FEHLER: x'}}}) for n in range(80, 88)]
+    ck(not any(vf(y) for y in x) and any(b.startswith('Kein Plan: ') for b in x[-1]['befunde']) and VORGABE_FEHLT_MERKER not in x[-1], 'vorgabe_fehlt: gibt es keinen Plan, sagt das eine Meldung, nicht zwei')
+    x = [takt(n, ('nicht_gebildet',), datei={'status': 'FEHLER: ValueError: y'}) for n in range(90, 98)]
+    ck(not any(vf(y) for y in x) and any(b.startswith('Der Plan erreicht die Geraete nicht') for b in x[-1]['befunde']), 'vorgabe_fehlt: konnte die Absicht nicht gebildet werden, sagt das eine Meldung')
+    x = [takt(n, ('datei_fehlt',), anlauf={'s': 'ok', 'lc': 300}) for n in range(100, 108)]
+    ck(not any(vf(y) for y in x), 'vorgabe_fehlt: still, solange Home Assistant eben gestartet ist')
+    x = [takt(n, ('not_aus', 'ausgeschaltet', 'wp_haelt', 'schatten')) for n in range(110, 118)]
+    ck(not any(vf(y) for y in x) and VORGABE_FEHLT_MERKER not in x[-1], 'vorgabe_fehlt: Not-Aus, ausgeschaltet, angehalten: still')
+    x = [takt(n, ('geraet_fehler', 'gut', 'datei_fehlt', 'zeile_vorbei')) for n in range(120, 126)][-1]
+    ck(vf(x) == ['Ohne gueltigen Auftrag aus dem Plan seit ' + _eingang_uhr(j + 36000) + ': Waermepumpe, Poolpumpe, Bad -- ' + D + '. Bleibt es so: App neu starten'], 'vorgabe_fehlt: die Ursache, die alle betrifft, geht vor (%s)' % vf(x))
+    lg_ = lambda n, grund, ganz: (Lage({}, j, TAB_TEST, None, extra={'geraete': [{'stellweg': 'd%d' % i, 'name': 'Waermepumpe im Keller ganz %d' % i} for i in range(n)]}), {'d%d' % i: {'seit': j, 'ganz': ganz, 'grund': grund} for i in range(n)})   # noqa: E731
+    x = [[_vorgabe_satz(*lg_(n, gr_, gz_), m) for m in (3, 2, 1)] for n in (1, 2, 3, 4, 20) for gr_, gz_ in (('der Plan passt nicht zu dieser Fassung der App', True), ('y' * 90, False), ('y' * 90, True))]
+    ck(all(len(worte(y[-1])) <= 220 for y in x) and ' und ein weiteres -- ' in x[9][0] and ' und 17 weitere -- ' in x[12][0], 'vorgabe_fehlt: auch mit vielen langen Namen passt der Satz samt Rat in die Meldung (%s)' % [len(y[-1]) for y in x])
+    x = [takt(n, ('fassung', 'geraet_fehler', 'alt', 'datei_fehlt')) for n in range(130, 136)][-1]
+    ck(len(vf(x)) == 1 and len(vf(x)[0]) <= 220 and vf(x)[0].endswith('Poolpumpe und ein weiteres -- der Plan passt nicht zu dieser Fassung der App. Bleibt es so: App neu starten'), 'vorgabe_fehlt: vier Geraete, ein Satz (%s)' % vf(x))
+    # der Planer stirbt: der letzte Plan traegt noch, dann ist er alt, nach 45 min heisst es Kein Plan -- eine Meldung, nicht zwei
+    for rest in (8, 13, 28):   # Minuten vom Veroeffentlichen bis zum Ende der letzten Zeile
+        x = [takt(n, ('gut' if 5 * (n - 200) < rest else 'zeile_vorbei' if 5 * (n - 200) <= 30 else 'alt',), **{'aus.verteiler': {'lu': 300 * (n - 200)}}) for n in range(200, 216)]
+        ck(not any(vf(y) for y in x) and sum(len([b for b in y['befund_neu'] if b.startswith('Kein Plan: ')]) for y in x) == 1, 'vorgabe_fehlt: der Planer stirbt (%d min Rest) -> nur Kein Plan (%s)' % (rest, [vf(y) for y in x if vf(y)][:1]))
+    # die Dateien, mit denen man die App anhaelt: unlesbar sperrt alles, und das hat niemand gewollt
+    mo = os.path.join(h, 'motor')
+    from basis import treiber as TR
+
+    def datei(name, text):
+        for n in ('not_aus.json', 'scharf.json', TR.WP_DATEI):
+            if os.path.exists(os.path.join(mo, n)):
+                os.remove(os.path.join(mo, n))
+        if name:
+            with open(os.path.join(mo, name), 'w') as f:
+                f.write(text)
+        return sperre_lage(h, True)
+    aus_ = json.dumps({'fassung': TR.NOT_AUS_FASSUNG, 'seit': iso(j - 60), 'von': 'T'})
+    ck([datei(None, ''), datei('not_aus.json', aus_), datei('scharf.json', json.dumps({'fassung': TR.SCHARF_FASSUNG, 'stellwege': {'a': {'scharf': False}}}))] == [None, {'ruht': 'not_aus'}, None], 'vorgabe_fehlt: Not-Aus und Ausschalten sind keine kaputte Datei')
+    ck(datei('scharf.json', json.dumps({'fassung': TR.SCHARF_FASSUNG, 'stellwege': {'b': {'scharf': False, 'von': 'Motor', 'grund': 'Motor nach Absturz neu gestartet (09:00)'}, 'a': {'scharf': False, 'grund': 'x'},
+                                                                                    'c': {'scharf': True}}})) == {'absturz': ['b']}, 'motor_absturz: nur, was der Motor selbst nach einem Absturz ausgeschaltet hat')
+    kap = [datei(n, '{')['kaputt'] for n in ('not_aus.json', 'scharf.json', TR.WP_DATEI)]
+    ck([y.split(': ')[0] for y in kap] == ['Die Steuerung ist angehalten', 'Die App stellt nichts mehr', SPERRE_WP_KAPUTT[:-2]] and sperre_lage(h, False) is None and max(len(worte(y)) for y in kap) <= 220 and not re.search('Geraet|Waerme|ae', worte(' '.join(kap))),
+       'vorgabe_fehlt: jede der drei Dateien, unlesbar (%s)' % [worte(y) for y in kap])
+    nie = lambda st: [b for b in st['befunde'] if b.startswith('Niemand stellt ')]   # noqa: E731
+    alle = lambda st: [b for b in st['befunde'] if 'unlesbar' in b]   # noqa: E731
+    wer = lambda st: ''.join(sorted(b.split()[2] for b in nie(st)))   # noqa: E731
+    DREI = ('schatten',) * 3   # h Heizkurve, p Poolpumpe, w Waermepumpe
+    for name, text, soll, wer_ in (('not_aus.json', aus_, [], 'hw'), ('not_aus.json', '{', kap[:1], 'hw'), ('scharf.json', '{', kap[1:2], ''), (TR.WP_DATEI, '{', kap[2:], 'hpw'), (None, '', [], 'hpw')):
+        datei(name, text)
+        y = [takt(n, DREI) for n in range(300, 314)]
+        ck([alle(z) for z in y] == [soll] * 14 and wer(y[-1]) == wer_ and all(set(wer(z)) <= set(wer_) for z in y), 'vorgabe_fehlt: %s %s: eine Meldung ab dem ersten Takt; Niemand stellt nur, wo die App nicht angehalten ist (%s)' % (name, text[:3], nie(y[-1])))
+    datei('not_aus.json', aus_)
+    with open(os.path.join(mo, TR.WP_DATEI), 'w') as f:
+        f.write('{')
+    x = takt(314, DREI)
+    ck(sperre_lage(h, True) == {'ruht': 'not_aus', 'kaputt': kap[2]} and alle(x) == kap[2:] and wer(x) == 'hw', 'vorgabe_fehlt: der Not-Aus gilt nicht fuer die Waermepumpe, ihre unlesbare Datei meldet auch dann (%s)' % x['befunde'])
+    datei(None, '')
+    ck(wer(takt(315, DREI)) == 'hw', 'vorgabe_fehlt: nach dem Not-Aus zaehlt Niemand stellt von vorn')
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'motor.py'), encoding='utf-8') as f:
+        ck("NICHT_IM_NOT_AUS_FEST = %r" % (NICHT_IM_NOT_AUS,) in f.read(), 'vorgabe_fehlt: der Motor nimmt dieselben Geraete vom Not-Aus aus')
+    # der Plan kommt nur alle 30 min und wird jedes Mal verworfen: das ist nicht 'der Planer stirbt'
+    datei(None, '')
+    for v_ in (0, 5, 10):
+        x = [takt(n, ('fassung',), **{'aus.verteiler': {'lu': 60 * ((5 * (n - 400) + v_) % 30)}}) for n in range(400, 420)]
+        ck(vf(x[-1]) and sum(len([b for b in y['befund_neu'] if b.startswith('Ohne gueltigen')]) for y in x) == 1, 'vorgabe_fehlt: seltener Plan, immer verworfen -> eine Meldung (%d: %s)' % (v_, [len(vf(y)) for y in x]))
+    datei(None, '')
+    echt = globals()['_vorgabe_kanal']
+    y = [takt(n, ('datei_fehlt',)) for n in range(150, 152)][-1]
+    globals()['_vorgabe_kanal'] = lambda *a_: 1 / 0
+    try:
+        x = takt(152, ('datei_fehlt',))
+    finally:
+        globals()['_vorgabe_kanal'] = echt
+    ck(x[VORGABE_FEHLT_MERKER] == y[VORGABE_FEHLT_MERKER] and any(VORGABE_FEHLT_MERKER in f for f in x['fehler']), 'vorgabe_fehlt: ein Fehler in der Regel steht im Stand und kostet den Merker nicht (%s)' % x['fehler'])
+    VORGABE_FEHLT = False
+    try:
+        x = [takt(n, ('datei_fehlt',)) for n in range(160, 168)]
+        datei('scharf.json', '{')
+        ck(not any(vf(y) or VORGABE_FEHLT_MERKER in y for y in x) and vf(takt(168)) == [], 'vorgabe_fehlt: der Rueckweg schaltet sie ab')
+    finally:
+        VORGABE_FEHLT = True
 
 
 def selbsttest_laden_fehlt(ck, tmp, j):   # LADEN_FEHLT_V1 (WAECHTER_V18)
@@ -5420,7 +6002,7 @@ def _lf_lage(grund, j):
     return L
 
 
-def _lf_kanaele(AK, ordner):
+def _lf_kanaele(AK, ordner, ohne_plan=False):
     """{Lage: kanal.json} vom echten Treiber eines Akkus an Home Assistant (basis/akku_ha.py), der aus dem Netz laden soll"""
     from basis import treiber as TR, treiber_geraet as TG
     mo, tr, ap, h, g, aus = os.path.join(ordner, 'motor'), os.path.join(ordner, 'treiber'), os.path.join(ordner, 'absicht.json'), AK._welt(1798714860.0), AK._geraet_victron(), {}
@@ -5431,13 +6013,15 @@ def _lf_kanaele(AK, ordner):
     TG.motor_scharf_grund, TG.motor_sofort = (lambda n_, wp=False: None), (lambda n_, wp=False: False)
     os.environ[TR.MOTOR_ORDNER_ENV] = mo
 
-    def minute(name, waechter=True, scharf=True):
+    def minute(name, waechter=True, scharf=True, plan=True):
         h.t += 60
         t = dt.datetime.fromtimestamp(h.t, dt.timezone.utc).astimezone()
         TR.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': TR.iso(t)})
         if waechter:
             TR.atomar(os.path.join(tr, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': TR.iso(t), 'akku': AK.WAECHTER_AKKU})
         AK._absicht(ap, h.t, {'ladeleistung_w': 3000})
+        if not plan:
+            os.remove(ap)
         AK.lauf(g, h, scharf, tr, ap, t, AK._Anlage(), teil=AK.AkkuTeil(h, g, 'hausakku', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr, motor_ordner=mo))
         aus[name] = TR.json_lesen(os.path.join(tr, 'hausakku', 'kanal.json'))[0]
     try:
@@ -5454,6 +6038,8 @@ def _lf_kanaele(AK, ordner):
         minute('ok')
         h.z[g['schalten']['griffe']['netzladen'][1]['entity']]['state'] = 'optimiert'
         minute('hand')
+        if ohne_plan:   # VORGABE_FEHLT_V1
+            minute('ohne_plan', plan=False)
     finally:
         TG.motor_scharf_grund, TG.motor_sofort = alt
         os.environ.pop(TR.MOTOR_ORDNER_ENV, None)
@@ -5514,6 +6100,40 @@ def selbsttest_fremd_klar(ck, tmp, j):   # FREMD_KLAR_V1
         ck(_kein_plan_folge(L) == t, 'FREMD_KLAR: %s -> %s' % ('+'.join(D) or 'nichts', _kein_plan_folge(L)))
         L.melder = 'rechner'
         ck(_kein_plan_folge(L).startswith(' -- solange laufen WP, Hausakku, Auto-Laden und Zusatzakku'), 'FREMD_KLAR: mit Rechner bleibt der Satz')
+    def pv_(folge, melder='integration', w='0', takt=300, **at):   # PV_ERSTER_WERT_V1: Zustaende des Zaehlers je Takt (None: gibt es gerade nicht) -> Texte je Takt, Merker am Ende
+        v, aus = {}, []
+        for n, x in enumerate(folge):
+            z_ = {'s': x, 'lc': 60, 'a': dict({'unit_of_measurement': DEL, 'status': 'collecting', 'last_valid_state': 'None', 'last_reset': '{T-60}'}, **at)}
+            L = fall_lage({'pv.heute_kwh': z_ if x is not None else None, 'pv.w': {'s': w, 'a': {'unit_of_measurement': 'W'}}, '_vorher': v}, TAB_TEST, kat, j + takt * n)
+            L.melder = melder
+            aus.append(r_pv_wh(L))
+            m = pv_erster_wert(L)
+            v = {PV_ERSTER_MERKER: json.loads(json.dumps(m))} if m else {}
+        return aus, m
+    n_ = lambda *a, **k: [len(x) for x in pv_(*a, **k)[0]]   # noqa: E731
+    ck(n_(['unknown', 'unknown', '0', '0']) == [0] * 4, 'PV_ERSTER_WERT_V1: der neue Tageszaehler wartet auf die erste Sonne, auch nach Mitternacht (0 ohne Einheit)')
+    ck([n_(['unknown'], **k) for k in ({'last_valid_state': '812.4'}, {'last_valid_state': DEL}, {'last_reset': DEL}, {'melder': 'rechner'})] + [n_(['3.2']), n_(['unavailable'])] == [[1]] * 6,
+       'PV_ERSTER_WERT_V1: lief er schon, ist er kein Verbrauchszaehler, ausgefallen oder am Rechner: Befund wie bisher')
+    t_ = n_(['0'] * 40, w='6000')
+    ck(t_ == [0] * 6 + [1] * 34, 'PV_ERSTER_WERT_V1: liefert die Anlage 3 kWh und er zaehlt nicht, ist es ein Befund (%s)' % t_)
+    ck(n_(['0'] * 5 + ['unavailable', None] + ['0'] * 3, w='6000')[7:] == [1, 1, 1], 'PV_ERSTER_WERT_V1: ein Neustart von Home Assistant faengt nicht von vorn an')
+    ck(n_(['0'] * 7, takt=86400) == [0] * 7 and n_(['0'] * 8, takt=86400)[7] == 1, 'PV_ERSTER_WERT_V1: Schnee auf dem Dach ist kein Befund, eine Woche ohne Wert schon')
+    ck('noch keinen Wert' in pv_(['0'] * 8, takt=86400)[0][7][0] and pv_(['0', '0'])[1]['kwh'] == 0 and pv_(['0', '3.2'], unit_of_measurement='kWh') == ([[], []], None),
+       'PV_ERSTER_WERT_V1: der Satz stimmt, mit dem ersten Wert geht der Merker')
+    L = fall_lage({'pv.heute_kwh': None}, TAB_TEST, kat, j)
+    L.melder = 'integration'
+    ck(len(r_pv_wh(L)) == 1 and 'fehlt oder hat keine Einheit' in r_pv_wh(L)[0], 'PV_ERSTER_WERT_V1: fehlt der Zaehler ganz, ist es sofort ein Befund')
+    zw = baue_zustaende(fall_spec({'pv.heute_kwh': {'s': '0', 'a': {'unit_of_measurement': DEL, 'last_valid_state': 'None', 'last_reset': '{T-60}'}},
+                                   'pv.w': {'s': '6000', 'a': {'unit_of_measurement': 'W'}}}, TAB_TEST), j, TAB_TEST, kat)
+    hw = os.path.join(tmp, 'pv_erster')
+    os.makedirs(hw)
+    D = [lauf(home=hw, jetzt=j + 300 * n, lies=lambda: zw, namen=TAB_TEST, katalog=kat, ce=lambda e: None, setze=lambda *x: None, geraete=lambda k, hh: None,
+              env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})[0]['stand'] for n in range(8)]
+    ck([d[PV_ERSTER_MERKER]['kwh'] for d in D[:3]] == [0, 0.5, 1] and [any('noch keinen Wert' in t for t in d['befunde']) for d in D] == [False] * 6 + [True] * 2,
+       'PV_ERSTER_WERT_V1: im ganzen Lauf waechst der Merker, dann der Befund (%s)' % [d.get(PV_ERSTER_MERKER) for d in D[:3]])
+    fz_ = {'aus.zeitreihe_plan_48h': {'a': {'wp_rang_status': 'AUS: preis_bis oder reihe leer'}}}
+    er_ = [len(r_preisregel(fall_lage(fz_, t_, kat, j))) for t_ in (TAB_TEST, dict(TAB_TEST, namen={k: v for k, v in TAB_TEST['namen'].items() if k != 'automation_wp_steuerung'}))]
+    ck(er_ == [1, 0], 'PREISREGEL_FREMD_V1: wo niemand den Rang liest, kein Befund ueber ihn (%s)' % er_)
     p = os.path.join(tmp, 'anlage.json')
     with open(p, 'w', encoding='ascii') as f:
         f.write('{}')
@@ -5860,7 +6480,7 @@ def selbsttest_steht(ck, j):   # STEHT_V1: viele Tage am Stueck, alle 15 min ein
     kat = Katalog(KatAttrappe())
     t0 = j - j % 86400
 
-    def lauf_(werte, tage, meldet=None, neustart=(), fluss=0, weg=(), nacht=False, stirbt=1e9, lebt=1e9):
+    def lauf_(werte, tage, meldet=None, neustart=(), fluss=0, weg=(), nacht=False, stirbt=1e9, lebt=1e9, app=None):
         """werte: {Rolle: f(Minute) -> Zahl}; meldet: {Rolle: (alle n min dieselbe Zahl noch einmal, ab Minute m nie mehr)}, sonst nur Aenderungen; fluss: Watt Entladung -> [(Minute, Text)] je Wechsel"""
         vor, lc, lr, aus, letzt = {}, {}, {}, [], None
         for n in range(int(tage * 96)):
@@ -5887,6 +6507,9 @@ def selbsttest_steht(ck, j):   # STEHT_V1: viele Tage am Stueck, alle 15 min ein
             for e_, d_ in L.Z.items():   # nichts ist aelter als der Start von Home Assistant
                 if start > 0 and ts(d_['last_updated'], 0) < t0 + 60 * start:
                     L.Z[e_] = dict(d_, last_updated=iso(t0 + 60 * start))
+            if app is not None:   # APP_QUELLEN_V1: der Boersenpreis der App, stuendlich neu gelegt; der Start von Home Assistant aendert seine Zeit nicht
+                b_ = 'sensor' + '.es_boersenpreis'
+                L.Z[b_] = {'entity_id': b_, 'state': '10', 'attributes': {}, 'last_changed': iso(t0), 'last_updated': iso(t - 60 * ((mi - app) % 60))}
             for k in x:
                 L.Z[L.n(k)]['last_reported'] = dt.datetime.fromtimestamp(lr[k], dt.timezone.utc).isoformat()
             T = r_eingang_steht(L) + [y for y in r_eingang_tot(L) if 'Ladestand' in y]
@@ -5917,6 +6540,8 @@ def selbsttest_steht(ck, j):   # STEHT_V1: viele Tage am Stueck, alle 15 min ein
              dict(werte={'haus.eg_c': konst(21)}, tage=5, meldet={'haus.eg_c': (60, 4 * T_ + 15)}, stirbt=4 * T_ + 960, lebt=4 * T_ + 1200)),
             ('Akku voll, 700 W Ladeleistung ohne Wirkung', [], dict(werte={'akku.soc': konst(100)}, tage=1, fluss=-700)),
             ('nach einem Neustart meldet die Integration nur noch Aenderungen', [], dict(werte={'haus.eg_c': konst(21)}, tage=4.5, meldet={'haus.eg_c': (30, 3 * T_)}, neustart=(3 * T_,))),
+            ('derselbe Neustart, die App holt den Boersenpreis selbst: ihre Zeit verdeckt ihn nicht', [],
+             dict(werte={'haus.eg_c': konst(21)}, tage=4.5, meldet={'haus.eg_c': (30, 3 * T_)}, neustart=(3 * T_,), app=40)),
             ('steht, dann unavailable: der Text bleibt, bis der Ausfall gemeldet ist', [(4 * T_ + 720, 1), (4 * T_ + 960 + 135, 0)],
              dict(werte={'haus.eg_c': konst(21)}, tage=4.8, meldet={'haus.eg_c': (60, 4 * T_ + 15)}, stirbt=4 * T_ + 960)),
             ('Wetter steht: nach anderthalb Tagen', [(T_ + 720 + 540, 1)], dict(werte={'aussen.kessel_c': bis(wetter, 600)}, tage=2.1)),
@@ -6088,6 +6713,8 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     ck(r([G(stand=I(-299))]) == [] and r([G(stand=I(-301))])[0].startswith('Geraetekanal bad alt: 5 min'), 'geraet_zeuge: Kanal 299 s still, 301 s alt')
     ck(r([G(stand=None)])[0].startswith('Geraetekanal bad alt: ohne Zeitstempel'), 'geraet_zeuge: Kanal ohne stand -> alt')
     ck(r([G(status='FEHLER: Lesetor tot')]) == ['Geraetekanal bad meldet FEHLER (Bad-HK): Lesetor tot'], 'geraet_zeuge: Kanal FEHLER')
+    ck(r([G(status='ABGELEHNT: Zusatz frist (Zeile) kann der Treiber ha_profil nicht (Absicht) -- nichts geschrieben')]) == ['Geraetekanal bad meldet FEHLER (Bad-HK): der Plan wird abgelehnt, Zusatz frist (Zeile) kann der Treiber ha_profil nicht (Absicht) -- nichts geschrieben']
+       and r([G(status='ABGELEHNT: Netzladen nur mit dem Waechter')]) == [], 'geraet_zeuge: der Treiber versteht den Plan nicht (P1-B40)')
     ck(r([G(zeuge={'gleich': False, 'seit': I(-14 * 60)})]) == [], 'geraet_zeuge: Zeuge weicht 14 min ab -> still')
     ck(r([G(zeuge={'gleich': False, 'seit': I(-900)})]) == [], 'geraet_zeuge: Zeuge weicht genau 15 min ab -> still')
     z16 = r([G(zeuge={'gleich': False, 'seit': I(-16 * 60)})])
@@ -6327,6 +6954,33 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
         os.environ.pop('ES_EVCC')
         json.dump({'status': WEG, 'stand': I(-30), 'betrieb': 'schatten'}, open(os.path.join(sh, 'treiber', ra, 'kanal.json'), 'w'))
         ck(le(evcc_rahmen='eigen') == [] and evcc_kanaele_lesen(None, sh) == [], 'EVCC_KANAL_V1: ein Rahmen, der nicht laeuft, meldet nichts')
+        mo_, te_, KP = os.path.join(sh, 'motor'), os.path.join(sh, 'einrichtung', 'stellweg_test'), os.path.join(sh, 'treiber', ra, 'kanal.json')   # RAHMEN_WARTET_V1
+        os.makedirs(mo_, exist_ok=True); os.makedirs(te_, exist_ok=True)
+        SAn = SA(dict(evcc_rahmen='eigen')); SAn.nicht_scharf = lambda: {}
+        SAz = SA(dict(evcc_rahmen='eigen')); SAz.nicht_scharf = lambda: {ra: 'x'}
+        nun = time.time()
+
+        def steht(test=7200, scharf=None, kanal=None, betrieb='schatten', sa=SAn, not_aus=False):
+            for p_ in (KP, os.path.join(mo_, SCHARF_DATEI), os.path.join(mo_, 'not_aus.json'), os.path.join(te_, 'r.json')):
+                if os.path.exists(p_):
+                    os.remove(p_)
+            if test is not None:
+                json.dump({'fassung': TEST_FASSUNG, 'ergebnis': 'bestanden', 'stellweg': ra, 'steller': 'eigen'}, open(os.path.join(te_, 'r.json'), 'w'))
+                os.utime(os.path.join(te_, 'r.json'), (nun - test,) * 2)
+            if scharf is not None:
+                json.dump({'fassung': 'SCHARF_V1', 'stellwege': {} if scharf[0] is None else {ra: {'scharf': scharf[0]}}}, open(os.path.join(mo_, SCHARF_DATEI), 'w'))
+                os.utime(os.path.join(mo_, SCHARF_DATEI), (nun - scharf[1],) * 2)
+            if kanal is not None:
+                json.dump({'status': 'OK', 'stand': iso(nun - kanal), 'betrieb': betrieb}, open(KP, 'w'))
+            if not_aus:
+                open(os.path.join(mo_, 'not_aus.json'), 'w').close()
+            return [g['stellweg'] for g in evcc_kanaele_lesen(Katalog(sa), sh)] == [ra]
+        s_ = [steht(), steht(kanal=7200), steht(scharf=(None, 7200)), steht(scharf=(True, 7200))]
+        ck(s_ == [True] * 4, 'RAHMEN_WARTET_V1: geprueft und eingeschaltet, aber seit einer Stunde laeuft kein Treiber -> gemeldet (%s)' % s_)
+        s_ = [steht(test=600), steht(scharf=(None, 600)), steht(test=None), steht(scharf=(False, 7200)), steht(kanal=60), steht(not_aus=True), steht(sa=SAz)]
+        ck(s_ == [False] * 7, 'RAHMEN_WARTET_V1: gerade erst geprueft oder eingeschaltet, ohne Test, von Hand aus, im Schatten, Not-Aus, vom Haus gesperrt -> still (%s)' % s_)
+        ck(steht() and len(r([K(ra, grund='fehlt')])) == 1 and 'Autoladen folgt dem Plan nicht' in r([K(ra, grund='fehlt')])[0], 'RAHMEN_WARTET_V1: die Meldung nennt das Autoladen')
+        steht(test=None)
         kw = dict(lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(SA({wp: 'evcc'})), ce=ce_ok, setze=lambda *a: None, frei=True, geraete=lambda k_, h_: None)
         D = []
         for n_, st in enumerate((WEG, WEG, LEER, 'OK')):
@@ -6351,6 +7005,45 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
     for st, n in ((WEG, True), ('FEHLER: Schreiben: x', True), ('OK', False)):
         L = Lage({}, j, TAB_TEST, None, vorher={EVCC_KANAL_MERKER: {ak: {'seit': j - 300}}}, extra={'evcc_kanaele': [K(ak, st)]})
         ck(bool(_laden_andere_regel(L, {'weg': 'evcc', 'kanal': K(ak, st)['kanal']}, 'nein')) is n, 'EVCC_KANAL_V1: laden_fehlt schweigt nur, wenn die Ursache schon gemeldet ist (%s)' % st[:20])
+
+
+def selbsttest_urlaub_alle(ck, j):   # URLAUB_ALLE_V1 (Paket 48)
+    """Die Felder der Integration: der Helfer geht vor; Kaelte mit und ohne Absenken; ab/bis verkehrt, zu weit voraus, vorbei."""
+    AB, BIS, HB, HA_ = 'datetime' + '.u_ab', 'datetime' + '.u_bis', 'input_datetime' + '.u_bis', 'input_datetime' + '.u_ab'
+    RAUM, PLAN = 'sensor' + '.u_raum', 'sensor' + '.u_plan'
+    N = {'regler.urlaub_ab': HA_, 'regler.urlaub_bis': HB, 'haus.eg_c': RAUM, 'aus.verteiler': PLAN}
+
+    class A:
+        class RolleFehlt(ValueError):
+            pass
+
+        def katalog(self):
+            return {'eintraege': {'regler.urlaub_ab': {'eid_app': AB}, 'regler.urlaub_bis': {'eid_app': BIS}, 'haus.eg_c': {}, 'aus.verteiler': {}}}
+
+        def ent(self, k):
+            return N[k]
+
+    def L(ab=-3600, bis=86400, raum='20', heizung='app', helfer=False, alt=60, **plan):
+        z = lambda e, s_, a=None: {'entity_id': e, 'state': s_, 'attributes': a or {}, 'last_changed': iso(j - 60), 'last_updated': iso(j - 60)}
+        Z = {AB: z(AB, 'x', {} if ab is None else {'timestamp': j + ab}), BIS: z(BIS, 'x', {} if bis is None else {'timestamp': j + bis}), RAUM: z(RAUM, raum),
+             PLAN: z(PLAN, '1', {'status': 'OK', 'stand': iso(j - alt), 'urlaub': dict({'aktiv': True, 'heizung': heizung, 'notgrenze_c': 14.0}, **plan)})}
+        if helfer:
+            Z[HB] = z(HB, 'x', {'timestamp': 0})
+            if helfer != 'halb':
+                Z[HA_] = z(HA_, 'x', {'timestamp': 0})
+        return Lage(Z, j, TAB_TEST, Katalog(A()))
+    ck(L().n('regler.urlaub_bis') == BIS and L(helfer=True).n('regler.urlaub_bis') == HB and L(helfer='halb').n('regler.urlaub_bis') == BIS, 'Urlaub alle: ohne Helfer das Feld der Integration, der Helfer geht vor, aber nur das Paar')
+    ck(r_urlaub(L(raum='12', alt=7200, notgrenze_c=10.0)) == [] and len(r_urlaub(L(raum='12', alt=7200))) == 1, 'Urlaub alle: ohne frischen Plan gilt die zuletzt bekannte Grenze')
+    ck(r_urlaub(L()) == [] and h_urlaub(L()) == [], 'Urlaub alle: alles in Ordnung -> still')
+    t = r_urlaub(L(raum='13.8', heizung='not'))
+    ck(len(t) == 1 and '13,8 \u00b0C' in t[0] and 'heizt wieder normal' in t[0], 'Urlaub alle: unter der Notgrenze, die App senkt nicht weiter ab %s' % t)
+    t = r_urlaub(L(raum='13.8', heizung='kein'))
+    ck(len(t) == 1 and 'pr\u00fcfen lassen' in t[0], 'Urlaub alle: kalt, obwohl niemand absenkt -> die Heizung pruefen %s' % t)
+    ck(len(r_urlaub(L(raum='13.8', alt=3600))) == 1 and r_urlaub(L(raum='unknown')) == [] and r_urlaub(L(raum='14.0')) == [], 'Urlaub alle: auch ohne frischen Plan; ohne Raumwert still; an der Grenze still')
+    ck(r_urlaub(L(raum='13.8', ab=60)) == [] and r_urlaub(L(raum='13.8', bis=-60)) == [] and r_urlaub(L(raum='13.8', ab=None)) == [], 'Urlaub alle: vor der Abreise, danach und ohne Beginn still')
+    ck(len(r_urlaub(L(warm=False))) == 1 and r_urlaub(L(warm=False, alt=3600)) == [] and r_urlaub(L(warm=False, heizung='kein')) == [], 'Urlaub alle: zur Ankunft nicht warm, nur aus einem frischen Plan und nur, wo die App absenkt')
+    ck('gilt nicht' in str(h_urlaub(L(ab=90000))) and 'gilt nicht' in str(h_urlaub(L(ab=None))) and 'noch nicht' in str(h_urlaub(L(bis=32 * 86400))) and h_urlaub(L(ab=None, bis=None)) == [],
+       'Urlaub alle: Beginn nach dem Ende, ohne Beginn, zu weit voraus; ohne beide Daten still')
 
 
 def selbsttest_folge(ck, j):   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
@@ -6516,11 +7209,28 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("'fehlt' and seit is None and geraet_neu(L, 'evcc_' + sw)", "'fehlt' and False", 'EVCC_KANAL_V1: keine Schonfrist'),
     ("if weg and reif(weg) and not any(", "if weg and reif(weg) and None is not any(", 'EVCC_KANAL_V1: der Treiber laeuft gar nicht: zwei Meldungen'),
     ("            if seit and isinstance(v.get('grund'), str):", "            if False:", 'EVCC_KANAL_V1: der gemeldete Grund wechselt'),
+    ("        return jetzt - seit > RAHMEN_WARTET_S", "        return True", 'RAHMEN_WARTET_V1: gerade eingeschaltet meldet sofort'),
+    ("            seit = max(seit, os.path.getmtime(p))\n", "", 'RAHMEN_WARTET_V1: nur der alte Test zaehlt'),
+    ("or e is not None and e.get('scharf') is not True:", "or False:", 'RAHMEN_WARTET_V1: von Hand aus wird gemeldet'),
+    ("or 'evcc_rahmen' in (katalog.A.nicht_scharf() or {}):", "or False:", 'RAHMEN_WARTET_V1: vom Haus gesperrt wird gemeldet'),
+    ("os.environ.get('ES_EVCC') != 'nein' or rahmen_steht(katalog, home, k, time.time()):", "os.environ.get('ES_EVCC') != 'nein':", 'RAHMEN_WARTET_V1: der Ausfall bleibt still'),
     ("k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein'", "True", 'EVCC_KANAL_V1: ein Rahmen, der nicht laeuft, meldet'),
     ("    geraete_regel(ge_ is not None or bool(ek_))", "    geraete_regel(ge_ is not None)", 'EVCC_KANAL_V1: ohne andere Geraete bleibt es still'),
     ("        if ek_:\n            st_[EVCC_KANAL_MERKER] = ek_", "        if False:\n            st_[EVCC_KANAL_MERKER] = ek_", 'EVCC_KANAL_V1: der Merker fehlt'),
     ("N = stumm if any(x not in S_ for x in A) else", "N = A if any(x not in S_ for x in A) else", 'EVCC_KANAL_V1: nennt auch, wer folgt'),
     ("if not isinstance(k, dict) or L.jetzt - ts(k.get('stand'), 0) > GERAET_KANAL_MAX_S:   # alt oder weg", "if not isinstance(k, dict):   # alt oder weg", 'HAND_AUS_V1: alter Kanal'),
+    ("    return WORTE_RE.sub(lambda m: WORTE_VOR[m.group()], t) if WORTE_GANZ else t", "    return t", 'WORTE_GANZ_V1: Woerter ohne Umlaut in der Anzeige'),
+    ("    t = WORTE_ZURUECK_RE.sub(lambda m: WORTE_ZURUECK[m.group()], t) if WORTE_GANZ else t", "    pass", 'WORTE_GANZ_V1: rueckwaerts fehlt'),
+    ("(?<![\\w./])(?<!--)(%s)", "(%s)", 'WORTE_GANZ_V1: auch in entity_ids'),
+    ("    if L.n_opt('automation_wp_steuerung') is None:   # PREIS", "    if False:   # PREIS", 'PREISREGEL_FREMD_V1: das neue Haus ist rot, bis die Preise kommen'),
+    ("    if m and _pv_wartet(L.z(e)):", "    if False:", 'PV_ERSTER_WERT_V1: abends eingerichtet, bis zum Morgen rot'),
+    ("o.state in ('unknown', '0') and", "o.state == 'unknown' and", 'PV_ERSTER_WERT_V1: ab Mitternacht rot'),
+    ("[] if m['kwh'] < PV_ERSTER_KWH and", "[] if", 'PV_ERSTER_WERT_V1: ein toter Zaehler faellt erst nach einer Woche auf'),
+    ("and L.jetzt - m['seit'] < PV_ERSTER_TAGE * 86400 else", "else", 'PV_ERSTER_WERT_V1: ohne lesbare PV-Leistung faellt er nie auf'),
+    ("        elif o is None or o.state == 'unavailable':   # Home", "        elif False:   # Home", 'PV_ERSTER_WERT_V1: jeder Neustart faengt von vorn an'),
+    ("o.attributes.get('last_valid_state') == 'None'\n", "True\n", 'PV_ERSTER_WERT_V1: ein Zaehler, der schon lief, verliert still die Einheit'),
+    ("if PV_ERSTER_WERT and _fremd(L) and e is not None:", "if PV_ERSTER_WERT and e is not None:", 'PV_ERSTER_WERT_V1: gilt auch am Rechner'),
+    ("        if pe_:\n", "        if False:\n", 'PV_ERSTER_WERT_V1: der Merker fehlt im Stand'),
     ("VERWEIS_RE.sub('', t) if _fremd(L) else t", "t", 'FREMD_KLAR P1-C15: interne Nummern'),
     ("/ 60 < AKKU_BLIND_MIN:", "/ 60 < 0:", 'AKKU_BLIND_MELDEN_V1: jeder Neustart meldet'),
     ("if st.get('schlaf') and (hell is None or hell <= EINGANG_HELL_MIN):", "if False:", 'AKKU_BLIND_MELDEN_V1: der Schlaf meldet jede Nacht'),
@@ -6532,6 +7242,7 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("                gew = L.jetzt\n", "                pass\n", 'AKKU_BLIND_MELDEN_V1: Schlaf bei PV 0 W jede Nacht'),
     ("if _eingang_an(L) and EINGANG_AKKU in eingang_stand(L)['tot'] and (", "if False and (", 'AKKU_BLIND_MELDEN_V1: doppelt mit Keine Werte'),
     ("    st = akku_blind_stand(L) if AKKU_BLIND_MELDEN else None", "    st = None", 'AKKU_BLIND_MELDEN_V1: stumm'),
+    ("isinstance(d, dict) and not NORM_NAME_RE.match(e)) if t > 0]", "isinstance(d, dict)) if t > 0]", 'STEHT_V1: die Zeit einer Quelle der App gilt als Start von Home Assistant'),
     ("next(m for g, m in STEHT_MIN if je >= g), 3 * lang)", "next(m for g, m in STEHT_MIN if je >= g), 0)", 'STEHT_V1: die Nachtpause zaehlt als Stillstand'),
     ("je >= STEHT_GLEICH_JE_TAG and", "True and", 'STEHT_V1: wer nur Aenderungen meldet, gilt als tot'),
     (" and L.jetzt - um <= NETZ_TAKT_LUECKE_S and not neustart   # war", "   # war", 'STEHT_V1: eine Pause der App gilt als sein Takt'),
@@ -6686,6 +7397,34 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("        if os.path.islink(p) or os.path.getsize(p) > 65536:", "        if os.path.getsize(p) > 65536:", 'V8: kein Verweis'),
     ("            if haus and wp:\n", "            if False:\n", 'V14: Waermeplan auch ohne Angabe erwartet, wenn die Waermepumpe das Haus heizt'),
     ("                return haus in [x.strip() for", "                return True or haus in [x.strip() for", 'V14: Waermepumpe nur fuers Warmwasser braucht keinen Waermeplan'),
+    ("        elif st.startswith('ABGELEHNT') and ' kann der Treiber ' in st:", "        elif False:", 'P1-B40: ein abgelehnter Plan bleibt still'),
+    # VORGABE_FEHLT_V1
+    ("    if k.get('betrieb') != 'scharf' or st.startswith(('EMPFEHLUNG',", "    if st.startswith(('EMPFEHLUNG',", 'VORGABE_FEHLT_V1: meldet auch, was die App gar nicht stellen darf'),
+    ("    elif so['quelle'] != 'Normalzustand':", "    elif not so['quelle'].startswith('Normalzustand'):", 'VORGABE_FEHLT_V1: haelt eine Schutzregel das Geraet, gilt das als kein Auftrag'),
+    ("or 'betrieb_echt' in k:", "or False:", 'VORGABE_FEHLT_V1: ein ausgelassener Lauf gilt als Auskunft'),
+    ("    (r\"^Not-Aus|NICHT SCHARF|", "    (r\"^Not-Aus|", 'VORGABE_FEHLT_V1: ein ausgeschaltetes Geraet meldet'),
+    ("    (r\"^Not-Aus|NICHT", "    (r\"NICHT", 'VORGABE_FEHLT_V1: der Not-Aus meldet'),
+    ("|meldet AUS\\b\", None)", "|meldet AUS\", None)", 'VORGABE_FEHLT_V1: ein Ausfall bleibt still'),
+    ("        if sw == 'evcc_rahmen':   # ohne Auto", "        if False:   # ohne Auto", 'VORGABE_FEHLT_V1: ein Haus ohne Auto meldet den Rahmen'),
+    ("L.jetzt - um <= VORGABE_FEHLT_LUECKE_MIN * 60)", "True)", 'VORGABE_FEHLT_V1: nach dem Einspielen zaehlt die Zeit davor mit'),
+    ("        if x is None and weiter:\n            out[sw] = v", "        if x is None and weiter:\n            pass", 'VORGABE_FEHLT_V1: ein Lauf ohne Auskunft setzt die Uhr zurueck'),
+    ("        elif x and not (x[0] and zeuge):", "        elif x:", 'VORGABE_FEHLT_V1: doppelt neben platte.py'),
+    ("    if not G or L.anlauf_min() <= S['anlauf_min'] or L.u55kein() or al.get('fehler'):", "    if not G or L.anlauf_min() <= S['anlauf_min'] or al.get('fehler'):", 'VORGABE_FEHLT_V1: doppelt neben Kein Plan'),
+    ("    if not G or L.anlauf_min() <= S['anlauf_min'] or L.u55kein() or al.get('fehler'):", "    if not G or L.anlauf_min() <= S['anlauf_min'] or L.u55kein():", 'VORGABE_FEHLT_V1: doppelt neben absicht_gross'),
+    ("    if not G or L.anlauf_min() <= S['anlauf_min'] or L.u55kein() or al.get('fehler'):", "    if not G or L.u55kein() or al.get('fehler'):", 'VORGABE_FEHLT_V1: meldet, waehrend Home Assistant startet'),
+    ("        elif na is not None and not na.get('seit'):", "        elif na is not None:", 'VORGABE_FEHLT_V1: ein gewollter Not-Aus gilt als kaputte Datei'),
+    ("    v, mehr = min(W.values(), key=lambda x: (not x['ganz'], x['seit']))", "    v, mehr = min(W.values(), key=lambda x: x['seit'])", 'VORGABE_FEHLT_V1: ein einzelnes Geraet verdeckt, dass der ganze Plan fehlt'),
+    ("    if min(v['seit'] for v in W.values()) > plan and L.min_seit(plan) > S['treiber_plan_max_min'] and not any(", "    if False and not any(", 'VORGABE_FEHLT_V1: stirbt der Planer, melden sich zwei Regeln nacheinander'),
+    ("        if geraet_niemand(g, L.jetzt) and not geraet_ruht(L, g):\n            i = js(", "        if geraet_niemand(g, L.jetzt):\n            i = js(", 'VORGABE_FEHLT_V1: der Merker von Niemand stellt laeuft im Not-Aus weiter'),
+    ("        if geraet_niemand(g, L.jetzt) and not geraet_ruht(L, g):   # NIEMAND", "        if geraet_niemand(g, L.jetzt):   # NIEMAND", 'VORGABE_FEHLT_V1: im Not-Aus noch ein Takt Niemand stellt'),
+    ("    return r == 'alle' or r == 'not_aus' and g.get('stellweg') not in NICHT_IM_NOT_AUS", "    return bool(r)", 'VORGABE_FEHLT_V1: der Not-Aus verdeckt, dass niemand die Waermepumpe stellt'),
+    ("    if min(v['seit'] for v in W.values()) > plan and L.min_seit(plan)", "    if L.min_seit(plan)", 'VORGABE_FEHLT_V1: seltener Plan, immer verworfen: nie eine Meldung'),
+    ("        elif wp and (T.wp_anhalten_lesen(home) or {}).get('kaputt'):", "        elif wp and not r and (T.wp_anhalten_lesen(home) or {}).get('kaputt'):", 'VORGABE_FEHLT_V1: im Not-Aus bleibt die Waermepumpe ohne Meldung stehen'),
+    # ABSICHT_GROSS_V1 (P1-B38)
+    ("    if a.get('bytes', 0) >= ABSICHT_WARN_B or a.get('eng') or a.get('weg'):", "    if False:", 'ABSICHT_GROSS_V1: keine Warnung vor der Grenze'),
+    ("    if weg:\n", "    if False:\n", 'ABSICHT_GROSS_V1: ein Geraet ohne Auftrag bleibt still'),
+    ("'fehler': None if st.startswith('OK') else", "'fehler': None if True else", 'ABSICHT_GROSS_V1: eine nicht gebildete Absicht bleibt still'),
+    ("or not str(a.get('plan_status') or '').startswith('OK') or ts(a.get('stand'), 0) <= 0", "or ts(a.get('stand'), 0) <= 0", 'ABSICHT_GROSS_V1: doppelt neben Kein Plan'),
     # LADEN_FEHLT_V1 (WAECHTER_V18)
     ("        return 'aus'\n    A = H.get", "        pass\n    A = H.get", 'V18: meldet auch, wo die App nur zusieht'),
     ("        if x == 'laedt':\n            okm", "        if x == 'nie':\n            okm", 'V18: Laden beendet die Meldung nicht'),
@@ -7194,6 +7933,9 @@ FAELLE = [
     ('motor_absturz', 'zwei', _sp(absturz=['hausakku', 'd2']), ['Nach einem Absturz des Motors stellt Hausakku, Zusatzakku nicht mehr nach Plan']),
     ('motor_absturz', 'fremd', _sp(absturz=['x', 3]), ['Nach einem Absturz des Motors stellt x nicht mehr']),
     ('motor_absturz', 'Text statt Liste', _sp(absturz='hausakku'), []),
+    ('motor_absturz', 'ohne eigenen Rechner', {'_melder': 'integration', 'aus.platte_frei': None, '_extra': {'sperre_lage': {'absturz': ['d2', 'ding_lader', 'sg_ready']}, 'geraete': [{'stellweg': 'ding_lader', 'name': 'Lader'}], 'evcc_kanaele': [{'stellweg': 'sg_ready'}]}},
+     ['Die App ist mehrmals abgestuerzt und stellt vorsichtshalber nicht mehr nach Plan: Lader, Waermepumpe -- bitte']),
+    ('motor_absturz', 'nichts, was die App hier stellt', {'_extra': {'sperre_lage': {'absturz': ['d2']}, 'geraete': [{'stellweg': 'ding_lader', 'name': 'Lader'}]}}, []),
     ('selbsttest_geraete', 'Version', _sp(selbsttest=['d2'], aus={'d2': 'Selbsttest: integration_version 1 -> 2 (unbekannt)'}),
      ['Nach einem Update kennt die Steuerung die Version der Anbindung am Zusatzakku nicht -- Zusatzakku stellt nur noch den Grundzustand']),
     ('selbsttest_geraete', 'Stellglied', _sp(selbsttest=['hausakku'], aus={'hausakku': 'Selbsttest: abgabe.entity a -> b'}), ['Nach einem Update kennt die Steuerung ein Stellglied am Hausakku']),
@@ -8168,6 +8910,52 @@ def _lf_evcc(grund, reif=(), stunden=2):
     return dict(e, _vorher=dict(e['_vorher'], befund_reif=reif, **f['_vorher']), **{k: f[k] for k in ('akku.soc', 'akku.lade_w', '_extra')})
 
 
+_VF = lambda kanal=None, vor=None, **k: {'_extra': dict({'geraete': [{'id': 'p', 'name': 'Poolpumpe', 'stellweg': 'ding_p', 'scharf': True, 'kanal': dict({   # noqa: E731
+    'stand': '{T-30}', 'betrieb': 'scharf', 'status': 'OK: frei (Normalzustand)', 'soll': {'p': 'off'}, 'absicht_soll': {'wort': 'frei', 'quelle': 'Normalzustand', 'grund': 'Absicht alt (45 min, Grenze 30)'}}, **(kanal or {}))}]}, **k),
+    '_vorher': {'vorgabe_fehlt': {'ding_p': dict({'seit': '{E-1200}', 'um': '{E-300}', 'ganz': True, 'grund': 'x'}, **(vor or {}))}}}
+_VF_T = 'Ohne gueltigen Auftrag aus dem Plan seit '
+FAELLE += [   # VORGABE_FEHLT_V1
+    ('vorgabe_fehlt', 'nichts eingeschaltet', {'_extra': {}}, []),
+    ('vorgabe_fehlt', '20 min ohne Auftrag', _VF(), [_VF_T]),
+    ('vorgabe_fehlt', 'erst 19 min', _VF(vor={'seit': '{E-1140}'}), []),
+    ('vorgabe_fehlt', 'der erste Takt', _VF(vor={'um': '{E-721}'}), []),
+    ('vorgabe_fehlt', 'nach 12 min ohne Takt', _VF(vor={'um': '{E-720}'}), [_VF_T]),
+    ('vorgabe_fehlt', 'Merker aus der Zukunft', _VF(vor={'um': '{E+60}'}), []),
+    ('vorgabe_fehlt', 'Merker verdreht', _VF(vor={'seit': '{E-1200}', 'um': '{E-1260}'}), []),
+    ('vorgabe_fehlt', 'der Auftrag gilt, Kanal 5 min alt', _VF({'stand': '{T-300}', 'absicht_soll': {'wort': 'frei', 'quelle': 'Absicht', 'grund': 'x'}}), []),
+    ('vorgabe_fehlt', 'der Auftrag galt, Kanal aelter: der letzte Stand zaehlt', _VF({'stand': '{T-301}', 'absicht_soll': {'wort': 'frei', 'quelle': 'Absicht', 'grund': 'x'}}), [_VF_T]),
+    ('vorgabe_fehlt', 'der Auftrag gilt, Kanal eine Minute voraus', _VF({'stand': '{T+60}', 'absicht_soll': {'wort': 'frei', 'quelle': 'Absicht', 'grund': 'x'}}), []),
+    ('vorgabe_fehlt', 'Kanal aus der Zukunft', _VF({'stand': '{T+61}'}, {'um': '{E-721}'}), []),
+    ('vorgabe_fehlt', 'die Automatik ist aus', _VF({'betrieb': 'schatten'}), []),
+    ('vorgabe_fehlt', 'der Auftrag gilt', _VF({'absicht_soll': {'wort': 'frei', 'quelle': 'Absicht', 'grund': 'x'}}), []),
+    ('vorgabe_fehlt', 'steht nicht im Plan', _VF({'status': 'NICHT GESTELLT: Stellweg ding_p fehlt in der Absicht (kein Ding an seinem Platz)', 'absicht_soll': None}), [_VF_T]),
+    ('vorgabe_fehlt', 'der ganze Plan: ein anderer sagt es schon', _VF(absicht_lage={'bytes': 1, 'fehler': 'FEHLER: x', 'weg': []}), []),
+    ('vorgabe_fehlt', 'kein Plan', dict(_VF(), **{'aus.verteiler': {'a': {'status': 'FEHLER: x'}}}), []),
+    ('vorgabe_fehlt', 'eben gestartet', dict(_VF(), anlauf={'s': 'ok', 'lc': 900}), []),
+    ('vorgabe_fehlt', 'der eigene Rechner sagt es schon', dict(_VF(), **{'aus.platte_frei': {'a': {'treiber_status': 'BEFUND', 'treiber_befunde': [{'text': 'Die Vorgabe aus dem Plan kommt nicht an -- x', 'art': 'plan', 'stellweg': 'hausakku'}]}}}), []),
+    ('vorgabe_fehlt', 'dort nur ein Geraet', dict(_VF({'absicht_soll': {'wort': 'frei', 'quelle': 'Normalzustand', 'grund': 'keine Zeile fuer jetzt (0 Zeilen)'}}),
+                                                  **{'aus.platte_frei': {'a': {'treiber_status': 'BEFUND', 'treiber_befunde': [{'text': 'Die Vorgabe aus dem Plan kommt nicht an -- x', 'art': 'plan', 'stellweg': 'hausakku'}]}}}), [_VF_T]),
+    ('vorgabe_fehlt', 'Datei der Schalter unlesbar', {'_extra': {'sperre_lage': {'ruht': 'alle', 'kaputt': 'Die App stellt nichts mehr: x'}}}, ['Die App stellt nichts mehr: x']),
+    ('vorgabe_fehlt', 'Waermepumpe: Datei unlesbar', {'_extra': {'sperre_lage': {'kaputt': SPERRE_WP_KAPUTT + 'x'}}}, [SPERRE_WP_KAPUTT]),
+    ('vorgabe_fehlt', 'das sagt schon der eigene Rechner', {'_extra': {'sperre_lage': {'kaputt': SPERRE_WP_KAPUTT + 'x'}}, 'aus.platte_frei': {'a': {'wp_sperre': {'kaputt': True, 'seit': None}}}}, []),
+    ('vorgabe_fehlt', 'nur der Not-Aus', {'_extra': {'sperre_lage': {'ruht': 'not_aus'}}}, []),
+    ('vorgabe_fehlt', 'der Planer schweigt seit 20 min', dict(_VF(), **{'aus.verteiler': {'lu': 1200}}), [_VF_T]),
+    ('vorgabe_fehlt', 'der Planer schweigt seit 21 min: gleich heisst es Kein Plan', dict(_VF(), **{'aus.verteiler': {'lu': 1260}}), []),
+    ('vorgabe_fehlt', 'ebenso, aber es stand schon da', (lambda x: dict(x, _vorher=dict(x['_vorher'], befunde=[_VF_T + 'x']), **{'aus.verteiler': {'lu': 1260}}))(_VF()), [_VF_T]),
+]
+_AG = lambda geraete=None, **k: {'_extra': dict({'absicht_lage': dict({'bytes': 9000, 'fehler': None, 'weg': []}, **k)}, **({'geraete': geraete} if geraete else {}))}   # noqa: E731
+FAELLE += [   # ABSICHT_GROSS_V1 (P1-B38)
+    ('absicht_gross', 'kein frischer Plan', {'_extra': {}}, []),
+    ('absicht_gross', 'uebliche Groesse', _AG(), []),
+    ('absicht_gross', 'knapp unter der Warnung', _AG(bytes=ABSICHT_WARN_B - 1), []),
+    ('absicht_gross', 'an der Warnung', _AG(bytes=ABSICHT_WARN_B), ['Der Plan wird bald zu gross: sehr viele Geraete']),
+    ('absicht_gross', 'nach dem Kuerzen wieder klein', _AG(eng=True), ['Der Plan wird bald zu gross: sehr viele Geraete']),
+    ('absicht_gross', 'ein Geraet ohne Auftrag', _AG([{'id': 'p', 'name': 'Poolpumpe', 'stellweg': 'ding_p'}], bytes=60000, weg=['ding_p']), ['Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: Poolpumpe -- nicht']),
+    ('absicht_gross', 'zwei ohne Auftrag', _AG(weg=['ding_p', 'hausakku']), ['Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: ding_p, Hausakku -- nicht']),
+    ('absicht_gross', 'viele ohne Auftrag', _AG(weg=['a', 'b', 'c', 'd', 'e']), ['Der Plan ist zu gross, einige Geraete stehen ohne Auftrag: a, b, c und 2 weitere -- nicht']),
+    ('absicht_gross', 'die Automatik des Geraets ist aus', _AG([{'id': 'p', 'name': 'Poolpumpe', 'stellweg': 'ding_p', 'scharf': False}], bytes=60000, weg=['ding_p']), ['Der Plan wird bald zu gross: sehr viele Geraete']),
+    ('absicht_gross', 'nicht gebildet', _AG(bytes=60000, fehler='FEHLER: ValueError: x', weg=['a']), ['Der Plan erreicht die Geraete nicht: FEHLER: ValueError: x -- alle']),
+]
 FAELLE += [   # LADEN_FEHLT_V1 (WAECHTER_V18)
     ('laden_fehlt', 'gilt an diesem Haus nicht', _lf(900, _extra={}), []),
     ('laden_fehlt', '16 + 5 min', _lf(), _LF('folgt')),
@@ -8434,7 +9222,12 @@ def selbsttest():
         w = worte('Waechter Luefter Aussenfuehler Fuehler ueber Rueckfall ausserhalb')
         ck(w == 'W' + _AE + 'chter L' + _UE + 'fter Au' + _SZ + 'enf' + _UE + 'hler F' + _UE + 'hler ' + _UE + 'ber R' + _UE + 'ckfall au' + _SZ + 'erhalb'
            and worte('ueber_x') == 'ueber_x'
+           and [worte(x) for x in ('(zaehlt', 'geschaetzten.', 'Ueber', 'x.ueber y', 'ueber.x', 'ha --ausfuehren', 'geraet_laeuft', 'Michael', 'gross', 'Prozess')]
+           == ['(z' + _AE + 'hlt', 'gesch' + _AE + 'tzten.', _UUE + 'ber', 'x.ueber y', 'ueber.x', 'ha --ausfuehren', 'geraet_laeuft', 'Michael', 'gro' + _SZ, 'Prozess'] and all(rueck(worte(x)) == x for x in WORTE_VOR)
            and worte('a ueber b ausserhalb c').count(_UE) == 1 and rueck(worte('der Luefter faellt')) == 'der Luefter faellt', 'Wortliste vor- und rueckwaerts')
+        fehlt = worte_fehlen()
+        ck(worte_fehlen(['def f():\n    \"laeuftx in der Doku\"\n    return "Abc verstaerkt den x.laeuftx, die neue Steuerung"\n']) == ['verstaerkt'], 'WORTE_GANZ_V1: die Suche findet ein neues Wort')
+        ck(fehlt == [], 'WORTE_GANZ_V1: Woerter ohne Umlaut in Texten, die ein Mensch sieht -- in WORTE_UM eintragen: %s' % fehlt[:9])
         ck(norm('seit 47 min, 6.5 kW') == 'seit # min, #.# kW', 'Ziffern als #')
         # 2 Namen
         L = Lage({}, 0, TAB_TEST, Katalog(KatAttrappe(fehlt=('heizstab.w',))))
@@ -8759,9 +9552,12 @@ def selbsttest():
         selbsttest_steht(ck, j)   # STEHT_V1
         selbsttest_fremd_klar(ck, tmp, j)   # FREMD_KLAR_V1
         selbsttest_waerme_fehlt(ck, tmp, j)   # WAERME_FEHLT_V1 (WAECHTER_V17)
+        selbsttest_absicht_gross(ck, tmp, j)   # ABSICHT_GROSS_V1
+        selbsttest_vorgabe_fehlt(ck, tmp, j)   # VORGABE_FEHLT_V1
         selbsttest_laden_fehlt(ck, tmp, j)   # LADEN_FEHLT_V1 (WAECHTER_V18)
         selbsttest_ohne_rechner(ck, tmp, j)   # OHNE_RECHNER_V1 (WAECHTER_V13)
         selbsttest_test_frist(ck, tmp, j)   # TEST_FRIST_V1 (WAECHTER_V13)
+        selbsttest_urlaub_alle(ck, j)   # URLAUB_ALLE_V1
         selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
         selbsttest_ladeschalter(ck, tmp, j)   # LADESCHALTER_KANAL_V1 (WAECHTER_V10)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen

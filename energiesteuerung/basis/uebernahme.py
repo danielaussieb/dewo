@@ -328,18 +328,23 @@ def leerer_standort(SE=None):
     return {'version': LEER_VERSION, 'standort': n, 'dinge': [], 'bausteine': {}, 'ziele': {}}
 
 
-def geraet_wechsel(KAT, S0, S, sw_alt, sw_neu):
+def geraet_wechsel(KAT, S0, S, sw_alt, sw_neu, evcc_bisher=None):
     """GERAET_PLATZ_V1, rein: -> (neu, alt). neu = die Stellwege, die S ueber Einstellungen in Home Assistant stellt, mit einem anderen Geraet am Platz als S0: ihr Stellweg-Test
-    galt dem alten. alt = die, die S0 so stellte und S mit einem anderen Geraet oder gar nicht mehr: dort kann noch ein eigener Wert stehen."""
+    galt dem alten. alt = die, die S0 so stellte und S mit einem anderen Geraet oder gar nicht mehr: dort kann noch ein eigener Wert stehen.
+    evcc_bisher(stellweg) -> wie der Eintrag in evcc heisst, den die App dort ohne Wahl schon schaltet, oder None: nennt S genau ihn, ist es dasselbe Geraet."""
     G = lambda X: {d['platz']: {k: w for k, w in d['geraet'].items() if k in ('vorlage', 'schalten')} for d in X.get('dinge') or [] if isinstance(d, dict) and d.get('platz') and isinstance(d.get('geraet'), dict)}
     a, b = G(S0), G(S)
     P = {n: x.get('platz') for n, x in (KAT.get('stellwege') or {}).items() if isinstance(x, dict) and STELLEN_STELLER in (x.get('steller') or ())}
     an = lambda sw, n: (sw or {}).get(n) == STELLEN_STELLER
-    return ([n for n, p in sorted(P.items()) if an(sw_neu, n) and p in b and a.get(p) != b[p]],
+    N = lambda X: {d['platz']: d['kennwerte']['evcc_name'] for d in X.get('dinge') or [] if isinstance(d, dict) and d.get('platz') and (d.get('kennwerte') or {}).get('evcc_name')}
+    x, y = N(S0), N(S)   # EVCC_WELCHER_V1 (24.12.2026): ein anderer Eintrag in evcc ist ein anderes Geraet; ausschalten kann der Treiber den bisherigen dort selbst
+    war = lambda n, p: x.get(p) or (evcc_bisher(n) if evcc_bisher and (sw_alt or {}).get(n) == 'evcc' else None)
+    ev = [n for n, p in P.items() if (sw_neu or {}).get(n) == 'evcc' and p in y and war(n, p) != y[p]]
+    return (sorted(ev + [n for n, p in P.items() if an(sw_neu, n) and p in b and a.get(p) != b[p]]),
             [n for n, p in sorted(P.items()) if an(sw_alt, n) and p in a and (a[p] != b.get(p) or not an(sw_neu, n))])
 
 
-def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None):
+def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None, evcc_bisher=None):
     """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
     steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
     Heim des Motors). -> (S, U) wie der Rechner (uebernehmen + nicht_scharf_bauen). Regeln: (1) der Pruefstandort ist nie S0 -- dort beginnt ein
@@ -358,7 +363,7 @@ def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None):
     S, U = uebernehmen(S0 if pruef or heute is None else copy.deepcopy(heute), SE, KAT)
     sw_alt = {} if pruef else dict(steller_von(S0) or {})
     sw_ns = dict(steller_von(S) or {})
-    gn_ = [] if pruef else geraet_wechsel(KAT, S0, S, sw_alt, sw_ns)[0]   # GERAET_PLATZ_V1: ein anderes Geraet ist ungeprueft, auch wenn derselbe Steller schon scharf war
+    gn_ = [] if pruef else geraet_wechsel(KAT, S0, S, sw_alt, sw_ns, evcc_bisher)[0]   # GERAET_PLATZ_V1: ein anderes Geraet ist ungeprueft, auch wenn derselbe Steller schon scharf war
     sw_alt = {k_: v_ for k_, v_ in sw_alt.items() if k_ not in gn_}
     NS, U_ns = nicht_scharf_bauen(KAT, None if pruef else S0.get('nicht_scharf'), SE.get('nicht_scharf'), sw_alt, sw_ns,
                                   {(a_, s_) for a_, s_ in bestanden_von(stellen_entities(S)) if a_ not in gn_}, {} if pruef else stellen_entities(S0), stellen_entities(S))
@@ -463,6 +468,18 @@ def selftest(kat_pfad=None):
     S9e, _u = uebernehmen_app(an9, e9(None), KAT, stv, kein); S9f, _u = uebernehmen_app(an9, e9(None, 'niemand'), KAT, stv, kein)
     ck(g9(S9e) == g9(an9) and 'nicht_scharf' not in S9e and stv(S9f)['sg_ready'] == 'niemand', '9 nennt der Entwurf keins, bleibt es; niemand heisst niemand')
     ck([geraet_wechsel(KAT, an9, x_, stv(an9), stv(x_)) for x_ in (S9c, S9d, S9e, S9f)] == [([], []), (['sg_ready'], ['sg_ready']), ([], []), ([], ['sg_ready'])], '9 geraet_wechsel')
+    n9 = lambda name, st_='evcc': (dict(S9, dinge=[dict(d_, kennwerte=dict(d_.get('kennwerte') or {}, **({'evcc_name': name} if name else {}))) if d_.get('platz') == 'waermepumpe' else d_ for d_ in S9['dinge']]), {'sg_ready': st_})
+    ck([geraet_wechsel(KAT, a_[0], b_[0], a_[1], b_[1])[0] for a_, b_ in ((n9('Heizung'), n9('Warmwasser')), (n9(None), n9('Heizung')), (n9('Heizung'), n9('Heizung')), (n9('Heizung'), n9(None)), (n9('Heizung'), n9('Warmwasser', 'niemand')))]
+       == [['sg_ready'], ['sg_ready'], [], [], []], '9 EVCC_WELCHER_V1: ein anderer Eintrag in evcc braucht seinen eigenen Test')
+    ck([geraet_wechsel(KAT, a_[0], n9('Heizung')[0], a_[1], {'sg_ready': 'evcc'}, lambda n_: t_)[0] for a_, t_ in ((n9(None), 'Heizung'), (n9(None), 'Therme'), (n9(None), None), (n9(None, 'niemand'), 'Heizung'), (n9('Therme'), 'Heizung'))]
+       == [[], ['sg_ready'], ['sg_ready'], ['sg_ready'], ['sg_ready']], '9 EVCC_WELCHER_V1: nennt der Entwurf den, den die App ohne Wahl schon schaltet, gilt sein Test weiter; sonst nicht')
+    e9e = lambda name: dict(e9(None, 'evcc'), dinge=[dict(d_, kennwerte=dict(d_.get('kennwerte') or {}, evcc_name=name)) if d_.get('platz') == 'waermepumpe' else d_ for d_ in e9(None, 'evcc')['dinge']])
+    S9g = {k_: v_ for k_, v_ in uebernehmen_app(S3, e9e('Heizung'), KAT, stv, kein)[0].items() if k_ != 'nicht_scharf'}
+    w9 = lambda S_: [d_['kennwerte'].get('evcc_name') for d_ in S_['dinge'] if d_.get('platz') == 'waermepumpe']
+    ge_ = lambda ents: {('sg_ready', 'evcc')}
+    S9h, S9i, S9j = (uebernehmen_app(S9g, x_, KAT, stv, ge_)[0] for x_ in (e9e('Heizung'), e9e('Warmwasser'), e9(None, 'evcc')))
+    ck([w9(x_) for x_ in (S9g, S9h, S9i, S9j)] == [['Heizung'], ['Heizung'], ['Warmwasser'], ['Heizung']] and ['sg_ready' in (x_.get('nicht_scharf') or {}) for x_ in (S9h, S9i, S9j)] == [False, True, False],
+       '9 EVCC_WELCHER_V1: die Wahl kommt an, eine andere ist ungeprueft, eine ungenannte bleibt %s' % [x_.get('nicht_scharf') for x_ in (S9h, S9i, S9j)])
     # 6 Ablehnungen aendern nichts
     P0 = json.dumps(P, sort_keys=True); SE0 = json.dumps(SE, sort_keys=True)
     for wie, b_, e_, x_ in (('ohne Marke', P, dict(SE, entwurf=False), EntwurfAbgelehnt), ('ohne dinge', P, dict(SE, dinge=None), EntwurfAbgelehnt),

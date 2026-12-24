@@ -383,6 +383,30 @@ def _wert_zahl(Z, eid):
         return 0.0
 
 
+HK_GERAET = {'heizkurve': 'Die App verstellt die Heizkurve \u00fcber das Ger\u00e4t, das du daf\u00fcr eingerichtet hast, und braucht den Wert nicht.'}
+FUEHLER_REIHE = (('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c'), ('ww.oben_c', 'ww.unten_c'))   # FUEHLER_REIHE_V1: von oben nach unten im selben Speicher
+
+
+def reihe_falsch(KAT, Z, wahl, hier):
+    """FUEHLER_REIHE_V1 (23.12.2026): im Speicher liegt warmes Wasser oben. Zeigt ein hoeherer Fuehler jetzt ueber 5 Grad weniger als ein tieferer, sind sie wohl vertauscht ->
+    [(Rolle oben, Entity, Rolle unten, Entity, Satz)], nur Paare mit einer Rolle aus hier. Ohne Zahl oder mit zwei Einheiten kein Urteil."""
+    def zahl(k):
+        z = Z.get(wahl.get(k)) if isinstance(wahl.get(k), str) else None
+        try:
+            return float(z['state']), (z.get('attributes') or {}).get('unit_of_measurement')
+        except (TypeError, ValueError, KeyError):
+            return None
+    P = []
+    for L in FUEHLER_REIHE:
+        W = {k: zahl(k) for k in L}
+        D = [(W[u][0] - W[o][0], o, u) for i, o in enumerate(L) for u in L[i + 1:] if {o, u} & set(hier) and W[o] and W[u] and W[o][1] == W[u][1] and W[o][0] < W[u][0] - (9 if '\u00b0F' in str(W[o][1]) else 5)]
+        if D:   # je Speicher ein Satz: das Paar, das am weitesten auseinander liegt
+            _d, o, u = max(D)
+            P.append((o, wahl[o], u, wahl[u], '%s ist gerade k\u00e4lter (%s) als %s (%s). Sind die beiden vertauscht?' % (
+                _kern.anzeige(KAT, o), _wert_jetzt(Z, wahl[o]), _kern.anzeige(KAT, u), _wert_jetzt(Z, wahl[u]))))
+    return P
+
+
 def _im_minus(Z, eid):
     """AKKU_RICHTUNG_V1: steht der Wert klar im Minus? Ein paar Watt darunter zeigt auch ein Sensor nur fuer das Laden (Katalog: Bereich ab -50 W)."""
     return _wert_zahl(Z, eid) * (1000.0 if ((Z.get(eid) or {}).get('attributes') or {}).get('unit_of_measurement') == 'kW' else 1.0) < MINUS_W
@@ -1151,6 +1175,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._hb_fertig = set()    # HAUSBILD_V1: diese Fragen hat der Mensch best\u00e4tigt
         self._ziele_stand = {}     # HAUSBILD_V1: die Ziele von heute (Neu konfigurieren)
         self._hb_anfang = None     # HAUSBILD_V1: womit er angefangen hat (Texte), f\u00fcr "nichts ge\u00e4ndert"
+        self._gesagt = set()        # HEIZKURVE_AUS_V1: die Fragen, wer was schaltet, die der Mensch auf einer Seite gesehen und beantwortet hat
         self._sw_teil = None        # SCHALT_TEILE_V1: Neu konfigurieren nur fuer eine Frage, wer was schaltet (kern.schalt_teile)
         self._teil = None          # TEIL_V1: Neu konfigurieren fuer einen neuen Teil (context dewo_teil = Knoten des Baums) -- nur seine Seiten
         self._nur = None           # NUR_PFLICHT_V1/TEIL_V1: welche Felder gezeigt werden (Funktion Rolle -> bool), None = alle
@@ -2006,6 +2031,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             fehler = {n_: 'waehlen' for n_ in self._baum_antworten(L, user_input)}
             if not fehler:
+                self._gesagt = self._gesagt | {f['id'] for _n, f in L}   # HEIZKURVE_AUS_V1: nur was auf der Seite stand, hat ein Mensch beantwortet
                 return await self.async_step_zweiter()
         n = self._n_offen(L)
         return self.async_show_form(step_id='stufe2', data_schema=mit_eingabe(self._baum_schema(L, 0), fehler, user_input), errors=fehler,
@@ -3139,6 +3165,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 self._bestaetigt.add(('doppelt', x))
                 fehler[hier[wo[0]]] = 'plausibel_weich'
                 saetze.append(_kern.AKKU_DOPPELT % _wert_satz(self._Z, x) + ('. Gibt es ihn nicht, lass Laden und Entladen leer.' if set(_kern.AKKU_HALB) & set(hier) else '.'))
+            for o, eo, u, eu, satz in reihe_falsch(self._KAT, self._Z, w2, hier):   # FUEHLER_REIHE_V1
+                if ('reihe', eo, eu) not in self._bestaetigt:
+                    self._bestaetigt.add(('reihe', eo, eu))
+                    fehler[hier.get(o) or hier[u]] = 'plausibel_weich'
+                    saetze.append(satz)
             for p, k in sorted(_kern.platz_ohne(self._KAT, w2, self._fehlt(w2, (self._gibt_nicht - set(hier)) | set(gn))).items()):
                 if k in hier and ('platz', p) not in self._bestaetigt:
                     self._bestaetigt.add(('platz', p))
@@ -3223,8 +3254,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             t_ = next((b_[2] for b_ in _kern.BAUM if b_[0] == self._teil), self._teil)
             L.append('Nichts hinzugef\N{LATIN SMALL LETTER U WITH DIAERESIS}gt: bei \N{DOUBLE LOW-9 QUOTATION MARK}%s\N{LEFT DOUBLE QUOTATION MARK} steht Nein.' % t_)
         if self._gibt_nicht:
-            for t_ in dict.fromkeys(_kern.fehlt_folge(self._KAT, k) for k in sorted(self._gibt_nicht)):   # FEHLT_HIER_V1: je Folge ein Satz mit den Werten davor
-                L.append('Bei dir nicht vorhanden: %s. %s' % (', '.join(_kern.anzeige(self._KAT, k) for k in sorted(self._gibt_nicht) if _kern.fehlt_folge(self._KAT, k) == t_),
+            for t_ in dict.fromkeys(self._folge(k) for k in sorted(self._gibt_nicht)):   # FEHLT_HIER_V1: je Folge ein Satz mit den Werten davor
+                L.append('Bei dir nicht vorhanden: %s. %s' % (', '.join(_kern.anzeige(self._KAT, k) for k in sorted(self._gibt_nicht) if self._folge(k) == t_),
                                                              t_ or 'Daf\N{LATIN SMALL LETTER U WITH DIAERESIS}r rechnet die App nicht.'))
         NM_ = (self._entwurf or {}).get('normierung') or {}
         if self._akku_fehlt() and any(d_.get('platz') == 'hausakku' for d_ in (self._entwurf or {}).get('dinge') or []):   # AKKU_RICHTUNG_V1
@@ -3828,6 +3859,17 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         ra_ = _kern.RAHMEN_SW   # EVCC_VORRANG_V1: auch hier l\u00e4sst die App ohne Eintrag alles beim Alten
         if (((self._stand or {}).get('steller') or {}).get(ra_) == 'eigen' or (self._stand or {}).get('rahmen_entwurf')) and (S_.get('stellwege') or {}).get(ra_) != 'eigen':
             S_.setdefault('stellwege', {})[ra_] = 'niemand'   # nie 'evcc': das gilt nur, solange evcc die Wallbox f\u00fchrt, und bliebe stehen, wenn sie sp\u00e4ter wegf\u00e4llt
+        for a_, fid_, _kn, _t in _kern.HK_FRAGEN if _kern.HK_FRAGE else ():   # HEIZKURVE_AUS_V1 (23.12.2026): auch hier l\u00e4sst die App ohne Eintrag alles beim Alten -- nach "Nein" verschob sie die Heizkurve weiter
+            hk_ = (self._live.get('steller') or {}).get(a_)
+            if fid_ not in self._gesagt:   # eine Vorgabe, die niemand sah (HK_STILL_V1), ist weder Nein noch Ja
+                continue
+            if hk_ not in (None, 'niemand') and self._antw.get(fid_) == 'nein':
+                S_.setdefault('stellwege', {})[a_] = 'niemand'
+            elif hk_ == 'niemand' and self._antw.get(fid_) == 'ja':
+                da_ = any(d_.get('platz') == self._KAT['adapter'][a_].get('platz') for d_ in S_.get('dinge') or ()) and not any(self._KAT['eintraege'].get(k_, {}).get('adapter') == a_ for k_ in S_.get('fehlt_hier') or ())
+                heil_ = a_ in (self._live.get('geraet_heil') or ())
+                if heil_ or da_:   # ohne eigenes Geraet und ohne seine Werte laeuft der Treiber hier nicht, und die App lehnte die ganze Uebernahme ab
+                    S_.setdefault('stellwege', {})[a_] = 'ha_profil' if heil_ else 'eigen'
         S_ = _kern.kontakt_behalten(self._KAT, S_, self._stand, self._antw)   # KONTAKT_BLEIBT_V1
         S_ = _kern.norm_wahl_eintragen(self._KAT, S_, self._norm_form) if self._norm_form else S_   # NORM_WAHL_V1
         S_ = _kern.ac_weg(self._KAT, S_) if self._ac_weg() else S_   # AKKU_RICHTUNG_V1
@@ -3918,13 +3960,20 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         Q = [f['quelle']] if f.get('quelle') else f.get('summe') or []
         return bool(m) and (lebt(m.group(0)) or bool(Q) and all(isinstance(q, str) and (q.startswith('sensor.es_') or lebt(q)) for q in Q))   # was die App selbst holt (Boersenpreis), gibt es erst nach dem Uebernehmen
 
+    def _folge(self, k):
+        """kern.fehlt_folge, au\u00dfer wo die App den Stellweg \u00fcber ein eigenes Ger\u00e4t stellt: das braucht die Werte der Heizkurve nicht (HEIZKURVE_AUS_V1, Gegenleser H1)."""
+        a = self._KAT['eintraege'][k].get('adapter')
+        if a in HK_GERAET and a in (self._live.get('geraet_heil') or ()) and (((self._entwurf or {}).get('stellwege') or {}).get(a) or (self._live.get('steller') or {}).get(a)) == 'ha_profil':
+            return HK_GERAET[a]
+        return _kern.fehlt_folge(self._KAT, k)
+
     def _abschluss_form(self, fehler):
         S = {}
         for n_, _h in self._hinweise:
             S[vol.Optional(n_)] = selector.SelectSelector(selector.SelectSelectorConfig(options=self._optionen(_h), mode=selector.SelectSelectorMode.LIST))
         AB, E = self._AB, self._entwurf
         wh_ = _kern.wie_heute(self._KAT, E, self._live.get('steller'), {a_: (self._live.get('griffe') or {}).get(p_) for a_, p_ in _kern.GRIFF_PLATZ.items()})   # WIE_HEUTE_V1: dort beh\u00e4lt die App ihr Ger\u00e4t, der Entwurf allein wei\u00df davon nichts
-        AB = dict(AB, pruefe=[x for x in AB['pruefe'] if not ('zwei Steller' in x and any(x.startswith('Stellweg %s: Steller ha_profil' % a_) for a_ in wh_ & set(self._live.get('geraet_heil') or ())))])
+        AB = dict(AB, pruefe=[x for x in AB['pruefe'] if not ('zwei Steller' in x and any(x.startswith('Stellweg %s: Steller ha_profil' % a_) for a_ in self._live.get('geraet_heil') or ()))])
         wh_ = wh_ - set(self._live['nicht_scharf']) if isinstance(self._live.get('nicht_scharf'), list) else set()   # ohne bestandenen Schalt-Test schaltet dort heute noch nichts; eine \u00e4ltere App sagt es nicht
         nr = sum(len(d['rollen']) for d in E['dinge'])
         K = self._KAT['eintraege']
@@ -3932,7 +3981,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                                                                                                       for k, v in sorted(_kern.ziele_sichtbar(E).items()))   # V9; ABSCHLUSS_KURZ_V1: WP-Ziele nur mit WP; ABSCHLUSS_KNAPP_V1
         weg_ = [k for k in E.get('fehlt_hier') or [] if (k == 'netz.w' or (k,) in self._bestaetigt) and k not in {x for x in self._gibt_nicht if x != 'netz.w'}]   # LEER_KLAR_V1 (22.12.2026): ein leer gelassener Pflichtwert heisst nie "alles da"
         lu_ = self._luecken()   # FEHLT_OBEN_V1
-        pr = ([] if (weg_ or lu_) and not AB['pruefe'] else ['Pr\u00fcfung: alles Wichtige ist da.' if not AB['pruefe'] else 'Noch offen (%d):' % len(AB['pruefe'])]) + ['Es fehlt: **%s**. %s' % (_kern.anzeige(self._KAT, k), _kern.fehlt_folge(self._KAT, k)) for k in weg_] + lu_   # ABSCHLUSS_KLAR_V1
+        pr = ([] if (weg_ or lu_) and not AB['pruefe'] else ['Pr\u00fcfung: alles Wichtige ist da.' if not AB['pruefe'] else 'Noch offen (%d):' % len(AB['pruefe'])]) + ['Es fehlt: **%s**. %s' % (_kern.anzeige(self._KAT, k), self._folge(k)) for k in weg_] + lu_   # ABSCHLUSS_KLAR_V1
         schwer = lambda x: 0 if ('keine Zuordnung' in x or x.startswith('Baustein') or 'dieselbe Entity' in x) else 1   # V8 (Pruefer Gegner Nacht 9): die schweren zuerst
         pb = sorted(AB['pruefe'], key=schwer)
         pr += ['- %s' % _kern.klartext(self._KAT, x).replace(': keine Zuordnung', ': nicht zugeordnet') for x in pb[:8]] + (['- \u2026 und %d weitere' % (len(pb) - 8)] if len(pb) > 8 else [])   # V9: Kennungen als Text
@@ -3967,11 +4016,12 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         # zuerst, was heute laeuft und mit diesem Entwurf wegfiele, dann, was noch nicht stellt oder nicht geplant wird
         bo_ = _kern.baustein_offen_text(self._KAT, self._antw, self._wahl, self._fehlt(), (self._stand or {}).get('steller'))
         hs_ = (self._stand or {}).get('steller')
-        hw = bo_ + _kern.steller_weg_text(self._KAT, self._entwurf, hs_, set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt()))) + _kern.netzladen_text(self._entwurf, self._antw) + _kern.netzladen_evcc_text(self._entwurf, self._antw) + _kern.evcc_vorrang_text(self._KAT, self._entwurf, self._antw) + self._weg_text() + _kern.plaetze_weg_text(
+        gs_ = set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt())) | {a_ for a_ in self._live.get('geraet_heil') or () if a_ not in (E.get('stellwege') or {})}   # was die App \u00fcber ihr eigenes Ger\u00e4t stellt und der Entwurf nicht nennt, bleibt
+        hw = bo_ + _kern.steller_weg_text(self._KAT, self._entwurf, hs_, gs_) + _kern.netzladen_text(self._entwurf, self._antw) + _kern.netzladen_evcc_text(self._entwurf, self._antw) + _kern.evcc_vorrang_text(self._KAT, self._entwurf, self._antw) + self._weg_text() + _kern.plaetze_weg_text(
             self._KAT, self._antw, self._wahl, self._fehlt()) + _kern.baum_luecken(self._antw) + [x for x in [self._preis_satz()] if x not in (None, _kern.PREIS_LUECKE)] + _kern.zeiten_text(self._entwurf) + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), self._offen(), True, wh_)   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: was noch nicht geplant wird
         if bo_:   # dort steht schon, was dem Schaltweg noch fehlt
             hw = [x for x in hw if x != _kern.NICHTS_SCHALTET]
-        faellt = _kern.steller_weg_text(self._KAT, self._entwurf, hs_, set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt()))) + self._weg_text()
+        faellt = _kern.steller_weg_text(self._KAT, self._entwurf, hs_, gs_) + self._weg_text()
         fe_ = [_kern.anzeige(self._KAT, k) for k in weg_] + [m.group(1) for x in lu_ for m in [re.match(r'Es fehlt: \*\*(.+?)\*\*', x)] if m]   # DREI_ZEILEN_V1 (22.12.2026, Nutzer: Abschlusstext zu viel)
         an_ = [m.group(1) for x in lu_ for m in [re.match(r'Vorerst angenommen: \*\*(.+?)\*\*', x)] if m]
         an_ += self._groessen_offen(E)

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.49.0
+
+- Warmwasser ohne F&uuml;hler: L&auml;dt die W&auml;rmepumpe den Speicher, rechnet der Plan jetzt mit, wie er zwischen den Ladungen abk&uuml;hlt. Bisher galt er immer als voll.
+- Haushaltsger&auml;te mit Zeiten je Tageszeit: Ist &bdquo;fertig bis&ldquo; nicht mehr zu schaffen, gilt die n&auml;chste Zeit. Bisher startete das Ger&auml;t sofort und wurde trotzdem zu sp&auml;t fertig. Sofort starten kannst du weiterhin mit einem Tipp.
+- &Uuml;bernimmt die App ein Ger&auml;t mit Fernstart selbst, startet es fr&uuml;hestens eine Minute nach deiner letzten Wahl. So bleibt Zeit zum Umw&auml;hlen und f&uuml;r &bdquo;Nicht starten&ldquo;.
+- Nach einem Stromausfall steuert die App von selbst weiter. Bisher blieb danach alles ausgeschaltet, bis es jemand wieder eingeschaltet hat. St&uuml;rzt sie zweimal in einer Stunde ab, h&ouml;rt sie wie bisher auf zu stellen, und der Systemcheck sagt es.
+- Weckt die App ein Haushaltsger&auml;t und best&auml;tigt Home Assistant das nicht, steht dort kein Fehler mehr. Ob es wach ist, sieht sie beim n&auml;chsten Takt.
+- Haushaltsger&auml;te auf &bdquo;Nur empfehlen&ldquo; nennen jetzt die beste Startzeit. Bisher standen sie als Fehler da.
+- Die Zeile eines Haushaltsger&auml;ts zeigt, von wann bis wann es geplant ist, auch wenn die App das Programm selbst am Ger&auml;t erkannt hat.
+- &Auml;nderst du die Zeiten je Tageszeit, w&auml;hrend ein Ger&auml;t wartet, gelten sofort die neuen. Die Kachel sagt, wenn eine Zeit nicht mehr zu schaffen war.
+- Ger&auml;te, die bei Solar&uuml;berschuss laufen sollen (eigener Schalter, Entfeuchter, Haushaltsger&auml;t), laufen jetzt wirklich und stehen im Zeitstrahl. Mehrere teilen sich, was &uuml;brig ist, und die eingestellte Tagesmenge wird eingehalten.
+- Eine Warmwasser-W&auml;rmepumpe mit Eingang f&uuml;r Solarstrom l&auml;dt jetzt auch, wenn die Sonne st&auml;rker scheint als vorhergesagt. Bisher z&auml;hlte nur der Plan.
+- Nachtspeicher und Elektroheizungen werden jetzt geschaltet, auch wenn ihr Schalter beim Einschalten der Automatik aus stand. Bisher galt das als von Hand ausgeschaltet. Steht der Schalter gerade aus, &uuml;bernimmt ihn die App beim ersten Lauf nach dem Update.
+- Viele Ger&auml;te: Der Plan erreicht jetzt auch H&auml;user mit mehr als etwa vierzehn Ger&auml;ten. Bisher bekam dort kein Ger&auml;t mehr eine Vorgabe. Wird es irgendwann doch zu viel, meldet es der W&auml;chter vorher.
+- Legionellenschaltung und Pflichtlauf (zum Beispiel eine Pumpe, die alle paar Tage laufen muss) werden jetzt wirklich geschaltet. Versteht ein Ger&auml;t seinen Plan nicht, meldet es der W&auml;chter.
+- &bdquo;Nur zu diesen Zeiten&ldquo; bei Ger&auml;ten gilt jetzt nach deiner Uhr. Bisher lag das Fenster im Winter eine und im Sommer zwei Stunden daneben, und der Plan wusste nichts davon.
+- Soll die App ein Ger&auml;t stellen und bekommt es seit 20 Minuten keinen g&uuml;ltigen Auftrag aus dem Plan, meldet der W&auml;chter das mit Ger&auml;t und Grund. Bisher stand dort &bdquo;OK&ldquo;.
+- W&auml;rmepumpe &uuml;ber evcc: Wird sie dort umbenannt, w&auml;hrend sie l&auml;uft, schaltet die App sie zuerst aus und sagt dann, was zu tun ist.
+- W&auml;rmepumpe mit &bdquo;Ja, f&uuml;r den Grundbedarf&ldquo;: Der Plan rechnet ihre eigenen L&auml;ufe jetzt mit, auch f&uuml;r den Akku. Holz kommt nur noch in den Plan, wo sie es allein nicht schafft.
+- Schaltet jemand die W&auml;rmepumpe am Ger&auml;t aus, plant die App nach 30 Minuten ohne sie, bis sie wieder an ist.
+- Auf kleinen Rechnern (Raspberry Pi, Home Assistant Green) findet der Plan jetzt fast so g&uuml;nstige Zeiten wie auf schnellen.
+- Braucht das Haus bei Frost mehr als 45 &deg;C Vorlauf, rechnet der Plan mit einem w&auml;rmeren Pufferspeicher statt fest mit 50 &deg;C. Eine eigene Angabe geht vor.
+- Sind Haus und Duschwasser beide zu kalt, l&auml;uft die W&auml;rmepumpe weiter, bis auch das Wasser warm ist. Heizt sie nur den Pufferspeicher und das Holz zuerst den Boiler, h&auml;lt sie das Haus in dieser Zeit weiter warm.
+- Hausakku: Passt der gehaltene Strom mittags nicht neben die Sonne, gibt der Akku vorher nur ab, was wirklich fehlt, und zwar in den teuersten Stunden. Bisher gab er dann auch in der billigsten ab und war in teureren gesperrt.
+- W&auml;rmepumpe mit knappem Ladeziel oder eigener Heizkurve: Die App h&auml;lt sie nicht mehr zu fr&uuml;h an. Bisher konnte das Haus dadurch ausk&uuml;hlen.
+- Urlaub an jedem Haus: Die App senkt ab, was sie stellt, und hat Haus und Warmwasser zur R&uuml;ckkehr wieder warm, soweit die Anlage das schafft.
+- Die eingetragene Leistung der W&auml;rmepumpe wird an kalten Tagen gegen die Messung gepr&uuml;ft; gemeldet wird nur eine grobe Abweichung.
+- Holt die App den B&ouml;rsenpreis selbst, meldet sie nicht mehr f&auml;lschlich &bdquo;Keine Werte: Strompreis&ldquo;.
+- Ein abends eingerichtetes Haus meldet den Solarz&auml;hler nicht mehr als Fehler, bevor die Sonne das erste Mal scheint.
+
 ## 0.48.0
 
 - Hat der Pufferspeicher nur einen F&uuml;hler oben, rechnet der Plan mit dem echten Inhalt statt mit einem vollen Speicher.
