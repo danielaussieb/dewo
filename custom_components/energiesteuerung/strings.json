@@ -150,6 +150,10 @@
           "verbrauch": "Change"
         }
       },
+      "regeln": {
+        "title": "\ud83d\udccb What applies in your house",
+        "description": "{pruefen}The app plans with these values unless you change them. Later you find this page under Configure.\n\n{regeln}"
+      },
       "abschluss": {
         "title": "\u2705 Finish",
         "description": "{kurz}\n\n**Details**\n\n{pruefung}\n\n{zusammenfassung}\n\n{hinweise}\n\n{vorzeichen}"
@@ -254,14 +258,16 @@
       "zeiten_teurer": "The night price is higher than the day price. If that is right, press the button below again.",
       "griff_relais": "Only a relay works here, that is a switch from Home Assistant.",
       "relais_gleich": "This is the same relay as above. Blocking needs a second one.",
-      "relais_sperre": "Blocking needs a second relay. If you have none, press the button below again: then the app only plans the heat pump and does not switch it."
+      "relais_sperre": "Blocking needs a second relay. If you have none, press the button below again: then the app only plans the heat pump and does not switch it.",
+      "zeitfenster": "Please write it like this: 22:00-06:00, 13:00-15:00.",
+      "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
       "keine_zustaende": "Home Assistant reports no state at all.",
       "rechenfehler": "The setup could not compute: {fehler}",
       "schreibfehler": "The draft could not be written: {fehler}",
-      "single_instance_allowed": "Already set up. To run the setup again, choose \u201cReconfigure\u201d on the entry.",
+      "single_instance_allowed": "Already set up. You can change it with the gear icon on the entry.",
       "discovery_kaputt": "The app sent an incomplete message ({grund}). Restart the app; if it stays, check its log.",
       "already_configured": "The Energiesteuerung is already set up.",
       "already_in_progress": "The setup is already running.",
@@ -435,6 +441,7 @@
         "menu_options": {
           "geraete": "\ud83d\udd0c Devices",
           "tests": "\ud83e\uddea See switching tests",
+          "regeln": "\ud83d\udccb What applies in your house",
           "ziele": "\ud83c\udfaf House goals",
           "einstellungen": "\u2699\ufe0f Settings",
           "uebernehmen": "\ud83d\udce5 Apply the setup draft",
@@ -445,6 +452,7 @@
         "menu_option_descriptions": {
           "geraete": "Check, switch on, switch off",
           "tests": "What is being tested right now, and the latest results",
+          "regeln": "All rules at a glance, most can be changed right there",
           "ziele": "What the control should achieve",
           "einstellungen": "Limits and values of the control",
           "uebernehmen": "Only then does the app work with your details",
@@ -461,7 +469,6 @@
         "title": "Device",
         "description": "{stand}",
         "menu_options": {
-          "selbsttest": "Self test",
           "stellweg_test": "Switching test",
           "test_ansehen": "See the latest switching test",
           "scharf_an": "Turn on",
@@ -472,7 +479,6 @@
           "steuern": "Set up control"
         },
         "menu_option_descriptions": {
-          "selbsttest": "Turns on briefly and back",
           "stellweg_test": "Checks whether the device follows the control",
           "test_ansehen": "Every step and the result",
           "scharf_an": "The control switches it from now on",
@@ -481,13 +487,9 @@
           "steuern": "Name and measurement stay, how it is switched is added"
         }
       },
-      "selbsttest": {
-        "title": "Self test",
-        "description": "{name} is turned on briefly and then set back the way the control wants it."
-      },
       "stellweg_test": {
         "title": "Switching test",
-        "description": "The control checks whether it can switch {name} and whether it returns to its normal state. Only then can it be turned on."
+        "description": "**{name}**\n\n{was}\n\nThe automation can only be turned on after a passed test."
       },
       "test_lauf": {
         "title": "Switching test is running"
@@ -520,6 +522,10 @@
       "zuruecksetzen": {
         "title": "Reset?",
         "description": "{name}: your changes are dropped, the values from the setup apply again."
+      },
+      "regeln": {
+        "title": "\ud83d\udccb What applies in your house",
+        "description": "{pruefen}The app plans by these rules.\n\n**Change these under goals and settings**\n\n{auch}\n\n{regeln}"
       },
       "ziele": {
         "title": "Goals of the house",
@@ -653,7 +659,7 @@
       },
       "anlage_teil": {
         "title": "Which part?",
-        "description": "Choose the part that is added or changes (e.g. how hot water is heated). Then \u201cReconfigure\u201d asks only about it \u2013 including who controls it.",
+        "description": "Choose the part that is added or changes (e.g. how hot water is heated). Then the setup asks only about it \u2013 including who controls it.",
         "data": {
           "teil": "Part"
         }
@@ -719,7 +725,7 @@
       },
       "aus": {
         "title": "Devices are switching on their own right now",
-        "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off, makes the change and then asks which ones to switch back on.",
+        "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off and makes the change. {danach}",
         "data": {}
       },
       "wieder": {
@@ -728,7 +734,7 @@
       },
       "anlage_schalten": {
         "title": "Who controls what?",
-        "description": "Choose what changes. \u201cReconfigure\u201d then only asks about that. A new control path only plans at first; it may switch once its test has passed.",
+        "description": "Choose what changes. The setup then only asks about that. A new control path only plans at first; it may switch once its test has passed.",
         "data": {
           "teil": "What changes?"
         }
@@ -799,6 +805,7 @@
       "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
+      "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
       "anlage_leer": "Please pick a sensor.",
       "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
       "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",

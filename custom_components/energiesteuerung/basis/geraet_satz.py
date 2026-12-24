@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V14'   # V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V15'   # V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -459,8 +459,8 @@ def _grenzen(g, werte):
         if 'max_kwh_vorladen' in bud and mv != mx:
             s += ' (beim Vorladen %s)' % _mit(mv, 'kWh')
         t.append(s)
-    elif 'budget_kwh_tag' in z:
-        bk = wert(z.get('budget_kwh_tag'), werte)
+    elif z.get('budget_kwh_tag') is not None and 'speicher' not in z:   # leer = ohne Grenze; den Ladeschalter eines Speichers fuehrt der Plan, dort gilt keine Tagesmenge
+        bk = wert(z['budget_kwh_tag'], werte)
         t.append('h' + OE + 'chstens %s am Tag' % (_mit(bk, 'kWh') if bk is not None else 'eine einstellbare Menge'))
     if z.get('art') == 'speicher':
         w = _d(z.get('w'))
@@ -674,6 +674,7 @@ GRUENDE = [
     (r'keine Anmeldung -- laeuft ohne Steuerung \(Normalzustand(?: \(an\))?\)', L_ + ' ohne Steuerung'),
     (r'Leistung unlesbar, Start nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' Start nicht erkennbar'),
     (r'fertig(?: \(.*\))? -- Normalzustand', 'fertig'),
+    (r'kein frischer Plan -- wartet auf den zuletzt geplanten Start ' + GRUND_HM, 'wartet auf den Plan ' + STRICH + ' startet um {1} Uhr'),
     (r'(?:kein frischer Plan|Plan ohne Startzeit) -- wartet bis spaetestens ' + GRUND_HM, 'wartet auf den Plan ' + STRICH + ' startet sp' + AE + 'testens um {1} Uhr'),
     (r'Start erkannt(?: \(' + GRUND_N + r' W\))? -- wird angemeldet', 'von Hand gestartet ' + STRICH + ' die Steuerung ' + UE + 'bernimmt'),
     (r'Start gedrueckt -- wartet auf den Anlauf \(.*\)', 'Start gesendet ' + STRICH + ' wartet, bis das Ger' + AE + 't anl' + AE + 'uft'),
@@ -726,9 +727,16 @@ GRUENDE = [
     (r'Normalzustand \(Schutz netzladen_gesperrt_bei_netzgrenze\)', 'kein Laden aus dem Netz: der Hausanschluss ist ausgelastet'),
     (r'Normalzustand \(Schutz totmann_\w+\)', 'kein aktueller Plan ' + STRICH + ' Grundzustand'),
     (r'Normalzustand \(.*\)', 'eine Schutzregel h' + AE + 'lt den Grundzustand'),
+    (r'Hausanschluss ausgelastet: Pause bis ' + GRUND_HM, 'Pause bis {1} Uhr, der Hausanschluss ist ausgelastet'),   # ANSCHLUSS_LAST_V1
+    (r'Hausanschluss: Start wartet, frei sind ' + GRUND_N + ' kW, noetig ' + GRUND_N + ' kW', 'wartet, bis am Hausanschluss genug frei ist (frei {1} kW, n' + OE + 'tig {2} kW)'),
+    (r'Netz-Stopp: (?:Start wartet: )?Netzleistung nicht lesbar.*', 'gesperrt: die Netzleistung ist nicht lesbar'),   # NETZ_NIE_V1
+    (r'Netz-Stopp: (?:Start wartet: )?Netzbezug ' + GRUND_N + ' W.*', 'gesperrt: {1} W aus dem Netz'),
+    (r'Netz-Stopp: .*', 'gesperrt: ohne Netzstrom reicht es gerade nicht'),
+    (r'ABGELEHNT: Start wartet: Pause bis ' + GRUND_HM + '.*', 'Pause bis {1} Uhr'),
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Netzbezug ' + GRUND_N + ' W ueber ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W aus dem Netz, erlaubt sind {2} W'),
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Einspeisung ' + GRUND_N + ' W unter der Schwelle ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W ' + UE + 'brig, n' + OE + 'tig sind {2} W'),
     (r'ABGELEHNT: Start wartet: angesagt, .*', 'startet in ein bis zwei Minuten'),   # START_ANGESAGT_V1
+    (r'Start angesagt, .*', 'wird in wenigen Minuten umgestellt'),   # GERAET_ANGESAGT_V1
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: .*', 'startet noch nicht: die Netzleistung ist nicht lesbar'),
     (r'ABGELEHNT: Mindestlauf: \w+ erst ab ' + GRUND_HM + '.*', L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
     (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*nur mit dem Waechter in Home Assistant.*', 'wartet auf die Schutz-Automatik in Home Assistant'),
@@ -1085,6 +1093,13 @@ def selbsttest():
                             ('ABGELEHNT: Start wartet: angesagt, Home Assistant sichert ihn gleich ab (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet in ein bis zwei Minuten'),
                             ('ABGELEHNT: Start wartet: Einspeisung 800 W unter der Schwelle 1000 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 800 W \u00fcbrig, n\u00f6tig sind 1000 W'),
                             ('ABGELEHNT: Mindestlauf: gesperrt erst ab 14:28 (Lauf seit 17 min, Mindestlauf 30 min) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:28 Uhr (Mindestlaufzeit)'),
+                            ('Netz-Stopp: Start wartet: Netzbezug 800 W ueber 100 W', 'Puffer voll', 'Gesperrt: 800 W aus dem Netz'), ('Netz-Stopp: Netzbezug 640 W seit 120 s (Schwelle 100 W, 120 s)', None, 'Gesperrt: 640 W aus dem Netz'),
+                            ('Hausanschluss ausgelastet: Pause bis 18:05', None, 'Pause bis 18:05 Uhr, der Hausanschluss ist ausgelastet'),
+                            ('Hausanschluss: Start wartet, frei sind 1.2 kW, noetig 3.0 kW', None, 'Wartet, bis am Hausanschluss genug frei ist (frei 1,2 kW, n\u00f6tig 3 kW)'),
+                            ('Netz-Stopp: Start wartet: Netzleistung nicht lesbar (Netzleistung sensor.x: unavailable)', None, 'Gesperrt: die Netzleistung ist nicht lesbar'),
+                            ('Netz-Stopp: Start wartet: Einspeisung 200 W unter der Schwelle 900 W', None, 'Gesperrt: ohne Netzstrom reicht es gerade nicht'),
+                            ('ABGELEHNT: Start wartet: Pause bis 12:16 nach dem Netz-Stopp (Absicht) -- nichts geschrieben', 'Puffer voll', 'Pause bis 12:16 Uhr'),
+                            ('ABGELEHNT: Mindestlauf: gesperrt erst ab 11:33 (nach dem Netz-Stopp) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 11:33 Uhr (Mindestlaufzeit)'),
                             ('Normalzustand', 'x', 'Die App greift gerade nicht ein'), ('Absicht ab 14:00: neu', 'Puffer voll', GRUND_SONST)):   # ABSICHT_KLAR_V1
         pr(grund_klartext(gr_, None, pl_) == soll_, 'ABSICHT_KLAR_V1: ' + grund_klartext(gr_, None, pl_))
     # (7) KLARTEXT_PROBE_V1 (SATZ_V3): Gruende des Treibers V6 und je Phase ein Klartext

@@ -410,7 +410,7 @@ def mit_urlaub(d, S, weg):
             if s.get('tag_c') is not None:
                 s['tag_c'] += weg['dk']
         elif s['ab'] >= weg['wieder'] and d['bauart'] == 'raum':
-            voll = weg['dk'] / d['plus_k'] * d['voll_kwh'] if voll is None else voll
+            voll = weg['auf_kwh'] if voll is None else voll
             s['auf'] = e = max(0.0, min(voll, (d['kw'] * d['cop'] - bedarf_kw(d, s['t'], s.get('tag_c'))) * s['h'])); voll -= e
             if (s['t'] if s.get('tag_c') is None else s['tag_c']) >= GRENZE_C:   # so warm ist es draussen: das Haus kommt von selbst wieder hoch
                 s['auf'] = 0.0
@@ -425,11 +425,102 @@ def mit_urlaub(d, S, weg):
 SPEICHER_AUF_H = 48.0   # so lange vor der Rueckkehr laedt eine Speicherheizung wieder: zwei Naechte. Gesetzt
 
 
-def rueckkehr(d, S, weg, alt, jetzt):
-    """URLAUB_ALLE_V1 -> weg fuer dieses Geraet: ab wann heizt es wieder? Ein Raum so frueh, wie seine Heizung bei diesem Wetter fuer die dk Grad braucht (vorher immer gleich viele Stunden: ein grosser
-    Raum mit kleiner Heizung war bei der Rueckkehr kalt). Hat es begonnen, bleibt es dabei. Rein."""
-    w = dict(weg); bis = weg.get('bis'); da = S[0]['ab']   # das laufende Viertel zaehlt ganz: gerechnet wird um :07, das Viertel begann um :00
-    if weg['von'] <= jetzt:
+# AUFHEIZEN_GEMESSEN_V1 (Paket 49): Ein schwerer Raum kuehlt langsam aus und braucht genauso lange, bis er wieder warm ist. Mit fester Auskuehlzeit (45 h) und 20 Grad Soll kam er nach einer Woche mit
+# 17 Grad an. Jetzt misst er in jeder Abwesenheit selbst: beim Auskuehlen, wie langsam er abkuehlt (tau_h); an der Notgrenze und beim Aufheizen, wie viel Waerme er je Grad braucht (leer_je_k).
+# Im leeren Haus waermen weder Menschen noch Geraete: gerechnet wird mit GEWINN_LEER_K statt mit der Heizgrenze. Gerechnet wird mit dem schlechtesten Fall, den die Heizung am kaeltesten Tag schafft; misst sie noch mehr, gilt das.
+GEWINN_LEER_K = 1.0           # so viel waermer als draussen ist ein leeres Haus ohne Heizung (Annahme; mehr heisst nur, dass sie etwas zu frueh anfaengt)
+KUEHL_MIN_K = 1.5             # so weit muss er gefallen (oder beim Aufheizen gestiegen) sein, bevor die Messung gilt
+KUEHL_KLEMME = (10.0, 300.0)  # h
+KUEHL_ENDE_K = 0.3            # so nah an der Notgrenze haelt schon das Thermostat
+KUEHL_AUS = 0.05              # Anteil der Leistung, unter dem die Heizung aus ist
+KUEHL_LUECKE_H = 3.0          # so lange darf der Raumfuehler beim Messen fehlen
+HALT_H = 6.0                  # so lange muss sie die Notgrenze halten, bevor ihr Strom zaehlt
+ZURUECK_H = 6.0               # begonnenes Aufheizen endet nur, wenn es erst so viel spaeter noetig waere (ein Fehlwert hatte es ausgeloest)
+RAUM_C = (-20.0, 50.0)        # was ein Raumfuehler sagen kann (wie die Vorlage)
+
+
+def raum_stand(d, Z, alt, fort, stunde):
+    """-> (Raumtemperatur | None, {Stunde: Soll} der letzten 24 Stunden mit Angabe). Das Soll der Bewohner ist das hoechste davon: Wer waehrend der Nachtabsenkung abreist, will es trotzdem warm.
+    fort: Ein Thermostat steht dann auf der Notgrenze. Weder die noch der erste Lauf danach (der Treiber hat es noch nicht zurueckgestellt) sagt, was die Bewohner wollen."""
+    a = (Z.get(d['thermostat']) or {}).get('attributes') or {} if d['thermostat'] else {}
+    t = _zahl(a.get('current_temperature')) if d['thermostat'] else _zahl((Z.get(d['fuehler']) or {}).get('state')) if d['fuehler'] else None
+    s = _zahl(a.get('temperature')) if d['thermostat'] else soll_c(d, Z)
+    if d['thermostat'] and (fort or alt.get('fort') or ruht(d, Z)):
+        s = None
+    if s is not None and d['thermostat'] and alt.get('wort') == 'vorladen':
+        s -= d['plus_k']   # wir haben angehoben
+    solls = {k: v for k, v in (alt['solls'] if isinstance(alt.get('solls'), dict) else {}).items() if _zahl(v) is not None}
+    if s is not None:
+        solls[stunde] = max(s, solls.get(stunde, s))
+    return t if t is not None and RAUM_C[0] <= t <= RAUM_C[1] else None, {k: solls[k] for k in sorted(solls)[-24:]}
+
+
+def leer_messen(d, alt, t, soll, grenze, t_aussen, jetzt, kw, wie):
+    """ein Schritt der Messung in der Abwesenheit -> was der Merker davon behaelt: 'tau_h', 'leer_je_k' (bleiben fuer das naechste Mal), 'kuehl', 'halt', 'auf' (laufende Messungen), 'hoechst' (waermer
+    kann er nicht mehr sein: so weit kuehlt auch das traegste Haus aus; ein stehengebliebener Fuehler faellt damit nicht auf 'es fehlt nichts' herein). kw = Leistung der Heizung oder None."""
+    r = gemerkt(alt); draussen = t_aussen + GEWINN_LEER_K
+    std = (jetzt - (_zeit(alt.get('stand')) or jetzt)).total_seconds() / 3600.0; std = std if 0 <= std <= KUEHL_LUECKE_H else 0.0
+    h = _zahl(alt.get('hoechst')); h = soll if h is None or not alt.get('fort') else h; r['hoechst'] = round(max(grenze, h - max(0.0, h - draussen) * std / KUEHL_KLEMME[1]), 3)
+    tief = _zahl(alt.get('tief')) if alt.get('fort') else None; neu_tief = t is not None and (tief is None or t < tief)   # nur ein neuer Tiefststand ist Auskuehlen: haelt die Heizung oder faellt nach dem Heizen bloss die warme Luft, sagt das nichts ueber die Waende
+    if t is not None or tief is not None:
+        r['tief'] = t if neu_tief else tief
+    lauf = {k: alt[k] for k in ('kuehl', 'halt', 'auf') if isinstance(alt.get(k), dict) and all(_zahl(alt[k].get(x)) is not None for x in ('ab', 'kh', 'kwh', 'h')) and _zeit(alt[k].get('bis'))}
+    if t is None:
+        return dict(r, **lauf)   # eine kurze Luecke ueberbrueckt der naechste Wert
+    was = 'auf' if alt.get('auf_bis') is not None else 'halt' if t <= grenze + KUEHL_ENDE_K else 'kuehl'
+    if was == 'auf' and h is not None:
+        r['hoechst'] = h   # seit sie heizt, gilt der Wert vom Beginn
+    if was == 'kuehl' and (kw or 0.0) > KUEHL_AUS * d['kw'] or was != 'kuehl' and kw is None or was == 'halt' and wie == 'Thermostat' or was == 'auf' and t > soll - KUEHL_MIN_K:
+        return r   # hier sagt der Schritt nichts: sie heizt noch, oder niemand weiss, wie stark (ein Thermostat meldet nur, dass es heizt; beim Aufheizen ist das volle Leistung)
+    m = lauf.get(was) or {'ab': t, 'kh': 0.0, 'kwh': 0.0, 'h': 0.0, 'bis': jetzt.isoformat(timespec='seconds')}
+    e = (jetzt - _zeit(m['bis'])).total_seconds() / 3600.0
+    if not 0 <= e <= KUEHL_LUECKE_H:
+        m, e = {'ab': t, 'kh': 0.0, 'kwh': 0.0, 'h': 0.0}, 0.0
+    m = {'ab': m['ab'], 'kh': round(m['kh'] + (t - draussen) * e, 3), 'kwh': round(m['kwh'] + (kw or 0.0) * d['cop'] * e, 4), 'h': round(m['h'] + e, 4), 'bis': jetzt.isoformat(timespec='seconds')}
+    dt_, klemme = t - m['ab'], lambda x: round(min(LERN_KLEMME[1] * d['je_k'], max(LERN_KLEMME[0] * d['je_k'], x)), 5)
+    if was == 'kuehl' and neu_tief and -dt_ >= KUEHL_MIN_K and m['kh'] > 0:
+        r['tau_h'] = round(min(KUEHL_KLEMME[1], max(KUEHL_KLEMME[0], m['kh'] / -dt_)), 1)
+    elif was == 'halt' and m['h'] >= HALT_H and m['kh'] > 0:
+        r['leer_je_k'] = klemme(m['kwh'] / m['kh'])
+    elif was == 'auf' and dt_ >= KUEHL_MIN_K and r.get('tau_h') and m['kh'] > 0:
+        r['leer_je_k'] = klemme(m['kwh'] / (r['tau_h'] * dt_ + m['kh']))
+    return dict(r, **{was: m})
+
+
+def gemerkt(alt):
+    """was ein Raum aus frueheren Abwesenheiten weiss: seine Auskuehlzeit und seinen Bedarf je Grad im leeren Haus"""
+    return {k: alt[k] for k in ('tau_h', 'leer_je_k') if _zahl(alt.get(k))}
+
+
+def aufheizen(d, S, w, t, soll, grenze, tau, je_k):
+    """-> (Beginn | None, fehlende kWh Waerme bei diesem Beginn): der spaeteste Schritt, ab dem die Heizung den Raum bis zur Rueckkehr auf sein Soll bringt; reicht es nie, der erste. Bis dahin
+    kuehlt er aus und haelt dann die Notgrenze. Gerechnet mit dem Bedarf des warmen Raums: das ist die Reserve. Rein."""
+    bis = w['bis']; T, x = [], t
+    for s in S:   # so kalt ist er zu Beginn jedes Schritts, wenn bis dahin niemand heizt
+        T.append(x)
+        if s['ab'] >= w['von']:
+            x = min(soll, max(grenze, x - (x - GEWINN_LEER_K - s['t']) * s['h'] / tau))
+    frei = lambda s: max(0.0, d['kw'] * d['cop'] - je_k * max(0.0, soll - GEWINN_LEER_K - s['t']))
+    luecke = max(0.0, (bis - S[-1]['ab']).total_seconds() / 3600.0 - S[-1]['h'])   # so weit liegt die Rueckkehr hinter dem letzten bekannten Schritt
+    hat = frei(S[-1]) * luecke; brauch = lambda i: je_k * tau * max(0.0, soll - T[i]); ab, kwh = None, 0.0
+    if luecke >= SPEICHER_AUF_H or hat >= brauch(-1):   # noch lange hin: das Wetter der Rueckkehr kennt niemand; oder es reicht, danach zu beginnen
+        return None, brauch(-1)
+    for i in reversed(range(len(S))):
+        s = S[i]
+        if not w['von'] <= s['ab'] < bis:
+            continue
+        hat += frei(s) * s['h']; ab, kwh = s['ab'], brauch(i)
+        if hat >= kwh:
+            break
+    return ab, kwh
+
+
+def rueckkehr(d, S, weg, alt, jetzt, raum=None, soll=None):
+    """URLAUB_ALLE_V1 -> weg fuer dieses Geraet: ab wann heizt es wieder? Ein Raum so frueh, wie seine Heizung bei diesem Wetter fuer die fehlenden Grad braucht (AUFHEIZEN_GEMESSEN_V1; vorher immer
+    gleich viele Stunden: ein grosser Raum mit kleiner Heizung war bei der Rueckkehr kalt). raum None: so kalt wie die Notgrenze; soll None: dk Grad darueber. Hat es begonnen, bleibt es dabei. Rein."""
+    w = dict(weg); bis = weg.get('bis'); da = S[0]['ab']; alt = alt or {}   # das laufende Viertel zaehlt ganz: gerechnet wird um :07, das Viertel begann um :00
+    fort = weg['von'] <= jetzt
+    if fort:
         w['von'] = min(weg['von'], da)
     if bis is None:
         return w
@@ -437,15 +528,17 @@ def rueckkehr(d, S, weg, alt, jetzt):
         v_ = weg.get('vorlauf') or weg['von']; w['von'] = min(v_, da) if v_ <= jetzt else v_; w['wieder'] = min(weg['wieder'], bis - dt.timedelta(hours=SPEICHER_AUF_H))
         w['mehr'] = weg.get('begann') is None or weg['begann'] < w['wieder']   # war es ueberhaupt kuehler?
         return w
-    voll = weg['dk'] / d['plus_k'] * d['voll_kwh']
-    luecke = max(0.0, (bis - S[-1]['ab']).total_seconds() / 3600.0 - S[-1]['h'])   # so weit liegt die Rueckkehr hinter dem letzten bekannten Schritt
-    voll -= max(0.0, d['kw'] * d['cop'] - bedarf_kw(d, S[-1]['t'], S[-1].get('tag_c'))) * luecke
-    for s in reversed([s for s in S if w['von'] <= s['ab'] < bis]):
-        if voll <= 1e-9 or luecke >= SPEICHER_AUF_H:   # noch lange hin: das Wetter der Rueckkehr kennt niemand
-            break
-        voll -= max(0.0, (d['kw'] * d['cop'] - bedarf_kw(d, s['t'], s.get('tag_c'))) * s['h']); w['wieder'] = min(w['wieder'], s['ab'])
-    if (alt or {}).get('auf_bis') == int(bis.timestamp()):
-        w['wieder'] = min(w['wieder'], da)
+    grenze = weg['grenze']; soll = grenze + weg['dk'] if soll is None else soll; w['dk'] = max(0.0, soll - grenze)
+    ist = raum = raum if raum is not None else grenze if fort else soll
+    if fort:
+        raum = min(raum, _zahl(alt.get('hoechst')) or raum)
+    tau = _zahl(alt.get('tau_h')) or TAU_RAUM_H; je_k = _zahl(alt.get('leer_je_k')) or 0.0
+    je_k = max(d['je_k'] / RAUM_ANTEIL, je_k)   # die Messung hebt den schlechtesten Fall an, sie senkt ihn nie: sonst bricht ein Raum mit schnell warmer Luft und kalten Waenden das Aufheizen ab
+    ab, w['auf_kwh'] = aufheizen(d, S, w, raum, soll, grenze, tau, je_k)
+    if alt.get('auf_bis') == int(bis.timestamp()) and (ab is None or (ab - da).total_seconds() < ZURUECK_H * 3600.0):
+        ab, w['auf_kwh'] = da, je_k * tau * max(0.0, soll - ist)
+    if ab is not None:
+        w['wieder'] = min(w['wieder'], ab)
     return w
 
 
@@ -464,8 +557,16 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None):
             d = dict(d, je_k=g[0], je_k_quelle=g[1], voll_kwh=d['voll_kwh'] * (f if d['bauart'] == 'raum' else 1.0), sicher=SICHER if d['bauart'] == 'speicher' else 1.0)
         stellt = scharf is None or bool(scharf(d['stellweg']))
         w_ = weg if stellt and (d['bauart'] == 'raum' or (weg or {}).get('speicher')) else None
-        w_ = rueckkehr(d, S, w_, alt, jetzt) if w_ is not None else None; Sd = mit_urlaub(d, S, w_)
-        neu = fortschreiben(d, alt, Z, Sd[0]['t'], jetzt, sum(bedarf_kw(d, s['t']) * s['h'] for s in Sd[:96]), weg is not None and weg['von'] <= jetzt < weg['bis'])   # 96 Viertel; auch wer selbst herunterstellt, verfaelscht sonst das Gelernte
+        fort = weg is not None and weg['von'] <= jetzt < weg['bis']; t_ = s_ = None; mess = {}
+        if d['bauart'] == 'raum':
+            t_, solls = raum_stand(d, Z, alt or {}, fort, jetzt.isoformat(timespec='hours')); s_ = max(solls.values(), default=None); mess = gemerkt(alt or {})   # gilt auch beim naechsten Mal
+            if fort and w_ is not None:
+                steht = _zahl(((Z.get(d['thermostat']) or {}).get('attributes') or {}).get('temperature')) if d['thermostat'] and (alt or {}).get('fort') else None   # manches Thermostat geht nicht bis zur Notgrenze: dann haelt es schon darueber
+                mess = leer_messen(d, alt or {}, t_, weg['grenze'] + weg['dk'] if s_ is None else s_, max(weg['grenze'], steht or 0.0), S[0]['t'], jetzt, *strom(d, Z))
+            mess.update({'solls': solls} if solls else {}, **({'fort': True} if fort else {}))
+        w_ = rueckkehr(d, S, w_, dict(alt or {}, **dict(mess, **({'tau_h': None, 'leer_je_k': None} if m.get('lernen_aus') else {}))), jetzt, t_, s_) if w_ is not None else None; Sd = mit_urlaub(d, S, w_)
+        neu = fortschreiben(d, alt, Z, Sd[0]['t'], jetzt, sum(bedarf_kw(d, s['t']) * s['h'] for s in Sd[:96]), fort)   # 96 Viertel; auch wer selbst herunterstellt, verfaelscht sonst das Gelernte
+        neu.update(mess)
         if w_ is not None and d['bauart'] == 'raum' and max(w_['von'], w_['wieder']) <= jetzt < w_['bis']:
             neu['auf_bis'] = int(w_['bis'].timestamp())   # begonnen bleibt begonnen
         x0 = neu['inhalt_kwh']; an0 = (alt or {}).get('wort') in ('gern', 'vorladen')
@@ -694,8 +795,8 @@ def selbsttest():
         open(os.path.join(h_, MERKER_REL), 'w').write('{'); ck('Merker kaputt: leer', merker_lesen(h_)['dinge'] == {})
         merker_schreiben(h_, {'fassung': FASSUNG, 'dinge': {'a': {'inhalt_kwh': 24.0}}}); ck('Grundlast: voller Nachtspeicher ohne Messung zieht nichts', abzug(An(a=zwei), {'switch.a': zd('on')}, (), h_)[0][1] == 0.0)
     # URLAUB_ALLE_V1: niemand da von +6 h bis +60 h, zurueck bei +72 h
-    U = achse(); weg = {'von': q0 + dt.timedelta(hours=6), 'wieder': q0 + dt.timedelta(hours=60), 'bis': q0 + dt.timedelta(hours=72), 'dk': 6.0, 'speicher': True}; Zu = {'switch.a': zd('off'), 'sensor.t': zd(20.0), 'sensor.w': zd(0)}; mu_ = {'dinge': {}}
-    Su = mit_urlaub(ra, U, weg); i6, i60 = (next(i for i, s in enumerate(U) if s['ab'] >= weg[k_]) for k_ in ('von', 'wieder'))
+    U = achse(); weg = {'von': q0 + dt.timedelta(hours=6), 'wieder': q0 + dt.timedelta(hours=60), 'bis': q0 + dt.timedelta(hours=72), 'dk': 6.0, 'grenze': 14.0, 'speicher': True}; wega = dict(weg, auf_kwh=6.0 / ra['plus_k'] * ra['voll_kwh']); Zu = {'switch.a': zd('off'), 'sensor.t': zd(20.0), 'sensor.w': zd(0)}; mu_ = {'dinge': {}}
+    Su = mit_urlaub(ra, U, wega); i6, i60 = (next(i for i, s in enumerate(U) if s['ab'] >= weg[k_]) for k_ in ('von', 'wieder'))
     pn, pu = planen(ra, U, 0.0, False, 0.08), planen(ra, Su, 0.0, False, 0.08)
     ck('Urlaub: davor wie immer, darin weniger Bedarf und nie vorgeheizt', Su[:i6] == U[:i6] and any(pn['an'][i6:i60]) and not any(pu['an'][i6:i60]) and 0 < sum(pu['kwh'][i6:i60]) < 0.75 * sum(pn['kwh'][i6:i60]), (sum(pu['kwh'][i6:i60]), sum(pn['kwh'][i6:i60])))
     auf = sum(s.get('auf', 0.0) for s in Su); ck('Urlaub: vor der Rueckkehr werden die 6 Grad wieder aufgeheizt, so schnell sie kann', abs(auf - 6.0 / ra['plus_k'] * ra['voll_kwh']) < 1e-6 and all(s.get('auf', 0) == 0 for s in Su[:i60]) and pu['kwh'][i60] > 0.99 * ra['kw'] * U[i60]['h'], auf)
@@ -703,31 +804,92 @@ def selbsttest():
     R_ = lambda d, w, **k_: rechnen([d], Zu, mu_, q0, U, 0.08, 192, weg=w, **k_)[0][d['id']]['kwh_48h']
     weit = dict(weg, wieder=q0 + dt.timedelta(hours=130), bis=q0 + dt.timedelta(hours=142))
     ck('Urlaub: Speicherheizung laedt weniger, ohne Raumfuehler im Haus wie immer, ein Geraet ohne die App auch', R_(sp, weit) < R_(sp, None) == R_(sp, dict(weit, speicher=False)) and R_(ra, weit, scharf=lambda n: False) == R_(ra, None, scharf=lambda n: False) > R_(ra, weit), (R_(sp, weit), R_(sp, None)))
-    st_ = lambda x: (x - q0).total_seconds() / 3600.0; klein = dict(ra, kw=ra['kw'] / 3.0); w3 = [st_(rueckkehr(d_, U, weg, None, q0)['wieder']) for d_ in (dict(ra, kw=ra['kw'] * 5), klein)]
-    e_ = rueckkehr(klein, U, weg, None, q0)['wieder']; hub = sum(max(0.0, (klein['kw'] * klein['cop'] - bedarf_kw(klein, s['t'], s.get('tag_c'))) * s['h']) for s in U if e_ <= s['ab'] < weg['bis']); br = 6.0 / klein['plus_k'] * klein['voll_kwh']
-    ck('Urlaub: eine kleine Heizung faengt frueher an, genau so frueh, wie sie braucht; eine grosse nie spaeter als eingestellt', w3[0] == 60.0 and 6.0 <= w3[1] < 60.0 and (hub >= br > hub - 2.0 * klein['kw'] * klein['cop'] or w3[1] == 6.0), (w3, hub, br))
-    ck('Urlaub: begonnenes Aufheizen bleibt fuer diese Rueckkehr', st_(rueckkehr(ra, U, dict(weg, von=q0), {'auf_bis': int(weg['bis'].timestamp())}, q0)['wieder']) == 0.0 and st_(rueckkehr(ra, U, weg, {'auf_bis': 5}, q0)['wieder']) > 0.0
+    st_ = lambda x: (x - q0).total_seconds() / 3600.0; ge = dict(ra, je_k_quelle='gemessen'); klein = dict(ge, kw=ra['kw'] / 1.15); w3 = [st_(rueckkehr(d_, U, weg, None, q0)['wieder']) for d_ in (dict(ge, kw=ra['kw'] * 5), klein)]
+    r3 = rueckkehr(klein, U, weg, None, q0); hub = sum(max(0.0, klein['kw'] * klein['cop'] - klein['je_k'] / RAUM_ANTEIL * (19.0 - s['t'])) * s['h'] for s in U if r3['wieder'] <= s['ab'] < weg['bis'])
+    ck('Urlaub: eine kleine Heizung faengt frueher an, genau so frueh, wie sie braucht; eine grosse nie spaeter als eingestellt', w3[0] == 60.0 and 6.0 < w3[1] < 60.0 and hub >= r3['auf_kwh'] > hub - 2.0 * klein['kw'] * klein['cop'], (w3, hub, r3['auf_kwh']))
+    fr_ = dict(weg, von=q0, wieder=q0 + dt.timedelta(hours=5), bis=q0 + dt.timedelta(hours=5)); ck('Urlaub: begonnenes Aufheizen bleibt fuer diese Rueckkehr', st_(rueckkehr(ge, U, fr_, {'auf_bis': int(fr_['bis'].timestamp()), 'tau_h': 10.0}, q0, 20.0, 20.0)['wieder']) == 0.0 < st_(rueckkehr(ge, U, fr_, {'tau_h': 10.0}, q0, 20.0, 20.0)['wieder']) and st_(rueckkehr(ge, U, weg, {'auf_bis': 5}, q0)['wieder']) > 0.0
        and rechnen([ra], Zu, mu_, q0, U, 0.08, 192, weg=dict(weg, von=q0, wieder=q0))[1]['ra'].get('auf_bis') == int(weg['bis'].timestamp()) and 'auf_bis' not in rechnen([ra], Zu, mu_, q0, U, 0.08, 192, weg=weg)[1]['ra'])
     ws = rueckkehr(sp, U, dict(weit, vorlauf=q0, begann=weit['von']), None, q0); Sp = mit_urlaub(sp, U, ws); a_, b_ = (next(i for i, s in enumerate(U) if s['ab'] >= x_) for x_ in (ws["wieder"], q0 + dt.timedelta(hours=142)))
     ck('Urlaub: die Speicherheizung laedt zwei Naechte vor der Rueckkehr wieder, und mehr als sonst', st_(ws["wieder"]) == 94.0 and ws['von'] == q0 and Sp[a_ - 1]['t'] == U[a_ - 1]['t'] + 6.0 and Sp[a_]['t'] == U[a_]['t'] - 6.0 and Sp[b_]['t'] == U[b_]['t'], st_(ws['wieder']))
-    heiss = mit_urlaub(ra, [dict(s, t=28.0, tag_c=28.0) for s in U], weg); ck('Urlaub: ist es draussen warm, heizt vor der Rueckkehr niemand auf', all(not s.get('auf') for s in heiss) and heiss[0]['t'] == 28.0)
+    heiss = mit_urlaub(ra, [dict(s, t=28.0, tag_c=28.0) for s in U], wega); ck('Urlaub: ist es draussen warm, heizt vor der Rueckkehr niemand auf', all(not s.get('auf') for s in heiss) and heiss[0]['t'] == 28.0)
     j7 = q0 + dt.timedelta(minutes=7); w7 = dict(weg, von=j7, vorlauf=j7)
     ck('Urlaub: gerechnet wird um :07, trotzdem zaehlt das laufende Viertel ganz zur Abwesenheit und zum begonnenen Aufheizen', all(rueckkehr(d_, U, w7, None, j7)['von'] == q0 and mit_urlaub(d_, U, rueckkehr(d_, U, w7, None, j7))[0]['t'] == U[0]['t'] + 6.0 for d_ in (ra, sp))
-       and rueckkehr(ra, U, w7, {'auf_bis': int(weg['bis'].timestamp())}, j7)['wieder'] == q0 and rueckkehr(ra, U, w7, None, q0)['von'] == j7)
+       and rueckkehr(ge, U, w7, {'auf_bis': int(weg['bis'].timestamp()), 'tau_h': 300.0}, j7)['wieder'] == q0 and rueckkehr(ra, U, w7, None, q0)['von'] == j7)
     Uk = [dict(s, t=-10.0) for s in U]; e7 = U[-1]['ab'] + dt.timedelta(hours=U[-1]['h']); fern = lambda d_, S_, h_: st_(rueckkehr(d_, S_, dict(weg, von=q0, wieder=e7 + dt.timedelta(hours=h_ - 1), bis=e7 + dt.timedelta(hours=h_)), None, q0)['wieder']) - st_(e7)
-    zu_klein = dict(ra, kw=0.1); f_ = (fern(zu_klein, Uk, 300), fern(zu_klein, Uk, 10), fern(dict(ra, kw=ra['kw'] * 5), U, 10))
+    zu_klein = dict(ra, kw=0.1); f_ = (fern(zu_klein, Uk, 300), fern(zu_klein, Uk, 10), fern(dict(ge, kw=ra['kw'] * 5), U, 10))
     ck('Urlaub: liegt die Rueckkehr weit hinter dem bekannten Wetter, heizt noch niemand auf; liegt sie knapp dahinter, zaehlt die Luecke mit', f_[0] == 299.0 and f_[1] < 0.0 and f_[2] == 9.0, f_)
     kurz = rueckkehr(sp, U, dict(weg, begann=q0 + dt.timedelta(hours=30)), None, q0); ck('Urlaub: war es kaum weg, aendert sich an der Speicherheizung nichts', kurz['mehr'] is False and mit_urlaub(sp, U, dict(kurz, von=q0 + dt.timedelta(hours=30))) == U, kurz)
     au_ = {'stand': (q0 - dt.timedelta(minutes=15)).isoformat(), 'inhalt_kwh': 5.0, 'seit_voll': {'kwh': 3.0, 'kh': 20.0}}; w1 = dict(weg, von=q0); mr, ms = dict(ra, messung=['sensor.w']), dict(sp, messung=['sensor.w'])
     M_ = lambda d, w, **k_: rechnen([d], Zu, {'dinge': {d['id']: au_}}, q0, U, 0.08, 192, weg=w, **k_)[1][d['id']]
     ck('Urlaub: aus der Abwesenheit lernt niemand den Bedarf, eine angefangene Ladung zaehlt nicht', M_(mr, None)['tage'] and not M_(mr, w1)['tage'] and not M_(mr, w1, scharf=lambda n: False)['tage'] and M_(ms, None)['seit_voll'] and M_(ms, w1)['seit_voll'] is None, (M_(mr, w1), M_(ms, w1)))
+    # AUFHEIZEN_GEMESSEN_V1: ein gerechneter Raum faehrt durch eine Abwesenheit, alle 15 min fragt er leer_messen und rueckkehr. gewinn = so viel waermer als draussen ist er ohne Heizung
+    def raum_faehrt(tau, soll=20.0, aussen=-3.0, stunden=120, d=ra, merk=None, mehr=1.0, gewinn=1.0, wie='Schalter', sieht=lambda i, t: t, haelt=14.0, wand=None):
+        weg_ = {'von': q0, 'bis': q0 + dt.timedelta(hours=stunden), 'dk': 6.0, 'grenze': 14.0}; weg_['wieder'] = weg_['bis'] - dt.timedelta(hours=12)
+        t = tief = tw_ = soll; m_ = dict(merk or {}); beginn, kw_, U_, kwh = None, 0.0, d['kw'] * d['cop'] / 27.0 * RAUM_ANTEIL * mehr, 0.0
+        for i in range(4 * stunden):
+            j = q0 + dt.timedelta(minutes=15 * i); S_ = [{'ab': j + dt.timedelta(hours=k), 'h': 1.0, 't': aussen} for k in range(168)]; f_ = sieht(i, t)
+            mess = leer_messen(d, m_, f_, soll, 14.0, aussen, j, None if wie is None else d['kw'] if wie == 'Thermostat' and kw_ > 0 else kw_, wie)
+            r_ = rueckkehr(d, S_, dict(weg_, von=j), dict(m_, **mess), j, f_, soll); auf_ = r_['wieder'] <= j
+            m_ = dict(mess, fort=True, stand=j.isoformat(), **({'auf_bis': int(weg_['bis'].timestamp())} if auf_ else {})); beginn = stunden - i / 4.0 if auf_ and beginn is None else beginn if auf_ else None
+            zu = U_ * (t - gewinn - aussen); a_, zw = (1.0, 0.0) if wand is None else (wand[0], wand[1] * U_ * (t - tw_)); heiz = min(d['kw'] * d['cop'], max(0.0, zu + zw + U_ * tau * a_ * ((soll if auf_ else haelt) - t) / 0.25))
+            t += (heiz - zu - zw) * 0.25 / (U_ * tau * a_); tw_ += zw * 0.25 / (U_ * tau * (1.0 - a_)) if zw else 0.0; tief = min(tief, t); kw_ = heiz / d['cop']; kwh += kw_ * 0.25
+        return round(t, 2), round(tief, 2), beginn, m_, round(kwh, 1)
+    f1, f4 = raum_faehrt(90.0), raum_faehrt(15.0, d=ge); alt_ = lambda t_: [x for x in ('kuehl', 'halt', 'auf') if x in t_[3]]
+    ck('Aufheizen gemessen: ein schwerer Raum ist nach einer Woche warm und war unterwegs trotzdem auf der Notgrenze', raum_faehrt(90.0, stunden=178)[0] >= 19.8 and raum_faehrt(90.0, stunden=178)[1] < 14.1, raum_faehrt(90.0, stunden=178))
+    ck('Aufheizen gemessen: ein leichter Raum faengt kaum frueher an als eingestellt', f4[0] >= 19.8 and 12.0 <= f4[2] <= 18.0, f4)
+    ck('Aufheizen gemessen: Auskuehlzeit und Bedarf stimmen und bleiben fuer das naechste Mal', abs(f1[3]['tau_h'] - 90.0) < 2.0 and abs(f4[3]['tau_h'] - 15.0) < 2.0 and abs(f1[3]['leer_je_k'] / ra['je_k'] - 1.0) < 0.05, (f1[3], f4[3]))
+    v_ = [raum_faehrt(90.0, soll=c_, aussen=a_, stunden=178, gewinn=g_, wie=w_) for c_, a_, g_, w_ in ((24.0, 0.0, 5.0, 'Thermostat'), (22.0, 8.0, 3.0, 'Schalter'), (24.0, 3.0, 1.0, 'Schalter'), (22.0, -5.0, 0.5, None))]
+    ck('Aufheizen gemessen: auch bis 22 und 24 Grad, bei mildem Wetter und mit mehr oder weniger geschenkter Waerme', all(x_[0] >= c_ - 0.2 for x_, c_ in zip(v_, (24.0, 22.0, 24.0, 22.0))), [x_[:3] for x_ in v_])
+    f6 = [raum_faehrt(45.0, mehr=1.35, stunden=h_, wie=w_) for h_, w_ in ((34, 'Schalter'), (82, 'Schalter'), (120, 'Thermostat'), (120, None))]
+    ck('Aufheizen gemessen: braucht der Raum ein Drittel mehr als gedacht, wird er trotzdem warm, auch wenn niemand die Leistung misst', all(x_[0] >= 19.8 for x_ in f6) and abs(f6[1][3]['leer_je_k'] / ra['je_k'] - 1.35) < 0.07, f6)
+    f7 = raum_faehrt(60.0, mehr=1.7, wie='Thermostat', merk={'tau_h': 60.0}); f8 = raum_faehrt(60.0, mehr=1.7, wie='Thermostat', merk={k_: f7[3][k_] for k_ in ('tau_h', 'leer_je_k') if k_ in f7[3]})
+    ck('Aufheizen gemessen: das Aufheizen selbst zeigt den Bedarf; braucht der Raum mehr als den schlechtesten Fall, faengt sie beim naechsten Mal frueher an', abs(f7[3].get('leer_je_k', 0) / ra['je_k'] - 1.7) < 0.09 and f8[0] >= 19.8 and f8[2] > f7[2] + 3.0, (f7, f8))
+    fw = [raum_faehrt(90.0, aussen=0.0, mehr=1.3, stunden=h_, wand=(a_, k_)) for a_, k_ in ((0.1, 10.0), (0.2, 8.0), (0.3, 8.0)) for h_ in (58, 82, 130)]
+    ck('Aufheizen gemessen: schnell warme Luft vor kalten Waenden bricht das Aufheizen nicht ab', all(x_[0] >= 19.5 for x_ in fw), [x_[:3] for x_ in fw])
+    f5 = raum_faehrt(90.0, d=dict(ge, kw=ra['kw'] * 0.62)); ck('Aufheizen gemessen: reicht die Heizung kaum, kuehlt er nur so weit aus, wie sie wieder aufholt', f5[0] >= 19.5 and f5[1] > 16.0, f5[:3])
+    f9 = [raum_faehrt(90.0, stunden=178, sieht=x_)[:3] for x_ in (lambda i, t: None if i > 400 else t, lambda i, t: None if i % 8 == 3 else t, lambda i, t: 20.0, lambda i, t: 20.0 if i > 40 else t)]
+    ck('Aufheizen gemessen: Raumfuehler tot, zeitweise tot oder stehengeblieben -- der Raum wird trotzdem warm', all(x_[0] >= 19.5 for x_ in f9), f9)
+    fx, fy = [raum_faehrt(150.0, d=ge, stunden=82, aussen=3.0, merk={'tau_h': 150.0}, sieht=x_) for x_ in (lambda i, t: -15.0 if i == 30 else t, lambda i, t: t)]; ck('Aufheizen gemessen: ein einzelner Fehlwert laesst nicht bis zur Rueckkehr durchheizen', fx[0] >= 19.8 and fx[2] < fy[2] + 6.0 and fx[4] < fy[4] + 3.0, (fx, fy))
+    lm_ = lambda t_: leer_messen(ge, {'fort': True, 'tief': 15.0, 'tau_h': 80.0, 'hoechst': 20.0, 'stand': q0.isoformat(), 'kuehl': {'ab': 19.0, 'kh': 60.0, 'kwh': 0.0, 'h': 4.0, 'bis': q0.isoformat()}}, t_, 20.0, 14.0, 0.0, q0 + dt.timedelta(minutes=15), 0.0, 'Schalter')
+    ck('Aufheizen gemessen: faellt nach dem Heizen nur die warme Luft, ist das kein Auskuehlen; erst ein neuer Tiefststand zaehlt', lm_(16.0)['tau_h'] == 80.0 and lm_(16.0)['tief'] == 15.0 and lm_(14.9)['tau_h'] < 40.0 and lm_(14.9)['tief'] == 14.9, (lm_(16.0), lm_(14.9)))
+    fh = raum_faehrt(45.0, d=ge, wie='Thermostat', stunden=240, haelt=16.0); ck('Aufheizen gemessen: ein Klimageraet, das nicht unter 16 Grad geht, haelt dort -- das ist kein Auskuehlen', fh[0] >= 19.8 and fh[3]['tau_h'] < 60.0, fh)
+    zu_ = {'bis': (q0 - dt.timedelta(minutes=15)).isoformat(), 'kwh': 0.0, 'h': 5.75}; au2 = {'fort': True, 'stand': zu_['bis'], 'hoechst': 19.0, 'kuehl': dict(zu_, ab=20.0, kh=100.0), 'halt': dict(zu_, ab=14.0, kh=80.0, kwh=5.0), 'tau_h': 70.0}
+    A_ = lambda t_=17.0, kw_=0.0, wie_='Schalter', **k_: leer_messen(ra, dict(au2, **k_), t_, 20.0, 14.0, -3.0, q0, kw_, wie_); alt1 = (q0 - dt.timedelta(hours=4)).isoformat()
+    ck('Aufheizen gemessen: ausgekuehlt wird nur ohne Heizung, ab 1,5 Grad, hoechstens 3 Stunden ohne Fuehler', A_()['tau_h'] == round((100.0 + 19.0 * 0.25) / 3.0, 1) and A_(kw_=0.5)['tau_h'] == 70.0 == A_(t_=19.0)['tau_h'] == A_(auf_bis=1)['tau_h'] and 'kuehl' not in A_(kw_=0.5)
+       and A_(kuehl=dict(au2['kuehl'], bis=alt1))['kuehl']['ab'] == 17.0 and A_(t_=None)['kuehl'] == au2['kuehl'] and A_(kuehl={})['kuehl']['ab'] == 17.0, (A_(), A_(kw_=0.5), A_(t_=19.0)))
+    ck('Aufheizen gemessen: der Strom an der Notgrenze zaehlt ab 6 Stunden, vom Thermostat nie, hoechstens das 2,5-fache', abs(A_(t_=14.0, kw_=0.4)['leer_je_k'] - 5.1 / 84.0) < 1e-4 and 'leer_je_k' not in A_(t_=14.0, kw_=0.4, wie_='Thermostat') and 'leer_je_k' not in A_(t_=14.0, halt=dict(au2['halt'], h=5.5))
+       and abs(A_(t_=14.0, halt=dict(au2['halt'], kwh=50.0))['leer_je_k'] - 2.5 * ra['je_k']) < 1e-4, A_(t_=14.0, kw_=0.4))
+    kt = _block('raum'); kt['schalten'] = {'art': 'thermostat', 'entity': 'climate.a'}; kt = lesen('k', kt); Zt = lambda s_, z_='heat', t_=20.0: {'climate.a': dict(zd(z_), attributes={'temperature': s_, 'current_temperature': t_})}
+    Rt = lambda Z_, w_, alt_: rechnen([kt], Z_, {'dinge': {'k': alt_}}, q0, U, 0.08, 192, weg=w_); wg = dict(weg, von=q0); so_ = lambda *x_: max(Rt(*x_)[1]['k']['solls'].values()); tag_ = {'wort': 'frei', 'solls': {'2025-01-01T10': 22.0}}
+    ck('Aufheizen gemessen: das Soll kommt aus dem Alltag -- nicht von der Notgrenze, nicht aus der Kuehlung, nicht vom ersten Lauf danach, nicht vom Vorladen, nicht nur aus der Nacht', so_(Zt(22.0), None, {}) == 22.0 == so_(Zt(23.5), None, {'wort': 'vorladen'})
+       and so_(Zt(17.0), None, tag_) == 22.0 == so_(Zt(26.0, 'cool'), None, tag_) == so_({}, None, tag_) and Rt(Zt(14.0, t_=15.0), wg, tag_)[1]['k']['solls'] == tag_['solls'] == Rt(Zt(14.0), None, dict(tag_, fort=True))[1]['k']['solls'], Rt(Zt(17.0), None, tag_)[1]['k'])
+    mk_ = {'fort': True, 'stand': (q0 - dt.timedelta(minutes=15)).isoformat(), 'tau_h': 45.0, 'tief': 17.0, 'hoechst': 20.0, 'kuehl': {'ab': 20.0, 'kh': 400.0, 'kwh': 0.0, 'h': 20.0, 'bis': (q0 - dt.timedelta(minutes=15)).isoformat()}}
+    K_ = lambda s_, t_: Rt({'climate.a': dict(zd('heat'), attributes={'temperature': s_, 'current_temperature': t_, 'hvac_action': 'idle'})}, wg, mk_)[1]['k']
+    ck('Aufheizen gemessen: ein Thermostat, das nur bis 16 Grad geht, haelt dort; das Halten zaehlt nicht als Auskuehlen', K_(16.0, 16.2)['tau_h'] == 45.0 and K_(14.0, 16.2)['tau_h'] > 90.0, (K_(16.0, 16.2), K_(14.0, 16.2)))
+    vi_ = {'2025-01-%02dT%02d' % (1 + i // 24, i % 24): (25.0 if i < 5 else 21.0) for i in range(40)}; ck('Aufheizen gemessen: es zaehlen die letzten 24 Stunden mit Angabe', so_(Zt(20.0), None, {'wort': 'frei', 'solls': vi_}) == 21.0 and len(Rt(Zt(20.0), None, {'wort': 'frei', 'solls': vi_})[1]['k']['solls']) == 24)
+    ck('Aufheizen gemessen: eine kaputte Tabelle stuerzt nicht ab', all(so_(Zt(20.0), None, dict(tag_, solls=x_)) == 20.0 for x_ in ([], [1], 'x', 7, {'a': 'x'})))
+    la_ = lambda x, **k_: _zeit(rechnen([kt], Zt(14.0, t_=14.0), dict({'dinge': {'k': x}}, **k_), q0, U, 0.08, 192, weg=wg)[0]['k']['wieder']); mh = dict(tag_, tau_h=20.0, leer_je_k=kt['je_k'], fort=True)
+    ck('Aufheizen gemessen: ein Raum, der 22 Grad soll oder langsam auskuehlt, faengt frueher an', la_(dict(mh, tau_h=60.0)) < la_(dict(mh, tau_h=60.0, solls={'x': 20.0})) < la_(mh), [la_(dict(mh, tau_h=60.0)), la_(mh)])
+    ck('Aufheizen gemessen: hat der Mensch das Lernen angehalten, gilt die Annahme', la_(mh, lernen_aus=True) < la_(mh) and Rt(Zt(20.0), None, mh)[1]['k']['tau_h'] == 20.0 == Rt(Zt(14.0, t_=14.0), wg, mh)[1]['k']['tau_h'], (la_(mh), la_(mh, lernen_aus=True)))
+    w8 = rueckkehr(ge, U, wg, {'auf_bis': int(weg['bis'].timestamp()), 'tau_h': 300.0, 'hoechst': 15.0}, q0, 18.0, 20.0); ck('Aufheizen gemessen: hat es begonnen, zaehlt nur noch, was fehlt', w8['wieder'] == q0 and abs(w8['auf_kwh'] - 2.0 * 300.0 * ge['je_k'] / RAUM_ANTEIL) < 1e-9, w8)
     return T
 
 
 MUTANTEN = (
+    ('Aufheizen: feste Auskuehlzeit', "tau = _zahl(alt.get('tau_h')) or TAU_RAUM_H", 'tau = TAU_RAUM_H'), ('Aufheizen: immer 20 Grad', "soll = grenze + weg['dk'] if soll is None else soll", "soll = grenze + weg['dk']"),
+    ('Aufheizen: geschenkte Waerme wie im Alltag', 'draussen = t_aussen + GEWINN_LEER_K', 'draussen = t_aussen + soll - GRENZE_C'), ('Aufheizen: Bedarf wie im Alltag', 'max(0.0, soll - GEWINN_LEER_K - s[', 'max(0.0, GRENZE_C - s['),
+    ('Aufheizen: misst bei laufender Heizung', "was == 'kuehl' and (kw or 0.0) > KUEHL_AUS * d['kw'] or ", ''), ('Aufheizen: Luecke egal', 'if not 0 <= e <= KUEHL_LUECKE_H:', 'if False:'), ('Aufheizen: zu frueh gemessen', 'KUEHL_MIN_K = 1.5', 'KUEHL_MIN_K = 0.5'),
+    ('Aufheizen: Thermostat als Leistung', "was == 'halt' and wie == 'Thermostat' or ", ''), ('Aufheizen: Mehrbedarf ohne Grenze', "min(LERN_KLEMME[1] * d['je_k'], max(LERN_KLEMME[0] * d['je_k'], x))", 'x'), ('Aufheizen: Mehrbedarf sofort', 'HALT_H = 6.0', 'HALT_H = 0.2'),
+    ('Aufheizen: Mehrbedarf egal', "je_k = _zahl(alt.get('leer_je_k')) or 0.0", 'je_k = 0.0'), ('Aufheizen: ohne Messung kein schlechtester Fall', "max(d['je_k'] / RAUM_ANTEIL, je_k)", "max(d['je_k'], je_k)"),
+    ('Aufheizen: das Thermostat haelt ueber der Notgrenze', "max(weg['grenze'], steht or 0.0)", "weg['grenze']"), ('Aufheizen: die Messung senkt den Bedarf', "max(d['je_k'] / RAUM_ANTEIL, je_k)", "je_k or d['je_k'] / RAUM_ANTEIL"), ('Aufheizen: fallende Luft zaehlt als Auskuehlen', "was == 'kuehl' and neu_tief and", "was == 'kuehl' and"),
+    ('Aufheizen: falsche Tabelle stuerzt ab', "alt['solls'] if isinstance(alt.get('solls'), dict) else {}", "alt.get('solls') or {}"),
+    ('Aufheizen: lernt nicht beim Aufheizen', "elif was == 'auf' and dt_ >=", "elif False and dt_ >="), ('Aufheizen: Fuehler steht still', "raum = min(raum, _zahl(alt.get('hoechst')) or raum)", 'pass'), ('Aufheizen: Fuehler tot verwirft die Messung', 'return dict(r, **lauf)', 'return r'),
+    ('Aufheizen: Fehlwert heizt durch', '(ab is None or (ab - da).total_seconds() < ZURUECK_H * 3600.0)', 'True'), ('Aufheizen: Soll der Notgrenze', "(fort or alt.get('fort') or ruht(d, Z))", '(ruht(d, Z))'), ('Aufheizen: Soll vom ersten Lauf danach', "fort or alt.get('fort') or ruht", 'fort or ruht'),
+    ('Aufheizen: Soll der Kuehlung', "alt.get('fort') or ruht(d, Z))", "alt.get('fort'))"), ('Aufheizen: Soll nur von jetzt', 'for k in sorted(solls)[-24:]', 'for k in sorted(solls)[-1:]'), ('Aufheizen: Soll fuer immer', 'for k in sorted(solls)[-24:]', 'for k in sorted(solls)'),
+    ('Aufheizen: Lernen angehalten egal', "{'tau_h': None, 'leer_je_k': None} if m.get('lernen_aus') else {}", '{}'), ('Aufheizen: vergisst', "for k in ('tau_h', 'leer_je_k') if", 'for k in () if'), ('Aufheizen: begonnen zaehlt voll', 'max(0.0, soll - ist)', 'max(0.0, soll - raum)'),
     ('Urlaub: heizt vor', " and not s.get('weg'))", ')'), ('Urlaub: kein Aufheizen', "s['auf'] = e =", 'e ='), ('Urlaub: voller Bedarf', "t=s['t'] + weg['dk'], weg", "t=s['t'], weg"),
-    ('Urlaub: heizt immer gleich lang vor', "w['wieder'] = min(w['wieder'], s['ab'])", "pass"), ('Urlaub: Aufheizen vergisst', "(alt or {}).get('auf_bis') == int(bis.timestamp())", 'False'), ('Urlaub: Speicher ohne Zuschlag', "s['t'] -= weg['dk']", 'pass'),
-    ('Urlaub: wer selbst stellt, verfaelscht', "weg is not None and weg['von'] <= jetzt < weg['bis'])", "w_ is not None and w_['von'] <= jetzt < w_['bis'])"),
+    ('Urlaub: heizt immer gleich lang vor', "w['wieder'] = min(w['wieder'], ab)", "pass"), ('Urlaub: Aufheizen vergisst', "if alt.get('auf_bis') == int(bis.timestamp()) and", 'if False and'), ('Urlaub: Speicher ohne Zuschlag', "s['t'] -= weg['dk']", 'pass'),
+    ('Urlaub: wer selbst stellt, verfaelscht', "for s in Sd[:96]), fort)", "for s in Sd[:96]), fort and w_ is not None)"),
     ('Urlaub: lernt daraus', 'and not ruht(d, Z) and not weg:', 'and not ruht(d, Z):'), ('Urlaub: Speicher ohne Raumfuehler', "(d['bauart'] == 'raum' or (weg or {}).get('speicher'))", 'True'), ('Urlaub: ohne die App', 'w_ = weg if stellt and (', 'w_ = weg if (' ),
     ('Urlaub: angefangene Ladung zaehlt', "if isinstance(alt.get('seit_voll'), dict) and not weg else", "if isinstance(alt.get('seit_voll'), dict) else"),   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('Verguetung vergessen', "sonne * s.get('verg', verguetung) + (e - sonne)", 'sonne * s["ct"] / 100.0 + (e - sonne)'),
@@ -772,10 +934,10 @@ MUTANTEN = (
     ('Ladung nie abgeschlossen', "elif seit['kh'] >= LERN_LADUNG_KH and", 'elif False and'),
     ('Urlaub: laufendes Viertel zaehlt als zu Hause', "        w['von'] = min(weg['von'], da)\n", "        pass\n"),
     ('Urlaub: Speicherheizung, laufendes Viertel zu Hause', "min(v_, da) if v_ <= jetzt else v_", "v_"),
-    ('Urlaub: begonnenes Aufheizen ab dem naechsten Viertel', "min(w['wieder'], da)", "min(w['wieder'], jetzt)"),
+    ('Urlaub: begonnenes Aufheizen ab dem naechsten Viertel', "ab, w['auf_kwh'] = da, je_k", "ab, w['auf_kwh'] = jetzt, je_k"),
     ('Urlaub: heizt im Sommer auf', "                s['auf'] = 0.0\n", "                pass\n"),
-    ('Urlaub: heizt schon Wochen vorher auf', "or luecke >= SPEICHER_AUF_H", ""),
-    ('Urlaub: Luecke hinter dem Wetter zaehlt nicht', "S[-1].get('tag_c'))) * luecke", "S[-1].get('tag_c'))) * 0.0"),
+    ('Urlaub: heizt schon Wochen vorher auf', "if luecke >= SPEICHER_AUF_H or hat", "if hat"),
+    ('Urlaub: Luecke hinter dem Wetter zaehlt nicht', "hat = frei(S[-1]) * luecke", "hat = 0.0"),
     ('ohne Wetter weiter', "raise ValueError('keine Aussentemperatur im Waermeplan')", "return []"),
 )
 
@@ -783,16 +945,16 @@ MUTANTEN = (
 def mutanten():
     import subprocess
     import tempfile
+    from concurrent.futures import ThreadPoolExecutor
     q = open(os.path.abspath(__file__), encoding='utf-8').read(); kopf, rest = q.split('MUTANTEN = (', 1)
-    aus = []
-    with tempfile.TemporaryDirectory() as h:
-        def lauf(t):
+
+    def lauf(t):
+        with tempfile.TemporaryDirectory() as h:
             p = os.path.join(h, 'stromheizung.py'); open(p, 'w', encoding='utf-8').write(t)
             return subprocess.run([sys.executable, '-B', p, '--selbsttest'], capture_output=True, text=True, timeout=300).returncode
-        aus.append(('unveraendert ist gruen', lauf(q) == 0))
-        for n, a, b in MUTANTEN:
-            aus.append((n, kopf.count(a) == 1 and lauf(kopf.replace(a, b) + 'MUTANTEN = (' + rest) != 0))
-    return aus
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        r = list(pool.map(lambda m: kopf.count(m[1]) == 1 and lauf(kopf.replace(m[1], m[2]) + 'MUTANTEN = (' + rest) != 0, MUTANTEN))
+    return [('unveraendert ist gruen', lauf(q) == 0)] + list(zip((m[0] for m in MUTANTEN), r))
 
 
 if __name__ == '__main__':

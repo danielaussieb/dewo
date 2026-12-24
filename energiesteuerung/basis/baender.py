@@ -161,6 +161,7 @@ TUN = {'fehler': 'Ist das Ger\u00e4t eingeschaltet und in Home Assistant erreich
        'selbst_aus': 'Ursache ansehen und die Automatik dann wieder einschalten.'}
 
 
+ANLAUF_SATZ = 'Die App ist gerade neu gestartet und \u00fcbernimmt in wenigen Minuten wieder'   # ANLAUF_BAND_V1
 WP_HALT_FRIST_S = 600   # WP_STEHT_V1: der Treiber laeuft jede Minute, eine Hersteller-Cloud braucht laenger
 
 
@@ -197,6 +198,8 @@ def lage_sw(sw, schutz, geraete, jetzt):
         a = schutz['wp_angehalten'] if wp else schutz['not_aus']
         return dict(z, zustand='hand', wort='angehalten', grund='Angehalten%s' % (' von %s' % a['von'] if isinstance(a, dict) and a.get('von') else ''))
     aus = scharf is False and bool(S.get('seit') or S.get('von')) and not isinstance((g or {}).get('empfehlung'), dict)   # AUS_SICHTBAR_V1: ausgeschaltet nimmt die App den Marker weg -- es bleibt ihr Geraet (nie eingeschaltet: seit und von leer)
+    if not da and scharf is True and S.get('test') and schutz.get('anlauf'):   # ANLAUF_BAND_V1: nach einem Neustart legt erst der naechste Lauf der Kette die Marker wieder an
+        return dict(z, zustand='ok', grund=ANLAUF_SATZ)
     if not da and not aus:
         return z
     if scharf is not True:
@@ -213,6 +216,22 @@ def lage_sw(sw, schutz, geraete, jetzt):
     if roh.startswith('aus von Hand'):
         return dict(z, zustand='hand', wort='von Hand aus', grund=kl or 'Von Hand ausgeschaltet')
     return dict(z, zustand='ok', gesperrt=roh.startswith('gesperrt'), grund=kl if roh.startswith('gesperrt') else None)
+
+
+WUERDE = {'laden': 'w\u00fcrde jetzt laden', 'laedt': 'w\u00fcrde jetzt laden', 'senkt': 'w\u00fcrde jetzt abgesenkt', 'versorgt': 'w\u00fcrde jetzt das Haus versorgen', 'starten': None, 'anheizen': None}
+
+
+def nur_zeigen(schutz):   # NUR_ZEIGEN_V1
+    return isinstance(schutz.get('not_aus'), dict) and schutz['not_aus'].get('art') == 'nur_zeigen'
+
+
+def lage_nz(sw, schutz, geraete, jetzt):
+    """NUR_ZEIGEN_V1: wie lage_sw, aber die App stellt gerade nirgends -- das Geplante bleibt stehen (nur=True), auch an einem neuen Haus, in dem noch nichts eingeschaltet ist.
+    Hat ein Mensch die Automatik eines Geraets ausgeschaltet oder die Waermepumpe eigens angehalten, bleibt das die Auskunft."""
+    if not nur_zeigen(schutz):
+        return lage_sw(sw, schutz, geraete, jetzt)
+    z = lage_sw(sw, dict(schutz, not_aus=None), geraete, jetzt)
+    return z if z['zustand'] == 'hand' else {'zustand': 'zeigt', 'wort': None, 'grund': None, 'tun': None, 'gesperrt': False, 'sw': sw, 'nur': True}
 
 
 def _vorplan(alt, reihe, ab, jetzt):
@@ -247,7 +266,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         except Exception as e_:   # dann eben ohne Vorschau: der Zustand der Geraete steht trotzdem da
             print('baender: geplant: %s: %s' % (type(e_).__name__, e_), file=sys.stderr)
     EP, gezeigt = GP.eintraege(plan) if pok else [], []   # GEPLANT_V1: alles, was eingeplant ist
-    EP = [e for e in EP if not e.get('statt') or lage_sw(e['statt'], schutz, geraete, jetzt)['zustand'] in ('zeigt', 'hand')]   # stellt die App das Geraet, gilt ihr eigener Lauf
+    EP = [e for e in EP if not e.get('statt') or lage_nz(e['statt'], schutz, geraete, jetzt).get('nur') is not True and lage_nz(e['statt'], schutz, geraete, jetzt)['zustand'] in ('zeigt', 'hand')]   # stellt die App das Geraet, gilt ihr eigener Lauf
     Z, erster = [], {}
     plaetze = [d.get('platz') for d in (modell or {}).get('dinge') or []]
     for d in (modell or {}).get('dinge') or []:
@@ -262,7 +281,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
             sws.append(je_id[i])
         if m is None and not sws:
             continue
-        L = sorted((lage_sw(s, schutz, geraete, jetzt) for s in sws), key=lambda x: -0.5 if x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' else -RANG[x['zustand']])   # AUS_SICHTBAR_V1: ist nur einer von zwei Stellwegen aus, gilt der andere
+        L = sorted((lage_nz(s, schutz, geraete, jetzt) for s in sws), key=lambda x: -0.5 if x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' else -1 if x.get('nur') else -RANG[x['zustand']])   # AUS_SICHTBAR_V1: ist nur einer von zwei Stellwegen aus, gilt der andere
         z = L[0] if L else {'zustand': 'zeigt', 'wort': None, 'grund': None, 'tun': None, 'gesperrt': False, 'sw': None}
         v = next((v for v in vorgaenge if v.get('sw') in sws and v.get('art') != 'test'), None)
         if z['zustand'] == 'ok' and v is not None and (v.get('folgt') is False or v.get('ok') is False) and jetzt - (sek(v.get('um')) or 0) < FOLGT_NICHT_S:
@@ -282,15 +301,15 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         # Vorschau: was der Plan fuer dieses Ding, seine Stellwege oder (beim ersten am Platz) seinen Platz nennt
         N = [e for e in EP if e.get('ding') == i or e.get('stellweg') in sws or haupt and p and e.get('platz') == p and e.get('ding') is None]
         gezeigt.extend(N)
-        if z['zustand'] == 'zeigt':   # was die App nicht stellt, fuehrt sie auch nicht aus
+        if z['zustand'] == 'zeigt' and not z.get('nur'):   # was die App nicht stellt, fuehrt sie auch nicht aus
             N = [e for e in N if not e.get('stellweg')]
-        N = [e for e in N if e.get('stellweg') is None or lage_sw(e['stellweg'], schutz, geraete, jetzt)['zustand'] not in ('zeigt', 'hand')]   # auch einzeln: das Ladeziel fuehrt kein Netzladen aus
+        N = [e for e in N if e.get('stellweg') is None or (lambda x: x.get('nur') or x['zustand'] not in ('zeigt', 'hand'))(lage_nz(e['stellweg'], schutz, geraete, jetzt))]   # auch einzeln: das Ladeziel fuehrt kein Netzladen aus
         F, bedarf = [], False
         if z['zustand'] != 'hand':   # von Hand angehalten: der Plan gilt nicht
             F = GP.vereinen([f for e in N for f in e.get('fenster') or []])
             bedarf = not F and any(e.get('bedarf') for e in N)
-        E, eigen = next((x['einmal'] for x in (geraete.get(s) for s in sws) if isinstance(x, dict) and isinstance(x.get('einmal'), dict)), {}) if z['zustand'] in ('ok', 'hinsehen') else {}, []
-        if z['gesperrt']:
+        E, eigen = next((x['einmal'] for x in (geraete.get(s) for s in sws) if isinstance(x, dict) and isinstance(x.get('einmal'), dict)), {}) if z['zustand'] in ('ok', 'hinsehen') or z.get('nur') else {}, []
+        if z['gesperrt'] or z.get('nur') and E.get('phase') != 'laeuft':   # NUR_ZEIGEN_V1: ein Lauf, der schon begonnen hat, geht zu Ende; einen neuen startet sie nicht
             E = {}
         if E.get('phase') in ('wartet', 'laeuft'):   # BAND_EINMAL_V1: die App hat den Lauf uebernommen -> genau ihr Start und Ende, kein anderer guter Zeitpunkt daneben
             von, bis = sek(E.get('geplant') if E['phase'] == 'wartet' else E.get('start')), sek(E.get('geplant_ende'))
@@ -311,6 +330,11 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
                 gr = V.get('grund_klartext') or gr
                 z['wort'] = 'beste Startzeit %s' % dt.datetime.fromtimestamp(von).strftime('%H:%M')
                 F = [[int(von), int(bis), 'starten']] if pok else []
+        if z.get('nur') and E:
+            z['wort'] = 'l\u00e4uft'
+        elif z.get('nur'):   # NUR_ZEIGEN_V1: was sie jetzt taete
+            f_ = next((f for f in F if f[0] <= jetzt < f[1]), None)
+            z['wort'] = z['wort'] or (WUERDE.get(f_[2], 'w\u00fcrde jetzt laden' if p in ('hausakku', 'zusatzakku', 'auto') else 'w\u00fcrde jetzt laufen') if f_ else None)
         gg = [x for x in vorgaenge if x.get('sw') in sws and x.get('art') != 'test'][:LETZTE]
         vp = _vorplan(alt, VORPLAN_REIHE[p], 0.02, jetzt) if p in VORPLAN_REIHE and haupt else []
         hand = [x['sw'] for x in L if x['wort'] == 'Automatik aus']
@@ -318,14 +342,14 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
                   'schalter': handschalter(((G or {}).get('schutz') or {}).get('freigabe')) if z['wort'] == 'von Hand aus' else None,
                   'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': haelt, 'grund': gr,
                   'folge': 'Die App kann es gerade nicht steuern.' if z['zustand'] == 'fehler' else None, 'tun': z['tun'],
-                  'plan': [f for f in F if f[1] > jetzt], 'bedarf': bool(bedarf and not F), 'vorplan': vp, 'hand': hand,
+                  'plan': [f for f in F if f[1] > jetzt], 'bedarf': bool(bedarf and not F), 'vorplan': vp, 'hand': hand, 'nur': bool(z.get('nur')),
                   'letzte': [{'um': int(sek(x.get('um')) or 0), 'satz': x.get('satz'), 'grund': x.get('grund')} for x in gg]})
     for e in EP:   # eingeplant, aber keine Zeile: sie bekommt eine
         if any(e is x for x in gezeigt) or e.get('vorschlag') or not e.get('fenster'):
             continue
         sw = e.get('stellweg')
-        z = lage_sw(sw, schutz, geraete, jetzt) if sw else {'zustand': 'zeigt', 'wort': None, 'grund': None, 'tun': None, 'gesperrt': False}
-        if sw and z['zustand'] in ('zeigt', 'hand'):
+        z = lage_nz(sw, schutz, geraete, jetzt) if sw else {'zustand': 'zeigt', 'wort': None, 'grund': None, 'tun': None, 'gesperrt': False}
+        if sw and z['zustand'] in ('zeigt', 'hand') and not z.get('nur'):
             continue
         i = str(e.get('ding') or sw or 'plan_%s' % (e.get('platz') or e.get('name')))
         alt_ = next((x for x in Z if x['id'] == i), None)
@@ -334,12 +358,15 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
             continue
         Z.append({'id': i, 'name': (NAME.get(e.get('platz')) if e.get('ding') is None else None) or _wie(e.get('name') or i)[:60], 'platz': e.get('platz'), 'sw': [sw] if sw else [],
                   'mess': None, 'schalter': None, 'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': False, 'grund': z['grund'], 'folge': None, 'tun': z['tun'],
-                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'vorplan': [], 'hand': [], 'letzte': []})
+                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'vorplan': [], 'hand': [], 'nur': bool(z.get('nur')), 'letzte': []})
     n = {z['id']: k for k, z in enumerate(Z)}
     Z.sort(key=lambda z: (FOLGE.index(z['platz']) if z['platz'] in FOLGE else len(FOLGE) + (0 if z['sw'] else 1), n[z['id']]))
     F_, H_ = [z for z in Z if z['zustand'] == 'fehler'], [z for z in Z if z['zustand'] == 'hinsehen']
     wp_ = any(z['platz'] == 'waermepumpe' and z['sw'] for z in Z)
-    if F_:
+    if nur_zeigen(schutz):
+        lage = {'art': 'zeigt', 'text': 'Nur Anzeige, es wird nichts geschaltet', 'tun': None,
+                'folge': 'Die B\u00e4nder zeigen, was die App tun w\u00fcrde.' if pok else 'Gerade gibt es noch keinen aktuellen Plan. Die App rechnet alle 15 Minuten neu.'}
+    elif F_:
         lage = {'art': 'fehler', 'text': '%s reagiert nicht' % F_[0]['name'] if len(F_) == 1 else '%d Ger\u00e4te reagieren nicht' % len(F_), 'folge': F_[0]['grund'] if len(F_) == 1 else None,
                 'tun': F_[0]['tun']}
     elif schutz.get('not_aus'):
@@ -405,9 +432,9 @@ def selbsttest():
     ck(z['bad']['zustand'] == 'hand' and z['bad']['wort'] == 'von Hand aus' and z['bad']['name'] == 'Bad-Heizk\u00f6rper' and z['bad']['mess'] == {'art': 'an', 'e': ['switch.b']}, 'von Hand aus ist kein Fehler; Name mit Umlaut')
     ck(z['holz']['plan'][0][2] == 'anheizen' and z['holz']['mess']['art'] == 'grad' and z['holz']['zustand'] == 'zeigt', 'Holz: Bitte an den Menschen')
     ck(z['geschirrspueler']['plan'] == [[q + 900, q + 9000, 'starten']] and z['auto']['grund'] == 'Nicht angesteckt', 'Haushaltsgeraet: guter Zeitpunkt; Auto nicht angesteckt')
-    def spk(E_, _P=P, _R=roh, **k):
+    def spk(E_, _P=P, _R=roh, _B={}, **k):   # noqa: B006
         g_ = dict(dict(kan(), id='geschirrspueler', scharf=True, grund='wartet auf den Start 12:00', grund_klartext='Wartet auf den Start um 12:00 Uhr', einmal=E_), **k)
-        return next(x_ for x_ in B(geraete=dict(G, ding_g=g_), plan=_P, roh=_R)['zeilen'] if x_['id'] == 'geschirrspueler')
+        return next(x_ for x_ in B(geraete=dict(G, ding_g=g_), plan=_P, roh=_R, **_B)['zeilen'] if x_['id'] == 'geschirrspueler')
     ve_ = {'start': iso(q + 5400), 'ende': iso(q + 12600)}
     v_ = [spk(None, scharf=s_, empfehlung=e_, grund='x', grund_klartext='Beste Startzeit') for s_, e_ in ((False, ve_), (True, ve_), (False, None), (False, {'start': 'x', 'ende': None}))]
     ck([x_['plan'] for x_ in v_] == [[[q + 5400, q + 12600, 'starten']]] * 2 + [[[q + 900, q + 9000, 'starten']]] * 2 and v_[0]['wort'] == 'beste Startzeit %s' % dt.datetime.fromtimestamp(q + 5400).strftime('%H:%M')
@@ -420,6 +447,10 @@ def selbsttest():
     ck([x_['plan'] for x_ in r_] == [[[q + 4500, q + 14100, 'laeuft']], [[q - 900, q + 14100, 'laeuft']], [], [[q + 900, q + 9000, 'starten']], []]
        and [x_['wort'] for x_ in r_] == [uhr_, None, 'wartet auf den Start', None, 'wartet auf den Start'] and r_[0]['zustand'] == 'ok',
        'BAND_EINMAL_V1 von der App uebernommen: genau ihr Lauf von Start bis Ende, mit Uhrzeit in der Zeile, kein anderer guter Zeitpunkt daneben %s' % [(x_['plan'], x_['wort']) for x_ in r_])
+    nb_ = {'schutz': dict(S, not_aus={'von': 'Anna', 'art': 'nur_zeigen'})}
+    r_ = [spk(x_, _B=nb_) for x_ in (dict(wa_, phase='laeuft', start=iso(q - 900)), wa_)]
+    ck([(x_['plan'], x_['wort'], x_['nur']) for x_ in r_] == [([[q - 900, q + 14100, 'laeuft']], 'l\u00e4uft', True), ([[q + 900, q + 9000, 'starten']], None, True)],
+       'NUR_ZEIGEN_V1 ein begonnener Lauf steht als Lauf da, ein wartender nur als guter Zeitpunkt %s' % [(x_['plan'], x_['wort']) for x_ in r_])
     pa_ = dict(P, absicht=P['absicht'] + [{'stellweg': 'ding_g', 'wort': 'aus', 'grund': 'Plansatz'}])
     ck(spk(wa_, _P=pa_)['grund'] == 'Wartet auf den Start um 12:00 Uhr', 'BAND_EINMAL_V1 der Grund des Geraets geht vor dem Satz aus dem Plan')
     ck(spk(dict(wa_, phase='laeuft', start=iso(q - 900)), _P=pa_, grund='laeuft seit 11:00', grund_klartext='L\u00e4uft seit 11:00 Uhr')['grund'] == 'L\u00e4uft seit 11:00 Uhr', 'GRUND_LAUF_V1 im Lauf steht, seit wann es laeuft, nicht mehr die geplante Startzeit')
@@ -446,9 +477,23 @@ def selbsttest():
     y_ = {y['id']: y for y in B(schutz=st('ladeziel', scharf=False, marker=False, von='Anna', seit='x'))['zeilen']}['akku']
     ck(y_['zustand'] == 'ok' and y_['wort'] is None and y_['hand'] == ['ladeziel'], 'AUS_SICHTBAR_V1 nur das Ladeziel aus: der Hausakku folgt weiter dem Plan %s' % [y_['zustand'], y_['wort'], y_['hand']])
     ck([(y['zustand'], y['wort']) for y in x] == [('hand', 'Automatik aus'), ('hinsehen', 'Automatik aus'), ('zeigt', None)], 'AUS_SICHTBAR_V1 ausgeschaltet, Marker weg: Automatik aus; nie eingeschaltet: nur gezeigt %s' % [(y['zustand'], y['wort']) for y in x])
+    x = [{y['id']: y for y in B(schutz=dict(st('d2', scharf=True, marker=False, test=t_), anlauf=a_))['zeilen']}['d2'] for t_, a_ in (('2026-12-01', True), ('2026-12-01', False), (None, True))]
+    ck([(y['zustand'], y['grund']) for y in x] == [('ok', ANLAUF_SATZ), ('zeigt', None), ('zeigt', None)], 'ANLAUF_BAND_V1 gleich nach dem Neustart bleibt es ein Geraet der App, spaeter oder ohne Test nicht %s' % [(y['zustand'], y['grund']) for y in x])
     x = B(schutz=st('d2', scharf=False, von='Motor', seit='x'))
     ck(x['lage']['art'] == 'hinsehen', 'die App hat selbst ausgeschaltet: hinsehen')
     ck(B(schutz=dict(S, not_aus={'von': 'Anna'}))['lage']['text'] == 'Steuerung angehalten', 'Not-Aus')
+    nz_, ok_ = dict(S, not_aus={'von': 'Anna', 'art': 'nur_zeigen'}), B(schutz=S)   # NUR_ZEIGEN_V1
+    n1, o1 = B(schutz=nz_), {y['id']: y for y in ok_['zeilen']}
+    m1 = {y['id']: y for y in n1['zeilen']}
+    ck(n1['lage']['art'] == 'zeigt' and n1['lage']['text'] == 'Nur Anzeige, es wird nichts geschaltet' and {i_: y['plan'] for i_, y in m1.items() if y['nur']} == {i_: o1[i_]['plan'] for i_, y in m1.items() if y['nur']}
+       and any(y['nur'] and y['plan'] for y in m1.values()) and not any(y['zustand'] in ('ok', 'hinsehen', 'fehler') for y in m1.values()), 'NUR_ZEIGEN_V1 alles Geplante bleibt stehen, nichts gilt als gesteuert (%s)' % [(i_, y['zustand'], y['wort'], len(y['plan'])) for i_, y in m1.items()])
+    leer_ = dict(nz_, stellwege={k_: dict(v_, scharf=False, seit=None, von=None, marker=False) for k_, v_ in S['stellwege'].items()})
+    n2 = {y['id']: y for y in B(schutz=leer_, geraete={})['zeilen']}
+    ck(all(n2[i_]['plan'] == y['plan'] for i_, y in m1.items() if y['nur'] and y['sw'] and i_ in n2) and any(y['nur'] and y['plan'] for y in n2.values()), 'NUR_ZEIGEN_V1 auch am neuen Haus, in dem noch nichts eingeschaltet ist (%s)' % [(i_, y['nur'], len(y['plan'])) for i_, y in n2.items()])
+    a_ = {y['id']: y for y in B(schutz=dict(st('ladeziel', scharf=False, marker=False, von='Anna', seit='x'), not_aus=nz_['not_aus']))['zeilen']}['akku']
+    ck(a_['nur'] and a_['wort'] != 'Automatik aus' and a_['hand'] == ['ladeziel'], 'NUR_ZEIGEN_V1 nur das Ladeziel aus: der Hausakku zeigt weiter seinen Plan %s' % [a_['zustand'], a_['wort'], a_['hand']])
+    n3 = {y['id']: y for y in B(schutz=dict(nz_, wp_angehalten={'von': 'Anna'}))['zeilen']}
+    ck(n3['wp']['zustand'] == 'hand' and n3['wp']['plan'] == [], 'NUR_ZEIGEN_V1 eigens angehalten bleibt angehalten')
     x = {y['id']: y for y in B(schutz=dict(S, wp_angehalten={'von': 'Anna'}))['zeilen']}
     ck(x['wp']['wort'] == 'angehalten' and x['d2']['zustand'] == 'ok', 'nur die WP angehalten')
     def hl(um=3600, **h):   # WP_STEHT_V1

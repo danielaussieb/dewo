@@ -26,6 +26,18 @@ def _A():
 
 
 KEIN_FUND = ('wp.komfort_hk_c', 'wp.komfort_ww_c', 'wp.eco_ww_c', 'wp.heizkurve_steigung')   # FUND_BEWEIST_V1 (23.12.2026, ein Gaskessel an BSB-LAN stand als Waermepumpe da): das kann jede Heizung einstellen, es zeigt keine Waermepumpe
+HAUS_REGELN = True
+REGELN = (('haus', 'raum_soll_c', 22), ('haus', 'raum_min_c', 20.5), ('waermepumpe', 'aufnahme_kw', None), ('haus', 'raum_max_c', None), ('warmwasser', 'min_c', 45), ('warmwasser', 'ww_max_c', None), ('puffer', 'max_c', 80), ('hausakku', 'floor_pct', 15),
+          ('waermepumpe', 'min_lauf_min', 30), ('waermepumpe', 'min_pause_min', 30))
+REGELN_NUR = (('haus', 'raum_soll_c'), ('haus', 'raum_min_c'), ('waermepumpe', 'min_lauf_min'), ('waermepumpe', 'min_pause_min'))
+RUHE = ('waermepumpe', 'ruhe')   # Kennwert [["22:00", "06:00"], ...], Ortszeit, ueber Mitternacht erlaubt; [] heisst keine
+RUHE_FELD = 'Wann soll die App die W\u00e4rmepumpe nie laufen lassen? (z. B. 22:00-06:00)'
+RUHE_HILFE = 'Etwa nachts, wenn man sie h\u00f6rt. Der Plan heizt vorher. Leer hei\u00dft: jederzeit'
+RUHE_SELBST = 'Die App kann deine W\u00e4rmepumpe dann nicht ganz abschalten, sie kann trotzdem anspringen. Stell die Ruhezeit deshalb auch an ihr selbst ein'
+REGELN_GRUND = {'schaetzung': 'Angabe: Wunschtemperatur als Sch\u00e4tzung', 'kaum_wunsch': 'Angabe: Wunschtemperatur neben dem Verbrauch', 'kaum_grenze': 'Angabe: untere Grenze ohne Warten', 'warmwasser_wp': 'Angabe: Warmwasser der W\u00e4rmepumpe'}   # regel_wirkt()
+REGEL_WW_ZIEL_C = 55   # regel_wirkt(): ab diesem Ladeziel gelten die ueblichen 45 C auch im Speicher am Pufferspeicher (gemessen: Ladeziel 50 -> 41,5, 55 -> 46,5)
+RUHE_VIEL_H = 12   # mehr Ruhe am Tag: einmal nachfragen
+RUHE_FENSTER = 12   # so viele Zeiten nimmt der Motor
 WERTE_ANGEBOT = ('wp.el_w',)   # WP_STROM_V1 (22.12.2026, Nachmessung an fremden Haeusern): freiwillig, aber ohne ihn zaehlt der Strom der Waermepumpe zum Haushalt, solange sie laeuft (2200 statt 700 W) -- die Einrichtung fragt, sobald es irgendeine Leistung zur Wahl gibt und keine sicher passt
 ANGABEN_ANNAHME = {('netz', 'bezug_ct_kwh'): 37, ('hausakku', 'kap_kwh'): 5, ('netz', 'jahresverbrauch_kwh'): 3500}   # VERBRAUCH_VORERST_V1 (23.12.2026, Gesamtpruefung P1-B25: ohne Zahl gab es gut vier Tage keinen Plan): 3500 kWh, ein uebliches Haus mit drei bis vier Personen; ab 100 Stunden Messung gilt das Gemessene (zeitreihe.py KALTSTART_ZR_V1). ANNAHME_V1 (22.12.2026, Pruefer: ohne "Wei\u00df ich nicht" kam man nicht weiter): damit rechnet die App, wenn der Mensch das Feld zweimal leer l\u00e4sst, und der Abschluss nennt es oben. 37 ct: Haushalte in Deutschland, BDEW Oktober 2026 (37,3); 5 kWh: eher klein, dann verplant die App zu wenig statt zu viel
 ZAHL_UEBLICH = {   # ZAHL_UEBLICH_V1 (23.12.2026, Pruefplan R3, 73 Haeuser: eine Null zu viel oder zu wenig ging ohne ein Wort durch): einmal gefragt wird unter und ueber (eigene
@@ -35,6 +47,9 @@ ZAHL_UEBLICH = {   # ZAHL_UEBLICH_V1 (23.12.2026, Pruefplan R3, 73 Haeuser: eine
     ('warmwasser', 'volumen_l'): (50, 1000, '150 bis 500 Liter'), ('heizstab', 'p_kw'): (0.5, 12, '2 bis 9 kW'), ('pv', 'pv_wr_kw'): (0.3, 60, '3 bis 20 kW'),
     ('solarthermie', 'flaeche_m2'): (2, 60, '4 bis 20 Quadratmeter'), ('holzkessel', 'ladung_kwh'): (15, 400, '30 bis 150 kWh'),
     ('waermepumpe', 'aufnahme_kw'): (0.35, 4.5, '0,5 bis 4 kW. Gemeint ist der Strom, den sie im Betrieb zieht, nicht ihre Heizleistung')}   # WP_GEGENPROBE_V1: 8 kW Heizleistung statt 2 kW Strom
+GEMESSEN_VOR = 'gemessen.'   # LADEZIEL_GEMESSEN_V1: was Home Assistant gemessen hat, neben den Angaben (Integration: vergangenheit.py puffer_hoechst)
+LADEZIEL_DARUEBER_K = 5   # LADEZIEL_GEMESSEN_V1 (24.12.2026, am Verteiler gemessen: ein um 7 K zu hohes Ladeziel kostet 0,60 bis 0,99 Euro in zwei Tagen, mehr als jede andere falsche Angabe): so weit ueber der waermsten Messung wird einmal gefragt
+LADEZIEL_DARUNTER_K = 5   # ebenso darunter (24.12.2026, gemessen: 6 K zu niedrig fehlen dem Haus bei -8 C in zwei Tagen 25 kWh, der Raum faellt auf 19,2 C): nur, wo allein die Waermepumpe den Pufferspeicher heizt
 EURO_FRAGE = 'das ist weniger als 1 Cent. Meinst du Euro? %s Euro sind %s Cent'   # EURO_CENT_V1 (22.12.2026, Pruefer: 0,18 ging als Cent durch)
 STELLER_FRAGE_TEXT = {'niemand': 'Niemand (im Zweifel das): Das Ger\u00e4t regelt sich selbst, die App plant und zeigt nur', 'evcc': 'evcc (ein Programm, das E-Autos l\u00e4dt)', 'eigen': 'Die App'}   # STELLER_FRAGE_V1 (22.12.2026, Pruefer): so stehen diese beiden in der Frage; im Abschluss der kurze Text
 EIN_FUEHLER = ('ww.unten_c',)   # NAEHER_VORN_V1: nur, wenn oben noch nichts gewaehlt ist und der Name nichts anderes sagt (EIN_FUEHLER_NIE)
@@ -88,6 +103,8 @@ ANGABEN_MEHR = (('holzkessel', 'ladung_max'), ('solarthermie', 'ww_bis_c'), ('ha
                 ('netz', 'einspeise_grenze_kw'), ('netz', 'einspeisung_null_negativ'))   # HAUSBILD_V1: f\u00fcr Fachleute; nur unter Konfigurieren, Angaben zum Haus (und wo schon ein Wert steht)
 ANGABEN_WAHL = {('haus', 'vorlauf_frost_c'): ('Fu\u00dfbodenheizung oder Heizk\u00f6rper?', 'Bei beidem die Heizk\u00f6rper w\u00e4hlen.', ((35, 'Fu\u00dfbodenheizung'), (45, 'Gro\u00dfe oder neue Heizk\u00f6rper'), (55, 'Normale oder \u00e4ltere Heizk\u00f6rper'))),
                 ('puffer', 'zapf_kwh_tag'): ('Wie viele Personen wohnen im Haus?', 'Dein Warmwasser kommt aus dem Pufferspeicher. Daraus rechnet die App, wie viel W\u00e4rme es am Tag braucht.', ((1.7, '1'), (3.4, '2'), (5.1, '3'), (6.8, '4'), (8.5, '5'), (10.2, '6 oder mehr'))),
+                ('waermepumpe', 'min_lauf_min'): ('Wie lange l\u00e4uft die W\u00e4rmepumpe mindestens am St\u00fcck?', 'Viele kurze L\u00e4ufe verschlei\u00dfen sie.', ((30, '30 Minuten'), (45, '45 Minuten'), (60, '1 Stunde'), (90, '1,5 Stunden'), (120, '2 Stunden'))),   # HAUS_REGELN_V1: der Plan rechnet in Viertelstunden
+                ('waermepumpe', 'min_pause_min'): ('Wie lange bleibt sie danach mindestens aus?', 'Steht oft in ihrer Anleitung.', ((30, '30 Minuten'), (45, '45 Minuten'), (60, '1 Stunde'), (90, '1,5 Stunden'))),
                 ('netz', 'einspeisung_null_negativ'): ('Bekommst du auch bei negativem B\u00f6rsenpreis Einspeiseverg\u00fctung?', '\u00c4ltere PV-Anlagen: ja.', ((0, 'Ja, immer'), (1, 'Nein, dann gibt es nichts')))}   # EINSPEISE_FRAGE_V1. PERSONEN_V1: kWh am Tag kennt niemand;   # VORLAUF_V1: die Einrichtung fragt in Worten, Konfigurieren die Zahl
 WP_ZIEL_C = 50, 60   # so warm l\u00e4dt die W\u00e4rmepumpe den Pufferspeicher im Plan ohne Angabe ziel_c mindestens und h\u00f6chstens (LADEZIEL_VORLAUF_V1 im Verteiler: dazwischen Vorlauf bei Frost + 5 K, nie mehr als puffer.max_c)
 DUSCHE_AB_C = 45   # HAUSBILD_V1 (Vorgabe V156): l\u00e4dt die W\u00e4rmepumpe den Pufferspeicher weniger warm, wird das Duschwasser daraus zu kalt
@@ -118,7 +135,7 @@ NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle, die Einrichtun
 AKKU_HALB = ('akku.lade_w', 'akku.entlade_w')   # AKKU_RICHTUNG_V1: beide aus einem Wert mit Vorzeichen
 AKKU_DOPPELT = ('\u201e%s\u201c enth\u00e4lt schon, was der Hausakku abgibt. Zusammen mit Laden und Entladen z\u00e4hlt er doppelt, und der Verbrauch deines Hauses stimmt nicht. '
                 'Nimm als PV-Leistung den Wert der Module (oft \u201ePV-Leistung\u201c oder \u201eDC\u201c)')
-VERSION = 'EINRICHTUNG_V35'   # V35 (Paket 48, 24.12.2026): WP_GEGENPROBE_V1 (die eingetragene Leistung der Waermepumpe wird gegen die Messung geprueft), LADEZIEL_VORLAUF_V1, ZWEI_WR_V1. V34 (Paket 46, 24.12.2026): griff_evcc erkennt evcc mitten im Namen; NETZLADEN_KANN_V1 (Laden aus dem Netz nur, wo der Stellweg es kann; ueber evcc seit EVCC_NETZLADEN_V1), Batteriespeicher am Hybrid-Wechselrichter, nie die eigenen Entities der App, SG_RELAIS_V1, EVCC_VORRANG_V1, WP_EVCC_V1. V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V36'   # V36 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, HAUS_REGELN_V1 (alle Regeln auf einer Seite), NUR_ZEIGEN_V1 (ein neues Haus startet darin). V35 (Paket 48, 24.12.2026): WP_GEGENPROBE_V1 (die eingetragene Leistung der Waermepumpe wird gegen die Messung geprueft), LADEZIEL_VORLAUF_V1, ZWEI_WR_V1. V34 (Paket 46, 24.12.2026): griff_evcc erkennt evcc mitten im Namen; NETZLADEN_KANN_V1 (Laden aus dem Netz nur, wo der Stellweg es kann; ueber evcc seit EVCC_NETZLADEN_V1), Batteriespeicher am Hybrid-Wechselrichter, nie die eigenen Entities der App, SG_RELAIS_V1, EVCC_VORRANG_V1, WP_EVCC_V1. V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'einspeisung_ct_kwh'), ('netz', 'jahresverbrauch_kwh'), ('heizstab', 'p_kw'), ('hausakku', 'kap_kwh'), ('puffer', 'zapf_kwh_tag'),
                    ('puffer', 'volumen_l'), ('haus', 'heizwaerme_kwh_jahr'), ('haus', 'vorlauf_frost_c'), ('hausakku', 'lade_kw'))   # HAUSBILD_V1: die drei bewegen den Plan am meisten
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'), ('hausakku', 'kap_kwh'))   # NUR_PFLICHT_V1: leer geht nicht (den Preis kennt jeder von der Rechnung, die Groesse des Akkus steht im Datenblatt; ohne sie gibt es keinen Plan); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
@@ -248,6 +265,14 @@ HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12
     (r'Angabe: W\u00e4rmepumpe Leistungszahl', 'steht als Leistungszahl, COP oder Jahresarbeitszahl in den Unterlagen'),
     (r'Angabe: Solarw\u00e4rme erst in den Warmwasserspeicher', 'weil die Solarthermie bei dir Warmwasserspeicher und Pufferspeicher heizt'),
     (r'Angabe: Holz nachlegen', 'so oft legt ihr h\u00f6chstens nach'),
+    (r'Angabe: Wunschtemperatur', 'darauf richtet sich der Plan f\u00fcrs Heizen'),   # HAUS_REGELN_V1
+    (r'Angabe: Wunschtemperatur als Sch\u00e4tzung', 'damit sch\u00e4tzt die App, wie viel W\u00e4rme dein Haus braucht, bis sie es gemessen hat'),
+    (r'Angabe: Wunschtemperatur neben dem Verbrauch', 'das bewegt bei dir kaum noch etwas: In deinem Verbrauch im Jahr steckt die Raumtemperatur schon'),
+    (r'Angabe: untere Grenze ohne Warten', 'das bewegt bei dir kaum etwas: Auf Sonne wartet das Haus nur mit Holz und ohne Netzstrom f\u00fcr die W\u00e4rmepumpe'),
+    (r'Angabe: Warmwasser der W\u00e4rmepumpe', 'danach richtet sich, wann die App nachheizt. Der Plan verlangt nie mehr, als die W\u00e4rmepumpe im Speicher schafft'),
+    (r'Angabe: untere Grenze', 'so weit darf es abk\u00fchlen, w\u00e4hrend der Plan auf Sonne wartet'),
+    (r'Angabe: W\u00e4rmepumpe am St\u00fcck', 'viele kurze L\u00e4ufe verschlei\u00dfen sie'),
+    (r'Angabe: Pause der W\u00e4rmepumpe', 'steht oft in ihrer Anleitung'),
     (r'Angabe: Heizgrenze', 'an w\u00e4rmeren Tagen bleibt die Heizung aus'),
     (r'Angabe: kleinste Leistung der W\u00e4rmepumpe', 'z\u00e4hlt nur, wenn die App ihre Leistung vorgibt'),
     (r'Angabe: Einspeisung begrenzt', 'nur n\u00f6tig, wenn deine Anlage nicht alles einspeisen darf'),   # EINSPEISE_FRAGE_V1
@@ -318,6 +343,10 @@ ANGABEN = (   # EINRICHTUNG_V12 (EW10 Teil a): die Kennwerte, die die Einrichtun
     ('holzkessel', 'ladung_max', 'hb', 'holzkessel', 'Angabe: Holz nachlegen', 'ohne Angabe plant die App h\u00f6chstens 3 F\u00fcllungen in 48 Stunden (Pufferspeicher unter 1500 Litern: 6)', None),   # HAUSBILD_V1, bis wirkungsgrad_pct: ANGABEN_MEHR
     ('solarthermie', 'ww_bis_c', 'hb', 'solar_beide', 'Angabe: Solarw\u00e4rme erst in den Warmwasserspeicher', 'ohne Angabe bis zur H\u00f6chsttemperatur des Warmwassers', None),
     ('haus', 'heizgrenze_c', 'hb', 'haus', 'Angabe: Heizgrenze', 'ohne Angabe heizt es im Plan, solange es drau\u00dfen im Tagesmittel unter 15 \u00b0C ist', None),
+    ('haus', 'raum_soll_c', 'hb', 'haus', 'Angabe: Wunschtemperatur', 'ohne Angabe rechnet die App mit 22 \u00b0C', None),   # HAUS_REGELN_V1, bis min_pause_min: REGELN_NUR
+    ('haus', 'raum_min_c', 'hb', 'puffer_haus', 'Angabe: untere Grenze', 'ohne Angabe 1,5 \u00b0C unter der Wunschtemperatur', None),
+    ('waermepumpe', 'min_lauf_min', 'hb', 'waermepumpe', 'Angabe: W\u00e4rmepumpe am St\u00fcck', 'ohne Angabe plant die App L\u00e4ufe ab 30 Minuten', None),
+    ('waermepumpe', 'min_pause_min', 'hb', 'waermepumpe', 'Angabe: Pause der W\u00e4rmepumpe', 'ohne Angabe sind es 30 Minuten', None),
     ('waermepumpe', 'aufnahme_min_kw', 'griffe', 'sg_ready', 'Angabe: kleinste Leistung der W\u00e4rmepumpe', 'ohne Angabe rechnet der Plan mit 30 Prozent ihrer vollen Leistung', None),   # WP_LEISTUNG_V1 (V32)
     ('hausakku', 'wirkungsgrad_pct', 'hb', 'hausakku', 'Angabe: Verluste des Akkus', 'ohne Angabe rechnet die App mit 86 Prozent und lernt den Wert aus den N\u00e4chten', None),
     ('netz', 'einspeise_grenze_kw', 'pv', None, 'Angabe: Einspeisung begrenzt', 'ohne Angabe plant die App ohne Grenze{grenze}', None),   # EINSPEISE_FRAGE_V1 (Verteiler V163), bis einspeisung_null_negativ: ANGABEN_MEHR
@@ -406,12 +435,19 @@ GRIFF_AKKU_NIE = (r'\be.?auto\b|elektroauto|\bcar\b|\bev\b|\bevse|wallbox|ladepu
                   r'washing|waschmasch|trockner|dryer|dishwash|geschirr')   # GRIFF_FREMD_V1: steht das an einem anderen Geraet, ist es nie der Akku
 GRIFF_STROM_PLATZ = ('auto', 'hausakku', 'zusatzakku', 'pv', 'netz')   # GRIFF_VERGEBEN_V1
 GRIFF_TEIL = {'waermepumpe': 'W\u00e4rmepumpe', 'haus': 'Heizung', 'netz': 'Stromnetz'}   # GRIFF_VERGEBEN_V1: Namen, die TEIL_NAMEN nicht hat
+GERAET_VOR = 'geraet:'   # GERAET_SCHREIBT_V1
 NICHTS_SCHALTET = 'Die App schaltet hier nichts: Sie misst, rechnet und zeigt dir ihren Plan. Soll sie sp\u00e4ter etwas steuern, stell es unter \u201eWer schaltet was\u201c ein.'   # NICHTS_SCHALTET_V1 (22.12.2026, Klickprobe Haus 3): ehrlich, bevor jemand auf ein Schalten wartet
 GRIFF_GEGEN = {'hausakku': 'auto|car|ev_|wallbox|evcc|ladepunkt|loadpoint|fahrzeug|vehicle', 'sg_ready': r'pool|sauna|\bauto\b(?! ?(mode|modus|heat|cool|betrieb))|e.?auto\b|elektroauto|\bcar\b|fahrzeug|vehicle|wallbox|bwwp|brauchwasser'}   # Zweitpruefer 22.12.2026: "car" traf ViCare und Carrier
 GRIFF_EVCC_INT = ('evcc', 'evcc_intg')   # GRIFF_EVCC_V1
 GRIFF_EVCC_RAHMEN = 'priority_?soc|residual_?power'   # GRIFF_EVCC_V1: die Felder, die der Rahmen selbst stellt
 GRIFF_HART = ('fehlt', 'domain', 'option', 'bereich_hart', 'kein_griff', 'pflicht', 'einheit', 'angabe', 'gleich', 'evcc', 'vergeben')   # GRIFFE_EINRICHTUNG_V1: so geht der Griff nie
-GRIFF_WEICH = ('kein_wert', 'plus_gross', 'plus_einheit', 'doppelt', 'senkt_nur', 'grenze')   # GRIFF_SPERRT_V1, GRIFF_GRENZE_V1
+GRIFF_WEICH = ('kein_wert', 'plus_gross', 'plus_einheit', 'doppelt', 'senkt_nur', 'grenze', 'steht_schon')   # GRIFF_SPERRT_V1, GRIFF_GRENZE_V1, GRIFF_STEHT_V1
+GRIFF_STEHT = {   # GRIFF_STEHT_V1: Griffe mit festem Wert, bei denen der Mensch die Stellung nennt -> (woran er merkt, dass sie gerade wirklich gilt, was sonst zu tun ist)
+    'hausakku': {g_: (t_, 'Nur zum Schalt-Test muss er wieder normal laufen. L\u00e4uft er schon jetzt normal, brauchst du %s, sonst bewirkt es nichts') for g_, t_ in (
+        ('halten', 'Darf der Akku gerade wirklich nicht entladen'), ('nicht_laden', 'Darf der Akku gerade wirklich nicht laden'), ('netzladen', 'L\u00e4dt der Akku gerade wirklich aus dem Netz'))},
+    'sg_ready': {'anheben': ('Heizt die W\u00e4rmepumpe gerade wirklich mehr als sonst', 'Nur zum Schalt-Test muss sie wieder normal laufen. L\u00e4uft sie schon jetzt normal, brauchst du %s, sonst bewirkt es nichts'),
+                 'sperren': ('Ist die W\u00e4rmepumpe gerade wirklich aus oder gesperrt, etwa im Sommer', 'L\u00e4uft sie gerade normal, brauchst du %s, sonst h\u00e4lt die App sie f\u00fcr ausgeschaltet'),
+                 'schalter': ('Sperrt genau dieser Schalter die W\u00e4rmepumpe gerade', 'Wenn nicht, brauchst du %s, sonst h\u00e4lt die App sie f\u00fcr ausgeschaltet')}}   # schalter: Relais, EVU, Sperre, Freigabe
 GRIFF_TEMP = ('\u00b0C', '\u00b0F', 'K', None)   # plus an einer Zahl in diesen Einheiten ist eine Temperatur (ohne Einheit: kein Hinweis)   # einmal zeigen, ein zweites Weiter mit derselben Wahl nimmt es
 GRIFF_ZUSATZ_DOM = ('number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean', 'button', 'input_button')   # GRIFF_REZEPT_V1: weitere Setzungen eines Griffs
 GRIFF_VOLL_W = 10000   # GRIFF_REZEPT_V1: "volle Leistung", wo die Zahl bis weit darueber geht (Sofar: 2147483647)
@@ -483,15 +519,19 @@ GRIFF_SPERRE_WORT = r'sperr|\bblock(ed|ing|iert|ierung)?\b'   # GRIFF_SPERRT_V1:
 GRIFF_FREI_WORT = 'freigabe|freigeben|entsperr|release|unblock|permit|erlaub|allow'   # GRIFF_SPERRT_V1: ein Schalter, der AUS sperrt
 GRIFF_STEUER_WORT = r'sg.?ready|smart.?grid|\bevu\b'   # GRIFF_GERAET_V1: ein Relais davor (Shelly "SG Ready", "EVU-Sperre") gehoert zu ihr, auch an einem fremden Geraet
 GRIFF_HEIZ = 'heating|heizung|heizen|heizbetrieb|heizmodus|heizkreis|space.?heat'
-GRIFF_EINAUS = r'state|\bpower\b|betrieb|on.?off|ein.?aus|heating|heizung|heizen|heizmodus|hauptschalter|verdichter|compressor|kompressor|\bhk ?1\b'
-GRIFF_KEIN_EINAUS = (r'heater|heizstab|zuheiz|zusatz|additional|auxiliary|\baux\b|defrost|abtau|schedule|zeitplan|zeitprogramm|legion|steril|quiet|leise|\bfan\b|l\u00fcft|lueft|ventil|abluft|zuluft|'
+GRIFF_EINAUS = r'state|\bpower\b|(?<![a-z\u00e4\u00f6\u00fc])(n|wp|anlagen|system|gesamt)?betrieb|heizbetrieb|on.?off|ein.?aus|heating|heizung|heizen|heizmodus|hauptschalter|verdichter|compressor|kompressor|\bhk ?1\b'
+GRIFF_NUR_SCHALTER = r'\b(haupt|main)?[ -]?(schalter|switch|steckdose|outlet|socket|plug)\b|\bmain\b'   # GRIFF_SPERRT_V1: sagt nur, dass es ein Schalter ist
+GRIFF_RELAIS_WORT = r'\b(relais|relay|kanal|channel)\b|\b(schalter|switch) ?\d'   # GRIFF_SPERRT_V1: ein Relaisausgang -- er kann den Strom trennen oder am EVU-Eingang haengen, das weiss nur der Mensch
+GRIFF_AUS_WORT = r'\b(aus|off|(aus|ab)schalten|ausschalter|turn)\b'   # GRIFF_SPERRT_V1
+GRIFF_AN_WORT = r'\b(an|ein|on|(ein|an)schalten|einschalter)\b'
+GRIFF_KEIN_EINAUS = (r'\bspar|absenk|reduziert|\bstill|silent|noise|ger(\u00e4|ae)usch|heater|heizstab|zuheiz|zusatz|additional|auxiliary|\baux\b|defrost|abtau|schedule|zeitplan|zeitprogramm|legion|steril|quiet|leise|\bfan\b|l\u00fcft|lueft|ventil|abluft|zuluft|'
                      r'circul|zirkul|pump|freq|tasten|kinder|child|\bkey|blockierschutz|anti.?block|holiday|urlaub|party|boost|powerful|force|curve|kurve|power.?on.?behav|start.?up|display|\bled\b|affects|'
                      r'\beco\b|intensiv|comfort|komfort|\blux(us|ury)?\b|sommer|summer|sg.?ready|smart.?grid|\btime\b|dauer|external|extern|bivalen|optional|error|fehler|alarm|st\u00f6rung')   # GRIFF_SPERRT_V1 (Zweitpruefer 22.12.2026): stellt etwas an der Maschine, haelt sie aber nicht an
 GRIFF_DOSE_NAME = r'^\W*(switch|schalter|relay|relais|steckdose|outlet|socket|plug|kanal|channel|\d|\W)*$'   # GRIFF_GERAET_V1: der Hauptschalter eines Geraets traegt nur dessen Namen
 _AKKU_FERN = 'export|feed.?in|einspeis|active.?power|wirkleistung|heat.?pump|w(\u00e4|ae|a)rmepumpe|sg.?ready|smart.?grid|ecodan|(?<![a-z])zone|timed|timer|target.?soc|ziel.?soc'   # GRIFF_RANG_V2 (22.12.2026, sieben fremde Akkus): gehoert zum Netz, zur Waermepumpe oder zu einem Zeitplan
 GRIFF_GEGEN_JE = {   # GRIFF_RANG_V1: ein Einstellwert der Maschine, kein Griff -- hinten, waehlbar bleibt er
     ('sg_ready', 'anheben'): '\\beco\\b|ventilat|l\u00fcft|lueft|bivalen|delta|hyster|start|stop|outdoor|aussen|au\u00dfen|duty|quiet|leise|steril|legion|defrost|abtau|cool|kuehl|k\u00fchl|schedule|zeitplan|holiday|urlaub|heater|heizstab|zuheiz|sensor|installed|max|min|affects|additional|zusatz|permit|freq|zirkul|circ|ready.{0,3}(aktiv|activ|enab|eingang|input)|sperr|block|\\bevu\\b|slope|steigung|(curve|kurve)(?!.*(shift|versch|offset|parallel))',   # Zweitpruefer 22.12.2026: "SG Ready aktiv" schaltet nur die Funktion frei, welcher Eingang anhebt, weiss nur der Mensch
-    ('sg_ready', 'sperren'): 'bivalen|delta|hyster|start|stop|outdoor|aussen|au\u00dfen|duty|quiet|leise|steril|legion|defrost|abtau|cool|kuehl|k\u00fchl|schedule|zeitplan|heater|heizstab|zuheiz|sensor|installed|max|min|slope|steigung|(curve|kurve)(?!.*(shift|versch|offset|parallel))',
+    ('sg_ready', 'sperren'): '\\beco\\b|intensiv|bivalen|delta|hyster|start|stop|outdoor|aussen|au\u00dfen|duty|quiet|leise|steril|legion|defrost|abtau|cool|kuehl|k\u00fchl|schedule|zeitplan|heater|heizstab|zuheiz|sensor|installed|max|min|slope|steigung|(curve|kurve)(?!.*(shift|versch|offset|parallel))',
     ('sg_ready', 'leistung'): 'heater|heizstab|zuheiz|additional|zusatz|\\bmin|pump.?(speed|duty|mod)|circ|zirkul|\\bfan\\b|l\u00fcft|lueft|burner|brenner|warmwasser|dhw|boiler.?heat|delta|hyster|quiet|leise|valve|ventil|feucht|humid|thermi|heizleistung|w(\u00e4|ae)rmeleistung|heat(ing)?.?(power|capacity|output|demand)|speed|drehzahl|schwelle|threshold|(ab|unter|from|below).?(leistung|power)|einspeis|export|feed|nennleistung|rated|k\u00fchl|kuehl|cool|bivalen|einschalt|\\bstart',   # WP_LEISTUNG_V1: Leistung von etwas anderem als dem Verdichter; gemeint ist, was sie an Strom nimmt, nicht was sie an Waerme gibt
     **{('hausakku', g_): _AKKU_FERN + ('|forced|zwang' if g_ in ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze') else '') for g_ in ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen', 'dazu')}}
 ANTWORTEN = True   # ANTWORTEN_V1 (EINRICHTUNG_V26, 21.12.2026, vier Haushalte: Neu konfigurieren machte aus der eigenen Warmwasser-Waermepumpe 'von der Heizung' und verlor den Haken Gas): die Antworten des Baums stehen am Standort (Schluessel antworten), die Integration zeigt sie wieder. Rueckweg: sed -i 's/^ANTWORTEN = True/ANTWORTEN = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
@@ -505,6 +545,146 @@ def _naehe(Z, k, e, x):
     if not G or any(A._nennt(w, t) for g in A._gruppen(e.get('gegen_woerter')) for w in g):
         return 0
     return 2 if any(A._nennt(w, t) for w in G[0] + NAEHER.get(k, [])) else 1 if any(A._nennt(w, t) for g in G[1:] for w in g) else 0
+
+
+def haus_regeln(KAT, antworten, wahl, kennwerte, fehlt=(), Z=None, netz=None, regler=False, weg=(), alle=False):
+    """HAUS_REGELN_V1, rein: die Regeln, die in diesem Haus wirken -> [wie angaben(), dazu 'heute' (die Zahl, die jemand angegeben hat, sonst None) und 'gilt' (heute, sonst die
+    Vorgabe; None: ohne Angabe gilt q['folge'])]. kennwerte: {platz.kennwert: Zahl} des Hauses. netz: Ziel netz_fuer_wp.
+    regler: das Haus hat den eigenen Regler regler.haus_mittel_normal_c in Home Assistant. weg: plaetze_weg. Was hier nichts bewegt, steht nicht da (regel_wirkt); alle: doch, fuer die Vorgaben beim Leeren."""
+    if not HAUS_REGELN or hausbild() is None:
+        return []
+    Q, KW, L = {(q['platz'], q['kennwert']): q for q in angaben(KAT, antworten, wahl, fehlt, Z, regeln=True)}, kennwerte or {}, []
+    for p, n, vor in REGELN:
+        q = Q.get((p, n)); wirkt = q is not None and p not in weg and (alle or regel_wirkt(p, n, antworten, KW, netz, regler, weg))
+        if not wirkt:
+            continue
+        if wirkt in REGELN_GRUND:
+            q = dict(q, grund=REGELN_GRUND[wirkt])
+        w = KW.get('%s.%s' % (p, n))
+        w = w if isinstance(w, (int, float)) and not isinstance(w, bool) else None
+        soll, tief = KW.get('haus.raum_soll_c'), KW.get('haus.raum_min_c')
+        if n == 'raum_min_c' and isinstance(soll, (int, float)):   # wie basis.anlage.haus_wunsch()
+            vor = soll - (REGELN[0][2] - vor)
+        if n == 'raum_soll_c' and isinstance(tief, (int, float)):
+            vor = max(vor, tief)
+        L.append(dict(q, heute=w, gilt=vor if w is None else w, vorgabe=vor))
+    return L
+
+
+def regel_wirkt(p, n, antworten, KW, netz=None, regler=False, weg=()):
+    """HAUS_REGELN_V1 (dritter und vierter Gegenleser 24.12.2026, am Verteiler gemessen), rein: bewegt der Kennwert n am Platz p in diesem Haus etwas? -> True | False | ein Wort aus REGELN_GRUND
+    (er bewegt etwas, aber nicht so, wie der uebliche Satz sagt). Was der Plan nicht liest, steht nicht auf der Seite:
+    - Wunschtemperatur: verschiebt den geschaetzten Bedarf; der Verbrauch im Jahr enthaelt die Raumtemperatur schon (waermefelder normal_wunsch). Daneben zaehlt sie nur noch fuer die untere Grenze,
+      wenn die niemand genannt hat, und nach einem Urlaub.
+    - Untere Grenze: Mit Holz wartet das Haus auf Sonne, bis es so kalt ist, solange die Waermepumpe kein Netz nehmen darf (Verteiler RAUM_NETZ_V1). Hat das Haus einen eigenen Regler, zaehlt nur der.
+    - Warmwasser zu kalt: danach rufen Waermepumpe und Holz; am Thermostat und mit Heizstab aendert die Zahl nur eine Anzeige. Der Plan kappt sie 2 K unter dem, was die Waermepumpe im Speicher schafft.
+      Haengt der Speicher am Pufferspeicher, sind das 8,5 K unter ihrem Ladeziel: unter REGEL_WW_ZIEL_C bewegt keine uebliche Zahl etwas.
+    - Pufferspeicher hoechstens: Die Waermepumpe laedt nur bis zu ihrem Ladeziel. Ohne Pufferspeicher zaehlen ihre Zeiten nur, wenn die App sie anheben kann (wp_hebt)."""
+    da = set(baum(antworten)[0]) - set(weg)
+    kette = lambda i: set(hb_kette(antworten, i)) & da if i in da else set()   # noqa: E731
+    steht, hebt = KW.get('%s.%s' % (p, n)) is not None, wp_hebt(antworten, KW, weg)
+    if n in ('raum_soll_c', 'raum_min_c'):
+        wartet = 'holzkessel' in da and (netz in (None, 'nie') or 'waermepumpe' not in da)
+        if regler:
+            return False
+        if n == 'raum_min_c':
+            return True if wartet else 'kaum_grenze' if steht else False
+        if KW.get('haus.heizwaerme_kwh_jahr') is None or KW.get('haus.verlust_kw_k') is not None:
+            return 'schaetzung'
+        return False if not steht else True if wartet and KW.get('haus.raum_min_c') is None else 'kaum_wunsch'
+    if (p, n) == ('warmwasser', 'min_c'):
+        puffer = 'speicher' in (baum_kennwerte(antworten, da).get('puffer') or {})
+        macht = {i for i in ('waermepumpe', 'holzkessel') if 'warmwasser' in kette(i) or puffer and 'puffer' in kette(i)}
+        if 'waermepumpe' in macht and 'warmwasser' not in kette('waermepumpe'):
+            z = KW.get('waermepumpe.ziel_c')
+            return 'warmwasser_wp' if (ladeziel_ohne(KW.get('haus.vorlauf_frost_c'), KW.get('puffer.max_c')) if z is None else z) >= REGEL_WW_ZIEL_C else False
+        return 'warmwasser_wp' if 'waermepumpe' in macht else bool(macht)
+    if (p, n) == ('puffer', 'max_c'):
+        return any('puffer' in kette(i) for i in ('holzkessel', 'heizstab', 'solarthermie'))
+    if (p, n) == ('waermepumpe', 'aufnahme_kw'):
+        return hebt == 'strom' and 'puffer' not in weg   # mit einem Pufferspeicher ohne Fuehler fragen die Angaben nicht nach den Hoechsttemperaturen, sie allein bewegt dann nichts
+    if n in ('raum_max_c', 'ww_max_c'):
+        return hebt not in (None, 'nie')
+    return hebt in (None, 'ja') if p == 'waermepumpe' else True
+
+
+def wp_hebt(antworten, KW, weg=()):
+    """HAUS_REGELN_V1, rein: eine Waermepumpe ohne Pufferspeicher heizt nach ihrer eigenen Regelung, die App hebt sie nur an (Verteiler direkt_anhebung). -> None: sie hat einen Pufferspeicher
+    (oder es gibt sie nicht); sonst, was dafuer schon da ist: 'nie' (ohne PV), 'strom' (Stromaufnahme unbekannt), 'grenze' (keine Hoechsttemperatur), 'ja'. Ihre Zeiten zaehlen nur bei 'ja'.
+    weg: Plaetze, die ohne Messwert aus dem Plan fallen (plaetze_weg)."""
+    da = set(baum(antworten)[0]) - set(weg)
+    if 'waermepumpe' not in da or 'puffer' in da and 'puffer' in hb_kette(antworten, 'waermepumpe'):
+        return None
+    if 'pv' not in da:
+        return 'nie'
+    if KW.get('waermepumpe.aufnahme_kw') is None:
+        return 'strom'
+    return 'grenze' if KW.get('haus.raum_max_c') is None and KW.get('warmwasser.ww_max_c') is None else 'ja'
+
+
+def ruhe_da(KAT, antworten, kennwerte=None, weg=()):
+    """HAUS_REGELN_V1, rein: fragt die Seite nach den Ruhezeiten der Waermepumpe? Nur, wo es eine gibt, diese Fassung sie einplanen kann und sie etwas bewegen (regel_wirkt)."""
+    return HAUS_REGELN and hausbild() is not None and RUHE[0] not in weg and regel_wirkt(RUHE[0], RUHE[1], antworten, kennwerte or {}, weg=weg) and RUHE[1] in ((((KAT.get('plaetze') or {}).get(RUHE[0]) or {}).get('kennwerte')) or {}) and bool(hb_angabe(antworten, RUHE[0], RUHE[1], RUHE[0]))
+
+
+def ruhe_lesen(t):
+    """HAUS_REGELN_V1, rein: '22:00-06:00, 13 bis 15 Uhr' -> [['22:00', '06:00'], ['13:00', '15:00']]; '' -> []; None: nicht lesbar (Beginn gleich Ende auch)."""
+    L = []
+    for x in [x for x in re.split(r'\s*(?:[,;]|\bund\b)\s*', str(t or '').strip()) if x]:
+        m = re.match(r'^(\d{1,2})(?:[:.](\d{2}))?\s*(?:Uhr)?\s*(?:-|\u2013|bis)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(?:Uhr)?$', x, re.I)
+        if not m:
+            return None
+        a, b = ((int(m.group(i)), int(m.group(i + 1) or 0)) for i in (1, 3))
+        if b == (24, 0):
+            b = (0, 0)
+        if a[0] > 23 or b[0] > 23 or a[1] > 59 or b[1] > 59 or a == b:
+            return None
+        L.append(['%02d:%02d' % a, '%02d:%02d' % b])
+    return L if len(L) <= RUHE_FENSTER else None
+
+
+def ruhe_text(F):
+    """HAUS_REGELN_V1, rein: Fenster -> '22:00-06:00, 13:00-15:00' (so steht es im Feld)."""
+    return ', '.join('%s-%s' % (x[0], x[1]) for x in F or () if isinstance(x, (list, tuple)) and len(x) == 2)
+
+
+def ruhe_stunden(F):
+    """HAUS_REGELN_V1, rein: so viele Stunden am Tag decken die Fenster ab (Ueberlappung zaehlt einmal)."""
+    m = lambda s: int(s[:2]) * 60 + int(s[3:])   # noqa: E731
+    return sum(any((m(a) <= i < m(b)) if m(a) < m(b) else (i >= m(a) or i < m(b)) for a, b in F or ()) for i in range(0, 1440, 5)) / 12.0
+
+
+def ruhe_weich(F):
+    """HAUS_REGELN_V1, rein: bleibt der Waermepumpe wenig Zeit? -> der Satz, den die Seite einmal zeigt, sonst None."""
+    h = ruhe_stunden(F)
+    return None if h <= RUHE_VIEL_H else 'dann bleiben der W\u00e4rmepumpe am Tag nur %s Stunden. An kalten Tagen reicht das meist nicht' % _zahl_text(round(24 - h, 1))
+
+
+def ruhe_zu_viel(F):
+    """HAUS_REGELN_V1, rein: liessen die Zeiten der Waermepumpe zu wenig am Stueck frei (basis.anlage ZEITEN_FREI_MIN, dieselbe Pruefung wie in der App)?"""
+    return bool(F) and _A()._kennwert_fehler(RUHE[1], F, {RUHE[1]: {'zeiten': True}}) is not None
+
+
+def ruhe_selbst(antworten, netz, steller=None, sperrt=False, weg=()):
+    """HAUS_REGELN_V1, rein: kann die Waermepumpe in der Ruhezeit trotzdem anspringen? Nur, wer sie sperren kann, haelt sie an: der eigene Treiber des Standorts und ihre
+    Griffe in Home Assistant, wenn einer davon sie anhaelt (sperrt: ruhe_sperrt). evcc gibt nur frei. Ohne Pufferspeicher und mit dem Ziel "Grundbedarf" regelt sie sich selbst, die App hebt nur nicht an."""
+    return netz == 'grundbedarf' or 'puffer' in weg or 'puffer' not in hb_kette(antworten, RUHE[0]) or not (steller == 'eigen' or steller == 'ha_profil' and sperrt)
+
+
+def ruhe_sperrt(Z, L):
+    """HAUS_REGELN_V1, rein: haelt einer der Sperr-Griffe L ([Setzung]) die Waermepumpe wirklich an? Wer nur die Heizkurve senkt, sperrt sie nicht (griff_sperrt)."""
+    return any(isinstance(S, dict) and isinstance(S.get('entity'), str) and griff_sperrt(Z, S['entity'], S) <= 1 for S in L or ())
+
+
+def ruhe_eintragen(S, F):
+    """HAUS_REGELN_V1, rein: Entwurf S -> Entwurf mit den Ruhezeiten F an der Waermepumpe; None: nichts dazu gesagt, S bleibt."""
+    if F is None or not any(d.get('platz') == RUHE[0] for d in S.get('dinge') or []):
+        return S
+    S2 = json.loads(json.dumps(S))
+    for d in S2['dinge']:
+        if d.get('platz') == RUHE[0]:
+            d.setdefault('kennwerte', {})[RUHE[1]] = [list(x) for x in F]
+    return S2
 
 
 def zeiten_da():
@@ -743,6 +923,46 @@ def zahl_ueblich(p, n, w, andere=None):
         u, o, text = kwp * 0.3, kwp * 2, '%s bis %s kW bei Modulen mit %s kWp' % (_zahl_text(round(kwp * 0.6, 1)), _zahl_text(round(kwp * 1.2, 1)), _zahl_text(kwp))
     return None if u <= w <= o else '%s %s, das ist sehr %s. \u00dcblich sind %s' % (_zahl_text(w), 'Liter' if n == 'volumen_l' else 'Quadratmeter' if n == 'flaeche_m2' else 'W' if n == 'grundlast_w' else 'kWh' if '_kwh' in n else 'kW',
                                                                                    'wenig' if w < u else 'viel', text)
+
+
+def hk_nein(antworten):
+    """HK_FRAGE_V1 -> {Stellweg}: die Heizkurven, zu denen der Mensch Nein gesagt hat. Ohne Antwort (alte Antworten, CLI-Raten) keine. Rein."""
+    return {a_ for a_, fid_, _kn, _t in HK_FRAGEN if HK_FRAGE and (antworten or {}).get(fid_) == 'nein'}
+
+
+def ladeziel_ohne(vorlauf, max_c=None):
+    """LADEZIEL_VORLAUF_V1, rein: das Ladeziel, mit dem der Verteiler ohne Angabe rechnet (vt_01 ladeziel_vorgabe)."""
+    return WP_ZIEL_C[0] if vorlauf is None else max(WP_ZIEL_C[0], min(WP_ZIEL_C[1], vorlauf + 5, max_c or WP_ZIEL_C[1]))
+
+
+def nur_wp_am_puffer(antworten):
+    """LADEZIEL_GEMESSEN_V1, rein: heizt allein die Waermepumpe den Pufferspeicher? Nur dann ist seine Temperatur ihre. Ein Heizstab am Thermostat und "Weiss ich nicht" zaehlen als fremde Waerme."""
+    if not (antworten and hb_da(antworten)):
+        return False
+    H = hb_standort(antworten)[1]
+    return {k['von'] for k in H['kanten'] if k['nach'] == 'puffer'} == {'waermepumpe'} and not {'stab', 'solar'} & set(H['offen'])
+
+
+def ladeziel_gemessen(ziel, andere, antworten=None):
+    """LADEZIEL_GEMESSEN_V1, rein: Ladeziel ziel (None = keine Angabe) gegen das, was Home Assistant mit laufender Waermepumpe im Pufferspeicher oben gemessen hat (andere: gemessen.puffer_hoch_c
+    = so warm wurde er, gemessen.puffer_meist_c = so warm wurde er an den meisten Tagen) -> der Satz, wenn das Ladeziel weit darueber liegt oder, wo nur sie ihn heizt, weit darunter, sonst None.
+    Nur eine Frage: bei mildem Wetter war mehr vielleicht nicht noetig. Reicht das Ladeziel fuer den angegebenen Vorlauf bei Frost, ist zu wenig kein Schaden."""
+    A = andere or {}
+    zahl = lambda w: isinstance(w, (int, float))
+    hoch, meist, v = (A.get(k) for k in (GEMESSEN_VOR + 'puffer_hoch_c', GEMESSEN_VOR + 'puffer_meist_c', 'haus.vorlauf_frost_c'))
+    if not zahl(hoch) and not zahl(meist):
+        return None
+    z = ladeziel_ohne(v, A.get('puffer.max_c')) if ziel is None else ziel
+    if not zahl(z):
+        return None
+    if zahl(meist) and z <= meist - LADEZIEL_DARUNTER_K and not (zahl(v) and z >= v + LADEZIEL_DARUNTER_K) and nur_wp_am_puffer(antworten):
+        return 'mit der W\u00e4rmepumpe wurde dein Pufferspeicher in den letzten zwei Wochen oben an den meisten Tagen %s \u00b0C warm. %s' % (_zahl_text(meist), (
+            'Der Plan nimmt nur %s \u00b0C an, bei Frost bleibt das Haus dann vielleicht zu k\u00fchl. Trag ein, was am Regler der W\u00e4rmepumpe eingestellt ist' if ziel is None else
+            'Im Plan l\u00e4dt sie ihn nur bis %s \u00b0C, bei Frost bleibt das Haus dann vielleicht zu k\u00fchl. Sieh am Regler der W\u00e4rmepumpe nach. Ist dort wirklich so wenig eingestellt, lass es so') % _zahl_text(z))
+    if not zahl(hoch) or z < hoch + LADEZIEL_DARUEBER_K:
+        return None
+    return 'mit der W\u00e4rmepumpe kam dein Pufferspeicher in den letzten zwei Wochen oben nur auf %s \u00b0C. %s' % (_zahl_text(hoch), (
+        'Der Plan nimmt %s \u00b0C an. Trag ein, was am Regler der W\u00e4rmepumpe eingestellt ist' if ziel is None else 'Sieh am Regler der W\u00e4rmepumpe nach, ob dort wirklich %s \u00b0C eingestellt sind. War mehr nur nicht n\u00f6tig, lass es so') % _zahl_text(z))
 
 
 def haus_jetzt(KAT, S, Z):
@@ -1165,6 +1385,13 @@ def angabe_weich(antworten, p, n, w, andere=None, heute=None):
             return 'deine Module leisten zusammen %s kWp. Gemeint sind Kilowatt, nicht Prozent: 60 Prozent davon w\u00e4ren %s kW. Gibt es keine Grenze, lass das Feld leer' % (_zahl_text(k), _zahl_text(round(k * 0.6, 1)))
         if k is None and w >= 50:
             return 'gemeint sind Kilowatt, nicht Prozent. 60 Prozent von 10 kWp w\u00e4ren 6 kW'
+    if p == 'haus' and n in ('raum_soll_c', 'raum_min_c', 'raum_max_c') and isinstance(w, (int, float)):   # HAUS_REGELN_V1
+        u_, s_, o_ = (w if n == x_ else (andere or {}).get('haus.' + x_) for x_ in ('raum_min_c', 'raum_soll_c', 'raum_max_c'))
+        s_ = REGELN[0][2] if s_ is None else s_
+        if u_ is not None and u_ >= s_ and n != 'raum_max_c':
+            return 'normal soll es %s \u00b0C warm sein, nie k\u00e4lter als %s \u00b0C. Ohne Abstand dazwischen kann die App nicht auf Sonne warten' % (_zahl_text(s_), _zahl_text(u_))
+        if o_ is not None and o_ <= s_ and n != 'raum_min_c':
+            return 'mit eigenem Strom soll es h\u00f6chstens %s \u00b0C warm werden, normal sind aber %s \u00b0C. Dann heizt die App nie mehr als sonst' % (_zahl_text(o_), _zahl_text(s_))
     if p == 'warmwasser' and n in ('min_c', 'max_c') and isinstance(w, (int, float)):   # GRENZEN_V1
         u_, o_ = (w if n == x_ else (andere or {}).get('warmwasser.' + x_) for x_ in ('min_c', 'max_c'))
         if u_ is not None and o_ is not None and u_ >= o_:
@@ -1180,14 +1407,14 @@ def angabe_weich(antworten, p, n, w, andere=None, heute=None):
         v = w if n == 'vorlauf_frost_c' else A.get('haus.vorlauf_frost_c')
         ohne = z is None
         if v is not None and ohne:   # LADEZIEL_VORLAUF_V1: die Vorgabe des Verteilers
-            z = max(WP_ZIEL_C[0], min(WP_ZIEL_C[1], v + 5, A.get('puffer.max_c') or WP_ZIEL_C[1]))
+            z = ladeziel_ohne(v, A.get('puffer.max_c'))
             if v > WP_ZIEL_C[0] - 2 and z > WP_ZIEL_C[0] and (holz or v <= z - 2):
                 return 'das Haus braucht bei Frost einen Vorlauf mit %s \u00b0C. Der Plan nimmt deshalb an, dass die W\u00e4rmepumpe den Pufferspeicher bis %s \u00b0C l\u00e4dt. Trag danach unter \u201eAngaben zum Haus\u201c ein, was an ihrem Regler eingestellt ist, auch wenn es dieselbe Zahl ist' % (
                     _zahl_text(v), _zahl_text(z))
         if v is not None and v > z - 2 and not holz:
             return ('das Haus braucht bei Frost einen Vorlauf mit %s \u00b0C, die W\u00e4rmepumpe l\u00e4dt den Pufferspeicher im Plan aber nur bis %s \u00b0C%s' % (
                 _zahl_text(v), _zahl_text(z), '. L\u00e4dt sie ihn w\u00e4rmer, trag die Zahl danach unter \u201eAngaben zum Haus\u201c ein' if ohne else ''))
-    return None
+    return ladeziel_gemessen(w, A, antworten) if (p, n) == ('waermepumpe', 'ziel_c') else None
 
 
 def hb_annahmen(S, heute=()):
@@ -1835,10 +2062,7 @@ def stellweg_aus(KAT, antworten):
     aus = {k for k, e in KAT['eintraege'].items() if e.get('adapter') in AD and (AD[e['adapter']] or {}).get('baustein') is not None and e['adapter'] not in an}
     if hb_da(antworten) and antworten.get(HB_VOR + 'vertrag') in ('fest', 'zeiten') and PREIS_ROLLE in KAT['eintraege']:   # HAUSBILD_V1: mit festem Vertrag keine Preisreihe, dafuer der Preis als Angabe
         aus.add(PREIS_ROLLE)
-    if HK_FRAGE:   # HK_FRAGE_V1: die Heizkurve nur nach einem Ja auf ihre Frage
-        for a_, fid_, _kn, _t in HK_FRAGEN:
-            if a_ in AD and (antworten or {}).get(fid_) == 'nein':   # ohne Antwort (alte Antworten, CLI-Raten) bleibt die Kurve wie bis V21
-                aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') == a_}
+    aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') in hk_nein(antworten) & set(AD)}   # HK_FRAGE_V1: die Heizkurve nur nach einem Ja auf ihre Frage
     if GRIFFE_EINRICHTUNG and (antworten or {}).get('adapter.sg_ready') in WP_OHNE_KONTAKT and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: die WP ueber ihre Integration -- der Kontakt ist aus (Werte-Seiten und Entwurf)
         aus |= kontakt_rollen(KAT)
     return aus
@@ -2137,8 +2361,9 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     sonst_ = {k_ for k_ in set(fehlt or ()) if (K.get(k_) or {}).get('platz') in weg_ and not (wahl or {}).get(k_)} - {x_ for p_ in weg_ for x_ in aw_['weg.' + p_].split(',')}
     if sonst_:   # WEG_SONST_V1 (23.12.2026, Gesamtpruefung: beim zweiten Mal hing man am Fuehler des Boilers): fiel ein Teil nur mit einem anderen weg, bleibt auch gemerkt, was es an ihm nicht gibt
         aw_['weg.sonst'] = ','.join(sorted(sonst_))
+    hk_aus = hk_nein(antworten)   # HK_BLEIBT_V1 (24.12.2026): "Nein" und spaeter wieder "Ja" zur Heizkurve -- ihre Werte stehen wieder da (die zwei Punkte der Kurve sind einander zu aehnlich, um sie sicher vorzuschlagen)
     for k_, w_ in sorted((wahl or {}).items()):   # und was der Mensch an so einem Teil doch gewaehlt hat (Fuehler am Puffer): beim naechsten Mal steht es wieder da
-        if w_ and (K.get(k_) or {}).get('gruppe') == 'rolle' and K[k_].get('platz') in weg_ and not K[k_].get('adapter') and '.es_norm_' not in str(w_):
+        if w_ and (K.get(k_) or {}).get('gruppe') == 'rolle' and (K[k_].get('platz') in weg_ and not K[k_].get('adapter') or K[k_].get('adapter') in hk_aus) and '.es_norm_' not in str(w_):
             aw_['weg.wert.' + k_] = ','.join(w_) if isinstance(w_, (list, tuple)) else str(w_)
     if ANTWORTEN and aw_:
         S['antworten'] = aw_
@@ -2898,6 +3123,38 @@ def griff_vergeben(KAT, a, wahl, griffe=None):
     return {x: p for x, p in R.items() if x not in selbst}
 
 
+def griff_belegt(KAT, k, griffe, geraete=None):
+    """ZWEI_SCHREIBER_V1 (Gegenleser 24.12.2026) -> {entity: Platz}: was schon ein anderer Teil als Griff stellt (griffe {Platz: {Griff: [Setzung]}}) oder die App an einem ihrer
+    Geraete (geraete, geraet_schreibt) -- leer fuer Rollen, die nur lesen. Gegenrichtung zu griff_vergeben. Rein."""
+    e = KAT['eintraege'].get(k) or {}
+    if (e.get('hilfe') or {}).get('art') != 'stellen':   # den Lademodus der Wallbox und die Entladegrenze des Zusatzakkus liest die App nur
+        return {}
+    return dict(geraete or {}, **{S['entity']: p for p, G in (griffe or {}).items() if p != e.get('platz') for L in (G or {}).values() for S in L or [] if isinstance(S, dict) and isinstance(S.get('entity'), str)})
+
+
+def geraet_schreibt(standort):
+    """GERAET_SCHREIBT_V1 (Gegenleser 24.12.2026): GET standort der App -> {entity: 'geraet:Name'}: was sie an einem ihrer Geraete schaltet (Relais des Heizstabs). Dieselbe Entity
+    kann nie zugleich die Waermepumpe sperren; bisher sagte das erst das Uebernehmen. Ohne die Geraete eines Stellwegs, die zeigt schon griff_vergeben. Rein."""
+    d = lambda x: x if isinstance(x, dict) else {}
+    l = lambda x: x if isinstance(x, list) else []
+    aus = {}
+    for x, b in [(d(x), d(d(x).get('block'))) for x in l(d(standort).get('geraete_da'))] + [(d(x), d(d(x).get('geraet'))) for x in l(d(d(standort).get('overlay')).get('dinge_dazu'))]:
+        if b and not b.get('stellweg') and x.get('platz') not in GRIFF_PLATZ.values():
+            for e, _woher, _dienst in _A()._schreib_entities(b, {}):
+                aus.setdefault(e, GERAET_VOR + str(b.get('name') or x.get('name') or x.get('text') or 'Ger\u00e4te')[:60])
+    return aus
+
+
+def griff_teil(p):
+    """der Name zu einem Platz oder Geraet aus griff_vergeben, griff_belegt, geraet_schreibt. Rein."""
+    return p[len(GERAET_VOR):] if str(p).startswith(GERAET_VOR) else GRIFF_TEIL.get(p) or TEIL_NAMEN.get(p, 'Ger\u00e4te')
+
+
+def griff_doppelt(x, p):
+    """ZWEI_SCHREIBER_V1: der Satz dazu, warum die Entity x hier nicht geht. Rein."""
+    return '%s geh\u00f6rt schon zu \u201e%s\u201c \u2013 zwei Aufgaben an derselben Einstellung st\u00f6ren sich. Bitte eine andere w\u00e4hlen' % (x, griff_teil(p))
+
+
 def griff_gehoert(a, x, geraete=None, vergeben=None):
     """GRIFF_EVCC_V1, GRIFF_VERGEBEN_V1: gehoert die Entity x jemand anderem -> (Art, Satz), sonst None. Schon die Seite mit der Wahl sagt es: auf der naechsten gibt es kein
     Feld, um es zu aendern. Rein."""
@@ -2906,7 +3163,7 @@ def griff_gehoert(a, x, geraete=None, vergeben=None):
                                                     if a == 'hausakku' else 'das stellt die App dort schon selbst, hier bitte eine Einstellung der W\u00e4rmepumpe w\u00e4hlen')
     if x in (vergeben or {}):
         return 'vergeben', '%s geh\u00f6rt schon zu \u201e%s\u201c \u2013 zwei Aufgaben an derselben Einstellung st\u00f6ren sich. Bitte eine Einstellung %s w\u00e4hlen' % (
-            x, GRIFF_TEIL.get(vergeben[x]) or TEIL_NAMEN.get(vergeben[x], 'Ger\u00e4te'), 'des Akkus selbst' if a == 'hausakku' else 'der W\u00e4rmepumpe selbst')
+            x, griff_teil(vergeben[x]), 'des Akkus selbst' if a == 'hausakku' else 'der W\u00e4rmepumpe selbst')
     return None
 
 
@@ -3090,10 +3347,11 @@ def angabe_hilfe(q, folge=True):
     return ' '.join(x for x in (satz(z), satz(hinweis(q['grund'])), satz(annahme_text(q['platz'], q['kennwert']) or q['folge']) if folge else '') if x)
 
 
-def angaben(KAT, antworten, wahl, fehlt=(), Z=None):
+def angaben(KAT, antworten, wahl, fehlt=(), Z=None, regeln=False):
     """EINRICHTUNG_V12: die Kennwerte, die die Einrichtung fuer diese Antworten des Baums und diese Wahl der Rollen fragt (Tabelle ANGABEN) -> [{id
     'angabe.<platz>.<kennwert>', platz, kennwert, seite, text, einheit, bereich, grund, folge, gruppe}] in der Reihenfolge der Tabelle. seite = die
-    Werte-Seite des Platzes, am Platz netz ANGABEN_SEITE. fehlt = fehlt_fest(). Nur an einem Platz mit Ding, nur Kennwerte mit Bereich im Katalog. Rein."""
+    Werte-Seite des Platzes, am Platz netz ANGABEN_SEITE. fehlt = fehlt_fest(). Nur an einem Platz mit Ding, nur Kennwerte mit Bereich im Katalog. regeln: auch, was nur auf
+    der Seite "Das gilt in deinem Haus" steht (REGELN_NUR). Rein."""
     K = KAT['eintraege']
     pl_baum, _f, _g = baum(antworten)
     da = set(pl_baum) | set(IMMER)
@@ -3103,7 +3361,7 @@ def angaben(KAT, antworten, wahl, fehlt=(), Z=None):
     L = []
     for p, n, art, arg, grund, folge, gruppe in ANGABEN:
         e = kennwert_katalog(KAT, p, n)
-        if e is None or p not in da or (p, n) == ('netz', 'einspeisung_ct_kwh') and not da & {'pv', 'pv_zusatzakku'}:   # ohne PV speist niemand ein
+        if e is None or p not in da or (p, n) in REGELN_NUR and not regeln or (p, n) == ('netz', 'einspeisung_ct_kwh') and not da & {'pv', 'pv_zusatzakku'}:   # ohne PV speist niemand ein
             continue
         hb_ = hb_angabe(antworten, p, n, arg if art == 'hb' else art) if art in ('hb', 'ww', 'ww_solar', 'ww_wp', 'kombi') or (p, n) in HB_ANGABE else None   # HAUSBILD_V1
         if hb_ is not None or art == 'hb':
@@ -3137,7 +3395,7 @@ def angaben(KAT, antworten, wahl, fehlt=(), Z=None):
             ok = False
         if not ok:
             continue
-        if hb_ and (p, n) in HB_GRUND:
+        if hb_ and (p, n) in HB_GRUND and not ((p, n) == ('waermepumpe', 'aufnahme_kw') and 'puffer' not in da):   # ohne Pufferspeicher hebt die App sie ohne diese Zahl gar nicht an
             grund, folge = HB_GRUND[(p, n)]
         if (p, n) == ('netz', 'bezug_ct_kwh') and hb_da(antworten) and antworten.get(HB_VOR + 'vertrag') == 'zeiten':   # ZWEI_PREISE_V1 (22.12.2026, Klickprobe Haus 1): die App kennt nur einen festen Preis -- das sagt die Seite, statt still nur einen zu fragen
             e, grund = dict(e, anzeige='Strompreis je kWh (Durchschnitt aus Tag- und Nachtpreis, in Cent)'), 'Angabe: Preis im Mittel'
@@ -3891,7 +4149,14 @@ def griff_sperr_wert(Z, x, d=None):
         return 'on'
     if re.search(r'\bevu\b', t):
         return 'egal'
-    return 'off' if re.search(GRIFF_EINAUS, t) or not re.search(r'[a-z]', _griff_eigen(Z, x, d)) else None
+    n = _griff_eigen(Z, x)   # der ganze Name: heisst das Geraet genauso ("WP ausschalten"), bliebe sonst nichts uebrig
+    if re.search(GRIFF_AUS_WORT, n) and not re.search(GRIFF_AN_WORT, n):   # "Heizung ausschalten": dieser Schalter haelt sie mit AN an; sagt er noch mehr ("nachts aus"), bleibt es offen
+        return None if re.search('[a-z\u00e4\u00f6\u00fc]', re.sub('%s|%s|%s' % (GRIFF_AUS_WORT, GRIFF_NUR_SCHALTER, GRIFF_EINAUS), ' ', _griff_eigen(Z, x, d))) else 'on'
+    if re.search(GRIFF_RELAIS_WORT, n):   # vor GRIFF_EINAUS: "Heizung Relais" sagt nicht, in welcher Stellung sie steht
+        return None
+    if re.search(GRIFF_EINAUS, t):
+        return 'off'
+    return None if re.search('[a-z\u00e4\u00f6\u00fc]', re.sub('%s|%s|%s' % (GRIFF_AUS_WORT, GRIFF_AN_WORT, GRIFF_NUR_SCHALTER), ' ', _griff_eigen(Z, x, d))) else 'off'
 
 
 def griff_sperrt(Z, x, S=None, nah=2, d=None):
@@ -3998,7 +4263,7 @@ def griff_angebot(Z, a, griff, i, bezug=(), geraete=None, vergeben=None):
     return sorted([x for x in L if not (wp and nie(x)) and geht(x)], key=rang)[:ANGEBOT]
 
 
-def griff_frage(Z, a, griff, i, x):
+def griff_frage(Z, a, griff, i, x, geraete=None):
     """GRIFFE_EINRICHTUNG_V1: welcher Wert zur Entity x am Griff -> {typ, ...}: aus (GRIFF_AUS_V1: ein Thermostat, der sich ausschalten laesst), fest (wert 0 an einer Zahl zum Stoppen), w (die Leistung der Zeile; einheit
     aus unit_of_measurement, sonst Frage; % -> nenn_w, A -> spannung_v), plus (Soll-Temperatur bzw. Zahl der Waermepumpe, Vorschlag GRIFF_PLUS), option
     (eine der Optionen der Entity), schalter (on/off). Rein."""
@@ -4010,8 +4275,8 @@ def griff_frage(Z, a, griff, i, x):
         return {'typ': 'option', 'optionen': O[:30], 'vor': None}
     if d in ('switch', 'input_boolean'):
         if a == 'sg_ready' and griff == 'sperren':   # GRIFF_SPERRT_V1: eine Sperre sperrt mit AN, eine Freigabe mit AUS, beim EVU-Kontakt weiss es nur der Mensch
-            s_ = griff_sperr_wert(Z, x)
-            return {'typ': 'schalter', 'vor': None if s_ == 'egal' else s_ or 'off'}
+            s_ = griff_sperr_wert(Z, x, ((geraete or {}).get('geraete') or {}).get((((geraete or {}).get('entities') or {}).get(x) or {}).get('geraet')))
+            return {'typ': 'schalter', 'vor': None if s_ == 'egal' else s_}   # GRIFF_STEHT_V1: haelt er sie nach seinem Namen nicht an (Eco, Zuheizer), bleibt auch die Stellung offen
         return {'typ': 'schalter', 'vor': GRIFF_SCHALTER.get(griff, 'on')}
     if a == 'sg_ready' and griff == 'leistung':   # WP_LEISTUNG_V1: ohne Einheit zaehlt, was der Mensch sagt (W oder kW)
         ei = at.get('unit_of_measurement') if at.get('unit_of_measurement') in GRIFF_EINHEIT_WP else None
@@ -4113,6 +4378,41 @@ def griff_dazu_einrechnen(Z, G):
     return out
 
 
+def griff_steht_schon(Z, a, G, heute=None):
+    """GRIFF_STEHT_V1 (24.12.2026, Gesamtpruefung P1-C30): bei welchen Griffen steht alles, was die App fest einstellt, gerade schon so? -> {griff: [Setzung]}. Dann ist es entweder
+    der Normalbetrieb (der Griff bewirkt nie etwas) oder das Geraet wird gerade festgehalten: die App merkt sich beim ersten Stellen, was vorher stand, und stellt es zum Freigeben
+    wieder her. Eine Verschiebung (plus) und Knoepfe zaehlen nicht; steht die Leistung der Zeile ($w) auf (fast) 0, wirkt der Griff; die gemeinsame Betriebsart (dazu) darf fuer sich
+    allein stehen. heute = die Griffe, mit denen die App schon stellt: was darin vorkommt, haelt sie vielleicht gerade selbst. Rein."""
+    D = [S.get('entity') for S in (G.get('dazu') or []) if isinstance(S, dict)]
+    GE = griff_dazu_einrechnen(Z, G) if a == 'hausakku' else G
+    out = {}
+
+    def steht(S):
+        z = Z.get(S['entity']) if isinstance(S.get('entity'), str) else None
+        st, w = (z or {}).get('state') if isinstance(z, dict) else None, S.get('wert')
+        if isinstance(w, (int, float)) and not isinstance(w, bool):
+            try:
+                return abs(float(st) - w) < 1e-6
+            except (TypeError, ValueError):
+                return False
+        return isinstance(w, str) and st not in _TOT and st == w
+
+    def ruht(S):   # die Zahl der Zeile steht auf (fast) nichts: die App bewegt sie
+        z = Z.get(S.get('entity'))
+        try:
+            return abs(float(z['state'])) <= GRIFF_KLEIN.get((z.get('attributes') or {}).get('unit_of_measurement'), 0)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return True
+    alt = [(S.get('entity'), S.get('wert')) for L in (heute.values() if isinstance(heute, dict) else ()) if isinstance(L, list) for S in L if isinstance(S, dict)]
+    for g in GRIFF_STEHT.get(a, ()):   # 'schalter' ist kein Griff, G hat ihn nie
+        L = [S for S in GE.get(g) or [] if isinstance(S, dict)]
+        F = [S for S in L if S.get('wert') != '$w' and str(S.get('entity')).split('.', 1)[0] not in ('button', 'input_button')]
+        eigen = [S for S in F if S.get('entity') not in D]
+        if eigen and all(steht(S) for S in F) and not any(S.get('wert') == '$w' and ruht(S) for S in L) and not all((S.get('entity'), S.get('wert')) in alt for S in eigen):
+            out[g] = eigen + [S for S in F if S not in eigen]
+    return out
+
+
 def griff_dazu_trennen(G):
     """GRIFF_DAZU_V1: die Umkehrung fuers Neu konfigurieren: steht an jedem Griff dieselbe zusaetzliche Betriebsart, wird sie wieder 'dazu'. Rein."""
     grund = lambda g: 2 if g == 'netzladen' else 1
@@ -4189,11 +4489,13 @@ def griff_luft(at, d, stand, p):
     return (g - v if p > 0 else v - g) >= st - 1e-6
 
 
-def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=(), vergeben=None):
+def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=(), vergeben=None, heute=None, relais=False):
     """GRIFFE_EINRICHTUNG_V1 (Nutzer 20.12. 18:51: jede Eingabe vor dem naechsten Schritt geprueft): die Griffe G {griff: [Setzung]} des Stellwegs a ->
-    [(art, griff, text)] fuer Laien, leer = passt. art aus GRIFF_HART (nie) oder GRIFF_WEICH (einmal zeigen). Rein."""
+    [(art, griff, text)] fuer Laien, leer = passt. art aus GRIFF_HART (nie) oder GRIFF_WEICH (einmal zeigen). heute = die Griffe, mit denen die App schon stellt; relais = die Seite fragt nach
+    den Relais am SG-Ready-Eingang (SG_RELAIS_V1). Rein."""
     B = []
     T = {(g, i): t for g, i, t, _d, _p in GRIFF_FELDER.get(a, ())}
+    T.update({(g, 0): t for g, t in RELAIS_FELDER} if relais else {})
     dom = {(g, i): d for g, i, _t, d, _p in GRIFF_FELDER.get(a, ())}
     if a == 'hausakku' and not any(G.get(g) for g in G if g != 'dazu'):
         B.append(('kein_griff', None, 'Mindestens eine Aufgabe braucht eine Einstellung \u2013 sonst kann die App den Akku nicht stellen. Ohne: bei \u201eWer stellt\u201c \u201eNiemand\u201c w\u00e4hlen.'))
@@ -4272,6 +4574,14 @@ def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=(), vergeben=None):
         lad_ = {S.get('entity') for g in ('nicht_laden', 'laden_grenze', 'netzladen') for S in G.get(g) or [] if isinstance(S, dict)}
         for x in sorted(x_ for x_ in ent_ & lad_ if x_):
             B.append(('doppelt', None, '%s steht beim Entladen und beim Laden \u2013 meist sind das zwei Einstellungen' % x))
+    for g, F in griff_steht_schon(Z, a, G, heute).items():   # GRIFF_STEHT_V1
+        if not any(b[0] in GRIFF_HART and b[1] == g for b in B):
+            wt = lambda S: ({'on': 'an', 'off': 'aus'}.get(S['wert'], S['wert']) if isinstance(S['wert'], str) else _zahl_text(S['wert']))
+            i_ = next((n_ for n_, S in enumerate(G.get(g) or []) if S == F[0]), 0)
+            x_ = F[0]['entity']; zu_ = g == 'sperren' and x_.split('.', 1)[0] in RELAIS_DOM and (relais or griff_sperr_wert(Z, x_, ger_(x_)) != 'off' or re.search(GRIFF_FREI_WORT, _griff_wort(Z, x_)) is not None)
+            fr_, so_ = GRIFF_STEHT[a]['schalter' if zu_ else g]
+            B.append(('steht_schon', g, '%s: %s. %s, passt das. %s' % (T.get((g, i_), T.get((g, 0), g)), ' und '.join('%s steht gerade schon auf \u201e%s\u201c' % (S['entity'], wt(S)) for S in F), fr_,
+                                                                      so_ % ('einen anderen Wert' if any(isinstance(S['wert'], str) for S in F) else 'eine andere Einstellung'))))
     return B
 
 

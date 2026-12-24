@@ -55,7 +55,7 @@ laeuft         true, solange der Prozess laeuft; false nach sauberem Stopp (Star
 fehler         [{um, text}] (die letzten 20, aeltestes zuerst)
 mitschnitt     wie /api/v1/mitschnitt ohne um (ab S2a)
 schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_im_not_aus[, fehler]}:
-                 not_aus: null | {seit, von, grund} (Datei kaputt: seit/von null, grund "Not-Aus-Datei unlesbar" -- aktiv)
+                 not_aus: null | {seit, von, grund[, art nur_zeigen]} (Datei kaputt: seit/von null, grund "Not-Aus-Datei unlesbar", art nur_zeigen -- aktiv, auch die Waermepumpe)
                  schluessel: true, wenn ~/motor/.schluessel in der richtigen Form da ist (der Wert steht nirgends)
                  stellwege: {name: {scharf, seit, von, grund, kanal: {status, stand, betrieb}, test: {bestanden_am, gilt_bis},
                              an_moeglich, an_grund, marker, freigabe, sperre_wirkt, steller (NACH_PLAN_ECHT_V1: niemand = hier stellt nie jemand)}} -- die Stellwege des Katalogs mit Test (stellwege.<n>.test nicht leer),
@@ -69,6 +69,9 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  stellt: (STELLT_ECHT_V1) [{name, wort}] | null -- was die App jetzt in der Hand hat, mit der Waermepumpe, ohne Angehaltenes; null = Standort unlesbar. Das Feld scharf oben bleibt fest false
                  fehler: nur wenn basis/Katalog nicht lesbar ist (dann stellwege leer)
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
+                 nur_zeigen: (Paket 49, NUR_ZEIGEN_V1) true|false -- true: die App rechnet und zeigt, stellt nichts. Fehlt das Feld, kennt der Motor den Bereich nicht
+                 bleibt: [Worte] -- was ohne die App weiter schaltet (evcc, Wechselrichter, eigene Automationen); nur bei nur_zeigen gefuellt
+                 schaltet: null | [{name, wort}] -- was die App schaltet, sobald sie stellen darf, die Waermepumpe eingeschlossen; null: sie weiss es nach einem Neustart nicht genau
                  wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);
                              kaputt true: seit/von/rolle null, grund "Waermepumpe angehalten (Datei unlesbar)" -- angehalten (fail-safe)
                  wp_haelt: (WP_STEHT_V1) null | {kann, wie aus|tiefer, warum, steht true|false|null, wartet}: kann die App die Waermepumpe hier anhalten, steht sie; steht false mit warum: was sie gerade hindert; kann false: not_aus mit bereich wp -> 409 {grund};
@@ -154,7 +157,9 @@ Pflicht. Antworten tragen `schnittstelle`, `version`, `um`. HAOS haelt denselben
 |---|---|---|
 | `/api/v1/not_aus` | `{"von": str}` | legt `~/motor/not_aus.json` an (liegt sie schon lesbar: `seit` und `von` bleiben); 200 `{ok: true, not_aus: {seit, von, grund}}` |
 | `/api/v1/not_aus` | `{"von": str, "bereich": "wp", "rolle": "Admin"\|"Nutzer"}` | (MOTOR_V8) legt `~/motor/wp_anhalten.json` an (liegt sie schon lesbar: `seit`, `von`, `rolle` bleiben; eine kaputte wird neu geschrieben); 200 `{ok: true, bereich: "wp", wp_angehalten: {...}}`; ohne/andere Rolle 400 |
+| `/api/v1/not_aus` | `{"von": str, "bereich": "nur_zeigen"}` | (Paket 49, NUR_ZEIGEN_V1) dieselbe Datei mit `"art": "nur_zeigen"`: das ganze Haus samt Waermepumpe stellt nichts, der Plan rechnet weiter (Auftrag an den Planer). Liegt schon ein gewoehnlicher Not-Aus, wird er ersetzt; umgekehrt bleibt nur_zeigen. Schalt-Test dabei 409 `{ok: false, nur_zeigen: true, grund}` |
 | `/api/v1/not_aus_aufheben` | `{"von": str}` | entfernt sie; 200 `{ok: true, not_aus: null}` (auch wenn keine da war) |
+| `/api/v1/not_aus_aufheben` | `{"von": str, "bereich": "nur_zeigen"}` | (Paket 49, ABSTURZ_STELLEN_V1) wie ohne `bereich`; lag die Datei mit `"art": "nur_zeigen"` da, gehen auch die Stellwege wieder nach Plan, die der Motor selbst nach Abstuerzen ausgeschaltet hat (dieselben Pruefungen wie `/scharf`; was nicht darf, bleibt aus und steht im Protokoll). Von Hand Ausgeschaltetes bleibt aus. `schutz.schaltet` nennt sie vorher mit |
 | `/api/v1/not_aus_aufheben` | `{"von": str, "bereich": "wp"}` | (MOTOR_V8) entfernt `~/motor/wp_anhalten.json` (auch einen Symlink oder Ordner); 200 `{ok: true, bereich: "wp", wp_angehalten: null}` |
 | `/api/v1/scharf` | `{"stellweg": name, "scharf": bool, "von": str}` | name muss ein Stellweg des Katalogs mit Test sein (sonst 400). `false` geht immer (Eintrag). `true` nur, wenn der Stellweg nicht in `nicht_scharf` des Standorts steht UND (ein bestandener Stellweg-Test des heutigen Stellers, mtime -300 s .. 30 Tage, liegt ODER der Eintrag ist die Sicherheitspause `Motor nach Absturz ...`) -- dann wird der Eintrag entfernt; sonst **409** `{ok: false, grund}` (Klartext). 200 `{ok: true, stellweg, scharf}` |
 
@@ -377,3 +382,14 @@ selbst      true: die App faehrt diesen Test von allein (hausakku, d2, ladeziel 
 Quelle: das Protokoll des Tests (`basis/schalt_anzeige.py`): `ANZEIGE {json}`-Zeilen der Werkzeuge bzw. bei den eigenen Tests die SCHRITT-Zeilen
 in `<Kettenheim>/einrichtung/stellweg_test_<stellweg>.log`. Der Motor schreibt dafuer nichts. Leser: die Integration (Konfigurieren, Sensor
 `Schalt-Test`).
+
+POST `/api/v1/stellweg_test` `{stellweg, von?, echt?, trotz?, vorschau?}` (ECHT_TEST_V1, Paket 49; mit Schluessel):
+
+- ohne `echt`: der stille Test (Knopf und Rueckmeldung, nichts wird dauerhaft geschaltet), mit dem Vorbehalt, dass der erste echte Start aussteht.
+- `echt: true`: schaltet das Geraet echt und misst die Wirkung; eine Waermepumpe laeuft ueber ihre Mindestlaufzeit.
+- Stirbt der Test mitten im Lauf oder kommt das Zurueckstellen nicht an (RUECKSTELL_V1), startet der Motor `<Werkzeug> --zurueck <Sicherung> --ausfuehren`
+  je Minute, bis es bestaetigt ist (rc 0 steht wieder, 2 nicht bestaetigt, 3 Mindestlauf oder Pause laeuft noch oder die Uhr geht nach, 4 endgueltig
+  aufgegeben: WARNUNG; jeder andere rc wird wiederholt, nach 24 h ist Schluss: WARNUNG). So lange 409 fuer
+  einen neuen Test, fuers Einschalten, Aendern und Entfernen dieses Geraets.
+- `trotz: true` (nur mit `echt`): eine Regel des Hauses gilt fuer diesen einen Lauf nicht; der Geraeteschutz bleibt.
+- `vorschau: true`: startet nichts, `{ok, vorschau: {geht, was, dauer_min, grund, ab, trotz}}` -- was passieren wuerde, oder warum es jetzt nicht geht und ab wann.

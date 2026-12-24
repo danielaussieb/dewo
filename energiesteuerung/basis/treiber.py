@@ -71,6 +71,7 @@ NOT_AUS_FASSUNG = 'NOT_AUS_V1'         # SPERRE_V1: ~/motor/not_aus.json (Eigent
 SCHARF_FASSUNG = 'SCHARF_V1'           # SPERRE_V1: ~/motor/scharf.json (Eigentuemer motor.py)
 MOTOR_ORDNER_ENV = 'TREIBER_MOTOR_ORDNER'   # SPERRE_V1: ersetzt ~/motor (nur Selbsttest und Gates, nur ohne home)
 SPERRE_MAX_BYTES = 64 * 1024           # SPERRE_V1: groesser = kaputt (fail-safe)
+NUR_ZEIGEN = 'nur_zeigen'              # NUR_ZEIGEN_V1: Feld art in not_aus.json -- das ganze Haus samt Waermepumpe, der Plan rechnet weiter
 WP_DATEI = 'wp_anhalten.json'          # WP_ANHALTEN_V1: ~/motor/wp_anhalten.json (Eigentuemer motor.py)
 WP_FASSUNG = 'WP_ANHALTEN_V1'          # WP_ANHALTEN_V1
 WP_ROLLEN = ('Admin', 'Nutzer')        # WP_ANHALTEN_V1: wer angehalten hat, als Rolle (der Verteiler nennt sie im Status)
@@ -195,8 +196,10 @@ def sperre_lesen(home=None):   # SPERRE_V1
             von = _sperre_von(n.get('von')) if isinstance(n, dict) else None
             if isinstance(n, dict) and n.get('fassung') == NOT_AUS_FASSUNG and hm and von:
                 r['not_aus'] = {'seit': n['seit'], 'von': von, 'grund': '%s seit %s (von %s)' % (NOT_AUS_TEXT, hm, von)}
+                if n.get('art') == NUR_ZEIGEN:   # NUR_ZEIGEN_V1: der Grund beginnt weiter mit Not-Aus (platte.py und waechter lesen das Wort)
+                    r['not_aus'].update(art=NUR_ZEIGEN, grund='%s, nur zeigen seit %s (von %s)' % (NOT_AUS_TEXT, hm, von))
             else:
-                r['not_aus'] = {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}
+                r['not_aus'] = {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar', 'art': NUR_ZEIGEN}   # im Zweifel das Groessere: auch die Waermepumpe laesst los
         s, g = _sperre_json(os.path.join(d, 'scharf.json'))
         if g != 'fehlt':
             sws = s.get('stellwege') if isinstance(s, dict) and s.get('fassung') == SCHARF_FASSUNG else None
@@ -210,7 +213,7 @@ def sperre_lesen(home=None):   # SPERRE_V1
                         r['eintraege'][name] = {'seit': e.get('seit') if hm else None, 'von': von,
                                                 'grund': ' '.join(e['grund'].split())[:160] if isinstance(e.get('grund'), str) else ''}
     except Exception as e:
-        return {'not_aus': {'seit': None, 'von': None, 'grund': 'Sperre nicht lesbar (%s)' % fehler_text(e, 80)}, 'aus': {},
+        return {'not_aus': {'seit': None, 'von': None, 'grund': 'Sperre nicht lesbar (%s)' % fehler_text(e, 80), 'art': NUR_ZEIGEN}, 'aus': {},
                 'alle_aus': 'Sperre nicht lesbar', 'eintraege': {}}
     return r
 
@@ -232,6 +235,13 @@ def sperre_anwenden(a, sp):   # SPERRE_V1
         if isinstance(k['stellwege'][n], dict):
             k['stellwege'][n]['status'] = '%s: %s' % (NICHT_SCHARF_TEXT, sp.get('alle_aus') or sp['aus'][n])
     return k
+
+
+def nur_zeigen_wp(sp, home=None):   # NUR_ZEIGEN_V1
+    """sperre_lesen() -> der Grund, warum die App die Waermepumpe jetzt loslaesst, sonst None. Der gewoehnliche Not-Aus trifft sie nie (WP_NOT_AUS_V1). Hat ein Mensch
+    sie eigens angehalten, bleibt sie das: loslassen hiesse an manchen Haeusern, dass sie wieder heizt."""
+    na = (sp or {}).get('not_aus') or {}
+    return na.get('grund') if na.get('art') == NUR_ZEIGEN and wp_anhalten_lesen(home) is None else None
 
 
 def wp_anhalten_lesen(home=None):   # WP_ANHALTEN_V1
@@ -627,6 +637,9 @@ def _weg_min(d, t):
 
 def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg, zustand):
     mel = erg['meldungen']
+    vor = zustand.pop('g_ansage', None) if hasattr(geraet, 'ansagen') else None   # GERAET_ANGESAGT_V1: gilt nur, wenn schon der Lauf davor angesagt hat -- sonst stand es zuletzt nicht im Bericht
+    if isinstance(vor, dict):   # fiel ein Lauf aus (Geraet nicht lesbar, der Plan wollte kurz nicht): neu ansagen, aber die Hoechstdauer laeuft weiter
+        zustand['g_ansage'] = dict((e_, dict(a_, seit=None)) for e_, a_ in vor.items() if isinstance(a_, dict))
     # 1. Geraet lesen
     try:
         ist = geraet.lesen(zustand)
@@ -745,6 +758,16 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
             ', nicht scharf: %s' % erg['sperre']['nicht_scharf'] if 'nicht_scharf' in erg['sperre'] else '')   # NICHT_SCHARF_V1
         erg['betrieb'] = 'schatten'
         return
+    warte = None
+    if hasattr(geraet, 'ansagen'):   # GERAET_ANGESAGT_V1: was neu eingeschaltet wird, erfaehrt der Schutz in Home Assistant vorher; zurueck geht sofort
+        try:
+            warte, rest = geraet.ansagen(zustand, vor)
+        except Exception as e:   # noqa: BLE001 -- im Zweifel stellen wie ohne Ansage
+            warte, rest = None, True
+            mel.append('Ansage: %s' % fehler_text(e, 100))
+        if warte and not rest:
+            erg['status'] = 'OK: %s' % warte
+            return
     try:
         w = geraet.schreiben(soll, ist, zustand)
     except Exception as e:
@@ -755,7 +778,8 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         erg['status'] = 'FEHLER: Schreiben: %s' % w.get('fehler')
         _journal(name, geraet, d, absicht_pfad)   # STELLJOURNAL_V1
         return
-    zustand['zuletzt'] = {'wort': soll['wort'], 'zusatz': soll['zusatz'], 'zeit': iso(t)}
+    if not warte:   # GERAET_ANGESAGT_V1: ging nur ein Teil hinaus, steht das neue Wort noch nicht
+        zustand['zuletzt'] = {'wort': soll['wort'], 'zusatz': soll['zusatz'], 'zeit': iso(t)}
     # 10. zuruecklesen
     try:
         r = geraet.zuruecklesen(soll, zustand)
@@ -767,7 +791,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     if not r.get('ok'):
         erg['status'] = 'FEHLER: Zuruecklesen: %s' % r.get('fehler')
         return
-    erg['status'] = 'OK: %s geschrieben (%s)' % (soll['wort'], soll['quelle'])
+    erg['status'] = 'OK: zurueckgestellt; %s' % warte if warte else 'OK: %s geschrieben (%s)' % (soll['wort'], soll['quelle'])
 
 
 def beenden(name, geraet, scharf=False, gereicht=None, ordner=None, t=None, anlage_mod=None):
@@ -1226,7 +1250,7 @@ def _selbsttest_sperre(chk, tmp, t0, ap, neu):   # SPERRE_V1
                          ('ohne von', json.dumps({'fassung': NOT_AUS_FASSUNG, 'seit': seit})), ('leer', ''), ('Liste', '[]')):
         roh(na_p, inhalt)
         chk('Not-Aus-Datei %s -> Not-Aus aktiv, Datei unlesbar' % text, absicht_lesen(ap, t0) == (None, 'Not-Aus (Datei unlesbar)')
-            and sperre_lesen()['not_aus']['grund'] == 'Not-Aus-Datei unlesbar')
+            and sperre_lesen()['not_aus']['grund'] == 'Not-Aus-Datei unlesbar' and nur_zeigen_wp(sperre_lesen()) is not None)
     weg()
     os.makedirs(na_p)
     chk('Not-Aus-Datei ist ein Ordner -> Not-Aus aktiv', absicht_lesen(ap, t0) == (None, 'Not-Aus (Datei unlesbar)'))

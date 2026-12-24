@@ -1098,8 +1098,9 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         geraet.takt_s = float(takt)
     if isinstance(geraet, EvccWaerme):   # ERNEUERN_EVCC_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
-    elif type(geraet) in (EvccRahmen, EvccGeraet):   # RAHMEN_WAECHTER_V1, AKKU_TEST_V1
+    elif type(geraet) in (EvccRahmen, EvccGeraet, EvccLadepunkte):   # RAHMEN_WAECHTER_V1, AKKU_TEST_V1, ANSCHLUSS_LAST_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
+    geraet.anschluss_scharf = bool(scharf)   # ANSCHLUSS_LAST_V1
     if type(geraet) is EvccGeraet and os.environ.get('EVCC_AKKU_LADEN') in ('ja', 'nein'):   # AKKU_EVCC_APP_V1
         geraet.laden_geprueft = os.environ['EVCC_AKKU_LADEN'] == 'ja'
     sperre = None
@@ -1224,9 +1225,38 @@ def _arg(argv, name, vorgabe=None):
     return vorgabe
 
 
+def vorschau(welcher, url, http=None, schlaf=None, **k):
+    """ECHT_TEST_V1: die Frage vor dem Test, wie werkzeug/stellweg_test_ha.py --vorschau -- liest nur. -> {geht, was, dauer_min, grund, ab, trotz}. Wirft nie."""
+    out, L = {'geht': False, 'was': None, 'dauer_min': None, 'grund': None, 'ab': None, 'trotz': None}, []
+    try:
+        z_ = _schalt_test().Anzeige(aus=L.append)
+        if welcher == 'waerme':
+            r = waerme_stellweg_test(url, http=http, schlaf=schlaf, zeige=z_, echt=True, **k)
+            was, d_ = ('Die W\u00e4rmepumpe springt gleich wirklich an. Damit sie nicht zu kurz l\u00e4uft, dauert das etwa %d Minuten. Danach regelt evcc sie wieder wie vorher.'
+                       % round(WAERME_MIN_LAUF_S / 60)), round((WAERME_MIN_LAUF_S + 300) / 60)
+        elif welcher == 'akku':
+            r = akku_stellweg_test(url, http=http, schlaf=schlaf, zeige=z_, erneuern=False, **k)
+            was, d_ = 'Der Hausakku gibt gleich kurz keinen Strom ab. Darf er bei dir aus dem Netz laden, l\u00e4dt er danach ein bis zwei Minuten. Dann regelt evcc ihn wieder.', 5
+        else:
+            r = rahmen_stellweg_test(url, http=http, schlaf=schlaf, zeige=z_)
+            was, d_ = 'evcc bekommt gleich kurz einen um 100 W h\u00f6heren Wert f\u00fcr die Reserve und danach wieder den alten.', 1
+        if r.get('ok') is False:
+            satz = next((e.get('text') for e in reversed([json.loads(x.split(' ', 1)[1]) for x in L]) if e.get('ok') is False), None)
+            out['grund'], out['trotz'] = satz or 'Die Ladesteuerung (evcc) antwortet gerade nicht', r.get('trotz')
+        else:
+            out.update(geht=True, was=was, dauer_min=int(d_))
+    except Exception as ex:   # noqa: BLE001
+        out.update(grund='Die Ladesteuerung (evcc) antwortet gerade nicht', fehler=rahmen.fehler_text(ex, 120))
+    return out
+
+
 def main(argv):
     if '--selbsttest' in argv:
         return selbsttest()
+    if '--vorschau' in argv:
+        print('VORSCHAU ' + json.dumps(vorschau('waerme' if '--waerme-test' in argv else 'akku' if '--akku-test' in argv else 'rahmen', _arg(argv, '--evcc') or os.environ.get('EVCC_URL')),
+                                       ensure_ascii=True, sort_keys=True))
+        return 0
     if '--rahmen-test' in argv:   # EVCC_RAHMEN_V1: Stellweg-Test des Rahmens (ohne --ausfuehren nur lesen); RAHMEN_APP_V1: Adresse aus der Umgebung, Bericht, Sperre
         th_ = _arg(argv, '--treiber-heim') if RAHMEN_APP and '--erneuern' in argv else None
         if '--erneuern' in argv and not th_:   # Zweitpruefer 5/10: an einem scharfen Stellweg nie ohne Sperre testen
@@ -1239,7 +1269,7 @@ def main(argv):
         print(json.dumps(r, ensure_ascii=True))
         if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
             print('BEFUND %s' % str(r.get('grund'))[:280])
-        return 0 if r.get('ok') is not False else 1
+        return 0 if r.get('ok') is not False else 2 if str(r.get('grund')).startswith('ZURUECKSETZEN') else 1   # 2: die App stellt weiter zurueck (RUECKSTELL_V1)
     if '--akku-test' in argv:   # AKKU_TEST_V1: Schalt-Test des Hausakkus ueber evcc (ohne --ausfuehren nur lesen)
         th_ = _arg(argv, '--treiber-heim')   # auch der erste Test sperrt: sonst hielte der Lauf je Minute ihn fuer eine fremde Hand
         if '--erneuern' in argv and not th_:
@@ -1247,7 +1277,7 @@ def main(argv):
             return 1
         sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'hausakku')
         r = akku_stellweg_test(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), '--ausfuehren' in argv, _arg(argv, '--bericht'),
-                               sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None, stellweg=sw_, erneuern='--erneuern' in argv,
+                               sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None, stellweg=sw_, erneuern='--erneuern' in argv, echt='--echt' in argv,
                                zeige=_schalt_test().Anzeige() if '--ausfuehren' in argv else None)   # SCHALT_TEST_V1
         print(json.dumps(r, ensure_ascii=True))
         if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
@@ -1259,14 +1289,17 @@ def main(argv):
             th_ = _arg(argv, '--treiber-heim') if '--erneuern' in argv else None   # ERNEUERN_EVCC_V1: test.json unter <heim>/treiber/<stellweg>
             sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'sg_ready')   # Zweitpruefer 11: der Name des Stellwegs, nicht fest
             r = waerme_stellweg_test(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), int(lpw) if lpw else None, '--ausfuehren' in argv, _arg(argv, '--bericht'),
-                                     sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None,
+                                     sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None, echt='--echt' in argv, trotz='--trotz' in argv, stellweg=sw_,
                                      zeige=_schalt_test().Anzeige() if '--ausfuehren' in argv else None)   # SCHALT_TEST_V1
         except ValueError as e:
             r = {'ok': False, 'schritte': [], 'grund': rahmen.fehler_text(e)}
         print(json.dumps(r, ensure_ascii=True))
         if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
             print('BEFUND %s' % str(r.get('grund'))[:280])
-        return 0 if r.get('ok') is not False else 1
+        return 0 if r.get('ok') is not False else 2 if str(r.get('grund')).startswith('ZURUECKSETZEN') else 1   # 2: die App stellt weiter zurueck (RUECKSTELL_V1)
+    if '--zurueck' in argv:   # RUECKSTELL_V1
+        th_, sw_ = _arg(argv, '--treiber-heim'), _arg(argv, '--stellweg')
+        return (rahmen_zurueck if (rahmen.json_lesen(_arg(argv, '--zurueck'))[0] or {}).get('art') == 'rahmen' else waerme_zurueck)(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), _arg(argv, '--zurueck'), ausfuehren='--ausfuehren' in argv, ordner=os.path.join(th_, 'treiber', sw_) if th_ and sw_ else None)
     if '--lp-test' in argv:   # EVCC_LADEPUNKTE_V1: Stellweg-Test je Ladepunkt (ohne --ausfuehren nur lesen)
         r = lp_stellweg_test(_arg(argv, '--evcc'), _arg(argv, '--lp-test'), '--ausfuehren' in argv)
         print(json.dumps(r, ensure_ascii=True))
@@ -1323,8 +1356,8 @@ LP_NACHLAUF_S = 3.0      # wie LESE_NACHLAUF_S: /api/state zeigt den neuen Modus
 
 
 def lp_auto(lp):
-    """EVCC_LADEPUNKTE_V1: Auto-Ladepunkt (kein Waermeerzeuger)? -- dieselbe Regel wie der Verteiler V144 (vt_03 lp_auto)"""
-    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating')
+    """EVCC_LADEPUNKTE_V1: Auto-Ladepunkt (kein Waermeerzeuger, kein Dauergeraet: GERAET_KEIN_AUTO_V1)? -- dieselbe Regel wie der Verteiler V167 (vt_03 lp_auto)"""
+    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating') and not lp.get('chargerFeatureIntegratedDevice')
 
 
 def lp_modus(m):
@@ -1347,7 +1380,56 @@ def lp_liste(state, streng=False):
     return out
 
 
-class EvccLadepunkte(object):
+# ---------------- ANSCHLUSS_LAST_V1 (24.12.2026): die Grenze am Hausanschluss fuer das, was die App ueber evcc einschaltet ----------------
+LAST_QUELLE = 'Hausanschluss'
+
+
+class _Hausanschluss(object):
+    """Beigabe fuer EvccLadepunkte und EvccWaerme; die Regel und die Abstimmung mit den anderen Lasten stehen in basis/anschluss.py"""
+    ablage, anschluss_scharf, anschluss_anlage, _last_st = None, False, None, None   # die ersten beiden setzt schleife, _last_st lesen()
+
+    def _last_lage(self):
+        """-> {max_kw, netz_w, akku_w} aus dem Zustand von evcc oder None (keine Grenze, oder dieser Treiber stellt nicht). Wirft nie."""
+        try:
+            if not (self.anschluss_scharf and self.ablage and isinstance(self._last_st, dict) and os.path.exists(os.path.join(self.ablage, rahmen.MARKER))) \
+                    or rahmen.nicht_scharf_holen(os.path.basename(self.ablage), None, self.anschluss_anlage) is not None:
+                return None
+            from basis import anschluss
+            a = self.anschluss_anlage
+            if a is None:
+                from basis import anlage as a
+            max_kw = anschluss.last_grenze_kw(a)
+            if max_kw is None:
+                return None
+            st = self._last_st
+            n = st['grid'].get('power') if isinstance(st.get('grid'), dict) else st.get('gridPower')
+            b = st['battery'].get('power') if isinstance(st.get('battery'), dict) else st.get('batteryPower')   # > 0 Entladung
+            return {'max_kw': max_kw, 'netz_w': n if _zahl(n) else None, 'akku_w': max(0.0, -b) if _zahl(b) and anschluss.grenze_kw(a) is not None else 0.0}
+        except Exception:   # noqa: BLE001 -- ein unlesbarer Standort haelt nichts an
+            return None
+
+    def _last_urteil(self, A, rang, w, fest=False):
+        from basis import anschluss
+        return anschluss.last_urteil(os.path.dirname(self.ablage), os.path.basename(self.ablage), rang, self.uhr(), A['max_kw'], A['netz_w'], w is not None, w or 0.0, True, fest, A['akku_w'])
+
+    def _last_start(self, w):
+        from basis import anschluss
+        anschluss.last_start(os.path.dirname(self.ablage), os.path.basename(self.ablage), self.uhr(), w)
+
+    def _lp_w(self, nr):
+        """was der Ladepunkt gerade zieht, in W, oder None"""
+        w = (dict(enumerate(self._last_st.get('loadpoints') or [], 1)).get(int(nr)) or {}).get('chargePower')
+        return float(w) if _zahl(w) else None
+
+    def _lp_nenn_w(self, nr):
+        """was ein Auto dort hoechstens zieht: Strom mal Phasen (evcc: 0 = schaltet selbst um)"""
+        lp = dict(enumerate(self._last_st.get('loadpoints') or [], 1)).get(int(nr)) or {}
+        a = next((float(lp[k]) for k in ('effectiveMaxCurrent', 'maxCurrent') if _zahl(lp.get(k)) and lp[k] > 0), 16.0)
+        p = next((int(lp[k]) for k in ('phasesConfigured', 'phasesActive') if _zahl(lp.get(k)) and 1 <= lp[k] <= 3), 3)
+        return a * p * 230.0
+
+
+class EvccLadepunkte(_Hausanschluss):
     treiber = 'eigen'
 
     def __init__(self, basis_url, http=None, uhr=None, schlaf=None, mono=None):
@@ -1395,8 +1477,36 @@ class EvccLadepunkte(object):
             return 'Zusatz ladepunkte: {nr: frei|laden}'
         return None
 
+    def soll_anpassen(self, soll, ist, zustand):
+        """ANSCHLUSS_LAST_V1: zieht das Haus zu viel, endet unser Laden (evcc laedt danach, wie der Mensch es dort eingestellt hat); was dazukommen soll, wartet, bis es
+        hineinpasst, Ladepunkt fuer Ladepunkt"""
+        A = self._last_lage()
+        if A is None:
+            return soll, None
+        from basis import anschluss
+        L = ist.get('roh') or {}
+        unser = [nr for nr, e in L.items() if (zustand['lp'].get(nr) or {}).get('wir') == LP_LADEN and e['modus'] == LP_LADEN]
+        w = sum(self._lp_w(nr) or 0.0 for nr in unser)
+        u = self._last_urteil(A, anschluss.RANG_AUTO, w if w > 100.0 else None)
+        zus = dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {})).get('ladepunkte')
+        W = dict((nr, (zus or {}).get(nr, soll['wort'] if zus is None else 'frei')) for nr in L)
+        text = u['text'] if u['ab'] and 'laden' in W.values() else None
+        if u['ab']:
+            W = dict((nr, 'frei') for nr in W)
+        else:
+            neu = sorted(nr for nr, m in self._ziele(soll, ist, zustand).items() if m == LP_LADEN)
+            while neu and anschluss.last_passt(u, sum(self._lp_nenn_w(nr) for nr in neu)):
+                text = anschluss.last_passt(u, sum(self._lp_nenn_w(nr) for nr in neu))
+                W[neu.pop()] = 'frei'
+            if neu:
+                self._last_start(w + sum(self._lp_nenn_w(nr) for nr in neu))
+        if text is None:
+            return soll, None
+        laedt = 'laden' in W.values()
+        return dict(soll, wort='laden' if laedt else 'frei', zusatz={'ladepunkte': W}, quelle=soll['quelle'] if laedt else LAST_QUELLE, grund=text), text
+
     def lesen(self, zustand):
-        st = self._state()
+        st = self._last_st = self._state()
         L = lp_liste(st, streng=True)
         if not isinstance(zustand.get('lp'), dict):
             zustand['lp'] = {}
@@ -1914,7 +2024,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
         except ValueError:   # nicht im Hauptfaden (Pruefung)
             pass
     z = {'rahmen': {'mensch': dict(ist), 'wir': None}}
-    gestellt, ergebnis = False, None
+    gestellt, ergebnis, sich = False, None, None
     try:
         if sperre_ordner and RAHMEN_APP:   # RAHMEN_APP_V1: der scharfe Treiber pausiert, bevor wir stellen; danach frisch gelesen
             a_.los('pause', 'Steuerung des Rahmens anhalten (dauert %d s)' % ERNEUERN_WARTE_S)
@@ -1939,6 +2049,14 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
                 raise _KeinTest(rahmen.fehler_text(ex, 120) if not isinstance(ex, KeyboardInterrupt) else 'abgebrochen (%s)' % ex)
         a_.los('heben', 'Reserve kurz auf %.0f W stellen' % (ist['residual'] + 100))
         g._ziel, g._roh = {'residual': ist['residual'] + 100}, dict(ist)
+        if bericht:   # RUECKSTELL_V1: vor dem Heben -- stirbt der Test, nimmt die App es damit zurueck
+            t_s = jetzt() if jetzt else rahmen.jetzt()
+            sw_s = rahmen._sauber_name(stellweg or 'evcc_rahmen')
+            sich_d = {'fassung': 'STELLWEG_TEST_V1', 'steller': 'evcc', 'art': 'rahmen', 'stellweg': sw_s, 'gesichert_am': rahmen.iso(t_s), 'vorher': dict(ist),
+                      'gesendet': {'residual': ist['residual'] + 100, 'prio': ist['prio']}}
+            os.makedirs(bericht, exist_ok=True)
+            sich = os.path.join(bericht, '%s_%s_sicherung.json' % (t_s.strftime('%Y%m%d_%H%M%S'), sw_s))
+            rahmen.atomar(sich, sich_d)
         gestellt = True
         w = g.schreiben({'wort': 'rahmen'}, {'roh': ist}, z)
         r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
@@ -1969,7 +2087,9 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
             a_.fertig('zurueck', r.get('ok'), ('Zur\u00fcck auf %.0f W, nachgelesen' if r.get('ok') else 'Zur\u00fcckstellen gescheitert \u2013 bitte die Reserve dort von Hand auf %.0f W stellen') % ist['residual'])
             if not r.get('ok'):
                 ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
-            elif tj:
+            elif sich:
+                _erledigt(sich, sich_d, 'Test')
+            if r.get('ok') and tj:
                 _test_json_weg(tj)   # erst nach dem Zuruecksetzen -- der Treiber nimmt den Plan wieder auf; gescheitert: die Spur bleibt fuer den Treiber
         else:
             _test_json_weg(tj)
@@ -2011,15 +2131,52 @@ def _test_json_weg(p):
         pass
 
 
-def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, zeige=None):
+ECHT = True   # ECHT_TEST_V1 (24.12.2026): --echt laesst die Waermepumpe ihren Mindestlauf laufen und misst, dass der Akku wirklich laedt. Rueckweg: sed -i 's/^ECHT = True/ECHT = False/' basis/treiber_evcc.py
+ECHT_ANLAUF_S = 900.0      # ein Verdichter laeuft nicht sofort an
+ECHT_WP_AN_W = 200.0
+ECHT_AKKU_W = 300.0
+ECHT_AKKU_S = 120.0
+ECHT_SPERRE_S = 300.0      # so oft wird test.json im langen Lauf verlaengert
+OFFEN_LAUF = 'Die W\u00e4rmepumpe ist freigegeben worden. Ob sie wirklich lief, misst hier kein Sensor: Hast du es geh\u00f6rt oder gesehen, ist alles gut.'
+OFFEN_AKKU = 'evcc hat den Befehl an den Hausakku gegeben. Er stand gerade still, darum war keine Wirkung zu messen.'
+
+
+def _wp_strom(st, nr, rolle):
+    """-> (Leistung der Waermepumpe in W, wirklich gemessen?): was evcc am Ladepunkt misst, sonst die Rolle wp.el_w. evcc zeigt auch ohne Zaehler 0 W."""
+    try:
+        w = st['loadpoints'][nr - 1].get('chargePower')
+    except (KeyError, IndexError, TypeError, AttributeError):
+        w = None
+    w = float(w) if _zahl(w) else 0.0
+    try:
+        w2 = rolle() if rolle else None
+    except Exception:   # noqa: BLE001
+        w2 = None
+    return max(w, w2 or 0.0), w > 0 or w2 is not None
+
+
+def _rolle_wp_w():   # der Stromzaehler der Waermepumpe aus Home Assistant, wo er eingetragen ist. Wirft nie.
+    try:
+        from basis import anlage, norm, zugang
+        from basis.ha import HA
+        z = HA(*zugang.ha_zugang(), timeout=5).zustand(anlage.ent('wp.el_w'))
+        return float(norm.umrechnen(float(z['state']), (z.get('attributes') or {}).get('unit_of_measurement') or 'W', 'W'))
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, zeige=None, echt=False, mono=None, rolle=None, home=None, trotz=False,
+                         netz_nie=None, stellweg='sg_ready', netz_w=None):
     """WAERME_TEST_V1 (EVCC_WAERME_APP_V1) Stellweg-Test sg_ready mit Steller evcc: lesen (Waerme-Ladepunkt, Modus off, kein evcc-Optimierer), nur mit
     ausfuehren: now senden, zuruecklesen, off senden (IMMER, auch nach einem Fehler), zuruecklesen. bericht = Ordner: <stempel>_sg_ready_bericht.json
     (STELLWEG_TEST_V1, steller evcc; nur nach einem ausgefuehrten Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
-    s, grund, gestellt, nr = [], None, False, None
+    s, grund, gestellt, nr, sich = [], None, False, None, None
     jr_ = _test_journal(os.path.basename(sperre_ordner) if sperre_ordner else 'sg_ready')
     a_ = _anzeige(zeige)   # SCHALT_TEST_V1
     a_.plan([('lesen', 'Heutigen Stand der W\u00e4rmepumpe lesen')] + ([('pause', 'Steuerung der W\u00e4rmepumpe anhalten')] if sperre_ordner and ERNEUERN_EVCC else [])
-            + [('an', 'Freigabe kurz einschalten und nachlesen'), ('aus', 'Freigabe wieder ausschalten und nachlesen'), ('bericht', 'Ergebnis speichern')])
+            + ([('an', 'Freigabe einschalten und nachlesen'), ('lauf', 'Warten, bis die W\u00e4rmepumpe wirklich l\u00e4uft'),
+                ('halten', 'Laufen lassen (etwa %d Minuten)' % round(WAERME_MIN_LAUF_S / 60))] if echt and ECHT else [('an', 'Freigabe kurz einschalten und nachlesen')])
+            + [('aus', 'Freigabe wieder ausschalten und nachlesen'), ('bericht', 'Ergebnis speichern')])
     a_.los('lesen')
     try:
         g = EvccWaerme(url, lp_nr=lp_nr, http=http, schlaf=schlaf)
@@ -2065,6 +2222,9 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             a_.scheitert('Die W\u00e4rmepumpe ist gerade freigegeben \u2013 der Test geht nur, wenn sie aus ist')
             return {'ok': False, 'schritte': s, 'grund': ('KEIN TEST: Ladepunkt steht auf %s (der Plan heizt gerade) -- n\u00e4chster Versuch sp\u00e4ter' if sperre_ordner and ERNEUERN_EVCC
                                                       else 'Ladepunkt steht auf %s -- erst in evcc auf Aus stellen, dann testen') % lp.get('mode'), 'bericht': None}
+        if echt and ECHT and not trotz and (_netz_nie() if netz_nie is None else netz_nie) and not _sonne_reicht(st, netz_w or _rolle_netz_w):   # wie werkzeug/stellweg_test_ha.py _lage_wp
+            a_.scheitert(NETZ_NIE_SATZ)
+            return {'ok': False, 'schritte': s, 'grund': 'KEIN TEST: kein Netzstrom fuer die Waermepumpe, und die Sonne reicht gerade nicht', 'bericht': None, 'trotz': NETZ_NIE_TROTZ}
         if not ausfuehren:
             return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None}
         a_.fertig('lesen', True, 'Heutiger Stand: Freigabe aus')
@@ -2091,7 +2251,9 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             _test_json_weg(tj)
             a_.scheitert('Die Steuerung lie\u00df sich nicht anhalten')
             return {'ok': False, 'schritte': s, 'grund': 'KEIN TEST: %s' % rahmen.fehler_text(ex, 120), 'bericht': None}
-    stopp_ = []
+    stopp_, offen_ = [], None
+    halt_ = (lambda: _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'gesendet': 'now',
+                                     'bis': rahmen.iso((jetzt() if jetzt else rahmen.jetzt()) + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})) if tj else None
 
     def _halt(_s, _f):   # ZP 2: SIGTERM/SIGINT zwischen now und off -> finally stellt off
         stopp_.append(_s)
@@ -2104,20 +2266,36 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             pass
     try:
         gestellt = True
-        if tj:   # ERNEUERN_NOW_V1: stirbt der Test zwischen now und off, nimmt der Treiber das now als seines (und der Plan nimmt es zurueck)
-            _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'gesendet': 'now',
-                               'bis': rahmen.iso((jetzt() if jetzt else rahmen.jetzt()) + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
+        if halt_:   # ERNEUERN_NOW_V1: stirbt der Test zwischen now und off, nimmt der Treiber das now als seines (und der Plan nimmt es zurueck)
+            halt_()
         a_.los('an')
+        t0_ = (jetzt() if jetzt else rahmen.jetzt())
+        if bericht:   # RUECKSTELL_V1: vor dem now -- stirbt der Test, nimmt die App es damit zurueck
+            os.makedirs(bericht, exist_ok=True)
+            sich = os.path.join(bericht, '%s_%s_sicherung.json' % (t0_.strftime('%Y%m%d_%H%M%S'), stellweg))
+            sich_d = {'fassung': 'STELLWEG_TEST_V1', 'steller': 'evcc', 'stellweg': stellweg, 'ladepunkt': nr, 'gesichert_am': rahmen.iso(t0_),
+                      'frueh': rahmen.iso(t0_ + rahmen._dt.timedelta(seconds=WAERME_MIN_LAUF_S)) if echt and ECHT else None}
+            rahmen.atomar(sich, sich_d)
         senden('now')
         ok_ = folgt('now')
         s.append('now: %s' % ('zurueckgelesen' if ok_ else 'FEHLER: evcc zeigt nicht now'))
         a_.fertig('an', ok_, 'Freigabe eingeschaltet und nachgelesen' if ok_ else 'Freigabe eingeschaltet, sie kam nicht an')
         if not ok_:
             grund = 'evcc zeigt nach now nicht now'
+        elif echt and ECHT:
+            grund, offen_ = _waerme_laufen(g, nr, a_, s, schlaf, mono or time.monotonic, rolle or _rolle_wp_w, home,
+                                           halt_)
     except (Exception, KeyboardInterrupt) as ex:
+        if isinstance(ex, KeyboardInterrupt):
+            stopp_.append(ex)
         grund = 'now: %s' % (('abgebrochen (%s)' % ex) if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120))
         a_.scheitert('Beim Einschalten der Freigabe abgebrochen')
     finally:
+        if gestellt and grund and echt and ECHT and not stopp_ and 'laeuft nach der Freigabe nicht an' not in grund:   # RUECKSTELL_V1: erst der Mindestlauf, dann aus
+            try:
+                _mindestlauf(modus, t0_, jetzt or rahmen.jetzt, schlaf, a_, s, halt_)
+            except (Exception, KeyboardInterrupt):
+                pass   # ein Signal oder evcc weg: sofort weiter zum Ausschalten
         for sg_, h_ in alt_.items():   # das Zuruecksetzen laeuft ohne Unterbrechung durch ein zweites Signal
             signal.signal(sg_, signal.SIG_IGN)
         if gestellt:
@@ -2133,7 +2311,10 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             signal.signal(sg_, h_)
         if gestellt and not ok_ and not (grund or '').startswith('ZURUECKSETZEN'):   # auch ohne Signale (nicht im Hauptfaden)
             grund = 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): evcc zeigt nicht off'
-    _test_json_weg(tj)   # ERNEUERN_EVCC_V1: erst nach off -- der Treiber nimmt den Plan wieder auf
+    if gestellt and ok_ and sich:
+        _erledigt(sich, sich_d, 'Test')
+    if not gestellt or ok_:   # RUECKSTELL_V1: steht evcc nicht auf off, bleibt die Datei -- die App versucht es weiter, danach nimmt der Treiber das now als seines
+        _test_json_weg(tj)   # ERNEUERN_EVCC_V1: erst nach off -- der Treiber nimmt den Plan wieder auf
     r = {'ok': grund is None, 'schritte': s, 'grund': grund, 'bericht': None}
     if bericht:
         a_.los('bericht')
@@ -2142,13 +2323,226 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             os.makedirs(bericht, exist_ok=True)
             pf = os.path.join(bericht, '%s_sg_ready_bericht.json' % t.strftime('%Y%m%d_%H%M%S'))
             rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'sg_ready', 'steller': 'evcc', 'ergebnis': 'bestanden' if r['ok'] else 'gescheitert',
-                               'geprueft_am': rahmen.iso(t), 'pruefer': WAERME_FASSUNG, 'ladepunkt': nr, 'schritte': s, 'grund': grund})
+                               'geprueft_am': rahmen.iso(t), 'pruefer': WAERME_FASSUNG, 'ladepunkt': nr, 'schritte': s, 'grund': grund,
+                               **dict({'echt': True} if echt and ECHT and r['ok'] else {}, **({'nicht_geprueft': offen_} if offen_ else {}))})
             r['bericht'] = pf
             a_.fertig('bericht', True, 'Ergebnis gespeichert')
         except Exception as ex:
             a_.fertig('bericht', False, 'Ergebnis nicht gespeichert')
             r['ok'], r['grund'] = False, 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 120)
     return r
+
+
+NETZ_NIE_SATZ = 'In deinem Haus darf die W\u00e4rmepumpe keinen Netzstrom nehmen, und die Sonne reicht gerade nicht'
+NETZ_NIE_TROTZ = 'Die W\u00e4rmepumpe l\u00e4uft f\u00fcr diesen einen Test auch mit Strom aus dem Netz oder dem Akku. Danach gilt die Regel sofort wieder.'
+
+
+def _netz_nie():   # die feste Hausregel "kein Netzstrom fuer die Waermepumpe". Wirft nie.
+    try:
+        from basis import anlage
+        return anlage.ziel('netz_fuer_wp') == 'nie'
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def _rolle_netz_w():   # Netzbezug aus Home Assistant (+ = Bezug) oder None. Wirft nie.
+    try:
+        from basis import anlage, norm, zugang
+        from basis.ha import HA
+        z = HA(*zugang.ha_zugang(), timeout=5).zustand(anlage.ent('netz.w'))
+        return float(norm.umrechnen(float(z['state']), (z.get('attributes') or {}).get('unit_of_measurement') or 'W', 'W')) * anlage.faktor('netz.w')
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def _sonne_reicht(st, netz_w):   # wird gerade so viel eingespeist, wie eine Waermepumpe ungefaehr braucht? evcc zuerst, sonst Home Assistant; ohne Messung nein
+    from basis import wp_ha
+    w = (st.get('grid') or {}).get('power') if isinstance(st.get('grid'), dict) else st.get('gridPower')
+    w = float(w) if _zahl(w) else netz_w()
+    return w is not None and -w >= 0.8 * wp_ha.LEISTUNG_OHNE_ANGABE_W
+
+
+def _mindestlauf(modus, seit, jetzt, schlaf, a_, s, halt=None):
+    """RUECKSTELL_V1: der Test endet frueher -- der Verdichter laeuft trotzdem seine Mindestzeit. Nimmt jemand die Freigabe selbst zurueck, ist nichts abzuwarten."""
+    letzt = None
+    while True:
+        rest = WAERME_MIN_LAUF_S - (jetzt() - seit).total_seconds()
+        if rest <= 0:
+            return
+        try:
+            if modus() != 'now':
+                return
+        except Exception:   # noqa: BLE001 -- evcc antwortet kurz nicht: der Verdichter laeuft trotzdem weiter
+            pass
+        m = int(-(-rest // 60))
+        if m != letzt:
+            letzt = m
+            if halt:   # der Treiber haelt so lange still
+                try:
+                    halt()
+                except OSError:
+                    pass
+            a_.los('aus', 'Ausschalten nach der Mindestlaufzeit (noch %d min)' % m)
+            s.append('Mindestlauf: noch %d min' % m) if len(s) < 30 else None
+        schlaf(min(10.0, max(1.0, rest)))
+
+
+def _sag(z):   # Protokoll; eine volle Platte haelt das Zurueckstellen nicht auf
+    try:
+        print(z, flush=True)
+    except OSError:
+        pass
+
+
+def _alter_s(d, t):
+    try:
+        return (t - rahmen.parse_iso(d['gesichert_am'])).total_seconds()
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def _erledigt(pfad, d, wer):
+    try:
+        if pfad:
+            rahmen.atomar(pfad, dict(d, erledigt=wer))
+    except OSError:
+        pass   # dann stellt die App noch einmal zurueck: harmlos
+
+
+def rahmen_zurueck(url, pfad, http=None, schlaf=None, jetzt=None, ausfuehren=False, ordner=None):
+    """RUECKSTELL_V1: nimmt die um 100 W gehobene Reserve eines gestorbenen Rahmen-Tests zurueck. Rueckgabe wie waerme_zurueck. Am scharfen Rahmen macht das sein Treiber (RAHMEN_TEST_SPUR_V1)."""
+    d, _g = rahmen.json_lesen(pfad)
+    v, g_ = ((d.get(k) or {}) if isinstance(d, dict) else {} for k in ('vorher', 'gesendet'))
+    if not (isinstance(d, dict) and d.get('art') == 'rahmen' and all(_zahl(x.get(k)) for x in (v, g_) for k in ('residual', 'prio'))):
+        _sag('KEIN RUECKWEG: Sicherung unlesbar oder nicht von diesem Werkzeug')
+        return 4
+    alt_s = _alter_s(d, jetzt() if jetzt else rahmen.jetzt())
+    if alt_s is None or alt_s > 86400:
+        _sag('KEIN RUECKWEG: Sicherung nicht aus den letzten 24 h')
+        return 4
+    if ordner and os.path.exists(os.path.join(ordner, 'test.json')):
+        _sag('ERGEBNIS OK: der Treiber nimmt den Wert selbst zurueck')
+        _erledigt(pfad if ausfuehren else None, d, 'Treiber')
+        return 0
+    try:
+        g = EvccRahmen(url, http=http, schlaf=schlaf)
+        ist = rahmen_lage(g._state())
+        _sag('RUECKWEG Reserve steht auf %.0f W, gesichert %.0f W' % (ist['residual'], v['residual']))
+        if not ausfuehren:
+            return 0
+        if abs(ist['residual'] - g_['residual']) < RAHMEN_TOL_W / 2.0:   # die Reserve hat seitdem niemand anders gestellt (die Vorfahrt fasst der Test nicht an)
+            g._ziel, g._roh = {'residual': float(v['residual'])}, dict(ist)
+            z = {'rahmen': {'mensch': dict(v), 'wir': None}}
+            w = g.schreiben({'wort': 'frei'}, {}, z)
+            r = g.zuruecklesen({}, z) if w.get('ok') else w
+            if not r.get('ok'):
+                _sag('ERGEBNIS FEHLER: %s' % str(r.get('fehler'))[:120])
+                return 2
+        _erledigt(pfad, d, 'Rueckweg')
+        _sag('ERGEBNIS OK')
+        return 0
+    except Exception as ex:   # noqa: BLE001
+        _sag('ERGEBNIS FEHLER: %s' % rahmen.fehler_text(ex, 120))
+        return 2
+
+
+def waerme_zurueck(url, pfad, http=None, schlaf=None, jetzt=None, ausfuehren=False, ordner=None):
+    """RUECKSTELL_V1: der Rueckweg in einem neuen Prozess (motor.py _tests_zurueck). -> 0 steht auf off, 2 nicht bestaetigt, 3 Mindestlauf noch nicht vorbei, 4 Sicherung
+    unbrauchbar oder aelter als ein Tag (dann gilt ein now nicht mehr als unseres)"""
+    d, _g = rahmen.json_lesen(pfad)
+    t = jetzt() if jetzt else rahmen.jetzt()
+    if not isinstance(d, dict) or d.get('steller') != 'evcc' or not isinstance(d.get('ladepunkt'), int):
+        _sag('KEIN RUECKWEG: Sicherung unlesbar oder nicht von diesem Werkzeug')
+        return 4
+    alt_s = _alter_s(d, t)
+    if alt_s is None or alt_s > 86400:
+        _sag('KEIN RUECKWEG: Sicherung nicht aus den letzten 24 h')
+        return 4
+    if alt_s < -360:
+        _sag('RUECKWEG WARTET: die Uhr des Rechners geht noch nach')
+        return 3
+    tj = os.path.join(ordner, 'test.json') if ordner else None
+    try:
+        x_ = rahmen.json_lesen(tj)[0] if tj and os.path.exists(tj) else None
+        if x_ is None and ordner and os.path.exists(os.path.join(ordner, rahmen.MARKER)) and (((rahmen.json_lesen(os.path.join(ordner, 'zustand.json'))[0] or {}).get('waerme')) or {}).get('wir') == 'now':
+            _sag('ERGEBNIS OK: der Treiber fuehrt die Freigabe schon als seine')
+            if ausfuehren:
+                _erledigt(pfad, d, 'Treiber')
+            return 0
+        if isinstance(x_, dict) and ausfuehren:   # solange der Rueckweg offen ist, haelt der Treiber still
+            try:
+                _test_json(tj, dict(x_, bis=rahmen.iso(t + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))))
+            except OSError:   # Platte voll: zurueckgestellt wird trotzdem
+                pass
+        if d.get('frueh') and 0 < (rahmen.parse_iso(d['frueh']) - t).total_seconds() <= WAERME_MIN_LAUF_S:
+            _sag('RUECKWEG WARTET: Mindestlauf bis %s' % d['frueh'][11:16])
+            return 3
+        g = EvccWaerme(url, lp_nr=d['ladepunkt'], http=http, schlaf=schlaf)
+        lies = lambda: g._lp(g._state())[1].get('mode')
+        m = lies()
+        _sag('RUECKWEG Ladepunkt %d steht auf %s' % (d['ladepunkt'], m))
+        if not ausfuehren:
+            return 0
+        if m == 'now':   # etwas anderes hat seitdem jemand gestellt
+            c, txt = g.http('POST', '%s/api/loadpoints/%d/mode/off' % (g.url, d['ladepunkt']), g._rest())
+            for _ in range(4):
+                if lies() == 'off':
+                    break
+                (schlaf or time.sleep)(LESE_NACHLAUF_S / 3.0)
+            else:
+                _sag('ERGEBNIS FEHLER: evcc zeigt nicht off (HTTP %s)' % c)
+                return 2
+        _erledigt(pfad, d, 'Rueckweg')
+        if tj:
+            _test_json_weg(tj)
+        _sag('ERGEBNIS OK')
+        return 0
+    except Exception as ex:   # noqa: BLE001
+        _sag('ERGEBNIS FEHLER: %s' % rahmen.fehler_text(ex, 120))
+        return 2
+
+
+def _waerme_laufen(g, nr, a_, s, schlaf, uhr, rolle, home, sperre):
+    """ECHT_TEST_V1: der Waerme-Ladepunkt steht auf now -- zusehen, bis sie wirklich Strom nimmt, dann den Mindestlauf abwarten. -> (Grund | None, was offen bleibt | None)"""
+    t0, gesperrt, an, misst, letzt = uhr(), uhr(), None, False, None
+    a_.los('lauf')
+    while True:
+        schlaf(10.0)
+        t = uhr()
+        if sperre and t - gesperrt >= ECHT_SPERRE_S:
+            sperre()
+            gesperrt = t
+        na = rahmen.sperre_lesen(home).get('not_aus')
+        if na:
+            a_.scheitert('Die Steuerung ist w\u00e4hrend des Tests angehalten worden')
+            return 'Not-Aus -- %s' % na['grund'], None
+        st = g._state()
+        if g._lp(st)[1].get('mode') != 'now':
+            a_.scheitert('Jemand hat die Freigabe w\u00e4hrend des Tests in evcc zur\u00fcckgenommen')
+            return 'Ladepunkt nicht mehr auf now', None
+        w, m = _wp_strom(st, nr, rolle)
+        misst = misst or m
+        if an is None and w > ECHT_WP_AN_W:
+            an = t
+            s.append('laeuft nach %.0f s mit %.0f W' % (t - t0, w))
+            a_.fertig('lauf', True, 'Die W\u00e4rmepumpe l\u00e4uft wirklich (%d W)' % round(w))
+            a_.los('halten')
+        if an is None and t - t0 >= ECHT_ANLAUF_S:
+            if misst:
+                s.append('laeuft nicht an (%.0f W)' % w)
+                a_.fertig('lauf', False, 'Freigegeben, aber die W\u00e4rmepumpe l\u00e4uft nicht an. Ist ihr Speicher schon warm, geht der Test sp\u00e4ter')
+                return 'die Waermepumpe laeuft nach der Freigabe nicht an (%.0f W)' % w, None
+            an = t0
+            a_.fertig('lauf', None, 'Freigegeben. Ob sie l\u00e4uft, misst hier kein Sensor', offen=OFFEN_LAUF)
+            a_.los('halten')
+        if an is not None:
+            rest = max(0, int(-(-(an + WAERME_MIN_LAUF_S - t) // 60)))
+            if rest != letzt:
+                letzt = rest
+                a_.sieht('Laufen lassen (noch %d min)' % rest)
+            if t - an >= WAERME_MIN_LAUF_S:
+                a_.fertig('halten', True, 'Mindestens %d Minuten freigegeben' % round(WAERME_MIN_LAUF_S / 60))
+                return None, None if misst else OFFEN_LAUF
 
 
 AKKU_TEST = 'AKKU_TEST_V1'
@@ -2160,7 +2554,7 @@ def _test_json(pfad, obj):
 
 
 def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, stellweg='hausakku', zeige=None,
-                       netzladen=None, ha=None, anlage_mod=None, uhr=None, mono=None, erneuern=True, home=None):
+                       netzladen=None, ha=None, anlage_mod=None, uhr=None, mono=None, erneuern=True, home=None, echt=False):
     """AKKU_TEST_V1 (EVCC_NETZLADEN_V1) Schalt-Test des Hausakkus mit Steller evcc: lesen (steuerbar, kein zweiter Schreiber, kein fremder Modus), nur mit
     ausfuehren: halten senden und nachlesen; darf der Akku aus dem Netz laden (netzladen; Vorgabe der Baustein des Standorts) und kennt er in evcc das
     Laden, auch laden senden und nachlesen -- nur wenn keine Schutzregel dagegen spricht. Am Ende IMMER DELETE, auch nach einem Fehler; stirbt der Test,
@@ -2281,6 +2675,25 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
         vor_[0] = m
         return ok
 
+    def wirkt(m, gut):   # ECHT_TEST_V1: der Modus steht -- folgt die gemessene Leistung des Akkus? Der Modus wird dabei erneuert. -> (gut?, W | None)
+        t0, letzte, w = uhr_(), uhr_(), None
+        while True:
+            na_ = rahmen.sperre_lesen(home).get('not_aus')
+            if na_:
+                raise RuntimeError('Not-Aus -- %s' % na_['grund'])
+            if uhr_() - letzte >= ERNEUERN_S:
+                letzte = uhr_()
+                c, _t = g.http('POST', g.url + '/api/batterymode/' + m, HTTP_TIMEOUT_S)
+                if c != 200:
+                    raise RuntimeError('evcc lehnt %s ab (HTTP %s)' % (m, c))
+            st = g._state()
+            w = g._lage_lesen(st, st['battery'] if isinstance(st.get('battery'), dict) else {}).get('akku_steuerbar')
+            if w is not None and gut(w):
+                return True, w
+            if uhr_() - t0 > ECHT_AKKU_S:
+                return False, w
+            schlaf_(3.0)
+
     def frei():
         c, txt = g.http('DELETE', g.url + '/api/batterymode', HTTP_TIMEOUT_S)
         if c != 200:
@@ -2295,18 +2708,26 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
             if uhr_() - t0 > warte_s:
                 jr_([dict(zeile_, vorher=vor_[0], gesetzt='normal', fehler=None)], False)
                 return False
-    ok_ = False
+    ok_, offen_ = False, OFFEN_AKKU if echt and ECHT else None
     try:
         gestellt = True
         a_.los('halten')
         if not ist.get('feld_fehlt'):   # Loesch-Regel: ein POST zwischen einem Ablauf und dem naechsten Takt gilt ohne Frist -- erst loeschen, einen Takt warten
             g.http('DELETE', g.url + '/api/batterymode', HTTP_TIMEOUT_S)
             schlaf_(g.intervall_s() + 1.0)
+        vor_w = g._lage.get('akku_steuerbar')
         ok_ = stelle(g.modus_fuer('halten'))
         s.append('halten: %s' % ('zurueckgelesen' if ok_ else 'FEHLER: batteryMode folgt nicht'))
-        a_.fertig('halten', ok_, 'Entladen gesperrt und nachgelesen' if ok_ else 'Entladen gesperrt, es kam beim Akku nicht an')
-        if not ok_:
-            grund = 'evcc uebernimmt das Halten nicht'
+        folgt_ = True
+        if ok_ and echt and ECHT and vor_w is not None and vor_w >= ECHT_AKKU_W:
+            folgt_, w_ = wirkt(g.modus_fuer('halten'), lambda x: x < vor_w / 2)
+            offen_ = None
+            s.append('halten wirkt: %s (%.0f W, vorher %.0f W)' % ('ja' if folgt_ else 'NEIN', w_, vor_w))
+            a_.fertig('halten', folgt_, 'Entladen gesperrt: Der Akku gibt keinen Strom mehr ab' if folgt_ else 'Entladen gesperrt, aber der Akku gibt weiter Strom ab (%d W)' % round(w_))
+        else:
+            a_.fertig('halten', ok_, 'Entladen gesperrt und nachgelesen' if ok_ else 'Entladen gesperrt, es kam beim Akku nicht an')
+        if not ok_ or not folgt_:
+            grund = 'evcc uebernimmt das Halten nicht' if not ok_ else 'der Akku folgt dem Halten nicht'
         elif netzladen:
             a_.los('laden')
             if not g.modus_fuer('laden'):
@@ -2323,10 +2744,15 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
                     a_.fertig('laden', None, 'Laden aus dem Netz jetzt nicht probiert: %s' % halt[0])
                 else:
                     ok_ = stelle(g.modus_fuer('laden'))
-                    laden_ = 'bestanden' if ok_ else 'gescheitert'
-                    a_.fertig('laden', ok_, 'Laden aus dem Netz gestartet und nachgelesen' if ok_ else 'Laden aus dem Netz kam beim Akku nicht an')
-                    if not ok_:
-                        grund = 'evcc uebernimmt das Laden aus dem Netz nicht'
+                    folgt_, w_ = wirkt(g.modus_fuer('laden'), lambda x: x < -ECHT_AKKU_W) if ok_ and echt and ECHT and vor_w is not None else (True, None)
+                    laden_ = 'bestanden' if ok_ and folgt_ else 'gescheitert'
+                    if w_ is not None:
+                        offen_ = None
+                        s.append('laden wirkt: %s (%.0f W)' % ('ja' if folgt_ else 'NEIN', w_))
+                    a_.fertig('laden', ok_ and folgt_, 'Laden aus dem Netz kam beim Akku nicht an' if not ok_ else 'Laden aus dem Netz gestartet und nachgelesen' if w_ is None
+                              else 'Der Akku l\u00e4dt wirklich (%d W)' % round(-w_) if folgt_ else 'evcc meldet Laden, aber der Akku l\u00e4dt nicht')
+                    if not ok_ or not folgt_:
+                        grund = 'evcc uebernimmt das Laden aus dem Netz nicht' if not ok_ else 'der Akku laedt nicht, obwohl evcc es meldet'
             s.append('laden: %s' % laden_)
     except (Exception, KeyboardInterrupt) as ex:
         grund = 'abgebrochen (%s)' % ex if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120)
@@ -2348,7 +2774,7 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
             if not ok_:
                 grund = 'ZURUECKNEHMEN GESCHEITERT (der Modus verfaellt in evcc nach 60 s): %s' % (zu_ or 'evcc zeigt weiter unseren Modus')
             s.append('frei: %s' % ('zurueckgelesen' if ok_ else 'FEHLER'))
-            a_.fertig('zurueck', ok_, 'evcc regelt den Hausakku wieder selbst' if ok_ else 'Zur\u00fcckgeben nicht best\u00e4tigt \u2013 evcc gibt den Akku nach einer Minute von selbst frei')
+            a_.fertig('zurueck', ok_, 'evcc regelt den Hausakku wieder selbst' if ok_ else 'Zur\u00fcckgeben nicht best\u00e4tigt \u2013 evcc gibt den Akku nach einer Minute von selbst frei', offen=offen_ if grund is None else None)
         _test_json_weg(tj)   # vor den Signalen: ein Abbruch genau dazwischen liesse sie liegen
         signale_zurueck()
     r = {'ok': grund is None, 'schritte': s, 'grund': grund, 'bericht': None, 'laden': laden_}
@@ -2359,7 +2785,8 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
             os.makedirs(bericht, exist_ok=True)
             pf = os.path.join(bericht, '%s_%s_bericht.json' % (t.strftime('%Y%m%d_%H%M%S'), stellweg))
             rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': stellweg, 'steller': 'evcc', 'ergebnis': 'bestanden' if r['ok'] else 'gescheitert',
-                               'geprueft_am': rahmen.iso(t), 'pruefer': AKKU_TEST, 'laden': laden_, 'schritte': s, 'grund': grund})
+                               'geprueft_am': rahmen.iso(t), 'pruefer': AKKU_TEST, 'laden': laden_, 'schritte': s, 'grund': grund,
+                               **dict({'echt': True} if echt and ECHT and r['ok'] else {}, **({'nicht_geprueft': offen_} if offen_ and r['ok'] else {}))})
             r['bericht'] = pf
             a_.fertig('bericht', True, 'Ergebnis gespeichert')
         except Exception as ex:
@@ -2481,7 +2908,7 @@ def waerme_gewaehlt():
         return None
 
 
-class EvccWaerme(EvccRahmen):
+class EvccWaerme(_Hausanschluss, EvccRahmen):
     """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
     treiber = 'evcc'   # WAERME_STELLT_V1 (P1-B32): der Standort nennt an sg_ready evcc; geerbt war 'eigen' -- jeder Lauf endete mit FREMD und stellte nichts
 
@@ -2527,11 +2954,11 @@ class EvccWaerme(EvccRahmen):
         if n is not None:   # EVCC_WELCHER_V1: der gewaehlte oder keiner -- nie der andere, auch wenn er allein uebrig ist
             w = [x for x in w if waerme_name(x[1]) == n]
             if len(w) != 1:
-                raise RuntimeError(('in evcc heissen zwei Waermeerzeuger "%s", bitte dort verschieden benennen' if w else 'in evcc fehlt der Waermeerzeuger "%s", bitte "Neu konfigurieren" waehlen') % n[:28])   # der Systemcheck zeigt 100 Zeichen
+                raise RuntimeError(('in evcc heissen zwei Waermeerzeuger "%s", bitte dort verschieden benennen' if w else 'in evcc fehlt der Waermeerzeuger "%s", bitte in der Einrichtung waehlen') % n[:28])   # der Systemcheck zeigt 100 Zeichen
         if len(w) != 1:
             if len({waerme_name(x[1]) for x in w} - {''}) < len(w):
-                raise RuntimeError('bitte jedem Waermeerzeuger in evcc einen eigenen Namen geben, dann "Neu konfigurieren" waehlen')
-            raise RuntimeError('in evcc stehen %d Waermeerzeuger, welcher die Waermepumpe ist, fragt "Neu konfigurieren"' % len(w) if w else 'kein Waerme-Ladepunkt in evcc')
+                raise RuntimeError('bitte jedem Waermeerzeuger in evcc einen eigenen Namen geben, dann in der Einrichtung waehlen')
+            raise RuntimeError('in evcc stehen %d Waermeerzeuger, welcher die Waermepumpe ist, fragt die Einrichtung' % len(w) if w else 'kein Waerme-Ladepunkt in evcc')
         nr, lp = w[0]
         if lp.get('mode') not in ('off', 'now', 'minpv', 'pv', 'smart'):
             raise RuntimeError('Waerme-Ladepunkt %d: Modus %r unbekannt' % (nr, lp.get('mode')))
@@ -2588,13 +3015,13 @@ class EvccWaerme(EvccRahmen):
         if grund is not None or not gleich and ohne_wahl:
             n = next((waerme_name(lp) for lp in st.get('loadpoints') or [] if isinstance(lp, dict) and lp.get('disabled') is True and waerme_name(lp) and waerme_name(lp) == (self.gewaehlt() or titel)), None)
             if n is not None:
-                raise RuntimeError('"%s" ist in evcc deaktiviert, bitte dort aktivieren oder "Neu konfigurieren" waehlen' % n[:18])
+                raise RuntimeError('"%s" ist in evcc deaktiviert, bitte dort aktivieren oder in der Einrichtung waehlen' % n[:18])
         if grund is not None:
             raise grund
         if not gleich:
             if ohne_wahl:   # ZP-Nr. 5: nie still einen anderen Ladepunkt fuer unseren halten
                 n = waerme_name(neu[1])
-                raise RuntimeError('in evcc heisst der Waermeerzeuger jetzt "%s", bitte "Neu konfigurieren" waehlen' % n[:18] if n else 'in evcc hat der Waermeerzeuger keinen Namen, bitte dort einen geben')
+                raise RuntimeError('in evcc heisst der Waermeerzeuger jetzt "%s", bitte in der Einrichtung waehlen' % n[:18] if n else 'in evcc hat der Waermeerzeuger keinen Namen, bitte dort einen geben')
             z.pop('angesagt', None)
         return neu, False
 
@@ -2625,6 +3052,31 @@ class EvccWaerme(EvccRahmen):
 
     def schutz(self):
         return {'stopp_bei_netzbezug': self._schutz_netz, 'mindestlauf': self._schutz_mindestlauf, 'totmann_schalter': self._schutz_totmann}
+
+    def soll_anpassen(self, soll, ist, zustand):   # ANSCHLUSS_LAST_V1
+        A = self._last_lage()
+        z = zustand.get('waerme')
+        if A is None or self._weg or not isinstance(z, dict) or not isinstance(self._nr, int):
+            return soll, None
+        from basis import anschluss
+        unser = z.get('wir') == 'now' and (ist.get('roh') or {}).get('modus') == 'now'
+        m, nenn = self._lp_w(self._nr), self._nenn_w()
+        fest = unser and 0 <= self.uhr() - float(z.get('seit') or 0) < WAERME_MIN_LAUF_S
+        u = self._last_urteil(A, anschluss.RANG_WP, (nenn if m is None else m) if unser else None, fest)
+        text = u['text']
+        if soll.get('wort') != 'frei' and not (u['ab'] and unser):   # im Mindestlauf haelt der Plan sie noch an: auch das endet, wenn sonst nichts mehr geht
+            return soll, None
+        if not u['ab'] and (ist.get('roh') or {}).get('modus') == 'off':
+            text = anschluss.last_passt(u, nenn)
+            if text is None:
+                self._last_start(nenn)
+        if text is not None and soll.get('wort') == 'frei':   # sie wartet: die Unwichtigeren machen ihr Platz
+            anschluss.last_will(os.path.dirname(self.ablage), os.path.basename(self.ablage), self.uhr(), nenn)
+        return (soll, None) if text is None else (dict(soll, wort='normal', zusatz={}, quelle=LAST_QUELLE, grund=text), text)
+
+    def _nenn_w(self):
+        from basis import wp_ha
+        return wp_ha._aufnahme_w(self.anschluss_anlage) or wp_ha.AUFNAHME_W_VORGABE
 
     def _schutz_netz(self, soll, lage):
         zs = soll.get('zusatz') or {}
@@ -2657,7 +3109,7 @@ class EvccWaerme(EvccRahmen):
             if gilt:
                 return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None,
                         'stellbar': False, 'grund': text, 'hinweise': []}
-        st = self._state()
+        st = self._last_st = self._state()
         if not isinstance(zustand.get('waerme'), dict):
             zustand['waerme'] = {}
         z = zustand['waerme']
@@ -2725,8 +3177,9 @@ class EvccWaerme(EvccRahmen):
             ziel = 'off'
         if ziel == 'now' and (z.get('hand_bis') or 0) > self.uhr():
             return {}
-        if ziel == 'off' and z.get('wir') == 'now' and soll.get('quelle') == 'Absicht' and self.totmann_aussen:   # ZP-Nr. 3: nur der frische Plan haelt den Mindestlauf
-            if self.uhr() - float(z.get('seit') or 0) < WAERME_MIN_LAUF_S:   # Mindestlauf: ein gestarteter Lauf haelt
+        if ziel == 'off' and z.get('wir') == 'now' and (soll.get('quelle') == 'Absicht' or rahmen.sperre_lesen().get('not_aus')) and self.totmann_aussen:   # ZP-Nr. 3: nur der frische Plan
+            # haelt den Mindestlauf -- und NUR_ZEIGEN_V1: haelt ein Mensch an, laeuft der Verdichter ihn auch zu Ende
+            if 0 <= self.uhr() - float(z.get('seit') or 0) < WAERME_MIN_LAUF_S:   # Mindestlauf: ein gestarteter Lauf haelt
                 return {}
         if roh.get('modus') == ziel:
             return {}
@@ -3249,7 +3702,7 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
                 x_ = 'kein Fehler'
             except RuntimeError as ex_:
                 x_ = str(ex_)
-            chk('W9g der Satz passt in den Systemcheck: %d Zeichen, %s' % (len(x_), x_), ('bitte' in x_ or 'fragt "Neu konfigurieren"' in x_) and len(x_) <= 100 and ' -- ' not in x_)
+            chk('W9g der Satz passt in den Systemcheck: %d Zeichen, %s' % (len(x_), x_), ('bitte' in x_ or 'fragt die Einrichtung' in x_) and len(x_) <= 100 and ' -- ' not in x_)
     f, g, o = neu()
     g.gewaehlt = lambda: 'Therme'
     absicht('frei', netz_erlaubt=True)
@@ -3301,6 +3754,17 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     rahmen.lauf('sg_ready', g, True, dict(sw, schutz=[]), g.schutz(), o, ap, t, anlage_mod=_Ohne())
     chk('W1b ohne Totmann, Schutzliste leer -> nie now (%s)' % f.post, f.post == [])
     # W3c ZP-Nr. 3: Normalzustand (Not-Aus, Absicht alt) haelt den Mindestlauf nicht
+    alt_m = os.environ.get('TREIBER_MOTOR_ORDNER')
+    os.environ['TREIBER_MOTOR_ORDNER'] = mo_ = tempfile.mkdtemp(dir=tmp)
+    rahmen.atomar(os.path.join(mo_, 'not_aus.json'), {'fassung': 'NOT_AUS_V1', 'seit': '2026-12-24T01:00:00+01:00', 'von': 'x', 'art': 'nur_zeigen'})
+    try:
+        g3_ = neu()[1]
+        z3_ = [g3_._ziele({'wort': 'normal', 'quelle': 'Normalzustand'}, {'roh': {'modus': 'now', 'nr': 2}}, {'waerme': {'wir': 'now', 'seit': g3_.uhr() - s_}}) for s_ in (120.0, WAERME_MIN_LAUF_S + 1, -7200.0)]
+    finally:
+        os.environ.pop('TREIBER_MOTOR_ORDNER')
+        if alt_m is not None:
+            os.environ['TREIBER_MOTOR_ORDNER'] = alt_m
+    chk('W3d NUR_ZEIGEN_V1: angehalten nach 2 min -> der Lauf endet erst nach dem Mindestlauf (%s)' % z3_, z3_ == [{}, {'modus': 'off'}, {'modus': 'off'}])
     chk('W3c Normalzustand -> off trotz Mindestlauf', g._ziele({'wort': 'normal', 'quelle': 'Normalzustand'}, {'roh': {'modus': 'now', 'nr': 2}}, {'waerme': {'wir': 'now', 'seit': f.t}})
         == {'modus': 'off'})
     # W4d ZP-Nr. 9: nach einem Netzbezug-Stopp 15 min kein neues now
@@ -3650,6 +4114,151 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     chk('W14b ausgefuehrt: now, off, Bericht bestanden steller evcc (%s, %s)' % (f.post, r.get('grund')),
         r['ok'] is True and f.post == [(2, 'now'), (2, 'off')] and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('steller') == 'evcc'
         and B.get('stellweg') == 'sg_ready' and B.get('ergebnis') == 'bestanden')
+    # W17 ECHT_TEST_V1: ein richtiger Lauf, gemessen
+    for text, anlauf, w_, rolle_, hand, erw, offen in (('laeuft', 120, 1500.0, None, False, True, None), ('laeuft nicht an, der Zaehler sagt 0', 0, 0.0, 5.0, False, False, None),
+                                                       ('kein Zaehler', 0, 0.0, None, False, True, OFFEN_LAUF), ('nur der Zaehler aus Home Assistant', 0, 0.0, 1400.0, False, True, None),
+                                                       ('jemand nimmt die Freigabe zurueck', 120, 1500.0, None, True, False, None)):
+        f = _WaermeAttrappe()
+        so_ = tempfile.mkdtemp(dir=tmp)
+        bis_ = []
+
+        def http_(m_, u_, z_, f=f, anlauf=anlauf, w_=w_, hand=hand, so_=so_, bis_=bis_):
+            lp_ = f.st['loadpoints'][1]
+            if hand and f.post and f.t - f.t_an > 600 and len(f.post) == 1:
+                lp_['mode'] = 'off'
+            lp_['chargePower'] = w_ if lp_['mode'] == 'now' and f.t - getattr(f, 't_an', f.t) >= anlauf else 0
+            a = f.__class__.http(f, m_, u_, z_)
+            if m_ == 'POST' and u_.endswith('now'):
+                f.t_an = f.t
+            x_ = rahmen.json_lesen(os.path.join(so_, 'test.json'))[0]
+            bis_.append((f.t, rahmen.parse_iso(x_['bis']).timestamp() if x_ else None))
+            return a
+        f.http = http_
+        t_f = f.t
+        r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf, mono=f.uhr, jetzt=lambda: t + rahmen._dt.timedelta(seconds=f.t - t_f),
+                                 sperre_ordner=so_, echt=True, netz_nie=False, rolle=lambda: rolle_ if rolle_ is None or f.st['loadpoints'][1]['mode'] == 'now' else 0.0, home=tmp)
+        B = rahmen.json_lesen(r['bericht'])[0]
+        gedeckt = all(b_ is None or b_ - (t.timestamp() + x_ - t_f) > 60 for x_, b_ in bis_)
+        chk('W17 %s: %s (%s; %s; %s s)' % (text, r['ok'], r['grund'], f.post, round(f.t - f.t_an)), r['ok'] is erw and f.post == [(2, 'now'), (2, 'off')] and gedeckt
+            and B.get('echt') is (True if erw else None) and B.get('nicht_geprueft') == offen and (not erw or f.t - f.t_an >= WAERME_MIN_LAUF_S) and not os.path.exists(os.path.join(so_, 'test.json')))
+    f, f2 = _WaermeAttrappe(), _WaermeAttrappe(modus='now')
+    v, v2 = (vorschau('waerme', 'http://127.0.0.1:7070', x_.http, x_.schlaf, netz_nie=False) for x_ in (f, f2))
+    chk('W17 Vorschau liest nur (%s; %s)' % (v, v2), v['geht'] and v['dauer_min'] == 35 and not f.post and not v2['geht'] and 'gerade freigegeben' in v2['grund'])
+    # RUECKSTELL_V1: Hausregel, Mindestlauf nach Abbruch, Rueckweg in einem neuen Prozess
+    for netz_, nie_, trotz_, geht_ in ((0.0, True, False, False), (-5000.0, True, False, True), (0.0, False, False, True), (0.0, True, True, True)):
+        f = _WaermeAttrappe(netz=netz_)
+        v = vorschau('waerme', 'http://127.0.0.1:7070', f.http, f.schlaf, netz_nie=nie_, trotz=trotz_)
+        chk('W18 kein Netzstrom fuer die WP: Netz %s, Regel %s, trotzdem %s -> %s (%s)' % (netz_, nie_, trotz_, v['geht'], v['grund']),
+            v['geht'] is geht_ and v['trotz'] == (None if geht_ else NETZ_NIE_TROTZ) and v['grund'] == (None if geht_ else NETZ_NIE_SATZ))
+    for netz_, rolle_, geht_ in ((None, -5000.0, True), (None, 300.0, False), (None, None, False)):   # evcc nennt kein Netz: Home Assistant; ohne Messung nein
+        f = _WaermeAttrappe(netz=netz_)
+        v = vorschau('waerme', 'http://127.0.0.1:7070', f.http, f.schlaf, netz_nie=True, netz_w=lambda: rolle_)
+        chk('W18b ohne Netz in evcc, HA sagt %s -> %s' % (rolle_, v['geht']), v['geht'] is geht_)
+    f = _WaermeAttrappe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, http=f.http, schlaf=f.schlaf, mono=f.uhr, jetzt=lambda: t + rahmen._dt.timedelta(seconds=f.t), echt=True, netz_nie=True)
+    chk('W18c der Lauf selbst haelt die Regel auch ein (%s)' % f.post, f.post == [] and r['ok'] is False and r['grund'].startswith('KEIN TEST'))
+
+    def lauf_(ab_, art_, weg_=False):   # nach ab_ Sekunden Not-Aus (art_), ein Signal (art_ None) oder off scheitert (weg_)
+        f = _WaermeAttrappe()
+        so_, bo_, ho_ = tempfile.mkdtemp(dir=tmp), tempfile.mkdtemp(dir=tmp), tempfile.mkdtemp(dir=tmp)
+        t_f, an_ = f.t, []
+
+        def http_(m_, u_, z_):
+            f.st['loadpoints'][1]['chargePower'] = 1500.0 if f.st['loadpoints'][1]['mode'] == 'now' else 0
+            if weg_ and u_.endswith('/off'):
+                return 500, ''
+            if u_.endswith('/now'):
+                an_.append(f.t)
+                S_ = [x_ for x_ in os.listdir(bo_) if x_.endswith('_sicherung.json')]
+                an_.append(rahmen.json_lesen(os.path.join(bo_, S_[0]))[0] if S_ else None)
+            if u_.endswith('/off'):
+                an_.append(f.t)
+            return f.__class__.http(f, m_, u_, z_)
+
+        def schlaf_(s_):
+            f.schlaf(s_)
+            if ab_ and an_ and f.t - an_[0] >= ab_:
+                if art_ is None:
+                    if len(an_) == 2:   # nur einmal: beim Ausschalten sind die Signale stumm
+                        an_.append(None)
+                        raise KeyboardInterrupt('Signal 15')
+                    return
+                os.makedirs(os.path.join(ho_, 'motor'), exist_ok=True)
+                rahmen.atomar(os.path.join(ho_, 'motor', 'not_aus.json'), {'fassung': 'NOT_AUS_V1', 'aktiv': True, 'art': art_, 'seit': rahmen.iso(t), 'von': 'x'})
+        try:
+            r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo_, http=http_, schlaf=schlaf_, mono=f.uhr, jetzt=lambda: t + rahmen._dt.timedelta(seconds=f.t - t_f),
+                                     sperre_ordner=so_, echt=True, netz_nie=False, rolle=lambda: None, home=ho_)
+        except BaseException as ex_:   # das Signal darf nie aus dem Test hinaus
+            r = {'ok': None, 'grund': 'Ausnahme %s' % type(ex_).__name__}
+        S_ = [os.path.join(bo_, x_) for x_ in os.listdir(bo_) if x_.endswith('_sicherung.json')]
+        return f, r, an_, S_[0], so_
+    f, r, an_, S_, so_ = lauf_(300, 'nur_zeigen')
+    chk('W19 Nur zeigen nach 5 min im Test: erst nach dem Mindestlauf aus (%s; %s)' % (an_[2] - an_[0], r['grund']), r['ok'] is False and f.post == [(2, 'now'), (2, 'off')]
+        and WAERME_MIN_LAUF_S <= an_[2] - an_[0] <= WAERME_MIN_LAUF_S + 120 and rahmen.json_lesen(S_)[0]['erledigt'] == 'Test' and not os.path.exists(os.path.join(so_, 'test.json')))
+    chk('W19b die Sicherung liegt VOR dem now da, noch offen (%s)' % an_[1], bool(an_[1]) and an_[1]['ladepunkt'] == 2 and 'erledigt' not in an_[1] and bool(an_[1]['frueh']))
+    f, r, an_, S_, so_ = lauf_(300, None)
+    chk('W19c ein Signal: sofort aus (%s; %s)' % (an_[3] - an_[0], r['grund']), r['ok'] is False and f.post == [(2, 'now'), (2, 'off')] and an_[3] - an_[0] < 400)
+    f, r, an_, S_, so_ = lauf_(None, None, weg_=True)
+    tj_ = os.path.join(so_, 'test.json')
+    chk('W19d off scheitert: die Sicherung bleibt offen, der Treiber bleibt still (%s)' % r['grund'], r['grund'].startswith('ZURUECKSETZEN') and 'erledigt' not in rahmen.json_lesen(S_)[0] and os.path.exists(tj_))
+    z_ = lambda f_, pf_, ordn_=None, dt_=3600.0, http_=None: waerme_zurueck('http://127.0.0.1:7070', pf_, http=http_ or f_.http, schlaf=f_.schlaf, jetzt=lambda: t + rahmen._dt.timedelta(seconds=dt_),
+                                                                            ausfuehren=True, ordner=ordn_)
+    f.post = []
+    R_ = [z_(f, S_, so_, dt_=300.0), list(f.post), z_(f, S_, so_, http_=lambda m_, u_, to_: (500, '') if m_ == 'POST' else f.http(m_, u_, to_)), 'erledigt' in rahmen.json_lesen(S_)[0], os.path.exists(tj_),
+          z_(f, S_, so_), list(f.post), rahmen.json_lesen(S_)[0].get('erledigt'), os.path.exists(tj_)]
+    chk('W20 Rueckweg: vor dem Mindestlauf wartet er, unbestaetigt bleibt er offen, dann aus (%s)' % R_, R_ == [3, [], 2, False, True, 0, [(2, 'off')], 'Rueckweg', False])
+    f = _WaermeAttrappe(modus='pv')
+    pf_ = os.path.join(so_, 's.json')
+    rahmen.atomar(pf_, {'steller': 'evcc', 'ladepunkt': 2, 'gesichert_am': rahmen.iso(t)})
+    chk('W20b Rueckweg: hat inzwischen jemand anderes gestellt, bleibt es (%s)' % f.post, z_(f, pf_) == 0 and f.post == [])
+    f = _WaermeAttrappe(modus='now')
+    rahmen.atomar(pf_, {'steller': 'evcc', 'ladepunkt': 2, 'gesichert_am': rahmen.iso(t)})
+    open(os.path.join(so_, rahmen.MARKER), 'w').close()
+    rahmen.atomar(os.path.join(so_, 'zustand.json'), {'waerme': {'wir': 'now'}})
+    chk('W20c Rueckweg: fuehrt der Treiber das now schon, stellt nur er (%s)' % f.post, z_(f, pf_, so_) == 0 and f.post == [])
+    rahmen.atomar(pf_, {'steller': 'ha', 'ladepunkt': 2, 'gesichert_am': rahmen.iso(t)})
+    os.remove(os.path.join(so_, 'zustand.json'))
+    chk('W20d Rueckweg: fremde oder kaputte Sicherung -> aufgegeben, nichts gesendet', z_(f, pf_) == 4 and z_(f, pf_ + 'x') == 4 and f.post == [])
+    f = _WaermeAttrappe(modus='now')
+    rahmen.atomar(pf_, {'steller': 'evcc', 'ladepunkt': 2, 'gesichert_am': rahmen.iso(t)})
+    R_ = [z_(f, pf_, dt_=2 * 86400.0), z_(f, pf_, dt_=-3600.0), list(f.post)]
+    chk('W20e Rueckweg: nach zwei Tagen ist ein now nicht mehr unseres; geht die Uhr nach, wartet er (%s)' % R_, R_ == [4, 3, []])
+    f = _WaermeAttrappe(modus='now')
+    t_f, n_ = f.t, [0]
+
+    def weg_():   # evcc antwortet zweimal nicht
+        n_[0] += 1
+        if n_[0] in (3, 4):
+            raise TimeoutError('weg')
+        return 'now'
+    _mindestlauf(weg_, t, lambda: t + rahmen._dt.timedelta(seconds=f.t - t_f), f.schlaf, _schalt_test().Anzeige(stumm=True), [])
+    chk('W19e evcc antwortet kurz nicht: der Mindestlauf haelt (%.0f s)' % (f.t - t_f), WAERME_MIN_LAUF_S <= f.t - t_f <= WAERME_MIN_LAUF_S + 11)
+    # RUECKSTELL_V1 am Rahmen
+    for fall_ in ('gut', 'stirbt', 'fremd', 'alt', 'Treiber', 'Vorfahrt'):
+        f = _RahmenAttrappe(residual=200.0)
+        bo_ = tempfile.mkdtemp(dir=tmp)
+        if fall_ == 'gut':
+            r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=f.schlaf, bericht=bo_, jetzt=lambda: t)
+        else:
+            def tot_(m_, u_, to_, f=f):   # nach dem Heben kommt nichts mehr an
+                if m_ == 'POST' and f.st['residualPower'] == 300.0:
+                    raise TimeoutError('weg')
+                return f.http(m_, u_, to_)
+            r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=tot_, schlaf=f.schlaf, bericht=bo_, jetzt=lambda: t)
+        S_ = [os.path.join(bo_, x_) for x_ in os.listdir(bo_) if x_.endswith('_sicherung.json')][0]
+        R_ = [f.st['residualPower'], rahmen.json_lesen(S_)[0].get('erledigt')]
+        if fall_ == 'fremd':
+            f.st['residualPower'] = 500.0
+        if fall_ == 'Vorfahrt':
+            f.st['prioritySoc'] = 55.0
+        if fall_ == 'Treiber':
+            open(os.path.join(bo_, 'test.json'), 'w').close()
+        if fall_ != 'gut':
+            k_ = dict(schlaf=f.schlaf, jetzt=lambda: t + rahmen._dt.timedelta(days=2 if fall_ == 'alt' else 0), ausfuehren=True, ordner=bo_)
+            R_ += [str(r['grund'])[:13], rahmen_zurueck('http://127.0.0.1:7070', S_, http=lambda *a_: (500, ''), **k_), rahmen_zurueck('http://127.0.0.1:7070', S_, http=f.http, **k_), f.st['residualPower']]
+        chk('R20 RUECKSTELL_V1 Rahmen-Test, %s (%s)' % (fall_, R_), R_ == {'gut': [200.0, 'Test'], 'stirbt': [300.0, None, 'ZURUECKSETZEN', 2, 0, 200.0], 'fremd': [300.0, None, 'ZURUECKSETZEN', 2, 0, 500.0],
+                                                                          'alt': [300.0, None, 'ZURUECKSETZEN', 4, 4, 300.0], 'Treiber': [300.0, None, 'ZURUECKSETZEN', 0, 0, 300.0], 'Vorfahrt': [300.0, None, 'ZURUECKSETZEN', 2, 0, 200.0]}[fall_]
+            and (fall_ != 'Vorfahrt' or f.st['prioritySoc'] == 55.0))
     f = _WaermeAttrappe(modus='pv')
     az_, ae_ = _anzeige_probe()
     r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf, zeige=az_)
@@ -4221,6 +4830,102 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     chk('R16c nach Luecke ein dritter Wert -> Hand (%s)' % e.get('status'), str(e.get('status')).startswith('PAUSE'))
 
 
+def _selbsttest_last(chk, tmp, t):   # ANSCHLUSS_LAST_V1: die Grenze am Hausanschluss am Auto und an der Waermepumpe ueber evcc
+    from basis import anschluss
+
+    class Haus(object):
+        kw, netzladen = 11.0, False
+
+        def nicht_scharf(self):
+            return {}
+
+        def einstellung(self, _k):
+            return self.kw, 'app'
+
+        def hat(self, _b):
+            return self.netzladen
+
+        def stellweg(self, _n):
+            return {'steller': 'evcc'}
+
+        def kennwert(self, _p, n):
+            return {'aufnahme_kw': 3.0}.get(n)
+
+    class Welt(object):
+        def __init__(self, name, wort, klasse, grund, lps, **zus):
+            self.o, self.name, self.wort, self.zus, self.grund, self.lps, self.min, self.a = tempfile.mkdtemp(dir=tmp), name, wort, zus, grund, lps, 0, Haus()
+            os.makedirs(os.path.join(self.o, name)); open(os.path.join(self.o, name, rahmen.MARKER), 'w').close()
+            self.t, self.akku, self.spur = 1.0e9, 0.0, ''
+            self.g = klasse('http://127.0.0.1:7070', http=self.http, uhr=lambda: self.t, schlaf=lambda s_: None, mono=lambda: self.t, **({'totmann_aussen': True} if klasse is EvccWaerme else {}))
+            self.g.ablage, self.g.anschluss_scharf, self.g.anschluss_anlage = os.path.join(self.o, name), True, self.a
+
+        def http(self, methode, url, _timeout):
+            for lp in self.lps:
+                lp['chargePower'] = lp['_w'] if lp['mode'] == 'now' and lp.get('connected') is not False else 0.0
+            if methode == 'GET':
+                last = None if self.grund is None else self.grund + sum(lp['chargePower'] for lp in self.lps) - self.akku
+                return 200, json.dumps({'loadpoints': self.lps, 'grid': {} if last is None else {'power': last}, 'battery': {'power': self.akku}})
+            m = re.match(r'^.*/api/loadpoints/([0-9]+)/mode/([a-z]+)$', url)
+            self.lps[int(m.group(1)) - 1]['mode'] = m.group(2)
+            return 200, json.dumps(m.group(2))
+
+        def minuten(self, n):
+            ap = os.path.join(self.o, 'absicht.json')
+            sw = {'name': self.name, 'platz': self.name, 'steller': self.g.treiber, 'normal': {'wort': 'frei' if self.name == 'auto' else 'normal', 'zusatz': {}, 'text': 'x'}, 'schutz': [], 'hand_pause_s': 900}
+            for _ in range(n):
+                self.t += 60.0; self.min += 1
+                j = t + rahmen._dt.timedelta(minutes=self.min)
+                z = {'ab': rahmen.iso(j - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(j + rahmen._dt.timedelta(hours=2)), 'wort': self.wort, 'zusatz': self.zus}
+                rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V144', 'stand': rahmen.iso(j), 'status': 'OK', 'plan_status': 'OK',
+                                   'stellwege': {self.name: {'platz': self.name, 'status': 'OK', 'zeilen': [z]}}})
+                self.e = rahmen.lauf(self.name, self.g, True, sw, self.g.schutz() if self.name != 'auto' else None, self.o, ap, j, anlage_mod=self.a)
+                self.spur += ''.join('L' if lp['mode'] == 'now' else '-' for lp in self.lps) + ' '
+            return self.spur.split()
+
+    def autos(grund, **k):
+        return Welt('auto', 'laden', EvccLadepunkte, grund, [dict({'title': x, 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': False, 'effectiveMaxCurrent': 16, 'phasesConfigured': 1, '_w': 3680.0}, **k)
+                                                             for x in ('A', 'B')])
+    w = autos(500.0); s_ = w.minuten(4)
+    chk('ANSCHLUSS_LAST: zwei Autos passen hinein, beide laden (%s)' % ' '.join(s_), s_ == ['LL'] * 4)
+    w = autos(5000.0); s_ = w.minuten(6)
+    chk('ANSCHLUSS_LAST: nur eines passt hinein -> das zweite wartet (%s, %s)' % (' '.join(s_), w.e['meldungen']), s_ == ['L-'] * 6 and any('Hausanschluss' in m for m in w.e['meldungen']))
+    w.grund = 500.0; s_ = w.minuten(4)
+    chk('ANSCHLUSS_LAST: ... und laedt, sobald Platz ist (%s)' % ' '.join(s_), s_[-1] == 'LL')
+    w.grund = 8000.0; s_ = w.minuten(20)[10:]
+    chk('ANSCHLUSS_LAST: zu viel im Haus -> nach gut einer Minute laedt keines mehr von uns aus, evcc steht wieder wie vom Menschen eingestellt (%s)' % ' '.join(s_),
+        s_[:3] in (['LL', 'LL', '--'], ['LL', '--', '--']) and set(s_[3:]) == {'--'} and [x['mode'] for x in w.lps] == ['smart', 'smart'])
+    w.grund = 500.0; s_ = w.minuten(4)
+    chk('ANSCHLUSS_LAST: nach der Pause laden sie weiter (%s)' % ' '.join(s_[-4:]), s_[-1] == 'LL')
+    w = autos(None); s_ = w.minuten(5)
+    chk('ANSCHLUSS_LAST: ohne Netzleistung haelt nichts auf', s_ == ['LL'] * 5)
+    w = autos(9000.0); w.a.kw = 0; s_ = w.minuten(5)
+    chk('ANSCHLUSS_LAST: ohne Eintrag wie bisher', s_ == ['LL'] * 5 and not os.path.exists(os.path.join(w.o, 'auto', anschluss.LAST_DATEI)))
+    w = autos(9000.0); w.g.anschluss_scharf = False; w.minuten(3)
+    chk('ANSCHLUSS_LAST: wer nicht stellt, traegt sich nicht ein', not os.path.exists(os.path.join(w.o, 'auto', anschluss.LAST_DATEI)))
+    w = autos(500.0); w.a.netzladen = True; w.akku = -5000.0; s_ = w.minuten(3)
+    chk('ANSCHLUSS_LAST: laedt der Hausakku gerade, zaehlt er nicht gegen das Auto, er weicht selbst (%s)' % ' '.join(s_), s_[0] == 'LL')
+    w = autos(500.0); w.lps[0]['mode'] = 'now'; w.lps[1]['connected'] = False; w.minuten(2); w.grund = 9000.0; s_ = w.minuten(5)
+    chk('ANSCHLUSS_LAST: was der Mensch in evcc auf Schnell stellt, bleibt (%s)' % ' '.join(s_), w.lps[0]['mode'] == 'now'
+        and rahmen.json_lesen(os.path.join(w.o, 'auto', anschluss.LAST_DATEI))[0].get('an') is False)
+
+    def wp(grund, **zus):
+        return Welt('sg_ready', 'frei', EvccWaerme, grund, [{'title': 'WP', 'mode': 'off', 'chargerFeatureHeating': True, '_w': 3000.0}], **dict({'netz_erlaubt': True}, **zus))
+    w = wp(9000.0); s_ = w.minuten(4)
+    chk('ANSCHLUSS_LAST Waerme: 3 kW passen nicht mehr hinein -> der Start wartet (%s)' % w.e.get('status'), set(s_) == {'-'})
+    j_ = anschluss._last_lesen(os.path.join(w.o, 'sg_ready', anschluss.LAST_DATEI))
+    chk('ANSCHLUSS_LAST Waerme: ... und meldet sich als wartend, damit Unwichtigeres ihr Platz macht (%s)' % j_, j_.get('will_w') == 3000 and w.t - j_['will'] < 1 and w.t - j_['will_seit'] == 180)
+    w.grund = 500.0; s_ = w.minuten(3)
+    chk('ANSCHLUSS_LAST Waerme: ... dann laeuft sie', s_[-1] == 'L')
+    w.grund = 9000.0; s_ = w.minuten(5)[7:]
+    chk('ANSCHLUSS_LAST Waerme: zu viel im Haus -> aus (%s)' % ' '.join(s_), 'L-' in ''.join(s_) and s_[-1] == '-' and s_.count('L') <= 2)
+    w.grund = 500.0; s_ = w.minuten(18)
+    chk('ANSCHLUSS_LAST Waerme: nach der Pause wieder an', s_[-1] == 'L')
+    anschluss.LAST = False
+    w = wp(9000.0); s_ = w.minuten(4)
+    chk('ANSCHLUSS_LAST Waerme: Rueckweg LAST = False -> wie ohne Grenze (%s)' % ' '.join(s_), s_[-1] == 'L' and not os.path.exists(os.path.join(w.o, 'sg_ready', anschluss.LAST_DATEI)))
+    anschluss.LAST = True
+
+
 def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
     sw = {'name': 'auto', 'platz': 'auto', 'steller': 'eigen', 'normal': {'wort': 'frei', 'zusatz': {}, 'text': 'Modus des Menschen'}, 'schutz': [],
           'hand_pause_s': 900}
@@ -4265,6 +4970,11 @@ def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
     absicht('laden')
     lauf(g, o)
     chk('LP3 laden ohne Zusatz -> beide Autos now, Waerme nie (%s)' % f.post, sorted(f.post) == [(1, 'now'), (2, 'now')])
+    # 3b GERAET_KEIN_AUTO_V1: ein Dauergeraet (Heizstab an einer Steckdose) ist kein Auto; an f, das Fall 4 noch braucht, nichts aendern
+    f3_, g3_, o3_ = neu()
+    f3_.lps[1]['chargerFeatureIntegratedDevice'] = True
+    lauf(g3_, o3_)
+    chk('LP3b ein Dauergeraet bekommt nie now (%s)' % f3_.post, f3_.post == [(1, 'now')])
     # 4 Hand: Mensch stellt 1 auf smart, waehrend wir now hatten -> Pause, nichts gesendet, neuer Grundmodus
     f.lps[0]['mode'] = 'off'
     e = lauf(g, o, dt_s=30)
@@ -4653,6 +5363,30 @@ def _selbsttest_akku_laden(chk, tmp, t, absicht, geraet, neu, lauf, arten, vier)
     f.bis_ablauf()
     r, st_ = test(f)
     chk('T4 Start gleich nach einem Ablauf: erst loeschen, der Modus traegt eine Frist (%s)' % arten(f, 1), r['ok'] is True and not f.tot and arten(f, 1)[:2] == ['DELETE', 'POST hold'])
+    # T7 ECHT_TEST_V1: gemessen, dass der Akku folgt
+    for text, laedt, power, klebt, netz_, erw, offen in (('laedt wirklich', 4000, 0, False, True, True, None), ('evcc meldet Laden, der Akku laedt nicht', 0, 0, False, True, False, None),
+                                                         ('entlaedt weiter', 0, 900, True, False, False, None), ('hoert auf zu entladen', 0, 900, False, False, True, None),
+                                                         ('stand still, Netzladen nicht erlaubt', 0, 0, False, False, True, OFFEN_AKKU)):
+        for echt_ in (True, False):
+            f = EvccAttrappe()
+            f.laedt_w, f.power = laedt, power
+            if not klebt:
+                h0_ = f.http
+
+                def http_(m_, u_, z_, f=f, h0_=h0_, power=power):
+                    f._fort()
+                    f.power = 0 if f.bm in ('hold', 'holdcharge') else power
+                    return h0_(m_, u_, z_)
+                f.http = http_
+            r, st_ = test(f, _AnlageAttrappe(netzladen=netz_), bericht=bd, echt=echt_)
+            B = rahmen.json_lesen(r['bericht'])[0]
+            chk('T7 %s, echt %s: %s (%s; %s; %s)' % (text, echt_, r['ok'], r['grund'], B.get('nicht_geprueft'), arten(f)), r['ok'] is (erw if echt_ else True) and arten(f)[-1] == 'DELETE' and f.ablaeufe == 0
+                and B.get('echt') is (True if echt_ and erw else None) and B.get('nicht_geprueft') == (offen if echt_ else None))
+    f = EvccAttrappe()
+    v = vorschau('akku', 'http://127.0.0.1:7070', f.http, f.schlaf, mono=f.uhr, uhr=f.uhr, anlage_mod=_AnlageAttrappe(), ha=_HaAttrappe())
+    f2 = EvccAttrappe(steuerbar=False)
+    v2 = vorschau('akku', 'http://127.0.0.1:7070', f2.http, f2.schlaf, mono=f2.uhr, uhr=f2.uhr, anlage_mod=_AnlageAttrappe(), ha=_HaAttrappe())
+    chk('T7 Vorschau liest nur (%s; %s)' % (v, v2), v['geht'] and 'Hausakku' in v['was'] and not f.schreibt() and not v2['geht'] and v2['grund'] == 'evcc kann diesen Akku nicht steuern')
     # T6 Not-Aus: vor dem Test nichts, mittendrin sofort zurueck
     f = EvccAttrappe()
     r, st_ = test(f, home=na_heim)
@@ -5554,6 +6288,8 @@ def selbsttest():
             _selbsttest_ladepunkte(chk, tmp, t)
             _selbsttest_rahmen(chk, tmp, t)   # EVCC_RAHMEN_V1
             _selbsttest_waerme(chk, tmp, t)   # EVCC_WAERME_V1
+            from basis import anschluss as anschluss_
+            anschluss_.mit_last(_selbsttest_last, chk, tmp, t)   # ANSCHLUSS_LAST_V1
         except Exception as e_:
             chk('LP Selbsttest wirft: %s' % rahmen.fehler_text(e_, 200), False)
     finally:

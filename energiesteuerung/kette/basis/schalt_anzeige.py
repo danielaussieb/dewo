@@ -21,6 +21,8 @@ FASSUNG = 'SCHALT_TEST_V1'
 MARKE = 'ANZEIGE '
 TEXT_MAX = 200
 SCHRITTE_MAX = 60
+OFFEN_START = 'Geschaltet wurde noch nichts: Der erste echte Start steht noch aus.'   # das Werkzeug schreibt es, der Motor nimmt es nach dem ersten gelungenen Start zurueck (FS_ECHT_V1)
+LIEF_ECHT = 'Die App hat das Ger\u00e4t seitdem selbst gestartet, und es lief'
 STAENDE = ('offen', 'laeuft', 'ok', 'fehler', 'uebersprungen', 'entfallen')
 
 

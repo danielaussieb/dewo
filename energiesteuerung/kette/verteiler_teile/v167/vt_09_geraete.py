@@ -101,6 +101,7 @@ _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
 _GT_ANM_MAX_BYTES = 65536
+_GT_LAUF_DAUER = True   # LAUF_DAUER_V1 (V167). Rueckweg: False
 _GT_DAUER_MIN = 120.0            # Katalog V37 ziel einmal: dauer_min 120
 _GT_DING_VOR = 'ding_'           # GERAET_V1 par. 1: der Stellweg eines Geraets ohne Katalog-Stellweg heisst ding_<id> (ANLAGE_V20 DING_VOR)
 _GT_EXPORT_MIN_KWH = 5.0         # Vorgabe von woraus.gern.export_min_kwh (luefter_ueberschuss.yaml: emin 5.0)
@@ -357,7 +358,7 @@ def _gt_ueberschuss(E, out, a, g):
 # Was ein Geraet in der Abwesenheit tut, steht an seiner Vorlage im Katalog (abwesend); basis/anlage.py lehnt eine Vorlage ohne diese Angabe ab. So gilt der Urlaub auch
 # fuer jedes spaeter angelegte Geraet und jede spaetere Vorlage, ohne Regel je Geraet: aus (bis zum Aufheizen aus), selbst (kein Signal, es regelt sich allein), tiefer (haelt die Notgrenze), weniger (Speicherheizung,
 # rechnet stromheizung.py), plan (Waermepumpe, Heizkurve, Akku), weiter (wie immer: angemeldete Geraete, Hygiene, Schalter, von denen die App nicht weiss, was daran haengt).
-_URLAUB_GERAETE = True   # Rueckweg: sed -i 's/^_URLAUB_GERAETE = True/_URLAUB_GERAETE = False/' (Ordner v166, diese Datei)
+_URLAUB_GERAETE = True   # Rueckweg: sed -i 's/^_URLAUB_GERAETE = True/_URLAUB_GERAETE = False/' (Ordner v167, diese Datei)
 
 def _gt_weg(E, jetzt):
     """URLAUB_ALLE_V1 -> None (kein Urlaub) oder {'von', 'wieder', 'bis', 'dk', 'speicher', 'grenze', ...}: das Fenster der Abwesenheit fuer alle Geraete. dk = um so viel kuehler ist es im Haus.
@@ -680,6 +681,9 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
     fb = _gt_fertig_bis(z, anm, jetzt)
     gl_ = _gt_gelernt(a, g)   # GELERNT_VOR_SCHAETZUNG_V1
     dauer = gl_[1] if gl_ else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
+    dp_ = anm.get('dauer_min') if _GT_LAUF_DAUER and isinstance((g.get('schalten') or {}).get('programm'), dict) else None   # LAUF_DAUER_V1: die gemessene Laufzeit des gewaehlten Programms (Treiber -> Motor)
+    if isinstance(dp_, (int, float)) and not isinstance(dp_, bool) and 0 < dp_ <= 1440:
+        dauer = float(dp_)
     kwh = gl_[0] if gl_ else _gt_wert(z.get('kwh'), 'ziel.kwh')
     if not dauer > 0 or kwh < 0:
         raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
@@ -1181,8 +1185,11 @@ def _ss_scharf(name):
     Not-Aus, dazu nicht im Eintrag nicht_scharf des Standorts. Unlesbar -> False (fail-safe: kein Netzladen). Wirft nie."""
     try:
         d_ = _gt_motor_ordner()
-        if os.path.lexists(os.path.join(d_, 'not_aus.json')):
-            return False
+        na_ = os.path.join(d_, 'not_aus.json')
+        if os.path.lexists(na_):
+            with open(na_, encoding='utf-8') as fh:
+                if json.load(fh).get('art') != 'nur_zeigen':   # NUR_ZEIGEN_V1: dann rechnet der Plan, als wuerde er gestellt; kaputt -> False (except)
+                    return False
         p_ = os.path.join(d_, 'scharf.json')
         if os.path.islink(p_):
             return False

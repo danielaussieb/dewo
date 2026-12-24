@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.50.0
+
+- Wunschtemperatur je Haus: Der Plan richtet sich danach, auch nach dem Urlaub. Bisher galten &uuml;berall dieselben Zahlen.
+- &bdquo;Kein Netzstrom f&uuml;r die W&auml;rmepumpe&ldquo; gilt jetzt jede Minute, auch wenn die App sie &uuml;ber Home Assistant stellt: Reicht die Sonne nicht mehr, l&auml;uft sie ihre Mindestzeit zu Ende und bleibt dann aus. Bisher heizte sie danach nach ihrem eigenen Regler weiter.
+- Hausanschluss: Die eingetragene Grenze gilt jetzt f&uuml;r alles, was die App stellt und dessen Leistung sie kennt, nicht nur f&uuml;r den Hausakku. Wird es zu viel, gehen Heizstab, Stromheizung und W&auml;rmepumpe nacheinander f&uuml;r mindestens 15 Minuten aus; neue Starts warten, bis Platz ist.
+- Updates und Neustarts gehen jetzt jederzeit, auch wenn ein Haushaltsger&auml;t auf seinen Start wartet. Ein Start, der in den Neustart f&auml;llt, wird nachgeholt, und &bdquo;Nicht starten&ldquo; gilt auch danach.
+- Ruhezeiten der W&auml;rmepumpe: Der Plan kennt jetzt die Zeiten, in denen sie nicht laufen soll, und heizt vorher vor. Mindestlauf und Pause ihres eigenen Reglers h&auml;lt er ein.
+- Holz und W&auml;rmepumpe: Bleibt das geplante Feuer aus, wartet die W&auml;rmepumpe nicht l&auml;nger darauf.
+- Steht die W&auml;rmepumpe von selbst und das Haus k&uuml;hlt aus, meldet es der W&auml;chter.
+- St&uuml;rzt die App an einem Tag dreimal ab, steht es im Systemcheck, auch wenn sie wieder l&auml;uft.
+- Haushaltsger&auml;te: Wie lange ein Programm wirklich l&auml;uft, misst die App jetzt je Programm mit und plant damit. Bisher galt die Angabe aus der Einrichtung.
+- Ist die gespeicherte Einrichtung nach einem Stromausfall besch&auml;digt, holt sich die App den letzten guten Stand. Bisher blieb sie stehen.
+- Ist der Speicher von Home Assistant voll, wartet die App und arbeitet von selbst weiter, sobald wieder Platz ist.
+- Wird die Integration gel&ouml;scht, gibt die App vorher alles frei, was sie gerade sperrt oder h&auml;lt.
+- Gilt eine sp&auml;tere &Auml;nderung an der Einrichtung nicht, sagt es der Systemcheck mit dem Grund.
+- F&auml;llt die App kurz nach dem Einschalten eines Ger&auml;ts aus, schaltet Home Assistant es wieder ab. Das galt bisher nur f&uuml;r die W&auml;rmepumpe.
+- L&auml;uft der Schalt-Test eines Ger&auml;ts ab, das &uuml;ber evcc gestellt wird, meldet es der Systemcheck jetzt auch dort.
+- Liefert der F&uuml;hler eines Ger&auml;ts keine Werte mehr, h&auml;lt es den anderen keinen Solarstrom mehr frei.
+- Wird das Haus deutlich k&uuml;hler als sonst um diese Zeit, w&auml;hrend die App die W&auml;rmepumpe anh&auml;lt, meldet es der W&auml;chter.
+- F&auml;llt evcc l&auml;nger aus, kommt eine Meldung statt vieler.
+- Kleiner Holzofen in einem gro&szlig;en Haus: Die W&auml;rmepumpe l&auml;uft neben dem Feuer weiter, wenn das Holz allein nicht reicht.
+- Der Plan rechnet mit, was der Warmwasserspeicher von selbst verliert. Die angesagte Zeit f&uuml;rs Nachladen stimmt dadurch besser.
+- Elektrische Heizung nach dem Urlaub: Die App misst, wie schnell ein Raum ausk&uuml;hlt, und f&auml;ngt rechtzeitig wieder an zu heizen. Schwere R&auml;ume waren bisher bei der R&uuml;ckkehr k&uuml;hl.
+- Ein Heizstab oder anderes Dauerger&auml;t an evcc gilt nicht mehr als Auto.
+- Kommt dein Duschwasser aus dem Pufferspeicher und macht die W&auml;rmepumpe es nicht warm genug, sagt der Plan das Holz jetzt rechtzeitig an.
+
 ## 0.49.0
 
 - Warmwasser ohne F&uuml;hler: L&auml;dt die W&auml;rmepumpe den Speicher, rechnet der Plan jetzt mit, wie er zwischen den Ladungen abk&uuml;hlt. Bisher galt er immer als voll.

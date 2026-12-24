@@ -176,18 +176,18 @@ class Systemcheck(SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        return len(self._m.lage.get('befunde') or []) if self._m.frisch() else None
+        return len(_melder.zeigen(self._m.lage)[0]) if self._m.frisch() else None
 
     @property
     def icon(self) -> str:
-        L = self._m.lage
-        return 'mdi:shield-alert' if L.get('befunde') or self._m.tot() else ('mdi:shield-half-full' if L.get('hinweise') else 'mdi:shield-check')
+        b, h = _melder.zeigen(self._m.lage)
+        return 'mdi:shield-alert' if b or self._m.tot() else ('mdi:shield-half-full' if h else 'mdi:shield-check')
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         L, m = self._m.lage, self._m.merk
         fr = self._m.frisch()
-        b, h = (list(L.get('befunde') or []), list(L.get('hinweise') or [])) if fr else ([], [])
+        b, h = _melder.zeigen(L) if fr else ([], [])
         nb, nh = len(b), len(h)
         if not fr:
             text = 'Der W\u00e4chter meldet sich nicht' if self._m.tot() else 'Noch kein frischer Stand des W\u00e4chters'

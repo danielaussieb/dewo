@@ -175,7 +175,7 @@ import re
 import shutil
 import tempfile
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -190,7 +190,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V38'   # V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V39'   # V39 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1, Schalt-Test mit Ansage. V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -201,6 +201,7 @@ SCHNITTSTELLE = 1
 PFAD_ZUSTAND = '/api/v1/zustand'
 ABFRAGE_S = 30
 ZEIT_S = 10
+VORSCHAU_ZEIT_S = 30   # ECHT_TEST_V1: die App sieht am Geraet nach, bevor sie sagt, was der Schalt-Test tun wird
 HERZ_GRENZE_S = 180                               # SCHNITTSTELLE.md Abschnitt 2: Motor tot ab herzschlag_alter_s > 180
 SCHLUESSEL_DATEI = ('energiesteuerung', '.motor_schluessel')   # SCHUTZ_V1: unter /config, Modus 600; legt das Buendel an -- SCHLUESSEL_APP_V1: am Standort ohne Rechner die Integration aus der Discovery der App
 SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
@@ -231,7 +232,7 @@ PFAD_STELLT = '/api/v1/stellt'   # STELLJOURNAL_V1: GET lesend, ohne Schluessel 
 PFAD_SCHALT_TEST = '/api/v1/schalt_test'     # SCHALT_TEST_ANZEIGE_V1 (Paket 39): GET lesend, ohne Schluessel -- was ein Schalt-Test gerade tut; nie in PFADE_NEU
 PFADE_NEU = (PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_ANMELDUNG, PFAD_PROBE, PFAD_UEBERNEHMEN, PFAD_ZUGANG, '/api/v1/lernen', '/api/v1/nachsehen')   # GLEICH_V1: nachsehen = der Treiber sieht nach einem Geraet gleich, er entscheidet allein; LERNKARTE_V1: POST = einen Tag oder ein Geraet vom Lernen ausnehmen
 SCHUTZ_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Zusatzakku'}   # Anzeige je Stellweg (Wortliste REGELN 11.83)
-BEREICHE = ('akku', 'wp')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Kommandos (Vorgabe akku = wie V10)
+BEREICHE = ('akku', 'wp', 'nur_zeigen')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Kommandos (Vorgabe akku = wie V10); NUR_ZEIGEN_V1: das ganze Haus samt Waermepumpe
 KATALOG_DATEI = os.path.join(os.path.dirname(__file__), 'anlage', 'katalog.json')
 VON_MAX = 60
 
@@ -754,8 +755,9 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
     neu = MOTOR_PFADE and pfad in PFADE_NEU   # MOTOR_PFADE_V1
     if pfad not in SCHUTZ_PFADE and not neu:
         raise HomeAssistantError('unbekannter Befehl')
+    zeit = VORSCHAU_ZEIT_S if body.get('vorschau') is True else ZEIT_S   # ECHT_TEST_V1
     try:
-        async with asyncio.timeout(ZEIT_S):
+        async with asyncio.timeout(zeit):
             async with session.post(adresse + pfad, json=body, headers={SCHLUESSEL_KOPF: schluessel}, allow_redirects=False) as r:
                 status = r.status
                 try:
@@ -763,8 +765,8 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
                 except ValueError:
                     d = None
     except TimeoutError as x:
-        _prot('MOTOR POST %s %s -> keine Antwort binnen %d s' % (pfad, _body_kurz(body), ZEIT_S))
-        raise HomeAssistantError('Motor antwortet nicht (keine Antwort binnen %d s)' % ZEIT_S) from x
+        _prot('MOTOR POST %s %s -> keine Antwort binnen %d s' % (pfad, _body_kurz(body), zeit))
+        raise HomeAssistantError('Motor antwortet nicht (keine Antwort binnen %d s)' % zeit) from x
     except aiohttp.ClientError as x:
         _prot('MOTOR POST %s %s -> %s' % (pfad, _body_kurz(body), type(x).__name__))
         raise HomeAssistantError('Motor antwortet nicht (%s)' % type(x).__name__) from x
@@ -1030,7 +1032,7 @@ async def kosten_holen(hass: HomeAssistant) -> dict[str, Any]:
 def steller_betrifft(pfad: str, body: dict[str, Any], wege: list[str]) -> bool:
     """STELLER_MOTOR_V1: betrifft der Befehl einen Steller dieser Stellwege? Akku-Not-Aus und sein Aufheben immer, nach Plan nur den Stellweg, WP nie."""
     if pfad in (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN):
-        return body.get('bereich', 'akku') == 'akku'
+        return body.get('bereich', 'akku') != 'wp'   # NUR_ZEIGEN_V1 trifft jeden Steller
     return pfad == PFAD_SCHARF and body.get('stellweg') in wege
 
 
@@ -1088,16 +1090,30 @@ def wp_body(von: str, rolle: str | None = None) -> dict[str, Any]:
 WP_UNBEKANNT = 'Der Motor kennt das Anhalten der W\u00e4rmepumpe nicht (Motor zu alt?) -- nichts gesendet'
 
 
+async def schutz_frisch(hass: HomeAssistant):
+    """der Zustand schutz des Motors, jetzt gefragt; None = nicht geladen oder die Abfrage gelang nicht"""
+    k = _geladen(hass)
+    if k is None:
+        return None
+    await k.async_refresh()
+    return k.data.get('schutz') if k.last_update_success and isinstance(k.data, dict) else None
+
+
 async def wp_bekannt(hass: HomeAssistant) -> bool:
     """WP_ANHALTEN_V1: kennt der Motor die WP-Sperre? Vor jedem Senden neu gefragt (Nachpruefung KANN-1: nie ein alter Zustand): nur wenn die Abfrage
     gelang und der Zustand schutz.wp_angehalten traegt (MOTOR_V8). Ein Motor davor (z. B. im Rueckweg-Fenster: Motor schon V7, HA noch V20) ignoriert das
     Feld bereich und wuerde den AKKU anhalten bzw. dessen Not-Aus aufheben -- dann nichts senden; scheitert die Abfrage, ebenso nichts."""
-    k = _geladen(hass)
-    if k is None:
-        return False
-    await k.async_refresh()
-    s = k.data.get('schutz') if k.last_update_success and isinstance(k.data, dict) else None
+    s = await schutz_frisch(hass)
     return isinstance(s, dict) and 'wp_angehalten' in s
+
+
+NUR_ZEIGEN_UNBEKANNT = 'Die App ist noch zu alt daf\u00fcr. Bitte zuerst die App \u201eDEWO Energiesteuerung\u201c aktualisieren.'
+
+
+async def nur_zeigen_bekannt(hass: HomeAssistant) -> bool:
+    """NUR_ZEIGEN_V1: kennt der Motor den Bereich? Frisch gefragt wie wp_bekannt: ein aelterer nimmt das Feld nicht an."""
+    s = await schutz_frisch(hass)
+    return isinstance(s, dict) and isinstance(s.get('nur_zeigen'), bool)
 
 
 async def nutzer_rolle(hass: HomeAssistant, user_id: str | None) -> str:
@@ -1631,6 +1647,7 @@ GERAET_T_OHNE_WERTE = '%s nicht gestellt: der Motor nannte keine gestellten Wert
 GERAET_T_OHNE_BASIS = '%s nicht gestellt: der Grundwert fehlt'
 GERAET_T_ART = '%s nicht gestellt: diese Art von Schalter stellt die Integration nicht zur\u00fcck'
 GERAET_ALT_SCHUTZ_S = 600   # GERAETE_ALT_V1 (Zweitpruefer N2): Kanal so alt bei lebendem Motor -> der Treiber laeuft nicht; eigene Werte zurueck
+WARTET_ALT_SCHUTZ_S = 3600   # WARTET_LUECKE_V1: ein angemeldetes Geraet, das noch auf seinen Start wartet, liefe sonst nach jedem laengeren App-Tausch sofort los
 GERAET_T_ALT_SCHUTZ = 'um %s nach zu altem Stand: %s'
 NORMAL_AN = True   # NORMAL_AN_V1 (Paket 13). Rueckweg: sed -i 's/^NORMAL_AN = True/NORMAL_AN = False/' gesicht.py -- dann wie V19 (eigenes an -> aus)
 GERAET_T_AN = '%s eingeschaltet (l\u00e4uft wie ohne Steuerung)'
@@ -1731,6 +1748,15 @@ def _geraet_zahl(x: Any) -> float | None:
     return v if v == v and abs(v) < 1e9 else None
 
 
+def geraete_wartet(e: dict[str, Any], jetzt: float | None = None) -> bool:
+    """WARTET_LUECKE_V1: haelt die App dieses Haushaltsgeraet bis zu einer geplanten Startzeit zurueck, die noch kommt? Wirft nie."""
+    try:
+        m = e['einmal']
+        return m['phase'] == 'wartet' and datetime.fromisoformat(m['geplant']).timestamp() > (time.time() if jetzt is None else jetzt)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def geraete_veraltet(d: Any, erledigt: Any) -> tuple[list[str], set[str]]:
     """GERAETE_ALT_V1 (Zweitpruefer N2: der Treiber steht, der Motor lebt): -> (ids, die jetzt auszuloesen sind; neue Menge erledigt). Ausloesen:
     alter_s (Zahl) > GERAET_ALT_SCHUTZ_S, stellt_hier nicht leer, kein profil, und noch nicht in erledigt (einmal je Ausfall). Wieder scharf erst,
@@ -1743,7 +1769,7 @@ def geraete_veraltet(d: Any, erledigt: Any) -> tuple[list[str], set[str]]:
     neu: set[str] = set()
     for i, e in L.items():
         a = e.get('alter_s')
-        if isinstance(a, bool) or not isinstance(a, (int, float)) or not a > GERAET_ALT_SCHUTZ_S:
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not a > (WARTET_ALT_SCHUTZ_S if geraete_wartet(e) else GERAET_ALT_SCHUTZ_S):
             continue   # frisch (oder kein Alter): wieder scharf
         if i in alt_e:
             neu.add(i)
@@ -2794,6 +2820,7 @@ class AussenWaechter:
         self.profil_text: dict[str, str] = {}       # PROFIL_SCHUTZ_V1: je Geraet der Satz (Attribut profil_schutz)
         self.profil_gemeldet: set[str] = set()      # PROFIL_SCHUTZ_V1: einmal je Ausfall eine Zeile im Log
         self.merk_laeuft = False                    # PROFIL_MERK_V1: ein Speicherlauf zur Zeit
+        self.leer_laeuft, self.leer_n = False, 0    # APP_LEER_V1: ein Lauf zur Zeit; Versuche
         self.text = ''
         self.waerme_stand: dict[str, Any] = evcc_stand(k.profil_merk, 'evcc_waerme')      # WAERME_NOCHMAL_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch (monotonic)
         self.waerme_text = ''                       # WAERME_WAECHTER_V1: der letzte Satz (Attribut waerme_schutz)
@@ -3042,7 +3069,13 @@ class AussenWaechter:
         if self.profil_schweigt is not None:
             self.profil_schweigt = None
             self.profil_gemeldet.discard('schweigt')
-        self._merken(profil_merk(self.k.data), self.k.data)   # PROFIL_MERK_V1: je guter Antwort
+        if self._app_leer():   # APP_LEER_V1 (P1-B44): neu installiert -- was die alte App gestellt hatte, stellt sonst niemand zurueck
+            if not self.leer_laeuft:
+                self.leer_laeuft = True
+                self.hass.async_create_task(self._leer())
+        else:
+            self.leer_n = 0
+            self._merken(profil_merk(self.k.data), self.k.data)   # PROFIL_MERK_V1: je guter Antwort
         alt = profil_veraltet(self.k.data)
         for i in [i for i in self.profil_alt if i not in alt]:
             self.profil_alt.pop(i, None)
@@ -3084,6 +3117,32 @@ class AussenWaechter:
             LOGGER.error('Gesicht: Merk-Stand des Schutzes nicht gespeichert (%s) -- naechster Versuch mit der naechsten Antwort', type(x).__name__)
         finally:
             self.merk_laeuft = False
+
+    def _app_leer(self) -> bool:
+        """APP_LEER_V1: die App spricht, fuehrt aber gar keine Geraete, und der Merk-Stand kennt noch, was sie gestellt hat."""
+        m = self.k.profil_merk
+        return APP_LEER and self.k.last_update_success and isinstance(self.k.data, dict) and 'geraete' not in self.k.data and bool(m.get('geraete') or geraete_geladen(m) or evcc_geladen(m))
+
+    async def _leer(self) -> None:
+        """APP_LEER_V1: nur wenn die App ausdruecklich sagt, dass noch keine Anlage uebernommen ist (startet sie nur neu, bleibt alles), zurueck, was gemerkt ist; war etwas
+        nicht erreichbar, mit den naechsten Antworten wieder (hoechstens LEER_MAL). Hat sie eine Anlage, nur ohne Geraete, gilt der Merk-Stand wie sonst als ueberholt."""
+        try:
+            ohne = await app_ohne_anlage(self.hass, self.k.adresse)
+            if ohne is None or not self._app_leer():
+                return
+            if not ohne:
+                self._merken(profil_merk(self.k.data), self.k.data)
+                return
+            self.leer_n += 1
+            saetze, gut = await merk_zurueck(self.hass, dict(self.k.profil_merk), self._app_leer)
+            if self.leer_n == 1 or gut:
+                LOGGER.info('Gesicht: App neu installiert -- %s', '; '.join(saetze) or 'nichts zu stellen')
+            if gut or self.leer_n >= LEER_MAL:
+                await self._merk_speichern({'geraete': {}})
+        except Exception:   # noqa: BLE001 -- ein Fehlschlag kostet nie den Waechter
+            LOGGER.exception('Gesicht: App neu installiert -- nicht zurueckgestellt')
+        finally:
+            self.leer_laeuft = False
 
     async def _profil(self, art: str, nur: list[str] | None) -> None:
         """PROFIL_SCHUTZ_V1: halten.aus je Kandidat (aus dem letzten guten Zustand); ein Satz je Geraet, einmal je Ausfall eine Zeile im Log."""
@@ -3266,6 +3325,12 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
                 return
             await _schutz(connection, msg, PFAD_NOT_AUS, wp_body(_von(connection), _rolle(connection)))
             return
+        if msg['bereich'] == 'nur_zeigen':   # NUR_ZEIGEN_V1
+            if not await nur_zeigen_bekannt(hass):
+                connection.send_result(msg['id'], {'ok': False, 'grund': NUR_ZEIGEN_UNBEKANNT})
+                return
+            await _schutz(connection, msg, PFAD_NOT_AUS, {'von': _von(connection), 'bereich': 'nur_zeigen'})
+            return
         await _schutz(connection, msg, PFAD_NOT_AUS, {'von': _von(connection)})
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus_aufheben', vol.Optional('bereich', default='akku'): vol.In(BEREICHE)})
@@ -3277,6 +3342,12 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
                 connection.send_result(msg['id'], {'ok': False, 'grund': WP_UNBEKANNT})
                 return
             await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, wp_body(_von(connection)))
+            return
+        if msg['bereich'] == 'nur_zeigen':   # NUR_ZEIGEN_V1
+            if not await nur_zeigen_bekannt(hass):
+                connection.send_result(msg['id'], {'ok': False, 'grund': NUR_ZEIGEN_UNBEKANNT})
+                return
+            await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, {'von': _von(connection), 'bereich': 'nur_zeigen'})
             return
         await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, {'von': _von(connection)})
 
@@ -3386,6 +3457,137 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await _seite(hass, entry)
     except Exception as x:   # noqa: BLE001
         LOGGER.error('Gesicht: Seite %s nicht angelegt -- %s: %s', PANEL_PFAD, type(x).__name__, x)
+
+
+# WEG_ZURUECK_V1, APP_LEER_V1 (24.12.2026, P1-B44): Integration geloescht oder App neu installiert -- was die App an Akku, Waermepumpe oder Schalter gestellt hatte, blieb fuer immer
+# stehen (Akku gesperrt, ohne sichtbaren Grund). Rueckweg: WEG_ZURUECK = False bzw. APP_LEER = False.
+WEG_ZURUECK = True
+APP_LEER = True
+LEER_MAL = 20   # Versuche, je Antwort der App einer (rund zehn Minuten)
+WEG_MAL, WEG_PAUSE_S = 3, 10   # beim Loeschen: so oft wird die App gefragt (sie startet vielleicht gerade neu)
+WEG_APP_S, WEG_MERK_S = 75, 90   # laenger haelt das Loeschen nie auf
+
+
+async def app_ohne_anlage(hass: HomeAssistant, adresse: str | None) -> bool | None:
+    """APP_LEER_V1: sagt die App ausdruecklich, dass keine Anlage uebernommen ist? True nur bei anzeige null; False, wenn sie eine hat oder den Pfad nicht kennt (404: aeltere
+    Fassung); None, wenn sie nicht antwortet. Wirft nie."""
+    try:
+        a = await motor_holen(async_get_clientsession(hass), adresse or '', PFAD_ANZEIGE)
+    except UpdateFailed as x:
+        return False if 'HTTP 404' in str(x) else None
+    except Exception:   # noqa: BLE001
+        return None
+    return a.get('fehler') is not True and 'anzeige' in a and a['anzeige'] is None
+
+
+async def merk_zurueck(hass: HomeAssistant, merk: dict[str, Any], weiter: Any = None) -> tuple[list[str], bool]:
+    """Aus dem Merk-Stand zurueck, was die App gestellt hatte und der Schutz noch nicht erledigt hat: Entities, Schrittfolgen, evcc -> (Saetze, alles erledigt?).
+    Dieselben Ziele und Pruefungen wie im 18-Minuten-Schutz: was ein Mensch seitdem geaendert hat, bleibt."""
+    q = geraete_quelle(None, merk, fertig_geladen(merk))
+    ziele, ohne = geraete_ziele(q)
+    erg = await geraete_stellen(hass, ziele, weiter)
+    saetze, gut = geraete_saetze(ziele[:len(erg)], erg) + ohne, len(erg) == len(ziele) and all(e.get('wie') != 'fehler' for e in erg)
+    kand = profil_kandidaten({'geraete': merk.get('geraete') or {}})
+    kat = await hass.async_add_executor_job(_katalog_lesen) if kand else None
+    for i, e in kand.items():
+        schritte, grund = profil_folge(kat, e)
+        name = geraet_name(e, i)
+        r_ = await profil_halten(hass, e, schritte) if schritte is not None else []
+        saetze.append(PROFIL_T_KAPUTT % (name, grund) if schritte is None else profil_satz(name, r_))
+        gut = gut and all(x.get('wie') != 'fehler' for x in r_)
+    ev, sitzung = evcc_quelle(None, merk, time.time()), async_get_clientsession(hass)
+    for z in waerme_faellig(ev, None, True, evcc_stand(merk, 'evcc_waerme'), time.monotonic())[0]:
+        r = {'ok': False, 'wie': 'fehler', 'ist': z['fehler']} if z.get('fehler') else await waerme_aus(sitzung, z['url'], z['nr'])
+        saetze.append(waerme_satz(z, r))
+        gut = gut and r.get('wie') != 'fehler'
+    for z in rahmen_faellig(ev, None, True, evcc_stand(merk, 'evcc_rahmen'), time.monotonic())[0]:
+        r = {'ok': False, 'wie': 'ohne', 'ist': z['fehler']} if z.get('fehler') else await rahmen_zurueck(sitzung, z['url'], z['felder'])
+        saetze.append(rahmen_satz(z, r))
+        gut = gut and r.get('wie') != 'fehler'
+    return saetze, gut
+
+
+def weg_wege(z: Any, nur: list[str] | None = None) -> list[str]:
+    """WEG_ZURUECK_V1: die Stellwege, an denen dieser Motor stellt: stellt_hier, oder eingeschaltet mit Treiber (die Waermepumpe ueber evcc meldet stellt_hier nicht). Rein."""
+    w = (z.get('schutz') or {}).get('stellwege') if isinstance(z, dict) and isinstance(z.get('schutz'), dict) else None
+    return sorted(n for n, e in (w if isinstance(w, dict) else {}).items() if isinstance(e, dict) and (nur is None or n in nur)
+                  and (e.get('stellt_hier') is True or (e.get('scharf') is True and e.get('marker') is True)))
+
+
+async def weg_motor(hass: HomeAssistant, adresse: str, haupt: str, nur: list[str] | None) -> bool:
+    """WEG_ZURUECK_V1: ein Motor zeigt danach nur noch (NUR_ZEIGEN_V1); kennt er das nicht, geht jeder Stellweg, an dem er stellt, von der Automatik. Er stellt sein Geraet selbst zurueck -> True, wenn das sicher geschieht.
+    False: er antwortet nicht, er stellt nirgends, seine Schleife steht oder er nimmt einen Befehl nicht an."""
+    sitzung, von, z = async_get_clientsession(hass), 'Integration gel\u00f6scht'[:VON_MAX], None
+    for i in range(WEG_MAL):
+        if i:
+            await asyncio.sleep(WEG_PAUSE_S)
+        try:
+            z = await motor_holen(sitzung, adresse, PFAD_ZUSTAND)
+            break
+        except UpdateFailed:
+            continue
+    if z is None:
+        LOGGER.warning('Die Integration ist entfernt, die App hat es nicht erfahren; sie schaltet weiter, bis du sie stoppst')
+        return False
+    wege, zeigt = weg_wege(z, nur), isinstance(z.get('schutz'), dict) and isinstance(z['schutz'].get('nur_zeigen'), bool)
+    if not wege and not zeigt:
+        return False
+    s = await schluessel_app(hass, haupt, await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI)))   # neu installierte App: ihr Schluessel ist ein anderer
+    if s is None:
+        LOGGER.error('Eintrag geloescht: die App stellt weiter -- Schl\u00fcssel fehlt')
+        return False
+
+    async def einer(n: str) -> bool:
+        try:
+            if n == 'nur_zeigen':   # NUR_ZEIGEN_V1: alles auf einmal; nach dem Wiedereinrichten steht "Ab jetzt stellen" oben auf der Seite, die Schalter bleiben, wie sie waren
+                r = await motor_senden(sitzung, adresse, PFAD_NOT_AUS, {'von': von, 'bereich': 'nur_zeigen'}, s)
+            else:
+                r = await motor_senden(sitzung, adresse, PFAD_SCHARF, {'stellweg': n, 'scharf': False, 'von': von}, s)
+            grund = None if r.get('ok') is not False else str(r.get('grund'))
+        except Exception as x:   # noqa: BLE001  -- jeder Fehler steht mit Namen im Log
+            grund = str(x) or type(x).__name__
+        if grund is None:
+            LOGGER.info('Eintrag geloescht: %s', 'die App zeigt nur noch' if n == 'nur_zeigen' else n + ' nicht mehr nach Plan')
+        else:
+            LOGGER.error('Eintrag geloescht: %s stellt weiter -- %s', n, grund)
+        return grund is None
+    erg = await asyncio.gather(*(einer(n) for n in (['nur_zeigen'] if zeigt else wege)))
+    alter = z.get('herzschlag_alter_s') if isinstance(z, dict) else None
+    return bool(wege) and all(erg) and not (isinstance(alter, (int, float)) and alter > HERZ_GRENZE_S)
+
+
+async def vor_dem_loeschen(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """WEG_ZURUECK_V1 (P1-B44): wird der letzte Eintrag geloescht, haelt danach niemand mehr Wache (Schutz und Merk-Stand gehen mit). Darum vorher an jedem Stellweg
+    dasselbe wie "Automatik, nach Plan aus", auch an den Steller-Motoren: die App stellt ihr Geraet selbst zurueck und schaltet nicht weiter. Nie "anhalten": das haelt die
+    Waermepumpe AUS, und danach schaltet sie niemand mehr ein. Geschieht das nicht sicher (App entfernt, neu installiert, nimmt den Befehl nicht an), gilt der Merk-Stand.
+    Wirft nie, haelt das Loeschen hoechstens WEG_APP_S + WEG_MERK_S auf."""
+    if not WEG_ZURUECK:
+        return
+    gut = False
+    try:
+        pfad = hass.config.path(*DATEI)
+        if isinstance(entry.data.get('adresse'), str):
+            adresse, fehler, _da = adresse_pruefen(entry.data['adresse'])
+            weitere: dict[str, list[str]] = {}
+        else:
+            adresse, fehler, _da = await hass.async_add_executor_job(adresse_lesen, pfad)
+            weitere, _sf = await hass.async_add_executor_job(steller_lesen, pfad, adresse)
+        if adresse and not fehler:
+            async with asyncio.timeout(WEG_APP_S):
+                erg = await asyncio.gather(weg_motor(hass, adresse, adresse, None), *(weg_motor(hass, a, adresse, w) for a, w in weitere.items()), return_exceptions=True)
+            gut = erg[0] is True
+    except Exception as x:   # noqa: BLE001
+        LOGGER.error('Eintrag geloescht: die App nicht erreicht -- %s', type(x).__name__)
+    if gut:
+        return
+    try:
+        from homeassistant.helpers.storage import Store
+        async with asyncio.timeout(WEG_MERK_S):
+            merk = profil_geladen(await Store(hass, PROFIL_STORE_FASSUNG, PROFIL_STORE).async_load())
+            saetze, _gut = await merk_zurueck(hass, merk)
+        LOGGER.info('Eintrag geloescht, aus dem gemerkten Stand: %s', '; '.join(saetze) or 'nichts zu stellen')
+    except Exception as x:   # noqa: BLE001
+        LOGGER.error('Eintrag geloescht: nichts zurueckgestellt -- %s', type(x).__name__)
 
 
 async def entladen(hass: HomeAssistant, entry: ConfigEntry) -> bool:

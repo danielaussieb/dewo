@@ -101,6 +101,7 @@ def gruende(E, out):
         if _hl: g['holz'] += '; ab %s fehlt trotz %s Ladungen W\u00e4rme' % (_hl.group(1), _hl.group(2))
         if (out.get('holz_ladung') or {}).get('ww'): g['holz'] += '; f\u00fcrs Warmwasser'   # WW_AUS_PUFFER_V1 (V156): am Puffer ruft das Duschwasser das Holz
         elif _wwh is not None and _wwh < out['holz_ab']: g['holz'] += '; fuers Warmwasser schon ab %s' % _wwh.strftime('%d.%m. %H:%M')   # WW_WIRKT_V1
+        if ((out.get('holz_ladung') or {}).get('ohne_feuer') or {}).get('bis'): g['holz'] += '; solange kein Feuer erkannt ist, heizt die W\u00e4rmepumpe weiter'   # HOLZ_KAM_NICHT_V1
     elif _wwh is not None:   # WW_WIRKT_V1: der Puffer reicht, das Warmwasser nicht
         g['holz'] = 'noetig ab %s fuer das Warmwasser (unter %.0f C)' % (_wwh.strftime('%d.%m. %H:%M'), out['ww']['min_c'])
     else:
@@ -2320,8 +2321,9 @@ _LP_TOT = ('unavailable', 'unknown', 'None', '')
 
 
 def lp_auto(lp):
-    """LADEPUNKTE_V1: ist dieser evcc-Ladepunkt ein Auto-Ladepunkt (kein Waermeerzeuger)?"""
-    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating')
+    """LADEPUNKTE_V1: ist dieser evcc-Ladepunkt ein Auto-Ladepunkt (kein Waermeerzeuger)? GERAET_KEIN_AUTO_V1 (V167): auch ein Dauergeraet ohne
+    Fahrzeuge (chargerFeatureIntegratedDevice, z. B. ein Heizstab an einer Steckdose) ist kein Auto -- es stand sonst als zweites Auto im Plan"""
+    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating') and not lp.get('chargerFeatureIntegratedDevice')
 
 
 def _lp_plan_viertel(lp):

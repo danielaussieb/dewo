@@ -56,6 +56,7 @@ ZURUECK_WARTE_S = 10.0
 ABLAUF_S_VORGABE = 300.0
 MIN_LAUF_S_VORGABE = 0.0
 MIN_PAUSE_S_VORGABE = 300.0
+MOTOR_NEUSTART_S = 300.0   # MOTOR_NEUSTART_V1: so lange nach einem geordneten Stopp gilt er nicht als weg (die App wird getauscht oder neu gestartet); ein wartendes Geraet an der Steckdose liefe sonst zu frueh an
 MOTOR_STILL_S = 1080.0
 ARTEN = {'switch': 'schalter', 'input_boolean': 'schalter', 'number': 'zahl', 'input_number': 'zahl', 'select': 'auswahl', 'input_select': 'auswahl'}
 DIENSTE = (('schalter', 'turn_on'), ('schalter', 'turn_off'), ('zahl', 'set_value'), ('auswahl', 'select_option'))
@@ -158,11 +159,15 @@ def motor_grund(jetzt_s, ordner=None):
         return 'Motor-Zustand unlesbar (%s)' % type(e).__name__
     if not isinstance(z, dict):
         return 'Motor-Zustand kein Objekt'
-    if z.get('laeuft') is not True:
-        return 'Motor gestoppt (%s)' % str(z.get('status'))[:30]
     try:
         u = rahmen.parse_iso(z.get('um')).timestamp()
     except Exception:
+        u = None
+    if z.get('laeuft') is not True:
+        if z.get('status') == 'GESTOPPT' and u is not None and 0 <= jetzt_s - u <= MOTOR_NEUSTART_S:   # MOTOR_NEUSTART_V1
+            return None
+        return 'Motor gestoppt (%s)' % str(z.get('status'))[:30]
+    if u is None:
         return 'Motor-Zustand ohne Zeitstempel'
     if jetzt_s - u > MOTOR_STILL_S:
         return 'Motor schweigt seit %.0f min' % ((jetzt_s - u) / 60.0)
@@ -930,9 +935,19 @@ def selbsttest():
         e = lauf(h, g, o, ap, sw)
         chk('S9 eine neue Zeile darf (%s)' % e['status'], e['status'] == 'OK: frei geschrieben (Absicht)' and h.log[-1][2] == 'turn_on')
         # Motor-Stopp
-        h.schlaf(700)
+        h.schlaf(60)
         n0 = len(h.log)
         motor(False, h=h)
+        r_ = [motor_grund(h.t + x_, mo) for x_ in (0, 299)]
+        e = lauf(h, g, o, ap, sw)
+        chk('MOTOR_NEUSTART_V1 eben geordnet gestoppt (App-Tausch): der Schutz wartet %d s, nichts gestellt (%s)' % (MOTOR_NEUSTART_S, e['status'][:80]), r_ == [None, None] and h.log[n0:] == [] and not e['status'].startswith('SCHUTZ'))
+        r_ = []
+        for d_ in ({'laeuft': False, 'status': 'FEHLER'}, {'laeuft': False, 'status': 'GESTOPPT', 'um': None}, {'laeuft': False, 'status': 'GESTOPPT', 'um': rahmen.iso(dt.datetime.fromtimestamp(h.t + 60, dt.timezone.utc))}):
+            rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), dict({'um': rahmen.iso(dt.datetime.fromtimestamp(h.t, dt.timezone.utc))}, **d_))
+            r_.append(str(motor_grund(h.t, mo)).startswith('Motor gestoppt'))
+        chk('MOTOR_NEUSTART_V1 abgestuerzt, ohne Zeit oder Zeit in der Zukunft: gleich', r_ == [True] * 3)
+        h.schlaf(640)
+        motor(False, 301, h=h)
         e = lauf(h, g, o, ap, sw)
         chk('S10 Motor gestoppt (laeuft false): Normalwert gestellt (%s)' % e['status'][:100], e['status'].startswith('SCHUTZ: Motor-Stopp: Motor gestoppt')
             and [x[2] for x in h.log[n0:]] == ['turn_off'])
@@ -1010,7 +1025,7 @@ def selbsttest():
         chk('S26 fremdes an, Absicht gesperrt bzw. alt (Normalzustand): ABGELEHNT fremder Wert, nichts gesendet (%s | %s)' % (e['status'][:60], e2['status'][:60]),
             e['status'].startswith('ABGELEHNT: fremder Wert on') and e2['status'].startswith('ABGELEHNT: fremder Wert on') and h5.log == [])
         # SOLL-4b: fremdes an bei Motor-Stopp, scharf: die Nachsorge nimmt nur den eigenen Wert zurueck
-        motor(False, h=h5)
+        motor(False, 301, h=h5)
         ab(h5, ap5, 'frei')
         e = lauf(h5, g5, o5, ap5, sw5)
         chk('S27 fremdes an, Motor gestoppt, scharf: Nachsorge fasst es nicht an (%s)' % e['status'][:80], h5.log == [] and h5.z[S]['state'] == 'on'

@@ -944,6 +944,22 @@ def _teil_klasse():
                 except Exception as x:   # noqa: BLE001 -- der Druck bleibt gemerkt
                     F.append('Knopf: %s' % rahmen.fehler_text(x, 80))
 
+        def _neu_gestellt(self, zustand):
+            """GERAET_ANGESAGT_V1: was die Griffe neu stellen und noch nicht von uns steht"""
+            H, M, r = self.stellt_hier(zustand), self._M(zustand), []
+            if any(d_[0] in self._reihe and d_[0] in H and d_[0] not in self._erneuern for d_ in self._diff):
+                return []   # ein Wechsel an einer Entity, die schon von uns steht (Netzladen -> halten): nie halb stehen bleiben
+            for d_ in self._diff:
+                e, ist = d_[0], ist_wert(self._werte, d_[0])
+                b = (M.get(e) or {}).get('basis', ist)
+                if e in self._reihe and e not in H and ist is not None and not _gleich(d_[1], b):
+                    r.append((d_, e, d_[1], b))
+            return r
+
+        def _ansage_halten(self, N):   # die Griffe warten als Ganzes (ihre Reihenfolge zaehlt), Ruecknahmen und ein offener Druck gehen hinaus
+            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]
+            return bool(self._diff) or bool(self._knopf(self._z))
+
         def schreiben(self, soll, ist, zustand):
             gesendet = []
             Z = [x for x in self._diff if x[0] not in self._reihe]
@@ -1300,6 +1316,11 @@ def kanal_fertig(dev, d, erg):
         erg['ablauf'] = None if x is None else rahmen.iso(dt.datetime.fromtimestamp(x, dt.timezone.utc).astimezone())
         erg['stellt_hier'] = dev.stellt_hier(z) if (dev._werte and not dev._fremd) else {}
         erg['basis'] = dev.basis_kanal(z) if not dev._fremd else {}
+        if dev._angesagt and not dev._fremd:   # GERAET_ANGESAGT_V1
+            from basis import treiber_geraet as tg_
+            tg_.ansage_kanal(dev, erg)
+            for e_, (_w, b_) in dev._angesagt.items():
+                erg['basis'].setdefault(e_, b_)
         erg['kann'] = [n for n in GRIFFE if n in dev.G]
         kn_ = knoepfe(dev.G)
         erg['knopf'] = sorted(set(x for e_ in erg['stellt_hier'] for x in kn_.get(e_) or []) | set(z.get('g_knopf') if isinstance(z.get('g_knopf'), dict) else {}))   # KNOPF_V1: der Schutz der Integration drueckt sie nach dem Zurueckstellen
@@ -1432,8 +1453,33 @@ def _absicht(pfad, t, zusatz, wort=None, status='OK'):
     rahmen.atomar(pfad, a)
 
 
+def _ansage_pruefen(tg, chk, h, tr, ap, lauf_):
+    """GERAET_ANGESAGT_V1 am Hausakku: halten und Netzladen erst ansagen, zurueck sofort; beim Wechsel geht das Alte gleich zurueck"""
+    wj, r, t0 = os.path.join(tr, 'waechter.json'), [], h.t
+    tg.ANSAGE = True
+    try:
+        for zus in ({'ladeleistung_w': 3000}, {'ladeleistung_w': 3000}, {'ladeleistung_w': 3000}, {'entladen_max_w': 0}, {'entladen_max_w': 0}, {}):
+            rahmen.atomar(wj, {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(dt.datetime.fromtimestamp(h.t - 20, dt.timezone.utc).astimezone()), 'akku': WAECHTER_AKKU})
+            _absicht(ap, h.t, zus)
+            n = len(h.log)
+            e, _dev = lauf_()
+            r.append((len(h.log) - n, sorted(e.get('stellt_hier') or {}), sorted(e.get('basis') or {}), e.get('grund') == tg.ANSAGE_GRUND, (json.load(open(os.path.join(tr, 'hausakku', 'zustand.json'))).get('zuletzt') or {}).get('wort')))
+            h.t += 60
+        netz, halt = r[1][1], ['number.t_min_soc']
+        chk('GERAET_ANGESAGT_V1 Netzladen: angesagt mit Grundwerten, dann gestellt, dann steht es (%s)' % r[:3], r[0][:4] == (0, netz, netz, True) and len(netz) == 2 and r[1][0] == 2 and r[1][1:4] == (netz, netz, False) and r[2][0] == 0)
+        chk('GERAET_ANGESAGT_V1 Wechsel auf halten: Netzladen endet sofort, halten ist angesagt und folgt (%s)' % r[3:5], r[3][0] == 2 and r[3][1] == halt and r[3][3] and r[4][0] == 1 and r[4][1:4] == (halt, halt, False))
+        chk('GERAET_ANGESAGT_V1 frei: sofort zurueck (%s)' % (r[5],), r[5][0] == 1 and r[5][1] == [])
+        chk('GERAET_ANGESAGT_V1: das Wort der wartenden Zeile gilt noch nicht als gestellt (%s)' % [x[4] for x in r], r[0][4] == 'frei' and r[3][4] == r[2][4])
+    finally:
+        tg.ANSAGE = False
+        os.remove(wj)
+        h.t = t0
+        _absicht(ap, h.t, {'ladeleistung_w': 3000})
+
+
 def selbsttest(mut=None):
     from basis import treiber_geraet as tg
+    tg.ANSAGE = False   # GERAET_ANGESAGT_V1: die Wartezeit vor dem Einschalten hat eigene Pruefungen, die anderen fahren ohne sie
     ok, fehl = [0], []
 
     def chk(text, b):
@@ -1539,6 +1585,7 @@ def selbsttest(mut=None):
         chk('frei: zurueck auf den Grundwert 10, Merker vergessen (%s)' % e['status'], h.z['number.t_min_soc']['state'] == '10.0' and e.get('stellt_hier') == {}
             and e.get('basis') == {} and not os.path.exists(os.path.join(tr, 'hausakku', BASIS_DATEI)))
         _absicht(ap, h.t, {'ladeleistung_w': 3000})
+        _ansage_pruefen(tg, chk, h, tr, ap, lauf_)
         n_log = len(h.log)
         e, dev = lauf_()
         chk('AKKU_WAECHTER_V1: netzladen ohne waechter.json -> ABGELEHNT, nichts gesendet (%s)' % e['status'],
@@ -2195,7 +2242,10 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('Eigener Bericht aus', 'EIGEN_KANAL = True   #', 'EIGEN_KANAL = False   #'),
+    M = [('GERAET_ANGESAGT_V1 die Griffe gehen gleich hinaus', "            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]\n            return", "            return"),
+         ('GERAET_ANGESAGT_V1 auch die Ruecknahme wartet', "            self._diff = [d_ for d_ in self._diff if d_[0] not in self._reihe]\n            return bool(self._diff) or bool(self._knopf(self._z))", "            return False"),
+         ('GERAET_ANGESAGT_V1 der Grundwert fehlt im Bericht', "                erg['basis'].setdefault(e_, b_)", "                pass"),
+         ('Eigener Bericht aus', 'EIGEN_KANAL = True   #', 'EIGEN_KANAL = False   #'),
          ('Eigener Bericht: ohne den gestellten Wert', "'geschrieben': dict((e, [v]) for e, v in E.items())})", "})"),
          ('Abrunden -> Aufrunden', 'x = math.floor(x / st + 1e-9) * st', 'x = math.ceil(x / st - 1e-9) * st'),
          ('Kappen statt Ablehnen', "        return None, '%s: %s %s ueber dem Maximum %s' % (eid, x, u, hi)", '        x = hi'),

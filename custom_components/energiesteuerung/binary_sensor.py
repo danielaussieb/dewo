@@ -68,7 +68,7 @@ class NotAus(SchutzEntity, BinarySensorEntity):
     _attr_icon = 'mdi:alert-octagon-outline'
 
     def __init__(self, k: MotorKoordinator) -> None:
-        super().__init__(k, 'binary_sensor', 'not_aus', 'Steuerung angehalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
+        super().__init__(k, 'binary_sensor', 'not_aus', 'Nur zeigen, nichts schalten')   # NUR_ZEIGEN_V1: angezeigter Name; an = die App schaltet nichts
 
     @property
     def is_on(self) -> bool | None:
@@ -84,7 +84,10 @@ class NotAus(SchutzEntity, BinarySensorEntity):
         n = s.get('not_aus') if isinstance(s.get('not_aus'), dict) else {}
         ni = s.get('nicht_im_not_aus')
         ha = s.get('haelt_an')   # HAELT_AN_V1: was der Befehl an diesem Standort wirklich anhaelt, in Worten (App vor MOTOR_V36: None)
-        return {'seit': n.get('seit'), 'von': n.get('von'), 'grund': n.get('grund'),
+        bl = s.get('bleibt')   # NUR_ZEIGEN_V1: was ohne die App weiter schaltet
+        return {'seit': n.get('seit'), 'von': n.get('von'), 'grund': n.get('grund'), 'nur_zeigen': s.get('nur_zeigen') if isinstance(s.get('nur_zeigen'), bool) else None,
+                'bleibt': [x for x in bl if isinstance(x, str)] if isinstance(bl, list) else [],
+                'schaltet': [x['wort'] for x in s['schaltet'] if isinstance(x, dict) and isinstance(x.get('wort'), str)] if isinstance(s.get('schaltet'), list) else None,
                 'haelt_an': [x['wort'] for x in ha if isinstance(x, dict) and isinstance(x.get('wort'), str)] if isinstance(ha, list) else None,
                 'nicht_im_not_aus': [x for x in ni if isinstance(x, str)] if isinstance(ni, list) else None}
 
@@ -202,7 +205,7 @@ class SystemcheckProblem(BinarySensorEntity):
     def is_on(self) -> bool | None:
         if self._m.tot():
             return True
-        return bool(self._m.lage.get('befunde')) if self._m.frisch() else None
+        return bool(_melder.zeigen(self._m.lage)[0]) if self._m.frisch() else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -212,7 +215,7 @@ class SystemcheckProblem(BinarySensorEntity):
         elif not self._m.frisch():
             g = L.get('grund') or self._m.fehler or 'noch kein frischer Stand des W\u00e4chters'
         else:
-            g = ' \u00b7 '.join(L.get('befunde') or []) or None
+            g = ' \u00b7 '.join(_melder.zeigen(L)[0]) or None
         return {'grund': g, 'wer_meldet': _melder.WER_TEXT.get(self._m.merk.get('wer'))}
 
 

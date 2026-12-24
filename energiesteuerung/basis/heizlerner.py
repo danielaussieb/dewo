@@ -39,6 +39,7 @@ FREMD_MIN = 60.0          # Minuten Solarthermie, ab denen ihre Waerme fehlt
 JE_K = (0.01, 5.0)        # kW/K, dieselben Grenzen wie VERLUST_MIN_KW_K, VERLUST_MAX_KW_K
 COP = {'sole': 4.3}; COP_LUFT = 3.4            # = Verteiler WP_COP_VORGABE_V1 und grundlast.py (Selbsttest vergleicht)
 WW_KWH_JE_PERSON, WW_KWH = 5.82 / 3.5, 6.0     # = Verteiler WW_KWH_JE_PERSON_TAG und die Vorgabe ohne Angabe
+WW_LITER = 300.0                               # = Verteiler WW_FREMD_L
 PUFFER_KWH_K = 4.641                           # Referenz-Puffer (3990 Liter), mal puffer_faktor()
 STEH_KWH_H_K = 0.71 / 36.0                     # = fortschreibung.py STEH_ANKER (fest20), mal puffer_faktor()
 STILL, FEHLT = 'W\u00e4rmepumpe stand still', 'Z\u00e4hler der W\u00e4rmepumpe fehlt'
@@ -92,6 +93,14 @@ def fall(datum, aussen, quelle, menge, cop=None, ab_kwh=0.0, puffer=None, holz=F
 
 
 # ---------------- der Rahmen: was der Plan von diesem Haus weiss ----------------
+def boiler_verlust(w):
+    """BOILER_VERLUST_V1 (24.12.2026): kWh, die der Boiler am Tag an den Raum verliert, wie der Verteiler sie seit V167 rechnet (ww_verlust_tag, EU 812/2013): nur mit
+    Personen oder Litern, zapf_kwh_tag enthaelt sie schon. Ohne ihn zaehlte er hier zur Heizung und im Plan noch einmal beim Duschwasser."""
+    if _z(w.get('zapf_kwh_tag')) or not (_z(w.get('personen')) or _z(w.get('volumen_l'))):
+        return 0.0
+    return (12.0 + 5.93 * (_z(w.get('volumen_l')) or WW_LITER) ** 0.4) * 24.0 / 1000.0
+
+
 def rechnung(dinge, wp_quelle=None, puffer_faktor=1.0):
     """Die Dinge des Standorts -> womit der Plan rechnet: cop, ww_kwh (Warmwasser je Tag, das aus der Waerme der Waermepumpe kommt) je Quelle, Heizstab, Puffer."""
     D = {d.get('platz'): d for d in dinge if d.get('platz')}
@@ -103,6 +112,7 @@ def rechnung(dinge, wp_quelle=None, puffer_faktor=1.0):
     if 'warmwasser' in D:
         w = kw('warmwasser')
         boiler = _z(w.get('zapf_kwh_tag')) or ((_z(w.get('personen')) or 0.0) * WW_KWH_JE_PERSON) or WW_KWH
+        boiler += boiler_verlust(w)
     aus_puffer = puffer and 'warmwasser' in (ziele('puffer', None))
     direkt = 'warmwasser' in D and ('warmwasser' in ziele('waermepumpe', None) if 'speicher' in kw('waermepumpe') else not puffer)   # ohne Angabe wie hausbild.kette_ohne
     fest = (_z(kw('puffer').get('zapf_kwh_tag')) or 0.0) if puffer else 0.0
@@ -295,8 +305,8 @@ def selbsttest():
     D = lambda p, i=None, **k: {'id': i or p, 'platz': p, 'kennwerte': k}
     ck([wp_am_haus(x) for x in ([D('haus'), D('waermepumpe')], [D('haus'), D('waermepumpe', speicher='ww')], [D('haus'), D('puffer', 'pu'), D('waermepumpe', speicher='ww,pu')], [D('haus')])] == [True, False, True, False], 'heizt die Waermepumpe das Haus')
     r = rechnung([D('haus'), D('waermepumpe')], 'sole'); ck(r['cop'] == 4.3 and r['ww_kwh'] == {'leistung': 0.0, 'zaehler': 0.0} and r['puffer_kwh_k'] is None and r['heizstab'] is None, 'ohne Puffer %s' % r)
-    r = rechnung([D('haus', 'h'), D('warmwasser', 'ww', personen=3), D('waermepumpe', speicher='ww, h', cop=3)]); ck(r['cop'] == 3.0 and abs(r['ww_kwh']['leistung'] - 4.989) < .001 and r['ww_kwh']['zaehler'] == 0, 'Warmwasser direkt: nur in der Leistung %s' % r)
-    for x, soll in (((D('haus'), D('warmwasser', personen=4), D('waermepumpe')), 5.82 / 3.5 * 4), ((D('haus'), D('puffer'), D('warmwasser'), D('waermepumpe')), 0.0), ((D('haus'), D('waermepumpe')), 0.0)):
+    r = rechnung([D('haus', 'h'), D('warmwasser', 'ww', personen=3), D('waermepumpe', speicher='ww, h', cop=3)]); ck(r['cop'] == 3.0 and abs(r['ww_kwh']['leistung'] - 6.670) < .001 and r['ww_kwh']['zaehler'] == 0, 'Warmwasser direkt: nur in der Leistung %s' % r)
+    for x, soll in (((D('haus'), D('warmwasser', personen=4), D('waermepumpe')), 5.82 / 3.5 * 4 + 1.682), ((D('haus'), D('warmwasser', personen=4, zapf_kwh_tag=8.5), D('waermepumpe')), 8.5), ((D('haus'), D('warmwasser', volumen_l=200), D('waermepumpe')), 7.473), ((D('haus'), D('warmwasser'), D('waermepumpe')), 6.0), ((D('haus'), D('puffer'), D('warmwasser'), D('waermepumpe')), 0.0), ((D('haus'), D('waermepumpe')), 0.0)):
         ck(abs(rechnung(x)['ww_kwh']['leistung'] - soll) < .001, 'ohne Angabe heizt sie wie im Plan %s' % [d['platz'] for d in x])
     J5 = {'wert': 0.3, 'bei': 0.2, 'cop': 3.4, 'geschaetzt': True}
     ck([ja_gilt(J5, .2, 'strom', 3.4, True), ja_gilt(J5, .2, 'strom', 4.5, True), ja_gilt(J5, .2, 'waerme', 4.5, True), ja_gilt(J5, .2, 'strom', 3.4, False), ja_gilt({'wert': .3, 'bei': .2}, .2, 'strom', 3.4, True), ja_gilt(None, .2)]

@@ -250,7 +250,7 @@ def _z4b_zuteilen_voll(pool0, ein, defizit, preis, e):
     return zut, rest
 
 
-AKKU_PLATZ = True   # AKKU_PLATZ_V1 (V166, 24.12.2026): Rueckweg sed -i 's/^AKKU_PLATZ = True/AKKU_PLATZ = False/' (Ordner v166, diese Datei) -- dann wie V165
+AKKU_PLATZ = True   # AKKU_PLATZ_V1 (V167, 24.12.2026): Rueckweg sed -i 's/^AKKU_PLATZ = True/AKKU_PLATZ = False/' (Ordner v167, diese Datei) -- dann wie V166
 
 
 def _z4b_zuteilen_platz(pool0, ein, defizit, preis, e, pmax):
@@ -424,8 +424,8 @@ def _z4b_grenze_voll(E, out, k, pool0, pool, defizit, pr, fl):
     bevor der Akku das naechste Mal voll waere -- nicht nur bis zur naechsten PV-Ladung. Laedt die Sonne den Akku nicht voll, kommt
     ihre Ladung obendrauf, und Halten kostet nichts (10.10.: der Akku kam nie ueber 16,5 %, gab mittags zu 17,2 ct ab und stand ab
     17:45 bei 31-38 ct leer). Segment = bis zum ersten Vollwerden im Plan. Sonst wie V46: Spread, Totband, nie bei WP oder Auto (z4b_grenze davor).
-    AKKU_PLATZ_V1 (V166, Betreiber 24.12.2026: "warum ist der akku jetzt bei 18 ct freigegeben und nachher bei ueber 20 ct gesperrt"): Passt das Gehaltene mittags nicht neben die
-    Sonne, wird nur so viel Platz gemacht, wie fehlt, und zwar in den teuersten Vierteln davor. Bis V165 endete die Rechnung am Ueberlauf: Aller Vorrat bis dorthin galt als
+    AKKU_PLATZ_V1 (V167, Betreiber 24.12.2026: "warum ist der akku jetzt bei 18 ct freigegeben und nachher bei ueber 20 ct gesperrt"): Passt das Gehaltene mittags nicht neben die
+    Sonne, wird nur so viel Platz gemacht, wie fehlt, und zwar in den teuersten Vierteln davor. Bis V166 endete die Rechnung am Ueberlauf: Aller Vorrat bis dorthin galt als
     verfallend, und auch das billigste Viertel gab ab."""
     p = Z4B_ENTLADE
     pmax = max(0.0, out['deckel_kwh'] - fl)
@@ -1474,6 +1474,7 @@ def attrs(E, out, status, verletz):
     if E.get('wp_angehalten') is not None:   # WP_ANHALTEN_V1 (V134): nur angehalten (ohne Datei die Attribute wie V133)
         a['wp_angehalten'] = {k_: E['wp_angehalten'].get(k_) for k_ in ('seit', 'von', 'rolle', 'kaputt', 'text')}
         if E['wp_angehalten'].get('geraet') is True: a['wp_angehalten']['geraet'] = True   # WP_GERAET_AUS_V1 (V166)
+    if out.get('_ruhe') and out['_ruhe'][0]: a['wp_ruhe'] = {'bis': ruhe_ende(out['_ruhe'], out['q'])}   # RUHE_V1 (V167): der Waechter haelt sie dann nicht fuer vergessen
     return klartext_attrs(a)   # V12
 
 def drucke(E, out, verletz, status):

@@ -11,6 +11,7 @@
 export const VERSION = "BAENDER_V1";
 const SLOT = 300000, STUNDE = 3600000, VOR = 24 * STUNDE, NACH = 48 * STUNDE, NACH_SCHMAL = 24 * STUNDE;
 const NEU_MS = 60000, VERLAUF_MS = 300000;
+const GREIF_PX = 12;                   // so nah an der Zeitlinie zeigt die Maus den Zieh-Pfeil
 const ZUG_PX = 6;                      // ab hier ist es ein Ziehen und kein Antippen mehr
 const RUHE_W = 50;                     // Akku: darunter ruht er
 const LUECKE = 2;                      // so viele Slots (10 min) Pause trennen zwei Laeufe noch nicht
@@ -152,6 +153,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     });
     o.addEventListener("pointermove", (e) => {
       const z = this._zieh;
+      if (e.pointerType === "mouse") o.classList.toggle("greif", !!(z && z.zieht) || this._anLinie(e));   // MAUS_ZIEHT_V1: an der Linie zeigt die Maus, dass sie sich ziehen laesst
       if (!z || z.id !== e.pointerId) return;
       if (e.pointerType === "mouse" && !(e.buttons & 1)) { this._zieh = null; return; }   // ausserhalb des Fensters losgelassen
       if (!z.zieht) {
@@ -174,6 +176,11 @@ class EnergiesteuerungBaender extends HTMLElement {
     o.addEventListener("pointerup", (e) => ende(e, true));
     o.addEventListener("pointercancel", (e) => ende(e, false));   // senkrecht gewischt: die Seite scrollt
     o.addEventListener("click", (e) => { if (this._nachZug && Date.now() - this._nachZug < 500) { e.stopPropagation(); e.preventDefault(); } this._nachZug = 0; }, true);   // das Loslassen nach dem Ziehen oeffnet keine Zeile (Chrome schickt den Klick nach setPointerCapture schon an den Rahmen, nicht jeder Browser)
+  }
+  _anLinie(e) {
+    const f = this._feld, g = this._g, t = this._zeiger;
+    if (!f || !g || t === null || t === undefined || !e.target.closest || !e.target.closest(".b-feld") || e.target.closest(".b-det")) return false;
+    return Math.abs(e.clientX - f.getBoundingClientRect().left - g.l - this._x(t, g)) <= GREIF_PX;
   }
   _zeitMelden(t) {
     if (this.dispatchEvent(new CustomEvent("energiesteuerung-zeit", { cancelable: true, detail: { t } }))) { this._uhr1 = ""; this.zeiger = t; }
@@ -438,8 +445,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     else if (z.platz === "waermepumpe" || z.platz === "heizstab" || z.platz === "auto") r("Geplant", "", "In den n\u00e4chsten zwei Tagen nichts.");
     const kn = el("div", "b-knoepfe"), knopf = (n, detail) => { const b = el("button", "b-knopf", n); b.type = "button"; b.setAttribute("data-k", "k" + n); b.addEventListener("click", () => this._melden(detail)); kn.appendChild(b); };
     if (z.zustand !== "zeigt" && z.sw.length) {
-      const wpS = z.platz === "waermepumpe" ? this._eigen("wp_angehalten", "binary_sensor.") : null, admin = !!(this._hass.user && this._hass.user.is_admin);   // anhalten darf jeder, wieder einschalten nur ein Admin
-      if (wpS && wpS.state === "off" && (wpS.attributes || {}).kann !== false) knopf("Anhalten", { was: "wp", id: z.id, an: false });
+      const wpS = z.platz === "waermepumpe" ? this._eigen("wp_angehalten", "binary_sensor.") : null, admin = !!(this._hass.user && this._hass.user.is_admin);   // NUR_ZEIGEN_V1: anhalten geht fuer das ganze Haus; eine von frueher noch angehaltene laesst sich hier wieder nach Plan stellen
       if (wpS && wpS.state === "on" && admin) knopf("Wieder nach Plan", { was: "wp", id: z.id, an: true });
       if (admin && z.sw.some((s) => this._eigen("nach_plan_" + s, ""))) knopf("Automatik an oder aus", { was: "automatik", id: z.id, sw: z.sw });
       if (L.length) knopf("Alles, was geregelt wurde", { was: "verlauf", id: z.id, sw: z.sw, name: z.name });
@@ -448,7 +454,8 @@ class EnergiesteuerungBaender extends HTMLElement {
     const e = alle(z.mess)[0];
     if (e) knopf("Verlauf in Home Assistant", { was: "info", entity: e });
     if (kn.children.length) box.appendChild(kn);
-    if (z.zustand === "zeigt") box.appendChild(el("div", "b-fuss", "Dieses Ger\u00e4t steuert die App nicht, sie zeigt es nur."));
+    if (z.nur) box.appendChild(el("div", "b-fuss", "Die App zeigt gerade nur an: So w\u00fcrde sie das Ger\u00e4t steuern."));   // NUR_ZEIGEN_V1
+    else if (z.zustand === "zeigt") box.appendChild(el("div", "b-fuss", "Dieses Ger\u00e4t steuert die App nicht, sie zeigt es nur."));
     return box;
   }
   _melden(d) {
@@ -484,8 +491,9 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-punkt { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; color: #fff; font: 700 12px/20px Arial, sans-serif; text-align: center; }
       .schmal .b-kopf { align-items: flex-start; } .schmal .b-stand { line-height: 32px; }
       .b-punkt.gross { width: 32px; height: 32px; font-size: 18px; line-height: 32px; }
-      .p-ok { background: #2e7d32; } .p-hinsehen { background: #b26a00; } .p-fehler { background: #c62828; } .p-hand, .p-unklar { background: #6b7785; } .p-zeigt { visibility: hidden; }
+      .p-ok { background: #2e7d32; } .p-hinsehen { background: #b26a00; } .p-fehler { background: #c62828; } .p-hand, .p-unklar { background: #6b7785; } .p-zeigt { visibility: hidden; } .b-kopf .p-zeigt { display: none; }
       .b-feld { position: relative; }
+      .greif, .greif * { cursor: ew-resize !important; }
       .b-zeile, .b-skala { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
       .b-zeile { position: relative; display: block; box-sizing: border-box; width: 100%; height: 52px; border-top: 1px solid var(--divider-color, #eef1f4); }
       .b-feld > .b-zeile:first-child { border-top: 0; }

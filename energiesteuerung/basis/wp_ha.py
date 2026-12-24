@@ -32,6 +32,10 @@ Schutz (Katalog stellwege.sg_ready.schutz), nur in die harmlose Richtung:
   totmann_schalter     gilt_bis vorbei -> Grundwerte (nach dem Mindestlauf); der Herzschlag je Wert (schutz.ablauf_s, Vorgabe 900 s) wie am Akku.
 Waechter (WP_WAECHTER_V1): Integrations-Werte laufen nie von selbst ab -- anheben und sperren nur, solange <ordner>/waechter.json frisch ist und
   wp WP_SCHUTZ_V1 traegt (die Integration stellt ohne App jede eigene Entity auf ihren Grundwert, GESICHT WP_SCHUTZ_V1); sonst ABGELEHNT.
+NETZ_NIE_V1 (24.12.2026, HAUSREGELN Luecke 3): wo der Plan die Waermepumpe sperrt, wenn er sie nicht freigibt (Puffer da, Ziel netz_fuer_wp nicht grundbedarf), genuegen die
+  Grundwerte nach dem Netz-Stopp nicht: sie regelte selbst und naehme den Strom weiter aus dem Netz. Dort folgt auf den Netz-Stopp sperren -- frueher als min_lauf_min nach dem
+  Start stehen so lange die Grundwerte (der Verdichter laeuft zu Ende) -- und nach der Sperre startet sie erst wieder nach schutz.pause_min (MIN_PAUSE_MIN_VORGABE). Ebenso
+  sperrt sie, waehrend ein Start auf Sonne wartet (sonst stuende dort der Grundwert, wenn vorher nichts gesperrt war). netz_erlaubt oder ohne Griff sperren: wie bisher.
 fail-safe: der Grundzustand (Grundwerte) -- die Waermepumpe regelt selbst. Ein Standort mit Ziel netz_fuer_wp nie braucht den Griff sperren
   (anlage.pruefe), sonst ist das Ziel dort nicht durchsetzbar.
 THERMOSTAT_V1 (STROMHEIZUNG_V1, 22.12.2026): dieselbe Mechanik fuer eine elektrische Heizung mit eigenem Thermostat (schalten.art 'thermostat', eine
@@ -90,6 +94,14 @@ LEISTUNG_OHNE_ANGABE_W = 2060.0   # ohne Angabe ihrer Groesse und ohne eigenen S
 LEISTUNG_UNTERWEGS_S = 600.0  # so lange kann eine gesendete Zahl noch ankommen und gilt als unsere
 LEISTUNG_NOCHMAL_S = 180.0    # solange wartet ein spaet meldendes Geraet, bevor dieselbe Zahl noch einmal gesendet wird
 LEISTUNG_NETZ_MAX_S = 900.0   # so lange darf der Netz-Stopp hoechstens auf die kleinere Leistung warten
+MIN_PAUSE_MIN_VORGABE = 30.0
+NETZ_NIE = True   # NETZ_NIE_V1. Rueckweg: sed -i 's/^NETZ_NIE = True/NETZ_NIE = False/' basis/wp_ha.py -> nach dem Netz-Stopp gelten wieder die Grundwerte
+NETZ_QUELLE = 'Netz-Stopp'
+LAST_QUELLE = 'Hausanschluss'   # ANSCHLUSS_LAST_V1
+EIGEN_HOECHSTENS_W = 4000.0   # mehr rechnet die App einer Waermepumpe ohne Angabe und ohne Zaehler nicht als eigenen Verbrauch an
+LAST_VERSUCH_S = 7200.0   # so lange haelt die Grenze am Hausanschluss sie hoechstens am Stueck: dann darf sie anlaufen, vielleicht zieht sie weniger als angegeben
+START_GILT_S = 180.0   # so lange gilt ein beschlossener Start: Sperre loesen, ansagen, anheben im Minutentakt
+AUFNAHME_W_VORGABE = 2000.0   # ANSCHLUSS_LAST_V1: ohne die Angabe Aufnahme im Lauf
 TOL = 1e-6
 WP_GRENZE = True   # WP_GRENZE_V1 (22.12.2026): plus geht hoechstens bis an die Grenze des Geraets. Rueckweg: sed -i 's/^WP_GRENZE = True/WP_GRENZE = False/' basis/wp_ha.py -> ragt es darueber, wird abgelehnt
 
@@ -351,6 +363,9 @@ def _teil_klasse():
             self.rollen = getattr(self, 'rollen', None) or {}
             self._an, self._netz, self._netz_grund, self._netz_faellig = False, None, None, None
             self._leistung_hin = None
+            self._nie_grund = None   # NETZ_NIE_V1
+            self._erst_an = False   # dieser Lauf schaltet sie nur wieder ein, angehoben wird im naechsten
+            self._last_u = None   # ANSCHLUSS_LAST_V1: das Urteil dieses Laufs
             self._gilt_bis, self._frei_nein = None, None   # _ohne_absicht setzt lauf() vor dem Rahmen (bleibt ueber _reset)
 
         def art(self):
@@ -542,6 +557,159 @@ def _teil_klasse():
                 return 0.0
             return max(0.0, ls + self._min_lauf_s() - self.uhr())
 
+        def _nie_kann(self):
+            """NETZ_NIE_V1: soll und kann die App sie hier sperren, wenn Strom aus dem Netz kaeme?"""
+            return NETZ_NIE and getattr(self, 'haus_sperrt', False) and 'sperren' in self.G and not self._waechter_grund()
+
+        def _start_laeuft(self):
+            """ANSCHLUSS_LAST_V1/NETZ_NIE_V1: hat die App den Start eben erst beschlossen? Bis die Anhebung steht (Sperre loesen, ansagen, anheben), vergehen ein bis zwei
+            Minuten; zieht die Waermepumpe da schon Strom, spricht der nicht gegen ihren eigenen Start."""
+            um = _zahl(self._P().get('start_um'))
+            return um is not None and 0 <= self.uhr() - um <= START_GILT_S
+
+        def _ohne_eigenen(self, w):
+            """NETZ_NIE_V1: die Netzleistung ohne das, was die Waermepumpe selbst schon zieht, solange ihr eben beschlossener Start noch laeuft: gemessen, sonst wie eingetragen,
+            sonst EIGEN_HOECHSTENS_W. Eine groessere Wolke zaehlt also weiter; eine kleinere faengt nach dem Anheben der Netz-Stopp."""
+            if w is None or not (self._nie_kann() and self._start_laeuft()):
+                return w
+            e = netz_w(self._werte, self.rollen.get('eigen'), 1, self._jetzt)[0]
+            if e is None:
+                e = getattr(self, 'aufnahme_w', None) or EIGEN_HOECHSTENS_W
+            return w - max(0.0, e)
+
+        def _anheben_steht(self):
+            """stehen die Werte von anheben schon, ohne dass etwas zu stellen waere (Griffe nur ein und aus: der Grundwert ist ein)?"""
+            if 'leistung' in self.G and self._P().get('leistung') or self._gesperrt_steht():
+                return False
+            Z = soll_werte(self.G, 'anheben', self._werte, self.basis_kanal(self._z or {}))[0]
+            return bool(Z) and all(_gleich(ak.ist_wert(self._werte, e), v) for e, v in Z.items())
+
+        def _laeuft(self, zustand):
+            """laeuft sie nach unserem Willen? Angehoben, oder (NETZ_NIE_V1) freigegeben an einem Geraet, das nur ein und aus kennt: dann gelten Netz-Stopp und Mindestlauf ebenso"""
+            return self._angehoben(zustand) or self._P().get('frei_ein') is True and self._nie_kann() and self._anheben_steht()
+
+        def _nie_rest(self):
+            """NETZ_NIE_V1: so viele Sekunden laeuft der Verdichter nach dem Netz-Stopp noch zu Ende, bevor gesperrt wird"""
+            S = self._P().get('netz_stopp')
+            ls = _zahl(S.get('lauf')) if isinstance(S, dict) and S.get('sperrt') is None else None
+            rest = 0.0 if ls is None else ls + self._min_lauf_s() - self.uhr()
+            return rest if 0 < rest <= self._min_lauf_s() else 0.0   # eine zurueckgestellte Uhr haelt nie laenger
+
+        def _lauf_beginnt(self, P, t):
+            if self._nie_rest() > 0:   # NETZ_NIE_V1: die Sonne kam zurueck, bevor gesperrt wurde -- es ist derselbe Lauf
+                P.setdefault('lauf_start', P['netz_stopp']['lauf'])
+            P.pop('netz_stopp', None)
+            P.pop('start_um', None)
+            P.pop('los_um', None)
+            P.setdefault('lauf_start', t)
+
+        def _nie_pause(self):
+            """NETZ_NIE_V1: bis wann (Epoche) die Pause nach einer Sperre wegen Netzstrom dauert, sonst None"""
+            S = self._P().get('netz_stopp')
+            ab = _zahl(S.get('sperrt')) if isinstance(S, dict) else None
+            m = _zahl((self.g.get('schutz') or {}).get('pause_min'))
+            s_ = (m if m is not None and m >= 0 else MIN_PAUSE_MIN_VORGABE) * 60.0
+            return ab + s_ if ab is not None and 0 <= self.uhr() - ab < s_ else None
+
+        # --- ANSCHLUSS_LAST_V1 (Regel und Abstimmung mit den anderen Lasten: basis/anschluss.py) ---
+        LAST_WORT = 'frei'
+
+        def _last_w(self, zusatz=None):
+            """so viel Strom zieht sie im Lauf; stufenlos beginnt sie mit der kleinsten Leistung"""
+            m = _zahl((zusatz or {}).get('leistung_min_w')) if LEISTUNG and 'leistung' in self.G else None
+            return m if m is not None else getattr(self, 'aufnahme_w', None) or AUFNAHME_W_VORGABE
+
+        def _last_rang(self):
+            from basis import anschluss
+            return anschluss.RANG_WP
+
+        def _last(self):
+            """das Urteil am Hausanschluss, einmal je Lauf; None ohne Grenze"""
+            A = getattr(self, 'anschluss', None)
+            if A and self.ablage and self._last_u is None:
+                from basis import anschluss
+                sperrbar = 'sperren' in self.G and not self._waechter_grund()
+                steht = sperrbar and not self._an and self._gesperrt_steht()
+                self._last_u = anschluss.last_urteil(os.path.dirname(self.ablage), os.path.basename(self.ablage), self._last_rang(), self.uhr(), A['max_kw'], A['netz_w'],
+                                                     self._an or sperrbar and not steht, self._last_w() if self._an or self._start_laeuft() else 0.0,   # auf dem Grundwert weiss niemand, ob sie laeuft: an die Reihe kommt sie, wenn sonst nichts genuegt
+                                                     True, self._mindestlauf_rest() > 0, A.get('akku_w'))
+            return self._last_u
+
+        def _last_ab(self):
+            u = self._last()
+            return bool(u and u['ab'])
+
+        def _last_soll(self, soll):
+            """-> (soll, Meldung): zieht das Haus zu viel, wird sie gesperrt (ohne den Griff sperren endet die Anhebung); ein Start wartet, bis er hineinpasst"""
+            from basis import anschluss
+            u, t = self._last(), self.uhr()
+            seit = _zahl(self._P().get('last_sperre'))
+            versuch = seit is not None and not 0 <= t - seit < LAST_VERSUCH_S
+            nein = self._frei_nein and not self._erst_an
+            sperrbar, w_ = 'sperren' in self.G and not self._waechter_grund(), self._last_w()
+            if u['ab']:
+                text = u['text']
+                if soll.get('wort') == 'gesperrt' or not sperrbar and soll.get('wort') != self.LAST_WORT:
+                    return soll, None
+                if sperrbar and not (self._gesperrt_steht() and _zahl(self._P().get('last_sperre'))):
+                    self._P()['last_sperre'] = t
+                if self._nie_kann() and not isinstance(self._P().get('netz_stopp'), dict):   # danach dieselbe Pause wie nach dem Netz-Stopp
+                    self._P()['netz_stopp'] = {'um': t, 'lauf': 0.0}
+            elif seit is not None and not versuch and sperrbar and soll.get('wort') != 'gesperrt' and self._gesperrt_steht() and anschluss.last_passt(u, self._last_w()):
+                text = anschluss.last_passt(u, self._last_w())   # nach der Pause geht sie erst wieder an, wenn sie hineinpasst: sonst taktete sie bei langer Last alle Viertelstunde
+            elif soll.get('wort') == self.LAST_WORT and soll.get('quelle') == 'Absicht' and not self._an and not nein and not self._start_laeuft() and not self._anheben_steht():
+                w = self._last_w(soll.get('zusatz'))
+                text, w_ = None if versuch else anschluss.last_passt(u, w), w
+                if text is None:
+                    self._P().pop('last_sperre', None)
+                    anschluss.last_start(os.path.dirname(self.ablage), os.path.basename(self.ablage), t, w)
+                    return soll, None
+                self._P().setdefault('last_sperre', t)   # auch dieses Warten endet nach zwei Stunden mit einem Versuch
+                sperrbar = self._nie_kann() and self._nie_rest() <= 0
+            else:
+                if soll.get('wort') != 'gesperrt' or soll.get('quelle') == 'Absicht':   # sperrt der Plan selbst, haelt nicht mehr die Grenze
+                    self._P().pop('last_sperre', None)
+                return soll, None
+            anschluss.last_will(os.path.dirname(self.ablage), os.path.basename(self.ablage), t, w_)   # die Unwichtigeren machen ihr Platz (auch fuer den Grundwert: dort heizt sie von selbst)
+            return dict(soll, wort='gesperrt' if sperrbar else 'normal', zusatz={}, quelle=LAST_QUELLE, grund=text), text
+
+        def soll_anpassen(self, soll, ist, zustand):
+            soll, mel = self._nie_soll(soll, ist, zustand)
+            if self._last() is not None:
+                soll, m2 = self._last_soll(soll)
+                mel = m2 or mel
+            P, t = self._P(), self.uhr()
+            if self._last() is None:
+                P.pop('last_sperre', None)
+            if soll.get('wort') != 'frei' or self._frei_nein and not self._erst_an:
+                P.pop('start_um', None); P.pop('frei_ein', None)
+                if soll.get('wort') != 'frei':
+                    P.pop('los_um', None)
+            else:
+                P['frei_ein'] = True
+                if not self._an and not self._start_laeuft() and not self._anheben_steht():
+                    P['start_um'] = t
+                    P.setdefault('los_um', P['netz_stopp']['lauf'] if self._nie_rest() > 0 else t)   # derselbe Lauf, auch wenn die Sonne zwischendurch kurz da war
+            return soll, mel
+
+        def _nie_soll(self, soll, _ist, _zustand):
+            """NETZ_NIE_V1 (Rahmen, nach den Schutzregeln): aus dem Netz-Stopp und aus einem Start, der warten muss, wird 'gesperrt'"""
+            P, t = self._P(), self.uhr()
+            stopp = soll.get('quelle') == 'Normalzustand (Schutz stopp_bei_netzbezug)'
+            if stopp and self._nie_kann():
+                P['netz_stopp'] = {'um': t, 'lauf': _zahl(P.get('lauf_start')) or t}
+                rest = self._nie_rest()
+                if rest > 0:
+                    return soll, 'Netz-Stopp: nicht mehr angehoben, gesperrt ab %s (Mindestlauf)' % _hhmm(t + rest)
+            elif not (soll.get('wort') == 'frei' and self._nie_grund):
+                return soll, None
+            elif _zahl(P.get('los_um')) is not None:   # wir hatten sie freigegeben, angehoben wurde sie nie (Geraet nimmt den Wert nicht an, die Sonne ging): auch das war ein Lauf, mit Mindestlauf und Pause
+                P['netz_stopp'] = {'um': t, 'lauf': P.pop('los_um')}
+                if self._nie_rest() > 0:
+                    return dict(soll, wort='normal', zusatz={}, quelle=NETZ_QUELLE, grund=self._nie_grund), 'Start abgebrochen (%s), gesperrt ab %s (Mindestlauf)' % (self._nie_grund, _hhmm(t + self._nie_rest()))
+            g = self._netz_faellig if stopp else self._nie_grund
+            return dict(soll, wort='gesperrt', zusatz={}, quelle=NETZ_QUELLE, grund=g), 'gesperrt statt Grundwert: %s' % g
+
         def _gesperrter_wert(self, eid, basis):
             """der Wert, den der Griff sperren an dieser Entity stellt, oder None"""
             G = {'sperren': [s for s in self.G.get('sperren') or [] if ak.schluessel(s) == eid]}
@@ -594,10 +762,16 @@ def _teil_klasse():
                 if isinstance(m, dict) and _gleich(ist_, m.get('basis')) and t - (_zahl(m.get('um')) or t) > 2 * LEISTUNG_NETZ_MAX_S:
                     M.pop(e)
                     self._ablage_sync()
-            self._an = self._angehoben(zustand)
+            self._an = self._laeuft(zustand)
             if self._an:
-                P.setdefault('lauf_start', t)
+                self._lauf_beginnt(P, t)
             else:
+                S = P.get('netz_stopp')
+                if isinstance(S, dict):   # die Pause zaehlt ab der Sperre am Geraet
+                    if S.get('sperrt') is None and self._gesperrt_steht():
+                        S['sperrt'] = t
+                    elif S.get('sperrt') is not None and self._nie_pause() is None:
+                        P.pop('netz_stopp')
                 P.pop('lauf_start', None)
                 P.pop('leistung', None)
             w, gn = netz_w(self._werte, self.rollen.get('netz'), getattr(self, 'faktor_netz', None) or 1, t)
@@ -657,8 +831,12 @@ def _teil_klasse():
             if self.G_fehler:
                 return 'Griffe fehlerhaft: %s' % '; '.join(self.G_fehler)[:200]
             zusatz = zusatz or {}
-            self._frei_nein = None
+            self._frei_nein, self._nie_grund, self._erst_an = None, None, False
+            if self._last_ab():   # ANSCHLUSS_LAST_V1: vor dem Mindestlauf; soll_anpassen macht daraus gesperrt oder den Grundwert
+                return None if wort in AUS + ('frei',) else 'Wort %s unbekannt' % wort
             if wort in AUS:
+                if wort == 'gesperrt' and not self._an and self._nie_rest() > 0 and not (self._motor or self._abgelaufen or self._waechter_grund()):   # NETZ_NIE_V1: nach dem Netz-Stopp laeuft der Verdichter noch zu Ende
+                    return 'Mindestlauf: gesperrt erst ab %s (nach dem Netz-Stopp)' % _hhmm(self.uhr() + self._nie_rest())
                 rest = self._mindestlauf_rest()
                 if rest > 0 and not (self._netz_faellig or self._motor or self._abgelaufen or self._waechter_grund()):
                     return 'Mindestlauf: %s erst ab %s (Lauf seit %.0f min, Mindestlauf %.0f min)' % (
@@ -667,10 +845,25 @@ def _teil_klasse():
             if wort != 'frei':
                 return 'Wort %s unbekannt' % wort
             f = self._frei_grund(zusatz)
-            if f and (self._an or self._leistung_steht(self._z or {})):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet
+            if f and (self._an or self._leistung_steht(self._z or {}) or self._waechter_grund() and self._sperre_von_uns()):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet
                 self._frei_nein = f
                 return None
+            if f and f.startswith('Start wartet') and self._P().get('last_sperre') and not self._nie_kann():   # gesperrt hatte die Grenze am Hausanschluss, nicht der Plan: ohne sie gilt der Grundwert
+                self._frei_nein = f
+                return None
+            if f and f.startswith('Start wartet') and self._nie_kann() and self._nie_rest() <= 0 and not self._gesperrt_steht():
+                self._nie_grund = f   # NETZ_NIE_V1: sie steht auf dem Grundwert und regelte selbst
+                return None
             return f
+
+        def _sperre_von_uns(self):
+            z = self._z or {}
+            return self.sperre_steht(self.basis_kanal(z), self.stellt_hier(z))   # ohne den Schutz in Home Assistant haelt die App keine Sperre, auch nicht, waehrend ein Start wartet
+
+        def _gesperrt_steht(self):
+            """steht jede Setzung von sperren am Geraet (von uns oder von einem Menschen)?"""
+            Z = soll_werte(self.G, 'sperren', self._werte, self.basis_kanal(self._z or {}))[0]
+            return bool(Z) and all(_gleich(x, ak.ist_wert(self._werte, e)) for e, x in Z.items())
 
         def _aus_gehalten(self):
             """GRIFF_MODUS_V1: halten wir gerade eine Betriebsart an climate/water_heater (aus)? Dann zeigt sie Soll-Temperatur und Grenzen oft nicht oder falsch
@@ -705,8 +898,10 @@ def _teil_klasse():
             wg = self._waechter_grund()
             if wg:
                 return wg
+            if not self._an and self._nie_kann() and self._nie_pause() is not None:
+                return 'Start wartet: Pause bis %s nach dem Netz-Stopp' % _hhmm(self._nie_pause())
             if not self._an and zusatz.get('netz_erlaubt') is not True:   # Start-Sperre (harmlos: der Grundwert bleibt)
-                w = self._netz
+                w = self._ohne_eigenen(self._netz)
                 if w is None:
                     return 'Start wartet: Netzleistung nicht lesbar (%s)' % self._netz_grund
                 if sw_ is not None and LEISTUNG and 'leistung' in self.G and None not in (_zahl(zusatz.get('leistung_w')), _zahl(zusatz.get('leistung_min_w'))):   # stufenlos genuegt zum Start die Sonne fuer die kleinste Leistung
@@ -716,6 +911,7 @@ def _teil_klasse():
                 if sw_ is None and w > STOPP_NETZ_W:
                     return 'Start wartet: Netzbezug %.0f W ueber %.0f W' % (w, STOPP_NETZ_W)
             if erst_an:
+                self._erst_an = True
                 self._frei_nein = 'die Waermepumpe wird erst wieder eingeschaltet, angehoben im naechsten Lauf'
             return None
 
@@ -764,7 +960,7 @@ def _teil_klasse():
                 grund = grund_wert = 'frei nicht mehr stellbar: %s -- Grundwerte' % self._frei_nein
             elif soll and soll.get('quelle') == 'Absicht' and wort == 'gesperrt' and 'sperren' in self.G and self._waechter_grund():
                 grund = grund_wert = 'sperren nicht stellbar: %s -- Grundwerte' % self._waechter_grund()
-            elif soll and soll.get('quelle') == 'Absicht' and wort in ('frei', 'gesperrt'):
+            elif soll and (soll.get('quelle') == 'Absicht' and wort in ('frei', 'gesperrt') or soll.get('quelle') in (NETZ_QUELLE, LAST_QUELLE) and wort == 'gesperrt'):   # NETZ_NIE_V1
                 griff = 'anheben' if wort == 'frei' else 'sperren'
                 if griff in self.G:
                     Z, R, f = soll_werte(self.G, griff, self._werte, self.basis_kanal(zustand))
@@ -773,7 +969,7 @@ def _teil_klasse():
                         grund_wert = grund
                     else:
                         teile = [griff]
-                        grund = 'Absicht ab %s: %s' % (str(soll.get('ab'))[11:16], griff)
+                        grund = 'Absicht ab %s: %s' % (str(soll.get('ab'))[11:16], griff) if soll.get('quelle') == 'Absicht' else '%s: %s' % (NETZ_QUELLE, soll.get('grund')) if soll.get('quelle') == NETZ_QUELLE else soll.get('grund')
                         lw = self._leistung(soll.get('zusatz') or {}) if griff == 'anheben' else None   # WP_LEISTUNG_V1
                         if lw:
                             Z[lw[0]] = lw[1]
@@ -784,6 +980,8 @@ def _teil_klasse():
                             grund += ', Leistung nicht lesbar (%s)' % self._leistung_weg
                 else:
                     grund = grund_wert = 'gesperrt ohne Griff sperren -- Grundwerte (die Waermepumpe regelt selbst)'
+            elif soll and soll.get('quelle') == LAST_QUELLE:   # ANSCHLUSS_LAST_V1
+                grund = grund_wert = soll.get('grund')
             else:
                 q_ = (soll or {}).get('quelle') or 'ohne Absicht'
                 grund = q_ if q_.startswith('Normalzustand') else 'Normalzustand (%s)' % q_   # P1-C18: nie 'Normalzustand (Normalzustand)'
@@ -810,10 +1008,10 @@ def _teil_klasse():
             r = Basis.zuruecklesen(self, soll, zustand)
             self._z = zustand
             if r.get('ok'):
-                self._an = self._angehoben(zustand)
+                self._an = self._laeuft(zustand)
                 P = self._P()
                 if self._an:
-                    P.setdefault('lauf_start', self.uhr())
+                    self._lauf_beginnt(P, self.uhr())
                 else:
                     P.pop('lauf_start', None)
             return r
@@ -837,6 +1035,15 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             self._heizt_nicht = None   # Text, wenn nicht angehoben wird
             self._aus = False   # off: die App stellt gar nichts
             self._tief = None   # URLAUB_ALLE_V1: die Soll-Temperatur in der Abwesenheit
+
+        LAST_WORT = 'vorladen'
+
+        def _last_w(self, zusatz=None):
+            return _zahl((self.g.get('leistung') or {}).get('w')) or 0.0
+
+        def _last_rang(self):
+            from basis import anschluss
+            return anschluss.RANG_HEIZUNG
 
         def art(self):
             return ART_T
@@ -872,7 +1079,7 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             if self.G_fehler:
                 return 'Thermostat fehlerhaft: %s' % '; '.join(self.G_fehler)[:200]
             self._frei_nein = None
-            if self._heizt_nicht:
+            if self._heizt_nicht or self._last_ab():
                 return None
             if wort != 'vorladen':
                 rest = self._mindestlauf_rest()
@@ -972,6 +1179,26 @@ def ist_teil(dev):
     return bool(_KLASSE) and isinstance(dev, _KLASSE[0]) and not ist_thermostat_teil(dev)
 
 
+def haus_sperrt(anlage_mod=None):
+    """NETZ_NIE_V1: sagt der Plan an diesem Standort 'gesperrt', wo er die Waermepumpe nicht freigibt? Wie der Verteiler (ziel_wirksam, _ab_wp_wort). Wirft nie; unklar: nein."""
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        return anlage_mod.ziel('netz_fuer_wp') in ('nie', 'nach_preis') and bool(anlage_mod.hat_platz('puffer'))
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def _aufnahme_w(anlage_mod=None):   # ANSCHLUSS_LAST_V1: elektrische Aufnahme im Lauf in W oder None
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        x = _zahl(anlage_mod.kennwert('waermepumpe', 'aufnahme_kw'))
+        return x * 1000.0 if x and x > 0 else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def rollen_holen(anlage_mod=None):
     """-> {netz: entity|None}. Wirft nie."""
     out = {}
@@ -1008,6 +1235,7 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     dev.g0 = g
     dev.ablage = d
     dev.rollen = {} if th else rollen_holen(anlage_mod)
+    dev.haus_sperrt = not th and haus_sperrt(anlage_mod)
     try:
         dev.faktor_netz = anlage_mod.faktor('netz.w') if anlage_mod is not None and hasattr(anlage_mod, 'faktor') else None
     except Exception:
@@ -1041,6 +1269,8 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     dev.umfeld = {}
     dev.uebernahme = tg._darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     dev._ohne_absicht = zl is None
+    dev.anschluss = tg.anschluss_lage(ha, anlage_mod, t) if dev.uebernahme else None   # ANSCHLUSS_LAST_V1
+    dev.aufnahme_w = _aufnahme_w(anlage_mod) if (dev.anschluss or dev.haus_sperrt) and not th else None
     vor_ = rahmen.json_lesen(os.path.join(d, 'kanal.json'))[0] if not th else None   # GERAET_AUS_V1: seit wann
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
     try:
@@ -1184,6 +1414,224 @@ class Probelauf(object):
         return rahmen.json_lesen(os.path.join(self.tr, 'sg_ready', 'kanal.json'))[0]
 
 
+def _selbsttest_netz_nie(chk):   # NETZ_NIE_V1: wo der Plan sperrt, folgt auf den Netz-Stopp die Sperre, nicht der Grundwert
+    import shutil
+    T = tempfile.mkdtemp()
+
+    class Haus(_Anlage):
+        z, puffer = 'nie', True
+
+        def ziel(self, _n):
+            return self.z
+
+        def hat_platz(self, _p):
+            return self.puffer
+    n_, F = [0], {'netz_erlaubt': False}
+    try:
+        def neu(netz, geraet=None, **k):
+            n_[0] += 1
+            p = Probelauf(os.path.join(T, str(n_[0])), geraet=geraet, netz_w=netz)
+            p.an = Haus()
+            for a, b in k.items():
+                setattr(p.an, a, b)
+            return p
+        netz = lambda p, x: p.h.setze('sensor.t_netz', x, unit_of_measurement='W')
+        modus, soll_c = lambda p: p.h.z['select.t_modus']['state'], lambda p: p.h.z['climate.t_wp']['attributes']['temperature']
+
+        def bis(p, wert, wort='frei', zusatz=F, hoechstens=90):   # Minuten, bis der Schalter so steht
+            for i in range(1, hoechstens + 1):
+                p.minuten(1, wort, zusatz)
+                if modus(p) == wert:
+                    return i
+        p = neu(-3000); p.minuten(40, 'frei', F); netz(p, 800); a = bis(p, 'standby')
+        chk('NETZ_NIE: nach dem Mindestlauf kommt Strom aus dem Netz -> nach zwei Minuten nicht mehr angehoben, gleich danach gesperrt (%s min)' % a, a in (3, 4) and soll_c(p) == 21.0)
+        netz(p, -3000); k = p.minuten(5, 'frei', F); b = bis(p, 'auto')
+        chk('NETZ_NIE: die Sonne ist sofort zurueck -> erst nach 30 min Pause wieder frei (%s, %s min)' % (k['status'][:60], b), 'Pause bis' in k['status'] and k.get('sperre_steht') is True and b is not None and 23 <= b <= 27)
+        p.minuten(3, 'frei', F); chk('NETZ_NIE: ... und dann laeuft sie an', soll_c(p) == 24.0)
+        p = neu(-3000); p.minuten(5, 'frei', F); netz(p, 800); p.minuten(4, 'frei', F); vor = (soll_c(p), modus(p)); k = p.minuten(1, 'gesperrt'); vor2 = modus(p); a = bis(p, 'standby')
+        chk('NETZ_NIE: im Mindestlauf nur nicht mehr angehoben, auch der Plan sperrt nicht vorher (%s, %s, noch %s min)' % (vor, k['status'][:50], a), vor == (21.0, 'auto') and vor2 == 'auto' and 'Mindestlauf' in k['status'] and a is not None and 18 <= a <= 24)
+        p = neu(-3000); p.minuten(5, 'frei', F); netz(p, 800); p.minuten(4, 'frei', F); netz(p, -3000); p.minuten(4, 'frei', F); vor = soll_c(p); netz(p, 800); a = bis(p, 'standby')
+        chk('NETZ_NIE: die Sonne kommt im Mindestlauf zurueck -> gleich wieder angehoben, ohne Pause, und er zaehlt ab dem ersten Start (%s, %s min)' % (vor, a), vor == 24.0 and a is not None and 14 <= a <= 20)
+        p = neu(500); a = bis(p, 'standby'); k = p.minuten(60, 'frei', F); netz(p, -3000); b = bis(p, 'auto')
+        chk('NETZ_NIE: ein Start wartet auf Sonne -> gesperrt statt Grundwert, ohne Pause frei, sobald sie da ist (%s, %s min)' % (a, b), a in (1, 2) and k.get('sperre_steht') is True and b == 1)
+        p = neu(-3000); p.minuten(40, 'frei', F); p.h.z['sensor.t_netz']['state'] = 'unavailable'; a = bis(p, 'standby')
+        chk('NETZ_NIE: Netzleistung nicht lesbar -> gesperrt (%s min)' % a, a in (1, 2))
+        p = neu(500, z='nach_preis'); a = bis(p, 'standby'); p.minuten(3, 'frei', {'netz_erlaubt': True})
+        chk('NETZ_NIE: nach Preis ebenso, aber mit erlaubtem Netzstrom laeuft sie', a in (1, 2) and modus(p) == 'auto' and soll_c(p) == 24.0)
+        for t_, k_ in (('Grundbedarf', {'z': 'grundbedarf'}), ('ohne Puffer', {'puffer': False}), ('ohne Griff sperren', {'geraet': _geraet(False)})):
+            p = neu(-3000, **k_); p.minuten(40, 'frei', F); netz(p, 800); p.minuten(20, 'frei', F)
+            chk('NETZ_NIE: %s -> der Grundwert wie bisher' % t_, (modus(p), soll_c(p)) == ('auto', 21.0))
+        p = neu(500); p.minuten(5, 'frei', F); p.minuten(1, 'frei', F, schutz=False)
+        chk('NETZ_NIE: ohne Schutz in Home Assistant haelt keine Sperre', modus(p) == 'auto')
+        p = neu(-3000); p.h.setze('select.t_modus', 'standby', options=['auto', 'standby']); netz(p, 500); k = p.minuten(20, 'frei', F)
+        chk('NETZ_NIE: der Mensch hat sie ausgeschaltet -> bleibt seine Stellung (%s)' % k.get('wort'), k.get('wort') == 'aus' and not k['stellt_hier'])
+        S = {'schalter': NETZ_NIE}
+        try:
+            globals()['NETZ_NIE'] = False; p = neu(500); p.minuten(10, 'frei', F); S['aus'] = modus(p)
+        finally:
+            globals()['NETZ_NIE'] = S['schalter']
+        chk('NETZ_NIE: Rueckweg', S['aus'] == 'auto')
+    finally:
+        shutil.rmtree(T, ignore_errors=True)
+
+
+def _selbsttest_last(chk):   # ANSCHLUSS_LAST_V1: die Grenze am Hausanschluss an der Waermepumpe und am Thermostaten
+    import shutil
+    from basis import anschluss
+    T = tempfile.mkdtemp()
+
+    class Haus(_Anlage):
+        z, puffer, kw = 'grundbedarf', True, 10.0
+
+        def ziel(self, _n):
+            return self.z
+
+        def hat_platz(self, _p):
+            return self.puffer
+
+        def einstellung(self, _k):
+            return self.kw, 'app'
+
+        def faktor(self, _r):
+            return 1
+
+        def kennwert(self, _p, n):
+            return {'aufnahme_kw': 3.0}.get(n)
+    n_, F = [0], {'netz_erlaubt': True}
+    try:
+        def neu(netz, geraet=None, **k):
+            n_[0] += 1
+            p = Probelauf(os.path.join(T, str(n_[0])), geraet=geraet, netz_w=netz)
+            p.an = Haus()
+            for a, b in k.items():
+                setattr(p.an, a, b)
+            return p
+        netz = lambda p, x: p.h.setze('sensor.t_netz', x, unit_of_measurement='W')
+        modus, soll_c = lambda p: p.h.z['select.t_modus']['state'], lambda p: p.h.z['climate.t_wp']['attributes']['temperature']
+
+        def bis(p, wort, x, hoechstens=60):
+            for i in range(1, hoechstens + 1):
+                k = p.minuten(1, wort, F)
+                if x(p):
+                    return i, k
+            return None, k
+        sperrt, laeuft = lambda p: modus(p) == 'standby', lambda p: soll_c(p) == 24.0
+        p = neu(9000); p.minuten(5, 'frei', F); k = p.minuten(1, 'frei', F)
+        chk('ANSCHLUSS_LAST: 9 kW im Haus, 3 kW dazu waeren zu viel -> der Start wartet, sie bleibt auf dem Grundwert (%s)' % k.get('grund'),
+            (modus(p), soll_c(p)) == ('auto', 21.0) and 'Hausanschluss' in str(k.get('grund')))
+        netz(p, 6000); a = bis(p, 'frei', laeuft)[0]
+        chk('ANSCHLUSS_LAST: ... passt sie hinein, laeuft sie an (%s min)' % a, a == 1)
+        p.minuten(5, 'frei', F); netz(p, 11500); a, k = bis(p, 'frei', sperrt)
+        chk('ANSCHLUSS_LAST: 11,5 kW im Haus -> nach gut einer Minute gesperrt, auch im Mindestlauf, wenn sonst nichts geht (%s min, %s)' % (a, k.get('grund')),
+            a in (2, 3) and soll_c(p) == 21.0 and 'Hausanschluss ausgelastet' in str(k.get('grund')))
+        netz(p, 500); a, k = bis(p, 'frei', laeuft)
+        chk('ANSCHLUSS_LAST: danach eine Viertelstunde Pause (%s min)' % a, a in (15, 16, 17) and modus(p) == 'auto')
+        p = neu(500); p.minuten(3, 'frei', F); netz(p, 11500); a = bis(p, 'gesperrt', sperrt)[0]
+        chk('ANSCHLUSS_LAST: will der Plan sie ohnehin sperren, bleibt es dabei (%s min)' % a, a in (1, 2, 3))
+        p = neu(11500)
+        for a in range(1, 6):
+            p.minuten(1, 'frei', {'netz_erlaubt': False})
+            if sperrt(p):
+                break
+        chk('ANSCHLUSS_LAST: auch waehrend ihr Start auf Sonne wartet, laeuft sie auf dem Grundwert von selbst -> gesperrt (%s min)' % a, sperrt(p) and a in (2, 3))
+        p = neu(11500); a, k = bis(p, 'normal', sperrt)
+        chk('ANSCHLUSS_LAST: auch auf dem Grundwert regelt sie selbst -> gesperrt (%s min)' % a, a in (2, 3))
+        p = neu(500, z='nie'); p.minuten(3, 'frei', F); netz(p, 11500); bis(p, 'frei', sperrt); netz(p, -5000); a = bis(p, 'frei', laeuft)[0]
+        chk('ANSCHLUSS_LAST: wo der Plan sperrt, gilt die Pause der Waermepumpe von 30 min (%s min)' % a, a in (30, 31, 32))
+        # ab dem Loesen der Sperre zieht sie selbst Strom; w = was sie dann zieht, haus = alles andere
+        def lebt(p, minuten, wort, zus, haus, w=3000.0):
+            s_ = ''
+            for i in range(minuten):
+                x = haus(i) if callable(haus) else haus
+                netz(p, x + (0.0 if sperrt(p) else w))
+                p.minuten(1, wort, zus)
+                s_ += '-' if sperrt(p) else 'A' if laeuft(p) else 'g'
+            return s_
+        N = {'netz_erlaubt': False, 'schwelle_w': 2500}
+        from basis import treiber_geraet as tg
+        tg.ANSAGE = True   # mit der Minute zwischen Ansage und Anheben, um die es hier geht
+        p = neu(500, z='nie', kw=0); lebt(p, 20, 'gesperrt', {}, 500.0); a = lebt(p, 60, 'frei', N, -3500.0)
+        chk('NETZ_NIE: zieht sie schon Strom, bevor sie angehoben ist, zaehlt das nicht gegen ihren eigenen Start (%s)' % a, a == 'g' + 'A' * 59)
+        p = neu(9500, z='nie'); lebt(p, 20, 'gesperrt', {}, 6500.0); a = lebt(p, 40, 'frei', F, 6500.0)
+        chk('ANSCHLUSS_LAST: ... und am Hausanschluss auch nicht: 6,5 + 3 kW passen (%s)' % a, a.endswith('A' * 30))
+        gm = _geraet(False); gm['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}], 'sperren': [{'entity': 'climate.t_wp', 'wert': 'off'}]}
+        aus_ = lambda p: p.h.z['climate.t_wp']['state'] == 'off'
+
+        def lebt_m(p, minuten, wort, zus, haus):
+            s_ = ''
+            for i in range(minuten):
+                netz(p, haus + (0.0 if aus_(p) else 3000.0)); p.minuten(1, wort, zus)
+                s_ += '-' if aus_(p) else 'A' if laeuft(p) else 'g'
+            return s_
+        for zus, haus, kw in ((N, -3500.0, 0), (F, 6500.0, 10.0)):
+            p = neu(500, geraet=gm, z='nie', kw=kw); p.h.z['climate.t_wp']['attributes']['hvac_modes'] = ['off', 'heat']; lebt_m(p, 20, 'gesperrt', {}, haus); a = lebt_m(p, 40, 'frei', zus, haus)
+            chk('NETZ_NIE/ANSCHLUSS_LAST: gesperrt ueber die Betriebsart, erst einschalten, dann anheben: ein Anlauf (%s kW Grenze, %s)' % (kw, a), a == 'gg' + 'A' * 38)
+        p = neu(500, z='nie', kw=0); lebt(p, 20, 'gesperrt', {}, 500.0); lebt(p, 1, 'frei', N, -3500.0); a = lebt(p, 70, 'frei', N, 1500.0)
+        chk('NETZ_NIE: Wolke gleich nach dem Beschluss: nicht angehoben, Mindestlauf zu Ende, dann gesperrt (%s)' % a, 'A' not in a and 26 <= a.index('-') <= 31 and set(a[a.index('-'):]) == {'-'})
+        p = neu(500, z='nie', kw=0); lebt(p, 20, 'gesperrt', {}, 500.0); a = ''.join(lebt(p, 1, 'frei', N, -7000.0 if i % 11 == 0 else 1500.0) for i in range(120))
+        chk('NETZ_NIE: alle elf Minuten kurz Sonne: der Mindestlauf beginnt nicht jedes Mal neu, gesperrt wird trotzdem (%s)' % a, a.count('-') >= 50 and 'g' * 34 not in a)
+        p = neu(500, z='nie', kw=0); lebt(p, 20, 'gesperrt', {}, 500.0); lebt(p, 1, 'frei', N, -3500.0); lebt(p, 90, 'normal', {}, 500.0); lebt(p, 3, 'frei', N, 500.0); a = lebt(p, 6, 'frei', N, -6000.0)
+        chk('NETZ_NIE: ein alter Beschluss zaehlt nach einer anderen Vorgabe nicht mehr (%s)' % a, a.endswith('AA'))
+        p = neu(500, z='nach_preis'); lebt(p, 5, 'frei', F, 500.0); lebt(p, 6, 'frei', F, 12000.0); lebt(p, 130, 'gesperrt', {}, 9000.0); a = lebt(p, 20, 'frei', F, 9000.0)
+        chk('ANSCHLUSS_LAST: nach einer Sperre des Plans gilt die Grenze sofort wieder (%s)' % a, set(a) == {'-'})
+        p = neu(500, z='nie', kw=0); lebt(p, 20, 'gesperrt', {}, 500.0); p.h.klebt.add('climate.t_wp'); a = lebt(p, 60, 'frei', N, -3500.0)
+        chk('NETZ_NIE: nimmt sie das Anheben nicht an, taktet sie trotzdem nicht (%s)' % a, a.count('g-') <= 1)
+        p = neu(500); lebt(p, 5, 'normal', {}, 500.0); lebt(p, 6, 'normal', {}, 12000.0); da = sperrt(p); a = lebt(p, 20, 'frei', N, 500.0)
+        chk('ANSCHLUSS_LAST: beim Ziel grundbedarf endet die Sperre mit der Pause, auch wenn der Plan auf Sonne wartet (%s)' % a, da and a.endswith('ggg'))
+        p = neu(500); lebt(p, 5, 'normal', {}, 500.0); lebt(p, 6, 'normal', {}, 12000.0); a = lebt(p, 180, 'normal', {}, 7500.0, 1000.0)
+        chk('ANSCHLUSS_LAST: nach zwei Stunden darf sie anlaufen; zieht sie weniger als angegeben, laeuft sie weiter (%s)' % a, 110 <= a.index('g') <= 121 and set(a[a.index('g'):]) == {'g'})
+        tg.ANSAGE = False
+        for z_, wort, zus in (('grundbedarf', 'normal', {}), ('grundbedarf', 'frei', F), ('nie', 'frei', F)):
+            p = neu(500, z=z_); lebt(p, 5, wort, zus, 500.0); a = lebt(p, 100, wort, zus, 11500.0); b = lebt(p, 40, wort, zus, 500.0)
+            chk('ANSCHLUSS_LAST: hundert Minuten 11,5 kW im Haus (%s, %s): sie taktet nicht, danach laeuft sie wieder (%s %s)' % (z_, wort, a, b),
+                '-' in a[:4] and set(a[4:]) == {'-'} and set(b[-5:]) <= {'g', 'A'} and '-' not in b[-5:])
+        g_ = _geraet(False); g_['schalten']['griffe'] = {'anheben': [{'entity': 'select.t_modus', 'wert': 'auto'}], 'sperren': [{'entity': 'select.t_modus', 'wert': 'standby'}]}
+        p = neu(500, geraet=g_, z='nie', kw=0); lebt(p, 5, 'frei', N, 500.0); a = lebt(p, 20, 'frei', N, -3500.0); b = lebt(p, 40, 'frei', N, 0.0)
+        chk('NETZ_NIE: kennt sie nur ein und aus, laeuft sie bei Sonne durch und bei Netzstrom ihren Mindestlauf zu Ende (%s %s)' % (a, b),
+            a.endswith('g' * 17) and 8 <= b.index('-') <= 14 and set(b[b.index('-'):]) == {'-'})
+        p = neu(500, geraet=g_, z='nie', kw=0); lebt(p, 5, 'frei', N, 500.0); a = lebt(p, 70, 'frei', N, -3500.0)
+        chk('NETZ_NIE: ... auch laenger als der Mindestlauf: was sie selbst zieht, haelt sie bei Sonne nicht an (%s)' % a, a.endswith('g' * 67))
+        p = neu(500, geraet=g_); p.minuten(8, 'frei', F)
+        j_ = anschluss._last_lesen(os.path.join(p.tr, 'sg_ready', anschluss.LAST_DATEI))
+        chk('ANSCHLUSS_LAST: steht sie schon, haelt sie den anderen nicht ewig Platz frei (%s W)' % j_.get('w'), j_.get('w') == 0)
+        p = neu(9000, z='nie'); p.minuten(4, 'frei', F)
+        chk('ANSCHLUSS_LAST: ... und ein wartender Start heisst gesperrt', sperrt(p))
+        p = neu(500, geraet=_geraet(False)); p.minuten(3, 'frei', F); da = laeuft(p); netz(p, 11500); a = bis(p, 'frei', lambda q: soll_c(q) == 21.0)[0]
+        chk('ANSCHLUSS_LAST: ohne den Griff sperren endet die Anhebung (%s min)' % a, da and a in (2, 3))
+        p = neu('unavailable'); a = bis(p, 'frei', laeuft)[0]
+        chk('ANSCHLUSS_LAST: Zaehler tot -> die Grenze haelt sie nicht an (%s min)' % a, a == 1)
+        p = neu(500); p.minuten(3, 'frei', F); netz(p, 11500)
+        d_ = os.path.join(p.tr, 'ding_heizstab'); os.makedirs(d_)
+        for _ in range(8):   # ein Heizstab laeuft daneben: er ist zuerst dran
+            anschluss._last_schreiben(os.path.join(d_, anschluss.LAST_DATEI), {'um': p.h.t + 60, 'an': True, 'kann': True, 'w': 3000, 'rang': anschluss.RANG_GERAET})
+            p.minuten(1, 'frei', F)
+        chk('ANSCHLUSS_LAST: laeuft daneben ein Heizstab, ist der zuerst dran', laeuft(p) and modus(p) == 'auto')
+        # Vorrang (wp_lang2.py des Zweitpruefers): 6 kW Infrarot laufen schon, die Grenze ist 10 kW, das Haus zieht 2 kW
+        for z_ in ('nie', 'grundbedarf'):
+            p = neu(8000, z=z_); lebt(p, 3, 'gesperrt', {}, 8000.0); ir, s_ = True, ''
+            for i in range(60):
+                netz(p, 2000.0 + 6000.0 * ir + 3000.0 * laeuft(p))
+                u = anschluss.last_urteil(p.tr, 'ding_ir', anschluss.RANG_HEIZUNG, p.h.t + 30, 10.0, 2000.0 + 6000.0 * ir + 3000.0 * laeuft(p), ir, 6000.0, True)
+                ir = not u['ab'] and (ir or anschluss.last_passt(u, 6000.0) is None)
+                p.minuten(1, 'frei', F)
+                s_ += '+' if laeuft(p) and ir else 'W' if laeuft(p) else 'i' if ir else '-'
+            chk('ANSCHLUSS_LAST: laeuft eine Stromheizung schon, weicht sie der Waermepumpe (%s, %s)' % (z_, s_), 'W' in s_[:6] and set(s_[6:]) == {'W'})
+        p = neu(500, z='nie'); lebt(p, 3, 'gesperrt', {}, 8000.0); a = lebt(p, 140, 'frei', F, 8000.0)
+        chk('ANSCHLUSS_LAST: auch ein Start, der von Anfang an wartet, bekommt nach zwei Stunden einen Versuch (%s)' % a, 115 <= a.find('A') + 1 <= 125)
+        lebt(p, 3, 'gesperrt', {}, 500.0); lebt(p, 6, 'frei', N, 9000.0); j_ = anschluss._last_lesen(os.path.join(p.tr, 'sg_ready', anschluss.LAST_DATEI))
+        chk('ANSCHLUSS_LAST: fehlt ihr die Sonne, haelt sie niemandem Platz frei (%s)' % j_.get('will'), p.h.t - (j_.get('will') or 0) > 240)
+        p = neu(500); lebt(p, 5, 'normal', {}, 500.0); lebt(p, 22, 'normal', {}, 12000.0); lebt(p, 6, 'frei', N, 9000.0); j_ = anschluss._last_lesen(os.path.join(p.tr, 'sg_ready', anschluss.LAST_DATEI))
+        chk('ANSCHLUSS_LAST: beim Ziel grundbedarf will sie auch ohne Sonne wieder auf den Grundwert, dafuer bleibt Platz frei (%s)' % j_, sperrt(p) and p.h.t - (j_.get('will') or 0) < 90 and j_.get('will_w') == 3000)
+        anschluss.LAST = False
+        p = neu(11500); p.minuten(6, 'frei', F)
+        chk('ANSCHLUSS_LAST: Rueckweg LAST = False -> wie ohne Grenze, keine Datei', laeuft(p) and not os.path.exists(os.path.join(p.tr, 'sg_ready', anschluss.LAST_DATEI)))
+        anschluss.LAST = True
+        p = neu(11500); p.an.kw = 0; p.minuten(6, 'frei', F)
+        chk('ANSCHLUSS_LAST: ohne Eintrag wie bisher, keine Datei', laeuft(p) and not os.path.exists(os.path.join(p.tr, 'sg_ready', anschluss.LAST_DATEI)))
+    finally:
+        shutil.rmtree(T, ignore_errors=True)
+
+
 def _selbsttest_sperre(chk):   # WAERME_FEHLT_V1: das Feld sperre_steht im Kanal, an jedem Zustand des echten Treibers
     import copy
     import shutil
@@ -1306,6 +1754,7 @@ def _selbsttest_sperre(chk):   # WAERME_FEHLT_V1: das Feld sperre_steht im Kanal
 
 def selbsttest(mut=None):
     from basis import treiber_geraet as tg
+    tg.ANSAGE = False   # GERAET_ANGESAGT_V1: die Wartezeit vor dem Einschalten hat eigene Pruefungen, die anderen fahren ohne sie
     ok, fehl = [0], []
 
     def chk(text, b):
@@ -1755,6 +2204,9 @@ def selbsttest(mut=None):
     _selbsttest_leistung(chk)   # WP_LEISTUNG_V1: Geraete, die runden, spaet melden, ablehnen
     _selbsttest_thermostat(chk)   # THERMOSTAT_V1
     _selbsttest_sperre(chk)   # WAERME_FEHLT_V1
+    _selbsttest_netz_nie(chk)   # NETZ_NIE_V1
+    from basis import anschluss as anschluss_
+    anschluss_.mit_last(_selbsttest_last, chk)   # ANSCHLUSS_LAST_V1
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
     return 0 if not fehl else 1
 
@@ -1838,6 +2290,21 @@ def _selbsttest_leistung(chk):   # WP_LEISTUNG_V1
         def sendungen(self):
             return [json.loads(x[2])['value'] for x in self.h.log if x[1] == 'set_value' and 't_leistung' in x[2]]
     try:
+        tg.ANSAGE = True   # GERAET_ANGESAGT_V1: die Sonne wechselt, die Leistung folgt ihr schon vor dem Start; die Frage der Integration liegt je 20 s nach dem Lauf
+        w = Welt(grund=2800)
+        r_, E_ = [], ['climate.t_wp', 'number.t_leistung', 'water_heater.t_ww']
+        for netz_ in (-900, -1000, -1130):
+            w.takt(netz_, 40, z=dict(w.z, leistung_w=-netz_)); n = len(w.h.log); w.h.schlaf(20); r_.append((n, w.T(), sorted(w.e['stellt_hier']), w.e['grund'] == tg.ANSAGE_GRUND))
+        tg.ANSAGE = False
+        chk('LEISTUNG_ANGESAGT: die Leistung aendert sich jede Minute, gestartet wird trotzdem im naechsten Lauf (%s)' % r_, r_[0] == (0, 21.0, E_, True) and r_[1][1:] == (24.0, E_, False))
+        tg.ANSAGE = True
+        w = Welt(anheben=[{'entity': 'climate.t_wp', 'plus': 3}])
+        w.g['schalten']['griffe']['sperren'] = [{'entity': 'climate.t_wp', 'wert': 15}, {'entity': 'select.t_modus', 'wert': 'standby'}]
+        r_ = []
+        for wort_ in ['frei'] * 40 + ['gesperrt']:   # der Mindestlauf ist um
+            w.takt(-2000, 40, wort=wort_); w.h.schlaf(20); r_.append((w.T(), w.h.z['select.t_modus']['state'], w.e['status'][:30]))
+        tg.ANSAGE = False
+        chk('GERAET_ANGESAGT_V1 anheben -> sperren an derselben Entity: sofort und ganz, nie halb (%s)' % (r_[:2] + r_[-2:]), [x[:2] for x in r_[:2] + r_[-2:]] == [(21.0, 'auto'), (24.0, 'auto'), (24.0, 'auto'), (15.0, 'standby')])
         w = Welt(grund=2800, rund=400)
         w.takt(-1000, 2000)
         r_ = [w.L()]
@@ -2107,8 +2574,8 @@ def _selbsttest_leistung(chk):   # WP_LEISTUNG_V1
         w.h.klebt.add('climate.t_wp')
         w.takt(-1000, 2000)
         a = w.L()
-        w.takt(800)
-        w.takt(800)
+        for _ in range(5):   # ein beschlossener Start gilt drei Minuten (START_GILT_S)
+            w.takt(800)
         chk('LEISTUNG Anheben wird nicht angenommen: die kleine Leistung bleibt nicht stehen, waehrend der Start wartet (%s, %s)' % (a, w.L()), a == 900 and w.L() == 3000)
 
         w = Welt(anheben=[{'entity': 'switch.t_immer', 'wert': 'on'}])
@@ -2242,6 +2709,9 @@ def _selbsttest_thermostat(chk):   # THERMOSTAT_V1
             and 'Hand' not in K['bad']['status'] and K['bad']['grund'] == 'Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet' and T()[0] == 17.0)
         chk('TH15 ohne plus_k oder an einem Schalter -> Fehler; der Teil der Waermepumpe ist kein Thermostat', griffe_thermostat({'schalten': {'entity': 'climate.t'}})[1] and griffe_thermostat({'schalten': {'entity': 'switch.t'}, 'waerme': {'plus_k': 1}})[1]
             and not ist_teil(dev) and ist_thermostat_teil(dev) and not ist_thermostat_teil(WpHaTeil(h, _geraet(), 'sg_ready')))
+        h.z['climate.t_bad']['attributes']['temperature'] = 19.0; lauf_({'bad': 'frei'}, 70); tg.ANSAGE = True; n = len(h.log)
+        r_ = [lauf_({'bad': 'vorladen'})[0], K['bad']['stellt_hier'], K['bad']['basis'], K['bad']['grund'], len(h.log) - n, lauf_({'bad': 'vorladen'})[0], K['bad']['stellt_hier'], lauf_({'bad': 'frei'})[0]]; tg.ANSAGE = False
+        chk('TH20 GERAET_ANGESAGT_V1: erst angesagt (Wert und Grundwert im Bericht), dann angehoben, zurueck sofort (%s)' % r_, r_ == [19.0, {'climate.t_bad': 20.5}, {'climate.t_bad': 19.0}, tg.ANSAGE_GRUND, 0, 20.5, {'climate.t_bad': 20.5}, 19.0])
         e = lauf(dict(GG['bad'], stellweg='sg_ready'), h, True, tr, ap, None, an)
         chk('TH16 am Stellweg der Waermepumpe -> FEHLER (%s)' % e['status'], e['status'].startswith('FEHLER') and 'eigenen Stellweg' in e['status'] and e['art'] == 'thermostat')
     finally:
@@ -2253,7 +2723,36 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('Am Geraet aus: auch unsere Sperre', " and not set(Z) & set(stellt_hier or {})", ""),
+    M = [('Hausanschluss: wer wartet, sagt es nicht', "            anschluss.last_will(", "            (lambda *_a: None)("),
+         ('Hausanschluss: ein wartender Start bekommt nie einen Versuch', "                self._P().setdefault('last_sperre', t)", "                pass"),
+         ('Hausanschluss: nie aus', "            if u['ab']:\n                text = u['text']", "            if False:\n                text = u['text']"),
+         ('Hausanschluss: eigener Start zaehlt gegen sich', "            return um is not None and 0 <= self.uhr() - um <= START_GILT_S", "            return False"),
+         ('Hausanschluss: taktet bei langer Last', "            elif seit is not None and not versuch and sperrbar", "            elif False and sperrbar"),
+         ('Hausanschluss: haelt ewig Platz frei', " and not nein and not self._start_laeuft() and not self._anheben_steht():", " and not nein and not self._start_laeuft():"),
+         ('Netz nie: ein und aus ohne Mindestlauf', " or self._P().get('frei_ein') is True and", " or False and"),
+         ('Netz nie: erst einschalten gilt als Nein', "            if soll.get('wort') != 'frei' or self._frei_nein and not self._erst_an:", "            if soll.get('wort') != 'frei' or self._frei_nein:"),
+         ('Netz nie: Wolke zaehlt im Start nicht', "            return w - max(0.0, e)", "            return -1e6"),
+         ('Netz nie: abgebrochener Start ohne Pause', "            elif _zahl(P.get('los_um')) is not None:", "            elif False:"),
+         ('Hausanschluss: Sperre ueberlebt die Pause', "            if f and f.startswith('Start wartet') and self._P().get('last_sperre') and", "            if False and"),
+         ('Hausanschluss: kein Versuch nach zwei Stunden', "            versuch = seit is not None and not 0 <= t - seit < LAST_VERSUCH_S", "            versuch = False"),
+         ('Netz nie: jeder Beschluss beginnt den Mindestlauf neu', "P.setdefault('los_um', P['netz_stopp']['lauf'] if self._nie_rest() > 0 else t)", "P['los_um'] = t"),
+         ('Netz nie: alter Beschluss bleibt haengen', "                if soll.get('wort') != 'frei':\n                    P.pop('los_um', None)", "                pass"),
+         ('Hausanschluss: Sperre des Plans zaehlt mit', " or soll.get('quelle') == 'Absicht':   # sperrt der Plan selbst", ":   # sperrt der Plan selbst"),
+         ('Hausanschluss: Start wartet nicht', "                text, w_ = None if versuch else anschluss.last_passt(u, w), w\n                if text is None:", "                text = None\n                if text is None:"),
+         ('Hausanschluss: ein wartender Start haelt die Regel auf', "            if self._last_ab():   # ANSCHLUSS_LAST_V1: vor", "            if False:   # ANSCHLUSS_LAST_V1: vor"),
+         ('Hausanschluss: ohne ihre Mindestpause', "                    self._P()['netz_stopp'] = {'um': t, 'lauf': 0.0}", "                    pass"),
+         ('Netz nie: Grundwert statt Sperre', "            if stopp and self._nie_kann():", "            if False:"),
+         ('Netz nie: ein Start wartet auf dem Grundwert', "f.startswith('Start wartet') and self._nie_kann()", "False and self._nie_kann()"),
+         ('Netz nie: ohne Mindestlauf', "            return rest if 0 < rest <= self._min_lauf_s() else 0.0", "            return 0.0"),
+         ('Netz nie: der Plan sperrt im Mindestlauf', "                if wort == 'gesperrt' and not self._an and self._nie_rest() > 0", "                if False and self._nie_rest() > 0"),
+         ('Netz nie: neuer Mindestlauf bei Sonne', "            if self._nie_rest() > 0:   # NETZ", "            if False:   # NETZ"),
+         ('Netz nie: keine Pause', "            if not self._an and self._nie_kann() and self._nie_pause() is not None:", "            if False:"),
+         ('Netz nie: auch bei Grundbedarf', " in ('nie', 'nach_preis') and bool(", " and bool("),
+         ('Netz nie: nur bei nie', " in ('nie', 'nach_preis') and bool(", " == 'nie' and bool("),
+         ('Netz nie: auch ohne Puffer', " and bool(anlage_mod.hat_platz('puffer'))", ""),
+         ('Sperre bleibt ohne Schutz', " or self._waechter_grund() and self._sperre_von_uns()):", "):"),
+         ('Netz nie: sperrt ueber den Menschen', "self._nie_rest() <= 0 and not self._gesperrt_steht():", "self._nie_rest() <= 0:"),
+         ('Am Geraet aus: auch unsere Sperre', " and not set(Z) & set(stellt_hier or {})", ""),
          ('Am Geraet aus: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not", "return any(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not"),
          ('Am Geraet aus: auch abgesenkt', "if not L or len(Z) != len(L) or", "if not L or"),
          ('Am Geraet aus: auch, wo anheben sie einschaltet', " or set(Z) & set(ak.schluessel(s) for s in self.G.get('anheben') or [])", ""),
@@ -2262,7 +2761,7 @@ def mutanten():
          ('AUS: eine Regel in HA stellt, unsere Sperre gilt als aus', "                if self._fremd:   # eine Regel in HA stellt gerade: unsere", "                if False:   # eine Regel in HA stellt gerade: unsere"),
          ('Anzeige: gesperrt heisst laeuft', "                erg['wort'] = 'gesperrt'\n", "                pass\n"),
          ('Anzeige: immer gesperrt', "if erg['sperre_steht'] is True:", "if True:"),
-         ('Sperre: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x)", "return any(_gleich(ak.ist_wert(self._werte, e), x)"),
+         ('Sperre: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and bool(", "return any(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and bool("),
          ('Sperre: auch von Menschenhand', " and bool(set(Z) & set(stellt_hier or {}))", ""),
          ('Sperre: ein misslungener Lauf zaehlt nicht', "= dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))", "= not str(erg.get('status')).startswith('FEHLER') and dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))"),
          ('Sperre: jede Setzung muss von uns sein', "bool(set(Z) & set(stellt_hier or {}))", "set(Z) <= set(stellt_hier or {})"),
@@ -2307,7 +2806,7 @@ def mutanten():
          ('Waechter ohne wp', "        if d.get('wp') != WAECHTER_WP:", "        if False:"),
          ('Waechter alt', "        if not -60 <= a <= ak.WAECHTER_FRISCH_S:", "        if not -60 <= a:"),
          ('Waechter nie gefragt', "            wg = self._waechter_grund()\n            if wg:\n                return wg", "            wg = None\n            if wg:\n                return wg"),
-         ('FREI_NEIN aus (Anhebung bleibt)', "            f = self._frei_grund(zusatz)\n            if f and (self._an or self._leistung_steht(self._z or {})):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet\n                self._frei_nein = f\n                return None", "            f = self._frei_grund(zusatz)\n            if False:\n                return None"),
+         ('FREI_NEIN aus (Anhebung bleibt)', "            f = self._frei_grund(zusatz)\n            if f and (self._an or self._leistung_steht(self._z or {}) or self._waechter_grund() and self._sperre_von_uns()):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet\n                self._frei_nein = f\n                return None", "            f = self._frei_grund(zusatz)\n            if False:\n                return None"),
          ('WP_STEHT_V1: angehalten zaehlt nicht', "return (a, ga) if w is None else", "return (a, ga) if True else"),
          ('sperren ohne Waechter', "wort == 'gesperrt' and 'sperren' in self.G and self._waechter_grund():", "wort == 'gesperrt' and False:"),
          ('gilt_bis aus', "            return True, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis", "            return False, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis"),

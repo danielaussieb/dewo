@@ -2040,16 +2040,16 @@ def param_heizbedarf(m, jetzt, schreiben, still, dirpfad=None, heim=None):
 # ---------------- V47 WP_GEGENPROBE_V1: eingetragene Stromaufnahme der Waermepumpe gegen die Messung ----------------
 # 23.12.2026 (Nutzer 22.12. 13:14, BAU_2026-12-84). Der Plan rechnet die Waermepumpe mit einer Leistung aus der Anlage (aufnahme_kw, ohne Angabe WK_VORGABE_KW). Gemessen am
 # Verteiler (Haus mit Puffer, 48 h, bau/selbst_besser/echt/viele): halb so gross eingetragen kostet im Januar 0,81 Euro, doppelt so gross im April 0,66 Euro, und im Januar wird das
-# Haus 0,3 Grad kaelter. Haeufigster Grund: Heizleistung statt Strom eingetragen, oder gar nichts. Hier je Kalendertag, was sie im Betrieb wirklich zieht. Der Plan nimmt es nie von
+# Haus 0,3 Grad kaelter. Haeufigster Grund: Heizleistung statt Strom eingetragen. Hier je Kalendertag, was sie im Betrieb wirklich zieht. Der Plan nimmt es nie von
 # selbst: die Karte "Was die App gelernt hat" zeigt es, die Angabe aendert der Mensch. Es zaehlen nur kalte Tage: bei mildem Wetter und beim Warmwasser im Sommer zieht eine
 # stufenlose viel weniger oder mehr, und wer die Angabe danach aenderte, laege im Winter falsch. Aus: ohne Puffer (dort ist die Angabe nur die Schwelle fuer eigenen Strom), wo
 # die App ihr die Leistung selbst vorgibt (sie saehe ihr eigenes Drosseln) und am Referenzstandort (Regler der Heizgerade; dort lernt guetegrad).
 WP_GEGENPROBE = True   # Rueckweg: sed -i 's/^WP_GEGENPROBE = True/WP_GEGENPROBE = False/' ~/modell.py
 WK = {'tage_zurueck': 9, 'zeit_s': 20, 'stunden': 22.0, 'kalt_c': 5.0,   # so viele Stunden eines Tages muessen gemessen sein; so kalt ist es im Mittel des Tages
       'lauf_h': 1.0, 'lauf_kw': 0.5, 'tief': 0.75, 'tage': (5, 14), 'summe_h': 12.0, 'alt_tage': 60,   # ein Tag zaehlt ab lauf_h; so viele Tage und Stunden braucht ein Urteil; aelter zaehlt nichts
-      'angabe': (0.25, 1.8), 'stab_kw': 1.3}   # gemessen / Angabe: ausserhalb passt sie nicht. Zu gross: eine reichlich ausgelegte stufenlose zeigt nie ihre volle Leistung, darum so tief.
+      'angabe': (0.25, 1.8), 'da': (0.6, 2.0), 'stab_kw': 1.3}   # gemessen / Angabe: ausserhalb passt sie nicht. Zu gross: eine reichlich ausgelegte stufenlose zeigt nie ihre volle Leistung, darum so tief.
 #                       lauf_kw: mancher Zaehler traegt 200 bis 400 W Dauerlast, das ist kein Verdichter. stab_kw: so viel mehr als die Angabe kann schon ein Heizstab am selben Zaehler sein (die
-#                       kleinsten haben 1,5 bis 2 kW), dann kein Urteil; zu klein gibt es also nur bei Angaben unter 1,6 kW. Gemessen an 2400 simulierten Haeusern mit richtiger Angabe (bau/
+#                       kleinsten haben 1,5 bis 2 kW), dann kein Urteil; zu klein gibt es also nur bei Angaben unter 1,6 kW, zu gross ab 2,0 kW. Gemessen an 2400 simulierten Haeusern mit richtiger Angabe (bau/
 #                       selbst_besser/akku_angabe/wp_welt400.py): 2 falsche Hinweise, mit der Zahl bei -7 Grad eingetragen 7. Der Vergleich mit der mittleren Leistung im Lauf gab an 2000 davon 819.
 WK_VORGABE_KW = 2.062   # = grundlast.WP_KW_VORGABE
 KOPF_WK = ['datum', 'lauf_kwh', 'lauf_h', 'stunden', 'aussen_c', 'hoch_kw', 'tief_kw']
@@ -2118,12 +2118,13 @@ def wk_tage(zeilen, heute):
 def wk_urteil(F, plan_kw):
     """F: wk_tage() -> {'kw': gemessen im Betrieb, 'angabe': passt | zu_gross | zu_klein, 'faelle': [...]} oder {} (noch zu wenig). Zu gross ist die Angabe erst, wenn auch die
     staerksten Stunden aller Tage weit darunter liegen (sonst traefe es jede stufenlose, die nur wenig zu tun hat), zu klein erst, wenn sie an allen Tagen fast immer weit darueber
-    lief, aber nicht so weit, dass es ein Heizstab sein kann; je ein Tag darf anders sein. 'kw' ist genau diese Zahl. Rein."""
+    lief, aber nicht so weit, dass es ein Heizstab sein kann; je ein Tag darf anders sein, aber zeigt er sie so stark wie angegeben (da), ist sie nicht zu gross. 'kw' ist genau diese Zahl. Rein."""
     if len(F) < WK['tage'][0] or sum(f[2] for f in F) < WK['summe_h'] or not plan_kw:
         return {}
     hoch, tief = sorted(f[0] for f in F)[-2], sorted(f[1] for f in F)[1]
     lo, hi = (x * plan_kw for x in WK['angabe'])
-    u = 'zu_gross' if hoch < lo else 'zu_klein' if hi < tief < plan_kw + WK['stab_kw'] else 'passt'; j = 1 if u == 'zu_klein' else 0
+    da = any(WK['da'][0] <= f[0] / plan_kw <= WK['da'][1] for f in F)
+    u = 'zu_gross' if hoch < lo and not da else 'zu_klein' if hi < tief < plan_kw + WK['stab_kw'] else 'passt'; j = 1 if u == 'zu_klein' else 0
     return {'kw': round((hoch, tief)[j], 2), 'angabe': u, 'faelle': [{'datum': f[3], 'kw': round(f[j], 2)} for f in reversed(F)]}
 
 
@@ -5418,6 +5419,7 @@ def _selftest_kern():
           and wg_(wz_(*[(0.7, 8)] * 6) + [dict(z_, datum='2026-12-1%d' % i_, aussen_c='9.0') for i_, z_ in enumerate(wz_(*[(4.0, 12)] * 9))]) == 'zu_gross')
     check('wp-strom: ein einzelner Tag (Heizstab, kaputter Wert) macht kein Urteil und verhindert keins', [f_(wz_(*[(k_, 5)] * 5 + [(e_, 5)])) for f_, k_, e_ in ((wg_, 4.0, 0.6), (wu_, 1.0, 90.0), (wg_, 0.7, 90.0), (wu_, 2.0, 0.6))] == ['passt', 'passt', 'zu_gross', 'zu_klein']
           and [f_(wz_(*[(k_, 5)] * 5 + [(e_, 5)] * 2)) for f_, k_, e_ in ((wg_, 0.7, 90.0), (wu_, 2.0, 0.6))] == ['passt'] * 2)
+    check('wp-strom: zog sie an einem Tag so viel wie angegeben, ist die Angabe nicht zu gross (Holz heizt, am Zaehler haengt Dauerlast)', [wg_(wz_(*[(0.6, 24)] * 9 + [((0.6, k_), 24)])) for k_ in (2.3, 2.5, 4.0, 7.8, 8.2)] == ['zu_gross'] + ['passt'] * 3 + ['zu_gross'])
     wv_ = lambda Z_, p_: wk_urteil(wk_tage(Z_, dt.date(2026, 12, 20)), p_); w7 = wv_(wz_(*[(9.0, 10)] * 3 + [((2.0, 3.0), 5)] * 14), 1.0); w8 = wv_(wz_(*[((0.1, 0.7), 5), ((0.1, 0.8), 5), ((0.1, 0.9), 5)] * 2), 4.0)
     check('wp-strom: die juengsten 14 Tage, Faelle aelteste zuerst, die Zahl passt zum Urteil', (w7['kw'], len(w7['faelle']), w7['faelle'][0], w7['angabe']) == (2.0, 14, {'datum': '2026-12-04', 'kw': 2.0}, 'zu_klein')
           and (w8['kw'], w8['faelle'][0]['kw'], w8['angabe']) == (0.9, 0.7, 'zu_gross'), (w7, w8))

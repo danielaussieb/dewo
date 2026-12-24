@@ -14,6 +14,8 @@ TAGE = 400          # ein Jahr und etwas: mit den Sommertagen trennt die Rechnun
 ZEIT_S = 20
 LIEF_W, LIEF_TAGE = 100.0, 14   # waermepumpe_lief: 2,4 kWh am Tag, zwei Wochen lang -- der Probelauf einer neuen zaehlt nicht
 
+PUFFER_TAGE, PUFFER_MIND, PUFFER_WARM_C, PUFFER_ZEIT_S = 14, 5, 30.0, 3   # puffer_hoechst: kuehler steht er im Sommer nur herum; auf diese Antwort wartet eine Seite
+
 
 async def waermepumpe_lief(hass, ids: list[str]) -> bool | None:
     """Hat die Waermepumpe im letzten Jahr schon geheizt (LIEF_TAGE Tage mit im Mittel mehr als LIEF_W)? None = keine Aufzeichnung ihres Stroms. Nie eine Ausnahme."""
@@ -36,6 +38,36 @@ async def waermepumpe_lief(hass, ids: list[str]) -> bool | None:
     except Exception as x:   # noqa: BLE001 -- dann weiss es niemand
         logging.getLogger(__name__).info('Einrichtung: Strom der Waermepumpe nicht lesbar (%s)', type(x).__name__)
         return None
+
+
+async def puffer_hoechst(hass, oben, strom: list[str]) -> dict:
+    """LADEZIEL_GEMESSEN_V1: wie warm wurde der Pufferspeicher in den letzten zwei Wochen oben, solange die Waermepumpe lief? -> {'puffer_hoch_c': Grad, 'puffer_meist_c': Grad} oder {} (keine
+    Aufzeichnung, zu wenige Tage). Stundenweise: was Holz oder Sonne mittags machen, zaehlt nicht. Hoch = das Zweithoechste der Tage: ein kaputter Fuehlerwert ist kein Ladeziel.
+    Meist = die Mitte der Tage: einmal in der Woche gegen Legionellen ist auch keines. Nie eine Ausnahme."""
+    try:
+        if not isinstance(oben, str) or not strom or 'recorder' not in hass.config.components:
+            return {}
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+        from homeassistant.util import dt as dt_util
+        ende = dt_util.start_of_local_day()
+        async with asyncio.timeout(PUFFER_ZEIT_S):
+            S = await get_instance(hass).async_add_executor_job(
+                lambda: statistics_during_period(hass, ende - timedelta(days=PUFFER_TAGE), ende, {oben, *strom}, 'hour', {'power': 'W', 'temperature': '°C'}, {'mean', 'max'}))
+        lief: dict = {}
+        for i in strom:
+            for r in S.get(i) or []:
+                lief[r['start']] = lief.get(r['start'], 0.0) + abs(r.get('mean') or 0.0)
+        T: dict = {}
+        for r in S.get(oben) or []:
+            if r.get('max') is not None and r['max'] >= PUFFER_WARM_C and lief.get(r['start'], 0.0) > LIEF_W:
+                t = dt_util.as_local(dt_util.utc_from_timestamp(r['start'])).date()
+                T[t] = max(T.get(t, 0.0), r['max'])
+        W = sorted(T.values())
+        return {'puffer_hoch_c': round(W[-2]), 'puffer_meist_c': round(W[(len(W) - 1) // 2])} if len(W) >= PUFFER_MIND else {}
+    except Exception as x:   # noqa: BLE001 -- dann fragt die Seite nicht
+        logging.getLogger(__name__).info('Angaben zum Haus: Temperatur des Pufferspeichers nicht lesbar (%s)', type(x).__name__)
+        return {}
 
 
 async def gas_aus_dashboard(hass) -> list[str]:

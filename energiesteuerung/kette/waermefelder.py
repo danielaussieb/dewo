@@ -1706,6 +1706,10 @@ def selftest_angabe(chk):
     chk('WF_ANGABE: Heizgrenze je Kalendertag, ohne Tagesmittel wird geheizt', w == [False, False, True, False])
     chk('WF_ANGABE: am warmen Tag kein Bedarf, am kalten wie ohne Heizgrenze', ohne_puffer_reihe([5.0] * 4, 0.2, 20.0, w) == [3.0, 3.0, 0.0, 3.0] and ohne_puffer_reihe([5.0] * 4, 0.2, 20.0) == [3.0] * 4)
     chk('WF_ANGABE: Neigung und Richtung in der Abfrage; ohne sie die des Referenzstandorts', '&tilt=30&azimuth=-90&' in om_url(52, 13, 'Europe/Berlin', 30, -90) and '&tilt=%d&azimuth=%d&' % (SOLAR_TILT, SOLAR_AZIMUT) in om_url(52, 13, 'Europe/Berlin'))
+    vor = basis_anlage.HAUS_WUNSCH[0]
+    chk('HAUS_WUNSCH: ohne Angabe die 20 Grad der Gradtagzahl, 1,5 Grad waermer gewuenscht 1,5 Grad mehr, kaelter weniger', [normal_wunsch(vor + x, 'Angabe des Standorts (Kennwert x)') for x in (0.0, 1.5, -2.0)] == [20.0, 21.5, 18.0])
+    chk('HAUS_WUNSCH: ein gemessener Bedarf enthaelt die Raumtemperatur schon', normal_wunsch(vor + 2, 'der Messung an der Waermepumpe (x 0.2)') == normal_wunsch(vor + 2, 'der bestaetigten Messung (x 0.2)') == 20.0)
+    chk('HAUS_WUNSCH: der Verbrauch im Jahr auch', normal_wunsch(vor - 2, verlust_angabe([{'platz': 'haus', 'id': 'h', 'kennwerte': {'heizwaerme_kwh_jahr': 21000}}])[1]) == 20.0)
     alt = basis_anlage, ha, _ohne, _rolle, _zugang
     try:
         A = {}; ov = ['puffer.inhalt_kwh']; bef = []; gefragt = []; antwort = {}
@@ -2641,6 +2645,9 @@ HEIZWAERME_KENNWERT = 'heizwaerme_kwh_jahr'        # Kennwert am Haus: die Zahl,
 HEIZWAERME_GRENZEN = (500.0, 500000.0)               # dieselben Grenzen wie im Katalog: was die Einrichtung annimmt, rechnet der Plan auch
 GRADTAGE_JAHR_KD = 3500.0                          # Gradtagzahl 20/15 eines ueblichen Jahres in Deutschland [K x Tage]
 VERLUST_VORGABE_KW_K = 0.25                        # uebliches Einfamilienhaus: 21.000 kWh im Jahr
+# HAUS_WUNSCH_V1 (24.12.2026, Hausregel 'Wunschtemperatur'): die 20 Grad der Gradtagzahl 20/15 sind das ganze Haus samt kuehler Raeume, Sonne und Bewohnern; im Wohnraum gehoeren dazu die 22 Grad
+# der Vorgabe (basis.anlage.HAUS_WUNSCH, dieselbe Zahl wie im Verteiler). Wer es dort 1 Grad waermer will, braucht im ganzen Haus 1 Grad mehr. Ohne Angabe rechnet der Plan wie vorher.
+HAUS_WUNSCH = True                                 # Rueckweg False: 20 Grad in jedem Haus
 HEIZGRENZE_VORGABE_C = 15.0                        # Tagesmittel, ab dem die Heizung aus bleibt (die 15 der Gradtagzahl)
 PUFFER_MAX_VORGABE_C = 80.0                        # heisser macht die Sonne den Puffer nicht (Angabe max_c am Puffer; dieselbe Vorgabe wie PUFFER_MAX_C im Verteiler)
 SOLAR_REF_M2 = 11.0                                # Apertur der Kollektoren, an denen fortschreibung.SOLAR_P/_Q geeicht sind
@@ -2695,6 +2702,13 @@ def b2_regler_fehlen():
             if 'HTTP 404' in str(e):
                 return True
     return False
+
+
+def normal_wunsch(wunsch_c, quelle):
+    """HAUS_WUNSCH_V1: die Bezugstemperatur der Reihe an einem Haus ohne Regler: HAUS_T_REF, verschoben um das, was die Wunschtemperatur neben der Vorgabe liegt. quelle = woher der Verlust je
+    Kelvin kommt: was an der Waermepumpe gemessen ist ('der Messung ...', 'der bestaetigten Messung ...') und was die Bewohner im Jahr verbraucht haben ('Heizwaerme im Jahr ...'), enthaelt ihre
+    Raumtemperatur schon. Rein."""
+    return HAUS_T_REF if quelle.startswith(('der ', 'Heizwaerme im Jahr')) else HAUS_T_REF + wunsch_c - basis_anlage.HAUS_WUNSCH[0]
 
 
 def warme_tage(achse, tag_q, grenze_c):
@@ -2895,17 +2909,23 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
             omj, _abruf, wi = om_mit_speicher(u, holen=_holen)
     if wi.get('wetter_quelle') == 'live':
         wi['wetter_grund'] = wetter_merken(u, omj, wi['wetter_stand'])
+    wunsch = None
     try:
         normal = float(ha('/api/states/' + HAUS_NORMAL_EID)['state'])
         if not (HAUS_NORMAL_MIN <= normal <= HAUS_NORMAL_MAX):
             raise ValueError('%.1f ausserhalb %.0f..%.0f' % (normal, HAUS_NORMAL_MIN, HAUS_NORMAL_MAX))
         nq = 'Regler haus_mittel_normal_c'
     except (Exception, SystemExit) as _e:
-        normal, nq = HAUS_T_REF, 'Vorgabe' if mit_puffer and 'HTTP 404' in str(_e) else 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
+        ohne_regler = 'HTTP 404' in str(_e)
+        normal, nq = HAUS_T_REF, 'Vorgabe' if mit_puffer and ohne_regler else 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
+        if HAUS_WUNSCH and ohne_regler:   # HAUS_WUNSCH_V1: diesen Regler gibt es nur am Referenzstandort
+            wunsch = basis_anlage.haus_wunsch()['normal']
     try:
         grenze = basis_anlage.angabe('haus', 'heizgrenze_c', HEIZGRENZE_VORGABE_C) if WF_ANGABE else 99.0   # WF_ANGABE_V1
         from zoneinfo import ZoneInfo
         kw_k, kq, heiz = (kw_k, kq, None) if wetter else heiz_lerner(kw_k, kq, geschaetzt, omj, dt.datetime.now(ZoneInfo(tz)), '--publish' in ARGS)   # HEIZ_LERNER_V1
+        if wunsch is not None and normal_wunsch(wunsch, kq) != normal:
+            normal, nq = normal_wunsch(wunsch, kq), 'der Wunschtemperatur %.1f C' % wunsch
         warm = warme_tage(achse, tag_q, grenze)
         bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal, warm)
     except ValueError as _e:

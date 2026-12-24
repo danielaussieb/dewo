@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.49.0 (App) mit der Integration 1.46.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.50.0 (App) mit der Integration 1.47.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -78,8 +78,8 @@ DEWO Energiesteuerung &rarr; **Konfigurieren**. Du gehst mit &bdquo;Weiter&ldquo
    und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler, fragt
    die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja). Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t; daf&uuml;r legt sie nichts an.
    Gibt es einen Wert in deinem Haus nicht, w&auml;hlst du **&bdquo;Gibt es bei mir nicht&ldquo;**. F&auml;llt dadurch ein ganzer Teil weg, sagt es der Dialog
-   sofort; womit die App sonst stattdessen rechnet, steht in der Zusammenfassung am Ende. Die Antwort bleibt gemerkt und steht unter &bdquo;Neu
-   konfigurieren&ldquo; wieder da. Ohne dynamischen Strompreis gen&uuml;gt der feste Preis
+   sofort; womit die App sonst stattdessen rechnet, steht in der Zusammenfassung am Ende. Die Antwort bleibt gemerkt und steht unter &bdquo;Alles
+   noch einmal durchgehen&ldquo; wieder da. Ohne dynamischen Strompreis gen&uuml;gt der feste Preis
    von deiner Rechnung; liefert dein Preis-Sensor B&ouml;rsenpreise, fragt die Einrichtung nach Aufschlag und Mehrwertsteuer. Mit Akku
    braucht sie seine nutzbare Gr&ouml;&szlig;e in kWh (steht im Datenblatt). Kennst du sie oder den Strompreis nicht, rechnet die App vorerst mit 5 kWh und 37 Cent; der Abschluss sagt es. Soll die App ein Ger&auml;t stellen und fehlt
    ihr daf&uuml;r ein Wert, fragt sie danach; bleibt er leer, plant sie nur, und der Abschluss sagt es.
@@ -112,7 +112,7 @@ Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App blei
 **Heizkurve:** die Einrichtung fragt, ob die Steuerung die Heizkurve deiner Heizung verschieben darf (so holt sie Sonnenstrom als W&auml;rme
 ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
 Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
-du &bdquo;Nein&ldquo;. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
+du &bdquo;Nein&ldquo;. Unter &bdquo;Alles noch einmal durchgehen&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
 
 **Warmwasser und Speicher:** Ein Pufferspeicher h&auml;lt Wasser f&uuml;r die Heizung, ein Warmwasserspeicher (Boiler) das Wasser zum Duschen und Sp&uuml;len. Ein Kombispeicher macht
 beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)&ldquo; und &bdquo;Heizung oder Fernw&auml;rme, mit eigenem Warmwasserspeicher&ldquo;; dann fragt die
@@ -122,7 +122,7 @@ auf weniger als 50 &deg;C, wird das Warmwasser nicht 45 &deg;C warm; das sagt di
 **E-Auto ohne steuerbare Wallbox:** ein Ladekabel an der Steckdose kann die App nicht schalten. Misst ein Zwischenz&auml;hler das Laden, tr&auml;gst du ihn
 als Ladeleistung ein; dann rechnet der Plan das Laden mit. Ohne ihn fehlt es im Plan. Nach zwei Ladungen sch&auml;tzt die App w&auml;hrend des Ladens, wie lange es noch
 dauert, und plant Akku und Haushaltsger&auml;te darum herum; im Text steht dann &bdquo;gesch&auml;tzt&ldquo;. Besser ist eine steuerbare Wallbox: erst damit l&auml;dt das Auto mit
-deiner Sonne. Kommt sie sp&auml;ter dazu, richtest du sie in evcc ein und w&auml;hlst unter &bdquo;Neu konfigurieren&ldquo; statt des Ladekabels die Wallbox.
+deiner Sonne. Kommt sie sp&auml;ter dazu, richtest du sie in evcc ein und w&auml;hlst unter &bdquo;Alles noch einmal durchgehen&ldquo; statt des Ladekabels die Wallbox.
 
 **Zwei Autos an einer Wallbox:** kennt evcc mehrere Autos, aber nur einen Ladepunkt, sagt die App, wann nach der laufenden Ladung noch Sonne f&uuml;r das andere Auto
 &uuml;brig ist und wenn eins bis zu einer Uhrzeit geladen sein soll, aber nicht steckt. Umstecken musst du selbst.
@@ -151,8 +151,8 @@ Unm&ouml;gliches heraus, sagt sie, was wahrscheinlich andersherum z&auml;hlt.
 **Akku am Hybrid-Wechselrichter:** Den Verbrauch deines Hauses kennt die App dort schon aus dem Ausgang des Wechselrichters. Laden und Entladen braucht sie trotzdem, um die Kosten mit und
 ohne Steuerung zu vergleichen. Darum fragt die Einrichtung nach dem Wert; die Antwort ist freiwillig und l&auml;sst sich sp&auml;ter unter &bdquo;Dein Haus&ldquo; beim Akku nachtragen.
 
-**Sp&auml;ter etwas &auml;ndern:** Einzelne Dinge &auml;nderst du auf der Seite &bdquo;Einrichtung&ldquo; (siehe &bdquo;Anlage &auml;ndern&ldquo;). Alles noch einmal durchgehen kannst du unter Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr;
-DEWO Energiesteuerung &rarr; Men&uuml; am Eintrag &rarr; **Neu konfigurieren**: Das zeigt den Stand von heute, dazu nur Felder, die n&ouml;tig sind; freiwillige Sensoren tr&auml;gst du auf der Seite &bdquo;Einrichtung&ldquo; nach. Zahlen, die du nicht angegeben hast, stehen als angenommen da. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
+**Sp&auml;ter etwas &auml;ndern:** Einzelne Dinge &auml;nderst du auf der Seite &bdquo;Einrichtung&ldquo; (siehe &bdquo;Anlage &auml;ndern&ldquo;). Ganz unten steht dort auch
+**Alles noch einmal durchgehen**. Das zeigt den Stand von heute, dazu nur Felder, die n&ouml;tig sind; freiwillige Sensoren tr&auml;gst du auf der Seite &bdquo;Einrichtung&ldquo; nach. Zahlen, die du nicht angegeben hast, stehen als angenommen da. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
 Assistant einen eingerichteten Sensor gerade nicht (zum Beispiel nach einem Neustart), steht er weiter in seinem Feld, und der Abschluss nennt
 ihn. Gibt es ihn nicht mehr, w&auml;hlst du dort den neuen. F&auml;llt mit deiner &Auml;nderung etwas weg, das heute l&auml;uft, steht es im Abschluss ganz oben. Wartet
 noch ein gesendeter Entwurf auf das &Uuml;bernehmen, sagt es die erste Seite.
@@ -166,7 +166,7 @@ der zuerst das Warmwasser l&auml;dt, plant die Steuerung Holz auch f&uuml;r das 
 **&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. Du &uuml;bernimmst ihn
 auf der Seite &bdquo;Einrichtung&ldquo;: Nach der letzten Frage kommst du direkt dorthin. Gehst du vorher weg, steht dort weiter der Knopf **&bdquo;&Uuml;bernehmen&ldquo;** (nur Administratoren). Du siehst zuerst, was sich &auml;ndert und je Ger&auml;t, ob sein Schalt-Test weiter gilt, ob es einen neuen braucht oder nur geplant wird,
 dann tippst du unten auf &bdquo;&Uuml;bernehmen&ldquo;. Die App startet danach selbst neu (etwa eine Minute); geht das nicht, sagt die Seite, wo du sie neu startest.
-Von da an plant und lernt sie von selbst und meldet sich, wenn etwas nicht stimmt. Das &Uuml;bernehmen schaltet nie etwas: jedes neue Ger&auml;t pr&uuml;fst du danach einzeln (Schalt-Test) und schaltest es dann ein.
+Von da an plant und lernt sie von selbst und meldet sich, wenn etwas nicht stimmt. Das &Uuml;bernehmen schaltet nie etwas: jedes neue Ger&auml;t pr&uuml;fst du danach einzeln (Schalt-Test) und schaltest es dann ein. Ein neues Haus zeigt erst nur an, siehe &bdquo;Nur zeigen, nichts schalten&ldquo;.
 Zur&uuml;ck geht es auf derselben Seite mit &bdquo;Letzte &Uuml;bernahme r&uuml;ckg&auml;ngig machen&ldquo; und &bdquo;Zur&uuml;ckholen&ldquo;. Der Punkt steht unter &bdquo;Allgemein&ldquo;; wartet gerade ein neuer Entwurf, steht er bei &bdquo;&Uuml;bernehmen&ldquo;. Auch Sensoren und Zahlen, die du
 davor auf der Seite &bdquo;Einrichtung&ldquo; ge&auml;ndert hattest, kommen wieder; was du seitdem eingetragen hast, bleibt. Wer die Steuerung mit eigenem
 Rechner betreibt, &uuml;bernimmt weiter mit dem Werkzeug der Einrichtung &ndash; dort lehnt die App das &Uuml;bernehmen ab, damit nie zwei Stellen
@@ -184,12 +184,16 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   den Feineinstellungen (woraus es laufen darf, Schutz, Reihenfolge). **&Uuml;bernehmen** (nur Admin) legt es in der
   App an &ndash; noch nicht eingeschaltet.
 - **Steuerung f&uuml;r ein vorhandenes Ger&auml;t:** das Ger&auml;t antippen. **Steuerung einrichten** f&uuml;hrt in denselben Assistenten.
-- **Schalt-Test:** Die Steuerung schaltet es einmal &uuml;ber den echten Weg und stellt
-  es zur&uuml;ck. Du siehst dabei jeden Schritt: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt. Die Seite darfst du verlassen, der
+- **Schalt-Test:** Er schaltet das Ger&auml;t echt. Vorher steht da, was gleich passiert und wie lange es dauert; erst nach deinem Ja geht es los. Die App schaltet ein, sieht nach,
+  ob das Ger&auml;t wirklich l&auml;uft, und stellt es zur&uuml;ck. Eine W&auml;rmepumpe l&auml;uft dabei einmal &uuml;ber ihre Mindestlaufzeit. L&auml;uft das Ger&auml;t schon, pr&uuml;ft sie die andere Richtung.
+  Geht es gerade nicht, steht da, warum und ab wann. H&auml;lt nur eine Regel deines Hauses den Test auf (zum Beispiel &bdquo;kein Netzstrom f&uuml;r die W&auml;rmepumpe&ldquo;), kannst du **&bdquo;Trotzdem jetzt testen&ldquo;** w&auml;hlen:
+  Das gilt f&uuml;r diesen einen Test, danach gilt die Regel wieder. Schutzregeln des Ger&auml;ts gelten immer. Willst du jetzt nicht schalten, pr&uuml;ft die App nur die Verbindung;
+  dann steht am Ger&auml;t &bdquo;Erster echter Start steht noch aus&ldquo;.
+  F&auml;llt die App mitten im Test aus, stellt sie das Ger&auml;t nach ihrem Neustart zur&uuml;ck.
+  Du siehst jeden Schritt: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt. Die Seite darfst du verlassen, der
   Test l&auml;uft weiter. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund, dazu
   **Einschalten**, **Noch einmal pr&uuml;fen** und **Alle Schalt-Tests ansehen**. Ein Test gilt 30 Tage; ab Tag 21 erneuert
   die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er auch am eingeschalteten Ger&auml;t.
-  Bei W&auml;rmepumpe, Betriebsart und Thermostat pr&uuml;ft er nur den Befehl: Sieh beim ersten Einschalten einmal nach, ob das Ger&auml;t wirklich folgt.
 - **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
   auch die Tests, die die App selbst f&auml;hrt. Auf dem Dashboard sagt der Sensor **Schalt-Test** dasselbe.
 - **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. &Auml;nderst du, wor&uuml;ber geschaltet wird, kommt davor ein Schalt-Test. Andere Ger&auml;te schaltest du vorher selbst aus.
@@ -369,9 +373,29 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 ### Netz
 
-- **Hausanschluss: So viel darf das Haus aus dem Netz ziehen, w&auml;hrend der Hausakku l&auml;dt** (fortgeschritten): 0 bis 100 kW, Vorgabe 0 kW. 0 hei&szlig;t ohne Grenze. Zieht das Haus schon viel, l&auml;dt der Akku weniger, sp&auml;ter oder gar nicht. Andere Ger&auml;te bremst die App damit nicht. Zieht das Haus l&auml;nger mehr, bekommst du eine Meldung.
+- **Hausanschluss: So viel darf das Haus h&ouml;chstens aus dem Netz ziehen** (fortgeschritten): 0 bis 100 kW, Vorgabe 0 kW. 0 hei&szlig;t ohne Grenze. Zieht das Haus mehr, l&auml;dt zuerst der Hausakku nicht mehr aus dem Netz. Reicht das nicht, schaltet die App nacheinander f&uuml;r mindestens 15 Minuten aus, was sie stellt und dessen Leistung sie kennt: Heizstab und andere Ger&auml;te, zuletzt die W&auml;rmepumpe. Ist nicht f&uuml;r alles Platz, geht die W&auml;rmepumpe vor. Nicht gebremst werden: eine W&auml;rmepumpe &uuml;ber SG-Ready, laufende Haushaltsger&auml;te, Herd, Licht und die Wallbox. Bleibt es zu viel, bekommst du eine Meldung.
 
 <!-- EINSTELLUNGEN_AUTO aus -->
+
+## Das gilt in deinem Haus
+
+Am Ende der Einrichtung und sp&auml;ter unter Konfigurieren &rarr; **&bdquo;&#128203; Das gilt in deinem Haus&ldquo;** stehen die Regeln, nach denen die App plant, auf einer Seite. Alles ist mit
+&uuml;blichen Werten vorausgef&uuml;llt. Passt etwas nicht, &auml;nderst du es dort, sonst tippst du auf &bdquo;Weiter&ldquo;. Gezeigt wird nur, was in deinem Haus etwas bewirkt.
+
+- **Wohnr&auml;ume:** die Wunschtemperatur (&uuml;blich 22 &deg;C) und nie k&auml;lter als (&uuml;blich 20,5 &deg;C). Mit der Wunschtemperatur sch&auml;tzt die App, wie viel W&auml;rme das Haus braucht.
+  Kennt sie deinen Verbrauch im Jahr, steckt deine Raumtemperatur schon darin, und die Seite fragt nicht danach. Heizt ihr auch mit Holz, darf das Haus bis zur unteren Grenze abk&uuml;hlen,
+  w&auml;hrend der Plan auf Sonne wartet. Darf die W&auml;rmepumpe Netzstrom nehmen, muss es nicht warten, und die Seite fragt nicht nach der Grenze. Den Heizk&ouml;rper oder den Raumregler stellst du wie bisher selbst.
+- **Warmwasser, Pufferspeicher und Hausakku:** ab wann das Warmwasser zu kalt ist, wie warm der Pufferspeicher h&ouml;chstens wird und welcher Rest im Akku dem Haus bleibt. Macht die
+  W&auml;rmepumpe das Warmwasser, verlangt der Plan nie mehr, als sie im Speicher schafft. L&auml;dt sie den Pufferspeicher daf&uuml;r nicht warm genug, fragt die Seite nicht danach.
+- **W&auml;rmepumpe ohne Pufferspeicher:** Sie heizt nach ihrer eigenen Regelung, die App l&auml;sst sie bei Sonne nur mehr heizen. Daf&uuml;r braucht sie ihre Stromaufnahme und die h&ouml;chste
+  Temperatur f&uuml;r Haus oder Warmwasser. Erst dann stehen auch Laufzeit, Pause und Ruhezeiten auf der Seite.
+- **W&auml;rmepumpe:** wie lange sie mindestens am St&uuml;ck l&auml;uft und wie lange sie danach aus bleibt (&uuml;blich je 30 Minuten). Sch&uuml;tzt der Hersteller oder die App sie strenger, gilt der strengere Wert.
+- **Ruhezeiten der W&auml;rmepumpe:** etwa &bdquo;22:00-06:00&ldquo;, wenn man sie nachts h&ouml;rt. Mehrere Zeiten trennst du mit Komma. In dieser Zeit plant die App keinen Lauf, und ein laufender endet; sie heizt
+  vorher so weit wie m&ouml;glich vor und beginnt gleich danach wieder. Am Tag m&uuml;ssen mindestens 4 Stunden am St&uuml;ck frei bleiben. Ganz abschalten kann die App deine W&auml;rmepumpe nicht in jedem Haus:
+  nicht &uuml;ber evcc, nicht ohne Pufferspeicher, nicht ohne eigenen Schalter oder Kontakt zum Sperren und nicht, wenn sie Netzstrom f&uuml;r den Grundbedarf nehmen darf. Dann sagt es die Seite, und du stellst die Ruhezeit auch an der W&auml;rmepumpe selbst ein.
+
+Unter Konfigurieren nennt die Seite dazu, was bei den Zielen und Einstellungen gilt. Leerst du dort ein Feld, gilt wieder der &uuml;bliche Wert. Gibt es
+keinen, f&auml;llt die Angabe weg. Hast du sie schon bei der Einrichtung gemacht, sagt die Seite, wo du sie wegnimmst.
 
 ## Ziele des Hauses
 
@@ -400,7 +424,7 @@ und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;c
 
 Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 
-- **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Wer schaltet was&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.
@@ -417,20 +441,30 @@ Entwarnung, wenn es wieder gut ist, und &bdquo;Steuerung meldet sich nicht&ldquo
 **Systemcheck** (Klartext) und **Systemcheck Problem** (an/aus). Gemeldet wird auch, wenn der Schalt-Test eines eingeschalteten Ger&auml;ts
 bis Tag 28 nicht erneuert ist.
 
+**Grenze am Hausanschluss:** Tr&auml;gst du sie ein, schaut die App jede Minute auf den Stromz&auml;hler. Zieht das Haus zu viel, pausiert erst das Unwichtigere.
+Passt die W&auml;rmepumpe nicht mehr hinein, macht zum Beispiel ein Heizstab ihr Platz. Bekommt sie zwei Stunden lang keinen, versucht sie es einmal trotzdem; klappt das nicht, bekommst du eine Meldung.
+Eine W&auml;rmepumpe &uuml;ber SG-Ready bremst die App damit nicht, ein Schalt-Test achtet nicht auf die Grenze: teste nicht, w&auml;hrend Herd und Wallbox laufen.
+Meldet der Stromz&auml;hler nichts, h&auml;lt die Grenze nichts an. Gilt bei dir &bdquo;kein Netzstrom f&uuml;r die W&auml;rmepumpe&ldquo;, bleibt sie dann nach etwa einer halben Stunde aus, bis er wieder z&auml;hlt.
+
 ## Mehrere Tage voraus
 
 Die Steuerung plant nicht nur heute und morgen, sondern sieben Tage voraus: Sonne, K&auml;lte und Schnee der n&auml;chsten Tage flie&szlig;en in den
 Plan f&uuml;r Akku, Puffer und Ger&auml;te ein (zum Beispiel heute mehr W&auml;rme in den Puffer, wenn morgen tr&uuml;b und kalt wird). Schnee auf den
 Modulen rechnet sie als weniger Sonne. Ab zwei Autos an evcc plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl.
 
-## Anhalten und Not-Aus
+## Nur zeigen, nichts schalten
 
-Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; unten **&bdquo;Anhalten und Automatik&ldquo;** aufklappen:
+Ein Schalter gilt f&uuml;r das ganze Haus samt W&auml;rmepumpe. Die App liest, rechnet und zeigt dann alles weiter, auch die geplanten Balken im Zeitplan, schaltet aber nichts.
+Oben auf der Seite &bdquo;Strom + W&auml;rme&ldquo; steht das deutlich, dazu, was ohne die App weiterl&auml;uft (evcc, der Wechselrichter, deine eigenen Automationen): Das kann die App nicht abschalten.
 
-- **&bdquo;Akku-Steuerung anhalten&ldquo;** (ohne Akku hei&szlig;t der Knopf &bdquo;Ger&auml;te-Steuerung anhalten&ldquo;) &ndash; jeder im Haus kann das. Die Akkus gehen in ihren Grundzustand; &bdquo;wieder an&ldquo; nur ein Admin.
-- **&bdquo;W&auml;rmepumpe anhalten&ldquo;** &ndash; jeder; &bdquo;wieder nach Plan&ldquo; nur ein Admin. Das Anhalten der Akkus trifft die W&auml;rmepumpe nicht.
+- **Neues Haus:** Es startet immer so. Sieh dir ein paar Tage an, was die App tun w&uuml;rde, und tippe dann oben auf **&bdquo;Ab jetzt stellen&ldquo;**. Danach pr&uuml;fst du unter &bdquo;Einrichtung&ldquo;
+  jedes Ger&auml;t einmal mit dem Schalt-Test und schaltest es ein. Ohne bestandenen Test schaltet die App ein Ger&auml;t nie.
+- **Sp&auml;ter wieder nur zeigen:** auf der Seite &bdquo;Strom + W&auml;rme&ldquo; unten **&bdquo;Steuerung&ldquo;** aufklappen, dort **&bdquo;Nur zeigen, nichts schalten&ldquo;**. Das kann jeder im Haus; wieder stellen lassen nur ein Admin.
+  Die Ger&auml;te gehen in ihren Grundzustand, eine laufende W&auml;rmepumpe erst nach ihrer Mindestlaufzeit. Nach &bdquo;Ab jetzt stellen&ldquo; geht alles ohne neuen Schalt-Test weiter.
+- **Ein einzelnes Ger&auml;t** schaltest du unter &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Ger&auml;te&ldquo; aus.
 - **Ganz aus:** Einstellungen &rarr; Apps &rarr; DEWO Energiesteuerung &rarr; **Stoppen**. Der Motor beendet sich in h&ouml;chstens 50 Sekunden.
   Schweigt der Motor 18 Minuten, stellt die Integration die Ger&auml;te, die sie &uuml;ber Home Assistant erreicht, einmal in ihren Grundzustand.
+- **Entfernst du die Integration,** geht die App von selbst auf &bdquo;Nur zeigen&ldquo;. Entferne deshalb zuerst die Integration und dann die App.
 
 ## Protokoll herunterladen
 
@@ -482,7 +516,9 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
   passenden Stand zur&uuml;ck (den Ordner aus dem Stand des Repositorys der vorigen Fassung, von Hand) und Home Assistant neu starten.
 - **Ganz entfernen:** Zuerst auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ger&auml;te&ldquo; jedes Ger&auml;t antippen, das auf &bdquo;an&ldquo; steht, und
   &bdquo;Ausschalten&ldquo; w&auml;hlen. Danach zwei Minuten warten. Dann l&auml;uft alles wieder von selbst, so wie ohne die App. Sonst bleibt stehen,
-  was die App zuletzt gestellt hat, zum Beispiel ein gesperrter Akku oder eine ausgeschaltete W&auml;rmepumpe. Dann Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; &rarr; L&ouml;schen; danach die Integration im
+  was die App zuletzt gestellt hat, zum Beispiel ein gesperrter Akku oder eine ausgeschaltete W&auml;rmepumpe. Vergisst du es, holt das L&ouml;schen der
+  Integration es nach, solange die App noch l&auml;uft; danach schaltet die App nichts mehr. Entferne sie
+  auch dann erst nach zwei Minuten. Dann Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; &rarr; L&ouml;schen; danach die Integration im
   Marketplace entfernen (bzw. den Ordner `/config/custom_components/energiesteuerung` l&ouml;schen) und Home Assistant neu starten; dann
   die App deinstallieren (ihre Daten gehen mit) und das Repository unter Apps &rarr; Repositories entfernen. Der Ordner
   `/config/energiesteuerung/` (Entwurf, Protokoll der Integration) bleibt liegen, bis du ihn l&ouml;schst.

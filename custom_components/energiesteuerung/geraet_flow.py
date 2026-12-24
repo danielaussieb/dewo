@@ -656,6 +656,12 @@ def dieselbe_messung(da, W, F, eigen=None):
 SCHALT_FELDER = ('kontakt_', 'thermostat', 'zahl', 'ls_entity', 'ba_entity', 'fs_knopf')
 
 
+def stellwege_griffe(standort, name=str):
+    """ZWEI_SCHREIBER_V1 (Gegenleser 24.12.2026): GET standort (griffe) -> [{id, name, block}] in der Form von vorhandene(): was die App an Akku und Waermepumpe ueber Home Assistant
+    stellt, kann nicht zugleich der Schalter eines Geraets sein -- das sagte erst die App nach der letzten Seite. Rein."""
+    return [{'id': 'griffe:' + p, 'name': name(p), 'block': _kopie(g)} for p, g in sorted(_d(_d(standort).get('griffe')).items()) if isinstance(g, dict)]
+
+
 def schon_geschaltet(da, W, F, eigen=None):
     """SCHALTER_FREI_V1: was schon ein anderes Geraet der Steuerung schaltet, faellt hier auf und nicht erst nach der letzten Seite."""
     B = {e for x in da or () if x['id'] != eigen and x['block'] is not None for e in entities(_d(x['block'].get('schalten')))}
@@ -1080,7 +1086,7 @@ def felder_ziel(g, V):
             L += _felder_einmal(z, zv, ('dauer_min',))
         if FERNSTART and 'start_erkennen' in zv:   # START_ERKENNEN_V1
             L.append({'id': 'start_erkennen', 'k': ERKENNEN_FRAGE, 'art': 'bool', 'vor': z.get('start_erkennen', zv.get('start_erkennen')) is True, 'pflicht': False})
-    elif art == 'ueberschuss':
+    elif art == 'ueberschuss' and not (LADESCHALTER and 'speicher' in zv):   # LADESCHALTER_V1: den Speicher laedt der Plan bis zum Ladeziel, eine Tagesmenge beachtet dort niemand
         L.append(_f_zahl('budget_tag', 'H\u00f6chstens am Tag (kWh)', z.get('budget_kwh_tag'), lo=0, hi=1000, einheit='kWh'))
     elif art == 'frist':   # FRIST_V1 (Verteiler V147): Aufgabe mit Frist
         L += _f_wert('alle_tage', 'Sp\u00e4testens alle (Tage)', z.get('alle_tage'), zv.get('alle_tage'), 1, 60, 'Tage')
@@ -1523,7 +1529,8 @@ def nimm_ziel(g, V, W, F):
             z['start_erkennen'] = W['start_erkennen'] is True
         _nimm_popup(z, W, F)
     elif art == 'ueberschuss':
-        z['budget_kwh_tag'] = W.get('budget_tag')
+        if 'budget_tag' in W:   # am Ladeschalter eines Speichers fragt niemand danach; die Zahl der Vorlage bleibt stehen, weil die App dort eine verlangt
+            z['budget_kwh_tag'] = W.get('budget_tag')
     elif art == 'frist':   # FRIST_V1
         z['alle_tage'] = _wert_pflicht(W, F, 'alle_tage')
         z['dauer_min'] = W.get('dauer_min')
@@ -1867,6 +1874,7 @@ class AssistentMixin:
     _g = None
     _aendern = None
     _da = None        # GERAET_AN_V1: was die App schon kennt (None = noch nicht gefragt)
+    _griffe: list = []   # ZWEI_SCHREIBER_V1: was die App an Akku und Waermepumpe ueber Home Assistant stellt
     _name = None      # GERAET_AN_V1: der Name vor dem Fund an der Messung
     _nochmal = frozenset()   # Seiten, die noch einmal gezeigt werden, weil eine fruehere Antwort sie aendert
     _dran = None      # GERAET_KURZ_V1: die Seiten, die der Mensch schon hatte
@@ -1913,7 +1921,9 @@ class AssistentMixin:
         if not await self._darf_uebernehmen():
             return []
         k = (self.hass.data.get(DOMAIN) or {}).get(self._eintrag_id())
-        L = vorhandene(await standort_holen(self.hass), getattr(k, 'data', None), _satz.name_klar)
+        from . import kern as _kern
+        st = await standort_holen(self.hass)
+        L, self._griffe = vorhandene(st, getattr(k, 'data', None), _satz.name_klar), stellwege_griffe(st, _kern.griff_teil)
         ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN)   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
         return [x for x in L if x['block'] is not None or x['platz'] != 'heizstab' or not ohne]
 
@@ -2094,10 +2104,10 @@ class AssistentMixin:
                 eigen = (self._aendern or self._an)['id']
                 neu_ = {f['id']: W.get(f['id']) for f in L if W.get(f['id']) != f.get('vor') or self._aendern is None}
                 dieselbe_messung(self._da, neu_, F, eigen)
-                schon_geschaltet(self._da, neu_, F, eigen)
+                schon_geschaltet((self._da or []) + self._griffe, neu_, F, eigen)
             elif sid == 'schalten' and not F:   # GERAET_AN_V1: dieselbe Messung = dasselbe Geraet, auch wenn der Mensch es neu anlegen wollte
                 x = dieselbe_messung(self._da, W, F)
-                schon_geschaltet(self._da, W, F)
+                schon_geschaltet((self._da or []) + self._griffe, W, F)
                 self._name = self._g.get('name') if self._name is None else self._name   # so hiess es vorher: waehlt er danach eine andere Messung, steht es wieder allein
                 self._an = x
                 self._g = dict(_kopie(self._g), name=x['name'] if x else self._name_da(W) if self._name == anzeige(_d(self._V.get(self._g['vorlage'])), self._g['vorlage']) else self._name)
@@ -2133,7 +2143,7 @@ class AssistentMixin:
         L = self._mit_angebot(sid, L)
         self.grenzen = {f['k']: [f['lo'], f['hi']] for f in L if f.get('art') == 'zahl' and f.get('lo') is not None and f.get('hi') is not None}   # BLAETTERN_V1: die Seite nennt sie, wenn eine Zahl nicht passt
         return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema(L), fehler or eingabe, user_input or eingabe), errors=fehler,
-                                    description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon(self._da, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App'))
+                                    description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon((self._da or []) + self._griffe, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App'))
 
     def _name_da(self, W):
         """NAME_DA_V1: ohne eigenen Namen heisst das Geraet wie in Home Assistant: der Schalter, sonst das Geraet hinter dem Knopf oder der Messung."""

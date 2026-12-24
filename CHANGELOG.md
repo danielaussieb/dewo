@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.47.0 (Integration) und 0.50.0 (App)
+
+- **Nur zeigen, nichts schalten:** Ein Schalter f&uuml;r das ganze Haus samt W&auml;rmepumpe. Die App rechnet und zeigt weiter, was sie tun w&uuml;rde, schaltet aber nichts. Er ersetzt &bdquo;Steuerung anhalten&ldquo; und &bdquo;W&auml;rmepumpe anhalten&ldquo;.
+- **Neues Haus:** Es startet mit &bdquo;Nur zeigen&ldquo;. Oben auf der Seite steht &bdquo;Ab jetzt stellen&ldquo;. Bei bestehenden H&auml;usern &auml;ndert sich nichts.
+- **Schalt-Test:** Er schaltet jetzt jedes Ger&auml;t echt und sieht nach, ob es wirklich l&auml;uft. Vorher steht da, was passiert und wie lange es dauert. H&auml;lt ihn eine Regel deines Hauses auf, gibt es &bdquo;Trotzdem jetzt testen&ldquo;, einmalig.
+- **Integration entfernt:** Die App geht dann von selbst auf &bdquo;Nur zeigen&ldquo;.
+- **Das gilt in deinem Haus:** Alle Regeln, nach denen die App plant, stehen auf einer Seite: Wunschtemperatur, untere Grenze, Laufzeiten und Ruhezeiten der W&auml;rmepumpe. Das meiste l&auml;sst sich dort gleich &auml;ndern.
+- **Einrichtung:** Sie hat nur noch einen Weg, unsere Seite &uuml;ber das Zahnrad. Zur&uuml;ck geht darin Schritt f&uuml;r Schritt. &bdquo;Neu konfigurieren&ldquo; hei&szlig;t dort &bdquo;Alles noch einmal durchgehen&ldquo;.
+- **Einrichtung:** Steht der Wert, mit dem die App etwas ausschalten soll, gerade schon so da, fragt sie einmal nach. So fallen vertauschte Schalter auf.
+- **Einrichtung:** Dieselbe Zahl oder dasselbe Relais l&auml;sst sich nicht mehr f&uuml;r zwei Aufgaben eintragen.
+- **Zwei Marken im Haus:** Wechselrichter und Akkus verschiedener Hersteller erkennt die Einrichtung jetzt als zwei Anlagen. Bisher schlug sie manchmal nur eine davon vor.
+- **Ladeziel der W&auml;rmepumpe:** Passt die Angabe nicht zu dem, was im Pufferspeicher gemessen wurde, fragt die Einrichtung einmal nach.
+- **Anlagenbild:** Mehrere Z&auml;hler mit gemischten Einheiten (W und kW) werden richtig zusammengez&auml;hlt.
+- **Zeitstrahl am Rechner:** Die Zeitlinie folgt der Maus wieder, auch wenn sie schon feststeht. Seit der letzten Fassung sprang sie erst beim Loslassen.
+- **Uhrzeiten:** In der Karte Urlaub l&auml;sst sich jede Uhrzeit mit der Tastatur eingeben. Bisher wurde aus 18 die Stunde 08.
+
 ## 1.46.0 (Integration) und 0.49.0 (App)
 
 - **Zeitstrahl:** Alles, was die App einplant, steht jetzt von selbst als Balken im Zeitstrahl, auch was sp&auml;ter dazukommt.

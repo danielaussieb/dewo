@@ -17,6 +17,7 @@ export function zeit(t) {
   const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(t || "");
   return m ? WOTAG[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] + ", " + m[3] + "." + m[2] + ". " + m[4] : "?";
 }
+const WEIT = "9999-12-31T23:59";   // ohne diese Grenze nimmt das Jahr sechs Ziffern, und wer durchtippt, landet im Jahr 202718
 const grad = (v) => String(Math.round(v * 10) / 10).replace(".", ",") + "\u00a0\u00b0C";
 const vor = (a, b) => String(a).slice(0, 16) < String(b).slice(0, 16);
 
@@ -79,18 +80,33 @@ export class Urlaub {
       const neu = !this._d || this._d.ab !== d.ab || this._d.bis !== d.bis;
       if (neu) this._seit = Date.now();
       this._d = d;
-      if (neu && !this._offen()) this._fuellen();   // was gerade jemand eintippt, bleibt stehen
+      this._fuellen();
       this._zeigen();
     }).catch(() => {});
   }
 
-  _offen() { return this._ab.value !== this._voll[0] || this._bis.value !== this._voll[1]; }
-  _fuellen() { this._voll = [this._d.ab || "", this._d.bis || ""]; [this._ab.value, this._bis.value] = this._voll; }
+  // UHRZEIT_TIPPEN_V1 (Nutzer 24.12.: "ich kann hier nicht 18 tippen dann schreibt es 08"): wer value, min oder max eines Feldes setzt, in dem gerade getippt wird,
+  // bricht die Eingabe nach der ersten Ziffer ab und leert ein halb ausgefuelltes Feld. Darum bleibt ein Feld unberuehrt, solange der Cursor darin steht; beim Verlassen wird nachgeholt.
+  _tippt() { return this._ab.matches(":focus") || this._bis.matches(":focus"); }
+  _halb(i) { return i.validity.badInput || (!!i.value && !(+i.value.slice(0, 4) >= 2000)); }   // Teile fehlen (value ist dann leer!) oder das Jahr ist erst angefangen
+  _anders(k) { const i = [this._ab, this._bis][k]; return i.value !== this._voll[k] || this._halb(i); }
+  _offen() { return this._anders(0) || this._anders(1); }
+  _fuellen() {   // was jemand eingetippt hat, bleibt stehen; das andere Feld folgt Home Assistant
+    if (this._d) [this._d.ab || "", this._d.bis || ""].forEach((v, k) => {
+      const i = [this._ab, this._bis][k];
+      if (i.value === v) this._voll[k] = v;
+      else if (v !== this._voll[k] && !(i.matches(":focus") && this._taste) && !this._anders(k)) i.value = this._voll[k] = v;
+    });
+  }
 
   _feld(text, rolle) {
     const l = el("label", "ur-feld"), i = el("input", "");
-    i.type = "datetime-local"; i.step = "900"; i.setAttribute("data-rolle", rolle);
+    i.type = "datetime-local"; i.step = "900"; i.max = WEIT; i.setAttribute("data-rolle", rolle);
     i.addEventListener("input", () => { this._meldung.textContent = ""; this._zeigen(); });
+    i.addEventListener("focus", () => { this._taste = false; });
+    i.addEventListener("keydown", (e) => { if (e.key !== "Tab" && e.key !== "Shift") this._taste = true; });   // ohne Taste seit dem Betreten darf das Feld Home Assistant folgen
+    i.addEventListener("keyup", () => this._zeigen());   // ein leeres Feld meldet halb Getipptes nicht als "input"
+    i.addEventListener("blur", () => setTimeout(() => { this._fuellen(); this._zeigen(); }));   // erst wenn der Cursor im anderen Feld steht: sonst verschluckt min oder max dort den Klick (URLAUB_KLICK_V1)
     l.append(el("span", "", text), i);
     return [l, i];
   }
@@ -102,7 +118,11 @@ export class Urlaub {
     this._voll = ["", ""];
     this._speichern = el("button", "ur-haupt", "Speichern"); this._speichern.type = "button"; this._speichern.setAttribute("data-rolle", "urlaub-speichern");
     this._weg = el("button", "", "Urlaub l\u00f6schen"); this._weg.type = "button"; this._weg.setAttribute("data-rolle", "urlaub-loeschen");
-    this._speichern.addEventListener("click", () => this._senden(this._ab.value || null, this._bis.value || null));
+    this._speichern.addEventListener("click", () => {
+      const halb = [[this._ab, "Urlaub ab"], [this._bis, "Urlaub bis"]].filter(([i]) => this._halb(i)).map(([, n]) => "\u201e" + n + "\u201c");
+      if (halb.length) this._meldung.textContent = halb.join(" und ") + (halb.length > 1 ? " sind" : " ist") + " noch nicht vollst\u00e4ndig, oder den Tag gibt es nicht.";
+      else this._senden(this._ab.value || null, this._bis.value || null);
+    });
     this._weg.addEventListener("click", () => this._senden(null, null));
     this._meldung = el("div", "ur-meldung", ""); this._meldung.setAttribute("role", "alert");
     this._text = el("div", "ur-text"); this._text.setAttribute("data-rolle", "urlaub-text");
@@ -113,9 +133,12 @@ export class Urlaub {
 
   _senden(ab, bis) {
     this._speichern.disabled = this._weg.disabled = true; this._meldung.textContent = "";
+    const F = [this._ab, this._bis], davor = F.map((i) => i.value);
     return this._o.senden(ab, bis).then((r) => {
       if (!r || !r.ok) { this._meldung.textContent = (r && r.grund) || "Nicht gespeichert. Bitte noch einmal versuchen."; return null; }
-      this._ab.value = this._voll[0]; this._bis.value = this._voll[1]; this._d = null;   // gespeichert: ab jetzt gilt, was Home Assistant zeigt
+      if (!ab && !bis) F.forEach((i, k) => { if (i.value === davor[k]) { i.value = ""; this._voll[k] = ""; } });   // was seit dem Absenden neu eingetippt wurde, bleibt
+      [ab || "", bis || ""].forEach((v, k) => { if (F[k].value === v || this._anders(k)) this._voll[k] = v; });
+      this._d = null;   // gespeichert: ab jetzt gilt, was Home Assistant zeigt
       return this.laden();
     }).catch(() => { this._meldung.textContent = "Nicht gespeichert. Bitte noch einmal versuchen."; }).then(() => { this._speichern.disabled = this._weg.disabled = false; this._zeigen(); });
   }
@@ -126,7 +149,7 @@ export class Urlaub {
     this._o.unter.textContent = unterzeile(d);
     this._speichern.style.display = this._offen() ? "" : "none";
     this._weg.style.display = d.da ? "" : "none";
-    this._ab.max = this._bis.value || ""; this._bis.min = this._ab.value || "";
+    if (!this._tippt()) for (const [i, k, w] of [[this._ab, "max", (!this._halb(this._bis) && this._bis.value) || WEIT], [this._bis, "min", this._halb(this._ab) ? "" : this._ab.value]]) if (!this._halb(i) && i[k] !== w) i[k] = w;
     this._text.replaceChildren(...saetze(d, this._p, Date.now() - this._seit > 20 * 60000).map((t) => el("p", "", t)));
   }
 

@@ -34,6 +34,7 @@ LOGGER = logging.getLogger(__name__)
 DOMAIN = 'energiesteuerung'
 SPEICHER = DOMAIN + '_einrichten'   # hass.data
 TYP = 'geraet'                      # Subentry-Typ "Geraet hinzufuegen"
+EIN_WEG = True   # EIN_WEG_V1. Rueckweg: sed -i 's/^EIN_WEG = True/EIN_WEG = False/' einrichten.py
 SEITE_PFAD, SEITE_ELEMENT, SEITE_DATEI = 'energiesteuerung-einrichtung', 'energiesteuerung-einrichtung', 'einrichten.js'
 SITZUNGEN_MAX = 12
 SITZUNG_S = 3600                    # so lange bleibt ein offener Stand liegen
@@ -393,6 +394,12 @@ async def _haus(hass):
     return sorted(H.values(), key=lambda h: (REIHE.index(h['platz']) if h['platz'] in REIHE else len(REIHE), h['name'].lower()))
 
 
+def _schaltet(zustand):
+    """NUR_ZEIGEN_V1: was die App schaltet, sobald sie stellen darf (Zustand schutz.schaltet [{name, wort}]) -> [Wort]; None = sie weiss es nicht genau. Rein."""
+    L = ((zustand or {}).get('schutz') or {}).get('schaltet')
+    return list(dict.fromkeys(str(x['wort']) for x in L if isinstance(x, dict) and x.get('wort'))) if isinstance(L, list) else None
+
+
 async def uebersicht(hass, nutzer, eintrag, sprache):
     from . import geraet_flow as _gf, gesicht as _g, optionen as _op, programm as _prog
     k = hass.data[DOMAIN][eintrag]
@@ -447,6 +454,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         from . import config_flow as _cf
         neu = await _cf._anlage_da(hass) is False   # noqa: SLF001
         fehler = None if neu else 'Der Stand des Hauses ist gerade nicht lesbar.'
+    if not fehler and not neu and not k.last_update_success:   # APP_STUMM_V1: sonst fehlen die Geraete ohne ein Wort
+        fehler = 'Die App antwortet gerade nicht, darum k\u00f6nnen hier Ger\u00e4te fehlen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten.'
     n = stab_name(st.get('antworten')) if st.get('ok') else None
     if n is None:   # ohne Antworten (Anlage von Hand entstanden) sagt es der Sensor, den der Mensch dort so genannt hat
         t = ' '.join(str((hass.states.get(e).attributes if hass.states.get(e) else {}).get('friendly_name') or '') + ' ' + e for x in haus if STAB_BEIDE in x['name'] for w in x['werte'] for e in w.get('ids') or ()).lower()
@@ -460,7 +469,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')
     if 'kabel' in strom and 'wallbox' not in strom:   # ohne Wallbox heisst der Teil, wie er ist
         haus = [dict(x, name=x['name'].replace('Auto an der Wallbox', 'Auto am Ladekabel')) for x in haus]
-    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fehler': fehler, 'app': bool(k.last_update_success)}
+    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fehler': fehler, 'app': bool(k.last_update_success),
+            'nur_zeigen': _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G), 'schaltet': _schaltet(k.data)}   # NUR_ZEIGEN_V1: wo die App nichts schalten kann, gibt es auch nichts freizugeben
 
 
 # ---------------------------------------------------------------- die Seite in Home Assistant
@@ -477,6 +487,21 @@ async def seite_anlegen(hass, entry) -> None:
         hass, frontend_url_path=SEITE_PFAD, webcomponent_name=SEITE_ELEMENT, module_url='%s/%s?v=%s' % (_g.STATIC_URL, SEITE_DATEI, await hass.async_add_executor_job(_g._md5_8, datei)),   # noqa: SLF001
         require_admin=True, config={'zurueck': _g.PANEL_PFAD}, config_panel_domain=DOMAIN)
     entry.async_on_unload(lambda: frontend.async_remove_panel(hass, SEITE_PFAD, warn_if_unknown=False))
+    knoepfe_weg(entry)
+
+
+def knoepfe_weg(entry) -> None:
+    """EIN_WEG_V1 (Nutzer 24.12.2026: im Fenster von Home Assistant fuehrt die Zurueck-Geste ganz hinaus): solange es die Seite gibt, bietet der Eintrag "Neu konfigurieren" und "Geraet
+    hinzufuegen" nicht mehr als Fenster an; beides steht auf der Seite, zu der das Zahnrad fuehrt. Home Assistant merkt sich je Eintrag, was er anbietet, und nur diese Auskunft aendert sich:
+    die Seite benutzt dieselben Schritte weiter. Ohne die Seite, oder wenn Home Assistant das Merken umbaut, stehen die Knoepfe wieder da."""
+    def merken(neu, geraet):
+        for name, wert in (('_supports_reconfigure', neu), ('_supported_subentry_types', geraet)):
+            if hasattr(entry, name):
+                object.__setattr__(entry, name, wert)
+        entry.clear_state_cache()
+    if EIN_WEG:
+        merken(False, {})
+        entry.async_on_unload(lambda: merken(None, None))
 
 
 # ---------------------------------------------------------------- Kommandos

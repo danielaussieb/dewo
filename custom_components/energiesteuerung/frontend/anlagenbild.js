@@ -575,6 +575,13 @@ function r4(x) { return Math.round(x * 10000) / 10000; }
 
 // ---- Zahlen und Woerter ----
 function zk(x, n) { return x.toFixed(n).replace(".", ",").replace("-", "\u2212"); }
+// LISTE_EINHEIT_V1: mehrere Sensoren einer Rolle (Ausgaenge der Wechselrichter) rechnet niemand vorher um, und der eine nennt W, der andere kW. Faktor von der
+// Einheit des Sensors zur Einheit der Rolle; 1, wo es nichts umzurechnen gibt oder die Einheit unbekannt ist (dann bleibt es bei "uneinheitlich").
+const EINHEIT_FAKTOR = { W: ["w", 1], kW: ["w", 1000], MW: ["w", 1000000], Wh: ["wh", 1], kWh: ["wh", 1000], MWh: ["wh", 1000000] };
+export function aufEinheit(von, nach) {
+  const a = EINHEIT_FAKTOR[von], b = EINHEIT_FAKTOR[nach];
+  return a && b && a[0] === b[0] ? a[1] / b[1] : 1;
+}
 function fW(w) { if (!isFinite(w)) return "\u2013"; const a = Math.abs(w); return a >= 1000 ? zk(a / 1000, 1) + " kW" : Math.round(a) + " W"; }
 function fWs(w) { return (isFinite(w) && Math.round(w) < 0 ? "\u2212" : "") + fW(w); }
 function fC(t, n) { if (!isFinite(t)) return "\u2013"; return (n ? zk(t, n) : zk(Math.round(t), 0)) + " \u00b0C"; }
@@ -1791,9 +1798,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!o || typeof o !== "object") return { st: "fehlt", id: id };
       const s = o.state === undefined || o.state === null ? "" : String(o.state);
       const st = s === "unavailable" ? "unavailable" : (s === "unknown" || s === "") ? "unknown" : "ok";
-      const n = s.trim() === "" ? NaN : Number(s);
-      const at = o.attributes || {};
-      return { st: st, id: id, s: s, n: n, lc: o.last_changed || o.last_updated || null, einheit: at.unit_of_measurement || "", name: at.friendly_name || id };
+      const at = o.attributes || {}, von = at.unit_of_measurement || "", mal = aufEinheit(von, r.einheit);   // LISTE_EINHEIT_V1
+      const n = s.trim() === "" ? NaN : Number(s) * mal;
+      return { st: st, id: id, s: mal === 1 || !isFinite(n) ? s : String(n), n: n, lc: o.last_changed || o.last_updated || null, einheit: mal === 1 ? von : r.einheit, name: at.friendly_name || id };
     });
     const einheit = (r && r.einheit) || teile[0].einheit || "";
     let lc = null;
@@ -3846,10 +3853,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const linien = [];
       for (const r of reihen) {
         if (r.ids.some((id) => !roh[id])) continue;
-        const a = new Float64Array(n).fill(NaN);
+        const a = new Float64Array(n).fill(NaN), mal = {};
+        for (const id of r.ids) mal[id] = aufEinheit((((hass.states || {})[id] || {}).attributes || {}).unit_of_measurement, r.einheit);   // LISTE_EINHEIT_V1: der Verlauf traegt dieselbe Einheit wie der Wert
         for (let i = 0; i < n; i++) {
           let s = 0;
-          for (const id of r.ids) s += r.betrag ? Math.abs(roh[id][i]) : roh[id][i];
+          for (const id of r.ids) { const v = roh[id][i] * mal[id]; s += r.betrag ? Math.abs(v) : v; }
           const ab = r.abzug && roh[r.abzug] ? roh[r.abzug][i] : NaN;   // PV_OHNE_ZUSATZAKKU_V1: tot oder ohne Verlauf -> roh
           a[i] = isFinite(s) && isFinite(ab) && ab > 0 ? Math.max(0, s - ab) : s;
         }

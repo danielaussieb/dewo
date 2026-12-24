@@ -434,7 +434,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .legende:empty { display: none; }
       .bild { width: 100%; outline: none; }
       .bild:focus-visible { box-shadow: 0 0 0 2px var(--primary-color, #03a9f4); border-radius: 4px; }
-      .bild svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+      .bild svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
       svg text.t, svg text.tl, svg text.tw { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-opacity: .75; stroke-linejoin: round; }
       svg .t { fill: var(--secondary-text-color, #66727f); font-size: 11px; }
       svg .tl { fill: var(--primary-text-color, #2b3440); font-size: 12px; font-weight: 600; }
@@ -510,12 +510,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._elBild.tabIndex = 0;
     this._elBild.setAttribute("role", "group");
     this._elBild.setAttribute("aria-label", "Zeitstrahl: mit der Maus oder dem Finger ablesen, Pfeiltasten verschieben, Esc l\u00f6st");
-    this._zieht = null;   // Touch/Stift: pointerId, solange der Finger auf dem Bild ist
+    this._zieht = null;   // pointerId, solange der Finger auf dem Bild ist oder die Maustaste gedrueckt
     this._mausRaf = 0;
     this._wartet = null;
     this._elBild.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "mouse") {
-        if (this._zeigt && this._zeigt.fest) return;   // fest gesetzt: Ueberfahren aendert nichts (Klick setzt neu)
+      if (e.pointerType === "mouse" && this._zieht === e.pointerId && !(e.buttons & 1)) this._zieht = null;   // ausserhalb des Fensters losgelassen
+      if (e.pointerType === "mouse" && this._zieht !== e.pointerId) {
+        if (this._zeigt && this._zeigt.fest) return;   // fest gesetzt: Ueberfahren aendert nichts (Druecken setzt neu)
         const z = this._zeitBei(e.clientX);
         if (z === null) { this._zeigenJetzt(); return; }
         this._wartet = { t: z.t, fest: false };
@@ -523,20 +524,22 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
           if (w && !(this._zeigt && this._zeigt.fest && !w.fest)) this._zeigen(w.t, w.fest); });
         return;
       }
-      if (this._zieht !== e.pointerId) return;   // Touch/Stift: nur solange der Finger auf dem Bild liegt (waagrecht ziehen)
-      const z = this._zeitBei(e.clientX);
+      if (this._zieht !== e.pointerId) return;   // nur solange der Finger auf dem Bild liegt oder die Maustaste gedrueckt ist (waagrecht ziehen)
+      const z = this._zeitBei(e.clientX, true);
       if (z) { this._wartet = { t: z.t, fest: true }; if (!this._mausRaf) this._mausRaf = window.requestAnimationFrame(() => { this._mausRaf = 0; const w = this._wartet; this._wartet = null; if (w) this._zeigen(w.t, true); }); }
     });
     this._elBild.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse") return;   // Maus: Klick (unten)
+      if (e.button) return;
       const z = this._zeitBei(e.clientX);
       if (!z) return;
       this._zieht = e.pointerId;
+      // MAUS_ZIEHT_V1: ueberall im Bild druecken und ziehen, auch wenn die Zeit schon feststeht; die Linie folgt auch neben dem Bild
+      if (e.pointerType === "mouse") { this._wartet = null; try { this._elBild.setPointerCapture(e.pointerId); } catch (x) { /* schon losgelassen */ } }
       this._zeigen(z.t, true);
     });
     const ende = (e) => { if (this._zieht === e.pointerId) this._zieht = null; };
     this._zeiger = null;
-    this._elBild.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") this._zeiger = { x: e.clientX, y: e.clientY }; ende(e); });
+    this._elBild.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") { this._zeiger = { x: e.clientX, y: e.clientY }; if (this._zieht === e.pointerId) { this._wartet = null; const z = this._zeitBei(e.clientX, true); if (z) this._zeigen(z.t, true); } } ende(e); });
     this._elBild.addEventListener("pointercancel", ende);   // senkrecht gewischt: die Seite scrollt, der Zeitpunkt bleibt
     this._elBild.addEventListener("pointerleave", (e) => { this._wartet = null; if (e.pointerType === "mouse" && !(this._zeigt && this._zeigt.fest)) this._zeigenJetzt(); });
     this._elBild.addEventListener("click", (e) => {
@@ -1381,7 +1384,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const uhr = (t) => uhrVoll(t) + " Uhr";
     const ab = p[i][0], bis = j < p.length ? " bis " + uhr(p[j][0]) : "";
     if (ab <= this._jetzt + VIERTEL) return "Holz anheizen|" + bis;
-    const tag = this._tagName(ab + 1800000, this._jetzt), wann = (tag === "heute" ? "ab " : tag + " ") + uhr(ab);
+    const tag = this._tagName(ab + 1800000, this._jetzt), heute = this._tagName(ab, this._jetzt) === "heute";
+    const wann = heute ? "ab " + (new Date(ab).getMinutes() ? hm(ab) : uhr(ab)) : tag + " " + uhr(ab);   // HOLZ_UHR_V1: heute auf das Viertel genau wie in der Zeile "Holz" darunter
     // ANHEIZEN_WANN_V1: am Handy heisst "Holz anheizen" jetzt; spaeter steht die Zeit statt "anheizen" da, hinter dem Bildrand nichts
     if (this._schmal) return ab < this._geo.T1 ? "Holz " + wann + "|" : "";
     return "Holz anheizen| " + wann;
@@ -1851,12 +1855,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
 
   // ---- ABLESE_LEISTE_V1: Zeitpunkt waehlen ----
   // Bildschirm-x -> {t} auf der Zeitachse (ausserhalb der Achse: null). Die gebrochene Zeigerlage zaehlt (ZEIT_GLEICH_V1).
-  _zeitBei(cx) {
+  _zeitBei(cx, klemmen) {
     const g = this._geo;
     if (!g || !this._svg || !this._svg.isConnected) return null;
     const box = this._svg.getBoundingClientRect();
     if (!box.width) return null;
-    const xs = (cx - box.left) / box.width * g.W;
+    let xs = (cx - box.left) / box.width * g.W;
+    if (klemmen) xs = Math.max(g.L, Math.min(g.W - g.R, xs));
     if (xs < g.L || xs > g.W - g.R) return null;
     return { t: g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0) };
   }

@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V46'   # V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V47'   # V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
@@ -820,6 +820,9 @@ def _kennwerte_katalog(platz):
     return kw if isinstance(kw, dict) else None
 
 
+ZEITEN_FREI_MIN = 240   # RUHE_V1: so viele Minuten am Stueck muessen gesperrte Zeiten am Tag frei lassen (wie vt_01 RUHE_FREI_MIN)
+
+
 def _kennwert_fehler(name, w, kat):
     """ANLAGE_V15: -> None oder der Fehler des Kennwerts name = w gegen die Liste kat seines Platzes (unbekannt, keine Zahl, ausserhalb des Bereichs)."""
     if name not in kat:
@@ -829,6 +832,12 @@ def _kennwert_fehler(name, w, kat):
         if not isinstance(w, str) or not w.strip():
             return 'Kennwert %s = %s -- ein Wort (Text)' % (name, repr(w)[:20])
         return None
+    if ka.get('zeiten') is True:   # RUHE_V1: Zeitfenster eines Tages; eine leere Liste heisst: keine
+        if not isinstance(w, list) or any(not isinstance(z, list) or len(z) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in z) or z[0] == z[1] for z in w):
+            return 'Kennwert %s = %s -- [["HH:MM", "HH:MM"], ...]' % (name, repr(w)[:40])
+        zu = sorted({m // 15 % 96 for a, b in ((int(z[0][:2]) * 60 + int(z[0][3:]), int(z[1][:2]) * 60 + int(z[1][3:])) for z in w) for m in range(a // 15 * 15, b if b > a else b + 1440, 15)})
+        frei = 15 * max(b - a - 1 for a, b in zip(zu, zu[1:] + [zu[0] + 96])) if zu else 1440
+        return None if frei >= ZEITEN_FREI_MIN else 'Kennwert %s laesst am Stueck nur %d Minuten frei -- mindestens %d' % (name, frei, ZEITEN_FREI_MIN)
     b = ka.get('bereich')
     lo, hi = (b[0], b[1]) if isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b) else (None, None)
     if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) or (lo is not None and w < lo) or (hi is not None and w > hi):
@@ -850,6 +859,8 @@ def kennwert(platz, name):
         raise KeyError('anlage: Kennwert %r kennt der Katalog am Platz %s nicht' % (name, platz))
     if isinstance(kat[name], dict) and kat[name].get('wort') is True:   # ANLAGE_V16
         raise KeyError('anlage: Kennwert %s am Platz %s ist ein Wort, keine Zahl' % (name, platz))
+    if isinstance(kat[name], dict) and kat[name].get('zeiten') is True:   # RUHE_V1
+        raise KeyError('anlage: Kennwert %s am Platz %s sind Zeiten, keine Zahl' % (name, platz))
     w = [d['kennwerte'][name] for d in dinge() if d['platz'] == platz and name in d['kennwerte']]
     if not w:
         return None
@@ -905,6 +916,18 @@ def angabe(platz, name, sonst=None):
     except Exception:
         return sonst
     return sonst if w is None else w
+
+
+HAUS_WUNSCH = (22.0, 1.5)   # HAUS_WUNSCH_V1 (24.12.2026, Hausregel "Wunschtemperatur"): so warm ist der Wohnraum ohne Angabe normal, und so viel darf er kaelter werden -- die Zahlen, mit denen der Verteiler bis V166 in jedem Haus rechnete (22 C, 20,5 C) und an denen die fremden Haeuser geprueft sind
+
+
+def haus_wunsch():
+    """HAUS_WUNSCH_V1: wie warm es im Haus sein soll und wie weit es hoechstens abkuehlen darf, eine Wahrheit fuer Waermeplan und Verteiler: Kennwerte raum_soll_c und raum_min_c am Platz
+    haus, sonst HAUS_WUNSCH. -> {'normal': C, 'min': C, 'angabe': (soll angegeben, min angegeben)}. Die untere Grenze liegt nie ueber dem Wunsch; ist nur sie angegeben, bleibt der Wunsch
+    die Vorgabe, mindestens so warm wie sie (dasselbe zeigt die Seite "Das gilt in deinem Haus", einrichtung.haus_regeln). Wirft nie."""
+    s, m = angabe('haus', 'raum_soll_c'), angabe('haus', 'raum_min_c')
+    n = s if s is not None else max(HAUS_WUNSCH[0], m if m is not None else 0.0)
+    return {'normal': n, 'min': min(n, m) if m is not None else n - HAUS_WUNSCH[1], 'angabe': (s is not None, m is not None)}
 
 
 def akku_kap(lese, sonst=None):
@@ -965,10 +988,10 @@ def _pruefe_kennwerte():
             f.append('plaetze %s: kennwerte %s statt {name: {einheit, bereich, text}}' % (p, type(kat).__name__)); continue
         for n in sorted(kat, key=str):
             e = kat[n]; b = e.get('bereich') if isinstance(e, dict) else None
-            wort_ = isinstance(e, dict) and e.get('wort') is True and 'bereich' not in e   # ANLAGE_V16: wort statt bereich
+            wort_ = isinstance(e, dict) and (e.get('wort') is True) != (e.get('zeiten') is True) and 'bereich' not in e   # ANLAGE_V16: wort statt bereich; RUHE_V1: oder zeiten
             if (not isinstance(e, dict) or not isinstance(e.get('einheit'), str) or not e['einheit'].strip() or not isinstance(e.get('text'), str) or not e['text'].strip()
                     or not (wort_ or (isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b) and b[0] <= b[1]))
-                    or ('anzeige' in e and not (isinstance(e['anzeige'], str) and e['anzeige'].strip())) or sorted(set(e) - {'einheit', 'bereich', 'text', 'anzeige'} - ({'wort'} if wort_ else set()))):
+                    or ('anzeige' in e and not (isinstance(e['anzeige'], str) and e['anzeige'].strip())) or sorted(set(e) - {'einheit', 'bereich', 'text', 'anzeige'} - ({'wort' if e.get('wort') is True else 'zeiten'} if wort_ else set()))):
                 f.append('plaetze %s Kennwert %s: statt {einheit, bereich [min, max], text[, anzeige]}' % (p, n))
     for k, e in sorted(katalog()['eintraege'].items()):
         if 'ersatz_kennwert' in e:
@@ -1069,6 +1092,14 @@ def stellweg(name):
     return {'name': name, 'platz': x['platz'], 'steller': w,
             'normal': {'wort': n['wort'], 'zusatz': dict(n.get('zusatz') or {}), 'text': n.get('text')},
             'schutz': [{'name': s['name'], 'text': s.get('text')} for s in x.get('schutz') or []]}
+
+
+def _steller_da(name):
+    """wer den Stellweg heute stellt (auch ohne Eintrag: die Vorgabe des Katalogs), None = unbekannt oder kaputt. Wirft nie."""
+    try:
+        return stellweg(name)['steller']
+    except (KeyError, ValueError):
+        return None
 
 
 def test_steller(name):
@@ -3160,8 +3191,11 @@ def _geraete_stand():
                 F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich sein Stellweg je Ding' % (n, e))
             if woher == 'griff' and rahmen_ and 'evcc' in e and re.search(r'\..*(priority_?soc|residual_?power)', e):   # GRIFF_EVCC_V1: die stellt der Rahmen direkt in evcc, auch wenn der Name anders beginnt (MQTT)
                 F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon selbst in evcc (Stellweg evcc_rahmen)' % (n, e))
-            if woher == 'griff' and e in rollen and rollen[e][0].get('platz') == 'zusatzakku' and rollen[e][1] in D2_STELLT:   # GRIFF_D2_V1: sonst sagt es erst das Tor (403)
+            hk_ = [_steller_da(x) for x in ('heizkurve', sw)]   # schaltet niemand die Waermepumpe, merkt sich die App ihre Griffe nur
+            if woher == 'griff' and e in rollen and rollen[e][0].get('platz') == 'zusatzakku' and rollen[e][1] in D2_STELLT and hk_[1] != 'niemand':   # GRIFF_D2_V1: sonst sagt es erst das Tor (403)
                 F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon am Zusatzakku (Rolle %s/%s)' % (n, e, rollen[e][0]['id'], rollen[e][1]))
+            if woher == 'griff' and e in rollen and (rollen[e][0].get('platz'), rollen[e][1]) == ('haus', 'schieber_stellwert') and hk_ == ['eigen', 'ha_profil']:   # GRIFF_HK_V1: die Waermepumpe hebt ueber dieselbe Zahl an, mit der die App die Heizkurve stellt
+                F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon an der Heizkurve (Rolle %s/%s)' % (n, e, rollen[e][0]['id'], rollen[e][1]))
             if e in rollen and woher != 'griff':   # eine Soll-Temperatur darf zugleich der Messwert sein (water_heater)
                 rd, feld = rollen[e]
                 frei = (eigen_platz is not None and rd.get('platz') == eigen_platz) or (rd['id'] == n and (rd.get('platz') is None or rd['platz'] not in pl))
@@ -3737,6 +3771,17 @@ def merge_app(basis, overlay, kat=None):
                         ziel_[0]['kennwerte']['speicher'] = ','.join(J_[x][0] for x in v.split(','))
                     elif isinstance(ziel_[0].get('kennwerte'), dict):
                         ziel_[0]['kennwerte'].pop('speicher', None)
+                    continue
+                if e.get('zeiten') is True:   # RUHE_V1: eine leere Liste nimmt die Zeiten der Basis weg
+                    fe = _kennwert_fehler(n, v, kk)
+                    if fe:
+                        B.append('Overlay: %s am Platz %s, nicht uebernommen' % (fe, p))
+                    else:
+                        if not isinstance(ziel_[0].get('kennwerte'), dict):
+                            ziel_[0]['kennwerte'] = {}
+                        ziel_[0]['kennwerte'][n] = [list(z) for z in v]
+                        if not v:
+                            del ziel_[0]['kennwerte'][n]
                     continue
                 if b_ is None or e.get('wort'):
                     B.append('Overlay: Kennwert %s.%s nicht als Zahl mit Bereich im Katalog -- nicht uebernommen' % (p, n))
@@ -4984,14 +5029,24 @@ _ANLAGE_NAME = {'pv', 'solar', 'photovoltaik', 'solaranlage', 'pvanlage', 'photo
 _KEIN_WR_W = ('meter', 'zahler', 'zaehler', 'batter', 'akku', 'speicher', 'storage', 'string', 'mppt', 'modul', 'optimi', 'tracker', 'wallbox', 'charger', 'sensor', 'pump', 'therm', 'lampe', 'leuchte')   # ... und so ein Teil daneben
 _SERIE = re.compile(r' (?=[a-z]*\d[a-z]*\d)(?=\d*[a-z])[a-z0-9]{8,} ')   # ... und so eine Seriennummer (Growatt nennt den Wechselrichter so)
 _BALKON_I = ('apsystems', 'apsystems_ecur', 'hoymiles_wifi', 'hoymiles_dtu', 'zendure', 'zendure_ha', 'anker_solix')   # ... und diese Integrationen melden nur die eigenen Module, meist die am Balkon: was eine andere Marke daneben misst, ist ein anderes Dach
+_WR_MARKE = {w: L[0] for L in (('solaredge', 'solaredgeoptimizers'), ('fronius',), ('sma', 'pysmaplus'), ('huawei', 'fusion', 'fusionsolar', 'fusionsolarplus'), ('growatt',), ('goodwe', 'sems'), ('solax',), ('sungrow', 'isolarcloud'), ('kostal', 'kostalpiko'), ('enphase',), ('foxess',), ('solis', 'ginlong'), ('solarman',), ('deye',), ('sunsynk',),
+                               ('sofar',), ('saj', 'esolar'), ('omnik',), ('zeversolar',), ('aurora_abb', 'abb_powerone', 'abb_fimer'), ('kaco',), ('refusol',), ('solplanet',), ('afore',), ('hopewind',), ('sigen', 'sigenergy'), ('lxp', 'luxpower', 'luxcloud'), ('zcsazzurro',), ('danfoss_tlx',), ('hinen',), ('weg_solar',), ('tsun',), ('imeon',), ('eg4',), ('solarmax',), ('waaree',), ('envertech',), ('sunspec',), ('rct_power',)) for w in L}   # ZWEI_MARKEN_V1: Anfang der Integration bis zum Strich -> Marke; diese melden nur die eigenen Wechselrichter. Speicher (E3DC, Senec, Powerwall, AlphaESS) messen auch fremde mit
+_YAML_NIE = ('batter', 'akku', 'speicher', 'ladestand', ' wp ', 'heizung', 'heizst', 'heizk', 'heizp', 'warm', 'ubersch', 'uebersch', 'surplus', 'zahler', 'zaehler', 'meter', 'ladestation', 'gen24')   # ... per Modbus-YAML meint so ein Name nicht den Wechselrichter, oder den, der schon als Geraet da ist
+_YAML_KEINE = ('inverter', 'wechselrichter', 'power', 'leistung', 'energy', 'energie', 'total', 'plant', 'hybrid', 'plus', 'string', 'storage', 'battery', 'phase', 'three', 'single', 'modbus', 'system', 'device', 'gateway', 'cloud', 'smart', 'mppt')   # ... und diese Woerter sagen nicht, welcher es ist
+_WR_NIE = ('ohmpilot', 'thor', 'plug', 'steckdose', 'wallbox', 'charger', 'solarthermi', 'solarmodul', 'kollektor', 'ksem', 'dehumid', 'entfeucht', 'heizstab', 'evcc', 'openwb')   # ... und so ein Geraet derselben Marke ist keiner
 _AKKU_WR = re.compile(r' sbs ?\d| si ?\d| sunny (island|boy storage|tripower storage)| stps ?\d| gw\w*( \d+k)? (bt|bh|bp|sbp) | x[13] (ac|fit|retrofit) | plenticore bi | spa ?\d| ac[13] \d+ \d+ | evc ?\d| ev charger |' r' (battery|batterie|akku)(wechselrichter| inverter)')   # was der Typ allein verraet: ein Wechselrichter nur fuer den Akku (SMA Storage und Sunny Island, GoodWe BT, SolaX AC, FIT und RetroFit, Kostal BI, Growatt SPA, FoxESS AC1) und eine Wallbox (SMA EVC)
 _TYP = re.compile(r' (?:[a-z]{2,}\d{2,}[a-z0-9]*|[a-z]{1,6} \d{3,}[a-z0-9]*|[a-z]{2,}\d+ \d[a-z0-9]*) ')   # ... und so ein Typ: SH10RT, STP 8000, SG5.0RT
 _NETZ_WERT = ('import', 'export', 'grid', 'netz', 'bezug', 'einspeis', 'feed in', 'batter', 'state of', 'soc', 'ladestand')   # ... und so ein Wert, den ein Zaehler oder Akku meldet
 _PV_WERT = ('pv', 'solar', 'photovolt', 'yield', 'ertrag', 'erzeug', 'produ', 'generation', 'mppt', 'string', 'modul')
 
 
+def _wr_marke(i):
+    """ZWEI_MARKEN_V1, rein: die Marke der Wechselrichter-Integration i (auch mit Anhang wie "_modbus"), sonst None. Nie ein Stueck des Namens: "smartthings" ist nicht SMA."""
+    return next((m for w, m in _WR_MARKE.items() if str(i) == w or str(i).startswith(w + '_')), None)
+
+
 def _gleiche(E, FN, fach, geraete):
-    """ZWEI_WR_V1 (23.12.2026: von zwei Wechselrichtern war einer als ganze Anlage vorgewaehlt), rein: ({Geraet: {die gleichartigen neben ihm}}, {Geraet: {die vielleicht gleichartigen}}, {Entity: ihr Name ohne den des Geraets}, {Zaehler und Akkus, die an einem davon haengen, und Wechselrichter nur fuer den Akku}).
+    """ZWEI_WR_V1 (23.12.2026: von zwei Wechselrichtern war einer als ganze Anlage vorgewaehlt), rein: ({Geraet: {die gleichartigen neben ihm}}, {Geraet: {die vielleicht gleichartigen}}, {Entity: ihr Name ohne den des Geraets}, {Zaehler und Akkus, die an einem davon haengen, und Wechselrichter nur fuer den Akku}, {Geraet: {dasselbe auf einem anderen Weg}}).
     Gleichartig sind Wechselrichter derselben Integration, die dieselben Werte melden (der Akku an einem bringt eigene dazu). Nicht zu sagen ist es, wenn nur einer von zweien mit Name oder Modell sagt,
     dass er einer ist ("Meier" neben "Inverter" kann auch die Anlage sein), oder wenn zwei je eigene PV-Werte haben, aber andere (zwei Marken an einer Integration). Zaehler, Akku, Modulfeld und Zentrale sind keine."""
     GG = geraete.get('geraete') if isinstance(geraete, dict) and isinstance(geraete.get('geraete'), dict) else {}
@@ -5012,7 +5067,7 @@ def _gleiche(E, FN, fach, geraete):
     kein = lambda t: any(w in t for w in _KEIN_WR_W) or _AKKU_WR.search(t) is not None
     anlage = lambda g: all(y in _ANLAGE_NAME or _INDEX.match(y) for y in name(g).split()) and (bool(set(name(g).split()) & (_ANLAGE_NAME - {'pv', 'solar'})) or bool(name(g).strip()) and not _SERIE.search(name(g)) and all(_INDEX.match(y) for y in name(g).split()))   # so heisst die Anlage; traegt sie ein Modell, kann es auch der eine Wechselrichter sein
     strom = lambda M: {w for (j, w), u in M.items() if j == 0 and u in ('W', 'kW', 'Wh', 'kWh', 'MWh')}
-    R, U, T = {}, {}, set()
+    R, U, T, MA, SE = {}, {}, set(), {}, {}   # MA: {Marke: [Wechselrichter oder ihre Zentrale]}
     for i, G in J.items():
         frei = i in _ALLERLEI   # Steckdosen und Zaehler aller Art: das Modell sagt dort nicht, dass es ein Wechselrichter ist
         hat = {g: any(pv(w) for w in strom(G[g])) for g in G}   # eigene PV-Werte
@@ -5021,6 +5076,10 @@ def _gleiche(E, FN, fach, geraete):
         teil = lambda g: any(h != g and name(g).startswith(name(h)) and kein(name(g)[len(name(h)) - 1:]) for h in G if name(h).strip())   # "Wechselrichter MPPT 1" neben "Wechselrichter"
         L = [g for g in sorted(G) if not any(w in name(g) for w in _ZENTRALE_W) and not (anlage(g) and not ziffer(g)) and not (kein(name(g)) and not sagt(name(g))) and not kein(modell(g)) and not teil(g)]
         T |= {g for g in G if L and _AKKU_WR.search(name(g) + modell(g))}
+        marke = _wr_marke(i) or ('mqtt' if i in ('mqtt', 'esphome') else None)
+        if marke:   # an MQTT sagt es nur ein Name wie "SG10RT" und ein eigener PV-Wert
+            MA.setdefault(marke, []).extend(g for g in sorted(G) if any(not any(y in w for y in _NETZ_WERT + ('meter',)) for w in strom(G[g])) and not any(w in name(g) + modell(g) for w in _WR_NIE) and not (kein(name(g)) and not sagt(name(g))) and not kein(modell(g)) and not teil(g)
+                                            and (marke != 'mqtt' or hat[g] and (sagt(name(g)) or any(_wr_typ(t) for t in (name(g), modell(g))))))
         for n, g in enumerate(L):
             for h in L[n + 1:]:
                 if any(name(y).startswith(name(x)) and not wr(x) and any(w in name(y)[len(name(x)):] for w in _EINZEL_W) for x, y in ((g, h), (h, g))):   # "S10" neben "S10 Wechselrichter 1"
@@ -5036,10 +5095,29 @@ def _gleiche(E, FN, fach, geraete):
                     Z = R
                 if Z is not None:
                     Z.setdefault(g, set()).add(h); Z.setdefault(h, set()).add(g)
+    eig = {w for w, m in _WR_MARKE.items() if MA.get(m)} | {w for L in MA.values() for g in L for w in modell(g).split() + [w for w in name(g).split() if any(y.isdigit() for y in w)] if len(w) > 3 and not w.isdigit()} - _ANLAGE_NAME - set(_YAML_KEINE)   # so heissen die Wechselrichter, die schon als Geraet da sind
+    kw = lambda x: (x[5] * {'Wh': 0.001, 'kWh': 1, 'MWh': 1000}[x[2]['unit_of_measurement']], 10 if x[2]['unit_of_measurement'] == 'MWh' else 2) if x[1] == 'sensor' and x[2].get('unit_of_measurement') in ('Wh', 'kWh', 'MWh') and isinstance(x[5], (int, float)) and not any(y in x[6] for y in _NETZ_WERT + ('verbrauch', 'consum', 'load', 'last ', 'haus')) else None
+    kwh = lambda L: [kw(x) for x in E if L and fach(x[0])[0] in L and kw(x)]
+    yaml = [x for x in E if x[1] == 'sensor' and fach(x[0]) == ('ohne:modbus', 'modbus') and x[2].get('unit_of_measurement') in ('W', 'kW', 'Wh', 'kWh', 'MWh') and pv(x[6].replace('modul', '')) and not any(w in x[6] for w in _ZWILLING_KEINER + _YAML_NIE)] if fach is not None else []   # der per Modbus-YAML ohne Geraet
+    seine, ihre = ([v for v, _t in L if v >= 1000] for L in ([kw(x) for x in yaml if kw(x)], kwh({g for L in MA.values() for g in L})))   # die Gesamtstaende
+    zweiter = bool(seine and ihre) and not any(abs(v - y) <= 0.1 * max(v, y) for v in seine for y in ihre)   # "Fronius Garage" neben dem Fronius: dieselbe Marke, ein anderer Gesamtstand
+    MA['modbus'] = ['ohne:modbus'] if any(zweiter or not any(w in x[6] for w in eig) for x in yaml) else []
+    ME = {w: kwh(L) for w, L in MA.items() if L} if sum(map(bool, MA.values())) > 1 else {}
+    trifft = lambda w, w2: len({v for v, _t in ME[w] if v > 1 and any(abs(v - y) <= 0.005 * max(v, y) for y, _t in ME[w2])})
+    stand = lambda w, w2: any(v >= 1000 and abs(v - y) <= max(t, u) for v, t in ME[w] for y, u in ME[w2])   # derselbe Gesamtstand: zwei Daecher stehen nie auf zwei kWh gleich, und das gilt auch morgens und wenn die Cloud ein paar Minuten spaeter kommt
+    for w, w2 in ((a, b) for a in ME for b in ME if a != b):   # ZWEI_MARKEN_V1: "SG10RT Total DC power" und "Symo PV power" sind zwei Daecher, keines ist die ganze Anlage -- ausser beide zaehlen gleich viel: dann ist es einer auf zwei Wegen
+        if not stand(w, w2) and min(trifft(w, w2), trifft(w2, w)) < min(2, max(1, min(len(ME[w]), len(ME[w2])))):   # sonst heute und gesamt; eine Zahl allein trifft sich auch zufaellig
+            for g in MA[w]:
+                U.setdefault(g, set()).update(MA[w2])
+        elif stand(w, w2):
+            for g in MA[w]:
+                SE.setdefault(g, set()).update(MA[w2])
     T |= {g for G in J.values() for g in G if g not in R and set(_kette(GG, g)) & set(R) and any(y in w for j, w in G[g] if j < 2 for y in _NETZ_WERT) and not any(pv(w) for j, w in G[g] if j < 2)}
-    return R, U, {e: w[0] for e, w in KU.items()}, T
+    return R, U, {e: w[0] for e, w in KU.items()}, T, SE
 
 
+_WR_TYP = re.compile(r' (?:hms?|hmt|mi|sg|sh|sun|stp|sb|shp|gw|mic|min|mod|mid|mac|sph|spa|wit|x[13]|symo|primo|gen|h[13]|s[56]|rhi|piko|plenticore|hyd|evo|ds3|qt2|tsun|se|kh) ?\d')   # an MQTT und ESPHome heissen auch Platinen und Zaehler wie ein Typ ("wt32", "SDM630"): nur diese sind Wechselrichter
+_KEIN_TYP = re.compile(r'(?<= )(?:(?:esp|eth|ebusd|shelly|sonoff|tasmota|nous|sdm|dtsu|ddsu|dds|dts|drt|sml|hichi|nodemcu|wemos|lolin|lilygo|ttgo|olimex|raspberry|pico)[a-z]*\d*[a-z0-9]*(?: \d+[a-z0-9]*)?|(?:ems|wt|em|ct|rp|sm|mm|rc|bc)(?: ?\d+[a-z0-9]*)?)(?= )')   # ... und so ein Zusatz nennt die Platine, den Zaehler oder das Modul der Heizung
 _ZWILLING_G = r'(?:sg|sh|wr|nr|no|inv|inverter|wechselrichter|gera?et|gerat|device|unit|anlage|system|akku|batterie|battery|speicher|storage)'
 _ZWILLING_NR = re.compile(r'^(?:%s ?)?(?:0?[2-9]|iii?)$|^(?:0?[2-9]|2nd|3rd|second|third|zweite[nrs]?|dritte[nrs]?) %s$' % (_ZWILLING_G, _ZWILLING_G))   # OHNE_GERAET_V1: ein Zusatz, der nur zaehlt: "2", "SG2", "Inverter 2", "2. WR"
 _ZWILLING_KEINER = ('evcc', 'openwb', 'wallbox', 'charger', 'elwa', ' thor ', 'ohmpilot', 'heizstab', 'heat', 'warme', 'waerme', 'therm', 'vitocal', ' auto ')   # ... und so ein Geraet, das PV-Leistung nur mitliest
@@ -5138,6 +5216,60 @@ def _zwillinge(E, fach, KU, geraete=None):
             for e, y in L:
                 dazu(e, {y})
     return Z, SU
+
+
+_ALLEIN = 'am Ger\u00e4t misst nichts sonst davon'
+_HK_WORT = ('heizkreis', 'heizungskreis', 'heating circuit', 'heat circuit', 'circuit 0', 'circuit 1', 'hk', 'hk1', 'zone', 'mischer', 'mixer', 'heizkurve', 'heating curve', 'heat curve')   # HK_NAME_V1: der Wert selbst nennt seinen Heizkreis
+_HK_ORT = ('haus', 'house', 'nebengeb', 'outbuilding', 'annex')   # ... oder das Haus, solange er nicht auch die Waermepumpe nennt
+_WP_IM_NAMEN = re.compile(r'\b(?:\w*wa?e?rmepumpen?|heat ?pumps?|wp)\b')
+
+_AKKU_MARKE = dict({'ksem': 'kostal'}, **dict.fromkeys(('powerwall', 'teslemetry', 'tessie', 'tesla_fleet', 'tesla_custom'), 'tesla'))   # ZWEI_AKKU_V1: derselbe Akku, die Tesla-App zaehlt ihn bis zu fuenf Punkte anders
+
+
+def _wr_typ(t):
+    """ZWEI_MARKEN_V1: nennt ein Name oder Modell an MQTT (gefaltet) den Typ eines Wechselrichters? Bekannte Typen immer, sonst alles, was wie einer aussieht ("PVI-6000", "EVT800"), ausser Platinen und Zaehlern:
+    einen zu uebersehen waehlte still den falschen vor, einen zu viel laesst nur den Menschen waehlen."""
+    return bool(_WR_TYP.search(t) or _TYP.search(_KEIN_TYP.sub(' ', t)))
+
+
+def _zwei_akkus(R, K, FN, E, fach, GU, GS):
+    """ZWEI_AKKU_V1 (24.12.2026: der erste Akku als Geraet, der zweite per YAML oder von einer anderen Marke -- vorgewaehlt war nur einer), aendert R: Nennen zwei Quellen (Marke, Geraet) einen Hausakku
+    und liegt kein Ladestand der einen auf zwei Punkte bei einem der anderen, sind es zwei, und keiner ist der ganze; der Mensch waehlt einen oder beide. Bei zwei Wechselrichtern verschiedener
+    Marken (GU) gilt das auch, wenn beide gerade gleich voll sind, bei demselben Wechselrichter auf zwei Wegen (GS) nie. Nennt die zweite Quelle ohne Geraet nur Prozent ("Akku Ziel SoC" aus einer
+    Vorlage), bleibt offen, welcher der Ladestand ist; Laden und Entladen misst dann trotzdem nur einer. Der Balkonspeicher und ein Akku mit 0 %, der noch nie geladen wurde (den es nicht gibt), zaehlen nur, wenn es
+    keinen anderen gibt; 0 % allein kann auch ein leerer Akku im Winter sein."""
+    marke = lambda i: _AKKU_MARKE.get(i) or _wr_marke(i) or i   # zwei Wege derselben Marke (das Geraet und seine Cloud, die spaeter kommt) sind ein Akku
+    wert = {x[0]: x[5] for x in E if isinstance(x[5], (int, float))}
+    misst = {fach(x[0])[0] for x in E if x[1] == 'sensor' and x[2].get('unit_of_measurement') in ('W', 'kW', 'Wh', 'kWh') and any(w in x[6] for w in ('batter', 'akku', 'speicher', 'storage'))} if fach is not None else set()
+    ZL = {}   # {Geraet: [Zaehlerstaende seines Akkus, ohne die des Tages]}
+    for x in E if fach is not None else ():
+        if x[1] == 'sensor' and x[2].get('unit_of_measurement') in ('Wh', 'kWh', 'MWh') and x[0] in wert and any(w in x[6] for w in ('batter', 'akku', 'speicher', 'storage')) and not any(w in x[6] for w in ('heut', 'today', 'tag', 'daily', 'day')):
+            ZL.setdefault(fach(x[0])[0], []).append(x[5])
+    nie = lambda g: bool(ZL.get(g)) and all(v == 0 for v in ZL[g])
+    for k in R:
+        if K[k].get('platz') != 'hausakku' or K[k].get('feld') != 'soc' or any('von evcc' in c['gruende'] for c, _kp, _nw in R[k] if c.get('vorbelegbar')):
+            continue
+        A = [c for c, _kp, _nw in R[k] if c.get('integration') not in _HELFER and c['entity'] in wert and (c.get('vorbelegbar')
+             or _wr_marke(c.get('integration')) and 'Klasse battery' in c['gruende'] and not set(c.get('passt_nicht') or ()) - {_ALLEIN, 'nennt "min"', 'nennt "max"'})]   # "Growatt MIN 4200" ist ein Typ, keine Grenze (die hiesse: misst "max")
+        nichts = [c for c in A if c.get('integration') in _BALKON_I or wert[c['entity']] <= 0 and nie(c.get('geraet'))]
+        Q = {}
+        for c in A:
+            if c not in nichts:
+                Q.setdefault((marke(c.get('integration')), c.get('geraet')), []).append(c)
+        leer = {c.get('geraet') for c in nichts if not str(c.get('geraet')).startswith('ohne:')}
+        for c in nichts + [c for r in R for c, _kp, _nw in R[r] if K[r].get('platz') == 'hausakku' and c.get('geraet') in leer] if Q else ():
+            c['vorbelegbar'] = False
+        for c in A if Q and nichts else ():
+            c['da'] = True
+        P = [(a, b) for a in Q for b in Q if a[0] != b[0] and any(c.get('vorbelegbar') for c in Q[a]) and b[1] not in GS.get(a[1], ())
+             and (b[1] in GU.get(a[1], ()) or not any(abs(wert[x['entity']] - wert[y['entity']]) <= 2 for x in Q[a] for y in Q[b]))]
+        messen = any(all(not str(g).startswith('ohne:') or g in misst for _m, g in p) for p in P)
+        for r in R if P else ():
+            for c, _kp, _nw in R[r] if K[r].get('platz') == 'hausakku' and not K[r].get('liste') and (r == k or messen) else ():
+                summe = c.get('integration') in _HELFER and any(y in _ANLAGE_W[:3] or y in _SUMME[1:3] or y.startswith('gesamt') for w in FN[c['entity']]['eigen'] for y in w.split())   # "Akkus gesamt", selbst gebaut
+                if c.get('vorbelegbar') and not summe and 'von evcc' not in c['gruende']:
+                    c['vorbelegbar'] = False; c['da'] = True
+                    c['passt_nicht'] = (c.get('passt_nicht') or []) + ['nur eines von mehreren']
 
 
 def _kette(GG, g):
@@ -5412,7 +5544,7 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
             UI.setdefault(fach(x[0])[1], []).append((x[0], True, FN[x[0]]['eigen'] + FN[x[0]]['geraet'][:3]))
         elif x[2].get('unit_of_measurement') == '%' and fach(x[0])[1] and (x[2].get('device_class') == 'battery' or any(_enthaelt(w, y) for w in _LADESTAND for y in FN[x[0]]['eigen'])):
             UI.setdefault(fach(x[0])[1], []).append((x[0], True, [_falte(_LADESTAND[0])]))   # NEBENWERT_V2: ein Ladestand an derselben Integration ist ein Akku, wie er auch heisst
-    GL, GU, KU, GT = _gleiche(E, FN, fach, geraete) if FREMD_NAMEN else ({}, {}, {}, set())   # ZWEI_WR_V1
+    GL, GU, KU, GT, GS = _gleiche(E, FN, fach, geraete) if FREMD_NAMEN else ({}, {}, {}, set(), {})   # ZWEI_WR_V1
     eig = {}   # FREMD_NAMEN_V1: (Rolle, Entity) -> Woerter, die der Wert selbst nennt (nicht nur sein Geraet) -- Reihenfolge bei gleich vielen Gruenden
     dk = {}   # ANLAGE_V9: (Rolle, Entity) -> Deckung, nur fuer die Reihenfolge
     RG_ = katalog().get('hilfe_regeln') if isinstance(katalog().get('hilfe_regeln'), dict) else {}   # RANKING_V1
@@ -5563,7 +5695,7 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                     g__ = fach(eid)[0]
                     um = UM.get(g__ if g__ and not str(g__).startswith('ohne:') else 'ohne:' + str(i__)) or []
                     if not ((kp or erste_) and any(_enthaelt(x, y) for w in ed_ for x in w for y in fn['eigen'])) and any(not any(_enthaelt(x, y) for z, w_, n__ in um if z != eid and w_ for x in w for y in n__) for w in gb_):
-                        pn_.append('am Ger\u00e4t misst nichts sonst davon')
+                        pn_.append(_ALLEIN)
                     if any(_enthaelt(x, y) for w in gn_ for x in w for _z, _w, n__ in um for y in n__):
                         pn_.append('ein anderes Ger\u00e4t')
                 if 'nebenwert' in e and not genau_ and not kb:   # NEBENWERT_V1
@@ -5682,6 +5814,15 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                 elif (g in GL or g in GU) and c.get('vorbelegbar') and 'von evcc' not in c['gruende'] and not {y for w in (FN.get(c['entity']) or {}).get('eigen') or [] for y in w.split()} & set(_ANLAGE_W[:3]):
                     c['vorbelegbar'] = False; c['da'] = True
                     c['passt_nicht'] = (c.get('passt_nicht') or []) + ['nur eines von mehreren']
+        _zwei_akkus(R, K, FN, E, fach, GU, GS)
+        WP_ = {c['geraet'] for k in R if K[k].get('teil') == 'waermepumpe' for c, _kp, _nw in R[k] if c.get('vorbelegbar') and c.get('geraet') and not str(c['geraet']).startswith('ohne:')}
+        for k in R:   # HK_NAME_V1 (24.12.2026, Gesamtpruefung P1-C38): "Waermepumpe Haus" nennt sich nur so -- ihr Vorlauf und ihre Pumpe sind nicht die des Heizkreises, das sagt erst der Name des Wertes selbst
+            for c, _kp, _nw in R[k] if str(K[k].get('teil')).startswith('heizkreis') else ():
+                eigen_ = FN[c['entity']]['eigen'] if c.get('vorbelegbar') else ()
+                ihr_ = any(_WP_IM_NAMEN.search(y) for y in eigen_)   # ohne Geraet: "Waermepumpe Haus Vorlauf"
+                if eigen_ and (ihr_ or c.get('geraet') in WP_) and not any(_enthaelt(w, y) for y in eigen_ for w in _HK_WORT + (() if ihr_ else _HK_ORT)):
+                    c['vorbelegbar'] = False
+                    c['passt_nicht'] = (c.get('passt_nicht') or []) + ['ohne "heizkreis"']
         for k in R:   # NUR_EIN_GERAET_V1 (22.12.2026): zwei Geraete messen dasselbe (zwei Wallboxen, zwei Ladepunkte) und evcc sagt nicht, welches gilt -- dann waehlt der Mensch
             if not K[k].get('nur_ein_geraet') or any(c.get('vorbelegbar') and 'von evcc' in c['gruende'] for c, _kp, _nw in R[k]):
                 continue
@@ -6361,9 +6502,86 @@ def _selbst_zehn_haeuser(ck):
                        ('einer mit Geraet, der Name nennt den Wechselrichter', [AC('sensor.a', 'Wechselrichter AC Leistung', 'W'), AC('sensor.b', 'SG10RT Wechselrichter AC Leistung', 'W', 'SG10RT')], ['sensor.a', 'sensor.b'])):
         V_ = vorschlag(*welt(z))
         ck(sorted(c['entity'] for c in V_['pv.ac_w'] if c['vorbelegbar']) == soll and not any(c['vorbelegbar'] for c in V_['pv.w']), 'OHNE_GERAET_V1 Liste, %s: %s' % (n, [[c['entity'] for c in V_[k] if c['vorbelegbar']] for k in ('pv.ac_w', 'pv.w')]))
+    FR_, SE_ = (('PV power', 'W', 'power'), ('Energy day', 'kWh', 'energy')), (('Current power', 'W', 'power'), ('Energy today', 'kWh', 'energy'))   # ZWEI_MARKEN_V1: zwei Daecher mit Wechselrichtern verschiedener Marken nennen ihre Werte verschieden
+    WM_, TO_ = (('Power', 'W', 'power'), ('Energy', 'kWh', 'energy')), ('Total PV generation', 'kWh', 'energy')
+    sg_ = lambda i='sungrow': satz('SG10RT %s', (PW, PE, BL), 'SG10RT', i)
+    fr_ = lambda werte=FR_, g='Symo', i='fronius': satz(g + ' %s', werte, g, i)
+    for n, z, werte_, soll in (('Sungrow und Fronius', sg_() + fr_(), (), False), ('eine Marke', sg_(), (), True), ('SolarEdge nennt weder PV noch Typ', sg_() + fr_(SE_, 'SolarEdge', 'solaredge'), (), False),
+                               ('die Zentrale der zweiten Marke', sg_() + fr_((('Solar power', 'W', 'power'),), 'SolarNet', 'fronius'), (), False), ('dieselbe Marke auf zwei Wegen', satz('SUN2000 %s', (PW, PE), 'SUN2000', 'huawei_solar') + satz('FusionSolar %s', (('Lifetime', 'kWh', 'energy'),), 'FusionSolar', 'fusion_solar'), (), True),
+                               ('nur der Zaehler der zweiten Marke', sg_() + fr_((('Grid power', 'W', 'power'), ('Metering power supplied', 'W', 'power')), 'Sunny Home', 'sma'), (), True), ('der Akkuwechselrichter der zweiten Marke', sg_() + fr_((('Power', 'W', 'power'),), 'SBS 3.7', 'sma'), (), True),
+                               ('der Speicher misst mit', sg_() + fr_(FR_, 'S10 E', 'e3dc_rscp'), (), None), ('YAML und Fronius', satz('%s') + fr_(), (5000, 20, 50, 100, 5, 1900, 7), False), ('YAML und Fronius, derselbe Tag', satz('%s') + fr_(), (5000, 20, 50, 100, 5, 1900, 20.1), True), ('YAML und Fronius, dieselbe Leistung', satz('%s') + fr_(), (5000, 20, 50, 100, 5, 5000, 7), False), ('Sungrow zweimal, einmal ueber eine Datenlogger-Integration', sg_() + fr_(FR_, 'Logger 3000', 'solarman'), (5000, 20, 50, 4000, 20), True),
+                               ('beide am selben Netzzaehler', sg_() + satz('SG10RT %s', (('Grid import energy', 'kWh', 'energy'),), 'SG10RT', 'sungrow') + fr_(FR_ + (('Grid import energy', 'kWh', 'energy'),)), (5000, 20, 50, 900, 1900, 7, 900), False), ('nachts nach null Uhr', sg_() + fr_(), (0, 0, 50, 0, 0), False),
+                               ('die Waschmaschine an SmartThings', sg_() + fr_(WM_, 'Waschmaschine', 'smartthings'), (), True), ('Waermemenge von Resol', sg_() + fr_(WM_, 'DeltaSol', 'deltasol'), (), True),
+                               ('der Verbrauch im Haus ist zufaellig gleich', sg_() + satz('SG10RT %s', (('House consumption today', 'kWh', 'energy'),), 'SG10RT', 'sungrow') + fr_(), (5000, 20, 50, 7, 1900, 7), False),
+                               ('morgens derselbe Tag, insgesamt nicht', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,)), (500, 2.3, 50, 9000, 480, 2.3, 7000), False), ('zwei fast gleiche Zahlen treffen dieselbe', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,)), (500, 800, 50, 802, 480, 800, 7), False), ('Tag und Summe gleich', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,), 'Logger 3000', 'solax_modbus'), (500, 2.3, 50, 9000, 480, 2.3, 9001), True),
+                               ('nach null Uhr derselbe Gesamtstand', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,), 'Logger 3000', 'solax_modbus'), (0, 0, 50, 31234.6, 0, 0, 31234), True),
+                               ('die Cloud kommt spaeter', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,), 'Logger 3000', 'solax_modbus'), (3000, 8.1, 50, 9008.1, 2900, 7.6, 9007.6), True), ('zwei aehnlich alte Daecher', sg_() + satz('SG10RT %s', (TO_,), 'SG10RT', 'sungrow') + fr_(FR_ + (TO_,)), (3000, 8.1, 50, 9000, 2900, 7.6, 9020), False),
+                               ('GEN24 noch einmal per YAML', satz('GEN24 %s', (('MPPT 1 DC Power', 'W', 'power'),)) + fr_(), (500, 1900, 7), True), ('die Marke noch einmal per YAML', satz('Fronius %s', (('MPPT 1 DC Power', 'W', 'power'),)) + fr_(), (500, 1900, 7), True), ('der Typ noch einmal per YAML', satz('SG10RT %s', (PW,)) + sg_(), (500, 510, 7, 50), True),
+                               ('die Heizung liest PV per YAML mit', satz('Heizung %s', (PVP,)) + fr_(), (500, 1900, 7), True), ('ein ESP32 liest mit', satz('ESP32 %s', (PVP, PE), 'ESP32 Strom', 'mqtt') + fr_(), (), True), ('die Solarthermie an EMS-ESP', satz('EMS-ESP SM100 %s', (('Solar energy today', 'kWh', 'energy'),), 'EMS-ESP SM100', 'mqtt') + fr_(), (), True), ('OpenDTU in der Garage', satz('Garage %s', (PVP, PE), 'Garage', 'mqtt') + fr_(), (), False),
+                               ('ein Aktor von ABB free@home', sg_() + fr_(WM_, 'Keller', 'abb_free_at_home'), (), True), ('GoodWe ueber SEMS', satz('GW10K-ET %s', (PVP, PE), 'GW10K-ET', 'goodwe') + satz('Portal %s', WM_, 'Portal', 'sems'), (), True), ('Sigenergy neben Fronius', satz('Sigen %s', (PVP, PE), 'Sigen', 'sigen') + fr_(), (), False),
+                               ('Smart Plug an Solarman', sg_() + fr_(WM_, 'Smart Plug', 'solarman'), (), True), ('der Ohmpilot', sg_() + fr_(WM_, 'Ohmpilot', 'fronius'), (), True),
+                               ('SunGather meldet sich per MQTT', satz('SG10RT %s', (PW, PE), 'SG10RT', 'mqtt') + fr_(), (), False), ('ein Messgeraet an ESPHome', satz('Schaltschrank %s', (PVP, PE), 'Schaltschrank', 'esphome') + fr_(), (), True), ('Fronius Garage per YAML', satz('Fronius Garage %s', (PW, PE, TO_)) + fr_(FR_ + (TO_,)), (900, 3.3, 8112, 3000, 12.1, 20345), False),
+                               ('dieselbe YAML zaehlt etwas anders', satz('Fronius %s', (PW, PE, TO_)) + fr_(FR_ + (TO_,)), (3000, 12.4, 19800, 3000, 12.1, 20345), True), ('Fronius per YAML ohne Gesamtstand', satz('Fronius %s', (PW, PE)) + fr_(FR_ + (TO_,)), (900, 3.3, 3000, 12.1, 20345), True),
+                               ('das Heizhaus', satz('Heizhaus %s', (PW, PE)) + fr_(), (900, 3.3, 3000, 12.1), False), ('ein Zwischenstecker an MQTT', satz('Kueche %s', WM_, 'Kueche', 'mqtt') + fr_(), (), True),
+                               ('YAML und Fronius, nachts derselbe Tag', satz('%s') + fr_(), (0, 20, 50, 0, 5, 0, 20.1), True), ('YAML und Fronius, nachts', satz('%s') + fr_(), (0, 20, 50, 0, 5, 0, 7), False), ('nur die Wallbox per YAML', satz('Wallbox %s', (PW,)) + fr_(), (500, 1900, 7), True), ('nur die Lueftung per YAML', satz('Lueftung %s', (('Modul Leistung', 'W', 'power'),)) + fr_(), (500, 1900, 7), True), ('nur der Akku per YAML', satz('Battery %s', (('DC Power', 'W', 'power'),)) + fr_(), (500, 1900, 7), True), ('nur die Waermepumpe per YAML', satz('WP %s', (('Erzeugte Energie heute', 'kWh', 'energy'),)) + fr_(), (30, 1900, 7), True)):
+        Zs, Gs = welt(z)
+        for t, w_ in zip(z, werte_ or range(100, 900, 7)):
+            Zs[t[2]]['state'] = str(w_)
+        if 'g Garage' in Gs['geraete']:   # OpenDTU: der Name ist frei, der Typ steht im Modell
+            Gs['geraete']['g Garage']['modell'] = 'HM-1500'
+        if 'g Schaltschrank' in Gs['geraete']:
+            Gs['geraete']['g Schaltschrank']['modell'] = 'wt32-eth01'
+        v = [c['entity'] for k in ('pv.w', 'pv.heute_kwh', 'pv.zaehler_tag') for c in vorschlag(Zs, Gs)[k] if c['vorbelegbar']]
+        ck(soll is None or bool(v) == soll, 'ZWEI_MARKEN_V1 %s: %s' % (n, v))
+    for mod, soll in (('PVI-6000', True), ('ASW5000', True), ('EVT800', True), ('TL3000', True), ('DNS5000', True), ('HM-1500', True), ('WT32-ETH01', False), ('ESP32-WROOM', False), ('SDM630', False), ('SDM 630', False), ('SM100', False), ('Shelly 3EM', False), ('', False)):
+        z = satz('Garage %s', (PVP, PE), 'Garage', 'mqtt') + fr_(); Zs, Gs = welt(z); Gs['geraete']['g Garage']['modell'] = mod
+        for t, w_ in zip(z, (900, 3.3, 3000, 12.1)):
+            Zs[t[2]]['state'] = str(w_)
+        v = [c['entity'] for k in ('pv.w', 'pv.heute_kwh') for c in vorschlag(Zs, Gs)[k] if c['vorbelegbar']]
+        ck(bool(v) != soll, 'ZWEI_MARKEN_V1: %s an MQTT ist %s Wechselrichter %s' % (mod, 'ein' if soll else 'kein', v))
     zw = vorschlag(*welt(satz('%s') + satz('%s 2')))
     ck(all([c.get('passt_nicht') for c in zw[k][:2]] == [['nur eines von mehreren']] * 2 for k in ('pv.w', 'pv.heute_kwh')) and {c['entity']: c['zwilling'] for c in zw['pv.zaehler_tag'] if 'zwilling' in c} == {pve: [pve + '_2'], pve + '_2': [pve]},
        'OHNE_GERAET_V1: bei beiden steht, dass es nur einer von mehreren ist %s' % [(c['entity'], c.get('passt_nicht')) for c in zw['pv.w']])
+    SC, LP, EP = ('State of charge', '%', 'battery'), ('Battery charging power', 'W', 'power'), ('Battery discharging power', 'W', 'power')
+    BG_, BH_ = ('Battery charge total', 'kWh', 'energy'), ('Battery charge today', 'kWh', 'energy')
+    fa_, ya_ = satz('Symo %s', (SC,), 'Symo', 'fronius'), satz('%s', (BL, LP, EP))   # ZWEI_AKKU_V1: der zweite Akku kommt per YAML oder von einer anderen Marke
+    for n, z, werte_, soll in (('der zweite per YAML', fa_ + ya_, (61, 23, 400, 0), 0), ('derselbe auf zwei Wegen', fa_ + ya_, (61, 60, 400, 0), 2), ('nur einer', ya_, (23, 400, 0), 2), ('der zweite ohne Wert', fa_ + ya_, (61, 'unavailable', 400, 0), 2),
+                               ('zwei Daecher, beide Akkus gerade voll', satz('Symo %s', (PVP, SC), 'Symo', 'fronius') + satz('%s', (PW, BL, LP, EP)), (300, 100, 900, 100, 0, 5), 0),
+                               ('das Geraet und seine Cloud', satz('Batteries %s', (SC, LP, EP), 'Batteries', 'huawei_solar') + satz('Portal %s', (SC, LP, EP), 'Portal', 'fusion_solar'), (61, 400, 0, 48, 300, 0), 2),
+                               ('Kostal und sein Zaehler', satz('SCB %s', (SC, LP, EP), 'SCB', 'kostal_plenticore') + satz('System %s', (SC,), 'System', 'ksem'), (61, 400, 0, 48), 2),
+                               ('Powerwall und Tesla-App', satz('Powerwall %s', (SC, LP, EP), 'Powerwall', 'powerwall') + satz('Haus %s', (('Battery level', '%', 'battery'),), 'Haus', 'teslemetry'), (61, 400, 0, 57), 2),
+                               ('Huawei LUNA nennt es anders', satz('Batteries %s', (('State of capacity', '%', 'battery'), ('Charge/Discharge power', 'W', 'power')), 'Batteries', 'huawei_solar') + satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp'), (61, 1200, 23, 400, 0), 0),
+                               ('Fronius zaehlt auch die Autarkie', satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp') + satz('SolarNet %s', (('Relative autonomy', '%', None), ('Self consumption', '%', None)), 'SolarNet', 'fronius'), (61, 400, 0, 100, 30), 2),
+                               ('ein Wechselrichter ohne Akku nennt 0 % und hat nie geladen', fa_ + satz('Plenticore %s', (SC, LP, EP, BG_), 'Plenticore', 'kostal_plenticore'), (61, 0, 0, 0, 0), 1),
+                               ('ein leerer Akku im Winter', fa_ + satz('Plenticore %s', (SC, LP, EP, BG_), 'Plenticore', 'kostal_plenticore'), (61, 0, 0, 0, 2210), 0), ('0 % ohne Zaehler: offen', fa_ + satz('Plenticore %s', (SC, LP, EP, BH_), 'Plenticore', 'kostal_plenticore'), (61, 0, 0, 0, 0), 0),
+                               ('E3DC leer, Huawei nicht', satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp') + satz('Batteries %s', (SC, LP, EP), 'Batteries', 'huawei_solar'), (0, 0, 0, 45, 0, 300), 0),
+                               ('der Balkonspeicher', satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp') + satz('Solarbank %s', (SC, LP), 'Solarbank', 'anker_solix'), (61, 400, 0, 30, 100), 2),
+                               ('nur der Balkonspeicher', satz('Solarbank %s', (SC, LP, EP), 'Solarbank', 'anker_solix'), (30, 100, 0), 2),
+                               ('der Balkonspeicher neben Huawei', satz('Batteries %s', (('State of capacity', '%', 'battery'),), 'Batteries', 'huawei_solar') + satz('Solarbank %s', (SC, LP, EP), 'Solarbank', 'anker_solix'), (61, 30, 100, 0), 0),
+                               ('YAML und Cloud, derselbe Gesamtstand', satz('%s', (PW, BL, LP, EP, TO_)) + satz('SH10RT %s', (SC, TO_), 'SH10RT', 'isolarcloud'), (3000, 61, 400, 0, 20345, 57, 20344.5), 2),
+                               ('das Ziel aus einer Vorlage', satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp') + satz('Akku %s', (('Ziel SoC', '%', 'battery'),), None, 'rest'), (61, 400, 0, 90), 1),
+                               ('ein zweiter an MQTT ohne Geraet', satz('E3DC %s', (SC, LP, EP), 'E3DC', 'e3dc_rscp') + satz('Garage Akku %s', (('Ladestand', '%', 'battery'), ('Leistung', 'W', 'power')), None, 'mqtt'), (61, 400, 0, 90, 700), 0),
+                               ('seine Reserve daneben', satz('Plenticore %s', (SC, ('Backup SoC', '%', 'battery'), LP, EP), 'Plenticore', 'kostal_plenticore') + satz('BYD %s', (('SOC', '%', 'battery'),), 'BYD', 'bydhvs'), (61, 10, 400, 0, 60), 2),
+                               ('Growatt MIN', fa_ + satz('MIN 4200 %s', (SC,), 'MIN 4200', 'growatt_server'), (61, 23), 0), ('der zweite nennt sonst nichts vom Akku', fa_ + satz('Inverter %s', (('Battery state of capacity', '%', 'battery'), ('Input power', 'W', 'power')), 'Inverter', 'huawei_solar'), (61, 23, 900), 0),
+                               ('seine Untergrenze', fa_ + satz('Inverter %s', (('Battery min SoC', '%', 'battery'),), 'Inverter', 'growatt_server'), (61, 10), 1),
+                               ('der Staubsauger', fa_ + satz('Roborock %s', (('Battery', '%', 'battery'),), 'Roborock', 'roborock'), (61, 23), 1),
+                               ('evcc zaehlt beide zusammen', fa_ + ya_ + [['evcc', 'evcc_intg', 'sensor.%s_battery_soc' % 'evcc', 'evcc Battery SoC', '%', 'battery']], (61, 23, 400, 0, 42), 2),
+                               ('selbst zusammengerechnet', fa_ + ya_ + satz('Akku gesamt %s', (('Ladezustand', '%', 'battery'), ('Leistung', 'W', 'power')), None, 'template'), (61, 23, 400, 0, 42, 300), 1),
+                               ('eine Vorlage von einem', fa_ + ya_ + satz('Akku %s', (('Ladezustand', '%', 'battery'), ('Leistung', 'W', 'power')), None, 'template'), (61, 23, 400, 0, 61, 300), 0),
+                               ('eine Vorlage ist kein zweiter', fa_ + satz('Akku %s', (('Ladezustand', '%', 'battery'), ('Leistung', 'W', 'power')), None, 'template'), (61, 23, 300), 1)):
+        Zs, Gs = welt(z)
+        for t, w_ in zip(z, werte_):
+            Zs[t[2]]['state'] = str(w_)
+        V_ = vorschlag(Zs, Gs); v = [[c['entity'] for c in V_[k] if c['vorbelegbar']] for k in ('akku.soc', 'akku.lade_w')]
+        ck((bool(v[0]) + bool(v[1])) == soll and (soll or all(c.get('da') for c in V_['akku.soc'][:1])), 'ZWEI_AKKU_V1 %s: %s' % (n, v))
+        ck(n != 'der zweite per YAML' or all(c.get('passt_nicht') == ['nur eines von mehreren'] for c in V_['akku.soc'][:2]), 'ZWEI_AKKU_V1: bei beiden steht, dass es nur einer von mehreren ist')
+    VT, RT, UP, HL = (('Vorlauftemperatur', C, 'temperature'), ('R\u00fccklauftemperatur', C, 'temperature'), ('Umw\u00e4lzpumpe', '%', None), ('Leistung', 'W', 'power'))   # HK_NAME_V1
+    for n, z, soll in (('Waermepumpe Haus', satz('W\u00e4rmepumpe Haus %s', (VT, RT, UP, HL), 'W\u00e4rmepumpe Haus', 'foo'), []), ('aroTHERM Haus', satz('aroTHERM Haus %s', (VT, RT, UP, HL), 'aroTHERM Haus', 'foo'), []),
+                       ('ohne Geraet', satz('W\u00e4rmepumpe Haus %s', (VT, UP)), []), ('ohne Geraet, das Haus steht vorn', satz('Haus %s W\u00e4rmepumpe', (VT,)), []), ('ohne Geraet, dazwischen', satz('W\u00e4rmepumpe im Haus %s', (VT,)), []), ('Haus Waermepumpe', satz('Haus W\u00e4rmepumpe %s', (VT,)), []), ('ihr Heizkreis', satz('W\u00e4rmepumpe Haus Heizkreis 1 %s', (VT,), 'W\u00e4rmepumpe Haus', 'foo') + satz('W\u00e4rmepumpe Haus %s', (HL,), 'W\u00e4rmepumpe Haus', 'foo'), ['hk.vorlauf_c']),
+                       ('der Wert nennt das Haus', satz('W\u00e4rmepumpe Haus %s', (VT,), 'W\u00e4rmepumpe', 'foo') + satz('W\u00e4rmepumpe %s', (HL, RT), 'W\u00e4rmepumpe', 'foo'), ['hk.vorlauf_c']), ('ihre Heizkurve', satz('W\u00e4rmepumpe Haus %s', (HL, RT, ('Heizkurve Verschiebung', '%', None)), 'W\u00e4rmepumpe Haus', 'foo'), ['hk.schieber']), ('der Regler vom Haus', satz('Haus %s', (VT,), 'Haus', 'foo'), ['hk.vorlauf_c']),
+                       ('ohne Geraet der Heizkreis', satz('Haus %s', (VT,)), ['hk.vorlauf_c'])):
+        V_ = vorschlag(*welt(z))
+        ck([k for k in ('hk.vorlauf_c', 'hk.pumpe', 'hk.schieber') if any(c['vorbelegbar'] for c in V_[k])] == soll, 'HK_NAME_V1 %s: %s' % (n, [(k, c['entity'], c['vorbelegbar'], c.get('passt_nicht')) for k in ('hk.vorlauf_c', 'hk.pumpe') for c in V_[k]]))
     Z5 = welt([[None, None, 'switch.a', 'WP SG Ready', None, None], [None, None, 'sensor.b', 'Batterie Leistung', 'W', 'power']])[0]
     ck([c['entity'] for c in vorschlag(Z5)['wp.sg4'] if c['vorbelegbar']] == ['switch.a'], 'FREMD_ZEHN_V1 ganz ohne Geraete-Auszug')
     for n, z, soll in (('Vitocal', [['Heizung', 'vicare', 'sensor.a', 'Heizung Compressor hours', 'h', None], ['Heizung', 'vicare', 'sensor.b', 'Heizung Supply temperature', C, 'temperature']], ['waermepumpe']),
@@ -7620,15 +7838,26 @@ def selftest():
                         nd16(V1, 'haus')['kennwerte'].update(verlust_kw_k=0.2, raum_max_c=23, fuehrung='masse'); nd16(V1, 'warmwasser')['kennwerte'].update(ww_max_c=55)
                         s11(V1); ck(pruefe() == p0 and kw15(V1, 'waermepumpe', 'cop') == 3.5 and kw15(V1, 'haus', 'raum_max_c') == 23.0 and kw15(V1, 'waermepumpe', 'speicher') == 'KeyError'
                                     and kw15(V1, 'haus', 'fuehrung') == 'KeyError', 'V16: Zahl- und Wort-Kennwerte an Waermepumpe, Haus, Warmwasser -> kein Befund; kennwert() eines Worts KeyError')
-                        for p_, n_, w_ in (('waermepumpe', 'cop', 1.4), ('waermepumpe', 'cop', 7.01), ('waermepumpe', 'aufnahme_kw', 0.2), ('waermepumpe', 'speicher', 3), ('waermepumpe', 'speicher', ''),
+                        for kw_, soll_ in (({}, {'normal': 22.0, 'min': 20.5, 'angabe': (False, False)}), ({'raum_soll_c': 21}, {'normal': 21.0, 'min': 19.5, 'angabe': (True, False)}), ({'raum_min_c': 19}, {'normal': 22.0, 'min': 19.0, 'angabe': (False, True)}),
+                                           ({'raum_min_c': 21.5}, {'normal': 22.0, 'min': 21.5, 'angabe': (False, True)}), ({'raum_min_c': 23}, {'normal': 23.0, 'min': 23.0, 'angabe': (False, True)}), ({'raum_soll_c': 23, 'raum_min_c': 20}, {'normal': 23.0, 'min': 20.0, 'angabe': (True, True)}), ({'raum_soll_c': 20, 'raum_min_c': 21}, {'normal': 20.0, 'min': 20.0, 'angabe': (True, True)})):   # HAUS_WUNSCH_V1
+                            VW = kp15(S0); nd16(VW, 'haus')['kennwerte'].update(kw_); s11(VW); ck(pruefe() == p0 and haus_wunsch() == soll_, 'HAUS_WUNSCH_V1: %s -> %s (%s)' % (kw_, soll_, haus_wunsch()))
+                        for p_, n_, w_ in (('waermepumpe', 'cop', 1.4), ('haus', 'raum_soll_c', 25), ('haus', 'raum_min_c', 14.5), ('waermepumpe', 'cop', 7.01), ('waermepumpe', 'aufnahme_kw', 0.2), ('waermepumpe', 'speicher', 3), ('waermepumpe', 'speicher', ''),
                                            ('waermepumpe', 'fuehrung', None), ('haus', 'raum_max_c', 30), ('haus', 'verlust_kw_k', 6), ('warmwasser', 'ww_max_c', '55'), ('warmwasser', 'ww_max_c', 39)):
                             V2 = kp15(S0); nd16(V2, p_)['kennwerte'][n_] = w_
                             s11(V2); p_2 = pruefe()
                             ck(len(p_2) == len(p0) + 1 and any(('Kennwert %s = ' % n_) in x for x in p_2), 'V16: %s %s = %r -> ein Befund %s' % (p_, n_, w_, [x for x in p_2 if x not in p0][:1]))
-                        V3 = kp15(S0); nd16(V3, 'haus')['kennwerte']['raum_min_c'] = 18
-                        s11(V3); ck(len(pruefe()) == len(p0) + 1 and any('Kennwert raum_min_c kennt der Katalog hier nicht' in x for x in pruefe()), 'V16: unbekannter Kennwert am Haus -> ein Befund')
+                        for w_, gut_ in (([['22:00', '06:00']], True), ([], True), ([['22:00', '06:00'], ['13:00', '15:00']], True), ([['06:00', '02:00']], True), ([['06:00', '02:15']], False), ([['22:00', '22:00']], False),
+                                         ([['22', '06:00']], False), (['22:00', '06:00'], False), ('22:00-06:00', False), (8, False), (None, False)):   # RUHE_V1
+                            V2 = kp15(S0); nd16(V2, 'waermepumpe')['kennwerte']['ruhe'] = w_; s11(V2); p_2 = [x for x in pruefe() if x not in p0]
+                            ck((p_2 == []) if gut_ else (len(p_2) == 1 and 'Kennwert ruhe' in p_2[0]), 'RUHE_V1: ruhe %r -> %s' % (w_, p_2[:1]))
+                            o_, ob_ = merge_app(V1, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {'waermepumpe': {'ruhe': w_}}})
+                            ck((nd16(o_, 'waermepumpe')['kennwerte'].get('ruhe') == (w_ or None) and not any('ruhe' in x for x in ob_)) if gut_ else any('Kennwert ruhe' in x for x in ob_) and 'ruhe' not in nd16(o_, 'waermepumpe')['kennwerte'], 'RUHE_V1: Overlay %r -> %s' % (w_, ob_[:1]))
+                        ck(kw15(V1, 'waermepumpe', 'ruhe') == 'KeyError', 'RUHE_V1: Zeiten sind keine Zahl')
+                        V3 = kp15(S0); nd16(V3, 'haus')['kennwerte']['raum_quatsch_c'] = 18
+                        s11(V3); ck(len(pruefe()) == len(p0) + 1 and any('Kennwert raum_quatsch_c kennt der Katalog hier nicht' in x for x in pruefe()), 'V16: unbekannter Kennwert am Haus -> ein Befund')
                         for tag_, aend_ in (('wort ohne Text', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].pop('text')),
                                             ('ohne bereich und ohne wort', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].pop('wort')),
+                                            ('RUHE_V1: wort und zeiten zugleich', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].update(zeiten=True)),
                                             ('wort und bereich zugleich', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].update(bereich=[0, 1])),
                                             ('wort nicht true', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].update(wort='ja'))):
                             K17 = json.loads(json.dumps(KK)); aend_(K17)
@@ -8271,6 +8500,13 @@ def selftest():
                         T_ = s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': dom_ + '.v21_d2', 'wert': 55}]}})))
                         T_['dinge'] = [d_ for d_ in T_['dinge'] if d_.get('platz') != pl_] + [{'id': 'v21z', 'art': 'stromspeicher', 'platz': pl_, 'rollen': {f_: dom_ + '.v21_d2'}}]; s11(T_)
                         ck(sum(1 for x in pruefe() if 'Geraet v21b: zwei Schreiber -- %s.v21_d2 stellt die App schon am Zusatzakku (Rolle v21z/%s)' % (dom_, f_) in x) == n_, 'GRIFF_D2_V1: Griff auf %s des Zusatzakkus -> %d Befund %s' % (f_, n_, pruefe()[-2:]))
+                    T_ = s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], stellweg='sg_ready', schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'number.v21_d2', 'wert': 55}]}})), stellwege={'sg_ready': 'niemand'})
+                    T_['dinge'] = [d_ for d_ in T_['dinge'] if d_.get('platz') != 'zusatzakku'] + [{'id': 'v21z', 'art': 'stromspeicher', 'platz': 'zusatzakku', 'rollen': {'abgabe_w': 'number.v21_d2'}}]; s11(T_)
+                    ck(not any('stellt die App schon am Zusatzakku' in x for x in pruefe()), 'GRIFF_D2_V1: stellt niemand die Waermepumpe, sperrt ihr gemerkter Griff nichts %s' % pruefe()[-2:])
+                    for r_, w_, f_, n_ in (('eigen', 'ha_profil', 'schieber_stellwert', 1), ('eigen', 'ha_profil', 'vorlauf_max_c', 0), ('niemand', 'ha_profil', 'schieber_stellwert', 0), (None, 'ha_profil', 'schieber_stellwert', 1), ('eigen', 'niemand', 'schieber_stellwert', 0)):   # GRIFF_HK_V1: nur, solange die App die Heizkurve selbst stellt
+                        T_ = s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], stellweg='sg_ready', schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'number.v21_hk', 'plus': 5}]}})), stellwege=dict({'sg_ready': w_}, **({'heizkurve': r_} if r_ else {})))
+                        T_['dinge'] = [d_ for d_ in T_['dinge'] if d_.get('platz') != 'haus'] + [{'id': 'v21z', 'art': 'waermespeicher', 'platz': 'haus', 'rollen': {f_: 'number.v21_hk'}}]; s11(T_)
+                        ck(sum(1 for x in pruefe() if 'Geraet v21b: zwei Schreiber -- number.v21_hk stellt die App schon an der Heizkurve (Rolle v21z/%s)' % f_ in x) == n_, 'GRIFF_HK_V1: Griff auf %s der Heizkurve, Steller %s und %s -> %d Befund %s' % (f_, r_, w_, n_, pruefe()[-2:]))
                     s21(g21('v21a', k21()), g21('v21b', k21(ha_regel=[], ha_regel_ids=[]))); ck(sum(1 for x in pruefe() if 'zwei Schreiber -- switch.v21a gehoert zugleich' in x) == 2, 'V21: dieselbe Kontakt-Entity an zwei Geraeten -> Befund an beiden')
                     s21(g21('v21a', k21()), {k_: v_ for k_, v_ in g21('v21d', None, stellweg=dict(SWd, entity='switch.v21a')).items() if k_ != 'geraet'}, stellen_sperre={'integrationen': [], 'geraete': []})
                     ck(any('Geraet v21a: zwei Schreiber -- switch.v21a ist zugleich der Stellweg je Ding von v21d' in x for x in pruefe()), 'V21: Kontakt = Entity eines Stellwegs je Ding -> zwei Schreiber')
@@ -9292,7 +9528,12 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("rahmen_ and 'evcc' in e and", "rahmen_ and '.evcc_' in e and", 'evcc mitten im Namen (GRIFF_EVCC_V1)'),
     ("rahmen_ and 'evcc' in e and", "rahmen_ and", 'ohne evcc im Namen kein Befund (GRIFF_EVCC_V1)'),
     ("if woher == 'griff' and e in rollen and rollen[e][0]", "if False and rollen[e][0]", 'Griff auf ein Stellglied des Zusatzakkus (GRIFF_D2_V1)'),
-    (" and rollen[e][1] in D2_STELLT:", ":", 'Messwert des Zusatzakkus ist kein Stellglied (GRIFF_D2_V1)'),
+    (" and hk_ == ['eigen', 'ha_profil']:", " and hk_[1] == 'ha_profil':", 'eine Heizkurve, die niemand stellt, sperrt ihre Zahl (GRIFF_HK_V1)'),
+    (" and hk_ == ['eigen', 'ha_profil']:", " and hk_[0] == 'eigen':", 'eine Waermepumpe, die niemand stellt, sperrt die Heizkurve (GRIFF_HK_V1)'),
+    (" and hk_ == ['eigen', 'ha_profil']:", " and False:", 'Waermepumpe und Heizkurve an derselben Zahl (GRIFF_HK_V1)'),
+    ("(rollen[e][0].get('platz'), rollen[e][1]) == ('haus', 'schieber_stellwert') and hk_", "rollen[e][0].get('platz') == 'haus' and hk_", 'Messwert der Heizkurve ist kein Stellglied (GRIFF_HK_V1)'),
+    (" in D2_STELLT and hk_[1] != 'niemand':", " in D2_STELLT:", 'eine Waermepumpe, die niemand stellt, sperrt den Zusatzakku (GRIFF_D2_V1)'),
+    (" and rollen[e][1] in D2_STELLT and", " and", 'Messwert des Zusatzakkus ist kein Stellglied (GRIFF_D2_V1)'),
     ("in ('kontakt', 'entity', 'griff') for n_", "in ('kontakt', 'entity') for n_", 'Griff ist Besitzer'),
     ("        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):", "        for e, woher, dienst in _schreib_entities(g):", 'zwei Schreiber mit dem aufgeloesten Profil'),
     ("        if x not in K_:\n            f.append('%s: Platzhalter $rolle:%s", "        if False:\n            f.append('%s: Platzhalter $rolle:%s", 'Platzhalter $rolle: Schluessel des Katalogs'),
@@ -9393,8 +9634,8 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     (" or bool(name(g).strip()) and not _SERIE.search(name(g)) and all(_INDEX.match(y) for y in name(g).split()))", ')', 'ZWEI_WR_V1: S10 ist einer der Wechselrichter'),
     ('L = [g for g in sorted(G) if not any(w in name(g) for w in _ZENTRALE_W) and', 'L = [g for g in sorted(G) if', 'ZWEI_WR_V1: die Zentrale ist ein Wechselrichter'),
     (' and not (anlage(g) and not ziffer(g))', '', 'ZWEI_WR_V1: die Anlage ist ein Wechselrichter'),
-    (' and not (kein(name(g)) and not sagt(name(g)))', '', 'ZWEI_WR_V1: ein Modulfeld ist ein Wechselrichter'),
-    (' and not kein(modell(g)) and not teil(g)', ' and not teil(g)', 'ZWEI_WR_V1: der Wechselrichter fuer den Akku ist einer'),
+    (' and not (kein(name(g)) and not sagt(name(g))) and not kein(modell(g)) and not teil(g)]', ' and not kein(modell(g)) and not teil(g)]', 'ZWEI_WR_V1: ein Modulfeld ist ein Wechselrichter'),
+    (' and not kein(modell(g)) and not teil(g)]', ' and not teil(g)]', 'ZWEI_WR_V1: der Wechselrichter fuer den Akku ist einer'),
     (' and not teil(g)]', ']', 'ZWEI_WR_V1: der Eingang eines Wechselrichters ist einer'),
     ("pv = lambda w: 'metering' not in w and (", 'pv = lambda w: (', 'ZWEI_WR_V1: der Zaehler nennt "Yield"'),
     (' for x, y in ((g, h), (h, g))):   # "S10"', ' for x, y in ()):   # "S10"', 'ZWEI_WR_V1: die Anlage neben ihren Teilen'),
@@ -9417,6 +9658,67 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ('        T |= {g for g in G if L and _AKKU_WR.search(name(g) + modell(g))}\n', '', 'ZWEI_WR_V1: der Akku-Wechselrichter in der Liste'),
     ('if je_ or all(_PHASE', 'if all(_PHASE', 'ZWEI_WR_V1: der Ertrag und seine Eingaenge'),
     ("                if c.get('geraet') in GT:", '                if False:', 'ZWEI_WR_V1: der Zaehler am Wechselrichter'),
+    ('        _zwei_akkus(R, K, FN, E, fach, GU, GS)\n', '', 'ZWEI_AKKU_V1: der eine ist der ganze Akku'),
+    ('(b[1] in GU.get(a[1], ()) or not any(abs(', '(not any(abs(', 'ZWEI_AKKU_V1: mittags sind beide voll'),
+    ("not any(abs(wert[x['entity']] - wert[y['entity']]) <= 2 for x in Q[a] for y in Q[b])", 'True', 'ZWEI_AKKU_V1: derselbe auf zwei Wegen sind zwei'),
+    ("not any(abs(wert[x['entity']] - wert[y['entity']]) <= 2 for x", "not all(abs(wert[x['entity']] - wert[y['entity']]) <= 2 for x", 'ZWEI_AKKU_V1: die Reserve ist ein zweiter Akku'),
+    ('for b in Q if a[0] != b[0] and', 'for b in Q if a != b and', 'ZWEI_AKKU_V1: die Cloud ist ein zweiter Akku'),
+    ("             or _wr_marke(c.get('integration')) and 'Klasse", "             or 'Klasse", 'ZWEI_AKKU_V1: der Staubsauger ist ein zweiter Akku'),
+    (" and 'Klasse battery' in c['gruende'] and not set(", ' and not set(', 'ZWEI_AKKU_V1: die Autarkie ist ein zweiter Akku'),
+    ("not set(c.get('passt_nicht') or ()) - {_ALLEIN", "not set(c.get('passt_nicht') or [None]) - {_ALLEIN", 'ZWEI_AKKU_V1: Huawei nennt den Ladestand anders'),
+    ("        A = [c for c, _kp, _nw in R[k] if c.get('integration') not in _HELFER and c['entity'] in wert", "        A = [c for c, _kp, _nw in R[k] if c['entity'] in wert", 'ZWEI_AKKU_V1: die Vorlage ist ein zweiter Akku'),
+    ("c.get('integration') in _BALKON_I or wert[c['entity']] <= 0 and nie(c.get('geraet'))]", "wert[c['entity']] <= 0 and nie(c.get('geraet'))]", 'ZWEI_AKKU_V1: der Balkonspeicher ist ein zweiter Akku'),
+    ("wert[c['entity']] <= 0 and nie(c.get('geraet'))]", "wert[c['entity']] <= 0]", 'ZWEI_AKKU_V1: ein leerer Akku ist keiner'),
+    ("c.get('integration') in _BALKON_I or wert[c['entity']] <= 0 and nie(c.get('geraet'))]", "c.get('integration') in _BALKON_I]", 'ZWEI_AKKU_V1: 0 % ist ein zweiter Akku'),
+    ('        for c in nichts + [c for r in R', '        for c in [] and [c for r in R', 'ZWEI_AKKU_V1: der Balkonspeicher ist der Hausakku'),
+    ("c.get('geraet') in leer] if Q else ():", "c.get('geraet') in leer]:", 'ZWEI_AKKU_V1: auch der Balkonspeicher allein faellt weg'),
+    (' and b[1] not in GS.get(a[1], ())\n', '\n', 'ZWEI_AKKU_V1: YAML und Cloud sind zwei'),
+    ('(r == k or messen) else ():', 'r == k else ():', 'ZWEI_AKKU_V1: die Ladeleistung des einen'),
+    ('(r == k or messen) else ():', 'True else ():', 'ZWEI_AKKU_V1: ein Ziel aus der Vorlage laedt mit'),
+    ("not str(g).startswith('ohne:') or g in misst for", "not str(g).startswith('ohne:') for", 'ZWEI_AKKU_V1: der zweite an MQTT laedt nicht'),
+    ('                if eigen_ and (ihr_ or', '                if False and (ihr_ or', 'HK_NAME_V1: der Vorlauf der Waermepumpe ist der des Heizkreises'),
+    ("if eigen_ and (ihr_ or c.get('geraet') in WP_) and", 'if eigen_ and ihr_ and', 'HK_NAME_V1: nur ohne Geraet'),
+    ("if eigen_ and (ihr_ or c.get('geraet') in WP_) and", "if eigen_ and c.get('geraet') in WP_ and", 'HK_NAME_V1: nur mit Geraet'),
+    ('(() if ihr_ else _HK_ORT)', '_HK_ORT', 'HK_NAME_V1: ohne Geraet nennt der Name immer das Haus'),
+    ('(() if ihr_ else _HK_ORT)', '()', 'HK_NAME_V1: das Haus im Namen des Wertes zaehlt nicht'),
+    (' and not any(_enthaelt(w, y) for y in eigen_ for w in _HK_WORT + (() if ihr_ else _HK_ORT)):', ':', 'HK_NAME_V1: auch ihr Heizkreis'),
+    (", 'mixer', 'heizkurve', 'heating curve', 'heat curve')", ", 'mixer')", 'HK_NAME_V1: ihre Heizkurve'),
+    ('for x in yaml) else []', 'for x in yaml if False) else []', 'ZWEI_MARKEN_V1: YAML neben einem Geraet'),
+    ('    zweiter = bool(seine and ihre) and', '    zweiter = False and', 'ZWEI_MARKEN_V1: dieselbe Marke per YAML ist immer derselbe'),
+    ('    zweiter = bool(seine and ihre) and', '    zweiter =', 'ZWEI_MARKEN_V1: ohne Gesamtstand ist es ein zweiter'),
+    ('abs(v - y) <= 0.1 * max(v, y) for v in seine', 'abs(v - y) <= 10 for v in seine', 'ZWEI_MARKEN_V1: der Zaehler dahinter ist ein zweiter'),
+    ("_KEIN_TYP.sub(' ', t)", 't', 'ZWEI_MARKEN_V1: ein ESP32 ist ein Wechselrichter'), ('return bool(_WR_TYP.search(t) or _TYP', 'return bool(_WR_TYP.search(t) or None and _TYP', 'ZWEI_MARKEN_V1: ein seltener Typ ist kein Wechselrichter'),
+    ("(marke != 'mqtt' or hat[g] and (sagt(name(g)) or any(_wr_typ(t) for t in (name(g), modell(g)))))", 'True', 'ZWEI_MARKEN_V1: jeder Zwischenstecker an MQTT ist ein Dach'),
+    ('in _ZWILLING_KEINER + _YAML_NIE)]', 'in _YAML_NIE)]', 'ZWEI_MARKEN_V1: die Wallbox per YAML'),
+    ('in _ZWILLING_KEINER + _YAML_NIE)]', 'in _ZWILLING_KEINER)]', 'ZWEI_MARKEN_V1: der Akku per YAML ist ein Dach'),
+    ('zweiter or not any(w in x[6] for w in eig) for x in yaml)', 'True for x in yaml)', 'ZWEI_MARKEN_V1: Fronius per YAML ist ein zweites Dach'),
+    ("' wp ', 'heizung', 'heizst',", "' wp ', 'heiz',", 'ZWEI_MARKEN_V1: das Heizhaus ist eine Heizung'),
+    ('    for w, w2 in ((a, b) for a in ME for b in ME if a != b):', '    for w, w2 in ():', 'ZWEI_MARKEN_V1: der staerkere ist die ganze Anlage'),
+    ('    marke = lambda i: _AKKU_MARKE.get(i) or _wr_marke(i)', '    marke = lambda i: _wr_marke(i)', 'ZWEI_AKKU_V1: der Zaehler von Kostal ist ein zweiter Akku'),
+    ('{_ALLEIN, \'nennt "min"\', \'nennt "max"\'}', '{_ALLEIN}', 'ZWEI_AKKU_V1: Growatt MIN ist eine Untergrenze'),
+    ('{_ALLEIN, \'nennt "min"\', \'nennt "max"\'}', '{\'nennt "min"\', \'nennt "max"\'}', 'ZWEI_AKKU_V1: der zweite ohne Nachbarn'),
+    ("K[k].get('feld') != 'soc' or any('von evcc' in c['gruende'] for c, _kp, _nw in R[k] if c.get('vorbelegbar')):", "K[k].get('feld') != 'soc':", 'ZWEI_AKKU_V1: auch neben evcc'),
+    ("if c.get('vorbelegbar') and not summe and 'von evcc'", "if c.get('vorbelegbar') and 'von evcc'", 'ZWEI_AKKU_V1: auch die eigene Summe'),
+    ("if c.get('vorbelegbar') and not summe and 'von evcc'", "if c.get('vorbelegbar') and c.get('integration') not in _HELFER and 'von evcc'", 'ZWEI_AKKU_V1: die Vorlage von einem ist der ganze'),
+    ('v >= 1000 and abs(v - y) <= max(t, u)', 'False', 'ZWEI_MARKEN_V1: derselbe Gesamtstand reicht nicht'),
+    ('v >= 1000 and abs(v - y) <= max(t, u)', 'v >= 1000 and abs(v - y) <= 0.005 * v', 'ZWEI_MARKEN_V1: fast derselbe Gesamtstand ist derselbe Wechselrichter'),
+    ('v >= 1000 and abs(v - y) <= max(t, u)', 'abs(v - y) <= max(t, u)', 'ZWEI_MARKEN_V1: morgens zaehlt jeder gleich viel'),
+    ('len({v for v, _t in ME[w] if v > 1 and any(', 'len({v for v, _t in ME[w] if False and any(', 'ZWEI_MARKEN_V1: derselbe auf zwei Wegen'),
+    ('if v > 1 and any(abs(v - y)', 'if any(abs(v - y)', 'ZWEI_MARKEN_V1: nach null Uhr zaehlen beide 0'),
+    ("isinstance(x[5], (int, float)) and not any(y in x[6] for y in _NETZ_WERT + ('verbrauch', 'consum', 'load', 'last ', 'haus')) else None", 'isinstance(x[5], (int, float)) else None', 'ZWEI_MARKEN_V1: derselbe Netzzaehler, also derselbe Wechselrichter'),
+    ("('Wh', 'kWh', 'MWh') and isinstance(x[5]", "('W', 'kWh') and isinstance(x[5]", 'ZWEI_MARKEN_V1: dieselbe Leistung, also derselbe'),
+    ("str(i) == w or str(i).startswith(w + '_')", 'str(i).startswith(w)', 'ZWEI_MARKEN_V1: SmartThings ist SMA'),
+    ("'abb_powerone', 'abb_fimer'", "'abb'", 'ZWEI_MARKEN_V1: ABB free@home ist ein Wechselrichter'),
+    ("('goodwe', 'sems')", "('goodwe',), ('sems',)", 'ZWEI_MARKEN_V1: SEMS ist eine eigene Marke'),
+    (" + ('verbrauch', 'consum', 'load', 'last ', 'haus')) else None", ') else None', 'ZWEI_MARKEN_V1: der Verbrauch im Haus sagt, dass es derselbe ist'),
+    ("pv(x[6].replace('modul', ''))", 'pv(x[6])', 'ZWEI_MARKEN_V1: ein Modul der Lueftung ist ein PV-Modul'),
+    (' and min(trifft(w, w2), trifft(w2, w)) <', ' and trifft(w, w2) <', 'ZWEI_MARKEN_V1: zwei fast gleiche Zahlen der einen treffen dieselbe'),
+    ('< min(2, max(1, min(', '< min(1, max(1, min(', 'ZWEI_MARKEN_V1: morgens derselbe Tag'),
+    ("('ohmpilot', 'thor', 'plug',", "('thor',", 'ZWEI_MARKEN_V1: der Ohmpilot ist ein Wechselrichter'),
+    (" for t in (name(g), modell(g)))))", " for t in (name(g),))))", 'ZWEI_MARKEN_V1: OpenDTU nennt den Typ nur im Modell'),
+    ("'mqtt' if i in ('mqtt', 'esphome') else None", 'None', 'ZWEI_MARKEN_V1: SunGather an MQTT'),
+    ("_NETZ_WERT + ('meter',)", '()', 'ZWEI_MARKEN_V1: der Netzzaehler ist ein Wechselrichter'),
+    (" and not (kein(name(g)) and not sagt(name(g))) and not kein(modell(g)) and not teil(g)\n", ' and not teil(g)\n', 'ZWEI_MARKEN_V1: der Akkuwechselrichter hat ein Dach'),
     ('            halb_ = any(GU.get(g) or GL.get(g, set()) - da_ for g in da_)', '            halb_ = False', 'ZWEI_WR_V1: halbe Liste'),
     ('            halb_ = any(GU.get(g) or GL.get(g, set()) - da_ for g in da_)', '            halb_ = any(GL.get(g, set()) - da_ for g in da_)', 'ZWEI_WR_V1: die Anlage vielleicht in der Liste'),
     ('            if liste_ and not halb_ and da_ & set(GL):', '            if False:', 'ZWEI_WR_V1: ein Wert zaehlt doppelt'),

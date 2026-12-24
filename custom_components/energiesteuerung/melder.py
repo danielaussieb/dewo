@@ -91,7 +91,15 @@ def lage_aus(d: Any, k_data: Any, start: float) -> dict[str, Any]:
             'befunde': _texte(an.get('befunde')) if isinstance(an.get('befunde'), list) else _texte(st.get('befunde')),
             'hinweise': _texte(an.get('hinweise')) if isinstance(an.get('hinweise'), list) else _texte(st.get('hinweise')),
             'reif': [k for k in _texte(st.get('befund_reif'))],
+            'jung': _texte(an.get('jung')),   # UNREIF_GELB_V1
             'texte': texte, 'start': start, 'anlauf_bis': max(start, ms or 0.0) + ANLAUF_S, 'code': str(d.get('code') or '')[:40] or None}
+
+
+def zeigen(lage: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """UNREIF_GELB_V1: Befunde und Hinweise, wie die Seite sie zeigt. Ein Befund, der noch nicht reif ist (jung: das sagt der Waechter; er meldet erst nach 15 min),
+    steht bis dahin bei den Hinweisen: ein Aussetzer von Sekunden faerbt den Systemcheck nicht rot. Eine aeltere App nennt jung nicht, dann bleibt alles Befund."""
+    b, h, jung = list(lage.get('befunde') or []), list(lage.get('hinweise') or []), lage.get('jung') or []
+    return [t for t in b if t not in jung], ['Wird beobachtet: ' + t for t in b if t in jung] + h
 
 
 def merk_leer() -> dict[str, Any]:
@@ -408,6 +416,10 @@ def selbsttest() -> int:
     out, m = lauf([(nach, w(nach - 30, ['k1'])), (nach + 60, w(nach + 30, ['k1'])), (nach + 360, w(nach + 330, ['k1']))])
     ck(arten(out[0]) == [('notiz', NOTIZ_BEFUND), ('push', NOTIZ_BEFUND)] and out[1] == [] and out[2] == [], 'neuer reifer Befund: eine Meldung, dann Ruhe')
     ck('Text k1' in out[0][1]['text'] and out[0][1]['titel'] == 'Systemcheck: 1 neu', 'Meldung traegt den Text und den Titel wie die YAML')
+    L = lage_aus({'ok': True, 'stand': {'befunde': ['laeuft', 'neu'], 'hinweise': ['h'], 'befund_reif': ['k1']},
+                  'anzeige': {'befunde': ['l\u00e4uft', 'neu'], 'hinweise': ['h'], 'jung': ['neu']}}, None, T0)
+    ck(zeigen(L) == (['l\u00e4uft'], ['Wird beobachtet: neu', 'h']) and L['befunde'] == ['l\u00e4uft', 'neu'] and zeigen({}) == ([], [])
+       and zeigen({'befunde': ['x']}) == (['x'], []), 'UNREIF_GELB_V1: ein junger Befund steht bei den Hinweisen; nennt die App ihn nicht jung, bleibt er Befund')
     # 2 im Anlauf nichts, danach das noch Reife
     out, m = lauf([(T0 + 60, w(T0 + 30, ['k1'])), (T0 + ANLAUF_S - 1, w(T0 + ANLAUF_S - 30, ['k1'])), (nach, w(nach - 30, ['k1']))])
     ck(out[0] == [] and out[1] == [] and arten(out[2])[1] == ('push', NOTIZ_BEFUND), 'Anlauf: nichts neu, danach der noch reife Befund')
@@ -497,6 +509,9 @@ MUTANTEN = [
     ("    m['gemeldet'] = {k: str(v) for k, v in g.items() if isinstance(k, str)} if isinstance(g, dict) else {}", "    m['gemeldet'] = {}", 'Merker ueber den Speicher'),
     ("    if befunde or reif:   # ENTW", "    if False:   # ENTW", 'Entwarnung beginnt neu'),
     ("    if befunde or reif:   # ENTW", "    if befunde:   # ENTW", 'gehaltener Befund: keine Entwarnung und keine zweite Meldung'),
+    ("    return [t for t in b if t not in jung], ['Wird", "    return b, ['Wird", 'jeder Aussetzer ist rot'),
+    ("[t for t in b if t not in jung], ['Wird", "[], ['Wird", 'reife Befunde sind weg'),
+    ("            'jung': _texte(an.get('jung')),", "            'jung': _texte(an.get('befunde')),", 'reife Befunde sind nur gelb'),
     ("        if not isinstance(n, str) or not n.startswith(ZIEL_FORM)", "        if not isinstance(n, str)", 'nur Handys'),
     ("    return bool(lage.get('ok')) and s is not None and -60 <= jetzt - s <= STAND_MAX_S", "    return s is not None", 'frisch nur mit ok und Alter'),
 ]

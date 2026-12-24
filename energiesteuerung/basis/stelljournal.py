@@ -332,6 +332,7 @@ def satz(L):
 
 SONST = 'Regel des Ger\u00e4ts'   # geraet_satz.GRUND_SONST: sein Uebersetzer hat keinen Eintrag
 EIGENE_REGEL = 'Nach der eingestellten Regel, nicht nach Plan'
+SOFORT_WORT = 'Sofort gestartet, ohne auf eine g\u00fcnstige Zeit zu warten'
 ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'
 GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und nach Rechensprache aussieht, wird nicht gezeigt
     (re.compile(r'GRENZE \d+ W: ([\d.]+) kWh fuer spaetere Viertel \(\+([\d.]+) ct/kWh'), lambda m: '%s kWh sind f\u00fcr teurere Stunden eingeplant (%s ct mehr je kWh)' % (_de(m.group(1)), _de(m.group(2)))),
@@ -351,6 +352,11 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^Frist: Start jetzt, fertig bis (.*?\d\d:\d\d)'), lambda m: 'Damit es bis %s Uhr fertig ist' % m.group(1)),
     (re.compile(r'^Frist: Start spaetestens (\d\d:\d\d)'), lambda m: 'Start sp\u00e4testens %s Uhr, sonst wird es nicht rechtzeitig fertig' % m.group(1)),
     (re.compile(r'^Start .*Popup'), lambda m: 'Im Ger\u00e4te-Fenster angemeldet'),
+    (re.compile(r'^Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe'), lambda m: 'Der Sonnenstrom geht jetzt an die W\u00e4rmepumpe'),   # JOURNAL_GRUND_V2
+    (re.compile(r'^Plan: der \u00dcberschuss reicht nicht f\u00fcr alle'), lambda m: 'Der Sonnenstrom reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn'),
+    (re.compile(r'^Plan: jetzt ist nichts f\u00fcr dieses Ger\u00e4t'), lambda m: 'F\u00fcr dieses Ger\u00e4t ist jetzt kein Sonnenstrom \u00fcbrig'),
+    (re.compile(r'^Plan: (\d+) W (?:\u00fcbrig|Einspeisung jetzt) \((?:l\u00e4uft|Warmwasser laden) ab (\d+) W\)'), lambda m: ('Genug Sonnenstrom \u00fcbrig (%s W)' % m.group(1)) if int(m.group(1)) >= int(m.group(2)) else 'Zu wenig Sonnenstrom \u00fcbrig (%s W, n\u00f6tig sind %s W)' % (m.group(1), m.group(2))),
+    (re.compile(r'^Plan: nimmt, was sonst eingespeist'), lambda m: 'Nimmt Sonnenstrom, der sonst ins Netz ginge'),
     (re.compile(r'^Plan knapp'), lambda m: 'Die Sonne reicht heute knapp, der Akku l\u00e4dt ungebremst'),
     (re.compile(r'^speichert: ([\d.,]+) kWh frei'), lambda m: 'Nur noch %s kWh \u00fcber der Reserve' % _de(m.group(1).replace(',', '.'))),
     (re.compile(r'^(kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus)'), lambda m: 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'),
@@ -358,6 +364,8 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^aus: Haus ([\d.]+) C, Grenze ([\d.]+) C'), lambda m: 'Keine Extra-W\u00e4rme: Im Haus sind es %s \u00b0C, ab %s \u00b0C gibt die App keine dazu' % (_de(m.group(1)), _de(m.group(2)))),
     (re.compile(r'^an: Haus ([\d.]+) C, Grenze ([\d.]+) C'), lambda m: 'Im Haus sind es %s \u00b0C, bis %s \u00b0C darf die App Extra-W\u00e4rme geben' % (_de(m.group(1)), _de(m.group(2)))),
 )
+AUS_VOM_PLAN = re.compile(r'^Plan: (?:der \u00dcberschuss (?:geht|reicht)|jetzt ist nichts|\d+ W )|^ausserhalb der Zeitfenster')   # JOURNAL_GRUND_V2: 'frei' mit diesem Grund schaltet ein laufendes Geraet ab (WW_WP_V2, UEBERSCHUSS_V1): das war der Plan
+SOFORT_S = 300.0             # wie gesicht.sofort_bis: "jetzt starten" setzt die Frist auf wenige Minuten nach dem Antippen
 _ROH = re.compile(r'(>=|<=|[a-z]_[a-z]|\bfuer\b|\bueber|\blaedt\b|\bkeine Regel des Planers\b| x f?\d)')
 
 
@@ -383,6 +391,17 @@ def grund_text(g, L=()):
     return (g[:1].upper() + g[1:])[:160] or None
 
 
+def _sofort(L):
+    """JOURNAL_GRUND_V2: sofort gestartet ("jetzt starten")? Dann liegt die Frist im Grund schon beim Start oder kurz danach -- kein Programm ist so kurz."""
+    d = next((x for x in reversed(L) if x.get('feld') in ('start', 'kontakt') and x.get('gesetzt') in (None, 'on')), None)
+    m = re.search(r'^Frist: Start jetzt, fertig bis (?:\w+\.? )?(\d\d):(\d\d)$', d['grund'].strip()) if d is not None and isinstance(d.get('grund'), str) else None
+    if m is None or not isinstance(d.get('_t'), dt.datetime):
+        return False
+    t = d['_t']
+    ab = (int(m.group(1)) * 60 + int(m.group(2)) - t.hour * 60 - t.minute) % 1440   # Ortszeit wie im Grund
+    return ab * 60 <= SOFORT_S
+
+
 def _nur_verlaengert(L):
     """dieselben Fenster mit neuer Uhrzeit: keine neue Entscheidung"""
     k = lambda x: sorted((str(f[0]), zahl(f[1])) for f in x if isinstance(f, list) and len(f) == 4 and zahl(f[1]) is not None)
@@ -393,7 +412,10 @@ def _nur_verlaengert(L):
 
 def grund_passt(L):
     """nennt der Plan das, was gestellt wurde? Rueckzug, Schutzregel und Normalzustand stellen anders als die laufende Planzeile: dann kein Grund."""
-    for d in L:
+    st = [i for i, d in enumerate(L) if d.get('feld') == 'start']   # JOURNAL_GRUND_V2: zweimal gestartet (von Hand, dann die App): der letzte Start zaehlt
+    for i, d in enumerate(L):
+        if st and d.get('feld') == 'start' and i != st[-1]:
+            continue
         w, g, k = d.get('wort'), d.get('gesetzt'), d.get('feld')
         if not isinstance(w, str):
             continue
@@ -404,6 +426,8 @@ def grund_passt(L):
             return False
         if (k == 'start' or k in ('kontakt', 'modus') and g in ('on', 'now')) and w in ('aus', 'gesperrt'):
             return False
+        if k == 'kontakt' and g == 'off' and w == 'frei' and str(d.get('sw')).startswith('ding_') and AUS_VOM_PLAN.search(str(d.get('grund') or '')):
+            continue
         if k in ('start', 'kontakt') and w == 'frei' and str(d.get('sw')).startswith('ding_'):   # frei: die eigene Regel des Geraets hat geschaltet, nicht der Plan
             return False
         if k in ('kontakt', 'modus') and g == 'off' and w in ('frei', 'gern', 'vorladen', 'an'):
@@ -523,7 +547,7 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
             kt = klartext(sw, g_) if klartext is not None and isinstance(g_, str) else None
             if isinstance(kt, str) and SONST in kt:   # der Uebersetzer der Geraete kennt den Satz des Planers nicht
                 kt = None
-            v.update(satz=satz(L), grund=None if not grund_passt(L) else kt if isinstance(kt, str) and kt and kt != g_ else grund_text(g_, L))
+            v.update(satz=satz(L), grund=SOFORT_WORT if _sofort(L) else None if not grund_passt(L) else kt if isinstance(kt, str) and kt and kt != g_ else grund_text(g_, L))
             if v['grund'] is None and L[-1].get('wort') == 'frei' and L[-1].get('feld') == 'kontakt' and sw.startswith('ding_'):   # der Plan laesst dem Geraet seine eigene Regel
                 a = stand.get(L[-1]['ziel'])
                 v['grund'] = ZWISCHEN_AUS if a == 'on' and L[-1].get('gesetzt') == 'on' and L[-1].get('vorher') == 'off' else EIGENE_REGEL
@@ -656,6 +680,18 @@ def selbsttest():
         T_ = lambda *P: len(vorgaenge([dict(K('akku', [b_], feld='timeofuse', vorher=[a_], wort='laden', grund={'netzladen': 'Netz 0.90 kWh zu 17.6 ct', 'laden': 'frei: Netzladung'}, _t=t0 + i_ * 900 * s, um=(t0 + i_ * 900 * s).isoformat()), id='f%d' % i_) for i_, (a_, b_) in enumerate(P)]))
         ck([T_((['DISCHARGE_MAX', 0.0, 'a', 'b'], F_(3586.0)), (F_(3586.0), F_(3491.0)), (F_(3491.0), F_(3506.0))), T_((F_(3500.0), F_(1500.0))), T_((['DISCHARGE_MAX', 100.0, 'a', 'b'], ['DISCHARGE_MAX', 95.0, 'a', 'b']))] == [1, 1, 1]
            and grund_text({'netzladen': 'Netz 0.90 kWh zu 17.6 ct', 'laden': 'frei: Netzladung'}, [{'gesetzt': [F_(3586.0)]}]) == 'Netzstrom ist gerade g\u00fcnstig (17,6 ct)', 'JOURNAL_GRUND_V1: Laden aus dem Netz steht einmal da, nicht jedes Viertel')
+        # JOURNAL_GRUND_V2
+        A_ = lambda g_, x_='off', sw_='ding_ww': vorgaenge([dict(K('switch.w', x_, vorher='on' if x_ == 'off' else 'off', wort='frei', grund=g_), sw=sw_)], klartext=lambda s_, y_: SONST)[0]['grund']
+        ck([A_(x_) for x_ in ('Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', 'Plan: der \u00dcberschuss reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn', 'Plan: jetzt ist nichts f\u00fcr dieses Ger\u00e4t \u00fcbrig',
+                              'Plan: 300 W \u00fcbrig (l\u00e4uft ab 600 W)', 'Plan: 300 W Einspeisung jetzt (Warmwasser laden ab 600 W)', 'nicht angemeldet')]
+           == ['Der Sonnenstrom geht jetzt an die W\u00e4rmepumpe', 'Der Sonnenstrom reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn', 'F\u00fcr dieses Ger\u00e4t ist jetzt kein Sonnenstrom \u00fcbrig',
+               'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', 'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', EIGENE_REGEL]
+           and A_('Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', 'on') == EIGENE_REGEL and grund_text('Plan: 800 W \u00fcbrig (l\u00e4uft ab 600 W)') == 'Genug Sonnenstrom \u00fcbrig (800 W)',
+           'JOURNAL_GRUND_V2: nimmt der Plan den Sonnenstrom weg, steht das als Grund da, nicht \u201enicht nach Plan\u201c')
+        H_ = lambda g1_, g2_, s_=132: [v_['grund'] for v_ in vorgaenge([dict(K('button.sofort', None, feld='start', wort='frei', grund=g1_), id='h1', sw='ding_g'),
+                                  dict(K('geraet:a', None, feld='start', wort='gern', grund=g2_, _t=t0 + s_ * s, um=(t0 + s_ * s).isoformat()), id='h2', sw='ding_g')])]
+        ck((H_('nicht angemeldet', 'Frist: Start jetzt, fertig bis 05:04'), H_('nicht angemeldet', 'Frist: Start jetzt, fertig bis 07:00'), H_('nicht angemeldet', 'Frist: Start jetzt, fertig bis Fr. 05:04'))
+           == ([SOFORT_WORT], ['Damit es bis 07:00 Uhr fertig ist'], [SOFORT_WORT]), 'JOURNAL_GRUND_V2: zweimal gestartet, der letzte Start nennt den Grund; sofort gestartet nennt nie die Frist von drei Minuten (%s)' % H_('nicht angemeldet', 'Frist: Start jetzt, fertig bis 05:04'))
         ck([grund_passt([dict(feld='start', gesetzt=None, wort=x)]) for x in ('gern', 'aus')] == [True, False], 'START_KNOPF_JOURNAL_V1: der Grund steht nur da, wenn der Plan den Start wollte')
         t1 = {'x': {'phase': 'bestanden', 'start': t0.isoformat(), 'stand': (t0 + 900 * s).isoformat()}}
         P2 = [K('a', 'on', test=True, _t=t0 + 2 * s), dict(K('a', 'off', test=True, _t=t0 + 600 * s), id='b')]

@@ -69,5 +69,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """STELLT_MERK_V1: mit dem letzten Eintrag geht auch, was der Schutz gemerkt hat -- sonst stellte ein spaeter neu angelegter Eintrag nach laengst vergangenen Werten."""
     if any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
         return
+    await _gesicht.vor_dem_loeschen(hass, entry)   # WEG_ZURUECK_V1, NUR_ZEIGEN_V1
     await Store(hass, _gesicht.PROFIL_STORE_FASSUNG, _gesicht.PROFIL_STORE).async_remove()
     await _urlaub.entfernen(hass)   # URLAUB_ALLE_V1

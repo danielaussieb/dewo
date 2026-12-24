@@ -150,6 +150,10 @@
           "verbrauch": "\u00c4ndern"
         }
       },
+      "regeln": {
+        "title": "\ud83d\udccb Das gilt in deinem Haus",
+        "description": "{pruefen}Damit plant die App, wenn du nichts \u00e4nderst. Passt etwas nicht, trag es hier ein. Sp\u00e4ter findest du die Seite unter Konfigurieren.\n\n{regeln}"
+      },
       "abschluss": {
         "title": "\u2705 Abschluss",
         "description": "{kurz}\n\n**Einzelheiten**\n\n{pruefung}\n\n{zusammenfassung}\n\n{hinweise}\n\n{vorzeichen}"
@@ -254,14 +258,16 @@
       "zeiten_teurer": "Der Nachtpreis ist h\u00f6her als der Tagpreis. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
       "griff_relais": "Hier geht nur ein Relais, also ein Schalter aus Home Assistant.",
       "relais_gleich": "Das ist dasselbe Relais wie oben. Zum Sperren braucht es ein zweites.",
-      "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht."
+      "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht.",
+      "zeitfenster": "Bitte so schreiben: 22:00-06:00, 13:00-15:00.",
+      "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
       "keine_zustaende": "Home Assistant meldet keinen einzigen Zustand.",
       "rechenfehler": "Die Einrichtung konnte nicht rechnen: {fehler}",
       "schreibfehler": "Der Entwurf konnte nicht geschrieben werden: {fehler}",
-      "single_instance_allowed": "Die Energiesteuerung ist schon eingerichtet. Zum neuen Durchklicken am Eintrag \u201eNeu konfigurieren\u201c w\u00e4hlen.",
+      "single_instance_allowed": "Die Energiesteuerung ist schon eingerichtet. \u00c4ndern kannst du sie am Zahnrad des Eintrags.",
       "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
       "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
@@ -435,6 +441,7 @@
         "menu_options": {
           "geraete": "\ud83d\udd0c Ger\u00e4te",
           "tests": "\ud83e\uddea Schalt-Tests ansehen",
+          "regeln": "\ud83d\udccb Das gilt in deinem Haus",
           "ziele": "\ud83c\udfaf Ziele des Hauses",
           "einstellungen": "\u2699\ufe0f Einstellungen",
           "uebernehmen": "\ud83d\udce5 Entwurf der Einrichtung \u00fcbernehmen",
@@ -445,6 +452,7 @@
         "menu_option_descriptions": {
           "geraete": "Pr\u00fcfen, einschalten, ausschalten",
           "tests": "Was gerade gepr\u00fcft wird, und die letzten Ergebnisse",
+          "regeln": "Alle Regeln auf einen Blick, das meiste gleich \u00e4nderbar",
           "ziele": "Was die App erreichen soll",
           "einstellungen": "Grenzen und Werte der App",
           "uebernehmen": "Erst damit rechnet die App mit deinen Angaben",
@@ -461,7 +469,6 @@
         "title": "Ger\u00e4t",
         "description": "{stand}",
         "menu_options": {
-          "selbsttest": "Selbsttest",
           "stellweg_test": "Schalt-Test",
           "test_ansehen": "Letzten Schalt-Test ansehen",
           "scharf_an": "Einschalten",
@@ -472,8 +479,7 @@
           "steuern": "Steuerung einrichten"
         },
         "menu_option_descriptions": {
-          "selbsttest": "Schaltet kurz ein und wieder zur\u00fcck",
-          "stellweg_test": "Pr\u00fcft, ob das Ger\u00e4t der App folgt",
+          "stellweg_test": "Schaltet das Ger\u00e4t einmal wirklich und pr\u00fcft, ob es folgt",
           "test_ansehen": "Jeder Schritt und das Ergebnis",
           "scharf_an": "Die App schaltet es ab jetzt",
           "scharf_aus": "Die App schaltet es nicht mehr",
@@ -481,13 +487,9 @@
           "steuern": "Name und Messung bleiben, dazu kommt, wie es geschaltet wird"
         }
       },
-      "selbsttest": {
-        "title": "Selbsttest",
-        "description": "{name} wird kurz eingeschaltet und danach wieder so gestellt, wie die App es gerade braucht."
-      },
       "stellweg_test": {
         "title": "Schalt-Test",
-        "description": "Die App pr\u00fcft einmal, ob das Schalten bei \u201e{name}\u201c klappt, und stellt danach alles wieder wie vorher. Die Automatik l\u00e4sst sich nur mit bestandenem Test einschalten."
+        "description": "**{name}**\n\n{was}\n\nErst nach einem bestandenen Test l\u00e4sst sich die Automatik einschalten."
       },
       "test_lauf": {
         "title": "Schalt-Test l\u00e4uft"
@@ -520,6 +522,10 @@
       "zuruecksetzen": {
         "title": "Zur\u00fccksetzen?",
         "description": "{name}: Deine \u00c4nderungen fallen weg, es gelten wieder die Werte aus der Einrichtung."
+      },
+      "regeln": {
+        "title": "\ud83d\udccb Das gilt in deinem Haus",
+        "description": "{pruefen}Danach plant die App.\n\n**Unter Ziele und Einstellungen \u00e4nderbar**\n\n{auch}\n\n{regeln}"
       },
       "ziele": {
         "title": "Ziele des Hauses",
@@ -719,7 +725,7 @@
       },
       "aus": {
         "title": "Ger\u00e4te schalten gerade selbst",
-        "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die App sie aus, macht die \u00c4nderung und fragt danach, welche wieder an sollen.",
+        "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die App sie aus und macht die \u00c4nderung. {danach}",
         "data": {}
       },
       "wieder": {
@@ -799,6 +805,7 @@
       "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
+      "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
       "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
       "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
       "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",

@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V47'   # V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V48'   # V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -266,7 +266,9 @@ NOT_AUS_DATEI, NOT_AUS_FASSUNG = 'not_aus.json', 'NOT_AUS_V1'
 SCHARF_DATEI, SCHARF_FASSUNG = 'scharf.json', 'SCHARF_V1'
 WP_DATEI, WP_FASSUNG = 'wp_anhalten.json', 'WP_ANHALTEN_V1'   # WP_ANHALTEN_V1 (MOTOR_V8): Leser basis/treiber.py wp_anhalten_lesen (Verteiler), platte.py
 WP_ROLLEN = ('Admin', 'Nutzer')   # WP_ANHALTEN_V1: wie basis.treiber WP_ROLLEN
-BEREICHE = ('akku', 'wp')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Pfade (ohne Feld: akku)
+NUR_ZEIGEN = 'nur_zeigen'   # NUR_ZEIGEN_V1: bereich UND Feld art in not_aus.json (basis/treiber.py): das ganze Haus samt Waermepumpe stellt nichts, der Plan rechnet weiter
+NEU_ERST_ZEIGEN = True   # NUR_ZEIGEN_V1: nach dem ersten Uebernehmen. Rueckweg: sed -i 's/^NEU_ERST_ZEIGEN = True/NEU_ERST_ZEIGEN = False/' motor/motor.py
+BEREICHE = ('akku', 'wp', NUR_ZEIGEN)   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Pfade (ohne Feld: akku)
 SCHLUESSEL_DATEI = '.schluessel'           # 64 Hex-Zeichen + Zeilenende, Modus 600; nie im Code, nie im Log, nie in einer Antwort
 SCHLUESSEL_FORM = re.compile(r'^[0-9a-f]{64}\n?$')
 SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
@@ -279,6 +281,7 @@ TEST_FASSUNG, TEST_TAGE, TEST_VOR_S = 'STELLWEG_TEST_V1', 30, 300   # derselbe V
 ABSTURZ_GRUND = 'Motor nach Absturz'
 ABSTURZ_WEITER = True                       # ABSTURZ_WEITER_V1 (P1-B46): Stromausfall oder ein einzelner Absturz -> es geht nach Plan weiter; erst der zweite Absturz binnen ABSTURZ_FRIST_S sperrt
 ABSTURZ_FRIST_S = 3600
+ABSTURZ_MERKEN_S = 86400                   # ABSTURZ_OFT_V1: so lange stehen sie in der Datei; der Waechter meldet ab dem dritten
 ABSTURZ_DATEI = 'absturz.json'              # unter ~/motor/lauf: {boot, um: [Zeiten der letzten Abstuerze]}
 BOOT_ID = '/proc/sys/kernel/random/boot_id'   # je Start des Rechners eine andere; haengt nicht an der Uhr
 SCHUTZ_ERSATZ = ('hausakku', 'ladeziel', 'd2')   # nur wenn der Katalog nicht lesbar ist (Absturz-Regel)
@@ -351,6 +354,7 @@ NACHSEHEN_WACH_S = 45        # so lange nach einem Auftrag schaut der Motor jede
 ERKANNT_MAX_S = 1200         # ERKANNT_V1: ein 'erkannt' im Kanal gilt so lange (wie EINMAL_PLAN_WARTE_MIN des Treibers)
 ERKANNT_KANAL_S = 300        # ERKANNT_V1: der Kanal muss so frisch sein
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
+LAUF_DAUER = True   # LAUF_DAUER_V1 (Paket 49). Rueckweg: sed -i 's/^LAUF_DAUER = True/LAUF_DAUER = False/' motor/motor.py (Laufzeit wie zuvor aus dem Plan)
 AUTOMATIK_AUS = True   # AUTOMATIK_AUS_V1 (Paket 48, Echtfall 23.12.: "Nicht angemeldet" an einem Geraet, dessen Automatik nie eingeschaltet war). Rueckweg: sed -i 's/^AUTOMATIK_AUS = True/AUTOMATIK_AUS = False/' motor/motor.py
 AUTOMATIK_AUS_TEXT = 'Automatik aus \u2013 die App schaltet hier nichts'
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
@@ -372,6 +376,7 @@ ANMELDUNG_ABLAUF_H = 6        # ANMELDUNG_ABLAUF_V1: eine Anmeldung gilt bis fer
 ANMELDUNG_OHNE_BIS_H = 24     # ANMELDUNG_ABLAUF_V1: ohne fertig_bis gilt ziel.fertig_bis (HH:MM) -- hoechstens 24 h nach seit
 ANMELDUNG_ENDE_HALTEN_S = 86400   # ANMELDUNG_ABLAUF_V1: so lange zeigt der Zustand den Grund
 STANDORT_PFAD = '/api/v1/standort'          # STANDORT_APP_V1
+SCHARF_WAISE = True   # SCHARF_WAISE_V1 (P1-B47): gelten die Aenderungen der Oberflaeche nicht, kennt der Standort ihre Geraete nicht -- ausschalten (und danach entfernen) geht trotzdem, einschalten nie. Rueckweg: sed -i 's/^SCHARF_WAISE = True/SCHARF_WAISE = False/' motor.py
 STELLWEG_TEST_PFAD = '/api/v1/stellweg_test'   # STELLWEG_TEST_APP_V1
 ANMELDUNG_PFAD = '/api/v1/anmeldung'        # ANMELDUNG_V1
 UEBERNEHMEN_PFAD = '/api/v1/uebernehmen'    # UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird die Basis (nur App, nur ohne Rechner)
@@ -392,6 +397,7 @@ STANDORT_BODY_MAX = 32 * 1024               # STANDORT_APP_V1: ein Geraete-Block
 SICHERUNG_APP, SICHERUNG_APP_N = 'sicherung_app', 10   # STANDORT_APP_V1: die letzten 10 Overlays vor einer Aenderung
 APP_ID = re.compile(r'^[a-z0-9_]{1,40}\Z')   # STANDORT_APP_V1: wie der Assistent (geraet_flow.ID_MAX 40)
 APP_UML = {'\u00e4': 'ae', '\u00f6': 'oe', '\u00fc': 'ue', '\u00df': 'ss', '\u00c4': 'ae', '\u00d6': 'oe', '\u00dc': 'ue'}   # STANDORT_APP_V1: wie geraet_flow._UML
+ERKANNT_SPERRE_DATEI = 'erkannt_sperre.json'   # ERKANNT_BLEIBT_V1: nur der Motor liest und schreibt sie
 ANMELDUNG_DATEI, ANMELDUNG_FASSUNG = 'anmeldung.json', 'ANMELDUNG_V1'   # ANMELDUNG_V1: Leser basis/treiber_geraet.py (EINMAL_V1), Verteiler vt_09
 ANMELDUNG_MAX_H = 48                        # ANMELDUNG_V1: fertig_bis hoechstens so weit voraus
 START_MELDUNG = True                         # START_MELDUNG_V1 (22.12.2026): zustand.geraete.<sw>.einmal {phase, start, geplant, fertig_bis, programm}. Rueckweg: sed -i 's/^START_MELDUNG = True/START_MELDUNG = False/' motor/motor.py
@@ -428,6 +434,7 @@ STELLT = True   # STELLJOURNAL_V1 (Nutzer 22.12.: in der App sehen, was sie wann
 STELLT_PFAD = '/api/v1/stellt'   # lesend, ohne Schluessel (wie schalt_test)
 BAENDER = True   # BAENDER_V1 (Nutzer 22.12.: Rueckschau, aktueller Stand und Vorschau je Geraet, leicht verstaendlich): GET /api/v1/baender {lage, plan, zeilen} -- basis/baender.py.
 #   Rueckweg: sed -i 's/^BAENDER = True/BAENDER = False/' motor/motor.py -- dann ist der Pfad 404 und die Seite steht ohne Zeitbaender.
+ANLAUF_S = 900   # ANLAUF_BAND_V1: die Kette laeuft in Minute 7 des Viertels; bis dahin fehlen nach einem Neustart die Marker aller Geraete
 BAENDER_PFAD = '/api/v1/baender'   # lesend, ohne Schluessel (wie stellt)
 KOSTEN = True   # KOSTEN_V1 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL Punkt 3): GET /api/v1/kosten {tage, summe, vergleich, ...} -- was der Strom gekostet hat (gemessen) und
 #   ohne Steuerung gekostet haette (gerechnet); basis/nutzen.py ueber ~/modell/kosten.csv. Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' motor/motor.py -- dann ist der Pfad 404.
@@ -445,6 +452,12 @@ RAHMEN_STELLT = True   # RAHMEN_STELLT_V1 (MOTOR_V31, Paket 38): stellt_hier des
 EVCC_TEST_SKRIPT = os.path.join('basis', 'treiber_evcc.py')   # WAERME_TEST_APP_V1: neben motor/ (App: /app/basis)
 TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
 TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
+ECHT_ZEIT_S = 10800                         # ECHT_TEST_V1: der echte Lauf darf laenger dauern (Waermepumpe: Anlauf, Mindestlauf, Nachlauf; Pause davor)
+VORSCHAU_ZEIT_S = 25                        # ECHT_TEST_V1: so lange darf die Frage vor dem Test rechnen
+VORSCHAU_FELDER = {'geht': (bool,), 'was': (str,), 'dauer_min': (int,), 'grund': (str,), 'ab': (str,), 'trotz': (str,)}
+ZURUECK_ALLE_S, ZURUECK_ZEIT_S = 50, 600      # RUECKSTELL_V1 (50: die Runde kommt je Minute, mal eine Zehntelsekunde frueher): so oft versucht die App das Zurueckstellen nach einem abgebrochenen Test; so lange darf ein Versuch dauern
+ZURUECK_MAX_S, RUECKWEG_NIE = 86400, 4      # RUECKSTELL_V1: danach gibt die App auf und sagt es; rc 4 der Werkzeuge: die Sicherung taugt nicht mehr
+TEST_STOPP_S = 8                            # RUECKSTELL_V1: so lange wartet der Motor beim Beenden auf Tests, die zurueckstellen
 TEST_ZEIT_S = 1200                          # STELLWEG_TEST_APP_V1: Gesamtfrist des Prozesses (Werkzeug: 240 s warten + 660 s Test + Rueckweg)
 TEST_PHASEN = ('laeuft', 'bestanden', 'fehl', 'keiner')
 GERAET_KANAL_ALT_S = 300   # GERAETE_ZUSTAND_V1: ein Kanal, der aelter ist, gilt als Fehler (der Treiber laeuft je Minute)
@@ -624,6 +637,15 @@ def post_v16():   # MOTOR_V16: die neuen POST-Pfade, je an ihrem Schalter
                                     (UEBERNEHMEN_PFAD, UEBERNAHME_APP), (ZUGANG_PFAD, ZUGANG_APP), (LERNEN_PFAD, LERNEN_POST), (NACHSEHEN_PFAD, GLEICH)) if an_)   # LERNKARTE_V1; UEBERNAHME_APP_V1; ZUGANG_APP_V1
 
 
+ZURUECK_SATZ = {'offen': 'Sie stellt das Ger\u00e4t gerade auf den Stand von vorher zur\u00fcck', 'ok': 'Das Ger\u00e4t steht wieder wie vorher',   # RUECKSTELL_V1
+                'nie': 'Zur\u00fcckstellen gescheitert, bitte am Ger\u00e4t nachsehen'}
+TEST_UNTERBROCHEN = 'Motor neu gestartet w\u00e4hrend des Tests'
+
+
+def dauer_dazu(x):   # LAUF_DAUER_V1: (min, Programm, gemessen) -> was die Anmeldung davon traegt
+    return dict({'dauer_min': x[0]}, **({'dauer_fuer': x[1]} if isinstance(x[1], str) else {})) if x[0] else {}
+
+
 def _test_starten(cmd, env, log_):   # STELLWEG_TEST_APP_V1: eigener Prozess (eigene Sitzung), Ausgabe ins Protokoll
     with open(log_, 'w', encoding='utf-8') as f:
         return subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, close_fds=True)
@@ -707,6 +729,15 @@ def app_id(name, belegt):   # STANDORT_APP_V1: wie geraet_flow.geraet_id der Int
         if x_ not in belegt:
             return x_
     return s_[:34] + '_neu'
+
+
+def erkannt_sperre_lesen(ort):   # ERKANNT_BLEIBT_V1 -> {stellweg: Zeit}; fehlt oder unlesbar: leer. Wirft nie.
+    try:
+        with open(os.path.join(ort, ERKANNT_SPERRE_DATEI), encoding='utf-8') as f:
+            d = json.load(f)['stellwege']
+        return {str(k): float(v) for k, v in d.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v <= time.time() + 60}   # ging die Uhr vor: nie eine Sperre in der Zukunft
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def anmeldung_lesen(ort):   # ANMELDUNG_V1
@@ -1294,8 +1325,10 @@ def not_aus_lesen(ort):   # SCHREIBWEG_V1
     hm = schutz_hhmm(n.get('seit')) if isinstance(n, dict) else None
     von = _von_text(n.get('von')) if isinstance(n, dict) else None
     if isinstance(n, dict) and n.get('fassung') == NOT_AUS_FASSUNG and hm and von:
+        if n.get('art') == NUR_ZEIGEN:   # NUR_ZEIGEN_V1
+            return {'seit': n['seit'], 'von': von, 'grund': 'Not-Aus, nur zeigen seit %s (von %s)' % (hm, von), 'art': NUR_ZEIGEN}
         return {'seit': n['seit'], 'von': von, 'grund': 'Not-Aus seit %s (von %s)' % (hm, von)}
-    return {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}
+    return {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar', 'art': NUR_ZEIGEN}   # im Zweifel das Groessere: auch die Waermepumpe laesst los
 
 
 def wp_lesen(ort):   # WP_ANHALTEN_V1
@@ -1308,6 +1341,11 @@ def wp_lesen(ort):   # WP_ANHALTEN_V1
     if isinstance(n, dict) and n.get('fassung') == WP_FASSUNG and hm and von and n.get('rolle') in WP_ROLLEN:
         return {'seit': n['seit'], 'von': von, 'rolle': n['rolle'], 'grund': 'Waermepumpe angehalten (seit %s, von %s)' % (hm, n['rolle']), 'kaputt': False}
     return {'seit': None, 'von': None, 'rolle': None, 'grund': 'Waermepumpe angehalten (Datei unlesbar)', 'kaputt': True}
+
+
+def _absturz_aus(e):   # ABSTURZ_STELLEN_V1
+    """hat der Motor diesen Stellweg selbst nach einem Absturz ausgeschaltet (absturz_sperren)?"""
+    return isinstance(e, dict) and e.get('scharf') is False and str(e.get('grund') or '').startswith(ABSTURZ_GRUND)
 
 
 def scharf_lesen(ort):   # SCHREIBWEG_V1
@@ -1575,6 +1613,14 @@ def _evcc_name_da(A):
         return False
 
 
+def _hausregeln_da(A):
+    """HAUS_REGELN_V1: kennt der Katalog dieser App die Wunschtemperatur des Hauses? Wirft nie."""
+    try:
+        return 'raum_soll_c' in A.katalog()['plaetze']['haus']['kennwerte']
+    except Exception:   # noqa: BLE001
+        return False
+
+
 class Motor:
     def __init__(self, home, crontab=None, journal=None, syslog=None, uhr=None, mtime=None, port=None, bind=None, laut=False,
                  takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None, st_evcc=None):
@@ -1592,6 +1638,7 @@ class Motor:
         self.mtime = mtime or self._mtime
         self.laut = laut
         self.lock = threading.RLock()
+        self.waechter_sperre = threading.Lock()
         self.protokoll_sperre = threading.Lock()   # PROTOKOLL_EXPORT_V1: hoechstens ein Export zugleich
         self.stop = threading.Event()
         self.takte, self.crontab = [], {'md5': None, 'zeilen': 0, 'gelesen_um': None, 'quelle': 'crontab -l'}
@@ -1655,10 +1702,12 @@ class Motor:
         self.boerse, self.boerse_lock, self.boerse_hole = {'um': None, 'R': None, 'grund': None}, threading.Lock(), None   # BOERSE_ANZEIGE_V1: letzter Abruf; boerse_hole(url) nur im Test
         self.pvv, self.pvv_lock, self.pvv_hole, self.pvv_ort = {'om': {}, 'abrufe': [], 'ort': None}, threading.Lock(), None, None; self.pvv_evcc, self.pvv_evcc_lock = None, threading.Lock()   # PV_VORSCHAU_V1: Antworten je Neigung/Richtung; pvv_hole(url)/pvv_ort() nur im Test
         self.tests = None           # STELLWEG_TEST_APP_V1: {stellweg: {phase, stand, grund, pid, start, von}} (aus ~/motor/lauf/test_lauf.json)
+        self.vorschau_starter = None   # ECHT_TEST_V1 (Selbsttest)
         self.test_prozesse = {}     # STELLWEG_TEST_APP_V1: stellweg -> Popen
+        self.zurueck_prozesse = {}  # RUECKSTELL_V1: stellweg -> (Popen, gestartet)
         self.test_sperre = threading.RLock()   # SCHALT_TEST_V1: tests_ernten in der Runde und je Anfrage der Anzeige
         self.wach_bis, self.nachsehen_um, self.nachsehen_l = 0.0, {}, {}   # GLEICH_V1: bis wann jede Sekunde nach 'erkannt' geschaut wird; stellweg -> letzter Auftrag
-        self.erkannt_sperre = {}    # ZP_ERKANNT_V1: stellweg -> Zeit; ein 'erkannt' im Kanal, das nicht juenger ist, legt keine Anmeldung an (nur im Speicher)
+        self.erkannt_sperre = erkannt_sperre_lesen(self.ort)    # ZP_ERKANNT_V1: stellweg -> Zeit; ein 'erkannt' im Kanal, das nicht juenger ist, legt keine Anmeldung an. ERKANNT_BLEIBT_V1: ueber den Neustart
         self.anmeldung_ende = {}    # ANMELDUNG_ABLAUF_V1: stellweg -> {um, grund, t} der abgelaufenen Anmeldung (nur im Speicher)
         self.test_starter = None    # STELLWEG_TEST_APP_V1: (cmd, env, log) -> Popen (Selbsttest: Attrappe)
         self.test_skript = None     # STELLWEG_TEST_APP_V1: Pfad des Werkzeugs (Selbsttest: Attrappe); None = <Code>/werkzeug/stellweg_test_ha.py
@@ -2017,7 +2066,7 @@ class Motor:
             self.anmeldung_aufraeumen()
             self.anmeldung_regeln()   # REGEL_NEU_V1
             self.anmeldung_erkannt()   # ERKANNT_V1 (V27): erkannte Starts anmelden
-        if STELLWEG_TEST_APP and self.test_prozesse:   # STELLWEG_TEST_APP_V1 (V16)
+        if STELLWEG_TEST_APP:   # STELLWEG_TEST_APP_V1 (V16); RUECKSTELL_V1: auch ohne eigenen Prozess, ein Test von vor dem Neustart wartet vielleicht aufs Zurueckstellen
             self.tests_ernten()
         if STELLWEG_TEST_APP and GEPRUEFT_AN:
             self._rahmen_frei()
@@ -2252,14 +2301,19 @@ class Motor:
                 d['standort_lage'] = L_
         return d
 
-    def waechter_melden(self, fassung, rahmen_=None, akku_=None, wp_=None, modus_=None):   # WP_WAECHTER_V1: wp_ = WMELDE_WP -> Feld wp   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen; AKKU_WAECHTER_V1: akku_ = WMELDE_AKKU -> Feld akku
+    def waechter_melden(self, *a_):   # der Motor antwortet mehreren zugleich; zwei Schreiber derselben Datei .neu machten sie unlesbar
+        with self.waechter_sperre:
+            return self._waechter_melden(*a_)
+
+    def _waechter_melden(self, fassung, rahmen_=None, akku_=None, wp_=None, modus_=None):   # WP_WAECHTER_V1: wp_ = WMELDE_WP -> Feld wp   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen; AKKU_WAECHTER_V1: akku_ = WMELDE_AKKU -> Feld akku
         """Die Integration meldet ihren Waechter (Fassung aus WMELDE_FASSUNGEN) -> <Steller-Heim>/treiber/waechter.json {fassung, stand}, hoechstens je
         WMELDE_TAKT_S; nur wenn der Ordner treiber da ist, nie ueber einen Verweis. Wirft nie. -> True wenn geschrieben."""
         try:
             if fassung not in WMELDE_FASSUNGEN:
                 return False
             t = self.uhr()
-            if 0 <= t - (getattr(self, '_waechter_t', None) or -1e18) < WMELDE_TAKT_S:
+            mit_ = {x_ for x_ in (rahmen_, akku_, wp_, modus_) if x_ in (WMELDE_RAHMEN, WMELDE_AKKU, WMELDE_WP, WMELDE_MODUS)}   # GERAET_ANGESAGT_V1: kommt ein Schutz dazu (der Grundwert des Akkus steht erst jetzt im Bericht), wird gleich geschrieben
+            if 0 <= t - (getattr(self, '_waechter_t', None) or -1e18) < WMELDE_TAKT_S and mit_ <= getattr(self, '_waechter_mit', set()):
                 return False
             o = os.path.join(self.steller_home, 'treiber')
             p = os.path.join(o, WMELDE_DATEI)
@@ -2275,7 +2329,7 @@ class Motor:
                                         **({'modus': WMELDE_MODUS} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP and modus_ == WMELDE_MODUS else {}))))
             os.chmod(tmp, 0o644)
             os.replace(tmp, p)
-            self._waechter_t = t
+            self._waechter_t, self._waechter_mit = t, mit_
             return True
         except Exception:   # noqa: BLE001
             return False
@@ -2665,6 +2719,67 @@ class Motor:
                 pass
         return out
 
+    def _regelt_selbst(self):   # NUR_ZEIGEN_V1
+        """was auch bei "Nur zeigen" weiter schaltet, weil es ohne die App laeuft: das kann sie nicht abschalten, also sagt sie es. -> [Worte]. Wirft nie."""
+        out = []
+        try:
+            from basis import zugang as z_
+            if str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip():
+                out.append('evcc mit seinen eigenen Einstellungen')
+        except Exception:   # noqa: BLE001
+            pass
+        try:
+            if any(d_.get('platz') == 'hausakku' for d_ in self._basis_holen()[0].dinge()):
+                out.append('der Wechselrichter mit dem Hausakku')
+        except Exception:   # noqa: BLE001
+            pass
+        return out + ['eigene Automationen in Home Assistant']
+
+    def _nach_absturz_an(self, von):   # ABSTURZ_STELLEN_V1
+        """"Ab jetzt stellen" (nur Admins) ist auch die Antwort auf die eigene Sperre nach einem Absturz: was sie ausgeschaltet hat, laeuft wieder nach Plan, sonst sagte die
+        Seite, die App stelle, und nichts geschaehe. Was jemand von Hand oder das Update ausgeschaltet hat, bleibt aus. Dieselben Pruefungen wie beim Einschalten. Unter motor.lock."""
+        sws = scharf_lesen(self.ort)
+        if not sws:
+            return
+        gopt, tests, um, an = self.nur_mit_ja(), self._tests(), jetzt_iso(self.uhr()), []
+        for n in sorted(x for x, e in sws.items() if _absturz_aus(e)):
+            t_ = tests.get(n) or {}
+            try:
+                grund = 'ein Schalt-Test ist noch offen' if t_.get('phase') == 'laeuft' or t_.get('offen') else (self.an_pruefen(n, sws[n])[1] or self._geprueft_frei(n))
+            except Exception as x:   # noqa: BLE001
+                grund = str(x)[:120] or type(x).__name__
+            if grund:
+                self._schutz_log('scharf %s bleibt aus (%s)' % (n, grund))
+                continue
+            sws.pop(n)
+            if n in gopt:   # GERAETE_SCHARF_V1
+                sws[n] = {'scharf': True, 'seit': um, 'von': von, 'grund': 'von Hand an'}
+            an.append(n)
+        if an:
+            schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
+            self.absturz_text = None
+            for n in an:
+                self._schutz_log('scharf %s an (von %s)' % (n, von))
+
+    def _schaltet(self, sws, nz):   # NUR_ZEIGEN_V1
+        """-> [{name, wort}]: was die App schaltet, sobald sie stellen darf, die Waermepumpe eingeschlossen. Bei "Nur zeigen" raeumen manche Treiber ihren Marker:
+        dann gilt, was davor in der Liste stand, ohne das inzwischen Ausgeschaltete. Nach einem Neustart mitten darin zaehlt der eigene Eintrag oder der Marker;
+        steht ein Weg ohne beides da, weiss es die App nicht genau: None (die Seite sagt dann "alle eingeschalteten Geraete"). Wirft nie."""
+        if nz and sws:   # ABSTURZ_STELLEN_V1: auch das kommt mit "Ab jetzt stellen" zurueck
+            sws = {n: {'scharf': True} if _absturz_aus(e) and not e.get('ohne_freigabe') else e for n, e in sws.items()}
+        jetzt = self._stellt(sws, None, None)
+        if not nz:
+            self._schaltet_vor = jetzt
+            return jetzt
+        alle, da = self._stellt(sws, None, None, alles=True), {x['name'] for x in jetzt or []}
+        if alle is None:
+            return None
+        vor = {x['name'] for x in getattr(self, '_schaltet_vor', None) or []}
+        mit = lambda n: n in da or n in vor or isinstance((sws or {}).get(n), dict)
+        if not vor and not all(mit(x['name']) for x in alle):
+            return None
+        return [x for x in alle if mit(x['name'])]
+
     def _haelt_an(self, sws):   # HAELT_AN_V1
         """-> [{name, wort}]: was der Not-Aus an diesem Standort wirklich anhaelt -- jeder Stellweg, der hier einen Steller hat, nicht in nicht_scharf steht,
         dessen Treiber-Marker liegt und der nach Plan laeuft. Nie die Waermepumpe (WP_NOT_AUS_V1: sie hat ihren eigenen Knopf). Im Not-Aus haelt
@@ -2765,7 +2880,7 @@ class Motor:
         except Exception:   # noqa: BLE001
             return None
 
-    def _stellt(self, sws, not_aus, wp_an):   # STELLT_ECHT_V1
+    def _stellt(self, sws, not_aus, wp_an, alles=False):   # STELLT_ECHT_V1; alles: auch ohne Marker
         """-> [{name, wort}]: was die App in der Hand hat (Sensor 'Motor stellt Geraete'; ohne frischen Plan stellt sie dort den Normalzustand) -- wie _haelt_an, dazu die Waermepumpe (auch
         angehalten: ihr Treiber haelt sie dann auf normal und schreibt weiter). Der Not-Aus haelt alles an ausser der Waermepumpe; stellt evcc sie, haelt er auch sie an (basis/treiber.py). Beim
         Steller eigen zaehlt die eigene Freigabe des Managers mit. sws None (scharf-Datei kaputt) = alle Treiber aus = []. None: Standort unlesbar. Wirft nie."""
@@ -2781,7 +2896,7 @@ class Motor:
             out = []
             for n in list(KS) + sorted(x for x in G if x not in KS):
                 g = G.get(n) or {}
-                if n in N or not os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):
+                if n in N or not alles and not os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):
                     continue
                 st = A_.stellweg(n).get('steller') if n in KS else g.get('steller')
                 e = sws.get(n)
@@ -2793,10 +2908,12 @@ class Motor:
                     an = (e is None or e.get('scharf') is True) and st != 'niemand'
                 if n == 'evcc_rahmen' and st != 'eigen':   # Steller evcc: evcc rechnet selbst, die App stellt den Rahmen nicht
                     an = False
-                if st == 'eigen' and FREIGABE.get(n) and not os.path.exists(os.path.join(self.steller_home, FREIGABE[n])):
+                if st == 'eigen' and FREIGABE.get(n) and not alles and not os.path.exists(os.path.join(self.steller_home, FREIGABE[n])):   # alles: der Manager raeumt seine Freigabe bei Nur zeigen selbst
                     an = False
                 wp = n == 'sg_ready' or g.get('art') == 'wp'
                 if not_aus is not None and not (wp and self._wp_not_aus_frei(A_, g, st)):
+                    an = False
+                if wp and wp_an is None and (not_aus or {}).get('art') == NUR_ZEIGEN:   # NUR_ZEIGEN_V1: dann laesst die App auch sie los
                     an = False
                 if an:
                     out.append({'name': n, 'wort': ('W\u00e4rmepumpe' if wp_an is None else 'W\u00e4rmepumpe (angehalten)') if wp else HAELT_WORT.get(n) or str(g.get('name') or n)[:60]})
@@ -3121,8 +3238,9 @@ class Motor:
                         return 409, {'ok': False, 'grund': '%s: %s -- erst nach dem R\u00fcckzug %s' % (sw, g_r, wie_)}
                 if ersetzt and ERSETZEN_TEST:   # ERSETZEN_TEST_V1: nie waehrend des eigenen Tests
                     self.tests_ernten()
-                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft':
-                        return 409, {'ok': False, 'grund': 'der Stellweg-Test von %s l\u00e4uft -- erst nach seinem Ende %s' % (sw, wie_)}
+                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft' or (self._tests().get(sw) or {}).get('offen'):
+                        return 409, {'ok': False, 'grund': ('die App stellt %s nach einem abgebrochenen Test noch zur\u00fcck -- erst danach %s' if (self._tests().get(sw) or {}).get('offen')
+                                                            else 'der Stellweg-Test von %s l\u00e4uft -- erst nach seinem Ende %s') % (sw, wie_)}
                 neu['dinge_dazu'] = [x for x in neu['dinge_dazu'] if not (isinstance(x, dict) and x.get('id') == gid)]
                 neu['stellwege'].pop(sw, None)
                 if aktion == 'geraet_uebernehmen':
@@ -3205,8 +3323,10 @@ class Motor:
                             (neu['kennwerte'].get(p_) or {}).pop(n_, None)
                         elif n_ == 'speicher' and isinstance(v_, str) and len(v_) <= 60:   # VERKNUEPFT_V1: wohin ein Erzeuger heizt, als Plaetze mit Komma ('' = ohne Kennwert); welche Wege gehen, prueft merge_app
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
+                        elif n_ == 'ruhe' and isinstance(v_, list) and len(v_) <= 12 and all(isinstance(x_, list) and len(x_) == 2 and all(isinstance(y_, str) and len(y_) == 5 for y_ in x_) for x_ in v_):   # HAUS_REGELN_V1: Ruhezeiten der Waermepumpe [[von, bis], ...]; ob es Uhrzeiten sind, prueft merge_app
+                            neu['kennwerte'].setdefault(p_, {})[n_] = v_
                         elif isinstance(v_, bool) or not isinstance(v_, (int, float)) or not -1e12 < v_ < 1e12 or not math.isfinite(float(v_)):   # erst der Rahmen, dann float (10**400 wirft OverflowError)
-                            return 400, {'ok': False, 'fehler': 'Kennwert %s.%s: eine Zahl oder null' % (str(p_)[:30], str(n_)[:40])}
+                            return 400, {'ok': False, 'fehler': 'Kennwert %s.%s: %s oder null' % (str(p_)[:30], str(n_)[:40], 'h\u00f6chstens 12 Zeiten [["22:00", "06:00"], ...]' if n_ == 'ruhe' else 'eine Zahl')}
                         else:
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
                 neu['kennwerte'] = {p_: kv_ for p_, kv_ in neu['kennwerte'].items() if kv_}
@@ -3260,7 +3380,7 @@ class Motor:
                     return 500, {'ok': False, 'fehler': 'Pr\u00fcfung gescheitert: %s' % str(x)[:160]}
                 neu_sw = [n_ for n_, w_ in sorted(s1_.items()) if w_ not in (None, 'niemand') and s0_.get(n_) in (None, 'niemand')]
                 if neu_sw:
-                    return 400, {'ok': False, 'befund': 'neuer Stellweg %s' % ', '.join(neu_sw)[:200], 'grund': 'Damit k\u00e4me ein neuer Schaltweg dazu (%s). Bitte \u00fcber \u201eNeu konfigurieren\u201c einrichten. '
+                    return 400, {'ok': False, 'befund': 'neuer Stellweg %s' % ', '.join(neu_sw)[:200], 'grund': 'Damit k\u00e4me ein neuer Schaltweg dazu (%s). Bitte in der Einrichtung \u00fcber \u201eAlles noch einmal durchgehen\u201c angeben. '
                                  'Dort schaltet er erst, wenn seine Probe bestanden ist.' % ', '.join(self._geraete_namen(K_, merged, neu_sw)[:4])}
             if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST and not bleibt:   # ERSETZEN_TEST_V1 (M3): der alte Test gilt nicht fuer das neue Geraet
                 try:
@@ -3699,7 +3819,7 @@ class Motor:
                 if b_ov:
                     return 400, dict(aw, ok=False, befund='; '.join(b_ov[:20])[:1000], grund='neuer Befund mit dem Overlay der Oberfl\u00e4che -- nichts geschrieben')
             if aktion == 'zeigen':
-                return 200, dict(aw, ok=True, geschrieben=False, zugang=self._ueb_fuehrt(ad, S, body.get('evcc'), False, stl_))
+                return 200, dict(aw, ok=True, geschrieben=False, nur_zeigen=(not_aus_lesen(self.ort) or {}).get('art') == NUR_ZEIGEN, zugang=self._ueb_fuehrt(ad, S, body.get('evcc'), False, stl_))
             if neu_b == roh and not ov_rollen:   # ROLLEN_APP_V1: mit rollen im Overlay gilt danach der Entwurf -- also schreiben
                 self._marke_erneuern(mk)
                 zg_ = self._ueb_fuehrt(ad, S, body.get('evcc'), True, stl_)   # UEB_FUEHRT_V1: ein Haus, das noch ohne diese Vorgabe uebernommen hat
@@ -3717,6 +3837,7 @@ class Motor:
                                'erstes': (vorher.get('erstes') if isinstance(vorher, dict) and vorher.get('erstes') else jetzt_iso(self.uhr()))})
             if ov_rollen:   # ROLLEN_APP_V1: das Overlay ohne rollen (die alte Fassung in die Sicherung), vor der Basis
                 self._overlay_setzen(A, ad, alt_ov)
+            aw['nur_zeigen'] = bool(aw['pruefstandort_vorher']) and self._erst_zeigen(von)   # NUR_ZEIGEN_V1: vor dem Standort, damit nie etwas dazwischen stellt
             self._basis_setzen(A, ad, neu_b, alt_ov)
             self._schutz_log('uebernehmen %s (von %s)' % (aw['basis_md5'], von))
             for k_ in g_neu:   # GERAET_PLATZ_V1: die Berichte gelten dem alten Geraet
@@ -3729,6 +3850,16 @@ class Motor:
             return 200, dict(aw, ok=True, geschrieben=True, zugang=zg_, handgriff='App neu starten')
         finally:
             os.close(fd)
+
+    def _erst_zeigen(self, von):   # NUR_ZEIGEN_V1
+        """ein neues Haus zeigt zuerst nur, was die App taete; stellen laesst sie ein Admin auf der Seite. Unter motor.lock. Was schon angehalten ist, bleibt es. -> steht der Schalter?"""
+        if not NEU_ERST_ZEIGEN:
+            return False
+        if not_aus_lesen(self.ort) is None:
+            self._schaltet_vor = None   # was am Pruefstandort lief, gilt hier nicht
+            schutz_atomar(os.path.join(self.ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(self.uhr()), 'von': von, 'art': NUR_ZEIGEN})
+            self._schutz_log('%s an (von %s): neues Haus' % (NUR_ZEIGEN, von))
+        return (not_aus_lesen(self.ort) or {}).get('art') == NUR_ZEIGEN
 
     def _marke_erneuern(self, mk):   # MOTOR_V35 (HEUTE_BLEIBT_V1): unter motor.lock; wirft nie
         """Derselbe Entwurf noch einmal: am Standort aendert sich nichts, aber die Zeit der Marke -- sonst haelt der Dialog den Entwurf weiter fuer nicht uebernommen.
@@ -3873,7 +4004,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
@@ -3910,7 +4041,7 @@ class Motor:
         if KENNWERTE_APP:   # KENNWERTE_APP_V1: die Zahlen-Kennwerte, die heute gelten (Basis mit Overlay), je Platz -- fuer "Angaben zum Haus"
             try:
                 M_ = A.merge_app(basis, ov)[0] if ov is not None and not g_ and hasattr(A, 'merge_app') else basis
-                out['kennwerte'] = {d_['platz']: {k_: v_ for k_, v_ in (d_.get('kennwerte') or {}).items() if isinstance(v_, (int, float, str)) and not isinstance(v_, bool)}
+                out['kennwerte'] = {d_['platz']: {k_: v_ for k_, v_ in (d_.get('kennwerte') or {}).items() if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ == 'ruhe' and isinstance(v_, list)}
                                     for d_ in M_.get('dinge') or [] if isinstance(d_, dict) and isinstance(d_.get('platz'), str) and isinstance(d_.get('kennwerte'), dict)}
                 with self.lock:   # KENNWERTE_APP_V1: wer heute je Stellweg des Katalogs stellt -- Neu konfigurieren zeigt es vorgewaehlt (statt der Vorgabe)
                     st_ = self._pruef_instanz(A).steller_mit(M_, kat=A.katalog())
@@ -3977,6 +4108,9 @@ class Motor:
         except OSError:
             pass
         e.update(phase='bestanden' if rc == 0 else 'fehl', stand=jetzt_iso(self.uhr()), grund=None if rc == 0 else (grund or 'rc %s' % rc)[:300], pid=None)
+        S = None if rc == 0 else self._sicherung_offen(sw, _iso_zeit(e.get('start')))
+        if rc not in (0, 1) or (S is not None and ('gesendet' in S[1] or S[1].get('steller') == 'evcc')):   # RUECKSTELL_V1: nicht bestaetigt zurueckgestellt oder mitten im Lauf
+            e['offen'] = True                                                                             # gestorben (rc 1 ist auch jede Ausnahme: dann steht die Sicherung offen)
         self._tests_sichern()
         self._schutz_log('stellweg_test %s %s (rc %s)' % (sw, e['phase'], rc))
 
@@ -4002,6 +4136,7 @@ class Motor:
     def tests_ernten(self):   # STELLWEG_TEST_APP_V1: je Runde und vor einem Start -- beendete Prozesse auswerten, ueberfaellige beenden. Wirft nie.
         with self.test_sperre:   # SCHALT_TEST_V1: auch die Anzeige fragt (HTTP-Faden) -- ein Ende zaehlt genau einmal
             self._tests_ernten()
+            self._tests_zurueck()
 
     def _tests_ernten(self):
         try:
@@ -4009,7 +4144,7 @@ class Motor:
                 rc = p.poll()
                 if rc is None:
                     st = _iso_zeit((self._tests().get(sw) or {}).get('start'))
-                    if st is not None and self.uhr() - st > TEST_ZEIT_S:
+                    if st is not None and self.uhr() - st > ((self._tests().get(sw) or {}).get('frist_s') or TEST_ZEIT_S):
                         try:
                             p.terminate()   # das Werkzeug stellt bei SIGTERM selbst zurueck (Schritt 5)
                         except OSError:
@@ -4019,18 +4154,131 @@ class Motor:
                 self._test_ende(sw, rc)
             for sw, e in list(self._tests().items()):   # nach einem Neustart des Motors: Prozess ohne Popen
                 if e.get('phase') == 'laeuft' and sw not in self.test_prozesse:
-                    pid, lebt = e.get('pid'), False
-                    if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0:
-                        try:
-                            os.kill(pid, 0)
-                            lebt = True
-                        except OSError:
-                            lebt = False
-                    if not lebt:
-                        e.update(phase='fehl', stand=jetzt_iso(self.uhr()), grund='Motor neu gestartet w\u00e4hrend des Tests -- Ergebnis im Bericht unter einrichtung/stellweg_test', pid=None)
+                    if not self._test_lebt(e.get('pid'), sw):
+                        e.update(phase='fehl', stand=jetzt_iso(self.uhr()), grund=TEST_UNTERBROCHEN, pid=None, offen=True)
                         self._tests_sichern()
         except Exception as x:   # noqa: BLE001
             self.fehl('Stellweg-Test: Ernten gescheitert: %s' % str(x)[:160])
+
+    def _test_lebt(self, pid, sw):   # nach einem Neustart: laeuft unter dieser Nummer wirklich noch der Test dieses Stellwegs? Im neuen Behaelter traegt sie oft ein anderer.
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+            return False
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        try:
+            with open('/proc/%d/cmdline' % pid, 'rb') as f:
+                z = f.read().split(b'\0')
+        except OSError:
+            return True
+        return sw.encode() in z and (b'--ausfuehren' in z)
+
+    def _sicherung_offen(self, sw, start):
+        """-> (Pfad, Inhalt) der juengsten Sicherung dieses Tests, die noch nicht zurueckgestellt ist, oder None"""
+        o = os.path.join(self.home, 'einrichtung', 'stellweg_test')
+        try:
+            L = [os.path.join(o, x) for x in os.listdir(o) if x.endswith('_%s_sicherung.json' % sw)]
+            L = [x for x in sorted(L, key=os.path.getmtime, reverse=True) if start is None or os.path.getmtime(x) >= start - 1]
+        except OSError:
+            return None
+        for p in L:
+            d, _g = _schutz_json(p)
+            if isinstance(d, dict) and d.get('stellweg', sw) != sw:   # nur das Ende des Namens gleich
+                continue
+            return None if isinstance(d, dict) and d.get('erledigt') else (p, d if isinstance(d, dict) else {})
+        return None
+
+    def _tests_zurueck(self):   # RUECKSTELL_V1: ein Test ist mitten im Lauf gestorben oder sein Rueckweg nicht bestaetigt -- sonst bliebe das Geraet an
+        """Stellt den Stand von vor dem Test mit dem Werkzeug selbst zurueck (eigener Prozess, Protokoll daneben), je Minute noch einmal, bis es bestaetigt ist. Auch an einem
+        eingeschalteten Geraet: sein Treiber hielte das "an" fuer eine Hand; er pausiert, solange das Werkzeug test.json erneuert. Wirft nie."""
+        for sw, e in list(self._tests().items()):
+            if not e.get('offen'):
+                continue
+            try:
+                p, seit = self.zurueck_prozesse.get(sw) or (None, 0)
+                if p is not None:
+                    rc = p.poll()
+                    if rc is None:
+                        if self.uhr() - seit > ZURUECK_ZEIT_S:
+                            p.kill()
+                        continue
+                    self.zurueck_prozesse.pop(sw)
+                    if rc in (0, RUECKWEG_NIE):   # RUECKWEG_NIE: die Sicherung ist zu alt oder unlesbar
+                        self._zurueck_ende(sw, e, rc == 0)
+                        continue
+                if self.uhr() - (_iso_zeit(e.get('stand') or e.get('start')) or self.uhr()) > ZURUECK_MAX_S:
+                    self._zurueck_ende(sw, e, False)
+                    continue
+                if self.uhr() - seit < ZURUECK_ALLE_S:
+                    self.zurueck_prozesse[sw] = (None, seit)
+                    continue
+                S = self._sicherung_offen(sw, _iso_zeit(e.get('start')))
+                if S is None:   # der Test hatte noch nichts gestellt
+                    e.pop('offen')
+                    self._tests_sichern()
+                    continue
+                ev_ = S[1].get('steller') == 'evcc'
+                w_ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                skript = self.test_skript or os.path.join(w_, EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)
+                env = self._test_umgebung(sw)
+                if ev_ and not env.get('EVCC_URL'):
+                    env['EVCC_URL'] = self._evcc_adresse() or ''
+                P_ = (self.test_starter or _test_starten)([sys.executable, '-B', skript, '--zurueck', S[0], '--ausfuehren', '--treiber-heim', self.steller_home, '--stellweg', sw],
+                                                          env, os.path.join(self.lauf, 'stellweg_test_%s_zurueck.log' % sw))
+                self.zurueck_prozesse[sw] = (P_, self.uhr())
+                self._schutz_log('stellweg_test %s: Stand von vor dem Test wird zurueckgestellt' % sw)
+            except Exception as x:   # noqa: BLE001
+                self.zurueck_prozesse[sw] = (None, self.uhr())
+                self.fehl('Stellweg-Test: Zurueckstellen gescheitert, naechster Versuch gleich: %s' % str(x)[:160])
+
+    def _zurueck_ende(self, sw, e, ok):
+        e.pop('offen')
+        e['zurueck'] = 'ok' if ok else 'nie'   # die Anzeige sagt es dazu (_schalt_motor)
+        self._tests_sichern()
+        self._schutz_log('stellweg_test %s: %s' % (sw, 'steht wieder wie vor dem Test' if ok else 'Zurueckstellen aufgegeben, bitte am Geraet nachsehen'))
+        if not ok:
+            self.fehl('Stellweg-Test %s: der Stand von vor dem Test liess sich nicht zurueckstellen, bitte am Geraet nachsehen' % sw)
+
+    def _evcc_adresse(self):   # dieselbe Quelle und Form wie der Zustand (Umgebung vor ~/.wp_env, nur http://host[:port]) oder None
+        try:
+            from basis import zugang as z_, treiber_evcc as te_
+            u_ = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
+            return te_.EvccGeraet(u_).url if u_ else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def tests_stoppen(self):   # RUECKSTELL_V1: die App geht aus -- ein laufender Test stellt bei SIGTERM selbst zurueck; was dafuer zu lange braucht, holt der naechste Start nach
+        L = [p for p in self.test_prozesse.values() if p.poll() is None]
+        for p in L:
+            try:
+                p.terminate()
+            except OSError:
+                pass
+        t0 = time.monotonic()
+        while any(p.poll() is None for p in L) and time.monotonic() - t0 < TEST_STOPP_S:
+            time.sleep(0.2)
+
+    def _test_umgebung(self, name):
+        port = self.server.server_address[1] if self.server is not None else self.port
+        env = dict(os.environ, HOME=self.home, ES_MOTOR_URL='http://127.0.0.1:%d' % port, PYTHONDONTWRITEBYTECODE='1')
+        for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
+            env.pop(k_, None)
+        env.pop('ES_STELLT', None)
+        if STELLT:   # STELLJOURNAL_V1: was der Test stellt, schreibt er hier mit
+            env.update(ES_STELLT=self.lauf, ES_STELLT_NAME=name)
+        return env
+
+    def _test_vorschau(self, cmd, env, name):   # ECHT_TEST_V1: was gleich passiert, wie lange, oder warum nicht -- liest nur; laeuft ohne motor.lock, damit die App weiter stellt
+        try:
+            f = self.vorschau_starter or (lambda c_, e_: subprocess.run(c_, env=e_, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=VORSCHAU_ZEIT_S).stdout.decode('utf-8', 'replace'))
+            z = [x for x in f(cmd, env).splitlines() if x.startswith('VORSCHAU ')]
+            d = json.loads(z[-1][9:])
+            v = {k: d.get(k) if isinstance(d.get(k), t) and (k == 'geht' or not isinstance(d.get(k), bool)) else None for k, t in VORSCHAU_FELDER.items()}
+            v['geht'] = v['geht'] is True
+            return 200, {'ok': True, 'stellweg': name, 'vorschau': v}
+        except Exception as x:   # noqa: BLE001
+            return 503, {'ok': False, 'grund': 'Die App kann gerade nicht nachsehen, was der Test tun w\u00fcrde. Bitte gleich noch einmal.', 'fehler': str(x)[:160]}
 
     def tests_erneuern(self):   # ERNEUERN_APP_V1 (MOTOR_V21, Paket 20b): die App erneuert die Tests ihrer scharfen Geraete selbst. Wirft nie.
         """Je Runde: nur in der App (Steller-Heim != HOME), ohne Not-Aus, ohne laufenden Test, zwischen ERNEUERN_FENSTER Uhr. Je scharfes Geraet mit
@@ -4347,9 +4595,14 @@ class Motor:
         ST = self._schalt_modul()
         roh, _mt = self._schalt_protokoll(os.path.join(self.lauf, 'stellweg_test_%s.log' % sw))
         L0 = ST.lesen(roh)
+        zr_ = e.get('zurueck')   # RUECKSTELL_V1: was aus dem Zurueckstellen wurde, ersetzt "noch nicht bestaetigt" im Protokoll
+        for x in L0 if zr_ in ZURUECK_SATZ else []:
+            if x['stand'] == 'fehler' and x['text'].startswith(('Zur\u00fcckstellen', 'Ausschalten gescheitert')):
+                x.update(text=ZURUECK_SATZ[zr_], stand='ok' if zr_ == 'ok' else 'fehler')
         L = ST.abschluss(L0, e['phase'])
         grund = e.get('grund') if isinstance(e.get('grund'), str) else None
-        return {'rot': self._schalt_rot(L0) or (SCHALT_TEST_ABBRUCH if grund and grund.startswith('Motor neu gestartet') else None), 'phase': e['phase'], 'start': e.get('start'), 'stand': e.get('stand'), 'grund': grund,
+        noch = '. ' + ZURUECK_SATZ['offen' if e.get('offen') else zr_] if e.get('offen') or zr_ in ZURUECK_SATZ else ''
+        return {'rot': self._schalt_rot(L0) or (SCHALT_TEST_ABBRUCH + noch if grund and grund.startswith('Motor neu gestartet') else 'Der Test wurde abgebrochen' + noch if zr_ == 'ok' else None), 'phase': e['phase'], 'start': e.get('start'), 'stand': e.get('stand'), 'grund': grund,
                 'kein_test': bool(grund and 'KEIN TEST' in grund), 'von': e.get('von'), 'schritte': L}
 
     @staticmethod
@@ -4374,6 +4627,16 @@ class Motor:
                 out[n] = (SCHALT_TEST_NAMEN.get(n, n), st)
         return out
 
+    def _fs_lief_echt(self, sw):   # FS_ECHT_V1: der erste echte Start der Automatik erledigt den Vorbehalt des stillen Tests
+        try:
+            b = self._basis_holen()
+            from basis import treiber_geraet as tg
+            i = next(x['id'] for x in (self._geraete() or {}).get('geraete') or [] if x.get('stellweg') == sw)
+            with open(os.path.join(self.steller_home, 'treiber', sw, 'zustand.json'), encoding='utf-8') as f:
+                return tg.fs_lief_echt(b[0].geraet(i), json.load(f))
+        except Exception:   # noqa: BLE001
+            return False
+
     def schalt_tests(self, nur=None):   # SCHALT_TEST_V1
         """-> {stellweg: {name, phase laeuft|bestanden|fehl|keiner, start, stand, grund, kein_test, von, schritte: [{text, stand, um}], gilt_bis, selbst}} (selbst: die App faehrt ihn von allein) --
         der juengste Schalt-Test je Stellweg. grund: Klartext (der rote Schritt), grund_roh: die Zeile des Werkzeugs. Liest nur, wirft nie."""
@@ -4390,6 +4653,11 @@ class Motor:
                 K = [k_ for k_ in (self._schalt_motor(sw), self._schalt_eigen(sw) if sw in SCHALT_TEST_EIGEN and steller == 'eigen' else None) if k_ is not None]
                 e = max(K, key=lambda k_: (k_['phase'] == 'laeuft', _iso_zeit(k_.get('start')) or 0.0)) if K else \
                     {'phase': 'keiner', 'start': None, 'stand': None, 'grund': None, 'kein_test': False, 'von': None, 'schritte': []}
+                if e['phase'] == 'bestanden' and any(s_.get('offen') == self._schalt_modul().OFFEN_START for s_ in e['schritte']) and self._fs_lief_echt(sw):   # FS_ECHT_V1
+                    for s_ in e['schritte']:
+                        if s_.get('offen') == self._schalt_modul().OFFEN_START:
+                            s_.pop('offen')
+                            s_.update(text=self._schalt_modul().LIEF_ECHT, stand='ok')
                 offen_ = [t_ for t_ in [s_.pop('offen', None) for s_ in e['schritte']] if t_]
                 if offen_ and e['phase'] == 'bestanden':   # WIRKUNG_OFFEN_V1: bestanden, aber das hat der Test nicht geprueft
                     e['offen'] = offen_[0]
@@ -4496,7 +4764,7 @@ class Motor:
                     D[i] = A_.geraet(i)
                 except Exception:   # noqa: BLE001
                     pass
-            r = BN.bilden(am['anzeige'], schutz=self.schutz(), geraete=self.geraete_zustand(), plan=pl, roh=roh, alt=self._plaene_alt(), dinge=D,
+            r = BN.bilden(am['anzeige'], schutz=dict(self.schutz(), anlauf=self.uhr() - self.gestartet < ANLAUF_S), geraete=self.geraete_zustand(), plan=pl, roh=roh, alt=self._plaene_alt(), dinge=D,
                           vorgaenge=self.stellt()['vorgaenge'], jetzt=self.uhr(),
                           grund_text=lambda g, sw: SJ.grund_text(g) if isinstance(g, str) else None)
             json.dumps(r)
@@ -4577,6 +4845,14 @@ class Motor:
             return dict(sws, **{n: {'scharf': True}})
         return sws
 
+    def _schutz_dauer_s(self, e):   # Mindestlauf und Mindestpause des Geraets verlaengern die Frist des echten Laufs
+        try:
+            from basis import anlage as A_
+            z = (A_.geraet(e['id']) or {}).get('schutz') if e else None
+        except Exception:   # noqa: BLE001 -- ohne Standort gilt die uebliche Frist
+            z = None
+        return 60 * sum(x for x in ((z or {}).get('min_lauf_min'), (z or {}).get('pause_min')) if isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x <= 1440)
+
     def stellweg_test_starten(self, body):   # STELLWEG_TEST_APP_V1 (BAU2B_V1 par. 3)
         """POST /api/v1/stellweg_test {stellweg, von?} -> (code, Antwort)."""
         name = body.get('stellweg')
@@ -4598,18 +4874,23 @@ class Motor:
         skript = self.test_skript or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)
         if not os.path.isfile(skript):
             return 503, {'ok': False, 'grund': '%s fehlt im Paket' % (EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)}
-        fd = self._schutz_sperre()
-        if fd is None:
+        fd = None if body.get('vorschau') is True else self._schutz_sperre()
+        if fd is None and body.get('vorschau') is not True:
             return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
         try:
             self.tests_ernten()
             if any(p.poll() is None for p in self.test_prozesse.values()) or any(x.get('phase') == 'laeuft' for x in self._tests().values()):
                 return 409, {'ok': False, 'grund': 'ein Stellweg-Test l\u00e4uft schon'}
+            if (self._tests().get(name) or {}).get('offen'):   # RUECKSTELL_V1
+                return 409, {'ok': False, 'grund': 'Der letzte Test ist abgebrochen. Die App stellt das Ger\u00e4t gerade zur\u00fcck, danach geht ein neuer Test.'}
             sws = self._mit_rahmen(scharf_lesen(self.ort))
             ist_scharf = isinstance((sws or {}).get(name), dict) and sws[name].get('scharf') is True
+            echt, trotz = body.get('echt') is True, body.get('echt') is True and body.get('trotz') is True   # ECHT_TEST_V1
             erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf and (not ev_ or ERNEUERN_EVCC_APP)   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json (ERNEUERN_EVCC_APP_V1: auch der evcc-Treiber)
             if sws is None or (ist_scharf and not erneuern):
                 return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann testen (der Treiber w\u00fcrde mitschreiben)' % name}
+            if (not_aus_lesen(self.ort) or {}).get('art') == NUR_ZEIGEN:   # NUR_ZEIGEN_V1
+                return 409, {'ok': False, 'nur_zeigen': True, 'grund': 'Die App zeigt gerade nur an. Erst auf \u201eStrom + W\u00e4rme\u201c \u201eAb jetzt stellen\u201c dr\u00fccken, dann testen.'}
             if not_aus_lesen(self.ort) is not None:
                 return 409, {'ok': False, 'grund': 'Not-Aus aktiv -- kein Stellweg-Test'}
             teil = self.steller_home
@@ -4619,27 +4900,19 @@ class Motor:
                     return 409, {'ok': False, 'grund': 'Kettenheim: %s ist kein Ordner (Verweis?) -- kein Test' % os.path.relpath(teil, self.steller_home)}
             os.makedirs(self.lauf, exist_ok=True)
             log_ = os.path.join(self.lauf, 'stellweg_test_%s.log' % name)
-            port = self.server.server_address[1] if self.server is not None else self.port
             cmd = [sys.executable, '-B', skript, '--stellweg', name, '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test'),
                    '--treiber-heim', self.steller_home] + (['--erneuern'] if erneuern else [])
-            env = dict(os.environ, HOME=self.home, ES_MOTOR_URL='http://127.0.0.1:%d' % port, PYTHONDONTWRITEBYTECODE='1')
-            for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
-                env.pop(k_, None)
-            env.pop('ES_STELLT', None)
-            if STELLT:   # STELLJOURNAL_V1: was der Test stellt, schreibt er hier mit
-                env.update(ES_STELLT=self.lauf, ES_STELLT_NAME=name)
+            env = self._test_umgebung(name)
             if ev_:   # WAERME_TEST_APP_V1: now -> off am Waerme-Ladepunkt; die Adresse nur in der Umgebung (EVCC_URL wie der Motor), nie auf der Kommandozeile
                 cmd = [sys.executable, '-B', skript, '--rahmen-test' if er_ else '--akku-test' if ea_ else '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')] + (
                     ['--erneuern', '--treiber-heim', self.steller_home, '--stellweg', name] if erneuern else ['--treiber-heim', self.steller_home, '--stellweg', name] if ea_ else [])   # ERNEUERN_EVCC_APP_V1 (ZP 11: der Name); RAHMEN_APP_V1: --rahmen-test
-                try:   # ZP 12: dieselbe Quelle und Form wie der Zustand (Umgebung vor ~/.wp_env, nur http://host[:port])
-                    from basis import zugang as z_, treiber_evcc as te_
-                    u_ = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
-                    u_ = te_.EvccGeraet(u_).url if u_ else None
-                except Exception:   # noqa: BLE001
-                    u_ = None
+                u_ = self._evcc_adresse()   # ZP 12
                 if not u_:
                     return 409, {'ok': False, 'grund': 'evcc-Adresse fehlt oder unbrauchbar (EVCC_URL) -- kein Test'}
                 env['EVCC_URL'] = u_
+            if body.get('vorschau') is True:   # ECHT_TEST_V1
+                return self._test_vorschau([x_ for x_ in cmd if x_ != '--ausfuehren'] + ['--vorschau'], env, name)
+            cmd += (['--echt'] if echt else []) + (['--trotz'] if trotz else [])
             try:
                 p = (self.test_starter or _test_starten)(cmd, env, log_)
             except Exception as x:   # noqa: BLE001
@@ -4647,12 +4920,13 @@ class Motor:
             with self.test_sperre:   # SCHALT_TEST_V1
                 self.test_prozesse[name] = p
                 um = jetzt_iso(self.uhr())
-                self._tests()[name] = {'phase': 'laeuft', 'stand': um, 'start': um, 'grund': None, 'pid': getattr(p, 'pid', None), 'von': von}
+                self._tests()[name] = {'phase': 'laeuft', 'stand': um, 'start': um, 'grund': None, 'pid': getattr(p, 'pid', None), 'von': von, **({'echt': True, 'frist_s': ECHT_ZEIT_S + self._schutz_dauer_s(e)} if echt else {})}
                 self._tests_sichern()
-            self._schutz_log('stellweg_test %s gestartet (von %s)' % (name, von))
+            self._schutz_log('stellweg_test %s gestartet (von %s)%s%s' % (name, von, ' echt' if echt else '', ', Hausregel fuer diesen Test aufgehoben' if trotz else ''))
             return 200, {'ok': True, 'stellweg': name, 'test': self.geraet_test(name)}
         finally:
-            os.close(fd)
+            if fd is not None:
+                os.close(fd)
 
     # LERNKARTE_V1
     def lernen_schreiben(self, body):
@@ -4697,7 +4971,27 @@ class Motor:
             os.close(fd)
 
     # ANMELDUNG_V1
-    def _dauer_gelernt(self, G):   # FRIST_WEITER_V1: die gemessene Laufdauer (min) aus dem letzten Plan, wie sie auch der Plan nimmt (vt_09 _gt_gelernt); sonst None. Wirft nie.
+    def _dauer_programm(self, G):   # LAUF_DAUER_V1: ein Geraet, das sein Programm meldet -> die gemessene Laufzeit genau dieses Programms (Treiber); lief es noch nie, die laengere aus Schaetzung und
+        # gelerntem Lauf (der stammt vielleicht von einem kurzen Programm). -> (min oder None, Programm, gemessen). Wirft nie.
+        try:
+            if not LAUF_DAUER or not isinstance(G['schalten'].get('programm'), dict):
+                return None, None, False
+            from basis import geraete_tabelle as GT
+            k = GT.kanal_lesen(self.steller_home, G.get('stellweg') or 'ding_%s' % G['id'])[0]
+            f = ((k or {}).get('teile') or {}).get('fernstart') or {}
+            gut = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool) and 0 < y <= 1440   # noqa: E731
+            if gut(f.get('dauer_min')):
+                return float(f['dauer_min']), f.get('programm'), True
+            d = G['ziel'].get('dauer_min', 120)
+            L = [float(y) for y in (d.get('vorgabe') if isinstance(d, dict) else d, self._dauer_plan(G)) if gut(y)]
+            return (max(L) if L else None), f.get('programm'), False
+        except Exception:   # noqa: BLE001
+            return None, None, False
+
+    def _dauer_gelernt(self, G):
+        return self._dauer_programm(G)[0] or self._dauer_plan(G)
+
+    def _dauer_plan(self, G):   # FRIST_WEITER_V1: die gemessene Laufdauer (min) aus dem letzten Plan, wie sie auch der Plan nimmt (vt_09 _gt_gelernt); sonst None. Wirft nie.
         try:
             d_ = os.path.join(self.steller_home, 'verteiler')
             n = max(x for x in os.listdir(d_) if PLAN_NAME.match(x))
@@ -4729,13 +5023,14 @@ class Motor:
         try:
             from basis.treiber_geraet import regeln_text
             d_ = self._dauer_gelernt(G)
-            return dict(self._frist_weiter(G, t), regeln=regeln_text(G), **({'dauer_min': d_} if d_ else {}))
+            p_ = self._dauer_programm(G)
+            return dict(self._frist_weiter(G, t), regeln=regeln_text(G), **(dauer_dazu(p_) if p_[0] else {'dauer_min': d_} if d_ else {}))
         except Exception:   # noqa: BLE001
             return {}
 
     def anmeldung_regeln(self, gesperrt=False):   # REGEL_NEU_V1: je Runde und gleich beim Uebernehmen (gesperrt: motor.lock ist schon gehalten) -- hat jemand die Fristen je Tageszeit geaendert, waehrend ein Geraet wartet, gelten die neuen: die festgehaltene Frist wird neu gerechnet. -> [stellwege]. Wirft nie.
         try:
-            an = {sw: e for sw, e in anmeldung_lesen(self.ort).items() if e.get('fertig_bis') is None and _iso_zeit(e.get('seit')) is not None}
+            an = {sw: e for sw, e in anmeldung_lesen(self.ort).items() if _iso_zeit(e.get('seit')) is not None}
             if not an:
                 return []
             from basis import geraete_tabelle as GT
@@ -4747,16 +5042,26 @@ class Motor:
                     continue
                 try:
                     G, k = self._basis_holen()[0].geraet(x['id']), GT.kanal_lesen(self.steller_home, sw)[0]
-                    r_ = regeln_text(G)
+                    r_, (d_, p_, gem_) = regeln_text(G), self._dauer_programm(G)
                 except Exception:   # noqa: BLE001 -- gerade nicht lesbar: es bleibt, wie es ist
                     continue
-                if not isinstance((G or {}).get('ziel'), dict) or r_ == an[sw].get('regeln') or ((k or {}).get('einmal') or {}).get('phase') != 'wartet':   # im Lauf aendert sich keine Frist
+                if not isinstance((G or {}).get('ziel'), dict) or ((k or {}).get('einmal') or {}).get('phase') != 'wartet':   # im Lauf aendert sich keine Frist
+                    continue
+                da_ = an[sw].get('dauer_min')
+                da_ = float(da_) if isinstance(da_, (int, float)) and not isinstance(da_, bool) and 0 < da_ <= 1440 else None
+                dn_ = d_ is not None and (da_ is None or (abs(d_ - da_) >= 1 if gem_ or p_ != an[sw].get('dauer_fuer') else d_ - da_ >= 1))   # LAUF_DAUER_V1: am Geraet umgewaehlt, oder jetzt gemessen; ohne Messung nur laenger, sonst schwankte sie mit dem Alter des Plans
+                if an[sw].get('fertig_bis') is not None:   # feste Zeit: die Frist bleibt, nur die Dauer folgt
+                    if dn_:
+                        neu[sw] = dict(an[sw], **dauer_dazu((d_, p_, gem_)))
+                    continue
+                if r_ == an[sw].get('regeln') and not dn_:
                     continue
                 if 'regeln' not in an[sw]:   # Anmeldung aus einer aelteren Fassung: nur merken, womit sie rechnet
                     alt_.add(sw)
                     neu[sw] = dict(an[sw], regeln=r_)
                     continue
-                neu[sw] = dict({f: v for f, v in an[sw].items() if f not in ('frist', 'frist_statt')}, regeln=r_, **self._frist_weiter(G, t, _iso_zeit(an[sw]['seit']), an[sw].get('dauer_min')))
+                da_ = d_ if dn_ else da_
+                neu[sw] = dict({f: v for f, v in an[sw].items() if f not in ('frist', 'frist_statt')}, regeln=r_, **dict(dauer_dazu((d_, p_, gem_)) if dn_ else {}, **self._frist_weiter(G, t, _iso_zeit(an[sw]['seit']), da_)))
             if not neu:
                 return []
             fd = None if gesperrt else self._schutz_sperre()
@@ -4769,9 +5074,9 @@ class Motor:
                     schutz_atomar(os.path.join(self.ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': dict(al, **neu)})
                 neu = {sw: n for sw, n in neu.items() if sw not in alt_}
                 for sw in neu:
-                    self._schutz_log('anmeldung %s: Fristen je Tageszeit geaendert -- neu gerechnet (%s)' % (sw, neu[sw].get('frist') or 'die Regel gilt'))
+                    self._schutz_log('anmeldung %s: Fristen je Tageszeit oder Laufdauer geaendert -- neu gerechnet (%s)' % (sw, neu[sw].get('frist') or 'die Regel gilt'))
                 if neu and PLAN_ANMELDUNG:
-                    self._plan_anstossen('anmeldung %s: neue Fristen' % ','.join(sorted(neu)))
+                    self._plan_anstossen('anmeldung %s: neue Fristen oder Laufdauer' % ','.join(sorted(neu)))
                 return sorted(neu)
             finally:
                 if fd is not None:
@@ -4779,6 +5084,14 @@ class Motor:
         except Exception as x:   # noqa: BLE001
             self.fehl('Anmeldung: neue Fristen gescheitert: %s' % str(x)[:160])
             return []
+
+    def _erkannt_merken(self, stellwege, t):   # ERKANNT_BLEIBT_V1: "Nicht starten" gilt auch, wenn die App gleich danach neu startet. Wirft nie.
+        for sw in stellwege:
+            self.erkannt_sperre[sw] = t
+        try:
+            schutz_atomar(os.path.join(self.ort, ERKANNT_SPERRE_DATEI), {'fassung': 'ERKANNT_SPERRE_V1', 'stellwege': {k: v for k, v in self.erkannt_sperre.items() if -60 <= t - v <= ERKANNT_MAX_S + 60}})
+        except Exception as x:   # noqa: BLE001 -- im Speicher gilt sie
+            self.fehl('Anmeldung: Abmeldung nicht gemerkt: %s' % str(x)[:160])
 
     def anmeldung_schreiben(self, body):   # ANMELDUNG_V1 (BAU2B_V1 par. 3)
         """POST /api/v1/anmeldung {stellweg, an, fertig_bis?, von?} -> (code, Antwort)."""
@@ -4813,12 +5126,12 @@ class Motor:
             p = os.path.join(self.ort, ANMELDUNG_DATEI)
             alt = anmeldung_lesen(self.ort)
             if not an:
-                self.erkannt_sperre[name] = t   # ZP_ERKANNT_V1: nach einer Abmeldung zaehlt nur ein neueres 'erkannt'
+                self._erkannt_merken([name], t)   # ZP_ERKANNT_V1: nach einer Abmeldung zaehlt nur ein neueres 'erkannt'
                 if name not in alt:
                     return 200, {'ok': True, 'stellweg': name, 'anmeldung': None, 'hinweis': 'keine Anmeldung f\u00fcr %s' % name}
                 alt.pop(name, None)
             else:
-                alt[name] = dict({'seit': jetzt_iso(t), 'fertig_bis': fb, 'von': von}, **(self._anmeldung_dazu(G, t) if fb is None else {}))
+                alt[name] = dict({'seit': jetzt_iso(t), 'fertig_bis': fb, 'von': von}, **(self._anmeldung_dazu(G, t) if fb is None else dauer_dazu(self._dauer_programm(G))))
                 self.anmeldung_ende.pop(name, None)   # ANMELDUNG_ABLAUF_V1: eine neue Anmeldung -- der alte Grund gilt nicht mehr
             if os.path.islink(p) or os.path.isdir(p):
                 shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
@@ -4862,7 +5175,7 @@ class Motor:
                 if weg:
                     schutz_atomar(os.path.join(self.ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': an})
                     for sw in weg:
-                        self.erkannt_sperre[sw] = self.uhr()   # ZP_ERKANNT_V1: ein altes 'erkannt' im Kanal meldet den fertigen Lauf nie wieder an
+                        self._erkannt_merken([sw], self.uhr())   # ZP_ERKANNT_V1: ein altes 'erkannt' im Kanal meldet den fertigen Lauf nie wieder an
                         if sw in ab_:   # ANMELDUNG_ABLAUF_V1
                             self.anmeldung_ende[sw] = {'um': jetzt_iso(self.uhr()), 'grund': ab_[sw], 't': self.uhr()}
                             self._schutz_log('anmeldung %s abgelaufen -- geloescht (%s)' % (sw, ab_[sw]))
@@ -5050,6 +5363,9 @@ class Motor:
         sws = scharf_lesen(self.ort)
         d = {'not_aus': na, 'schluessel': schluessel_lesen(self.ort) is not None, 'stellwege': {},
              'nicht_im_not_aus': self._nicht_im_not_aus(ohne, fehler)}
+        d['nur_zeigen'] = (na or {}).get('art') == NUR_ZEIGEN   # NUR_ZEIGEN_V1: das Feld sagt der Integration auch, dass der Motor den Bereich kennt
+        d['bleibt'] = self._regelt_selbst() if d['nur_zeigen'] else []
+        d['schaltet'] = self._schaltet(sws, d['nur_zeigen'])
         d['wp_angehalten'] = wp_lesen(self.ort)   # WP_ANHALTEN_V1
         d['wp_haelt'] = self._wp_haelt(sws)   # WP_STEHT_V1
         d['haelt_an'] = self._haelt_bleibt(self._haelt_an(sws), na, sws)
@@ -5135,12 +5451,12 @@ class Motor:
                 a = None
             a, j = a if isinstance(a, dict) else {}, self.uhr()
             strom = absturz and boot is not None and isinstance(a.get('boot'), str) and a['boot'] != boot
-            um = [t for t in (a.get('um') if isinstance(a.get('um'), list) else []) if type(t) in (int, float) and 0 <= j - t < ABSTURZ_FRIST_S]
+            um = [t for t in (a.get('um') if isinstance(a.get('um'), list) else []) if type(t) in (int, float) and 0 <= j - t < ABSTURZ_MERKEN_S]
             if absturz and not strom:
                 um.append(int(j))
             os.makedirs(self.lauf, exist_ok=True)
-            schutz_atomar(self._pfad(ABSTURZ_DATEI), {'boot': boot, 'um': um[-9:]})
-            weiter = ABSTURZ_WEITER and (strom or len(um) < 2)
+            schutz_atomar(self._pfad(ABSTURZ_DATEI), {'boot': boot, 'um': um[-50:]})
+            weiter = ABSTURZ_WEITER and (strom or sum(j - t < ABSTURZ_FRIST_S for t in um) < 2)
             if absturz and weiter:
                 self._schutz_log('nach Absturz weiter nach Plan (%s)' % ('der Rechner ist neu gestartet' if strom else 'der erste in %d min' % (ABSTURZ_FRIST_S // 60)))
             return weiter
@@ -5165,12 +5481,14 @@ class Motor:
                     self._schutz_log('scharf-Datei unlesbar -- alle Stellwege bleiben aus (nach Absturz)')
                     return
                 um = jetzt_iso(self.uhr())
-                grund = '%s neu gestartet (%s)' % (ABSTURZ_GRUND, um[11:16])
+                grund, nz = '%s neu gestartet (%s)' % (ABSTURZ_GRUND, um[11:16]), (not_aus_lesen(self.ort) or {}).get('art') == NUR_ZEIGEN
                 neu = [n for n in namen if (sws.get(n) or {}).get('scharf', n not in gopt) is True]   # GERAETE_SCHARF_V1: ohne Eintrag ist ein Geraet aus
                 if not neu:
                     return
                 for n in neu:
                     sws[n] = {'scharf': False, 'seit': um, 'von': 'Motor', 'grund': grund}
+                    if not nz and not os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):   # ABSTURZ_STELLEN_V1: stellte auch vorher nichts; in "Nur zeigen" raeumen manche ihren Marker, da weiss man es nicht
+                        sws[n]['ohne_freigabe'] = True
                 schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
                 for n in neu:
                     self._schutz_log('scharf %s aus (von Motor; %s)' % (n, grund))
@@ -5207,8 +5525,8 @@ class Motor:
         if von is None or len(body.get('von')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von fehlt oder ist l\u00e4nger als %d Zeichen' % VON_MAX}
         bereich = body.get('bereich', 'akku')   # WP_ANHALTEN_V1: ohne Feld akku wie MOTOR_V7
-        if bereich not in BEREICHE or (bereich == 'wp' and pfad == '/api/v1/scharf'):
-            return 400, {'ok': False, 'fehler': 'bereich unbekannt (akku oder wp; scharf nur akku)'}
+        if bereich not in BEREICHE or (bereich != 'akku' and pfad == '/api/v1/scharf'):
+            return 400, {'ok': False, 'fehler': 'bereich unbekannt (akku, wp oder nur_zeigen; scharf nur akku)'}
         if bereich == 'wp':
             return self._wp_schreiben(pfad, von, body.get('rolle'))
         if pfad == '/api/v1/scharf':
@@ -5219,7 +5537,8 @@ class Motor:
             if fehler:
                 return 400, {'ok': False, 'fehler': 'Katalog nicht lesbar: %s' % fehler}
             gopt = self.nur_mit_ja()   # GERAETE_ZUSTAND_V1: die Stellwege der Geraete mit Steller ha_profil ([] ohne Geraete)
-            if name not in mit and name not in gopt:
+            waise = SCHARF_WAISE and wert is False and name not in mit and name not in gopt and name in (scharf_lesen(self.ort) or {})   # SCHARF_WAISE_V1
+            if name not in mit and name not in gopt and not waise:
                 return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Stellweg mit Test' % name[:40]}
         fd = self._schutz_sperre()
         if fd is None:
@@ -5228,16 +5547,23 @@ class Motor:
             um = jetzt_iso(self.uhr())
             if pfad == '/api/v1/not_aus':
                 na = not_aus_lesen(self.ort)
-                if na is not None and na['seit'] is not None:
+                nz = bereich == NUR_ZEIGEN   # NUR_ZEIGEN_V1: aus 'angehalten' wird 'nur zeigen'; umgekehrt bleibt es beim groesseren
+                if na is not None and na['seit'] is not None and (not nz or na.get('art') == NUR_ZEIGEN):
                     return 200, {'ok': True, 'not_aus': na}
-                schutz_atomar(os.path.join(self.ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': um, 'von': von})
-                self._schutz_log('not_aus an (von %s)%s' % (von, '' if na is None else '; die alte Datei war unlesbar'))
+                schutz_atomar(os.path.join(self.ort, NOT_AUS_DATEI), dict({'fassung': NOT_AUS_FASSUNG, 'seit': um, 'von': von}, **({'art': NUR_ZEIGEN} if nz else {})))
+                self._schutz_log('%s an (von %s)%s' % (NUR_ZEIGEN if nz else 'not_aus', von, '; die alte Datei war unlesbar' if na is not None and na['seit'] is None else ''))
+                if nz:   # der Plan soll gleich zeigen, was er taete (sonst erst mit dem naechsten Viertel)
+                    self._plan_anstossen(NUR_ZEIGEN)
                 return 200, {'ok': True, 'not_aus': not_aus_lesen(self.ort)}
             if pfad == '/api/v1/not_aus_aufheben':
-                p = os.path.join(self.ort, NOT_AUS_DATEI)
+                p, nz = os.path.join(self.ort, NOT_AUS_DATEI), (not_aus_lesen(self.ort) or {}).get('art') == NUR_ZEIGEN
+                if nz:   # ABSTURZ_STELLEN_V1
+                    self._nach_absturz_an(von)
                 if os.path.lexists(p):
                     os.remove(p)
-                    self._schutz_log('not_aus aus (von %s)' % von)
+                    self._schutz_log('%s aus (von %s)' % (NUR_ZEIGEN if nz else 'not_aus', von))
+                    if nz:   # NUR_ZEIGEN_V1: jetzt stellt die App wieder -- nach einem frischen Plan
+                        self._plan_anstossen('%s aus' % NUR_ZEIGEN)
                 return 200, {'ok': True, 'not_aus': None}
             sws = scharf_lesen(self.ort)
             neu_datei = sws is None
@@ -5255,6 +5581,10 @@ class Motor:
             else:
                 if ist_an and not neu_datei:
                     return 200, {'ok': True, 'stellweg': name, 'scharf': True}
+                t_ = self._tests().get(name) or {}   # RUECKSTELL_V1: nie der Treiber neben einem Test, der noch schreibt
+                if not ist_an and (t_.get('phase') == 'laeuft' or t_.get('offen')):
+                    return 409, {'ok': False, 'grund': 'Der letzte Test ist abgebrochen. Die App stellt das Ger\u00e4t gerade zur\u00fcck. Schalte die Automatik danach ein.'
+                                 if t_.get('offen') else 'Der Schalt-Test l\u00e4uft noch. Schalte die Automatik ein, sobald er fertig ist.'}
                 if not ist_an:
                     ok_, grund = self.an_pruefen(name, e)
                     if not ok_:
@@ -5322,7 +5652,7 @@ class Motor:
             if not (isinstance(sws, dict) and isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):
                 return 409, {'ok': False, 'grund': '%s ist nicht scharf (scharf.json ohne Eintrag true) -- die Probe w\u00fcrde nichts stellen' % name}
             na = not_aus_lesen(self.ort)
-            if na is not None and art != 'wp':   # WP_NOT_AUS_V1: der Not-Aus trifft die WP nicht
+            if na is not None and (art != 'wp' or na.get('art') == NUR_ZEIGEN):   # WP_NOT_AUS_V1: der Not-Aus trifft die WP nicht
                 return 409, {'ok': False, 'grund': 'Not-Aus: %s' % na.get('grund')}
         fd = self._schutz_sperre()
         if fd is None:
@@ -5750,7 +6080,7 @@ class Motor:
                         ak_ = ak_ if ak_ == WMELDE_AKKU and any(isinstance(x_, dict) and isinstance(x_.get('basis'), dict) for x_ in (d.get('geraete') or {}).values()) else None
                         wp_ = (parse_qs(u.query).get('wp') or [None])[0] if AKKU_BASIS_ZUSTAND else None   # WP_WAECHTER_V1: nur mit einer Waermepumpe ueber Griffe
                         wp_ = wp_ if wp_ == WMELDE_WP and any(isinstance(x_, dict) and x_.get('art') in ('wp', 'thermostat') and isinstance(x_.get('basis'), dict) for x_ in (d.get('geraete') or {}).values()) else None
-                        if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen') or ak_ or wp_):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem evcc-Stellweg); RAHMEN_WAECHTER_V1
+                        if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen') or d.get('geraete') or ak_ or wp_):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur, wo die App etwas stellt); GERAET_ANGESAGT_V1: auch jedes andere Geraet
                             motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0], ak_, wp_, (parse_qs(u.query).get('modus') or [None])[0])
                     elif u.path == '/api/v1/takte':
                         with motor.lock:
@@ -5994,6 +6324,7 @@ class Motor:
             warte = 60 - (self.uhr() % 60) + 2
             self._warten(warte)
         self.normalzustand('Stopp' if rc == 0 else 'Absturz')
+        self.tests_stoppen()
         if self.mitschnitt is not None:
             try:
                 self.mitschnitt.stopp()
@@ -7989,9 +8320,31 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         ck(wo_() == [], 'STELLT_ECHT_V1: ein einfacher Schalter am Stellweg der Waermepumpe haelt im Not-Aus an (%s)' % wo_())
         A1_.geraet = lambda i_: {'schalten': {'profil': 'p'}, 'ziel': {'art': 'speicher', 'regel': 'stiebel_wpm_sg4_v1'}}
         ck(wo_() == ['sg_ready'], 'STELLT_ECHT_V1: im Not-Aus bleibt die Waermepumpe ueber Home Assistant (%s)' % wo_())
-        del A1_.geraet
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(m.uhr()), 'von': 'Jo', 'art': NUR_ZEIGEN})
+        ck(wo_() == [], 'NUR_ZEIGEN_V1: dann stellt die App nichts, auch nicht die Waermepumpe ueber Home Assistant (%s)' % wo_())
+        m_ = os.path.join(hs, 'treiber', 'ding_luefter', 'SCHARF_OK'); os.rename(m_, m_ + '.weg')
+        m._schaltet_vor = None
+        ck(m.schutz()['schaltet'] is None, 'NUR_ZEIGEN_V1: nach einem Neustart mitten darin raet sie nicht (%s)' % m.schutz()['schaltet'])
+        na_(False); os.rename(m_ + '.weg', m_); m.schutz(); os.rename(m_, m_ + '.weg')
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(m.uhr()), 'von': 'Jo', 'art': NUR_ZEIGEN})
+        z_ = m.schutz()
+        ck(z_['nur_zeigen'] and [x_['wort'] for x_ in z_['schaltet']] == ['W\u00e4rmepumpe', 'L\u00fcfter'], 'NUR_ZEIGEN_V1: schaltet nennt, was sie danach stellt, auch ohne Marker (%s)' % z_['schaltet'])
+        sw0_ = A1_.stellweg; A1_.stellweg = lambda n_: dict(sw0_(n_), steller='eigen') if n_ == 'sg_ready' else sw0_(n_); FREIGABE['sg_ready'] = 'fehlt/SCHARF_OK'
+        w_ = [x_['wort'] for x_ in m.schutz()['schaltet']]
+        del FREIGABE['sg_ready'], A1_.stellweg
+        ck(w_ == ['W\u00e4rmepumpe', 'L\u00fcfter'], 'NUR_ZEIGEN_V1: auch wenn sein Manager die eigene Freigabe schon weggeraeumt hat (%s)' % w_)
+        ck(z_['bleibt'][-1:] == ['eigene Automationen in Home Assistant'], 'NUR_ZEIGEN_V1: bleibt nennt, was die App nicht abschalten kann (%s)' % z_['bleibt'])
+        os.rename(m_ + '.weg', m_)
+        A1_.dinge = lambda: [{'platz': 'hausakku'}]
+        wp_e = os.path.join(m.home, '.wp_env'); alt_e = open(wp_e).read() if os.path.exists(wp_e) else None
+        open(wp_e, 'w').write('EVCC_URL=http://h:7070\n')
+        ck(m._regelt_selbst() == ['evcc mit seinen eigenen Einstellungen', 'der Wechselrichter mit dem Hausakku', 'eigene Automationen in Home Assistant'],
+           'NUR_ZEIGEN_V1: evcc und Wechselrichter kommen dazu (%s)' % m._regelt_selbst())
+        os.remove(wp_e) if alt_e is None else open(wp_e, 'w').write(alt_e)
+        del A1_.dinge, A1_.geraet
         m._geraete = g0_
         na_(False)
+        ck(m.schutz()['bleibt'] == [], 'NUR_ZEIGEN_V1: stellt die App, steht bleibt leer')
         for ohne_ in ({'stellweg': 'sg_ready', 'wp': None}, {'stellweg': 'ding_luefter', 'wp': {'kaputt': True}}):
             r_ = m._stellt(scharf_lesen(ort), None, ohne_['wp'])
             ck([x_['wort'] for x_ in r_ if x_['name'] == 'sg_ready'] == ['W\u00e4rmepumpe' + ('' if ohne_['wp'] is None else ' (angehalten)')], 'STELLT_ECHT_V1: die angehaltene Waermepumpe bleibt in der Liste, ihr Treiber schreibt weiter (%s)' % r_)
@@ -8244,6 +8597,8 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
         schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(j[0]), 'von': 'T'})
         ck(pr(stellweg='ding_luefter', dauer_min=3)[0] == 409 and pr(stellweg='sg_ready', dauer_min=50)[0] == 200,
            'PROBE_V1 Not-Aus: Schalter -> 409, WP -> 200 (WP_NOT_AUS_V1)')
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(j[0]), 'von': 'T', 'art': NUR_ZEIGEN})
+        ck(pr(stellweg='sg_ready', dauer_min=50)[0] == 409, 'NUR_ZEIGEN_V1 Probe: auch die WP -> 409')
         os.remove(os.path.join(ort, NOT_AUS_DATEI))
         # Zustand: probe, formel, satz
         kd = os.path.join(hs, 'treiber', 'sg_ready')
@@ -8383,12 +8738,20 @@ def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, 
     ck([schalt_gleich(G_S, x_) for x_ in (dict(G_S), dict(G_S, name='x', rang=1, woraus={}, ziel=dict(G_S['ziel'], fertig_bis='1:00', fertig_regeln=[{'ab': '06:00', 'bis': '12:00'}], kwh=2)), dict(G_S, ziel=dict(G_S['ziel'], modus='fernstart')), dict(G_S, schalten={}), dict(G_S, leistung={}), dict(G_S, ziel={}), dict(G_S, schutz={}), dict(G_S, neu=1), None)]
        == [True, True] + [False] * 7 and not schalt_gleich(None, None), 'TEST_BLEIBT_V1 schalt_gleich: jedes andere Feld verlangt einen neuen Test')
     st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S2, 'von': 'Admin'})
+    if SCHARF_WAISE:   # SCHARF_WAISE_V1: ein eingeschaltetes Geraet, das der Standort nicht mehr kennt
+        w_ = scharf_lesen(ort) or {}
+        sd_ = os.path.join(ort, SCHARF_DATEI)
+        json.dump({'fassung': SCHARF_FASSUNG, 'stellwege': dict(w_, ding_weg={'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T', 'grund': 'x'})}, open(sd_, 'w'))
+        r_w = [post('/api/v1/scharf', {'stellweg': n_, 'scharf': s_, 'von': 'T'})[0] for n_, s_ in (('ding_weg', True), ('ding_weg', False), ('ding_nie', False))]
+        ck(r_w == [400, 200, 400] and scharf_lesen(ort)['ding_weg']['scharf'] is False, 'SCHARF_WAISE_V1 ausschalten geht, einschalten nie, Unbekanntes nie (%s)' % r_w)
+        json.dump({'fassung': SCHARF_FASSUNG, 'stellwege': w_}, open(sd_, 'w'))
     st2, a2 = post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': True, 'von': 'T'})
     ck(st == 200 and 'test_gilt' not in a_ and test_bestanden(hs, sw_s, 'ha_profil', j[0])['bestanden_am'] is None and not os.path.exists(os.path.join(et, bf))
        and os.path.exists(os.path.join(sd, 'tests', bf)) and m.geraet_test(sw_s)['phase'] == 'keiner' and st2 != 200 and m.zustand()['geraete'][sw_s]['scharf'] is False,
        'ERSETZEN_TEST_V1 Ersetzen -> Bericht in die Sicherung, Test-Phase keiner, Scharf an danach abgelehnt (%s / scharf %s %s)' % (st, st2, a2.get('grund')))
     post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': False, 'von': 'T'})
     m._tests()[sw_s] = {'phase': 'laeuft', 'stand': jetzt_iso(j[0]), 'start': jetzt_iso(j[0]), 'grund': None, 'pid': os.getpid()}
+    m._test_lebt = lambda pid, sw: pid == os.getpid()
     v_o, v_a = lesen(po), lesen(pa)
     r1 = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S})
     r2 = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
@@ -8753,6 +9116,9 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
             ck(False, 'UEBERNAHME_APP_V1 Selbsttest braucht einen Katalog-Stellweg mit Test')
         open(pb, 'wb').write(PB); open(pa, 'wb').write(PB)
         st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE, 'von': 'Admin', 'evcc': 'http://192.0.2.77:7070'})
+        nz_ = (not_aus_lesen(ort) or {}).get('art')
+        os.remove(os.path.join(ort, NOT_AUS_DATEI)) if nz_ else None
+        ck(nz_ is None and a_.get('nur_zeigen') is False if not a_.get('pruefstandort_vorher') else nz_ == NUR_ZEIGEN and a_.get('nur_zeigen') is True, 'NUR_ZEIGEN_V1: nur ein neues Haus zeigt zuerst nur (vorher Pruefstandort: %s, %s)' % (a_.get('pruefstandort_vorher'), nz_))
         nb = lesen(pb)
         from basis import zugang_app as ZA_
         vor_ = lambda: json.loads((zg_('schreiber.json') or b'{}').decode('ascii')).get('an')
@@ -9151,9 +9517,12 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
                 for v_, w_, s_ in (('', {}, 200), ('puffer', {}, 400), ('haus', {'speicher': 'haus'}, 200), ('', {}, 200), (None, {'speicher': 'haus'}, 200)):
                     st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': {'waermepumpe': {'speicher': v_}}})
                     ck(st == s_ and wg_() == w_ and m.neustart_noetig is False, 'VERKNUEPFT_V1 waermepumpe.speicher %r -> %s, %s (%s %s)' % (v_, s_, w_, st, str(a_)[:160]))
+                for v_, w_, s_ in (([['22:00', '06:00']], [['22:00', '06:00']], 200), ('22-6', None, 400), ([['ab:cd', '99:99']], None, 400), ([['06:00', '05:00']], None, 400), ([['01:00', '02:00']] * 13, None, 400), ([], None, 200)):   # HAUS_REGELN_V1: Ruhezeiten; eine leere Liste nimmt sie weg
+                    rv_ = wg_().get('ruhe'); st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': {'waermepumpe': {'ruhe': v_}}})
+                    ck(st == s_ and wg_().get('ruhe') == (w_ if s_ == 200 else rv_) and ((m.standort_lesen().get('kennwerte') or {}).get('waermepumpe') or {}).get('ruhe') == wg_().get('ruhe'), 'HAUS_REGELN_V1 waermepumpe.ruhe %r -> %s (%s %s)' % (str(v_)[:40], s_, st, str(a_)[:200]))
                 vs_, va_ = lesen(opf), lesen(pa)
                 st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'wp.sg4': 'switch.w_kontakt'}})
-                ck(st == 400 and str(a_.get('befund')).startswith('neuer Stellweg sg_ready') and 'Neu konfigurieren' in str(a_.get('grund')) and 'sg_ready' not in str(a_.get('grund')) and lesen(opf) == vs_ and lesen(pa) == va_,
+                ck(st == 400 and str(a_.get('befund')).startswith('neuer Stellweg sg_ready') and 'noch einmal durchgehen' in str(a_.get('grund')) and 'sg_ready' not in str(a_.get('grund')) and lesen(opf) == vs_ and lesen(pa) == va_,
                    'SCHALTWEG_NEU_V1 der Kontakt der Waermepumpe, die hier niemand stellt -> 400 mit Weg im Klartext, nichts geschrieben (%s %s)' % (st, str(a_)[:240]))
                 SCHALTWEG_NEU = False
                 st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'wp.sg4': 'switch.w_kontakt'}})
@@ -9551,6 +9920,31 @@ def selbsttest_schalt_test(ck, tmp, m, j, kh, post, get, rc_, starter):   # SCHA
             OF.append(get(q)[1]['tests']['ding_luefter'])
         ck([e.get('offen') for e in OF] == ['Nur gesendet.', None] and [e['phase'] for e in OF] == ['bestanden', 'fehl'] and not any('offen' in s_ for e in OF for s_ in e['schritte']),
            'WIRKUNG_OFFEN_V1 was der Test nicht geprueft hat, steht am bestandenen Test, nicht am gescheiterten (%s)' % OF)
+        EC = []   # FS_ECHT_V1
+        le_ = m._fs_lief_echt
+        for lief_, satz_ in ((False, ST.OFFEN_START), (True, ST.OFFEN_START), (True, 'Nur gesendet.')):
+            rc_[0] = None
+            post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})
+            with open(log['p'], 'a') as f:
+                ST.Anzeige(aus=lambda z: f.write(z + '\n')).fertig('3', None, 'Der erste echte Start steht noch aus', offen=satz_)
+            rc_[0] = 0
+            m._fs_lief_echt = lambda sw_, l_=lief_: l_
+            e = get(q)[1]['tests']['ding_luefter']
+            EC.append((e.get('offen'), sum(1 for s_ in e['schritte'] if s_['text'] == ST.LIEF_ECHT and s_['stand'] == 'ok')))
+        m._fs_lief_echt = le_
+        from basis import treiber_geraet as TG_
+        zp_ = os.path.join(m.steller_home, 'treiber', 'ding_luefter', 'zustand.json')
+        os.makedirs(os.path.dirname(zp_), exist_ok=True)
+        vor_ = open(zp_).read() if os.path.exists(zp_) else None
+        g_ = m._basis_holen()[0].geraet(next(x['id'] for x in m._geraete()['geraete'] if x.get('stellweg') == 'ding_luefter'))
+        W_ = []
+        for z_ in ({}, {'g_echt': {'um': 1.0, 'marke': 'x'}}, {'g_echt': {'um': 1.0, 'marke': TG_.fs_echt_marke(g_)}}):
+            with open(zp_, 'w') as f:
+                json.dump(z_, f)
+            W_.append(m._fs_lief_echt('ding_luefter'))
+        os.unlink(zp_) if vor_ is None else open(zp_, 'w').write(vor_)
+        ck(EC == [(ST.OFFEN_START, 0), (None, 1), ('Nur gesendet.', 0)] and W_ == [False, False, True] and m._fs_lief_echt('gibt_es_nicht') is False,
+           'FS_ECHT_V1 hat die App das Geraet seitdem selbst gestartet, ist der Vorbehalt des stillen Tests erledigt, ein anderer Vorbehalt bleibt (%s %s)' % (EC, W_))
         rc_[0] = None
         post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})
         m._tests()['ding_luefter']['pid'] = 2 ** 22 + 12346
@@ -10076,6 +10470,16 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         ck(m.anmeldung_erkannt() == [] and anmeldung_lesen(ort).get(sw_s) == e_e, 'ERKANNT_V1 Eintrag liegt -> nicht noch einmal')
         post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
         ck(m.anmeldung_erkannt() == [] and anmeldung_lesen(ort) == {}, 'ZP_ERKANNT_V1 nach Abmeldung: dasselbe erkannt (Kanal noch nicht neu) meldet nie wieder an')
+        sp0_, m.erkannt_sperre = m.erkannt_sperre, erkannt_sperre_lesen(ort)   # wie beim Start der App
+        ck(m.erkannt_sperre.get(sw_s) == j[0] and m.anmeldung_erkannt() == [] and anmeldung_lesen(ort) == {}, 'ERKANNT_BLEIBT_V1 abgemeldet, App startet neu: dasselbe erkannt meldet nicht wieder an (%s)' % m.erkannt_sperre)
+        m.erkannt_sperre = sp0_
+        pe_ = os.path.join(ort, ERKANNT_SPERRE_DATEI)
+        kap_ = []
+        for x_ in ('{', '[]', '{"stellwege": 3}', '{"stellwege": {"a": "x", "b": true, "c": 5, "d": 99999999999}}'):
+            open(pe_, 'w').write(x_)
+            kap_.append(erkannt_sperre_lesen(ort))
+        os.remove(pe_)
+        ck(kap_ == [{}, {}, {}, {'c': 5.0}] and erkannt_sperre_lesen(ort) == {}, 'ERKANNT_BLEIBT_V1 fehlende oder kaputte Datei: leer (%s)' % kap_)
         j[0] += 100
         kanal_e(jetzt_iso(j[0] - 10))
         ck(m.anmeldung_erkannt() == [sw_s], 'ZP_ERKANNT_V1 ein neueres erkannt meldet wieder an')
@@ -10225,6 +10629,41 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
            'REGEL_NEU_V1 geaenderte Fristregeln gelten fuer das wartende Geraet, einmal, mit neuem Plan; im Lauf und mit fester Zeit nie (%s %s %s %s %s)' % (r_, g0_, alt2_, vorbei_, g1_[0]))
         ck(e0_['dauer_min'] == 150.0 and e9_ == {'seit': e0_['seit'], 'fertig_bis': None, 'von': e0_['von'], 'dauer_min': 150.0, 'regeln': ''} and sorted(ef_) == ['fertig_bis', 'seit', 'von'],
            'DAUER_GELERNT_V1 die Anmeldung traegt die gemessene Laufdauer, mit fester Zeit unveraendert (%s %s)' % (e0_, ef_))
+        # LAUF_DAUER_V1: die Laufzeit des gewaehlten Programms, vom Anmelden bis zum Umwaehlen
+        zp_ = {'modus': 'fernstart', 'dauer_min': 120, 'fertig_regeln': rg_(3, 13)}
+        ba_[0].geraet = lambda i_, *a_, **k_: (lambda g_: dict(g_, ziel=dict(zp_), schalten=dict(g_['schalten'], programm={'entity': 'sensor.p'})))(alt_g_(i_, *a_, **k_))
+        m._dauer_plan, ld_ = (lambda G_: 81.0), []
+
+        def kanal_p(d_, ph='wartet', pr_='p'):
+            json.dump({'status': 'OK', 'stand': jetzt_iso(j[0]), 'einmal': {'phase': ph, 'start': None, 'fertig_bis': None}, 'teile': {'fernstart': {'programm': pr_, 'dauer_min': d_}}}, open(os.path.join(kd_s, 'kanal.json'), 'w'))
+        nimm_ = lambda: ld_.append((anmeldung_lesen(ort)[sw_s].get('dauer_min'), std_(anmeldung_lesen(ort)[sw_s].get('frist'))))   # noqa: E731
+        try:
+            kanal_p(133.0)
+            post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True}); nimm_()
+            os.remove(pf_a) if os.path.exists(pf_a) else None
+            lr_ = [m.anmeldung_regeln()]
+            kanal_p(240.0); lr_.append(m.anmeldung_regeln()); nimm_(); lp_ = os.path.exists(pf_a)
+            kanal_p(None, pr_='neu'); lr_.append(m.anmeldung_regeln()); nimm_()
+            fl_ = []
+            for x_ in (150.0, None, 150.0, None):   # der gelernte Lauf kommt und geht mit dem Alter des Plans
+                m._dauer_plan = lambda G_, x_=x_: x_
+                fl_.append((len(m.anmeldung_regeln()), anmeldung_lesen(ort)[sw_s]['dauer_min']))
+            m._dauer_plan = lambda G_: 81.0
+            kanal_p(300.0, ph='laeuft'); lr_.append(m.anmeldung_regeln()); nimm_()
+            post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+            kanal_p(133.0)
+            lf_ = jetzt_iso(j[0] + 36000)
+            post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True, 'fertig_bis': lf_}); nimm_()
+            kanal_p(200.0); lr_.append(m.anmeldung_regeln()); nimm_()
+            lf_ = anmeldung_lesen(ort)[sw_s]['fertig_bis'] == lf_ and 'frist' not in anmeldung_lesen(ort)[sw_s]
+            post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+        finally:
+            ba_[0].geraet = alt_g_
+            del m._dauer_plan
+            os.remove(pf_a) if os.path.exists(pf_a) else None
+            os.remove(os.path.join(kd_s, 'kanal.json'))
+        ck(ld_ == [(133.0, None), (240.0, 13), (120.0, None), (150.0, None), (133.0, None), (200.0, None)] and lr_ == [[], [sw_s], [sw_s], [], [sw_s]] and lp_ and lf_ and fl_ == [(1, 150.0), (0, 150.0), (0, 150.0), (0, 150.0)],
+           'LAUF_DAUER_V1 die Anmeldung folgt der Laufzeit des gewaehlten Programms, die Frist rueckt mit; nie gelaufen: die laengere aus Schaetzung (120) und gelerntem Lauf (81); im Lauf nichts, feste Zeit bleibt; ohne Messung schwankt sie nicht (%s %s %s)' % (ld_, lr_, fl_))
         fa_, fk_ = {'frist': '2026-12-24T06:00:00+01:00', 'frist_statt': '2026-12-23T18:00:00+01:00'}, {'einmal': {'phase': 'wartet', 'fertig_bis': '2026-12-24T06:00:00+01:00'}}
         ck([frist_satz(a_, k_) for a_, k_ in ((fa_, fk_), (fa_, {'einmal': dict(fk_['einmal'], phase='laeuft')}), (fa_, {'einmal': dict(fk_['einmal'], fertig_bis='2026-12-24T08:00:00+01:00')}), ({}, fk_), (fa_, None))]
            == ['; bis %s Uhr war nicht mehr zu schaffen, darum bis %s Uhr' % tuple(dt.datetime.fromtimestamp(_iso_zeit(fa_[x_])).strftime('%H:%M') for x_ in ('frist_statt', 'frist'))] + [''] * 4,
@@ -10295,8 +10734,124 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         m.tests_ernten()
         m.tests_ernten()
         ck(m.geraet_test('ding_luefter')['phase'] == 'fehl', 'STELLWEG_TEST_APP_V1 ueberfaellig -> beendet (SIGTERM), danach fehl')
+        # ECHT_TEST_V1: Frage davor, echter Lauf, Hausregel, laengere Frist, Zurueckstellen nach einem Neustart
+        vo_ = []
+
+        def vorschau_(cmd, env, aus=[None]):
+            vo_.append((cmd, env))
+            return 'x\nVORSCHAU ' + json.dumps({'geht': False, 'was': None, 'dauer_min': True, 'grund': 'zu kalt', 'ab': '2026-12-24T11:00:00+01:00', 'trotz': 'einmal Netzstrom', 'mehr': 1}) + '\n'
+        m.vorschau_starter, n0_ = vorschau_, len(starts)
+        st, a_ = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'vorschau': True, 'echt': True})
+        ck(st == 200 and a_.get('vorschau') == {'geht': False, 'was': None, 'dauer_min': None, 'grund': 'zu kalt', 'ab': '2026-12-24T11:00:00+01:00', 'trotz': 'einmal Netzstrom'} and len(starts) == n0_
+           and vo_[0][0][3:] == ['--stellweg', 'ding_luefter', '--bericht', os.path.join(hs, 'einrichtung', 'stellweg_test'), '--treiber-heim', kh, '--vorschau'] and 'HASS_TOKEN' not in vo_[0][1]
+           and m.geraet_test('ding_luefter')['phase'] == 'fehl', 'ECHT_TEST_V1 Frage davor: liest nur, startet nichts (%s %s)' % (st, a_))
+        m.vorschau_starter = lambda c_, e_: 'kaputt'
+        st, a_ = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'vorschau': True})
+        ck(st == 503 and len(starts) == n0_, 'ECHT_TEST_V1 Frage davor ohne Antwort -> 503 (%s)' % a_)
+        rc_[0] = None
+        zz_ = []
+        for b_ in ({'echt': True}, {'echt': True, 'trotz': True}, {'trotz': True}, {'echt': 'ja'}):
+            post(STELLWEG_TEST_PFAD, dict({'stellweg': 'ding_luefter'}, **b_))
+            zz_.append([x_ for x_ in starts[-1][0] if x_ in ('--echt', '--trotz')])
+            j[0] += TEST_ZEIT_S + 5
+            m.tests_ernten()
+            zz_[-1].append(rc_[0] is None)
+            rc_[0] = 0
+            m.tests_ernten()
+            rc_[0] = None
+        ck(zz_ == [['--echt', True], ['--echt', '--trotz', True], [False], [False]], 'ECHT_TEST_V1 --echt und --trotz nur ausdruecklich; nur der echte Lauf darf laenger dauern (%s)' % zz_)
+        post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'echt': True})
+        od_ = os.path.join(hs, 'einrichtung', 'stellweg_test')
+        os.makedirs(od_, exist_ok=True)
+        zu_ = []
+        sp_ = os.path.join(od_, '20261212_120000_ding_luefter_sicherung.json')
+        for fall_ in ('echt', 'erledigt', 'scharf', 'still', 'Sicherung alt', 'fremde Nummer', 'evcc'):   # RUECKSTELL_V1
+            tl = json.load(open(os.path.join(ort, 'lauf', TEST_LAUF_DATEI)))
+            tl['stellwege']['ding_luefter'].update(phase='laeuft', pid=os.getpid() if fall_ == 'fremde Nummer' else 2 ** 22 + 12345, echt=fall_ != 'still', start=jetzt_iso(j[0]))
+            tl['stellwege']['ding_luefter'].pop('offen', None)
+            schutz_atomar(os.path.join(ort, 'lauf', TEST_LAUF_DATEI), tl)
+            schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': fall_ == 'scharf', 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+            schutz_atomar(sp_, {'erledigt': 'Test'} if fall_ == 'erledigt' else {'steller': 'evcc'} if fall_ == 'evcc' else {})
+            os.utime(sp_, (j[0] + (-999 if fall_ == 'Sicherung alt' else 5),) * 2)
+            m.tests, m.test_prozesse, m.zurueck_prozesse, n0_ = None, {}, {}, len(starts)
+            rc_[0] = None
+            alt_e = (m.test_skript, m._evcc_adresse)
+            if fall_ == 'evcc':   # das Werkzeug des Stellers, der getestet hat, mit seiner Adresse
+                m.test_skript, m._evcc_adresse = None, lambda: 'http://127.0.0.1:7070'
+            m.runde()   # wie im Dienst: ohne dass jemand die Seite oeffnet
+            z_ = [starts[-1][0][3:5] == ['--zurueck', sp_] and '--ausfuehren' in starts[-1][0]] if len(starts) == n0_ + 1 else [None]
+            m.test_skript, m._evcc_adresse = alt_e
+            if fall_ == 'evcc':
+                z_ += [os.path.basename(starts[-1][0][2]), starts[-1][1].get('EVCC_URL')]
+            if fall_ == 'echt':
+                z_.append(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})[0])
+                a_ = post('/api/v1/scharf', {'stellweg': 'ding_luefter', 'scharf': True, 'von': 'T'})
+                z_.append((a_[0], str(a_[1].get('grund'))[:27]))
+                for rc2_ in (2, 3, 1, None, 0):   # HA noch weg, Mindestlauf, Ausnahme im Werkzeug, laeuft noch, bestaetigt
+                    rc_[0] = rc2_
+                    m.tests_ernten()
+                    j[0] += ZURUECK_ALLE_S + 1
+                    m.tests_ernten()
+                    z_.append(len(starts) - n0_)
+                z_.append(bool(m._tests()['ding_luefter'].get('offen')))
+            rc_[0] = 0
+            m.tests_ernten()
+            zu_.append(z_)
+            os.remove(sp_)
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+        ck(zu_ == [[True, 409, (409, 'Der letzte Test ist abgebro'), 2, 3, 4, 4, 4, False], [None], [True], [True], [None], [True], [True, 'treiber_evcc.py', 'http://127.0.0.1:7070']],
+           'RUECKSTELL_V1 Neustart mitten im Test: zuruecksetzen, je Minute noch einmal, bis es bestaetigt ist; so lange kein neuer Test und kein Einschalten (%s)' % zu_)
+        zu_ = []
+        for fall_, d_, rc2_, warte_ in (('Ausnahme im Test', {'gesendet': {}}, 1, 0), ('sauber beendet', {'gesendet': {}, 'erledigt': 'Test'}, 1, 0), ('nichts gestellt', None, 1, 0),
+                                        ('fremder Stellweg', {'gesendet': {}, 'stellweg': 'ding_ding_luefter'}, 1, 0), ('gibt auf', {'gesendet': {}}, RUECKWEG_NIE, 0),
+                                        ('nach einem Tag', {'gesendet': {}}, 2, ZURUECK_MAX_S + 60)):
+            m.tests, m.test_prozesse, m.zurueck_prozesse = {'ding_luefter': {'phase': 'laeuft', 'start': jetzt_iso(j[0]), 'stand': jetzt_iso(j[0])}}, {'ding_luefter': _P([1])}, {}
+            if d_ is not None:
+                schutz_atomar(sp_, d_)
+                os.utime(sp_, (j[0] + 5,) * 2)
+            n0_, rc_[0] = len(starts), rc2_
+            m.tests_ernten()
+            z_ = [bool(m.tests['ding_luefter'].get('offen')), len(starts) - n0_]
+            if fall_ in ('gibt auf', 'nach einem Tag'):
+                j[0] += warte_
+                m.tests_ernten()
+                z_ += [bool(m.tests['ding_luefter'].get('offen')), m.tests['ding_luefter'].get('zurueck') == 'nie']
+            zu_.append(z_)
+            if d_ is not None:
+                os.remove(sp_)
+        ck(zu_ == [[True, 1], [False, 0], [False, 0], [False, 0], [True, 1, False, True], [True, 1, False, True]],
+           'RUECKSTELL_V1 der Test endet mit 1 und offener Sicherung -> zurueckstellen; aufgegeben wird nur mit rc 4 oder nach einem Tag, mit Grund (%s)' % zu_)
+        zu_, lg_ = [], os.path.join(m.lauf, 'stellweg_test_ding_luefter.log')
+        alt_l = open(lg_, encoding='utf-8').read()
+        for zeilen_, gr_ in (([{'fertig': '7', 'ok': False, 'text': 'Kein Strom', 'um': 'x'}, {'fertig': '5', 'ok': False, 'text': 'Zur\u00fcckstellen noch nicht best\u00e4tigt', 'um': 'x'}], 'ABBRUCH'), ([], TEST_UNTERBROCHEN),
+                             ([{'fertig': '5', 'ok': False, 'text': 'Zur\u00fcckstellen noch nicht best\u00e4tigt', 'um': 'x'}], 'BEFUND')):
+            with open(lg_, 'w', encoding='utf-8') as f_:
+                f_.write(''.join('ANZEIGE %s\n' % json.dumps(z_) for z_ in [{'plan': [['7', 'An'], ['5', 'Aus']]}] + zeilen_))
+            for st_ in ({'offen': True}, {'zurueck': 'ok'}, {'zurueck': 'nie'}):
+                m.tests = {'ding_luefter': dict({'phase': 'fehl', 'start': jetzt_iso(j[0]), 'stand': jetzt_iso(j[0]), 'grund': gr_}, **st_)}
+                zu_.append(m._schalt_motor('ding_luefter')['rot'])
+        with open(lg_, 'w', encoding='utf-8') as f_:
+            f_.write(alt_l)
+        ck(zu_ == ['Kein Strom. Au\u00dferdem: Zur\u00fcckstellen noch nicht best\u00e4tigt', 'Kein Strom', 'Kein Strom. Au\u00dferdem: ' + ZURUECK_SATZ['nie']]
+           + [SCHALT_TEST_ABBRUCH + '. ' + ZURUECK_SATZ[k_] for k_ in ('offen', 'ok', 'nie')]
+           + ['Zur\u00fcckstellen noch nicht best\u00e4tigt', 'Der Test wurde abgebrochen. ' + ZURUECK_SATZ['ok'], ZURUECK_SATZ['nie']], 'RUECKSTELL_V1 die Anzeige sagt, was aus dem Zurueckstellen wurde (%s)' % zu_)
+        kind_ = subprocess.Popen([sys.executable, '-c', 'import signal, sys, time\nsignal.signal(signal.SIGTERM, lambda *a: sys.exit(7))\nprint(1, flush=True)\ntime.sleep(60)'], stdout=subprocess.PIPE)
+        kind_.stdout.readline()
+        m.test_prozesse = {'ding_luefter': kind_}
+        m.tests_stoppen()
+        rk_ = kind_.poll()
+        kind_.kill()
+        kind_.wait()
+        ck(rk_ == 7, 'RUECKSTELL_V1 die App geht aus: der laufende Test bekommt SIGTERM und darf zurueckstellen (%s)' % rk_)
+        from basis import anlage as A1_
+        alt_g, A1_.geraet = A1_.geraet, lambda i_: {'schutz': {'min_lauf_min': 90, 'pause_min': 30, 'x': True}} if i_ == 'hk' else None
+        try:
+            fs_ = [m._schutz_dauer_s({'id': 'hk'}), m._schutz_dauer_s({'id': 'x'}), m._schutz_dauer_s(None)]
+        finally:
+            A1_.geraet = alt_g
+        ck(fs_ == [7200, 0, 0], 'RUECKSTELL_V1 Mindestlauf und Mindestpause verlaengern die Frist des Tests (%s)' % fs_)
         tl = json.load(open(os.path.join(ort, 'lauf', TEST_LAUF_DATEI)))
-        tl['stellwege']['ding_luefter'].update(phase='laeuft', pid=2 ** 22 + 12345)
+        tl['stellwege']['ding_luefter'].update(phase='laeuft', pid=2 ** 22 + 12345, echt=False)
         schutz_atomar(os.path.join(ort, 'lauf', TEST_LAUF_DATEI), tl)
         m.tests, m.test_prozesse = None, {}
         m.tests_ernten()
@@ -10349,6 +10904,11 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         ck(st_e == 200 and starts[-1][0][-1] == '--erneuern', 'ERNEUERN_APP_V1 Knopf mit erneuern am scharfen Geraet -> 200, --erneuern')
         rc_[0] = 0
         m.tests_ernten()
+        vo_.clear()
+        m.vorschau_starter, n0_ = vorschau_, len(starts)
+        st_f = [post(STELLWEG_TEST_PFAD, dict({'stellweg': 'ding_luefter', 'vorschau': True}, **b_))[0] for b_ in ({'erneuern': True}, {})]
+        ck(st_f == [200, 409] and len(starts) == n0_ and len(vo_) == 1 and vo_[0][0][-2:] == ['--erneuern', '--vorschau'] and '--ausfuehren' not in vo_[0][0],
+           'FRAGE_SCHARF_V1 die Frage vor dem Test geht auch am eingeschalteten Geraet, mit erneuern und ohne Start (%s)' % st_f)
         schutz_atomar(sc, sch_aus)
         st_e, _a = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'erneuern': True})
         ck(st_e == 200 and '--erneuern' not in starts[-1][0], 'ERNEUERN_APP_V1 erneuern am nicht scharfen Geraet -> normaler Test ohne --erneuern')
@@ -10656,6 +11216,18 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             zf_ = json.load(open(m._pfad('zustand.json')))
             ck('url' not in zf_['evcc_rahmen']['evcc_rahmen'] and '192.0.2.77' not in json.dumps(zf_), 'RAHMEN_WAECHTER_V1 ADRESSE_RAUS: zustand.json ohne Adresse')
             wp_ = os.path.join(m.steller_home, 'treiber', 'waechter.json')
+            echt_, da_ = m.zustand, []
+            for z_ in ({'geraete': {'ding_luefter': {'art': None}}}, {'geraete': {}}):   # GERAET_ANGESAGT_V1
+                m._waechter_t = None
+                m.zustand = lambda z_=z_: dict(z_)
+                da_.append((get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1')[0], os.path.exists(wp_)))
+                if os.path.exists(wp_):
+                    os.remove(wp_)
+            m.zustand = echt_
+            ck(da_ == [(200, True), (200, False)], 'GERAET_ANGESAGT_V1 auch im Haus mit nur einem Schalter meldet sich der Schutz; ohne Geraet nicht (%s)' % da_)
+            m._waechter_t, m._waechter_mit = None, set()
+            r_ = [m.waechter_melden('WAERME_WAECHTER_V1'), m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V1'), json.load(open(wp_)).get('akku'), m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V1'), m.waechter_melden('WAERME_WAECHTER_V1')]
+            ck(r_ == [True, True, 'AKKU_SCHUTZ_V1', False, False], 'GERAET_ANGESAGT_V1 kommt der Akku-Schutz dazu, steht er gleich da, sonst hoechstens je 60 s (%s)' % r_)
             m._waechter_t = None
             st_r = get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1&rahmen=RAHMEN_WAECHTER_V1')[0]
             ck(st_r == 200 and json.load(open(wp_)).get('rahmen') == 'RAHMEN_WAECHTER_V1', 'RAHMEN_WAECHTER_V1 Abfrage mit rahmen -> waechter.json traegt rahmen (nur evcc_rahmen, kein evcc_waerme)')
@@ -10715,10 +11287,18 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
 
 
 MUTANTEN = [
+    (" if gem_ or p_ != an[sw].get('dauer_fuer') else d_ - da_ >= 1))", "))", 'LAUF_DAUER_V1: ohne Messung schwankt die Dauer mit dem Plan'),
+    ("            if gut(f.get('dauer_min')):\n", "            if False:\n", 'LAUF_DAUER_V1: die gemessene Laufzeit des Programms zaehlt nicht'),
+    ("            return (max(L) if L else None), f", "            return (min(L) if L else None), f", 'LAUF_DAUER_V1: nie gelaufen -> die kuerzere'),
+    ("                if r_ == an[sw].get('regeln') and not dn_:", "                if r_ == an[sw].get('regeln'):", 'LAUF_DAUER_V1: umgewaehlt, die Dauer bleibt'),
+    ("                    if dn_:\n", "                    if False:\n", 'LAUF_DAUER_V1: feste Zeit, umgewaehlt, die Dauer bleibt'),
     ("            strom = absturz and boot is not None and isinstance(a.get('boot'), str) and a['boot'] != boot", "            strom = False", 'ABSTURZ_WEITER_V1: ein Stromausfall zaehlt als Absturz der App'),
-    ("(strom or len(um) < 2)", "(strom or True)", 'ABSTURZ_WEITER_V1: der zweite Absturz sperrt nicht'),
-    ("(strom or len(um) < 2)", "strom", 'ABSTURZ_WEITER_V1: schon der erste Absturz sperrt'),
-    ("if type(t) in (int, float) and 0 <= j - t < ABSTURZ_FRIST_S]", "if type(t) in (int, float)]", 'ABSTURZ_WEITER_V1: ein alter Absturz zaehlt mit'),
+    ("(strom or sum(j - t < ABSTURZ_FRIST_S for t in um) < 2)", "(strom or True)", 'ABSTURZ_WEITER_V1: der zweite Absturz sperrt nicht'),
+    ("(strom or sum(j - t < ABSTURZ_FRIST_S for t in um) < 2)", "strom", 'ABSTURZ_WEITER_V1: schon der erste Absturz sperrt'),
+    ("sum(j - t < ABSTURZ_FRIST_S for t in um) < 2", "len(um) < 2", 'ABSTURZ_WEITER_V1: ein alter Absturz zaehlt mit'),
+    ("and 0 <= j - t < ABSTURZ_MERKEN_S]", "and 0 <= j - t < ABSTURZ_FRIST_S]", 'ABSTURZ_OFT_V1: vergisst nach einer Stunde'),
+    ("            sws = {n: {'scharf': True} if _absturz_aus(e) and not e.get('ohne_freigabe') else e", "            sws = {n: {'scharf': True} if _absturz_aus(e) else e", 'ABSTURZ_STELLEN_V1: die Frage nennt, was nie freigegeben war'),
+    ("if not nz and not os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):", "if not os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):", 'ABSTURZ_STELLEN_V1: in Nur zeigen gilt ein geraeumter Marker als nie freigegeben'),
     ("Merker der Abstuerze gescheitert: %s' % str(e)[:200])\n            return False", "Merker der Abstuerze gescheitert: %s' % str(e)[:200])\n            return True", 'ABSTURZ_WEITER_V1: ohne Merker geht es ungezaehlt weiter'),
     ("            aus[d['platz']] = json.loads(json.dumps(g))", "            aus[d['platz']] = g", 'GRIFFE_HEUTE_V1: keine Kopie'),
     (" and isinstance(sch.get('griffe'), dict):\n            aus[", ":\n            aus[", 'GRIFFE_HEUTE_V1: auch ein Kontakt gilt als Griff'),
@@ -10753,10 +11333,10 @@ MUTANTEN = [
     ("lambda e_: UM.bestanden_tests(self.home, self.uhr(), e_), heute, self", "lambda e_: UM.bestanden_tests(self.home, self.uhr(), e_), None, self", 'HEUTE_GILT_V1: gegen die nackte Basis gelesen'),
     ("for k_, v_ in heute.items() if k_ != 'app_overlay'}", "for k_, v_ in heute.items()}", 'HEUTE_GILT_V1: die Marke des Overlays in der Basis'),
     ("for k_ in ('fassung', 'rollen', 'normierung') if k_ in alt_ov} if n_rv", "for k_ in ('fassung', 'rollen') if k_ in alt_ov} if n_rv", 'HEUTE_GILT_V1: die Form des getauschten Sensors fehlt'),
-    ("if isinstance(v_, (int, float, str)) and not isinstance(v_, bool)}", "if isinstance(v_, (int, float)) and not isinstance(v_, bool)}", 'KENNWERT_WEG_V1: Kennwerte in Worten fehlen in GET standort'),
+    ("if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ == 'ruhe'", "if isinstance(v_, (int, float)) and not isinstance(v_, bool) or k_ == 'ruhe'", 'KENNWERT_WEG_V1: Kennwerte in Worten fehlen in GET standort'),
     ("E = self._stellt_roh(SJ, ab_)", "E = self._stellt_roh(SJ, None)", 'STELLJOURNAL_V1: nur die letzten Tage'),
     ("            if alt is None or alt[0] != schl:\n", "            if alt is None:\n", 'KOSTEN_V1: eine neue Datei wird neu gerechnet'),
-    ("                env.update(ES_STELLT=self.lauf, ES_STELLT_NAME=name)", "                pass", 'STELLJOURNAL_V1: der Test des Motors schreibt mit'),
+    ("            env.update(ES_STELLT=self.lauf, ES_STELLT_NAME=name)", "            pass", 'STELLJOURNAL_V1: der Test des Motors schreibt mit'),
     ("            zeilen = [z for z in zeilen if not z.startswith('ANZEIGE ')]", "            pass", 'SCHALT_TEST_V1: Grund ohne ANZEIGE-Zeilen'),
     ("os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)\n        except OSError:\n            return None, None", "os.O_RDONLY | os.O_NONBLOCK)\n        except OSError:\n            return None, None", 'SCHALT_TEST_V1: kein Verweis im Kettenheim'),
     ("                    f.seek(st.st_size - SCHALT_TEST_LESEN_B)", "                    pass", 'SCHALT_TEST_V1: das Ende des Protokolls'),
@@ -10766,16 +11346,34 @@ MUTANTEN = [
     ("            return None   # am Rechner faehrt sie keinen", "            pass", 'SCHALT_TEST_V1: am Rechner kein eigener Test'),
     ("'kein_test': bool(grund and 'KEIN TEST' in grund)", "'kein_test': False", 'SCHALT_TEST_V1: kein Test ist kein Fehlschlag'),
     ("self._schalt_rot(L0) or (SCHALT", "None or (SCHALT", 'SCHALT_TEST_V1: der Grund ist der rote Schritt'),
-    ("(SCHALT_TEST_ABBRUCH if grund and grund.startswith('Motor neu gestartet') else None)", "None", 'SCHALT_TEST_V1: Neustart mitten im Test'),
+    ("                if self.uhr() - seit < ZURUECK_ALLE_S:\n", "                if seit:\n", 'RUECKSTELL_V1: nur ein Versuch'),
+    ("        if STELLWEG_TEST_APP:   # STELLWEG_TEST_APP_V1 (V16); RUECKSTELL_V1", "        if STELLWEG_TEST_APP and self.test_prozesse:   # STELLWEG_TEST_APP_V1 (V16); RUECKSTELL_V1", 'RUECKSTELL_V1: nach dem Neustart erst, wenn jemand die Seite oeffnet'),
+    ("        return sw.encode() in z and (b'--ausfuehren' in z)", "        return True", 'RUECKSTELL_V1: ein fremder Prozess mit derselben Nummer gilt als der Test'),
+    ("                    if rc in (0, RUECKWEG_NIE):", "                    if rc is not None:", 'RUECKSTELL_V1: unbestaetigt gilt als zurueckgestellt'),
+    ("or self.uhr()) > ZURUECK_MAX_S:", "or self.uhr()) > 1e12:", 'RUECKSTELL_V1: versucht es ewig'),
+    ("        for x in L0 if zr_ in ZURUECK_SATZ else []:", "        for x in []:", 'RUECKSTELL_V1: noch nicht bestaetigt bleibt fuer immer stehen'),
+    ("        if rc not in (0, 1) or (S is not None and", "        if rc not in (0, 1) or (False and", 'RUECKSTELL_V1: der Test stirbt an einer Ausnahme'),
+    ("d.get('stellweg', sw) != sw:", "False:", 'RUECKSTELL_V1: die Sicherung eines anderen Geraets'),
+    ("return None if isinstance(d, dict) and d.get('erledigt') else", "return", 'RUECKSTELL_V1: ein erledigter Test wird noch einmal zurueckgestellt'),
+    ("                if not ist_an and (t_.get('phase') == 'laeuft' or t_.get('offen')):", "                if False:", 'RUECKSTELL_V1: Einschalten, waehrend der Test noch schreibt'),
+    ("                p.terminate()\n            except OSError:\n                pass\n        t0 = time.monotonic()", "                pass\n            except OSError:\n                pass\n        t0 = time.monotonic()", 'RUECKSTELL_V1: beim Beenden der App laeuft der Test weiter'),
+    ("EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)\n                env = ", "TEST_SKRIPT)\n                env = ", 'RUECKSTELL_V1: der Rueckweg von evcc mit dem falschen Werkzeug'),
+    ("return 60 * sum(x for x in ((z or {}).get('min_lauf_min'),", "return 0 * sum(x for x in ((z or {}).get('min_lauf_min'),", 'RUECKSTELL_V1: Frist ohne Mindestlauf'),
+    ("(SCHALT_TEST_ABBRUCH + noch if grund and grund.startswith('Motor neu gestartet') else 'Der", "(None if grund and grund.startswith('Motor neu gestartet') else 'Der", 'SCHALT_TEST_V1: Neustart mitten im Test'),
     ("                        motor.tests_ernten()   # das Ende steht sofort da", "                        pass   # das Ende steht sofort da", 'SCHALT_TEST_V1: beim Fragen ernten'),
     ("elif SCHALT_TEST and u.path", "elif u.path", 'SCHALT_TEST_V1: Schalter aus -> 404'),
+    ("d.get('evcc_rahmen') or d.get('geraete') or ak_ or wp_):", "d.get('evcc_rahmen') or ak_ or wp_):", 'GERAET_ANGESAGT_V1: im Haus mit nur einem Schalter meldet sich der Schutz nicht'),
+    (" and mit_ <= getattr(self, '_waechter_mit', set()):", ":", 'GERAET_ANGESAGT_V1: der Akku-Schutz kommt bis zu einer Minute spaeter an'),
     ("if not wir and isinstance(zw_.get('angesagt'), dict):", "if False:", 'START_ANGESAGT_V1: der angesagte Start kommt nicht an'),
     ("if ANMELDUNG and not self.stop.is_set() and self.uhr() < self.wach_bis:", "if False:", 'GLEICH_V1: erst zur naechsten Runde'),
     ("if ANMELDUNG and not self.stop.is_set() and self.uhr() < self.wach_bis:", "if True:", 'GLEICH_V1: schaut immer jede Sekunde'),
     ("                    self._nachsehen(neu)   # GLEICH_V1", "                    pass   # GLEICH_V1", 'GLEICH_V1: nach der Anmeldung kein zweiter Blick'),
+    ("                self._erkannt_merken([name], t)", "                self.erkannt_sperre[name] = t", 'ERKANNT_BLEIBT_V1: die Abmeldung ueberlebt den Neustart nicht'),
     (" and er_[sw] > self.erkannt_sperre.get(sw, float('-inf'))]", "]", 'GLEICH_V1: Abmelden im letzten Augenblick verliert'),
     ("if 0 <= t - self.nachsehen_um.get(sw, float('-inf')) < NACHSEHEN_ABSTAND_S:", "if False:", 'GLEICH_V1: ohne Abstand'),
     ("!= 'fernstart' or not isinstance(s_.get('status'), dict)", "== 'x' or not isinstance(s_.get('status'), dict)", 'GLEICH_V1: horcht auch ohne Fernstart'),
+    (" and self._fs_lief_echt(sw):   # FS_ECHT_V1", ":   # FS_ECHT_V1", 'FS_ECHT_V1: Vorbehalt weg, ohne dass es lief'),
+    ("                            s_.pop('offen')\n", "                            pass\n", 'FS_ECHT_V1: Vorbehalt bleibt nach dem echten Start'),
     ("if offen_ and e['phase'] == 'bestanden':", "if offen_:", 'WIRKUNG_OFFEN_V1: auch am gescheiterten Test'),
     ("e['offen'] = offen_[0]", "pass", 'WIRKUNG_OFFEN_V1: der Vorbehalt kommt nicht an'),
     ("            if t_:\n                d['schalt_tests'] = t_", "            if False:\n                d['schalt_tests'] = t_", 'SCHALT_TEST_V1: im Zustand'),
@@ -10814,7 +11412,7 @@ MUTANTEN = [
     ("] + (['--erneuern'] if erneuern else [])", "]", 'V21: --erneuern an das Werkzeug'),
     ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'BASIS_ZUSTAND_V1: basis.json nie ueber einen Verweis'),
     ("                ist_an = isinstance(e, dict) and e.get('scharf') is True\n", "                pass\n", 'Geraet an nur mit Eintrag true (opt-in)'),
-    ("            if name not in mit and name not in gopt:", "            if name not in mit:", 'POST scharf nimmt Geraete-Stellwege an'),
+    ("            if name not in mit and name not in gopt and not waise:", "            if name not in mit and not waise:", 'POST scharf nimmt Geraete-Stellwege an'),
     ("                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", "                           'stellt_hier': dict(k['stellt_hier']) if alter is not None and alter <= GERAET_KANAL_ALT_S and isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", 'STELLT_HIER_ALT_V1: stellt_hier auch aus altem Kanal'),
     ("                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", "                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and k.get('stellt_hier') is not None else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", 'stellt_hier nur als Objekt'),
     ("    if not isinstance(k, dict) or alter is None or not -60 <= alter <= GERAET_KANAL_ALT_S or", "    if not isinstance(k, dict) or alter is None or", 'alter Kanal ist Fehler'),
@@ -10832,8 +11430,16 @@ MUTANTEN = [
     # PROBE_V1 (MOTOR_V15)
     ("                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:", "                if (u.path not in POST_PFADE and not (u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:", 'V15: PROBE = False -> 404'),
     ("            if not (isinstance(sws, dict) and isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):\n                return 409", "            if False:\n                return 409", 'V15: Probe nur scharf'),
-    ("            if na is not None and art != 'wp':", "            if na is not None and False:", 'V15: Not-Aus 409 (ausser WP)'),
-    ("            if na is not None and art != 'wp':", "            if False:", 'V15: WP trotz Not-Aus'),
+    ("            if na is not None and (art != 'wp' or na.get('art') == NUR_ZEIGEN):", "            if na is not None and False:", 'V15: Not-Aus 409 (ausser WP)'),
+    ("FREIGABE.get(n) and not alles and not", "FREIGABE.get(n) and not", 'NUR_ZEIGEN_V1: die Frage verschweigt, was seine Freigabe geraeumt hat'),
+    ("                if nz:   # ABSTURZ_STELLEN_V1", "                if False:", 'ABSTURZ_STELLEN_V1: nach Ab jetzt stellen bleibt alles aus'),
+    ("                if nz:   # ABSTURZ_STELLEN_V1", "                if True:", 'ABSTURZ_STELLEN_V1: auch der gewoehnliche Not-Aus hebt die Sperre auf'),
+    ("sorted(x for x, e in sws.items() if _absturz_aus(e))", "sorted(x for x, e in sws.items())", 'ABSTURZ_STELLEN_V1: auch von Hand Ausgeschaltetes'),
+    ("grund = 'ein Schalt-Test ist noch offen' if t_.get('phase') == 'laeuft' or t_.get('offen') else (self", "grund = '' if False else (self", 'ABSTURZ_STELLEN_V1: neben dem Schalt-Test'),
+    ("(self.an_pruefen(n, sws[n])[1] or self._geprueft_frei(n))", "''", 'ABSTURZ_STELLEN_V1: ohne die Pruefung'),
+    ("            if n in gopt:   # GERAETE_SCHARF_V1\n                sws[n] = {", "            if False:\n                sws[n] = {", 'ABSTURZ_STELLEN_V1: das Geraet ohne Eintrag'),
+    ("        if nz and sws:   # ABSTURZ_STELLEN_V1", "        if False:   #", 'ABSTURZ_STELLEN_V1: die Frage verschweigt es'),
+    ("            if na is not None and (art != 'wp' or na.get('art') == NUR_ZEIGEN):", "            if na is not None and art != 'wp':", 'NUR_ZEIGEN_V1: die Probe startet die WP trotzdem'),
     ("not 1 <= dauer <= PROBE_DAUER_MAX_MIN:", "not 1 <= dauer:", 'V15: dauer_min hoechstens 60'),
     ("not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe <= nk):", "not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe):", 'V15: stufe hoechstens Kontakte'),
     ("                                      or not 1 <= abs(delta) <= PROBE_DELTA_MAX):", "                                      or not 1 <= abs(delta)):", 'V15: |delta| hoechstens 50'),
@@ -10928,7 +11534,7 @@ MUTANTEN = [
     ("        g_r = self._rechner_da()\n        if g_r:\n            return 409, {'ok': False, 'grund': 'der Standort geh" r"\u00f6rt dem Rechner (%s) -- dort", "        g_r = None\n        if g_r:\n            return 409, {'ok': False, 'grund': 'der Standort geh" r"\u00f6rt dem Rechner (%s) -- dort", 'V20: Uebernehmen mit Rechner verweigert'),
     ("            if aktion != 'zeigen' and scharf_:", "            if False:", 'V20: nie bei scharfem Stellweg'),
     ("            if bef:\n                return 400, dict(aw, ok=False, befund=", "            if False:\n                return 400, dict(aw, ok=False, befund=", 'V20: Befund am Ergebnis -> nichts geschrieben'),
-    ("            if aktion == 'zeigen':\n                return 200, dict(aw, ok=True, geschrieben=False, zugang=", "            if False:\n                return 200, dict(aw, ok=True, geschrieben=False, zugang=", 'V20: zeigen schreibt nie'),
+    ("            if aktion == 'zeigen':\n                return 200, dict(aw, ok=True, geschrieben=False, nur_zeigen=", "            if False:\n                return 200, dict(aw, ok=True, geschrieben=False, nur_zeigen=", 'V20: zeigen schreibt nie'),
     ("            self._basis_sichern(ad, roh, ov_vor)\n            vorher = {}", "            vorher = {}", 'V20: Sicherung vor dem Uebernehmen'),
     ("            if (name, st) not in UM.bestanden_tests(self.home, self.uhr(), UM.stellen_entities(A.standort())):", "            if False:", 'GEPRUEFT_AN_V1: der Test eines anderen Geraets zaehlt nicht'),
     ("            ns.pop(name, None)\n", "", 'GEPRUEFT_AN_V1: die Sperre faellt'),
@@ -10946,7 +11552,7 @@ MUTANTEN = [
     ("                self._plan_anstossen('anmeldung %s %s' % (name, 'an' if an else 'ab'))", "                pass", 'V18: Plan-Auftrag nach Anmeldung'),
     ("                        out[sw]['probe']['klartext'] = self.geraet_probe_klartext(out[sw]['probe']['kanal'])", "                        pass", 'V18: Klartext der Probe im Zustand'),
     ("            self._tests().pop(sw)\n            self._tests_sichern()", "            pass", 'ZP M3: Test-Phase faellt auf keiner'),
-    ("                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft':", "                    if False:", 'ZP M3: nie waehrend des eigenen Tests'),
+    ("                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft' or (self._tests().get(sw) or {}).get('offen'):", "                    if False:", 'ZP M3: nie waehrend des eigenen Tests'),
     ("                    if g_r:\n", "                    if False:\n", 'ZP S1: Rueckzug offen -> 409'),
     ("            steht_ = self._rueckzug_namen(KAT, basis, g_alt) if aktion == 'uebernehmen' else None", "            steht_ = None", 'GERAET_PLATZ_V1: gewechselt, waehrend der eigene Wert noch steht'),
     ("                if steht_:\n                    return 409, dict(steht_, grund=steht_['grund'] % 'zur\\u00fcckholen')", "                if False:\n                    return 409", 'GERAET_PLATZ_V1: zurueckgeholt, waehrend der eigene Wert noch steht'),
@@ -10955,7 +11561,7 @@ MUTANTEN = [
     ("A.nur_gezeigt_aus(M_, True)", "A.nur_gezeigt_aus(M_)", 'WORT_V2: neue Woerter an die Integration von Paket 43'),
     ("e_), heute, self._evcc_bisher)", "e_), heute)", 'EVCC_WELCHER_V1: der Name kostet das laufende Haus seinen Schalt-Test'),
     ("P.steller_mit(S, kat=KAT), self._evcc_bisher)", "P.steller_mit(S, kat=KAT))", 'EVCC_WELCHER_V1: der Name nimmt dem laufenden Haus den Bericht'),
-    ("('evcc_name', _evcc_name_da(A))) if da_]", ") if da_]", 'EVCC_WELCHER_V1: die Integration erfaehrt nicht, dass diese App den Namen kennt'),
+    ("('evcc_name', _evcc_name_da(A)), ", "", 'EVCC_WELCHER_V1: die Integration erfaehrt nicht, dass diese App den Namen kennt'),
     ("            for k_ in g_neu:   # GERAET_PLATZ_V1", "            for k_ in []:   # GERAET_PLATZ_V1", 'GERAET_PLATZ_V1: der Bericht des alten Geraets bleibt gueltig'),
     ("            return None if g == 'fehlt' else", "            return None if True else", 'ZP S1: Kanal unlesbar sperrt'),
     ("        if isinstance(sh, dict) and sh:", "        if False:", 'ZP S1: stellt_hier nicht leer sperrt'),
@@ -10965,6 +11571,7 @@ MUTANTEN = [
     (" for k_, v_ in sorted(W.items(), key=lambda kv: str(kv[0])) if v_ is not None)", " for k_, v_ in sorted(W.items(), key=lambda kv: str(kv[0])))", 'ZP M2: null geht immer'),
     ("x_.update(entity=self._einstellung_entity(A, x_['id'], e_), nur_rolle=e_.get('nur_rolle') is True)", "x_.update(entity=None, nur_rolle=False)", 'ZP M2: GET entity und nur_rolle'),
     ("'angewandt': md is not None and am == md,", "'angewandt': md is not None,", 'ZP S3: angewandt gemessen'),
+    ("waise = SCHARF_WAISE and wert is False and", "waise = SCHARF_WAISE and", 'SCHARF_WAISE_V1: ein unbekanntes Geraet laesst sich einschalten'),
     ("            if L_ is not None:\n                d['standort_lage'] = L_", "            if True:\n                d['standort_lage'] = L_", 'ZP S3: ohne Overlay kein Feld (Gleich)'),
     ("and L.get('md5') == md and", "and", 'ZP S3: Grund nur fuer dieses Overlay'),
     ("                    g_ab = anmeldung_abgelaufen(e, self.uhr())", "                    g_ab = None", 'ZP S4: Ablauf'),
@@ -11232,11 +11839,12 @@ def selbsttest_schreibweg(ck, tmp):
     ck(post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)[0] == 200, 'aufheben zweimal: 200')
     with open(os.path.join(ort, NOT_AUS_DATEI), 'w') as f:
         f.write('{kaputt')
-    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}, 'kaputte Not-Aus-Datei: aktiv, unlesbar')
+    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar', 'art': NUR_ZEIGEN} and m.schutz()['nur_zeigen'] is True, 'kaputte Not-Aus-Datei: aktiv, unlesbar')
     st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
     ck(st == 200 and a_['not_aus']['seit'] is not None, 'Not-Aus ueber eine kaputte Datei: neu geschrieben')
     post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)
     selbsttest_wp(ck, m, ort, post, S)   # WP_ANHALTEN_V1
+    selbsttest_nur_zeigen(ck, m, ort, post, S)   # NUR_ZEIGEN_V1
     # scharf aus / an
     scp = os.path.join(ort, SCHARF_DATEI)
     ck(post('/api/v1/scharf', {'stellweg': 'sg_ready', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
@@ -11305,7 +11913,7 @@ def selbsttest_schreibweg(ck, tmp):
     os.makedirs(os.path.join(hs, 'verteiler'))
     json.dump({'stellwege': {'hausakku': {}, 'sg_ready': {}, 'heizkurve': {}, 'd2': {}}}, open(os.path.join(hs, 'verteiler', 'absicht.json'), 'w'))
     zs = m.zustand()['schutz']
-    ck(set(zs) == {'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest', 'wp_angehalten', 'wp_haelt', 'haelt_an', 'stellt'} and zs['stellt'] == [] and zs['haelt_an'] == [] and zs['wp_angehalten'] is None and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
+    ck(set(zs) == {'nur_zeigen', 'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest', 'wp_angehalten', 'wp_haelt', 'haelt_an', 'stellt', 'bleibt', 'schaltet'} and zs['bleibt'] == [] and zs['schaltet'] == [] and zs['stellt'] == [] and zs['haelt_an'] == [] and zs['wp_angehalten'] is None and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
        and set(zs['stellwege']['d2']) == {'scharf', 'seit', 'von', 'grund', 'kanal', 'test', 'an_moeglich', 'an_grund', 'marker', 'freigabe', 'sperre_wirkt', 'stellt_hier', 'steller'}
        and zs['stellwege']['hausakku']['kanal'] == {'status': 'OK: x', 'stand': '2026-12-01T10:01:00+01:00', 'betrieb': 'scharf'}
        and zs['stellwege']['ladeziel']['kanal'] == {'status': None, 'stand': None, 'betrieb': None} and zs['nicht_im_not_aus'] == ['sg_ready', 'heizkurve'],
@@ -11336,7 +11944,7 @@ def selbsttest_schreibweg(ck, tmp):
     ck(zh == {'hausakku': False, 'ladeziel': False, 'd2': True}, 'MARKER_V1 Steller-Heim mit d2-Marker und -Freigabe: d2 stellt hier (%s)' % zh)   # MARKER_V1
     m.steller_home = hs   # MARKER_V1
     os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), os.path.join(ort, NOT_AUS_DATEI))
-    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}, 'Not-Aus-Datei toter Symlink: aktiv, unlesbar')
+    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar', 'art': NUR_ZEIGEN} and m.schutz()['nur_zeigen'] is True, 'Not-Aus-Datei toter Symlink: aktiv, unlesbar')
     os.remove(os.path.join(ort, NOT_AUS_DATEI))
     os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), os.path.join(ort, SCHARF_DATEI))
     ck(scharf_lesen(ort) is None, 'scharf-Datei toter Symlink: alle aus')
@@ -11379,7 +11987,7 @@ def selbsttest_schreibweg(ck, tmp):
                      ({'boot': 'anderer-start', 'um': [j_ - 9, j_ - 5]}, 'der Rechner ist neu gestartet (Stromausfall), zum dritten Mal in einer Minute')):
         x_ = nach_absturz(vor)
         ck(x_.neustart['grund'] == 'nach Absturz' and open(scp).read() == post_alt and x_.absturz_text is None and json.load(open(ab_))['boot'] == boot_
-           and len(json.load(open(ab_))['um']) == (2 if 'dritten' in was else 1), 'Absturz, %s: alles bleibt nach Plan' % was)
+           and len(json.load(open(ab_))['um']) == (2 if 'dritten' in was or 'Stunde' in was else 1), 'Absturz, %s: alles bleibt nach Plan' % was)
     ck(json.load(open(ab_))['um'] == [j_ - 9, j_ - 5], 'ein Stromausfall zaehlt nicht als Absturz der App')
     os.remove(ab_)
     os.mkdir(ab_)   # der Merker laesst sich nicht schreiben: dann zaehlt niemand mit
@@ -11420,6 +12028,50 @@ def selbsttest_schreibweg(ck, tmp):
     ck(post('/api/v1/scharf', {'stellweg': 'ladeziel', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 409, 'Rueckweg (c) nur ohne nicht_scharf (ladeziel steht darin) -> 409')
     A.N = {}
     m5.server.shutdown()
+    # ABSTURZ_STELLEN_V1
+    def aufheben_(art, **mehr):
+        sw_ = {'hausakku': dict(AB_), 'd2': {'scharf': False, 'seit': AB_['seit'], 'von': 'Admin', 'grund': 'von Hand aus'}, 'ladeziel': dict(AB_)}
+        schutz_atomar(scp, {'fassung': SCHARF_FASSUNG, 'stellwege': sw_})
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), dict({'fassung': NOT_AUS_FASSUNG, 'seit': AB_['seit'], 'von': 'Jo'}, **({'art': art} if art else {})))
+        m6 = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe))
+        m6.absturz_text = 'Motor nach Absturz'
+        m6._tests().update(mehr)
+        return m6.schreibweg('/api/v1/not_aus_aufheben', {'von': 'Admin', 'bereich': NUR_ZEIGEN})[0], sorted(scharf_lesen(ort)), m6
+    AB_ = {'scharf': False, 'seit': '2026-12-01T09:00:00+01:00', 'von': 'Motor', 'grund': 'Motor nach Absturz neu gestartet (09:00)'}
+    st, w_, m6 = aufheben_(NUR_ZEIGEN)
+    ck(st == 200 and w_ == ['d2'] and m6.absturz_text is None and not os.path.exists(os.path.join(ort, NOT_AUS_DATEI)), 'ABSTURZ_STELLEN_V1: "Ab jetzt stellen" hebt die Sperre nach dem Absturz auf, von Hand Ausgeschaltetes bleibt aus (%s)' % w_)
+    schutz_atomar(scp, {'fassung': SCHARF_FASSUNG, 'stellwege': {'hausakku': dict(AB_, von='Admin', grund='von Hand aus')}})
+    an_ = m6.an_pruefen('hausakku', scharf_lesen(ort)['hausakku'])[0]
+    m6._nach_absturz_an('Admin')
+    ck(an_ is True and scharf_lesen(ort)['hausakku']['grund'] == 'von Hand aus', 'ABSTURZ_STELLEN_V1: von Hand aus bleibt aus, auch mit bestandenem Test (%s)' % an_)
+    m6.nur_mit_ja = lambda: ['hausakku']
+    schutz_atomar(scp, {'fassung': SCHARF_FASSUNG, 'stellwege': {'hausakku': dict(AB_)}})
+    m6._nach_absturz_an('Admin')
+    ck(scharf_lesen(ort)['hausakku'].get('scharf') is True and scharf_lesen(ort)['hausakku']['von'] == 'Admin', 'ABSTURZ_STELLEN_V1: ein Geraet, das nur mit Eintrag stellt, bekommt ihn')
+    ck(aufheben_(None)[1] == ['d2', 'hausakku', 'ladeziel'], 'ABSTURZ_STELLEN_V1: der gewoehnliche Not-Aus hebt die Sperre nicht auf')
+    ck(aufheben_(NUR_ZEIGEN, hausakku={'phase': 'laeuft'})[1] == ['d2', 'hausakku'], 'ABSTURZ_STELLEN_V1: nie neben einem Schalt-Test')
+    A.N = {'ladeziel': 'x'}
+    ck(aufheben_(NUR_ZEIGEN)[1] == ['d2', 'ladeziel'], 'ABSTURZ_STELLEN_V1: was der Standort sperrt, bleibt aus')
+    A.N = {}
+    m6._stellt = lambda sws_, *_a, alles=False: [{'name': n_, 'wort': n_} for n_, e_ in sorted(sws_.items()) if e_.get('scharf')]
+    sw_ = {'hausakku': dict(AB_), 'd2': dict(AB_, grund='von Hand aus')}
+    ck(m6._schaltet({'ladeziel': dict(AB_, ohne_freigabe=True)}, True) == [], 'ABSTURZ_STELLEN_V1: was nie freigegeben war, nennt die Frage nicht')
+    frei_ = os.path.join(m6.steller_home, 'treiber', 'hausakku', 'SCHARF_OK'); weg_ = not os.path.exists(frei_)
+    if weg_:
+        os.makedirs(os.path.dirname(frei_), exist_ok=True); open(frei_, 'w').close()
+    for art_ in (None, NUR_ZEIGEN):
+        for p_ in (scp, os.path.join(ort, NOT_AUS_DATEI)):
+            if os.path.exists(p_):
+                os.remove(p_)
+        if art_:
+            schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': AB_['seit'], 'von': 'Jo', 'art': art_})
+        m6.nur_mit_ja = lambda: []; m6.absturz_sperren(); d_ = scharf_lesen(ort)
+        ck(d_['hausakku']['scharf'] is False and 'ohne_freigabe' not in d_['hausakku'] and d_['ladeziel'].get('ohne_freigabe') is (None if art_ else True), 'ABSTURZ_STELLEN_V1: die Sperre merkt sich, was nie freigegeben war, in Nur zeigen raet sie nicht (%s: %s)' % (art_, d_))
+    os.remove(os.path.join(ort, NOT_AUS_DATEI))
+    if weg_:
+        os.remove(frei_)
+    ck([x_['name'] for x_ in m6._schaltet(sw_, True)] == ['hausakku'] and m6._schaltet(sw_, False) == [], 'ABSTURZ_STELLEN_V1: die Frage davor nennt es, sonst nicht')
+    os.remove(scp)
     # nie der Schluessel
     ev = open(os.path.join(ort, 'lauf', 'ereignisse.log'), encoding='utf-8').read()
     alles = ev + ''.join(antworten) + json.dumps(m5.zustand()) + open(zp).read()
@@ -11427,6 +12079,37 @@ def selbsttest_schreibweg(ck, tmp):
        and 'SCHUTZ: scharf ladeziel an (von Admin)' in ev and 'SCHUTZ: not_aus aus (von Admin)' in ev,
        'ereignisse.log: je Aenderung eine Zeile SCHUTZ; der Schluessel steht nie in Log, Antwort oder Zustand')
     ck(not [f_ for f_ in os.listdir(ort) if f_.endswith('.neu')], 'keine Reste vom atomaren Schreiben')
+
+
+def selbsttest_nur_zeigen(ck, m, ort, post, S):   # NUR_ZEIGEN_V1
+    """bereich nur_zeigen an den zwei Not-Aus-Pfaden: eine Datei mit dem Not-Aus, art darin, Plan-Auftrag, die WP zaehlt mit, Aufheben ueber beide Bereiche."""
+    na, auf = os.path.join(ort, NOT_AUS_DATEI), os.path.join(ort, PLAN_AUFTRAG_DATEI)
+    lies = lambda: json.load(open(na))   # noqa: E731
+    for x in (na, auf):
+        if os.path.exists(x):
+            os.remove(x)
+    ck(m.schutz()['nur_zeigen'] is False, 'NUR_ZEIGEN aus: Feld da und false')
+    ck(post('/api/v1/scharf', {'von': 'Jo', 'bereich': 'nur_zeigen', 'stellweg': 'hausakku', 'scharf': False}, kopf=S)[0] == 400, 'NUR_ZEIGEN nie an /scharf')
+    post('/api/v1/not_aus', {'von': 'Jo'}, kopf=S)
+    ck('art' not in lies() and m.schutz()['nur_zeigen'] is False and not os.path.exists(auf), 'der gewoehnliche Not-Aus traegt kein art, der Plan laeuft wie bisher')
+    st, a_ = post('/api/v1/not_aus', {'von': 'Ka', 'bereich': 'nur_zeigen'}, kopf=S)
+    ck(st == 200 and lies() == {'fassung': NOT_AUS_FASSUNG, 'seit': lies()['seit'], 'von': 'Ka', 'art': 'nur_zeigen'} and a_['not_aus']['art'] == 'nur_zeigen' and m.schutz()['nur_zeigen'] is True,
+       'NUR_ZEIGEN aus dem Not-Aus heraus: dieselbe Datei mit art')
+    ck(os.path.exists(auf), 'NUR_ZEIGEN: der Plan rechnet gleich neu')
+    vor = lies()
+    ck(post('/api/v1/not_aus', {'von': 'Jo'}, kopf=S)[0] == 200 and post('/api/v1/not_aus', {'von': 'Jo', 'bereich': 'nur_zeigen'}, kopf=S)[0] == 200 and lies() == vor, 'NUR_ZEIGEN bleibt, auch wenn jemand noch anhaelt')
+    from basis import treiber as T
+    h_ = os.path.dirname(ort)
+    ck(T.sperre_lesen(h_)['not_aus'] == not_aus_lesen(ort), 'NUR_ZEIGEN: Treiber und Motor lesen dasselbe')
+    ck(T.nur_zeigen_wp(T.sperre_lesen(h_), h_) == not_aus_lesen(ort)['grund'], 'NUR_ZEIGEN trifft auch die Waermepumpe')
+    post('/api/v1/not_aus', {'von': 'Jo', 'bereich': 'wp', 'rolle': 'Admin'}, kopf=S)
+    if os.path.exists(os.path.join(ort, WP_DATEI)):
+        ck(T.nur_zeigen_wp(T.sperre_lesen(h_), h_) is None, 'eigens angehalten bleibt die Waermepumpe angehalten')
+        post('/api/v1/not_aus_aufheben', {'von': 'Jo', 'bereich': 'wp'}, kopf=S)
+    os.remove(auf)
+    ck(post('/api/v1/not_aus_aufheben', {'von': 'Ka', 'bereich': 'nur_zeigen'}, kopf=S)[0] == 200 and not os.path.exists(na) and os.path.exists(auf) and m.schutz()['nur_zeigen'] is False, 'NUR_ZEIGEN aus: Datei weg, Plan-Auftrag')
+    ev = open(os.path.join(ort, 'lauf', 'ereignisse.log'), encoding='utf-8').read()
+    ck('SCHUTZ: nur_zeigen an (von Ka)' in ev and 'SCHUTZ: nur_zeigen aus (von Ka)' in ev, 'NUR_ZEIGEN: beide Zeilen im Protokoll')
 
 
 def selbsttest_wp(ck, m, ort, post, S):   # WP_ANHALTEN_V1
