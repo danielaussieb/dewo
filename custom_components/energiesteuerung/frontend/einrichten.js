@@ -358,6 +358,7 @@ function bild(d) {
 // ---------------------------------------------------------------- die Seite
 const DOPPEL_MS = 450;
 const FACH = "energiesteuerung-einrichtung";
+const TEIL = "energiesteuerung-teil";   // TEIL_BLEIBT_V1: welcher Teil des Hauses gerade offen ist, nur in diesem Fenster
 const RUHT = (() => {   // angefangene Wege: "jetzt", wenn die Seite verlassen wird (beim naechsten Oeffnen geht er dort weiter), "spaeter" die, die jemand selbst beiseitegelegt hat
   const aus = { jetzt: null, spaeter: [] }, lies = (h) => (h && h.ort ? { ort: h.ort, merk: new Map(h.merk), um: h.um } : null);   // auch nach dem Schliessen der App noch da; Schluessel stehen nie darin
   try { const h = JSON.parse(localStorage.getItem(FACH)) || {}; aus.jetzt = lies(h.jetzt); aus.spaeter = (h.spaeter || []).map(lies).filter(Boolean); } catch (x) { /* nichts abgelegt */ }
@@ -426,7 +427,7 @@ class Einrichtung extends HTMLElement {
     if (RUHT.jetzt === h) RUHT.jetzt = null; else RUHT.spaeter = RUHT.spaeter.filter((x) => x !== h);
     if (Date.now() - h.um > LIEGT_MS) { this._fachSchreiben(); return false; }
     const s = h.ort.r && h.ort.r.sitzung, r = s ? await this._sicher(() => this._ruf("lesen", { sitzung: s, heute: true })) : {};
-    const anders = [...h.merk.values()].some((M) => Object.values(M || {}).some((m) => !gleich(m.wert, m.vor)));
+    const gesucht = WAEHLT.map((x) => h.ort.schluessel + "|" + x + "|"), anders = [...h.merk].some(([k, M]) => !gesucht.some((x) => k.startsWith(x)) && Object.values(M || {}).some((m) => m.anders));   // ein gew\u00e4hltes Thema ist keine Eingabe
     for (const [k, v] of h.merk) this._merk.set(k, v);
     this._ort = Object.assign(h.ort, { r: null, beruehrt: h.ort.schluessel !== "uebernehmen" && (h.ort.beruehrt || anders) });   // was hier wieder da steht, ist eingetragen und noch nicht gespeichert
     this._teile.classList.add("auf"); this._wache(); this._uebersicht();
@@ -480,6 +481,8 @@ class Einrichtung extends HTMLElement {
   }
 
   async _holen() {
+    let teil = null;
+    try { if (!this._u) teil = sessionStorage.getItem(TEIL); } catch (x) { /* dann vorn */ }
     try {
       const u = await this._ruf("uebersicht");
       this._u = u.weg ? { haus: [], geraete: [], mehr: [], fehler: "Die Energiesteuerung ist gerade nicht geladen." } : u;
@@ -493,7 +496,10 @@ class Einrichtung extends HTMLElement {
     if (j >= 0 && RUHT.jetzt) { const h = RUHT.jetzt; RUHT.jetzt = null; RUHT.spaeter = [h, ...RUHT.spaeter.filter((x) => x.ort.schluessel !== h.ort.schluessel)].slice(0, 12); this._fachSchreiben(); }   // was sonst noch angefangen ist, liegt dann oben in der Uebersicht
     if (j >= 0) { this._haus(j); this._wertAendern(j, this._u.haus[j].werte.find((w) => w.rolle === rolle)); return; }
     if (!this._ort && RUHT.jetzt && await this._weitermachen(RUHT.jetzt)) return;
-    if (!this._ort) { if (this._schmalJetzt() || !this._u.haus.length) this._leer(); else this._haus(0); }
+    if (!this._ort) {   // TEIL_BLEIBT_V1: nach dem Neuladen derselbe Teil des Hauses
+      const n = this._u.haus.findIndex((h) => h.name === teil);
+      if (n >= 0) this._haus(n); else if (this._schmalJetzt() || !this._u.haus.length) this._leer(); else this._haus(0);
+    }
   }
 
   // ---------------------------------------------------------------- links
@@ -536,8 +542,7 @@ class Einrichtung extends HTMLElement {
       b.append(el("span", "m" + (f ? " w" : g.art === "an" ? " ok" : ""), g.art === "messen" ? "einrichten" : g.art === "an" ? "an" : f ? "offen" : "aus"));
       N.append(b);
     }
-    clearTimeout(this._testUhr);
-    if (U.geraete.some((g) => g.test === "laeuft")) this._testUhr = setTimeout(() => this._frisch(), 15000);   // sein Ende soll hier stehen, ohne dass man neu laedt
+    this._nachziehen();
     N.append(knopf(/^neu\|/.test(o.schluessel || "") ? "da" : "", () => this._darf(() => this._gang({ schluessel: "neu|" + Date.now(), name: "Neues Ger\u00e4t", art: "neu", pfad: [], leiste: true })), el("span", "txt", el("b", "", "Ger\u00e4t hinzuf\u00fcgen"))));
     const M = (U.mehr || []).filter((x) => x !== wartet);
     if (M.length) N.append(el("h2", "", "Allgemein"));
@@ -576,6 +581,7 @@ class Einrichtung extends HTMLElement {
     clearTimeout(this._uhr);
     this._ende();
     this._ort = null; this._lebt();
+    try { sessionStorage.removeItem(TEIL); } catch (x) { /* war nie da */ }
     this._holen().then(() => { if (!this._ort && this._u.wartet) this._nav.scrollTop = 0; });
     this._leer(); this._uebersicht();
   }
@@ -586,6 +592,7 @@ class Einrichtung extends HTMLElement {
     const H = this._u.haus, h = H[i];
     if (!h) { this._zurUebersicht(); return; }   // die Uebersicht hat sich inzwischen geaendert
     this._ort = { art: "haus", i };
+    try { sessionStorage.setItem(TEIL, h.name); } catch (x) { /* ohne Ablage beginnt das Neuladen vorn */ }
     this._teile.classList.add("auf");
     if (this._schmalJetzt()) this._wache();
     this._uebersicht();
@@ -712,7 +719,7 @@ class Einrichtung extends HTMLElement {
     this._felder = [];
     if (r.art === "form") this._form(r);
     else if (r.art === "menu") this._menue(r);
-    else if (r.art === "progress") this._laeuft(r, neu);
+    else if (r.art === "progress") { if (r.schritt === "test_lauf") o.lief = true; this._laeuft(r, neu); }
     if (r.schritt === "anlage_entity" && neu && this._felder.length === 1 && this._felder[0].ort.oeffnen) this._felder[0].ort.oeffnen();   // "Aendern" war schon gedrueckt
     if (neu) { this._blatt.scrollTop = 0; this._inhalt.querySelector("h3").focus({ preventScroll: true }); } else this._blatt.scrollTop = nein && !frageOffen ? 0 : oben;
     if (r.art === "form" && !neu && /jede Frage/.test((r.fehler || {}).base || "")) {   // sagen, welche Frage gemeint ist, und hinblaettern
@@ -806,7 +813,12 @@ class Einrichtung extends HTMLElement {
     this._frage = Object.assign(() => { this._frage = null; this._felder = F; this._zeigen(alt); }, { felder: F });
   }
   // ES_FEHLT_V1: der Schalt-Test ist bestanden und niemand hat eingeschaltet. Einmal fragen, dann geht es weiter; in der Uebersicht steht es danach auch.
-  _ungeschaltet() { const o = this._ort, r = o && o.r; return !!r && o.art === "gang" && !o.gefragt && !r.ende && r.schritt === "test_ergebnis" && (r.wahl || []).some((w) => w.id === "scharf_an"); }
+  // Wer nur einen alten Test ansieht, wird nicht gefragt, es sei denn, das Einschalten steht noch aus.
+  _ungeschaltet() {
+    const o = this._ort, r = o && o.r;
+    if (!r || o.art !== "gang" || o.gefragt || r.ende || r.schritt !== "test_ergebnis" || !(r.wahl || []).some((w) => w.id === "scharf_an")) return false;
+    return !!o.lief || ((this._u || {}).geraete || []).some((g) => g.id === o.geraet && g.fehlt === "an");
+  }
   _gefragt(tun) { if (this._ungeschaltet()) this._nochNichtAn(tun); else tun(); }
   _nochNichtAn(tun) {
     const o = this._ort, alt = o.r, F = this._felder, los = () => { this._frage = null; this._felder = F; };
@@ -841,7 +853,11 @@ class Einrichtung extends HTMLElement {
     const o = this._ort, r = o.r;
     if (!r || r.art !== "form" || this._frage) return;   // bei einer offenen Rueckfrage ist die Seite schon gemerkt
     const M = {};
-    for (const f of this._felder) M[f.f.name] = { vor: vorgabe(f.f), wert: f.roh() };
+    const davor = this._merk.get(o.schluessel + "|" + blatt(r)) || {};
+    for (const f of this._felder) {   // anders: hat der Mensch hier etwas geaendert? Verglichen mit dem, was beim ersten Oeffnen im Feld stand, nicht mit der rohen Vorgabe (15 und "15" sind dasselbe)
+      const n = f.f.name, start = f.neu ? f.anfang : davor[n] ? davor[n].start : vorgabe(f.f);
+      M[n] = { vor: vorgabe(f.f), wert: f.roh(), start, anders: !gleich(f.roh(), start) };
+    }
     for (const f of this._felder) if (f.voll && f.voll() && !(o.geheim = o.geheim || []).includes(f.f.name)) o.geheim.push(f.f.name);   // ein Schluessel wird nie gemerkt, nur, dass er noch einmal noetig ist
     const vorher = this._merk.get(o.schluessel + "|" + blatt(r));
     if (r.schritt === "geraet_wahl" && vorher && Object.keys(M).some((k) => vorher[k] && !gleich(vorher[k].wert, M[k].wert))) this._vergessen(o.schluessel, ["user"]);   // ein anderes Geraet: Schalter, Leistung und Zeiten des ersten gelten nicht mit
@@ -1139,7 +1155,7 @@ class Einrichtung extends HTMLElement {
       else {   // kurz: was jetzt zu tun ist
         const selbst = /startet jetzt selbst neu/.test(r.text), warn = r.text.split("\n").filter((z) => /^\s*\u26a0|ausgeschaltet/.test(z)), L = [];
         L.push(selbst ? "Die App startet jetzt selbst neu, das dauert etwa eine Minute. Danach rechnet sie damit." : "Starte jetzt die App einmal neu, danach rechnet sie damit:\n\n**Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten**");
-        L.push(...warn, ...(this._danach || []), ...r.text.split("\n").filter((z) => /^\s*Hier plant und zeigt/.test(z))); this._danach = null;
+        L.push(...warn, ...(this._danach || []), ...r.text.split("\n").filter((z) => /^\s*(Hier plant und zeigt|Die App schaltet hier nichts)/.test(z))); this._danach = null;
         if (/Schalt-Test|Danach je Ger\u00e4t/.test(r.text)) L.push("Was die App schalten darf, pr\u00fcfst du danach hier unter \u201eGer\u00e4te\u201c und schaltest es dort ein.");
         L.push("Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c." + (r.text.match(/ Der erste Plan [^.]*\./) || [""])[0]);
         this._schluss(L.join("\n\n"), true, null, null, selbst ? "\u00dcbernommen" : "\u00dcbernommen. Noch ein Schritt");
@@ -1149,7 +1165,11 @@ class Einrichtung extends HTMLElement {
   }
 
   _nachsehen() { this._frisch(); setTimeout(() => this._frisch(), 6000); }   // die Liste links zeigt, was die App jetzt meldet: gleich, und noch einmal, wenn sie nachgezogen hat
-  _frisch() { if (this.isConnected) this._ruf("uebersicht").then((u) => { if (!u.weg && this.isConnected) { this._u = u; this._uebersicht(); } }).catch(() => {}); }
+  _frisch() { if (this.isConnected) this._ruf("uebersicht").then((u) => { if (u.weg) this._nachziehen(); else if (this.isConnected) { this._u = u; this._uebersicht(); } }).catch(() => this._nachziehen()); }
+  _nachziehen() {   // laeuft ein Schalt-Test, soll sein Ende in der Uebersicht stehen, ohne dass man neu laedt; ein verpasster Abruf beendet das nicht
+    clearTimeout(this._testUhr);
+    if (this.isConnected && ((this._u || {}).geraete || []).some((g) => g.test === "laeuft")) this._testUhr = setTimeout(() => this._frisch(), 15000);
+  }
   async _bisAus(o) {
     for (let i = 0; i < GERAET_VERSUCHE && this._ort === o; i++) {
       const u = await this._sicher(() => this._ruf("uebersicht")), g = u.geraete && u.geraete.find((x) => x.id === o.geraet);
@@ -1183,7 +1203,7 @@ class Einrichtung extends HTMLElement {
     const s = f.selector || {}, art = Object.keys(s)[0] || "text", c = s[art] || {}, n = feldName(f.titel);
     const g = this._gemerkt(f);
     let v = g !== undefined ? g : vorgabe(f);
-    const x = { f, wert: () => v, roh: () => v, pruefen: () => (f.required && leer(v) && v !== false ? "Hier fehlt noch deine Antwort." : "") };
+    const x = { f, neu: g === undefined, wert: () => v, roh: () => v, pruefen: () => (f.required && leer(v) && v !== false ? "Hier fehlt noch deine Antwort." : "") };
     const ort = x.ort = el("div", "f"), kopf = el("span", "fn", n.name), rot = el("div", "rott");
     rot.setAttribute("role", "alert");
     const kopfId = "f" + Math.random().toString(36).slice(2);

@@ -810,6 +810,26 @@ def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt):
 GELERNT_PFAD = os.path.join(HOME, 'verbraucher_gelernt.json')
 GELERNT_MIN_LAEUFE = 3
 GELERNT_MAX_ALTER_H = 72
+# GELERNT_GRENZE_V1 (V165, 23.12.2026, BAU_2026-12-84 Abschnitt 8 Gegenprobe): jeder gelernte Wert hat beim Leser eine feste Grenze -- das Profil eines Geraets hatte
+# keine (tausendfach gelernt stand der Haushalt mit 2476 kWh am Tag im Plan). Ein Lauf mit weniger als -5 W (der Nullpunkt einer
+# Steckdose darf wackeln) oder mehr als 30 kW im Viertel (Drehstrom 32 A sind 22) oder mehr als 200 kWh (8 h am Drehstrom, laenger lernt der Kern keinen Lauf)
+# wird nicht benutzt: es gilt das gemessene Profil, ohne eines wird das Geraet nicht geplant, und geraete_status nennt es. Rueckweg: beide Zahlen auf math.inf.
+GELERNT_MIN_KW = -0.005
+GELERNT_MAX_KW = 30.0
+GELERNT_MAX_KWH = 200.0
+GELERNT_FALSCH = 'gelernt unglaubhaft und nicht benutzt: '
+
+
+def profil_glaubhaft(v):
+    """GELERNT_GRENZE_V1: kann ein Haushaltsgeraet so laufen? v = ein Eintrag aus profil_lesen. NaN zaehlt als nein. Rein."""
+    k = v.get('kwh') or []
+    return bool(k) and all(GELERNT_MIN_KW * DT_H <= x <= GELERNT_MAX_KW * DT_H for x in k) and 0.0 < sum(k) <= GELERNT_MAX_KWH
+
+
+def profil_grund(pq):
+    """GELERNT_GRENZE_V1: der Teil aus dem Text von profile_mischen, der die nicht benutzten Geraete nennt (mit Trenner davor), sonst ''. Rein."""
+    i = str(pq or '').find(GELERNT_FALSCH)
+    return '' if i < 0 else ' . ' + pq[i:]
 
 
 # ---------------- GERAETE_STANDORT_V1 (V115, 13.11.2026, Block U3b) ----------------
@@ -877,8 +897,12 @@ def _profile_mischen(pr, pfad=GELERNT_PFAD, jetzt=None):
         gl = profil_lesen(pfad)
         neu = dict(pr)
         n_g = 0
+        falsch = []   # GELERNT_GRENZE_V1
         for g, v in gl.items():
             if v.get('fehler') or int(v.get('n_messungen') or 0) < GELERNT_MIN_LAEUFE:
+                continue
+            if not profil_glaubhaft(v):   # GELERNT_GRENZE_V1
+                falsch.append(g)
                 continue
             p = (((db.get('geraete') or {}).get(g) or {}).get('programme') or {}).get(v.get('programm')) or {}
             v['quelle'] = 'gelernt n=%d' % int(v['n_messungen'])
@@ -886,6 +910,8 @@ def _profile_mischen(pr, pfad=GELERNT_PFAD, jetzt=None):
             neu[g] = v
             n_g += 1
         txt = 'Profile: %d gelernt, %d gemessen' % (n_g, len(neu) - n_g)
+        if falsch:   # GELERNT_GRENZE_V1
+            txt += ', ' + GELERNT_FALSCH + ', '.join(falsch)
         if alter_h > GELERNT_MAX_ALTER_H:
             return neu, 'AUSFALL: Profil-Lerner %.0f h alt (Cron?) -- %s' % (alter_h, txt)
         return neu, txt
@@ -913,7 +939,7 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
         if profil_pfad == PROFIL_PFAD:   # V5: nur im Betrieb -- der Selbsttest gibt eigene Pfade und bleibt V4-gleich
             pr, pq = profile_mischen(pr)
         if not pr and not os.path.exists(profil_pfad) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156)
-            a['geraete_status'] = 'AUS: noch kein Geraeteprofil gelernt'
+            a['geraete_status'] = ('AUS: noch kein Geraeteprofil gelernt' + profil_grund(pq))[:200]   # GELERNT_GRENZE_V1
             return a, a['geraete_status']
         if not pr:
             raise RuntimeError('verbraucher_profile.json traegt kein Geraet')
@@ -1037,7 +1063,7 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
         if fremd:
             # V4: eine Anmeldung, deren Name kein Profil trifft (Umlaut, Tippfehler im Template), liefe STILL
             # ins Leere. Das ist ein Fehler, keine Nebensache -- der Status sagt es.
-            a['geraete_status'] = ('FEHLER: angemeldet ohne Profil: %s' % ', '.join(fremd))[:200]
+            a['geraete_status'] = ('FEHLER: angemeldet ohne Profil: %s%s' % (', '.join(fremd), profil_grund(pq)))[:200]   # GELERNT_GRENZE_V1: mit Grund
         _hs = str(E.get('haushalt_status') or '')   # V26: fehlt der Kern-Haushalt, sagt es der Kanal, den der Waechter liest
         if _hs.startswith(('AUSFALL', 'FEHLER')) and a['geraete_status'].startswith('OK'):
             a['geraete_status'] = ger_status_kurz('%s . %s' % (_hs[:100], a['geraete_status'][4:]))   # GER_STATUS_ERSATZ_V1

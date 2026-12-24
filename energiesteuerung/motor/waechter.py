@@ -127,7 +127,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V18'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V19'   # V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -3136,10 +3136,17 @@ GERAET_ZEUGE = True        # Rueckweg: sed -i 's/^GERAET_ZEUGE = True/GERAET_ZEU
 GERAET_ZEUGE_MIN = 15      # der Zeuge meldet erst, wenn App und alte Regel laenger als ein Viertel auseinanderliegen (BAU_2026-12-51 par. 4 Nr. 6)
 GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) laeuft nicht
 EVCC_KANAL = True          # EVCC_KANAL_V1 (23.12.2026, Paket 46). Rueckweg: sed -i 's/^EVCC_KANAL = True/EVCC_KANAL = False/' motor/waechter.py
-EVCC_KANAL_MERKER = 'evcc_kanal_seit'   # Feld des Stands {stellweg: {seit, grund: sobald gemeldet}} -- nur, solange ein Stellweg ueber evcc nicht folgt
+EVCC_KANAL_MERKER = 'evcc_kanal_seit'   # Feld des Stands {stellweg: {seit, grund: sobald gemeldet, art: weg oder stumm, gut}} -- nur, solange ein Stellweg ueber evcc nicht folgt
 EVCC_KANAL_MIN = 4         # so lange am Stueck: der zweite Takt des Waechters (alle 5 min); ein Neustart von evcc ist kuerzer
 EVCC_KANAL_NAMEN = {'sg_ready': 'Waermepumpe', 'hausakku': 'Hausakku', 'evcc_rahmen': 'Autoladen'}   # auch die Reihenfolge im Text
 EVCC_KANAL_STUMM = re.compile(r'FEHLER: Geraet nicht lesbar: (evcc nicht erreichbar|RuntimeError: evcc /api/state HTTP|(?!(Runtime|Value|Key|Type|Attribute)Error))')   # basis/treiber_evcc.py: evcc selbst antwortet nicht
+EVCC_KANAL_STOPP = True    # EVCC_KANAL_STOPP_V1 (23.12.2026, Paket 47). Rueckweg: sed -i 's/^EVCC_KANAL_STOPP = True/EVCC_KANAL_STOPP = False/' motor/waechter.py
+EVCC_KANAL_GUT_MIN = 10    # nach einem Folge-Befund ruht der Treiber 15 min und versucht es neu: erst so lange am Stueck gut heisst, evcc folgt wieder
+EVCC_KANAL_WORTE = ((r'^(Ruhe nach Folge-Befund|batteryMode \S+ folgt dem externen Modus)', 'evcc konnte den Akku nicht umstellen, bitte den Akku in evcc pruefen'),
+                    (r'Aenderungen von aussen', 'etwas anderes verstellt dieselben Werte in evcc (eine Automation oder von Hand)'),
+                    (r'evcc-Optimierer', 'der Optimierer von evcc steuert mit, bitte dort ausschalten'),
+                    (r'^evcc-Netzladegrenze', 'in evcc ist eine Preisgrenze zum Laden des Hausakkus gesetzt, bitte dort entfernen'),
+                    (r'^evcc-Entladesperre', 'in evcc ist die Entladesperre des Hausakkus an, bitte dort ausschalten'))
 GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
 GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
 GERAET_FUEHLER_MIN = 180   # FUEHLER_FEHLT_V1: so lange ohne lesbare Temperatur, dann meldet der Waechter (ein Batteriefuehler in einem ruhigen Raum schweigt Stunden und meldet sich, sobald es kuehler wird)
@@ -3309,7 +3316,7 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
 
 def evcc_kanal_stand(L):   # EVCC_KANAL_V1
     """-> {stellweg: (art, seit, grund)} der Stellwege ueber evcc, die dem Plan jetzt nicht folgen (einmal je Takt); art: 'weg' (der Treiber laeuft nicht), 'stumm' (evcc antwortet
-    nicht), 'fehler'; seit aus dem Vortakt, neu = jetzt"""
+    nicht), 'fehler'; seit aus dem Vortakt, neu = jetzt; als viertes, seit wann es nach einem Folge-Befund wieder gut aussieht"""
     if EVCC_KANAL_MERKER in L._c:
         return L._c[EVCC_KANAL_MERKER]
     alt, out = L.vorher.get(EVCC_KANAL_MERKER), {}
@@ -3325,18 +3332,30 @@ def evcc_kanal_stand(L):   # EVCC_KANAL_V1
             x = ('weg', '')
         elif not -60 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:
             x = ('weg', '')
-        elif not js(k.get('status')).startswith(('FEHLER', 'STOPP: keine steuerbare Batterie')):
-            continue
+        elif js(k.get('status')).startswith('BEENDET') and seit and (v.get('art') in ('weg', 'stumm') or isinstance(v.get('grund'), str)):
+            x = (v['art'], '') if v.get('art') in ('weg', 'stumm') else ('fehler', v['grund'])   # die App startet neu: das sagt nichts, es bleibt, wie es war (der Kanal ist nach fuenf Minuten alt)
+        elif not js(k.get('status')).startswith(('FEHLER', 'STOPP: keine steuerbare Batterie')) and not (EVCC_KANAL_STOPP and re.match('STOPP: (?!TEST)', js(k.get('status')))):
+            gut = min(_eingang_zahl(v.get('gut')) or L.jetzt, L.jetzt)
+            if not (seit and v.get('grund') == EVCC_KANAL_WORTE[0][1] and js(k.get('status')).startswith('OK') and (L.jetzt - gut) / 60 < EVCC_KANAL_GUT_MIN):
+                continue
+            x = ('fehler', v['grund'], gut)   # EVCC_KANAL_STOPP_V1: der neue Versuch zaehlt erst, wenn er haelt
         elif EVCC_KANAL_STUMM.match(js(k.get('status'))):
             x = ('stumm', '')
         else:
-            t = re.sub(r'^(FEHLER|STOPP):? *(Geraet nicht lesbar: )?(RuntimeError: )?', '', js(k.get('status')))
-            x = ('fehler', re.sub(r' (\(battery.devices.*|-- nichts geschrieben)$', '', t)[:100])
+            t = re.sub(r'^(FEHLER|STOPP):? *(Geraet nicht lesbar: |zweiter Schreiber: )?(RuntimeError: )?', '', js(k.get('status')))
+            t = re.sub(r' (\(battery.devices.*|-- nichts geschrieben|-- stellt nicht( mehr)?)$', '', t)
+            x = ('fehler', next((w for m, w in EVCC_KANAL_WORTE if EVCC_KANAL_STOPP and re.search(m, t)), t)[:100])
             if seit and isinstance(v.get('grund'), str):   # schon gemeldet: der Text bleibt, auch wenn der Treiber die Ursache jetzt anders nennt
                 x = ('fehler', v['grund'])
-        out[sw] = (x[0], seit or L.jetzt, x[1])
+        out[sw] = (x[0], seit or L.jetzt, x[1]) + x[2:]
     L._c[EVCC_KANAL_MERKER] = out
     return out
+
+
+def evcc_kanal_merker(L):   # EVCC_KANAL_V1
+    """der Merker des Stands: seit wann, der Grund sobald gemeldet, seit wann es wieder gut aussieht"""
+    return {x: dict({'seit': v[1]}, **({'grund': v[2]} if v[0] == 'fehler' and (L.jetzt - v[1]) / 60 >= EVCC_KANAL_MIN else {'art': v[0]} if v[0] != 'fehler' else {}), **({'gut': v[3]} if v[3:] else {}))
+            for x, v in evcc_kanal_stand(L).items()}
 
 
 def evcc_kanal_texte(L):   # EVCC_KANAL_V1
@@ -3359,8 +3378,12 @@ def evcc_kanal_texte(L):   # EVCC_KANAL_V1
     if weg and reif(weg) and not any(isinstance(k, dict) and L.jetzt - ts(k.get('stand'), 0) > GERAET_KANAL_MAX_S for k in ha):
         out.append((satz([EVCC_KANAL_NAMEN[x] for x in weg]) + ' seit ' + _eingang_uhr(min(S_[x][1] for x in weg)) + ' -- ' +
                     ('die Adresse von evcc fehlt in der App' if getattr(L, 'evcc_da', True) is False else 'die App erreicht die Steuerung ueber evcc nicht, bitte die App neu starten'), weg))
+    try:
+        hut = bool(r_evcc_hut(L))
+    except Exception:   # noqa: BLE001 -- dort gibt es diesen Zeugen nicht
+        hut = False
     for x in A:
-        if x in S_ and S_[x][0] == 'fehler' and reif([x]):
+        if x in S_ and S_[x][0] == 'fehler' and reif([x]) and not (hut and x != 'sg_ready' and any(S_[x][2] == w for _m, w in EVCC_KANAL_WORTE[2:])):   # das sagt schon evcc_hut
             out.append((satz([EVCC_KANAL_NAMEN[x]]) + ' seit ' + _eingang_uhr(S_[x][1]) + ' -- ueber evcc: ' + S_[x][2], [x]))
     return out
 
@@ -3816,11 +3839,14 @@ def h_anlauf_fehlt(L):   # SYSCHECK_V30
     return []
 
 
+GERAETE_LERNT = 'AUS: noch kein Geraeteprofil gelernt'   # vt_05_geraete.py, Wort fuer Wort: steht dahinter ein Grund, ist etwas faul
+
+
 @hinweis('h_verteiler_geraete', r'^Verteiler-Geraete: ')
 def h_verteiler_geraete(L):   # SYSCHECK_V30
     v = L.z(L.n('aus.verteiler'))
     g = v.attributes.get('geraete_status') if v is not None else None
-    return ['Verteiler-Geraete: ' + js(g)[:160]] if (g is not None and not js(g).startswith(('OK', 'AUS: keine '))) else []   # FREMD_KLAR_V1: kein Geraet ist kein Fehler
+    return ['Verteiler-Geraete: ' + js(g)[:160]] if (g is not None and not js(g).startswith(('OK', 'AUS: keine ')) and js(g) != GERAETE_LERNT) else []   # FREMD_KLAR_V1: kein Geraet ist kein Fehler, Lernen auch nicht
 
 
 @hinweis('h_lauf_protokoll', r'^Lauf-Protokoll')
@@ -4157,13 +4183,20 @@ def h_verteiler_rueckfall(L):   # SYSCHECK_V53 (Fehlerkanaele des Verteilers V88
     return out
 
 
-@hinweis('h_lastprofil', r'^Lastprofil der Planung noch aus der Angabe des Standorts: ')
-def h_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1 (Hinweis)
+@hinweis('h_lastprofil', r'^Lastprofil der Planung( noch aus der Angabe des Standorts)?: ', r'^Wie viel Strom das Haus gerade braucht', r'^Home Assistant liefert zu wenig Verlauf des Stromverbrauchs')
+def h_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1 (Hinweis); KALT_WEITER_V1 (zeitreihe.py, 23.12.2026): der Plan laeuft auch ohne Messung weiter, der Grund steht hier
     e = L.n('aus.zeitreihe_plan_48h')
     pu, q = L.a(e, 'publiziert_um'), L.a(e, 'last_quelle')
-    if q is not None and pu is not None and (L.jetzt - ts(pu, 0)) / 60 <= S['lxc_max_min'] and js(q).startswith('ZU WENIG'):
-        return ['Lastprofil der Planung noch aus der Angabe des Standorts: ' + js(q)[10:160]]
-    return []
+    if q is None or pu is None or (L.jetzt - ts(pu, 0)) / 60 > S['lxc_max_min'] or not js(q).startswith('ZU WENIG'):
+        return []
+    t = js(q)[10:]
+    weiter, tot = 'gilt weiter' in t, 'Verbrauch nicht gemessen' in t   # die Worte aus zeitreihe.py (profil_status, QUELLE_TOT_TEXT, VERLAUF_TEXT)
+    if _fremd(L):   # am neuen Haus ist das Lernen normal: nur sagen, wenn der Verbrauch oder sein Verlauf fehlt
+        if t.startswith('Verlauf fehlt'):
+            return ['Home Assistant liefert zu wenig Verlauf des Stromverbrauchs, der Plan rechnet so lange mit dem zuletzt gelernten Verbrauch -- bleibt das so, bitte den Recorder in Home Assistant pruefen']
+        return ['Wie viel Strom das Haus gerade braucht, laesst sich nicht messen, der Plan rechnet so lange mit '
+                + ('dem zuletzt gelernten Verbrauch' if weiter else 'der Angabe zum Verbrauch') + ' -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen'] if tot else []
+    return ['Lastprofil der Planung' + ('' if weiter or tot else ' noch aus der Angabe des Standorts') + ': ' + t[:150]]
 
 
 def muster_h_aufloesen(ms, L):
@@ -4222,7 +4255,7 @@ OHNE_RECHNER = True   # OHNE_RECHNER_V1 (WAECHTER_V13). Rueckweg: sed -i 's/^OHN
 # FREMD_KLAR_V1 (23.12.2026, Gesamtpruefung P5-B4: an 79 von 79 gesunden Testhaeusern gelb): dazu Hinweise, die dort nur sagten, dass die Regler der HA-Pakete oder ein
 # gelernter Wert noch fehlen (der Plan rechnet dann richtig mit seinen Vorgaben), oder die nur dem Entwickler etwas sagen.
 FREMD_KLAR = True   # Rueckweg: sed -i 's/^FREMD_KLAR = True/FREMD_KLAR = False/' motor/waechter.py
-FREMD_KLAR_STILL = ('h_text_leck', 'h_lastprofil')   # h_verteiler_akku und h_verteiler_rueckfall nennen dort nur echte Ausfaelle
+FREMD_KLAR_STILL = ('h_text_leck',)   # h_verteiler_akku, h_verteiler_rueckfall und h_lastprofil nennen dort nur echte Ausfaelle
 OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_wp', 'wunsch_eta', 'lxc_zeuge',
                       'h_3em', 'h_kaelte_voraus', 'h_kern', 'h_lauf_protokoll', 'h_prognose_quelle')
 OHNE_RECHNER_GRUND = 'ohne Rechner: der Erzeuger dieser Gr\u00f6\u00dfe l\u00e4uft nur auf dem Rechner bzw. in den HA-Paketen des Referenzstandorts'
@@ -4426,7 +4459,7 @@ def stand_rechnen(L, erg, herb):
             st_[LADEN_FEHLT_MERKER] = lf_
     if L.extra.get('evcc_kanaele'):   # EVCC_KANAL_V1: der Merker nur, solange etwas nicht folgt
         try:
-            ek_ = {x: dict({'seit': v[1]}, **({'grund': v[2]} if v[0] == 'fehler' and (L.jetzt - v[1]) / 60 >= EVCC_KANAL_MIN else {})) for x, v in evcc_kanal_stand(L).items()}
+            ek_ = evcc_kanal_merker(L)
         except Exception as e:
             ek_ = L.vorher.get(EVCC_KANAL_MERKER)
             fehler.append('%s: %s' % (EVCC_KANAL_MERKER, type(e).__name__))
@@ -5716,6 +5749,8 @@ def verlaeufe(ck, verlauf):   # EINGANG_TOT_V1: mehrere Tage am Stueck
     ck([x_[0] for x_ in n_] == [1350], 'Verlauf: kurze Luecke am Abend, der Akku stirbt um acht -> am selben Abend (%s)' % n_)
     n_, l_ = verlauf(lambda mi: dict(pv(mi), **({} if hell(mi) or mi % 1440 == 1320 else dict.fromkeys(('netz.w', 'akku.lade_w', 'akku.entlade_w'), 'unavailable'))), 2.5)
     ck(n_ == [] and l_ == [], 'Verlauf: Netzzaehler und Akku-Leistung schlafen mit und antworten nachts einmal -> still (%s)' % n_)
+    n_, l_ = verlauf(lambda mi: dict(pv(mi), **({} if mi < 480 or hell(mi) or mi % 1440 == 1140 else dict.fromkeys(('netz.w', 'akku.lade_w', 'akku.entlade_w'), 'unavailable'))), 2.5)
+    ck(n_ == [] and l_ == [], 'Verlauf: Netzzaehler und Akku-Leistung schlafen mit und antworten nachts einmal -> still, auch in der ersten Nacht (vor SCHLAF_SPAET_V1) (%s)' % n_)
 
 
 def selbsttest_akku_blind(ck, j):   # AKKU_BLIND_MELDEN_V1: drei Tage, alle 15 min ein Takt; Sonne 08:00 bis 16:00
@@ -5751,7 +5786,7 @@ def selbsttest_akku_blind(ck, j):   # AKKU_BLIND_MELDEN_V1: drei Tage, alle 15 m
         return aus
     nachts = lambda mi: mi >= 480 and not 480 <= mi % 1440 < 960
     immer = lambda mi: mi >= 600
-    kurz = lambda mi: nachts(mi) and mi % 1440 != 1200
+    kurz = lambda h: lambda mi: nachts(mi) and mi % 1440 != 60 * h   # 18 Uhr: vor AKKU_BLIND_NACHT_S, sonst gilt der Schlaf schon als bekannt (SCHLAF_SPAET_V1)
     Lv = fall_lage(_et({}), TAB_TEST, kat, j)
     ck(_ohne_verweis(Lv, 'a fehlt (Div. 139)') == 'a fehlt' and _ohne_verweis(fall_lage({}, TAB_TEST, kat, j), 'a fehlt (Div. 139)') == 'a fehlt (Div. 139)', 'P1-C15: keine internen Nummern am fremden Haus')
     ck(len({merk_schluessel(x + ' Hausakku meldet keinen Ladestand seit 10.11. 09:00 -- der Plan') for x in ('Der', 'Ein')}) == 1, 'AKKU_BLIND_MELDEN_V1: ein Schluessel fuer Der und Ein')
@@ -5763,7 +5798,8 @@ def selbsttest_akku_blind(ck, j):   # AKKU_BLIND_MELDEN_V1: drei Tage, alle 15 m
             ('dreissig Minuten weg (Neustart)', [], dict(blind=lambda mi: 600 <= mi < 630)),
             ('kommt wieder: Entwarnung', [(645, 1), (900, 0)], dict(blind=lambda mi: 600 <= mi < 900)),
             ('schlaeft jede Nacht mit der PV', [], dict(blind=nachts, pv=nachts)),
-            ('schlaeft jede Nacht und antwortet zwischendurch', [], dict(blind=kurz, pv=nachts)),
+            ('schlaeft jede Nacht und antwortet zwischendurch', [], dict(blind=kurz(20), pv=nachts)),
+            ('schlaeft jede Nacht und antwortet schon um 18 Uhr', [], dict(blind=kurz(18), pv=nachts)),
             ('schlaeft ein und wacht nicht mehr auf: drei Stunden nach Sonnenaufgang', [(1440 + 675, 1)], dict(blind=lambda mi: mi >= 960, pv=nachts)),
             ('der Plan faellt dazwischen aus: das sagt Kein Plan, die Meldung bleibt', [(645, 1)], dict(blind=immer, ohne_plan=lambda mi: 900 <= mi < 960)),
             ('mit Rechner, schlaeft jede Nacht, die PV zeigt 0 W: einmal gemeldet, dann bekannt', [(1005, 1), (1920, 0)], dict(blind=nachts, tage=4)),
@@ -6216,8 +6252,42 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
        == [E + 'Waermepumpe, Hausakku und Autoladen folgen dem Plan nicht, bitte evcc pruefen'], 'EVCC_KANAL_V1: evcc ganz weg -> eine Meldung')
     ck(r([K(wp, WEG), K(ak)]) == [E + 'Waermepumpe folgt dem Plan nicht, bitte evcc pruefen'], 'EVCC_KANAL_V1: nur wer nicht folgt, wird genannt')
     ck(r([K(wp, LEER), K(ra)]) == ['Waermepumpe folgt dem Plan nicht seit ' + U(-300) + ' -- ueber evcc: kein Waerme-Ladepunkt in evcc'], 'EVCC_KANAL_V1: evcc da, aber ohne Waerme-Ladepunkt')
-    ck(r([K(ak, 'STOPP: keine steuerbare Batterie in evcc (battery.devices: 0, steuerbar: 0) -- stellt nicht')])[0].endswith('-- ueber evcc: keine steuerbare Batterie in evcc') and r([K(ak, 'STOPP: Test laeuft')]) == [],
+    ck(r([K(ak, 'STOPP: keine steuerbare Batterie in evcc (battery.devices: 0, steuerbar: 0) -- stellt nicht')])[0].endswith('-- ueber evcc: keine steuerbare Batterie in evcc') and r([K(ak, 'ABGELEHNT: x')]) == [],
        'EVCC_KANAL_V1: evcc da, aber ohne steuerbaren Akku')
+    Q = {'folge': 'FEHLER: batteryMode normal folgt dem externen Modus hold seit 41 s nicht (Grenze ein Intervall + 10 s = 40 s; evcc konnte die Batterie nicht stellen) -- Heilung gelungen: x',
+         'ruhe': 'STOPP: Ruhe nach Folge-Befund bis 10:11:12 (batteryMode normal folgt) -- stellt nicht', 'ok': 'OK: halten geschrieben', 'test': 'STOPP: TEST: Stellweg-Test laeuft bis 10:11 -- nichts gestellt -- stellt nicht',
+         'opt': 'STOPP: zweiter Schreiber: evcc-Optimierer an (optimizer=True, optimizerAutomatic=battery) -- stellt nicht mehr',
+         'pv': 'STOPP: zweiter Schreiber: evcc regelt den Waerme-Ladepunkt 2 selbst (Modus pv) -- in evcc auf Aus stellen -- stellt nicht mehr',
+         'hand': 'STOPP: zweiter Schreiber: 2 Aenderungen von aussen in 6 h -- ein zweiter Schreiber stellt dieselben Werte; erst abschalten -- stellt nicht mehr'}
+    satz_ = lambda n, t: [n + ' folgt dem Plan nicht seit ' + U(-300) + ' -- ueber evcc: ' + t]   # noqa: E731
+    ck(r([K(ak, Q['test'])]) == [] and r([K(ak, Q['opt'])]) == satz_('Hausakku', EVCC_KANAL_WORTE[2][1]) and r([K(wp, Q['hand'])]) == satz_('Waermepumpe', EVCC_KANAL_WORTE[1][1])
+       and r([K(wp, Q['pv'])]) == satz_('Waermepumpe', 'evcc regelt den Waerme-Ladepunkt 2 selbst (Modus pv) -- in evcc auf Aus stellen'), 'EVCC_KANAL_STOPP_V1: ein zweiter Schreiber wird gemeldet, ein Schalt-Test nicht')
+    fo, ru, ok_ = Q['folge'], Q['ruhe'], Q['ok']
+
+    def folge_(S_):
+        v, aus = {}, []
+        for n, st in enumerate(S_):
+            L = Lage({}, j + 300 * n, TAB_TEST, Katalog(KatAttrappe()), vorher=v, extra={'evcc_kanaele': [K(ak, st, alter=30 - 300 * n)], 'geraete': []})
+            aus.append(len(r_geraet_zeuge(L)))
+            m = json.loads(json.dumps(evcc_kanal_merker(L)))
+            v = {EVCC_KANAL_MERKER: m} if m else {}
+        return aus
+    ck([folge_(x) for x in ([ok_, ru, ru, ru, ok_, ru, ru, ru, ok_, ok_, ok_, ok_], [fo, ok_, ok_], [ru, ru, ok_, Q['test']])] == [[0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0], [0, 0, 0], [0, 1, 1, 0]],
+       'EVCC_KANAL_STOPP_V1: evcc stellt den Akku nicht um -> eine Meldung ueber die Ruhe und den neuen Versuch hinweg, weg nach zehn guten Minuten (%s)' % folge_([ok_, ru, ru, ru, ok_, ru, ru, ru, ok_, ok_, ok_, ok_]))
+    be = 'BEENDET: Schatten -- nichts zurueckgenommen'
+    ck([folge_(x) for x in ([ru, ru, be, ru, be, ok_, ok_, ok_], [WEG, WEG, be, WEG], [be, be, be], [LEER, LEER, be, 'OK: steht'], [ru, be, ru, ru])] == [[0, 1, 1, 1, 1, 1, 1, 0], [0, 1, 1, 1], [0, 0, 0], [0, 1, 1, 0], [0, 0, 0, 1]],
+       'EVCC_KANAL_STOPP_V1: ein Neustart der App loescht die Meldung nicht, beginnt aber auch keine')
+    v = {EVCC_KANAL_MERKER: {ak: {'seit': j - 900, 'grund': 'x'}}}
+    ck([len(r_geraet_zeuge(Lage({}, j, TAB_TEST, Katalog(KatAttrappe()), vorher=v, extra={'evcc_kanaele': [K(ak, be, alter=a_)]}))) for a_ in (30, 400)] == [1, 1]
+       and '-- die App erreicht' in r([K(ak, be, alter=400)])[0], 'EVCC_KANAL_STOPP_V1: bleibt es bei BEENDET, laeuft der Treiber nicht')
+    ck(r([K(ak, fo)]) == satz_('Hausakku', EVCC_KANAL_WORTE[0][1]), 'EVCC_KANAL_STOPP_V1: der Folge-Befund in Klartext')
+    alt_h, m_ = globals()['r_evcc_hut'], []
+    globals()['r_evcc_hut'] = lambda L: ['evcc kann den Hausakku mitsteuern']   # noqa: E731
+    try:
+        m_ = [r([K(ak, Q['opt'])]), len(r([K(ak, fo)])), len(r([K(wp, Q['opt'])]))]
+    finally:
+        globals()['r_evcc_hut'] = alt_h
+    ck(m_ == [[], 1, 1], 'EVCC_KANAL_STOPP_V1: den Optimierer am Akku meldet schon evcc_hut (%s)' % m_)
     ck(r([K(wp, LEER)], grund='alt')[0].endswith(': alt') and r([K(wp, LEER), K(ak, 'FEHLER: Schreiben: y')])[1:] == ['Hausakku folgt dem Plan nicht seit ' + U(-300) + ' -- ueber evcc: Schreiben: y'],
        'EVCC_KANAL_V1: der gemeldete Grund bleibt; zwei Ursachen, zwei Meldungen')
     ck(r([K(wp, alter=299)]) == [] and r([K(wp, alter=400), K(ak, alter=400)]) == ['Waermepumpe und Hausakku folgen dem Plan nicht seit ' + U(-300) + ' -- die App erreicht die Steuerung ueber evcc nicht, bitte die App neu starten'],
@@ -6263,7 +6333,7 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
             json.dump({'status': st, 'stand': I(300 * n_ - 30)}, open(os.path.join(sh, 'treiber', wp, 'kanal.json'), 'w'))
             D.append(lauf(sh, j + 300 * n_, **kw)[0])
         t = [d_['regeln']['geraet_zeuge']['texte'] for d_ in D]
-        ck([len(x) for x in t] == [0, 1, 1, 0] and D[0]['stand'][EVCC_KANAL_MERKER] == {wp: {'seit': j}} and D[2]['stand'][EVCC_KANAL_MERKER][wp]['grund'] and EVCC_KANAL_MERKER not in D[3]['stand'],
+        ck([len(x) for x in t] == [0, 1, 1, 0] and D[0]['stand'][EVCC_KANAL_MERKER] == {wp: {'seit': j, 'art': 'stumm'}} and D[2]['stand'][EVCC_KANAL_MERKER][wp]['grund'] and EVCC_KANAL_MERKER not in D[3]['stand'],
            'EVCC_KANAL_V1: ganzer Lauf ohne andere Geraete, Merker kommt und geht (%s)' % t)
         ck(D[1]['anzeige']['befunde'].count(worte(t[1][0])) == 1 and '%sber evcc: kein W%srme' % (_UE, _AE) in worte(t[2][0]), 'EVCC_KANAL_V1: Klartext in der Anzeige')
     finally:
@@ -6402,6 +6472,10 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("    return FREMD_KLAR and getattr(L, 'melder', None) == 'integration'", "    return FREMD_KLAR", 'FREMD_KLAR: auch mit Rechner'),
     ("(k in OHNE_RECHNER_STILL or FREMD_KLAR and k in FREMD_KLAR_STILL)", "k in OHNE_RECHNER_STILL", 'FREMD_KLAR: Rueckfaelle der HA-Pakete gelb'),
+    ("+ ' -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen'] if tot else []", "+ ' -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen']", 'KALT_WEITER_V1: am neuen Haus gelb, solange es lernt'),
+    ("+ ' -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen'] if tot else []", "+ ' -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen'] if False else []", 'KALT_WEITER_V1: fehlender Verbrauch verschwiegen'),
+    ("        if t.startswith('Verlauf fehlt'):", "        if False:", 'KALT_WEITER_V1: fehlender Verlauf verschwiegen'),
+    ("('dem zuletzt gelernten Verbrauch' if weiter else", "('dem zuletzt gelernten Verbrauch' if not weiter else", 'KALT_WEITER_V1: Angabe und Gelerntes vertauscht'),
     ("startswith(('OK', 'AUS: keine '))", "startswith('OK')", 'FREMD_KLAR: ohne Geraete gelb'),
     ("startswith(('OK', 'AUS: keine '))", "startswith(('OK', 'AUS'))", 'FREMD_KLAR: jedes AUS still'),
     ("        if _erster_plan(L):   # das", "        if False:   # das", 'FREMD_KLAR: gleich nach dem Uebernehmen rot'),
@@ -6420,7 +6494,15 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("    return isinstance(v, dict) and bool(_eingang_zahl(v.get(name))) and (hell", "    return False and (hell", 'SCHLAF_MIT_PV_V1: die PV wacht zuerst auf'),
     ("L.jetzt - t >= GERAET_HAND_AUS_MIN * 60", "L.jetzt - t >= 0", 'HAND_AUS_V1: ein kurzes Aus meldet'),
     ("/ 60 >= EVCC_KANAL_MIN\n    satz", "/ 60 >= 0\n    satz", 'EVCC_KANAL_V1: ein Aussetzer meldet sofort'),
-    ("startswith(('FEHLER', 'STOPP: keine steuerbare Batterie')):", "startswith('FEHLER'):", 'EVCC_KANAL_V1: evcc ohne steuerbaren Akku bleibt still'),
+    ("elif js(k.get('status')).startswith('BEENDET') and seit and", "elif False and seit and", 'EVCC_KANAL_STOPP_V1: ein Neustart der App loescht die Meldung'),
+    ("else {'art': v[0]} if v[0] != 'fehler' else {})", "else {})", 'EVCC_KANAL_STOPP_V1: nach dem Neustart fehlt, dass evcc nicht antwortet'),
+    ("re.match('STOPP: (?!TEST)',", "re.match('STOPP: ',", 'EVCC_KANAL_STOPP_V1: ein Schalt-Test meldet'),
+    ("and not (EVCC_KANAL_STOPP and re.match(", "and not (False and re.match(", 'EVCC_KANAL_STOPP_V1: zweiter Schreiber und Ruhe bleiben still'),
+    ("(L.jetzt - gut) / 60 < EVCC_KANAL_GUT_MIN", "False", 'EVCC_KANAL_STOPP_V1: jeder neue Versuch ist eine Entwarnung'),
+    ("(L.jetzt - gut) / 60 < EVCC_KANAL_GUT_MIN", "True", 'EVCC_KANAL_STOPP_V1: nie eine Entwarnung'),
+    ("not (hut and x != 'sg_ready'", "not (False and x != 'sg_ready'", 'EVCC_KANAL_STOPP_V1: zwei Meldungen fuer den Optimierer'),
+    ("and js(g) != GERAETE_LERNT)", "and not js(g).startswith(GERAETE_LERNT))", 'GERAETE_LERNT: unglaubhaft Gelerntes bleibt still'),
+    ("and js(g) != GERAETE_LERNT)", ")", 'GERAETE_LERNT: ein neues Haus bekommt tagelang einen Hinweis'),
     ("    ja = ja | {EINGANG_WALLBOX} if stumm else ja\n", "", 'EVCC_KANAL_V1: zweite Meldung fuer die Wallbox'),
     ("if EINGANG_WALLBOX in ja and not stumm:", "if EINGANG_WALLBOX in ja:", 'EVCC_KANAL_V1: zweite Meldung aus eingang_tot'),
     ("            if 'hausakku' in n:", "            if False:", 'EVCC_KANAL_V1: laden_fehlt meldet dasselbe noch einmal'),
@@ -7622,6 +7704,8 @@ FAELLE_H = [
      ['Das Warmwasser hat keinen Temperaturfuehler, bitte unter Konfigurieren eintragen -- so lange heizt der Plan es nur mit uebrigem Solarstrom']),
     ('h_ww_fuehler', 'fremdes Haus, Fuehler tot', dict(_FR, **_ve(eingang_ersatz='WW-Fuehler unlesbar, WW voll angenommen (sensor: unavailable)')), ['Der Temperaturfuehler im Warmwasser liefert seit ueber einer Stunde keinen Wert']),
     ('h_verteiler_geraete', 'keine Geraete', _ve(geraete_status='AUS: keine Ger\u00e4te an diesem Standort'), []),
+    ('h_verteiler_geraete', 'neues Haus lernt noch', _ve(geraete_status='AUS: noch kein Geraeteprofil gelernt'), []),
+    ('h_verteiler_geraete', 'lernt nicht, mit Grund', _ve(geraete_status='AUS: noch kein Geraeteprofil gelernt . gelernt unglaubhaft und nicht benutzt: X'), ['Verteiler-Geraete: AUS: noch kein']),
     ('h_verteiler_geraete', 'aus anderem Grund', _ve(geraete_status='AUS: Preisreihe fehlt'), ['Verteiler-Geraete: AUS']),
     ('h_verteiler_akku', 'fremdes Haus', dict(_FR, **_ve(entlade_quelle="Rueckfall 0.864 = byd_wirkungsgrad: [Errno 2] No such file")), []),
     ('h_verteiler_akku', 'fremdes Haus, Lernwert alt', dict(_FR, **_ve(entlade_quelle='Rueckfall 0.864 = byd_wirkungsgrad: Lerner 200 h alt')),
@@ -7636,6 +7720,14 @@ FAELLE_H = [
     ('h_ww_fuehler', 'fremdes Haus, Boiler am Puffer', dict(_FR, **_ve(eingang_ersatz='WW-Fuehler unlesbar, aus dem Puffer geschaetzt (sensor: unavailable)')),
      ['Der Temperaturfuehler im Warmwasser liefert seit ueber einer Stunde keinen Wert -- so lange schaetzt die App die Temperatur aus dem Pufferspeicher']),
     ('h_lastprofil', 'fremdes Haus, noch am Lernen', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-60}', 'last_quelle': 'ZU WENIG: 3 Tage'}}}), []),
+    ('h_lastprofil', 'fremdes Haus, Datenbank neu', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-60}', 'last_quelle': 'ZU WENIG: das Lastprofil vom 1.1. gilt weiter . die Langzeitstatistik hat nur 3 Stunden'}}}), []),
+    ('h_lastprofil', 'fremdes Haus, Verbrauch fehlt am ersten Tag', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-60}', 'last_quelle': 'ZU WENIG: Verbrauch nicht gemessen (x) . Startprofil aus der Angabe'}}}),
+     ['Wie viel Strom das Haus gerade braucht, laesst sich nicht messen, der Plan rechnet so lange mit der Angabe zum Verbrauch -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen']),
+    ('h_lastprofil', 'fremdes Haus, Verbrauch fehlt, schon gelernt', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-60}', 'last_quelle': 'ZU WENIG: Verbrauch nicht gemessen (x) . das Lastprofil vom 1.1. gilt weiter'}}}),
+     ['Wie viel Strom das Haus gerade braucht, laesst sich nicht messen, der Plan rechnet so lange mit dem zuletzt gelernten Verbrauch -- bleibt das so, bitte Netzzaehler und Wechselrichter pruefen']),
+    ('h_lastprofil', 'fremdes Haus, Verlauf fehlt', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-60}', 'last_quelle': 'ZU WENIG: Verlauf fehlt . das Lastprofil vom 1.1. gilt weiter . x'}}}),
+     ['Home Assistant liefert zu wenig Verlauf des Stromverbrauchs, der Plan rechnet so lange mit dem zuletzt gelernten Verbrauch -- bleibt das so, bitte den Recorder in Home Assistant pruefen']),
+    ('h_lastprofil', 'fremdes Haus, Verbrauch fehlt, Plan alt', dict(_FR, **{'aus.zeitreihe_plan_48h': {'a': {'publiziert_um': '{T-2760}', 'last_quelle': 'ZU WENIG: Verbrauch nicht gemessen'}}}), []),
     ('h_text_leck', 'fremdes Haus', dict(_FR, **_ve(text_leck='status: Deckel')), []),
     ('h_ww_fuehler', 'WW unlesbar', _ve(eingang_ersatz='WW-Fuehler unlesbar seit 70 min'), ['Warmwasser-Fuehler (Ohmpilot) laenger als 60 min unlesbar']),
     ('h_ww_fuehler', 'ohne Plan still', {'aus.verteiler': {'lu': 2760, 'a': {'eingang_ersatz': 'WW-Fuehler unlesbar'}}}, []),
@@ -7809,6 +7901,10 @@ FAELLE_H = [
     ('h_verteiler_rueckfall', 'gute Werte', _ve(kurve='OK', aufheiz='aus: kein Bedarf', stellschrauben='OK'), []),
     ('h_lastprofil', 'ZU WENIG', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: Startprofil 3 kWh/Tag'}}},
      ['Lastprofil der Planung noch aus der Angabe des Standorts: Startprofil 3 kWh/Tag']),
+    ('h_lastprofil', 'das gemessene Profil gilt weiter', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: Verlauf fehlt . das Lastprofil vom 1.1. gilt weiter'}}},
+     ['Lastprofil der Planung: Verlauf fehlt . das Lastprofil vom 1.1. gilt weiter']),
+    ('h_lastprofil', 'Quelle tot am ersten Tag', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: Verbrauch nicht gemessen (x) . Startprofil'}}},
+     ['Lastprofil der Planung: Verbrauch nicht gemessen (x) . Startprofil']),
     ('h_lastprofil', 'Plan alt', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: x', 'publiziert_um': '{T-2760}'}}}, []),
 ]
 

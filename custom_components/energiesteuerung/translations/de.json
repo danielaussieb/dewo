@@ -254,7 +254,7 @@
       "zeiten_teurer": "Der Nachtpreis ist h\u00f6her als der Tagpreis. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
       "griff_relais": "Hier geht nur ein Relais, also ein Schalter aus Home Assistant.",
       "relais_gleich": "Das ist dasselbe Relais wie oben. Zum Sperren braucht es ein zweites.",
-      "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins: beide Felder leeren und zweimal auf den Knopf unten \u2013 dann plant die App die W\u00e4rmepumpe nur."
+      "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",

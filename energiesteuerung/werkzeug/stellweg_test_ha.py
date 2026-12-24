@@ -86,6 +86,13 @@ UNVERAENDERT_TEST = True   # UNVERAENDERT_TEST_V1 (V8, 21.12.2026): ein Geraet m
 # 'nichts zu testen', ein solches Geraet kam nie durch den Test und liess sich nie einschalten. Rueckweg: sed -i 's/^UNVERAENDERT_TEST = True/UNVERAENDERT_TEST = False/' werkzeug/stellweg_test_ha.py
 LEISTUNG_TEST = True   # LEISTUNG_TEST_V1 (V8): stufenloser Leistungssteller (art leistung): unveraendert, dann -- nur wenn er auf 0 steht -- kurz die kleinste Leistung und zurueck auf 0.
 # Rueckweg: sed -i 's/^LEISTUNG_TEST = True/LEISTUNG_TEST = False/' werkzeug/stellweg_test_ha.py (dann KEIN TEST)
+WIRKUNG_OFFEN = True   # WIRKUNG_OFFEN_V1 (23.12.2026): wo der Test nur den bestehenden Wert noch einmal sendet, besteht er auch mit einem toten Relais -- dann sagt er, was er nicht
+# geprueft hat (Bericht nicht_geprueft, Oberflaeche offen). Rueckweg: sed -i 's/^WIRKUNG_OFFEN = True/WIRKUNG_OFFEN = False/' werkzeug/stellweg_test_ha.py
+OFFEN_WP = ('Gepr\u00fcft ist nur, dass Home Assistant den Befehl annimmt. Ob die W\u00e4rmepumpe wirklich folgt, zeigt erst das erste Schalten: '
+            'Schau dann einmal nach.')
+OFFEN_GERAET = ('Gepr\u00fcft ist nur, dass Home Assistant den Befehl annimmt. Ob das Ger\u00e4t wirklich folgt, zeigt erst das erste Schalten: '
+                'Schau dann einmal nach.')
+OFFEN_ARTEN = {'wp': OFFEN_WP, 'profil': OFFEN_WP, 'betriebsart': OFFEN_GERAET, 'thermostat': OFFEN_GERAET}
 FERNSTART_KNOPF_DOM = ('button', 'input_button', 'script', 'select', 'input_select')   # START_WEGE_V1: Auswahl mit option; mit schalten.aktion ist der Kontakt der Status
 WIRKUNG_TEST = True   # WIRKUNG_TEST_V1 (22.12.2026): waehrend der Griff steht, muss die gemessene Leistung des Akkus folgen. Rueckweg: sed -i 's/^WIRKUNG_TEST = True/WIRKUNG_TEST = False/' werkzeug/stellweg_test_ha.py
 WIRKUNG_WARTE_S = 90.0   # so lange wartet der Test auf die Messung
@@ -1014,6 +1021,9 @@ class Lauf(object):
                         schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr, ruhe_text(gr, w0))
                         if not gr:
                             raise Abbruch('der Rueckweg kommt nicht zur Ruhe (Rueck-Sync?)')
+                if WIRKUNG_OFFEN and b['art'] in OFFEN_ARTEN:   # WIRKUNG_OFFEN_V1
+                    B['nicht_geprueft'] = OFFEN_ARTEN[b['art']]
+                    A_.fertig('3', None, 'Ob das Ger\u00e4t folgt: nicht gepr\u00fcft', offen=B['nicht_geprueft'])
                 if b['art'] == 'fernstart':   # FERNSTART_TEST_V1: nichts senden -- noch einmal lesen
                     A_.los('2')
                     kz_ = self.ha.zustand(b['knopf'])
@@ -1180,6 +1190,8 @@ def anzeige_plan(b, ist, art):   # SCHALT_TEST_V1: die Schritte in der Reihenfol
                 ('d', 'Zur\u00fcck auf %s' % sa.wert_text(w0))] + ([('e', 'Best\u00e4tigung vom Ger\u00e4t abwarten'), ('f', 'Warten, bis der Wert ruhig steht')] if b['bestaetige'] else [])]
     if b['art'] == 'fernstart':
         P.append(('2', 'Start-Knopf und Zustand des Ger\u00e4ts lesen'))
+    if WIRKUNG_OFFEN and b['art'] in OFFEN_ARTEN:   # WIRKUNG_OFFEN_V1
+        P.append(('3', 'Ob das Ger\u00e4t folgt'))
     if b['art'] == 'akku':
         G = b['probe'][1]
         P += [('4.%d' % (j + 1), 'Werte \u00fcbernehmen' if w_ == 'press' else '%sKurz auf \u201e%s\u201c stellen' % (N.get(e_, ''), sa.wert_text(w_))) for j, (e_, w_) in enumerate(G)]
@@ -1979,6 +1991,7 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
     chk('UNVERAENDERT_TEST_V1: Betriebsart an einer Auswahl -> bestanden, ein Dienst (%s)' % (log,), rc == 0 and len(log) == 1 and log[0][1] == 'select_option')
     rc, log, be, zl, h = lauf('ding_ww', B, lambda h: h.setze('water_heater.t_ww', 'unavailable'))
     chk('UNVERAENDERT_TEST_V1: Betriebsart nicht lesbar -> KEIN TEST, nichts gesendet', rc == 1 and not log and any('KEIN TEST' in z for z in zl))
+    chk('WIRKUNG_OFFEN_V1: Betriebsart: der Bericht nennt, was er nicht geprueft hat', lauf('ding_ww', B, lambda h: h.setze('water_heater.t_ww', 'eco', temperature=48))[2].get('nicht_geprueft') == OFFEN_GERAET)
     W = {'id': 'wp', 'stellweg': 'sg_ready', 'schalten': {'art': 'wp', 'normal': 'frei', 'griffe': {
         'anheben': [{'entity': 'climate.t_wp', 'plus': 2}, {'entity': 'number.t_soll', 'plus': 2}], 'sperren': [{'entity': 'switch.t_sperre', 'wert': 'on'}, {'entity': 'climate.t_wp', 'wert': 15}]}}}
 
@@ -1990,6 +2003,7 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
     chk('UNVERAENDERT_TEST_V1: Waermepumpe ueber Griffe -> bestanden, je Entity einmal der bestehende Wert, die Sperre nie an (%s)' % (log,),
         rc == 0 and be['ergebnis'] == 'bestanden' and len(log) == 3 and log[0][1] == 'set_temperature' and log[0][2]['temperature'] == 21.5
         and [x[1] for x in log[1:]] == ['set_value', 'turn_off'] and float(log[1][2]['value']) == 35.0)
+    chk('WIRKUNG_OFFEN_V1: Waermepumpe: bestanden, aber der Bericht sagt, dass ihre Reaktion nicht geprueft ist', be.get('nicht_geprueft') == OFFEN_WP)
     rc, log, be, zl, h = lauf('sg_ready', W, lambda h: wset(h, temperature=None))
     chk('UNVERAENDERT_TEST_V1: ohne Solltemperatur -> KEIN TEST mit Grund', rc == 1 and not log and any('keine Solltemperatur' in z for z in zl))
     TH = {'id': 'th', 'stellweg': 'ding_th', 'schalten': {'art': 'thermostat', 'entity': 'climate.t_th', 'normal': 'frei', 'profil': None}, 'waerme': {'bauart': 'raum', 'kw': 2, 'plus_k': 1.5}}
@@ -2001,6 +2015,7 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
     rc, log, be, zl, h = lauf('ding_hz', H, lambda h: h.setze('number.t_hz', '0', min=0, max=6000, step=100, unit_of_measurement='W'))
     chk('LEISTUNG_TEST_V1: von 0 -> unveraendert 0, kleinste Leistung aufs Raster (100 W), zurueck auf 0 (%s)' % (log,),
         rc == 0 and [float(x[2]['value']) for x in log] == [0.0, 100.0, 0.0] and float(h.z['number.t_hz']['state']) == 0.0)
+    chk('WIRKUNG_OFFEN_V1: wer kurz verstellt wurde, traegt keinen Vorbehalt', 'nicht_geprueft' not in be)
     rc, log, be, zl, h = lauf('ding_hz', H, lambda h: h.setze('number.t_hz', '0', min=0, max=6, step=0.1, unit_of_measurement='kW'))
     chk('LEISTUNG_TEST_V1: in kW -> 0.1 kW (%s)' % (log,), rc == 0 and [float(x[2]['value']) for x in log] == [0.0, 0.1, 0.0])
     rc, log, be, zl, h = lauf('ding_hz', H, lambda h: h.setze('number.t_hz', '2000', min=0, max=6000, step=100, unit_of_measurement='W'))
@@ -2012,6 +2027,8 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
 
 
 MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
+    ("if WIRKUNG_OFFEN and b['art'] in OFFEN_ARTEN:   # WIRKUNG_OFFEN_V1\n                    B", "if False:\n                    B", 'WIRKUNG_OFFEN_V1: der Vorbehalt fehlt'),
+    ("if WIRKUNG_OFFEN and b['art'] in OFFEN_ARTEN:   # WIRKUNG_OFFEN_V1\n                    B['nicht_geprueft'] = OFFEN_ARTEN[b['art']]", "if WIRKUNG_OFFEN:\n                    B['nicht_geprueft'] = OFFEN_WP", 'WIRKUNG_OFFEN_V1: Vorbehalt an jedem Geraet'),
     ("if KNOPF_ZU and ist0[", "if False and ist0[", 'KNOPF_ZU_V1: bestanden, obwohl sich nichts starten laesst'),
     ("if not sch.get('programm') and not sch.get('aktion') else []", "", 'KNOPF_ZU_V1: der Knopf zaehlt auch mit Programm'),
     ("                        self.schlaf(5.0)\n", "                        break\n", 'KNOPF_ZU_V1: kein zweiter Blick auf den Knopf'),
@@ -2114,12 +2131,13 @@ def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflae
     GW_ = {'id': 'ba', 'stellweg': 'ding_ba', 'schalten': {'art': 'betriebsart', 'entity': 'select.test_a_modus', 'normal': 'auto', 'stufen': [{'id': 'wp', 'wert': 'hold'}]}}
     GP_ = {'id': 'wph', 'stellweg': 'sg_ready', 'schalten': {'art': 'wp', 'normal': 'frei', 'griffe': {'anheben': [{'entity': 'number.test_a_ent', 'plus': 2}, {'entity': 'select.test_a_modus', 'wert': 'hold'}]}}}
     GL_ = {'id': 'hz', 'stellweg': 'ding_hz', 'leistung': {'art': 'stufenlos', 'w': 6000}, 'schalten': {'art': 'leistung', 'entity': 'number.test_a_hz', 'normal': 'aus', 'einheit': 'W'}}
-    for sw, g, n in (('ding_ba', GW_, 6), ('sg_ready', GP_, 7), ('ding_hz', GL_, 8), ('ding_bad_hk', None, 10), ('ding_luefter', None, 8), ('heizkurve', None, 13), ('sg_ready', None, 9), ('hausakku', GA, 13), ('ding_fs', GF, 6)):
+    for sw, g, n in (('ding_ba', GW_, 7), ('sg_ready', GP_, 8), ('ding_hz', GL_, 8), ('ding_bad_hk', None, 10), ('ding_luefter', None, 8), ('heizkurve', None, 13), ('sg_ready', None, 10), ('hausakku', GA, 13), ('ding_fs', GF, 6)):
         rc, E, V = fahre(sw, g)
         chk('SCHALT_TEST_V1 %s: bestanden, %d Schritte, jeder fertig, keiner blieb offen (%s)' % (sw, n, [e['stand'] for e in E]),
             rc == 0 and len(E) == n and all(e['stand'] in ('ok', 'uebersprungen') for e in E) and all(e['text'] and len(e['text']) <= sa.TEXT_MAX for e in E))
         chk('SCHALT_TEST_V1 %s: zu jeder Zeit laeuft hoechstens ein Schritt, der Plan steht vor dem ersten Schalten' % sw,
             all(v.count('laeuft') <= 1 for v in V) and max(len(v) for v in V[:4]) == n and any('laeuft' in v[1:] for v in V))
+        chk('WIRKUNG_OFFEN_V1 %s: Vorbehalt genau dort, wo nichts verstellt wurde' % sw, [e.get('offen') for e in E if e.get('offen')] == ({'ding_ba': [OFFEN_GERAET], 'sg_ready': [OFFEN_WP]}.get(sw) or []))
         chk('SCHALT_TEST_V1 %s: Klartext ohne Entity-Namen' % sw, not any(w in e['text'] for e in E for w in ('.test_', 'test.json', 'SCHRITT', 'unavailable')))
     rc, E, V = fahre('heizkurve')
     sj_, p_ = journal_[-1]   # STELLJOURNAL_V1: in der App steht, welche Entity der Test von wo nach wo gestellt hat und was sie danach meldete

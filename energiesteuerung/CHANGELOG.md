@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.48.0
+
+- Hat der Pufferspeicher nur einen F&uuml;hler oben, rechnet der Plan mit dem echten Inhalt statt mit einem vollen Speicher.
+- L&auml;dt die W&auml;rmepumpe Warmwasser und Pufferspeicher, startet sie nicht mehr zu fr&uuml;h. Das spart Starts und meist etwas Geld.
+- L&auml;dt der Hausakku &uuml;ber evcc langsamer aus dem Netz als eingetragen, rechnet der Plan nach zwei gleichen Messungen mit der gemessenen Leistung.
+- Nach einer g&uuml;nstigen Netzladung gibt der Hausakku seinen Strom wieder ab, wann der Plan es vorsieht. Er konnte dort bisher gesperrt bleiben.
+- Meldet die W&auml;rmepumpe ihren Verdichter als Zahl oder Text, z&auml;hlt jetzt auch ein kurzes Aus zwischen zwei Pl&auml;nen. Der Mindestlauf beginnt danach neu.
+- Verliert die App mitten in einer Sperre der W&auml;rmepumpe ihre Merkdateien, erkennt sie die eigene Sperre wieder und gibt frei. Eine fremde Sperre bleibt unangetastet.
+- W&auml;rmepumpe &uuml;ber evcc: F&auml;llt die App kurz nach dem Einschalten aus, schaltet Home Assistant sie wieder ab. Der Start kommt daf&uuml;r ein bis zwei Minuten sp&auml;ter.
+- Folgt ein Ger&auml;t in evcc dem Plan nicht, bleibt die Meldung stehen, bis es wirklich wieder folgt. Sie kommt auch, wenn etwas anderes dieselben Werte in evcc verstellt.
+- L&auml;sst sich der Stromverbrauch des Hauses gerade nicht messen, plant die App weiter, mit dem zuletzt gelernten Verbrauch oder deiner Angabe. Vorher gab es so lange keinen Plan.
+- Mehrere Wallboxen an evcc: Das Laden am zweiten Auto z&auml;hlt nicht mehr zus&auml;tzlich als Verbrauch des Hauses.
+- Passt die eingetragene Gr&ouml;&szlig;e des Hausakkus nicht zur Messung, sagt es die Karte &bdquo;Was die App gelernt hat&ldquo;.
+- Braucht dein Haus in manchen Stunden regelm&auml;&szlig;ig mehr als 2,5 kW, rechnet der Plan jetzt damit.
+- Bricht der Strom ab, w&auml;hrend die App den gelernten Verbrauch speichert, rechnet sie ihn beim n&auml;chsten Plan neu. Bisher gab es dann bis zu einen Tag lang keinen Plan.
+- Der gelernte Verbrauch eines Ger&auml;ts hat jetzt eine feste Grenze. Ein Ausrei&szlig;er beim Lernen kann den Plan nicht mehr verf&auml;lschen.
+
 ## 0.47.0
 
 - Darf der Hausakku aus dem Netz laden, kauft er in der g&uuml;nstigsten Stunde nach und versorgt davor das Haus, statt teuren Strom zu kaufen und seinen eigenen aufzuheben. Der Plan &uuml;bernimmt das nur, wenn der ganze Plan dadurch g&uuml;nstiger wird.

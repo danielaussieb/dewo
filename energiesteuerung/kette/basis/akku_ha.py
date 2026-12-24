@@ -79,6 +79,7 @@ MODUS = '@modus'   # GRIFF_MODUS_V1
 MODUS_DIENST = {'climate': ('set_hvac_mode', 'hvac_mode', 'hvac_modes'), 'water_heater': ('set_operation_mode', 'operation_mode', 'operation_list')}   # (Dienst, Feld, Attribut der Auswahl)
 KNOPF_DOMAINS = ('button', 'input_button')   # KNOPF_V1
 KNOPF_WERT = 'press'
+EIGEN_KANAL = True   # EIGEN_KANAL_V1: fehlen zustand.json und akku_basis.json, nennt der eigene letzte Bericht (kanal.json), was von uns steht. Rueckweg: sed -i 's/^EIGEN_KANAL = True/EIGEN_KANAL = False/' basis/akku_ha.py -- dann gilt der stehende Wert wieder als fremd
 SPAET = True   # SPAET_V1. Rueckweg: sed -i 's/^SPAET = True/SPAET = False/' basis/akku_ha.py -- dann ist jede unlesbare Einstellung ein Fehler
 SPAET_S = 11.0          # so lange wartet ein Lauf insgesamt auf die Schritte
 SPAET_AUF_S = 300.0     # so lange darf ein Oeffner offen stehen, ohne dass der Rest folgt
@@ -610,6 +611,19 @@ def _teil_klasse():
             gs = d.get('geschrieben') if isinstance(d.get('geschrieben'), dict) else {}   # ABLAGE_GESCHRIEBEN_V1
             return dict((e, (b, gs.get(e))) for e, b in d['basis'].items())
 
+        def _ablage_retten(self, zustand):
+            """EIGEN_KANAL_V1: Merkdatei und Ablage sind beide weg (ein leerer, aber vorhandener Merker heisst: es steht nichts von uns). Was der letzte Bericht als von
+            uns gestellt nennt, kommt mit seinem Grundwert zurueck in die Ablage -- vor dem ersten Lesen, denn dieser Lauf ueberschreibt den Bericht, auch wenn das
+            Geraet gerade nicht antwortet. Ob der Wert noch steht oder ein Mensch ihn geaendert hat, entscheidet danach lesen() wie immer. -> Zahl der Werte"""
+            if not EIGEN_KANAL or not self.ablage or isinstance(zustand.get('g_akku'), dict) or self._ablage_lesen():
+                return 0
+            p, k = os.path.join(self.ablage, BASIS_DATEI), rahmen.json_lesen(os.path.join(self.ablage, 'kanal.json'))[0]
+            hier, B = ((k.get(x) if isinstance(k.get(x), dict) else {}) for x in ('stellt_hier', 'basis')) if isinstance(k, dict) else ({}, {})
+            E = dict((e, v) for e, v in hier.items() if v is not None and B.get(e) is not None and not _gleich(v, B[e]))
+            if E and not os.path.islink(p):
+                rahmen.atomar(p, {'fassung': BASIS_FASSUNG, 'basis': dict((e, B[e]) for e in E), 'geschrieben': dict((e, [v]) for e, v in E.items())})
+            return len(E)
+
         def _ablage_sync(self, _zz=None):
             if not self.ablage:
                 return
@@ -626,6 +640,7 @@ def _teil_klasse():
             self._reset()
             self._z = zustand
             t = self._jetzt = self.uhr()
+            self._ablage_retten(zustand)   # EIGEN_KANAL_V1
             if tg.te.TEST_SPERRE and self.ablage:   # TEST_SPERRE_V1
                 gilt, text = tg.te.test_sperre(self.name, self.ablage, dt.datetime.fromtimestamp(t, dt.timezone.utc))
                 if gilt:
@@ -1777,6 +1792,18 @@ def selbsttest(mut=None):
         h.setze('number.t_min_soc', 50, min=5, max=100, step=1, unit_of_measurement='%')
         h.schlaf(901)
         motor_lebt(h)
+        # EIGEN_KANAL_V1: Merkdatei und Ablage weg
+        def beide_weg():
+            for f_ in ('zustand.json', BASIS_DATEI):
+                os.remove(os.path.join(tr, 'hausakku', f_))
+        _absicht(ap, h.t, {'entladen_max_w': 0}); lauf_(); beide_weg(); _absicht(ap, h.t, {}); e, dev = lauf_()
+        chk('EIGEN_KANAL_V1: Merkdatei und Ablage weg -> der eigene Wert geht zurueck auf 50 (%s)' % e['status'], h.z['number.t_min_soc']['state'] == '50.0')
+        _absicht(ap, h.t, {'entladen_max_w': 0}); lauf_(); beide_weg(); h.setze('number.t_min_soc', 70, min=5, max=100, step=1, unit_of_measurement='%')
+        _absicht(ap, h.t, {}); e, dev = lauf_()
+        chk('EIGEN_KANAL_V1: ... inzwischen stellte ein Mensch 70 -> 70 bleibt (%s)' % e['status'], float(h.z['number.t_min_soc']['state']) == 70.0)
+        h.setze('number.t_min_soc', 50, min=5, max=100, step=1, unit_of_measurement='%')
+        h.schlaf(901)
+        motor_lebt(h)
         # unlesbar
         h.setze('switch.t_kein_laden', 'unavailable')
         e, dev = lauf_()
@@ -2168,7 +2195,9 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('Abrunden -> Aufrunden', 'x = math.floor(x / st + 1e-9) * st', 'x = math.ceil(x / st - 1e-9) * st'),
+    M = [('Eigener Bericht aus', 'EIGEN_KANAL = True   #', 'EIGEN_KANAL = False   #'),
+         ('Eigener Bericht: ohne den gestellten Wert', "'geschrieben': dict((e, [v]) for e, v in E.items())})", "})"),
+         ('Abrunden -> Aufrunden', 'x = math.floor(x / st + 1e-9) * st', 'x = math.ceil(x / st - 1e-9) * st'),
          ('Kappen statt Ablehnen', "        return None, '%s: %s %s ueber dem Maximum %s' % (eid, x, u, hi)", '        x = hi'),
          ('Reihenfolge zurueck nicht umgekehrt', 'for e in reversed(entities(self.G)) if e in ziel', 'for e in entities(self.G) if e in ziel'),
          ('Hand vergisst nicht', '                    M.pop(e, None)   # der Wert des Menschen gilt', '                    pass   # der Wert des Menschen gilt'),

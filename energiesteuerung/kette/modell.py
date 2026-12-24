@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V45'   # KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V46'   # AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -177,6 +177,8 @@ MUSTER = {'n_ziel': 14, 'n_min': 5}
 PARAMETER = {
     'entlade_faktor': {'lo': 0.70, 'hi': 1.00, 'start_h': 23, 'dauer_h': 6, 'tage_zurueck': 14,
                        'netz_max_kwh': 0.1, 'hub_min_pkt': 2.0, 'ende_min_pct': 7.0,
+                       'stumm_kwh': 0.1, 'export_max_kwh': 0.3,   # AKKU_GEGENPROBE_V1 (23.12.2026): weniger kWh in der Nacht misst niemand das Entladen; mehr ins Netz -> der Akku versorgte nicht nur das Haus
+                       'angabe': (0.55, 1.15), 'angabe_pkt': 100.0, 'angabe_naechte': (5, 30), 'angabe_tage': 45, 'angabe_kwh': 1.5, 'angabe_steht': 0.05, 'blind_h': 0.5,   # ausserhalb passt die angegebene Groesse nicht zur Messung (unten Luft fuer den Eigenverbrauch des Wechselrichters bei kleiner Last); so viele Punkte zusammen, aus so vielen Naechten
                        'alt_csv': os.path.join(HOME, 'akku_faktor', 'naechte.csv')},
 }
 KOPF_EF = ['datum', 'soc_start', 'soc_ende', 'haus_kwh', 'netz_kwh', 'delta_kwh', 'kwh_je_pkt', 'kap_kwh', 'faktor', 'gueltig', 'grund']
@@ -667,7 +669,7 @@ def ergebnis_zensiert(zeilen, zensiert, lo, hi, feld='puffer_kwh'):
     return r
 
 
-def bewerte_ef(s0, s1, haus, netz, d2, kap, p=PARAMETER['entlade_faktor']):
+def bewerte_ef(s0, s1, haus, netz, d2, kap, p=PARAMETER['entlade_faktor'], ex=0.0):
     """Entladefaktor einer Nacht -> (kwh_je_pkt|None, faktor|None, gueltig 0/1, grund). Rein, testbar."""
     if s0 is None or s1 is None:
         return None, None, 0, 'SoC fehlt'
@@ -682,7 +684,55 @@ def bewerte_ef(s0, s1, haus, netz, d2, kap, p=PARAMETER['entlade_faktor']):
         return q, f, 0, 'Netz %.2f kWh -- der Akku war nicht allein' % netz
     if s1 <= p['ende_min_pct']:
         return q, f, 0, 'Ende %.1f %% -- unteres Ende springt' % s1
+    if q * hub < p['stumm_kwh']:   # AKKU_GEGENPROBE_V1: der Ladestand faellt, am Haus kommt nichts an -- sonst lernte die App hier 0 und der Plan rechnete mit der Untergrenze
+        return q, f, 0, 'laut Zaehlern kam nichts heraus (%.2f kWh) -- misst jemand das Entladen des Akkus?' % (q * hub)
+    if ex >= p['export_max_kwh']:
+        return q, f, 0, 'Einspeisung %.2f kWh -- der Akku gab auch ins Netz' % ex
     return q, f, 1, 'OK'
+
+
+def ef_angabe(zeilen, kap, p=PARAMETER['entlade_faktor']):
+    """AKKU_GEGENPROBE_V1: die gespeicherten Faelle, wie sie heute gelten. (1) Hat der Mensch die Groesse geaendert, ist entweder die Zahl berichtigt (derselbe Akku: der
+    Faktor von damals ist falsch, die kWh je Punkt stimmen) oder der Akku ein anderer (der Faktor von damals stimmt). Es gilt, was naeher an 0,9 liegt. Bis 2 %
+    Unterschied dieselbe Zeile. (2) Eine Nacht, in der nichts herauskam, zaehlt auch dann nicht, wenn sie vor dieser Regel gespeichert wurde. Rein."""
+    out = []
+    for z in zeilen:
+        q, k, f, e = _f(z.get('kwh_je_pkt')), _f(z.get('kap_kwh')), _f(z.get('faktor')), [_f(z.get(x)) for x in ('haus_kwh', 'netz_kwh', 'delta_kwh')]
+        if None not in e and str(z.get('gueltig')) == '1' and e[0] - e[1] - e[2] < p['stumm_kwh']:
+            z = dict(z, gueltig=0)
+        if None not in (q, k, f) and kap is not None and kap > 0 and abs(k - kap) > 0.02 * kap and abs(q * 100.0 / kap - 0.9) < abs(f - 0.9):
+            z = dict(z, faktor=round(q * 100.0 / kap, 4))
+        out.append(z)
+    return out
+
+
+def ef_messung(zeilen, kap, heute, p=PARAMETER['entlade_faktor']):
+    """AKKU_GEGENPROBE_V1: -> {'akku_kwh': was der volle Akku am Haus gemessen hergibt, 'angabe': passt | zu_gross | zu_klein} oder {} (noch zu wenig). Nicht der Median der
+    Faktoren: manche Anzeige springt in 5 Punkten, dann liegt eine kleine Nacht weit daneben, und die Naechte unter hub_min_pkt fehlten einseitig. Hier zaehlen
+    zusammen, Summe der kWh durch Summe der Punkte: gueltige Naechte und die mit kleinem Hub, solange der Ladestand nicht einfach steht (Haus verbraucht ueber
+    angabe_steht der Groesse). Nur Naechte mit der heutigen Angabe (sonst urteilte sie ueber den alten Akku) und ohne Zusatzakku. Das Urteil muss auch ohne die Nacht mit den
+    meisten kWh und ohne die mit den meisten Punkten stehen (ein kaputter Wert). 'zu_gross' erst ab angabe_kwh je Nacht: bei winziger Last frisst der Wechselrichter
+    selbst fast die Haelfte. Aelter als angabe_tage zaehlt nichts. Rein."""
+    F = []
+    for z in sorted(zeilen, key=lambda z: str(z.get('datum')), reverse=True):
+        if str(z.get('datum')) < (heute - dt.timedelta(days=p['angabe_tage'])).isoformat():
+            break
+        s0, s1, haus, netz, d2, k = (_f(z.get(x)) for x in ('soc_start', 'soc_ende', 'haus_kwh', 'netz_kwh', 'delta_kwh', 'kap_kwh'))
+        if None in (s0, s1, haus, netz, d2, k) or not kap or abs(k - kap) > 0.02 * kap or abs(d2) >= p['netz_max_kwh'] or ausgenommen(z):
+            continue
+        e, h = haus - netz - d2, s0 - s1
+        klein = str(z.get('grund')).startswith('Hub ') and netz < p['netz_max_kwh'] and s1 > p['ende_min_pct'] and e <= p['angabe_steht'] * kap
+        if klein or str(z.get('gueltig')) == '1' and e >= p['stumm_kwh']:
+            F.append((e, h))
+        if len(F) >= p['angabe_naechte'][1]:
+            break
+    if len(F) < p['angabe_naechte'][0] or sum(h for _e, h in F) < p['angabe_pkt']:
+        return {}
+    g = lambda G: sum(e for e, _h in G) * 100.0 / kap / max(1e-9, sum(h for _e, h in G))
+    G = [g(F)] + [g([x for i, x in enumerate(F) if i != max(range(len(F)), key=lambda i: F[i][j])]) for j in (0, 1)]
+    lo, hi = p['angabe']
+    u = 'zu_gross' if max(G) < lo else 'zu_klein' if min(G) > hi else 'passt'
+    return {} if u == 'zu_gross' and sum(e for e, _h in F) < p['angabe_kwh'] * len(F) else {'akku_kwh': round(kap * G[0], 1), 'angabe': u}
 
 
 # ---------------- Zugriff ----------------
@@ -741,6 +791,10 @@ class Mess:
         return self._fak[e]
     def kwh(self, e, a, b, vz=1):
         return integ(reihe(self.ha, e, a, b), a, b, self.fak(e), vz)
+    def blind_h(self, e, a, b):
+        """Stunden in [a, b], in denen e keine Zahl zeigte (unavailable, unknown) oder gar nichts im Verlauf steht"""
+        r = reihe(self.ha, e, a, b)
+        return (b - a).total_seconds() / 3600.0 - sum((n - t).total_seconds() for (t, v), (n, _) in zip(r, r[1:] + [(b, None)]) if _f(v) is not None) / 3600.0
     def wert_bei(self, e, t):
         r = [_f(v) for _, v in reihe(self.ha, e, t - dt.timedelta(minutes=30), t) if _f(v) is not None]
         return r[-1] if r else None
@@ -754,7 +808,10 @@ def messe_ef(m, tag, kap, p=PARAMETER['entlade_faktor']):
     a = wand(tag, p['start_h']); b = fest(a + dt.timedelta(hours=p['dauer_h']))   # M12_NACHT_V1
     s0, s1 = m.wert_bei(E_SOC, a), m.wert_bei(E_SOC, b)
     haus, netz, d2 = m.kwh(E_HAUS, a, b), m.kwh(E_NETZ, a, b), m.kwh(E_D2, a, b)
-    q, f, ok, grund = bewerte_ef(s0, s1, haus, netz, d2, kap, p)
+    q, f, ok, grund = bewerte_ef(s0, s1, haus, netz, d2, kap, p, m.kwh(E_NETZ, a, b, -1))   # AKKU_GEGENPROBE_V1: vz -1 = was ins Netz ging
+    if ok or grund.startswith('Hub '):   # ein Wert ohne Zahl zaehlte als 'kein Bezug' bzw. 'kein Verbrauch'
+        tot = [n for e, n in ((E_NETZ, 'Netz'), (E_HAUS, 'Hausverbrauch')) if m.blind_h(e, a, b) > p['blind_h']]
+        ok, grund = (0, '%s zeitweise nicht gemessen' % ' und '.join(tot)) if tot else (ok, grund)
     r = lambda x: '' if x is None else round(x, 4)
     return {'datum': tag.isoformat(), 'soc_start': r(s0), 'soc_ende': r(s1), 'haus_kwh': r(haus), 'netz_kwh': r(netz),
             'delta_kwh': r(d2), 'kwh_je_pkt': r(q), 'kap_kwh': r(kap), 'faktor': r(f), 'gueltig': ok, 'grund': grund}
@@ -812,7 +869,8 @@ def param_ef(m, jetzt, kap, schreiben, still):
         if tag.isoformat() in da or a + dt.timedelta(hours=p['dauer_h']) > jetzt - dt.timedelta(minutes=10):
             continue
         neu.append(messe_ef(m, tag, kap, p))
-    r = ergebnis(alt + neu, p['lo'], p['hi'])
+    r = ergebnis(ef_angabe(alt + neu, kap), p['lo'], p['hi'])
+    r.update(ef_messung(alt + neu, kap, jetzt.date(), p))   # AKKU_GEGENPROBE_V1 -- Leser: basis/lernkarte.py
     r.update({'kap_kwh': kap, 'neu': len(neu), 'stand': jetzt.isoformat(timespec='seconds'),
               'text': 'Entladefaktor %s (n %d%s) -- Kapazitaet %s -> wirksam %s kWh' % (
                   r['wert'], r['n'], ', Spanne %s-%s' % tuple(r['spanne']) if r.get('spanne') else '', kap,
@@ -2082,6 +2140,9 @@ def zg_quellen():
          'wp': [] if _ohne_platz('waermepumpe') else [x(e, 'betrag') for e in S.get('wp_phasen') or []] or None,
          'auto': [] if _ohne_platz('auto') else q(next((e for n, e in A if n == 'auto.w'), None), steht=False),
          'stab': [x(e) for n, e in A if n != 'auto.w'], 'zusatz': [], 'soc': hb_da('akku.soc') if akku else None, 'pv_ab': None}
+    if Q['auto'] and S.get('auto_evcc'):   # WEITERE_LADEPUNKTE_V1 (grundlast.py V14): die weiteren Wallboxen an evcc stecken nicht mehr im Verbrauch des Hauses
+        W = grundlast.ladepunkte_gemerkt()
+        Q['auto'] = None if any(not w['entity'] for w in W) else Q['auto'] + [x(w['entity']) for w in W]   # ohne Zaehler in HA weiss niemand, was dort geladen wurde
     if not _ohne_platz('heizstab') and 'heizstab.w' not in [n for n, _e in A]:
         Q['stab'] = None   # ein Heizstab ohne Messung: niemand weiss, was er sich geholt hat
     for d in basis_anlage.dinge('stromspeicher'):
@@ -3823,6 +3884,60 @@ def _selftest_kern():
     check('ef: Netz 1,26 kWh -> ungueltig', bewerte_ef(17.6, 3.6, 2.5, 1.26, 0.47, 19.6)[2] == 0)
     check('ef: Ende unter 7 % -> ungueltig', bewerte_ef(20.0, 6.5, 2.5, 0.0, 0.0, 19.6)[2] == 0)
     check('ef: Hub 1,5 Punkte -> ungueltig', bewerte_ef(50.0, 48.5, 0.3, 0.0, 0.0, 19.6)[2] == 0)
+    g46 = bewerte_ef(70.0, 60.0, 0.02, 0.0, 0.0, 10.0); check('ef: AKKU_GEGENPROBE_V1 -- der Ladestand faellt, am Haus kommt nichts an: kein Fall, der Grund fragt nach dem Entladen', g46[2] == 0 and 'Entladen' in g46[3], str(g46))
+    check('ef: AKKU_GEGENPROBE_V1 -- 100 statt 10 kWh eingetragen ist kein stummer Akku', bewerte_ef(70.0, 48.0, 2.0, 0.0, 0.0, 100.0)[2] == 1)
+    x46 = [bewerte_ef(70.0, 60.0, 0.9, 0.0, 0.0, 10.0, ex=e_)[2] for e_ in (0.0, 0.2, 0.3)]; check('ef: AKKU_GEGENPROBE_V1 -- gibt der Akku nachts auch ins Netz, ist es kein Fall; der Regler um null stoert nicht', x46 == [1, 1, 0], str(x46))
+    check('ef: AKKU_GEGENPROBE_V1 -- ein Akku mit der halben Groesse bleibt ein Fall', bewerte_ef(70.0, 60.0, 0.46, 0.0, 0.0, 10.0)[2:] == (1, 'OK') and bewerte_ef(70.0, 60.0, 0.11, 0.0, 0.0, 10.0)[2] == 1)
+    def ef46(kap_, wahr_, misst_=True, alt_=(), ex_=0.0, tot_=()):   # Nacht mit 0,45 kW Haushalt, Anzeige in ganzen Prozent, 92 % kommen heraus; der Lerner wie im Lauf
+        class M46:
+            def wert_bei(self, e, t):
+                return round(70.0 - 0.45 * (((t.hour - 23) % 24) + t.minute / 60.0) / (wahr_ * 0.92) * 100.0)
+            def blind_h(self, e, a, b):
+                return dict(tot_).get(e, 0.0)
+            def kwh(self, e, a, b, vz=1):
+                return ex_ if (e, vz) == (E_NETZ, -1) else 0.45 * (b - a).total_seconds() / 3600.0 if e == E_HAUS and misst_ else 0.0
+        global DIR
+        dir_, alt_csv_ = DIR, PARAMETER['entlade_faktor']['alt_csv']; DIR = tempfile.mkdtemp(prefix='ef46_'); PARAMETER['entlade_faktor']['alt_csv'] = os.path.join(DIR, 'nie.csv')
+        try:
+            if alt_: Messreihe(os.path.join(DIR, 'entlade_faktor.csv'), KOPF_EF).schreibe(list(alt_), True)
+            return param_ef(M46(), dt.datetime(2026, 12, 20, 10, 0, tzinfo=TZ), kap_, False, True)
+        finally:
+            shutil.rmtree(DIR, ignore_errors=True); DIR = dir_; PARAMETER['entlade_faktor']['alt_csv'] = alt_csv_
+    w46 = [ef46(10.0, x_) for x_ in (10.0, 5.0, 15.0)]
+    check('ef: AKKU_GEGENPROBE_V1 -- Angabe passt / zu gross / zu klein, mit der gemessenen Groesse; der Wert im Plan bleibt in den Schranken', [(r_['angabe'], r_['wert']) for r_ in w46]
+          == [('passt', w46[0]['median']), ('zu_gross', 0.7), ('zu_klein', 1.0)] and abs(w46[0]['akku_kwh'] - 9.2) <= 0.3 and abs(w46[1]['akku_kwh'] - 4.6) <= 0.2 and abs(w46[2]['akku_kwh'] - 13.8) <= 0.6, str(w46))
+    s46 = ef46(10.0, 10.0, False); check('ef: AKKU_GEGENPROBE_V1 -- niemand misst das Entladen: nichts gelernt, kein Urteil ueber die Angabe', s46['wert'] is None and s46['status'].startswith('ZU WENIG: 0') and 'angabe' not in s46, str(s46))
+    check('ef: AKKU_GEGENPROBE_V1 -- nachts ins Netz: der Lerner nimmt die Nacht nicht', ef46(10.0, 10.0, ex_=1.0)['n'] == 0)
+    b46 = [ef46(10.0, 10.0, tot_=[(e_, h_)])['n'] for e_, h_ in ((E_NETZ, 0.4), (E_NETZ, 0.6), (E_HAUS, 0.6))]; check('ef: AKKU_GEGENPROBE_V1 -- Netz oder Hausverbrauch nachts laenger ohne Zahl: kein Fall', b46 == [14, 0, 0], str(b46))
+    class H46:   # 23:00 bis 5:00, von 1:00 bis 2:30 ohne Zahl
+        def get(self, p):
+            return [[{'last_changed': '2026-12-10T%s:00+01:00' % h_, 'state': v_} for h_, v_ in (('20:00', '5'), ('23:30', '6'))] + [{'last_changed': '2026-12-11T%s:00+01:00' % h_, 'state': v_} for h_, v_ in (('01:00', 'unavailable'), ('02:30', '7'))]]
+    b46 = [Mess(x_).blind_h('sensor.x46', dt.datetime(2026, 12, 10, 23, tzinfo=TZ), dt.datetime(2026, 12, 11, 5, tzinfo=TZ)) for x_ in (H46(), type('L46', (), {'get': lambda self, p: []})())]; check('ef: AKKU_GEGENPROBE_V1 -- Stunden ohne Zahl', b46 == [1.5, 6.0], str(b46))
+    z46 = lambda h_, e_, tag_=1, kap_=10.0, **x_: dict({'datum': '2026-11-%02d' % tag_, 'soc_start': 70, 'soc_ende': 70 - h_, 'haus_kwh': e_, 'netz_kwh': 0.0, 'delta_kwh': 0.0, 'kap_kwh': kap_}, **dict(
+        zip(('kwh_je_pkt', 'faktor', 'gueltig', 'grund'), bewerte_ef(70.0, 70.0 - h_, e_, 0.0, 0.0, kap_)), **x_))
+    n46 = lambda *N_, kap_=10.0: [z46(h_, e_, i_ + 1, kap_, **(x_[0] if x_ else {})) for i_, (h_, e_, *x_) in enumerate(N_)]
+    k46 = [ergebnis(ef_angabe(n46(*[(20, 0.92)] * 14), k_), 0.7, 1.0)['wert'] for k_ in (10.0, 5.0)]; check('ef: AKKU_GEGENPROBE_V1 -- Angabe von 10 auf 5 kWh berichtigt: die alten Faelle gelten umgerechnet, sofort 0,92', k46 == [0.7, 0.92] and ef46(5.0, 5.0, False, n46(*[(20, 0.92)] * 14))['wert'] == 0.92, str(k46))
+    k46 = [ergebnis(ef_angabe(n46(*[(20, 1.86)] * 14), k_), 0.7, 1.0)['wert'] for k_ in (10.0, 20.0, 12.8, 10.1, 7.0)]; check('ef: AKKU_GEGENPROBE_V1 -- Akku erweitert oder getauscht: der Faktor von damals bleibt', k46 == [0.93] * 5, str(k46))
+    k46 = ergebnis(ef_angabe([dict(z_, gueltig='1') for z_ in n46(*[(20, 0.01)] * 14)], 10.0), 0.7, 1.0); check('ef: AKKU_GEGENPROBE_V1 -- frueher gespeicherte Naechte ohne Messung zaehlen nicht mehr', (k46['n'], k46['wert']) == (0, None), str(k46))
+    check('ef: AKKU_GEGENPROBE_V1 -- gleiche Angabe (auch 1 % daneben) oder Zeile ohne Rohwert: unveraendert', all(ef_angabe(n46((20, 0.92)), k_) == n46((20, 0.92)) for k_ in (10.0, 10.1, None)) and ef_angabe([{'faktor': 0.8}], 5.0) == [{'faktor': 0.8}])
+    T46 = dt.date(2026, 11, 30); m46 = lambda *N_, kap_=10.0, heute_=10.0, am_=T46: ef_messung(n46(*N_, kap_=kap_), heute_, am_).get('angabe')
+    G46 = (20, 1.84)   # eine gute Nacht: 9,2 von 10 kWh
+    def e46(text, *P_):
+        check('ef: AKKU_GEGENPROBE_V1 -- ' + text, all(a_ == b_ for a_, b_ in P_), str(P_))
+    e46('fuenf Naechte und zusammen 100 Punkte, sonst kein Urteil', (m46(*[G46] * 5), 'passt'), (m46(*[(35, 1.6)] * 5), 'zu_gross'), (m46(*[(26, 2.4)] * 4), None), (m46(*[(19, 1.75)] * 5), None), (m46(*[(26, 2.4)] * 4 + [(26, 2.6, {'netz_kwh': 0.2, 'gueltig': 0, 'grund': 'Netz'})]), None))
+    e46('die Anzeige springt in grossen Schritten: die Naechte zusammen stimmen, auch die ohne Sprung', (m46(*[(10, 0.5), (0, 0.5)] * 14), 'passt'))
+    e46('der Ladestand steht, das Haus verbraucht: die Nacht zaehlt nicht', (m46(*[G46] * 11 + [(0, 1.84)] * 4), 'passt'), (m46(*[(8, 0.75)] * 20 + [(0, 0.75)] * 8), 'passt'))
+    e46('eine kaputte Nacht macht kein Urteil', (m46((20, 184.0), *[G46] * 9), 'passt'), (m46(*[G46] * 9 + [(20, 184.0)]), 'passt'), (m46(*[(14, 1.29)] * 5 + [(62, 0.63)]), 'passt'), (m46(*[G46] * 6 + [(20, 0.0)] * 6), 'passt'))
+    e46('nur Naechte mit der heutigen Angabe', (ef_messung(n46(*[G46] * 14) + n46(*[G46] * 4, kap_=20.0), 20.0, T46), {}), (m46(*[G46] * 6, kap_=10.1), 'passt'), (m46(*[G46] * 6, heute_=None), None))
+    t46 = lambda *N_: [dict(z46(h_, e_), datum=(T46 - dt.timedelta(days=t_)).isoformat()) for t_, h_, e_ in N_]
+    e46('die juengsten dreissig: ein nachlassender Akku faellt auf', (ef_messung(t46(*[(t_, 20, 1.84) for t_ in range(31, 45)] + [(t_, 35, 1.6) for t_ in range(1, 31)]), 10.0, T46).get('angabe'), 'zu_gross'))
+    e46('nach 45 Tagen verfaellt die Nacht', *[(ef_messung(t46(*[(t_ + d_, 35, 1.6) for t_ in range(5)]), 10.0, T46).get('angabe'), x_) for d_, x_ in ((41, 'zu_gross'), (42, None))])
+    e46('mit Zusatzakku kein Urteil, bei kleiner Last kein zu gross', (m46(*[(20, 1.84, {'delta_kwh': 0.17})] * 9), None), (m46(*[(30, 1.4)] * 9), None), (m46(*[(5, 0.9)] * 25), 'zu_klein'))
+    ausnahmen_46 = AUSNAHME['tage']; AUSNAHME['tage'] = {'2026-11-%02d' % i_ for i_ in range(1, 7)}
+    try:
+        e46('ein ausgenommener Tag zaehlt auch hier nicht', (m46(*[G46] * 10), None))
+    finally:
+        AUSNAHME['tage'] = ausnahmen_46
     check('ef: SoC fehlt / Kapazitaet fehlt -> ungueltig', bewerte_ef(None, 40, 2, 0, 0, 19.6)[2] == 0 and bewerte_ef(50, 40, 2, 0, 0, None)[2] == 0)
     z = [{'datum': '2026-09-%02d' % d, 'faktor': x, 'gueltig': 1} for d, x in zip(range(11, 25), (
         0.918, 0.893, 0.904, 0.872, 0.934, 0.940, 0.834, 0.944, 0.945, 0.918, 0.733, 0.873, 0.805, 0.778))]
@@ -5178,6 +5293,11 @@ def _selftest_kern():
         z4 = t4_(1)
         check('zeugnis: eine Stunde mit allem', {k_: (round(v_, 3) if v_ != '' else '') for k_, v_ in z4.items()} == {'soc_ist': 40.0, 'pv_ist': 1.45, 'haus_ist': 0.4, 'wp_ist': 0.5, 'bezug_ist': 0.0, 'einsp_ist': 0.3, 'laden_ist': 0.2, 'entladen_ist': 0.0, 'auto_ist': 11.0, 'stab_ist': 0.1, 'zusatz_ist': 0.05}, z4)
         z4 = t4_(21); check('zeugnis: der Zusatzakku laedt aus eigener PV, nur sein Netzanschluss zaehlt', (z4['zusatz_ist'], z4['pv_ist'], z4['soc_ist'], t4_(12)['stab_ist']) == (-0.3, 1.5, 99.0, 0.6), z4)
+        alt_lp = _gl.ladepunkte_gemerkt; erg_lp = []   # WEITERE_LADEPUNKTE_V1
+        for ev_, w_ in ((None, 'auto'), (('auto', None), 'auto'), (('auto', None), None)):
+            S4_['auto_evcc'] = ev_; _gl.ladepunkte_gemerkt = lambda w_=w_: [{'titel': 'Garage', 'entity': w_}]; erg_lp.append((t4_(1)['auto_ist'], t4_(1)['haus_ist']))
+        _gl.ladepunkte_gemerkt = alt_lp; S4_.pop('auto_evcc')
+        check('zeugnis: jede Wallbox an evcc zaehlt als Auto; hat eine keinen Zaehler in HA, bleibt das Auto leer', erg_lp == [(11.0, 0.4), (22.0, 0.4), ('', 0.4)], erg_lp)
         P4_.discard('pv_zusatzakku'); check('zeugnis: ohne eigene PV zaehlt sein Laden ganz', (t4_(21)['zusatz_ist'], t4_(1)['pv_ist']) == (-0.4, 1.5)); P4_.add('pv_zusatzakku')
         D4_.append({'platz': None, 'rollen': {'soc': 'x'}}); S4_['abzug'] = [x_ for x_ in S4_['abzug'] if x_[0] != 'heizstab.w']; S4_['wp_phasen'] = None; S4_['netz'] = 'fremd'
         z4 = t4_(5); check('zeugnis: was es gibt, aber niemand misst, bleibt leer', [z4[k_] for k_ in ('zusatz_ist', 'stab_ist', 'wp_ist', 'bezug_ist', 'einsp_ist')] == [''] * 5 and z4['laden_ist'] == 0.2, z4)

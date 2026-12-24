@@ -133,13 +133,14 @@ def text_ergebnis(e, jetzt, danach=''):
     wann = ', '.join(x for x in (uhr(_d(e).get('stand'), jetzt), alter(_d(e).get('stand'), jetzt)) if x)
     kopf = '%s **%s**%s' % (WORT_ZEICHEN[w], WORTE[w][0].upper() + WORTE[w][1:], ' \u2013 %s' % wann if wann else '')
     g = glatt(_d(e).get('grund')) if w != 'bestanden' else ''
+    offen = glatt(_d(e).get('offen')) if w == 'bestanden' else ''   # WIRKUNG_OFFEN_V1: was der Test nicht geprueft hat
     bis = zeit(_d(e).get('gilt_bis'))
     gilt = 'Gilt bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y') if bis is not None and bis > jetzt else ''
     if gilt and w != 'bestanden':
         gilt = 'Der letzte bestandene Test gilt noch bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y')
     if gilt and _d(e).get('selbst') is True:
         gilt += ' Die App erneuert ihn rechtzeitig selbst.'
-    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), tafel(e), gilt, EINZELHEITEN if w in ('bestanden', 'fehl') and schritte(e) else '', danach) if x)
+    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), offen, tafel(e), gilt, EINZELHEITEN if w in ('bestanden', 'fehl') and schritte(e) else '', danach) if x)
 
 
 def label(e, jetzt):
@@ -203,6 +204,8 @@ def selbsttest():
     t = text_ergebnis(gut, j, 'Danach.')
     ck(t.split('\n\n') == ['\u2705 **Bestanden** \u2013 heute 14:05, vor 5 min', '| | Schritt |\n|:-:|:-|\n| \u2705 | Der Akku folgt: 623 W |',
                            'Gilt bis 21.01.2027. Die App erneuert ihn rechtzeitig selbst.', EINZELHEITEN, 'Danach.'], 'bestanden: %r' % t)
+    t = text_ergebnis(dict(gut, offen='Nur gesendet.'), j).split('\n\n')
+    ck(t[1] == 'Nur gesendet.' and t[2].startswith('| | Schritt') and 'Nur gesendet.' not in text_ergebnis(dict(gut, phase='fehl', offen='Nur gesendet.'), j), 'WIRKUNG_OFFEN_V1: %r' % t)
     fehl = {'name': 'L\u00fcfter', 'phase': 'fehl', 'stand': iso(26 * 3600), 'grund': 'Das Ger\u00e4t meldet weiter aus', 'kein_test': False, 'gilt_bis': (j + timedelta(days=3)).isoformat(),
             'schritte': [{'text': 'Einschalten', 'stand': 'fehler'}, {'text': 'Zur\u00fcck', 'stand': 'entfallen'}]}
     t = text_ergebnis(fehl, j)

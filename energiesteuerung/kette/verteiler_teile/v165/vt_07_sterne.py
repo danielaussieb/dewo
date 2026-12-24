@@ -329,7 +329,9 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
             return {'status': 'AUS: keine Geraete an diesem Standort'}
         pr = profil_lesen(profil_pfad)
         if profil_pfad == PROFIL_PFAD:
-            pr, _ = profile_mischen(pr, jetzt=jetzt)
+            pr, pq = profile_mischen(pr, jetzt=jetzt)
+        else:
+            pq = None
         if H is None:
             H, hst = haushalt_lesen(None, jetzt)
         else:
@@ -340,7 +342,7 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
         geb = E.get('buchung') or {}
         namen = [g for g in sorted(pr) if not pr[g].get('fehler')]
         if not namen and not pr and not os.path.exists(profil_pfad) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): an einem neuen Standort ist noch nichts gelernt -- kein Fehler
-            return {'status': 'AUS: noch kein Geraeteprofil gelernt'}
+            return {'status': ('AUS: noch kein Geraeteprofil gelernt' + profil_grund(pq))[:200]}   # GELERNT_GRENZE_V1
         if not namen:
             raise RuntimeError('kein Geraeteprofil')
         gr = E.get('_ger_reihe')   # die Reihen der Geraete-Zeilen (geraete(): verlaengert, Angemeldete abgezogen) -- eine Wahrheit

@@ -1203,7 +1203,7 @@ def felder_woraus(g, V):
                   'vor': _d(_d(g.get('woraus')).get('noetig')).get('immer') is True, 'pflicht': False})
     ist = {_d(b).get('text'): _d(b).get('entity') for b in _l(_d(_d(g.get('woraus')).get('gern')).get('wenn'))}
     for i, b in enumerate(_l(_d(wv.get('gern')).get('wenn'))):
-        L.append(_f_ent('wenn_%d' % i, 'Auch laufen bei \u201e%s\u201c \u2013 woran erkennbar%s' % (_d(b).get('text') or 'weiterer Grund', OPT), ist.get(_d(b).get('text')), None))
+        L.append(_f_ent('wenn_%d' % i, 'Auch laufen, %s \u2013 woran erkennbar%s' % (_satz.bedingung_wenn(_d(b).get('text')), OPT), ist.get(_d(b).get('text')), None))
     bv = wv.get('budget')
     if isinstance(bv, dict):
         b = _d(_d(g.get('woraus')).get('budget'))
@@ -1252,9 +1252,9 @@ def _felder_sperren(s, sv, nur_zeit=False):
     ist = {_d(b).get('text'): b for b in _l(s.get('sperren')) if isinstance(b, dict)}
     for i, b in enumerate(_l(sv.get('sperren'))):
         t = _d(b).get('text') or 'gesperrt'
-        L.append(_f_ent('sperre_%d' % i, 'Aus bei \u201e%s\u201c \u2013 woran erkennbar%s' % (t, OPT), _d(ist.get(t)).get('entity'), None))
+        L.append(_f_ent('sperre_%d' % i, 'Aus bei \u201e%s\u201c \u2013 woran erkennbar%s' % (_satz.bedingung_klar(t), OPT), _d(ist.get(t)).get('entity'), None))
         if ist_verweis(_d(b).get('wert')) or _zahl(_d(b).get('wert')) is not None:
-            L.append(_f_zahl('sperre_%d_wert' % i, 'Aus bei \u201e%s\u201c \u2013 Grenze' % t, _wert_vor(_d(ist.get(t)).get('wert', _d(b).get('wert')))[0], pflicht=False,
+            L.append(_f_zahl('sperre_%d_wert' % i, 'Aus bei \u201e%s\u201c \u2013 Grenze' % _satz.bedingung_klar(t), _wert_vor(_d(ist.get(t)).get('wert', _d(b).get('wert')))[0], pflicht=False,
                              lo=-100000, hi=100000))
     return L
 

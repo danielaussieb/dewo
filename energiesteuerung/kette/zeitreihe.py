@@ -37,6 +37,7 @@
 #   hier schon einmal gemessen, ist die Lastquelle tot oder tragen die Zeilen keinen Wert: FEHLER, rc 1, kein Plan wie vorher (tot ist nie
 #   'fehlt'). Ohne gueltige Angabe ebenso. Status: Attribut last_quelle des Plan-Sensors ('OK: gemessen' | 'OK: gemessen, k von 48 ...' |
 #   'ZU WENIG: Startprofil ...') und je Kaltstart-Lauf eine Zeile HINWEIS im Fehlerkanal (cron.log). Rueckweg: ein --zurueck.
+#   KALT_WEITER_V1 (23.12.2026, unten) loest davon ab: 'schon gemessen', tote Lastquelle und Zeilen ohne Wert halten den Plan nicht mehr an.
 # PREIS_FEST_ZR_V1 (23.11.2026, EW3 T1 "Preis ohne Tibber", Verteiler V125 PREIS_FEST_V1): ein Standort OHNE die Rolle preis.tibber und MIT dem Kennwert
 #   bezug_ct_kwh am Ding am Platz netz (Katalog V22, basis.anlage.kennwert) rechnet die Preisreihe mit diesem festen Tarif (ct -> EUR/kWh, jede Stunde und
 #   jedes Viertel des Horizonts gleich), ohne die Tibber-API zu fragen und ohne Fehlerzeile; preis_quelle 'FESTER TARIF x ct/kWh (Angabe des Standorts)'.
@@ -427,6 +428,45 @@ def tage_summe(roh):
     return [{'d': k, 'kwh': round(x[0], 2), 'h': x[1], 'ohne_h': x[2]} for k, x in sorted(d.items())]
 # --- /LERN_AUSNAHME_V1 ---
 
+# LAST_HOCH_V1 (23.12.2026, Gegenprobe zu BAU_2026-12-84): bis hier war jede Stunde bei 2500 W gekappt (Schutz vor Ausreissern). Ein Haus mit Durchlauferhitzer oder Stromheizung
+#   plante damit in seinen starken Stunden zu wenig Verbrauch. Ueber die Kappe geht das Profil jetzt so weit, wie es zwei Drittel der Werte tragen: der Wert am unteren Drittel
+#   (ab PROFIL_HOCH_N Werten). Eine Sauna nur samstags oder ein Auto an jedem zweiten Tag hebt es nicht. PROFIL_MAX_W: mehr glauben die Leser im Verteiler nicht (8 kW, sonst
+#   verwerfen sie das ganze Profil). Am Referenzstandort liegt kein Schluessel ueber 1,5 kW: gleich. Misst niemand das Laden
+#   des Hausakkus, zaehlt es in der Grundlast als Verbrauch (AKKU_FEHLT_V1); in der Statistik von vor dieser Fassung steckt auch eine zweite Wallbox (WEITERE_LADEPUNKTE_V1).
+#   Darum bleibt jede Stunde vor hoch_ab wie bisher gekappt: hoch_ab steht in lastprofil.json und ist der Tag dieser Fassung oder der letzte ohne Messung des Ladens. Ein Haus mit
+#   echtem hohem Verbrauch bekommt ihn also nach rund zwei Wochen ganz. Rueckweg: PROFIL_HOCH_N = 10 ** 9.
+PROFIL_KAPPE_W = 2500.0
+PROFIL_HOCH_N = 5
+PROFIL_MAX_W = 8000.0
+
+def laden_ungemessen():
+    """LAST_HOCH_V1: True, wenn das Laden des Hausakkus im gemessenen Hausverbrauch steckt (dieselbe Bedingung wie akku_fehlt 'Laden'/'Leistung' in grundlast.py). Wirft nie."""
+    def da(lese, k):
+        try:
+            return bool(lese(k))
+        except basis_anlage.RolleFehlt:
+            return False
+    try:
+        return basis_anlage.hat_platz('hausakku') is True and not (da(basis_anlage.liste, 'pv.ac_w') or da(basis_anlage.ent, 'akku.w_evcc') or da(basis_anlage.ent, 'akku.lade_w'))
+    except Exception:
+        return False
+
+def profil_datei(pfad):
+    """PROFIL_HEIL_V1 (23.12.2026): lastprofil.json als dict. Fehlt sie, ist sie leer oder abgerissen (Stromausfall beim Schreiben) -> {}, das Profil wird neu gerechnet.
+    Vorher warf hier jeder Lauf, bis die Datei 26 h alt war: so lange kein Plan. Wirft nie."""
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+        ok = isinstance(d, dict) and isinstance(d.get('meta'), str) and all(isinstance(v, (int, float)) and len(json.loads(k)) == 2 for k, v in d['profil'].items())
+        return d if ok else {}
+    except Exception:
+        return {}
+
+def hoch_ab(alt, ungemessen, jetzt):
+    """LAST_HOCH_V1, rein: ab wann (Epoch) eine Stunde ueber PROFIL_KAPPE_W zaehlen darf. alt: was in lastprofil.json steht (fehlt, kaputt oder aus der Zukunft -> jetzt)."""
+    ok = isinstance(alt, (int, float)) and not isinstance(alt, bool) and 0 < alt <= jetzt
+    return jetzt if ungemessen or not ok else alt
+
 def profil_rechnen(werte):
     """[(schluessel, W, urlaub: False, True oder 'hand')] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
     Ohne Urlaubsstunden = LERN_BUCHUNG_V1. Rein."""
@@ -441,7 +481,10 @@ def profil_rechnen(werte):
         if len(v) < URLAUB_MIN_WERTE and len(v) < len(vals):
             v = [w for q, w, u in werte if q == k and u != 'hand'] or vals; rueck.append(k)   # LERN_AUSNAHME_V1: von Hand Ausgenommenes nur, wenn es sonst nichts gibt
         v = sorted(v)
-        profil[k] = round(v[len(v) // 2], 0)   # Median = robust
+        m = min(v[len(v) // 2], PROFIL_KAPPE_W)   # Median = robust
+        if len(v) >= PROFIL_HOCH_N:   # LAST_HOCH_V1
+            m = max(m, min(v[len(v) // 3], PROFIL_MAX_W))
+        profil[k] = round(m, 0)
     return profil, sum(1 for _k, _w, u in werte if u), sorted(rueck)
 # --- /URLAUB_LERN_V1 ---
 
@@ -452,6 +495,17 @@ def profil_rechnen(werte):
 # Merker 'schon gemessen' = PROFIL_DATEI liegt da: sie entsteht nur auf dem gemessenen Weg (der Kaltstart schreibt sie nie), liegt auf LXC
 #   (ein HA-Neustart beruehrt sie nicht) und bleibt nach Ablauf des Caches stehen (26 h ist nur die Frische, die Datei wird ueberschrieben,
 #   nie geloescht). Referenzstandort traegt sie schon. Widerlegt, wenn jemand ~/zeitreihe leert -- dann gilt der Standort wieder als neu.
+# KALT_WEITER_V1 (23.12.2026, Gesamtpruefung P1-C20): eine Luecke in der Messung haelt den Plan nicht mehr an. Vorher gab es keinen Plan, solange an einem neuen Haus die
+#   Lastquelle aussetzte (Netz und Wechselrichter ergeben laenger als 5 min zusammen einen negativen Verbrauch), und an jedem Haus bis zu vier Tage lang keinen, wenn Home
+#   Assistant seine Datenbank neu anlegte. Jetzt gilt: das zuletzt gemessene Lastprofil (lastprofil.json, gleich wie alt), ohne eines die Angabe mit dem bisher Gemessenen.
+#   Antwortet der Verlauf von Home Assistant gar nicht, gilt das gemessene Profil ebenso; ohne eines bricht der Lauf ab wie vorher. Der Status bleibt 'ZU WENIG' und nennt
+#   den Grund. Steht QUELLE_TOT_TEXT oder VERLAUF_TEXT darin, sagt es der Waechter auch an einem fremden Haus (h_lastprofil): sofort, wenn das Lernen gerade aussetzt, und an
+#   jedem Haus, wenn der juengste Messwert (Feld bis in lastprofil.json) aelter ist als LUECKE_TAGE oder das Profil aelter als PROFIL_ALT_TAGE -- ein altes Profil gilt
+#   nie unbemerkt. In einer Luecke ersetzt ein duenneres Profil nie das volle. Rueckweg: ein --zurueck.
+QUELLE_TOT_TEXT = 'Verbrauch nicht gemessen'
+VERLAUF_TEXT = 'Verlauf fehlt'
+PROFIL_ALT_TAGE = 14.0   # so lange nichts Neues gelernt: gesagt wird es auch, wenn einzelne Werte kommen (nach einer neuen Datenbank dauert es vier Tage)
+LUECKE_TAGE = 3.0   # der Cache haelt 26 h, eine neue Datenbank hat nach ein bis zwei Stunden den ersten Wert
 PROFIL_MIN_ZEILEN = 100
 STARTPROFIL_N0 = 3.0
 ANGABE_BEREICH = {'grundlast_w': (50.0, 5000.0), 'jahresverbrauch_kwh': (500.0, 50000.0)}
@@ -531,18 +585,47 @@ def _kein_profil(grund):
     fehler('KALTSTART_ZR_V1 %s -- kein Plan' % LAST_QUELLE)
     sys.exit(1)
 
-def kaltstart(profil, werte, rows):
-    """Weniger als PROFIL_MIN_ZEILEN Stunden Langzeitstatistik -> (profil, meta) aus der Angabe des Standorts, gleitend durch das Gemessene
-    ersetzt -- nur an einem neuen Standort mit lebender Quelle. Sonst Status im Fehlerkanal, rc 1, kein Plan (die Reihe wird nicht erfunden)."""
+def _bis(d, pfad):
+    """KALT_WEITER_V1: Epoch des juengsten Messwerts in lastprofil.json (Feld bis; eine Datei von vorher: ihre eigene Zeit) oder None. Wirft nie."""
+    try:
+        return float(d['bis']) if _angabe_gut(d.get('bis'), 0.0, dt.datetime.now().timestamp() + 3600) else os.path.getmtime(pfad)
+    except OSError:
+        return None
+
+def luecke_text(letzt, sofort=False):
+    """KALT_WEITER_V1: '' oder warum gerade nichts gelernt wird. letzt: Epoch des juengsten Messwerts; sofort: nicht erst nach LUECKE_TAGE."""
+    if not (sofort or letzt and dt.datetime.now().timestamp() - letzt > LUECKE_TAGE * 86400):
+        return ''
+    return '%s (%s) . ' % (QUELLE_TOT_TEXT, PROFIL_QUELLE) if st(PROFIL_QUELLE) is None else VERLAUF_TEXT + ' . '
+
+def profil_status(vorweg, bis, grund=''):
+    """KALT_WEITER_V1: das gemessene Profil gilt weiter -> Status und Zeile im Fehlerkanal."""
     global LAST_QUELLE
-    n_zeilen = len(rows)
-    if os.path.exists(PROFIL_DATEI):
-        _kein_profil('die Langzeitstatistik hat nur %d Stunden (gemessen ab %d), das Lastprofil war hier schon gemessen (%s liegt da) -- '
-                     'Statistik oder Lastquelle weg' % (n_zeilen, PROFIL_MIN_ZEILEN, os.path.basename(PROFIL_DATEI)))
-    if st(PROFIL_QUELLE) is None:
-        _kein_profil('die Lastquelle %s ist tot (unavailable/unknown)' % PROFIL_QUELLE)
-    if rows and all(r.get('mean') is None for r in rows):
-        _kein_profil('die %d Stunden Langzeitstatistik tragen keinen Wert' % n_zeilen)
+    vom = ort(dt.datetime.fromtimestamp(bis, UTC)).strftime('%d.%m.%Y') if bis else '?'
+    LAST_QUELLE = 'ZU WENIG: %sdas Lastprofil vom %s gilt weiter%s' % (vorweg, vom, grund and ' . ' + grund)
+    sys.stderr.write('%s HINWEIS KALT_WEITER_V1 %s\n' % (_uhr(), LAST_QUELLE))
+    return LAST_QUELLE
+
+def profil_weiter(vorweg, letzt, grund):
+    """KALT_WEITER_V1: -> (profil, meta) aus dem zuletzt gemessenen Lastprofil oder None (keines da oder kaputt). letzt: juengster Messwert der Statistik oder None."""
+    d = profil_datei(PROFIL_DATEI)
+    p = {tuple(json.loads(k)): float(v) for k, v in (d.get('profil') or {}).items() if _angabe_gut(v, 0.0, PROFIL_MAX_W)}
+    if not p:
+        return None
+    bis = _bis(d, PROFIL_DATEI) or 0
+    alt_ = dt.datetime.now().timestamp() - bis > PROFIL_ALT_TAGE * 86400
+    return p, '%s, KALT_WEITER_V1: %s' % (PROFIL_QUELLE, profil_status(vorweg or luecke_text(max(bis, letzt or 0), sofort=alt_), bis, grund))
+
+def kaltstart(profil, werte, rows, letzt=None):
+    """Weniger als PROFIL_MIN_ZEILEN Stunden Langzeitstatistik -> (profil, meta): das zuletzt gemessene Lastprofil (KALT_WEITER_V1), an einem neuen Standort die
+    Angabe, gleitend durch das Gemessene ersetzt. Ohne beides Status im Fehlerkanal, rc 1, kein Plan (die Reihe wird nicht erfunden)."""
+    global LAST_QUELLE
+    n_zeilen = sum(1 for r in rows if r.get('mean') is not None); vorweg = ''
+    if st(PROFIL_QUELLE) is None or rows and not n_zeilen:
+        vorweg = '%s (%s) . ' % (QUELLE_TOT_TEXT, PROFIL_QUELLE)
+    w_ = profil_weiter(vorweg, letzt, 'die Langzeitstatistik hat nur %d Stunden (gemessen ab %d)' % (n_zeilen, PROFIL_MIN_ZEILEN))
+    if w_:
+        return w_
     w, txt = angabe_lesen()
     if w is None:
         if txt == 'keine Angabe':
@@ -553,8 +636,8 @@ def kaltstart(profil, werte, rows):
     n_je = n_im_median(werte)
     p = startprofil_mischen(profil, n_je, w)
     n_gem = sum(1 for k in p if n_je.get(k) and k in profil)
-    LAST_QUELLE = ('ZU WENIG: Startprofil aus der Angabe des Standorts (%s), %d von 48 Schluesseln teils gemessen (%d Stunden Langzeitstatistik, '
-                   'Anteil gemessen n / (n + %g), ab %d Stunden gemessen)' % (txt, n_gem, n_zeilen, STARTPROFIL_N0, PROFIL_MIN_ZEILEN))
+    LAST_QUELLE = ('ZU WENIG: %sStartprofil aus der Angabe des Standorts (%s), %d von 48 Schluesseln teils gemessen (%d Stunden Langzeitstatistik, '
+                   'Anteil gemessen n / (n + %g), ab %d Stunden gemessen)' % (vorweg, txt, n_gem, n_zeilen, STARTPROFIL_N0, PROFIL_MIN_ZEILEN))
     sys.stderr.write('%s HINWEIS KALTSTART_ZR_V1 %s\n' % (_uhr(), LAST_QUELLE))
     return p, '%s, KALTSTART_ZR_V1: %s' % (PROFIL_QUELLE, LAST_QUELLE)
 
@@ -571,7 +654,8 @@ def angabe_fuellen(profil, meta):
     p = dict(profil)
     for k in fehlt:
         p[k] = round(w, 0)
-    LAST_QUELLE = 'OK: gemessen, %d von 48 Schluesseln aus der Angabe des Standorts (%s), bis sie gemessen sind' % (len(fehlt), txt)
+    LAST_QUELLE = ('%s, ' % LAST_QUELLE if LAST_QUELLE.startswith('ZU WENIG') else 'OK: gemessen, ') + (   # KALT_WEITER_V1: der Grund bleibt stehen
+        '%d von 48 Schluesseln aus der Angabe des Standorts (%s), bis sie gemessen sind' % (len(fehlt), txt))
     return p, '%s, KALTSTART_ZR_V1: %s' % (meta, LAST_QUELLE)
 # --- /KALTSTART_ZR_V1 ---
 
@@ -828,6 +912,130 @@ def selftest():
         _p2, _n2, _r2 = profil_rechnen([(_K, 600.0, False)] * 2 + [(_K, 450.0, True)] * 4)
         chk('Urlaub: nur 2 Alltagswerte -> Median mit Urlaub, Schluessel genannt', _p2[_K] == 450.0 and _r2 == [_K])
         chk('Urlaub: ohne Urlaubsstunden = LERN_BUCHUNG_V1 (Median aller)', profil_rechnen([(_K, x, False) for x in (500.0, 700.0, 600.0)])[0] == {_K: 600.0})
+        _ph = lambda *w_: profil_rechnen([(_K, float(x), False) for x in w_])[0][_K]   # LAST_HOCH_V1
+        chk('Last hoch: vier von sechs Wochenendwerten um 4 kW -> 4000 statt 2500 W', _ph(400, 500, 4000, 4100, 4200, 4300) == 4000.0)
+        chk('Last hoch: drei von sechs (Sauna nur samstags) -> die Kappe', _ph(400, 500, 600, 5900, 6000, 6100) == 2500.0)
+        chk('Last hoch: ein und zwei Ausreisser von fuenf zaehlen nicht', _ph(500, 600, 550, 580, 23e6) == 580.0 and _ph(500, 600, 550, 9e6, 23e6) == 600.0)
+        chk('Last hoch: unter fuenf Werten bleibt die Kappe', _ph(4000, 4000, 4000, 4000) == 2500.0 and _ph(400, 7000) == 2500.0)
+        chk('Last hoch: mehr als 8 kW steht nie im Profil', _ph(*[23e6] * 9) == 8000.0)
+        chk('Last hoch: unter der Kappe gilt der Median, nie das untere Drittel', _ph(100, 200, 300, 900, 1000, 1100, 1200) == 900.0)
+        chk('Last hoch: hoch_ab bleibt stehen, sonst ab jetzt', [hoch_ab(100.0, False, 900.0), hoch_ab(100.0, True, 900.0)] == [100.0, 900.0]
+            and all(hoch_ab(x_, False, 900.0) == 900.0 for x_ in (None, 'x', True, 0, -5, 901.0, float('nan'), [1])))
+        # das echte lastprofil() mit gestellter Statistik: 21 Tage lang jede Stunde 6 kW
+        _q = open(os.path.abspath(__file__), encoding='utf-8').read(); _q = _q[_q.index('\ndef lastprofil():'):_q.index('\nPROFIL, PROFIL_META = lastprofil()')]
+        _jz = dt.datetime.now().timestamp(); _pf = os.path.join(_td, 'lastprofil.json')
+        def _lp(ab_, ungem):
+            if ab_ is None:
+                if os.path.exists(_pf): os.remove(_pf)
+            else:
+                with open(_pf, 'w') as f_: f_.write(ab_ if isinstance(ab_, str) else json.dumps({'hoch_ab': _jz - ab_ * 86400, 'meta': 'm', 'profil': {'[true, 1]': 1.0}}))
+            g_ = dict(globals(), PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: ungem, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''),
+                      ws_call=lambda m_, z_: {'sensor.q': [{'start': (_jz - h_ * 3600) * 1000, 'mean': 6000.0} for h_ in range(504, 0, -1)]})
+            exec(_q, g_)
+            return set(g_['lastprofil']()[0].values()), json.load(open(_pf))['hoch_ab']
+        _l1, _l2, _l3, _l4 = _lp(None, False), _lp(30, False), _lp(30, True), _lp(2, False)
+        chk('Last hoch: Statistik von vor dieser Fassung bleibt gekappt, hoch_ab ist heute', _l1[0] == {2500.0} and abs(_l1[1] - _jz) < 60)
+        chk('Last hoch: seit 30 Tagen -> 6 kW, hoch_ab bleibt', _l2[0] == {6000.0} and abs(_l2[1] - _jz + 30 * 86400) < 1)
+        chk('Last hoch: misst niemand das Laden -> gekappt, hoch_ab wandert mit', _l3[0] == {2500.0} and abs(_l3[1] - _jz) < 60)
+        chk('Last hoch: erst seit zwei Tagen -> noch gekappt', _l4[0] == {2500.0})
+        def _heil(x_):
+            try:
+                return _lp(x_, False)[0] == {2500.0} and not os.path.exists(_pf + '.neu')
+            except Exception:
+                return False
+        _gut = json.dumps({'version': PROFIL_VERSION, 'buchung_sig': '//', 'meta': 'm', 'profil': {'[true, 1]': 7.0}})
+        chk('Lastprofil: leere, abgerissene oder fremde Datei -> neu gerechnet statt kein Plan', all(_heil(x_) for x_ in ('', '{"meta": "x", "pro', '[]', _gut.replace('[true, 1]', 'x'), _gut.replace('7.0', 'null'), _gut.replace('"m"', '1'))))
+        with open(_pf, 'w') as f_: f_.write(_gut)
+        _g = dict(globals(), PROFIL_DATEI=_pf, laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''))
+        exec(_q, _g)
+        chk('Lastprofil: frische ganze Datei kommt aus dem Cache', _g['lastprofil']() == ({(True, 1): 7.0}, 'm (cache)'))
+        # KALT_WEITER_V1: das echte lastprofil() samt kaltstart() und angabe_fuellen(), wenn die Statistik fehlt, die Quelle aussetzt oder der Verlauf nicht antwortet
+        def _kw(n_, tot, alt, mean=300.0, angabe=600.0, wirft=None, seit_h=0, kopf=None, tage=40):
+            def _ws(m_, zeit=30):
+                g_['frist'] = zeit
+                if wirft:
+                    raise wirft
+                return {'sensor.q': [{'start': (_jz - (h_ + seit_h) * 3600) * 1000, 'mean': mean} for h_ in range(n_, 0, -1)]}
+            if alt is None:
+                if os.path.exists(_pf): os.remove(_pf)
+            else:
+                with open(_pf, 'w') as f_: json.dump(dict({'version': 'alt', 'meta': 'm', 'profil': alt}, **(kopf or {})), f_)
+                os.utime(_pf, (_jz - tage * 86400,) * 2)
+            _da = lambda: (open(_pf).read(), os.path.getmtime(_pf)) if os.path.exists(_pf) else None
+            v_ = _da()
+            g_ = dict(globals(), PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''),
+                      ausnahme_tage=lambda: (set(), ''), ws_call=_ws, st=lambda e_, d_=None: d_ if tot else '300', fehler=lambda t_: None,
+                      angabe_lesen=lambda: (angabe, 'grundlast_w' if angabe else 'keine Angabe'), LAST_QUELLE='OK: gemessen')
+            exec(_kq, g_)
+            try:
+                p_, m_ = g_['angabe_fuellen'](*g_['lastprofil']())
+            except SystemExit:
+                p_, m_ = None, None
+            return p_, g_['LAST_QUELLE'], m_, _da() == v_, g_.get('frist')
+        _kq = open(os.path.abspath(__file__), encoding='utf-8').read(); _kq = _kq[_kq.index('\ndef _kein_profil('):_kq.index('\n# --- /KALTSTART_ZR_V1 ---')] + _q
+        _alt = {json.dumps([we_, h_]): 200.0 + h_ for we_ in (False, True) for h_ in range(24)}; _altp = {(we_, h_): 200.0 + h_ for we_ in (False, True) for h_ in range(24)}
+        _vom = ort(dt.datetime.fromtimestamp(_jz - 40 * 86400, UTC)).strftime('%d.%m.%Y')
+        _k = _kw(0, True, None)
+        chk('Kaltstart weiter: Quelle tot, noch nichts gemessen -> die Angabe, Status nennt es', set(_k[0].values()) == {600.0} and len(_k[0]) == 48 and _k[3]
+            and _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . Startprofil aus der Angabe') and _k[1] in _k[2])
+        _k, _k2 = _kw(48, True, None), _kw(48, False, None)
+        chk('Kaltstart weiter: Quelle tot nach 48 Stunden -> dieselbe Mischung wie mit lebender Quelle', _k[0] == _k2[0] and len(set(_k[0].values())) > 1 and _k2[1].startswith('ZU WENIG: Startprofil') and _k[1] == _k2[1].replace('ZU WENIG: ', 'ZU WENIG: Verbrauch nicht gemessen (sensor.q) . '))
+        _k = _kw(50, False, None, mean=None)
+        _k2, _k3 = _kw(400, False, _alt, mean=None), _kw(400, False, _alt, mean=None, tage=2)
+        chk('Kaltstart weiter: Zeilen ohne einen Wert -> die Angabe oder das alte Profil, das nie leer ueberschrieben wird', set(_k[0].values()) == {600.0} and 'Verbrauch nicht gemessen' in _k[1]
+            and _k2[0] == _k3[0] == _altp and _k2[3] and all('Verbrauch nicht gemessen' in x_[1] and 'nur 0 Stunden' in x_[1] for x_ in (_k2, _k3)))
+        _vor5 = {'bis': _jz - 5 * 86400}; _k = _kw(30, False, _alt, kopf=_vor5)
+        chk('Kaltstart weiter: Datenbank neu, Profil schon gemessen -> es gilt weiter, Datei und ihre Zeit bleiben', _k[0] == _altp and _k[3] and _k[1] == 'ZU WENIG: das Lastprofil vom %s gilt weiter . die Langzeitstatistik hat nur 30 Stunden (gemessen ab 100)' % ort(dt.datetime.fromtimestamp(_jz - 5 * 86400, UTC)).strftime('%d.%m.%Y') and _k[1] in _k[2])
+        _k, _k2 = _kw(90, False, _alt, kopf={'bis': _jz - 15 * 86400}), _kw(90, False, _alt, kopf={'bis': _jz + 9e7}, tage=1)
+        chk('Kaltstart weiter: seit zwei Wochen nichts gelernt, obwohl Werte kommen -> der Status sagt es; eine Zeit in der Zukunft zaehlt nicht', _k[1].startswith('ZU WENIG: Verlauf fehlt . das Lastprofil vom ')
+            and _k2[1].startswith('ZU WENIG: das Lastprofil vom %s gilt weiter' % ort(dt.datetime.fromtimestamp(_jz - 86400, UTC)).strftime('%d.%m.%Y')))
+        _k = _kw(0, True, _alt)
+        chk('Kaltstart weiter: Quelle tot, Profil schon gemessen -> es gilt weiter', _k[0] == _altp and _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . das Lastprofil vom %s gilt weiter . die Langzeit' % _vom))
+        _k, _k2, _k3 = _kw(0, False, _alt), _kw(0, False, _alt, tage=2), _kw(0, False, _alt, tage=2, kopf={'bis': _jz - 17 * 86400})
+        chk('Kaltstart weiter: seit Tagen kein neuer Wert -> der Status sagt es, nicht am ersten Tag', _k[1].startswith('ZU WENIG: Verlauf fehlt . das Lastprofil vom ' + _vom) and _k2[1].startswith('ZU WENIG: das Lastprofil')
+            and _k3[1].startswith('ZU WENIG: Verlauf fehlt . das Lastprofil vom ' + ort(dt.datetime.fromtimestamp(_jz - 17 * 86400, UTC)).strftime('%d.%m.%Y')))
+        _k = _kw(30, False, {k_: v_ for k_, v_ in _alt.items() if json.loads(k_)[1] > 3}, kopf=_vor5)
+        chk('Kaltstart weiter: Luecken im alten Profil fuellt die Angabe, der Grund bleibt', _k[0] == {k_: v_ if k_[1] > 3 else 600.0 for k_, v_ in _altp.items()} and _k[1].startswith('ZU WENIG: das Lastprofil vom ') and '8 von 48' in _k[1])
+        _k = _kw(30, False, dict(_alt, **{'[true, 5]': 9e9, '[true, 6]': -5.0}))
+        chk('Kaltstart weiter: unsinnige Werte im alten Profil zaehlen nicht', _k[0][(True, 5)] == _k[0][(True, 6)] == 600.0 and _k[0][(True, 7)] == 207.0)
+        _k, _k2, _k3 = _kw(0, False, _alt, wirft=RuntimeError('WS: unknown_command'), tage=2), _kw(0, True, _alt, wirft=TimeoutError('zu langsam')), _kw(30, False, _alt)
+        chk('Kaltstart weiter: der Verlauf antwortet nicht -> das alte Profil gilt, nach 15 s', _k[0] == _altp and _k[3] and _k[1].startswith('ZU WENIG: Verlauf fehlt . das Lastprofil vom ') and 'antwortet nicht (WS: unknown_command)' in _k[1]
+            and _k2[0] == _altp and _k2[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . das Lastprofil') and 'zu langsam' in _k2[1] and _k[4] == _k3[4] == 15)
+        try:
+            _kw(0, False, None, wirft=RuntimeError('WS: unknown_command')); _k = None
+        except RuntimeError as ex_:
+            _k = str(ex_)
+        chk('Kaltstart weiter: der Verlauf antwortet nicht und nichts gemessen -> Abbruch mit dem Grund', _k == 'WS: unknown_command')
+        chk('Kaltstart weiter: weder Profil noch Angabe -> kein Plan', _kw(0, True, None, angabe=None)[0] is None and _kw(30, False, None, angabe=None)[1].startswith('FEHLER: kein Lastprofil: weder Historie (30 Stunden'))
+        _k = _kw(100, True, None)
+        chk('Kaltstart weiter: ab 100 Stunden gemessen, auch wenn die Quelle gerade tot ist', _k[1].startswith('OK: gemessen') and abs(json.load(open(_pf))['bis'] - _jz + 3600) < 1 and _k[4] == 30)
+        _fr = {'version': PROFIL_VERSION, 'buchung_sig': '//'}
+        _k, _k2, _k3 = _kw(400, True, None, seit_h=96), _kw(400, False, None, seit_h=96), _kw(400, False, None, seit_h=48)
+        chk('Kaltstart weiter: volle Statistik, aber seit vier Tagen kein neuer Wert -> der Status sagt es', _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . das Lastprofil vom ') and _k2[1].startswith('ZU WENIG: Verlauf fehlt . ')
+            and _k3[1] == 'OK: gemessen' and _k[0] == _k3[0] and len(_k[0]) == 48)
+        _vier = next(x_ for x_ in range(120, 330) if not any(ort(dt.datetime.fromtimestamp(_jz - (x_ + y_) * 3600, UTC)).weekday() > 4 for y_ in range(1, 102)))   # 101 Stunden nur Montag bis Freitag
+        _k, _k2 = _kw(101, True, _alt, seit_h=_vier, tage=6), _kw(101, True, None, seit_h=_vier)
+        chk('Kaltstart weiter: in einer Luecke ersetzt ein duennes Profil nie das volle', _k[0] == _altp and _k[3] and _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . das Lastprofil vom ') and _k2[0][(True, 5)] == 600.0 and _k2[0][(False, 5)] == 300.0)
+        _k = [_kw(0, False, _alt, tage=_t, kopf=dict(_fr, **_x)) for _t, _x in ((0.5, {}), (0.5, {'bis': _jz - 2 * 86400}), (0.5, {'bis': _jz - 3.2 * 86400}), (2, {'bis': _jz - 2 * 86400}))]
+        chk('Kaltstart weiter: der Cache gilt 26 h, auch eine Datei von vorher, aber nie in einer Luecke', [x_[1][:23] for x_ in _k[:3]] == ['OK: gemessen', 'OK: gemessen', 'ZU WENIG: Verlauf fehlt'] and [x_[4] for x_ in _k] == [None, None, 15, 15])
+        _k = _kw(400, False, _alt, tage=0.5, kopf=dict(_fr, bis=_jz - 4 * 86400))
+        chk('Kaltstart weiter: kommen wieder Werte, ist die Meldung sofort weg', _k[1] == 'OK: gemessen' and set(_k[0].values()) == {300.0})
+        _b0 = basis_anlage.hat_platz, basis_anlage.ent, basis_anlage.liste
+        def _lu(da_, akku_=True):
+            def _f(k_):
+                if k_ not in da_:
+                    raise basis_anlage.RolleFehlt(k_)
+                return da_[k_]
+            basis_anlage.hat_platz, basis_anlage.ent, basis_anlage.liste = (lambda p_: akku_ if p_ == 'hausakku' else None), _f, _f
+            return laden_ungemessen()
+        try:
+            chk('Last hoch: Laden des Akkus misst niemand -> ja', _lu({}) and _lu({'akku.entlade_w': 'sensor.a'}) and _lu({'pv.ac_w': []}))
+            chk('Last hoch: Laden gemessen (eigener Wert, evcc, Wechselrichter) oder kein Akku -> nein', not any((_lu({'akku.lade_w': 'sensor.b'}), _lu({'akku.w_evcc': 'sensor.c'}), _lu({'pv.ac_w': ['sensor.d']}), _lu({}, False))))
+            basis_anlage.hat_platz = lambda p_: {}['weg']
+            chk('Last hoch: kaputte Zuordnung wirft nicht', laden_ungemessen() is False)
+        finally:
+            basis_anlage.hat_platz, basis_anlage.ent, basis_anlage.liste = _b0
+        chk('Last hoch: Kappe je Wert oder am Median ist dasselbe', all(min(sorted(x_)[len(x_) // 2], 2500.0) == sorted(min(y_, 2500.0) for y_ in x_)[len(x_) // 2] for x_ in ([100, 2600, 2400], [2600, 2700], [2500, 2501, 1, 9999])))
         _h = dt.datetime(2026, 10, 17, 3, 0, tzinfo=dt.timezone(dt.timedelta(hours=2))).timestamp()
         chk('Urlaub: 17.10. 03 Uhr Alltag, 04 Uhr Urlaub; 24.10. 23 Uhr noch Urlaub, 25.10. 00 Uhr Alltag',
             [stunde_gebucht(_h, _uf), stunde_gebucht(_h + 3600, _uf)] == [False, True]
@@ -1014,9 +1222,9 @@ def num(e, default):
     except (TypeError, ValueError):
         return default
 
-def ws_call(msg):
+def ws_call(msg, zeit=30):
     import websocket
-    ws = websocket.create_connection(URL.replace('http', 'ws', 1) + '/api/websocket', timeout=30)
+    ws = websocket.create_connection(URL.replace('http', 'ws', 1) + '/api/websocket', timeout=zeit)
     r = lambda: json.loads(ws.recv())
     r(); ws.send(json.dumps({'type': 'auth', 'access_token': TOKEN}))
     if r().get('type') != 'auth_ok':
@@ -1332,19 +1540,24 @@ def lastprofil():
     u_fenster, u_sig, u_hinweis = urlaub_lesen()   # URLAUB_LERN_V1: ein neues Urlaubsfenster ebenso
     a_tage, a_sig = ausnahme_tage()   # LERN_AUSNAHME_V1
     b_sig = '%s/%s/%s' % (b_sig, u_sig, a_sig)
+    d = profil_datei(PROFIL_DATEI)
+    ab = hoch_ab(d.get('hoch_ab'), laden_ungemessen(), dt.datetime.now().timestamp())   # LAST_HOCH_V1
     if '--profil-neu' not in sys.argv and os.path.exists(PROFIL_DATEI):
         alter = (dt.datetime.now() - dt.datetime.fromtimestamp(os.path.getmtime(PROFIL_DATEI))).total_seconds()
         if alter < 26 * 3600:
-            with open(PROFIL_DATEI) as f:
-                d = json.load(f)
-            if d.get('version') == PROFIL_VERSION and d.get('buchung_sig') == b_sig:
+            if d.get('version') == PROFIL_VERSION and d.get('buchung_sig') == b_sig and not luecke_text(_bis(d, PROFIL_DATEI)):   # KALT_WEITER_V1: in einer Luecke jedes Mal nachsehen
                 return {tuple(json.loads(k)): v for k, v in d['profil'].items()}, d['meta'] + ' (cache)'
     start = (dt.datetime.now(UTC) - dt.timedelta(days=21)).isoformat()
-    res = ws_call({'type': 'recorder/statistics_during_period', 'start_time': start,
-                   'period': 'hour', 'statistic_ids': [PROFIL_QUELLE]})
+    try:
+        res = ws_call({'type': 'recorder/statistics_during_period', 'start_time': start,
+                       'period': 'hour', 'statistic_ids': [PROFIL_QUELLE]}, 15 if d else 30)   # KALT_WEITER_V1: liegt ein Profil da, bleibt nach dem Warten Zeit fuer den Plan (Grenze 40 s)
+    except Exception as ex:   # KALT_WEITER_V1: die Datenbank von Home Assistant antwortet nicht (Umbau, Schaden, Recorder aus)
+        w_ = profil_weiter(luecke_text(None, sofort=True), None, 'die Statistik antwortet nicht (%s)' % str(ex)[:80])
+        if w_ is None:
+            raise
+        return w_
     rows = (res or {}).get(PROFIL_QUELLE, [])
-    kalt = len(rows) < PROFIL_MIN_ZEILEN   # KALTSTART_ZR_V1: bis hier ABBRUCH ohne Plan; ab PROFIL_MIN_ZEILEN rechnet alles wie vorher
-    werte = []; n_gebucht = 0; roh_ = []; n_aus = 0
+    werte = []; n_gebucht = 0; roh_ = []; n_aus = 0; letzt = 0.0
     for r in rows:
         ts = r.get('start')
         t = ort(dt.datetime.fromtimestamp(ts / 1000, UTC) if isinstance(ts, (int, float))
@@ -1352,17 +1565,23 @@ def lastprofil():
         m = r.get('mean')
         if m is None:
             continue
+        letzt = max(letzt, t.timestamp())   # KALT_WEITER_V1
         tag_ = t.date().isoformat(); geb_ = bool(fenster) and stunde_gebucht(t.timestamp(), fenster); url_ = bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)
         roh_.append((tag_, float(m), geb_ or url_))   # LERN_AUSNAHME_V1: je Tag fuer die Anzeige
         if geb_:   # LERN_BUCHUNG_V1
             n_gebucht += 1
             continue
         aus_ = tag_ in a_tage; n_aus += 1 if aus_ and not url_ else 0
-        m = min(max(float(m), 80.0), 2500.0)   # Ausreisser-Klipp (Vor-Spike-Guard-Aera)
+        m = max(float(m) if t.timestamp() >= ab else min(float(m), PROFIL_KAPPE_W), 80.0)   # LAST_HOCH_V1: den Rest kappt profil_rechnen
         werte.append(((t.weekday() >= 5, t.hour), m, 'hand' if aus_ else url_))   # URLAUB_LERN_V1, LERN_AUSNAHME_V1
     profil, n_urlaub, rueck = profil_rechnen(werte)
-    if kalt:   # KALTSTART_ZR_V1: Startprofil (nur neuer Standort, kein Cache: n waechst je Lauf) oder FEHLER rc 1
-        return kaltstart(profil, werte, rows)
+    if len(roh_) < PROFIL_MIN_ZEILEN:   # KALTSTART_ZR_V1: kein Cache (n waechst je Lauf); gezaehlt werden Stunden mit einem Wert
+        return kaltstart(profil, werte, rows, letzt)
+    luecke_ = luecke_text(letzt)   # KALT_WEITER_V1
+    if luecke_ and len(d.get('profil') or {}) > len(profil):   # am Rand des Fensters bleiben nur einzelne Wochentage uebrig: das volle Profil nicht durch ein duennes ersetzen
+        w_ = profil_weiter(luecke_, letzt, '')
+        if w_:
+            return w_
     meta = '%s, 21d LTS, %d Zeilen, Median je (WE,Stunde), ohne %d h angemeldeter Last%s' % (
         PROFIL_QUELLE, len(rows), n_gebucht, (' (%s)' % b_hinweis) if b_hinweis else '')
     if n_aus:   # LERN_AUSNAHME_V1
@@ -1370,9 +1589,13 @@ def lastprofil():
     if u_fenster or u_hinweis:
         meta += ', ohne %d h Urlaub%s%s' % (n_urlaub - n_aus, (' (%d Stunden mit Urlaub, zu wenig Alltag)' % len(rueck)) if rueck else '',
                                              (' (%s)' % u_hinweis) if u_hinweis else '')
-    with open(PROFIL_DATEI, 'w') as f:
+    with open(PROFIL_DATEI + '.neu', 'w') as f:   # PROFIL_HEIL_V1
         json.dump({'meta': meta, 'version': PROFIL_VERSION, 'buchung_sig': b_sig, 'profil': {json.dumps(list(k)): v for k, v in profil.items()},
-                   'tage': tage_summe(roh_)}, f)
+                   'tage': tage_summe(roh_), 'hoch_ab': ab, 'bis': letzt}, f)   # LAST_HOCH_V1: hoch_ab; KALT_WEITER_V1: bis
+        f.flush(); os.fsync(f.fileno())
+    os.replace(PROFIL_DATEI + '.neu', PROFIL_DATEI)
+    if luecke_:
+        profil_status(luecke_, letzt)
     return profil, meta
 
 PROFIL, PROFIL_META = lastprofil()

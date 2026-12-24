@@ -268,7 +268,7 @@ def _nachkauf_preise(E, out, k, pr, defizit, fl):
     nl = R.get('netzladen') or [0.0] * N   # nach netzladen_im_plan steckt sie schon in Netz und Akku: zaehlt als frei
     pq = out.get('preis_q') or ()
     eta = float(E['eta']); zyk = float(P['opt_zyklus_eur_kwh']); marge = NETZLADEN_MARGE_CT / 100.0
-    abw = set(out.get('_akku_wp') or ()); p_max = _nl_max_kw() * DT_H; nl_min = p_max if _nl_voll() else 0.0; ak = E.get('anschluss_kw')
+    abw = set(out.get('_akku_wp') or ()); p_max = _nl_max_kw(E) * DT_H; nl_min = P['akku_p_max_kw'] * DT_H if _nl_voll() else 0.0; ak = E.get('anschluss_kw')
     if ak is not None:
         from basis import anschluss as _an
         ak = _an.plan_kw(ak)
@@ -294,7 +294,7 @@ def _nachkauf_preise(E, out, k, pr, defizit, fl):
         if (i in abw or (wp[i] <= 1e-9 and not an[i])) and auto[i] <= 1e-9 and export[i] <= 1e-6 and ohm[i] <= 1e-6 and not (i < len(pq) and pq[i] in ('wiederholt', 'prognose')):
             frei_ = p_max if ak is None else ak * DT_H - netz[i] + nl[i]
             m = min(p_max - sonne[i] + nl[i], frei_)
-            if m >= NETZLADEN_MIN_KWH and frei_ >= nl_min - 1e-9:   # EVCC_NETZLADEN_V1: evcc laedt nur mit voller Leistung
+            if m >= NETZLADEN_MIN_KWH and (ak is None or frei_ >= nl_min - 1e-9):   # EVCC_NETZLADEN_V1: evcc laedt nur mit voller Leistung
                 insort(laden, (pr[j], m))
     if '_nk' in out and wert != pr:
         out['_nk'].append(k)
@@ -309,6 +309,36 @@ def _plan_eur(E, out):
 
 
 def halten_und_laden(E, out):
+    """LADE_GEMESSEN_V1 um NACHKAUF_V1: wie schnell der Akku wirklich laedt, gilt fuer beide Rechnungen; danach der Merkzettel fuer den naechsten Plan. Wirft nie."""
+    E.pop('lade_ist', None); ist = lade_gemessen(E, out.get('jetzt'))
+    if ist is not None: E['lade_ist'] = ist
+    o = halten_nach_laden(out, _halten_und_laden(E, out))
+    lade_merken(E, o)
+    return o
+
+
+HALTEN_NACH_LADEN = True      # HALTEN_NACH_LADEN_V1 (V165): Rueckweg sed -i 's/^HALTEN_NACH_LADEN = True/HALTEN_NACH_LADEN = False/' (Ordner v165, diese Datei)
+
+
+def halten_nach_laden(out, o):
+    """HALTEN_NACH_LADEN_V1 (V165): halten.liste entsteht vor der Netzladung. Wo der Akku danach doch abgibt (dafuer hat er geladen), haelt er nicht, und das Viertel faellt aus der Liste.
+    Sonst galt es der Steuerung als gehaltener Nachbar: Die Luecke davor wurde geglaettet, und der Akku blieb ein Viertel nach dem anderen gesperrt, obwohl der Plan ihn abgeben laesst
+    (zehn echte Plaene: 162 von 220 solchen Vierteln galten als gehalten; das laufende Viertel traf es in 227 Laeufen vom 21. bis 23.12. nie). viertel, kwh und erstes ziehen mit. Ohne Netzladung unveraendert. Wirft nie."""
+    try:
+        h = o.get('halten') or {}; R = o['R']; nl = R.get('netzladen')
+        if not HALTEN_NACH_LADEN or not h.get('liste') or not nl or max(nl) <= 1e-9:
+            return o
+        ab = dict((iso(q), R['akku_aus'][i]) for i, q in enumerate(o['q']))
+        li = [z for z in h['liste'] if ab[z[0]] <= float(z[1]) * DT_H / 1000.0 + 1e-3]   # die Grenze steht in ganzen Watt
+        if len(li) < len(h['liste']):
+            kwh = sum(max(0.0, R['netz'][i] - nl[i] - out['R']['netz'][i]) for i in range(N))
+            o['halten'] = dict(h, viertel=len(li), kwh=round(kwh, 2), erstes=li[0][0] if li else None, liste=li)
+    except Exception:   # noqa: BLE001 -- im Zweifel die Liste wie vorher
+        pass
+    return o
+
+
+def _halten_und_laden(E, out):
     """NACHKAUF_V1: Halten und Netzladen. Greift die Regel irgendwo, wird bis zum Ende auch ohne sie gerechnet; sie gilt nur, wenn der ganze Plan damit mindestens
     NACHKAUF_VORTEIL_EUR billiger ist -- so bleibt der Akku nie leer, weil eine erhoffte Nachladung doch nicht in den Plan passt. -> out wie netzladen_im_plan. Wirft nie."""
     nk = []
@@ -633,8 +663,88 @@ def _nl_voll():
     """EVCC_NETZLADEN_V1: laedt der Steller des Hausakkus immer mit voller Leistung (evcc)? Dann plant er kurze Bloecke mit dieser Leistung. Wirft nie."""
     return EVCC_VOLL and _ab_evcc()
 
-def _nl_max_kw():
-    return P['akku_p_max_kw'] if _nl_voll() else min(P['akku_p_max_kw'], NETZLADEN_MAX_KW)
+def _nl_max_kw(E=None):
+    """Mit so viel Leistung laedt der Hausakku aus dem Netz. LADE_GEMESSEN_V1: laedt er in echt langsamer als eingetragen, gilt das Gemessene, aber nie weniger als das kleinste
+    Viertel, das der Plan noch laedt: Sonst laedt er gar nicht mehr, und niemand misst nach."""
+    kw = P['akku_p_max_kw'] if _nl_voll() else min(P['akku_p_max_kw'], NETZLADEN_MAX_KW)
+    ist = ((E or {}).get('lade_ist') or {}).get('kw')
+    return kw if ist is None else min(kw, max(ist, NETZLADEN_MIN_KWH / DT_H))
+
+
+# LADE_GEMESSEN_V1 (V165): "Laedt der Akku in echt langsamer als eingetragen, faengt der Plan jede Nacht gleich spaet an und wird nicht voll" (Gegenleser, vier Naechte: 60 statt 91 %).
+# Nur ueber evcc: Es laedt immer mit der vollen Leistung des Geraets, ganz gleich, was der Plan sagt. Jedem anderen Steller sagt der Plan die Leistung selbst: Kaeme davon stets nur ein
+# Teil an, lernte er sich in drei Tagen auf null herunter (Zweitpruefer: 30,90 statt 22,45 EUR in zehn Tagen).
+# Gemessen wird am Ladestand, nicht am Zaehler: So stimmt die Zahl in den Einheiten des Plans, egal welche Kapazitaet eingetragen ist. Ein Stueck ist so lang, bis der Akku nach Plan
+# um LADE_GEMESSEN_PKT Punkte gestiegen sein muesste. Erst zwei Stuecke mit (fast) gleichem Ergebnis zaehlen: Eine Pause, weil das Auto laedt, ergibt einmal wenig und dann nichts.
+LADE_GEMESSEN = True          # Rueckweg sed -i 's/^LADE_GEMESSEN = True/LADE_GEMESSEN = False/' (Ordner dieser Fassung, diese Datei) -- dann rechnet er immer mit der eingetragenen Leistung
+LADE_GEMESSEN_PKT = 6.0       # so viele Punkte Ladestand traegt ein Stueck: auf ganze Prozent gelesen ist es dann auf ein Sechstel genau
+LADE_GEMESSEN_AB = 0.85       # darueber gilt er als so schnell wie eingetragen
+LADE_GEMESSEN_MIN_H = 0.2     # kuerzer misst kein Stueck, auch wenn der Ladestand springt
+LADE_GEMESSEN_PV = 0.1        # mehr Sonne neben dem Netzladen: kein Stueck
+LADE_GEMESSEN_LEER = 0.2      # darunter hat er gar nicht geladen (gesperrt, von Hand umgestellt): sagt nichts ueber seine Leistung
+LADE_GEMESSEN_GLEICH = 0.2    # so weit duerfen zwei Stuecke auseinander liegen
+LADE_GEMESSEN_OBEN = 0.9      # darueber laedt jeder Akku langsamer
+LADE_GEMESSEN_TAGE = 7.0      # danach wird neu gemessen
+
+
+def lade_gemessen(E, jetzt):
+    """LADE_GEMESSEN_V1 -> {'kw', 'bis', 'kand', 'soc', 'seit', 'soll'} aus dem Merkzettel des Vorplans und dem Ladestand jetzt, None ohne beides.
+    kw: so viel laedt er wirklich (None = wie eingetragen), kand: ein einzelnes Stueck, noch nicht bestaetigt, bis: so lange gelten sie; soc, seit, soll: das laufende Stueck
+    (Ladestand am Anfang in kWh, Beginn, Leistung nach Plan in kW). Nur fremde Haeuser mit evcc. Wirft nie."""
+    try:
+        alt = (E.get('vorplan') or {}).get('lade')
+        if not LADE_GEMESSEN or not alt or 'eigen' not in (E.get('z4b_in') or {}) or not _nl_voll():
+            return None
+        m = dict(alt); kap = kap_plan(E); jetzt_kwh = kap * float(E['soc_pct']) / 100.0; eta = float(E['eta'])
+        if m.get('bis') and jetzt >= parse_iso(m['bis']):
+            m['kw'] = m['bis'] = m['kand'] = None
+        if m.get('soc') is None:
+            return m
+        if not jetzt_kwh < LADE_GEMESSEN_OBEN * kap or not kap > 0:
+            return dict(m, soc=None, seit=None, soll=None)
+        h = (jetzt.timestamp() - parse_iso(m['seit']).timestamp()) / 3600.0   # echte Dauer, auch in der Nacht der Zeitumstellung
+        if h < LADE_GEMESSEN_MIN_H or max(m['soll'] * h * eta, jetzt_kwh - m['soc']) < LADE_GEMESSEN_PKT / 100.0 * kap:
+            return m   # noch zu kurz; ist er schon so weit gestiegen, laedt er schneller als gelernt, und das zaehlt sofort (sonst ist er voll, ehe das Stueck lang genug ist)
+        ist = max(0.0, jetzt_kwh - m['soc']) / eta / h
+        m.update(soc=None, seit=None, soll=None)
+        if ist < LADE_GEMESSEN_LEER * alt['soll']:
+            m['kand'] = None
+        elif ist >= LADE_GEMESSEN_AB * alt['soll'] and alt['soll'] >= LADE_GEMESSEN_AB * _nl_max_kw():
+            m['kw'] = m['bis'] = m['kand'] = None   # so schnell wie eingetragen
+        elif m.get('kw') is not None and ist >= LADE_GEMESSEN_AB * m['kw']:   # bestaetigt oder doch schneller
+            m['kw'], m['kand'] = round(ist if ist > (1.0 + LADE_GEMESSEN_GLEICH) * m['kw'] else (2.0 * m['kw'] + ist) / 3.0, 2), None   # ganze Prozent streuen: gemittelt
+            m['bis'] = iso(jetzt + dt.timedelta(days=LADE_GEMESSEN_TAGE))
+        elif ist < LADE_GEMESSEN_AB * alt['soll']:
+            if m.get('kand') is not None and abs(ist - m['kand']) <= LADE_GEMESSEN_GLEICH * max(ist, m['kand']):
+                m['kw'], m['bis'], m['kand'] = round((ist + m['kand']) / 2.0, 2), iso(jetzt + dt.timedelta(days=LADE_GEMESSEN_TAGE)), None
+            else:
+                m['kand'] = round(ist, 2)
+                if m.get('kw') is None: m['bis'] = iso(jetzt + dt.timedelta(days=LADE_GEMESSEN_TAGE))   # auch ein einzelnes Stueck gilt nur eine Woche
+        return m
+    except Exception:   # noqa: BLE001 -- ohne Merkzettel rechnet er wie eingetragen
+        return None
+
+
+def lade_merken(E, out):
+    """LADE_GEMESSEN_V1: der Merkzettel fuer den naechsten Plan. Ein Stueck beginnt, wo der Plan jetzt und im naechsten Viertel laedt. Wirft nie."""
+    try:
+        if not LADE_GEMESSEN or not _nl_voll():
+            return
+        if 'eigen' not in (E.get('z4b_in') or {}):   # ein Lauf ohne Ladestand misst nichts, vergisst aber auch nichts
+            alt = (E.get('vorplan') or {}).get('lade')
+            if alt: out['netzladen']['lade'] = dict(alt, soc=None, seit=None, soll=None)
+            return
+        m = dict(E.get('lade_ist') or {k_: None for k_ in ('kw', 'bis', 'kand', 'soc', 'seit', 'soll')}); R = out['R']
+        if min(R['netzladen'][:2]) < NETZLADEN_MIN_KWH or sum(R['pv'][:2]) > LADE_GEMESSEN_PV * sum(R['netzladen'][:2]):   # scheint die Sonne mit, misst er nicht das Netz
+            m.update(soc=None, seit=None, soll=None)
+        else:
+            kw = sum(R['akku_ein'][:2]) / 2.0 / DT_H
+            if m.get('soc') is None or abs(kw - m['soll']) > 0.1 * m['soll']:   # neue Leistung: neues Stueck
+                m.update(soc=round(kap_plan(E) * float(E['soc_pct']) / 100.0, 3), seit=out['jetzt'].isoformat(timespec='seconds'), soll=round(kw, 3))
+        if any(v is not None for v in m.values()):
+            out['netzladen']['lade'] = m
+    except Exception:   # noqa: BLE001
+        pass
 
 def _netzladen_rechnen(E, out, sperre, cap=None, marge_ct=None):
     """NETZLADEN_V1: eine Rechnung mit gesperrten Vierteln -> (R, gewinn_eur). Wirft bei kaputtem Eingang.
@@ -643,7 +753,7 @@ def _netzladen_rechnen(E, out, sperre, cap=None, marge_ct=None):
     R['netzladen'] = [0.0] * N
     eta = float(E['eta']); pr = [float(x) / 100.0 for x in out['preis']]
     zyk = float(P['opt_zyklus_eur_kwh']); marge = (NETZLADEN_MARGE_CT if marge_ct is None else float(marge_ct)) / 100.0
-    deckel = float(out['deckel_kwh']); p_max = _nl_max_kw() * DT_H
+    deckel = float(out['deckel_kwh']); p_max = _nl_max_kw(E) * DT_H
     e_max = P['akku_entlade_max_kw'] * DT_H
     if not (0.5 <= eta <= 1.0):
         raise ValueError('Wirkungsgrad %.3f unplausibel' % eta)
@@ -799,7 +909,7 @@ def _nl_laeuft(E, out):
 def _nl_block(E, out, sperre, bloecke):
     """Eine Netzladung nur in den Bloecken, je Block mit gleicher Leistung. -> (R, gewinn). Wirft bei kaputtem Eingang."""
     pr = [float(x) for x in out['preis']]
-    p_max = _nl_max_kw() * DT_H; voll = _nl_voll()
+    p_max = _nl_max_kw(E) * DT_H; voll = _nl_voll()
     erlaubt = set(i for a, b in bloecke for i in range(a, b + 1))
     sp = set(sperre) | (set(range(N)) - erlaubt)
     R, g = _netzladen_rechnen(E, out, sp, None, 0.0)   # im Block zaehlt der Gewinn des Blocks: ein Viertel darf fuer ein einzelnes Ziel unter der Marge liegen, nie im Verlust

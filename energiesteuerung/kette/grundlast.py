@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V12 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
+"""grundlast.py -- GRUNDLAST_V14 (23.12.2026, WEITERE_LADEPUNKTE_V1: fuehrt evcc mehr als einen Auto-Ladepunkt, zieht die Grundlast jeden ab, nicht nur den mit der Rolle auto.w --
+der Verteiler plant jeden selbst, das Laden am zweiten stand sonst als Verbrauch des Hauses UND als Auto im Plan); V12 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
 in V10); V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
 noch einmal dazu; jetzt zieht die Grundlast genau das ab, was der Plan dazurechnet -- Abschnitt WP_SCHAETZ_V1); V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
 Weg A die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) -- sonst zaehlte sein Laden als Verbrauch des Hauses und sein Entladen fehlte; gemessen an einem Haus
@@ -48,6 +49,7 @@ Tot ist nicht fehlend:
                                         10 Grad (widerlegt 16./17.11.: still bis 5,4 bzw. 7,7 Grad; LIESMICH Nr. 80, Buendel e0512a)
   Wechselrichter unlesbar bei Tag (Sonnenhoehe unlesbar oder ab der Schwelle), oder sun.sun unlesbar -> keine Zahl, Status FEHLER
                                         (der Text nennt die Sonnenhoehe)
+  evcc fuehrt mehrere Auto-Ladepunkte    -> jeder weitere wird abgezogen (WEITERE_LADEPUNKTE_V1, /api/state wie der Verteiler)
   ein Abzug unlesbar                    -> 0 (die Grundlast wird zu hoch = weniger Freigabe fuer die WP, wie die Vorlage), Status AUSFALL
   Standort unlesbar oder pruefe() meldet etwas -> keine Zahl, Status FEHLER (nie mit einem halben Standort rechnen)
 Aufruf:
@@ -66,13 +68,14 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V13'   # MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V14'   # WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -194,6 +197,14 @@ def wp_schaetzen(w, Z, jetzt=None):
 # --- /WP_SCHAETZ_V1 ---
 
 
+def _baustein(b):
+    """hat der Standort den Baustein? False auch, wenn der Katalog ihn nicht kennt."""
+    try:
+        return bool(basis_anlage.hat(b))
+    except KeyError:
+        return False
+
+
 def standort_lesen():
     """-> dict mit den Entities, die die Rechnung braucht (je Rolle: entity_id, Liste oder None = kein Ding), oder wirft (ValueError mit Grund).
     Ein Standort, an dem pruefe() etwas meldet, ist ein Fehler -- nie ein Standort ohne Dinge."""
@@ -226,9 +237,109 @@ def standort_lesen():
     return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
             'akku_fehlt': None if li('pv.ac_w') or netto or (aus and rein) or platz('hausakku') is not True else 'Entladen' if rein else 'Laden' if aus else 'Leistung',   # AKKU_FEHLT_V1
+            'auto_evcc': ein('auto.w') if ein('auto.w') and _baustein('auto') else None,   # WEITERE_LADEPUNKTE_V1
             'schon': [x for _n, e, _f in ab if e for x in (e if isinstance(e, list) else [e])],   # STROMHEIZUNG_PLAN_V1
             'wp_schaetz': None if li('wp.el_w') else wp_schaetz_lesen(),   # WP_SCHAETZ_V1
             'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
+
+
+# --- WEITERE_LADEPUNKTE_V1 (V14, 23.12.2026): Haeuser mit mehreren Wallboxen an evcc ---
+# Die Rolle auto.w nennt einen Ladepunkt; der Verteiler plant ab zwei Auto-Ladepunkten jeden (LADEPUNKTE_V1). Gemessen nachgestellt: Haus 600 W, am zweiten laedt ein Auto
+# mit 11 kW -> Grundlast 11600 W, Status OK. Darum fragt die Grundlast evcc wie der Verteiler und zieht jeden weiteren ab. Mit einem Ladepunkt, ohne Baustein auto (nur
+# gemessen) und ohne evcc rechnet sie wie V13. Rueckweg: _WEITERE_LADEPUNKTE = False.
+_WEITERE_LADEPUNKTE = True
+WEITERE = 'evcc.weitere_ladepunkte'   # Schluessel in den Zustaenden Z, keine Entity
+EVCC_PORT, EVCC_FRIST_S = 7070, 4   # Port wie der Verteiler (AUTO_EVCC_PORT)
+
+
+def _slug(t):
+    """Titel eines Ladepunkts, wie ihn Home Assistant in die Namen der Entities schreibt (Umlaute ohne Punkte: Sued mit ue-Umlaut -> sud)."""
+    t = unicodedata.normalize('NFKD', str(t or '').lower().replace('\xdf', 'ss'))
+    return re.sub(r'[^a-z0-9]+', '_', ''.join(c for c in t if not unicodedata.combining(c))).strip('_')
+
+
+def ladepunkte_lesen(state):
+    """evcc /api/state -> [{titel, slug, w (None = unlesbar)}] je Auto-Ladepunkt; Waermeerzeuger (chargerFeatureHeating) zaehlen nicht. Wirft bei einer kaputten Antwort."""
+    lps = state.get('result', state)['loadpoints']
+    if not isinstance(lps, list):
+        raise ValueError('evcc ohne Ladepunkte')
+    out = []
+    for i, x in enumerate(x for x in lps if isinstance(x, dict) and not x.get('chargerFeatureHeating')):
+        w = x.get('chargePower')
+        gut = isinstance(w, (int, float)) and not isinstance(w, bool) and abs(w) < 100000.0   # NaN faellt auch heraus
+        out.append({'titel': str(x.get('title') or 'Ladepunkt %d' % (i + 1))[:40], 'slug': _slug(x.get('title')), 'w': max(0.0, float(w)) if gut else None})
+    return out
+
+
+def _zaehler_namen(rolle_w, sl):
+    """wie der Leistungszaehler dieses Ladepunkts in HA heissen kann: nach dem Muster der Rolle auto.w, sonst wie die evcc-Integration ihn nennt."""
+    m = re.match(r'^(sensor\.evcc_)(.+)(_charge_power)(_\d+)?$', str(rolle_w))
+    return list(dict.fromkeys(([m.group(1) + sl + m.group(3) + (m.group(4) or '')] if m else []) + ['sensor.evcc_%s_charge_power' % sl])) if sl else []
+
+
+def ladepunkte_datei(ordner=None):
+    return os.path.join(ordner or os.path.join(os.path.expanduser('~'), 'grundlast'), 'ladepunkte.json')
+
+
+def ladepunkte_gemerkt(ordner=None):
+    """-> [{titel, entity}] der Ladepunkte neben dem der Rolle auto.w, vom letzten Mal, als evcc antwortete (Leser: hier und modell.zg_quellen); entity None: kein
+    Zaehler in HA gefunden, oder keiner der Ladepunkte ist sicher der der Rolle. [] ohne. Wirft nie."""
+    try:
+        with open(ladepunkte_datei(ordner), encoding='ascii') as f:
+            return [{'titel': str(x['titel']), 'entity': x['entity'] if isinstance(x['entity'], str) else None} for x in json.load(f)['weitere']] if _WEITERE_LADEPUNKTE else []
+    except Exception:
+        return []
+
+
+def _evcc_holen(url):
+    import urllib.request
+    ende = time.monotonic() + EVCC_FRIST_S; b = b''
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=EVCC_FRIST_S) as a:
+        while True:
+            t = a.read1(65536)
+            if not t:
+                return json.loads(b.decode('utf-8'))
+            b += t
+            if time.monotonic() > ende or len(b) > 4000000:   # die Frist gilt fuer die ganze Antwort, nicht je Stueck
+                raise ValueError('evcc antwortet zu langsam oder zu lang')
+
+
+def weitere_lesen(C, S, ordner=None, holen=None):
+    """-> Zustand fuer Z[WEITERE] {'state': 'OK' | 'AUSFALL', 'attributes': {'summe_w': W aller Auto-Ladepunkte zusammen | None}} oder None (hoechstens ein Ladepunkt:
+    auto.w genuegt). rechne() zieht ab, was davon noch nicht in auto.w steckt -- dafuer muss niemand wissen, welcher Ladepunkt der der Rolle ist (umbenannt, Umlaut, eigener
+    Zaehler). Ein Ladepunkt, dessen Zaehler schon als Verbraucher abgezogen wird, zaehlt nicht mit. Schweigt evcc, ist das nur bei mehreren ein Ausfall. Wirft nie."""
+    if not _WEITERE_LADEPUNKTE or not S.get('auto_evcc'):
+        return None
+    rolle = S['auto_evcc']; alt = ladepunkte_gemerkt(ordner)
+    try:
+        L = ladepunkte_lesen((holen or _evcc_holen)(re.sub(r':[0-9]+/?$', ':%d' % EVCC_PORT, C.url) + '/api/state'))
+    except Exception:   # der Text eines Fehlers koennte die Adresse nennen
+        return {'state': 'AUSFALL', 'attributes': {'summe_w': None}} if alt else None
+    schon = set(S.get('schon') or ()) - {rolle}
+    L = [x for x in L if not schon & set(_zaehler_namen(rolle, x['slug']))]
+    W = [x for x in L if rolle not in _zaehler_namen(rolle, x['slug'])] if len(L) > 1 else []
+    neu = []
+    for x in W:   # der Zaehler in HA: nur, wenn es ihn wirklich gibt
+        e = next((a['entity'] for a in alt if a['titel'] == x['titel'] and a['entity'] in _zaehler_namen(rolle, x['slug'])), None) if len(W) < len(L) else None
+        for n in _zaehler_namen(rolle, x['slug']) if e is None and len(W) < len(L) else ():
+            try:
+                e = e or (n if C.zustand(n) else None)
+            except Exception:
+                pass
+        neu.append({'titel': x['titel'], 'entity': e})
+    if neu != alt:
+        try:
+            p = ladepunkte_datei(ordner)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p + '.neu', 'w', encoding='ascii') as f:
+                f.write(json.dumps({'weitere': neu, 'stand': dt.datetime.now().astimezone().isoformat(timespec='seconds')}) + '\n')
+            os.replace(p + '.neu', p)
+        except OSError:
+            pass
+    if len(L) < 2:
+        return None
+    return {'state': 'OK', 'attributes': {'summe_w': None if any(x['w'] is None for x in L) else sum(x['w'] for x in L)}}
+# --- /WEITERE_LADEPUNKTE_V1 ---
 
 
 def stromheizung_abzug(Z, schon, jetzt=None):
@@ -289,6 +400,14 @@ def rechne(S, Z, jetzt=None):
             a_ = (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f   # Phasen: Betrag (Einbaurichtung); einzeln: geklemmt
             abz += a_
             je[name] = int(round(a_))   # ABZUG_JE_V1 (V8): je Teil, was nicht in der Grundlast steckt -- die Kachel Verbrauch nennt es als laufendes Geraet
+        if Z.get(WEITERE):   # WEITERE_LADEPUNKTE_V1: was die Ladepunkte zusammen mehr ziehen als auto.w; in abzug_je beim Auto, der Hausverbrauch nennt eine Zahl
+            g_ = (Z[WEITERE].get('attributes') or {}).get('summe_w')
+            if g_ is None:
+                aus.append('weitere Ladepunkte in evcc')
+            else:
+                mehr = max(0.0, g_ - sum(max(0.0, (_zahl(Z.get(e)) or 0.0) * f) for n, e, f in S['abzug'] if n == 'auto.w'))
+                abz += mehr
+                je['auto.w'] = je.get('auto.w', 0) + int(round(mehr))
         geschaetzt = None
         if S.get('wp_schaetz'):   # WP_SCHAETZ_V1: nicht in abzug_je -- dort stehen gemessene, laufende Geraete
             g_, geschaetzt = wp_schaetzen(S['wp_schaetz'], Z, jetzt)
@@ -536,6 +655,9 @@ def live_lesen():
     for e in eids:
         if e and e not in Z:
             Z[e] = C.zustand(e)
+    w = weitere_lesen(C, S)   # WEITERE_LADEPUNKTE_V1
+    if w:
+        Z[WEITERE] = w
     return C, Z
 
 
@@ -839,8 +961,50 @@ def selbsttest():
                 os.environ.pop(k_, None)
             else:
                 os.environ[k_] = v_
+    # V14 WEITERE_LADEPUNKTE_V1
+    lp_ = lambda t_, w_, **k_: dict({'title': t_, 'chargePower': w_}, **k_)
+    H_, G_, B_ = lp_('Einfahrt', 100), lp_('Garage 2', 11000), lp_('Boiler', 2000, chargerFeatureHeating=True)
+    e14, g14 = 'sensor.evcc_einfahrt_charge_power', 'sensor.evcc_garage_2_charge_power'
+    ck([_slug(x) for x in ('Garage 2', 'S\xfcd', 'Stra\xdfe', 'Einfahrt-Ost', None)] == ['garage_2', 'sud', 'strasse', 'einfahrt_ost', ''], 'V14 Titel wie in den Namen von Home Assistant')
+    ck([x['titel'] for x in ladepunkte_lesen({'result': {'loadpoints': [G_, B_, H_]}})] == ['Garage 2', 'Einfahrt'] and [x['w'] for x in ladepunkte_lesen({'loadpoints': [lp_('X', None), lp_('X', -30), lp_('X', float('nan'))]})] == [None, 0.0, None],
+       'V14 nur Autos, unter 0 geklemmt, ohne Leistung unlesbar')
+
+    class C14(object):
+        url, da, gefragt = 'http://192.0.2.14:8123', (g14, 'sensor.evcc_sud_charge_power'), []
+
+        def zustand(self, e):
+            self.gefragt.append(e)
+            return st('0') if e in self.da else None
+    td14 = tempfile.mkdtemp(); url14 = []
+
+    def les14(L_, rolle=e14, da=C14.da, **k_):
+        def holen(u):
+            url14.append(u)
+            return {'result': {'loadpoints': L_}} if L_ is not None else 1 / 0
+        c_ = C14(); c_.da = da; del c_.gefragt[:]
+        return weitere_lesen(c_, dict({'auto_evcc': rolle, 'schon': [rolle]}, **k_), td14, holen)
+    gem14 = lambda: [x['entity'] for x in ladepunkte_gemerkt(td14)]
+    ck(les14(None) is None and les14([H_, B_]) is None and les14([G_]) is None and gem14() == [], 'V14 ein Ladepunkt: nichts abzuziehen, und schweigt evcc, kein Ausfall')
+    z14 = les14([H_, G_, B_])
+    ck(url14[0] == 'http://192.0.2.14:7070/api/state' and z14 == {'state': 'OK', 'attributes': {'summe_w': 11100.0}} and gem14() == [g14], 'V14 zwei Ladepunkte: Summe, gemerkt mit dem Zaehler in HA %s' % z14)
+    ck(les14([H_, G_]) == z14 and C14.gefragt == [], 'V14 der bekannte Zaehler wird nicht jede Minute gesucht')
+    a14 = les14(None); ck(a14 == {'state': 'AUSFALL', 'attributes': {'summe_w': None}} and les14([H_, lp_('Garage 2', None)])['attributes'] == {'summe_w': None}, 'V14 schweigt evcc oder ein Ladepunkt, ist es bei mehreren ein Ausfall')
+    ck(les14([H_, G_], rolle=e14 + '_2') == z14 and gem14() == [g14], 'V14 traegt nur die Rolle eine Nummer am Ende, findet sich der andere Zaehler ohne %s' % gem14())
+    ck(les14([H_, lp_('S\xfcd', 5)]) and gem14() == ['sensor.evcc_sud_charge_power'], 'V14 Umlaut im Titel')
+    ck(les14([H_, G_], rolle='sensor.wallbox_w') == z14 and gem14() == [None, None] and les14([lp_('Vorplatz', 100), G_]) == z14 and gem14() == [None, None], 'V14 gehoert keiner sicher zur Rolle: Summe ja, Zaehler fuer die Tageskosten nein')
+    ck(les14([H_, G_], da=()) == z14 and gem14() == [None], 'V14 ohne Zaehler in HA zieht die Grundlast trotzdem ab')
+    ck(les14([H_, G_], schon=[e14, g14]) is None and gem14() == [] and les14([H_, G_, lp_('X', 7)], schon=[e14, g14])['attributes'] == {'summe_w': 107.0}, 'V14 schon als Verbraucher eingetragen: nicht noch einmal')
+    n14 = len(url14); ck(les14([H_, G_], rolle=None) is None and len(url14) == n14, 'V14 ohne evcc am Auto wird evcc nicht gefragt')
+    les14([H_, G_]); ck(les14([H_]) is None and gem14() == [], 'V14 die zweite Wallbox ist wieder weg: vergessen')
+    g_['_WEITERE_LADEPUNKTE'] = False; ck(les14([H_, G_]) is None, 'V14 Rueckweg: aus rechnet wie V13'); g_['_WEITERE_LADEPUNKTE'] = True
+    S1_ = {'netz': 'n', 'ac': None, 'abzug': [('auto.w', 'au', 1000.0)], 'sonne': 's'}; Z1_ = {'n': st('11700'), 'au': st('0.1'), 's': st('below_horizon')}
+    r, r_, r0_ = rechne(S1_, dict(Z1_, **{WEITERE: z14})), rechne(S1_, dict(Z1_, **{WEITERE: a14})), rechne(S1_, Z1_)
+    ck((r['w'], r['status'], r['teile']['abzug_je'], r['teile']['abzug_w']) == (600, 'OK', {'auto.w': 11100}, 11100) and rechne_bus(r)['w'] == 11700, 'V14 Haus 600 W, zweites Auto 11 kW: Grundlast 600 W %s' % r)
+    ck(r_['w'] == 11600 and r_['status'].startswith('AUSFALL: weitere Ladepunkte in evcc unlesbar') and (r0_['w'], r0_['status']) == (11600, 'OK'), 'V14 unlesbar: sichtbar zu hoch %s' % r_['status'])
+    ck(rechne(S1_, dict(Z1_, au=st('11.2'), **{WEITERE: z14}))['teile']['abzug_je'] == {'auto.w': 11200}, 'V14 auto.w misst schon alles (oder ist gerade neuer): nichts kommt dazu')
+    ck(rechne(S1_, dict(Z1_, au=st('unavailable'), **{WEITERE: z14}))['w'] == 600, 'V14 auto.w tot: evcc nennt beide')
     import shutil
-    for d_ in (td, td3, td4, td6, td13):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
+    for d_ in (td14, td, td3, td4, td6, td13):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
         shutil.rmtree(d_, ignore_errors=True)
     print('SELBSTTEST %s %d ok / %d FEHL' % (VERSION, ok[0], ok[1]))
     return 0 if not ok[1] else 1

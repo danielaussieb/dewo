@@ -2693,7 +2693,21 @@ def wp_sg4_lesen(ha):
 _WP_MELDUNG = True
 
 
-def wp_seit(s_, z_, e_, t_):
+_KURZ_AUS = True   # KURZ_AUS_V1 (V165): der gemerkte Beginn gilt nur, wenn der Verlauf seit dem letzten Lauf keinen Wechsel zeigt. Rueckweg: _KURZ_AUS = False (dann wie V164)
+
+
+def wp_wechsel(ha, z_, e_, von, bis):
+    """KURZ_AUS_V1: stand der Verdichter seit dem letzten Lauf kurz anders? Der Lauf alle 15 Minuten sieht das nicht, und der Mindestlauf galt als erfuellt, obwohl sie eben erst wieder
+    startete. -> Beginn des heutigen Zustands nach dem letzten Wechsel oder None (kein Wechsel, kein Verlauf). Ausfaelle der Meldung sind kein Wechsel. Wirft nie."""
+    try:
+        L_ = [(t_, x_) for t_, x_ in ha.history(e_, von, bis) if x_ in ('on', 'off') and t_ <= bis]
+        i_ = max(k_ for k_, x_ in enumerate(L_) if x_[1] != z_)
+        return L_[i_ + 1][0] if i_ + 1 < len(L_) else bis
+    except Exception:
+        return None
+
+
+def wp_seit(s_, z_, e_, t_, ha=None):
     """LAUF_SEIT_V1 (V164, Gesamtpruefung P1-B34): seit wann der Verdichter so steht. Umgerechnet aus einer Zahl oder einem Text (basis/norm.py an_wenn) traegt der Zustand die Zeit der letzten
     Meldung der Quelle, bei einer Frequenz also immer eben: der Plan hielt die laufende Waermepumpe bei jedem Lauf neu fuer frisch gestartet und sperrte sie nie. Dann zaehlt der
     gemerkte Beginn weiter, solange der letzte Lauf (hoechstens LETZT_FRIST_MIN her) denselben Zustand sah. Eine direkte Meldung kennt ihren Beginn selbst. Wirft nie."""
@@ -2705,8 +2719,12 @@ def wp_seit(s_, z_, e_, t_):
         if _LETZT['alt'] is None:
             _LETZT['alt'] = letzt_laden()
         a_ = _LETZT['alt'][e_]; m_ = (t_ - parse_iso(a_['t'])).total_seconds() / 60.0
+        if _KURZ_AUS and 0.0 <= m_ <= LETZT_FRIST_MIN and (float(a_['v']) > 0.5) != (z_ == 'on'):   # der letzte Lauf sah den anderen Zustand: der Verlauf kennt den Wechsel, last_changed nur die letzte Zahl
+            w_ = wp_wechsel(ha, z_, e_, parse_iso(a_['t']), t_)
+            return neu if w_ is None else w_.isoformat(timespec='seconds')
         if 0.0 <= m_ <= LETZT_FRIST_MIN and (float(a_['v']) > 0.5) == (z_ == 'on') and (neu is None or parse_iso(a_['seit']) < parse_iso(neu)):
-            return a_['seit']
+            w_ = wp_wechsel(ha, z_, e_, parse_iso(a_['t']), t_) if _KURZ_AUS else None
+            return a_['seit'] if w_ is None else w_.isoformat(timespec='seconds')
     except Exception:
         pass
     return neu
@@ -2727,7 +2745,7 @@ def wp_lauf_lesen(ha, jetzt=None):
             except Exception as x_:
                 s_ = {}; z_ = ('unlesbar (%s)' % x_)[:60]
             if z_ in ('on', 'off'):
-                b_ = wp_seit(s_, z_, e_, t_)
+                b_ = wp_seit(s_, z_, e_, t_, ha)
                 _LETZT['neu'][e_] = {'v': 1.0 if z_ == 'on' else 0.0, 't': t_.isoformat(timespec='seconds'), 'seit': b_}
                 return z_, b_, z_ == 'on', ''
             if _LETZT['alt'] is None:

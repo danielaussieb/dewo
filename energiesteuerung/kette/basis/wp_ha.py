@@ -1188,6 +1188,28 @@ def _selbsttest_sperre(chk):   # WAERME_FEHLT_V1: das Feld sperre_steht im Kanal
         chk('AUS: nicht lesbar -> nein', aus(q.minuten(1, 'frei', {'netz_erlaubt': True}))[0] is None)
         q = neu('ruhe'); k = q.minuten(3, 'frei', plan=False)
         chk('GRUND: ohne Plan steht der Normalzustand nur einmal da (%s)' % k.get('grund'), str(k.get('grund')).count('Normalzustand') == 1)
+        def weg(q, *f):   # EIGEN_KANAL_V1: die Merkdateien gehen mitten in der Sperre verloren
+            for x in f:
+                if os.path.exists(os.path.join(q.tr, 'sg_ready', x)):
+                    os.remove(os.path.join(q.tr, 'sg_ready', x))
+        BEIDE, frei_ = ('zustand.json', ak.BASIS_DATEI), lambda q, n: q.minuten(n, 'frei', {'netz_erlaubt': True})
+        modus, stand_ = lambda q: q.h.z['select.t_modus']['state'], lambda q, v: q.h.setze('select.t_modus', v, options=['auto', 'standby'])
+        for n_, f_ in (('v1', BEIDE[:1]), ('v2', BEIDE)):
+            q = neu(n_); q.minuten(5, 'gesperrt'); vor = modus(q); weg(q, *f_); k = frei_(q, 2)
+            chk('VERLOREN: %s weg -> die eigene Sperre geht auf, kein Aus am Geraet (%s, %s)' % (' und '.join(f_), modus(q), k['status'][:50]),
+                vor == 'standby' and modus(q) == 'auto' and aus(k)[0] is None)
+        q = neu('v3'); q.minuten(5, 'gesperrt'); weg(q, *BEIDE); q.minuten(1, 'gesperrt'); k = q.minuten(20, 'gesperrt')
+        chk('VERLOREN: der Plan sperrt weiter -> wieder unsere Sperre (%s, %s)' % (modus(q), k['status'][:50]), modus(q) == 'standby' and steht(k) is True)
+        frei_(q, 2); chk('VERLOREN: ... und sie geht mit dem Plan wieder auf', modus(q) == 'auto')
+        q = neu('v4'); q.minuten(5, 'gesperrt'); weg(q, *BEIDE); q.h.z['select.t_modus']['state'] = 'unavailable'; q.minuten(3, 'gesperrt'); stand_(q, 'standby'); frei_(q, 2)
+        chk('VERLOREN: das Geraet antwortet gerade nicht -> danach geht die eigene Sperre trotzdem auf (%s)' % modus(q), modus(q) == 'auto')
+        q = neu('v5'); stand_(q, 'standby'); q.minuten(5, 'gesperrt'); weg(q, *BEIDE); k = frei_(q, 40)
+        chk('VERLOREN: eine fremde Sperre bleibt stehen (%s)' % (aus(k),), modus(q) == 'standby' and aus(k)[1] == 'aus')
+        q = neu('v6'); q.minuten(5, 'gesperrt'); frei_(q, 3); vor = modus(q); stand_(q, 'standby'); q.minuten(1, 'normal'); weg(q, *BEIDE); k = frei_(q, 40)
+        chk('VERLOREN: nach unserer Sperre sperrte ein Mensch -> bleibt stehen', vor == 'auto' and modus(q) == 'standby' and aus(k)[1] == 'aus')
+        for n_, t_ in (('v7', '{'), ('v8', '[]'), ('v9', '{"stellt_hier": 5, "basis": {"select.t_modus": "auto"}}'), ('v10', '{"stellt_hier": {"select.t_modus": "standby"}}')):
+            q = neu(n_); q.minuten(5, 'gesperrt'); weg(q, *BEIDE); open(os.path.join(q.tr, 'sg_ready', 'kanal.json'), 'w').write(t_); k = frei_(q, 2)
+            chk('VERLOREN: Bericht ohne Auskunft (%s) -> kein Absturz, nichts geraten' % t_[:30], modus(q) == 'standby' and not k['status'].startswith('FEHLER'))
         q = neu('aus2'); k = q.minuten(5, 'gesperrt')
         chk('AUS: unsere Sperre ist kein Aus am Geraet (%s)' % (aus(k),), aus(k) == (None, 'gesperrt'))
         ga = copy.deepcopy(_geraet()); ga['schalten']['griffe']['sperren'] = [{'entity': 'climate.t_wp', 'plus': -5}]

@@ -435,9 +435,18 @@ def es_fehlt(zustand, x, programm=False):
     A = aktionen(x)
     if programm and 'aendern' in A:
         return 'programm'
-    if x.get('test') != 'bestanden':
+    gesperrt = s.get('an_moeglich') is False   # die App lehnt das Einschalten ab: ein neuer Test hilft nur, wenn sie ihn verlangt (nach dem Selbsttest eines Updates, Test zu alt)
+    if x.get('test') != 'bestanden' or (gesperrt and 'erst den Test' in str(s.get('an_grund'))):
         return 'test' if 'stellweg_test' in A else None
-    return 'an' if 'scharf_an' in A else None
+    return 'an' if 'scharf_an' in A and not gesperrt else None
+
+
+def test_aelter(zustand, sw, e):
+    """Der angesehene Test ist bestanden, die App hat das Geraet aber danach selbst ausgeschaltet und verlangt vor dem Einschalten einen neuen (Motor an_pruefen). Ein frischer Test ist
+    juenger als das Abschalten, auch wenn der Zustand hier noch der von vorhin ist. Rein."""
+    s = _d(_d(_d(_d(zustand).get('schutz')).get('stellwege')).get(sw))
+    aus, um = sa.zeit(s.get('seit')), sa.zeit(_d(e).get('stand'))
+    return s.get('an_moeglich') is False and 'erst den Test' in str(s.get('an_grund')) and s.get('von') == 'Motor' and aus is not None and um is not None and um <= aus
 
 
 def probe_dauer(x):
@@ -838,10 +847,22 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             L += ['', 'evcc soll bei dir schalten. Daf\u00fcr braucht die App seine Adresse, bitte unten eintragen.' if frage else '\u26a0\ufe0f Die Adresse von evcc fehlt noch. Trag sie unter \u201eZug\u00e4nge der App\u201c ein.']
         L += [''] + (['Schalt-Test gilt weiter, danach nur noch einschalten: %s.' % ', '.join(gilt)] if gilt else []) + (['Schaltet erst nach einem bestandenen Schalt-Test: %s.' % ', '.join(test)] if test else []) \
             + (['Hier plant und zeigt die App vorerst nur: %s.' % ', '.join(nur)] if nur else []) + ([] if gilt or test or nur else ['Die App schaltet hier nichts, sie rechnet und zeigt dir ihren Plan.'])
+        ohne = [name(sw) for sw in self._nur_geplant(E, KS, st_) if name(sw) not in nur] if isinstance(a.get('steller'), dict) and (gilt or test or nur) else []   # NUR_GEPLANT_V1: schaltet die App gar nichts, steht das schon da
+        if ohne:
+            L.append('Hier plant und zeigt die App nur, niemand schaltet: %s.' % ', '.join(ohne))
         L += ['\u26a0\ufe0f ' + x for x in self._noch_dort(a)]
         if a.get('rollen_verworfen'):   # ROLLEN_APP_V2: einzeln getauschte Sensoren gelten danach nicht mehr
             L.append('\u26a0\ufe0f %d einzeln getauschte Sensoren gelten danach nicht mehr, es gilt der Entwurf.' % int(a['rollen_verworfen']))
         return '\n'.join(L)
+
+    @staticmethod
+    def _nur_geplant(E, KS, steller):
+        """NUR_GEPLANT_V1: Wallbox, Hausakku und W\u00e4rmepumpe, die es im Haus gibt und die niemand schaltet ("Niemand", "Gar nicht") -> [Stellweg]. Am Ladekabel ohne Wallbox gibt
+        es nichts zu schalten, was die App nur anzeigt (Zusatzakku), plant sie auch nicht."""
+        da = {d.get('platz') for d in E.get('dinge') or [] if isinstance(d, dict)}
+        antw = E.get('antworten') if isinstance(E.get('antworten'), dict) else {}
+        kabel = 'hb.strom' in antw and 'wallbox' not in str(antw['hb.strom']).split(',')
+        return [sw for sw in ('auto', 'hausakku', 'sg_ready') if (KS.get(sw) or {}).get('platz') in da and steller.get(sw) in (None, 'niemand') and not (sw == 'auto' and kabel)]
 
     def _noch_dort(self, a):
         """GERAET_TOT_V1: das bisherige Geraet ist gerade nicht erreichbar -- was die App dort eingestellt hat, stellt danach niemand mehr zurueck -> [Satz]."""
@@ -1975,6 +1996,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             A = aktionen(x)
             if w == 'bestanden' and x['stellweg'] == RAHMEN_SW and not x.get('hand_aus'):
                 danach = 'Die App stellt ihn danach selbst.'
+            elif w == 'bestanden' and 'stellweg_test' in A and test_aelter(k.data if k is not None else None, x['stellweg'], t['e']):
+                m.append('stellweg_test')
+                danach = 'Danach hat die App das Ger\u00e4t ausgeschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.'
             elif w == 'bestanden' and 'scharf_an' in A:
                 m.append('scharf_an')
                 danach = 'Jetzt kannst du das Ger\u00e4t einschalten.'

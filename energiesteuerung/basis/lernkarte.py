@@ -8,7 +8,8 @@ Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist
   verbrauch  zeitreihe/lastprofil.json      werktag, wochenende (kWh je Tag), je 24 W-Werte, tage [{d, kwh, wochenende, aus, hoch}], plan_24h
   geraete    modell/parameter.json haushalt [{name, alle_tage, kwh, letztes, n, zustand laeuft|pause|aus|lernt, plan_kwh}]
   sonne      der juengste Plan, zeitreihe/log.csv   anteil, faelle (7 Tage)
-  akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json
+  akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json; akku dazu angabe zu_gross|zu_klein und gemessen (kWh), wenn die angegebene Groesse
+                                            nicht zur Messung passt (AKKU_GEGENPROBE_V1)
   zeugnis    modell/zeugnis.csv             wie gut der Plan die Zaehler traf (basis/zeugnis.py): werte [{id, fehler, schief, ist, n, ohne, schlechter, ohne_auto}]
 aus: der Mensch hat das Lernen dieses Werts angehalten (werte.<id>.aus oder werte.alles.aus): wert ist dann, was gelernt waere, im_plan, womit der Plan rechnet (wo er es sagt).
 folgt: wieder erlaubt, aber der Plan rechnet bis zum naechsten Lauf noch ohne den Wert.
@@ -33,7 +34,7 @@ except ImportError:
     import lernregel
     import zeugnis
 
-FASSUNG = 'LERNKARTE_V3'   # V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
+FASSUNG = 'LERNKARTE_V4'   # V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
 WERTE_JA = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja oder Nein sagt; anhalten kann er alle aus lernregel.ANHALTEN
@@ -299,7 +300,11 @@ def karten(heim, jetzt):
         p = par.get('entlade_faktor')
         w, k = _lernwert(p), _zahl(p.get('kap_kwh')) if isinstance(p, dict) else None
         e = _zahl(attr.get('entlade_faktor'))
-        return {'id': 'akku', 'wert': round(k * w, 1), 'von': round(k, 1), 'im_plan': round(k * e, 1) if e else None, 'faelle': _faelle(p, 'faktor', k)} if w and k else None
+        if not (w and k):
+            return None
+        a, g = p.get('angabe'), _zahl(p.get('akku_kwh'))   # AKKU_GEGENPROBE_V1: gemessen passt nicht zur angegebenen Groesse, der Wert im Plan steht dann an seiner Schranke
+        return dict({'id': 'akku', 'wert': round(k * w, 1), 'von': round(k, 1), 'im_plan': round(k * e, 1) if e else None, 'faelle': _faelle(p, 'faktor', k)},
+                    **({'angabe': a, 'gemessen': round(g, 1)} if a in ('zu_gross', 'zu_klein') and g else {}))
 
     def wp():
         p = par.get('guetegrad')
@@ -405,6 +410,12 @@ def selbsttest(verteiler=None):
         ck({n: x['zustand'] for n, x in G.items()} == {'Sauna': 'pause', 'Trockner': 'laeuft', 'Ofen': 'aus'} and G['Trockner']['plan_kwh'] == 1.8 and G['Sauna']['plan_kwh'] == 0.0, 'Ger\u00e4te: Zustand und Menge im Plan')
         ck(K['sonne'] == {'id': 'sonne', 'aus': False, 'anteil': 0.85, 'faelle': [{'d': '2026-12-21', 'w': 0.8, 'ist': 8.0, 'soll': 10.0}]}, 'Sonne: letzter Stand des Tages, 7 Tage')
         ck((K['akku']['wert'], K['akku']['von'], [x['w'] for x in K['akku']['faelle']]) == (16.0, 20.0, [14.0, 18.0]), 'Akku in kWh, \u00e4lteste zuerst')
+        def ak(**x):   # AKKU_GEGENPROBE_V1
+            w('modell/parameter.json', {'parameter': {'entlade_faktor': dict(P['entlade_faktor'], **x)}})
+            k = next(k for k in karten(H, jetzt) if k['id'] == 'akku')
+            return k.get('angabe'), k.get('gemessen'), k['wert']
+        ck('angabe' not in K['akku'] and [ak(angabe='passt', akku_kwh=16.5), ak(angabe='zu_gross', akku_kwh=9.16, wert=0.7), ak(angabe='zu_klein', akku_kwh=30.0, wert=1.0), ak(angabe='zu_klein', akku_kwh=None), ak(angabe='x', akku_kwh=30.0)]
+           == [(None, None, 16.0), ('zu_gross', 9.2, 14.0), ('zu_klein', 30.0, 20.0), (None, None, 16.0), (None, None, 16.0)], 'Akku: die Karte nennt die Messung nur, wenn die Angabe nicht passt')
         ck((K['wp']['wert'], K['haus']['wert'], ohne_lernen(H)['hohe_last']) == (3.4, 0.7, 2), 'W\u00e4rmepumpe, Haus, hohe Last')
         w('modell/parameter.json', {'parameter': dict(P, satt_puffer_kwh={'status': 'OK', 'wert': 161.0, 'faelle': []})})
         ck([(k['wert'], k['grenze']) for k in karten(H, jetzt) if k['id'] == 'puffer'] == [(161.0, 150.0)] and [k['grenze'] for k in karten(H, jetzt + dt.timedelta(hours=3)) if k['id'] == 'puffer'] == [None], 'Puffer: die kleinere Einstellung gilt')

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.45.0 (Integration) und 0.48.0 (App)
+
+- **Schalt-Test:** Bei W&auml;rmepumpe, Betriebsart und Thermostat steht jetzt dabei, dass nur der Befehl gepr&uuml;ft ist. Sieh beim ersten Einschalten einmal nach, ob das Ger&auml;t wirklich folgt.
+- **W&auml;rmepumpe &uuml;ber evcc:** F&auml;llt die App kurz nach dem Einschalten aus, schaltet Home Assistant die W&auml;rmepumpe wieder ab. Der Start kommt daf&uuml;r ein bis zwei Minuten sp&auml;ter.
+- **evcc folgt nicht:** Die Meldung kommt jetzt auch, wenn etwas anderes dieselben Werte in evcc verstellt.
+- **W&auml;rmepumpe mit einem Relais:** Hast du nur ein SG-Ready-Relais und willst keinen Netzstrom f&uuml;r die W&auml;rmepumpe, gen&uuml;gt jetzt &bdquo;Trotzdem weiter&ldquo;. Die App plant sie dann nur und schaltet sie nicht.
+- **Gr&ouml;&szlig;e des Hausakkus:** Passt die eingetragene Gr&ouml;&szlig;e nicht zur Messung, sagt es die Karte &bdquo;Was die App gelernt hat&ldquo;.
+- **&Auml;nderst du etwas an der Einrichtung,** steht auf der letzten Seite &bdquo;Wer schaltet, bleibt wie heute&ldquo;. Einen Schalt-Test verlangt sie nur noch f&uuml;r das, was sich wirklich &auml;ndert. Und sie nennt die Teile, die niemand schaltet.
+- **&bdquo;Eingaben verwerfen?&ldquo;** fragt die Einrichtung nach dem Neuladen nur noch, wenn du wirklich etwas eingegeben hast.
+
 ## 1.44.0 (Integration) und 0.47.0 (App)
 
 - **Stromkosten je Monat:** Was der Strom gekostet hat, siehst du jetzt auch je Monat, bis zu zw&ouml;lf Monate zur&uuml;ck. Umschalten kannst du, sobald es Tage aus zwei Monaten gibt.

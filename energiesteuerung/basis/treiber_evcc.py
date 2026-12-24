@@ -2406,6 +2406,11 @@ WAERME_TOTMANN_AUSSEN = True    # WAERME_WAECHTER_V1 (Paket 24, E286): der Waech
 WAECHTER_LAUFZEIT = True   # WAECHTER_LAUFZEIT_V1 (Paket 24, Zweitpruefer 4): der Totmann aussen gilt im Lauf nur, solange <ordner>/waechter.json frisch ist
                            # (der Motor legt sie ab, wenn die Integration mit ihrem Waechter fragt) -- sonst kein now. Rueckweg: sed -i 's/^WAECHTER_LAUFZEIT = True/WAECHTER_LAUFZEIT = False/' basis/treiber_evcc.py
 WAECHTER_FRISCH_S = 180.0   # die Integration fragt je 30 s, der Motor schreibt hoechstens je 60 s
+START_ANGESAGT = True   # START_ANGESAGT_V1 (P1-C19): die Integration fragt alle 30 s. Starb die App in den Sekunden nach now, kannte ihr Waechter dieses now nicht, und es blieb stehen.
+                        # Jetzt sagt der Treiber den Start an und sendet erst, wenn die Integration danach gefragt hat (1 bis 2 min). Rueckweg: sed -i 's/^START_ANGESAGT = True/START_ANGESAGT = False/' basis/treiber_evcc.py
+ANGESAGT_S = 150.0      # so lange nicht mehr verlangt: die Ansage verfaellt
+ANGESAGT_NACH_S = 5.0   # die Meldung der Integration muss mindestens so viel juenger sein als die Ansage
+START_WARTET = 'Start wartet: angesagt, Home Assistant sichert ihn gleich ab'
 WAECHTER_FASSUNG = 'WAERME_WAECHTER_V1'
 WAERME_LUECKE_S = 300.0   # WAERME_LUECKE_V1 (Zweitpruefer 8): lief der Treiber so lange nicht, war ein off danach der Waechter, kein Mensch
 
@@ -2447,6 +2452,15 @@ def waechter_frisch(ordner, jetzt):
         return False, 'waechter.json unlesbar (%s)' % type(e).__name__
 
 
+def waechter_stand(ordner):
+    """START_ANGESAGT_V1: -> wann die Integration zuletzt gefragt hat (Unix-Zeit) oder None. Nach waechter_frisch gefragt. Wirft nie."""
+    try:
+        with open(os.path.join(ordner, 'waechter.json'), encoding='ascii') as f:
+            return rahmen._dt.datetime.fromisoformat(json.loads(f.read(4096))['stand']).timestamp()
+    except Exception:   # noqa: BLE001
+        return None
+
+
 class EvccWaerme(EvccRahmen):
     """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
     treiber = 'evcc'   # WAERME_STELLT_V1 (P1-B32): der Standort nennt an sg_ready evcc; geerbt war 'eigen' -- jeder Lauf endete mit FREMD und stellte nichts
@@ -2463,6 +2477,7 @@ class EvccWaerme(EvccRahmen):
         self._netz = []
         self._netz_bis = None
         self._nr = None
+        self._zw, self._modus = None, None   # START_ANGESAGT_V1: zustand['waerme'] und der Modus dieses Laufs (setzt lesen)
 
     @property
     def totmann_aussen(self):
@@ -2500,7 +2515,23 @@ class EvccWaerme(EvccRahmen):
     def pruefe(self, wort, zusatz):
         if wort not in WAERME_WOERTER:
             return 'Wort %s: nur %s' % (wort, ', '.join(WAERME_WOERTER))
-        return None
+        return self._ansage(wort)
+
+    def _ansage(self, wort):
+        """START_ANGESAGT_V1: -> START_WARTET, solange der Waechter in Home Assistant von diesem Start noch nichts weiss, sonst None."""
+        z = self._zw
+        if not (START_ANGESAGT and WAECHTER_LAUFZEIT and self.ablage and self._totmann_vorgabe is None) or z is None:
+            return None
+        if WAERME_MODUS[wort] != 'now' or self._modus != 'off' or not self.totmann_aussen or (z.get('hand_bis') or 0) > self.uhr():
+            z.pop('angesagt', None)
+            return None
+        t, a = self.uhr(), z.get('angesagt')
+        if not (isinstance(a, dict) and _zahl(a.get('seit')) and a['seit'] <= t):
+            a = {'seit': t}
+        z['angesagt'] = dict(a, zuletzt=t)
+        self.speichern()   # der Motor liest es sofort: die naechste Frage der Integration nimmt es mit
+        s_ = waechter_stand(os.path.dirname(self.ablage))
+        return None if s_ is not None and s_ >= a['seit'] + ANGESAGT_NACH_S else START_WARTET
 
     def schutz(self):
         return {'stopp_bei_netzbezug': self._schutz_netz, 'mindestlauf': self._schutz_mindestlauf, 'totmann_schalter': self._schutz_totmann}
@@ -2529,6 +2560,7 @@ class EvccWaerme(EvccRahmen):
         return False, ''
 
     def lesen(self, zustand):
+        self._zw = None
         if ERNEUERN_EVCC and self.ablage:   # ERNEUERN_EVCC_V1: waehrend des Tests stellt der Treiber nichts (wie treiber_entity TEST_SPERRE_V1)
             from basis import treiber_entity as te_
             gilt, text = te_.test_sperre(os.path.basename(self.ablage), self.ablage)
@@ -2554,6 +2586,10 @@ class EvccWaerme(EvccRahmen):
         if _zahl(z.get('netz_bis')) and (self._netz_bis or 0) < z['netz_bis']:
             self._netz_bis = float(z['netz_bis'])
         hand = None
+        self._zw, self._modus = z, modus   # START_ANGESAGT_V1
+        a_ = z.get('angesagt')
+        if a_ is not None and not (isinstance(a_, dict) and _zahl(a_.get('zuletzt')) and 0 <= self.uhr() - a_['zuletzt'] <= ANGESAGT_S):
+            z.pop('angesagt')
         g = z.pop('gesendet', None)
         gs = z.pop('gesendet_seit', None)
         if ERNEUERN_EVCC and self.ablage:   # ERNEUERN_NOW_V1 (Zweitpruefer 10): ein Test, der zwischen now und off starb -- sein now ist unseres
@@ -2634,6 +2670,7 @@ class EvccWaerme(EvccRahmen):
             return {'ok': False, 'gesendet': False, 'text': '', 'fehler': 'Modus %s: %s' % (m, rahmen.fehler_text(e, 80))}
         z.pop('gesendet', None)
         z.pop('gesendet_seit', None)
+        z.pop('angesagt', None)
         if m == 'now':
             z['wir'] = 'now'
             z['seit'] = self.uhr()
@@ -3344,8 +3381,31 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     chk('W16 ohne waechter.json: frei -> kein now, Grund nennt den Waechter (%s, %s)' % (f.post, g._totmann_grund), f.post == [] and 'nie gemeldet' in str(g._totmann_grund))
     wj_ = os.path.join(o, 'waechter.json')
     rahmen.atomar(wj_, {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(1000.0, rahmen._dt.timezone.utc).isoformat()})
+    gef_ = lambda s_: rahmen.atomar(wj_, {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(s_, rahmen._dt.timezone.utc).isoformat()})
+    zu_ = lambda o_: json.load(open(os.path.join(o_, 'sg_ready', 'zustand.json')))['waerme']
+    kn_ = lambda o_: json.load(open(os.path.join(o_, 'sg_ready', 'kanal.json')))['status']
     rc, aus = einmal(f, g, o)
-    chk('W16b frisches waechter.json -> now (%s)' % f.post, f.post == [(2, 'now')])
+    chk('W16a START_ANGESAGT_V1: der Waechter lebt, kennt den Start aber noch nicht -> angesagt, nichts gesendet (%s, %s)' % (kn_(o), zu_(o).get('angesagt')),
+        f.post == [] and START_WARTET in kn_(o) and zu_(o)['angesagt'] == {'seit': 1000.0, 'zuletzt': 1000.0} and zu_(o).get('wir') is None)
+    gef_(1003.0)
+    rc, aus = einmal(f, g, o, dt_s=60)
+    chk('W16a2 die Frage kam zu kurz nach der Ansage -> wartet weiter, die Ansage behaelt ihren Beginn (%s)' % zu_(o).get('angesagt'), f.post == [] and zu_(o)['angesagt'] == {'seit': 1000.0, 'zuletzt': 1060.0})
+    gef_(1030.0)
+    rc, aus = einmal(f, g, o, dt_s=120)
+    chk('W16b danach gefragt -> now, die Ansage ist weg (%s)' % f.post, f.post == [(2, 'now')] and zu_(o)['wir'] == 'now' and 'angesagt' not in zu_(o))
+    for n_, wort_, dt_, post_ in (('W16b2 die Zeile wechselt vor dem Start auf normal -> die Ansage ist weg', 'normal', 60.0, []),
+                                  ('W16b3 zehn Minuten nicht verlangt -> neu angesagt, nicht gesendet', 'frei', 600.0, [])):
+        f, g, o = neu(totmann=None)
+        wj_ = os.path.join(o, 'waechter.json')
+        gef_(1000.0); absicht('frei', netz_erlaubt=True)
+        einmal(f, g, o)
+        gef_(1000.0 + dt_ - 20.0); absicht(wort_, netz_erlaubt=True)
+        einmal(f, g, o, dt_s=dt_)
+        chk('%s (%s, %s)' % (n_, f.post, zu_(o).get('angesagt')), f.post == post_ and (zu_(o).get('angesagt') or {}).get('seit') == (None if wort_ == 'normal' else 1000.0 + dt_))
+    for m__ in ('pv', 'now'):
+        f, g, o = neu(modus=m__, totmann=None)
+        wj_ = os.path.join(o, 'waechter.json'); gef_(1000.0); absicht('frei', netz_erlaubt=True); einmal(f, g, o)
+        chk('W16b4 der Ladepunkt steht schon auf %s, nicht von uns -> nichts angesagt, sonst naehme der Waechter es zurueck' % m__, 'angesagt' not in zu_(o) and f.post == [])
     f.t = 1000.0 + 200
     chk('W16c waechter.json 200 s alt -> Totmann aus', g.totmann_aussen is False and 'meldet sich' in str(g._totmann_grund))
     rahmen.atomar(wj_, {'fassung': 'WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(1000.0, rahmen._dt.timezone.utc).isoformat()})

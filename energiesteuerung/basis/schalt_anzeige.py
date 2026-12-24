@@ -6,7 +6,7 @@ Ein Vertrag fuer alle Schalt-Tests (Stellweg-Tests): was der Test tut, Schritt f
              (stdout, das der Motor in ~/motor/lauf/stellweg_test_<sw>.log leitet):  ANZEIGE {json}
                {"plan": [["k", "Text"], ...]}        die geplanten Schritte (ein zweiter Plan haengt an)
                {"los": "k", "text": "...", "um": iso}                 Schritt k laeuft (Text optional: was er gerade sieht)
-               {"fertig": "k", "ok": true|false|null, "text": "...", "um": iso}   null = uebersprungen
+               {"fertig": "k", "ok": true|false|null, "text": "...", "um": iso}   null = uebersprungen; dazu "offen": "...", was der Test nicht pruefen kann
   Leser      motor/motor.py: lesen() -> die Schritte mit Stand offen|laeuft|ok|fehler|uebersprungen; abschluss() nach dem Ende.
              eigen_lesen(): dasselbe aus dem Protokoll von werkzeug/stellweg_test.py (Tests der App an Hausakku, Ladeziel, Zusatzakku; das Werkzeug
              liegt in der Stuetze und schreibt sein eigenes Format -- es bleibt unveraendert).
@@ -91,9 +91,9 @@ class Anzeige(object):
         self.offen = str(k)
         self._raus(dict({'los': str(k), 'um': self.um()}, **({'text': text_kurz(text)} if text else {})))
 
-    def fertig(self, k, ok, text=None):
+    def fertig(self, k, ok, text=None, offen=None):
         self.offen = None
-        self._raus(dict({'fertig': str(k), 'ok': ok if ok is None else bool(ok), 'um': self.um()}, **({'text': text_kurz(text)} if text else {})))
+        self._raus(dict({'fertig': str(k), 'ok': ok if ok is None else bool(ok), 'um': self.um()}, **dict(({'text': text_kurz(text)} if text else {}), **({'offen': text_kurz(offen)} if offen else {}))))
 
     def sieht(self, text):
         """was der laufende Schritt gerade sieht (Zwischenstand beim Warten)"""
@@ -153,6 +153,8 @@ def lesen(roh):
             else:
                 e['stand'] = {True: 'ok', False: 'fehler'}.get(d.get('ok'), 'uebersprungen')
                 e['um'] = um
+                if text_kurz(d.get('offen')):   # WIRKUNG_OFFEN_V1
+                    e['offen'] = text_kurz(d['offen'])
             zuletzt = I[k]
     laeuft = [i for i, e in enumerate(L) if e['stand'] == 'laeuft']
     for i in laeuft[:-1]:   # nie als erledigt ausgeben, was sein Ende nicht gemeldet hat
@@ -313,6 +315,8 @@ def selbsttest():
     L = lesen('\n'.join(['SCHRITT 0: ok'] + Z + ['ANZEIGE {"los": "1", "te']))
     ck([e['stand'] for e in L] == ['ok', 'laeuft', 'offen'] and L[0]['text'] == 'Steuerung angehalten', 'fertig -> der naechste laeuft; eine halbe Zeile stoert nicht')
     a.fertig('1', None, 'nichts zu merken')
+    ck('offen' not in lesen('\n'.join(Z))[1] and lesen('\n'.join(Z[:-1] + [MARKE + json.dumps({'fertig': '1', 'ok': None, 'offen': 'Nur gesendet.'})]))[1].get('offen') == 'Nur gesendet.',
+       'WIRKUNG_OFFEN_V1: was der Test nicht prueft, haengt am Schritt')
     a.los('2')
     a.scheitert('Ger\u00e4t antwortet nicht')
     a.plan([('5', 'Zur\u00fcck')])

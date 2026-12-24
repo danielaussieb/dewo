@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V11'   # SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V13'   # V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -127,6 +127,31 @@ def name_klar(n):   # NAME_KLAR_V1: der Name, wie ihn ein Mensch liest -- uebera
     return n
 
 
+# BEDINGUNG_KLAR_V1 (F3): kurze Texte, die an schon eingerichteten Haeusern in der Anlage stehen, liest der Mensch ausgeschrieben. Nur die Anzeige: der Text in der Anlage bleibt,
+# denn an ihm erkennt die Einrichtung die Bedingung wieder.
+BEDINGUNG_KLAR = (('Tor vermutet', 'Tor vermutlich offen'), ('Kreis heizt', 'Heizkreis l\u00e4uft'))
+BEDINGUNG_WENN = {'Kreis heizt': 'wenn der Heizkreis l\u00e4uft'}
+ORT_KLAR = {'Heizraum': ('vom Heizraum', 'in den Heizraum'), 'Heizungsraum': ('vom Heizungsraum', 'in den Heizungsraum'), 'Keller': ('vom Keller', 'in den Keller'),
+            'Technikraum': ('vom Technikraum', 'in den Technikraum'), 'Garage': ('von der Garage', 'in die Garage'), 'Garagen': ('von den Garagen', 'in die Garagen'),
+            'Werkstatt': ('von der Werkstatt', 'in die Werkstatt'), 'Wohnzimmer': ('vom Wohnzimmer', 'ins Wohnzimmer'), 'Bad': ('vom Bad', 'ins Bad'), 'Haus': ('vom Haus', 'ins Haus')}
+
+
+def bedingung_klar(t):
+    """Text einer Bedingung oder Freigabe -> wie ein Mensch ihn liest; unbekannte Texte unveraendert. Rein."""
+    t = str(t or '').strip()
+    if t.endswith(' Manager aus'):   # Name des frueheren Schalters
+        return 'Automatik aus'
+    for a, b in BEDINGUNG_KLAR:
+        t = t.replace(a, b)
+    return t
+
+
+def bedingung_wenn(t):
+    """Text einer Bedingung -> Satzteil 'wenn ...' oder 'bei ...'. Rein."""
+    t = str(t or '').strip()
+    return BEDINGUNG_WENN.get(t) or 'bei ' + (bedingung_klar(t) or 'einer weiteren Bedingung')
+
+
 def _name(g):
     n = name_klar(_text(g.get('name')))
     return n[:NAME_MAX] if n else NAME_SONST
@@ -146,7 +171,7 @@ def _freigabe(g):
     if gern.get('absicht') is True:
         bits.append('wenn der Plan es will')
     for b in _l(gern.get('wenn')):
-        bits.append('bei ' + (_text(_d(b).get('text')) or 'einer weiteren Bedingung'))
+        bits.append(bedingung_wenn(_text(_d(b).get('text'))))
     if SATZ_V2:   # SATZ_V2: die Quellen des GERAET_V2 (nur mit den Feldern)
         bits += _quellen_bits(gern)
         if not immer:
@@ -255,7 +280,7 @@ def _waerme_verschieben(g, z, werte, N):
     u = ('nur bei mindestens %s Grad Unterschied' % zahl_text(gf)) if gf is not None else 'nur bei einstellbarem Unterschied'
     if ut:
         u += ', ' + ut
-    return '%s bringt W%srme von %s nach %s: %s %s %s.' % (N, AE, q, zz, ', '.join(teile), STRICH, u)
+    return '%s bringt W%srme %s %s: %s %s %s.' % (N, AE, ORT_KLAR.get(q, ('von ' + q,))[0], ORT_KLAR.get(zz, ('', 'nach ' + zz))[1], ', '.join(teile), STRICH, u)
 
 
 def _bedingung_wahr(b, werte):
@@ -456,9 +481,9 @@ def _nie(g, nur_zeit=False):
     sz = _d(g.get('schutz'))
     t = []
     if isinstance(sz.get('freigabe'), dict):
-        t.append(_text(sz['freigabe'].get('text')) or 'Freigabe aus')
+        t.append(bedingung_klar(_text(sz['freigabe'].get('text'))) or 'Freigabe aus')
     for s in _l(sz.get('sperren')):
-        x = _text(_d(s).get('text')) or 'gesperrt'
+        x = bedingung_klar(_text(_d(s).get('text'))) or 'gesperrt'
         if x not in t:
             t.append(x)
     return (('Die Steuerung mischt sich nicht ein bei: %s.' if nur_zeit else 'Nie bei: %s.') % ', '.join(t)) if t else None
@@ -513,7 +538,7 @@ STOPP_NACH = r'(?: -- unterbricht Folge \w+)?'
 def _gz(x):
     """Zahl im Grund ('12.5', '-100.0') -> deutsch ('12,5', '-100'); anderes unveraendert."""
     v = _zahl(x)
-    return zahl_text(v) if v is not None else str(x)
+    return zahl_text(v) if v is not None else bedingung_klar(x)
 
 
 # (Muster eines Teils (ganz), Text) -- Text mit {1}.. fuer die Gruppen (Zahlen deutsch), '' = der Teil wird nicht gezeigt (nur Auskunft)
@@ -689,6 +714,7 @@ GRUENDE = [
     (r'Normalzustand \(.*\)', 'eine Schutzregel h' + AE + 'lt den Grundzustand'),
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Netzbezug ' + GRUND_N + ' W ueber ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W aus dem Netz, erlaubt sind {2} W'),
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Einspeisung ' + GRUND_N + ' W unter der Schwelle ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W ' + UE + 'brig, n' + OE + 'tig sind {2} W'),
+    (r'ABGELEHNT: Start wartet: angesagt, .*', 'startet in ein bis zwei Minuten'),   # START_ANGESAGT_V1
     (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: .*', 'startet noch nicht: die Netzleistung ist nicht lesbar'),
     (r'ABGELEHNT: Mindestlauf: \w+ erst ab ' + GRUND_HM + '.*', L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
     (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*nur mit dem Waechter in Home Assistant.*', 'wartet auf die Schutz-Automatik in Home Assistant'),
@@ -816,7 +842,7 @@ ERWARTET = {
                               'H\u00f6chstens 3 kWh am Tag (beim Vorladen 8 kWh). Nie bei: {freigabe}.',
     'waermepumpe_speicher': '{name} l\u00e4dt den Puffer bis 50 \u00b0C, wenn der Plan es will. L\u00e4uft mindestens 45 Minuten am St\u00fcck, danach '
                             'mindestens 30 Minuten Pause, Schluss bei mehr als 100 W aus dem Netz oder Akku unter der Untergrenze (15 %). Nie bei: {freigabe}.',
-    'luefter_abwaerme': '{name} bringt W\u00e4rme von {quelle} nach {ziel}: immer bis zur einstellbaren Grenze, wenn der Plan es will oder bei {wenn0} '
+    'luefter_abwaerme': '{name} bringt W\u00e4rme {quelle} {ziel}: immer bis zur einstellbaren Grenze, wenn der Plan es will oder {wenn0} '
                         'bis zur einstellbaren Grenze \u2013 nur bei einstellbarem Unterschied. Nie bei: {freigabe}, {sperre0}, {sperre1}.',
     'heizkurve': '{name} stellt einen Wert zwischen -100 und 100 nach Plan, sonst gilt der Grundwert. Ob der Grundwert dem Plan folgt, ist einstellbar.',
 }
@@ -840,12 +866,13 @@ ERWARTET_VORLAGE = {
 
 def _platzhalter(g):
     sz, z = _d(g.get('schutz')), _d(g.get('ziel'))
-    p = {'name': _name(g), 'freigabe': _text(_d(sz.get('freigabe')).get('text')) or '', 'quelle': _gruppe_name(z.get('quelle'), 'Quelle'),
-         'ziel': _gruppe_name(z.get('ziel'), 'Ziel')}
+    p = {'name': _name(g), 'freigabe': bedingung_klar(_text(_d(sz.get('freigabe')).get('text'))) or ''}
+    q, zz = _gruppe_name(z.get('quelle'), 'Quelle'), _gruppe_name(z.get('ziel'), 'Ziel')
+    p.update(quelle=ORT_KLAR.get(q, ('von ' + q,))[0], ziel=ORT_KLAR.get(zz, ('', 'nach ' + zz))[1])
     for i, s in enumerate(_l(sz.get('sperren'))):
-        p['sperre%d' % i] = _text(_d(s).get('text')) or ''
+        p['sperre%d' % i] = bedingung_klar(_text(_d(s).get('text'))) or ''
     for i, b in enumerate(_l(_d(_d(g.get('woraus')).get('gern')).get('wenn'))):
-        p['wenn%d' % i] = _text(_d(b).get('text')) or ''
+        p['wenn%d' % i] = bedingung_wenn(_text(_d(b).get('text')))
     return p
 
 
@@ -1037,6 +1064,7 @@ def selbsttest():
     pr(grund_klartext(_Boese()) == GRUND_SONST, 'GRUND_KLARTEXT wirft nie')
     for gr_, pl_, soll_ in (('Absicht ab 14:00: halten', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck'), ('Absicht ab 14:00: halten, nicht_laden', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck; l\u00e4dt gerade nicht, der Platz bleibt f\u00fcr sp\u00e4ter frei'),
                             ('Absicht ab 14:00: sperren', 'Puffer voll', 'Angehalten: Puffer voll'), ('Absicht ab 14:00: anheben, Leistung 900 W -- die Waermepumpe nimmt 900.0 nicht an (x)', 'Haus braucht W\u00e4rme', 'W\u00e4rme angehoben; mit 900 W: Haus braucht W\u00e4rme'),
+                            ('ABGELEHNT: Start wartet: angesagt, Home Assistant sichert ihn gleich ab (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet in ein bis zwei Minuten'),
                             ('ABGELEHNT: Start wartet: Einspeisung 800 W unter der Schwelle 1000 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 800 W \u00fcbrig, n\u00f6tig sind 1000 W'),
                             ('ABGELEHNT: Mindestlauf: gesperrt erst ab 14:28 (Lauf seit 17 min, Mindestlauf 30 min) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:28 Uhr (Mindestlaufzeit)'),
                             ('Normalzustand', 'x', 'Die App greift gerade nicht ein'), ('Absicht ab 14:00: neu', 'Puffer voll', GRUND_SONST)):   # ABSICHT_KLAR_V1
@@ -1099,6 +1127,11 @@ def selbsttest():
     pr(_anmeldung_satz(fs_g, {'fertig_bis': '2026-12-20T17:00:00+01:00'}) == 'Angemeldet, fertig bis 17:00 Uhr.', 'SATZ_V5 Anmeldung auch bei fernstart')
     se_ = satz({'name': 'Trockner', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'einmal', 'modus': 'start_planen', 'fertig_bis': '18:00', 'start_erkennen': True}})
     pr('Von Hand gestartet' in se_, 'SATZ_V5 start_erkennen im Satz (%s)' % se_)
+    gl_ = {'name': 'L', 'ziel': {'art': 'waerme_verschieben', 'quelle': {'id': 'heizraum'}, 'ziel': {'id': 'dachboden'}, 'hoechstens': {'gern': 16}, 'gefaelle_min_k': 4},
+           'woraus': {'gern': {'wenn': [{'text': 'Kreis heizt'}, {'text': 'Fest'}]}}, 'schutz': {'freigabe': {'text': 'X Manager aus'}, 'sperren': [{'text': 'Tor vermutet'}, {'text': 'Frost'}]}}
+    pr(satz(gl_) == 'L bringt W\u00e4rme vom Heizraum nach Dachboden: wenn der Heizkreis l\u00e4uft oder bei Fest bis 16 \u00b0C \u2013 nur bei mindestens 4 Grad Unterschied. '
+       'Nie bei: Automatik aus, Tor vermutlich offen, Frost.', 'BEDINGUNG_KLAR_V1 Satz: %s' % satz(gl_))
+    pr(grund_klartext('gesperrt: Tor vermutet') == 'Gesperrt (Tor vermutlich offen)', 'BEDINGUNG_KLAR_V1 Grund: %s' % grund_klartext('gesperrt: Tor vermutet'))
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
     sb_ = satz({'name': 'WW', 'ziel': {'art': 'temperatur_halten', 'fuehler': [], 'soll': 55, 'hysterese_k': 5},
                 'schalten': {'art': 'betriebsart', 'normal': 'eco', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'hs', 'wert': 'electric'}]}})
@@ -1165,7 +1198,10 @@ MUTANTEN = [
     ("        return '%d' % int(r)\n    return ('%.1f' % r).replace('.', ',')", "        return '%d' % int(r)\n    return '%.1f' % r", 'Dezimalpunkt statt Komma'),
     ("        elif p > 0:\n", "        elif p < 0:\n", 'Vorladen faellt weg'),
     ("    for s in _l(sz.get('sperren')):\n", "    for s in _l(sz.get('sperren'))[:1]:\n", 'nur die erste Sperre'),
-    ("        t.append(_text(sz['freigabe'].get('text')) or 'Freigabe aus')", "        pass", 'Freigabe-Schalter fehlt im Satz'),
+    ("else bedingung_klar(x)\n", "else str(x)\n", 'BEDINGUNG_KLAR_V1: Grund roh'),
+    ("    return BEDINGUNG_WENN.get(t) or 'bei '", "    return 'bei '", 'BEDINGUNG_KLAR_V1: bei Heizkreis laeuft'),
+    ("    if t.endswith(' Manager aus'):", "    if False:", 'BEDINGUNG_KLAR_V1: Name des alten Schalters'),
+    ("        t.append(bedingung_klar(_text(sz['freigabe'].get('text'))) or 'Freigabe aus')", "        pass", 'Freigabe-Schalter fehlt im Satz'),
     ("            return RUECKFALL % N\n", "            fn = _ueberschuss\n", 'unbekannte Art ohne Rueckfall'),
     ("    except Exception:   # noqa: BLE001 -- Anzeige: nie werfen\n        return RUECKFALL % N",
      "    except ValueError:   # noqa: BLE001 -- Anzeige: nie werfen\n        return RUECKFALL % N", 'wirft bei kaputtem Block'),

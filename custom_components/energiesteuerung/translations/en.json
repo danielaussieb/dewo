@@ -254,7 +254,7 @@
       "zeiten_teurer": "The night price is higher than the day price. If that is right, press the button below again.",
       "griff_relais": "Only a relay works here, that is a switch from Home Assistant.",
       "relais_gleich": "This is the same relay as above. Blocking needs a second one.",
-      "relais_sperre": "Blocking needs a second relay. If you have none: clear both fields and press the button below twice, then the app only plans the heat pump."
+      "relais_sperre": "Blocking needs a second relay. If you have none, press the button below again: then the app only plans the heat pump and does not switch it."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",

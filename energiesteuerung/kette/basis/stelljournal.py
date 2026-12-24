@@ -500,6 +500,8 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
             a, b = zeit(t.get('start')), zeit(t.get('stand'))
             if t.get('phase') in ('laeuft', 'bestanden', 'fehl') and a is not None and a - dt.timedelta(seconds=5) <= L[0]['_t'] and (b is None or t['phase'] == 'laeuft' or L[0]['_t'] <= b + dt.timedelta(seconds=5)):
                 v.update(ergebnis=t['phase'], bis=t.get('stand'), schritt=_schritt(t), grund=t.get('grund') if t['phase'] == 'fehl' and t.get('grund') else v['grund'], um=t['start'])
+                if t['phase'] == 'bestanden' and t.get('offen'):   # WIRKUNG_OFFEN_V1
+                    v['grund'] = '. '.join(x for x in (v['grund'], t['offen']) if x)
                 mit.add(sw)
             v['satz'] = 'Schalt-Test'
         else:
@@ -512,7 +514,7 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
     for sw, t in tests.items():
         if sw not in mit and isinstance(t, dict) and t.get('phase') in ('laeuft', 'bestanden', 'fehl') and zeit(t.get('start')) is not None and not t.get('kein_test') and (ab is None or zeit(t['start']) >= ab):
             out.append({'id': 'test-%s' % sw, 'um': t['start'], 'sw': sw, 'name': t.get('name') or namen.get(sw, sw), 'art': 'test', 'satz': 'Schalt-Test', 'ok': t['phase'] != 'fehl', 'folgt': True,
-                        'grund': t.get('grund') if t['phase'] == 'fehl' else None, 'ergebnis': t['phase'], 'bis': t.get('stand'), 'schritt': _schritt(t), 'technik': []})
+                        'grund': t.get('grund') if t['phase'] == 'fehl' else t.get('offen') if t['phase'] == 'bestanden' else None, 'ergebnis': t['phase'], 'bis': t.get('stand'), 'schritt': _schritt(t), 'technik': []})
     out.sort(key=lambda v: zeit(v['um']), reverse=True)
     je, aus = {}, []
     for v in out:   # der juengste Test je Geraet faellt nie heraus: sein Ergebnis steht oben auf der Seite
@@ -584,6 +586,9 @@ def selbsttest():
         ck(V[1]['grund'] == 'Kurz von 800 W auf 700 W gestellt und zur\u00fcck' and V[1]['bis'] == te['d2']['stand'] and test_text([dict(ziel='a', vorher='off', gesetzt=x) for x in ('on', 'off')]
            + [dict(ziel='b', vorher='off', gesetzt=x) for x in ('on', 'off')]) == '2 Schalter nacheinander kurz umgeschaltet und zur\u00fcck' and test_text([dict(ziel='a', vorher=5, gesetzt=5.0)]) == 'Denselben Wert noch einmal gestellt', 'was ein Test gestellt hat, in einem Satz (%s)' % V[1]['grund'])
         ck(sum(v['art'] == 'test' for v in V) == 2, 'jeder Test steht genau einmal da')
+        VO = vorgaenge(lesen([J.pfad]), None, dict(dict((k, dict(v, offen='Nur gesendet.')) for k, v in te.items()), ohne=dict(te['bad'], phase='bestanden', offen='Nur gesendet.')))
+        ck(sorted((v['sw'], v['grund']) for v in VO if v['art'] == 'test') == [('bad', 'x'), ('d2', V[1]['grund'] + '. Nur gesendet.'), ('ohne', 'Nur gesendet.')],
+           'WIRKUNG_OFFEN_V1: der bestandene Test sagt, was er nicht geprueft hat')
         uhr[0] = t0 + 6000 * s
         J.eintrag('d2', 'ha', 'number.w', 'd2.last_w', 800, 600)
         ck(vorgaenge(lesen([J.pfad]))[0]['art'] == 'regelung', 'abgelaufene test.json: kein Test')

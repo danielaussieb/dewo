@@ -3141,7 +3141,7 @@ def _zahl_text(w):
     return ('%g' % w).replace('.', ',')
 
 
-def abschluss_text(KAT, S, evcc=(), offen=(), kurz=False):
+def abschluss_text(KAT, S, evcc=(), offen=(), kurz=False, heute=()):
     """EINRICHTUNG_V12: was der Abschluss ueber den Entwurf S in Laiensprache sagt -> [Zeilen]: wer stellt (Eintraege stellwege), die Angaben im Entwurf,
     die Angaben ohne Antwort mit dem, was dann gilt (offen = Fragen aus angaben(); von einer Gruppe genuegt eine), die Vorlagen, die es hier nicht gibt,
     der Hinweis zu evcc (evcc = evcc_erkannt()). Kein Befund, aendert den Entwurf nicht. kurz (ABSCHLUSS_KNAPP_V1, 22.12.2026, Klickprobe am Handy: die Seite war sechs
@@ -3152,7 +3152,7 @@ def abschluss_text(KAT, S, evcc=(), offen=(), kurz=False):
         if a in DS:   # V14: ein Stellweg am Geraet -- sein Name ist keine Kennung des Katalogs
             L.append('\u201e%s\u201c \u2013 %s; ohne Plan: %s' % (DS[a][0], STELLEN_STELLER_TEXT if s == STELLEN_STELLER else STELLER_TEXT.get(s, HINWEIS_SONST), str((DS[a][1].get('normal') or {}).get('text') or HINWEIS_SONST)))
             continue
-        if a == RAHMEN_SW and s != 'eigen':   # EVCC_VORRANG_V1: ohne den Vorrang ist davon keine Rede; faellt er weg, sagt es steller_weg_text
+        if a in heute or a == RAHMEN_SW and s != 'eigen':   # EVCC_VORRANG_V1: ohne den Vorrang ist davon keine Rede; faellt er weg, sagt es steller_weg_text; WIE_HEUTE_V1: steht zusammen in einer Zeile
             continue
         if a == RAHMEN_SW:
             wer = EVCC_VORRANG_WER.get(evcc_vorrang_wer(KAT, {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict)}, (S.get('stellwege') or {}).get('sg_ready') not in (None, 'niemand')))
@@ -3160,7 +3160,7 @@ def abschluss_text(KAT, S, evcc=(), offen=(), kurz=False):
             continue
         wer = STELLER_TEXT.get(s) or ((RELAIS_TEXT if a == 'sg_ready' and (S.get('antworten') or {}).get(WP_RELAIS_ID) == 'ja' else GRIFF_STELLER_TEXT.get(a)) if s == 'ha_profil' else None) or HINWEIS_SONST   # SG_RELAIS_V1
         L.append('Wer steuert: %s \u2013 %s.' % (STELLWEG_KURZ.get(a) or anzeige(KAT, a), STELLER_FRAGE_TEXT[s] if s == 'eigen' else wer) if kurz else '%s \u2013 %s' % (anzeige(KAT, a), wer))
-    L += nicht_scharf_text(KAT, S, kurz)   # V13 NICHT_SCHARF_V1
+    L += nicht_scharf_text(KAT, S, kurz, heute)   # V13 NICHT_SCHARF_V1
     KW = {d['platz']: (d.get('kennwerte') or {}) for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
     gegeben, meine, ang_, an_ = set(), [], [], annahmen_heute(S, KW)
     for p, n, _art, _arg, _g, _f, gruppe in ANGABEN:
@@ -3279,7 +3279,25 @@ def stellglied_leer(KAT, S, a):
     return bool(G) and not any(D.get(e.get('platz'), {}).get(e.get('feld')) for e in G)
 
 
-def nicht_scharf_text(KAT, S, kurz=False):
+def wie_heute(KAT, S, heute, geraet_alt=None):
+    """WIE_HEUTE_V1 (23.12.2026, das Haus des Nutzers mit der echten Auskunft der App nachgestellt: der Abschluss verlangte einen Schalt-Test fuer alles, was laengst schaltet, und meldete zwei Steller, wo
+    die App ihr Geraet beim Uebernehmen behaelt), rein: die Stellwege, an denen nach dem Uebernehmen des Entwurfs S dasselbe stellt wie heute (heute = {stellweg: steller} der App) -> {stellweg}.
+    Wie uebernehmen(): wonach die Einrichtung nicht fragt (Stellweg ohne Baustein) und was S nicht nennt, bleibt. Ein anderer Griff (geraet_alt = {stellweg: Geraet von heute}) ist neu."""
+    st, SW, KS = steller_im_entwurf(KAT, S), S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}, KAT.get('stellwege') or {}
+    G = {d['platz']: d['geraet'] for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz') and isinstance(d.get('geraet'), dict)}
+    griffe = lambda g: (g.get('schalten') or {}).get('griffe') if isinstance(g, dict) else None   # noqa: E731
+    R = set()
+    for a, w in (heute or {}).items():
+        x = KS.get(a)
+        if w in (None, 'niemand') or not isinstance(x, dict) or st.get(a, 'niemand') == 'niemand' or (a == RAHMEN_SW and w != 'eigen'):
+            continue
+        g = G.get(x.get('platz')) if a in GRIFF_PLATZ else None
+        if (st[a] == w or (a not in SW and x.get('baustein') is None)) and (g is None or griffe(g) == griffe((geraet_alt or {}).get(a))):
+            R.add(a)
+    return R
+
+
+def nicht_scharf_text(KAT, S, kurz=False, heute=()):
     """EINRICHTUNG_V13 NICHT_SCHARF_V1: was der Abschluss ueber 'scharf' sagt -> [Zeilen] in Laiensprache: die Stellwege, die der Entwurf nicht scharf
     nennt (zweiter Schreiber), und je Stellweg, den eine Steuerung stellt, ob es einen Stellweg-Test gibt. Ob ein Stellweg heute schon stellt, weiss nur
     das Uebernehmen (es laeuft auf dem Rechner der Steuerung) -- deshalb 'neu'. kurz (ABSCHLUSS_KNAPP_V1): kurze Namen und Saetze fuer den Dialog. Rein."""
@@ -3294,8 +3312,11 @@ def nicht_scharf_text(KAT, S, kurz=False):
     if zw:
         L.append(('Nur planen und anzeigen, weil dort noch etwas anderes schaltet: %s.' if kurz else 'Nicht scharf (die App plant und zeigt, stellt dort aber nichts): %s \u2013 dort stellt noch etwas anderes.')
                  % ', '.join(name(a) for a in zw))
-    mit = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and st[a] in (KS[a].get('test') or [])]
-    ohne = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and st[a] not in (KS[a].get('test') or [])]
+    mit = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and a not in heute and st[a] in (KS[a].get('test') or [])]
+    ohne = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and a not in heute and st[a] not in (KS[a].get('test') or [])]
+    wh = [a for a in sorted(heute) if a not in NS and a in st]
+    if wh:   # WIE_HEUTE_V1
+        L.append('Wer schaltet, bleibt wie heute: %s.' % ', '.join(name(a) for a in wh))
     if mit:
         L.append(('Schaltet erst nach einem bestandenen Schalt-Test: %s. Bis dahin plant und zeigt die App nur.' if kurz else 'Mit Probe am Ger\u00e4t: %s \u2013 was neu dazukommt, stellt erst nach einer bestandenen Probe.')
                  % ', '.join(name(a) for a in mit))
@@ -3305,7 +3326,7 @@ def nicht_scharf_text(KAT, S, kurz=False):
     dn = sorted('\u201e%s\u201c' % t_ for a, (t_, _b, s_) in stellen_im_entwurf(S).items() if s_ != 'niemand' and a not in NS)   # V14 STELLEN_FRAGE_V1
     if dn:
         L.append('Einstellung am Ger\u00e4t: %s \u2013 die App stellt dort erst nach einer bestandenen Probe am Ger\u00e4t; bis dahin plant und zeigt sie nur.' % ', '.join(dn))
-    if kurz and not (zw or mit or ohne or dn):
+    if kurz and not (zw or mit or ohne or dn or wh):
         L.append(NICHTS_SCHALTET)
     return L
 
