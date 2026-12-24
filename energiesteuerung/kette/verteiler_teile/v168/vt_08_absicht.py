@@ -328,6 +328,18 @@ def _ab_heizkurve(E, out, a):
 _AB_BAUER = {'hausakku': _ab_hausakku, 'ladeziel': _ab_ladeziel, 'd2': _ab_d2, 'sg_ready': _ab_sg_ready, 'heizkurve': _ab_heizkurve}
 
 
+def _ab_gemeinsam(out, a, sw):
+    """GEMEINSAM_TEXT_V1 (V167): hat die gemeinsame Rechnung entschieden (out oder Attribute: gemeinsam, status OK), traegt jede Zeile, fuer die ihre Entscheidung
+    gilt, ihren Grund als fertigen Satz (Feld satz). Das Feld grund bleibt, die Treiber pruefen es. Ohne gemeinsam Byte fuer Byte wie vorher. Wirft nie."""
+    try:
+        g = (out.get('gemeinsam') if isinstance(out, dict) else None) or (a.get('gemeinsam') if isinstance(a, dict) else None)
+        if g:
+            from basis import gemeinsam_text
+            gemeinsam_text.eintragen(sw, g, TZ)
+    except Exception:   # eine Begruendung ist nie ein Grund, die Absicht zu verlieren
+        pass
+
+
 def absicht_bilden(E, out, a):
     """ABSICHT_V1: -> {fassung, verteiler, stand, status, plan_status, stellwege}. a = die Attribute NACH schoen_attrs (dieselben Texte, die nach HA
     gehen). Rechnet nichts neu, aendert E, out und a nicht. Wirft nie: ein Fehler -> status 'FEHLER: ...' und stellwege {}."""
@@ -344,6 +356,7 @@ def absicht_bilden(E, out, a):
         geraet_absicht(E, out, a, sw)   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
         ladepunkte_absicht(E, out, a, sw)   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
         rahmen_absicht(E, out, a, sw)   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
+        _ab_gemeinsam(out, a, sw)   # GEMEINSAM_TEXT_V1
         txt_ = json.dumps(sw)   # gezaehlt wie geschrieben (absicht_ausgeben: ein Umlaut hat dort 6 Bytes)
         n = len(json.dumps(dict(ab, stellwege={}))) + len(txt_)
         if n > _AB_DATEI_MAX_B:   # ABSICHT_GROSS_V1
@@ -375,7 +388,7 @@ def absicht_sensor(ab):
     n = gross(ab)
     if n <= _AB_MAX_B: return ab
     k = dict(json.loads(json.dumps(ab)), gekuerzt='%d B, ganz in %s' % (n, _AB_DATEI))
-    for weg_ in ('grund', 'zusatz'):
+    for weg_ in ('satz', 'grund', 'zusatz'):
         for s_ in k['stellwege'].values():
             s_.pop(weg_, None)
             for z_ in s_.get('zeilen') or []: z_.pop(weg_, None)

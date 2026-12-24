@@ -18,7 +18,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die Steuerung aus deinen
   eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-## Stand dieser Fassung (App 0.50.0, Integration 1.47.0) &ndash; ein Pilot
+## Stand dieser Fassung (App 0.51.0, Integration 1.48.0) &ndash; ein Pilot
 
 - L&auml;uft seit Monaten an einem Standort mit eigenem Rechner; an einem fremden Standort ist sie ein **Pilot**.
 - Installation, Einrichtung (Dialog), die Seite &bdquo;Strom + W&auml;rme&ldquo;, Ger&auml;te mit Schalt-Test, &bdquo;Anhalten&ldquo; und **&bdquo;Protokoll herunterladen&ldquo;**
@@ -35,7 +35,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
    Starten.
 2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
    L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
-3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
+3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
    schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
 
 Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste.

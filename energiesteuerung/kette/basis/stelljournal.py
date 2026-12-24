@@ -123,7 +123,9 @@ def absicht_grund(pfad, sw, t=None):
         for z in d['stellwege'][sw]['zeilen']:
             ab, bis = zeit(z.get('ab')), zeit(z.get('bis'))
             if ab is not None and ab <= t and (bis is None or t < bis):
-                g = z.get('grund')
+                g, s = z.get('grund'), z.get('satz')
+                if isinstance(s, str) and s:   # GEMEINSAM_TEXT_V1: der fertige Satz; beim Hausakku neben dem Grund (grund_text prueft, ob er zum Gestellten passt)
+                    g = dict(g, satz=s, wort=z.get('wort')) if isinstance(g, dict) else s
                 return (z.get('wort') if isinstance(z.get('wort'), str) else None), (g if isinstance(g, (str, dict)) else None)
     except Exception:   # noqa: BLE001 -- ohne Plan kein Grund, aber der Eintrag bleibt
         pass
@@ -369,11 +371,22 @@ SOFORT_S = 300.0             # wie gesicht.sofort_bis: "jetzt starten" setzt die
 _ROH = re.compile(r'(>=|<=|[a-z]_[a-z]|\bfuer\b|\bueber|\blaedt\b|\bkeine Regel des Planers\b| x f?\d)')
 
 
+def _satz_passt(wort, L):
+    """GEMEINSAM_TEXT_V1: wurde gestellt, was der Satz begruendet? Leer = alles frei, CHARGE_MIN = laden (Fenster des Akkus); andere Werte prueft grund_passt."""
+    if any(d.get('feld') == 'batteriemodus' and {'normal': 'frei', 'hold': 'halten', 'charge': 'laden'}.get(str(d.get('gesetzt')), wort) != wort for d in L):   # evcc haelt, wo der Plan laedt (Ziel erreicht)
+        return False
+    F = [d['gesetzt'] for d in L if isinstance(d.get('gesetzt'), list)]
+    laedt = any(isinstance(f, list) and f and str(f[0]) == 'CHARGE_MIN' for x in F for f in x)
+    return not F or (wort == 'laden') == laedt and (wort == 'frei' or [] not in F)
+
+
 def grund_text(g, L=()):
     """Grund aus der Absicht -> Klartext oder None (lieber keiner als Rechensprache)"""
     if isinstance(g, dict):
         laden = any(isinstance(d.get('gesetzt'), list) and d['gesetzt'] and all(str(f[0]).startswith('CHARGE') for f in d['gesetzt'] if isinstance(f, list) and f) for d in L)
         frei = any(d.get('gesetzt') == [] for d in L)
+        if isinstance(g.get('satz'), str) and _satz_passt(g.get('wort'), L):   # GEMEINSAM_TEXT_V1
+            return g['satz']
         g = (g.get('netzladen') or g.get('laden')) if laden else g.get('entladen')
         if frei and isinstance(g, str) and g.startswith('GRENZE'):   # freigegeben, aber der Plan nennt noch das Halten: kein Grund ist besser als der falsche
             return None
@@ -701,6 +714,14 @@ def selbsttest():
         # robust
         os.mkfifo(os.path.join(td, 'pipe'))
         os.symlink(ab, os.path.join(td, 'verweis'))
+        # GEMEINSAM_TEXT_V1: der fertige Satz geht vor, aber nur, wenn auch das gestellt wurde
+        zs_ = lambda w_, g_: json.dump({'stellwege': {'x': {'zeilen': [{'ab': t0.isoformat(), 'bis': None, 'wort': w_, 'grund': g_, 'satz': 'Der Akku ist leer.'}]}}}, open(os.path.join(td, 'gs.json'), 'w'))
+        gs_ = []
+        for w_, g_, st_ in (('halten', {'entladen': 'GRENZE 0 W: Pflicht-Lauf aus dem Netz'}, [['DISCHARGE_MAX', 0.0, 0, 0]]), ('halten', {'entladen': 'GRENZE 0 W: Pflicht-Lauf aus dem Netz'}, []), ('laden', {'netzladen': 'Netz 0.90 kWh zu 17.6 ct'}, [['CHARGE_MIN', 900.0, 0, 0]]),
+                            ('halten', {'netzladen': 'Netz 0.90 kWh zu 17.6 ct'}, [['CHARGE_MIN', 900.0, 0, 0]]), ('halten', 'alt', 'hold'), ('laden', {'laden': 'alt'}, 'charge'), ('laden', {'laden': 'x_y'}, 'hold')):
+            zs_(w_, g_)
+            gs_.append(grund_text(absicht_grund(os.path.join(td, 'gs.json'), 'x', t0)[1], [{'gesetzt': st_, 'feld': 'timeofuse' if isinstance(st_, list) else 'batteriemodus'}]))
+        ck(gs_ == ['Der Akku ist leer.', None, 'Der Akku ist leer.', 'Netzstrom ist gerade g\u00fcnstig (17,6 ct)', 'Der Akku ist leer.', 'Der Akku ist leer.', None], 'GEMEINSAM_TEXT_V1 der Satz steht im Verlauf nur bei dem, was er begruendet (%s)' % gs_)
         ck([absicht_grund(os.path.join(td, x), 'd2', t0)[0] for x in ('pipe', 'verweis')] == [None, None] and absicht_grund(ab, 'd2', t0)[0] == 'entladen', 'Grund nur aus einer einfachen Datei, eine Pipe h\u00e4lt nichts auf')
         ck(Journal('/gibt/es/nicht').eintrag('d2', 'ha', 'a.b', 'x', 1, 2) is None and J.gelesen(None, 1) is False, 'nicht schreibbar: wirft nie')
         with open(J.pfad, 'ab') as g_:

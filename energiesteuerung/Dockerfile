@@ -10,6 +10,15 @@ FROM python:3.11-alpine
 RUN apk add --no-cache tzdata flock \
     && pip install --no-cache-dir websocket-client==1.9.2 requests==2.34.2 paho-mqtt==2.1.0 \
     && adduser -D -H -s /sbin/nologin -u 1000 kette
+# RECHENPAKET_V1 (GEMEINSAM_V1): der Loeser fuer den gemeinsamen Plan, fertig gebaut fuer musl, je Prozessor mit Pruefsumme; nie aus dem Quelltext (das
+#   dauerte auf einem Raspberry Stunden). Eine eigene Zeile, die nie scheitert: ohne ihn plant die App nach den einfachen Regeln, und der Systemcheck sagt es.
+#   Der Import laeuft gleich mit, weil das Geraet sein Abbild selbst baut: ein Prozessor, der die Pakete nicht kann, zeigt sich hier.
+RUN printf '%s\n' \
+        'highspy==1.16.1 --hash=sha256:29cf24cd5f3c2c4cc6add1be56854d22aff20a8afee8b14dcf7333f9dbce7cf7 --hash=sha256:46bc715f2e508e8615e418d4c870fa91a26c317b7b0ebbcf100f2bd4f3ad56fc' \
+        'numpy==2.4.6 --hash=sha256:f407cb6b8e9d6d8c626bc73c945db1706035af8fd632295547bf1c9e46d092d6 --hash=sha256:c2d37ab77531417474168eb79d6d80b14f821a966818505d03013d0833edb7a8' > /tmp/rechenpaket.txt; \
+    if pip install --no-cache-dir --retries 2 --timeout 60 --only-binary=:all: --require-hashes -r /tmp/rechenpaket.txt && python3 -c 'import numpy, highspy; highspy.Highs()'; \
+    then find /usr/local/lib/python3.11/site-packages/numpy -type d -name tests -prune -exec rm -rf {} +; echo 'Rechenpaket: da'; \
+    else pip uninstall -y highspy numpy; echo 'HINWEIS Rechenpaket fehlt: die App plant nach den einfachen Regeln weiter'; fi; rm -f /tmp/rechenpaket.txt
 COPY start.py /app/start.py
 COPY motor /app/motor
 COPY werkzeug /app/werkzeug

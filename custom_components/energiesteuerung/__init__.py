@@ -34,6 +34,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if entry.title == 'Energiesteuerung':   # DEWO_NAME_V1: bestehende Eintraege; ein selbst vergebener Name bleibt
+        hass.config_entries.async_update_entry(entry, title='DEWO Energiesteuerung')
     if PROTOKOLL:   # IPROTOKOLL_V1: eigenes Protokoll und Download vor dem Gesicht (auch ohne Motor)
         from . import protokoll as _protokoll
         await _protokoll.einrichten(hass, entry, _gesicht.VERSION)

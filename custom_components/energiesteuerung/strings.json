@@ -1,7 +1,7 @@
 {
-  "title": "Energiesteuerung",
+  "title": "DEWO Energiesteuerung",
   "config": {
-    "flow_title": "Energiesteuerung ({adresse})",
+    "flow_title": "DEWO Energiesteuerung ({adresse})",
     "step": {
       "helfer": {
         "title": "\ud83d\udee0\ufe0f Create missing values",
@@ -159,8 +159,8 @@
         "description": "{kurz}\n\n**Details**\n\n{pruefung}\n\n{zusammenfassung}\n\n{hinweise}\n\n{vorzeichen}"
       },
       "hassio_confirm": {
-        "title": "Energiesteuerung found",
-        "description": "The app Energiesteuerung Motor is running at {adresse}. Set it up as Energiesteuerung? Afterwards the page Strom + W\u00e4rme shows its values."
+        "title": "DEWO Energiesteuerung found",
+        "description": "The app DEWO Energiesteuerung is running at {adresse}. Set it up as DEWO Energiesteuerung? Afterwards the page Strom + W\u00e4rme shows its values."
       },
       "griffe": {
         "title": "{titel}",
@@ -269,7 +269,7 @@
       "schreibfehler": "The draft could not be written: {fehler}",
       "single_instance_allowed": "Already set up. You can change it with the gear icon on the entry.",
       "discovery_kaputt": "The app sent an incomplete message ({grund}). Restart the app; if it stays, check its log.",
-      "already_configured": "The Energiesteuerung is already set up.",
+      "already_configured": "The DEWO Energiesteuerung is already set up.",
       "already_in_progress": "The setup is already running.",
       "entwurf_geschrieben": "Saved ({dinge} parts of the house). Nothing changes yet. It only takes effect with \u201cApply the setup draft\u201d.",
       "app_antwortet_nicht": "The app is not answering right now. Without it, defaults would appear here instead of your current settings. Please try again in a minute, otherwise restart the app.",
@@ -489,7 +489,7 @@
       },
       "stellweg_test": {
         "title": "Switching test",
-        "description": "**{name}**\n\n{was}\n\nThe automation can only be turned on after a passed test."
+        "description": "**{name}**\n\n{was}"
       },
       "test_lauf": {
         "title": "Switching test is running"

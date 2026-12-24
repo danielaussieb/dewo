@@ -3,20 +3,20 @@
 Diese Seite geh&ouml;rt zur App. Installation, Einrichtung und Bedienung stehen Schritt f&uuml;r Schritt in der
 [Anleitung des Repositorys](https://github.com/danielaussieb/dewo/blob/main/DOCS.md).
 
+**[Zur Einrichtung](/energiesteuerung-einrichtung)** (die Seite gibt es, sobald die [Integration](/config/integrations/integration/energiesteuerung) hinzugef&uuml;gt ist). Der Reiter Konfiguration der App ist daf&uuml;r nicht da.
+
 ## Was die App tut
 
 - Sie liest die Werte aus Home Assistant, zeichnet sie auf und rechnet jede Viertelstunde einen Plan f&uuml;r Strom und W&auml;rme.
 - Sie lernt aus deinen Werten, zum Beispiel wie viel dein Haus verbraucht und wie viel Strom das Dach bringt.
 - Sie schaltet nur Ger&auml;te, die ihren Schalt-Test bestanden haben und die du eingeschaltet hast.
-- Bedient wird sie in Home Assistant auf der Seite &bdquo;Strom + W&auml;rme&ldquo;. Dazu geh&ouml;rt die Integration &bdquo;Energiesteuerung&ldquo; aus demselben Repository.
+- Bedient wird sie in Home Assistant auf der Seite &bdquo;Strom + W&auml;rme&ldquo;. Dazu geh&ouml;rt die Integration &bdquo;DEWO Energiesteuerung&ldquo; aus demselben Repository.
 
 ## Erster Start
 
-1. Im Reiter **Konfiguration** den Schalter `pruefstandort` einschalten und speichern. Damit startet die App mit Beispielwerten, bis du dein Haus eingerichtet und &uuml;bernommen hast.
-2. **Starten.** Nach etwa einer Minute steht im Reiter **Protokoll** &bdquo;Motor lebt&ldquo;.
-3. Geht die App gleich wieder aus und steht im Protokoll &bdquo;kein Standort&ldquo;, fehlt der Schalter aus Schritt 1.
-
-Nach dem &Uuml;bernehmen geht dein Haus vor; den Schalter kannst du lassen, wie er ist. `discovery` bleibt eingeschaltet, die &uuml;brigen Felder bleiben leer.
+1. **Starten.** Im Reiter Konfiguration musst du nichts einstellen. Nach etwa einer Minute steht im Reiter **Protokoll** &bdquo;Motor lebt&ldquo;.
+2. Solange du noch nichts eingerichtet hast, l&auml;uft die App mit Beispielwerten und schaltet nichts.
+3. **[Zur Einrichtung](/energiesteuerung-einrichtung)**. Nach dem &Uuml;bernehmen geht dein Haus vor.
 
 ## Wenn die App einmal ausf&auml;llt
 
@@ -92,7 +92,7 @@ Ab hier geht es um Dateien, Schnittstellen und den Betrieb mit einem eigenen Rec
   **evcc** (Ladepunkt des Autos): liegt im Konfigurationsordner der App eine Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}`,
   liest der Planer evcc &uuml;ber das Lesetor (nur `GET /api/state`, alles andere gesperrt) &ndash; wie auf dem eigenen Rechner. Fehlt
   sie oder ist sie ung&uuml;ltig, l&auml;uft alles andere, und der Status nennt den Grund (`kette_status.json`, Feld `lesetor.evcc`).
-- Meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;Energiesteuerung gefunden&ldquo;;
+- Meldet sich bei der Integration &bdquo;DEWO Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;DEWO Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
 - L&auml;uft die Integration nicht, legt die App in Home Assistant eine Benachrichtigung mit dem Link zur Integration (Marketplace) ab und

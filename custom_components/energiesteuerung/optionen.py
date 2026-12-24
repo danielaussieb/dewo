@@ -134,6 +134,8 @@ JA_TEST = 'Ja, jetzt pr\u00fcfen (das Ger\u00e4t schaltet dabei kurz)'
 JA_TEST_FS = 'Ja, jetzt pr\u00fcfen (dabei startet kein Programm)'   # Fernstart: der Test liest nur
 ECHT_TEST = True   # ECHT_TEST_V1. Rueckweg: sed -i 's/^ECHT_TEST = True/ECHT_TEST = False/' optionen.py (dann testet die App still wie vorher)
 TEST_FRAGE = 'Was soll passieren?'
+TEST_DAVOR = 'Erst nach einem bestandenen Test l\u00e4sst sich die Automatik einschalten.'   # NOCH_EINMAL_V1: nur an einem Ger\u00e4t, das aus ist
+TEST_AN = 'Danach schaltet es wieder nach Plan.'
 TEST_STILL = 'Die App pr\u00fcft einmal, ob das Schalten klappt und danach wieder alles aus ist.'
 JA_ENTFERNEN = 'Ja, entfernen'
 JA_ZURUECK = 'Ja, zur\u00fccksetzen'
@@ -395,6 +397,8 @@ def geraete_wahl(zustand, standort, jetzt=None):
         e_ = sa.eintrag(_d(zustand).get('schalt_tests'), x['stellweg'])
         if e_ is not None:
             x['test'], x['ansehen'] = sa.wort(e_), sa.wort(e_) != 'keiner'
+        elif x.get('test') == 'laeuft':
+            x['ansehen'] = True
     return out
 
 
@@ -447,7 +451,7 @@ def geraet_label(x):
     if empfiehlt(x):
         return '%s \u00b7 %s \u00b7 %s' % (x['name'], WORT_EMPFIEHLT, WORT_APP if x['quelle'] == 'app' else WORT_BASIS)
     t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
-    if x.get('test') in TEST_TEXT and (not x['scharf'] or x['test'] == 'laeuft'):
+    if x.get('test') in TEST_TEXT and (not x['scharf'] or x['test'] in ('laeuft', 'fehl')):   # TEST_FEHL_SICHTBAR_V1: noch einmal getestet und durchgefallen -- die Automatik bleibt an, aber die Einrichtung sagt es
         t.append(TEST_TEXT[x['test']])
     if PROBE_ANZEIGE and isinstance(x.get('probe'), str):   # PROBE_ANZEIGE_V1
         t.append(x['probe'])
@@ -2073,7 +2077,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         x['echt'] = {}
         if ECHT_TEST and isinstance(_d(_d(self._k().data if self._k() is not None else None).get('schutz')).get('nur_zeigen'), bool):   # eine aeltere App wuerde bei der Frage davor gleich testen
             return await self._test_fragen(x, user_input)
-        return await self._bestaetigt('stellweg_test', JA_TEST_FS if _d(_d(x.get('block')).get('schalten')).get('art') == 'fernstart' else JA_TEST, user_input, self._test_los, {'name': x['name'], 'was': TEST_STILL})
+        return await self._bestaetigt('stellweg_test', JA_TEST_FS if _d(_d(x.get('block')).get('schalten')).get('art') == 'fernstart' else JA_TEST, user_input, self._test_los, {'name': x['name'], 'was': '%s\n\n%s' % (TEST_STILL, TEST_AN if x['scharf'] else TEST_DAVOR)})
 
     async def _test_fragen(self, x, user_input):
         """ECHT_TEST_V1 (24.12.2026, Ansage des Nutzers "ein Test ist ein Test"): vorher sagt die App, was gleich wirklich passiert und wie lange; geht es gerade nicht, warum und ab wann. Haelt
@@ -2105,7 +2109,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         W.append(('spaeter', 'Sp\u00e4ter'))
         x['wahl'] = [w for w, _t in W]
         return self.async_show_form(step_id='stellweg_test', data_schema=vol.Schema({vol.Required(TEST_FRAGE, default='spaeter'): selector.SelectSelector(selector.SelectSelectorConfig(
-            options=[selector.SelectOptionDict(value=w, label=t) for w, t in W], mode=selector.SelectSelectorMode.LIST))}), description_placeholders={'name': x['name'], 'was': was})
+            options=[selector.SelectOptionDict(value=w, label=t) for w, t in W], mode=selector.SelectSelectorMode.LIST))}), description_placeholders={'name': x['name'], 'was': '%s\n\n%s' % (was, TEST_AN if x['scharf'] else TEST_DAVOR)})
 
     async def _test_los(self):
         x = self._x
@@ -2176,7 +2180,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             await self._geraete_laden(k)
         self._x = next((x for x in self._liste if x['stellweg'] == t['sw']), None)
         x, w, m = self._x, sa.wort(t['e']), []
-        danach = ''
+        danach, haus = '', False
         if t.get('stumm'):
             danach = sa.STUMM
         elif x is not None:
@@ -2185,8 +2189,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
                 danach = 'Die App stellt ihn danach selbst.'
             elif w == 'bestanden' and 'scharf_an' in A and an_gesperrt(k.data if k is not None else None, x['stellweg'], t['e'], dt_util.now()):   # AN_GESPERRT_V1: kein Knopf, den die App ablehnt
                 art = an_gesperrt(k.data, x['stellweg'], t['e'], dt_util.now())
-                if art != 'haus' and 'stellweg_test' in A:
-                    m.append('stellweg_test')
+                haus = art == 'haus'
                 danach = {'aus': 'Danach hat die App das Ger\u00e4t ausgeschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.',
                           'alt': 'Er gilt nicht mehr: Er ist \u00e4lter als 30 Tage, oder das Ger\u00e4t wird jetzt anders geschaltet. Vor dem Einschalten braucht es einen neuen Schalt-Test.',
                           'haus': 'Einschalten l\u00e4sst es sich hier trotzdem nicht: In den Angaben zu deinem Haus ist es gesperrt.'}[art]
@@ -2195,7 +2198,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
                 danach = 'Jetzt kannst du das Ger\u00e4t einschalten.'
             elif w == 'bestanden' and x['scharf']:
                 danach = 'Das Ger\u00e4t schaltet wieder nach Plan.'
-            if w != 'bestanden' and 'stellweg_test' in A:
+            if 'stellweg_test' in A and 'stellweg_test' not in m and not haus:   # NOCH_EINMAL_V1 (Ansage 24.12.2026): von jedem Ergebnis aus geht es gleich noch einmal, auch nach einem bestandenen Test
                 m.append('stellweg_test')
         text = danach if t.get('stumm') else sa.text_ergebnis(t['e'], dt_util.now(), danach)
         return self.async_show_menu(step_id='test_ergebnis', menu_options=m + ['tests', 'init'],

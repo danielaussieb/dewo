@@ -1,0 +1,16 @@
+# Namen und Erklaerungen im Reiter "Konfiguration" der App (Home Assistant zeigt sie als reinen Text, Links sind hier nicht anklickbar)
+configuration:
+  pruefstandort:
+    name: "Vorf\u00fchrmodus mit Beispielwerten"
+    description: "Nur zum Testen. Die App rechnet mit erfundenen Ger\u00e4ten und schaltet nichts. Normalerweise aus. Dein Haus richtest du nicht hier ein, sondern auf der Seite \u201eInfo\u201c \u00fcber \u201eZur Einrichtung\u201c."
+  discovery:
+    name: "Bei der Integration melden"
+    description: "Damit findet Home Assistant die App von selbst. Normalerweise an. Dein Haus richtest du nicht hier ein, sondern auf der Seite \u201eInfo\u201c \u00fcber \u201eZur Einrichtung\u201c."
+  lan_probe:
+    name: "Netzwerktest (nur f\u00fcr Fachleute)"
+    description: "Leer lassen."
+  stuetze_von:
+    name: "Eigener Steuerrechner (nur f\u00fcr Fachleute)"
+    description: "Leer lassen."
+network:
+  8772/tcp: "Nur f\u00fcr Fachleute mit eigenem Steuerrechner im Heimnetz (nur lesen). Leer lassen."

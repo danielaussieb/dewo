@@ -22,9 +22,11 @@ import sys
 
 try:
     from basis import geplant as GP   # GEPLANT_V1
+    from basis import gemeinsam_text as GT
     from basis.geraet_satz import name_klar   # NAME_KLAR_V1
 except ImportError:   # direkt aufgerufen
     import geplant as GP
+    import gemeinsam_text as GT
     from geraet_satz import name_klar
 
 FASSUNG = 'BAENDER_V1'
@@ -209,6 +211,8 @@ def lage_sw(sw, schutz, geraete, jetzt):
             return dict(z, zustand='hinsehen', wort='Automatik aus', grund='Die App hat die Automatik selbst ausgeschaltet', tun=TUN['selbst_aus'])
         return dict(z, zustand='hand', wort='Automatik aus', grund='Von Hand ausgeschaltet') if S.get('seit') or S.get('von') else z
     zu, gr = _kanal(S, g, jetzt)
+    if schutz.get('anlauf') and gr and gr.startswith('Seit '):   # ANLAUF_ALT_V1: stand die App laenger still (Stromausfall), ist jede letzte Rueckmeldung alt -- das sagt noch nichts ueber die Geraete
+        return dict(z, zustand='ok', grund=ANLAUF_SATZ)
     if zu in ('fehler', 'hinsehen'):
         t = 'fremd' if gr and gr.startswith('Ein anderes') else 'stumm' if gr and gr.startswith('Noch keine') else 'grundzustand' if zu == 'hinsehen' else 'fehler'
         return dict(z, zustand=zu, grund=gr, tun=TUN[t])
@@ -249,6 +253,7 @@ def _vorplan(alt, reihe, ab, jetzt):
     return [f[:2] for f in GP.fenster(P, '', ab)]
 
 
+LAEUFT_NOCH = 'L\u00e4uft noch bis '   # wie basis/geraet_satz.py (Mindestlauf)
 VORPLAN_REIHE = {'waermepumpe': 'wp_el', 'heizstab': 'ohm', 'auto': 'auto'}
 
 
@@ -291,9 +296,11 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         if z['zustand'] in ('ok', 'hinsehen') and a:
             w = str(a.get('wort') or '')
             if p == 'hausakku':
-                haelt = w.startswith('halten') or w.startswith('sperr')
+                haelt = (w.startswith('halten') or w.startswith('sperr')) and GT.spart(plan.get('gemeinsam'), 'hausakku')   # GEMEINSAM_TEXT_V1: leer oder Reserve ist kein Aufsparen
             elif p != 'zusatzakku':
                 z['gesperrt'] = z['gesperrt'] or w.startswith('gesperrt')
+            if gr is None:   # LAUF_GRUND_V1: laeuft das Geraet nur noch seine Mindestzeit, steht das da -- nicht, warum es jetzt nicht starten wuerde
+                gr = next((k for k in ((geraete.get(s) or {}).get('grund_klartext') for s in sws if isinstance(geraete.get(s), dict)) if isinstance(k, str) and k.startswith(LAEUFT_NOCH)), None)
             if gr is None and grund_text is not None:
                 gr = grund_text(a.get('grund'), sws[0])
         if z['zustand'] in ('ok', 'zeigt') and p == 'auto' and isinstance(roh.get('auto'), dict) and roh['auto'].get('angesteckt') is False:
@@ -421,6 +428,8 @@ def selbsttest():
     z = {x['id']: x for x in b['zeilen']}
     ck([x['id'] for x in b['zeilen']] == ['akku', 'd2', 'wp', 'auto', 'holz', 'bad', 'geschirrspueler'], 'Reihenfolge; ohne Netz und ohne ein Ding, das weder misst noch stellt %s' % list(z))
     ck(b['lage']['art'] == 'ok' and z['wp']['zustand'] == 'ok' and z['wp']['gesperrt'] and z['wp']['grund'] == 'Klar: kein X', 'alles gut, die WP gesperrt mit Grund')
+    ck([next(x_ for x_ in B(geraete=dict(G, sg_ready=dict(G['sg_ready'], grund_klartext=t_)))['zeilen'] if x_['id'] == 'wp')['grund'] for t_ in ('L\u00e4uft noch bis 11:05 Uhr (Mindestlaufzeit)', 'Startet in ein bis zwei Minuten', None)]
+       == ['L\u00e4uft noch bis 11:05 Uhr (Mindestlaufzeit)', 'Klar: kein X', 'Klar: kein X'], 'LAUF_GRUND_V1: im Mindestlauf steht, bis wann sie laeuft')
     ck(z['wp']['plan'] == [[q + 900, q + 2700, 'laeuft'], [q + 3600, q + 4500, 'laeuft']], 'Vorschau: zusammenhaengende Viertel, getrennte Laeufe getrennt')
     ck(z['wp']['vorplan'] == [[q - 2700, q - 1800]], 'geplant war: nur der Plan, der mindestens eine Stunde vorher galt %s' % z['wp']['vorplan'])
     fs_ = lambda **k: messung({'rollen': {}, 'art': 'verbraucher'}, {'leistung': {'w': 2000, 'messung': 'sensor.w'}, 'schalten': dict({'art': 'fernstart', 'status': {'entity': 'sensor.st', 'laeuft': ['spuelt']}}, **k)})
@@ -428,6 +437,7 @@ def selbsttest():
     ck(fs_(status={'entity': 'sensor.st'})['zustand']['an'] == list(FS_LAEUFT) and all('zustand' not in fs_(**k_) for k_ in ({'status': None}, {'status': {}}, {'status': {'entity': 'x'}}, {'art': 'schalter'})), 'STATUS_LAEUFT_V1: Vorgabe der Zustaende; ohne Status wie bisher')
     ck(messung({'rollen': {}}, {'schalten': {'art': 'fernstart', 'status': {'entity': 'sensor.st'}}})['e'] == [], 'STATUS_LAEUFT_V1: ohne Leistungsmessung zaehlt der Status allein')
     ck(messung({'rollen': {}}, {'schalten': None, 'leistung': {'messung': 'sensor.w'}}) == {'art': 'watt', 'e': ['sensor.w'], 'ab': 50.0}, 'STATUS_LAEUFT_V1: ein Geraet ohne Schaltweg')
+    ck([next(x_ for x_ in B(plan=dict(P, gemeinsam={'status': st_, 'geraete': {'hausakku': {'weil': {'art': a_}}}}))['zeilen'] if x_['id'] == 'akku')['haelt'] for st_, a_ in (('OK', 'leer'), ('OK', 'spaeter_teurer'), ('RUECKFALL', 'leer'))] == [False, True, True], 'GEMEINSAM_TEXT_V1: spart Strom auf steht nur da, wo das der Grund ist')
     ck(z['akku']['haelt'] and z['akku']['mess']['art'] == 'akku' and z['d2']['plan'] == [[q + 7200, q + 9000, 'versorgt']], 'Akkus: haelt zurueck, Vorschau ohne vergangene Viertel')
     ck(z['bad']['zustand'] == 'hand' and z['bad']['wort'] == 'von Hand aus' and z['bad']['name'] == 'Bad-Heizk\u00f6rper' and z['bad']['mess'] == {'art': 'an', 'e': ['switch.b']}, 'von Hand aus ist kein Fehler; Name mit Umlaut')
     ck(z['holz']['plan'][0][2] == 'anheizen' and z['holz']['mess']['art'] == 'grad' and z['holz']['zustand'] == 'zeigt', 'Holz: Bitte an den Menschen')
@@ -465,6 +475,8 @@ def selbsttest():
     r2 = dict(roh, geraete={'Geschirrsp\u00fcler': dict(roh['geraete']['Geschirrsp\u00fcler'], ersparnis_eur=0.0)})
     ck({x['id']: x for x in B(roh=r2)['zeilen']}['geschirrspueler']['plan'] == [], 'ohne Vorteil kein Vorschlag')
     st = lambda n, **k: dict(S, stellwege=dict(S['stellwege'], **{n: sw(**k)}))
+    x = [{y['id']: y for y in B(schutz=dict(st('d2', kanal=k_), anlauf=True))['zeilen']}['d2'] for k_ in (kan(a=3600), kan('FEHLER: x'))]
+    ck([(y['zustand'], y['grund'] == ANLAUF_SATZ) for y in x] == [('ok', True), ('fehler', False)], 'ANLAUF_ALT_V1 nach langem Stillstand rot nur, was seit dem Start wirklich scheitert %s' % [(y['zustand'], y['grund']) for y in x])
     x = B(schutz=st('d2', kanal=kan(a=3600)))
     ck(x['lage']['art'] == 'fehler' and x['lage']['text'] == 'Zusatzakku reagiert nicht' and x['lage']['tun'], 'alte Rueckmeldung: Fehler mit Abhilfe')
     x = B(schutz=st('ladeziel', kanal=kan('FEHLER: kaputt')))

@@ -1266,7 +1266,19 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._elPlanStand.textContent = "Plan: " + this._planGrund();
     }
     this._elFehler.classList.toggle("hinweis", !this._fehler);
-    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" : this._planOk() && typeof this._plan.hinweis === "string" ? this._plan.hinweis : "";   // AKKU_BLIND_ANZEIGE_V1: was dem Plan fehlt, in einem Satz
+    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" + (this._planHinweis() ? ". " + this._planHinweis() : "") : this._planHinweis();   // AKKU_BLIND_ANZEIGE_V1: was dem Plan fehlt, in einem Satz
+  }
+
+  // was der Plan einschraenkt, in ruhigen Saetzen: AKKU_BLIND_ANZEIGE_V1 und GEMEINSAM_TEXT_V1 (Rueckfall der gemeinsamen Rechnung, mit seinem Alter)
+  _planHinweis() {
+    if (!this._planOk()) return "";
+    const p = this._plan, g = p.gemeinsam, L = [];
+    if (typeof p.hinweis === "string" && p.hinweis) L.push(p.hinweis);
+    if (g && typeof g.hinweis === "string" && g.hinweis) {
+      const um = isoMs(g.stand), min = Math.round((Date.now() - um) / 60000);
+      L.push(g.hinweis + (isFinite(um) ? " (Stand " + zeitText(um) + (min < 1 ? "" : min < 120 ? ", vor " + min + " min" : ", vor " + Math.round(min / 60) + " h") + ")" : ""));
+    }
+    return L.join(" ");
   }
 
   // ZEITSTRAHL_KLAR_V1: unter dem Bild steht nur noch, was nicht stimmt -- Farben und Muster erklaeren sich links an der Zeile und im Band selbst
@@ -1410,7 +1422,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       s += '<rect class="zb" data-zustand="' + q.k + (q.plan ? '" data-plan="1' : "") + '" x="' + (xa + luft).toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + (b - 2 * luft).toFixed(1) + '" height="' + h +
         '" rx="2" fill="' + (z.muster ? "url(#zsP)" : z.f) + '" fill-opacity="' + (z.muster ? (q.plan ? 0.6 : 1) : z.leise ? (q.plan ? 0.2 : 0.35) : (q.plan ? 0.3 : 0.6)) + '"' +
         (q.plan && !z.leise && b > 10 ? ' stroke="' + (z.muster ? "#5f6b78" : z.f) + '" stroke-width="1" stroke-dasharray="3 2"' : "") + "/>";
-      const wort = z.w.find((w) => w && w.length * 5.9 + 8 <= b) || (b >= 10 && z.pf) || "";
+      const grundlos = q.k === "gesperrt" && q.a <= this._jetzt && this._jetzt <= q.b && this._gemeinsamArt("hausakku", "spaeter_teurer") !== "spaeter_teurer";   // GEMEINSAM_TEXT_V1: leer oder Reserve ist kein Aufsparen
+      const wort = (grundlos ? z.w.slice(1) : z.w).find((w) => w && w.length * 5.9 + 8 <= b) || (b >= 10 && z.pf) || "";
       if (wort) {
         const xm = ((xa + xb) / 2).toFixed(1), yt = (y0 + h / 2 + 4).toFixed(1);
         if (z.muster) s += '<rect x="' + ((xa + xb) / 2 - wort.length * 3 - 4).toFixed(1) + '" y="' + (y0 + 1).toFixed(1) + '" width="' + (wort.length * 6 + 8).toFixed(1) + '" height="' + (h - 2) + '" rx="2" class="wl" fill="var(--card-background-color, #fff)" fill-opacity=".85"/>';
@@ -1812,6 +1825,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return z;
   }
 
+  // GEMEINSAM_TEXT_V1: warum die gemeinsame Rechnung ein Geraet gerade so stellt (Kennung); ohne sie das Uebliche. Den Satz dazu traegt die Absicht (Feld grund)
+  _gemeinsamArt(geraet, sonst) {
+    const g = this._plan && this._plan.gemeinsam, e = g && g.status === "OK" && g.geraete && g.geraete[geraet];
+    return (e && e.weil && typeof e.weil.art === "string" && e.weil.art) || sonst;
+  }
+
   // ---- Absicht je Stellweg (lesend) ----
   _absichtZeichnen(schmal) {
     const k = [];
@@ -1983,7 +2002,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const k = jetzt && isFinite(p) ? this._akkuWort(p, zk("netzladen"), !!hv, soc, zk("pv")) : zustand("akku");
       if (k) {
         const passt = isFinite(p) && Math.abs(p) >= KLEIN_KW && (k === "haus" ? p > 0 : k === "sonne" || k === "netz" || k === "laedt" ? p < 0 : false);
-        out.akku.push([k === "gesperrt" ? "gesperrt" + gesperrtBis() : ZUSTAND[k].w[0], passt ? kw(Math.abs(p)) : "", k === "gesperrt" ? (hv && hv.g === "K" ? "nicht ins Auto" : "spart f\u00fcr teurere Stunden") : "", "akku_leistung", false, k]);
+        out.akku.push([k === "gesperrt" ? "gesperrt" + gesperrtBis() : ZUSTAND[k].w[0], passt ? kw(Math.abs(p)) : "", k === "gesperrt" ? (hv && hv.g === "K" ? "nicht ins Auto" : jetzt && this._gemeinsamArt("hausakku", "spaeter_teurer") !== "spaeter_teurer" ? "" : "spart f\u00fcr teurere Stunden") : "", "akku_leistung", false, k]);
       } else leer("akku", "Akku Leistung", "akku_leistung");
     }
     // Waerme

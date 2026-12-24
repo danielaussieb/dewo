@@ -1242,7 +1242,10 @@ def lieferplaene(E, out, jetzt):
     Spitzen-Reserve fuer den Hausakku liefert nur einer (der erste, der Viertel dafuer plant), ohne Hausspeicher keiner. Ein Eintrag mit
     'fehler' (tot) bekommt keinen Plan; ein Rechenfehler trifft nur seinen Eintrag ('FEHLER: ...'). Wirft nie."""
     erg = []; belegt = {}; vergeben = False
-    haus = 'hausakku' not in (E.get('dinge_null') or ())
+    haus = 'hausakku' not in (E.get('dinge_null') or ()); roh = out
+    if out.get('_gem_liefer') is not None:   # GEMEINSAM_V1: im Plan ist die Lieferung schon vom Netz abgezogen; hier zaehlt, was ohne sie aus dem Netz kaeme
+        for x_ in ('liefer_viertel', 'nachlade_zeilen'): out.setdefault(x_, {})
+        out = dict(out, R=dict(out['R'], netz=[a_ + b_ for a_, b_ in zip(out['R']['netz'], out['R']['zusatzakku'])]))
     for e in (E.get('speicher') or []):
         if not isinstance(e, dict) or e.get('fuehrung') != 'lieferplan':
             continue
@@ -1253,7 +1256,7 @@ def lieferplaene(E, out, jetzt):
             p_, t_ = z5_delta2(out, jetzt, e, belegt=(dict(belegt) if belegt else None), liefert=lf, spitze=(haus and not vergeben), hausspeicher=haus)
             for i_, x_ in lf.items():
                 belegt[i_] = belegt.get(i_, 0.0) + x_
-            out.setdefault('liefer_viertel', {})[str(e.get('id'))] = sorted(i_ for i_, x_ in lf.items() if x_ > 0)   # GEPLANT_GERAETE_V1 (V166): alle Viertel, fuer den Zeitplan der Seite
+            out.setdefault('liefer_viertel', {})[str(e.get('id'))] = sorted(i_ for i_, x_ in ((roh.get('_gem_liefer') or {}).get(str(e.get('id'))) or lf).items() if x_ > 0)   # GEPLANT_GERAETE_V1 (V166): alle Viertel, fuer den Zeitplan der Seite
             vergeben = vergeben or bool((p_.get('spitze') or {}).get('viertel'))
             erg.append((e, p_, t_, None))
         except Exception as x:
@@ -2108,11 +2111,15 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
         rest, zug, lw_d, e_d = sb_[3]
     else:
         rest, zug, lw_d, e_d = fuellen(frei if _cap is None else min(frei, _cap), kand)   # SPEICHER_SCHUTZ_V1
+    gem_ = gem_lieferung(out, d2.get('id'), frei) if daempf or chunk > 0 else None   # GEMEINSAM_V1 (vt_12): die Viertel stehen schon fest, zusammen mit dem Hausakku gerechnet; Reserve, Schutz und Nachladen bleiben hier
+    if gem_ is not None:
+        zug = sorted(gem_, key=lambda i: (-pr[i], i)); e_d = dict(gem_); lw_d = {i: round(e_d[i] / DT_H * 1000.0, 1) if daempf else d2['p_w'] for i in zug}
+        rest = max(0.0, frei - sum(e_d.values())); sb_ = (0.0, max(zug), 0.0, None) if zug else None; spitze = False; spaet_ = min((i for i in out['_gem_liefer'].get(str(d2.get('id'))) or {} if i > 0), default=None)
     online = str(d2['status']).lower() in ('online', 'on')
     sp = ({'status': 'wartet: der Manager stellt die Leistung nicht (LEISTUNG_OK fehlt)'}
           if not daempf else {'status': 'ok', 'ziel_kwh': Z5_D2_SPITZE_KWH})   # D2_SPITZE fest seit V143
     if not spitze:   # SPEICHER_FUEHRUNG_V1 (V113): die Spitzen-Reserve gilt dem Hausakku und wird einmal geliefert
-        sp = {'status': 'aus: kein Hausspeicher' if not hausspeicher else 'aus: ein Speicher davor in der Liste liefert die Spitze'}
+        sp = {'status': 'aus: kein Hausspeicher' if not hausspeicher else 'aus: gemeinsam mit dem Hausakku gerechnet' if gem_ is not None else 'aus: ein Speicher davor in der Liste liefert die Spitze'}
     if daempf and online and spitze:   # V59 D2_SPITZE_V1 (fest seit V143): dem Hausakku vor der Sonne Z5_D2_SPITZE_KWH fuer Spitzen lassen
         fl_s = out.get('floor_haus_kwh', out['floor_kwh'])
         if ende_pv > 0:
@@ -2160,6 +2167,9 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
         txt = 'speichert: kein Netzbezug geplant%s \u00b7 %s kWh frei (Ladestand %s %%, Untergrenze %s %%)' % (wo, _k(frei, 2), _k(d2['soc'], 0), _k(unter, 0))
     elif frei <= 1e-6:
         auftrag, txt = 'storage', 'speichert: leer bis zur Untergrenze (%s %%%s)' % (_k(unter, 0), '' if sonne else ', ohne Sonne danach')
+    elif gem_ is not None and not zug:   # GEMEINSAM_V1: Freies ist da, der gemeinsame Plan nimmt es erst nach der eigenen Sonne oder gar nicht
+        auftrag = 'storage'
+        txt = ('speichert, der Plan braucht das jetzt nicht' if spaet_ is None else 'speichert f\u00fcr %s (%s ct)' % (ger_zeit(q[spaet_], jetzt), _k(pr[spaet_]))) + ' \u00b7 %s kWh frei' % _k(frei, 2)
     elif sb_ is not None and not zug:   # V67 D2_STANDBY_V1 (Zweitpruefer 17.10.): nach dem Ruheverlust bleibt keine volle Leistungsstufe
         auftrag, txt = 'storage', 'speichert: %s kWh frei, bis zum Netz-Viertel bleibt keine volle Leistungsstufe' % _k(frei, 2)
     else:

@@ -268,7 +268,7 @@ const WORT = {
   ohne: "ohne Messwert",   // OHNE_MESSWERT_V1: dem Ding ist kein Wert zugeordnet -- kein Fehler
 };
 const NUR_GEZEIGT_WORT = "steuert die App nicht";   // DASHBOARD_SCHEMA_V1: Kaesten der Art gezeigt (der Plan rechnet sie nicht)
-const OHNE_MESSWERT_SATZ = "F\u00fcr dieses Ger\u00e4t ist kein Messwert zugeordnet. Zuordnen: Energiesteuerung \u2192 Konfigurieren \u2192 Anlage \u00e4ndern.";
+const OHNE_MESSWERT_SATZ = "F\u00fcr dieses Ger\u00e4t ist kein Messwert zugeordnet. Zuordnen: DEWO Energiesteuerung \u2192 Konfigurieren \u2192 Anlage \u00e4ndern.";
 // QUELLEN_V1: eine Zeile "Rolle \u2192 Entity \u00b7 liefert | tot | fehlt in HA"
 const QUELLE_WORT = { ok: "liefert", unavailable: "tot (nicht verf\u00fcgbar)", unknown: "tot (unbekannt)", fehlt: "fehlt in HA", uneinheitlich: "nicht summierbar" };
 const PV_OHNE_ZUSATZAKKU = true;   // PV_OHNE_ZUSATZAKKU_V1: false = pv.w roh wie V11
@@ -3571,7 +3571,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (f === "plan") continue;   // WW_REICHT_V1: der Plan traegt nur das Wort der Kachel, kein eigener Wert
         const r = d.rollen[f];
         const ids = this._ids(r);
-        const name = d === x.ding ? (r.anzeige || r.schluessel || f) : this._dingName(d);
+        const name = d === x.ding ? (r.anzeige || r.schluessel || (f === "w" ? "Leistung" : f)) : this._dingName(d);
         const liste2 = Array.isArray(r.entity_ids);
         this._dlgZeilen.push(this._dlgZeile(rumpf, name + (liste2 ? " (zusammen)" : ""), ids[0], d, f, -1, false));
         if (liste2) ids.forEach((id, i) => this._dlgZeilen.push(this._dlgZeile(rumpf, null, id, d, f, i, true)));
@@ -3879,7 +3879,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (einheit === "W" && hi - lo < 10) hi = lo + 10;   // ACHSE_NULL_V1: durchgehend (fast) 0 W -> 0/5/11 W statt 0/1/1 W
     if (hi - lo < 1e-9) { hi = lo + 1; }
     const rand = (hi - lo) * 0.06;
-    hi += rand;
+    hi = einheit === "%" && hi <= 100 ? Math.min(hi + rand, 100) : hi + rand;   // KURVE_PROZENT_V1: nie "101 %" an der Achse
     if (!(lo === 0 && (einheit === "W" || einheit === "kW" || einheit === "%"))) lo -= rand;
     const xf = (i) => L + ((i + 0.5) / n) * (W - L - Rr), yf = (v) => O + (1 - (v - lo) / (hi - lo)) * (H - O - U);
     const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Verlauf der letzten " + KURVE_H + " Stunden" });

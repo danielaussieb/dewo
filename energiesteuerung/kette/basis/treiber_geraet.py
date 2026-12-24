@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V18'   # V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V19'   # V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -5272,6 +5272,34 @@ def _wp_soll(dev, E, WZ):
     return {'sg4': st}
 
 
+def satz_werte(g, werte):   # SATZ_WERT_V1
+    """die eingestellten Werte, mit denen dieser Lauf rechnet, fuer den Regel-Satz im Fenster (geraet_satz.satz(geraet, werte) im Motor): je Verweis {entity, vorgabe | attribut} in ziel,
+    woraus und schutz {entity: {'state': ..} oder {'attributes': {attribut: ..}}}, dazu der Schalter hinter ziel.basis_auto. Unlesbares fehlt: dann gilt im Satz die Vorgabe, wie hier
+    in der Regel. Nur Auskunft, kein Einfluss auf eine Entscheidung. Rein, wirft nie."""
+    r = {}
+
+    def nimm(e, a=None):
+        x = _roh(werte, e, a) if isinstance(e, str) else None
+        if isinstance(x, (str, int, float)):
+            r.setdefault(e, {}).update({'attributes': dict(r.get(e, {}).get('attributes') or {}, **{a: x})} if a else {'state': x})
+
+    def geh(o):
+        if _ist_verweis(o) and ('vorgabe' in o or o.get('attribut')):
+            nimm(o['entity'], o.get('attribut'))
+        else:
+            for v in o.values() if isinstance(o, dict) else o if isinstance(o, list) else ():
+                geh(v)
+    try:
+        for k in ('ziel', 'woraus', 'schutz'):
+            geh(g.get(k))
+        ba = (g.get('ziel') or {}).get('basis_auto')
+        if isinstance(ba, dict) and not ba.get('attribut'):
+            nimm(ba.get('entity'))
+    except Exception:
+        return {}
+    return r
+
+
 def kanal_fertig_wp(dev, d, erg, zl=None):
     """Kanal der WP (WP_GERAET par. 4): wie GERAET_V1 par. 7, dazu folge, formel, meldung, profil"""
     try:
@@ -5320,6 +5348,7 @@ def kanal_fertig_wp(dev, d, erg, zl=None):
         erg['wuerde'] = wuerde or bool(erg.get('wuerde_schreiben'))
         erg['teile'] = (E or {}).get('teile')
         erg['ist'] = dev.ist_kurz() if dev._werte else None
+        erg['satz_werte'] = satz_werte(dev.g, dev._werte) if dev._werte else None   # SATZ_WERT_V1
         x = None if dev._fremd else (dev.ablauf(z) if dev._werte else None)
         erg['ablauf'] = None if x is None else rahmen.iso(dt.datetime.fromtimestamp(x, dt.timezone.utc).astimezone())
         erg['stellt_hier'] = dev.stellt_hier(z) if (not dev._fremd and dev._werte) else {}
@@ -5819,6 +5848,7 @@ def kanal_fertig(dev, d, erg, zl=None):
         erg['wuerde'] = wuerde or bool(erg.get('wuerde_schreiben'))
         erg['teile'] = (E or {}).get('teile')
         erg['ist'] = dev.ist_kurz() if dev._werte else None
+        erg['satz_werte'] = satz_werte(dev.g, dev._werte) if dev._werte else None   # SATZ_WERT_V1
         x = None if dev._fremd else dev.ablauf(z)   # FREMD_REIN_V1: waehrend FREMD laeuft nichts von uns ab
         erg['ablauf'] = None if x is None else rahmen.iso(dt.datetime.fromtimestamp(x, dt.timezone.utc).astimezone())
         erg['stellt_hier'] = dev.stellt_hier(z) if (dev._werte and not dev._fremd) else {}   # FREMD_REIN_V1: waehrend FREMD gehoert nichts uns
@@ -5876,7 +5906,7 @@ def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5)
         if k in alt:
             erg[k] = alt[k]
     if UEBERSPRUNGEN_FELDER:   # UEBERSPRUNGEN_FELDER_V1 (Paket 10): die Auskunft des letzten echten Laufs bleibt stehen (sonst stand formel null)
-        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge'):
+        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge', 'satz_werte'):
             if k in alt:
                 erg[k] = alt[k]
         erg['werte_von'] = alt.get('werte_von') or alt.get('stand')   # wann diese Felder gerechnet wurden (der letzte echte Lauf)
@@ -7170,6 +7200,9 @@ def _selbsttest_lauf(chk, D, tmp, mo):
              lambda: dt.datetime.fromtimestamp(hz.t, dt.timezone.utc), AnlAlle())
     chk('EINMAL_OHNE_BEENDEN_V1: --einmal --scharf: an gestellt, kein Beenden, bleibt an (%s)' % [x[2] for x in hz.log],
         [x[2] for x in hz.log] == ['turn_on'] and not any('BEENDET' in x for x in zeilen) and hz.z[S]['state'] == 'on')
+    ks_ = kan(oz, 'ding_luefter').get('satz_werte') or {}
+    chk('SATZ_WERT_V1: der Kanal traegt die eingestellten Werte des Geraets (%s)' % ks_, {'input_number.test_l_ziel_max', 'input_number.test_l_kreis_max'} <= set(ks_)
+        and all(isinstance(x_.get('state'), (str, int, float)) for x_ in ks_.values()))
     zeilen = []
     hz.schlaf(60)
     motor(hz)
@@ -7180,13 +7213,23 @@ def _selbsttest_lauf(chk, D, tmp, mo):
         and abs_[-1] == ('ding_luefter', 'turn_off') and {x[0] for x in abs_} == {'ding_luefter'})
     del hz.fuer
     k_alt = kan(oz, 'ding_luefter')
+    sg_ = {'ziel': {'e': {'soc': 'sensor.t_soc'}, 'w': {'bis': {'entity': 'input_number.t_a', 'vorgabe': 50}, 'tot': {'entity': 'input_number.t_tot', 'vorgabe': 15}, 'leer': {'entity': None, 'vorgabe': 45},
+                    'fest': 5, 'weg': {'entity': 'input_number.t_weg', 'vorgabe': 1}}, 'fuehler': [{'entities': [{'entity': 'sensor.t_raum', 'soll': {'entity': 'input_number.t_soll', 'vorgabe': 23}}]}],
+                    'basis_auto': {'entity': 'input_boolean.t_auto', 'op': '==', 'wert': 'on'}},
+           'woraus': {'budget': {'max_kwh': {'entity': 'sensor.t_a2', 'attribut': 'max', 'vorgabe': 3}}, 'gern': {'wenn': [{'entity': 'sensor.t_x', 'op': '==', 'wert': 'an'}]}}, 'schutz': {'min_lauf_min': {'entity': 'input_number.t_c', 'vorgabe': 45}}}
+    sz_ = dict((e_, {'state': v_, 'attributes': {'max': 8}}) for e_, v_ in (('input_number.t_a', '60.0'), ('input_number.t_tot', 'unavailable'), ('input_number.t_soll', '22'), ('input_boolean.t_auto', 'off'),
+                                                                           ('sensor.t_a2', '1'), ('sensor.t_x', 'an'), ('sensor.t_raum', '20'), ('sensor.t_soc', '50'), ('input_number.t_c', '30.0')))
+    sw_ = satz_werte(sg_, sz_)
+    chk('SATZ_WERT_V1: Zahl, Attribut und der Schalter des Grundwerts; Unlesbares, Fehlendes, Fuehler und Bedingungen nicht (%s)' % sw_, sw_ == {
+        'input_number.t_a': {'state': '60.0'}, 'input_number.t_soll': {'state': '22'}, 'input_boolean.t_auto': {'state': 'off'}, 'sensor.t_a2': {'attributes': {'max': 8}}, 'input_number.t_c': {'state': '30.0'}})
+    chk('SATZ_WERT_V1: krumme Eingaben -> leer, wirft nie', satz_werte({}, {}) == {} and satz_werte(None, None) == {} and satz_werte({'ziel': [1, {'entity': 5, 'vorgabe': 1}], 'schutz': 'x'}, {}) == {})
     k_ = kanal_uebersprungen(oz, 'ding_luefter', 'UEBERSPRUNGEN: Zeitbudget 22 s des Laufs verbraucht', dt.datetime.fromtimestamp(hz.t + 5, dt.timezone.utc))
     k2_ = kan(oz, 'ding_luefter')
     chk('ZEITBUDGET_REIHE_V1 (S5): uebersprungen -> Kanal mit echtem Stand, Schutzfelder bleiben', k2_.get('status', '').startswith('UEBERSPRUNGEN')
         and k2_.get('stand') == rahmen.iso(dt.datetime.fromtimestamp(hz.t + 5, dt.timezone.utc)) and k2_.get('stellt_hier') == k_alt.get('stellt_hier'))
     chk('ZEITBUDGET_REIHE_V1 (S5): Reihenfolge nach Alter des letzten Kanals', _kanal_stand(oz, 'ding_luefter') > _kanal_stand(oz, 'heizkurve'))
     kp_ = os.path.join(oz, 'ding_luefter', 'kanal.json')
-    kv_ = dict(kan(oz, 'ding_luefter'), formel={'start': {'an': True, 'teile': {}}}, folge={'art': 'ein', 'schritt': 2}, meldung={'text': 'm', 'um': 'u'},
+    kv_ = dict(kan(oz, 'ding_luefter'), satz_werte={'input_number.t': {'state': '7'}}, formel={'start': {'an': True, 'teile': {}}}, folge={'art': 'ein', 'schritt': 2}, meldung={'text': 'm', 'um': 'u'},
                zeuge={'gleich': True}, stand='2026-12-14T13:00:00+00:00')
     kv_.pop('werte_von', None)
     rahmen.atomar(kp_, kv_)
@@ -7194,7 +7237,7 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     k3_ = kan(oz, 'ding_luefter')
     chk('UEBERSPRUNGEN_FELDER_V1: formel, folge, meldung, zeuge bleiben, werte_von = Stand des letzten echten Laufs (%s)' % k3_.get('werte_von'),
         k3_.get('formel') == kv_['formel'] and k3_.get('folge') == kv_['folge'] and k3_.get('meldung') == kv_['meldung'] and k3_.get('zeuge') == kv_['zeuge']
-        and k3_.get('werte_von') == '2026-12-14T13:00:00+00:00')
+        and k3_.get('satz_werte') == kv_['satz_werte'] and k3_.get('werte_von') == '2026-12-14T13:00:00+00:00')
     kanal_uebersprungen(oz, 'ding_luefter', 'UEBERSPRUNGEN: y', dt.datetime.fromtimestamp(hz.t + 11, dt.timezone.utc))
     chk('UEBERSPRUNGEN_FELDER_V1: zweimal uebersprungen -> werte_von bleibt beim echten Lauf', kan(oz, 'ding_luefter').get('werte_von') == '2026-12-14T13:00:00+00:00')
     rahmen.atomar(kp_, dict(kan(oz, 'ding_luefter'), knopf=['button.t'], folgt=['number.t']))
@@ -10575,6 +10618,7 @@ def _selbsttest_wp(chk, D, tmp, mo):
         and (k.get('folge') or {}).get('warte_bis'))
     chk('S3 Kanal: stellt_hier {Kontakt: on} (App startete), formel mit Teilen, profil, ablauf (Totmann) (%s)' % k.get('stellt_hier'),
         k.get('stellt_hier') == {_WPK: 'on'} and (k.get('formel') or {}).get('start', {}).get('teile', {}).get('_vf') == 'Attrappe' and k.get('profil') == 'stiebel_wpm_sg4'
+        and (k.get('satz_werte') or {}).get('input_number.test_wp_min_lauf', {}).get('state') is not None   # SATZ_WERT_V1
         and k.get('ablauf') and k['status'].startswith('OK'))
     minute(h, 2)
     e = lauf(h, o, tl)
@@ -11728,7 +11772,12 @@ MUTANTEN = [
     ("                if k['id'] in self._unlesbar or k['id'] in self._pausiert:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", "                if k['id'] in self._unlesbar:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", 'M3 Hand ruht je Kontakt'),
     ("                    self._pausiert[k['id']] = kz.get('hand') or 'Hand'", "                    self._pausiert = dict((x['id'], 'Hand') for x in self.kontakte())", 'M3 Hand pausiert nur diesen Kontakt'),
     ("                zustand['g_sperr_zeile'] = self._zeile", "                pass", 'Zeilen-Sperre nach dem Herzschlag'),
-    ("        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge'):", "        for k in ('profil', 'teile'):", 'UEBERSPRUNGEN_FELDER_V1 die Auskunft bleibt'),
+    ("        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge', 'satz_werte'):", "        for k in ('profil', 'teile'):", 'UEBERSPRUNGEN_FELDER_V1 die Auskunft bleibt'),
+    ("'teile', 'zeuge', 'satz_werte'):", "'teile', 'zeuge'):", 'SATZ_WERT_V1 uebersprungen behaelt sie'),
+    ("satz_werte(dev.g, dev._werte) if dev._werte else None   # SATZ_WERT_V1\n        x = None if dev._fremd else dev.ablauf(z) ", "None\n        x = None if dev._fremd else dev.ablauf(z) ", 'SATZ_WERT_V1 fehlt am Schalter'),
+    ("satz_werte(dev.g, dev._werte) if dev._werte else None   # SATZ_WERT_V1\n        x = None if dev._fremd else (dev", "None\n        x = None if dev._fremd else (dev", 'SATZ_WERT_V1 fehlt an der WP'),
+    ("        x = _roh(werte, e, a) if isinstance(e, str) else None\n", "        x = (_z(werte, e) or {}).get('state') if isinstance(e, str) else None\n", 'SATZ_WERT_V1 Unlesbares und Attribut'),
+    ("        if isinstance(ba, dict) and not ba.get('attribut'):\n", "        if False:\n", 'SATZ_WERT_V1 der Schalter des Grundwerts'),
     ("        erg['werte_von'] = alt.get('werte_von') or alt.get('stand')", "        erg['werte_von'] = alt.get('stand')", 'UEBERSPRUNGEN_FELDER_V1 werte_von bleibt'),
     ("    if f and f.get('art') == 'isg_nach' and (st != 'on' or harmlos or", "    if f and f.get('art') == 'isg_nach' and (harmlos or", 'ZP SOLL 1 isg_nach nur bei Kontakt an'),
     ("t - (_zahl(f.get('begonnen')) or t) > ISG_FOLGE_MAX_S):   # ISG_PRUEF_V1 (ZP SOLL 1)", "False):   # ISG_PRUEF_V1 (ZP SOLL 1)", 'ZP SOLL 1 isg_nach hoechstens 60 s'),

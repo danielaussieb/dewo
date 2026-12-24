@@ -27,7 +27,7 @@ REIHEN = (('wp_laeuft', 'waermepumpe', 'laeuft', 0.5), ('heizstab', 'heizstab', 
 REIHE_WEG = {'netzladen': 'hausakku'}   # dieser Stellweg fuehrt die Reihe aus: stellt ihn die App nicht, wird daraus nichts
 # jede Reihe der Plan-Datei ist eingeordnet: steckt in REIHEN (Name dort) oder ist kein Geraet (None)
 PLAN_REIHEN = dict({k: None for k in ('pv', 'haushalt', 'netz', 'export', 'bedarf', 'tier2', 'erwartet', 'live', 'floor_eff', 'unten', 'puffer', 'puffer_oben', 'soc', 'defizit',
-                                      'ww_c', 'akku_ein', 'akku_aus',   # der Ladestand und die Leistung des Hausakkus stehen als Kurve im Diagramm
+                                      'ww_c', 'zusatzakku', 'akku_ein', 'akku_aus',   # was der Zusatzakku liefert, steht in geplant_geraete; der Ladestand und die Leistung des Hausakkus stehen als Kurve im Diagramm
                                       'ww_holz', 'ww_solar', 'ww_abbrand', 'ww_puffer', 'wp_th', 'wp_akku', 'wp_netz', 'auto_pv', 'auto_akku', 'auto_netz')},   # Teile einer Reihe, die selbst dasteht
                    wp_el='wp_laeuft', wp_an='wp_laeuft', ohm='heizstab', holz='holz', solar='solar', auto='auto', netzladen='netzladen')
 PLATZ_WEGE = ('hausakku', 'ladeziel', 'd2', 'sg_ready', 'auto', 'evcc_rahmen')   # ihr Fahrplan steht in den Reihen und im Lieferplan, die Absicht nennt nur die naechsten Viertel

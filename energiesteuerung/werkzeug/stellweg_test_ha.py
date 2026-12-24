@@ -98,6 +98,7 @@ OFFEN_ARTEN = {'wp': OFFEN_WP, 'profil': OFFEN_WP, 'betriebsart': OFFEN_GERAET, 
 FERNSTART_KNOPF_DOM = ('button', 'input_button', 'script', 'select', 'input_select')   # START_WEGE_V1: Auswahl mit option; mit schalten.aktion ist der Kontakt der Status
 ECHT = True   # ECHT_TEST_V1 (24.12.2026): --echt schaltet das Geraet wirklich und misst. Rueckweg: sed -i 's/^ECHT = True/ECHT = False/' werkzeug/stellweg_test_ha.py (dann wie vorher)
 ECHT_AN_S, ECHT_AUS_S = 60.0, 20.0   # so lange laeuft (steht) ein Geraet ohne Mindestlauf (Mindestpause)
+PAUSE_SATZ = 'Vor dem Einschalten h\u00e4lt die App die Pause des Ger\u00e4ts ein. Nach einem Neustart von Home Assistant z\u00e4hlt sie neu'   # last_changed ist dann der Neustart, nicht das letzte Ausschalten
 ECHT_FOLGT_S = 120.0     # so lange darf die Messung brauchen, bis sie es zeigt
 ECHT_ANLAUF_S = 900.0    # ein Verdichter laeuft nicht sofort an
 ECHT_THERMO_S = 300.0
@@ -392,7 +393,7 @@ class EchtTeil(object):
                                        'aus ist und die Pause vorbei ist' % round(pause_s / 60.0))
                     self._schutz_wartet(seit(eid), lauf_s, 'Das Ger\u00e4t l\u00e4uft gerade und soll nach dem Einschalten eine Mindestzeit durchlaufen')
                 else:
-                    self._schutz_wartet(seit(eid), pause_s, 'Das Ger\u00e4t lief gerade noch und braucht seine Pause')
+                    self._schutz_wartet(seit(eid), pause_s, PAUSE_SATZ)
                 hin.append(w0 == 'on')
                 nm = ((W.get(eid) or {}).get('attributes') or {}).get('friendly_name') if n > 1 else None
                 lauf([(eid, 'off' if w0 == 'on' else 'on')], w0 != 'on', teil=n, text='%s: ' % nm if nm else '')
@@ -418,7 +419,7 @@ class EchtTeil(object):
                 raise KeinTest('Betriebsart ohne Stufen')
             an = w0 not in S
             if an:
-                self._schutz_wartet(seit(eid), pause_s, 'Das Ger\u00e4t lief gerade noch und braucht seine Pause')
+                self._schutz_wartet(seit(eid), pause_s, PAUSE_SATZ)
                 lauf([(eid, S[0])], True, warte_s=ECHT_ANLAUF_S)
             else:
                 if pause_s > ECHT_WARTE_S:

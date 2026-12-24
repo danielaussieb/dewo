@@ -340,7 +340,8 @@ def soll_aus_absicht(a, name, t):
     if name == 'hausakku' and wort != wort_regel_hausakku(zusatz):
         return None, 'Wort %s passt nicht zu den Zusaetzen (Wort-Regel: %s)' % (wort, wort_regel_hausakku(zusatz)), False
     return {'wort': wort, 'zusatz': dict(zusatz), 'quelle': 'Absicht', 'ab': treffer.get('ab'), 'bis': treffer.get('bis'),
-            'grund': treffer.get('grund'), 'stellweg_zusatz': dict(szus)}, 'Zeile ab %s' % treffer.get('ab'), False
+            'grund': treffer.get('grund'), 'stellweg_zusatz': dict(szus),
+            **({'satz': treffer['satz']} if isinstance(treffer.get('satz'), str) else {})}, 'Zeile ab %s' % treffer.get('ab'), False
 
 
 # ---------------- wer stellt (STELLER_V1) ----------------

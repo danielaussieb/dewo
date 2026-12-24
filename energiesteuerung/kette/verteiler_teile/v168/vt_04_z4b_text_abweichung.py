@@ -250,7 +250,7 @@ def _z4b_zuteilen_voll(pool0, ein, defizit, preis, e):
     return zut, rest
 
 
-AKKU_PLATZ = True   # AKKU_PLATZ_V1 (V167, 24.12.2026): Rueckweg sed -i 's/^AKKU_PLATZ = True/AKKU_PLATZ = False/' (Ordner v167, diese Datei) -- dann wie V166
+AKKU_PLATZ = True   # AKKU_PLATZ_V1 (V167, 24.12.2026): Rueckweg sed -i 's/^AKKU_PLATZ = True/AKKU_PLATZ = False/' (Ordner v168, diese Datei) -- dann wie V166
 
 
 def _z4b_zuteilen_platz(pool0, ein, defizit, preis, e, pmax):
@@ -374,7 +374,8 @@ def halten_und_laden(E, out):
     """LADE_GEMESSEN_V1 um NACHKAUF_V1: wie schnell der Akku wirklich laedt, gilt fuer beide Rechnungen; danach der Merkzettel fuer den naechsten Plan. Wirft nie."""
     E.pop('lade_ist', None); ist = lade_gemessen(E, out.get('jetzt'))
     if ist is not None: E['lade_ist'] = ist
-    o = halten_nach_laden(out, _halten_und_laden(E, out))
+    o = gem_strom(E, out)   # GEMEINSAM_V1 (vt_12): beide Akkus in einer Rechnung; None = der bisherige Weg
+    if o is None: o = halten_nach_laden(out, _halten_und_laden(E, out))
     lade_merken(E, o)
     return o
 
@@ -554,6 +555,7 @@ def z4b_grenze(E, out, k=0, nachbarn=None):
     sie wird gehalten (Grenze = die groessere der Nachbarn), wenn ihr Gewinn (_glatt_gewinn) hoechstens HALTEN_WECHSEL_EUR ist. Ohne nachbarn, mit Schalter
     aus, ohne VOLL_HORIZONT oder bei einem Fehler: wie V135. WP, Auto, Pflicht und Netzladung gehen vor (_z4b_grenze_einzeln; ein Netzlade-Viertel
     glaettet nie, auch roh; Nachbar-Grenze nicht endlich: frei)."""
+    if out.get('_gem'): return out['_gem'][k]   # GEMEINSAM_V1: entschieden ist schon, hier wird nur gelesen
     w, g = _z4b_grenze_einzeln(E, out, k)
     if w is not None and HALTEN_GLATT and VOLL_HORIZONT and nachbarn is not None and 'spaetere Viertel' in g and (E.get('z4b_in') or {}).get('eigen'):   # HALTEN_KURZ_V1 (V161, nur fremde Haeuser): ein
         # einzelnes Viertel Halten zwischen zwei freien kostet auch Beginn und Ende; bringt es weniger, bleibt der Akku frei
@@ -858,6 +860,20 @@ def netzladen_geht():
     return kann is None or 'netzladen' in kann
 
 
+def netzladen_aus(E):
+    """warum der Hausakku hier und jetzt nicht aus dem Netz laden darf oder kann -> Text fuer den Status, None = er darf"""
+    if not hat('netzladen'):   # V106 ANLAGE_BAUSTEINE_V1
+        return 'aus: kein Netzladen an diesem Standort (Baustein netzladen)'
+    if not netzladen_geht():   # NETZLADEN_KANN_V1, LADEN_OFFEN_TEXT_V1
+        return ('aus: das Laden aus dem Netz hat der Schalt-Test noch nicht best\u00e4tigt, die App pr\u00fcft es wieder' if _ab_evcc_ungeprueft()
+                else 'aus: wer den Hausakku hier stellt, kann ihn nicht aus dem Netz laden')
+    if _OPT_NETZ and E.get('optimierung') == 'netz':   # OPTIMIERUNG_V1 (V140, Vertrag BAU2B_V1 E5): Ziel wenig Netzstrom
+        return 'aus: Ziel wenig Netzstrom (optimierung netz)'
+    if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): der Preis fuer jetzt ist nur geschaetzt -- daraus wird kein Strom gekauft, der Verlust waere sicher, der Gewinn geraten
+        return 'aus: Strompreis nur geschaetzt'
+    return None
+
+
 def netzladen_im_plan(E, out):
     """NETZLADEN_V1: Netzladung in den Plan (nach dem Halten, vor pruefe). -> out mit R['netzladen'] (AC-kWh je Viertel) und
     out['netzladen'] (status, kwh, eur, viertel, erstes). Viertel mit weniger als NETZLADEN_MIN_KWH werden gesperrt und neu
@@ -865,22 +881,10 @@ def netzladen_im_plan(E, out):
     R0 = out['R']
     leer = {'status': 'aus', 'kwh': 0.0, 'eur': 0.0, 'viertel': 0, 'erstes': None}   # Vorlage des Fehlerwegs und (V106) des Standorts ohne Netzladen
     try:
-        if not hat('netzladen'):   # V106 ANLAGE_BAUSTEINE_V1: der Hausakku darf hier nicht aus dem Netz laden
+        aus = netzladen_aus(E)
+        if aus:
             o = dict(out, R=dict(R0, netzladen=[0.0] * N))
-            o['netzladen'] = dict(leer, status='aus: kein Netzladen an diesem Standort (Baustein netzladen)')
-            return o
-        if not netzladen_geht():   # NETZLADEN_KANN_V1
-            o = dict(out, R=dict(R0, netzladen=[0.0] * N))
-            o['netzladen'] = dict(leer, status='aus: das Laden aus dem Netz hat der Schalt-Test noch nicht best\u00e4tigt, die App pr\u00fcft es wieder' if _ab_evcc_ungeprueft()   # LADEN_OFFEN_TEXT_V1
-                                  else 'aus: wer den Hausakku hier stellt, kann ihn nicht aus dem Netz laden')
-            return o
-        if _OPT_NETZ and E.get('optimierung') == 'netz':   # OPTIMIERUNG_V1 (V140, Vertrag BAU2B_V1 E5): Ziel wenig Netzstrom -- wie ohne Baustein netzladen
-            o = dict(out, R=dict(R0, netzladen=[0.0] * N))
-            o['netzladen'] = dict(leer, status='aus: Ziel wenig Netzstrom (optimierung netz)')
-            return o
-        if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): der Preis fuer jetzt ist nur geschaetzt -- daraus wird kein Strom gekauft, der Verlust waere sicher, der Gewinn geraten
-            o = dict(out, R=dict(R0, netzladen=[0.0] * N))
-            o['netzladen'] = dict(leer, status='aus: Strompreis nur geschaetzt')
+            o['netzladen'] = dict(leer, status=aus)
             return o
         sperre = set()
         for _ in range(60 if 'eigen' in (E.get('z4b_in') or {}) else 6):   # NETZLADEN_RUHE_V1 (V161, nur fremde Haeuser): die Restmenge unter dem Mindestmass wandert je Runde ein Viertel weiter; mit 6 fiel dann die ganze Ladung weg
@@ -1464,6 +1468,7 @@ def attrs(E, out, status, verletz):
     a['akku_reicht'] = akku_reicht(E, out)   # AKKU_REICHT_V1
     a['last_live'] = out.get('last_live')   # LAST_LIVE_V1
     a['netzladen'] = out.get('netzladen')   # NETZLADEN_V1
+    if out.get('gemeinsam') is not None: a['gemeinsam'] = out['gemeinsam']   # GEMEINSAM_V1: Status, Grund und je Akku das Warum (Saetze: basis/gemeinsam_text.py); mit Schalter aus fehlt das Feld
     if E.get('anschluss_kw') is not None: a['anschluss'] = {'max_kw': E['anschluss_kw'], 'status': E.get('anschluss_status')}   # ANSCHLUSS_V1: nur mit Eintrag
     if E.get('akku_blind'): a['akku_blind'] = E['akku_blind']   # AKKU_BLIND_V1: die Seite zeigt den Satz ueber dem Diagramm (zeitstrahl.py plan_anzeige)
     a['auto_frei'] = E.get('auto_frei_info')   # V32: fuer byd_manager (auto_deckel) und die Kachel -- Schluessel wie der Regler

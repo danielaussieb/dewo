@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V15'   # V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V16'   # V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -470,7 +470,7 @@ def _grenzen(g, werte):
             sb.append(('mehr als %s aus dem Netz' % _mit(sn, 'W')) if sn is not None else 'einstellbarem Netzbezug')
         if 'akku_reserve' in w:
             ar = wert(w['akku_reserve'], werte)
-            sb.append('Akku unter der Untergrenze (%s)' % _mit(ar, '%'))
+            sb.append('Akku unter der Untergrenze (mindestens %s)' % _mit(ar, '%'))
         if sb:
             t.append('Schluss bei ' + ' oder '.join(sb))
     if not t:
@@ -750,6 +750,7 @@ GRUENDE = [
     (r'(?:SCHUTZ: )?Herzschlag: Ablauf vorbei.*', 'die Steuerung war unterbrochen ' + STRICH + ' zur' + UE + 'ck auf den Grundwert'),
     (r'die Zeile ab \S+ hat der Ablauf schon beendet -- .*', 'die Steuerung war unterbrochen ' + STRICH + ' weiter mit dem n' + AE + 'chsten Schritt des Plans'),
     (r'(?:STOPP: )?FREMD: .*', 'die App stellt hier gerade nicht: etwas anderes ist zust' + AE + 'ndig'),
+    (r'(?:STOPP: )?TEST: Stellweg-Test laeuft bis (\d\d:\d\d).*', 'der Schalt-Test l' + AE + 'uft ' + STRICH + ' sp' + AE + 'testens ab {1} Uhr regelt die App wieder selbst'),   # NOCH_EINMAL_V1: der Test am scharfen Geraet
 ]
 _GRUENDE_RE = None
 
@@ -824,7 +825,7 @@ def probe_klartext(probe):
         return None
 
 
-def grund_klartext(grund, geraet=None, plan=None):
+def grund_klartext(grund, geraet=None, plan=None, fertig=None):
     """GRUND_KLARTEXT_V1 (E7): Grund des Treibers -> Klartext (Teile an '; ' getrennt, je ein Eintrag der Tabelle GRUENDE). Ein Teil ohne Eintrag
     zeigt 'Regel des Geraets' (nie roh). Wirft nie. geraet: der Block (fuer kuenftige Eintraege mit dem Namen; heute nicht gebraucht).
     plan (ABSICHT_KLAR_V1): warum der Plan das will, schon Klartext -- steht dahinter, wenn der Grund die Absicht ist."""
@@ -832,8 +833,14 @@ def grund_klartext(grund, geraet=None, plan=None):
         if not isinstance(grund, str) or not grund.strip():
             return GRUND_SONST
         out = []
+        fertig = fertig.strip().rstrip('.') if isinstance(fertig, str) and grund.startswith('Absicht ab ') else None   # GEMEINSAM_TEXT_V1: ein ganzer Satz sagt schon, was und warum
+        if fertig:
+            out.append(fertig)
+            plan = None
         for teil in grund_teile(grund):
             teil = teil.strip()
+            if fertig and teil.startswith('Absicht: '):
+                continue
             if KLARTEXT_PROBE and teil.startswith(PROBE_AB):   # KLARTEXT_PROBE_V1: 'Probe abgelehnt -- <Grund der Regel>'
                 t, ok = grund_teil(teil[len(PROBE_AB):].strip())
                 t = PROBE_TEXT['abgelehnt'] + (': ' + t if ok and t else '')
@@ -863,7 +870,7 @@ ERWARTET = {
     'heizkoerper_elektrisch': '{name} h\u00e4lt 23 \u00b0C (beim Vorladen 26 \u00b0C), wenn der Plan es will \u2013 nur mit PV-\u00dcberschuss ab 500 W. '
                               'H\u00f6chstens 3 kWh am Tag (beim Vorladen 8 kWh). Nie bei: {freigabe}.',
     'waermepumpe_speicher': '{name} l\u00e4dt den Puffer bis 50 \u00b0C, wenn der Plan es will. L\u00e4uft mindestens 45 Minuten am St\u00fcck, danach '
-                            'mindestens 30 Minuten Pause, Schluss bei mehr als 100 W aus dem Netz oder Akku unter der Untergrenze (15 %). Nie bei: {freigabe}.',
+                            'mindestens 30 Minuten Pause, Schluss bei mehr als 100 W aus dem Netz oder Akku unter der Untergrenze (mindestens 15 %). Nie bei: {freigabe}.',
     'luefter_abwaerme': '{name} bringt W\u00e4rme {quelle} {ziel}: immer bis zur einstellbaren Grenze, wenn der Plan es will oder {wenn0} '
                         'bis zur einstellbaren Grenze \u2013 nur bei einstellbarem Unterschied. Nie bei: {freigabe}, {sperre0}, {sperre1}.',
     'heizkurve': '{name} stellt einen Wert zwischen -100 und 100 nach Plan, sonst gilt der Grundwert. Ob der Grundwert dem Plan folgt, ist einstellbar.',
@@ -1088,11 +1095,14 @@ def selbsttest():
         pr(ist == soll, 'GRUND_KLARTEXT %r -> %s' % (str(roh)[:50], ist))
     pr(grund_teile('a (x; y); b') == ['a (x; y)', 'b'], 'GRUND_KLARTEXT Teile nur ausserhalb von Klammern')
     pr(grund_klartext(_Boese()) == GRUND_SONST, 'GRUND_KLARTEXT wirft nie')
+    pr(grund_klartext('Absicht ab 14:00: halten, nicht_laden', None, 'x', 'Der Akku spart bis 17 Uhr Strom auf.') == 'Der Akku spart bis 17 Uhr Strom auf' and grund_klartext('Normalzustand', None, None, 'Der Akku ist leer.') == 'Die App greift gerade nicht ein',
+       'GEMEINSAM_TEXT_V1: der fertige Satz ersetzt den alten Grund, nur wenn die Absicht gestellt ist')
     for gr_, pl_, soll_ in (('Absicht ab 14:00: halten', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck'), ('Absicht ab 14:00: halten, nicht_laden', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck; l\u00e4dt gerade nicht, der Platz bleibt f\u00fcr sp\u00e4ter frei'),
                             ('Absicht ab 14:00: sperren', 'Puffer voll', 'Angehalten: Puffer voll'), ('Absicht ab 14:00: anheben, Leistung 900 W -- die Waermepumpe nimmt 900.0 nicht an (x)', 'Haus braucht W\u00e4rme', 'W\u00e4rme angehoben; mit 900 W: Haus braucht W\u00e4rme'),
                             ('ABGELEHNT: Start wartet: angesagt, Home Assistant sichert ihn gleich ab (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet in ein bis zwei Minuten'),
                             ('ABGELEHNT: Start wartet: Einspeisung 800 W unter der Schwelle 1000 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 800 W \u00fcbrig, n\u00f6tig sind 1000 W'),
                             ('ABGELEHNT: Mindestlauf: gesperrt erst ab 14:28 (Lauf seit 17 min, Mindestlauf 30 min) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:28 Uhr (Mindestlaufzeit)'),
+                            ('Absicht ab 14:00: sperren', 'Puffer voll.', 'Angehalten: Puffer voll.'),
                             ('Netz-Stopp: Start wartet: Netzbezug 800 W ueber 100 W', 'Puffer voll', 'Gesperrt: 800 W aus dem Netz'), ('Netz-Stopp: Netzbezug 640 W seit 120 s (Schwelle 100 W, 120 s)', None, 'Gesperrt: 640 W aus dem Netz'),
                             ('Hausanschluss ausgelastet: Pause bis 18:05', None, 'Pause bis 18:05 Uhr, der Hausanschluss ist ausgelastet'),
                             ('Hausanschluss: Start wartet, frei sind 1.2 kW, noetig 3.0 kW', None, 'Wartet, bis am Hausanschluss genug frei ist (frei 1,2 kW, n\u00f6tig 3 kW)'),
@@ -1125,6 +1135,7 @@ def selbsttest():
                       ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand (an))', 'L\u00e4uft ohne Steuerung'),
                       ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand)', 'L\u00e4uft ohne Steuerung'),
                       ('keine Anmeldung -- Normalzustand (an); Leistung unlesbar, Start nicht erkennbar', 'Nicht angemeldet \u2013 Stecker an; Leistung nicht lesbar \u2013 Start nicht erkennbar'),
+                      ('STOPP: TEST: Stellweg-Test laeuft bis 14:24 -- nichts gestellt -- stellt nicht', 'Der Schalt-Test l\u00e4uft \u2013 sp\u00e4testens ab 14:24 Uhr regelt die App wieder selbst'),
                       ('Start erkannt (1450 W) -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
                       ('Start erkannt -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
                       ('Start gedrueckt -- wartet auf den Anlauf (Status programmed)', 'Start gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),

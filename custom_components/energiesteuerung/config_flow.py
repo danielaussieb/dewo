@@ -1294,7 +1294,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_hassio_confirm(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title='Energiesteuerung', data={'adresse': self._adresse, 'quelle': 'app', 'version': INTEGRATION_VERSION})
+            return self.async_create_entry(title='DEWO Energiesteuerung', data={'adresse': self._adresse, 'quelle': 'app', 'version': INTEGRATION_VERSION})
         return self.async_show_form(step_id='hassio_confirm', description_placeholders={'adresse': self._adresse})
 
     # ---------------------------------------------------------------- rechnen
@@ -4073,7 +4073,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             await _helfer.wegraeumen(self.hass, entwurf=entwurf)   # HELFER_WEG_V1: zurueckgeblaettert und dann doch einen vorhandenen Wert genommen
             if self.source == SOURCE_RECONFIGURE:   # REKONF_V1: nur der Entwurf -- der Eintrag bleibt (seine Daten tragen den Standort nicht), kein Neuladen
                 return self.async_abort(reason='entwurf_geschrieben', description_placeholders={'dinge': str(len(entwurf['dinge']))})
-            return self.async_create_entry(title='Energiesteuerung', data={
+            return self.async_create_entry(title='DEWO Energiesteuerung', data={
                 'entwurf': os.path.join(ORDNER, DATEI_ENTWURF), 'bericht': os.path.join(ORDNER, DATEI_BERICHT), 'um': time.strftime('%Y-%m-%d %H:%M:%S'),
                 'version': INTEGRATION_VERSION, 'dinge': len(entwurf['dinge']), 'umkehren': len(entwurf.get('umkehren') or [])})
         return self._abschluss_form({})

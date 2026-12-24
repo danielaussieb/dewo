@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.48.0 (Integration) und 0.51.0 (App)
+
+- **Name und Bild:** Die Integration hei&szlig;t in Home Assistant jetzt &bdquo;DEWO Energiesteuerung&ldquo; wie die App und hat ein eigenes Bild. Hast du ihr selbst einen Namen gegeben, bleibt er.
+- **Konfigurieren:** Vier Bereiche statt einer langen Liste: Ger&auml;te, Ziele und Grenzen, Dein Haus, Meldungen und Zug&auml;nge. Was noch fehlt, steht vorn.
+- **Ger&auml;t einrichten:** Angaben, Schalt-Test und Automatik gehen in einem Zug, mit einem &bdquo;Fertig&ldquo; am Ende. Der Test startet weiter erst, wenn du ihn anklickst.
+- **Schalt-Test:** &bdquo;Noch einmal testen&ldquo; steht jetzt am Ger&auml;t und an jedem Ergebnis, auch wenn der Test schon bestanden ist. &bdquo;Ansehen&ldquo; zeigt auch einen Test, der gerade fertig wurde.
+- **Akkus:** Auf der Kachel und im Zeitstrahl steht jetzt der wirkliche Grund, warum ein Akku wartet, l&auml;dt oder abgibt. Bisher hie&szlig; es bei jedem Halten &bdquo;spart f&uuml;r teurere Stunden&ldquo;, auch wenn er nur leer war.
+- **W&auml;rmepumpe:** L&auml;uft sie nur noch ihre Mindestzeit, steht im Zeitband, bis wann. Bisher stand dort, warum sie gerade nicht starten w&uuml;rde.
+
 ## 1.47.0 (Integration) und 0.50.0 (App)
 
 - **Nur zeigen, nichts schalten:** Ein Schalter f&uuml;r das ganze Haus samt W&auml;rmepumpe. Die App rechnet und zeigt weiter, was sie tun w&uuml;rde, schaltet aber nichts. Er ersetzt &bdquo;Steuerung anhalten&ldquo; und &bdquo;W&auml;rmepumpe anhalten&ldquo;.

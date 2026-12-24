@@ -82,7 +82,8 @@ from basis import ha as basis_ha, zugang  # noqa: E402
 #   fehlt eine Rolle am Standort (z. B. ein Geraet), liest der Zeitstrahl eine Entity, die es nicht gibt (wie ein toter Sensor).
 from basis import anlage as basis_anlage   # ROLLEN_ZS_V1 (nur B)
 from basis import geplant as basis_geplant   # GEPLANT_V1
-from basis.geraet_satz import name_klar   # NAME_KLAR_V1
+from basis import gemeinsam_text as basis_gemeinsam_text   # GEMEINSAM_TEXT_V1
+from basis.geraet_satz import name_klar, grund_teil   # NAME_KLAR_V1, KANAL_KLAR_V1
 def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
     try:   # ROLLEN_ZS_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_ZS_V1 (nur B)
@@ -628,7 +629,8 @@ def _pa_kanal_urteil(k, t):
         return 'scharf', None
     if st.startswith('RUECKFALL'):
         return 'Rueckfall', ('R\u00fcckfall: ' + st.split(':', 1)[-1].strip())[:160]
-    return 'Kanal', ('Treiber meldet: ' + st)[:160]
+    t_, ok_ = grund_teil(st.split(';', 1)[0].strip()) if st.startswith('PAUSE') else (None, False)   # KANAL_KLAR_V1: der Klartext, den es dafuer schon gibt, statt eines abgeschnittenen Rohtexts
+    return 'Kanal', (t_[:1].upper() + t_[1:] if ok_ and t_ else 'Treiber meldet: ' + st)[:160]
 
 
 def pa_grund(g):
@@ -684,7 +686,7 @@ def pa_absicht(t, absicht=None, katalog=None, treiber=None, tests=None, steller=
         kw, kg = pa_kanal(sw, t, treiber, steller)
         if kw == 'kein Treiber' and sw in PA_NUR_WP and not pa_hat_platz('waermepumpe'):
             continue   # DASHBOARD_SCHEMA_V1: ohne Waermepumpe gibt es nichts anzuheben, solange niemand den Stellweg eingerichtet hat
-        g = pa_grund(z.get('grund')) or ('Status: %s' % d.get('status') if not str(d.get('status', 'OK')).startswith('OK') else '')
+        g = z.get('satz') or pa_grund(z.get('grund')) or ('Status: %s' % d.get('status') if not str(d.get('status', 'OK')).startswith('OK') else '')
         out.append({'stellweg': sw, 'anzeige': ((sw_kat.get(sw) or {}).get('text') or pa_dingname(sw) or sw)[:80], 'wort': pa_wort(z), 'scharf': kw == 'scharf',
                     'ab': z.get('ab'), 'bis': z.get('bis'), 'test': pa_test(sw, tests), 'grund': ((kg + ' \u00b7 ' if kg else '') + g)[:200]})
     if not out and pa_fremd():
@@ -801,6 +803,12 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
     dk = A_.get('decke_kwh')   # PUFFER_VOLL_V1 (V12): voll = die Decke des Puffers im Plan, leer = 0 kWh
     if isinstance(dk, (int, float)) and not isinstance(dk, bool) and dk > 0:
         roh['puffer_voll'] = {'fassung': PA_PUFFER_VOLL, 'voll_kwh': round(float(dk), 1), 'leer_kwh': 0.0, 'quelle': str(A_.get('decke_quelle') or '')[:120]}
+    ge_ = P.get('gemeinsam') or A_.get('gemeinsam')   # GEMEINSAM_TEXT_V1: die gemeinsame Rechnung; die Saetze stehen schon in der Absicht, hier nur Ergebnis und Rueckfall
+    if isinstance(ge_, dict):
+        roh['gemeinsam'] = dict(ge_)
+        hw_ = basis_gemeinsam_text.hinweis(ge_)
+        if hw_:
+            roh['gemeinsam']['hinweis'] = hw_
     if A_.get('akku_blind'):   # AKKU_BLIND_ANZEIGE_V1 (V19, Paket 46): der Plan rechnet ohne den Hausakku -- die Seite sagt es ueber dem Diagramm
         roh['hinweis'] = str(A_['akku_blind'])[:200] + '.'
     if isinstance(A_.get('urlaub'), dict):   # URLAUB_ALLE_V1 (Paket 48): die Karte Urlaub sagt, was der Plan daraus macht
@@ -1403,6 +1411,9 @@ def selftest():
         chk('STELLER_ANZEIGE: Kanal der App 61 min alt -> Kanal alt', pa_kanal('hausakku', t13, tr13, s13)[0] == 'Kanal alt')
         s13 = st13({'hausakku': {'scharf': True, 'gesperrt': False, 'grund': None, 'kanal': dict(k13, status='RUECKFALL: Geraet offline -- Normalzustand')}})
         chk('STELLER_ANZEIGE: Kanal der App im Rueckfall -> Rueckfall mit Grund', pa_kanal('hausakku', t13, tr13, s13)[0] == 'Rueckfall' and 'offline' in pa_kanal('hausakku', t13, tr13, s13)[1])
+        s13 = [pa_kanal('hausakku', t13, tr13, st13({'hausakku': {'scharf': True, 'gesperrt': False, 'grund': None, 'kanal': dict(k13, status=x_)}})) for x_ in (
+            'PAUSE: die Steuerung war 13 min aus, in der Zeit wurde das Geraet umgestellt; evcc steht auf Reserve 0 W', 'FEHLER: x_y')]
+        chk('KANAL_KLAR_V1: eine Pause steht im Klartext, Unbekanntes wie bisher', s13 == [('Kanal', 'Umgestellt, w\u00e4hrend die Steuerung aus war'), ('Kanal', 'Treiber meldet: FEHLER: x_y')], s13)
         s13 = st13({'hausakku': {'scharf': True, 'gesperrt': False, 'grund': None, 'kanal': None}})
         chk('STELLER_ANZEIGE: App scharf ohne Kanal -> Schatten; Kanal ohne Stand -> nicht lesbar', pa_kanal('hausakku', t13, tr13, s13)[0] == 'Schatten'
             and pa_kanal('hausakku', t13, tr13, {'hausakku': {'scharf': True, 'kanal': {'status': 'OK'}}})[0] == 'Kanal nicht lesbar')
@@ -1491,6 +1502,12 @@ def selftest():
         pah['akku_halten'] == ah2 and pah['fassung'] == 'PLAN_ANZEIGE_V1' and rh_['untergrenze']['einheit'] == '%' and rh_['untergrenze']['punkte'][0] == [b, round(Plz['res'][1], 3)],
         rh_.get('untergrenze', {}).get('punkte', [])[:2])
     pbl = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn')), Plz, jetzt, [], None)
+    ge_ = {'status': 'RUECKFALL', 'grund': 'Zeit reicht nicht', 'stand': '2026-12-24T14:30:00+01:00'}
+    pg_ = [plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, gemeinsam=x_)), Plz, jetzt, [], None).get('gemeinsam') for x_ in (ge_, dict(ge_, status='OK'), 'x', None)]
+    chk('GEMEINSAM_TEXT_V1: Rueckfall traegt einen Satz und den Stand, sonst nur das Feld', pg_[0].get('hinweis', '').endswith(' statt gemeinsam: Zeit reicht nicht.') and pg_[0]['stand'] == ge_['stand'] and 'hinweis' not in pg_[1]
+        and pg_[2:] == [None, None] and 'hinweis' not in ge_)
+    ga_ = {'stand': jetzt.isoformat(), 'status': 'OK', 'stellwege': {n_: {'status': 'OK', 'zeilen': [{'ab': jetzt.isoformat(), 'bis': None, 'wort': 'halten', 'zusatz': {}, 'grund': 'roh x_y', **({'satz': 'Der Akku ist leer.'} if n_ == 'd2' else {})}]} for n_ in ('d2', 'hausakku')}}
+    chk('GEMEINSAM_TEXT_V1: der Satz ersetzt den Grund, ohne ihn bleibt der alte', [x_['grund'].split(' \u00b7 ')[-1] for x_ in pa_absicht(jetzt.timestamp() + 1, ga_, None, '/nichts', '/nichts')[0]] == ['Der Akku ist leer.', 'roh x_y'])
     Pbl = dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='x'), reihen=dict(Pz['reihen'], soc=[0.0] * len(Pz['zeiten'])))
     chk('AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve; mit Ladestand 0 % bleibt sie', all(v is None for v in plan_mit_waerme(Pbl, 19.68, None)[0]['soc']) and plan_mit_waerme(dict(Pbl, attr=Pz.get('attr')), 19.68, None)[0]['soc'][0] == 0.0)
     chk('AKKU_BLIND_ANZEIGE_V1: fehlt der Ladestand, traegt die Plan-Datei den Satz mit Punkt; sonst kein Feld', pbl.get('hinweis') == 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn.' and 'hinweis' not in plan_anzeige(Pz, Plz, jetzt, [], None), pbl.get('hinweis'))

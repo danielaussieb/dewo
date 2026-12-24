@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.50.0 (App) mit der Integration 1.47.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.51.0 (App) mit der Integration 1.48.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -30,7 +30,7 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
    Starten.
 2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
    L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
-3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
+3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
    schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
 
 Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste. Die Schritte im Einzelnen:
@@ -58,7 +58,7 @@ Home Assistant neu starten. Ein Update geht dann genauso von Hand.
 
 ## Best&auml;tigen und ansehen
 
-Unter Einstellungen &rarr; Ger&auml;te &amp; Dienste steht **&bdquo;Energiesteuerung gefunden&ldquo;** (die App meldet sich selbst). Best&auml;tigen. Danach steht
+Unter Einstellungen &rarr; Ger&auml;te &amp; Dienste steht **&bdquo;DEWO Energiesteuerung gefunden&ldquo;** (die App meldet sich selbst). Best&auml;tigen. Danach steht
 die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste &ndash; bis zur Einrichtung zeigt sie Beispielwerte. Daran siehst du, dass App und Integration
 zusammen laufen.
 
@@ -105,7 +105,7 @@ h&ouml;chstens um die Grad vor, die du erlaubst, wenn die Sonne scheint oder der
 Wie viel W&auml;rme der Raum braucht, sch&auml;tzt die App aus der Heizleistung. Mit einer Leistungsmessung lernt sie es nach einigen Tagen genau.
 Nimm hier keine Thermostate an Heizk&ouml;rpern der Zentralheizung. Lass die App nur Heizungen schalten, die ohne Aufsicht laufen d&uuml;rfen: kein Heizl&uuml;fter neben Vorh&auml;ngen oder M&ouml;beln.
 
-**Fronius Ohmpilot direkt:** auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Allgemein&ldquo; &rarr; &bdquo;Ohmpilot direkt verbinden&ldquo; tr&auml;gst du seine Adresse im Heimnetz ein. Danach siehst du
+**Fronius Ohmpilot direkt:** auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; &bdquo;Ohmpilot direkt verbinden&ldquo; tr&auml;gst du seine Adresse im Heimnetz ein. Danach siehst du
 Leistung, Temperatur und Energie. Gestellt wird erst, wenn du am Ger&auml;t &bdquo;Leistung stellen&ldquo; einschaltest **und** den Ohmpilot am Wechselrichter getrennt hast; solange noch jemand anders regelt, liest die App nur.
 Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App bleibt er aus. L&auml;sst sich der letzte Wert nicht auf 0 stellen, meldet Home Assistant das.
 
@@ -128,7 +128,7 @@ deiner Sonne. Kommt sie sp&auml;ter dazu, richtest du sie in evcc ein und w&auml
 &uuml;brig ist und wenn eins bis zu einer Uhrzeit geladen sein soll, aber nicht steckt. Umstecken musst du selbst.
 
 **Schaltet noch etwas anderes deine Ger&auml;te?** Zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers (&sect; 14a). Die Einrichtung fragt nicht danach und nimmt an, dass es nichts
-gibt. Hast du so etwas, tr&auml;gst du es auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Allgemein&ldquo; &rarr; &bdquo;Wer schaltet was&ldquo; ein; die App plant das Ger&auml;t dann nur und schaltet es nicht.
+gibt. Hast du so etwas, tr&auml;gst du es auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ger&auml;te&ldquo; &rarr; &bdquo;Wer schaltet was&ldquo; ein; die App plant das Ger&auml;t dann nur und schaltet es nicht.
 
 **Z&auml;hler andersherum:** f&uuml;r die App hei&szlig;t Plus beim Netzz&auml;hler &bdquo;Strom kommt aus dem Netz&ldquo; und bei der PV &bdquo;Erzeugung&ldquo;. Manche Z&auml;hler
 melden es umgekehrt. Die Einrichtung sieht sich den Verlauf der letzten 14 Tage an; ist er nicht eindeutig, fragt sie und sagt, wie du es selbst
@@ -138,11 +138,11 @@ unter &bdquo;Dein Haus&ldquo; beim jeweiligen Teil.
 **Tag- und Nachtpreis:** W&auml;hlst du beim Stromvertrag den Tag- und Nachttarif, fragt die Einrichtung beide Preise und von wann bis wann der Nachtpreis gilt. Gilt er am Wochenende
 den ganzen Tag, kreuzt du das an. Die App legt Laden und Haushaltsger&auml;te dann in die billigere Zeit.
 
-**Zeitvariables Netzentgelt (Modul 3):** Wer das bei seinem Netzbetreiber gew&auml;hlt hat, tr&auml;gt es auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Allgemein&ldquo; &rarr; &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; ein: Standard-, Hoch- und
+**Zeitvariables Netzentgelt (Modul 3):** Wer das bei seinem Netzbetreiber gew&auml;hlt hat, tr&auml;gt es auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Dein Haus&ldquo; &rarr; &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; ein: Standard-, Hoch- und
 Niedrigtarif in Cent, die Zeiten und die Monate, in denen sie gelten. Alles steht auf dem Preisblatt des Netzbetreibers. Die erste Einrichtung fragt nicht danach. Zusammen mit einem Tag- und Nachtpreis
 rechnet die App es nicht.
 
-**Einspeisung:** Darf deine Anlage nur begrenzt einspeisen oder bekommst du bei negativem B&ouml;rsenpreis nichts, tr&auml;gst du das auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Allgemein&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; beim
+**Einspeisung:** Darf deine Anlage nur begrenzt einspeisen oder bekommst du bei negativem B&ouml;rsenpreis nichts, tr&auml;gst du das auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Dein Haus&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; beim
 Strom ein. Die App legt Ger&auml;te dann in die Mittagssonne und h&auml;lt dem Akku daf&uuml;r Platz frei, wenn sie seine Ladeleistung begrenzen kann. Ein leeres Feld hei&szlig;t: keine Grenze.
 
 **Mehrere Akkus:** Zeigen zwei Akkus ihre Leistung einzeln und gibt es keinen Gesamtwert, steht die Summe zur Wahl. Am Ende rechnet die Einrichtung nach, wie viel dein Haus gerade verbraucht; kommt dabei etwas
@@ -161,13 +161,17 @@ noch ein gesendeter Entwurf auf das &Uuml;bernehmen, sagt es die erste Seite.
 19:34&ldquo;), ob es schon zu kalt ist, und &bdquo;Holz n&ouml;tig&ldquo;, wenn nur der Holzkessel es rechtzeitig wieder warm bekommt. Gibt es einen Holzkessel,
 der zuerst das Warmwasser l&auml;dt, plant die Steuerung Holz auch f&uuml;r das Warmwasser.
 
+**Beide Akkus in einer Rechnung:** Die App plant Hausakku und Zusatzakku zusammen, bis zu sieben Tage voraus: wann sie Strom f&uuml;r teurere Stunden aufheben,
+wann sie g&uuml;nstig laden und wann sie das Haus versorgen. Aufgehoben wird nur, wenn es wenigstens etwa 1 Cent je kWh bringt. Warum ein Akku gerade wartet,
+l&auml;dt oder abgibt, steht auf seiner Kachel. Kann die App einmal nicht so rechnen, plant sie die Akkus nach den einfachen Regeln und sagt es &uuml;ber dem Zeitstrahl; gesteuert wird trotzdem.
+
 **Hausakku ohne Ladestand:** meldet der Hausakku keinen Ladestand (manche Wechselrichter schlafen nachts), plant die App ohne ihn weiter. Er regelt sich so lange selbst, sein Ladeziel bleibt, und &uuml;ber dem Diagramm steht ein Satz dazu.
 
 **&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. Du &uuml;bernimmst ihn
 auf der Seite &bdquo;Einrichtung&ldquo;: Nach der letzten Frage kommst du direkt dorthin. Gehst du vorher weg, steht dort weiter der Knopf **&bdquo;&Uuml;bernehmen&ldquo;** (nur Administratoren). Du siehst zuerst, was sich &auml;ndert und je Ger&auml;t, ob sein Schalt-Test weiter gilt, ob es einen neuen braucht oder nur geplant wird,
 dann tippst du unten auf &bdquo;&Uuml;bernehmen&ldquo;. Die App startet danach selbst neu (etwa eine Minute); geht das nicht, sagt die Seite, wo du sie neu startest.
 Von da an plant und lernt sie von selbst und meldet sich, wenn etwas nicht stimmt. Das &Uuml;bernehmen schaltet nie etwas: jedes neue Ger&auml;t pr&uuml;fst du danach einzeln (Schalt-Test) und schaltest es dann ein. Ein neues Haus zeigt erst nur an, siehe &bdquo;Nur zeigen, nichts schalten&ldquo;.
-Zur&uuml;ck geht es auf derselben Seite mit &bdquo;Letzte &Uuml;bernahme r&uuml;ckg&auml;ngig machen&ldquo; und &bdquo;Zur&uuml;ckholen&ldquo;. Der Punkt steht unter &bdquo;Allgemein&ldquo;; wartet gerade ein neuer Entwurf, steht er bei &bdquo;&Uuml;bernehmen&ldquo;. Auch Sensoren und Zahlen, die du
+Zur&uuml;ck geht es auf derselben Seite mit &bdquo;Letzte &Uuml;bernahme r&uuml;ckg&auml;ngig machen&ldquo; und &bdquo;Zur&uuml;ckholen&ldquo;. Der Punkt steht auf der ersten Seite unter den vier Bereichen; wartet gerade ein neuer Entwurf, steht er bei &bdquo;&Uuml;bernehmen&ldquo;. Auch Sensoren und Zahlen, die du
 davor auf der Seite &bdquo;Einrichtung&ldquo; ge&auml;ndert hattest, kommen wieder; was du seitdem eingetragen hast, bleibt. Wer die Steuerung mit eigenem
 Rechner betreibt, &uuml;bernimmt weiter mit dem Werkzeug der Einrichtung &ndash; dort lehnt die App das &Uuml;bernehmen ab, damit nie zwei Stellen
 den Standort schreiben. Ein eigener Standort startet im Leselauf: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen
@@ -192,9 +196,9 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   F&auml;llt die App mitten im Test aus, stellt sie das Ger&auml;t nach ihrem Neustart zur&uuml;ck.
   Du siehst jeden Schritt: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt. Die Seite darfst du verlassen, der
   Test l&auml;uft weiter. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund, dazu
-  **Einschalten**, **Noch einmal pr&uuml;fen** und **Alle Schalt-Tests ansehen**. Ein Test gilt 30 Tage; ab Tag 21 erneuert
-  die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er auch am eingeschalteten Ger&auml;t.
-- **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
+  **Einschalten**, **Noch einmal testen** und **Alle Schalt-Tests ansehen**. Ein Test gilt 30 Tage; ab Tag 21 erneuert
+  die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er jederzeit mit **&bdquo;Noch einmal testen&ldquo;**, auch nach einem bestandenen Test und am eingeschalteten Ger&auml;t; die Automatik bleibt dabei an.
+- **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: &bdquo;Ger&auml;te&ldquo; &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
   auch die Tests, die die App selbst f&auml;hrt. Auf dem Dashboard sagt der Sensor **Schalt-Test** dasselbe.
 - **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. &Auml;nderst du, wor&uuml;ber geschaltet wird, kommt davor ein Schalt-Test. Andere Ger&auml;te schaltest du vorher selbst aus.
 - **Zur&uuml;cksetzen:** Hast du die Werte eines Ger&auml;ts aus der Einrichtung ge&auml;ndert, gelten danach wieder die aus der Einrichtung. Nur, solange es ausgeschaltet ist.
@@ -236,7 +240,7 @@ Wo die App selbst den Hausakku, den Zusatzakku oder das Ladeziel des Wechselrich
 Schalt-Test, der h&ouml;chstens 30 Tage alt ist. Die App f&auml;hrt ihn selbst: ohne g&uuml;ltigen Test oder ab Tag 21 einmal am Tag im Fenster (Zusatzakku und
 Ladeziel 10 bis 16 Uhr, Hausakku 17 bis 22 Uhr, denn die Probe braucht einen entladenden Akku), je Viertelstunde in Minute 11, h&ouml;chstens ein
 Versuch je Stunde. Der Test liest den Ist-Stand, schreibt ihn unver&auml;ndert, setzt kurz einen harmlosen Wert, liest zur&uuml;ck und stellt alles
-zur&uuml;ck; der Plan pausiert daf&uuml;r einige Minuten. Jeden Schritt und das Ergebnis siehst du auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Allgemein&ldquo; &rarr; &bdquo;Schalt-Tests ansehen&ldquo;. L&auml;uft ein Weg nach Plan, fehlt aber ein g&uuml;ltiger Test, zeigt die Seite das als Hinweis: der Weg l&auml;uft weiter; erst nach &bdquo;nach
+zur&uuml;ck; der Plan pausiert daf&uuml;r einige Minuten. Jeden Schritt und das Ergebnis siehst du auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ger&auml;te&ldquo; &rarr; &bdquo;Schalt-Tests ansehen&ldquo;. L&auml;uft ein Weg nach Plan, fehlt aber ein g&uuml;ltiger Test, zeigt die Seite das als Hinweis: der Weg l&auml;uft weiter; erst nach &bdquo;nach
 Plan aus&ldquo; ginge er bis zu einem bestandenen Test nicht wieder an.
 
 ## Was die App gerade tut
@@ -399,7 +403,7 @@ keinen, f&auml;llt die Angabe weg. Hast du sie schon bei der Einrichtung gemacht
 
 ## Ziele des Hauses
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Ziele des Hauses&ldquo;** &ndash; einige Fragen f&uuml;r das ganze Haus: worauf die Steuerung optimiert, wie viel Akku immer dem Haus
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Ziele und Grenzen&ldquo; &rarr; **&bdquo;Ziele des Hauses&ldquo;** &ndash; einige Fragen f&uuml;r das ganze Haus: worauf die Steuerung optimiert, wie viel Akku immer dem Haus
 bleibt, und ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf. Mit dynamischem Strompreis kommt dazu, womit die App rechnet, wenn der Preis noch nicht bekannt ist. Mit W&auml;rmepumpe fragt die Seite auch, woher sie ihre W&auml;rme holt.
 Beim Netzstrom f&uuml;r die W&auml;rmepumpe ist die Vorgabe &bdquo;Nein &ndash; nur eigener Strom aus PV und Akku&ldquo;: die W&auml;rmepumpe l&auml;uft nur mit eigenem Strom aus PV und
 Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nein&ldquo;.
@@ -409,7 +413,7 @@ Bei &bdquo;Ja, wenn der eigene Strom nicht reicht&ldquo; nimmt die W&auml;rmepum
 
 ## Zug&auml;nge der App (evcc, Tibber)
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Zug&auml;nge der App&ldquo;** &ndash; hier tr&auml;gst du die Adresse von evcc und den Tibber-Schl&uuml;ssel ein. Die App
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; **&bdquo;Zug&auml;nge der App&ldquo;** &ndash; hier tr&auml;gst du die Adresse von evcc und den Tibber-Schl&uuml;ssel ein. Die App
 legt sie nur bei sich ab, der Schl&uuml;ssel wird nie wieder angezeigt. Ein leeres Feld l&auml;sst den Eintrag, wie er ist; l&ouml;schen geht &uuml;ber das H&auml;kchen
 daneben. Liegt im Konfigurationsordner der App schon eine Zugangsdatei (`evcc.json`, `tibber.json`), gilt diese. Darunter steht, was die App selbst macht:
 planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist alles an; aus geh&ouml;rt es nur, wo ein eigener Rechner das &uuml;bernimmt.
@@ -417,7 +421,7 @@ planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist al
 ## Anlage &auml;ndern
 
 Auf der Seite **&bdquo;Einrichtung&ldquo;** passt du die Anlage sp&auml;ter an, ohne alles neu einzurichten. Die Seite &ouml;ffnet der Knopf &bdquo;Einrichtung&ldquo; auf &bdquo;Strom + W&auml;rme&ldquo; oder &bdquo;Konfigurieren&ldquo; an der Integration (nur Administratoren).
-Links stehen drei Gruppen: **&bdquo;Dein Haus&ldquo;** mit jedem Teil und seinen Messwerten, **&bdquo;Ger&auml;te&ldquo;** (siehe oben) und **&bdquo;Allgemein&ldquo;** mit allem &Uuml;brigen. Gezeigt wird nur, was es in deinem Haus gibt.
+Vorn stehen vier Bereiche: **&bdquo;Ger&auml;te&ldquo;** (siehe oben), **&bdquo;Ziele und Grenzen&ldquo;** mit allem, was in deinem Haus gilt, **&bdquo;Dein Haus&ldquo;** mit jedem Teil, seinen Messwerten und den Angaben dazu, und **&bdquo;Meldungen und Zug&auml;nge&ldquo;**. Ist etwas angefangen und nicht fertig, steht es dar&uuml;ber. Gezeigt wird nur, was es in deinem Haus gibt.
 
 **Wenn die Seite nicht aufgeht:** Dann &ouml;ffnet &bdquo;Konfigurieren&ldquo; einen Dialog mit denselben Punkten, das meiste davon unter &bdquo;Anlage &auml;ndern&ldquo;. &Uuml;bernommen wird dort mit **&bdquo;Entwurf der Einrichtung &uuml;bernehmen&ldquo;** (nur Administratoren)
 und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo;. &bdquo;Zum Anfang&ldquo; f&uuml;hrt zur&uuml;ck ins Men&uuml;.
@@ -435,7 +439,7 @@ Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 
 ## Wer bekommt Meldungen?
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Allgemein&ldquo; &rarr; **&bdquo;Wer bekommt Meldungen?&ldquo;** &ndash; die Handys (Home-Assistant-App), die eine Meldung bekommen, wenn etwas faul ist.
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; **&bdquo;Wer bekommt Meldungen?&ldquo;** &ndash; die Handys (Home-Assistant-App), die eine Meldung bekommen, wenn etwas faul ist.
 Ohne eigenen Rechner meldet die Integration selbst: eine Benachrichtigung in Home Assistant, ein Push an die gew&auml;hlten Handys, eine
 Entwarnung, wenn es wieder gut ist, und &bdquo;Steuerung meldet sich nicht&ldquo;, wenn die App schweigt. Den Stand zeigen die Sensoren
 **Systemcheck** (Klartext) und **Systemcheck Problem** (an/aus). Gemeldet wird auch, wenn der Schalt-Test eines eingeschalteten Ger&auml;ts
@@ -558,7 +562,7 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 
 - `pruefstandort` (Standard: aus): musst du nicht einschalten. Solange du noch nichts eingerichtet hast, l&auml;uft die App von selbst mit
   Beispielwerten und schaltet nichts. Danach gilt dein Haus.
-- `discovery` (Standard: an): die App meldet sich bei der Integration (&bdquo;Energiesteuerung gefunden&ldquo;). Aus, wenn die Integration schon mit
+- `discovery` (Standard: an): die App meldet sich bei der Integration (&bdquo;DEWO Energiesteuerung gefunden&ldquo;). Aus, wenn die Integration schon mit
   einem anderen Motor verbunden ist und so bleiben soll.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein Verbindungsaufbau ins Heimnetz,
   es wird nichts gesendet.

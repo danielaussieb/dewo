@@ -376,6 +376,9 @@ def ger_ha(a):
         return ger_ha_reihen(dict(a))
 
 
+GEM_NACH_HA = ('status', 'grund', 'technik', 'seit', 'stand')   # GEMEINSAM_V1: was der Systemcheck in HA liest (h_rechenpaket); mehr verdraengte andere Felder aus sensor.verteiler (deckel_morgen, Fund des Packers 24.12.)
+
+
 def ger_ha_reihen(b):
     """ATTR_SCHLANK_V1: die Plan-Reihen ohne Leser in HA aus den HA-Attributen (b ist schon eine Kopie). Wirft nie."""
     try:
@@ -383,6 +386,7 @@ def ger_ha_reihen(b):
             for k in HA_OHNE:
                 b.pop(k, None)
         b.pop('hk_aus', None)   # HK_AUS_ZEIGEN_V1: nur in der Plan-Datei (Leser zeitstrahl.py), immer
+        if isinstance(b.get('gemeinsam'), dict): b['gemeinsam'] = {k: v for k, v in b['gemeinsam'].items() if k in GEM_NACH_HA and v is not None}   # GEMEINSAM_V1: das Warum je Akku liest nur die Seite (Plan-Datei)
     except Exception:
         pass
     return b

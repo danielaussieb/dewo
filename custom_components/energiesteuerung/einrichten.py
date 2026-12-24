@@ -417,6 +417,12 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         G.append({'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity')))),   # ES_FEHLT_V1
                   'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
                   'steht': x.get('steht') is True, 'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+    if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
+        T = (await _op.schalt_test_holen(hass)).get('tests')
+        for g in G:
+            e = _op.sa.eintrag(T, g['id']) if g['art'] == 'aus' and g['test'] == 'bestanden' else None
+            if e is not None and _op.sa.wort(e) == 'bestanden' and _op.sa.glatt(e.get('offen')):
+                g['offen'] = _op.sa.glatt(e.get('offen'))
     mehr, wartet = [], False
     for m in UEBER_MENUE:
         s, r = await beginnen(hass, nutzer, eintrag, 'opt', [] if m == 'init' else [{'next_step_id': m}], merken=False)
@@ -425,6 +431,14 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         if j['art'] == 'menu' and j['schritt'] == m:
             wartet = wartet or m == 'init' and bool(j['wahl']) and j['wahl'][0]['id'] == 'uebernehmen'   # vorn steht er nur, wenn der Entwurf noch wartet (optionen.py init)
             mehr += [{'pfad': ([] if m == 'init' else [{'next_step_id': m}]) + [{'next_step_id': w['id']}], 'id': w['id'], 'text': w['text']} for w in j['wahl'] if w['id'] not in EIGENE_STELLE]
+    e = next((m for m in mehr if m['id'] == 'einstellungen'), None)   # GLIEDERUNG_V1: jedes Thema steht selbst in der Liste, statt hinter einem zweiten "Einstellungen"
+    if e is not None:
+        s, r = await beginnen(hass, nutzer, eintrag, 'opt', e['pfad'], merken=False)
+        j = await seite_json(hass, s, r, sprache)
+        _weg(_daten(hass), s)
+        W = [w for f in j.get('felder') or [] if f['name'] == _op.GRUPPE_FRAGE for w in ((f.get('selector') or {}).get('select') or {}).get('options') or []]
+        i = mehr.index(e)
+        mehr[i:i + 1] = [{'pfad': e['pfad'] + [{_op.GRUPPE_FRAGE: w['value']}], 'id': 'einst|' + w['value'], 'text': w['label']} for w in W]
     if _op.ES_FEHLT and any(g['art'] == 'an' for g in G) and _op.MELDER_SCHLUESSEL not in hass.config_entries.async_get_entry(eintrag).options:   # nie gefragt; wer ohne Handy gespeichert hat, wollte es so
         mehr = [dict(m, fehlt=True) if m['id'] == 'meldungen' else m for m in mehr]
     try:
@@ -560,7 +574,7 @@ def anmelden(hass: HomeAssistant) -> None:
     async def ws_beginnen(hass, connection, msg) -> None:
         e = eintrag()
         if e is None:
-            connection.send_result(msg['id'], {'art': 'weg', 'text': 'Die Energiesteuerung ist gerade nicht geladen.'})
+            connection.send_result(msg['id'], {'art': 'weg', 'text': 'Die DEWO Energiesteuerung ist gerade nicht geladen.'})
             return
         await antworten(connection, msg, lambda _s: beginnen(hass, connection.user.id, e, msg['art'], msg['pfad'], msg.get('teil')))
 

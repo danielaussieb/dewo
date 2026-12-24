@@ -1,0 +1,16 @@
+# Names and help texts on the app's "Configuration" tab (shown as plain text by Home Assistant)
+configuration:
+  pruefstandort:
+    name: "Demo mode with sample values"
+    description: "For testing only. The app plans with made-up devices and switches nothing. Normally off. You set up your home not here but via the \"Info\" tab."
+  discovery:
+    name: "Announce to the integration"
+    description: "Lets Home Assistant find the app by itself. Normally on. You set up your home not here but via the \"Info\" tab."
+  lan_probe:
+    name: "Network test (experts only)"
+    description: "Leave empty."
+  stuetze_von:
+    name: "Own control computer (experts only)"
+    description: "Leave empty."
+network:
+  8772/tcp: "Experts with their own control computer on the home network only (read only). Leave empty."

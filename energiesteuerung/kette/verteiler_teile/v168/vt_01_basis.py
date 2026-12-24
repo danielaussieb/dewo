@@ -2480,6 +2480,8 @@ LADEZIEL_KNAPP = True   # LADEZIEL_KNAPP_V1 (V166, 24.12.2026): liegt das Ladezi
 #                         -4 bis 4 C, Heizkurve am Geraet: nach einem Tag 19,1 statt 20,9 C). Jetzt hebt er die Decke, bis der Lauf einen Durchgang ueber den Vorlauf der kaeltesten Stunde hinaus laden
 #                         kann, hoechstens um zwei Durchgaenge und nie ueber die Hoechsttemperatur des Puffers. Wie warm der Puffer wirklich wird, bestimmt ihr eigener Regler. Rueckweg: False
 LADEZIEL_LUFT_K = 1.5 * STOPP_FREMD_K   # so weit soll das Ladeziel ueber dem Vorlauf liegen: die Decke liegt einen halben Durchgang unter dem Ladeziel, darunter bleibt ein ganzer
+LADEZIEL_LAUF = True      # LADEZIEL_LAUF_V1 (V167): ... oder mehr, wenn schon ein Mindestlauf den Puffer weiter hebt (starke Waermepumpe, kleiner Puffer). Sonst begann der Lauf erst, wenn der Puffer weit
+#                         unter dem Vorlauf war (13 kW an 500 l, -8 C: nach zwei Tagen 0,4 K kaelter als ohne die App). Rueckweg False
 
 
 def grenze_fremd(E, knapp=True):
@@ -2497,7 +2499,10 @@ def grenze_fremd(E, knapp=True):
         if LADEZIEL_KNAPP and knapp and t_ is not None and wp_darf_netz(E) and not wp_heizt_selbst(E):   # LADEZIEL_KNAPP_V1
             v_ = E['kurve']; f_ = min(VORLAUF_FROST_C, E['ziel_c'])   # Vorlauf nicht angegeben: vorlauf_fremd schaetzt ihn 5 K unter dem Ladeziel. Hier zaehlt der unguenstigere Fall, dass es bei Frost gerade reicht
             if E.get('vorlauf_quelle') != 'Angabe' and v_.get('quelle') != 'HA' and v_['pm10'] < f_: v_ = dict(v_, pm10=f_, p10=20.0 + VORLAUF_P10 * (f_ - 20.0), vmax=f_ + 10.0)
-            vl_ = holz_vl2_c(v_, min(t_), v_['s']); k_ = P['holz_kwh_je_k'] * min(2.0 * STOPP_FREMD_K, vl_ + LADEZIEL_LUFT_K - E['ziel_c'])
+            vl_ = holz_vl2_c(v_, min(t_), v_['s']); lu_ = LADEZIEL_LUFT_K
+            if LADEZIEL_LAUF and not E.get('ww_aus_puffer') and not E.get('kombi_zapf_h'):   # haengt das Duschwasser am Puffer, bleibt es bei 7,5 K: sonst hielte der Plan auch das fuer warm genug
+                lu_ = max(lu_, 0.5 * STOPP_FREMD_K + (p_['min_lauf_viertel'] * p_['pth_kw'] * DT_H + q_) / P['holz_kwh_je_k'])   # so weit hebt ihn ein Mindestlauf; q_: sie startet ein Viertel vor der Grenze
+            k_ = P['holz_kwh_je_k'] * min(2.0 * STOPP_FREMD_K, vl_ + lu_ - E['ziel_c'])
             if E.get('puffer_max_kwh') is not None: k_ = min(k_, E['puffer_max_kwh'] - d_)
             if k_ > 0.0:   # KNAPP_HOLZ_V1 (V167): auch neben einem Holzkessel, wenn mehr als ein Durchgang zum Vorlauf fehlt. Bis V166 blieb dort die tiefe Grenze, damit der Plan Holz ruft: die Waermepumpe stand dann den ganzen Tag (Ladeziel 38 C, noetig 43 C: nach 24 h 14,8 statt 16,5 C ohne die App). Holz fuers Duschwasser ruft holz_fuers_wasser; offen: an Puffern bis 300 l ruft er fuers Haus seltener Holz
                 E['decke_warm_kwh'] = d_; E['ziel_mehr_k'] = k_ / P['holz_kwh_je_k']; E['satt_unten_c'] = unten_grenzen(E)[0] + E['ziel_mehr_k']; E['stopp_kwh'] = d_ = P['holz_max_kwh'] = d_ + k_   # der Lauf endet unten um dasselbe spaeter; die Seite zeigt den Puffer weiter am Ladeziel als voll
@@ -3338,7 +3343,7 @@ def ww_zapf_tag(ww_):
     return None
 
 
-WW_VERLUST = True   # BOILER_VERLUST_V1 (V167): Rueckweg sed -i 's/^WW_VERLUST = True/WW_VERLUST = False/' (Ordner v167, diese Datei), dann wie V166
+WW_VERLUST = True   # BOILER_VERLUST_V1 (V167): Rueckweg sed -i 's/^WW_VERLUST = True/WW_VERLUST = False/' (Ordner v168, diese Datei), dann wie V166
 
 
 def ww_verlust_tag(ww_):
@@ -3540,7 +3545,7 @@ def ww_merker(E, jetzt, alt, oben_c):
     return max(unten, ww)
 
 
-WW_OHNE_FUEHLER = True    # WW_OHNE_FUEHLER_V1 (V166): Rueckweg sed -i 's/^WW_OHNE_FUEHLER = True/WW_OHNE_FUEHLER = False/' (Ordner v167, diese Datei), dann wie V165
+WW_OHNE_FUEHLER = True    # WW_OHNE_FUEHLER_V1 (V166): Rueckweg sed -i 's/^WW_OHNE_FUEHLER = True/WW_OHNE_FUEHLER = False/' (Ordner v168, diese Datei), dann wie V165
 WW_BLIND_WAERME = 0.67    # so viel von dem, was die Waermepumpe liefert, zaehlt als im Boiler angekommen: ihr Lauf darf dann gut die Haelfte laenger dauern als gerechnet. Ist er frueher voll, hoert sie von selbst auf. Gesetzt
 
 

@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V48'   # V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V49'   # V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -579,6 +579,13 @@ def geraet_meldung(k):   # GERAETE_FOLGE_V1
     um = m.get('um', m.get('zeit'))
     um = um if isinstance(um, str) or (_basis_zahl(um) is not None) else None
     return {'text': m['text'][:MELDUNG_TEXT_MAX], 'um': um[:40] if isinstance(um, str) else um}
+
+
+def satz_werte(k):   # SATZ_WERT_V1
+    """Kanal -> {entity: {state | attributes}} fuer geraet_satz.satz(geraet, werte): die eingestellten Werte, mit denen der Treiber zuletzt rechnete (basis/treiber_geraet.py satz_werte);
+    {} ohne dieses Feld (Kanal von vor dem Einspielen, HA unlesbar): dann nennt der Satz wie bisher die Vorgaben. Wirft nie."""
+    w = k.get('satz_werte') if isinstance(k, dict) else None
+    return dict((e, x) for e, x in w.items() if isinstance(e, str) and isinstance(x, dict)) if isinstance(w, dict) else {}
 
 
 def geraet_formel(k):   # PROBE_V1
@@ -3023,12 +3030,12 @@ class Motor:
                 if PROBE:   # PROBE_V1 (V15): formel, probe, satz
                     out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,   # PROBE_V1 (Nachtrag): Regel-Soll des Kanals
                                    formel=geraet_formel(k), probe={'auftrag': pj.get(sw), 'kanal': k.get('probe') if isinstance(k, dict) and isinstance(k.get('probe'), dict) else None},
-                                   satz=self.geraet_satz(A_, e.get('id')) if e.get('app') else None)
+                                   satz=self.geraet_satz(A_, e.get('id'), k) if e.get('app') else None)
                     if PROBE_KLARTEXT and out[sw]['probe']['kanal'] is not None:   # PROBE_KLARTEXT_V1 (V18): nur mit Feld probe im Kanal
                         out[sw]['probe']['klartext'] = self.geraet_probe_klartext(out[sw]['probe']['kanal'])
                 if KLARTEXT_ZUSTAND:   # KLARTEXT_ZUSTAND_V1 (V16): grund_klartext, test, anmeldung, quelle
                     nicht_an = isinstance(k, dict) and str(k.get('status')).startswith(NICHT_ANGEKOMMEN)   # NICHT_ANGEKOMMEN_V1
-                    out[sw].update(grund_klartext=self.geraet_klartext(A_, e.get('id'), 'FEHLER: Schreiben: kam nicht an' if nicht_an else k.get('grund') if isinstance(k, dict) else None, self._plan_grund(k) if e.get('art') in ('wp', 'akku') and isinstance(k, dict) else None) if e.get('app') else None,
+                    out[sw].update(grund_klartext=self.geraet_klartext(A_, e.get('id'), 'FEHLER: Schreiben: kam nicht an' if nicht_an else k.get('grund') if isinstance(k, dict) else None, self._plan_grund(k) if e.get('art') in ('wp', 'akku') and isinstance(k, dict) else None, k) if e.get('app') else None,
                                    test=self.geraet_test(sw) if STELLWEG_TEST_APP else {'phase': 'keiner', 'stand': None, 'grund': None},
                                    anmeldung=an_.get(sw), quelle='app' if e.get('id') in ov_ids else 'basis', **self.geraet_modus_normal(A_, e.get('id')))
                     ho_ = self.horcht(A_, e.get('id')) if GLEICH and e.get('app') else []
@@ -3075,12 +3082,15 @@ class Motor:
             from basis import geraet_satz as GS
         return GS
 
-    def geraet_satz(self, A_, gid):   # PROBE_V1
-        """-> der Regel-Satz des Geraets gid (geraet_satz.satz(geraet) ueber basis.anlage.geraet) oder None (Modul fehlt, wirft, kein Standort). Wirft nie."""
+    def geraet_satz(self, A_, gid, k=None):   # PROBE_V1
+        """-> der Regel-Satz des Geraets gid (geraet_satz.satz(geraet) ueber basis.anlage.geraet) oder None (Modul fehlt, wirft, kein Standort). Wirft nie.
+        SATZ_WERT_V1 (24.12.2026): haengt ein Wert an einem Regler, nennt der Satz den Stand, mit dem der Treiber zuletzt rechnete (Kanal k, Feld satz_werte); bisher stand dort immer
+        die Vorgabe (Waermepumpe: 45 statt 30 Minuten, 50 statt 60 Grad, 15 statt 10 %) oder "einstellbar" (Luefter, Heizkurve)."""
         try:
             if A_ is None or not isinstance(gid, str):
                 return None
-            r = self._satz_modul().satz(A_.geraet(gid))
+            g = A_.geraet(gid); w = satz_werte(k)
+            r = self._satz_modul().satz(g, w) if w else self._satz_modul().satz(g)
             json.dumps(r)   # nur, was als JSON geht
             return r
         except Exception:   # noqa: BLE001
@@ -5342,14 +5352,16 @@ class Motor:
         except Exception:   # noqa: BLE001
             return None
 
-    def geraet_klartext(self, A_, gid, grund, plan=None):   # KLARTEXT_ZUSTAND_V1: grund_klartext(grund, geraet) aus basis/geraet_satz.py, sonst None. Wirft nie.
+    def geraet_klartext(self, A_, gid, grund, plan=None, k=None):   # KLARTEXT_ZUSTAND_V1: grund_klartext(grund, geraet) aus basis/geraet_satz.py, sonst None. Wirft nie.
         try:
             if grund is None or A_ is None or not isinstance(gid, str):
                 return None
             f_ = getattr(self._satz_modul(), 'grund_klartext', None)
             if f_ is None:
                 return None
-            r = f_(grund, A_.geraet(gid), plan) if plan else f_(grund, A_.geraet(gid))
+            s_ = k.get('absicht_soll') if isinstance(k, dict) else None
+            fertig = s_.get('satz') if isinstance(s_, dict) else None   # GEMEINSAM_TEXT_V1: der Satz der gemeinsamen Rechnung
+            r = f_(grund, A_.geraet(gid), plan, fertig) if fertig else f_(grund, A_.geraet(gid), plan) if plan else f_(grund, A_.geraet(gid))
             return str(r)[:300] if r is not None else None
         except Exception:   # noqa: BLE001
             return None
@@ -8186,6 +8198,8 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
                 return {}
         ak_ = {'laden': 'Laden wartet: Platz 3.1 kWh', 'entladen': 'GRENZE 0 W: 0.21 kWh fuer spaetere Viertel (+4.10 ct/kWh'}
         kl_ = lambda g_, a_: (lambda k_: m.geraet_klartext(_AK(), 'x', g_, m._plan_grund(k_)))({'grund': g_, 'absicht_soll': {'grund': a_}})
+        gs_ = [(lambda k_: m.geraet_klartext(_AK(), 'x', g_, m._plan_grund(k_), k_))({'grund': g_, 'absicht_soll': {'grund': ak_, 'satz': 'Der Akku spart bis 17 Uhr Strom auf.'}}) for g_ in ('Absicht ab 14:00: halten', 'Normalzustand')]
+        ck(gs_ == ['Der Akku spart bis 17 Uhr Strom auf', 'Die App greift gerade nicht ein'], 'GEMEINSAM_TEXT_V1 der Satz der gemeinsamen Rechnung ersetzt den alten Grund, sonst nichts (%s)' % gs_)
         r_ = [kl_('Absicht ab 14:00: halten', ak_), kl_('Absicht ab 14:00: nicht_laden', ak_), kl_('Absicht ab 14:00: frei', ak_), kl_('Absicht ab 14:00: sperren', 'Puffer voll'),
               kl_('Absicht ab 14:00: anheben', 'Haus braucht W\u00e4rme \u00b7 WP aus dem Netz (31,5 ct/kWh)'), kl_('Absicht ab 14:00: sperren', 'x_y >= 3'), kl_('Absicht ab 14:00: sperren', None)]
         ck(r_ == ['H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck: 0,21 kWh sind f\u00fcr teurere Stunden eingeplant (4,1 ct mehr je kWh)',
@@ -8625,6 +8639,16 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
                    'formel': {'start': {'an': True, 'teile': {}}, 'stopp': [False, {}], 'freigabe': {'wert': None}}}, open(os.path.join(kd, 'kanal.json'), 'w'))
         ck(gw.get('satz') == {'id': 'waermepumpe', 'regeln': ['a']} and G_['ding_luefter'].get('satz') == {'id': 'luefter', 'regeln': ['a']},
            'PROBE_V1 satz aus geraet_satz.satz(geraet) des Standorts')
+        k_w = {'satz_werte': {'input_number.t_ziel': {'state': '60.0'}, 'input_number.t_lauf': {'state': '30.0'}, 'input_number.t_reserve': {'state': '10'}}}
+        ck(satz_werte(k_w) == k_w['satz_werte'] and satz_werte({'satz_werte': {'a.b': 5, 'c.d': {'state': '1'}}}) == {'c.d': {'state': '1'}}
+           and all(satz_werte(a_) == {} for a_ in (None, {}, {'satz_werte': None}, {'satz_werte': [1]}, 'x')), 'SATZ_WERT_V1 die eingestellten Werte aus dem Kanal, sonst nichts')
+        g_w = {'name': 'WP', 'ziel': {'art': 'speicher', 'w': {'puffer_ziel_temp': {'entity': 'input_number.t_ziel', 'vorgabe': 50}, 'akku_reserve': {'entity': 'input_number.t_reserve', 'vorgabe': 15}}},
+               'schutz': {'min_lauf_min': {'entity': 'input_number.t_lauf', 'vorgabe': 45}}}
+        A_w = types.SimpleNamespace(geraet=lambda i_: g_w); sm_ = m.satz_mod; m.satz_mod = None   # der echte Satz
+        s1_, s2_, s3_ = m.geraet_satz(A_w, 'x', k_w) or '', m.geraet_satz(A_w, 'x', {'formel': None}) or '', m.geraet_satz(A_w, 'x') or ''
+        ck(all(x_ in s1_ for x_ in ('bis 60 ', 'mindestens 30 Minuten', '(mindestens 10 %)')) and all(x_ in s2_ for x_ in ('bis 50 ', 'mindestens 45 Minuten', '(mindestens 15 %)')) and s2_ == s3_,
+           'SATZ_WERT_V1 der Satz nennt die eingestellten Werte, ohne das Feld die Vorgaben (%s)' % s1_)
+        m.satz_mod = sm_
         ck(G_['ding_luefter'].get('formel') is None and G_['ding_luefter'].get('probe') == {'auftrag': datei()['stellwege']['ding_luefter'], 'kanal': None},
            'PROBE_V1 ohne Kanal: formel null, probe.kanal null, auftrag aus probe.json')
 
@@ -11454,7 +11478,9 @@ MUTANTEN = [
     ("'stop': b_(f.get('stop', f.get('stopp')))", "'stop': b_(f.get('stop'))", 'V15: formel stopp als stop'),
     ("next((v[x] for x in ('wert', 'an', 'ergebnis') if x in v), None)\n        elif isinstance(v, (list, tuple)) and v:\n            v = v[0]\n        return v if isinstance(v, bool) else None\n    return",
      "next((v[x] for x in ('wert', 'an', 'ergebnis') if x in v), None)\n        return v if isinstance(v, bool) else None\n    return", 'V15: formel als Liste'),
-    ("            r = self._satz_modul().satz(A_.geraet(gid))\n            json.dumps(r)", "            r = self._satz_modul().satz(A_.geraet(gid))", 'V15: satz nur als JSON'),
+    ("else self._satz_modul().satz(g)\n            json.dumps(r)", "else self._satz_modul().satz(g)", 'V15: satz nur als JSON'),
+    ("g = A_.geraet(gid); w = satz_werte(k)", "g = A_.geraet(gid); w = {}", 'SATZ_WERT_V1: der Satz nennt immer die Vorgabe'),
+    ("for e, x in w.items() if isinstance(e, str) and isinstance(x, dict))", "for e, x in w.items())", 'SATZ_WERT_V1: auch ein krummes Feld'),
     ("        if h_ is not None and h_['kann'] is False:", "        if False:", 'WP_STEHT_V1: wo es nicht geht, zeigt sie trotzdem angehalten'),
     ("            if not sp:\n                f_ = ", "            if False:\n                f_ = ", 'WP_STEHT_V1: ohne Griff sperren angeblich anhaltbar'),
     ("            if st == 'evcc':\n                return nein(", "            if False:\n                return nein(", 'WP_STEHT_V1: ueber evcc angeblich anhaltbar'),

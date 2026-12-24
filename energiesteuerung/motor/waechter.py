@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V21'   # V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V22'   # V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -172,7 +172,7 @@ WORTE = [('Waechter', 'W' + _AE + 'chter'), ('Luefter', 'L' + _UE + 'fter'), ('A
 # WORTE_GANZ_V1: ganze Woerter, gross oder klein, nie in entity_ids, Dateinamen und Aufrufen (--ausfuehren). Neue Woerter hier eintragen; der Selbsttest findet, was fehlt.
 # Rueckweg: sed -i 's/^WORTE_GANZ = True/WORTE_GANZ = False/' motor/waechter.py
 WORTE_GANZ = True
-WORTE_UM = '''beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung
+WORTE_UM = '''Loeser beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung
 drueckt druecken Eintraege Eintraegen entfaellt enthaelt entlaedt erfuellt erhoeht erklaert erschoepft faehrt faellig faellt faengt frueh frueher fruehestens fuehrt fuenf fuer fuers
 Fuehler geaendert Gebaeude gedaempft gedrueckt Gefaelle gehoeren gehoert geloescht genuegt geprueft Geraet Geraete Geraeten Geraets geschaetzt geschaetzte geschaetzten gestoert
 gewaehlt gewaehlten gewuenscht Gesamtzaehler gezaehlt Groesse Gruende gueltig gueltige gueltigen gueltiger gueltiges haelt haengen haengt Heizkoerper hoechste hoechsten hoechstens
@@ -4404,6 +4404,18 @@ def h_verteiler(L):   # SYSCHECK_V29
     return out
 
 
+@hinweis('h_rechenpaket', r'^Das Rechenpaket f\u00fcr den gemeinsamen Plan ')
+def h_rechenpaket(L):   # RECHENPAKET_V1: ohne den Loeser (highspy) plant die App nach den einfachen Regeln weiter; das ist kein Befund, soll aber nicht still bleiben. Ein einzelner Rueckfall (Zeit, Hausregel) steht auf der Seite
+    g = L.a(L.n('aus.verteiler'), 'gemeinsam')
+    t = js(g.get('technik')) if isinstance(g, dict) and g.get('status') == 'RUECKFALL' else ''
+    if L.u55kein() or not t.startswith('Loeser fehlt'):
+        return []
+    s = ts(g.get('seit'), 0); s = ' seit ' + tsc(s, '%d.%m. %H:%M') if s else ''
+    if 'Prozessor' in t:
+        return ['Das Rechenpaket f\u00fcr den gemeinsamen Plan l\u00e4uft auf diesem Prozessor nicht (ihm fehlt SSE4.2) -- die App plant' + s + ' nach den einfachen Regeln weiter. In einer virtuellen Maschine den Prozessortyp auf \u201ehost\u201c stellen und die App neu erstellen']
+    return ['Das Rechenpaket f\u00fcr den gemeinsamen Plan fehlt -- die App plant' + s + ' nach den einfachen Regeln weiter. Abhilfe: die App neu erstellen, w\u00e4hrend das Internet erreichbar ist']
+
+
 @hinweis('h_anlauf_fehlt', r'^Anlauf-Marker fehlt ')
 def h_anlauf_fehlt(L):   # SYSCHECK_V30
     e = L.n('anlauf')
@@ -7574,6 +7586,11 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("not t.startswith('Loeser fehlt')", "not t", 'RECHENPAKET_V1: jeder Rueckfall meldet das Paket'),
+    ("    if 'Prozessor' in t:\n        return ['Das Rechenpaket", "    if False:\n        return ['Das Rechenpaket", 'RECHENPAKET_V1: am alten Prozessor hilft der falsche Rat'),
+    ("' nach den einfachen Regeln weiter. Abhilfe", "' weiter. Abhilfe", 'RECHENPAKET_V1: der Satz sagt nicht, wie sie plant'),
+    ("s = ' seit ' + tsc(s, '%d.%m. %H:%M') if s else ''", "s = ''", 'RECHENPAKET_V1: seit wann, sagt er nicht'),
+    ("g.get('status') == 'RUECKFALL' else ''", "True else ''", 'RECHENPAKET_V1: der Status zaehlt nicht'),
     ("        ex_['last_wartet'] = lw_ ", "        pass ", 'ANSCHLUSS_LAST_V1: der Lauf reicht nicht weiter, wer wartet'),
     ("    if W:   # eine Heizung will laufen", "    if False:   # eine Heizung will laufen", 'ANSCHLUSS_LAST_V1: wer keinen Platz bekommt, bleibt unbemerkt'),
     ("ABSTURZ_OFT = 3 ", "ABSTURZ_OFT = 4 ", 'ABSTURZ_OFT_V1: meldet erst den vierten'),
@@ -9079,6 +9096,12 @@ FAELLE_H = [
     ('h_ha_fehler', 'nach dem Fenster', {'ha_fehler': {'s': '2', 'a': {'letzter': '{H-3720} Logger x: kaputt'}}}, ['HA-Fehler steuernder Logger heute: 2 -- zuletzt ']),
     ('h_ha_fehler', 'ohne Uhrzeit', {'ha_fehler': {'s': '1', 'a': {'letzter': 'kaputt'}}}, ['HA-Fehler steuernder Logger heute: 1 -- zuletzt kaputt']),
     ('h_ha_fehler', 'gestern', {'ha_fehler': {'s': '5', 'a': {'tag': '{D-1}', 'letzter': 'x'}}}, []),
+    ('h_rechenpaket', 'fehlt', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'seit': '2026-11-10T08:35:00+01:00', 'technik': "Loeser fehlt: nicht installiert (No module named 'numpy')"}}}}, ['Das Rechenpaket f\u00fcr den gemeinsamen Plan fehlt -- die App plant seit 10.11. 08:35 nach den einfachen Regeln weiter']),
+    ('h_rechenpaket', 'Prozessor', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: dieser Prozessor kann es nicht (sse4_2)'}}}}, ['Das Rechenpaket f\u00fcr den gemeinsamen Plan l\u00e4uft auf diesem Prozessor nicht ']),
+    ('h_rechenpaket', 'anderer Rueckfall', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'keine Loesung: Time limit reached'}}}}, []),
+    ('h_rechenpaket', 'gerechnet', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'technik': None}}}}, []),
+    ('h_rechenpaket', 'ohne Akku', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'AUS', 'technik': 'Loeser fehlt: x'}}}}, []),
+    ('h_rechenpaket', 'alter Plan', {'aus.verteiler': {'lu': 2760, 'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: x'}}}}, []),
     ('h_holz_aus', '32 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Holz aus bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),
     ('h_holz_aus', 'aktiv', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'kwh_heute': 3.25}}}},
      ['Holz aus bis 11.11. 11:35 -- die WP heizt notfalls aus dem Netz (heute 3.25 kWh)']),

@@ -358,7 +358,7 @@ def _gt_ueberschuss(E, out, a, g):
 # Was ein Geraet in der Abwesenheit tut, steht an seiner Vorlage im Katalog (abwesend); basis/anlage.py lehnt eine Vorlage ohne diese Angabe ab. So gilt der Urlaub auch
 # fuer jedes spaeter angelegte Geraet und jede spaetere Vorlage, ohne Regel je Geraet: aus (bis zum Aufheizen aus), selbst (kein Signal, es regelt sich allein), tiefer (haelt die Notgrenze), weniger (Speicherheizung,
 # rechnet stromheizung.py), plan (Waermepumpe, Heizkurve, Akku), weiter (wie immer: angemeldete Geraete, Hygiene, Schalter, von denen die App nicht weiss, was daran haengt).
-_URLAUB_GERAETE = True   # Rueckweg: sed -i 's/^_URLAUB_GERAETE = True/_URLAUB_GERAETE = False/' (Ordner v167, diese Datei)
+_URLAUB_GERAETE = True   # Rueckweg: sed -i 's/^_URLAUB_GERAETE = True/_URLAUB_GERAETE = False/' (Ordner v168, diese Datei)
 
 def _gt_weg(E, jetzt):
     """URLAUB_ALLE_V1 -> None (kein Urlaub) oder {'von', 'wieder', 'bis', 'dk', 'speicher', 'grenze', ...}: das Fenster der Abwesenheit fuer alle Geraete. dk = um so viel kuehler ist es im Haus.

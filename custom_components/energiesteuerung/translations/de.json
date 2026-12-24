@@ -1,7 +1,7 @@
 {
-  "title": "Energiesteuerung",
+  "title": "DEWO Energiesteuerung",
   "config": {
-    "flow_title": "Energiesteuerung ({adresse})",
+    "flow_title": "DEWO Energiesteuerung ({adresse})",
     "step": {
       "helfer": {
         "title": "\ud83d\udee0\ufe0f Fehlende Werte anlegen",
@@ -159,8 +159,8 @@
         "description": "{kurz}\n\n**Einzelheiten**\n\n{pruefung}\n\n{zusammenfassung}\n\n{hinweise}\n\n{vorzeichen}"
       },
       "hassio_confirm": {
-        "title": "Energiesteuerung gefunden",
-        "description": "Die App Energiesteuerung Motor l\u00e4uft unter {adresse}. Soll Home Assistant sie als Energiesteuerung einrichten? Danach zeigt die Seite Strom + W\u00e4rme ihre Werte."
+        "title": "DEWO Energiesteuerung gefunden",
+        "description": "Die App DEWO Energiesteuerung l\u00e4uft unter {adresse}. Soll Home Assistant sie als DEWO Energiesteuerung einrichten? Danach zeigt die Seite Strom + W\u00e4rme ihre Werte."
       },
       "griffe": {
         "title": "{titel}",
@@ -263,13 +263,13 @@
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt."
     },
     "abort": {
-      "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
+      "neustart": "Auf dem Ger\u00e4t liegt schon die DEWO Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
       "keine_zustaende": "Home Assistant meldet keinen einzigen Zustand.",
       "rechenfehler": "Die Einrichtung konnte nicht rechnen: {fehler}",
       "schreibfehler": "Der Entwurf konnte nicht geschrieben werden: {fehler}",
-      "single_instance_allowed": "Die Energiesteuerung ist schon eingerichtet. \u00c4ndern kannst du sie am Zahnrad des Eintrags.",
+      "single_instance_allowed": "Die DEWO Energiesteuerung ist schon eingerichtet. \u00c4ndern kannst du sie am Zahnrad des Eintrags.",
       "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
-      "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
+      "already_configured": "Die DEWO Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
       "entwurf_geschrieben": "Gespeichert ({dinge} Teile im Haus). Noch \u00e4ndert sich nichts. Wirksam wird es erst mit \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c.",
       "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten.",
@@ -489,7 +489,7 @@
       },
       "stellweg_test": {
         "title": "Schalt-Test",
-        "description": "**{name}**\n\n{was}\n\nErst nach einem bestandenen Test l\u00e4sst sich die Automatik einschalten."
+        "description": "**{name}**\n\n{was}"
       },
       "test_lauf": {
         "title": "Schalt-Test l\u00e4uft"
@@ -499,7 +499,7 @@
         "description": "**{name}**\n\n{stand}",
         "menu_options": {
           "scharf_an": "Einschalten",
-          "stellweg_test": "Noch einmal pr\u00fcfen",
+          "stellweg_test": "Noch einmal testen",
           "tests": "Alle Schalt-Tests ansehen",
           "init": "Zum Anfang"
         },

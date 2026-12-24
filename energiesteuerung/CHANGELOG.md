@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.51.0
+
+- Im Reiter Konfiguration musst du nichts mehr einstellen; die Schalter dort sind nur f&uuml;r Fachleute und jetzt erkl&auml;rt.
+- **Akkus:** Hausakku und Zusatzakku plant die App jetzt in einer gemeinsamen Rechnung, bis zu sieben Tage voraus. Bisher kam ein Akku nach dem anderen dran.
+- Warum ein Akku gerade wartet, l&auml;dt oder abgibt, steht in einem Satz auf seiner Kachel.
+- Kann die App einmal nicht gemeinsam rechnen, plant sie nach den bisherigen Regeln weiter und sagt es im Zeitstrahl oder im Systemcheck.
+- Bei einem kleinen Pufferspeicher startet die W&auml;rmepumpe jetzt fr&uuml;h genug, damit das Haus vor der Ruhezeit und in kalten N&auml;chten warm bleibt.
+- Hast du f&uuml;r die W&auml;rmepumpe eine Ruhezeit eingetragen, l&auml;dt sie den Pufferspeicher vorher noch einmal, statt mit halb leerem Speicher in die Ruhezeit zu gehen.
+- **Holz:** Reicht die W&auml;rmepumpe an kalten Tagen allein nicht f&uuml;r die n&ouml;tige Vorlauftemperatur, ruft der Plan rechtzeitig nach Holz, bevor das Haus ausk&uuml;hlt.
+- **Regel im Ger&auml;tefenster:** Sie nennt jetzt die Werte, die du eingestellt hast (Temperatur, Mindestlaufzeit, Untergrenze des Akkus), statt der Vorgaben oder &bdquo;einstellbar&ldquo;.
+- **Holz:** Die Zeit, ab der Holz n&ouml;tig ist, springt nicht mehr um viele Stunden, wenn die Sonne einen gro&szlig;en Pufferspeicher nur in der Mitte anw&auml;rmt.
+
 ## 0.50.0
 
 - Wunschtemperatur je Haus: Der Plan richtet sich danach, auch nach dem Urlaub. Bisher galten &uuml;berall dieselben Zahlen.

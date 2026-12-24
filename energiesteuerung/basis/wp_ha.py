@@ -2838,7 +2838,7 @@ def mutanten():
          ('Leistung: spaete Meldung ist ein Fehler', "        def _darf_warten(self, eid, m, _ziel):\n            return ", "        def _darf_warten(self, eid, m, _ziel):\n            return False and "),
          ('Leistung: jede Minute neu gesendet', "                if da or t - (_zahl(m.get('um')) or 0.0) < LEISTUNG_NOCHMAL_S:", "                if False:"),
          ('Leistung: Ablehnung stumm', "                self._leistung_hin = 'die Waermepumpe nimmt", "                _egal = 'die Waermepumpe nimmt"),
-         ('Leistung: kleine Leistung bleibt ohne Anheben', "            if f and (self._an or self._leistung_steht(self._z or {})):", "            if f and self._an:"),
+         ('Leistung: kleine Leistung bleibt ohne Anheben', "            if f and (self._an or self._leistung_steht(self._z or {}) or", "            if f and (self._an or"),
          ('Leistung: anheben steht schon, kein Lauf', "            if self._leistung_steht(zustand):", "            if False:"),
          ('Leistung: unlesbar haelt alles auf', "if 'leistung' in self.G and ak.ist_wert(W, self.G['leistung'][0]['entity']) is None:", "if False:"),
          ('Leistung: unlesbar verliert den Grundwert', "            return eid == getattr(self, '_leistung_weg', None)", "            return False"),
