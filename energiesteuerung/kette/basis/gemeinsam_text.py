@@ -7,7 +7,7 @@ aus der Rechensprache uebersetzt wurde, lesen zuerst dieses Feld: Zeitstrahl und
   satz(geraet, eintrag)          -> Satz mit Punkt oder None (kein brauchbares jetzt)
   eintragen(stellwege, gemeinsam) -> wie viele Zeilen einen Satz tragen; nur bei status OK und nur, wo das Wort der Zeile zur Entscheidung passt
   hinweis(gemeinsam)             -> ruhiger Satz beim Rueckfall oder None
-Arten: spaeter_teurer, jetzt_teuer, jetzt_billig, platz_fuer_sonne, vorrat_reicht, nichts_noetig, leer, voll, reserve.
+Arten: spaeter_teurer, jetzt_teuer, jetzt_billig, platz_fuer_sonne, vorrat_reicht, nichts_noetig, leer, voll, reserve, anschluss.
 Eintrag je Geraet: {jetzt: frei|halten|laden|liefern, kw, bis, weil: {art, um, ct_jetzt, ct_dann}, sonst_ct}. Alles ausser jetzt darf fehlen; ein Grund, der sich
 selbst widerspricht (spaeter teurer, aber der Preis sinkt), faellt weg, die Aussage bleibt. Uhrzeiten stehen in der Zone tz, ohne sie in der, die die Zeit selbst nennt. Wirft nie."""
 import datetime as dt
@@ -81,6 +81,8 @@ def _weil(tun, w, um, bis, jetzt):
         return 'weil Strom gerade g\u00fcnstig ist' if a is None else 'weil Strom gerade nur %s Cent kostet' % _cent(a)[0]
     if art == 'platz_fuer_sonne' and tun in ('halten', 'liefern'):
         return 'damit Platz f\u00fcr Sonnenstrom bleibt'
+    if art == 'anschluss' and tun in ('liefern', 'frei'):
+        return 'damit das Haus nicht zu viel auf einmal aus dem Netz zieht'
     if art == 'vorrat_reicht' and tun != 'laden':
         return 'der Vorrat reicht'
     if art == 'leer' and tun != 'liefern':
@@ -187,11 +189,14 @@ def spart(gemeinsam, geraet):
 def hinweis(gemeinsam):
     """Rueckfall: der bisherige Plan gilt, jedes Geraet einzeln gerechnet. Kein Alarm, nur ein Satz (das Alter setzt die Seite aus stand). Wirft nie."""
     try:
-        if not isinstance(gemeinsam, dict) or gemeinsam.get('status') != 'RUECKFALL':
+        if not isinstance(gemeinsam, dict):
             return None
-        g = gemeinsam.get('grund')
-        g = ' '.join(g.split()).rstrip('.')[:140] if isinstance(g, str) else ''
-        return 'Die App plant die Akkus gerade nach den einfachen Regeln statt gemeinsam' + (': ' + g if g else '') + '.'
+        a = [(n, ' '.join(d['grund'].split()).rstrip('.')[:140] if isinstance(d.get('grund'), str) else '') for n, d in (('Akkus', gemeinsam), ('W\u00e4rme', gemeinsam.get('waerme')))
+             if isinstance(d, dict) and d.get('status') == 'RUECKFALL']   # WAERME_MELDEN_V1: Akkus und Waerme fallen je fuer sich aus
+        if not a:
+            return None
+        g = a[0][1] if all(x[1] == a[0][1] for x in a) else '; '.join(x[1] for x in a if x[1])
+        return 'Die App plant die ' + ' und die '.join(x[0] for x in a) + ' gerade nach den einfachen Regeln statt gemeinsam' + (': ' + g if g else '') + '.'
     except Exception:   # noqa: BLE001
         return None
 
@@ -220,6 +225,7 @@ def _faelle():
         ('billig beim Abgeben: kein Grund', f('liefern', 'jetzt_billig', P), 'Der Akku gibt bis 17 Uhr Strom ab.'),
         ('jetzt teuer', f('liefern', 'jetzt_teuer', {'ct_jetzt': 31.4, 'ct_dann': 19.2, 'um': '2026-12-24T22:00:00+01:00'}), 'Der Akku gibt bis 17 Uhr Strom ab, weil Strom gerade 31 Cent kostet, um 22 Uhr nur 19.'),
         ('Platz', f('halten', 'platz_fuer_sonne'), 'Der Akku wartet bis 17 Uhr mit dem Laden, damit Platz f\u00fcr Sonnenstrom bleibt.'),
+        ('Grenze am Hausanschluss', dict(f('frei', 'anschluss'), kw=2.5), 'Der Akku versorgt das Haus, damit das Haus nicht zu viel auf einmal aus dem Netz zieht.'), ('Grenze beim Laden: kein Grund', f('laden', 'anschluss'), 'Der Akku l\u00e4dt bis 17 Uhr.'),
         ('jetzt teurer ohne spaeter', f('liefern', 'jetzt_teuer', {'ct_jetzt': 31.4}), 'Der Akku gibt bis 17 Uhr Strom ab, weil Strom gerade 31 Cent kostet.'),
         ('nichts noetig', f('halten', 'nichts_noetig'), 'Der Akku wird gerade nicht gebraucht.'), ('die Sonne laedt ihn', f('frei', 'platz_fuer_sonne'), 'Der Akku nimmt Sonnenstrom auf.'),
         ('die Sonne koennte ihn fuellen', dict(f('frei', 'platz_fuer_sonne'), kw=0.4), 'Der Akku versorgt das Haus, damit Platz f\u00fcr Sonnenstrom bleibt.'), ('gibt ab ohne Grund', dict(f('frei', None), kw=0.4), 'Der Akku versorgt das Haus.'),
@@ -258,7 +264,7 @@ def selbsttest():
         ck(s == soll, '%s: %s' % (name, s))
     alle = []
     for tun in ('frei', 'halten', 'laden', 'liefern'):
-        for art in ('spaeter_teurer', 'jetzt_teuer', 'jetzt_billig', 'platz_fuer_sonne', 'vorrat_reicht', 'leer', 'voll', 'reserve', 'nichts_noetig', None):
+        for art in ('spaeter_teurer', 'jetzt_teuer', 'jetzt_billig', 'platz_fuer_sonne', 'vorrat_reicht', 'leer', 'voll', 'reserve', 'nichts_noetig', 'anschluss', None):
             for ct in ({}, {'ct_jetzt': 19.0, 'ct_dann': 31.0}, {'ct_jetzt': 31.0, 'ct_dann': 19.0}, {'ct_jetzt': -12.34, 'ct_dann': 131.0}):
                 for bis in (None, '2026-12-24T12:00:00+01:00', '2026-12-24T17:15:00+01:00', '2026-12-31T17:15:00+01:00'):
                     for um in (None, '2026-12-24T17:15:00+01:00', '2026-12-30T17:45:00+01:00'):
@@ -287,6 +293,10 @@ def selbsttest():
     ck(eintragen(S, G(H, 'RUECKFALL')) == 0 and eintragen(S, None) == 0 and eintragen(None, G(H)) == 0 and eintragen(S, {'status': 'OK', 'geraete': []}) == 0 and hat(S) == [False], 'Rueckfall, fehlend oder kaputt: der bisherige Grund bleibt')
     ck(hinweis({'status': 'RUECKFALL', 'grund': 'die Rechnung wurde nicht rechtzeitig fertig.'}) == 'Die App plant die Akkus gerade nach den einfachen Regeln statt gemeinsam: die Rechnung wurde nicht rechtzeitig fertig.'
        and hinweis({'status': 'RUECKFALL', 'grund': None}) == 'Die App plant die Akkus gerade nach den einfachen Regeln statt gemeinsam.' and hinweis({'status': 'OK'}) is None and hinweis(None) is None, 'Hinweis nur beim Rueckfall')
+    W = lambda st, g=None, **x: hinweis(dict(x, waerme={'status': st, 'grund': g}))
+    ck([W('RUECKFALL', 'x', status='OK'), W('RUECKFALL', 'x', status='RUECKFALL', grund='x'), W('RUECKFALL', 'y', status='RUECKFALL', grund='x'), W('WIE_HEUTE', 'x', status='AUS'), W('WIE_HEUTE', 'y', status='RUECKFALL', grund='x')]
+       == ['Die App plant die W\u00e4rme gerade nach den einfachen Regeln statt gemeinsam: x.', 'Die App plant die Akkus und die W\u00e4rme gerade nach den einfachen Regeln statt gemeinsam: x.',
+           'Die App plant die Akkus und die W\u00e4rme gerade nach den einfachen Regeln statt gemeinsam: x; y.', None, 'Die App plant die Akkus gerade nach den einfachen Regeln statt gemeinsam: x.'], 'die Waerme faellt fuer sich aus, ein gleicher Grund steht einmal')
     from zoneinfo import ZoneInfo
     B_ = ZoneInfo('Europe/Berlin')
     ck(satz('hausakku', {'jetzt': 'halten', 'bis': '2026-12-24T23:30:00+00:00', 'weil': {'art': 'spaeter_teurer'}}, j, B_) == 'Der Akku spart bis morgen 0:30 Uhr Strom auf, weil Strom dann mehr kostet.'
@@ -308,8 +318,9 @@ MUTANTEN = (   # --mutanten: jede muss den Selbsttest rot machen
     ("Preise vertauscht", "tuple(_cent(b, a))", "tuple(_cent(a, b))"), ("vergangenes Ende bleibt stehen", "bis is not None and bis <= jetzt", "False"),
     ("Satz fuer etwas anderes als gestellt", "e.get('jetzt') in PASST.get((sw, z.get('wort')), ())", "True"), ("Satz ueber das Ende hinaus", "bis is not None and ab >= bis or", "False or"),
     ("Satz ohne Ende an jeder Zeile", "i and bis is None or", "False or"), ("Satz auch beim Rueckfall", "or gemeinsam.get('status') != 'OK'", ""),
-    ("Hinweis auch ohne Rueckfall", "or gemeinsam.get('status') != 'RUECKFALL'", ""), ("Grund der Zeile ueberschrieben", "z['satz'] = s", "z['satz'] = z['grund'] = s"),
+    ("Hinweis auch ohne Rueckfall", "and d.get('status') == 'RUECKFALL'", ""), ("Waerme faellt still aus", ", ('W\\u00e4rme', gemeinsam.get('waerme'))", ","), ("Grund der Zeile ueberschrieben", "z['satz'] = s", "z['satz'] = z['grund'] = s"),
     ("morgen ohne Tag", "'morgen ' if n == 1 else", ""), ("Laden, damit Platz bleibt", "art == 'platz_fuer_sonne' and tun in ('halten', 'liefern')", "art == 'platz_fuer_sonne'"),
+    ("Grenze am Anschluss beim Laden", "art == 'anschluss' and tun in ('liefern', 'frei')", "art == 'anschluss'"),
     ("billig beim Abgeben", "art == 'jetzt_billig' and tun in ('halten', 'laden')", "art == 'jetzt_billig'"), ("NaN ist eine Zahl", "math.isfinite(x) else None", "True else None"),
     ("Weltzeit bleibt Weltzeit", "t if tz is None else t.astimezone(tz)", "t"), ("frei mit Grenze gilt als frei", "{'entladen_max_w', 'laden_max_w'} & set(z.get('zusatz') or {})", "False"),
     ("frueheres Wort unbekannt", "w = dict(w, art='jetzt_teuer')", "pass"), ("Ende der Entscheidung als Ende des Vorrats", "_uhr(um, jetzt) if um is not None else '')   #", "_uhr(um or bis, jetzt) if um or bis else '')   #"),

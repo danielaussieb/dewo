@@ -490,17 +490,20 @@ def rahmen_absicht(E, out, a, sw):
         return
     R = out['R']; q = out['q']; n_ = min(_RAHMEN_VIERTEL, len(q))
     deckel = float(_VT_ANLAGE.einstellung('evcc_reserve_max_w')[0])   # Einstellung je Standort (Katalog V39), der Treiber deckelt zusaetzlich hart
-    lief = bool(E.get('sg4') and E.get('verdichter'))
+    lief = bool(E.get('sg4') and E.get('verdichter')); schaltet = _VT_ANLAGE.stellweg('sg_ready').get('steller') not in (None, 'niemand') and _sw_an('sg_ready')   # schaltet sie niemand oder ist sie eingetragen, aber noch nicht eingeschaltet, startet sie nicht nach dem Plan, und das Auto braucht keine Sonne abzugeben (sonst gaebe es sie in jedem geplanten Viertel ab)
     af = a.get('auto_frei') if isinstance(a.get('auto_frei'), dict) else {}
-    hp = af.get('auto_hart_pct')
+    hp = af.get('auto_hart_pct'); pg = gem_auto_zusatz(E)   # GEMEINSAM_AUTO_V1 (vt_15): je Ladepunkt laden (mit Preisgrenze) | nicht | egal
+    ah = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}; hebt = ah.get('viertel') or []; aw = ah.get('leistung_w') or [1000.0 * float((E.get('direkt') or {}).get('aufnahme_kw') or 0.0)] * len(hebt)   # ohne Puffer steht die Anhebung nicht in R['wp_an']
     zeilen = []
     for i in range(n_):
-        startet = wp_frei(out, i) and not (lief if i == 0 else bool(R['wp_an'][i - 1]))   # SELBST_HEIZT_V1: ihr eigener Regler startet auch ohne Ueberschuss
+        startet = schaltet and wp_frei(out, i) and not (lief if i == 0 else bool(R['wp_an'][i - 1]))   # SELBST_HEIZT_V1: ihr eigener Regler startet auch ohne Ueberschuss
         w = int(round(min(max(0.0, R['wp_el'][i]) * 4000.0, deckel) / _RAHMEN_RUND_W) * _RAHMEN_RUND_W) if startet else 0
+        if schaltet and i < len(hebt) and hebt[i] and not (E.get('verdichter') if i == 0 else hebt[i - 1]): w = max(w, int(round(min(max(0.0, aw[i]), deckel) / _RAHMEN_RUND_W) * _RAHMEN_RUND_W))   # RAHMEN_ANHEBUNG_V1: sonst naehme das Auto die Sonne, auf die die Anhebung wartet
         z = {'reserve_w': w}
         if isinstance(hp, (int, float)) and not isinstance(hp, bool) and 0 <= hp <= 100:
             z['prioritaet_soc'] = int(round(hp))
+        if pg: z['preisgrenzen'] = pg
         zeilen.append({'ab': iso(q[i]), 'bis': iso(q[i] + dt.timedelta(minutes=15)), 'wort': 'rahmen', 'zusatz': z,
-                       'grund': ('W\u00e4rmepumpe startet: %d W f\u00fcrs Haus frei' % w) if w else 'keine Reserve n\u00f6tig'})
+                       'grund': ' . '.join(x for x in (('W\u00e4rmepumpe startet: %d W f\u00fcrs Haus frei' % w) if w else '', gem_auto_satz(E)) if x) or 'keine Reserve n\u00f6tig'})
     st_ = str(a.get('status') or 'OK')
     sw['evcc_rahmen'] = {'platz': 'auto', 'status': 'OK' if st_.startswith('OK') else 'FEHLER: %s' % st_[:110], 'zeilen': zeilen}

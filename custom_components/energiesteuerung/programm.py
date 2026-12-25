@@ -66,11 +66,11 @@ def teile(hass, knopf):
 
 def eigene(hass, e):
     """EIGENE_NIE_V1: ist die Entity eine der App selbst (Knopf, Anzeige)? Was diese Integration nur weitergibt, ist keine: die umgerechneten Messwerte (es_norm) und die Zahl
-    und die Messwerte des direkt verbundenen Ohmpilot (ohmpilot_ha.py); sein Schalter "Leistung stellen" bleibt der App."""
+    und die Messwerte des direkt verbundenen Ohmpilot (ohmpilot_ha.py), die Messwerte aus evcc (evcc_ha.py); sein Schalter "Leistung stellen" bleibt der App."""
     k = er.async_get(hass).async_get(e) if isinstance(e, str) else None
     if k is None or k.platform != 'energiesteuerung' or '.es_norm_' in e:
         return False
-    return not (str(k.unique_id).startswith('ohmpilot_') and k.domain in ('number', 'sensor'))
+    return not (str(k.unique_id).startswith('evcc_direkt_') or str(k.unique_id).startswith('ohmpilot_') and k.domain in ('number', 'sensor'))
 
 
 def startet(marke, tk, entity, optionen=None):

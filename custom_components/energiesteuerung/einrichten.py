@@ -327,6 +327,8 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
                 f['hilfe'] = text(weg + 'data_description.%s' % n) or (f.get('description') or {}).get('hilfe') or ''
         benennen(F, 'step.%s.' % sid)
         aus['felder'] = F
+        if getattr(s.flow, '_evcc_z', None):   # EVCC_DIREKT_V1: in Home Assistant gibt es diese Werte erst nach dem Uebernehmen
+            aus['dazu'] = {e: {k: v for k, v in z.items() if k in ('entity_id', 'state', 'attributes')} for e, z in s.flow._evcc_z.items()}   # noqa: SLF001
         gr = getattr(s.flow, 'grenzen', None) or {}
         if sid == 'satz':
             aus['kurz'] = getattr(s.flow, 'kurz', None) or []
@@ -494,13 +496,15 @@ async def seite_anlegen(hass, entry) -> None:
 
     from . import gesicht as _g
     datei = os.path.join(_g.ORDNER_JS, SEITE_DATEI)
-    if _g._STATIC not in hass.data or not await hass.async_add_executor_job(os.path.isfile, datei) or frontend.async_panel_exists(hass, SEITE_PFAD):   # noqa: SLF001
+    v = await hass.async_add_executor_job(_g._md5_8, datei) if _g._STATIC in hass.data and await hass.async_add_executor_job(os.path.isfile, datei) else None   # noqa: SLF001
+    _g.seite_frei(hass, SEITE_PFAD)   # SEITE_BLEIBT_V1: ab hier ohne await bis zum Anmelden
+    if v is None or frontend.async_panel_exists(hass, SEITE_PFAD):
         LOGGER.error('Einrichtungsseite /%s nicht angelegt -- es gilt der Dialog', SEITE_PFAD)
         return
     await panel_custom.async_register_panel(
-        hass, frontend_url_path=SEITE_PFAD, webcomponent_name=SEITE_ELEMENT, module_url='%s/%s?v=%s' % (_g.STATIC_URL, SEITE_DATEI, await hass.async_add_executor_job(_g._md5_8, datei)),   # noqa: SLF001
+        hass, frontend_url_path=SEITE_PFAD, webcomponent_name=SEITE_ELEMENT, module_url='%s/%s?v=%s' % (_g.STATIC_URL, SEITE_DATEI, v),
         require_admin=True, config={'zurueck': _g.PANEL_PFAD}, config_panel_domain=DOMAIN)
-    entry.async_on_unload(lambda: frontend.async_remove_panel(hass, SEITE_PFAD, warn_if_unknown=False))
+    entry.async_on_unload(lambda: _g.seite_abmelden(hass, entry, SEITE_PFAD))
     knoepfe_weg(entry)
 
 

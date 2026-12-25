@@ -290,7 +290,11 @@ def haus_live(ha, H, jetzt):
         if not e:
             continue
         try:
-            L, seit = haus_laeufe(ha.history(e, a, jetzt), a, jetzt)
+            r = ha.history(e, a, jetzt)
+            w_ = {'kW': 1000.0, 'MW': 1000000.0}.get((ha.state(e).get('attributes') or {}).get('unit_of_measurement'))   # STECKDOSE_KW_V1 (Paket 52): die Geschichte traegt keine Einheit; wie lese_pv_live
+            if w_:
+                r = [(t, None if haus_zahl(v) is None else haus_zahl(v) * w_) for t, v in r]
+            L, seit = haus_laeufe(r, a, jetzt)
             out[g] = {'laeufe': L, 'laeuft_seit': seit}
         except Exception as x:
             out[g] = {'fehler': str(x)[:80]}
@@ -403,6 +407,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
             live = haus_live(ha, H, jetzt)
         if intent is None:
             intent = (intent_holen(ha)[0] if ha is not None else None) or {}
+        if intent: E['_anmeldung'] = intent   # GEMEINSAM_GERAETE_V1 (vt_14) plant mit derselben Lesung
         geb = set(E.get('buchung') or {})
         info = {}; res_ = []; fehler = []; fehler_a = []
         namen = set(H['geraete'])

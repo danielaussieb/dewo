@@ -18,17 +18,20 @@ GEMEINSAM = True
 GEM_TAGE = 7
 GEM_ZEIT_S = 10.0          # laenger rechnet der Loeser nicht (gemessen 0,1 bis 0,5 s); was er bis dahin hat, gilt, wenn es ein fertiger Plan ist
 GEM_NACH_S = 5.0           # so lang darf danach geglaettet und begruendet werden; dann bleibt der Plan, wie er ist
+GEM_ZUSAMMEN_S = 40.0      # GEM_FRIST_V1: so lang duerfen Geraete, Waerme und Akkus zusammen rechnen. Die App bricht den Planer nach 90 s ab, die Suche davor (vt_02) nimmt bis zu 34 (SUCHE2_MAX_S)
+GEM_AKKU_S = 8.0            # davon bleibt so viel fuer die Akkus
 GEM_LUECKE_CT = 0.05       # so nah am Optimum hoert er auf
 GEM_WARTEN_CT_H = 0.005    # bei gleichem Preis lieber jetzt abgeben; mehr wuerde jede Ladung verteuern, die erst spaeter gebraucht wird
 GEM_WARTEN_ZUSATZ_CT_H = 0.02   # derselbe Betrag fuer den Zusatzakku, nur groesser: tragen beide Akkus das Haus gleich teuer, liefert er zuerst und am Stueck. Mit gleichem Betrag war es gleichgueltig, wer wann traegt, und er schaltete im Oktober zwoelfmal am Tag
 GEM_LIEFER_KWH = 0.1        # fuer weniger beginnt der Zusatzakku keine Lieferung ...
-GEM_LIEFER_CT = 0.5         # ... wenn es hoechstens so viel kostet, sie wegzulassen
+GEM_LIEFER_CT = 1.0         # ... wenn es hoechstens so viel kostet, sie wegzulassen: ein Betrag fuer alle Reste eines Plans zusammen, sonst summieren sie sich
 GEM_HALTEN_CT = Z4B_ENTLADE['min_spread_ct']   # SPREAD_1CT_V1 (Betreiber): fuer weniger als 1 ct je kWh wird nichts aufgehoben
 GEM_TOTBAND_KWH = Z4B_ENTLADE['totband_kwh'] * DT_H   # haelt er in einem Viertel weniger als das zurueck, gibt er frei
 GEM_LUECKE_VIERTEL = 8     # so lang darf eine Luecke sein, die geschlossen wird, wenn das weniger kostet als der Wechsel
 GEM_RUNDEN = 12
-GEM_RISIKO = 0.0            # so stark zaehlt, dass die Sonne besser kommt als vorhergesagt und Aufgehobenes dann nicht mehr hineinpasst (1 = der Erwartungswert). AUS: 30 Wochen brachten 0,63 EUR (Streuung 0,56), dafuer gab er am 24.12. 7:37 bei 21 ct frei, was abends 33 ct kostete
-GEM_GRUND = (('Loeser fehlt', 'das Rechenpaket fehlt in dieser App (highspy)'), ('Hausregel', 'der gemeinsame Plan h\u00e4tte eine Hausregel verletzt'), ('keine Loesung: Time', 'die Rechnung wurde nicht rechtzeitig fertig'),
+GEM_RISIKO = 0.0            # so stark zaehlt, dass die Sonne besser kommt als vorhergesagt und Aufgehobenes dann nicht mehr hineinpasst (1 = der Erwartungswert). AUS: 35 dunkle Wochen brachten 3,3 ct je Woche (Standardfehler 1,9), dafuer gab er in 22 statt 9 von 265 Plaenen des ersten Hauses billig frei, was er spaeter teurer kaufte
+GEM_SONNE_REST = 0.05       # kann die restliche Sonne von heute hoechstens um diesen Teil des Speichers danebenliegen, zaehlt dabei der naechste Tag
+GEM_GRUND = (('Loeser fehlt', 'in dieser App fehlt ein Rechenbaustein'), ('Hausregel', 'der gemeinsame Plan h\u00e4tte eine Hausregel verletzt'), ('keine Loesung: Time', 'die Rechnung wurde nicht rechtzeitig fertig'), ('Zeit:', 'die Rechnung wurde nicht rechtzeitig fertig'),
              ('keine Loesung', 'die Rechnung fand keinen Plan in allen Grenzen'))
 GEM_RUHE_CT = 1.0           # so viel darf alles Glaetten in einem Plan zusammen kosten (HALTEN_GLATT_V1 nahm 4 ct; an 43 Haeusern verschenkte das 1 ct je Plan); 0,5 schaltet in trueben Wochen doppelt so oft um
 GEM_JETZT_CT = 0.4          # davon hoechstens so viel fuer das, was der Akku JETZT tut (mit GEM_TEIL_CT zusammen 0,5, REGELN 7): der ganze Betrag verschenkte in 11 von 129 fremden Lagen 0,5 bis 1,6 ct in einem Viertel
@@ -36,6 +39,7 @@ GEM_TEIL_CT = 0.1           # so viel darf es kosten, im laufenden Viertel ganz 
 GEM_MARGE_CT = 0.2          # Aufschlag je kWh Laden aus dem Netz: fuer Bruchteile eines Cents wird nicht geladen
 GEM_FRUEH_CT_H = 0.02       # eine Stunde spaeter aus dem Netz laden: bei gleichem Preis lieber jetzt (der heutige Preis steht fest, der der naechsten Nacht ist geschaetzt)
 GEM_BEGINN_CT = 1.0         # was ein Beginn einer Netzladung (mit seinem Ende) im Plan kostet
+GEM_GRENZE_CT = 1000.0      # ANSCHLUSS_AKKU_V1: je kWh ueber der Grenze am Hausanschluss: teurer als alles, was der Akku sonst mit ihr verdienen koennte
 
 
 def _gem_kern():
@@ -67,7 +71,9 @@ def _gem_wochenreihe(E, out, bis):
 def _gem_sonne(E, out, W, platz, eta):
     """je Kalendertag des Plans: (letztes Viertel mit Sonnenueberschuss, so voll wird der Speicher an dem Tag; wie weit die Sonne dieses Tages neben der Vorhersage liegen kann, kWh). Klarer Himmel und
     dichte Wolken sind gut vorhersagbar, der Wechsel dazwischen nicht (Betreiber 24.12.: der Risikofaktor haengt am Wetter). platz = kWh zwischen Untergrenze und voll. Ein Tag zaehlt nur, wenn ueberlaufende
-    Sonne wirklich fehlen wuerde: nicht, wenn er den Speicher auch von leer fuellt (das weiss der Plan schon), und nicht, wenn der volle Speicher vor dem naechsten Vollwerden gar nicht leer wird."""
+    Sonne wirklich fehlen wuerde: nicht, wenn er den Speicher auch von leer fuellt (das weiss der Plan schon), und nicht, wenn der volle Speicher vor dem naechsten Vollwerden gar nicht leer wird.
+    Nur der naechste Tag: verlieren kann er das Aufgehobene nur einmal, und morgen wird neu gerechnet (jeden Tag gezaehlt, gab er am 24.12. um 7:37 bei 21 ct frei, was abends 33 ct kostete).
+    Ein Rest Sonne am Nachmittag, der kaum danebenliegen kann (GEM_SONNE_REST), ist nicht der naechste Tag, sonst verdeckte er morgen"""
     from basis import pv_streuung
     pv = {}; k = {}; q = out['q'][0].astimezone(TZ); R = out['R']; h = q.date()
     for i in range(N):
@@ -89,7 +95,7 @@ def _gem_sonne(E, out, W, platz, eta):
         return True
     ab = [-1] + [k[d] for d in sorted(k)]; zaehlt = {d: eta * sum(u for u in U[a + 1:k[d] + 1] if u > 0) < platz and fehlt(k[d]) for a, d in zip(ab, sorted(k))}
     s = pv_streuung.streuung(tage, klar_kwh=(E.get('pv_band') or {}).get('klar_kwh_monat'), heute=h, rest_kwh=pv.get(h))
-    return [(k[d], s[d.isoformat()]) for d in sorted(k) if d.isoformat() in s and zaehlt[d]]
+    return [(k[d], s[d.isoformat()]) for d in [d for d in sorted(k) if d != h or eta * s.get(d.isoformat(), 0.0) > GEM_SONNE_REST * platz][:1] if d.isoformat() in s and zaehlt[d]]
 
 
 def _gem_liefer(E, out, jetzt, W):
@@ -102,9 +108,9 @@ def _gem_liefer(E, out, jetzt, W):
         K = lieferplan_kennwerte(e)
         if _SPEICHER_SCHUTZ or _RUHEVERLUST: K = ss_kennwerte(e, K)
         kap = K['kap_kwh']; jetzt_kwh = float(e['soc']) / 100.0 * kap; unter = float(p['untergrenze']) / 100.0 * kap; s_ = K.get('schutz_pct', 0.0) / 100.0 * kap
-        pvh = ss_pv_pct(e, out, jetzt, K); eigen = [x / 100.0 * kap for x in pvh]; hs = sum(out['R']['pv'][i] for i in range(N) if pvh[i] > 0)
-        f_ = sum(eigen) / hs if hs > 1e-9 else 0.0; morgen = jetzt.astimezone(TZ).date() + dt.timedelta(days=1)   # seine Prognose kennt heute und morgen; danach dieselbe Ausbeute je kWh vom Dach
-        zu = [eigen[i] if out['q'][i].astimezone(TZ).date() <= morgen else f_ * out['R']['pv'][i] for i in range(N)] + [f_ * w[1] for w in W]; dts = [DT_H] * N + [w[0] for w in W]
+        pvh = ss_pv_pct(e, out, jetzt, K); eigen = [x / 100.0 * kap for x in pvh]; fm = eigene_form(out['R'], out['q']); hs = sum(fm[i] for i in range(N) if pvh[i] > 0)
+        f_ = sum(eigen) / hs if hs > 1e-9 else 0.0; morgen = jetzt.astimezone(TZ).date() + dt.timedelta(days=1)   # seine Prognose kennt heute und morgen; danach dieselbe Ausbeute je kWh vom Dach (ohne Dach-PV nach dem Sonnenstand, EIGENE_SONNE_V1)
+        zu = [eigen[i] if out['q'][i].astimezone(TZ).date() <= morgen else f_ * fm[i] for i in range(N)] + [f_ * w[1] for w in W]; dts = [DT_H] * N + [w[0] for w in W]
         verl = [K['ruhe_w'] / 1000.0 * d for d in dts]
         # b = Bahn ohne jede Lieferung, c = Bahn, wenn alles Freie sofort herausginge: tiefer darf er nie stehen. Bis zur naechsten eigenen Sonne (T, wie ss_cap_kwh) haelt er den Schutz;
         # danach darf ihn nur noch der Ruheverlust darunter ziehen (dann laedt das Nachladen, z5_delta2)
@@ -139,6 +145,11 @@ def gem_pruefe(o):
     return v
 
 
+def gem_rest(E, hoechstens=math.inf, danach=0.0):
+    """GEM_FRIST_V1: so viele Sekunden darf dieser Schritt noch rechnen; danach = so viel bleibt fuer die folgenden. Ohne Beginn (halten_und_laden setzt ihn) gilt nur hoechstens"""
+    return min(hoechstens, E['_gem_bis'] - time.time() - danach) if E.get('_gem_bis') else hoechstens
+
+
 def gem_strom(E, out):
     """-> der Plan mit Halten, Netzladen und Lieferung des Zusatzakkus aus einer Rechnung, oder None (dann rechnet der bisherige Weg; out['gemeinsam'] sagt warum). Wirft nie."""
     if not GEMEINSAM:
@@ -162,8 +173,10 @@ def gem_strom(E, out):
     return o
 
 
-def _gem_rechnen(E, out):
-    kern = _gem_kern(); R0 = out['R']; pr = [float(x) for x in out['preis']]; q = out['q']; jetzt = out.get('jetzt') or q[0]
+def _gem_haus(E, out, dazu=None):
+    """-> (Haus fuer basis/gemeinsam.py, was _Gem zum Uebersetzen braucht). dazu: {Schritt: kWh}, was Bausteine (vt_14) dort hoechstens zusaetzlich ziehen -- alle Grenzen, die an der Last
+    haengen, bekommen diesen Platz; ohne dazu steht hier Zahl fuer Zahl das Haus der Akkus allein"""
+    R0 = out['R']; pr = [float(x) for x in out['preis']]; q = out['q']; jetzt = out.get('jetzt') or q[0]
     eta = float(E['eta']); kap = kap_plan(E); s0 = kap * float(E['soc_pct']) / 100.0; fl = float(out.get('floor_haus_kwh', out['floor_kwh'])); deckel = float(out['deckel_kwh'])
     pm = P['akku_p_max_kw']; em = P['akku_entlade_max_kw']; zyk = float(P['opt_zyklus_eur_kwh']) * 100.0; ak = E.get('anschluss_kw')
     if ak is not None:
@@ -171,12 +184,14 @@ def _gem_rechnen(E, out):
         ak = _an.plan_kw(ak)
     W = _gem_wochenreihe(E, out, jetzt + dt.timedelta(days=GEM_TAGE)); K = N + len(W); dts = [DT_H] * N + [w[0] for w in W]
     L = _gem_liefer(E, out, jetzt, W)
+    zl = [float((dazu or {}).get(k, 0.0)) for k in range(K)]
     aa = auto_am_akku(E); abw = set(out.get('_akku_wp') or ())
     S = [R0['akku_ein'][i] + R0['export'][i] for i in range(N)]; D = [R0['akku_aus'][i] + R0['netz'][i] for i in range(N)]   # was der Akku laden koennte, was Akku oder Netz tragen
+    zuf = [R0['akku_ein'][i] if D[i] > 1e-6 else 0.0 for i in range(N)]   # laedt und gibt er im selben Viertel (die Waermepumpe laeuft nur einen Teil davon), sind es zwei Fluesse: gegeneinander verrechnet ginge die Ladung verloren
     an_netz = [0.0 if aa else min(D[i], R0['auto_netz'][i]) for i in range(N)]                                              # das Auto am Auto-Deckel: immer Netz
     fest = [(R0['wp_an'][i] or R0['wp_el'][i] > 1e-9) and i not in abw for i in range(N)]                                    # hier laeuft die Waermepumpe nach ihrer Regel: der Akku gibt genau, was optimiere() gab
     auto = [R0['auto'][i] > 1e-9 and not aa for i in range(N)]
-    B = [R0['akku_aus'][i] if fest[i] else max(0.0, min(D[i] - an_netz[i], em * DT_H)) for i in range(N)]                    # was der Hausakku hoechstens gibt
+    B = [R0['akku_aus'][i] if fest[i] else max(0.0, min(D[i] + zl[i] - an_netz[i], em * DT_H)) for i in range(N)]                    # was der Hausakku hoechstens gibt
     muss = [R0['akku_aus'][i] if fest[i] or auto[i] else 0.0 for i in range(N)]
     # ---- Laden aus dem Netz: nur wo es heute schon erlaubt ist und wo ein spaeteres Viertel den Verlust und die Abnutzung traegt
     nl_aus = netzladen_aus(E); p_nl = _nl_max_kw(E); voll = _nl_voll(); nkw = [0.0] * K; prw = pr + [w[3] for w in W]; hoch = -1e9
@@ -185,7 +200,7 @@ def _gem_rechnen(E, out):
         if not nl_aus and hoch * eta - prw[i] - zyk * eta >= GEM_MARGE_CT - 1e-9:
             if i >= N: nkw[i] = p_nl if netto_w[i - N] <= 0 else 0.0
             elif (i in abw or not (R0['wp_an'][i] or R0['wp_el'][i] > 1e-9)) and R0['auto'][i] <= 1e-9 and R0['export'][i] <= 1e-6 and R0['ohm'][i] <= 1e-6:
-                nkw[i] = p_nl if ak is None else (0.0 if voll and D[i] + pm * DT_H > ak * DT_H + 1e-9 else max(0.0, min(p_nl, ak - D[i] / DT_H)))
+                nkw[i] = p_nl if ak is None else (0.0 if voll and D[i] + zl[i] + pm * DT_H > ak * DT_H + 1e-9 else max(0.0, min(p_nl, ak - (D[i] + zl[i]) / DT_H)))
         hoch = max(hoch, prw[i])
     ei = out.get('einsp'); einsp = [P['einspeisung_eur'] * 100.0 if ei is None else ei['v'][i] * 100.0 for i in range(N)] + [P['einspeisung_eur'] * 100.0] * len(W)
     mittel = sum(pr) / N; ende = (mittel * eta - zyk) if W else float(E.get('akku_ende_eur', eta * mittel / 100.0)) * 100.0
@@ -195,33 +210,57 @@ def _gem_rechnen(E, out):
     ende = min(ende, sum(p_ * h_ for p_, h_ in tag) / sum(h_ for _, h_ in tag) - zyk)
     Dw = [max(0.0, -x) for x in netto_w]; Sw = [max(0.0, x) for x in netto_w]
     s_ = s0; geht = []   # so hoch kommt der Akku ohne Netz hoechstens: unter seiner Untergrenze gestartet, darf die Rechnung nicht mehr verlangen (die Sonne geht zuerst in alles, was gerade laeuft)
-    for i in range(N): s_ = min(max(deckel, s0), s_ + eta * min(pm * DT_H, max(0.0, S[i] - D[i]))) - muss[i]; geht.append(s_)
+    for i in range(N): s_ = min(max(deckel, s0), s_ + eta * max(zuf[i], min(pm * DT_H, max(0.0, S[i] - D[i] - zl[i])))) - muss[i]; geht.append(s_)
     unten = [min(fl, R0['soc'][i], geht[i]) - 1e-4 for i in range(N)]
-    akku = dict(name='hausakku', jetzt_kwh=s0, min_weich=False, min_kwh=unten + unten[-1:] * len(W), max_kwh=max(deckel, s0) + 1e-4, laden_kw=pm,
-                entladen_kw=[b / DT_H for b in B] + [min(em, d / w[0]) for d, w in zip(Dw, W)], entladen_min_kwh=muss + [0.0] * len(W), eta_laden=eta, eta_entladen=1.0, verschleiss_ct=zyk, warten_ct_h=GEM_WARTEN_CT_H, ende_ct=ende)
+    akku = dict(name='hausakku', jetzt_kwh=s0, min_weich=False, min_kwh=unten + unten[-1:] * len(W), max_kwh=max(deckel - 0.02, s0) + 1e-4, laden_kw=pm,
+                entladen_kw=[b / DT_H for b in B] + [min(em, (d + z_) / w[0]) for d, w, z_ in zip(Dw, W, zl[N:])], entladen_min_kwh=muss + [0.0] * len(W), eta_laden=eta, eta_entladen=1.0, verschleiss_ct=zyk, warten_ct_h=GEM_WARTEN_CT_H, ende_ct=ende)
+    if max(zuf) > 0: akku['zufluss_kwh'] = [eta * z_ for z_ in zuf] + [0.0] * len(W)
     wert = mittel - zyk - einsp[0] / eta   # was eine kWh im Akku mehr wert ist als dieselbe Sonne eingespeist
     if GEM_RISIKO and wert > 0: akku['ueberlauf'] = [dict(k=k, streuung_kwh=eta * s, ct=GEM_RISIKO * wert) for k, s in _gem_sonne(E, out, W, max(deckel, s0) - fl, eta)]
     if max(nkw) > 0: akku['netz'] = dict(max_kw=nkw, min_kwh=NETZLADEN_MIN_KWH, beginn_ct=GEM_BEGINN_CT, marge_ct=GEM_MARGE_CT, frueh_ct_h=GEM_FRUEH_CT_H, laeuft=_nl_laeuft(E, out), fein=N)
     else: akku['netzladen'] = False
-    U = [[0.0 if fest[i] or not l['da'][i] else _gem_u(l, D[i] - an_netz[i], R0['haushalt'][i]) for i in range(N)] + [min(d, l['pm'] / 1000.0 * w[0]) if l['an'] and l['da'][N + i] else 0.0 for i, (d, w) in enumerate(zip(Dw, W))] for l in L]
+    U = [[0.0 if fest[i] or not l['da'][i] else _gem_u(l, D[i] + zl[i] - an_netz[i], R0['haushalt'][i] + zl[i]) for i in range(N)] + [min(d + zl[N + i], l['pm'] / 1000.0 * w[0]) if l['an'] and l['da'][N + i] else 0.0 for i, (d, w) in enumerate(zip(Dw, W))] for l in L]
     sp = [akku] + [dict(name=l['id'], jetzt_kwh=l['jetzt'], min_weich=False, min_kwh=l['lo'], max_kwh=l['kap'], reserve_kwh=l['hoch'], fein=0, laden_kw=0.0, entladen_kw=[u / d for u, d in zip(U[j], dts)], eta_laden=1.0, eta_entladen=1.0,
                         zufluss_kwh=l['zu'], verlust_kwh=l['verl'], warten_ct_h=GEM_WARTEN_ZUSATZ_CT_H, netzladen=False, ende_ct=min(prw) if L else 0.0) for j, l in enumerate(L)]
-    haus = dict(dt_h=dts, strom=dict(preis_ct=prw, einspeisung_ct=einsp, pv_kwh=S + Sw, last_kwh=D + Dw, netz_max_kw=[(d + nkw[i] * dts[i]) / dts[i] + 1e-6 if d + nkw[i] > 0 else 0.0 for i, d in enumerate(D + Dw)],
+    haus = dict(dt_h=dts, strom=dict(preis_ct=prw, einspeisung_ct=einsp, pv_kwh=[s_ - z_ for s_, z_ in zip(S, zuf)] + Sw, last_kwh=D + Dw, netz_max_kw=[(d + zl[i] + nkw[i] * dts[i]) / dts[i] + 1e-6 if d + zl[i] + nkw[i] > 0 else 0.0 for i, d in enumerate(D + Dw)],
                                      netz_min_kwh=an_netz + [0.0] * len(W)), stromspeicher=sp)
     if ei is not None and ei['gq'] != float('inf'): haus['strom']['einspeise_max_kw'] = ei['gq'] / DT_H
-    r = kern.loese(haus, zeit_s=GEM_ZEIT_S, luecke_ct=GEM_LUECKE_CT, luecke=1e-4)
+    return haus, dict(voll={u['k'] for u in akku.get('ueberlauf') or ()}, S=S, D=D, B=B, an_netz=an_netz, fest=fest, auto=auto, U=U, L=L, s0=s0, fl=fl, eta=eta, deckel=deckel, pr=pr, prw=prw, pm=pm, em=em, nl_aus=nl_aus, tage=round(sum(dts) / 24.0, 1))
+
+
+def _gem_rechnen(E, out):
+    kern = _gem_kern(); haus, d = _gem_haus(E, out)
+    r = kern.loese(haus, zeit_s=max(1.0, gem_rest(E, GEM_ZEIT_S, 3.0)), luecke_ct=GEM_LUECKE_CT, luecke=1e-4)
     if r['status'] != 'OK':
         return None, r['status']
-    z = _Gem(E, out, r, dict(S=S, D=D, B=B, an_netz=an_netz, fest=fest, auto=auto, U=U, L=L, s0=s0, fl=fl, eta=eta, deckel=deckel, pr=pr, prw=prw, pm=pm, em=em, nl_aus=nl_aus, tage=round(sum(dts) / 24.0, 1)))
-    return z.plan(), None
+    if E.get('anschluss_last_kw') is not None: r, d['unter'] = _gem_anschluss(E, haus, r, kern)
+    return _Gem(E, out, r, d).plan(), None
+
+
+def _gem_anschluss(E, haus, r, kern):
+    """ANSCHLUSS_AKKU_V1 (Fund 24.12., Paket 52): ist eine Grenze am Hausanschluss eingetragen, hilft der Akku dort, wo das Haus sonst mehr zoege; ein Geraet, das vt_14 im Vertrauen darauf gelegt hat,
+    stand sonst ohne ihn da. Mehr als die Grenze bleibt nur, was auch beide Akkus nicht tragen koennen. -> (Loesung, {Viertel: so viel kWh darf dort hoechstens aus dem Netz kommen})"""
+    from basis import anschluss as _an
+    g = _an.plan_kw(E['anschluss_last_kw']); K = len(haus['dt_h']); s = haus['strom']; zuviel = lambda o: sum(max(0.0, x - g * DT_H) for x in o['netz'][:N])
+    rechne = lambda s_: kern.loese(dict(haus, strom=s_), zeit_s=max(1.0, gem_rest(E, GEM_ZEIT_S, 3.0)), luecke_ct=GEM_LUECKE_CT, luecke=1e-4)
+    if zuviel(r) > 1e-3:   # erst: wie wenig geht es ueberhaupt? Danach ist das eine Grenze und kein Preis, sonst stuende er in jeder Begruendung
+        w = rechne(dict(s, netz_weich_kw=[g] * N + [None] * (K - N), netz_weich_ct=GEM_GRENZE_CT))
+        if w['status'] == 'OK' and zuviel(w) < zuviel(r) - 1e-3:
+            w = rechne(dict(s, netz_max_kw=[min(m, max(g, w['netz'][k] / DT_H) + 1e-5) if k < N else m for k, m in enumerate(s['netz_max_kw'])]))
+            if w['status'] == 'OK': r = w
+    m = r['rechner'].m; u = {}
+    for k, j in enumerate(r['rechner'].g['imp'][:N]):   # auch das Glaetten danach bleibt darunter
+        u[k] = max(g * DT_H, r['netz'][k]) + 1e-5
+        if u[k] < m.hi[j]: r['rechner'].grenze(j, m.lo[j], u[k])
+    return r, u
 
 
 class _Gem:
     """aus der Loesung den Plan machen: Wechsel sparen, vorwaerts rechnen wie die Geraete, begruenden"""
 
     def __init__(self, E, out, r, d):
-        self.E, self.out, self.r, self.d = E, out, r['rechner'], d; self.x = r['x']; self.ct = r['ct']; self.info = r; self.h = self.r.g['stromspeicher'][0]; self.zus = self.r.g['stromspeicher'][1:]; self.n = 0; self.ende = time.time() + GEM_NACH_S; self.pin = (); self.rest = GEM_RUHE_CT   # so viel darf alles Glaetten zusammen kosten, nicht jeder Schritt
-        self.r.fest(self.x)
+        self.E, self.out, self.r, self.d = E, out, r['rechner'], d; self.x = r['x']; self.ct = r['ct']; self.info = r; self.h = self.r.g['stromspeicher'][0]; self.zus = self.r.g['stromspeicher'][1:]; self.n = 0; self.ende = time.time() + gem_rest(E, GEM_NACH_S); self.pin = (); self.lose = False; self.knapp = r.get('fertig') == 'Time limit reached'; self.rest = GEM_RUHE_CT   # so viel darf alles Glaetten zusammen kosten, nicht jeder Schritt
+        self.r.fest(self.x); self.lo0, self.hi0 = list(self.r.m.lo), list(self.r.m.hi)
         self._nachrechnen(self.r.rechne())
 
     def _nachrechnen(self, o):
@@ -240,13 +279,23 @@ class _Gem:
 
     def versuch(self, grenzen):
         """dieselbe Aufgabe mit anderen Grenzen {Spalte: (lo, hi)} -> Loesung oder None; die Grenzen kommen danach zurueck"""
-        if time.time() > self.ende: return None
+        if time.time() > self.ende: self.knapp = True; return None
         alt = {j: (self.r.m.lo[j], self.r.m.hi[j]) for j in grenzen}; self.n += 1
         try:
             for j, (lo, hi) in grenzen.items(): self.r.grenze(j, lo, hi)
             o = self.r.rechne(); return o if o['status'] == 'OK' else None
         finally:
             for j, (lo, hi) in alt.items(): self.r.grenze(j, lo, hi)
+
+    def statt(self, g):
+        """was es mehr kostet (ct), wenn jetzt g gilt; nur fuer die Begruendung, danach rechnet niemand mehr. Passt es nicht zu den geglaetteten Vierteln danach, vergleicht er zwei Plaene ohne Glaetten"""
+        o = None if self.lose else self.versuch(g); ct = self.ct
+        if o is None:
+            self.lose = True   # ab hier gilt das Glaetten fuer keinen Speicher mehr
+            for j, (lo, hi) in enumerate(zip(self.lo0, self.hi0)):
+                if self.r.m.lo[j] != lo or self.r.m.hi[j] != hi: self.r.grenze(j, lo, hi)
+            o = self.versuch(g); a = self.versuch({j: (self.x[j] - 1e-6, self.x[j] + 1e-6) for j in g}) if o else None; ct = a['ct'] if a else None
+        return None if o is None or ct is None else round(max(0.0, o['ct'] - ct), 2)
 
     def zwang(self, ks, wort):
         """Grenzen, die in den Vierteln ks 'halten' oder 'frei' erzwingen; frei heisst: er traegt, was der Zusatzakku dort nicht gibt, solange etwas darin ist (nicht: was der hoechstens
@@ -260,10 +309,10 @@ class _Gem:
         return g
 
     def umkehr(self, x):
-        """um wie viel ct je kWh haelt er hoechstens teurer, als er davor schon hergegeben hat (seit der Akku zuletzt voll wurde)? Im besten Plan gibt es das nicht: dieselbe kWh brachte spaeter mehr"""
+        """um wie viel ct je kWh haelt er hoechstens teurer, als er davor schon hergegeben hat (seit der Akku zuletzt voll wurde oder werden konnte)? Im besten Plan gibt es das nicht: dieselbe kWh brachte spaeter mehr"""
         d = self.d; h = self.h; frei = math.inf; o = 0.0
         for k, w in enumerate(self.zustand(x)):
-            if x[h['lad'][k]] + (x[h['nl'][k]] if h['nl'] else 0.0) > 1e-3 and x[h['soc'][k]] >= d['deckel'] - 0.05: frei = math.inf
+            if k - 1 in d['voll'] or (x[h['lad'][k]] + (x[h['nl'][k]] if h['nl'] else 0.0) > 1e-3 and x[h['soc'][k]] >= d['deckel'] - 0.05): frei = math.inf   # voll, oder die Sonne macht ihn vielleicht voll (GEM_RISIKO)
             if w == 'halten': o = max(o, d['pr'][k] - frei)
             if x[h['ent'][k]] > GEM_TOTBAND_KWH and not d['fest'][k] and not d['auto'][k]: frei = min(frei, d['pr'][k])
         return o
@@ -329,6 +378,7 @@ class _Gem:
 
     def brocken(self):
         """einzelne Viertel, fuer die der Zusatzakku nur wegen eines Rests umschalten wuerde, fallen weg oder haengen sich an eine andere Lieferung; was gerade laeuft, darf auslaufen"""
+        rest = GEM_LIEFER_CT
         for l, z in zip(self.d['L'], self.zus):
             nein = set()
             for _ in range(GEM_RUNDEN):
@@ -341,7 +391,8 @@ class _Gem:
                 if m is None: break
                 ks = L[m]; w = len(ks) + 1; nein.add(ks[0]); von = L[m - 1][-1] + w if m else 0; bis = L[m + 1][0] - w if m + 1 < len(L) else N   # nur neben der vorigen und der naechsten Lieferung ist noch Platz
                 g = {z['ent'][i]: (0.0, 0.0) for i in set(range(max(0, von), bis)) | set(ks)}; o = self.versuch(g)
-                if o is None or o['ct'] - self.ct > GEM_LIEFER_CT: continue
+                if o is None or o['ct'] - self.ct > rest: continue
+                rest -= max(0.0, o['ct'] - self.ct)
                 for a in g: self.r.grenze(a, 0.0, 0.0)
                 self.x, self.ct = o['x'], o['ct']
 
@@ -368,7 +419,7 @@ class _Gem:
         if zu_teuer(): zurueck(*nun)
 
     def plan(self):
-        E, out, d = self.E, self.out, self.d; self.glaetten(); x = self.x; Z = self.zustand(x); R0 = out['R']; R = {k: (list(v) if isinstance(v, list) else v) for k, v in R0.items()}
+        E, out, d = self.E, self.out, self.d; self.glaetten(); knapp = self.knapp; x = self.x; Z = self.zustand(x); R0 = out['R']; R = {k: (list(v) if isinstance(v, list) else v) for k, v in R0.items()}
         kann = _ab_akku_kann(); stufen = kann is None or 'entladen_grenze' in kann; eta = d['eta']; s = d['s0']; gr = []; liste = []; kwh = 0.0; zus_r = [0.0] * N; lief = {l['id']: {} for l in d['L']}; nlr = [0.0] * N; s2 = [l['jetzt'] for l in d['L']]
         for i in range(N):   # vorwaerts, so wie die Geraete es tun
             nl = x[self.h['nl'][i]] if Z[i] == 'laden' else 0.0; ent2 = 0.0
@@ -386,7 +437,7 @@ class _Gem:
                 elif Z[i] in ('halten', 'laden'):   # passt der letzte Rest des Netzladens nicht mehr hinein, haelt er; frei gaebe er zum billigsten Preis der Nacht wieder her
                     a = min(kannst, x[self.h['ent'][i]])
                     if a < GEM_TOTBAND_KWH: a = 0.0   # ein paar Watt durchlassen ist keine Entscheidung
-                    if not stufen: a = kannst if a > 0.5 * kannst else 0.0
+                    if not stufen: a = kannst if a > 0.5 * kannst or d['D'][i] - ent2 > d.get('unter', {}).get(i, math.inf) + 1e-3 else 0.0   # halb kann er nicht: unter der Grenze am Hausanschluss dann ganz
                     if kannst - a > 1e-6: w = a / DT_H * 1000.0
                 else: a = kannst
             s = s + (sonne + nl) * eta - a
@@ -403,6 +454,8 @@ class _Gem:
         o['_gem'] = [self._grund(R, gr[k], k) for k in range(N)]
         o['_gem_bahn'] = {l['id']: {k: l[k] for k in ('jetzt', 'kap', 'hoch', 'zu', 'verl')} for l in d['L']}; o['_gem_liefer'] = lief; o['_gem_liefer_bis'] = {l['id']: l['bis'] for l in d['L']}
         o['gemeinsam'] = {'status': 'OK', 'grund': None, 'stand': iso(out.get('jetzt') or out['q'][0]), 'tage': d['tage'], 'offen_ct': round(self.info['offen_ct'], 2), 'geraete': self._warum(R, gr, lief)}
+        if knapp:   # die Zeit war um, bevor der Plan fertig war (nicht erst bei der Begruendung danach): er gilt, ist aber nicht der beste oder nicht geglaettet. Der Systemcheck meldet es, wenn es einen Tag lang so bleibt
+            a_ = ((E.get('vorplan') or {}).get('gemeinsam') or {}).get('knapp_seit'); o['gemeinsam']['knapp_seit'] = a_ if isinstance(a_, str) else o['gemeinsam']['stand']
         return o
 
     def _wert_netzladen(self):
@@ -434,8 +487,9 @@ class _Gem:
         """je Speicher: was er jetzt tut, bis wann, warum, und was die naechstbeste Entscheidung in diesem Viertel mehr kosten wuerde (ct)"""
         d = self.d; q = self.out['q']; pr = d['pr']; g = {}
         wort = lambda i: 'laden' if R['netzladen'][i] > 0 else ('halten' if gr[i] is not None else 'frei')
-        w0 = wort(0); e = next((i for i in range(1, N) if wort(i) != w0 and (R['akku_aus'][i] > 1e-6 or wort(i) != 'frei')), None); sp, p, vo = self._spaeter(R, 0); sonst = None
-        if w0 == 'halten': weil = {'art': 'spaeter_teurer' if sp is not None else None, 'um': iso(q[sp]) if sp is not None else None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None if p is None else round(p, 1)}; zw = self.zwang([0], 'frei')
+        ende = lambda gleich: next((i for i in range(1, N) if not gleich(i) and (i + 1 >= N or not gleich(i + 1))), None)   # ein einzelnes Viertel dazwischen beendet nichts, auch das Diagramm zeigt es nicht
+        w0 = wort(0); e = ende(lambda i: wort(i) == w0 or (wort(i) == 'frei' and R['akku_aus'][i] <= 1e-6)); sp, p, vo = self._spaeter(R, 0); sonst = None
+        if w0 == 'halten': weil = {'art': 'spaeter_teurer' if sp is not None else None, 'um': iso(q[sp]) if sp is not None else None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None if p is None else round(p, 1)}; zw = {j: (lo, self.hi0[j]) for j, (lo, _) in self.zwang([0], 'frei').items()}   # die Obergrenze der Aufgabe, nicht die vom Glaetten
         elif w0 == 'laden': weil = {'art': 'jetzt_billig', 'um': iso(q[sp]) if sp is not None else None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None if p is None else round(p, 1)}; zw = {j: (0.0, 0.0) for j in (self.h['nl'][0], self.h['z'][0])}
         else:
             leer = R['soc'][0] <= d['fl'] + 0.05; vollj = R['soc'][0] >= d['deckel'] - 0.05
@@ -446,20 +500,20 @@ class _Gem:
                 if nn is None and nt is not None: weil = {'art': 'platz_fuer_sonne' if GEM_RISIKO and sum(R['akku_ein'][1:nt]) > 0.01 else None}
                 else: weil = {'art': 'vorrat_reicht', 'um': iso(q[vo]) if vo < N else None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None} if nn is None else {'art': 'jetzt_teuer', 'um': iso(q[nn]), 'ct_jetzt': round(pr[0], 1), 'ct_dann': round(pr[nn], 1)}
                 if not (d['fest'][0] or d['auto'][0]): zw = self.zwang([0], 'halten')
+                if zw and d['D'][0] - sum(li_.get(0, 0.0) for li_ in lief.values()) > d.get('unter', {}).get(0, math.inf) + 1e-3: weil = {'art': 'anschluss'}; zw = None   # hier darf er gar nicht halten
             elif leer: weil = {'art': 'leer'}
             elif vollj: weil = {'art': 'voll'}
             else: weil = {'art': 'platz_fuer_sonne' if R['akku_ein'][0] > 0 else 'nichts_noetig'}
         if zw:
-            o = self.versuch(zw); sonst = None if o is None else round(max(0.0, o['ct'] - self.ct), 2)
+            sonst = self.statt(zw)
         kw = R['netzladen'][0] / DT_H if w0 == 'laden' else R['akku_aus'][0] / DT_H
         g['hausakku'] = {'jetzt': w0, 'kw': round(kw, 2), 'bis': iso(q[e]) if e is not None else None, 'weil': weil, 'sonst_ct': sonst}
         for l, z in zip(d['L'], self.zus):
-            li = lief[l['id']]; an = 0 in li; e = next((i for i in range(1, N) if (i in li) != an), None); nach = sorted(li); sonst = None
-            if an: weil = {'art': 'jetzt_teuer', 'um': None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None}; o = self.versuch({z['ent'][0]: (0.0, 0.0)})
+            li = lief[l['id']]; an = 0 in li; e = ende(lambda i: (i in li) == an); nach = sorted(li); sonst = None
+            if an: weil = {'art': 'jetzt_teuer', 'um': None, 'ct_jetzt': round(pr[0], 1), 'ct_dann': None}; sonst = self.statt({z['ent'][0]: (0.0, 0.0)})
             else:
                 weil = {'art': 'reserve'} if l['frei'] <= 1e-3 else ({'art': 'spaeter_teurer', 'um': iso(q[nach[0]]), 'ct_jetzt': round(pr[0], 1), 'ct_dann': round(pr[nach[0]], 1)} if nach else {'art': 'nichts_noetig'})
-                o = self.versuch({z['ent'][0]: (self.r.m.hi[z['ent'][0]],) * 2, **({z['ab'][0]: (1.0, 1.0)} if z['ab'][0] is not None else {})}) if l['frei'] > 1e-3 and self.r.m.hi[z['ent'][0]] > 1e-6 else None
-            if o is not None: sonst = round(max(0.0, o['ct'] - self.ct), 2)
+                if l['frei'] > 1e-3 and self.hi0[z['ent'][0]] > 1e-6: sonst = self.statt({z['ent'][0]: (self.hi0[z['ent'][0]],) * 2, **({z['ab'][0]: (1.0, 1.0)} if z['ab'][0] is not None else {})})
             g['zusatzakku' if len(d['L']) == 1 else l['id']] = {'jetzt': 'liefern' if an else 'halten', 'kw': round(li.get(0, 0.0) / DT_H, 2), 'bis': iso(q[e]) if e is not None else None, 'weil': weil, 'sonst_ct': sonst}
         return g
 

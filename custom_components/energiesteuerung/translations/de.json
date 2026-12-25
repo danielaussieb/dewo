@@ -27,6 +27,16 @@
         "title": "\ud83c\udfe0 Was fehlt?",
         "description": "Sag uns, was im Bild fehlt. Die App zeigt es dann im Bild. Planen und schalten kann sie es nicht."
       },
+      "evcc": {
+        "title": "L\u00e4uft bei dir evcc?",
+        "description": "Steuert evcc deine Wallbox, liest die App dort mit: wann dein Auto l\u00e4dt und wie viel noch fehlt. So steht es im Plan.\n\nOhne evcc lass das Feld leer und geh weiter.",
+        "data": {
+          "adresse": "Adresse von evcc"
+        },
+        "data_description": {
+          "adresse": "So, wie du evcc im Browser \u00f6ffnest, zum Beispiel http://evcc.local:7070"
+        }
+      },
       "stufe2": {
         "title": "\ud83c\udf9b\ufe0f Was darf die App schalten?",
         "description": "Eingeschaltet wird hier noch nichts, und du kannst es sp\u00e4ter \u00e4ndern ({offen})."
@@ -260,7 +270,9 @@
       "relais_gleich": "Das ist dasselbe Relais wie oben. Zum Sperren braucht es ein zweites.",
       "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht.",
       "zeitfenster": "Bitte so schreiben: 22:00-06:00, 13:00-15:00.",
-      "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt."
+      "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
+      "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
+      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die DEWO Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -629,7 +641,8 @@
           "anlage_dach": "\u2600\ufe0f Solarmodule",
           "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
           "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was",
-          "ohmpilot": "\u2668\ufe0f Ohmpilot direkt verbinden"
+          "ohmpilot": "\u2668\ufe0f Ohmpilot direkt verbinden",
+          "evcc": "\ud83d\ude97 evcc direkt verbinden"
         },
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
@@ -640,7 +653,8 @@
           "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
           "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
           "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers",
-          "ohmpilot": "Fronius-Heizstab ohne Umweg \u00fcber den Wechselrichter lesen und stellen"
+          "ohmpilot": "Fronius-Heizstab ohne Umweg \u00fcber den Wechselrichter lesen und stellen",
+          "evcc": "Auto und Wallbox ohne die evcc-Integration in den Plan holen"
         }
       },
       "anlage_wert": {
@@ -788,6 +802,18 @@
         "data_description": {
           "nenn_w": "Steht auf dem Typenschild des Heizstabs. Mehr wird nie eingestellt."
         }
+      },
+      "evcc": {
+        "title": "evcc direkt verbinden",
+        "description": "Die App liest evcc dann selbst, ohne die evcc-Integration: Auto, Hausakku, Netz und PV. Die Werte erscheinen am Ger\u00e4t \u201eevcc\u201c.\n\nWas davon in den Plan kommt, w\u00e4hlst du danach unter \u201eTeil hinzuf\u00fcgen oder \u00e4ndern\u201c.{doppelt}",
+        "data": {
+          "adresse": "Adresse von evcc",
+          "entfernen": "Verbindung entfernen"
+        },
+        "data_description": {
+          "adresse": "So, wie du evcc im Browser \u00f6ffnest, zum Beispiel http://evcc.local:7070",
+          "entfernen": "Das Ger\u00e4t evcc verschwindet dann aus Home Assistant. Nutzt der Plan seine Werte, fehlt das Auto darin."
+        }
       }
     },
     "progress": {
@@ -848,7 +874,8 @@
       "ohm_nenn": "Bitte die h\u00f6chste Leistung in Watt eintragen, zwischen 100 und 20000.",
       "preis_euro": "Das ist weniger als 1 Cent. Meinst du Euro? 0,18 Euro sind 18 Cent. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
-      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten."
+      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten.",
+      "evcc_schon_da": "Home Assistant kennt evcc schon. Diese Werte gelten, eine zweite Verbindung braucht es nicht."
     },
     "abort": {
       "erledigt": "{text}",

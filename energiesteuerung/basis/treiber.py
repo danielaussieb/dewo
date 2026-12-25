@@ -62,6 +62,7 @@ WEG_AB_MIN = 10            # RUECKKEHR_V1: so lange ohne Lauf heisst 'die Steuer
 HAND_PAUSE_S = 900.0       # Vorgabe, wenn der Stellweg kein hand_pause_s nennt (Betriebsentscheidung des Nutzers, offen) [BEREINIGT_V1]
 SPERRE_WARTE_S = 20.0      # so lange wartet ein Lauf auf die Geraete-Sperre, dann Ausfall dieses Laufs (gemeldet)
 LAUF_MAX_S = 300.0         # Gesamt-Zeitgrenze je Lauf (an das Geraet gereicht)
+KANN_FRISCH_S = 3600.0     # ENDE_KANN_V1: so lange gilt nach dem Ende, was das Geraet zuletzt konnte (wie im evcc-Treiber)
 STELLER = ('eigen', 'evcc', 'ha_profil', 'niemand')
 MARKER = 'SCHARF_OK'
 _OK = re.compile(r'^OK\b')
@@ -424,6 +425,21 @@ def stellweg_holen(name, gereicht=None, anlage_mod=None):
     return sw, 'Steller %s' % sw['steller']
 
 
+def _loslassen(name, geraet, zustand, erg, darf, d):
+    """PREISGRENZE_V1: stellt der Treiber gerade nicht, nimmt er zurueck, was ohne ihn weiterwirkt (heute nur die Preisgrenze in evcc). Wirft nie."""
+    if not hasattr(geraet, 'loslassen') or not darf or not _marker_noch(d):
+        return
+    try:
+        w = geraet.loslassen(zustand)
+    except Exception as e:
+        w = {'ok': False, 'gesendet': False, 'fehler': fehler_text(e)}
+    if w is None:
+        return
+    _journal(name, geraet, d, None)   # STELLJOURNAL_V1
+    erg['geschrieben'] = bool(w.get('gesendet'))
+    erg['meldungen'].append('zurueckgenommen: %s' % w.get('text') if w.get('ok') else 'nicht zurueckgenommen: %s' % w.get('fehler'))
+
+
 def hand_pause_s(sw):
     return float(sw.get('hand_pause_s', HAND_PAUSE_S))
 
@@ -693,9 +709,11 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     # 4. zweiter Schreiber / nicht stellbar
     if ist.get('zweiter'):
         erg['status'] = 'STOPP: zweiter Schreiber: %s -- stellt nicht mehr' % ist['zweiter']
+        _loslassen(name, geraet, zustand, erg, darf, d)
         return
     if ist.get('stellbar') is False:
         erg['status'] = 'STOPP: %s -- stellt nicht' % (ist.get('grund') or 'Geraet nicht stellbar')
+        _loslassen(name, geraet, zustand, erg, darf, d)
         return
     # 5. Handvorrang: Pause fuer hand_pause_s, gilt weiter, auch wenn das Geraet inzwischen zurueckfaellt
     pause = hand_pause_s(sw)
@@ -716,6 +734,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
             wer = 'Handvorrang' if not weg else 'die Steuerung war %d min aus, in der Zeit wurde das Geraet umgestellt; sie wartet noch' % weg
             erg['status'] = 'PAUSE: %s -- %s (seit %.0f s, Pause %.0f s) -- nichts geschrieben' % (
                 wer, re.sub('^Hand: ', '', str(zustand.get('hand_grund'))) if weg else zustand.get('hand_grund'), dauer, pause)
+            _loslassen(name, geraet, zustand, erg, darf, d)
             return
         mel.append('Handpause vorbei (%.0f s): %s -- Ist uebernommen' % (dauer, zustand.get('hand_grund')))
         zustand['zuletzt'] = None
@@ -725,12 +744,14 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     # 6. Stellweg fehlt in der guten Absicht: gar nicht stellen
     if fehlt:
         erg['status'] = 'NICHT GESTELLT: %s' % ga
+        _loslassen(name, geraet, zustand, erg, darf, d)
         return
     # 7. Faehigkeit (nie ein stiller Ersatz)
     nein, fm = pruefe_faehig(geraet, soll)
     mel.extend(fm)
     if nein:
         erg['status'] = 'ABGELEHNT: %s (%s) -- nichts geschrieben' % (nein, soll['quelle'])
+        _loslassen(name, geraet, zustand, erg, darf, d)
         return
     # 8. Schutzregeln (nur zum Normalzustand hin)
     soll, sm = schutz_anwenden(sw, soll, schutz_impl, lage)
@@ -837,8 +858,23 @@ def beenden(name, geraet, scharf=False, gereicht=None, ordner=None, t=None, anla
                     sp.lassen()
     except Exception as e:
         erg['status'] = 'FEHLER: Beenden: %s' % fehler_text(e)
+    kann = _kann_zuletzt(d, erg['treiber'], t)
+    if kann:
+        erg['faehigkeiten'] = kann
     _kanal(d, erg)
     return erg
+
+
+def _kann_zuletzt(d, treiber, t):
+    """ENDE_KANN_V1: was das Geraet laut dem Bericht davor kann (hoechstens KANN_FRISCH_S alt, derselbe Treiber), sonst None. Ohne das nennt der letzte Bericht vor
+    einem Neustart nichts, und der erste Plan danach haelt einen Akku fuer nicht ladbar, den er eben noch geladen hat. Wirft nie."""
+    try:
+        k, _g = json_lesen(os.path.join(d, 'kanal.json'))
+        if k['treiber'] == treiber and isinstance(k['faehigkeiten'], dict) and 0 <= (t - parse_iso(k['stand'])).total_seconds() <= KANN_FRISCH_S:
+            return k['faehigkeiten']
+    except Exception:   # noqa: BLE001 -- unbekannt: wie bisher, der Plan nimmt weniger an
+        pass
+    return None
 
 
 # ---------------- Selbsttest ----------------

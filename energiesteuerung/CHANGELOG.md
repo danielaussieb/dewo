@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.53.0
+
+- **Haushaltsger&auml;te:** Die App plant ihren Start zusammen mit den Akkus. Ein angesagter Start wandert nicht mehr.
+- **Haushaltsger&auml;te:** Die empfohlene Startzeit nennt, was der Lauf wirklich kostet. Strom aus dem Akku, der sp&auml;ter aus dem Netz nachgekauft wird, z&auml;hlt mit dessen Preis.
+- **Haushaltsger&auml;te:** &bdquo;Nur zu diesen Zeiten&ldquo; gilt jetzt &uuml;berall, auch bei der Anmeldung am Handy und in der Empfehlung.
+- **Zusatzakku:** Er schaltet rund ein F&uuml;nftel seltener, bei gleichen Kosten. Bekommt man f&uuml;r Netzstrom Geld, gibt er nichts ab.
+- **Autos an evcc:** Kennt die App die Fahrten eines Autos seit sieben Tagen, gibt sie evcc eine Preisgrenze vor, wenn Laden jetzt billiger ist als sp&auml;ter. evcc f&uuml;hrt weiter Wallbox, Ladeziel und Ladelimit. Wer selbst an der Grenze dreht, hat 6 Stunden Ruhe vor der App.
+- **Ladeplan aus evcc:** Ein Ladeplan in evcc (Prozent oder kWh) steht mit genau den Vierteln und der Menge im Plan, die evcc selbst w&auml;hlt.
+- **Autos im Plan:** &bdquo;Mit min. laden&ldquo;, Reserve, Puffer und Mindeststand aus evcc z&auml;hlen jetzt mit.
+- **Grenze am Hausanschluss** (nur wenn eingetragen): Haushaltsger&auml;te, Stromheizungen, W&auml;rmepumpe und das Vorladen der Autos weichen gro&szlig;en Lasten aus, und der Hausakku hilft dort mit, wo das Haus sonst zu viel z&ouml;ge.
+- **Urlaub:** Die App rechnet mit der Temperatur, die du dir f&uuml;rs Haus w&uuml;nschst, statt immer mit 20 &deg;C. Die Grenze gegen Ausk&uuml;hlen liegt nie &uuml;ber deiner Wunschtemperatur.
+- **T&auml;glicher Pflichtlauf:** Soll er fr&uuml;h am Tag fertig sein, beginnt er rechtzeitig am Vorabend.
+- **Hausakku:** Steht er &uuml;ber seinem Ladeziel, l&auml;uft die Steuerung weiter. Bisher galt der Plan dann als fehlerhaft.
+- **Laden aus dem Netz:** Stellt Home Assistant oder evcc den Hausakku, l&auml;dt er mit seiner eingetragenen Leistung statt mit h&ouml;chstens 5 kW.
+- **Ruhezeit der W&auml;rmepumpe:** Die App f&uuml;llt den Puffer vorher, damit das Haus die Ruhezeit warm &uuml;bersteht.
+- **Zusatzakku:** Seine Gr&ouml;&szlig;e l&auml;sst sich angeben, zum Beispiel mit einer Zusatzbatterie. Ohne Angabe rechnet die App wie bisher mit 1 kWh.
+- **Zusatzakku mit eigenen Modulen:** Die App plant ihn jetzt auch in einem Haus ohne Anlage auf dem Dach mit seiner eigenen Sonne.
+- **W&auml;rmepumpe:** F&auml;llt nur die Meldung aus, ob sie l&auml;uft, gilt 20 Minuten lang der letzte Zustand. Bisher hielt der Plan den Puffer dann f&uuml;r voll und sperrte sie.
+- **W&auml;rmepumpe ohne Puffer neben einer Wallbox:** F&uuml;r ihren geplanten Lauf bleibt Sonne frei, das Auto nimmt nicht alles.
+- **Neustart der App,** w&auml;hrend der Hausakku &uuml;ber evcc billigen Strom l&auml;dt: Sie plant das Laden gleich weiter. Bisher konnte der erste Plan danach es vergessen und den Akku bis zum n&auml;chsten Plan nur halten.
+- **Ladeplan aus einem evcc bis 0.206:** Es nennt nur Anfang und Ende. Die App plant dazwischen die billigsten Viertel bis zum Ziel, so wie evcc selbst l&auml;dt.
+- **W&auml;rmepumpe an einem kleinen Puffer:** Hat er sein Ladeziel erreicht, endet der Lauf. Bisher verl&auml;ngerte ihn jeder neue Plan.
+- **&Auml;lteres evcc (bis 0.206):** Was die App dort einstellt, gilt jetzt auch als eingestellt. Bisher meldete sie einen Fehler, obwohl es stand.
+- **Haus ohne Puffer:** L&auml;uft die W&auml;rmepumpe schon mit Sonne, bricht der Plan nicht mehr ab, nur weil der Rest der Sonne k&uuml;rzer ist als ihre Mindestlaufzeit.
+- **Raumf&uuml;hler:** Meldet er einen Tag lang nichts, rechnet der Plan ohne ihn statt mit dem alten Wert.
+- **T&auml;glicher Pflichtlauf:** Antwortet Home Assistant gerade nicht, gilt er nicht mehr als erledigt. Die App liest sp&auml;ter nach.
+- **Kleine Akkus:** Auch Akkus mit weniger als 1 kW Ladeleistung laden jetzt aus dem Netz, wenn der Strom billig ist.
+- **Haus mit Puffer ohne Holzkessel:** Fehlt W&auml;rme, sagt die App, ab wann.
+- **Kachel Hausakku:** Der Satz nennt dieselbe Uhrzeit wie der Zeitplan. Schafft der Rechner den gemeinsamen Plan einen Tag lang nicht rechtzeitig, steht es im Systemcheck.
+
 ## 0.52.0
 
 - **Zeitplan:** Jedes Ger&auml;t steht nur noch einmal da, auch eine Wallbox, die zus&auml;tzlich als Messpunkt eingetragen ist. Eine Nachtspeicherheizung steht nur noch so lange als ladend da, bis sie voll ist.

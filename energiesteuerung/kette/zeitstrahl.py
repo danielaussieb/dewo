@@ -809,6 +809,7 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         hw_ = basis_gemeinsam_text.hinweis(ge_)
         if hw_:
             roh['gemeinsam']['hinweis'] = hw_
+            if not ge_.get('stand') and isinstance(ge_.get('waerme'), dict): roh['gemeinsam']['stand'] = ge_['waerme'].get('stand')   # WAERME_MELDEN_V1: ohne Hausakku traegt nur die Waerme ein Alter
     if A_.get('akku_blind'):   # AKKU_BLIND_ANZEIGE_V1 (V19, Paket 46): der Plan rechnet ohne den Hausakku -- die Seite sagt es ueber dem Diagramm
         roh['hinweis'] = str(A_['akku_blind'])[:200] + '.'
     if isinstance(A_.get('urlaub'), dict):   # URLAUB_ALLE_V1 (Paket 48): die Karte Urlaub sagt, was der Plan daraus macht
@@ -1532,6 +1533,8 @@ def selftest():
     pg_ = [plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, gemeinsam=x_)), Plz, jetzt, [], None).get('gemeinsam') for x_ in (ge_, dict(ge_, status='OK'), 'x', None)]
     chk('GEMEINSAM_TEXT_V1: Rueckfall traegt einen Satz und den Stand, sonst nur das Feld', pg_[0].get('hinweis', '').endswith(' statt gemeinsam: Zeit reicht nicht.') and pg_[0]['stand'] == ge_['stand'] and 'hinweis' not in pg_[1]
         and pg_[2:] == [None, None] and 'hinweis' not in ge_)
+    pw_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, gemeinsam={'status': 'AUS', 'grund': 'kein Hausakku', 'waerme': dict(ge_)})), Plz, jetzt, [], None).get('gemeinsam')
+    chk('WAERME_MELDEN_V1: faellt nur die Rechnung der Waerme aus, steht auch das samt Alter ueber dem Bild', 'W\u00e4rme' in pw_.get('hinweis', '') and pw_['stand'] == ge_['stand'], pw_)
     ga_ = {'stand': jetzt.isoformat(), 'status': 'OK', 'stellwege': {n_: {'status': 'OK', 'zeilen': [{'ab': jetzt.isoformat(), 'bis': None, 'wort': 'halten', 'zusatz': {}, 'grund': 'roh x_y', **({'satz': 'Der Akku ist leer.'} if n_ == 'd2' else {})}]} for n_ in ('d2', 'hausakku')}}
     chk('GEMEINSAM_TEXT_V1: der Satz ersetzt den Grund, ohne ihn bleibt der alte', [x_['grund'].split(' \u00b7 ')[-1] for x_ in pa_absicht(jetzt.timestamp() + 1, ga_, None, '/nichts', '/nichts')[0]] == ['Der Akku ist leer.', 'roh x_y'])
     Pbl = dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='x'), reihen=dict(Pz['reihen'], soc=[0.0] * len(Pz['zeiten'])))

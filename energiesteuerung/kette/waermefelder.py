@@ -2933,7 +2933,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
     null = [0.0] * 48
     ERGEBNIS = {'lauf': plan.get('lauf'), 'zeiten': achse, 't_aussen': t_aussen, 'ghi': ghi, 'waermebedarf_kwh': bedarf,
                 'stehverlust_kwh': list(null), 'solar_kwh': list(null), 'abbrand_kwh': list(null), 'quelle': 'open-meteo',
-                'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1), 'bedarf_haus_48h_kwh': round(sum(bedarf), 1),
+                'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1), 'bedarf_haus_48h_kwh': round(sum(bedarf), 1), 'bedarf_bezug_c': round(normal, 2),   # URLAUB_WUNSCH_V1: der Verteiler zieht die Absenkung im Urlaub von derselben Temperatur ab
                 'bedarf_quelle': ('%s, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
                                   'der Prognose), nie negativ%s' % ('WF_ANGABE_V1: mit Puffer aus Angaben' if mit_puffer else 'WF_OHNE_PUFFER_V1: ohne Puffer', kw_k, kq, normal, nq,
                                                                     ', %d h ueber der Heizgrenze %.0f C ohne Bedarf' % (sum(warm), grenze) if any(warm) else ''))[:300]}

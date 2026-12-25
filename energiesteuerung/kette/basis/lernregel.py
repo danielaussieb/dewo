@@ -50,6 +50,7 @@ LERNER = {
     'profile': ('Stromverlauf der Haushaltsgeraete', None, 'modell.py'),
     'ruheverlust': ('Ruheverlust der Speicher', 'alles', 'verteiler.py'),
     'ladungen': ('Groesse der Autoladungen', 'alles', 'verteiler.py'),
+    'fahrten': ('Fahrten der Autos', 'alles', 'verteiler.py'),   # GEMEINSAM_AUTO (vt_15): Abfahrt, Ankunft und Verbrauch je Wochentag
     'stromheizung': ('Heizbedarf der Raeume mit elektrischer Heizung', 'alles', 'basis/stromheizung.py'),   # je Geraet, nur mit Leistungsmessung
     'preis_prognose': ('Boersenpreis hinter dem bekannten Ende', None, 'basis/preis_prognose.py')}
 ENTWEDER = (('haus_kw_k', 'heizbedarf'),)   # modell.py hb_aus(): wo haus_kw_k misst, ist heizbedarf aus

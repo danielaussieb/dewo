@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V50'   # V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V51'   # V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -333,6 +333,7 @@ WAECHTER_MELDEN = True   # WAECHTER_LAUFZEIT_V1 (Paket 24): fragt die Integratio
 WMELDE_FASSUNGEN = ('WAERME_WAECHTER_V1',)
 EVCC_RAHMEN_ZUSTAND = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): Feld evcc_rahmen {stellweg: {url, wir, seit, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit Steller eigen am Stellweg evcc_rahmen oder noch unserem Wert in evcc (sonst byte-gleich); fragt die Integration mit rahmen=RAHMEN_WAECHTER_V1, traegt waechter.json rahmen. Rueckweg: sed -i 's/^EVCC_RAHMEN_ZUSTAND = True/EVCC_RAHMEN_ZUSTAND = False/' motor/motor.py (dann hebt der Treiber den Rahmen nie)
 WMELDE_RAHMEN = 'RAHMEN_WAECHTER_V1'
+WMELDE_PREIS = 'PREIS_WAECHTER_V1'   # PREISGRENZE_V1: die Integration nimmt auch die Preisgrenze je Ladepunkt zurueck -- erst dann setzt basis/treiber_evcc.py eine
 WMELDE_AKKU = 'AKKU_SCHUTZ_V1'   # AKKU_WAECHTER_V1: fragt die Integration mit akku=AKKU_SCHUTZ_V1 und hat ein Geraet Grundwerte je Entity (Hausakku), traegt waechter.json akku -- erst dann laedt basis/akku_ha.py aus dem Netz
 WMELDE_WP = 'WP_SCHUTZ_V1'   # WP_WAECHTER_V1 (WP_HA_V1, Paket 29): fragt die Integration mit wp=WP_SCHUTZ_V1 und hat ein Geraet art wp Grundwerte je Entity, traegt waechter.json wp -- erst dann hebt basis/wp_ha.py die Waermepumpe an
 WMELDE_MODUS = 'MODUS_SCHUTZ_V1'   # GRIFF_MODUS_V1 (22.12.2026): die Integration stellt ohne App auch eine Betriebsart (climate, water_heater) zurueck -- erst dann schaltet basis/wp_ha.py eine Waermepumpe darueber aus
@@ -1630,6 +1631,11 @@ def _hausregeln_da(A):
         return False
 
 
+def unterbrochen_text(um):
+    """NEUSTART_UHR_V1: der Satz steht eine Stunde lang oben auf der Seite; um = ISO-Zeit in Ortszeit"""
+    return 'nach einer Unterbrechung um %s Uhr neu gestartet' % str(um)[11:16]
+
+
 class Motor:
     def __init__(self, home, crontab=None, journal=None, syslog=None, uhr=None, mtime=None, port=None, bind=None, laut=False,
                  takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None, st_evcc=None):
@@ -2240,7 +2246,7 @@ class Motor:
             elif self.betrieb != 'fuehrt' and (z['fehlt'] or z['extra']):
                 status, grund = 'WARNUNG', 'heute %d fehlt, %d extra gegen cron' % (z['fehlt'], z['extra'])
             elif self.neustart and jetzt - self.neustart['t'] < 3600 and self.neustart['grund'] == 'nach Absturz':
-                status, grund = 'WARNUNG', 'neu gestartet nach Absturz um %s' % self.neustart['um']
+                status, grund = 'WARNUNG', unterbrochen_text(self.neustart['um'])
                 if self.absturz_text:   # SCHREIBWEG_V1
                     grund = self.absturz_text
             elif self._st_warnung():   # SELBSTTEST_GERAETE_V1
@@ -2316,14 +2322,14 @@ class Motor:
         with self.waechter_sperre:
             return self._waechter_melden(*a_)
 
-    def _waechter_melden(self, fassung, rahmen_=None, akku_=None, wp_=None, modus_=None):   # WP_WAECHTER_V1: wp_ = WMELDE_WP -> Feld wp   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen; AKKU_WAECHTER_V1: akku_ = WMELDE_AKKU -> Feld akku
+    def _waechter_melden(self, fassung, rahmen_=None, akku_=None, wp_=None, modus_=None, preis_=None):   # WP_WAECHTER_V1: wp_ = WMELDE_WP -> Feld wp   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen; AKKU_WAECHTER_V1: akku_ = WMELDE_AKKU -> Feld akku
         """Die Integration meldet ihren Waechter (Fassung aus WMELDE_FASSUNGEN) -> <Steller-Heim>/treiber/waechter.json {fassung, stand}, hoechstens je
         WMELDE_TAKT_S; nur wenn der Ordner treiber da ist, nie ueber einen Verweis. Wirft nie. -> True wenn geschrieben."""
         try:
             if fassung not in WMELDE_FASSUNGEN:
                 return False
             t = self.uhr()
-            mit_ = {x_ for x_ in (rahmen_, akku_, wp_, modus_) if x_ in (WMELDE_RAHMEN, WMELDE_AKKU, WMELDE_WP, WMELDE_MODUS)}   # GERAET_ANGESAGT_V1: kommt ein Schutz dazu (der Grundwert des Akkus steht erst jetzt im Bericht), wird gleich geschrieben
+            mit_ = {x_ for x_ in (rahmen_, akku_, wp_, modus_, preis_) if x_ in (WMELDE_RAHMEN, WMELDE_AKKU, WMELDE_WP, WMELDE_MODUS, WMELDE_PREIS)}   # GERAET_ANGESAGT_V1: kommt ein Schutz dazu (der Grundwert des Akkus steht erst jetzt im Bericht), wird gleich geschrieben
             if 0 <= t - (getattr(self, '_waechter_t', None) or -1e18) < WMELDE_TAKT_S and mit_ <= getattr(self, '_waechter_mit', set()):
                 return False
             o = os.path.join(self.steller_home, 'treiber')
@@ -2335,6 +2341,7 @@ class Motor:
                 os.remove(tmp)
             with open(tmp, 'x', encoding='ascii') as f:
                 f.write(json.dumps(dict({'fassung': fassung, 'stand': jetzt_iso(t)}, **({'rahmen': WMELDE_RAHMEN} if EVCC_RAHMEN_ZUSTAND and rahmen_ == WMELDE_RAHMEN else {}),
+                                        **({'preis': WMELDE_PREIS} if EVCC_RAHMEN_ZUSTAND and rahmen_ == WMELDE_RAHMEN and preis_ == WMELDE_PREIS else {}),
                                         **({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND and akku_ == WMELDE_AKKU else {}),
                                         **({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP else {}),
                                         **({'modus': WMELDE_MODUS} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP and modus_ == WMELDE_MODUS else {}))))
@@ -2445,6 +2452,14 @@ class Motor:
                     wir = wir or False
                 ss_ = [float(x) for _u, x in Q_ if ok_(x)]
                 seit = round(max(ss_), 3) if ss_ else None
+            for nr_, p_ in sorted((zr_.get('preis') or {}).items()):   # PREISGRENZE_V1: grenze_<n>: [unser, mensch | None, weitere eigene]
+                us_ = []
+                for x_ in ([p_['wir']] if 'wir' in p_ else []) + list(p_.get('gesendet') or []):
+                    if ok_(x_) and x_ not in us_ and not (ok_(p_['mensch']) and abs(x_ - p_['mensch']) <= 5e-5):
+                        us_.append(x_)
+                if us_ and wir is not None:
+                    wir = dict(wir or {}, **{'grenze_%s' % nr_: [us_[0], p_['mensch']] + us_[1:]})
+                    seit = max([x_ for x_ in (seit, p_.get('seit'), p_.get('gesendet_seit')) if ok_(x_)], default=None)
         except FileNotFoundError:
             wir = False   # der Treiber lief hier nie
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
@@ -6132,7 +6147,7 @@ class Motor:
                         wp_ = (parse_qs(u.query).get('wp') or [None])[0] if AKKU_BASIS_ZUSTAND else None   # WP_WAECHTER_V1: nur mit einer Waermepumpe ueber Griffe
                         wp_ = wp_ if wp_ == WMELDE_WP and any(isinstance(x_, dict) and x_.get('art') in ('wp', 'thermostat') and isinstance(x_.get('basis'), dict) for x_ in (d.get('geraete') or {}).values()) else None
                         if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen') or d.get('geraete') or ak_ or wp_):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur, wo die App etwas stellt); GERAET_ANGESAGT_V1: auch jedes andere Geraet
-                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0], ak_, wp_, (parse_qs(u.query).get('modus') or [None])[0])
+                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0], ak_, wp_, (parse_qs(u.query).get('modus') or [None])[0], (parse_qs(u.query).get('preis') or [None])[0])
                     elif u.path == '/api/v1/takte':
                         with motor.lock:
                             d = dict(basis, crontab={k: v for k, v in motor.crontab.items() if k != 'fehler'},
@@ -7290,6 +7305,10 @@ def selbsttest():
         ck(m3.neustart and m3.neustart['grund'] == 'nach Absturz' and m3.fehler, 'laeuft=true ohne Prozess -> Neustart nach Absturz, Fehler vermerkt')
         m3.runde()
         ck(m3.zustand()['status'] in ('WARNUNG',) , 'Absturz in der letzten Stunde -> WARNUNG (%s)' % m3.zustand()['status'])
+        b_, m3.betrieb = m3.betrieb, 'fuehrt'   # so laeuft er im Haus; sonst steht hier der Vergleich mit cron
+        g_, m3.betrieb = m3.zustand()['grund'], b_
+        ck(re.fullmatch(r'nach einer Unterbrechung um \d\d:\d\d Uhr neu gestartet', g_) is not None, 'NEUSTART_UHR_V1: so steht es im Zustand des Motors (%s)' % g_)
+        ck(unterbrochen_text('2026-12-24T21:31:09+01:00') == 'nach einer Unterbrechung um 21:31 Uhr neu gestartet', 'NEUSTART_UHR_V1: der Satz auf der Seite nennt die Uhrzeit, nicht den rohen Zeitstempel')
         zd['laeuft'] = False
         json.dump(zd, open(zp, 'w'))
         m4 = Motor(home2, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: None, syslog=lambda s: None, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1')
@@ -11343,6 +11362,9 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             ck(er_['wir'] == {'residual': [2800.0, 300.0], 'prio': [30.0, 20.0]}, 'Zweitpruefer 1: Zuruecksetzen gescheitert (gesendet = Mensch) -> unser wir bleibt gemeldet (%s)' % er_)
             json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': None}}, open(rz_, 'w'))
             ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] is False, 'RAHMEN_WAECHTER_V1 nichts von uns -> wir False')
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': None, 'preis': {'1': {'mensch': None, 'wir': 0.25, 'seit': 7.0, 'gesendet': [None], 'gesendet_seit': 8.0}, '3': {'mensch': 0.2, 'gesendet': [0.27], 'gesendet_seit': 9.5}}}}, open(rz_, 'w'))
+            er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
+            ck(er_['wir'] == {'grenze_1': [0.25, None], 'grenze_3': [0.27, 0.2]} and er_['seit'] == 9.5, 'PREISGRENZE_V1 unsere Preisgrenzen je Ladepunkt, auch ohne Antwort (%s)' % er_)
             json.dump({'rahmen': {'mensch': {'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}}}, open(rz_, 'w'))
             ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] is None, 'RAHMEN_WAECHTER_V1 Wert des Menschen fehlt -> wir None (nie senden)')
             open(rz_, 'w').write('{kaputt')
@@ -11365,7 +11387,11 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             r_ = [m.waechter_melden('WAERME_WAECHTER_V1'), m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V1'), json.load(open(wp_)).get('akku'), m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V1'), m.waechter_melden('WAERME_WAECHTER_V1')]
             ck(r_ == [True, True, 'AKKU_SCHUTZ_V1', False, False], 'GERAET_ANGESAGT_V1 kommt der Akku-Schutz dazu, steht er gleich da, sonst hoechstens je 60 s (%s)' % r_)
             m._waechter_t = None
+            get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1&rahmen=RAHMEN_WAECHTER_V1&preis=PREIS_WAECHTER_V1')
+            ck(json.load(open(wp_)).get('preis') == 'PREIS_WAECHTER_V1', 'PREISGRENZE_V1 Abfrage mit preis -> waechter.json traegt preis')
+            m._waechter_t = None
             st_r = get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1&rahmen=RAHMEN_WAECHTER_V1')[0]
+            ck('preis' not in json.load(open(wp_)), 'PREISGRENZE_V1 Abfrage ohne preis (alte Integration) -> kein preis')
             ck(st_r == 200 and json.load(open(wp_)).get('rahmen') == 'RAHMEN_WAECHTER_V1', 'RAHMEN_WAECHTER_V1 Abfrage mit rahmen -> waechter.json traegt rahmen (nur evcc_rahmen, kein evcc_waerme)')
             m._waechter_t = None
             get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1')

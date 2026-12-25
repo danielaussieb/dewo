@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V20'   # V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V21'   # V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -236,6 +236,7 @@ ANSAGE_NACH_S = 25.0    # die Frage der Integration muss mindestens so viel juen
 ANSAGE_ALT_S = 150.0    # so lange nicht mehr verlangt: die Ansage verfaellt
 ANSAGE_MAX_S = 300.0    # laenger wartet kein Geraet, auch wenn sich der Wert staendig aendert
 ANSAGE_GRUND = 'Start angesagt, Home Assistant sichert ihn gleich ab'
+ANSAGE_WERT = 'Neuer Wert angesagt, Home Assistant sichert ihn gleich ab'   # ANSAGE_TEXT_V1 (Paket 53): das Geraet laeuft schon, nur der Wert wechselt
 LUECKE_S = 300.0                          # LUECKE_V1: so lange ohne Lauf der Regel gilt als Luecke (Takt 60 s)
 OHNE_LAUF_S = 600.0                       # OHNE_LAUF_V1: so lange nach dem Start ohne Lauf, dann sagt es die App
 OHNE_LAUF_ENDE_S = 1200.0                 # ... und so lange, dann endet die Anmeldung am Stecker (er bleibt an)
@@ -2539,7 +2540,7 @@ class GeraetTeil(object):
         self._werte, self._E, self._z, self._ok, self._motor, self._fremd = {}, None, {}, False, None, None
         self._abgelaufen, self._diff, self._jetzt, self._fremd_text = [], [], None, None
         self._unlesbar, self._pausiert, self._fz = [], {}, None
-        self._angesagt, self._ansage_wartet = {}, False   # GERAET_ANGESAGT_V1
+        self._angesagt, self._ansage_wartet, self._ansage_text = {}, False, ANSAGE_GRUND   # GERAET_ANGESAGT_V1
 
     # --- Hilfen ---
     def speichern(self):
@@ -3113,7 +3114,8 @@ class GeraetTeil(object):
                 B[n[1]]['raus'] = True
             return None, True
         self._ansage_wartet = True
-        return ANSAGE_GRUND, self._ansage_halten(offen)
+        self._ansage_text = ANSAGE_WERT if self._unsere_nicht_normal(zustand) else ANSAGE_GRUND   # ANSAGE_TEXT_V1
+        return self._ansage_text, self._ansage_halten(offen)
 
     def schreiben(self, soll, ist, zustand):
         gesendet = []
@@ -5841,7 +5843,7 @@ def ansage_kanal(dev, erg):
     if dev._fremd or not dev._angesagt:
         return
     if dev._ansage_wartet:
-        erg['grund'] = ANSAGE_GRUND
+        erg['grund'] = dev._ansage_text
         if not erg['stellt_hier']:   # noch steht der Normalzustand
             erg['stufe'] = len(dev.kontakte()) if normal_an(dev.g) else 0
     for e_, (w_, _b) in dev._angesagt.items():
@@ -7812,7 +7814,7 @@ def _selbsttest_angesagt(chk, D, tmp, mo):   # GERAET_ANGESAGT_V1 (P1-C29)
     chk('GA13 aendert sich der Wert jede Minute, wartet die Zahl hoechstens fuenf Minuten (%s)' % [len(x) for x in r], [len(x) for x in r][:6] == [0, 0, 0, 0, 0, 1])
     # WERT_ANGESAGT_V1: ein anderer Wert, waehrend das Geraet schon auf einem Wert von uns steht
     def stand(w):
-        return [w.k.get('stellt_hier'), w.k.get('angesagt'), w.k.get('basis'), w.k.get('grund') == ANSAGE_GRUND]
+        return [w.k.get('stellt_hier'), w.k.get('angesagt'), w.k.get('basis'), w.k.get('grund') == ANSAGE_WERT]
     w = Welt(H, hw)
     w.lauf('anheben', {'stufe': 10}, 2)
     n = len(w.h.log)
@@ -12099,6 +12101,8 @@ MUTANTEN = [
     ("        E = self._anschluss_regel(E, zustand) if self.anschluss else E", "        pass", 'ANSCHLUSS_LAST_V1 die Regel laeuft im Treiber'),
     # WERT_ANGESAGT_V1 (Paket 51)
     ("WERT_ANGESAGT = True ", "WERT_ANGESAGT = False ", 'WERT_ANGESAGT_V1 ein anderer Wert wird erst angesagt'),
+    ("ANSAGE_WERT if self._unsere_nicht_normal(zustand) else ANSAGE_GRUND", "ANSAGE_GRUND", 'ANSAGE_TEXT_V1 laeuft es schon, heisst es nicht Start'),
+    ("ANSAGE_WERT if self._unsere_nicht_normal(zustand) else ANSAGE_GRUND", "ANSAGE_WERT", 'ANSAGE_TEXT_V1 beim Einschalten heisst es Start'),
     ("            erg.setdefault('angesagt', {})[e_] = w_", "            pass", 'WERT_ANGESAGT_V1 der Bericht nennt den alten und den neuen Wert'),
     ("for d_ in self._diff if U or d_[1] == 'on']", "for d_ in self._diff if d_[1] == 'off']", 'WERT_ANGESAGT_V1 Betriebsart: andere Stufe'),
     # TREIBER_GERAET_V18: GERAET_ANGESAGT_V1

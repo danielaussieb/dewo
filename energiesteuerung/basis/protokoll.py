@@ -587,6 +587,9 @@ class _Paket:
         return self.buf.getvalue()
 
 
+PRIVAT_DATEI = re.compile(r'(^|/)fahrten\.json')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst
+
+
 def _dateien(basis, von, ausser_ordner=()):
     """-> [(rel, pfad, mtime, bytes)] der Rohdaten unter basis: Endungen DATEN_ENDUNG, ohne Geheimnis-Namen, ohne Code, ohne Verweise."""
     aus = []
@@ -598,7 +601,7 @@ def _dateien(basis, von, ausser_ordner=()):
         for n in sorted(files):
             p = os.path.join(d, n)
             rel = os.path.relpath(p, basis)
-            if GEHEIM_NAME.search(rel) or n.endswith(CODE_ENDUNG) or not n.endswith(DATEN_ENDUNG) or os.path.islink(p):
+            if GEHEIM_NAME.search(rel) or PRIVAT_DATEI.search(rel.replace(os.sep, '/')) or n.endswith(CODE_ENDUNG) or not n.endswith(DATEN_ENDUNG) or os.path.islink(p):
                 continue
             try:
                 st = os.lstat(p)
@@ -682,6 +685,8 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
             pk.fehlt.append('daten/%s: nicht lesbar' % rel)
             continue
         pk.dazu('daten/' + rel, roh, 'daten', rel.split('/')[0], mtime)
+    if any(os.path.isfile(os.path.join(home, *x, 'verteiler', 'fahrten.json')) for x in ((), ('kette',))):
+        pk.fehlt.append('daten/verteiler/fahrten.json: mit Absicht nicht dabei (die gelernten Fahrten der Autos)')
     # 4 Mitschnitte des Planers (die juengsten Tage)
     if mt != 0:
         mvon = 0.0 if mt is None else jetzt - mt * 86400

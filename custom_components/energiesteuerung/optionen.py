@@ -76,6 +76,7 @@ from homeassistant.util import dt as dt_util
 from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
 from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, grund_klar, mit_eingabe, vorhandene
+from .evcc_ha import EvccOptionen, kennt_ha as _kennt_evcc, url_aus as _evcc_url   # EVCC_DIREKT_V1
 from .ohmpilot_ha import OhmpilotOptionen   # OHMPILOT_V1
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
                       evcc_da, evcc_schalter, evcc_waerme, nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
@@ -142,7 +143,7 @@ JA_ENTFERNEN = 'Ja, entfernen'
 JA_ZURUECK = 'Ja, zur\u00fccksetzen'
 ANGABEN_SEITE = 6   # ANGABEN_THEMA_V1 (23.12.2026): mehr Zahlen auf einmal liest niemand -- dann zuerst das Thema
 THEMA_FRAGE = 'Zu welchem Teil?'
-ANGABEN_THEMA = {'netz': 'Strom', 'pv': 'Photovoltaik (PV)', 'hausakku': 'Hausakku', 'haus': 'Haus und Heizung', 'waermepumpe': 'W\u00e4rmepumpe', 'puffer': 'Pufferspeicher',
+ANGABEN_THEMA = {'netz': 'Strom', 'pv': 'Photovoltaik (PV)', 'hausakku': 'Hausakku', 'zusatzakku': 'Zusatzakku', 'haus': 'Haus und Heizung', 'waermepumpe': 'W\u00e4rmepumpe', 'puffer': 'Pufferspeicher',
                  'warmwasser': 'Warmwasser', 'heizstab': 'Heizstab', 'solarthermie': 'Solarthermie', 'holzkessel': 'Holzkessel'}
 
 
@@ -204,10 +205,10 @@ EVCC_VORSCHLAG_TEXT = 'Vorschlag aus der evcc-Integration: %s \u2013 im Feld evc
 
 def evcc_vorschlag(daten):
     """EVCC_VORSCHLAG_V1: [entry.data der evcc-Integration] -> http://host[:port] oder ''. Nur das Feld host; ohne Schema wird http:// davor gesetzt,
-    ein Schraegstrich am Ende faellt weg; https, Pfad, Zugangsdaten oder mehrere verschiedene Adressen -> kein Vorschlag. Rein."""
+    ein Schraegstrich am Ende faellt weg, ebenso /#/... aus der Adresszeile des Browsers (EVCC_DIREKT_V1); https, Pfad, Zugangsdaten oder mehrere verschiedene Adressen -> kein Vorschlag. Rein."""
     out = set()
     for d in daten if isinstance(daten, list) else []:
-        h = str(d.get('host') or '').strip().rstrip('/') if hasattr(d, 'get') else ''   # entry.data ist in Home Assistant kein dict (MappingProxyType)
+        h = str(d.get('host') or '').split('/#')[0].strip().rstrip('/') if hasattr(d, 'get') else ''   # entry.data ist in Home Assistant kein dict (MappingProxyType)
         if h and '://' not in h:
             h = 'http://' + h
         if re.fullmatch(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?', h) and not re.match(r'http://(localhost|127\.)', h.lower()):   # dort suchte die App in sich selbst
@@ -864,7 +865,7 @@ def erwartet_text(einheit, beispiel):   # ANLAGE_AENDERN_V1 (Laie): nur nennen, 
         t.append('zum Beispiel %s' % beispiel)
     return ('Erwartet: %s.' % ', '.join(t)) if t else ''
 
-class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
+class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
     """OPTIONEN_V1: Geraete, Ziele, Einstellungen -- jede Handlung endet mit einem Abbruch, der sagt, was geschah."""
 
     def __init__(self) -> None:
@@ -965,9 +966,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             return str((KS.get(sw) or {}).get('text') or sw).split(':', 1)[0]
         st_ = {sw: w for sw, w in (a.get('steller') or {}).items() if sw != RAHMEN_SW or w == STELLER_EIGEN}   # EVCC_VORRANG_V1: ohne den Vorrang gibt die App evcc nichts vor, dann ist davon keine Rede
         NS = {sw: g for sw, g in (a.get('nicht_scharf') or {}).items() if sw != RAHMEN_SW or sw in st_}
-        test = [name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST)]
-        nur = [name(sw) for sw in sorted(NS) if name(sw) not in test]
-        gilt = [name(sw) for sw in sorted(st_) if sw not in NS]
+        einmal = lambda L_: list(dict.fromkeys(L_))   # Hausakku hat zwei Stellwege (freigeben, Ladeziel) und einen Namen
+        test = einmal(name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST))
+        nur = einmal(name(sw) for sw in sorted(NS) if name(sw) not in test)
+        gilt = einmal(name(sw) for sw in sorted(st_) if sw not in NS)
         teile = [str(d.get('text') or d.get('id')).split(' (')[0] for d in (E.get('dinge') or []) if isinstance(d, dict)]
         if a.get('pruefstandort_vorher'):   # UEB_KLAR_V1: das erste Mal -- was die App ab jetzt kennt, nicht der Unterschied zu ihrem leeren Haus
             L = ['Ab jetzt rechnet die App mit deinem Haus.', '', '- Teile: %s' % ', '.join(teile), '- Werte aus Home Assistant: %d' % n.get(UEB_ART['Rolle dazu'], 0)]
@@ -1062,9 +1064,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items() if k_ != 'verwerfen' or not res.get('pruefstandort_vorher')], mode=selector.SelectSelectorMode.LIST))
         return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema(S_), description_placeholders={'text': self._ueb_text(res, E, True) + ('\n\nIn evcc hat nicht jeder W\u00e4rmeerzeuger einen eigenen Namen. Gib ihn dort ein, sonst findet die App deine W\u00e4rmepumpe nicht.' if WP_[2] else '') + hin_})
 
+    def _evcc_aus_ha(self):
+        """die Adresse, unter der Home Assistant evcc liest: die eigene Verbindung (EVCC_DIREKT_V1), sonst die der evcc-Integration; '' ohne"""
+        return _evcc_url(self.config_entry) or evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)])
+
     def _evcc_mit(self):
         """UEB_FUEHRT_V1: die Adresse aus dem Feld (EVCC_FRAGE_V1) oder aus der evcc-Integration geht mit; der Motor nimmt sie nur, wenn er noch keine hat."""
-        u = getattr(self, '_ueb_evcc', '') or evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG else ''
+        u = getattr(self, '_ueb_evcc', '') or self._evcc_aus_ha() if EVCC_VORSCHLAG else ''
         return {'evcc': u} if u else {}
 
     async def _evcc_adresse(self):
@@ -1147,7 +1153,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         from . import kern as _kern
         st = await standort_holen(self.hass) if KONFIG_VOLL else {}
         vb_ = KONFIG_VOLL and _kern.VERBRAUCH_FRAGE and self._verbrauch_da(st)   # VERBRAUCH_FRAGE_V1: nur, wo der Plan das Haus heizt
-        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_verbrauch'] if vb_ else []) + (['anlage_waerme'] if KONFIG_VOLL and await self._waerme_lage(st) else []) + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []) + ['ohmpilot'])   # OHMPILOT_V1
+        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_verbrauch'] if vb_ else []) + (['anlage_waerme'] if KONFIG_VOLL and await self._waerme_lage(st) else []) + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []) + ['ohmpilot'] + (['evcc'] if _evcc_url(self.config_entry) or not _kennt_evcc(self.hass) else []))   # OHMPILOT_V1, EVCC_DIREKT_V1: kennt Home Assistant evcc schon, gibt es hier nichts zu tun
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
@@ -2067,7 +2073,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, OptionsFlow):
         vs_ = ''   # EVCC_VORSCHLAG_V1
         if zug_quelle(res, 'evcc') != 'konfig':
             alt = ((res.get('zugaenge') or {}).get('evcc') or {}).get('url') or ''
-            vs_ = evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG and not alt and not ((res.get('zugaenge') or {}).get('evcc') or {}).get('entfernt') else ''   # EVCC_VORSCHLAG_V1; EVCC_WEG_V1: entfernt heisst, der Mensch will sie nicht
+            vs_ = self._evcc_aus_ha() if EVCC_VORSCHLAG and not alt and not ((res.get('zugaenge') or {}).get('evcc') or {}).get('entfernt') else ''   # EVCC_VORSCHLAG_V1; EVCC_WEG_V1: entfernt heisst, der Mensch will sie nicht
             F[vol.Optional('evcc', description={'suggested_value': alt or vs_})] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL))
             if zug_quelle(res, 'evcc') == 'app':
                 F[vol.Optional('evcc_weg', default=False)] = selector.BooleanSelector()

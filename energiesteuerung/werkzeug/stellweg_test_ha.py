@@ -257,7 +257,10 @@ class EchtTeil(object):
         if not isinstance(n, str):
             return 'eine Regel, die du f\u00fcr das Ger\u00e4t eingestellt hast'
         z = _WerteJetzt(self.ha).get(n) or {}
-        return '\u201e%s\u201c steht auf %s' % ((z.get('attributes') or {}).get('friendly_name') or n, sa.wert_text(z.get('state')))
+        at, w = z.get('attributes') or {}, sa.wert_text(z.get('state'))
+        if te._zahl(z.get('state')) is not None and at.get('unit_of_measurement'):   # EINHEIT_FRAGE_V1 (Paket 53): 31 \u00b0C, nicht nur 31
+            w = '%s %s' % (w, at['unit_of_measurement'])
+        return '\u201e%s\u201c steht auf %s' % (at.get('friendly_name') or n, w)
 
     def hausregeln(self, g, W):
         """-> [(Satz, Zeitpunkt oder None)]: was das Haus gerade verbietet (Freigabe, Sperren, Zeitfenster) -- kein Geraeteschutz, darum mit "trotzdem" zu uebergehen"""
@@ -3014,6 +3017,13 @@ def _selbsttest_echt(chk, welt, bericht, tmp):   # ECHT_TEST_V1: jede Art schalt
         return f
     R = fahre('ding_hk', SP, mit_sperre('on'))
     chk('ECHT Hausregel haelt auf: nichts gesendet, "trotzdem" wird angeboten (%s)' % R['v'], R['rc'] == 1 and not R['log'] and R['v']['trotz'] and '\u201eUrlaub\u201c' in R['v']['grund'])
+    r_ = []
+    for st_, eh_ in (('31.0', '\u00b0C'), ('3', None)):   # EINHEIT_FRAGE_V1: die Zahl einer Regel steht mit ihrer Einheit da
+        def warm(h, st_=st_, eh_=eh_):
+            hk()(h)
+            h.setze('sensor.puffer', st_, friendly_name='Puffer mitte', **({'unit_of_measurement': eh_} if eh_ else {}))
+        r_.append(fahre('ding_hk', dict(S, schutz={'sperren': [{'entity': 'sensor.puffer', 'op': '<', 'wert': 40}]}), warm)['v']['grund'])
+    chk('ECHT Hausregel an einer Zahl: der Satz nennt die Einheit, ohne Einheit nur die Zahl (%s)' % r_, 'steht auf 31 \u00b0C' in r_[0] and 'steht auf 3)' in r_[1])
     R = fahre('ding_hk', SP, mit_sperre('on'), trotz=True)
     chk('ECHT Hausregel mit trotzdem: laeuft', R['rc'] == 0 and len(R['log']) == 3)
     chk('ECHT Hausregel gilt gerade nicht: laeuft ohne Frage', fahre('ding_hk', SP, mit_sperre('off'))['rc'] == 0)
@@ -3535,6 +3545,7 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     ("                    raise Abbruch('%s: das Geraet folgt nicht' % nr)", "                    pass", 'ECHT_TEST_V1: bestanden, obwohl das Geraet nicht folgt'),
     ("        if R and not self.trotz:", "        if False:", 'ECHT_TEST_V1: Hausregeln gelten nicht'),
     ("        if R and not self.trotz:", "        if R:", 'ECHT_TEST_V1: trotzdem wirkt nicht'),
+    (" is not None and at.get('unit_of_measurement'):", " is not None and False:", 'EINHEIT_FRAGE_V1: die Einheit fehlt'),
     ("        if ab > self.uhr():\n            raise KeinTest('Schutzzeit", "        if ab > self.uhr() and not self.trotz:\n            raise KeinTest('Schutzzeit", 'ECHT_TEST_V1: trotzdem uebergeht den Geraeteschutz'),
     ("        if nie and not self.trotz and not (", "        if False and not (", 'ECHT_TEST_V1: Netzstrom fuer die Waermepumpe ungefragt'),
     ("max(ECHT_AN_S, lauf_s) if an", "ECHT_AN_S if an", 'ECHT_TEST_V1: Mindestlauf verkuerzt'),

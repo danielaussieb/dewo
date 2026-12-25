@@ -1473,7 +1473,7 @@ def _ansage_pruefen(tg, chk, h, tr, ap, lauf_, G_, lebt):
             _absicht(ap, h.t, zus)
             n = len(h.log)
             e, _dev = lauf_()
-            r.append((len(h.log) - n, sorted(e.get('stellt_hier') or {}), sorted(e.get('basis') or {}), e.get('grund') == tg.ANSAGE_GRUND, (json.load(open(os.path.join(tr, 'hausakku', 'zustand.json'))).get('zuletzt') or {}).get('wort')))
+            r.append((len(h.log) - n, sorted(e.get('stellt_hier') or {}), sorted(e.get('basis') or {}), e.get('grund') in (tg.ANSAGE_GRUND, tg.ANSAGE_WERT), (json.load(open(os.path.join(tr, 'hausakku', 'zustand.json'))).get('zuletzt') or {}).get('wort')))
             h.t += 60
         netz, halt = r[1][1], ['number.t_min_soc']
         chk('GERAET_ANGESAGT_V1 Netzladen: angesagt mit Grundwerten, dann gestellt, dann steht es (%s)' % r[:3], r[0][:4] == (0, netz, netz, True) and len(netz) == 2 and r[1][0] == 2 and r[1][1:4] == (netz, netz, False) and r[2][0] == 0)

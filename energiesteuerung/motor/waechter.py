@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V23'   # V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V24'   # V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1447,7 +1447,7 @@ def _urlaub_app(L):
     f = v is not None and (L.jetzt - ts(v.attributes.get('stand'), 0)) / 60 <= 30 and js(v.attributes.get('status')).startswith('OK')
     alt = v.attributes.get('urlaub') if v is not None else None; a = alt if f else None
     a = a if isinstance(a, dict) and a.get('aktiv') else None
-    return {'ab': fl(L.a(L.n('regler.urlaub_ab'), 'timestamp'), 0), 'bis': fl(L.a(e, 'timestamp'), 0), 'plan': a, 'grenze': fl(alt.get('notgrenze_c') if isinstance(alt, dict) else None, 10)}   # 10 = das Kleinste, was sich einstellen laesst: ohne Plan kein Fehlalarm
+    return {'ab': fl(L.a(L.n('regler.urlaub_ab'), 'timestamp'), 0), 'bis': fl(L.a(e, 'timestamp'), 0), 'plan': a, 'grenze': fl(alt.get('notgrenze_c') if isinstance(alt, dict) and alt.get('aktiv') else None, 10)}   # 10 = das Kleinste, was sich einstellen laesst: ohne Plan kein Fehlalarm
 
 
 def _grad(x):
@@ -1959,6 +1959,19 @@ EVCC_MODUS = {'normal': 'auf frei', 'hold': 'auf halten', 'charge': 'auf laden',
 EVCC_ABGLEICH = True
 
 
+def _preisgrenze_mensch(a, steller_home):
+    """steht in evcc eine Preisgrenze des Menschen? Stellt die App selbst eine (Auto-Stufe, EvccRahmen), rechnet die schon in evccs eigenem Preis: was dort vorher stand, sagt ihr Zustand."""
+    if a.get('preisgrenze') is not True or not isinstance(a.get('preisgrenze_lp'), list):
+        return a.get('preisgrenze') is True
+    try:
+        with open(os.path.join(steller_home, 'treiber', 'evcc_rahmen', 'zustand.json'), encoding='utf-8') as f:
+            P = json.load(f)['rahmen']['preis']
+        unser = {str(n) for n, x in P.items() if isinstance(x, dict) and x.get('mensch') is None}
+    except Exception:   # noqa: BLE001 -- die App stellt hier keine
+        unser = set()
+    return any(str(n) not in unser for n in a['preisgrenze_lp'])
+
+
 def evcc_abgleich_lesen(L, katalog, home, steller_home):
     """-> {'stand', 'akku': die App stellt den Hausakku ohne evcc, 'auto': evcc laedt die Autos, 'hut': wie evcc_hut in platte.py, 'preisgrenze', 'preis', 'pv': die Vergleiche mit dem juengsten Plan}
     oder None (die App liest hier kein evcc). Wirft nie."""
@@ -1977,7 +1990,7 @@ def evcc_abgleich_lesen(L, katalog, home, steller_home):
                 return katalog.A.stellweg(sw).get('steller')
             except Exception:   # noqa: BLE001 -- diesen Stellweg gibt es hier nicht
                 return None
-        out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku'), 'auto': wer('auto') == 'evcc', 'preisgrenze': a.get('preisgrenze') is True,
+        out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku'), 'auto': wer('auto') == 'evcc', 'preisgrenze': _preisgrenze_mensch(a, steller_home),
                'hut': dict({k: a.get(k) for k in ('steuerbar', 'optimizer', 'automatik', 'netzlade_grenze', 'entladesperre', 'modus_extern', 'netz_entladen', 'netz_entlade_grenze')}, status=js(z.state), stand=a['stand']),
                'preis': None, 'pv': None}
     except Exception:   # noqa: BLE001
@@ -4476,13 +4489,18 @@ def h_verteiler(L):   # SYSCHECK_V29
     return out
 
 
-@hinweis('h_rechenpaket', r'^Das Rechenpaket f\u00fcr den gemeinsamen Plan ')
+@hinweis('h_rechenpaket', r'^(Das Rechenpaket f\u00fcr den gemeinsamen Plan |Der gemeinsame Plan )')
 def h_rechenpaket(L):   # RECHENPAKET_V1: ohne den Loeser (highspy) plant die App nach den einfachen Regeln weiter; das ist kein Befund, soll aber nicht still bleiben. Ein einzelner Rueckfall (Zeit, Hausregel) steht auf der Seite
     g = L.a(L.n('aus.verteiler'), 'gemeinsam')
-    t = js(g.get('technik')) if isinstance(g, dict) and g.get('status') == 'RUECKFALL' else ''
-    if L.u55kein() or not t.startswith('Loeser fehlt'):
-        return []
-    s = ts(g.get('seit'), 0); s = ' seit ' + tsc(s, '%d.%m. %H:%M') if s else ''
+    r = [(n, d) for n, d in (('die Akkus', g), ('die W\u00e4rme', g.get('waerme'))) if isinstance(d, dict) and d.get('status') == 'RUECKFALL'] if isinstance(g, dict) and not L.u55kein() else []   # WAERME_MELDEN_V1: Akkus und Waerme fallen je fuer sich aus
+    fehlt = [d for n, d in r if js(d.get('technik')).startswith('Loeser fehlt')]
+    def knapp(g):   # GEM_FRIST_V1: der Plan gilt, aber die Zeit reicht nicht, ihn fertig zu rechnen
+        s = ts(g.get('knapp_seit'), 0) if isinstance(g, dict) and g.get('status') == 'OK' and not L.u55kein() else 0
+        return ['Der gemeinsame Plan f\u00fcr die Akkus wird seit ' + tsc(s, '%d.%m. %H:%M') + ' nicht rechtzeitig fertig -- er gilt trotzdem, nur schaltet der Akku dann \u00f6fter als n\u00f6tig. Der Rechner ist daf\u00fcr zu langsam oder zu stark ausgelastet'] if s and L.jetzt - s >= 86400 else []
+    if not fehlt:   # ein einzelner Rueckfall steht auf der Seite; einen ganzen Tag lang derselbe ist faul
+        r = [(n, d, ts(d.get('seit'), 0)) for n, d in r]; r = [x for x in r if x[2] and L.jetzt - x[2] >= 86400]
+        return ['Der gemeinsame Plan f\u00fcr ' + ' und '.join(x[0] for x in r) + ' kommt seit ' + tsc(min(x[2] for x in r), '%d.%m. %H:%M') + ' nicht zustande (' + '; '.join(dict.fromkeys(js(x[1].get('grund')) for x in r)) + ') -- die App plant so lange nach den einfachen Regeln'] if r else knapp(g)
+    g = fehlt[0]; t = js(g.get('technik')); s = ts(g.get('seit'), 0); s = ' seit ' + tsc(s, '%d.%m. %H:%M') if s else ''
     if 'Prozessor' in t:
         return ['Das Rechenpaket f\u00fcr den gemeinsamen Plan l\u00e4uft auf diesem Prozessor nicht (ihm fehlt SSE4.2) -- die App plant' + s + ' nach den einfachen Regeln weiter. In einer virtuellen Maschine den Prozessortyp auf \u201ehost\u201c stellen und die App neu erstellen']
     return ['Das Rechenpaket f\u00fcr den gemeinsamen Plan fehlt -- die App plant' + s + ' nach den einfachen Regeln weiter. Abhilfe: die App neu erstellen, w\u00e4hrend das Internet erreichbar ist']
@@ -6436,6 +6454,13 @@ def selbsttest_evcc_abgleich(ck, tmp, j):   # EVCC_ABGLEICH_V1
     g_ = {'forecast': {'grid': [[q0 + 900 * i, q0 + 900 * (i + 1), 0.3] for i in range(150)]}}; plan('plan_20261224_1215.json', pv=0.2)
     y = lies(**dict(g_, loadpoints=[])); ck('wechselnden Strompreise nicht' in ''.join(texte(h_evcc_preis, y)), 'evcc_abgleich: ein fester Tarif in evcc')
     plan('plan_20261224_1230.json', ct=33.0); ck('die App mit einem festen' in ''.join(texte(h_evcc_preis, lies())), 'evcc_abgleich: der juengste Plan zaehlt; fest in der App')
+    os.makedirs(os.path.join(h, 'treiber', 'evcc_rahmen')); pg_ = []
+    plan('plan_20261224_1240.json')
+    for P_, lps in (({'1': {'mensch': None, 'wir': 0.25}}, 1), ({'1': {'mensch': 0.2, 'wir': 0.25}}, 1), ({'1': {'mensch': None, 'wir': 0.25}}, 2), (None, 1)):
+        with open(os.path.join(h, 'treiber', 'evcc_rahmen', 'zustand.json'), 'w') as f:
+            json.dump({'rahmen': {'preis': P_} if P_ else {}}, f)
+        pg_.append(len(texte(h_evcc_preis, lies(minus=14.0, loadpoints=[{'title': 'A', 'smartCostLimit': 0.1}] * lps))))
+    ck(pg_ == [0, 1, 1, 1], 'evcc_abgleich: eine Preisgrenze, die die App selbst gesetzt hat, ist nicht deine (%s)' % pg_)
     plan('plan_20261224_1245.json', stand=j - 3700); ck(lies()[0]['preis'] is None and texte(h_evcc_preis, lies()) == [], 'evcc_abgleich: ein alter Plan zaehlt nicht')
     plan('plan_20261224_1300.json', pv=0.2); s_ = {'solar': {'tomorrow': {'energy': 4000.0, 'complete': True}}}
     ck(lies(forecast=s_)[0]['pv'] == {'evcc_kwh': 4.0, 'app_kwh': 19.2, 'weit': True} and lies()[0]['pv'] is None, 'evcc_abgleich: PV morgen (%s)' % lies(forecast=s_)[0]['pv'])
@@ -7638,6 +7663,7 @@ def selbsttest_urlaub_alle(ck, j):   # URLAUB_ALLE_V1 (Paket 48)
         return Lage(Z, j, TAB_TEST, Katalog(A()))
     ck(L().n('regler.urlaub_bis') == BIS and L(helfer=True).n('regler.urlaub_bis') == HB and L(helfer='halb').n('regler.urlaub_bis') == BIS, 'Urlaub alle: ohne Helfer das Feld der Integration, der Helfer geht vor, aber nur das Paar')
     ck(r_urlaub(L(raum='12', alt=7200, notgrenze_c=10.0)) == [] and len(r_urlaub(L(raum='12', alt=7200))) == 1, 'Urlaub alle: ohne frischen Plan gilt die zuletzt bekannte Grenze')
+    ck(r_urlaub(L(raum='13.8', aktiv=False)) == [] and len(r_urlaub(L(raum='13.8'))) == 1, 'Urlaub alle: die Grenze zaehlt erst, wenn der Plan den Urlaub kennt')
     ck(r_urlaub(L()) == [] and h_urlaub(L()) == [], 'Urlaub alle: alles in Ordnung -> still')
     t = r_urlaub(L(raum='13.8', heizung='not'))
     ck(len(t) == 1 and '13,8 \u00b0C' in t[0] and 'heizt wieder normal' in t[0], 'Urlaub alle: unter der Notgrenze, die App senkt nicht weiter ab %s' % t)
@@ -7767,11 +7793,15 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
-    ("not t.startswith('Loeser fehlt')", "not t", 'RECHENPAKET_V1: jeder Rueckfall meldet das Paket'),
+    (", ('die W\\u00e4rme', g.get('waerme'))", ",", 'WAERME_MELDEN_V1: die Waerme faellt still aus'),
+    ("L.jetzt - x[2] >= 86400]", "L.jetzt - x[2] >= 80000]", 'WAERME_MELDEN_V1: der Ausfall gilt zu frueh als faul'),
+    ("if s and L.jetzt - s >= 86400 else []", "if s and L.jetzt - s >= 80000 else []", 'GEM_FRIST_V1: knapp gilt zu frueh als faul'),
+    ("if r else knapp(g)", "if r else []", 'GEM_FRIST_V1: knapp meldet niemand'),
+    ("if js(d.get('technik')).startswith('Loeser fehlt')]", "]", 'RECHENPAKET_V1: jeder Rueckfall meldet das Paket'),
     ("    if 'Prozessor' in t:\n        return ['Das Rechenpaket", "    if False:\n        return ['Das Rechenpaket", 'RECHENPAKET_V1: am alten Prozessor hilft der falsche Rat'),
     ("' nach den einfachen Regeln weiter. Abhilfe", "' weiter. Abhilfe", 'RECHENPAKET_V1: der Satz sagt nicht, wie sie plant'),
     ("s = ' seit ' + tsc(s, '%d.%m. %H:%M') if s else ''", "s = ''", 'RECHENPAKET_V1: seit wann, sagt er nicht'),
-    ("g.get('status') == 'RUECKFALL' else ''", "True else ''", 'RECHENPAKET_V1: der Status zaehlt nicht'),
+    (" and d.get('status') == 'RUECKFALL'] if isinstance(g, dict) and not L.u55kein()", "] if isinstance(g, dict) and not L.u55kein()", 'RECHENPAKET_V1: der Status zaehlt nicht'),
     ("        ex_['last_wartet'] = lw_ ", "        pass ", 'ANSCHLUSS_LAST_V1: der Lauf reicht nicht weiter, wer wartet'),
     ("    if W:   # eine Heizung will laufen", "    if False:   # eine Heizung will laufen", 'ANSCHLUSS_LAST_V1: wer keinen Platz bekommt, bleibt unbemerkt'),
     ("ABSTURZ_OFT = 3 ", "ABSTURZ_OFT = 4 ", 'ABSTURZ_OFT_V1: meldet erst den vierten'),
@@ -8129,6 +8159,8 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     (" or _abgesenkt(a):", ":", 'RAUM_FEHLT_V1: meldet im Urlaub'),
     ("if alt.get('wert') == raum else jetzt}", "if False else jetzt}", 'RAUM_FEHLT_V1: merkt nicht, seit wann der Wert steht'),
     ("        ex_['evcc_abgleich'] = ea_ ", "        pass ", 'EVCC_ABGLEICH_V1: der Lauf reicht den Vergleich nicht weiter'),
+    (" and x.get('mensch') is None}", "}", 'EVCC_ABGLEICH_V1: deine Preisgrenze zaehlt nicht mehr, sobald die App eine setzt'),
+    ("    return any(str(n) not in unser for n in a['preisgrenze_lp'])", "    return True", 'EVCC_ABGLEICH_V1: die Grenze der App gilt als deine'),
     ("                Z.setdefault(z['entity_id'], z)", "                pass", 'EVCC_ABGLEICH_V1: der Waechter der App findet den Vergleich nicht'),
     ("    if ea_ and (jetzt - ts(ea_['stand'], 0)) / 60 <= S['evcc_max_min']:", "    if ea_:", 'EVCC_ABGLEICH_V1: ein alter Vergleich bleibt in der Datei'),
     ("in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku')", "in ('eigen', 'ha_profil')", 'EVCC_ABGLEICH_V1: meldet, bevor die App schaltet'),
@@ -9307,6 +9339,12 @@ FAELLE_H = [
     ('h_rechenpaket', 'fehlt', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'seit': '2026-11-10T08:35:00+01:00', 'technik': "Loeser fehlt: nicht installiert (No module named 'numpy')"}}}}, ['Das Rechenpaket f\u00fcr den gemeinsamen Plan fehlt -- die App plant seit 10.11. 08:35 nach den einfachen Regeln weiter']),
     ('h_rechenpaket', 'Prozessor', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: dieser Prozessor kann es nicht (sse4_2)'}}}}, ['Das Rechenpaket f\u00fcr den gemeinsamen Plan l\u00e4uft auf diesem Prozessor nicht ']),
     ('h_rechenpaket', 'anderer Rueckfall', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'keine Loesung: Time limit reached'}}}}, []),
+    ('h_rechenpaket', 'einen Tag lang', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'grund': 'die Rechnung wurde nicht rechtzeitig fertig', 'technik': 'keine Loesung: Time limit reached', 'seit': '2026-11-09T11:35:00+01:00'}}}}, ['Der gemeinsame Plan f\u00fcr die Akkus kommt seit 09.11. 11:35 nicht zustande (die Rechnung wurde nicht rechtzeitig fertig) -- ']),
+    ('h_rechenpaket', 'einen Tag lang knapp', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'knapp_seit': '2026-11-09T11:35:00+01:00'}}}}, ['Der gemeinsame Plan f\u00fcr die Akkus wird seit 09.11. 11:35 nicht rechtzeitig fertig -- ']),
+    ('h_rechenpaket', 'noch keinen Tag knapp', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'knapp_seit': '2026-11-09T11:36:00+01:00'}}}}, []),
+    ('h_rechenpaket', 'noch keinen Tag', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'RUECKFALL', 'grund': 'x', 'technik': 'keine Loesung: Time limit reached', 'seit': '2026-11-09T11:36:00+01:00'}}}}, []),
+    ('h_rechenpaket', 'die Waerme, einen Tag lang', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'waerme': {'status': 'RUECKFALL', 'grund': 'die Rechnung meldet einen Fehler', 'technik': 'FEHLER: KeyError: 1', 'seit': '2026-11-09T08:35:00+01:00'}}}}}, ['Der gemeinsame Plan f\u00fcr die W\u00e4rme kommt seit 09.11. 08:35 nicht zustande (die Rechnung meldet einen Fehler) -- ']),
+    ('h_rechenpaket', 'fehlt, nur Waerme im Haus', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'AUS', 'waerme': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: x'}}}}}, ['Das Rechenpaket f\u00fcr den gemeinsamen Plan fehlt -- ']),
     ('h_rechenpaket', 'gerechnet', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'technik': None}}}}, []),
     ('h_rechenpaket', 'ohne Akku', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'AUS', 'technik': 'Loeser fehlt: x'}}}}, []),
     ('h_rechenpaket', 'alter Plan', {'aus.verteiler': {'lu': 2760, 'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: x'}}}}, []),

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.52.0 (App) mit der Integration 1.49.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.53.0 (App) mit der Integration 1.50.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -12,6 +12,8 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
   &bdquo;Protokoll herunterladen&ldquo; gehen auch ohne Admin-Rechte.
 - F&uuml;r die Integration &uuml;ber den Marketplace: ein GitHub-Konto (kostenlos). Ohne GitHub-Konto geht es von Hand (Schritt 3b).
 - evcc ist nicht n&ouml;tig. Wer evcc betreibt, kann es sp&auml;ter der App bekannt machen.
+  Die evcc-Integration f&uuml;r Home Assistant brauchst Du daf&uuml;r nicht: Fehlt sie, fragt die Einrichtung nach der Adresse von evcc und liest Auto,
+  Hausakku, Netz und PV dort selbst. Ist sie da, gelten ihre Werte.
 - Ein MQTT-Broker ist nicht n&ouml;tig. Kennt Home Assistant beim ersten Start schon einen, meldet die App ihre Werte dar&uuml;ber, sonst
   direkt an Home Assistant. Kommt sp&auml;ter ein Broker dazu, bleibt sie beim ersten Weg, damit kein Wert doppelt erscheint.
 - Mit evcc gilt: evcc l&auml;dt die Autos nach den Zielen, die Du in evcc einstellst. Auf Wunsch sagt die App evcc, wann Hausakku
@@ -164,6 +166,13 @@ der zuerst das Warmwasser l&auml;dt, plant die Steuerung Holz auch f&uuml;r das 
 **Beide Akkus in einer Rechnung:** Die App plant Hausakku und Zusatzakku zusammen, bis zu sieben Tage voraus: wann sie Strom f&uuml;r teurere Stunden aufheben,
 wann sie g&uuml;nstig laden und wann sie das Haus versorgen. Aufgehoben wird nur, wenn es wenigstens etwa 1 Cent je kWh bringt. Warum ein Akku gerade wartet,
 l&auml;dt oder abgibt, steht auf seiner Kachel. Kann die App einmal nicht so rechnen, plant sie die Akkus nach den einfachen Regeln und sagt es &uuml;ber dem Zeitstrahl; gesteuert wird trotzdem.
+
+**Haushaltsger&auml;te im selben Plan:** Angemeldete Haushaltsger&auml;te plant die App zusammen mit den Akkus. Hat sie einen Start angesagt, bleibt er stehen, auch wenn sich Preise oder Wetter noch &auml;ndern.
+
+**Auto an evcc g&uuml;nstig vorladen:** Kennt die App die Fahrten eines Autos seit sieben Tagen und darf sie evcc den Rahmen f&uuml;rs Autoladen geben, setzt sie in evcc eine Preisgrenze, sobald Laden jetzt billiger ist
+als sp&auml;ter. evcc f&uuml;hrt weiter Wallbox, Ladeziel und Ladelimit. &Auml;nderst du die Preisgrenze selbst in evcc, l&auml;sst die App sie 6 Stunden in Ruhe. Unter deine eigene Grenze geht sie nie, und f&auml;llt die App aus, kommt dein Wert zur&uuml;ck.
+
+**Gr&ouml;&szlig;e des Zusatzakkus:** Plant die App deinen Zusatzakku mit, rechnet sie ohne Angabe mit 1 kWh. Ist deiner gr&ouml;&szlig;er oder hat er Zusatzbatterien, trag die Gr&ouml;&szlig;e in der Einrichtung unter &bdquo;Dein Haus&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; ein.
 
 **Hausakku ohne Ladestand:** meldet der Hausakku keinen Ladestand (manche Wechselrichter schlafen nachts), plant die App ohne ihn weiter. Er regelt sich so lange selbst, sein Ladeziel bleibt, und &uuml;ber dem Diagramm steht ein Satz dazu.
 
@@ -364,7 +373,7 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 ### Urlaub
 
-- **Im Urlaub: Haus nie k&auml;lter als**: 10 bis 18 &deg;C, Vorgabe 14 &deg;C. Zu hoch holt im Urlaub Netzstrom f&uuml;r die W&auml;rmepumpe, zu niedrig l&auml;sst das Haus zu weit ausk&uuml;hlen.
+- **Im Urlaub: Haus nie k&auml;lter als**: 10 bis 18 &deg;C, Vorgabe 14 &deg;C. Zu hoch holt im Urlaub Netzstrom f&uuml;r die W&auml;rmepumpe, zu niedrig l&auml;sst das Haus zu weit ausk&uuml;hlen. H&ouml;her als die Wunschtemperatur wirkt nicht.
 - **Vor der R&uuml;ckkehr mindestens vorheizen**: 0 bis 48 h, Vorgabe 12 h. Zu kurz kommt man in ein kaltes Haus, zu lang heizt das leere Haus.
 - **Absenken schon vor dem Urlaubsbeginn** (fortgeschritten): 0 bis 24 h, Vorgabe 6 h. Zu lang wird es vor der Abreise kalt, zu kurz bleibt der Vorrat beim Abreisen voll.
 
@@ -435,6 +444,7 @@ Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 - **&bdquo;Solar-Prognose&ldquo;**: woher die Prognose kommt: aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Angeboten wird nur, was Werte je Stunde f&uuml;r heute und morgen liefert. Hier tr&auml;gst du auch die **Solarmodule** ein: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Prognose selbst, wenn du das gew&auml;hlt hast oder deine Quelle keine Stundenwerte f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.
 - **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox oder wie das Warmwasser warm wird. Danach kommen gleich nur die Fragen dazu, mit dem heutigen Stand vorgew&auml;hlt.
 - **&bdquo;Ohmpilot direkt verbinden&ldquo;**: den Fronius Ohmpilot &uuml;ber seine Adresse im Heimnetz lesen und auf Wunsch stellen; Einzelheiten stehen oben bei der Einrichtung.
+- **&bdquo;evcc direkt verbinden&ldquo;**: Auto, Hausakku, Netz und PV direkt aus evcc lesen, ohne die evcc-Integration. Zu sehen, solange Home Assistant evcc noch nicht kennt. Danach gehst du unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; einmal durch den Strom-Teil, dann steht das Auto im Plan. Gelesen wird nur; in evcc verstellt die App dar&uuml;ber nichts.
 - **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und ob etwas anderes mitsteuert (zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers). Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
 
 ## Wer bekommt Meldungen?
@@ -445,7 +455,7 @@ Entwarnung, wenn es wieder gut ist, und &bdquo;Steuerung meldet sich nicht&ldquo
 **Systemcheck** (Klartext) und **Systemcheck Problem** (an/aus). Gemeldet wird auch, wenn der Schalt-Test eines eingeschalteten Ger&auml;ts
 bis Tag 28 nicht erneuert ist.
 
-**Grenze am Hausanschluss:** Tr&auml;gst du sie ein, schaut die App jede Minute auf den Stromz&auml;hler. Zieht das Haus zu viel, pausiert erst das Unwichtigere.
+**Grenze am Hausanschluss:** Tr&auml;gst du sie ein, schaut die App jede Minute auf den Stromz&auml;hler. Zieht das Haus zu viel, pausiert erst das Unwichtigere. Der Plan rechnet die Grenze schon vorher ein: Haushaltsger&auml;te, elektrische Heizungen, L&auml;ufe der W&auml;rmepumpe aus dem Netz und das Vorladen der Autos weichen gro&szlig;en Lasten aus, und der Hausakku hilft dort mit.
 Passt die W&auml;rmepumpe nicht mehr hinein, macht zum Beispiel ein Heizstab ihr Platz. Bekommt sie zwei Stunden lang keinen, versucht sie es einmal trotzdem; klappt das nicht, bekommst du eine Meldung.
 Eine W&auml;rmepumpe &uuml;ber SG-Ready bremst die App damit nicht, ein Schalt-Test achtet nicht auf die Grenze: teste nicht, w&auml;hrend Herd und Wallbox laufen.
 Meldet der Stromz&auml;hler nichts, h&auml;lt die Grenze nichts an. Gilt bei dir &bdquo;kein Netzstrom f&uuml;r die W&auml;rmepumpe&ldquo;, bleibt sie dann nach etwa einer halben Stunde aus, bis er wieder z&auml;hlt.

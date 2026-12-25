@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.50.0 (Integration) und 0.53.0 (App)
+
+- **F&auml;llt die App aus,** nimmt die Integration auch die Preisgrenze zur&uuml;ck, die die App in evcc gesetzt hat.
+- **Einrichtungsseite:** Wer die Adresse von evcc speichert, bleibt auf der Seite und sieht &bdquo;Gespeichert&ldquo;.
+- **evcc ohne die evcc-Integration:** Wer evcc hat, aber nicht die evcc-Integration in Home Assistant, tr&auml;gt in der Einrichtung nur die Adresse von evcc ein. Das Auto steht dann im Plan.
+
 ## 1.49.0 (Integration) und 0.52.0 (App)
 
 - **Einrichtung:** Wer zur&uuml;ckgeht, w&auml;hrend die App noch rechnet, kommt jetzt genau einen Schritt zur&uuml;ck. Was auf einer Seite schon ge&auml;ndert war, bleibt unter &bdquo;Angefangen&ldquo; liegen, auch nach dem Neuladen.

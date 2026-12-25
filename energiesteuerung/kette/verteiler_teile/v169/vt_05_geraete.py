@@ -172,9 +172,11 @@ def ger_kosten(out, i0, kwh, eta, floor_kwh, budget0, spur=None):
     Rangfolge wie im Wasserfall: 1 Ueberschuss (kostet die entgangene Einspeisung) 2 Akku ueber dem
     Floor, solange der Plan in diesem Viertel KEIN Netz zieht (kostet Einspeisung/eta + Zyklus)
     3 Netz zum Viertelpreis. Der Akku hat ein Budget -- sonst rechnet die Empfehlung mit Energie,
-    die nicht da ist."""
+    die nicht da ist. AKKU_NACHKAUF_V1 (Paket 52): was der Lauf dem Akku nimmt und das Haus deshalb spaeter
+    aus dem Netz holt (ger_netz_sim), kostet den Preis dieser spaeteren Viertel, nicht die Einspeisung; am
+    Ende der Reihe noch offen: den mittleren Preis (wie ein_eur, vt_07); nie mehr als gleich Netzstrom."""
     R = out['R']; preis = out['preis']
-    pv = akku = netz = 0.0; eur = 0.0; budget = max(0.0, budget0)
+    pv = akku = netz = 0.0; eur = 0.0; gleich = 0.0; budget = max(0.0, budget0)
     akku_satz = P['einspeisung_eur'] / max(0.5, eta) + GER_K_ZYK_EUR
     for j, e in enumerate(kwh):
         i = i0 + j
@@ -184,7 +186,7 @@ def ger_kosten(out, i0, kwh, eta, floor_kwh, budget0, spur=None):
             pv += x; eur += einsp_entgang(out.get('einsp'), i, R['export'][i], x); r -= x   # EINSPEISE_WERT_V1
         if r > 1e-9 and netz_haus(R, i) <= 1e-9 and budget > 1e-9:
             y = min(r, budget)
-            akku += y; budget -= y; eur += y * akku_satz; r -= y
+            akku += y; budget -= y; eur += y * akku_satz; gleich += y * preis[i]; r -= y
         if r > 1e-9:
             netz += r; eur += r * preis[i] / 100.0
         if spur is not None:
@@ -192,6 +194,15 @@ def ger_kosten(out, i0, kwh, eta, floor_kwh, budget0, spur=None):
             # keine zweite Kopie, die beim Abziehen auseinanderlaufen koennte. (i, aus_pv, aus_akku, aus_netz)
             rn = r if r > 1e-9 else 0.0
             spur.append((i, x, max(0.0, float(e) - x - rn), rn))
+    if akku > 1e-9:   # AKKU_NACHKAUF_V1
+        nach = []; s_, rest_, _, _ = ger_netz_sim(R, i0, kwh, eta, floor_kwh, nach)
+        mittel = sum(preis) / len(preis); gleich /= akku
+        spaeter = min(akku, max(0.0, s_ - netz)); offen = min(akku - spaeter, max(0.0, rest_))
+        if spaeter > 1e-9:
+            teuer = sum(k_ * (preis[j] if j < len(preis) else mittel) for j, k_ in nach) / sum(k_ for _, k_ in nach)
+            eur += spaeter * (min(teuer, gleich) / 100.0 - akku_satz)
+        if offen > 1e-9:
+            eur += offen * max(0.0, min(mittel, gleich) / 100.0 - akku_satz)
     return eur, pv, akku, netz
 
 
@@ -386,7 +397,10 @@ def ger_ha_reihen(b):
             for k in HA_OHNE:
                 b.pop(k, None)
         b.pop('hk_aus', None)   # HK_AUS_ZEIGEN_V1: nur in der Plan-Datei (Leser zeitstrahl.py), immer
-        if isinstance(b.get('gemeinsam'), dict): b['gemeinsam'] = {k: v for k, v in b['gemeinsam'].items() if k in GEM_NACH_HA and v is not None}   # GEMEINSAM_V1: das Warum je Akku liest nur die Seite (Plan-Datei)
+        if isinstance(b.get('gemeinsam'), dict):
+            w_ = b['gemeinsam'].get('waerme'); b['gemeinsam'] = {k: v for k, v in b['gemeinsam'].items() if k in GEM_NACH_HA and v is not None}
+            if isinstance(w_, dict) and w_.get('status') == 'RUECKFALL': b['gemeinsam']['waerme'] = {k: v for k, v in w_.items() if k in GEM_NACH_HA and v is not None}   # WAERME_MELDEN_V1: nur wenn sie ausfaellt
+          # GEMEINSAM_V1: das Warum je Akku liest nur die Seite (Plan-Datei)
     except Exception:
         pass
     return b
@@ -743,8 +757,8 @@ def ger_lage_zeile(L):
                 ('bis %s an (%.1f kWh)' % (x['dach_bis'], x['dach_kwh'])) if x.get('dach_bis') else '-')
     return t.encode('ascii', 'replace').decode()
 
-def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt):
-    """Ein Geraet: bestes Startviertel im Fenster. -> dict (nie None)."""
+def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt, g=None):
+    """Ein Geraet: bestes Startviertel im Fenster. -> dict (nie None). g: das Geraet, wenn es nur zu bestimmten Zeiten laufen darf (FENSTER_WAHL_V1)."""
     d = {'programm': pr.get('programm'), 'dauer_min': pr.get('dauer_min'),
          'energie_kwh': pr.get('energie_kwh'), 'angemeldet': bool(f)}
     s, e = ger_fenster_idx(f, q, jetzt)
@@ -755,7 +769,10 @@ def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt):
         return d
     R = out['R']
     best = None; frueh = None; kosten = []
-    for i0 in range(s, e - n_prof + 1):
+    J = list(range(s, e - n_prof + 1))
+    if g is not None:
+        J = _gt_fenster_wahl(g, J, q, n_prof)
+    for i0 in J:
         budget0 = max(0.0, R['soc'][i0] - floor_kwh)
         eur, pv, ak, nz = ger_kosten(out, i0, pr['kwh'], eta, floor_kwh, budget0)
         kosten.append((i0, eur))   # V26: fuer das Zeitfenster
@@ -771,9 +788,9 @@ def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt):
     wartet = gewinn >= GER_MIN_GEWINN_EUR
     # V26: Zeitfenster -- zusammenhaengend um den billigsten Start, hoechstens GER_BAND_EUR teurer (statt einer Uhrzeit)
     ib = [n for n, (i_, _) in enumerate(kosten) if i_ == best[1]][0]; lo_ = hi_ = ib
-    while lo_ > 0 and kosten[lo_ - 1][1] <= best[2] + GER_BAND_EUR:
+    while lo_ > 0 and kosten[lo_ - 1][1] <= best[2] + GER_BAND_EUR and kosten[lo_ - 1][0] == kosten[lo_][0] - 1:
         lo_ -= 1
-    while hi_ + 1 < len(kosten) and kosten[hi_ + 1][1] <= best[2] + GER_BAND_EUR:
+    while hi_ + 1 < len(kosten) and kosten[hi_ + 1][1] <= best[2] + GER_BAND_EUR and kosten[hi_ + 1][0] == kosten[hi_][0] + 1:
         hi_ += 1
     d['guenstig_von'] = iso(q[kosten[lo_][0]]); d['guenstig_bis'] = iso(q[kosten[hi_][0]])
     _, i0, eur, pv, ak, nz = best if wartet else frueh
@@ -994,14 +1011,15 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
         # bei der Empfehlung ab (laeuft: der Rest ab jetzt, gelaufen: nichts). Die Starts der Angemeldeten rechnen weiter auf rest wie V95
         # (sie gehen ueber fest_vorplan in den naechsten Plan); anz traegt Sterne, geraete_lage und die nicht Angemeldeten.
         if any(x in ('laeuft', 'gelaufen') for x in _fq.values()):
-            anz = {'R': {k: list(v) for k, v in rest['R'].items()}, 'preis': rest['preis']}
-            anz_s = anz if rest_s is rest else {'R': {k: list(v) for k, v in rest_s['R'].items()}, 'preis': rest_s['preis']}
+            anz = dict(rest, R={k: list(v) for k, v in rest['R'].items()})   # mit allem, was rest traegt (auch einsp)
+            anz_s = anz if rest_s is rest else dict(rest_s, R={k: list(v) for k, v in rest_s['R'].items()})
         else:
             anz, anz_s = rest, rest_s
         z_rest = (rest, rest_s) if rest_s is not rest else (rest,)
         z_anz = () if anz is rest else ((anz, anz_s) if anz_s is not anz else (anz,))
+        nur_zu = _gt_popup_fenster()   # FENSTER_WAHL_V1
         for g in angem:
-            d = ger_eine(rest, pr[g], intent[g], eta, floor, q, jetzt)
+            d = ger_eine(rest, pr[g], intent[g], eta, floor, q, jetzt, nur_zu.get(g))
             if d.get('start'):
                 i0 = idx[d['start']]; spur = []
                 ger_kosten(rest, i0, pr[g]['kwh'], eta, floor, max(0.0, rest['R']['soc'][i0] - floor), spur)
@@ -1021,7 +1039,7 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
             res[g] = d
         for g in sorted(pr):
             if g not in res:
-                res[g] = ger_eine(anz, pr[g], (intent or {}).get(g), eta, floor, q, jetzt)
+                res[g] = ger_eine(anz, pr[g], (intent or {}).get(g), eta, floor, q, jetzt, nur_zu.get(g))
         res = {g: res[g] for g in sorted(res)}
         E['_ger_reihe'] = {'a': (anz['R'], ql, floor), 's': (anz_s['R'], ql, floor)}   # STERNE_V1 (V91): die Sterne rechnen auf derselben Reihe -- nach dem Abzug der Angemeldeten
         _hg = (E.get('haushalt') or {}).get('geraete') or {}   # V26: faellig je Geraet (heute/morgen/uebermorgen in %)

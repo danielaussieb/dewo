@@ -76,6 +76,9 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     if entry.options.get('ohmpilot'):   # OHMPILOT_V1
         from . import ohmpilot_ha as _ohm
         async_add_entities(_ohm.sensoren(hass, entry))
+    if entry.options.get('evcc'):   # EVCC_DIREKT_V1
+        from . import evcc_ha as _ev
+        _ev.anlegen(hass, entry, 'sensor', async_add_entities)
 
 
 def standort_lage(z: Any) -> dict[str, Any]:

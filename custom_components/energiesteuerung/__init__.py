@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from . import gesicht as _gesicht, ohmpilot_ha as _ohmpilot, urlaub as _urlaub   # OHMPILOT_V1, URLAUB_ALLE_V1
+from . import evcc_ha as _evcc, gesicht as _gesicht, ohmpilot_ha as _ohmpilot, urlaub as _urlaub   # EVCC_DIREKT_V1, OHMPILOT_V1, URLAUB_ALLE_V1
 
 PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
 BLAETTERN = True   # BLAETTERN_V1 (E307). Rueckweg: sed -i 's/^BLAETTERN = True/BLAETTERN = False/' __init__.py
@@ -40,8 +40,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         from . import protokoll as _protokoll
         await _protokoll.einrichten(hass, entry, _gesicht.VERSION)
     await _ohmpilot.vorbereiten(hass, entry)   # OHMPILOT_V1: nur mit Eintrag in den Optionen
+    await _evcc.vorbereiten(hass, entry)   # EVCC_DIREKT_V1: nur mit einer Adresse in den Optionen
     await _gesicht.einrichten(hass, entry)
     await _ohmpilot.starten(hass, entry)
+    await _evcc.starten(hass, entry)
     try:   # URLAUB_ALLE_V1
         await _urlaub.starten(hass, entry)
     except Exception:   # noqa: BLE001
@@ -60,6 +62,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await _ohmpilot.entladen(hass, entry):   # OHMPILOT_V1: zuerst die Heizleistung auf 0
         return False
     if not await _urlaub.entladen(hass, entry):   # URLAUB_ALLE_V1
+        return False
+    if not await _evcc.entladen(hass, entry):   # EVCC_DIREKT_V1
         return False
     if PROTOKOLL:   # IPROTOKOLL_V1
         from . import protokoll as _protokoll

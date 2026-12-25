@@ -27,6 +27,16 @@
         "title": "\ud83c\udfe0 What is missing?",
         "description": "Tell us what is missing in the picture. The app will then show it and take it into account; it cannot switch it."
       },
+      "evcc": {
+        "title": "Do you use evcc?",
+        "description": "If evcc controls your wallbox, the app reads along there: when your car charges and how much is still missing. That puts it into the plan.\n\nWithout evcc, leave the field empty and continue.",
+        "data": {
+          "adresse": "Address of evcc"
+        },
+        "data_description": {
+          "adresse": "The way you open evcc in the browser, for example http://evcc.local:7070"
+        }
+      },
       "stufe2": {
         "title": "\ud83c\udf9b\ufe0f What may the app switch?",
         "description": "If in doubt, choose \u201cNobody\u201d or \u201cNo\u201d: the app then only plans and shows, and you can change it later. Nothing is switched on here ({offen})."
@@ -260,7 +270,9 @@
       "relais_gleich": "This is the same relay as above. Blocking needs a second one.",
       "relais_sperre": "Blocking needs a second relay. If you have none, press the button below again: then the app only plans the heat pump and does not switch it.",
       "zeitfenster": "Please write it like this: 22:00-06:00, 13:00-15:00.",
-      "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold."
+      "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
+      "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
+      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
@@ -629,7 +641,8 @@
           "anlage_dach": "\u2600\ufe0f Solar panels",
           "anlage_teil": "\ud83e\udde9 Add or change a part",
           "anlage_schalten": "\ud83c\udf9b\ufe0f Who controls what",
-          "ohmpilot": "\u2668\ufe0f Connect Ohmpilot directly"
+          "ohmpilot": "\u2668\ufe0f Connect Ohmpilot directly",
+          "evcc": "\ud83d\ude97 Connect evcc directly"
         },
         "menu_option_descriptions": {
           "anlage_wert": "A reading comes from another sensor from now on",
@@ -640,7 +653,8 @@
           "anlage_dach": "Power, tilt and direction \u2013 for the app's own solar forecast",
           "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated",
           "anlage_schalten": "Heat pump, heating curve, battery, wallbox \u2013 or a control box of the grid operator",
-          "ohmpilot": "Read and set the Fronius heating element without going through the inverter"
+          "ohmpilot": "Read and set the Fronius heating element without going through the inverter",
+          "evcc": "Bring car and wallbox into the plan without the evcc integration"
         }
       },
       "anlage_wert": {
@@ -788,6 +802,18 @@
         "data_description": {
           "nenn_w": "See the type plate of the heating element. Never more than this is set."
         }
+      },
+      "evcc": {
+        "title": "Connect evcc directly",
+        "description": "The app then reads evcc itself, without the evcc integration: car, home battery, grid and solar. The values appear on the device \u201cevcc\u201d.\n\nAfterwards choose under \u201cAdd or change a part\u201d what goes into the plan.{doppelt}",
+        "data": {
+          "adresse": "Address of evcc",
+          "entfernen": "Remove connection"
+        },
+        "data_description": {
+          "adresse": "The way you open evcc in the browser, for example http://evcc.local:7070",
+          "entfernen": "The device evcc then disappears from Home Assistant. If the plan uses its values, the car is missing there."
+        }
       }
     },
     "progress": {
@@ -848,7 +874,8 @@
       "ohm_nenn": "Please enter the maximum power in watts, between 100 and 20000.",
       "preis_euro": "That is less than 1 cent. Do you mean euros? 0.18 euros are 18 cents. If the number is right, press the button below again.",
       "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
-      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more."
+      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more.",
+      "evcc_schon_da": "Home Assistant already knows evcc. Those values are used, a second connection is not needed."
     },
     "abort": {
       "erledigt": "{text}",

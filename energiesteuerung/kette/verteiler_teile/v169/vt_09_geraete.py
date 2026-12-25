@@ -116,6 +116,7 @@ _FR_SCHREIBEN = False            # FRIST_V1 (B4): verteiler.py setzt es nur im L
 _FR_HA = None                    # FRIST_V1 (B2): das HA-Objekt des Laufs (verteiler.py), fuer die Bestaetigung aus der Geschichte des Kontakts
 _FR_BESTAETIGT = 0.75            # FRIST_V1 (B2): erledigt, wenn der Kontakt mindestens 75 % der Laufzeit an war
 _FR_HALTEN = True                 # FRIST_HALTEN_V1 (P1-B40): der angesagte Start gilt, sobald seine Zeit da ist. Der Treiber schaltet zur vollen Viertelstunde nach dem alten Plan, der neue kam eine Minute spaeter und schnitt den Lauf ab
+_FR_RECHTZEITIG = True   # FRIST_RECHTZEITIG_V1 (24.12.2026): ein taeglicher Pflichtlauf, der frueh am Tag fertig sein soll, beginnt am Vorabend statt um 0 Uhr. Rueckweg: False
 _FR_NACHLESEN_H = 6               # FRIST_HALTEN_V1: ist die Geschichte nicht lesbar, wird so lange nachgelesen, bevor der Lauf ungemessen als erledigt gilt
 _FR_VERSUCHE = 2                  # FRIST_HALTEN_V1: hoechstens so viele Laeufe am Tag, die anfingen und nicht reichten; dann erst morgen wieder
 _FR_PV_MIN = 0.1                 # FRIST_V1 (B3): unter 10 % der Energie aus PV bis zur Frist -> Netz erst am Tag der Frist
@@ -291,6 +292,24 @@ def _gt_im_zeitfenster(g, t):
     return any(a_ <= hm < b_ if a_ <= b_ else (hm >= a_ or hm < b_) for a_, b_ in zf)
 
 
+def _gt_fenster_wahl(g, J, q, lq):
+    """FENSTER_WAHL_V1 (Paket 52): die Startviertel aus J, die zu 'nur zu diesen Zeiten' passen: der ganze Lauf (lq Viertel) liegt darin, sonst der Start, sonst alle (dann zaehlt die Frist)."""
+    return [j for j in J if all(_gt_im_zeitfenster(g, t) for t in q[j:j + lq])] or [j for j in J if _gt_im_zeitfenster(g, q[j])] or list(J)
+
+
+def _gt_popup_fenster():
+    """FENSTER_WAHL_V1: {Name des Profils: Geraet} der Geraete am Popup, die nur zu bestimmten Zeiten laufen duerfen. Wirft nie: ohne lesbare Geraete gilt keine Zeit."""
+    r = {}
+    try:
+        for _gid, _platz, g, fehler in _gt_geraete():
+            z = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+            if fehler is None and z.get('art') == 'einmal' and (g.get('schutz') or {}).get('zeitfenster'):
+                r[z.get('profil') or g.get('name')] = g
+    except Exception:
+        return {}
+    return r
+
+
 def _gt_nimmt_ueberschuss(g):
     """UEBERSCHUSS_V1 -> ab so viel Watt laeuft dieses Geraet mit Ueberschuss, oder None: es gehoert nicht dazu (eine eigene Regel, nur nach Preis, Schwellen ohne den eigenen Verbrauch). Eine Regel fuer Absicht und Zeitplan. Rein."""
     ein = _gt_ein_w(g); ge_ = (g.get('woraus') or {}).get('gern') or {}; ue_ = ge_.get('ueberschuss')
@@ -372,7 +391,8 @@ def _gt_weg(E, jetzt):
     ng, rc, al = ul['notgrenze_c'], E.get('raum_c'), E.get('raum_alter_min')
     t0 = (E.get('urlaub') or {}).get('ab_ts'); bl = ul['bis'].astimezone(TZ)
     return {'von': ul['ab'] or ul['absenk_ab'], 'vorlauf': ul['absenk_ab'], 'begann': dt.datetime.fromtimestamp(float(t0), TZ) if t0 is not None else None,
-            'sonne': dt.datetime(bl.year, bl.month, bl.day, tzinfo=TZ) - dt.timedelta(days=1), 'wieder': ul['ww_ab'], 'bis': ul['bis'], 'dk': max(0.0, URLAUB_T_REF_C - ng), 'grenze': ng,
+            'sonne': dt.datetime(bl.year, bl.month, bl.day, tzinfo=TZ) - dt.timedelta(days=1), 'wieder': ul['ww_ab'], 'bis': ul['bis'], 'dk': haus_kuehler_k(E, ng), 'grenze': ng,
+            'soll': max(ng + haus_kuehler_k(E, ng), min(URLAUB_T_REF_C, haus_ziel_c(E))),   # URLAUB_WUNSCH_V1: wie warm ein Raum wieder wird, dessen Soll niemand kennt: 20 C, im kuehleren Haus die Wunschtemperatur
             'speicher': rc is not None and al is not None and al <= URLAUB_RAUM_ALT_MIN and rc > ng + URLAUB_NOT_AB_K}
 
 def _gt_abwesend(E, g):
@@ -439,6 +459,9 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
                 n_ = min(max(0.0, float(x_)), kwh_)
                 if n_ > 1e-6:
                     S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
+        if E.get('anschluss_last_kw') is not None:   # GRENZE_STROMHEIZUNG_V1: neben Haushalt, Waermepumpe und Auto unter der Grenze am Hausanschluss bleiben
+            from basis import anschluss as _an
+            r_ = o_['R']; S = sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
         A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt))
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
@@ -601,6 +624,7 @@ def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Gera
             r[name] = _gt_einmal(E, out, a, g, anm.get(name) or {'seit': None, 'fertig_bis': None}, belegt)
         except Exception as e_:
             r[name] = e_
+    r.update((k, v) for k, v in (E.get('_gem_zeilen') or {}).items() if k in r)   # GEMEINSAM_GERAETE_V1 (vt_14): der Start aus der gemeinsamen Rechnung; ohne sie wie bisher
     return r
 
 
@@ -693,11 +717,7 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
     opt = _gt_optimierung()
     ev = float(P.get('einspeisung_eur') or 0.0)
     best = None
-    for j in range(n):
-        if j > 0 and q[j] > frist:
-            break
-        if j + lq > n:
-            break
+    for j in _gt_fenster_wahl(g, [j for j in range(n - lq + 1) if j == 0 or q[j] <= frist], q, lq):   # FENSTER_WAHL_V1
         kosten = netz = 0.0
         for k in range(j, j + lq):
             ex_ = max(0.0, float(R['export'][k]) - (belegt[k] if belegt is not None else 0.0)); pv = min(e_q, ex_)
@@ -809,7 +829,7 @@ def _fr_bestaetigt(g, st_, en_, dauer):
     try:
         R_ = ha.history(k_, st_, en_)
     except Exception as e_:
-        return None, ('nicht gemessen (%s)' % e_)[:80]
+        return None, ('nicht lesbar (%s)' % e_)[:80]   # NACHWEIS_LESBAR_V1 (Paket 52): der Anfang sagt es, nicht der Text der Ausnahme
     if _FR_HALTEN and not any(str(w_) in ('on', 'off') for _t, w_ in R_):   # z. B. im Recorder ausgeschlossen: nichts gemessen ist nicht 'nicht gelaufen' (sonst liefe er endlos neu)
         return None, 'nicht gemessen (keine Aufzeichnung)'
     an_ = 0.0
@@ -831,6 +851,11 @@ def _fr_plus(t, minuten):
     return (t.astimezone(dt.timezone.utc) + dt.timedelta(minutes=minuten)).astimezone(TZ)
 
 
+def _fr_spaet(st_, dauer, frist):
+    """FRIST_RECHTZEITIG_V1: endet ein Lauf ab st_ nach der Frist? In echter Zeit: in der Nacht zur Sommerzeit fehlt eine Stunde."""
+    return _fr_plus(st_, dauer).timestamp() > frist.timestamp()
+
+
 def _fr_im_fenster(g, st_, dauer):
     """FRIST_HALTEN_V1: liegt der ganze Lauf in den Zeitfenstern des Geraets (schutz.zeitfenster, Ortszeit)? Der Treiber schaltet ausserhalb ab."""
     return not _FR_HALTEN or all(_gt_im_zeitfenster(g, _fr_plus(st_, i_)) for i_ in list(range(0, int(math.ceil(dauer)), 5)) + [max(0, dauer - 1)])
@@ -849,12 +874,13 @@ def _fr_temp_erreicht(z, zl, lt, tage):
         a_ = zl
     try:
         R_ = ha.history(z['fuehler'], a_, lt)
+        grad_f = (ha.state(z['fuehler']).get('attributes') or {}).get('unit_of_measurement') == '\u00b0F'   # FUEHLER_F_V1 (Paket 52): die Geschichte traegt keine Einheit
     except Exception as e_:
         return None, ('Temperatur nicht gelesen (%s)' % e_)[:80]
     t_ = None
     for tt_, w_ in R_:
         try:
-            if float(w_) >= c_:
+            if ((float(w_) - 32.0) / 1.8 if grad_f else float(w_)) >= c_:
                 t_ = tt_
         except (TypeError, ValueError):
             continue
@@ -898,7 +924,7 @@ def _gt_frist(E, out, a, g, name):
                 return [{'ab': iso(q0), 'bis': iso(max(en_, _fr_plus(q0, 15), key=lambda x_: x_.timestamp())), 'wort': 'gern',
                          'zusatz': {'start': iso(st_), 'ende': iso(en_), 'frist': True}, 'grund': 'Pflichtlauf bis %s' % en_.strftime('%H:%M')}]
             ok_, txt_ = _fr_bestaetigt(g, st_, en_, dauer)
-            if _FR_HALTEN and ok_ is None and 'history' in txt_ and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:   # gleich noch einmal lesen, nicht raten
+            if _FR_HALTEN and ok_ is None and txt_.startswith('nicht lesbar') and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:   # gleich noch einmal lesen, nicht raten
                 return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
             if ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
                 M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}
@@ -937,13 +963,17 @@ def _gt_frist(E, out, a, g, name):
         if bg_ is not None:
             ed = ed - dt.timedelta(days=(zl.date() - bg_.date()).days)
             frueh = max(dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ), bg_ + dt.timedelta(hours=20), zl)
+        if _FR_RECHTZEITIG and frueh > _fr_plus(frist, -dauer):   # taeglich und frueh am Tag fertig: der letzte Start liegt am Tag des letzten Laufs. 20 h nach dessen Beginn darf er wieder beginnen, sonst liefe er jeden Tag ab 0 Uhr und ueber die Frist
+            frueh = min(frueh, max((bg_ or _fr_plus(zl, -dauer)) + dt.timedelta(hours=20), zl))
+            while frueh > _fr_plus(frist, -dauer):   # auch dann noch zu dicht am letzten Lauf: die naechste Frist gilt
+                frist = frist + dt.timedelta(days=1)
         wie = 'zuletzt %s' % zl.strftime('%d.%m.')
     else:
         frist = None; wie = 'noch kein Lauf bekannt'
     if frist is None or frist <= lt:   # unbekannt oder ueberfaellig: heute bis fertig_bis, sonst morgen
         wie = wie if frist is None else 'ueberfaellig seit %s' % frist.strftime('%d.%m. %H:%M')
         frist = lt.replace(hour=fh, minute=fm, second=0, microsecond=0)
-        if frist < q0 + dt.timedelta(minutes=dauer):   # ab dem laufenden Viertel, nicht ab jetzt: sonst springt die Frist mitten im letztmoeglichen Start auf morgen
+        if _fr_plus(frist, 0) < _fr_plus(q0, dauer):   # ab dem laufenden Viertel, nicht ab jetzt: sonst springt die Frist mitten im letztmoeglichen Start auf morgen
             frist = frist + dt.timedelta(days=1)
         frueh = None
     vs_ = M.get('versuche')
@@ -981,7 +1011,7 @@ def _gt_frist(E, out, a, g, name):
                     continue
             if frueh is not None and st_ < frueh:
                 continue
-            if st_ + dt.timedelta(minutes=dauer) > frist:
+            if _fr_spaet(st_, dauer, frist):
                 break
             ged = kosten = 0.0
             for b, ue, pr, gu in w:
@@ -992,7 +1022,7 @@ def _gt_frist(E, out, a, g, name):
             return None
         mx = max(c[1] for c in C)
         if mx < _FR_PV_MIN * kwh:   # B3: kein nennenswerter Ueberschuss bis zur Frist -> Netz erst am Tag der Frist (der Plan rechnet jedes Viertel neu)
-            ls_ = next((x_ for x_ in (frist - dt.timedelta(minutes=dauer + 15 * i_) for i_ in range(97)) if _fr_im_fenster(g, x_, dauer)), None) if (g.get('schutz') or {}).get('zeitfenster') else None   # mit Zeitfenster: der letzte Start, der vor der Frist noch ganz hineinpasst
+            ls_ = next((x_ for x_ in (_fr_plus(frist, -dauer - 15 * i_) for i_ in range(97)) if _fr_im_fenster(g, x_, dauer)), None) if (g.get('schutz') or {}).get('zeitfenster') else None   # mit Zeitfenster: der letzte Start, der vor der Frist noch ganz hineinpasst
             C = [c for c in C if (c[0].date() == frist.date() if ls_ is None else c[0] > ls_ - dt.timedelta(days=1))]   # nur am Tag der Frist; liegt er hinter dem Horizont: warten
             if not C:
                 return None
@@ -1004,7 +1034,7 @@ def _gt_frist(E, out, a, g, name):
     if best is None and quelle == 'Weitblick':   # B5: Luecken im Weitblick -> der 48-h-Plan
         S, quelle = _fr_stunden({}, out, jetzt); best = waehle(S); quelle = '48-h-Plan (Weitblick mit Luecken)'
     if best is None:
-        if frist - dt.timedelta(minutes=dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0) or not _fr_im_fenster(g, q0, dauer):   # B5: noch Zeit -> warten, nie blind jetzt
+        if _fr_plus(frist, -dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0) or not _fr_im_fenster(g, q0, dauer):   # B5: noch Zeit -> warten, nie blind jetzt
             gr = 'Pflichtlauf wartet: kein passendes Fenster bekannt, Frist %s (%s, %s)' % (frist.strftime('%d.%m. %H:%M'), wie, quelle)
             return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {'frist': iso(frist)}, 'grund': gr}]
         st_, ged, ko = q0, None, None
@@ -1198,6 +1228,29 @@ def _ss_scharf(name):
         e_ = ((j_.get('stellwege') or {}).get(name) if isinstance(j_, dict) and j_.get('fassung') == 'SCHARF_V1' else None)
         if not (isinstance(e_, dict) and e_.get('scharf') is True):
             return False
+        ns_ = getattr(_VT_ANLAGE, 'nicht_scharf', None)
+        return not (ns_ is not None and name in (ns_() or {}))
+    except Exception:
+        return False
+
+
+def _sw_an(name):
+    """STELLWEG_AN_V1: ist ein Stellweg des Katalogs eingeschaltet? Wie der Motor (schutz()): ueber Home Assistant (ha_profil) und der Hausakku an evcc nur mit Eintrag true (_ss_scharf);
+    alle anderen (Rahmen fuer evcc, Waermepumpe ueber evcc) gelten ohne Eintrag als an, ausser sie stehen in nicht_scharf des Standorts (nach dem Uebernehmen, bis man sie einschaltet). Wirft nie."""
+    try:
+        st_ = _VT_ANLAGE.stellweg(name).get('steller')
+        if st_ in (None, 'niemand'): return False
+        if st_ == 'ha_profil' or (name == 'hausakku' and st_ == 'evcc'): return _ss_scharf(name)
+        d_ = _gt_motor_ordner(); na_ = os.path.join(d_, 'not_aus.json'); p_ = os.path.join(d_, 'scharf.json')
+        if os.path.lexists(na_):
+            with open(na_, encoding='utf-8') as fh:
+                if json.load(fh).get('art') != 'nur_zeigen': return False
+        if os.path.lexists(p_):   # fehlt sie, sind alle an
+            if os.path.islink(p_): return False
+            with open(p_, encoding='utf-8') as fh: j_ = json.load(fh)
+            if j_.get('fassung') != 'SCHARF_V1': return False
+            e_ = j_['stellwege'].get(name)
+            if e_ is not None and e_.get('scharf') is not True: return False
         ns_ = getattr(_VT_ANLAGE, 'nicht_scharf', None)
         return not (ns_ is not None and name in (ns_() or {}))
     except Exception:

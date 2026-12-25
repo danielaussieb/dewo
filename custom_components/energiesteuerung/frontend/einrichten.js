@@ -14,7 +14,7 @@ const NAME = { user: "Was", geraet_wahl: "Welches", modus: "Start", schalten: "W
 const LEISTE = ["user", "modus", "schalten", "ziel", "satz"];       // die Schrittleiste eines Geraets; "woraus" und "schutz" kommen dazu, wenn es sie gibt
 const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite, die hier fehlt, zaehlt zur Etappe davor
   ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["stufe2", "zweiter"]],
-  ["Messwerte", ["strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "richtung", "helfer"]],
+  ["Messwerte", ["evcc", "strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "richtung", "helfer"]],
   ["Angaben", ["prognose", "dach", "planung", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "griffe", "griffe_wert"]], ["Pr\u00fcfen", ["regeln", "abschluss"]],
 ];
 // EIN_ABSCHLUSS_V1 (24.12.2026, Ansage des Nutzers "man hat dreimal einen Abschluss"): ein Geraet ist EIN Weg mit drei Etappen, oben immer zu sehen; fertig ist er erst, wenn die Automatik an ist
@@ -24,7 +24,7 @@ const BEREICHE = [
   ["geraete", "Ger\u00e4te", ["tests", "anlage_schalten"], "M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"],
   ["regeln", "Ziele und Grenzen", ["regeln", "ziele", "einst", "einstellungen"], "M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z"],
   ["haus", "Dein Haus", [], "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"],
-  ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "ohmpilot"], "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21"],
+  ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"], "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21"],
 ];
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Wallbox, Akku, W\u00e4rmepumpe: die App oder etwas anderes", tests: "Die letzten Ergebnisse",
   anlage_angaben: "Strompreis, Stromverbrauch und andere Zahlen", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen" };
@@ -783,6 +783,7 @@ class Einrichtung extends HTMLElement {
   }
 
   _zeigen(r, meldung) {
+    this._dazu = r.dazu || {};
     const o = this._ort;
     clearTimeout(this._uhr);
     if (r.art === "stumm") { if (o.r && o.r.art !== "stumm") { o.unklar = true; this._zeigen(o.r, r.text); return; } o.r = null; this._schluss(r.text, false); return; }
@@ -1480,7 +1481,7 @@ class Einrichtung extends HTMLElement {
     } else if (art === "select" || art === "entity") {
       const O = art === "select" ? opt(f) : this._entities(c);
       if (!O.length && !c.custom_value && art === "select") return null;   // es gibt hier nichts zu waehlen
-      const sensor = art === "entity" || (O.length > 0 && O.filter((o) => ENTITY.test(o.value) && (o.label.includes("(" + o.value + ")") || this._hass.states[o.value])).length > O.length / 2);
+      const sensor = art === "entity" || (O.length > 0 && O.filter((o) => ENTITY.test(o.value) && (o.label.includes("(" + o.value + ")") || this._zu(o.value))).length > O.length / 2);
       const setze = (w) => { v = w; if (!leer(w)) for (const h of ort.querySelectorAll(".hilfe .weich")) h.remove(); };   // gewaehlt: der Hinweis auf eine fehlende oder unsichere Vorwahl ist erledigt
       if (/Himmelsrichtung/.test(f.titel)) { setze(leer(v) ? "" : String(v)); ort.append(karte(this._hass, () => v, setze, kopfId)); }
       else if (sensor || c.custom_value) this._sensorwahl(ort, O, c, () => v, setze, kopfId, f.required, f.hilfe, f.titel);
@@ -1491,7 +1492,7 @@ class Einrichtung extends HTMLElement {
     if (knapp && g !== undefined && !leer(v) && /^Kein Vorschlag/.test(knapp.textContent)) knapp.remove();
     else if (knapp && /passt fast genauso gut/.test(knapp.textContent)) {   // welcher denn? Der naechste in der Reihe der Vorschlaege
       const y = (((f.selector || {}).select || {}).options ? opt(f) : []).find((z) => ENTITY.test(z.value) && z.value !== v && !(Array.isArray(v) && v.includes(z.value)));
-      const w0 = Number((this._hass.states[Array.isArray(v) ? v[0] : v] || {}).state), w1 = Number((y && this._hass.states[y.value] || {}).state), nah = w0 && w1 && w0 / w1 > 0.2 && w0 / w1 < 5;   // misst er offensichtlich etwas anderes oder gerade nichts, hilft der Vergleich nicht
+      const w0 = Number((this._zu(Array.isArray(v) ? v[0] : v) || {}).state), w1 = Number((y && this._zu(y.value) || {}).state), nah = w0 && w1 && w0 / w1 > 0.2 && w0 / w1 < 5;   // misst er offensichtlich etwas anderes oder gerade nichts, hilft der Vergleich nicht
       if (!y || !nah) knapp.remove();
       else knapp.textContent = "Fast genauso gut passt \u201e" + sensorTeile(y.label, y.value).name + "\u201c (jetzt " + this._stand(y.value) + "). Bitte vergleichen.";
     }
@@ -1620,8 +1621,10 @@ class Einrichtung extends HTMLElement {
     return Object.keys(S).filter((e) => !D.length || D.includes(e.split(".")[0])).sort().map((e) => ({ value: e, label: ((S[e].attributes || {}).friendly_name || e) + " \u00b7 " + this._stand(e) + " (" + e + ")" }));
   }
 
+  _zu(e) { return this._hass.states[e] || (this._dazu || {})[e]; }   // evcc ueber seine Adresse: die Werte gibt es in Home Assistant erst nach dem Uebernehmen, die Seite bringt sie mit
+
   _stand(e) {
-    const s = this._hass.states[e];
+    const s = this._zu(e);
     if (!s) return "gibt es gerade nicht";
     if (s.state === "unavailable") return e.startsWith("button.") ? "gerade nicht bereit" : "nicht verf\u00fcgbar";
     if (s.state === "unknown") return e.startsWith("button.") ? "bereit" : "unbekannt";
@@ -1645,7 +1648,7 @@ class Einrichtung extends HTMLElement {
     const info = (w) => {
       const o = O.find((x) => x.value === w);
       if (!ENTITY.test(w)) return { name: o ? o.label : w, wert: "", von: "" };
-      const t = sensorTeile(o ? o.label : ((this._hass.states[w] || {}).attributes || {}).friendly_name || w, w);
+      const t = sensorTeile(o ? o.label : ((this._zu(w) || {}).attributes || {}).friendly_name || w, w);
       return { name: t.name, wert: this._stand(w), von: t.von || w };
     };
     ort.oeffnen = () => auf(true);
@@ -1676,7 +1679,7 @@ class Einrichtung extends HTMLElement {
       const alle = T.length;   // ohne Suche zuerst, was der Einheit nach passen kann
       T = T.filter(([w]) => w !== NICHT_DA);
       const EH = !q.length && EINHEIT[(/Messwert in (\u00b0C|%|kWh|kW|W)(?=[ ,.]|$)/.exec(frage || "") || [])[1]];
-      if (EH) { const P = T.filter(([w]) => EH.includes(((this._hass.states[w] || {}).attributes || {}).unit_of_measurement)); if (P.length) T = P; }
+      if (EH) { const P = T.filter(([w]) => EH.includes(((this._zu(w) || {}).attributes || {}).unit_of_measurement)); if (P.length) T = P; }
       if (!q.length && /^Start-Knopf/.test(titel || "")) { const P = T.filter(([w, l]) => /start/i.test(l) && !/neu[ _]?start|restart|reboot/i.test(l + w)); if (P.length) T = P; }
       const versteckt = T.length < alle - 1 && !q.length;
       T = T.filter(([w, l]) => { const h = (l + " " + w).toLowerCase(); return q.every((x) => h.includes(x)); });

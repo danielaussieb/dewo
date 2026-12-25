@@ -89,6 +89,7 @@ def schalter(st):
             'optimizer': da('optimizer'), 'automatik': None if st.get('optimizerAutomatic') is None else str(st['optimizerAutomatic'])[:20], 'netzlade_grenze': _zahl(st.get('batteryGridChargeLimit')),
             'entladesperre': da('batteryDischargeControl'), 'modus_extern': None if isinstance(me, bool) or _aus(me) else str(me).strip()[:20], 'netz_entladen': da('batteryGridDischarge'),
             'netz_entlade_grenze': _zahl(st.get('batteryGridDischargeLimit')), 'preisgrenze': any(_zahl(lp.get('smartCostLimit')) is not None for lp in L),
+            'preisgrenze_lp': [k + 1 for k, lp in enumerate(L) if _zahl(lp.get('smartCostLimit')) is not None],   # Nummern wie in evcc: der Waechter nimmt die heraus, die die App selbst gesetzt hat
             'waerme': [' '.join(str(lp.get('title') or k + 1).split())[:40] for k, lp in enumerate(L) if lp.get('chargerFeatureHeating') and str(lp.get('mode') or '') != 'off'][:6]}
 
 
@@ -363,7 +364,7 @@ def selbsttest():
     ck(f_(s_(optimizer=True)) == [] and f_(s_(optimizer=True), True, True) == ['optimizer'] and f_(s_(optimizer=True, optimizerAutomatic='battery')) == ['optimizer'] and f_(s_(optimizerAutomatic='full'), False, False) == []
        and f_(s_(optimizerAutomatic='full'), False, True) == ['optimizer'], 'Abgleich: der Optimizer stoert mit seiner Automatik, ueber evcc schon eingeschaltet')
     W_ = [{'title': ' WP  Keller ', 'chargerFeatureHeating': True, 'mode': 'pv'}, {'title': 'Stab', 'chargerFeatureHeating': True, 'mode': 'off'}, {'smartCostLimit': 0.1}, 'x']
-    ck(f_(s_(loadpoints=W_), wp=True) == ['waerme_ladepunkt'] and f_(s_(loadpoints=W_)) == [] and s_(loadpoints=W_)['waerme'] == ['WP Keller'] and s_(loadpoints=W_)['preisgrenze'] is True, 'Abgleich: Waerme-Ladepunkt nur, wenn die App die Waermepumpe fuehrt')
+    ck(f_(s_(loadpoints=W_), wp=True) == ['waerme_ladepunkt'] and f_(s_(loadpoints=W_)) == [] and s_(loadpoints=W_)['waerme'] == ['WP Keller'] and s_(loadpoints=W_)['preisgrenze'] is True and s_(loadpoints=W_)['preisgrenze_lp'] == [3], 'Abgleich: Waerme-Ladepunkt nur, wenn die App die Waermepumpe fuehrt')
     ck(unvollstaendig(s_(battery={'power': 1})) and unvollstaendig(s_(optimizer=None, optimizerAutomatic=None)) and not unvollstaendig(s_(battery=[])) and not unvollstaendig(s_()) and s_(batteryModeExternal='unknown')['modus_extern'] is None
        and s_(batteryModeExternal='hold')['modus_extern'] == 'hold' and not unvollstaendig(s_(optimizer=None, optimizerAutomatic=None, batteryDischargeControl=True)), 'Abgleich: sagt evcc es nicht, gilt es als unbekannt')
     ck(schalter(None) is None and schalter({'forecast': {}}) is None and mitsteuern(None, True, True, True) == [] and auszug(auszug(G)) == auszug(G), 'Abgleich: kein evcc, nichts; der Auszug vom Auszug ist derselbe')

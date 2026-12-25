@@ -6,7 +6,7 @@ mehr ziehen. Ohne Eintrag ist grenze_kw() None, und jeder Leser rechnet genau wi
 Leser: der Verteiler (Obergrenze je Viertel beim Laden aus dem Netz), basis/akku_ha.py (Schutzregel, jede Minute), motor/waechter.py (Meldung).
 Mit evcc als Steller rechnen Plan und Treiber mit der vollen Ladeleistung des Akkus (EVCC_NETZLADEN_V1: evcc laedt nie mit weniger).
 ANSCHLUSS_LAST_V1 (24.12.2026, HAUSREGELN Luecke 4): dieselbe Grenze gilt fuer jede Last, die die App schaltet -- Heizstab, Stromheizung, Waermepumpe,
-das von der App angestossene Laden des Autos und den Start der Haushaltsgeraete. Jeder Treiber ruft jede Minute last_urteil und traegt sich in seine
+das von der App angestossene Laden des Autos (nur um des Preises willen: hinter jeder Heizung) und den Start der Haushaltsgeraete. Jeder Treiber ruft jede Minute last_urteil und traegt sich in seine
 eigene Datei <treiber>/<stellweg>/anschluss.json ein; keiner schreibt die eines anderen, also braucht es keine Sperre. Zieht das Haus laenger als eine
 Minute zu viel, geht genau eine Last aus (erst wer keinen Mindestlauf hat, dann wer allein genuegt, dann der Unwichtigste), die naechste
 fruehestens LAST_ABSTAND_S spaeter; sie bleibt HALTE_S aus. Gestartet wird nur, was noch hineinpasst. Wartet eine wichtigere Last (last_will), halten ihr
@@ -40,6 +40,7 @@ LAST_WILL_S = 2700.0  # so lange Luecken (ein kurzer Versuch, die Pause danach) 
 LAST_LIEF_S = 900.0   # wer so lange lief, wartet danach von vorn
 LAST_START_S = 120.0  # so lange zaehlt ein Start, auch wenn der Zaehler ihn noch nicht zeigt
 RANG_GERAET, RANG_HEIZUNG, RANG_WP, RANG_AUTO = 4, 3, 2, 1   # der hoechste geht zuerst
+RANG_VORLADEN = 3.5   # ein Auto, das nur laedt, weil der Strom gerade billig ist: jede Heizung geht vor
 LAST_MELDEN_S = {RANG_WP: 7500.0, RANG_HEIZUNG: 21600.0}   # so lange ohne Platz, dann eine Meldung: die Waermepumpe nach ihrem Versuch (wp_ha LAST_VERSUCH_S), eine Stromheizung nach einem halben Tag Vorrang der anderen
 
 

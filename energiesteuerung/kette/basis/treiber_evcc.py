@@ -1027,7 +1027,7 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_
         zp = os.path.join(d, 'zustand.json')
         z, _g = rahmen.json_lesen(zp)
         # ZP-Nr. 4: Rahmen und Waerme haben in evcc keine Ablaufzeit -- unser Wert geht auch bei fehlendem Marker zurueck (nur eigene Werte)
-        ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and (z[k_].get('wir') or z[k_].get('gesendet')) for k_ in ('rahmen', 'waerme'))
+        ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and any(z[k_].get(f_) for f_ in ('wir', 'gesendet', 'preis', 'preis_weg')) for k_ in ('rahmen', 'waerme'))
         ohne_ablauf = ohne_ablauf or (isinstance(z, dict) and bool(z.get('evcc_modus')))   # AKKU_EVCC_APP_V1: auch der Akku gleich, nicht erst nach 60 s (Laden aus dem Netz)
         if ohne_ablauf and (sp.get('scharf_aufruf') or rueckzug) and sp.get('steller_passt') and (ns or not sp.get('marker')):
             ns = ns or 'Marker fehlt'
@@ -1385,7 +1385,7 @@ LAST_QUELLE = 'Hausanschluss'
 
 
 class _Hausanschluss(object):
-    """Beigabe fuer EvccLadepunkte und EvccWaerme; die Regel und die Abstimmung mit den anderen Lasten stehen in basis/anschluss.py"""
+    """Beigabe fuer EvccLadepunkte, EvccRahmen und EvccWaerme; die Regel und die Abstimmung mit den anderen Lasten stehen in basis/anschluss.py"""
     ablage, anschluss_scharf, anschluss_anlage, _last_st = None, False, None, None   # die ersten beiden setzt schleife, _last_st lesen()
 
     def _last_lage(self):
@@ -1574,7 +1574,7 @@ class EvccLadepunkte(_Hausanschluss):
                 self.speichern()
             try:
                 c, txt = self.http('POST', '%s/api/loadpoints/%s/mode/%s' % (self.url, nr, m), self._rest())
-                if c != 200 or lp_modus(json.loads(txt)) != lp_modus(m):
+                if c != 200 or lp_modus(_antwort(txt)) != lp_modus(m):
                     raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
                 zustand['lp'][nr]['wir'] = LP_LADEN if m == LP_LADEN else None
                 zustand['lp'][nr].pop('gesendet', None)
@@ -1672,6 +1672,155 @@ RAHMEN_APP = True   # RAHMEN_APP_V1 (Thread B, nach Paket 24): der Rahmen laeuft
 # sed -i 's/^RAHMEN_APP = True/RAHMEN_APP = False/' basis/treiber_evcc.py (dann beendet --einmal den Rahmen wie vorher, der Test ohne Bericht)
 
 
+# ---------------- PREISGRENZE_V1 (24.12.2026, doku BAU_2026-12-104 Stufe 4): je Ladepunkt die Preisgrenze von evcc (smartCostLimit), aus der gemeinsamen Rechnung (Zusatz preisgrenzen) ----------------
+# evcc laedt das Auto im Modus Smart mit voller Leistung, solange sein Strompreis die Grenze nicht uebersteigt, hoechstens bis zum Ladelimit. Der Plan sagt je Ladepunkt laden | nicht | egal;
+# geschrieben wird nur, wenn evcc JETZT etwas anderes taete, und nie weniger als die Grenze des Menschen. evcc kennt kein Ablaufen: der Waechter in Home Assistant nimmt die Grenze zurueck,
+# wenn die App ausfaellt (PREIS_WAECHTER_V1 in waechter.json; ohne diese Meldung setzt der Treiber keine).
+PREISGRENZE = True   # Rueckweg: sed -i 's/^PREISGRENZE = True/PREISGRENZE = False/' basis/treiber_evcc.py (dann nimmt er nur noch zurueck, was er gesetzt hat)
+PREIS_WAECHTER_FASSUNG = 'PREIS_WAECHTER_V1'
+PREIS_TOL = 5e-5          # EUR je kWh; gesendet werden vier Stellen
+PREIS_MAX_EUR = 2.0
+PREIS_HAND_S = 6 * 3600.0   # aendert jemand die Grenze einer Wallbox von Hand, laesst die App diese eine so lange in Ruhe (Reserve, Vorfahrt und die anderen Wallboxen laufen weiter)
+PREIS_HALTEN_S = 1800.0    # so lange nach der letzten Rechnung bleibt die Grenze stehen, wenn eine ausfaellt: sonst ein neuer Wert hin und einer zurueck
+PREIS_WEG_S = 24 * 3600.0   # so lange wartet unser Eintrag auf einen Ladepunkt, den evcc nicht mehr nennt; danach gilt er als entfernt
+PREIS_NR = re.compile(r'[1-9][0-9]?')
+
+
+def _pg_gleich(a, b):
+    return a is b or (_zahl(a) and _zahl(b) and abs(a - b) <= PREIS_TOL)
+
+
+def preis_lage(state):
+    """-> ({'1': Grenze | None, ...}, evccs Strompreis jetzt | None, {'1': Titel}). Ladepunkte ohne das Feld (andere Fassung) fehlen. Rechnet evcc in Gramm CO2, gilt auch die
+    Grenze in Gramm: dann kein Preis. Rein."""
+    L, T = {}, {}
+    for k, lp in enumerate(state.get('loadpoints') or []):
+        if isinstance(lp, dict) and 'smartCostLimit' in lp and (lp['smartCostLimit'] is None or _zahl(lp['smartCostLimit'])):
+            L[str(k + 1)] = None if lp['smartCostLimit'] is None else float(lp['smartCostLimit'])
+            T[str(k + 1)] = str(lp.get('title') or '')
+    t = state.get('tariffGrid')
+    return L, float(t) if state.get('smartCostAvailable') is True and state.get('smartCostType') != 'co2' and _zahl(t) else None, T
+
+
+def _pg_text(v, mensch):
+    """unsere Werte mit vier Stellen, den des Menschen so genau, wie er war"""
+    t = repr(float(v))
+    return t if v == mensch and 'e' not in t else '%.4f' % v
+
+
+def _pg_unser(p, v):
+    """steht dort ein Wert von uns (gesetzt oder gesendet)?"""
+    return 'wir' in p and _pg_gleich(v, p['wir']) or p.get('gesendet') is not None and _pg_gleich(v, p['gesendet'][0])
+
+
+def preis_zuordnen(z, L, T, jetzt=0.0):
+    """evcc zaehlt die Ladepunkte nur durch: kommt einer dazu oder aendert sich die Reihenfolge, gehoert unser Eintrag zu einer anderen Nummer. Gesucht wird nach dem Titel und danach, wo
+    unser Wert steht; haengt der Wert an der Nummer und nur die Titel wandern, bleibt auch der Eintrag dort. Ein Ladepunkt, den es gerade nicht gibt, wartet hoechstens PREIS_WEG_S in
+    z['preis_weg'], bis er wiederkommt. Die Ruhe nach einem Handgriff (preis_hand) wandert mit dem Titel. Rein."""
+    P = z.get('preis') if isinstance(z.get('preis'), dict) else {}
+    weg = z.get('preis_weg') if isinstance(z.get('preis_weg'), dict) else {}
+    H = z.get('preis_hand') if isinstance(z.get('preis_hand'), dict) else {}
+    if not L or not (P or weg or H):
+        return
+    dort = lambda ti: [n for n in sorted(T, key=int) if ti and T[n] == ti]
+    offen = [(nr, P[nr]) for nr in sorted(P, key=int)] + [(None, p) for p in weg.values() if jetzt - p.get('weg_seit', jetzt) <= PREIS_WEG_S]
+    neu = {}
+
+    def nimm(e, n):
+        neu[n] = dict({k: v for k, v in e[1].items() if k != 'weg_seit'}, **({'titel': T[n]} if T.get(n) else {}))
+        offen.remove(e)
+    for ti in {e[1].get('titel') for e in offen}:   # mehrere mit gleichem Titel: stehen unsere Werte in derselben Reihenfolge da, gehoeren sie so zusammen
+        Es = [e for e in offen if e[1].get('titel') == ti]
+        S = [n for n in dort(ti) if any(_pg_unser(e[1], L[n]) for e in Es)]
+        if len(S) == len(Es) and all(_pg_unser(e[1], L[n]) for e, n in zip(Es, S)):
+            for e, n in zip(Es, S):
+                nimm(e, n)
+    for e in list(offen):   # derselbe Titel, unser Wert, dieselbe Nummer
+        if e[0] in dort(e[1].get('titel')) and e[0] not in neu and _pg_unser(e[1], L[e[0]]):
+            nimm(e, e[0])
+    for e in list(offen):   # derselbe Titel, unser Wert, einzige andere Nummer
+        S = [n for n in dort(e[1].get('titel')) if n not in neu and _pg_unser(e[1], L[n])]
+        if len(S) == 1:
+            nimm(e, S[0])
+    for e in list(offen):   # der Titel ist ein anderer, aber unser Wert steht noch an der Nummer; oder kein Titel
+        if e[0] is not None and e[0] not in neu and (not e[1].get('titel') or e[0] in L and _pg_unser(e[1], L[e[0]])):
+            nimm(e, e[0])
+    for e in list(offen):   # der Titel ist da, unser Wert nirgends: ein Handgriff, das klaert preis_abgleich
+        S = [n for n in dort(e[1].get('titel')) if n not in neu]
+        if S and e[0] is None:
+            offen.remove(e)
+        elif S:
+            nimm(e, e[0] if e[0] in S else S[0])
+    warten = {}
+    for nr, p in offen:
+        k = p.get('titel') or nr
+        while k in warten:
+            k += '+'
+        warten[k] = dict(p, weg_seit=min(p.get('weg_seit', jetzt), jetzt))
+    hand = {}
+    for nr, h in H.items():
+        S = dort(h.get('titel')) if isinstance(h, dict) else []
+        hand[S[0] if len(S) == 1 else nr] = h
+    for k, v in (('preis', neu), ('preis_weg', warten), ('preis_hand', hand)):
+        if v:
+            z[k] = v
+        else:
+            z.pop(k, None)
+
+
+def preis_abgleich(z, L, luecke, jetzt=0.0):
+    """z['preis'] = {Nummer: {mensch, wir, seit[, gesendet, gesendet_seit]}} gegen evcc -> Text der Hand oder None. Steht dort weder unser Wert noch der gesendete, fuehrt der Mensch: unser
+    Eintrag faellt weg, und dieser Ladepunkt hat PREIS_HAND_S lang Ruhe (z['preis_hand']). Nach einer Laufluecke war es der Waechter."""
+    P = z.get('preis') if isinstance(z.get('preis'), dict) else {}
+    hand = {}
+    for nr in list(P):
+        p = P[nr]
+        if nr not in L:
+            continue   # evcc startet noch
+        g, gs = p.pop('gesendet', None), p.pop('gesendet_seit', None)
+        if g is not None and _pg_gleich(L[nr], g[0]):   # die Antwort ging verloren: es steht
+            p.update(wir=g[0], seit=gs)
+        if _pg_gleich(L[nr], p.get('mensch')):
+            if 'wir' in p and not _pg_gleich(p['wir'], L[nr]) and not luecke:
+                hand[nr] = p.get('titel')
+            del P[nr]
+        elif not ('wir' in p and _pg_gleich(L[nr], p['wir'])):
+            hand[nr] = p.get('titel')
+            del P[nr]
+    if P:
+        z['preis'] = P
+    else:
+        z.pop('preis', None)
+    H = {n: h for n, h in (z.get('preis_hand') if isinstance(z.get('preis_hand'), dict) else {}).items() if isinstance(h, dict) and _zahl(h.get('bis')) and 0 < h['bis'] - jetzt <= PREIS_HAND_S}
+    H.update((n, {'bis': jetzt + PREIS_HAND_S, 'titel': ti}) for n, ti in hand.items())
+    if H:
+        z['preis_hand'] = H
+    else:
+        z.pop('preis_hand', None)
+    return 'Preisgrenze am Ladepunkt %s von Hand ge\u00e4ndert' % ', '.join(sorted(hand)) if hand else None
+
+
+def preis_ziele(z, L, tarif, W):
+    """-> {Nummer: neue Grenze | None}: nur was sich aendern muss. W = Zusatz preisgrenzen ({} = alles zurueck auf den Menschen). Rein."""
+    P, o = z.get('preis') or {}, {}
+    for nr, ist in L.items():
+        p, e = P.get(nr), W.get(nr)
+        mensch = p.get('mensch') if p else ist
+        ziel = ist
+        if not isinstance(e, dict) or tarif is None:
+            ziel = mensch
+        else:
+            tut = ist is not None and tarif <= ist + 1e-9
+            wort = e.get('wort') if e.get('wort') != 'laden' or _zahl(e.get('eur')) and abs(e['eur']) <= PREIS_MAX_EUR else 'nicht'
+            if wort == 'laden' and not tut and nr not in (z.get('preis_hand') or {}):
+                ziel = max(round(float(e['eur']), 4), mensch if mensch is not None else -PREIS_MAX_EUR)
+            elif wort == 'nicht' and tut:
+                ziel = mensch
+        if not _pg_gleich(ziel, ist):
+            o[nr] = ziel
+    return o
+
+
 def _wir_setzen(z, neu, jetzt):
     """RAHMEN_WAECHTER_V1: z['wir'] = neu; wir_seit = Zeitpunkt unseres Setzens (neu bei jedem anderen Wert) -- der Lauf, den der Waechter einmal
     zuruecknimmt (ein spaeter gleicher Wert des Menschen ist ein neuer Lauf nur, wenn wir ihn setzen)."""
@@ -1683,6 +1832,13 @@ def _wir_setzen(z, neu, jetzt):
     if not (isinstance(alt, dict) and _rahmen_gleich(alt, neu) and _zahl(z.get('wir_seit'))):
         z['wir_seit'] = round(float(jetzt), 3)
     z['wir'] = neu
+
+
+def _antwort(txt):
+    """ANTWORT_ALT_V1 (24.12.2026): was evcc auf ein Schreiben antwortet -> der neue Wert. Bis 0.206 steckt er in {"result": ...}, seit 0.207 steht er allein da
+    (server/http_site_handler.go, jsonResult). Vorher galt an einem aelteren evcc jedes Schreiben als misslungen, obwohl es stand."""
+    j = json.loads(txt)
+    return j['result'] if isinstance(j, dict) and set(j) == {'result'} else j
 
 
 def _zahl(x):
@@ -1709,7 +1865,7 @@ def _rahmen_gleich(a, b):
     return isinstance(a, dict) and isinstance(b, dict) and abs(a.get('residual', 0) - b.get('residual', 0)) <= 1.0 and abs(a.get('prio', 0) - b.get('prio', 0)) <= 1.0   # ZP-Nr. 11: wir senden gerundet
 
 
-class EvccRahmen(object):
+class EvccRahmen(_Hausanschluss):
     """EVCC_RAHMEN_V1: der Stellweg evcc_rahmen. evcc behaelt Wallboxen, Lademodus, Ziele und Plaene; der Treiber setzt nur
     residualPower = Reserve des Menschen + reserve_w der Absicht (gedeckelt) und prioritySoc = max(Wert des Menschen, prioritaet_soc der Absicht).
     Er senkt nie unter die Werte des Menschen. Aendert jemand die Werte in evcc, ist das Hand: neue Werte des Menschen, Pause RAHMEN_HAND_S.
@@ -1730,6 +1886,9 @@ class EvccRahmen(object):
         self.takt_s = TAKT_S
         self.ablage = None   # RAHMEN_WAECHTER_V1: <ordner>/<stellweg> (setzt schleife) -- daneben waechter.json
         self._pflicht_grund = None
+        self._preis = ({}, None, {})   # PREISGRENZE_V1
+        self._pziel = {}
+        self._vor, self._vor_w = {}, 0.0   # ANSCHLUSS_RAHMEN_V1: {Ladepunkt: volle Ladeleistung}, dazu was schon laedt
 
     def speichern(self):
         """vom Rahmen ersetzt"""
@@ -1753,8 +1912,8 @@ class EvccRahmen(object):
         return j.get('result', j) if isinstance(j, dict) else {}
 
     def faehigkeiten(self):
-        return {'woerter': list(RAHMEN_WOERTER), 'zusaetze': ['reserve_w', 'prioritaet_soc'], 'auskunft': [],
-                'nicht_verfuegbar': ['Lademodus', 'Ladeziel', 'Ladeplan', 'bufferSoc', 'Preisgrenze']}
+        return {'woerter': list(RAHMEN_WOERTER), 'zusaetze': ['reserve_w', 'prioritaet_soc', 'preisgrenzen'], 'auskunft': [],
+                'nicht_verfuegbar': ['Lademodus', 'Ladeziel', 'Ladeplan', 'bufferSoc']}
 
     def pruefe(self, wort, zusatz):
         if wort not in RAHMEN_WOERTER:
@@ -1765,6 +1924,10 @@ class EvccRahmen(object):
                 return 'Zusatz reserve_w: Zahl >= 0'
             if 'prioritaet_soc' in z and (not _zahl(z['prioritaet_soc']) or not 0 <= z['prioritaet_soc'] <= 100):
                 return 'Zusatz prioritaet_soc: 0..100'
+            pg = z.get('preisgrenzen', {})   # PREISGRENZE_V1
+            if not isinstance(pg, dict) or not all(PREIS_NR.fullmatch(str(k)) and isinstance(e, dict) and e.get('wort') in ('laden', 'nicht', 'egal')
+                                                   and (e['wort'] != 'laden' or _zahl(e.get('eur'))) for k, e in pg.items()):
+                return 'Zusatz preisgrenzen: je Ladepunkt laden (mit eur), nicht oder egal'
         return None
 
     def lesen(self, zustand):
@@ -1776,7 +1939,7 @@ class EvccRahmen(object):
                     zustand['rahmen']['lauf_t'] = self.uhr()
                 return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None,
                         'stellbar': False, 'grund': text, 'hinweise': []}
-        st = self._state()
+        st = self._last_st = self._state()
         ist = rahmen_lage(st)
         spur_ = self._test_spur(ist) if RAHMEN_APP and ERNEUERN_EVCC and self.ablage else None   # RAHMEN_TEST_SPUR_V1
         self._buffer = float(st['bufferSoc']) if _zahl(st.get('bufferSoc')) else None   # PRIO_UNTER_BUFFER_V1
@@ -1814,6 +1977,11 @@ class EvccRahmen(object):
             z['hand_bis'] = self.uhr() + RAHMEN_HAND_S
         if not isinstance(z.get('wir'), dict):
             z['mensch'] = dict(ist)   # solange wir nichts gestellt haben, sind es die Werte des Menschen
+        self._preis = preis_lage(st)   # PREISGRENZE_V1
+        preis_zuordnen(z, self._preis[0], self._preis[2], self.uhr())
+        hp_ = preis_abgleich(z, self._preis[0], luecke, self.uhr())
+        if hp_:
+            hinweise.append('%s: die App laesst diese Wallbox %.0f h in Ruhe' % (hp_, PREIS_HAND_S / 3600.0))
         zweiter = fremd_wiederholt(z, self.uhr, bool(hand))   # FREMD_WIEDERHOLT_V1
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
             zweiter = 'evcc-Optimierer an (optimizer/optimizerAutomatic)'
@@ -1856,19 +2024,123 @@ class EvccRahmen(object):
             w['prio'] = ziel['prio']
         return w
 
+    def soll_anpassen(self, soll, ist, zustand):
+        """ANSCHLUSS_RAHMEN_V1: das Laden, das unsere Preisgrenze ausloest, weicht wie jede andere Last der Grenze am Hausanschluss: zieht das Haus zu viel, geht sie zurueck auf die des
+        Menschen; eine neue wartet, bis die volle Ladeleistung hineinpasst (evcc laedt darauf hin immer voll). Was der Mensch oder evcc selbst laedt, bleibt."""
+        self._vor = {}
+        A = self._last_lage() if PREISGRENZE and type(self) is EvccRahmen else None
+        L, tarif, _T = self._preis
+        if A is None or tarif is None:
+            return soll, None
+        from basis import anschluss
+        z = zustand.get('rahmen') or {}
+        P = z.get('preis') or {}
+        LP = dict((str(k), lp) for k, lp in enumerate(self._last_st.get('loadpoints') or [], 1) if isinstance(lp, dict))
+        tut = lambda g: g is not None and tarif <= g + 1e-9
+        fuehrt = lambda nr: (LP.get(nr) or {}).get('mode') not in ('now', 'off') and (LP.get(nr) or {}).get('planActive') is not True
+        w = sum(self._lp_w(nr) or 0.0 for nr, p in P.items() if nr in L and fuehrt(nr) and tut(L[nr]) and not tut(p.get('mensch')))
+        u = self._last_urteil(A, anschluss.RANG_VORLADEN, w if w > 100.0 else None)
+        W = dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {})).get('preisgrenzen') or {}
+        if soll.get('wort') != 'rahmen':
+            return soll, None
+        text = None
+        if u['ab']:
+            weg = set(nr for nr in P if not tut(P[nr].get('mensch'))) | set(nr for nr, e in W.items() if e.get('wort') == 'laden')
+            if weg:
+                text, W = u['text'], dict(W, **dict((nr, {'wort': 'nicht'}) for nr in weg))
+        else:
+            neu = sorted((nr for nr, v in preis_ziele(z, L, tarif, W).items() if (W.get(nr) or {}).get('wort') == 'laden' and tut(v) and fuehrt(nr) and LP[nr].get('connected')), key=lambda nr: (-W[nr]['eur'], int(nr)))
+            b_ = self._last_st['battery'].get('power') if isinstance(self._last_st.get('battery'), dict) else self._last_st.get('batteryPower')
+            halt = max(0.0, float(b_)) if self._last_st.get('batteryDischargeControl') is True and _zahl(b_) and w <= 100.0 else 0.0   # laedt ein Auto schnell, gibt der Hausakku nichts mehr ab: das kommt am Zaehler dazu
+            dazu = lambda: halt + sum(max(0.0, self._lp_nenn_w(nr) - (self._lp_w(nr) or 0.0)) for nr in neu)   # was es schon mit der Sonne laedt, zeigt der Zaehler
+            while neu and anschluss.last_passt(u, dazu()):
+                text = anschluss.last_passt(u, dazu())
+                W = dict(W, **{neu.pop(): {'wort': 'nicht'}})
+            self._vor, self._vor_w = dict((nr, self._lp_nenn_w(nr)) for nr in neu), w   # als Last zaehlt es erst, wenn evcc die Grenze hat (_preise_schreiben)
+        return (soll, None) if text is None else (dict(soll, zusatz=dict(soll.get('zusatz') or {}, preisgrenzen=W)), text)
+
+    def _preis_ziele(self, soll, zustand):
+        """PREISGRENZE_V1: ohne Waechter, der sie zuruecknimmt, ohne Zeile rahmen oder ausgeschaltet: zurueck auf die Grenze des Menschen"""
+        z = zustand['rahmen']
+        z.pop('ohne_preis_waechter', None)
+        W = {}
+        if soll.get('wort') == 'rahmen' and PREISGRENZE and type(self) is EvccRahmen:
+            zs_ = dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {}))
+            W = zs_.get('preisgrenzen') or {}
+            if W:
+                z['preis_t'] = round(float(self.uhr()), 3)
+            halten = not W and bool(z.get('preis')) and _zahl(z.get('preis_t')) and 0 <= self.uhr() - z['preis_t'] <= PREIS_HALTEN_S
+            if (W or halten) and RAHMEN_WAECHTER_PFLICHT and self.ablage:
+                ok_w, g_ = rahmen_waechter_frisch(os.path.dirname(self.ablage), self.uhr(), preis=True)
+                if not ok_w:
+                    W, halten = {}, False
+                    z['ohne_preis_waechter'] = g_
+            if halten:
+                return {}
+        return preis_ziele(z, self._preis[0], self._preis[1], W)
+
     def abweichung(self, soll, ist, zustand):
         self._ziel = self._ziele(soll, ist, zustand)
+        self._pziel = self._preis_ziele(soll, zustand)
         self._roh = dict(ist.get('roh') or {})
-        return bool(self._ziel)
+        return bool(self._ziel or self._pziel)
 
     def schreiben(self, soll, ist, zustand):
+        """erst Reserve und Vorfahrt, dann die Preisgrenzen; jede Haelfte steht fuer sich"""
+        self.gestellt = []   # STELLJOURNAL_V1
+        R_ = [f(soll, ist, zustand) for f, z_ in ((self._werte_schreiben, self._ziel), (self._preise_schreiben, self._pziel)) if z_]
+        return {'ok': all(r['ok'] for r in R_), 'gesendet': any(r['gesendet'] for r in R_), 'text': ', '.join(r['text'] for r in R_ if r['text']), 'fehler': ' . '.join(r['fehler'] for r in R_ if r['fehler']) or None}
+
+    def _preise_schreiben(self, soll, ist, zustand):
+        """PREISGRENZE_V1: je Ladepunkt ein POST (Grenze) oder DELETE (keine Grenze); vor dem Senden steht im Zustand, was kommt"""
+        z = zustand.setdefault('rahmen', {})
+        gut, fehler = [], []
+        for nr, v in sorted(self._pziel.items()):
+            P = z.setdefault('preis', {})
+            p = P.setdefault(nr, dict({'mensch': self._preis[0].get(nr)}, **({'titel': self._preis[2][nr]} if self._preis[2].get(nr) else {})))
+            p.update(gesendet=[v], gesendet_seit=round(float(self.uhr()), 3))
+            self.speichern()
+            try:
+                if v is not None and not (_zahl(v) and abs(v) <= PREIS_MAX_EUR) and not _pg_gleich(v, p['mensch']):
+                    raise ValueError('%r nicht sendbar' % (v,))
+                pf = '%s/api/loadpoints/%s/smartcostlimit' % (self.url, nr)
+                c, txt = self.http('DELETE', pf, self._rest()) if v is None else self.http('POST', '%s/%s' % (pf, _pg_text(v, p['mensch'])), self._rest())
+                if c != 200 or not _pg_gleich(_antwort(txt), v):
+                    raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
+                seit = p.pop('gesendet_seit')
+                p.pop('gesendet')
+                if _pg_gleich(v, p['mensch']):
+                    del P[nr]
+                else:
+                    p.update(wir=v, seit=seit)
+                if v is not None and nr in self._vor:
+                    self._vor_w += self._vor.pop(nr)
+                    self._last_start(self._vor_w)
+                gut.append('Preisgrenze %s->%s' % (nr, 'keine' if v is None else '%.4f' % v))
+                f_ = None
+            except Exception as e:
+                f_ = rahmen.fehler_text(e, 80)
+                fehler.append('Preisgrenze %s: %s' % (nr, f_))
+            ct = lambda x: 'keine' if x is None else round(100.0 * x, 1)
+            self.gestellt.append({'ziel': 'Ladepunkt %s' % nr, 'feld': 'preisgrenze', 'vorher': ct(self._preis[0].get(nr)), 'gesetzt': ct(v), 'fehler': f_})
+        if not z.get('preis'):
+            z.pop('preis', None)
+        self.speichern()
+        return {'ok': not fehler, 'gesendet': bool(gut), 'text': ', '.join(gut), 'fehler': ' . '.join(fehler) or None}
+
+    def loslassen(self, zustand):
+        """PREISGRENZE_V1: der Treiber stellt gerade nicht (Hand an der Reserve, zweiter Schreiber) -- unsere Preisgrenzen bleiben solange nicht stehen. Ruft basis/treiber.py. -> None (nichts von uns) | Ergebnis"""
+        self._vor = {}
+        self._ziel, self._pziel = {}, preis_ziele(zustand.get('rahmen') or {}, self._preis[0], self._preis[1], {}) if (zustand.get('rahmen') or {}).get('preis') else {}
+        return self.schreiben({'wort': 'frei'}, {}, zustand) if self._pziel else None
+
+    def _werte_schreiben(self, soll, ist, zustand):
         z = zustand.setdefault('rahmen', {})
         neu = dict(getattr(self, '_roh', {}) or {}, **self._ziel)
         z['gesendet'] = neu
         z['gesendet_seit'] = round(float(self.uhr()), 3)   # RAHMEN_WAECHTER_V1: verliert sich die Antwort, ist das der Lauf
         self.speichern()
         gesendet, fehler, ok_ = [], [], {}
-        self.gestellt = []   # STELLJOURNAL_V1
         for k, _feld, pfad in RAHMEN_FELDER:
             if k not in self._ziel:
                 continue
@@ -1877,7 +2149,7 @@ class EvccRahmen(object):
                 fehler.append('%s %r nicht sendbar' % (k, v)); continue
             try:
                 c, txt = self.http('POST', '%s%s%s' % (self.url, pfad, ('%d' % round(v)) if k == 'prio' else ('%.0f' % v)), self._rest())
-                if c != 200 or not _zahl(json.loads(txt)) or abs(float(json.loads(txt)) - round(v)) >= 0.5:
+                if c != 200 or not _zahl(_antwort(txt)) or abs(float(_antwort(txt)) - round(v)) >= 0.5:
                     raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
                 gesendet.append('%s->%.0f' % (k, v))
                 ok_[k] = float(round(v))
@@ -1899,8 +2171,10 @@ class EvccRahmen(object):
     def zuruecklesen(self, soll, zustand):
         t0 = self.mono()
         while True:
-            ist = rahmen_lage(self._state())
+            st = self._state()
+            ist, L_ = rahmen_lage(st), preis_lage(st)[0]
             falsch = ['%s steht auf %.0f statt %.0f' % (k, ist[k], v) for k, v in sorted(self._ziel.items()) if abs(ist[k] - round(v)) >= 0.5]
+            falsch += ['Preisgrenze %s steht auf %s statt %s' % (nr, L_.get(nr), v) for nr, v in sorted(self._pziel.items()) if not _pg_gleich(L_.get(nr), v)]
             if not falsch:
                 return {'ok': True, 'hinweise': []}
             if self.mono() - t0 >= LP_NACHLAUF_S:
@@ -1938,15 +2212,24 @@ class EvccRahmen(object):
             # ZP-Nr. 7: Antwort verloren -- erst lesen (erkennt unseren Wert); RAHMEN_TEST_SPUR_V1: ebenso die Spur eines abgebrochenen Tests
             self.lesen(zustand)
             z = zustand.get('rahmen') or {}
-        if not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict):
+        if (not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict)) and not z.get('preis') and not z.get('preis_weg'):
             return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
-        ist = {'roh': rahmen_lage(self._state())}
+        st = self._state()
+        ist = {'roh': rahmen_lage(st)}
+        self._preis = preis_lage(st)   # PREISGRENZE_V1
+        preis_zuordnen(z, self._preis[0], self._preis[2], self.uhr())
+        preis_abgleich(z, self._preis[0], False, self.uhr())
+        self._pziel = self._preis_ziele({'wort': 'frei'}, zustand)
         self._ziel = self._ziele({'wort': 'frei'}, ist, zustand)
         self._roh = ist['roh']
-        if not self._ziel:
+        if not self._ziel and not self._pziel:
             _wir_setzen(z, None, self.uhr())
-            return {'ok': True, 'gesendet': False, 'text': 'steht schon auf den Werten des Menschen'}
-        return self.schreiben({'wort': 'frei'}, ist, zustand)
+            w = {'ok': True, 'gesendet': False, 'text': 'steht schon auf den Werten des Menschen'}
+        else:
+            w = self.schreiben({'wort': 'frei'}, ist, zustand)
+        if w['ok'] and (z.get('preis') or z.get('preis_weg')):   # evcc startet noch und nennt den Ladepunkt nicht: im naechsten Lauf noch einmal
+            w = dict(w, ok=False, fehler='evcc nennt Ladepunkt %s nicht, die Preisgrenze ist noch nicht zurueckgenommen' % ', '.join(sorted(dict(z.get('preis') or {}, **(z.get('preis_weg') or {})))))
+        return w
 
 
 class _KeinTest(Exception):   # RAHMEN_APP_V1: die Sperre liess sich nicht setzen -- kein Test, kein Bericht
@@ -2195,7 +2478,7 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler='keine Antwort von evcc')], False)
             vor_[0] = None
             raise
-        if c != 200 or json.loads(txt) != m:
+        if c != 200 or _antwort(txt) != m:
             jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler='HTTP %s' % c)], False)
             raise RuntimeError('HTTP %s, Antwort %s' % (c, str(txt)[:60]))
 
@@ -2842,9 +3125,9 @@ WAECHTER_FASSUNG = 'WAERME_WAECHTER_V1'
 WAERME_LUECKE_S = 300.0   # WAERME_LUECKE_V1 (Zweitpruefer 8): lief der Treiber so lange nicht, war ein off danach der Waechter, kein Mensch
 
 
-def rahmen_waechter_frisch(ordner, jetzt):
+def rahmen_waechter_frisch(ordner, jetzt, preis=False):
     """RAHMEN_WAECHTER_V1: -> (frisch, grund). waechter_frisch und dazu rahmen RAHMEN_WAECHTER_V1 in waechter.json (nur eine Integration, deren Waechter
-    auch den Rahmen zuruecknimmt). Wirft nie."""
+    auch den Rahmen zuruecknimmt); preis: dazu preis PREIS_WAECHTER_V1 (PREISGRENZE_V1). Wirft nie."""
     ok, g = waechter_frisch(ordner, jetzt)
     if not ok:
         return False, g
@@ -2853,6 +3136,8 @@ def rahmen_waechter_frisch(ordner, jetzt):
             d = json.loads(f.read(4096))
         if not isinstance(d, dict) or d.get('rahmen') != RAHMEN_WAECHTER_FASSUNG:
             return False, 'der Waechter in Home Assistant nimmt den Rahmen nicht zurueck (Integration zu alt)'
+        if preis and d.get('preis') != PREIS_WAECHTER_FASSUNG:
+            return False, 'der Waechter in Home Assistant nimmt die Preisgrenze nicht zurueck (Integration zu alt)'
         return True, None
     except Exception as e:   # noqa: BLE001
         return False, 'waechter.json unlesbar (%s)' % type(e).__name__
@@ -2908,7 +3193,7 @@ def waerme_gewaehlt():
         return None
 
 
-class EvccWaerme(_Hausanschluss, EvccRahmen):
+class EvccWaerme(EvccRahmen):
     """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
     treiber = 'evcc'   # WAERME_STELLT_V1 (P1-B32): der Standort nennt an sg_ready evcc; geerbt war 'eigen' -- jeder Lauf endete mit FREMD und stellte nichts
 
@@ -3204,7 +3489,7 @@ class EvccWaerme(_Hausanschluss, EvccRahmen):
         self.gestellt = [{'ziel': 'Ladepunkt %d' % self._nr, 'feld': 'modus', 'vorher': ((ist or {}).get('roh') or {}).get('modus'), 'gesetzt': m, 'fehler': None}]   # STELLJOURNAL_V1
         try:
             c, txt = self.http('POST', '%s/api/loadpoints/%d/mode/%s' % (self.url, self._nr, m), self._rest())
-            if c != 200 or json.loads(txt) != m:
+            if c != 200 or _antwort(txt) != m:
                 raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
         except Exception as e:
             self.gestellt[0]['fehler'] = rahmen.fehler_text(e, 80)
@@ -3486,6 +3771,17 @@ class _LpAttrappe(object):
         return 404, ''
 
 
+def _aelter(g):
+    """ANTWORT_ALT_V1: derselbe Treiber an einem evcc bis 0.206, das jede Antwort in {"result": ...} packt"""
+    http_ = g.http
+
+    def http(methode, url, timeout):
+        c, txt = http_(methode, url, timeout)
+        return c, json.dumps({'result': json.loads(txt)}) if c == 200 else txt
+    g.http = http
+    return g
+
+
 class _RahmenAttrappe(object):
     """EVCC_RAHMEN_V1: evcc-Site mit residualPower/prioritySoc und den Pflicht-Feldern (Antworten gemessen an 0.321.1 --demo, 19.12.2026)."""
 
@@ -3511,9 +3807,20 @@ class _RahmenAttrappe(object):
             raise ConnectionError('evcc weg')
         if methode == 'GET' and url.endswith('/api/state'):
             return 200, json.dumps(self.st)
+        m = re.match(r'^.*/api/loadpoints/([12])/(smartcostlimit)(?:/(-?[0-9.]+))?$', url)   # PREISGRENZE_V1 (server/http.go 0.321.1: POST Wert, DELETE null; Antwort der neue Wert)
+        if m and 'smartcostlimit' != self.fehl_auf:
+            v = float(m.group(3)) if methode == 'POST' and m.group(3) else None
+            if (methode == 'DELETE') == bool(m.group(3)) or methode == 'GET':
+                return 405, ''
+            self.st['loadpoints'][int(m.group(1)) - 1]['smartCostLimit'] = v
+            self.post.append(('grenze' + m.group(1), v))
+            if self.verliere > 0:
+                self.verliere -= 1
+                raise TimeoutError('Antwort verloren')
+            return 200, json.dumps(v)
         m = re.match(r'^.*/api/(residualpower|prioritysoc|batterydischargecontrol|batterygridchargelimit)(?:/(-?[0-9.]+|true|false))?$', url)
         if not m:
-            return 404, ''
+            return 500 if self.fehl_auf else 404, ''
         k, v = m.group(1), m.group(2)
         if k == self.fehl_auf:
             return 500, ''
@@ -3613,6 +3920,11 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     chk('W2 frei -> Ladepunkt 2 now (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('OK'))
     e = lauf(f, g, o, 30)
     chk('W2b steht -> nichts gesendet (%s)' % e.get('status'), f.post == [(2, 'now')])
+    f, g, o = neu()
+    _aelter(g)
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o)
+    chk('W2c ANTWORT_ALT_V1: evcc bis 0.206, dasselbe now und kein Fehler (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('OK'))
     # W3 Mindestlauf: normal vor 30 min haelt now, danach off
     absicht('normal')
     lauf(f, g, o, 600)
@@ -4449,6 +4761,10 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
         and str(e.get('status')).startswith('OK'))
     e = lauf(g, o, dt_s=30)
     chk('R1b steht schon -> nichts gesendet (%s)' % e.get('status'), len(f.post) == 2 and str(e.get('status')).startswith('OK'))
+    f2, g2, o2 = neu(residual=300.0, prio=20.0)
+    e = lauf(_aelter(g2), o2)
+    chk('R1c ANTWORT_ALT_V1: evcc bis 0.206, dieselben Werte und kein Fehler (%s, %s)' % (f2.post, e.get('status')), sorted(f2.post) == [('prioritysoc', 30.0), ('residualpower', 2800.0)]
+        and str(e.get('status')).startswith('OK'))
     # R2 frei -> zurueck auf die Werte des Menschen
     absicht('frei')
     lauf(g, o, dt_s=60)
@@ -4656,6 +4972,294 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     s_b = zw_.get('wir_seit')
     _wir_setzen(zw_, None, 40.0)
     chk('R15g _wir_setzen: gleicher Wert behaelt seit, anderer neu, None raeumt (%s %s %s)' % (s_a, s_b, zw_), s_a == 10.0 and s_b == 30.0 and zw_ == {'wir': None})
+    # R16 PREISGRENZE_V1: je Ladepunkt laden | nicht | egal gegen evccs Strompreis; nie unter die Grenze des Menschen, nur schreiben, was etwas aendert
+    def pg(wort='laden', eur=0.25, w2=None):
+        o_ = {'1': {'wort': wort, 'eur': eur if wort == 'laden' else None}}
+        if w2:
+            o_['2'] = {'wort': w2, 'eur': None}
+        return o_
+
+    def pabsicht(W, wort='rahmen'):
+        z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=2)), 'wort': wort, 'zusatz': dict({'reserve_w': 0}, **({'preisgrenzen': W} if W is not None else {}))}
+        rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V167', 'stand': rahmen.iso(t), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {'evcc_rahmen': {'platz': 'auto', 'status': 'OK', 'zeilen': [z]}}})
+
+    def pneu(mensch=None, tarif=0.24, ablage=True, **kw):
+        f, g, o = neu(**kw)
+        f.st.update(tariffGrid=tarif, smartCostAvailable=True)
+        for lp in f.st['loadpoints']:
+            lp['smartCostLimit'] = None
+        f.st['loadpoints'][0]['smartCostLimit'] = mensch
+        if ablage:
+            g.ablage = os.path.join(o, 'evcc_rahmen')
+        return f, g, o
+
+    def wach(f, o, **kw):
+        rahmen.atomar(os.path.join(o, 'waechter.json'), dict({'fassung': 'WAERME_WAECHTER_V1', 'stand': iso_(f.t), 'rahmen': 'RAHMEN_WAECHTER_V1', 'preis': 'PREIS_WAECHTER_V1'}, **kw))
+    zst = lambda o: (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    e = lauf(g, o)
+    chk('R16 laden -> Grenze 0,25 am Ladepunkt 1, sonst nichts (%s, %s)' % (f.post, zst(o).get('preis')), f.post == [('grenze1', 0.25)] and str(e.get('status')).startswith('OK')
+        and zst(o)['preis'] == {'1': {'mensch': None, 'wir': 0.25, 'seit': 1000.0, 'titel': 'Carport'}})
+    f2, g2, o2 = pneu()
+    wach(f2, o2)
+    e = lauf(_aelter(g2), o2)
+    chk('R16a ANTWORT_ALT_V1: evcc bis 0.206, dieselbe Grenze und kein Fehler (%s, %s)' % (f2.post, e.get('status')), f2.post == [('grenze1', 0.25)] and str(e.get('status')).startswith('OK') and zst(o2)['preis']['1'].get('wir') == 0.25)
+    from basis import stelljournal as sj_
+    with open(os.path.join(o, 'evcc_rahmen', sj_.DATEI), encoding='utf-8') as fh_:
+        J_ = [x_ for x_ in map(json.loads, fh_) if x_.get('feld') == 'preisgrenze']
+    chk('R16b im Tagebuch: %s' % sj_.satz(J_), [(x['feld'], x['vorher'], x['gesetzt']) for x in J_] == [('preisgrenze', 'keine', 25.0)] and '25' in sj_.satz(J_) and 'ct' in sj_.satz(J_))
+    pabsicht(pg(eur=0.26))
+    lauf(g, o, dt_s=30)
+    chk('R16c evcc laedt schon -> der neue Wert wird nicht geschrieben', len(f.post) == 1)
+    f.st['tariffGrid'] = 0.30
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=60)
+    chk('R16d nicht laden, der Preis liegt ohnehin ueber der Grenze -> bleibt stehen', len(f.post) == 1)
+    f.st['tariffGrid'] = 0.20
+    pabsicht(pg('egal'))
+    lauf(g, o, dt_s=90)
+    chk('R16e egal -> bleibt stehen', len(f.post) == 1)
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=120)
+    chk('R16f nicht laden, aber evcc wuerde -> keine Grenze mehr, wie der Mensch (%s)' % f.post[1:], f.post[1:] == [('grenze1', None)] and 'preis' not in zst(o))
+    f, g, o = pneu(mensch=0.22)
+    wach(f, o)
+    pabsicht(pg(eur=0.21))
+    f.st['tariffGrid'] = 0.20
+    lauf(g, o)
+    chk('R16g die Grenze des Menschen reicht -> nichts gesendet', f.post == [])
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=30)
+    chk('R16h nicht laden, aber der Mensch will es unter 22 ct -> bleibt', f.post == [])
+    f.st['tariffGrid'] = 0.24
+    pabsicht(pg(eur=0.27, w2='nicht'))
+    lauf(g, o, dt_s=60)
+    pabsicht(None)
+    f.t += PREIS_HALTEN_S - 10
+    wach(f, o)
+    lauf(g, o, dt_s=80)
+    chk('R16i0 eine Rechnung faellt aus -> die Grenze bleibt noch stehen', f.post == [('grenze1', 0.27)])
+    f.t += 20
+    wach(f, o)
+    lauf(g, o, dt_s=90)
+    chk('R16i ohne Rechnung (kein Zusatz) -> zurueck auf die 22 ct des Menschen (%s)' % f.post, f.post == [('grenze1', 0.27), ('grenze1', 0.22)])
+    pabsicht(pg(eur=0.27))
+    lauf(g, o, dt_s=120)
+    f.st['loadpoints'][0]['smartCostLimit'] = 0.19
+    e = lauf(g, o, dt_s=150)
+    chk('R16j von Hand geaendert -> diese Wallbox hat Ruhe, der Rahmen laeuft weiter (%s)' % zst(o), len(f.post) == 3 and 'preis' not in zst(o) and str(e.get('status')).startswith('OK') and 'Preisgrenze am Ladepunkt 1' in json.dumps(e))
+    f.t += PREIS_HAND_S - 10
+    wach(f, o)
+    lauf(g, o, dt_s=180)
+    chk('R16k0 waehrend der Pause nichts', len(f.post) == 3)
+    f.t += 20
+    wach(f, o)
+    lauf(g, o, dt_s=200)
+    chk('R16k nach der Pause gilt wieder der Plan, der neue Wert ist der des Menschen', len(f.post) == 4 and zst(o)['preis']['1']['mensch'] == 0.19)
+    rahmen.beenden('evcc_rahmen', g, True, sw, o, anlage_mod=_Ohne())
+    chk('R16l Beenden -> 0,19 (%s)' % f.post[4:], f.post[4:] == [('grenze1', 0.19)] and 'preis' not in zst(o))
+    f, g, o = pneu()
+    wach(f, o, preis='x')
+    pabsicht(pg())
+    lauf(g, o)
+    chk('R17 die Integration nimmt die Grenze nicht zurueck -> keine Grenze, Grund im Zustand (%s)' % zst(o).get('ohne_preis_waechter'), f.post == [] and 'Preisgrenze nicht' in str(zst(o).get('ohne_preis_waechter')))
+    wach(f, o)
+    lauf(g, o, dt_s=30)
+    f.t += WAECHTER_FRISCH_S + 1
+    lauf(g, o, dt_s=60)
+    chk('R17b Waechter verstummt -> zurueck (%s)' % f.post, f.post == [('grenze1', 0.25), ('grenze1', None)])
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    f.verliere = 1
+    e = lauf(g, o)
+    z1 = zst(o).get('preis')
+    lauf(g, o, dt_s=30)
+    chk('R18 Antwort verloren -> erkannt, nicht noch einmal gesendet, keine Hand (%s / %s)' % (z1, zst(o)), f.post == [('grenze1', 0.25)] and z1['1'].get('gesendet') == [0.25] and zst(o)['preis']['1'] == {'mensch': None, 'wir': 0.25, 'seit': 1000.0, 'titel': 'Carport'})
+    f.verliere = 1
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=60)
+    lauf(g, o, dt_s=90)
+    chk('R18b dasselbe beim Zuruecknehmen (%s)' % zst(o), f.post[1:] == [('grenze1', None)] and 'preis' not in zst(o))
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    f.fehl_auf = 'smartcostlimit'
+    e = lauf(g, o)
+    f.fehl_auf = None
+    e2 = lauf(g, o, dt_s=30)
+    chk('R18c evcc lehnt ab -> gemeldet, danach neu versucht (%s)' % e.get('status'), 'Preisgrenze 1' in json.dumps(e) and f.post == [('grenze1', 0.25)] and str(e2.get('status')).startswith('OK'))
+    f.t += RAHMEN_LUECKE_S + 1   # die App stand, der Waechter stellte zurueck
+    f.st['loadpoints'][0]['smartCostLimit'] = None
+    f.st['tariffGrid'] = 0.40
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=60)
+    chk('R18d nach einer Laufluecke auf dem Wert des Menschen -> der Waechter, keine Hand (%s)' % zst(o), 'preis' not in zst(o))
+    chk('R18e preis_abgleich: mit Luecke keine Hand, ohne Luecke Hand', [preis_abgleich({'preis': {'1': {'mensch': 0.2, 'wir': 0.25, 'seit': 1.0}}}, {'1': 0.2}, l_) is None for l_ in (True, False)] == [True, False])
+    chk('R18f preis_ziele: nie unter die Grenze des Menschen', preis_ziele({'preis': {'1': {'mensch': 0.2, 'wir': 0.25, 'seit': 1.0}}}, {'1': 0.25}, 0.3, {'1': {'wort': 'laden', 'eur': 0.15}}) == {'1': 0.2})
+    f, g, o = pneu(residual=100.0)
+    wach(f, o)
+    f.st['smartCostAvailable'] = False
+    pabsicht(pg())
+    lauf(g, o)
+    chk('R19 evcc ohne wechselnden Preis -> nichts gesendet', f.post == [])
+    del f.st['loadpoints'][0]['smartCostLimit']
+    f.st['smartCostAvailable'] = True
+    lauf(g, o, dt_s=30)
+    chk('R19b evcc ohne dieses Feld -> nichts gesendet', f.post == [])
+    n_ = EvccRahmen('http://127.0.0.1:7070')
+    chk('R19c kaputter Zusatz -> abgelehnt', all(n_.pruefe('rahmen', {'reserve_w': 0, 'preisgrenzen': x}) for x in ([], {'0': {'wort': 'nicht'}}, {'1': {'wort': 'x'}}, {'1': {'wort': 'laden', 'eur': None}}, {'1/mode': {'wort': 'nicht'}}, {'1': {'wort': 'laden', 'eur': 'x'}}))
+        and n_.pruefe('rahmen', {'reserve_w': 0, 'preisgrenzen': pg(w2='egal')}) is None)
+    # R25 (zweite Runde 24.12.): Marker weg oder nicht_scharf, ohne dass Reserve oder Vorfahrt gestellt waeren
+    for was_, sp_ in (('Marker weg', {'marker': False}), ('nicht scharf', {'marker': True, 'nicht_scharf': 'Nur zeigen'})):
+        f, g, o = pneu(mensch=0.10)
+        wach(f, o)
+        pabsicht(pg(eur=0.30))
+        lauf(g, o)
+        normal_bei_nicht_scharf('evcc_rahmen', g, o, {'status': 'SCHATTEN', 'sperre': dict({'scharf_aufruf': True, 'steller_passt': True}, **sp_)})
+        chk('R25 %s -> die Preisgrenze geht zurueck (%s)' % (was_, f.post), f.post == [('grenze1', 0.30), ('grenze1', 0.10)])
+    # R26 der Stellweg fehlt in der Absicht / der Zusatz ist kaputt
+    for was_ in ('fehlt', 'kaputt'):
+        f, g, o = pneu(mensch=0.10)
+        wach(f, o)
+        pabsicht(pg(eur=0.30))
+        lauf(g, o)
+        if was_ == 'kaputt':
+            pabsicht({'1': {'wort': 'quatsch', 'eur': None}})
+        else:
+            j_ = rahmen.json_lesen(ap)[0]
+            j_['stellwege'] = {}
+            rahmen.atomar(ap, j_)
+        e = lauf(g, o, dt_s=60)
+        chk('R26 Absicht %s -> die Preisgrenze geht zurueck (%s, %s)' % (was_, e.get('status'), f.post), str(e.get('status')).startswith(('NICHT GESTELLT', 'ABGELEHNT')) and f.post == [('grenze1', 0.30), ('grenze1', 0.10)])
+    # R27 der Ladepunkt fehlt beim Beenden, ein anderer ist da
+    f, g, o = pneu(mensch=0.10)
+    wach(f, o)
+    pabsicht(pg(eur=0.30))
+    lauf(g, o)
+    f.st['loadpoints'][0].update(title='Hof')
+    f.st['loadpoints'][1].update(title='Garage')
+    lauf(g, o, dt_s=30)
+    a_ = f.st['loadpoints'].pop(0)
+    z1 = rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0]
+    w1, w2 = g.beenden(z1), g.beenden(z1)
+    f.st['loadpoints'].append(a_)
+    w3 = g.beenden(z1)
+    chk('R27 Beenden, waehrend die Wallbox fehlt -> nicht fertig, bis sie wieder da ist, auch an anderer Stelle (%s / %s / %s)' % (w1, w3, f.post), not w1['ok'] and not w2['ok'] and w3['ok'] and f.post == [('grenze1', 0.30), ('grenze2', 0.10)])
+    f.st['loadpoints'].pop()
+    z1['rahmen']['preis_weg'] = {'Hof': {'mensch': 0.1, 'wir': 0.3, 'titel': 'Hof', 'weg_seit': f.t - PREIS_WEG_S - 1}}
+    chk('R27b nach einem Tag gilt sie als entfernt', g.beenden(z1)['ok'] and 'preis_weg' not in z1['rahmen'])
+    # R28 waehrend des Haltens faellt der Waechter aus
+    f, g, o = pneu(mensch=0.10)
+    wach(f, o)
+    pabsicht(pg(eur=0.30))
+    lauf(g, o)
+    pabsicht(None)
+    f.t += 600
+    lauf(g, o, dt_s=60)
+    chk('R28 ohne Waechter wird auch nicht gehalten (%s)' % f.post, f.post == [('grenze1', 0.30), ('grenze1', 0.10)])
+    # R29 die Ruhe nach einem Handgriff gehoert zur Wallbox, nicht zur Nummer
+    f, g, o = pneu(mensch=0.10)
+    wach(f, o)
+    pabsicht(pg(eur=0.30))
+    f.st['loadpoints'][0]['title'] = 'Hof'
+    lauf(g, o)
+    f.st['loadpoints'][0]['smartCostLimit'] = 0.12
+    lauf(g, o, dt_s=30)
+    f.st['loadpoints'].insert(0, dict(f.st['loadpoints'][0], title='Neu', smartCostLimit=None))
+    pabsicht({'1': {'wort': 'laden', 'eur': 0.30}, '2': {'wort': 'laden', 'eur': 0.30}})
+    lauf(g, o, dt_s=60)
+    chk('R29 Hand, danach kommt eine Wallbox davor -> die von Hand gestellte hat weiter Ruhe, die neue nicht (%s)' % f.post, f.post == [('grenze1', 0.30), ('grenze1', 0.30)] and list(zst(o)['preis_hand']) == ['2'])
+    # R20 (Zweitpruefer 24.12.): die Grenze bleibt nie stehen
+    f, g, o = pneu(mensch=0.10)
+    wach(f, o)
+    pabsicht(pg(eur=0.30))
+    lauf(g, o)
+    f.st['loadpoints'].insert(0, dict(f.st['loadpoints'][0], title='Neu', smartCostLimit=None))
+    pabsicht(dict(pg('nicht'), **{'2': {'wort': 'nicht', 'eur': None}}))
+    lauf(g, o, dt_s=30)
+    chk('R20 ein neuer Ladepunkt davor -> die Grenze des Menschen kommt am richtigen zurueck (%s)' % f.post, f.post == [('grenze1', 0.30), ('grenze2', 0.10)] and 'preis' not in zst(o))
+    z_ = lambda **k: dict({'mensch': None, 'wir': 0.3, 'titel': 'A'}, **k)
+
+    def zu(z, L, T):
+        z = json.loads(json.dumps(z))
+        preis_zuordnen(z, L, T)
+        return z
+    chk('R20b getauscht, der Wert wandert mit', zu({'preis': {'1': z_()}}, {'1': None, '2': 0.3}, {'1': 'B', '2': 'A'}) == {'preis': {'2': z_()}})
+    chk('R20c getauscht, der Wert haengt in evcc an der Nummer -> der Eintrag bleibt dort', zu({'preis': {'1': z_()}}, {'1': 0.3, '2': None}, {'1': 'B', '2': 'A'}) == {'preis': {'1': z_(titel='B')}})
+    chk('R20d umbenannt', zu({'preis': {'1': z_()}}, {'1': 0.3}, {'1': 'C'}) == {'preis': {'1': z_(titel='C')}})
+    w_ = zu({'preis': {'2': z_()}}, {'1': 0.1}, {'1': 'B'})
+    chk('R20e der Ladepunkt fehlt -> der Eintrag wartet und kommt mit ihm wieder', w_ == {'preis_weg': {'A': z_(weg_seit=0.0)}} and zu(w_, {'1': 0.1, '2': None, '3': 0.3}, {'1': 'B', '2': 'C', '3': 'A'}) == {'preis': {'3': z_()}})
+    chk('R20f zwei tauschen beide', zu({'preis': {'1': z_(), '2': z_(wir=0.2, titel='B')}}, {'1': 0.2, '2': 0.3}, {'1': 'B', '2': 'A'}) == {'preis': {'2': z_(), '1': z_(wir=0.2, titel='B')}})
+    chk('R20h drei gleiche Titel, eine neue davor -> der Eintrag folgt unserem Wert', zu({'preis': {'1': z_(titel='W')}}, {'1': None, '2': 0.3, '3': None}, {'1': 'Neu', '2': 'W', '3': 'W'}) == {'preis': {'2': z_(titel='W')}}
+        and zu({'preis': {'1': z_(titel='W'), '2': z_(titel='W', mensch=0.1)}}, {'1': None, '2': 0.3, '3': 0.3}, {'1': 'W', '2': 'W', '3': 'W'}) == {'preis': {'2': z_(titel='W'), '3': z_(titel='W', mensch=0.1)}})
+    chk('R20l zwei gleiche Titel, eine neue davor, getauscht und ein Handgriff', zu({'preis': {'1': z_(titel='W'), '2': z_(titel='W', wir=0.2)}}, {'1': None, '2': 0.12, '3': 0.3}, {'1': 'Neu', '2': 'W', '3': 'W'}) == {'preis': {'3': z_(titel='W'), '2': z_(titel='W', wir=0.2)}})
+    chk('R20m die Uhr springt zurueck -> der Eintrag wartet weiter', zu({'preis_weg': {'A': z_(weg_seit=10.0)}}, {'1': 0.1}, {'1': 'B'}) == {'preis_weg': {'A': z_(weg_seit=0.0)}})
+    chk('R20i eine Wallbox entfernt, beide standen gleich -> die andere behaelt ihren Eintrag', zu({'preis': {'1': z_(mensch=0.1), '2': z_(titel='B')}}, {'1': 0.3}, {'1': 'B'}) == {'preis': {'1': z_(titel='B')}, 'preis_weg': {'A': z_(mensch=0.1, weg_seit=0.0)}})
+    chk('R20j sie kommt mit einem anderen Wert wieder -> der gilt', zu({'preis_weg': {'A': z_(weg_seit=0.0)}}, {'1': 0.12}, {'1': 'A'}) == {})
+    chk('R20k zwei gleiche Titel fehlen -> beide warten', len(zu({'preis': {'2': z_(), '3': z_(mensch=0.1)}}, {'1': None}, {'1': 'B'})['preis_weg']) == 2)
+    chk('R20g evcc startet noch, ohne Titel, gleiche Titel -> unveraendert', all(zu({'preis': {'1': p_}}, L_, T_) == {'preis': {'1': p_}} for p_, L_, T_ in ((z_(), {}, {}), ({'mensch': None, 'wir': 0.3}, {'1': 0.3}, {'1': ''}), (z_(), {'1': 0.3, '2': 0.3}, {'1': 'A', '2': 'A'}))))
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg(w2='nicht'))
+    lauf(g, o)
+    f.st['loadpoints'][1]['smartCostLimit'] = 0.11   # Hand an der zweiten Wallbox, dann der evcc-Optimierer
+    e = lauf(g, o, dt_s=30)
+    chk('R21 Hand an einer Wallbox: die andere und der Rahmen laufen weiter (%s)' % e.get('status'), str(e.get('status')).startswith('OK') and '1' in zst(o)['preis'])
+    f.st['optimizerAutomatic'] = 'on'
+    e = lauf(g, o, dt_s=60)
+    chk('R21b zweiter Schreiber -> STOPP, unsere Grenze ist zurueckgenommen (%s, %s)' % (e.get('status'), f.post), str(e.get('status')).startswith('STOPP') and f.post == [('grenze1', 0.25), ('grenze1', None)] and 'zurueckgenommen' in json.dumps(e))
+    lauf(g, o, dt_s=90)
+    chk('R21c ... einmal', len(f.post) == 2)
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    lauf(g, o)
+    f.st['residualPower'] = 900.0   # Hand an der Reserve: der Rahmen pausiert
+    zv_ = zst(o)
+    pabsicht({'1': {'wort': 'laden', 'eur': 0.25}})
+    g2_ = json.loads(json.dumps(zv_))
+    g2_['wir'] = {'residual': 500.0, 'prio': 0.0}
+    zp_ = os.path.join(o, 'evcc_rahmen', 'zustand.json')
+    rahmen.atomar(zp_, dict(rahmen.json_lesen(zp_)[0], rahmen=g2_))
+    e = lauf(g, o, dt_s=30)
+    chk('R21d Pause -> die Grenze bleibt solange nicht stehen (%s, %s)' % (e.get('status'), f.post), str(e.get('status')).startswith('PAUSE') and f.post == [('grenze1', 0.25), ('grenze1', None)])
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    lauf(g, o)
+    lp_, f.st['loadpoints'] = f.st['loadpoints'], []
+    z1 = rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0]
+    w1 = g.beenden(z1)
+    f.st['loadpoints'] = lp_
+    w2 = g.beenden(z1)
+    chk('R22 Beenden, waehrend evcc startet -> nicht fertig, danach zurueck (%s / %s)' % (w1, w2), w1['ok'] is False and w2['ok'] is True and f.post == [('grenze1', 0.25), ('grenze1', None)])
+    f, g, o = pneu()
+    wach(f, o)
+    f.st.update(smartCostType='co2', tariffGrid=200.0)
+    pabsicht(pg())
+    lauf(g, o)
+    chk('R23 evcc rechnet in Gramm CO2 -> keine Preisgrenze', f.post == [])
+    f, g, o = pneu(mensch=0.21544)
+    wach(f, o)
+    pabsicht(pg())
+    lauf(g, o)
+    pabsicht(pg('laden', eur=9.0))
+    f.st['tariffGrid'] = 0.23
+    lauf(g, o, dt_s=30)
+    chk('R24 der Mensch bekommt genau seinen Wert zurueck; ein unsinniger Preis zaehlt wie nicht (%s)' % f.post, f.post == [('grenze1', 0.25), ('grenze1', 0.21544)])
+    global PREISGRENZE
+    PREISGRENZE = False
+    try:
+        f, g, o = pneu()
+        wach(f, o)
+        pabsicht(pg())
+        lauf(g, o)
+        chk('R19d Schalter aus -> keine Grenze', f.post == [])
+    finally:
+        PREISGRENZE = True
     f, g, o = neu(residual=300.0, prio=20.0)
     aus_ = []
     try:
@@ -4878,7 +5482,7 @@ def _selbsttest_last(chk, tmp, t):   # ANSCHLUSS_LAST_V1: die Grenze am Hausansc
                 z = {'ab': rahmen.iso(j - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(j + rahmen._dt.timedelta(hours=2)), 'wort': self.wort, 'zusatz': self.zus}
                 rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V144', 'stand': rahmen.iso(j), 'status': 'OK', 'plan_status': 'OK',
                                    'stellwege': {self.name: {'platz': self.name, 'status': 'OK', 'zeilen': [z]}}})
-                self.e = rahmen.lauf(self.name, self.g, True, sw, self.g.schutz() if self.name != 'auto' else None, self.o, ap, j, anlage_mod=self.a)
+                self.e = rahmen.lauf(self.name, self.g, True, sw, self.g.schutz() if self.name == 'sg_ready' else None, self.o, ap, j, anlage_mod=self.a)
                 self.spur += ''.join('L' if lp['mode'] == 'now' else '-' for lp in self.lps) + ' '
             return self.spur.split()
 
@@ -4907,6 +5511,72 @@ def _selbsttest_last(chk, tmp, t):   # ANSCHLUSS_LAST_V1: die Grenze am Hausansc
     w = autos(500.0); w.lps[0]['mode'] = 'now'; w.lps[1]['connected'] = False; w.minuten(2); w.grund = 9000.0; s_ = w.minuten(5)
     chk('ANSCHLUSS_LAST: was der Mensch in evcc auf Schnell stellt, bleibt (%s)' % ' '.join(s_), w.lps[0]['mode'] == 'now'
         and rahmen.json_lesen(os.path.join(w.o, 'auto', anschluss.LAST_DATEI))[0].get('an') is False)
+
+    class Vor(Welt):   # ANSCHLUSS_RAHMEN_V1: die App setzt nur die Preisgrenze, evcc laedt darauf hin voll
+        tarif, gibt, sperrt, preis_w, kaputt = 0.2, 0.0, False, 'PREIS_WAECHTER_V1', False
+
+        def http(self, methode, url, _timeout):
+            for lp in self.lps:
+                g = lp['smartCostLimit']
+                lp['chargePower'] = 0.0 if not lp['connected'] else lp['_w'] if lp['mode'] == 'now' or g is not None and g >= self.tarif else lp.get('_sonne', 0.0)
+            m = re.match(r'^.*/api/loadpoints/([0-9]+)/smartcostlimit(?:/([-0-9.]+))?$', url)
+            if m and self.kaputt in (True, m.group(1)):
+                return 500, 'x'
+            if m:
+                self.lps[int(m.group(1)) - 1]['smartCostLimit'] = None if methode == 'DELETE' else float(m.group(2))
+                return 200, json.dumps(self.lps[int(m.group(1)) - 1]['smartCostLimit'])
+            return 200, json.dumps({'loadpoints': self.lps, 'grid': {'power': self.grund + sum(lp['chargePower'] - lp.get('_sonne', 0.0) for lp in self.lps)}, 'battery': {'power': self.gibt}, 'batteryDischargeControl': self.sperrt, 'residualPower': 0, 'prioritySoc': 0,
+                                    'smartCostAvailable': True, 'smartCostType': 'price', 'tariffGrid': self.tarif})
+
+        def minuten(self, n):
+            s_ = []
+            for _ in range(n):
+                rahmen.atomar(os.path.join(self.o, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(rahmen._dt.datetime.fromtimestamp(self.t + 60.0, t.tzinfo)), 'rahmen': 'RAHMEN_WAECHTER_V1', 'preis': self.preis_w})
+                Welt.minuten(self, 1)
+                s_.append(''.join('-' if lp['smartCostLimit'] is None else 'M' if lp['smartCostLimit'] == lp.get('_mensch') else 'L' for lp in self.lps))
+            return s_
+
+    def vor(grund, a=None, b=None, w1='laden', w2='laden'):
+        lps = [dict({'title': x, 'mode': 'pv', 'connected': True, 'chargerFeatureHeating': False, 'effectiveMaxCurrent': 16, 'phasesConfigured': 1, 'smartCostLimit': None, '_w': 3680.0}, **(k or {})) for x, k in (('A', a), ('B', b))]
+        return Vor('evcc_rahmen', 'rahmen', EvccRahmen, grund, lps, reserve_w=0, preisgrenzen={'1': {'wort': w1, 'eur': 0.25}, '2': {'wort': w2, 'eur': 0.3}})
+    w = vor(500.0); s_ = w.minuten(3)
+    chk('ANSCHLUSS_RAHMEN: zwei Autos passen hinein, beide laden vor (%s, %s)' % (' '.join(s_), w.e.get('status')), s_ == ['LL'] * 3)
+    j_ = anschluss._last_lesen(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI))
+    chk('ANSCHLUSS_RAHMEN: ... und tragen sich als Last ein (%s)' % j_, (j_.get('an'), j_.get('w'), j_.get('rang')) == (True, 7360, anschluss.RANG_VORLADEN))
+    w = vor(5000.0); s_ = w.minuten(5)
+    chk('ANSCHLUSS_RAHMEN: nur eines passt -> das mit der hoeheren Grenze, das andere wartet (%s, %s)' % (' '.join(s_), w.e['meldungen']), s_ == ['-L'] * 5 and any('Hausanschluss' in m for m in w.e['meldungen']))
+    w.grund = 500.0; s_ = w.minuten(4)
+    chk('ANSCHLUSS_RAHMEN: ... und laedt, sobald Platz ist (%s)' % ' '.join(s_), s_[-1] == 'LL')
+    w.grund = 9000.0; s_ = w.minuten(14)
+    chk('ANSCHLUSS_RAHMEN: zu viel im Haus -> nach gut einer Minute ist die Grenze zurueck, eine Viertelstunde lang (%s)' % ' '.join(s_), s_[:3] in (['LL', 'LL', '--'], ['LL', '--', '--']) and set(s_[3:]) == {'--'})
+    w.grund = 500.0; s_ = w.minuten(5)
+    chk('ANSCHLUSS_RAHMEN: ... danach wieder (%s)' % ' '.join(s_), s_[-1] == 'LL')
+    w = vor(500.0, a={'smartCostLimit': 0.22, '_mensch': 0.22}, w2='nicht'); w.minuten(2); w.grund = 9000.0; s_ = w.minuten(4)
+    j_ = anschluss._last_lesen(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI))
+    chk('ANSCHLUSS_RAHMEN: laedt es auf die Grenze des Menschen hin, bleibt sie, und das ist nicht unsere Last (%s, %s)' % (' '.join(s_), j_), s_ == ['M-'] * 4 and j_.get('an') is False)
+    w = vor(500.0, a={'smartCostLimit': 0.15, '_mensch': 0.15}, w2='nicht'); s_ = w.minuten(2); w.grund = 9000.0; s_ += w.minuten(4)
+    chk('ANSCHLUSS_RAHMEN: hatte der Mensch eine kleinere, steht danach wieder seine (%s)' % ' '.join(s_), s_[:2] == ['L-'] * 2 and s_[-1] == 'M-')
+    w = vor(500.0, a={'smartCostLimit': 0.15}, w2='nicht'); w.minuten(2); w.tarif = 0.1; w.minuten(1); w.grund = 9000.0; s_ = w.minuten(4)
+    chk('ANSCHLUSS_RAHMEN: ist der Strom inzwischen so billig, dass auch seine Grenze laedt, ist es nicht mehr unsere Last (%s)' % ' '.join(s_), anschluss._last_lesen(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI)).get('ab', 0) is None)
+    w = vor(500.0, w2='nicht'); s_ = w.minuten(2); w.lps[0]['mode'] = 'now'; w.grund = 9000.0; w.minuten(4)
+    chk('ANSCHLUSS_RAHMEN: Schnell in evcc ist nie unsere Last', w.lps[0]['mode'] == 'now' and anschluss._last_lesen(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI)).get('ab', 0) is None)
+    w = vor(8000.0, a={'_sonne': 3000.0}, w2='nicht'); s_ = w.minuten(3)
+    chk('ANSCHLUSS_RAHMEN: laedt es schon mit der Sonne, zaehlt nur, was dazukommt (%s)' % ' '.join(s_), s_ == ['L-'] * 3)
+    last = lambda w: anschluss._last_lesen(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI))
+    w = vor(500.0); w.preis_w = None; s_ = w.minuten(3); v = vor(500.0); v.kaputt = True; s_ += v.minuten(3)
+    chk('ANSCHLUSS_RAHMEN: nimmt evcc die Grenze nicht an oder fehlt der Waechter, haelt niemand den Platz frei (%s, %s, %s)' % (' '.join(s_), last(w), last(v)), s_ == ['--'] * 6 and not last(w).get('start') and not last(v).get('start') and last(w).get('um') and last(v).get('um'))
+    w = vor(500.0); w.kaputt = '2'; s_ = w.minuten(1); j_ = last(w); chk('ANSCHLUSS_RAHMEN: nimmt nur eine Wallbox die Grenze an, zaehlt nur diese (%s, %s)' % (' '.join(s_), j_), s_ == ['L-'] and j_.get('w') == 3680)
+    w = vor(500.0, a={'smartCostLimit': 0.22}, w1='nicht'); w.kaputt = True; w.minuten(1); w.g._vor_vorher = dict(w.g._vor); w.g.soll_anpassen({'wort': 'frei', 'zusatz': {}}, {}, {})
+    chk('ANSCHLUSS_RAHMEN: ein gescheiterter Versuch wirkt nicht nach (%s, %s)' % (w.g._vor_vorher, w.g._vor), w.g._vor_vorher == {'2': 3680.0} and w.g._vor == {})
+    w = vor(500.0); w.minuten(1); j_ = last(w); chk('ANSCHLUSS_RAHMEN: ... sonst schon, ab der ersten Minute (%s)' % j_, bool(j_.get('start')) and j_.get('w') == 7360)
+    w = vor(4500.0, w2='nicht'); w.gibt = 5000.0; s_ = w.minuten(2); w.sperrt = True; w.lps[0]['smartCostLimit'] = None; w2_ = vor(4500.0, w2='nicht'); w2_.gibt, w2_.sperrt = 5000.0, True; s_ += w2_.minuten(2)
+    chk('ANSCHLUSS_RAHMEN: sperrt evcc beim schnellen Laden den Hausakku, zaehlt dessen Leistung mit (%s)' % ' '.join(s_), s_ == ['L-', 'L-', '--', '--'])
+    w = vor(4500.0, w2='nicht'); w.minuten(3); os.makedirs(os.path.join(w.o, 'sg_ready')); s_ = []
+    for _ in range(6):
+        anschluss._last_schreiben(os.path.join(w.o, 'sg_ready', anschluss.LAST_DATEI), {'um': w.t + 60.0, 'rang': anschluss.RANG_WP, 'an': False, 'w': 0, 'will': w.t + 60.0, 'will_w': 3000, 'will_seit': w.t - 600.0}); s_ += w.minuten(1)
+    chk('ANSCHLUSS_RAHMEN: will die Waermepumpe laufen und passt nur eines, geht sie vor (%s)' % ' '.join(s_), s_[-1] == '--')
+    w = vor(9000.0, a={'smartCostLimit': 0.25}); w.a.kw = 0; s_ = w.minuten(3)
+    chk('ANSCHLUSS_RAHMEN: ohne Eintrag wie bisher (%s)' % ' '.join(s_), s_ == ['LL'] * 3 and not os.path.exists(os.path.join(w.o, 'evcc_rahmen', anschluss.LAST_DATEI)))
 
     def wp(grund, **zus):
         return Welt('sg_ready', 'frei', EvccWaerme, grund, [{'title': 'WP', 'mode': 'off', 'chargerFeatureHeating': True, '_w': 3000.0}], **dict({'netz_erlaubt': True}, **zus))
@@ -4960,6 +5630,9 @@ def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
     chk('LP1 laden an 1 -> nur POST 1 now (%s, %s)' % (f.post, e.get('status')), f.post == [(1, 'now')] and str(e.get('status')).startswith('OK'))
     e = lauf(g, o, dt_s=30)
     chk('LP1b steht schon -> nichts gesendet (%s)' % e.get('status'), f.post == [(1, 'now')] and str(e.get('status')).startswith('OK: steht'))
+    f2, g2, o2 = neu()
+    e = lauf(_aelter(g2), o2)
+    chk('LP1c ANTWORT_ALT_V1: evcc bis 0.206, dasselbe now und kein Fehler (%s, %s)' % (f2.post, e.get('status')), f2.post == [(1, 'now')] and str(e.get('status')).startswith('OK'))
     # 2 frei -> zurueck auf den Modus des Menschen (smart), nie off
     absicht('frei', {'1': 'frei', '2': 'frei'})
     e = lauf(g, o, dt_s=60)
@@ -5254,6 +5927,26 @@ def _selbsttest_akku_laden(chk, tmp, t, absicht, geraet, neu, lauf, arten, vier)
     os.unlink(os.path.join(o, 'akku', rahmen.MARKER))
     b = akku_ende('akku', g, True, o, rahmen.beenden('akku', g, True, s, o, t))
     chk('N8 Marker weg, waehrend er laedt: evcc regelt sofort wieder selbst, nicht erst nach dem Ablauf (%s; %s)' % (b['status'], arten(f)), da == 'charge' and arten(f)[-1] == 'DELETE' and f.ext == 'unknown')
+
+    # N8b ENDE_KANN_V1: der letzte Bericht vor dem Neustart nennt das Laden weiter, sonst haelt der erste Plan danach den Akku fuer nicht ladbar
+    f, g, o, s = netz()
+    lf(g, o, s)
+    kp_ = os.path.join(o, 'akku', 'kanal.json')
+
+    def ende_kann(nach_s, treiber=None):
+        if treiber:
+            K_ = rahmen.json_lesen(kp_)[0]
+            K_['treiber'] = treiber
+            rahmen.atomar(kp_, K_)
+        b_ = rahmen.beenden('akku', g, True, s, o, t + rahmen._dt.timedelta(seconds=g.uhr() - 1000.0 + nach_s))
+        return b_['status'], 'laden' in ((((rahmen.json_lesen(kp_)[0] or {}).get('faehigkeiten')) or {}).get('woerter') or [])
+    r_ = [ende_kann(5), ende_kann(10)]
+    lf(g, o, s)
+    r_.append(ende_kann(3700))
+    lf(g, o, s)
+    r_.append(ende_kann(5, 'ha_profil'))
+    chk('N8b nach dem Beenden nennt der Kanal, was der Akku eben noch konnte; nicht nach einer Stunde und nicht von einem anderen Treiber (%s)' % r_,
+        r_[0][0] == 'BEENDET: zurueckgenommen' and [x_[1] for x_ in r_] == [True, True, False, False])
 
     # N9 Freigabe weg, Not-Aus oder Ende, waehrend die Loesch-Regel einen Takt wartet: nichts geht mehr hinaus
     heim = tempfile.mkdtemp(dir=tmp)

@@ -54,6 +54,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
+from . import evcc_ha as _evcc   # EVCC_DIREKT_V1
 from . import geraete as _geraete
 from . import kern as _kern
 from . import rekonf as _rekonf   # REKONF_V1
@@ -653,8 +654,10 @@ STELLER_FELD = True   # STELLER_FELD_V1 (INTEGRATION_V14): die Seite Steuerung n
 
 def zustaende(hass):
     """hass -> {entity_id: {entity_id, state, attributes, last_updated}} wie basis.ha.HA.zustaende() (GET /api/states)."""
-    Z = {}
+    Z, weg = {}, _evcc.doppelt(hass)   # EVCC_DIREKT_V1: nie zwei Quellen
     for s in hass.states.async_all():
+        if s.entity_id in weg:
+            continue
         Z[s.entity_id] = {'entity_id': s.entity_id, 'state': s.state, 'attributes': dict(s.attributes),
                           'last_updated': s.last_updated.isoformat() if s.last_updated else None}
     return Z
@@ -673,7 +676,7 @@ def _registry_geraete(D):
 
 def registry(hass):
     """hass -> (Entity-Registry, Geraete-Registry) als Listen wie config/entity_registry/list und config/device_registry/list."""
-    ER = [{'entity_id': e.entity_id, 'device_id': e.device_id, 'platform': e.platform, 'name': e.name, 'original_name': e.original_name,
+    ER = [{'entity_id': e.entity_id, 'device_id': e.device_id, 'platform': _evcc.herkunft(e), 'name': e.name, 'original_name': e.original_name,
            'disabled_by': _wert(e.disabled_by), 'hidden_by': _wert(e.hidden_by), 'entity_category': _wert(e.entity_category)}
           for e in er.async_get(hass).entities.values()]
     DR = [{'id': d.id, 'name_by_user': d.name_by_user, 'name': d.name, 'manufacturer': d.manufacturer, 'model': d.model,
@@ -1276,6 +1279,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._gr_rez = {}          # GRIFF_REZEPT_V1: {stellweg: 'fertig' | 'selbst'} -- die Wahl auf der Seite griffe_rezept
         self._gr_a = None          # GRIFFE_EINRICHTUNG_V1: der Stellweg der Seite
         self._gr_ent = {}          # GRIFFE_EINRICHTUNG_V1: {(griff, i): entity} der Seite griffe
+        self._evcc_gefragt, self._evcc_url, self._evcc_z, self._evcc_stumm = False, '', {}, ''   # EVCC_DIREKT_V1
         self._gr_fertig = set()    # GRIFFE_EINRICHTUNG_V1: Stellwege, deren Seiten durch sind
 
     # ---------------------------------------------------------------- DISCOVERY_V1: die App meldet sich
@@ -1586,11 +1590,58 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if self._antw.get(_kern.HB_VOR + 'vertrag') == 'dynamisch':   # BOERSE_APP_V1
             await self._boerse_laden()
         await self._zeiten_laden()
+        return await self._nach_bild()
+
+    async def _nach_bild(self):
+        """die Fragen zum Haus sind beantwortet -> der Vorschlag dazu, dann (EVCC_DIREKT_V1) die Adresse von evcc oder die n\u00e4chste Seite."""
         try:
             self._E = await self.hass.async_add_executor_job(rechne_antworten, self._Z, self._G, dict(self._E0['antworten'], **self._antw))
         except Exception as x:   # noqa: BLE001
             return self.async_abort(reason='rechenfehler', description_placeholders={'fehler': '%s: %s' % (type(x).__name__, _kern._maske(x)[:200])})
+        if self._evcc_fragen():
+            return await self.async_step_evcc()
         return await self.async_step_stufe2()
+
+    def _evcc_fragen(self):
+        """EVCC_DIREKT_V1: nur mit Wallbox, wenn Home Assistant evcc nicht kennt und dem Auto Werte fehlen, die evcc h\u00e4tte -- und nie noch einmal, wo das Auto schon eingerichtet ist."""
+        if self._evcc_gefragt or 'auto' in ((self._stand or {}).get('plaetze') or ()) or _evcc.kennt_ha(self.hass):
+            return False
+        w = dict({f['rolle']: f.get('vorbelegung') for f in self._E['fragen'] if f.get('rolle')}, **{o['rolle']: o['entity'] for o in self._E['ohne_frage']})
+        return bool(_kern.baustein_offen(self._KAT, dict(self._antw, **{'adapter.auto': 'evcc'}), dict(w, **{k: v for k, v in self._wahl.items() if v}), self._fehlt()).get('auto'))
+
+    async def async_step_evcc(self, user_input=None) -> ConfigFlowResult:
+        """EVCC_DIREKT_V1: die Adresse von evcc. Seine Werte stehen gleich als Vorschlag da; angelegt werden sie mit dem Entwurf (die Adresse geht in die Optionen des Eintrags)."""
+        fehler = {}
+        if user_input is not None:
+            t = str(user_input.get('adresse') or '').strip()
+            u, z, f = await _evcc.pruefen(self.hass, t) if t else ('', {}, None)
+            if f == 'evcc_stumm' and self._evcc_stumm == u:   # dieselbe Adresse ein zweites Mal: evcc ist nur gerade aus
+                f = None
+            self._evcc_stumm = u
+            if f is None:
+                self._evcc_gefragt, self._evcc_url, self._evcc_z = True, u, z
+                if z:
+                    ER, DR = registry(self.hass)
+                    ER = ER + [{'entity_id': e, 'device_id': 'evcc_direkt', 'platform': _evcc.EVCC_INTEGRATION, 'name': None, 'original_name': x['attributes']['friendly_name'], 'disabled_by': None, 'hidden_by': None,
+                                'entity_category': None} for e, x in z.items()]
+                    DR = DR + [{'id': 'evcc_direkt', 'name_by_user': None, 'name': 'evcc', 'manufacturer': 'evcc.io', 'model': None, 'via_device_id': None, 'disabled_by': None, 'entry_type': None}]
+                    self._z_norm()
+                    try:
+                        self._E, self._V, self._G, self._KAT = await self.hass.async_add_executor_job(rechne_vorschlag, self._Z, ER, DR)
+                    except Exception as x:   # noqa: BLE001
+                        return self.async_abort(reason='rechenfehler', description_placeholders={'fehler': '%s: %s' % (type(x).__name__, _kern._maske(x)[:200])})
+                    self._E0 = self._E
+                    for o in self._E['ohne_frage']:
+                        self._wahl.setdefault(o['rolle'], o['entity'])
+                    return await self._nach_bild()
+                return await self.async_step_stufe2()
+            fehler['adresse'] = f
+        S = vol.Schema({vol.Optional('adresse', description={'suggested_value': (user_input or {}).get('adresse') or ''}): selector.TextSelector()})
+        return self.async_show_form(step_id='evcc', data_schema=S, errors=fehler)
+
+    def _evcc_merken(self, optionen):
+        """EVCC_DIREKT_V1: die Optionen des Eintrags mit der Adresse von evcc"""
+        return dict(optionen, evcc={'url': self._evcc_url}) if self._evcc_url else dict(optionen)
 
     async def async_step_bild(self, user_input=None) -> ConfigFlowResult:
         """Stimmt das so? Das Haus als Bild und in S\u00e4tzen, wie die App es versteht."""
@@ -1821,7 +1872,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         """TEIL_NUR_SEINS_V1 (22.12.2026, Pruefer: "Stromvertrag \u00e4ndern" fragte auch nach W\u00e4rmepumpe, Wallbox und Akku): geh\u00f6rt diese Frage zu dem, was der Mensch gerade \u00e4ndert?
         Ja, wenn ihr Platz neu ist, sie nicht mehr passt (_sw_dazu) oder eine F\u00e4higkeit am Stromvertrag h\u00e4ngt (Netzladen). Alles andere hat "Wer schaltet was" und bleibt wie es ist."""
         neu = set(_kern.baum(self._antw)[0]) - set((self._stand or {}).get('plaetze') or ())
-        return (f.get('platz') in neu or f['id'] in self._sw_dazu or (f.get('platz') == 'auto' and self._wallbox_neu())
+        return (f.get('platz') in neu or f['id'] in self._sw_dazu or (f.get('platz') == 'auto' and (self._wallbox_neu() or self._auto_leer()))
                 or (self._teil == 'hb.vertrag' and f['id'] in {q[1] for q in _kern.FAEHIG_FRAGEN} and self._antw.get('hb.vertrag') == 'dynamisch'
                     and ((self._stand or {}).get('antworten') or {}).get('hb.vertrag') != 'dynamisch'))   # NUR_SEINS_V2: Netzladen erst mit wechselndem Preis, und nur, wenn er neu ist
 
@@ -2257,7 +2308,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             pl = set(_kern.baum(self._antw)[0])
             hb = self._hb_teil()
             neu = pl - (set((self._stand or {}).get('plaetze') or ()) if hb else set(_kern.baum(dict(self._antw, **{self._teil: 'nein'}))[0]))   # HAUSBILD_V1: gefragt wird, was gegen heute dazukommt
-            neu |= {'auto'} if self._wallbox_neu() else set()
+            neu |= {'auto'} if self._wallbox_neu() or self._auto_leer() else set()
             self._teil_neu = neu
             BO = self._gebraucht = self._baustein_offen(F, None, dict(self._heute_wahl() or self._wahl, **{k: self._wahl.get(k) or (F.get(k) or {}).get('vorbelegung') for k, e in K.items() if e.get('platz') in neu}))   # ein neuer Hausakku braucht an der Wallbox eigene Werte
             nn = self._nur_noetig(F) if FELDER_KNAPP else lambda k: True
@@ -2336,6 +2387,12 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         alt = set(str((self._hb_anfang or {}).get(_kern.HB_VOR + 'strom') or '').split(',')) & {'kabel', 'wallbox'}
         neu = set((self._hb or {}).get('strom') or ()) & {'kabel', 'wallbox'}
         return len(alt) == len(neu) == 1 and alt != neu
+
+    def _auto_leer(self):
+        """EVCC_DIREKT_V1: Die Wallbox steht am Standort, aber ohne einen Wert, und evcc ist inzwischen direkt verbunden? Dann fragt die Seite jetzt danach."""
+        return 'wallbox' in ((self._hb or {}).get('strom') or ()) and 'auto' in ((self._stand or {}).get('plaetze') or ()) and any(
+            _evcc.url_aus(e) for e in self.hass.config_entries.async_entries(DOMAIN)) and not any(
+            w for k, w in (self._heute_wahl() or {}).items() if (self._KAT['eintraege'].get(k) or {}).get('platz') == 'auto')
 
     def _auto_wahl(self, W):
         """WALLBOX_NEU_V1: Beim Wechsel gelten die Werte von gestern nicht mehr als Vorschlag, sobald es neue gibt: der Z\u00e4hler am Kabel misst die Wallbox vielleicht gar
@@ -3160,6 +3217,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             return
         if self._boerse:   # BOERSE_APP_V1
             self._Z[_kern.BOERSE_EID] = dict(self._boerse)
+        for e_, z_ in self._evcc_z.items():   # EVCC_DIREKT_V1: bis der Entwurf steht, gibt es sie in Home Assistant noch nicht
+            self._Z.setdefault(e_, dict(z_))
         if self._KAT is not None and _kern.PROGNOSE_WAHL and self._wahl.get(_kern.DACH_PROGNOSE[0]) in _kern.PROGNOSE_EIGEN:   # PROGNOSE_WAHL_V1
             self._Z[self._wahl[_kern.DACH_PROGNOSE[0]]] = _kern.prognose_app_zustand(self._prognose_tage, self._wahl[_kern.DACH_PROGNOSE[0]])
         _rekonf.heute_marken(self._Z, self._heute_ent, self._KAT)
@@ -4071,11 +4130,14 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason='schreibfehler', description_placeholders={'fehler': '%s: %s' % (type(x).__name__, _kern._maske(x)[:200])})
             from . import helfer as _helfer
             await _helfer.wegraeumen(self.hass, entwurf=entwurf)   # HELFER_WEG_V1: zurueckgeblaettert und dann doch einen vorhandenen Wert genommen
+            if self.source == SOURCE_RECONFIGURE and self._evcc_url:   # EVCC_DIREKT_V1: erst jetzt, das l\u00e4dt die Integration neu
+                e_ = self._get_reconfigure_entry()
+                self.hass.config_entries.async_update_entry(e_, options=self._evcc_merken(e_.options))
             if self.source == SOURCE_RECONFIGURE:   # REKONF_V1: nur der Entwurf -- der Eintrag bleibt (seine Daten tragen den Standort nicht), kein Neuladen
                 return self.async_abort(reason='entwurf_geschrieben', description_placeholders={'dinge': str(len(entwurf['dinge']))})
             return self.async_create_entry(title='DEWO Energiesteuerung', data={
                 'entwurf': os.path.join(ORDNER, DATEI_ENTWURF), 'bericht': os.path.join(ORDNER, DATEI_BERICHT), 'um': time.strftime('%Y-%m-%d %H:%M:%S'),
-                'version': INTEGRATION_VERSION, 'dinge': len(entwurf['dinge']), 'umkehren': len(entwurf.get('umkehren') or [])})
+                'version': INTEGRATION_VERSION, 'dinge': len(entwurf['dinge']), 'umkehren': len(entwurf.get('umkehren') or [])}, options=self._evcc_merken({}))
         return self._abschluss_form({})
 
     def _optionen(self, h):
@@ -4190,6 +4252,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             [] if hp_gut else ['**Bitte pr\u00fcfen:** ' + hp_]) + (
             ['%s noch offen, siehe Einzelheiten.' % ('Ein Punkt ist' if n_ == 1 else '%d Punkte sind' % n_)] if n_ else []) + (
             (['**Achtung:** Etwas, das heute l\u00e4uft, f\u00e4llt damit weg, siehe Einzelheiten.'] if self._rekonf is not None else ['Ein Wert z\u00e4hlt nur an einer Stelle, siehe Einzelheiten.']) if faellt else [])) or 'Alles Wichtige ist da.')
+        if self._evcc_url and not self._evcc_z:   # EVCC_DIREKT_V1
+            kurz.append('**evcc hat nicht geantwortet, darum fehlt dein Auto noch im Plan.** L\u00e4uft evcc wieder, geh unter \u201eTeil hinzuf\u00fcgen oder \u00e4ndern\u201c noch einmal durch \u201e%s\u201c.' % next(t[1] for t in _kern.HB_TEILE if t[0] == 'hb.strom'))
         kurz += self._danach()
         kurz.append(('Bitte beantworte noch, was unten gefragt wird. Danach' if self._hinweise else 'Danach') + ' kommt nur noch **\u00dcbernehmen**, dann arbeitet die App damit.')
         return self.async_show_form(step_id='abschluss', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
