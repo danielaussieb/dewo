@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V26'   # V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V27'   # V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1810,6 +1810,8 @@ def r_selbsttest_geraete(L):   # SYSCHECK_V71 SELBSTTEST_GERAETE_V1
 def r_lxc_zeuge(L):   # SYSCHECK_V44 (1)(2)
     e = L.n('aus.platte_frei')
     p, pm = L.platte()
+    if p is None and getattr(L, 'melder', None) == 'integration':   # ZEUGE_WEITER_V1: ein Haus ohne Rechner hat diesen Sensor nie
+        return []
     if p is None:
         return ['LXC-Zeuge fehlt (' + e + ') -- platte.py laeuft nicht: Influx- und SG4-Totmann-Pruefung blind'] if L.anlauf_min() > S['anlauf_min'] else []
     if pm > S['lxc_max_min']:
@@ -4677,6 +4679,16 @@ def h_verteiler_akku(L):   # SYSCHECK_V35 (3)
     return []
 
 
+@hinweis('h_rechner_langsam', r'^Dein Rechner ist fuer den Plan knapp: ')
+def h_rechner_langsam(L):   # PLAN_KNAPP_V1 (Paket 54): der Plan kommt noch, aber nur eben so rechtzeitig oder ohne alle Teile (vt_12 plan_knapp: vier Plaene hintereinander)
+    k = L.a(L.n('aus.verteiler'), 'rechen_knapp')
+    if L.u55kein() or not isinstance(k, dict) or not all(isinstance(k.get(x), (int, float)) for x in ('dauer_s', 'frist_s')):
+        return []
+    o = [js(x) for x in k.get('ohne') or () if isinstance(x, str)]
+    return ['Dein Rechner ist fuer den Plan knapp: Er braucht %d von hoechstens %d Sekunden' % (k['dauer_s'], k['frist_s'])
+            + (', und %s rechnet er deshalb nicht genau mit' % ' und '.join(o) if o else '') + '. Ein schnellerer Rechner hilft']
+
+
 @hinweis('h_kurzlauf', r'^Kurzlauf-Quelle fehlt: ', r'^WP heute Kurzlauf')
 def h_kurzlauf(L):   # SYSCHECK_V37 / V46 nach dem Befund-Fenster
     e37 = L.n('wp_letzter_verdichterlauf')
@@ -4989,12 +5001,13 @@ def muster_aufloesen(ms, L):
 OHNE_RECHNER = True   # OHNE_RECHNER_V1 (WAECHTER_V13). Rueckweg: sed -i 's/^OHNE_RECHNER = True/OHNE_RECHNER = False/' motor/waechter.py
 # Regeln und Hinweise, deren Eingaenge nur der Rechner (LXC-Skripte) oder die HA-Pakete des Referenzstandorts erzeugen -- gemessen 19.12. (Probelauf-Standort, keine
 # Tabelle, jede Rolle frisch): sie meldeten dort nur das Fehlen ihres Erzeugers. Widerlegt, wenn die Generalprobe einen weiteren Fehlbefund zeigt
+# ZEUGE_WEITER_V1 (25.12.2026): lxc_zeuge steht nicht mehr hier -- die App meldet auch dort, wo der Rechner nur noch misst; seine Notabschaltung und Influx sah seit dem Umzug niemand mehr.
 # (dann hierher) oder eine dieser Groessen an einem Standort ohne Rechner von der App kommt (dann heraus).
 # FREMD_KLAR_V1 (23.12.2026, Gesamtpruefung P5-B4: an 79 von 79 gesunden Testhaeusern gelb): dazu Hinweise, die dort nur sagten, dass die Regler der HA-Pakete oder ein
 # gelernter Wert noch fehlen (der Plan rechnet dann richtig mit seinen Vorgaben), oder die nur dem Entwickler etwas sagen.
 FREMD_KLAR = True   # Rueckweg: sed -i 's/^FREMD_KLAR = True/FREMD_KLAR = False/' motor/waechter.py
 FREMD_KLAR_STILL = ('h_text_leck',)   # h_verteiler_akku, h_verteiler_rueckfall und h_lastprofil nennen dort nur echte Ausfaelle
-OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_wp', 'wunsch_eta', 'lxc_zeuge',
+OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_wp', 'wunsch_eta',
                       'h_3em', 'h_kaelte_voraus', 'h_kern', 'h_lauf_protokoll', 'h_prognose_quelle')
 OHNE_RECHNER_GRUND = 'ohne Rechner: der Erzeuger dieser Gr\u00f6\u00dfe l\u00e4uft nur auf dem Rechner bzw. in den HA-Paketen des Referenzstandorts'
 MELDER_WER = ('rechner', 'integration', 'unbekannt')
@@ -7856,6 +7869,8 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("'floor_wp', 'wunsch_eta',\n", "'floor_wp', 'wunsch_eta', 'lxc_zeuge',\n", 'ZEUGE_WEITER_V1: der Zeuge schweigt nach dem Umzug'),
+    ("    if p is None and getattr(L, 'melder', None) == 'integration':", "    if False:", 'ZEUGE_WEITER_V1: rot an jedem fremden Haus'),
     (", ('die W\\u00e4rme', g.get('waerme'))", ",", 'WAERME_MELDEN_V1: die Waerme faellt still aus'),
     ("L.jetzt - x[2] >= 86400]", "L.jetzt - x[2] >= 80000]", 'WAERME_MELDEN_V1: der Ausfall gilt zu frueh als faul'),
     ("if s and L.jetzt - s >= 86400 else []", "if s and L.jetzt - s >= 80000 else []", 'GEM_FRIST_V1: knapp gilt zu frueh als faul'),
@@ -8763,6 +8778,11 @@ FAELLE = [
     ('wp_sperre', 'Zeuge fehlt', {'aus.platte_frei': None}, []),
     ('lxc_zeuge', 'fehlt', {'aus.platte_frei': None}, ['LXC-Zeuge fehlt ({e:aus.platte_frei}) -- platte.py laeuft nicht']),
     ('lxc_zeuge', 'fehlt im Anlauf', {'aus.platte_frei': None, 'anlauf': {'lc': 900}}, []),
+    ('lxc_zeuge', 'App meldet, Sensor fehlt', {'aus.platte_frei': None, '_melder': 'integration'}, []),   # ZEUGE_WEITER_V1
+    ('lxc_zeuge', 'App meldet, Zeuge still', dict(_pl(publiziert_um='{T-2760}'), _melder='integration'), ['LXC-Zeuge platte.py still seit 46 min (Grenze 45)']),
+    ('lxc_zeuge', 'App meldet, SG4 aus', dict(_pl(sg4_auto_off_s=0), _melder='integration'), ['SG4-Totmann aus: auto_off 0 s am Shelly (SOLL 600..1200) -- bei totem HA']),
+    ('lxc_zeuge', 'App meldet, Influx 31 min', dict(_pl(influx_alter_min=31), _melder='integration'), ['Influx schreibt nicht: juengster Netzzaehler-Punkt 31 min alt (Grenze 30)']),
+    ('lxc_zeuge', 'App meldet, alles gut', {'_melder': 'integration'}, []),
     ('lxc_zeuge', '45 min', _pl(publiziert_um='{T-2700}'), []),
     ('lxc_zeuge', '46 min', _pl(publiziert_um='{T-2760}'), ['LXC-Zeuge platte.py still seit 46 min (Grenze 45)']),
     ('lxc_zeuge', 'Influx FEHLER', _pl(influx_status='FEHLER: 401'), ['Influx: FEHLER: 401 -- die Messreihen']),
@@ -9378,6 +9398,10 @@ FAELLE_H = [
     ('h_verteiler_akku', 'Rueckfall', _ve(entlade_quelle='RUECKFALL 0,9'), ['Verteiler-Akku im Rueckfall: RUECKFALL 0,9']),
     ('h_verteiler_akku', 'Lernen von Hand angehalten', _ve(entlade_quelle='Rueckfall 0.950 = byd_wirkungsgrad: Lerner-Status AUS: von Hand angehalten'), []),
     ('h_verteiler_akku', 'ohne Plan still', {'aus.verteiler': {'a': {'entlade_quelle': 'X', 'status': 'FEHLER'}}}, []),
+    ('h_rechner_langsam', 'fast an der Grenze', _ve(rechen_knapp={'dauer_s': 128, 'frist_s': 150, 'ohne': []}), ['Dein Rechner ist fuer den Plan knapp: Er braucht 128 von hoechstens 150 Sekunden. Ein schnellerer Rechner hilft']),
+    ('h_rechner_langsam', 'ohne die Autos', _ve(rechen_knapp={'dauer_s': 110, 'frist_s': 150, 'ohne': ['die Autos']}), ['Dein Rechner ist fuer den Plan knapp: Er braucht 110 von hoechstens 150 Sekunden, und die Autos rechnet er deshalb nicht genau mit. Ein schnellerer Rechner hilft']),
+    ('h_rechner_langsam', 'schnell genug', _ve(), []),
+    ('h_rechner_langsam', 'kaputtes Feld', _ve(rechen_knapp={'dauer_s': None}), []),
     ('h_kurzlauf', 'Quelle fehlt', {'wp_letzter_verdichterlauf': None}, ['Kurzlauf-Quelle fehlt: {e:wp_letzter_verdichterlauf}']),
     ('h_kurzlauf', 'Sitzung 20 min, 67 min her', _KZ, ['WP heute Kurzlauf: Sitzung 20.0 min um 10:08 (Grenze 30 min)']),
     ('h_kurzlauf', 'Sitzung 20 min, 50 min her (Befund)', {'wp_letzte_sitzung': {'s': '20.0', 'a': {'start': '{T-4200}', 'ende': '{T-3000}'}}}, []),

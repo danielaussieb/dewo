@@ -256,7 +256,11 @@ def _sonne(heim, attr, jetzt):
          and math.isfinite(i) and math.isfinite(p)]
     if len(f) < SONNE_TAGE and w >= 0.995:   # der Faktor der App steht in den ersten Tagen auf 1: gelernt ist da noch nichts
         return None
-    return {'id': 'sonne', 'anteil': round(w, 3), 'faelle': f}
+    k = {'id': 'sonne', 'anteil': round(w, 3), 'faelle': f}
+    s = [[int(x[0]), _zahl(x[1])] for x in pf.get('schatten') or [] if isinstance(x, list) and len(x) == 2 and _zahl(x[1]) is not None and _zahl(x[0]) is not None and 0 <= x[0] < 24]
+    if s:   # PV_SCHATTEN_V1: Ortsstunden, in denen der Plan deutlich weniger einplant, als die Vorhersage sagt; nur, solange er damit rechnet
+        k['schatten'] = s
+    return k
 
 
 def _heizbedarf(heim, jetzt):
@@ -413,6 +417,8 @@ def selbsttest(verteiler=None):
         ck([d_ for d_, x in T.items() if x['hoch']] == ['2026-12-14'] and T['2026-12-12']['aus'] == 'hand' and T['2026-12-04']['aus'] == 'bekannt' and '2026-12-21' not in T, 'auff\u00e4lliger Tag, ausgenommener Tag, halber Tag')
         G = {x['name']: x for x in K['geraete']['geraete']}
         ck({n: x['zustand'] for n, x in G.items()} == {'Sauna': 'pause', 'Trockner': 'laeuft', 'Ofen': 'aus'} and G['Trockner']['plan_kwh'] == 1.8 and G['Sauna']['plan_kwh'] == 0.0, 'Ger\u00e4te: Zustand und Menge im Plan')
+        sch = _sonne(H, {'pv_faktor': {'wert': 0.85, 'quelle': 'OK: 7-Tage-Faktor 0.85', 'schatten': [[15, 0.4], [16, 0.6], ['x', 1], [30, 0.2], 7]}}, jetzt)
+        ck(sch['schatten'] == [[15, 0.4], [16, 0.6]] and 'schatten' not in _sonne(H, {'pv_faktor': {'wert': 0.85, 'quelle': 'OK: 7-Tage-Faktor 0.85', 'schatten': []}}, jetzt), 'Schatten: nur Stunden, mit denen der Plan rechnet (%s)' % sch.get('schatten'))
         ck(K['sonne'] == {'id': 'sonne', 'aus': False, 'anteil': 0.85, 'faelle': [{'d': '2026-12-21', 'w': 0.8, 'ist': 8.0, 'soll': 10.0}]}, 'Sonne: letzter Stand des Tages, 7 Tage')
         ck((K['akku']['wert'], K['akku']['von'], [x['w'] for x in K['akku']['faelle']]) == (16.0, 20.0, [14.0, 18.0]), 'Akku in kWh, \u00e4lteste zuerst')
         def ak(**x):   # AKKU_GEGENPROBE_V1

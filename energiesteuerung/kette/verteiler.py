@@ -9,6 +9,7 @@ Aenderungschronik: KOPF.md dort. Jede Fassung hat ihren Ordner; der Tausch ist e
 --apply, --cron, --probe, --selftest, --ohne-tibber.
 """
 import os, sys, json, time, math, csv, argparse, datetime as dt
+_VT_START = time.time()   # PLAN_FRIST_V1: ab hier laeuft die Frist (auch das Laden der Teile zaehlt)
 from zoneinfo import ZoneInfo
 import importlib.util as _vt_ilu   # ANLAGE_ROLLEN_V1 (V103): Rollen statt Namen -- ent('<schluessel>') aus basis/anlage.py neben dieser Datei
 def _vt_absicht_fehler(grund, version=None):   # ABSICHT_FEHLER_V1 (V129, 28.11.2026, Buendel e0312c)
@@ -73,7 +74,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V171'   # V171 (25.12.2026, Paket 54, auf V170): Duschwasser vor der Sonne statt Holz im Juni (WW_FRUEH_V1), kurze Lastspitzen klingen schneller ab (NACHLAUF_KURZ_V1)
+VERSION = 'VERTEILER_V172'   # V172 (25.12.2026, Paket 55, auf V171): Waermepumpe wartet auf die Sonne (LAUF_NIMMT_V1), Holz rechtzeitig vor zu kaltem Duschwasser (HOLZ_FRUEH_V1), Schatten je Stunde (PV_SCHATTEN_V1), Rechenzeit auf kleinen Rechnern (RECHENKERN_SCHNELL_V1, PLAN_FRIST_V1)
+# V171 (25.12.2026, Paket 54, auf V170): Duschwasser vor der Sonne statt Holz im Juni (WW_FRUEH_V1), kurze Lastspitzen klingen schneller ab (NACHLAUF_KURZ_V1)
 # V170 (25.12.2026, Paket 53, auf V169): Hausakku laedt gleichmaessig und spaet (LADEN_SPAET_V1), Boiler am Puffer nicht kaelter als ohne App (OHNE_APP_V1), Zeitumstellung (ECHTE_ZEIT_V1), Aussetzer von Home Assistant (AUSSETZER_V1), kuehlende Waermepumpe (WP_KUEHLT_V1), Abfahrt der Autos (AUTO_VORSCHAU_V1)
 # V169 (25.12.2026, Paket 52, auf V168): der ganze Plan rechnet gemeinsam: Haushaltsgeraete (GEMEINSAM_GERAETE_V1) und Autos (GEMEINSAM_AUTO_V1) mit den Akkus, Grenze am Hausanschluss (ANSCHLUSS_AKKU_V1), Urlaub mit Wunschtemperatur (URLAUB_WUNSCH_V1)
 # V168 (24.12.2026, Paket 50, auf V167): GEMEINSAM_V1 -- Hausakku und Zusatzakku in einer Rechnung ueber sieben Tage (vt_12, basis/gemeinsam.py mit HiGHS), PV_STREUUNG_V1 (ab Werk aus), SCHICHT_GLEIT_V1 (Holz-Zeit springt nicht, wenn die Sonne die Puffermitte anwaermt), HOLZ_HAUS_KNAPP_V1 (Holz fuers Haus, wo die Waermepumpe allein nicht reicht), RUHE_VOLL_V1 (voller Puffer vor der Ruhezeit) und LADEZIEL_LAUF_V1 (starke Waermepumpe am kleinen Puffer, Rueckweg LADEZIEL_LAUF = False in vt_01); fehlt das Rechenpaket oder findet sie nichts, rechnet der Weg von V167. Rueckweg: GEMEINSAM = False (vt_12)
@@ -116,7 +118,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v171')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v172')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -160,7 +162,7 @@ def main():
     if args.selftest:
         sys.exit(0 if selftest() else 1)
     KERN_EINMAL[0] = True   # KERN_EINMAL_V1: ab hier liest jeder Kern-Leser denselben Text (ein Lauf = eine Lesung)
-    ha = None; status = 'OK'; verletz = []; _TEILE_FEHL.clear()   # TEIL_FEHLT_V1
+    ha = None; status = 'OK'; verletz = []; _TEILE_FEHL.clear(); _t1 = 0.0   # TEIL_FEHLT_V1
     try:
         ha = HA()
         ziel_netz_fuer_wp()   # ZIEL_V1 (V109): ein nicht umgesetztes Ziel wirft -> FEHLER unten, kein Plan
@@ -228,14 +230,16 @@ def main():
         if E.get('stromheizung_status') and not args.cron: print('STROMHEIZUNG %s' % E['stromheizung_status'].encode('ascii', 'replace').decode())
         if str(E.get('stromheizung_status', '')).startswith('FEHLER'): status += ' . Stromheizung: ' + E['stromheizung_status'][8:]
         try:   # V32 OHNE_REGLER_V1: die Freigabe fuers Auto aus einem Vorlauf (Haushalt-Reihen), Fehler -> None = 0 fuers Auto
-            E['auto_frei_kwh'], E['auto_frei_info'] = auto_frei_eigen(E, plane(dict(E, auto_frei_kwh=0.0), jetzt))
+            _t1 = time.time(); _vorlauf = plane(dict(E, auto_frei_kwh=0.0), jetzt); _t1 = time.time() - _t1
+            E['auto_frei_kwh'], E['auto_frei_info'] = auto_frei_eigen(E, _vorlauf)
         except Exception as e_af:
             E['auto_frei_kwh'] = None
             E['auto_frei_info'] = {'auto_version': 'AUTO_FREI_V1 (Verteiler)', 'auto_fehler': ('AUSNAHME %s: %s' % (type(e_af).__name__, e_af))[:140],
                                    'auto_frei_kwh': None, 'stand': iso(jetzt), 'soc_byd': E.get('soc_pct')}
         if getattr(ha, 'weg', False): raise RuntimeError(HA_WEG_TEXT)   # AUSSETZER_V1: aus lauter fehlenden Werten wird kein Plan
         if getattr(ha, 'alter', None): E['eingang_ersatz'] = (' . '.join(_LETZT['ersatz']))[:200]   # AUSSETZER_V1: auch was nach lese_eingaenge kam
-        out = optimiere(E, jetzt); out = halten_und_laden(E, out); verletz = pruefe(E, out)
+        plan_uhr(E, _VT_START, _t1)   # PLAN_FRIST_V1
+        out = optimiere(E, jetzt); _t2 = time.time(); out = halten_und_laden(E, out); _t3 = time.time(); verletz = pruefe(E, out)
         if verletz and _TEILE_FEHL:   # TEIL_FEHLT_V1: ein Schritt scheiterte, und danach stimmt eine Regel nicht -> der Regelplan ohne die Schritte
             out = plane(E, jetzt); out['opt'] = {'status': 'FEHLER: Teil nicht gerechnet, Regelplan', 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0}; out['halten'] = _teil_halten(); out['netzladen'] = _teil_halten(); verletz = pruefe(E, out)
         # V8: Regel + Optimierer (faellt bei Ausnahme auf die Regel); HALTEN_IM_PLAN_V1: danach das Halten in die Reihen
@@ -265,7 +269,7 @@ def main():
         a['sterne'] = teil('sterne', lambda: sterne(E, out_a, out_s, jetzt, ger), {'status': 'FEHLER: nicht gerechnet'})   # STERNE_V1 (V91): frei je Tag und Sterne je Geraet auf den Anzeige-Plaenen, wirft nie; nach HA nur in sensor.verteiler_woche (woche_ha)
         a['weitblick'] = teil('weitblick', lambda: weitblick_ha(weitblick(E, out, jetzt)), {'status': 'FEHLER: nicht gerechnet', 'tage': []})   # WEITBLICK_V1 (V146): die Tage heute bis +6 aus dem fertigen Plan, wirft nie; nach HA nur im Sensor der Woche (woche_ha)
         if not str(a['sterne'].get('status', '')).startswith(('OK: ', 'AUS')): a['geraete_status'] = ger_status_kurz('%s . Sterne FEHLER' % a.get('geraete_status'))   # STERNE_V1: in den Kanal, den der Waechter liest; GER_STATUS_ERSATZ_V1 (V130): der Ersatz-Hinweis bleibt ganz
-        z4, z4_txt = teil('z4_deckel', lambda: z4_deckel(E, jetzt, OUTDIR, args.apply), ({'z4_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V7: Z4-Schatten, wirft nie
+        z4, z4_txt = teil('z4_deckel', lambda: vorbereitet(lambda: z4_deckel(E, jetzt, OUTDIR, args.apply)), ({'z4_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V7: Z4-Schatten, wirft nie
         a.update(z4)
         z5, z5_txt = teil('z5_felder', lambda: z5_felder(E, out, jetzt, OUTDIR, args.apply), ({'auto_status': 'FEHLER: nicht gerechnet', 'delta2_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V15 (Z5): wirft nie
         _g5 = dict(a.get('grund') or {}); _g5.update(z5.pop('_grund', {})); a['grund'] = _g5; a.update(z5)
@@ -313,7 +317,9 @@ def main():
             print(('BASIS  %s . basis_soll %s von %s' % (a.get('basis'), a.get('basis_soll'), a.get('basis_von'))).encode('ascii', 'replace').decode()[:220])   # BASIS_AUTO_V1
         if args.probe:
             print('PROBE -- nichts geschrieben (keine Plan-Datei, kein Log, kein HA)'); sys.exit(0 if status.startswith('OK') else 2)
-        a['geplant_geraete'] = geplant_
+        a['geplant_geraete'] = geplant_; a['rechenzeit'] = plan_zeiten(_t2, _t3)   # PLAN_FRIST_V1
+        _kn = plan_knapp(E, a['rechenzeit'], OUTDIR, bool(args.apply))   # PLAN_KNAPP_V1: nur wenn dieser Rechner dauernd knapp ist, sonst kein Feld
+        if _kn: a['rechen_knapp'] = a_ha['rechen_knapp'] = _kn
         pf = schreibe_dateien(E, out, a)
         if E.get('tib_quelle') == 'HA' and E.get('tib_roh'):
             teil('merken', lambda: tibber_merken(E['tib_roh']))   # TIBBER_ZWISCHEN_V1: nur das gute Lesen, nie der Zwischenspeicher selbst

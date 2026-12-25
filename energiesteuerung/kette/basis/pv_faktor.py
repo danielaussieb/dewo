@@ -129,11 +129,16 @@ def stunden_abgeregelt(x):
     return sorted(int(h) for h, n in a.items() if str(h).isdigit() and (_zahl(n) or 0) >= ABR_MIN_N) if isinstance(a, dict) else []
 
 
-def _stunden_werte(x, bis=None):
-    """-> [(gemessen, Prognose)] der abgeregelten Stunden des Tages (mit ihrem Rand) in kWh oder None, wenn Stundenwerte fehlen. bis = Stunde mit Bruchteil (heute)"""
+def _mit_rand(x):
+    """-> die abgeregelten Stunden des Tages (Ortszeit) mit ihrem Rand"""
     N = {int(h): _zahl(n) or 0 for h, n in x['abr'].items() if str(h).isdigit()} if isinstance(x.get('abr'), dict) else {}
     A = stunden_abgeregelt(x)
-    A = sorted(set(A) | {h + d for h in A for d in (-1, 1) if N.get(h + d, 0) >= ABR_RAND_N})
+    return sorted(set(A) | {h + d for h in A for d in (-1, 1) if N.get(h + d, 0) >= ABR_RAND_N})
+
+
+def _stunden_werte(x, bis=None):
+    """-> [(gemessen, Prognose)] der abgeregelten Stunden des Tages (mit ihrem Rand) in kWh oder None, wenn Stundenwerte fehlen. bis = Stunde mit Bruchteil (heute)"""
+    A = _mit_rand(x)
     if not A:
         return []
     w, H = x.get('w'), x.get('h')
@@ -232,8 +237,8 @@ def nachziehen(alt, kennung, plan, ist, jetzt, tz, leistung=None):
     return dict({'kennung': kennung, 'tage': {d: x for d, x in sorted(T.items()) if d >= ab}}, **({'speist_ein': se} if se else {}))
 
 
-def voll(stand, heute):
-    """-> [(Datum, ist, prog)] der letzten TAGE vollen Tage vor heute"""
+def voll(stand, heute, letzte=TAGE):
+    """-> [(Datum, ist, prog)] der letzten TAGE vollen Tage vor heute; letzte None: alle, die der Stand hat (basis/pv_schatten.py)"""
     L = []
     for d, x in sorted(((stand or {}).get('tage') or {}).items()):
         if (d < heute.isoformat() and all(_zahl(x.get(k)) is not None for k in ('prog', 'bis_h', 'ist', 'ist_um', 'seit_h'))
@@ -241,7 +246,7 @@ def voll(stand, heute):
             i, p = ohne_abgeregelt(x)
             if i is not None and p >= PROG_MIN_KWH:
                 L.append((d, i, p))
-    return L[-TAGE:]
+    return L if letzte is None else L[-letzte:]
 
 
 def zustand(stand, jetzt, tz):
@@ -258,6 +263,7 @@ def zustand(stand, jetzt, tz):
     abr = {'abgeregelt_heute': stunden_abgeregelt(hx)}
     if W:   # damit rechnet der Verteiler diese Stunden aus gemessen / Prognose von heute heraus
         abr['abgeregelt_kwh'] = [[round(a, 3), round(p, 3)] for a, p in W]   # je Stunde (gemessen, Prognose)
+        abr['abgeregelt_stunden'] = _mit_rand(hx)   # dieselben Stunden in Ortszeit (PV_SCHATTEN_V1)
     return {'state': '%.4f' % (max(0.0001, min(1.0, si / sp)) if genug else 1.0),
             'attributes': {'friendly_name': 'PV Faktor 7 Tage', 'state_class': 'measurement', 'stand': jetzt.astimezone(tz).isoformat(timespec='seconds'), 'status': st,
                            'tage': len(L), 'ist_kwh': round(si, 1), 'prognose_kwh': round(sp, 1), 'roh': round(si / sp, 4) if sp > 0 else -1,
@@ -403,7 +409,7 @@ def selbsttest():
     ck({'0', '8', '9'} <= set(haus(2)[0]['tage'][d0.date().isoformat()]['h']), 'Zaehlerstaende auch vor 10 Uhr')
     mt = d0 + _dt.timedelta(hours=12, minutes=40)
     zb = zustand({'tage': {mt.date().isoformat(): dict(wk, h={'9': 0.0, '10': 1.0, '11': 4.0, '12': 5.0}, abr={'12': 7})}}, mt, tz)['attributes']
-    ck(zb['abgeregelt_kwh'] == [[1.0, 1.333]], 'heute: gemessen und Prognose der abgeregelten Stunden bis jetzt (%s)' % zb)
+    ck(zb['abgeregelt_kwh'] == [[1.0, 1.333]] and len(zb['abgeregelt_stunden']) == 1, 'heute: gemessen und Prognose der abgeregelten Stunden bis jetzt (%s)' % zb)
     ck(voll(haus(9, 0.0)[0], j7.date()) == [], 'Nulleinspeisung ohne Akku, fast alles abgeregelt: kein Tag zaehlt, Faktor 1,0')
     # SPEIST_EIN_V1
     hz = [f_(20, None, wahr=0.7, stab=5000.0), f_(20, None, wahr=0.7)]

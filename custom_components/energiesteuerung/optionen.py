@@ -369,7 +369,7 @@ def start_hinweis(block, ziele):
     z = _d(_d(block).get('ziel'))
     if z.get('modus') == 'start_planen':   # der Stecker: was der Mensch ab jetzt bei jedem Lauf tut
         return '\nSo geht es ab jetzt: Programm w\u00e4hlen, Start dr\u00fccken%s Die App schaltet zur besten Zeit ein.' % (
-            '.' if z.get('start_erkennen') is True else ', dann in Home Assistant auf \u201e%s anmelden\u201c tippen.' % (_d(block).get('name') or 'Ger\u00e4t'))
+            '.' if z.get('start_erkennen') is True else ', dann in Home Assistant den Knopf \u201e%s anmelden\u201c dr\u00fccken. Du findest ihn unter Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 DEWO Energiesteuerung.' % (_d(block).get('name') or 'Ger\u00e4t'))
     if _d(_d(block).get('schalten')).get('art') != 'fernstart':
         return ''
     return '\nBevor die App es startet, ' + ('kommt eine Nachricht aufs Handy, mit dem Knopf \u201eNicht starten\u201c.' if ziele else
@@ -898,11 +898,26 @@ async def entwurf_plan(hass, von):
         return None
 
 
+ANGABEN_OK = 'frage.angaben_ok'   # ANGABE_FEHLT_V1 (25.12.2026): welche angenommene Zahl der Mensch bestaetigt hat ('hausakku.kap_kwh=5, ...'); aendert sich die Zahl, gilt die Bestaetigung nicht mehr
+
+
+def annahmen_offen(st, KW):
+    """ANGABE_FEHLT_V1, rein: {platz.kennwert: Zahl}, mit denen die App rechnet, ohne dass sie jemand eingetragen oder bestaetigt hat."""
+    from . import kern as _kern
+    ok = set(str(_d(st.get('antworten')).get(ANGABEN_OK) or '').split(', '))
+    return {k: w for k, w in _kern.annahmen_heute(st, KW).items() if '%s=%s' % (k, _kern._zahl_text(w)) not in ok}
+
+
 def _angenommen_text(KAT, Q, A, KW):
     """-> der Absatz ueber angenommene Zahlen dieser Seite, '' ohne eine."""
     from . import kern as _kern
     L = [_kern.angabe_wert(KAT, q['platz'], q['kennwert'], A['%s.%s' % (q['platz'], q['kennwert'])]) for q in Q if '%s.%s' % (q['platz'], q['kennwert']) in A]
-    return '\n\n**Angenommen, nicht von dir:** ' + ', '.join(L) + '. Bitte berichtigen, wenn du es genauer wei\u00dft.' if L else ''
+    return '\n\n**Angenommen, nicht von dir:** ' + ', '.join(L) + '. Bitte berichtigen. Stimmt die Zahl, lass sie stehen und speichere, dann gilt sie als deine.' if L else ''
+
+
+def _vorher(hass):
+    """WERT_ZURUECK_V1 (25.12.2026, Leser: ein getauschter Messwert liess sich nicht zuruecknehmen): {Rolle: Entity von davor}, bis Home Assistant neu startet."""
+    return hass.data.setdefault(DOMAIN + '_vorher', {})
 
 
 ENTWURF_ORDNER, ENTWURF_DATEI = 'energiesteuerung', 'anlage_entwurf.json'   # UEBERNAHME_APP_V1: wie entwurf.py ORDNER, DATEI_ENTWURF
@@ -1290,11 +1305,21 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
 
     def _einzeln(self, res):
         """UEB_KLARTEXT_V1: was sich aendert (alt, neu) und was gleich bleibt, in Worten."""
-        from . import rekonf as _rk
+        from . import kern as _kern, rekonf as _rk
+
         def name(e):
             z = self.hass.states.get(str(e))
-            return z.attributes.get('friendly_name') if z is not None else None
-        return _rk.aenderungen(self._K or {}, res.get('einzeln'), name)
+            return z.attributes.get('friendly_name') if z is not None else 'dein eingetragener Preis' if e == _kern.preis_fest_eid() else None
+        A = _rk.aenderungen(self._K or {}, res.get('einzeln'), name)
+        E = getattr(self, '_ueb_E', None) or {}
+        for x in A['anders']:
+            if x['neu'] == 'dein eingetragener Preis':   # Leser 25.12.: den Nachtpreis nannte die Seite nicht
+                x['neu'] = ' '.join(_kern.zeiten_text(E)).replace('Strompreis: ', '').rstrip('.') or x['neu']
+            if x['art'] == 'teil' and x['platz'] == 'bwwp' and x['neu'] is None and _d(E.get('antworten')).get(_kern.HB_VOR + 'bwwp_regelt') == 'app':   # BWWP_DA_V1: sie wird vom Kasten im Bild zum eigenen Geraet
+                x.update(was='Warmwasser-W\u00e4rmepumpe', alt='nur im Bild deines Hauses', neu='schaltet die App, sobald du ihr nach dem \u00dcbernehmen gezeigt hast, wor\u00fcber')
+        if _kern.zeiten_text(E):   # der Tag- und Nachtpreis steht schon da; dieselbe Zahl als "fester Tarif" widerspricht ihm
+            A['anders'] = [x for x in A['anders'] if not (x['art'] == 'angabe' and x['platz'] == 'netz' and 'fester Tarif' in str(x['was']))]
+        return A
 
     # ---------------------------------------------------------------- ANLAGE_AENDERN_V1: einen Wert tauschen oder einen Teil hinzufuegen
     async def async_step_anlage(self, user_input=None):
@@ -1305,10 +1330,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
-        from . import config_flow as _cf, kern as _kern, rekonf as _rk
+        from . import config_flow as _cf, kern as _kern, preis_aktion as _pa, rekonf as _rk
         Z = _cf.zustaende(self.hass)
         if not Z:
             return self._nein('Home Assistant ist gerade nicht bereit. Bitte in einer Minute noch einmal versuchen.')
+        Z.update(await _pa.zustand(self.hass, Z))   # PREIS_GLEICH_V1
         ER, DR = _cf.registry(self.hass)
         try:
             _E, V, _G, KAT = await self.hass.async_add_executor_job(_cf.rechne_vorschlag, Z, ER, DR)
@@ -1373,7 +1399,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         fehler, befund = {}, ''
         bel = self._an['belegt'](k)   # ZWEI_SCHREIBER_V1: was die App schon woanders stellt (Griff der Waermepumpe, Relais eines Geraets)
         if user_input is not None:
+            eig_ = {x: z for x, z in Z.items() if x == _kern.EIGENER_PREIS}   # PREIS_GLEICH_V1: eben geholt
             Z = _cf.zustaende(self.hass) or Z   # SOLL6: der Wert JETZT, nicht der beim Oeffnen
+            if eig_ and not ((Z.get(_kern.EIGENER_PREIS) or {}).get('attributes') or {}).get('reihe'):
+                Z = dict(Z, **eig_)
             self._an['Z'] = Z
         if k == _kern.PREIS_ROLLE and _kern.BOERSE_FRAGE:   # BOERSE_APP_V1: auch der eigene Boersenpreis der App steht zur Wahl
             if getattr(self, '_an_boerse', None) is None:
@@ -1394,8 +1423,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 fehler['base'] = 'anlage_leer'
             elif any(not isinstance(x, str) or len(x) > 255 or not _cf._EID.fullmatch(x) or x not in Z for x in el):
                 fehler['base'] = 'unbekannt'
-            elif (not liste and any(x in andere for x in el)) or len(set(el)) != len(el):
+            elif (not liste and any(x in andere and not _cf.preis_paar(k, x, {r_: v_ for r_, v_ in S['wahl'].items() if r_ != k}) for x in el)) or len(set(el)) != len(el):
                 fehler['base'] = 'doppelt'
+                wo_ = next((r_ for r_, v_ in S['wahl'].items() if r_ != k and not (KAT['eintraege'].get(r_) or {}).get('liste') and set(el) & set(v_ if isinstance(v_, list) else [v_])), None)
+                if wo_ is not None:   # DOPPELT_WO_V1: das andere Feld beim Namen nennen
+                    fehler['base'], befund = 'anlage_hart', '- schon gew\u00e4hlt bei \u201e%s\u201c. \u00c4ndere zuerst dort, oder nimm hier einen anderen' % _kern.anzeige(KAT, wo_)
             elif zus:
                 self._an_akku = zus
                 return await self.async_step_anlage_akku()
@@ -1442,6 +1474,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         for x in (alt if isinstance(alt, list) else [alt]):
             if x and x not in ang:
                 ang.insert(0, x)
+        vh_ = _vorher(self.hass).get(k)   # WERT_ZURUECK_V1: was hier vorher stand, steht vorn und sagt es
+        vh_ = [x for x in (vh_ if isinstance(vh_, list) else [vh_]) if x and x in Z and x not in (alt if isinstance(alt, list) else [alt])]
+        ang = vh_ + [x for x in ang if x not in vh_]
         if k == _kern.PREIS_ROLLE and _kern.BOERSE_EID in Z and _kern.BOERSE_EID not in ang:   # BOERSE_APP_V1
             ang.append(_kern.BOERSE_EID)
         vor = user_input.get('wert') if user_input is not None else alt
@@ -1449,7 +1484,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             vor = '+'.join(vor) if isinstance(vor, list) else vor
             zu_ = _cf.akku_mehrere(Z, self._an['G'], _cf.helfer_quellen(Z, {x: y for x, y in S['wahl'].items() if x not in _kern.AKKU_HALB}, 'akku', self._an['G']), S['wahl'].get('akku.soc'))
             ang = list(dict.fromkeys([x for x in (vor, zu_) if x and '+' in x] + ang))
-        feld = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x, label=_cf.zusammen_label(Z, x)) for x in ang],
+        feld = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x, label=('Bis eben: ' if x in vh_ else '') + _cf.zusammen_label(Z, x)) for x in ang],
                                                                      multiple=mehr, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         if mehr and vor and not isinstance(vor, list):
             vor = [vor]
@@ -1581,6 +1616,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 return await self._anhalten(res) or await self._rollen_senden(k, w, ent, form, True)
             return self._nein(str(alt_(res.get('grund') or res.get('befund') or res.get('fehler'))) + await self._geht_weiter())
         lauf_ = await self._geht_weiter()
+        if self._an['S']['wahl'].get(k) not in (None, w):   # WERT_ZURUECK_V1
+            _vorher(self.hass)[k] = self._an['S']['wahl'][k]
         if beide:
             return self._fertig('\u2705 Ge\u00e4ndert: Laden und Entladen des Hausakkus liest die App jetzt aus %s. Plus hei\u00dft: Der Akku %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % (
                 _cf.zusammen_label(Z, _kern.akku_halb_plus(form)[0]), 'l\u00e4dt' if _kern.akku_halb_plus(form)[1] == 'laden' else 'gibt Strom ab') + lauf_)
@@ -1610,8 +1647,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
     async def _geht_weiter(self, test_steht_da=False):
         """Die Aenderung ist durch oder gescheitert: wieder einschalten, sobald die App so weit ist (ohne Neustart sofort) -> der Satz dazu oder ''. test_steht_da: was auf seinen Schalt-Test
         wartet, nennt schon der Text davor."""
-        await ue.weiter(self.hass, self._k())
-        P = (await ue.lesen(self.hass)).get('pause') or {}
+        k = self._k()
+        await ue.weiter(self.hass, k)
+        P = ue.pause(await ue.lesen(self.hass), _d(_d(k.data if k is not None else None).get('schutz')).get('stellwege'))
         L = list(dict.fromkeys([*(getattr(self, '_hielt', None) or ()), *(sw for sw, p in P.items() if not p.get('grund'))]))   # auch, was vom letzten Mal noch aus ist
         if not L:
             return ''
@@ -1738,8 +1776,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                                                                                         else 'Die App nimmt jetzt die Solar-Prognose aus dem Energie-Dashboard.'))
             if not fehler:
                 user_input = None
+        P_ = _cf.dach_platzhalter(KAT, self._dach, self._dach_i)
         return self.async_show_form(step_id='anlage_dach', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, self._dach, self._dach_i, self._dach_benannt)), fehler, user_input), errors=fehler,
-                                    description_placeholders=_cf.dach_platzhalter(KAT, self._dach, self._dach_i))
+                                    description_placeholders=dict(P_, bisher='\n\n'.join(x for x in (_cf.DACH_OHNE_BALKON if 'pv_zusatzakku' in S['plaetze'] else '', P_['bisher']) if x)))
 
     def _antworten_jetzt(self, S, KW, st):
         """Die Antworten der Einrichtung, wie sie heute gelten (GET standort st, seine Kennwerte KW, der Standort S aus dem Anzeige-Modell)."""
@@ -1890,7 +1929,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 Q = [q for q in Q if q['platz'] in self.nur_platz]
             KW = {p_: {k_: _kern.angabe_heute(p_, k_, v_) for k_, v_ in kv_.items()} if isinstance(kv_, dict) else kv_ for p_, kv_ in KW.items()}
             self._ang, self._ang_antw, self._ang_ok = (Q, KW), antw, set()
-            self._ang_angenommen = _kern.annahmen_heute(st, KW)   # 37 Cent oder 500 Liter, nie eingetippt, stehen sonst wie eigene Angaben da
+            self._ang_ov, self._ang_best = _d(_d(st.get('overlay')).get('kennwerte')), _d(st.get('antworten')).get(ANGABEN_OK)
+            self._ang_angenommen = annahmen_offen(st, KW)   # 37 Cent oder 500 Liter, nie eingetippt, stehen sonst wie eigene Angaben da
             self._ang_griffe = [g_ for g_, L_ in (_d(_d(_d(st.get('griffe')).get('hausakku')).get('schalten')).get('griffe') or {}).items() if L_]   # EINSPEISE_FRAGE_V1: was am Hausakku eingerichtet ist (griffe_heute der App)
             self._ang_akku = _d(st.get('steller')).get('hausakku')   # wer ihn heute stellt; die Antworten der Einrichtung nennen das nicht
             self._ang_vb = ((st.get('antworten') or {}).get(_kern.VERBRAUCH_ID), (st.get('ziele') or {}).get('wp_quelle'))
@@ -1915,13 +1955,17 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if user_input is None:   # LADEZIEL_GEMESSEN_V1: ohne Angabe gleich sagen, was gemessen ist; was dort steht, wurde beim Eintragen gefragt
             satz = ['- %s: %s.' % (q['text'], t_) for q in Q if (q['platz'], q['kennwert']) == ('waermepumpe', 'ziel_c') and jetzt(q) is None for t_ in [_kern.ladeziel_gemessen(None, dict(alles, **self._ang_gemessen), self._ang_antw)] if t_]
         if user_input is not None:
-            neu, gr = {}, {}
+            neu, gr, leer, best = {}, {}, [], []
             for q in Q:
                 w = user_input.get(name(q))
                 if w in (None, '') and (q['platz'], q['kennwert']) in _kern.ANGABEN_OHNE and jetzt(q) is not None:   # EINSPEISE_FRAGE_V1: geleert = keine Grenze mehr
                     w = _kern.ANGABEN_OHNE[(q['platz'], q['kennwert'])]
-                if w in (None, ''):
-                    continue   # leer = unveraendert (ein Wert der Basis laesst sich hier nicht loeschen)
+                if w in (None, ''):   # ZAHL_ZURUECK_V1 (25.12.2026, Leser: eine eingetragene Zahl liess sich nicht leeren): geleert = wieder wie beim letzten Uebernehmen; was von dort kommt, bleibt, und die Seite sagt es
+                    if q['kennwert'] in _d(self._ang_ov.get(q['platz'])) and jetzt(q) is not None:
+                        neu.setdefault(q['platz'], {})[q['kennwert']] = None
+                    elif jetzt(q) is not None:
+                        leer.append(q)
+                    continue
                 if q.get('wahl') and isinstance(w, str):
                     try:
                         w = float(w.replace(',', '.'))
@@ -1935,6 +1979,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                     continue
                 if q.get('gruppe'):
                     gr.setdefault(q['gruppe'], []).append(q)
+                if w == jetzt(q) and '%s.%s' % (q['platz'], q['kennwert']) in self._ang_angenommen and (q['platz'], q['kennwert']) != ('netz', 'jahresverbrauch_kwh'):   # den misst die App bald selbst
+                    best.append(q)
                 if w != jetzt(q):
                     neu.setdefault(q['platz'], {})[q['kennwert']] = w
                     t = _kern.angabe_weich(self._ang_antw, q['platz'], q['kennwert'], w, {**self._ang_gemessen, **alles, **{'%s.%s' % (p_, k_): v_ for p_, kv_ in neu.items() for k_, v_ in kv_.items()}})   # HAUSBILD_V1: einmal nachfragen
@@ -1951,23 +1997,36 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                     if vor_ is not None and vor_ is not q and Q.index(vor_) < Q.index(q):
                         fehler[name(q)] = 'vorrang'
             if not fehler:
-                if not neu:
-                    return self._fertig('Nichts ge\u00e4ndert.')
+                bleibt_ = ''.join(' %s l\u00e4sst sich nicht leeren, damit rechnet die App. Es bleibt bei %s.' % (_kern.angabe_name(q), _kern._zahl_text(jetzt(q))) for q in leer)
+                if neu or leer:   # Zweitpruefer: wer EINE Zahl aendert, hat die anderen damit nicht bestaetigt
+                    best = []
+                if not neu and not best:
+                    return self._fertig('Nichts ge\u00e4ndert.' + bleibt_)
                 c_, vb_, hv_ = (neu.get('waermepumpe') or {}).get('cop'), None, (KW.get(_kern.VERBRAUCH[0]) or {}).get(_kern.VERBRAUCH[1])
                 if c_ is not None:   # VERBRAUCH_FRAGE_V1: der Jahresverbrauch als Strom der Waermepumpe haengt an ihrer Leistungszahl
                     from . import verbrauch as _verbrauch
                     vb_ = _verbrauch.nachziehen(self._ang_vb[0], hv_, _verbrauch.cop(c_, self._ang_vb[1]))
+                an_ = {} if vb_ is None else {_kern.VERBRAUCH_ID: vb_[1]}
+                if best:   # ANGABE_FEHLT_V1: dieselbe Zahl geht noch einmal mit, sonst haette der Auftrag keinen Inhalt
+                    neu = {p_: dict(kv_) for p_, kv_ in neu.items()}
+                    for q in best:
+                        neu.setdefault(q['platz'], {}).setdefault(q['kennwert'], jetzt(q))
+                    an_[ANGABEN_OK] = ', '.join(dict.fromkeys([x for x in str(self._ang_best or '').split(', ') if x] + ['%s.%s=%s' % (q['platz'], q['kennwert'], _kern._zahl_text(jetzt(q))) for q in best]))
+                ok_ = [x for x in str(self._ang_best or '').split(', ') if x]
+                bleibt_ok = [x for x in ok_ if (neu.get(x.split('=')[0].split('.')[0]) or {}).get(x.split('=')[0].split('.', 1)[1], 0) is not None]   # geleert: die Bestaetigung gilt nicht mehr
+                if not best and bleibt_ok != ok_:
+                    an_[ANGABEN_OK] = ', '.join(bleibt_ok)
                 alle_ = neu if vb_ is None else dict(neu, **{_kern.VERBRAUCH[0]: dict(neu.get(_kern.VERBRAUCH[0]) or {}, **{_kern.VERBRAUCH[1]: vb_[0]})})
                 try:
-                    res = await motor_befehl(self.hass, PFAD_STANDORT, dict({'aktion': 'kennwerte', 'kennwerte': alle_, 'von': await self._von()}, **({} if vb_ is None else {'antworten': {_kern.VERBRAUCH_ID: vb_[1]}})))
+                    res = await motor_befehl(self.hass, PFAD_STANDORT, dict({'aktion': 'kennwerte', 'kennwerte': alle_, 'von': await self._von()}, **({'antworten': an_} if an_ else {})))
                 except HomeAssistantError as x:
                     return self._nein(x)
                 if res.get('ok') is False:
                     return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
                 txt = {(q['platz'], q['kennwert']): q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'] for q in Q}
                 in_worten = {**{(q['platz'], q['kennwert']): dict(q['wahl'][2]) for q in Q if q.get('wahl')}, **{k_: {w_: 'keine Grenze'} for k_, w_ in _kern.ANGABEN_OHNE.items()}}
-                return self._fertig('\u2705 Gespeichert: %s.%s\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % ('; '.join(
-                    '%s = %s' % (txt[(p_, k_)], in_worten.get((p_, k_), {}).get(v_) or _kern._zahl_text(v_)) for p_, kv_ in neu.items() for k_, v_ in kv_.items()), ('' if vb_ is None else '\n' + _verbrauch.nachgezogen(hv_, vb_[0]))
+                return self._fertig('\u2705 %s: %s.%s\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % ('Best\u00e4tigt' if best else 'Gespeichert', '; '.join(
+                    '%s = %s' % (txt[(p_, k_)], 'wieder wie beim letzten \u00dcbernehmen' if v_ is None else in_worten.get((p_, k_), {}).get(v_) or _kern._zahl_text(v_)) for p_, kv_ in neu.items() for k_, v_ in kv_.items()), bleibt_ + ('' if vb_ is None else '\n' + _verbrauch.nachgezogen(hv_, vb_[0]))
                     + _kern.einspeise_akku(self._ang_akku, self._an['S']['plaetze'], neu, self._ang_griffe)))
         S_ = {}
         for q in Q:
@@ -1984,6 +2043,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 continue
             S_[vol.Optional(name(q), description={'suggested_value': v} if v is not None else None)] = selector.NumberSelector(selector.NumberSelectorConfig(**kf))
         ohne = [q for q in Q if jetzt(q) is None]
+        self._an_angenommen = {name(q) for q in Q if '%s.%s' % (q['platz'], q['kennwert']) in self._ang_angenommen}
         return self.async_show_form(step_id='anlage_angaben', data_schema=mit_eingabe(vol.Schema(S_), fehler, user_input), errors=fehler, description_placeholders={
             'thema': getattr(self, '_ang_thema', None) or 'Angaben zum Haus',
             'pruefen': ('\n\n**Bitte pr\u00fcfen:**\n' + '\n'.join(satz)) if satz else '',

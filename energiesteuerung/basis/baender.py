@@ -134,7 +134,7 @@ def _kanal(s, g, jetzt):
     if not st and t is None:
         return 'hinsehen', 'Noch keine R\u00fcckmeldung'   # nach Plan geschaltet, aber nie etwas gemeldet: das ist nicht "in Ordnung"
     if t is None or jetzt - t > KANAL_ALT_S:
-        return 'fehler', 'Seit %s keine R\u00fcckmeldung' % (dt.datetime.fromtimestamp(t).strftime('%H:%M') + ' Uhr' if t is not None else 'dem Start')
+        return 'fehler', 'Seit %s keine R\u00fcckmeldung' % (dt.datetime.fromtimestamp(t).strftime('%H:%M') + ' Uhr') if t is not None else 'Seit dem letzten Neustart der App keine R\u00fcckmeldung'
     if st.startswith('OK'):
         return 'ok', None
     if st.startswith('RUECKFALL') or st.startswith('RUECKZUG'):

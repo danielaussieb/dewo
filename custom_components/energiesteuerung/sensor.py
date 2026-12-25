@@ -46,6 +46,24 @@ LAEUFE = (
 )
 
 
+def preis_sensor(hass, entry, dazu) -> None:
+    """PREIS_AKTION_V1; PREIS_GLEICH_V1: auch, wenn Tibber (Nord Pool, Green Planet) erst spaeter eingerichtet wird -- dann, sobald es da ist, genau einmal."""
+    from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect
+    from . import preis_aktion as _pa
+    da: list[tuple[str, str, str]] = []
+
+    @callback
+    def pruefen(_was=None, _e=None) -> None:
+        q = _pa.quelle_finden(hass) if not da else None
+        if q is not None:
+            da.append(q)
+            dazu([PreisAktion(entry, *q)])
+    pruefen()
+    if not da:
+        entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, pruefen))
+
+
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorStatus(k), MotorHeartbeat(k)] + [MotorLaeufe(k, *x) for x in LAEUFE])
@@ -53,10 +71,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     if SCHALT_TEST_SENSOR:   # SCHALT_TEST_ANZEIGE_V1
         async_add_entities([SchaltTest(k)])
     if PREIS_AKTION:   # PREIS_AKTION_V1: nur, wenn eine der Preis-Integrationen eingerichtet ist
-        from . import preis_aktion as _pa
-        q_ = _pa.quelle_finden(hass)
-        if q_ is not None:
-            async_add_entities([PreisAktion(entry, *q_)])
+        preis_sensor(hass, entry, async_add_entities)
     bekannt: set[str] = set()   # GERAETE_GESICHT_V1: ids mit Sensor (ein entfernter Sensor nimmt seine id wieder heraus)
     gemeldet: set[str] = set()
 
@@ -197,7 +212,7 @@ class Systemcheck(SensorEntity):
         b, h = _melder.zeigen(L) if fr else ([], [])
         nb, nh = len(b), len(h)
         if not fr:
-            text = 'Die App meldet sich nicht' if self._m.tot() else 'Die App hat sich noch nicht gemeldet'
+            text = 'Die App meldet sich nicht' if self._m.tot() else 'Die App hat sich noch nicht gemeldet. Nach einem Neustart dauert das bis zu zwei Minuten'
         else:
             text = 'OK' if nb == 0 and nh == 0 else ' \u00b7 '.join(x for x in (('%d Befund%s' % (nb, 'e' if nb != 1 else '')) if nb else '',
                                                                               ('%d Hinweis%s' % (nh, 'e' if nh != 1 else '')) if nh else '') if x)
@@ -304,9 +319,10 @@ class PreisAktion(SensorEntity):
     _unrecorded_attributes = frozenset({'reihe'})
 
     def __init__(self, entry, domain: str, dienst: str, entry_id: str) -> None:
+        from . import preis_aktion as _pa
         self._entry, self._q = entry, (domain, dienst, entry_id)
         self._attr_unique_id = entry.entry_id + '_preis_aktion'
-        self._attr_name = 'Strompreise aus %s' % domain
+        self._attr_name = _pa.name(domain)
         self.entity_id = 'sensor.energiesteuerung_preis_aktion'
         self._attr_native_value = None
         self._attr_extra_state_attributes = {'quelle': '%s.%s' % (domain, dienst), 'reihe': [], 'reihe_einheit': None, 'stand': None, 'grund': 'noch nicht geholt'}

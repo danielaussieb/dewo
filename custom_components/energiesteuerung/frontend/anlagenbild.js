@@ -127,6 +127,8 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
+const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
+const fehlerWort = (e) => { console.warn("DEWO Energiesteuerung", e); return e && e.code === "unauthorized" ? "Das darf nur ein Administrator." : KEINE_ANTWORT; };
 const VERSION = "ANLAGENBILD_V16";   // V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
@@ -1747,7 +1749,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }
     const felder = Object.keys(d.rollen).filter(hat);
     if (!felder.length) return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: "", haupt: "", streifen: "#b9c2cc", form: d.klasse === "speicher" && d.seite === "waerme" ? "" : "klein", kurve: [],   // DASHBOARD_SCHEMA_V1
-      bild: d.seite === "strom" ? "blitz" : d.klasse === "speicher" ? "tropfen" : "flamme", zahl: () => WORT.ohne, wort: () => "", ohne: () => (d.art === "gezeigt" ? NUR_GEZEIGT_WORT : ""), unter: [] };
+      bild: d.seite === "strom" ? "blitz" : d.klasse === "speicher" ? "tropfen" : "flamme", zahl: () => WORT.ohne, wort: () => "", ohne: () => (d.art === "gezeigt" ? d.wort || NUR_GEZEIGT_WORT : ""), unter: [] };
     const hf = HAUPT_VORRANG.find(hat) || felder[0];
     return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: hf, haupt: hf, streifen: "#b9c2cc", kurve: ["#haupt"],
       zahl: (v) => fEinheit(v.w(hf)), wort: () => "", unter: [] };
@@ -2467,18 +2469,18 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     for (const art of ["quer", "hoch"]) if (this._entwurf[art]) d[art] = this._entwurf[art];
     const g = anordnungPruefen(d);
     if (g) { this._werkzeugZeichnen("Nicht gespeichert: " + g); return; }
-    if (!this._darfAnordnen()) { this._werkzeugZeichnen("Nicht gespeichert: nur f\u00fcr Admins"); return; }
+    if (!this._darfAnordnen()) { this._werkzeugZeichnen("Nicht gespeichert. Das darf nur ein Administrator \u00e4ndern."); return; }
     this._speichertGerade = true;
     this._werkzeugZeichnen("speichert \u2026");
     this._hass.callWS({ type: SPEICHERN_TYP, anordnung: d }).then((r) => this._sicher(() => {
       this._speichertGerade = false;
-      if (!r || !r.ok) { this._werkzeugZeichnen("Nicht gespeichert: " + ((r && r.grund) || "keine Antwort")); return; }
+      if (!r || !r.ok) { this._werkzeugZeichnen("Nicht gespeichert: " + ((r && r.grund) || KEINE_ANTWORT)); return; }
       this._anordnung = Object.assign({}, d, { um: r.um });
       this._anordnungGrund = "";
       this._bearbeitenEnde("Gespeichert \u2013 gilt auf allen Ger\u00e4ten");
     }), (e) => this._sicher(() => {
       this._speichertGerade = false;
-      this._werkzeugZeichnen("Nicht gespeichert: " + ((e && (e.message || e.code)) || e));
+      this._werkzeugZeichnen("Nicht gespeichert: " + fehlerWort(e));
     }));
   }
   // ---- Ziehen (Maus, Finger) und Pfeiltasten ----
@@ -3490,7 +3492,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const r = await this._detailLaden();
       if (this._dlg !== dlg) return;
       const m = r && r[0];
-      if (!m || typeof m.DetailAnsicht !== "function") { satz("Inhalt nicht geladen."); return; }
+      if (!m || typeof m.DetailAnsicht !== "function") { satz("Das lie\u00df sich nicht laden. Bitte lade die Seite neu."); return; }
       const domain = "energiesteuerung";
       const ansicht = new m.DetailAnsicht(fd, {
         hass: () => this._hass,
@@ -3757,11 +3759,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]) { hin("/" + EINRICHTEN_PFAD + "?rolle=" + encodeURIComponent(schluessel), { einrichtungVon: 1 }); return; }
     knopf.disabled = true;
     setzeText(knopf, "\u00d6ffnet \u2026");
-    const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Geht nicht: " + String(t || "ohne Grund").slice(0, 120)); };
+    const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Das ging nicht. " + String(t || KEINE_ANTWORT).slice(0, 120)); };
     this._hass.callWS({ type: AENDERN_TYP, rolle: schluessel }).then((r) => this._sicher(() => {
       if (!r || r.ok !== true || typeof r.eintrag !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(r.eintrag)) { nein(r && r.grund); return; }
       hin(AENDERN_SEITE + encodeURIComponent(r.eintrag));
-    }), (e) => this._sicher(() => nein((e && (e.message || e.code)) || e)));
+    }), (e) => this._sicher(() => nein(fehlerWort(e))));
   }
   _dialogWerte() {
     this._geraetWerte();   // SATZ_ANZEIGE_V1

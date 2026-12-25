@@ -12,10 +12,12 @@ import asyncio
 from datetime import timedelta
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .gesicht import _geladen, DOMAIN, LOGGER, PFAD_SCHARF, schutz_befehl, standort_holen
+from .gesicht import _geladen, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_ZUSTAND, motor_holen, schutz_befehl, standort_holen
 
 WIEDER_AN = True
 STORE = DOMAIN + '.uebernommen'
@@ -28,6 +30,8 @@ GLEICH = ('gerade', 'noch ', 'belegt', 'neu starten')   # der Motor kann nur im 
 ZU_LANGE = 'Die App war l\u00e4nger als einen Tag nicht bereit. Bitte selbst wieder einschalten'
 AUS_GELASSEN = 'Bitte selbst wieder einschalten'
 ERST_TESTEN = 'Zuerst einmal testen, danach einschalten'
+ABSTURZ = 'Motor nach Absturz'   # so beginnt der Grund, mit dem die App nach wiederholten Abstuerzen selbst ausschaltet (motor.py ABSTURZ_GRUND)
+NACH_ABSTURZ = 'Die App ist mehrmals abgest\u00fcrzt. Darum geht nichts von selbst wieder an, bis du die Automatiken wieder einschaltest'
 KLAR = (('erst den Test', ERST_TESTEN), ('der Standort sagt', 'Nach den Angaben zu deinem Haus schaltet die App hier nicht'))   # Antwort des Motors -> Satz fuer die Seite
 
 
@@ -43,6 +47,20 @@ async def lesen(hass):
 def klar(g):
     """warum die App nicht einschaltet, ohne Woerter des Motors. Rein."""
     return next((t for w, t in KLAR if w in str(g or '')), g)
+
+
+def gesperrt(sws):
+    """SPERRE_WARTET_V1 (Paket 56): haelt die App nach wiederholten Abstuerzen noch etwas aus? Dann schaltet hier nichts von selbst ein, sonst liefe weiter, was vielleicht der Grund war, und beim
+    naechsten Absturz waere alles wieder aus. Was hier niemand mehr einschalten kann, haelt nichts auf.
+    Auch eine Sperre von frueher zaehlt: Sperrt die App noch einmal, behaelt schon Gesperrtes seine alte Zeit (motor.py absturz_sperren), alt und neu sind hier nicht zu unterscheiden. sws: schutz.stellwege der App. Rein."""
+    return any(isinstance(s, dict) and s.get('scharf') is False and str(s.get('grund') or '').startswith(ABSTURZ) and not nie(sw, s.get('steller'))
+               and 'der Standort sagt' not in str(s.get('an_grund') or '') for sw, s in (sws or {}).items())
+
+
+def pause(d, sws):
+    """was noch aus ist, mit dem Grund, den die Seite nennt -> {Stellweg: {name, grund}}. Rein."""
+    zu = gesperrt(sws)
+    return {sw: dict(p, grund=NACH_ABSTURZ) if zu and not p.get('grund') else p for sw, p in (d.get('pause') or {}).items()}
 
 
 async def _aendern(hass, tun):
@@ -111,11 +129,13 @@ async def takt(hass, k=None):
         P = d.get('pause') or {}
         if not P or _zu_frueh(d):
             return []
-        sws = (((k.data if k is not None else None) or {}).get('schutz') or {}).get('stellwege') or {}
         if all(p.get('grund') for p in P.values()):
             return []
         st = await standort_holen(hass)
         if not st.get('ok') or st.get('neustart'):
+            return []
+        sws = await _stellwege(hass, k)
+        if sws is None or gesperrt(sws):
             return []
         for sw in P:
             async with _schloss(hass):   # je Stellweg nachsehen, senden und streichen in einem Zug: ein zweites Uebernehmen oder der Mensch kommt davor oder danach, nie dazwischen
@@ -153,6 +173,18 @@ async def takt(hass, k=None):
     finally:
         hass.data[STORE + '_laeuft'] = False
     return an
+
+
+async def _stellwege(hass, k):
+    """schutz.stellwege, frisch von der App: k.data kann noch von vor einem Absturz sein. None: sie antwortet gerade nicht."""
+    k = k if k is not None else _geladen(hass)
+    if k is None or not k.adresse:
+        return None
+    try:
+        z = await motor_holen(async_get_clientsession(hass), k.adresse, PFAD_ZUSTAND)
+    except UpdateFailed:
+        return None
+    return (z.get('schutz') or {}).get('stellwege') or {}
 
 
 def nie(sw, wer):

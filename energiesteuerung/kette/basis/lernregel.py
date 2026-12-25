@@ -36,6 +36,7 @@ LERNER = {
     'haushalt': ('Laeufe der Haushaltsgeraete', 'geraete', 'modell.py'),
     'last_nachlauf': ('Dauer hoher Last', 'alles', 'modell.py'),   # keine eigene Zeile: haelt nur 'alles' an
     'pv_faktor': ('PV-Ertrag gegen Prognose', 'sonne', 'basis/pv_faktor.py'),
+    'pv_schatten': ('Verteilung des PV-Ertrags ueber den Tag', 'sonne', 'basis/pv_schatten.py'),
     'pv_band': ('Streuung des PV-Ertrags', 'sonne', 'lernen.py'),
     'entlade_faktor': ('nutzbarer Anteil des Hausakkus', 'akku', 'modell.py'),
     'guetegrad': ('Leistungszahl der Waermepumpe', 'wp', 'modell.py'),

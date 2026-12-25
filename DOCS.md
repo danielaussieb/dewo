@@ -1,12 +1,14 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.55.0 (App) mit der Integration 1.52.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.56.0 (App) mit der Integration 1.53.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
 ## Voraussetzungen
 
 - Home Assistant OS (mit Apps, fr&uuml;her &bdquo;Add-ons&ldquo;) auf einem Ger&auml;t mit 64-Bit-ARM oder x86-64.
+  Home Assistant Green, Raspberry Pi 4 oder 5 mit mindestens 2 GB Arbeitsspeicher und jeder halbwegs neue PC reichen. Ein Raspberry Pi 3 reicht nicht, er hat zu wenig
+  Arbeitsspeicher. Ist Dein Rechner f&uuml;r Deine Anlage zu langsam, sagt es Dir die App im Systemcheck.
 - Home Assistant 2026.11 oder neuer; empfohlen 2026.12.2 oder neuer.
 - Ein Konto mit Administrator-Rechten f&uuml;r Installation und Einrichtung. Die Seite &bdquo;Strom + W&auml;rme&ldquo;, &bdquo;Anhalten&ldquo; und
   &bdquo;Protokoll herunterladen&ldquo; gehen auch ohne Admin-Rechte.
@@ -76,7 +78,7 @@ DEWO Energiesteuerung &rarr; **Konfigurieren**. Du gehst mit &bdquo;Weiter&ldquo
    niemand (die App plant nur), die App selbst oder evcc. L&auml;uft evcc bei dir, steht es an der Wallbox schon da.
 3. **Werte zuordnen** &ndash; je Gruppe eine Seite (Strom, Speicher, Auto, W&auml;rme je Teil, Ger&auml;te, Umgebung, Steuerung). Vorbelegt ist der beste
    Vorschlag aus deinem Home Assistant, aber nur, wenn er zum Feld passt; nach den Vorschl&auml;gen bietet jedes Feld alle passenden Entit&auml;ten an.
-   Pflichtfelder sind markiert, jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
+   Zuerst kommen die Pflichtfelder, das Freiwillige steht eingeklappt darunter. &Uuml;berspringst du etwas, bleibt es am Teil als offen stehen. Jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
    und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler, fragt
    die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja). Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t; daf&uuml;r legt sie nichts an.
    Gibt es einen Wert in deinem Haus nicht, w&auml;hlst du **&bdquo;Gibt es bei mir nicht&ldquo;**. F&auml;llt dadurch ein ganzer Teil weg, sagt es der Dialog
@@ -89,7 +91,7 @@ DEWO Energiesteuerung &rarr; **Konfigurieren**. Du gehst mit &bdquo;Weiter&ldquo
    aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren (zum Beispiel Solcast). Angeboten wird nur, was f&uuml;r heute und morgen
    Werte je Stunde liefert; was nicht reicht, steht mit Grund darunter. Fehlt in deiner Prognose gerade ein Dach, sagt es die Seite.
 5. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
-   Kommt dein dynamischer Preis von Tibber oder einem anderen Sensor, steht das dabei, und ein Preis ist nicht einzutragen.
+   Kommt dein dynamischer Preis von Tibber oder einem anderen Sensor, steht das dabei, und ein Preis ist nicht einzutragen. Die Einrichtung zeigt die Preiskurve f&uuml;r heute und morgen. Kennt dein Sensor nur den Preis von jetzt, sagt sie es; bei Tibber holt sie sich die Preise dann selbst aus der Tibber-Integration.
    **Haushaltsstrom im Jahr** ist, was alle Ger&auml;te zusammen verbrauchen, egal ob aus dem Netz oder von der PV, ohne W&auml;rmepumpe, Heizstab und Auto; danach z&auml;hlt, was die App misst.
    Beim Warmwasser fragt sie die **Mindesttemperatur** (30 bis 60 &deg;C, ohne Angabe 45 &deg;C): bis dahin reicht das Warmwasser laut Plan.
    Plant die App deine Heizung mit (W&auml;rmepumpe oder Holz), fragt sie den **Verbrauch der Heizung** im letzten Jahr in der Einheit der Rechnung (Gas, &Ouml;l, Pellets, Holz,
@@ -120,6 +122,9 @@ du &bdquo;Nein&ldquo;. Unter &bdquo;Alles noch einmal durchgehen&ldquo; steht &b
 beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)&ldquo; und &bdquo;Heizung oder Fernw&auml;rme, mit eigenem Warmwasserspeicher&ldquo;; dann fragt die
 Einrichtung, was ihn heizt. Einen Heizstab kreuzt du an derselben Stelle an; in welchem Speicher er steckt, fragt sie nur, wenn es zwei gibt. Beim Kombispeicher fragt sie, wie viele Personen im Haus wohnen. L&auml;dt die W&auml;rmepumpe den Pufferspeicher
 auf weniger als 50 &deg;C, wird das Warmwasser nicht 45 &deg;C warm; das sagt die Einrichtung.
+
+**Warmwasser-W&auml;rmepumpe:** Das ist ein eigenes Ger&auml;t nur f&uuml;rs Duschwasser, oft mit eingebautem Speicher. Du kreuzt sie beim Warmwasser an, auch wenn Gas oder &Ouml;l das Haus heizt. Danach fragt die Einrichtung,
+ob die App sie schalten soll, und f&uuml;hrt dich daf&uuml;r zum Einrichten des Ger&auml;ts. Bis dahin steht im Bild &bdquo;noch einrichten&ldquo;.
 
 **E-Auto ohne steuerbare Wallbox:** ein Ladekabel an der Steckdose kann die App nicht schalten. Misst ein Zwischenz&auml;hler das Laden, tr&auml;gst du ihn
 als Ladeleistung ein; dann rechnet der Plan das Laden mit. Ohne ihn fehlt es im Plan. Nach zwei Ladungen sch&auml;tzt die App w&auml;hrend des Ladens, wie lange es noch
@@ -447,9 +452,9 @@ und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;c
 
 Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 
-- **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Wer schaltet was&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst; &bdquo;Verlauf ansehen&ldquo; zeigt die letzten Stunden. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Wer schaltet was&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **Sensor in Home Assistant umbenannt?** Bei Messwerten &uuml;bernimmt die App den neuen Namen nach etwa einer halben Minute von selbst und sagt es in einer Benachrichtigung. Schalter und Regler, die sie stellt, w&auml;hlst du selbst neu aus. Tr&auml;gt inzwischen ein anderer Messwert den alten Namen (ein neues Ger&auml;t, oder du hast zwei Namen getauscht), bleibt sie bei diesem Namen und sagt auch das: W&auml;hle dann selbst aus, was sie lesen soll. Ein neu angelegtes Ger&auml;t mit einem anderen Namen erkennt sie nicht wieder: Tausche dann den Sensor.
-- **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
+- **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. Hat die App eine Zahl nur angenommen, steht es dabei, bis du sie best&auml;tigst oder &auml;nderst. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.
 - **&bdquo;Solar-Prognose&ldquo;**: woher die Prognose kommt: aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Angeboten wird nur, was Werte je Stunde f&uuml;r heute und morgen liefert. Hier tr&auml;gst du auch die **Solarmodule** ein: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Prognose selbst, wenn du das gew&auml;hlt hast oder deine Quelle keine Stundenwerte f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.

@@ -38,6 +38,8 @@ EIN_WEG = True   # EIN_WEG_V1. Rueckweg: sed -i 's/^EIN_WEG = True/EIN_WEG = Fal
 SEITE_PFAD, SEITE_ELEMENT, SEITE_DATEI = 'energiesteuerung-einrichtung', 'energiesteuerung-einrichtung', 'einrichten.js'
 SITZUNGEN_MAX = 12
 SITZUNG_S = 3600                    # so lange bleibt ein offener Stand liegen
+BWWP_VORLAGE = 'ww_waermepumpe'   # BWWP_DA_V1
+EVCC_PLATZ, EVCC_FRIST_S = {'auto': 'auto', 'hausakku': 'hausakku', 'sg_ready': 'waermepumpe', 'waermepumpe': 'waermepumpe'}, 3   # EVCC_WEG_V1: welcher Teil es sagt; so lange darf evcc fuer eine Antwort brauchen
 LAEDT_S = 20                        # LAEDT_NEU_V1: so lange wartet die Seite, wenn sich die Integration gerade neu laedt
 FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
 SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
@@ -195,10 +197,25 @@ async def beginnen(hass, nutzer, eintrag, art, pfad, teil=None, merken=True):
             r = await m.async_configure(s.flow_id, x)
             if r.get('errors'):
                 break
+        if art == 'neu' and teil:
+            r = await _vorlage_vor(m, s, r, teil)
     except BaseException:
         _weg(D, s)
         raise
     return s, r
+
+
+async def _vorlage_vor(m, s, r, vorlage):
+    """BWWP_DA_V1: welches Geraet es wird, steht schon fest -> die erste Seite, auf der es noch etwas zu sagen gibt. Misst schon eine Steckdose Warmwasser, fragt die Wahl davor weiter."""
+    from . import geraet_flow as _gf
+    f = s.flow
+    if r.get('step_id') == 'geraet_wahl' and not any(w in _gf._glatt(x['name']) for x in f._da for w in ('warmwasser', 'brauchwasser', 'boiler', 'bwwp', 'hot water')):   # noqa: SLF001
+        r = await m.async_configure(s.flow_id, {_gf.WAHL_FRAGE: _gf.WAHL_NEU})
+    if r.get('step_id') == 'user':
+        k = next((x['k'] for x in f._felder('user') if any(o[0] == vorlage for o in x.get('optionen') or ())), None)   # noqa: SLF001
+        if k is not None:
+            r = await m.async_configure(s.flow_id, {k: vorlage})
+    return r
 
 
 async def weiter(hass, s, werte):
@@ -303,6 +320,45 @@ async def seite_json(hass, s, r, sprache, abgelehnt=None):
     return stab_setzen(aus, n, ('titel', 'text', 'hilfe', 'label', 'abgelehnt', 'fehler')) if n else aus   # name bleibt: das ist die Kennung des Felds
 
 
+def preis_kurve(Z, eid):
+    """PREIS_BILD_V1 (25.12.2026, zweiter Standort: "die gefundene Preiskurve gleich zeigen"), rein: die Preise einer Entity, wie die App sie liest -> {'heute': [ct, ...], 'morgen': [...]}
+    je Viertelstunde, None ohne Preise fuer heute."""
+    from .basis import preis_quelle as _pq
+    from homeassistant.util import dt as dt_util
+    z = Z.get(eid)
+    if not isinstance(z, dict):
+        return None
+    try:
+        a = z['attributes'] if _pq.intervalle(z, dt_util.get_default_time_zone()).get('form') == 'tibber' else _pq.aus_zustand(z, dt_util.now(), dt_util.get_default_time_zone())['attributes']
+        K = [[round(float(x['ct']), 2) for x in a.get(k) or [] if isinstance(x, dict) and isinstance(x.get('ct'), (int, float))] for k in ('heute_viertel', 'morgen_viertel')]
+    except Exception:   # noqa: BLE001 -- ein Bild weniger, nie eine Einrichtung weniger
+        return None
+    return {'heute': K[0], 'morgen': K[1]} if K[0] else None
+
+
+def _kurven_dazu(flow, F):
+    """PREIS_BILD_V1: am Feld "Strompreis: heute und morgen" je Vorschlag die Kurve (None = dieser Sensor traegt keine Preise fuer heute)."""
+    from . import kern as _kern
+    an = getattr(flow, '_an', None) or {}
+    Z, KAT = getattr(flow, '_Z', None) or an.get('Z'), getattr(flow, '_KAT', None) or an.get('KAT')
+    if not Z or not KAT:
+        return
+    n = _kern.anzeige(KAT, _kern.PREIS_ROLLE)
+    for f in F:
+        if not (str(f.get('titel')).startswith(n) or f['name'] == 'wert' and getattr(flow, '_an_rolle', None) == _kern.PREIS_ROLLE):
+            continue
+        O = [o['value'] if isinstance(o, dict) else o for o in ((f.get('selector') or {}).get('select') or {}).get('options') or []]
+        O = [(f.get('description') or {}).get('suggested_value')] + O[:12] + [c['entity'] for c in _kern.preis_kandidaten(Z)]
+        f['kurven'] = {x: preis_kurve(Z, x) for x in dict.fromkeys(O) if isinstance(x, str) and x in Z and x != _kern.BOERSE_EID}
+
+
+def _preisbild_dazu(flow):
+    """PREIS_BILD_V1: neben "Deinen Strompreis holt die App von ..." die Kurve dazu. Nicht beim Boersenpreis mit Aufschlag: dort zeigte sie einen anderen Preis als den, mit dem die App rechnet."""
+    from . import kern as _kern
+    eid = (getattr(flow, '_wahl', None) or {}).get(_kern.PREIS_ROLLE)
+    return preis_kurve(flow._Z, eid) if eid and getattr(flow, '_preis', None) is None and flow._preis_woher() else None   # noqa: SLF001
+
+
 async def _seite_json(hass, s, r, sprache, abgelehnt=None):
     """eine Seite mit fertigen Texten. Texte kommen aus denselben Uebersetzungen wie im Dialog."""
     kat = {'neu': 'config_subentries', 'haus': 'config'}.get(s.art, 'options')
@@ -341,7 +397,18 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
                 f['titel'] = text(weg + 'data.%s' % n) or n
                 f['hilfe'] = text(weg + 'data_description.%s' % n) or (f.get('description') or {}).get('hilfe') or ''
         benennen(F, 'step.%s.' % sid)
+        for f in F:   # PFLICHT_ZUERST_V1: Zahlen, ohne die der Plan nur raet, tragen dieselbe Marke wie Pflicht-Messwerte
+            if f['name'] in (getattr(s.flow, '_an_pflicht', None) or ()):
+                f['pflicht'] = True
+            if f['name'] in (getattr(s.flow, '_an_angenommen', None) or ()):   # ANGABE_FEHLT_V1: am Feld, nicht nur unter "Mehr dazu"
+                f['angenommen'] = True
         aus['felder'] = F
+        try:
+            _kurven_dazu(s.flow, F)
+            if sid == 'tarif':
+                aus['preisbild'] = _preisbild_dazu(s.flow)
+        except Exception:   # noqa: BLE001 -- ein Bild weniger, nie eine Seite weniger
+            LOGGER.exception("Einrichtung: Preiskurve nicht gezeichnet")
         if getattr(s.flow, '_evcc_z', None):   # EVCC_DIREKT_V1: in Home Assistant gibt es diese Werte erst nach dem Uebernehmen
             aus['dazu'] = {e: {k: v for k, v in z.items() if k in ('entity_id', 'state', 'attributes')} for e, z in s.flow._evcc_z.items()}   # noqa: SLF001
         gr = getattr(s.flow, 'grenzen', None) or {}
@@ -394,6 +461,14 @@ def _preis(Z, eid):
         return str(_cf._wert_jetzt(Z, eid) or '')   # noqa: SLF001
 
 
+def _bwwp_offen(st):
+    """BWWP_DA_V1 (25.12.2026, zweiter Standort: "die hat er nicht wirklich drin"), rein: die Warmwasser-Waermepumpe soll die App schalten (dann ist sie ein eigenes Geraet), aber
+    niemand hat dieses Geraet bisher angelegt."""
+    if not any(isinstance(x, dict) and 'bwwp' in (x.get('von') or ()) for x in st.get('nur_gezeigt') or ()):
+        return False
+    return BWWP_VORLAGE not in (st.get('geraete_vorlagen') or ()) and not any(isinstance(d, dict) and (d.get('geraet') or {}).get('vorlage') == BWWP_VORLAGE for d in (st.get('overlay') or {}).get('dinge_dazu') or ())
+
+
 async def _haus(hass, dazu=None):
     """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
     from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk
@@ -416,17 +491,29 @@ async def _haus(hass, dazu=None):
         p = KAT['eintraege'][k]['platz']
         H.setdefault(p, {'platz': p, 'name': teil(k), 'werte': []})['werte'].append({
             'rolle': k, 'name': _kern.anzeige(KAT, k), 'ids': L, 'sensor': ', '.join(str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x) for x in L),
+            **({'kurve': preis_kurve(Z, L[0])} if k == _kern.PREIS_ROLLE and L else {}),
             'wert': ', '.join(_preis(Z, x) if k == 'preis.jetzt_eur_kwh' else str(_cf._wert_jetzt(Z, x) or '') for x in L[:3]), 'da': bool(L)})
     if dazu is not None and st.get('ok') and isinstance(st.get('kennwerte'), dict):   # TEILE_V1: dieselben Fragen wie "Angaben zum Haus"
         KW = st['kennwerte']
-        antw = f._antworten_jetzt(S, KW, st)   # noqa: SLF001
-        for q in _kern.angaben(KAT, antw, S['wahl'], (), Z):
+        antw, off_ = f._antworten_jetzt(S, KW, st), _op.annahmen_offen(st, KW)   # noqa: SLF001
+        fe_ = _kern.fehlt_fest(KAT, Z)   # genau wie die Seite, die danach fragt: sonst hiesse es "Angabe fehlt", und dort steht kein Feld dafuer
+        for q in _kern.angaben(KAT, antw, S['wahl'], fe_, Z):
             if q['platz'] in S['plaetze'] and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH) and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None):
-                dazu.setdefault(q['platz'], []).append((KW.get(q['platz']) or {}).get(q['kennwert']) is not None)
+                da_ = (KW.get(q['platz']) or {}).get(q['kennwert']) is not None
+                dazu.setdefault(q['platz'], []).append(da_)
+                k_ = '%s.%s' % (q['platz'], q['kennwert'])   # ANGABE_FEHLT_V1: was die App nur annimmt, sagt der Teil; den Verbrauch misst sie nach ein paar Tagen selbst
+                if q['platz'] in H and k_ != 'netz.jahresverbrauch_kwh' and k_ in off_ and da_:
+                    H[q['platz']].setdefault('offen', []).append(_kern.angabe_wert(KAT, q['platz'], q['kennwert'], off_[k_]))
+                elif q['platz'] in H and not da_ and k_ == 'warmwasser.volumen_l':
+                    H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt 500 Liter an')
+                elif q['platz'] in H and not da_ and k_ != 'netz.jahresverbrauch_kwh' and _kern.angabe_pflicht(q, antw, S['wahl']):
+                    H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'])
     from .basis import hausbild as _hb
     for x in st.get('nur_gezeigt') or () if st.get('ok') else ():   # Pelletkessel, Solarthermie ...: ohne Messwert, aber angegeben -- sie fehlen sonst, als waeren sie verlorengegangen
         if isinstance(x, dict) and x.get('id') not in H and x.get('id') not in ('haus', 'dusche') and x.get('name'):
             H[x['id']] = {'platz': x['id'], 'name': _hb.heutig(x['name']), 'werte': [], 'grund': _hb.heutig(x.get('grund'))}
+    if st.get('ok') and _bwwp_offen(st):
+        H['bwwp'] = {'platz': 'bwwp', 'name': 'Warmwasser-W\u00e4rmepumpe', 'werte': [], 'einrichten': BWWP_VORLAGE}
     return sorted(H.values(), key=lambda h: (REIHE.index(h['platz']) if h['platz'] in REIHE else len(REIHE), h['name'].lower()))
 
 
@@ -443,6 +530,44 @@ def angehalten(zustand):
     return {x.get('name') for x in L or () if isinstance(x, dict)} | ({'sg_ready'} if s.get('wp_angehalten') is not None else set())
 
 
+async def _evcc_lage(hass, k, st):
+    """EVCC_WEG_V1 (25.12.2026, Leser: evcc antwortete nicht, und der Teil hiess trotzdem "fertig"): was die App ueber evcc stellt und warum das gerade nicht geht ->
+    None (alles gut, evcc fuehrt nichts, oder die Adresse steht in der Konfiguration der App) oder {'plaetze': [...], 'art': 'adresse' | 'stumm'}. Wirft nie."""
+    from . import gesicht as _g
+    P = list(dict.fromkeys(EVCC_PLATZ[sw] for sw, w in ((st.get('steller') if st.get('ok') else None) or {}).items() if w == 'evcc' and sw in EVCC_PLATZ))
+    if not P or not k.last_update_success:
+        return None
+    try:
+        zg = await _g.motor_befehl(hass, _g.PFAD_ZUGANG, {'aktion': 'zeigen', 'von': 'Einrichtung'})
+        ev = ((zg.get('zugaenge') or {}).get('evcc') or {}) if zg.get('ok') else None
+        if ev is None or ev.get('quelle') == 'konfig':
+            return None
+        if not ev.get('url'):
+            return {'plaetze': P, 'art': 'adresse'}
+        alt = _daten(hass).get('evcc_da')
+        if alt and alt[0] != ev['url']:
+            alt = None
+        if not alt or time.monotonic() - alt[1] > (60 if alt[2] else 10):   # nicht bei jedem Oeffnen der Uebersicht fragen; ob es wieder geht, gleich
+            async def fragen():
+                try:
+                    async with asyncio.timeout(EVCC_FRIST_S):
+                        da = await _g.evcc_da(hass, ev['url'])
+                except Exception:   # noqa: BLE001 -- keine Antwort ist auch eine
+                    da = False
+                _daten(hass)['evcc_da'] = (ev['url'], time.monotonic(), da)
+            t = _daten(hass).get('evcc_fragt')
+            if t is None or t.done():
+                t = _daten(hass)['evcc_fragt'] = hass.async_create_background_task(fragen(), 'energiesteuerung evcc')
+            if not alt:   # nur beim ersten Mal kurz warten, sonst gilt der letzte Stand: die Uebersicht haengt nie an evcc
+                await asyncio.wait({t}, timeout=1)
+                alt = _daten(hass).get('evcc_da')
+                alt = alt if alt and alt[0] == ev['url'] else None
+        return None if not alt or alt[2] else {'plaetze': P, 'art': 'stumm'}
+    except Exception:   # noqa: BLE001 -- die Uebersicht kommt auch ohne diese Auskunft
+        LOGGER.exception('Einrichtungsseite: evcc ist nicht zu beurteilen')
+        return None
+
+
 async def uebersicht(hass, nutzer, eintrag, sprache):
     from . import geraet_flow as _gf, gesicht as _g, optionen as _op, programm as _prog, teile as _teile, uebernommen as _ue
     k = hass.data[DOMAIN][eintrag]
@@ -454,7 +579,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         z = hass.states.get(eid) if isinstance(eid, str) else None
         return {'state': z.state, 'attributes': dict(z.attributes)} if z is not None else None
     steht = angehalten(k.data)
-    halt = {sw for sw, p in ((await _ue.lesen(hass)).get('pause') or {}).items() if p.get('grund')}
+    halt = {sw for sw, p in ((await _ue.lesen(hass)).get('pause') or {}).items() if p.get('grund')}   # hier nur der gemerkte Grund: die Sperre nach einem Absturz verlangt keinen Test
     G = []
     for x in _op.geraete_liste(k.data, st if st.get('ok') else {}):
         sch = (x.get('block') or {}).get('schalten')
@@ -538,14 +663,14 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     # TEILE_V1, UEBERNOMMEN_V1: je Teil ein Zustand; was angehalten ist und was zuletzt uebernommen wurde
     u = await _ue.lesen(hass)
     sws = ((k.data or {}).get('schutz') or {}).get('stellwege') or {}
-    pause = {sw: p for sw, p in (u.get('pause') or {}).items() if (sws.get(sw) or {}).get('scharf') is not True}
+    pause = {sw: p for sw, p in _ue.pause(u, sws).items() if (sws.get(sw) or {}).get('scharf') is not True}
     pause.update({g['id']: {'name': g['name'], 'grund': None} for g in G if g['art'] == 'aus' and g['id'] not in pause and _ue.eben(u, g['id'])})
     um = st.get('uebernommen_um') if st.get('ok') else None
     stand = dict(u.get('stand') or {}) if um and (u.get('stand') or {}).get('um') == um else {}
     plan = await _op.entwurf_plan(hass, 'Einrichtung') if wartet else None
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     nz = _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G)
-    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt)
+    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt, await _evcc_lage(hass, k, st))
     return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'teile': T, 'ganz': rest, 'ziele_neu': ziele, 'plan': plan, 'startet': st.get('neustart') is True or not st.get('ok'), 'neustart': st.get('neustart') is True,
             'pause': [dict(p, id=sw) for sw, p in pause.items()], 'stand': dict(stand, um=um) if um else None,

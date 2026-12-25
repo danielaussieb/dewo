@@ -10,14 +10,17 @@ FERTIG, FEHLT, NEU, AUS = 'fertig', 'fehlt', 'neu', 'aus'
 GERAETE, UMFELD = 'geraete', 'umfeld'
 NAMEN = {'netz': 'Strom und Tarif', 'pv': 'PV-Anlage', 'zusatzakku': 'Zusatzakku', 'haus': 'Wohnhaus', 'nebengebaeude': 'Nebengeb\u00e4ude', 'warmwasser': 'Warmwasser',
          GERAETE: 'Ger\u00e4te im Haushalt', UMFELD: 'Weitere Messwerte'}   # kuerzer als im Katalog; ein Teil ohne Eintrag heisst wie dort
+EINRICHTEN = ('noch einrichten', 'Die App schaltet sie erst, wenn du sie als Ger\u00e4t eingerichtet hast')   # BWWP_DA_V1
 WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   # ohne eigene Zeile, wenn es das Ziel gibt
 GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'ladeziel': 'hausakku'}
 MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
            'einst|Holz': ('holzkessel',), 'einst|Puffer': ('puffer',), 'einst|Akku': ('hausakku', 'zusatzakku'), 'einst|Netz': ('netz',), 'einst|Haushalt': (GERAETE,)}   # der erste, den es gibt
-REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'heizstab', 'holzkessel', 'solarthermie')
+REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'solarthermie')
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
 WERT_VORN = {'netz': ('preis.jetzt_eur_kwh',), 'pv': ('pv.w',), 'puffer': ('puffer.oben_c',), 'warmwasser': ('ww.oben_c',)}
 FEHLT_WORT = {'test': ('Test fehlt', 'Einmal testen, dann einschalten'), 'an': ('noch aus', 'Test bestanden, nur noch einschalten'), 'programm': ('fehlt noch', 'Programm w\u00e4hlen')}
+EVCC_WORT = {'adresse': ('fehlt noch', 'Die App kennt die Adresse von evcc nicht. Trag sie unter \u201eZug\u00e4nge der App\u201c ein'),
+             'stumm': ('evcc antwortet nicht', 'L\u00e4uft evcc? Sonst pr\u00fcfe seine Adresse unter \u201eZug\u00e4nge der App\u201c')}   # EVCC_WEG_V1
 TOT = (None, 'unavailable', 'unknown', '')
 
 
@@ -52,7 +55,7 @@ def _geraet(g, pause, nur_zeigen):
     return FERTIG, 'fertig', 'Gibt nur Tipps' if g['art'] == 'rat' else 'Wird nur gemessen'
 
 
-def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None):
+def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None):
     """-> ([Teil], [mehr-ids fuers ganze Haus], Zahl der Aenderungen ausserhalb der Teile). Teil: {id, name, zustand, wort, satz, haus [Stelle in haus], geraete [id], mehr [id], angaben [Name], schalten [{id, text}], neu [Satz]}."""
     da, T = {h['platz'] for h in haus}, {}
     nach = lambda p: WOHIN[p] if p in WOHIN and (WOHIN[p] == UMFELD or WOHIN[p] in da) else p
@@ -82,14 +85,20 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
             T[p]['schalten'].append({'id': x['id'], 'text': x['text']})
     if 'haus' in T and 'heizkurve' in T['haus']['geraete']:
         T['haus']['name'] = 'Wohnhaus und Heizkurve'
+    for p in (evcc or {}).get('plaetze') or ():   # EVCC_WEG_V1: der Weg zum Eintragen steht auch hier
+        if p in T:
+            T[p]['evcc'] = evcc['art']
+            T[p]['mehr'] += [m['id'] for m in mehr if m['id'] == 'zugaenge']
     fremd = []   # was sich an einem Teil aendert, den es noch nicht gibt, oder an den Zielen
     for x in (plan or {}).get('anders') or ():
         p = nach(x['platz']) if x['platz'] else None
         p = p if p in T else GERAETE if p and p.startswith('ding_') and GERAETE in T else None
         (T[p]['neu'] if p else fremd).append(x)
     for p, t in T.items():
+        t['angabe_fehlt'] = next((x for x in ('leer', 'offen') if any(haus[i].get(x) for i in t['haus'])), None)   # ANGABE_FEHLT_V1: dieselbe Lage in der Zeile "Angaben"
         t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt)))
         t['neu'] = len(t['neu'])
+        t.pop('evcc', None)
     L = sorted(T.values(), key=lambda t: (t['id'] in (GERAETE, UMFELD), t['id'] == UMFELD, REIHE.index(t['id']) if t['id'] in REIHE else len(REIHE), t['name'].lower()))
     return L, rest, sum(1 for x in fremd if not x['platz'])   # ein neuer Teil hat noch keine Zeile; dass er wartet, steht oben auf der Karte
 
@@ -101,6 +110,10 @@ def _zustand(t, Z, H, lebt):
         x = t['neu'][0]
         was = (x['was'] or 'neu').split(': ')[-1]
         return NEU, 'nicht \u00fcbernommen', '%d \u00c4nderungen' % len(t['neu']) if len(t['neu']) > 1 else was if x['was'] is None else was + ' ge\u00e4ndert'
+    if any(h.get('einrichten') for h in H):
+        return (FEHLT, *EINRICHTEN)
+    if t.get('evcc'):
+        return (FEHLT, *EVCC_WORT[t['evcc']])
     if schlimm:
         g, _z, wort, satz = schlimm[0]
         viele = len(schlimm) > 1
@@ -110,8 +123,16 @@ def _zustand(t, Z, H, lebt):
     if W and not any(lebt(e) for w in W for e in w['ids']):   # ein einzelner Wert darf fehlen (kein Auto am Kabel); erst wenn gar nichts kommt, ist etwas faul
         return FEHLT, 'Messwert fehlt', 'Home Assistant liefert hier gerade nichts'
     r, was = OHNE_GEHT_NICHTS.get(t['id'], (None, None))
+    if any(not h['werte'] and h.get('grund') == 'eine Antwort fehlt' for h in H):   # Leser 25.12.: "fertig" und daneben "eine Antwort fehlt"
+        return FEHLT, 'Antwort fehlt', 'Eine Frage dazu ist noch offen'
     if any(w['rolle'] == r and not w['da'] for h in H for w in h['werte']):
         return FEHLT, 'Messwert fehlt', was + ' ist noch nicht gew\u00e4hlt'
+    if not any(w.get('kurve') or 'sensor.es_festpreis' in w['ids'] for w in W) and any(w['rolle'] == 'preis.jetzt_eur_kwh' and w['da'] and not any(lebt(e) for e in w['ids']) for h in H for w in h['werte']):
+        return FEHLT, 'Messwert fehlt', 'Der Strompreis kommt gerade nicht'
+    for feld, vorn in (('leer', 'Noch nicht eingetragen: '), ('offen', 'Nur angenommen: ')):   # ANGABE_FEHLT_V1
+        x_ = [x for h in H for x in h.get(feld) or ()]
+        if x_:
+            return FEHLT, 'Angabe fehlt', vorn + (', '.join(x_) if len(x_) == 1 else '%d Zahlen' % len(x_))
     if t['id'] == GERAETE:
         an = sum(1 for z in Z if z[0]['art'] == 'an')
         return FERTIG, 'fertig', ('1 Ger\u00e4t' if len(Z) == 1 else '%d Ger\u00e4te' % len(Z)) + (', %d nach Plan' % an if an else ', nur gemessen' if all(z[0]['art'] == 'messen' for z in Z) else '')

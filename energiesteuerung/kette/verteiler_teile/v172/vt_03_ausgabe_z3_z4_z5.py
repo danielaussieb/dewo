@@ -364,6 +364,11 @@ def z4_waerme(E, wunsch, sw):
     except Exception as e_:
         return wunsch, {'fehler': ('FEHLER: %s' % e_)[:100]}
 
+def z4_ohne_akku(E):
+    """ohne Hausakku aendert der Deckel am Plan nichts"""
+    return 'kap_kwh' in E and kap_plan(E) <= 0.0
+
+
 def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None):
     """Z4_VERSICHERUNG_V1 -> (stufe, info). ein = {stufe: Summe akku_ein im vorsichtigen Plan}. Rechnet je Stufe einen Plan mit PV p10 ab
     morgen (heute roh x fz). info = {'eur10': {stufe: EUR}, 'kosten': {stufe: EUR}, 'stufe': s}. Wirft nicht, Fehler -> (wunsch, {'fehler'})"""
@@ -374,11 +379,11 @@ def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None):
         pv = [w * (fz if z.astimezone(TZ).date() == tag else Z4_P10_FAKTOR) for w, z in zip(roh, E['plan_zeiten'])]
         ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
         je_kwh = float(P['einspeisung_eur']) * (1.0 - float(E['eta'])) + float(P['opt_zyklus_eur_kwh'])
-        eur10, kosten = {}, {}
+        eur10, kosten = {}, {}; o = None
         for s_ in Z4_STUFEN:
             if s_ < wunsch:
                 continue
-            o = plane_(dict(E, deckel_pct=float(s_), **ez), jetzt)
+            o = plane_(dict(E, deckel_pct=float(s_), **ez), jetzt) if o is None or not z4_ohne_akku(E) else o
             eur10[s_] = round(sum(o['R']['netz'][i] * o['preis'][i] / 100.0 for i in range(len(o['R']['netz']))), 3)
             kosten[s_] = round(max(0.0, ein[s_] - ein[wunsch]) * je_kwh, 3)
         best = min(eur10, key=lambda s_: (round(Z4_P10_GEWICHT * eur10[s_] + kosten[s_], 4), s_))
@@ -443,9 +448,9 @@ def z4_deckel(E, jetzt, outdir, schreiben):
         fz, fz_t = z4_pv_faktor(E)   # PV_FAKTOR_V1: die pessimistische PV = ROH x Band p25 (nicht Plan-PV x Band); Tier 2 rechnet darin wie bisher
         pv = [w * fz for w in (E.get('plan_pv_w_roh') or E['plan_pv_w'])]
         ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
-        k = {}; hz = {}; o100 = None; ein = {}; sw = {}
+        k = {}; hz = {}; o100 = None; ein = {}; sw = {}; o = None; leer = z4_ohne_akku(E)   # ohne Akku ist jede Stufe derselbe Plan: einmal rechnen
         for s in Z4_STUFEN:
-            o = plane(dict(E, deckel_pct=float(s), **ez), jetzt)
+            o = plane(dict(E, deckel_pct=float(s), **ez), jetzt) if o is None or not leer else o
             k[s] = round(sum(o['R']['netz']), 2)
             hz[s] = round(sum(o['R']['holz']), 2)   # V56 Z4_HOLZ_V1
             ein[s] = sum(o['R']['akku_ein'])   # Z4_VERSICHERUNG_V1: was die Stufe im vorsichtigen Plan mehr laedt

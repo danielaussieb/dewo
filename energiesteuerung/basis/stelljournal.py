@@ -334,7 +334,7 @@ def satz(L):
                                   '' if d.get('vorher') is None else ' (vorher %s)' % wert_text(d.get('feld'), d.get('vorher'), d.get('einheit')))
 
 
-SONST = 'Regel des Ger\u00e4ts'   # geraet_satz.GRUND_SONST: sein Uebersetzer hat keinen Eintrag
+SONST = 'Genauer Grund nicht bekannt'   # geraet_satz.GRUND_SONST: sein Uebersetzer hat keinen Eintrag
 EIGENE_REGEL = 'Nach der eingestellten Regel, nicht nach Plan'
 SOFORT_WORT = 'Sofort gestartet, ohne auf eine g\u00fcnstige Zeit zu warten'
 ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'

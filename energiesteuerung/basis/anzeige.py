@@ -38,6 +38,7 @@ WAERME_PLATZ = {'puffer': ('speicher', 'waerme'), 'warmwasser': ('speicher', 'wa
                 'holzkessel': ('wandler', 'waerme'), 'solarthermie': ('quelle', 'waerme')}
 WAERME_PAAR = (('waermepumpe', 'puffer'), ('heizstab', 'warmwasser'), ('holzkessel', 'puffer'), ('solarthermie', 'puffer'))   # wie WAERME_KERN_PAAR des Verteilers
 AB_PUFFER = ('haus', 'nebengebaeude')
+BWWP_WORT, BWWP_OFFEN = 'noch einrichten', 'Die App schaltet sie erst, wenn sie in der Einrichtung als Ger\u00e4t angelegt ist'   # BWWP_DA_V1
 GEZEIGT_KLASSE = ('quelle', 'wandler', 'speicher', 'verbraucher')
 GEZEIGT_ZIEL = {'haus': 'Wohnhaus', 'warmwasser': 'Warmwasser', 'puffer': 'Pufferspeicher', 'nebengebaeude': 'Nebengeb\u00e4ude'}
 AKKU_LEISTUNG = 'akku.w_evcc'   # AKKU_LEISTUNG_V1
@@ -94,6 +95,9 @@ def gezeigt(A, ids, je_platz=None):
         L = None
     L = [x for x in L if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id']] if isinstance(L, (list, tuple)) else []
     dinge, kanten, umweg, je = [], [], set(), je_platz or {}
+    if 'bwwp' not in je and not any(x['id'] == 'bwwp' for x in L) and any(isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von'] for x in L):   # BWWP_DA_V1: die App soll sie schalten, das Geraet fehlt noch
+        ziele = [x['id'] for x in L if isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von']]
+        L.append({'id': 'bwwp', 'name': 'Warmwasser-W\u00e4rmepumpe', 'nach': ziele, 'grund': BWWP_OFFEN, 'klasse': 'wandler', 'strom': True, 'wort': BWWP_WORT})
     alle = set(ids) | {x['id'] for x in L}
     ziel = lambda z: z if z in alle else je.get(z) or (GEZEIGT_ZIEL.get(z) and 'gezeigt_' + z)
     for z in GEZEIGT_ZIEL:
@@ -110,7 +114,7 @@ def gezeigt(A, ids, je_platz=None):
         name = x.get('name') if isinstance(x.get('name'), str) and x['name'].strip() else i
         dinge.append({'id': i, 'art': 'gezeigt', 'platz': None, 'text': name, 'name': name, 'klasse': kl,
                       'seite': 'strom' if kl == 'verbraucher' or (strom and not nach and kl in ('quelle', 'speicher')) else 'beide' if strom else 'waerme',
-                      'rollen': {}, 'grund': x.get('grund') if isinstance(x.get('grund'), str) else None})
+                      'rollen': {}, 'grund': x.get('grund') if isinstance(x.get('grund'), str) else None, **({'wort': x['wort']} if x.get('wort') == BWWP_WORT else {})})
         if strom:
             a, b = (i, 'hausnetz') if kl == 'quelle' else ('hausnetz', i)
             kanten.append({'von': a, 'nach': b, 'seite': 'strom', 'feld': None, 'beide_richtungen': False})

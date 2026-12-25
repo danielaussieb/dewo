@@ -150,6 +150,45 @@ def gem_rest(E, hoechstens=math.inf, danach=0.0):
     return min(hoechstens, E['_gem_bis'] - time.time() - danach) if E.get('_gem_bis') else hoechstens
 
 
+def plan_uhr(E, ab, je_plan):
+    """PLAN_FRIST_V1: stellt vor der Suche die Uhr fuer alle Teile. je_plan = so lange dauerte eben ein einzelner Plan auf diesem Rechner. Nach Suche und gemeinsamer Rechnung kommen noch gut zehn Plaene (Ladeziel,
+    Anzeige, Geraete), ohne Akku vier, und das Schreiben (ein Teil dessen, was Laden und Lesen dauerten). Angemeldete Geraete und Autos brauchen eigene Suchen. Wirft nie: im Zweifel gelten die festen Grenzen."""
+    try:
+        akku = kap_plan(E) > 0.0 and 'hausakku' not in (E.get('dinge_null') or ()); ger = auto = False
+        if akku and GEMEINSAM: ger = GEMEINSAM_GERAETE and any(_gem_anmelden(E)); auto = bool(E.get('evcc_autos')) and ga_an()
+        plan_uhr_stellen(ab, plan_frist(), je_plan * (12 if akku else 4) + 0.3 * (time.time() - ab) + 1.0, (GEM_AKKU_S if akku else 0.0) + (GEM_GER_ZEIT_S if ger else 0.0) + (8.0 if auto else 0.0), 1 + 2 * bool(ger) + bool(auto))
+    except Exception:   # noqa: BLE001
+        _PLAN_UHR.clear()
+
+
+def plan_zeiten(t2, t3):
+    """PLAN_FRIST_V1 -> wofuer die Zeit draufging (Sekunden) und wie viel der Aufrufer erlaubt; nur in die Plan-Datei."""
+    t = time.time(); r = lambda x: round(x, 1); ab = _PLAN_UHR.get('ab', t)
+    return {'frist_s': r(plan_frist()), 'bis_hier_s': r(t - ab), 'suche_ende_s': r(t2 - ab), 'gemeinsam_ende_s': r(t3 - ab), 'danach_s': r(t - t3), 'danach_geschaetzt_s': r(_PLAN_UHR.get('nach', 0.0))}
+
+
+PLAN_KNAPP_AB, PLAN_KNAPP_MAL = 0.8, 4   # PLAN_KNAPP_V1: so viel der Frist und so viele Plaene hintereinander
+
+
+def plan_knapp(E, z, ordner, schreiben):
+    """PLAN_KNAPP_V1: ist dieser Rechner fuer seine Anlage zu langsam? Knapp ist ein Plan, der fast die ganze Frist braucht oder in dem Autos oder Haushaltsgeraete nicht mehr mitgerechnet wurden. Erst nach vier
+    solchen Plaenen hintereinander -> {dauer_s, frist_s, ohne} fuer den Waechter (Hinweis), sonst None. Wirft nie."""
+    p = os.path.join(ordner, 'rechenzeit.json')
+    try:
+        autos = ((E.get('_gem_auto') or {}).get('autos') or {}).values(); ohne = [w for w, x in (('die Autos', any(isinstance(a, dict) and a.get('grund') == GA_KEINE_ZEIT for a in autos)),
+                                                                                               ('die Haushaltsgeraete', 'RUECKFALL: Zeit' in str(E.get('_gem_geraete_status')))) if x]
+        try:
+            with open(p, encoding='ascii') as fh: L = [bool(x) for x in json.load(fh)['knapp']][-(PLAN_KNAPP_MAL - 1):]
+        except (OSError, ValueError, KeyError, TypeError): L = []
+        L.append(bool(ohne) or z['bis_hier_s'] >= PLAN_KNAPP_AB * z['frist_s'])
+        if schreiben:
+            with open(p + '.neu', 'w', encoding='ascii') as fh: json.dump({'knapp': L}, fh)
+            os.replace(p + '.neu', p)
+        return {'dauer_s': round(z['bis_hier_s']), 'frist_s': round(z['frist_s']), 'ohne': ohne} if len(L) == PLAN_KNAPP_MAL and all(L) else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def gem_strom(E, out):
     """-> der Plan mit Halten, Netzladen und Lieferung des Zusatzakkus aus einer Rechnung, oder None (dann rechnet der bisherige Weg; out['gemeinsam'] sagt warum). Wirft nie."""
     if not GEMEINSAM:

@@ -102,6 +102,17 @@ export function tut(z, wert) {
   return an ? (z.platz === "auto" ? "laedt" : "laeuft") : fehlt && !isFinite(st) ? null : "";
 }
 
+// HINWEISE_ALLE_V1: derselbe Satz zu mehreren Geraeten steht einmal da, mit allen Namen davor; doppelte entfallen
+export function gebuendelt(L) {
+  const G = new Map();
+  for (const x of L) {
+    const m = /^([^:.]{2,40}): (.+)$/s.exec(x.was), k = (m ? m[2] : x.was) + "|" + x.tun;
+    if (!G.has(k)) G.set(k, { n: [], satz: m ? m[2] : x.was, tun: x.tun });
+    if (m && !G.get(k).n.includes(m[1])) G.get(k).n.push(m[1]);
+  }
+  return [...G.values()].map((g) => ({ was: (g.n.length ? g.n.join(", ") + ": " : "") + (g.n.length > 1 ? g.satz.replace("zu diesem Ger\u00e4t", "zu diesen Ger\u00e4ten") : g.satz), tun: g.tun }));
+}
+
 class EnergiesteuerungBaender extends HTMLElement {
   static fehler = false;  // die Lage ist rot: die Seite klappt "Anhalten und Automatik" auf
   static zeigt = false;   // true, sobald die App einen Stand geliefert hat: dann braucht die Seite keine eigene Statuszeile mehr
@@ -361,7 +372,8 @@ class EnergiesteuerungBaender extends HTMLElement {
     const b = (Array.isArray(a.befunde) && a.befunde.length ? a.befunde : a.hinweise || []).map((x) => (typeof x === "string" ? x : (x && (x.text || x.klartext)) || "")).filter(Boolean);
     const K = b.map((x) => (Array.isArray(a.klar) ? a.klar : []).find((y) => y && y.roh === x) || null), n = Math.max(0, K.findIndex((x) => !x || !x.ruhig)), k = K[n];   // MELDUNG_KLAR_V1: was los ist, was zu tun ist, welcher Knopf; voran, was etwas verlangt
     const ruhig = b.length > 0 && K.every((x) => x && x.ruhig) && (Array.isArray(a.hinweise) ? a.hinweise : []).every((x) => (a.klar || []).some((y) => y && y.roh === x && y.ruhig));   // bei keinem etwas zu tun: kein Rot
-    return { art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: [k && k.tun, b.length > 1 ? "Dazu " + (b.length - 1) + " weitere Hinweise unter \u201eF\u00fcr Fachleute\u201c." : ""].filter(Boolean).join(" "), knopf: k && k.knopf };
+    return { art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: (k && k.tun) || "", knopf: k && k.knopf,
+      mehr: gebuendelt(b.map((x, i) => (i === n ? null : { was: (K[i] && K[i].was) || x, tun: (K[i] && K[i].tun) || "" })).filter(Boolean)) };   // HINWEISE_ALLE_V1: hier zum Aufklappen; unter "Fuer Fachleute" standen sie nur im Fenster einer Kachel
   }
   _kopf(d, sc) {
     const r = { ok: 0, hand: 1, hinsehen: 2, fehler: 3 };
@@ -373,6 +385,13 @@ class EnergiesteuerungBaender extends HTMLElement {
     t.appendChild(el("div", "b-lage", l.text));
     if (l.folge) t.appendChild(el("div", "b-folge", l.folge));
     if (l.tun) t.appendChild(el("div", "b-tun", l.tun));
+    if (l.mehr && l.mehr.length) {
+      const m = el("details", "b-mehrh"); m.open = this._mehrAuf === true;
+      m.appendChild(el("summary", "", l.mehr.length === 1 ? "Ein weiterer Hinweis" : l.mehr.length + " weitere Hinweise"));
+      for (const x of l.mehr) { const z = el("div", "b-folge", x.was); if (x.tun) z.appendChild(el("div", "", x.tun)); m.appendChild(z); }
+      m.addEventListener("toggle", () => { this._mehrAuf = m.open; });
+      t.appendChild(m);
+    }
     const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
     if (admin && (l.knopf === "neustart" || l.knopf === "geraete")) {   // MELDUNG_KLAR_V1: die Seite fuehrt den Knopf aus (panel.js)
       const kn = el("button", "b-los", l.knopf === "neustart" ? "App neu starten" : "Einrichtung \u00f6ffnen");
@@ -524,7 +543,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
       .b-karte { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #dfe3e8); border-radius: 12px; overflow: hidden; overflow: clip; }
       .b-kopf { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--divider-color, #e8ebee); }
-      .b-lage { font-size: 19px; font-weight: 600; } .b-tun { font-weight: 500; margin-top: 2px; } .b-los { font: inherit; font-weight: 600; min-height: 44px; margin-top: 8px; padding: 0 18px; border-radius: 22px; border: 1.5px solid var(--primary-color, #0288d1); background: none; color: var(--primary-color, #0288d1); cursor: pointer; } .b-ktext { flex: 1; min-width: 0; }
+      .b-lage { font-size: 19px; font-weight: 600; } .b-tun { font-weight: 500; margin-top: 2px; } .b-mehrh { margin-top: 6px; } .b-mehrh summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--primary-color, #0288d1); font-weight: 500; } .b-mehrh .b-folge { padding: 6px 0; border-top: 1px solid var(--divider-color, #e8ebee); } .b-mehrh .b-folge div { color: var(--primary-text-color, #212121); } .b-los { font: inherit; font-weight: 600; min-height: 44px; margin-top: 8px; padding: 0 18px; border-radius: 22px; border: 1.5px solid var(--primary-color, #0288d1); background: none; color: var(--primary-color, #0288d1); cursor: pointer; } .b-ktext { flex: 1; min-width: 0; }
       .b-folge, .b-stand, .b-wort, .b-dk, .b-fuss { color: var(--secondary-text-color, #55616d); } .b-stand { font-size: 13px; white-space: nowrap; } .b-stand.alt { color: var(--error-color, #c62828); }
       .b-punkt { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; color: #fff; font: 700 12px/20px Arial, sans-serif; text-align: center; }
       .schmal .b-kopf { align-items: flex-start; } .schmal .b-stand { line-height: 32px; }

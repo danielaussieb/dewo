@@ -435,6 +435,20 @@ def einstufen(H):
     return g
 
 
+def anzeigen(H):
+    """BWWP_SPEICHER_V1 (25.12.2026, zweiter Standort: "er l\u00e4sst den Speicher ungesteuert"): einstufen fuer Bild und Saetze. Schaltet die App die Warmwasser-Waermepumpe, gehoert deren
+    Speicher dazu: die App fuellt ihn ueber sie. Im Waermeplan steht er trotzdem nicht, darum bleibt einstufen (Standort, Pflicht-Fuehler), wie es ist."""
+    D, g = H['dinge'], dict(einstufen(H))
+    if 'bwwp' in D and g.get('warmwasser') and [k['von'] for k in H['kanten'] if k['nach'] == 'warmwasser' and k['seite'] == 'waerme'] == ['bwwp']:
+        if g['bwwp'] is None:
+            g['warmwasser'] = None
+            if g.get('dusche') and {k['von'] for k in H['kanten'] if k['nach'] == 'dusche'} == {'warmwasser'}:
+                g['dusche'] = None
+        elif D['bwwp']['regelt'] == 'thermostat':
+            g['warmwasser'] = 'die Warmwasser-W\u00e4rmepumpe h\u00e4lt ihn selbst warm'
+    return g
+
+
 def netz(H, g):
     """Die Antwort zum Netzstrom, wie sie gilt: "nie" nur, solange unter dem Bild weder die andere Heizung noch die Solarmodule wegfielen."""
     D = H['dinge']; andere = any((D[i].get('heizung') or i == 'holzkessel') and not D[i].get('falsch') for i in D)
@@ -808,7 +822,7 @@ def luecken(H):
 def saetze(H, gleich=()):
     """Das Haus in Saetzen, zum Gegenlesen: erst Waerme, dann Strom, dann was offen ist. Was die App nicht plant, sagt es mit Grund.
     gleich = Kennungen aus GROESSE, nach denen der Dialog danach noch fragt (GLEICH_V1): die sind nicht offen, sie kommen noch."""
-    D, L, g = H['dinge'], [], einstufen(H)
+    D, L, g = H['dinge'], [], anzeigen(H)
     wohin = {'haus': 'die R\u00e4ume', 'nebengebaeude': 'das Nebengeb\u00e4ude', 'dusche': 'das Warmwasser', 'warmwasser': 'den Warmwasserspeicher', 'puffer': 'den Pufferspeicher'}
     eb = D.get('warmwasser', {}).get('name') == 'Elektroboiler'
     for i in ['waermepumpe', 'holzkessel', 'andere', 'ofen', 'solarthermie', 'heizstab', 'bwwp', 'eboiler', 'durchlauf'] + [x for x in D if x.startswith('fehlt') and D[x]['seite'] == 'waerme'] + ['puffer', 'warmwasser']:
@@ -828,6 +842,8 @@ def saetze(H, gleich=()):
         if i == 'waermepumpe' and not grund:
             t += ', nur mit eigenem Strom' if netz(H, g) == 'nie' else ', mit Netzstrom nur, wenn der eigene Strom nicht reicht' if 'puffer' in D else ''
             t += '. %sNimm als Netz-Messwert den Z\u00e4hler, der Haus und W\u00e4rmepumpe zusammen misst' % ('' if netz(H, g) == 'nie' else 'F\u00fcr ihren Netzstrom rechnet die App mit dem Strompreis des Hauses. ') if 'kaskade' in d['erg'] else ''   # KASKADE_V1
+        if i == 'warmwasser' and not grund and einstufen(H).get(i):   # BWWP_SPEICHER_V1
+            t += '; bei \u00fcbrigem Solarstrom l\u00e4dt die App ihn \u00fcber die Warmwasser-W\u00e4rmepumpe'
         L.append(t + ('. Nur gezeigt: %s' % grund if grund else '') + '.')
         if d.get('heizung') and 'fehlt' in d['erg'] and 'waermepumpe' in D and not g['waermepumpe']:   # ZWEITE_HEIZUNG_V1 (24.12.2026, Entwurf E9 F3): sie misst niemand; den Anteil lernt der Heizlerner erst aus der Waerme der Waermepumpe
             L.append('Wie viel davon \u201e%s\u201c \u00fcbernimmt, wei\u00df die App nicht. Am Anfang plant sie die W\u00e4rmepumpe deshalb eher zu viel ein.' % d['name'])
@@ -893,7 +909,8 @@ def _reihen(links, mitte, rechts, K):
 def svg(H, titel=''):
     """Haus -> SVG. Oben Strom (Quellen und Akkus, darunter die Leitung, darunter Verbraucher), unten Waerme (Erzeuger, Speicher, Ziele). Durchgezogen = damit plant
     die App; gestrichelt = sie zeigt es nur (einstufen)."""
-    D, K, g = H['dinge'], H['kanten'], einstufen(H)
+    D, K, g = H['dinge'], H['kanten'], anzeigen(H)
+    aus = einstufen(H)
     e = lambda t: html.escape(str(t), quote=True)
     speist = {k['von'] for k in K if k['seite'] == 'strom' and k['nach'] == 'hausnetz'}
     fs = [i for i in D if i.startswith('fehlt') and D[i]['seite'] == 'strom']
@@ -907,6 +924,7 @@ def svg(H, titel=''):
     def text(i, b):   # -> Hoehe des Kastens
         d, fehlt = D[i], bool(g[i])
         reg = {'app': '' if fehlt else 'plant die App', 'sonne': 'regelt sich nach Sonne', 'thermostat': 'eigenes Thermostat', 'evcc': '' if fehlt else 'plant die App', 'hand': 'von Hand', 'selbst': 'regelt sich selbst', 'misst': 'die App misst ihn', 'offen': 'wer schaltet? offen'}.get(d['regelt'], '')
+        reg = '\u00fcber die W\u00e4rmepumpe' if i == 'warmwasser' and not reg and not fehlt and aus.get(i) else reg   # BWWP_SPEICHER_V1
         TX[i] = [(z, gr, ZE * d_, f, ' font-weight="600"' if d_ > 1 else '') for x, s, d_, f in ((d['name'], 13.0, NZ, '#212529'), (d['groesse'], 11.0, 1, '#495057'), (reg, 11.0, 1, F['app'] if reg == 'plant die App' else '#495057'))
                  if x for L, gr in [_zeilen(x, b - 7, s)] for z in L]
         return max(38, ZE + sum(x[2] for x in TX[i]))

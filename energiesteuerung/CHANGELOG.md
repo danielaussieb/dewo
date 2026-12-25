@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.56.0
+
+- **W&auml;rmepumpe:** Scheint bald die Sonne, wartet sie darauf. Bisher begann sie manchmal kurz davor mit Strom aus dem Netz und h&ouml;rte nach einer halben Stunde wieder auf.
+- **Schatten auf dem Dach:** Die App lernt von selbst, zu welcher Stunde Schatten auf den Modulen liegt. Sie rechnet erst damit, wenn die Vorhersage dadurch an mindestens sieben Tagen besser war, fr&uuml;hestens nach rund zw&ouml;lf Tagen.
+- **Home Assistant Green und Raspberry Pi 4:** Die App rechnet den Plan schneller und nimmt sich mehr Zeit, Autos und Haushaltsger&auml;te mitzurechnen. Ist dein Rechner zu langsam, sagt sie es im Systemcheck.
+- **Warmwasser und Holz:** Schafft es die W&auml;rmepumpe nicht allein, bittet die App rechtzeitig um Holz, bevor das Duschwasser zu kalt wird.
+- **Holz-Zeit:** Hat dein Puffer eigene Regler in Home Assistant und du gibst seine Gr&ouml;&szlig;e an, gelten die Regler jetzt weiter. Vorher kam die Holz-Zeit dann zu sp&auml;t.
+- **Einrichtung:** Zuerst kommen nur die Pflichtfelder. Alles Weitere ist eingeklappt; was du &uuml;berspringst, bleibt als offen sichtbar.
+- **Strompreis:** Die Einrichtung zeigt die Preiskurve f&uuml;r heute und morgen und sagt, ob sie zum Planen reicht. Zeigt ein Sensor nur den Preis von jetzt, holt sie die Preise von Tibber selbst.
+- **Warmwasser-W&auml;rmepumpe:** Die Einrichtung fragt klar danach, auch neben Gas oder &Ouml;l, und f&uuml;hrt gleich zum Einrichten. Im Bild steht sie samt ihrem Speicher.
+- **Fehlt eine Zahl,** zum Beispiel die Akkugr&ouml;&szlig;e, steht das am Teil und am Feld, auch wenn die App vorerst mit einer Annahme rechnet.
+- **Messwerte antippen** zeigt ihren Verlauf. Ist ein Wert schon woanders gew&auml;hlt, f&uuml;hrt ein Knopf dorthin.
+- **evcc:** Antwortet evcc nicht oder fehlt die Adresse, steht das am betroffenen Teil.
+- **Meldungen:** Auch seltene sagen jetzt in ganzen S&auml;tzen, was los ist und was zu tun ist. Weitere Hinweise klappst du auf &bdquo;Strom + W&auml;rme&ldquo; gleich oben auf.
+- **Nach mehreren Abst&uuml;rzen** schaltet die App nach dem &Uuml;bernehmen nichts von selbst ein, bis du die gesperrten Automatiken wieder eingeschaltet hast.
+
 ## 0.55.0
 
 - **Warmwasserspeicher am Puffer:** An Sommertagen bittet die App nicht mehr um Holz, wenn die W&auml;rmepumpe das Duschwasser selbst warm bekommt.

@@ -119,6 +119,40 @@ def kap_plan(E):
     100 Punkte Anzeige). Laden bleibt x eta (Hin und Zurueck) -- das ergibt Laden = eta / Faktor. Ohne Faktor 1,0 (= V19)."""
     return E['kap_kwh'] * E.get('entlade_faktor', 1.0)
 
+# ---------------- PLAN_FRIST_V1 (Paket 54, 25.12.2026): eine Frist fuer alle Teile des Plans ----------------
+# Die App bricht den Planer nach einer festen Zeit ab und sagt sie ihm in ES_PLAN_FRIST_S (start.py KETTE_SCHRITTE); ohne Angabe gelten die 90 s, nach denen auch takt.py abbricht. Vorher hatte jeder Teil
+# seine eigene Grenze (Suche 30 s, gemeinsame Rechnung 40 s, der Rest keine): Auf einem Home Assistant Green nahm die Suche ihre 30 s, danach fehlte die Zeit, Autos und Haushaltsgeraete mitzurechnen,
+# und zusammen konnte es laenger dauern als erlaubt. Jetzt teilt sich alles eine Uhr: was nach der Suche noch kommt, wird zurueckgelegt, den Rest teilen sich die Suchen (Autos und Geraete brauchen je eine oder zwei mehr).
+# Wo die Suche in ihrem Anteil fertig wird, rechnet er Zahl fuer Zahl wie bisher; ein mittlerer Rechner schaetzt frueher, dass es knapp wird, und sucht dann sparsamer (SUCHE_KNAPP_RUNDEN). _PLAN_UHR stellt nur main(); leer (Selbsttest, Nachrechnen) gelten opt_max_s und GEM_ZUSAMMEN_S.
+PLAN_FRIST = True             # Rueckweg: sed -i 's/^PLAN_FRIST = True/PLAN_FRIST = False/' (diese Datei)
+PLAN_FRIST_VORGABE_S = 90.0
+PLAN_FRIST_RAND = 0.08        # dieser Teil der Frist bleibt frei
+PLAN_SUCHE_MIN_S = 8.0        # so lange sucht er immer
+PLAN_SUCHE_ANTEIL = 0.6       # laenger als dieser Teil der Frist dauert eine Suche nie
+_PLAN_UHR = {}
+
+def plan_frist():
+    """PLAN_FRIST_V1: nach so vielen Sekunden bricht der Aufrufer den Planer ab."""
+    try: x = float(os.environ.get('ES_PLAN_FRIST_S') or PLAN_FRIST_VORGABE_S)
+    except ValueError: return PLAN_FRIST_VORGABE_S
+    return x if 20.0 <= x <= 600.0 else PLAN_FRIST_VORGABE_S
+
+def plan_uhr_stellen(ab, frist, nach_s, loeser_s, suchen):
+    """PLAN_FRIST_V1: ab = Beginn des Programms (time.time()); nach_s = so lange dauert, was nach Suche und gemeinsamer Rechnung kommt; loeser_s = so lange duerfen deren Loeser rechnen; suchen = so oft wird gesucht."""
+    _PLAN_UHR.clear()
+    if PLAN_FRIST: _PLAN_UHR.update(ab=ab, frist=frist, bis=ab + frist * (1.0 - PLAN_FRIST_RAND) - nach_s, loeser=loeser_s, suchen=max(1, suchen), nach=nach_s)
+
+def plan_suche_s(fest):
+    """PLAN_FRIST_V1: so lange darf die Suche dauern, die jetzt beginnt (fest: die Grenze ohne Uhr)."""
+    u = _PLAN_UHR
+    if not u: return fest
+    x = (u['bis'] - time.time() - u['loeser']) / max(1, u['suchen']); u['suchen'] -= 1
+    return max(PLAN_SUCHE_MIN_S, min(x, max(fest, PLAN_SUCHE_ANTEIL * (u['frist'] - PLAN_FRIST_VORGABE_S) + fest)))
+
+def plan_gemeinsam_s(fest):
+    """PLAN_FRIST_V1: so lange duerfen Autos, Geraete, Waerme und Akkus zusammen rechnen, ab jetzt."""
+    return max(0.0, _PLAN_UHR['bis'] - time.time()) if _PLAN_UHR else fest
+
 KERN_EINMAL = [False]   # KERN_EINMAL_V1: main() schaltet ein (nach --selftest); der Selbsttest liest wie V65 jedes Mal
 _KERN_TEXT = {}
 
@@ -401,6 +435,77 @@ HEUTE_FORM_TEXT = 'PV-Prognose heute unbekannt (nur grobe Form aus dem Rest)'   
 PV_ABGEREGELT_VT = True
 
 
+# PV_SCHATTEN_V1 (25.12.2026, Nutzer 11:01; BAU_2026-12-70_PREIS_PV Abschn. 13): die App lernt aus der Messung, zu welcher Stunde ein Baum oder ein Haus der PV die Sonne
+# nimmt (basis/pv_schatten.py, dort auch die Selbstpruefung und die Messung), und legt 24 Faktoren je UTC-Stunde in ihre Entity (dort EID). Der Verteiler nimmt sie nach dem
+# 7-Tage-Faktor auf Plan-PV, Rohprognose und Tage, beide zusammen nie ueber der Prognose; alles dahinter (PV_HEUTE, PV_JETZT, Ladeziel) sieht nur noch diese Kurve.
+# Ohne die Entity, im Zustand lernt oder aus und bei angehaltenem Lernen wie bisher. Rueckweg: sed -i 's/^PV_SCHATTEN = True/PV_SCHATTEN = False/'
+PV_SCHATTEN = True
+PV_SCHATTEN_ALT_H = 3.0   # so alt darf der Stand sein (die App legt ihn alle fuenf Minuten neu)
+
+
+def pv_schatten_lesen(ha):
+    """PV_SCHATTEN_V1: -> Zustand der Entity von basis/pv_schatten.py oder die Ausnahme beim Lesen. Wirft nie."""
+    try:
+        from basis import pv_schatten as ps_
+        return ha.state(ps_.EID)
+    except Exception as e:
+        return e
+
+
+def pv_schatten_anwenden(E, z, jetzt, aus=False):
+    """PV_SCHATTEN_V1: z = Zustand der Entity von basis/pv_schatten.py (dict oder die Ausnahme beim Lesen), nach pv_faktor_anwenden. Aendert plan_pv_w, plan_pv_w_roh und plan_tage und setzt
+    E['pv_schatten'] = {'tage_ohne' (plan_tage davor, None ohne Tage; auch fuer lernen.py skala_pruefen), 'decke_w' (die Prognose, Grenze in PV_HEUTE)} sowie pv_faktor.schatten (Fehlerkanal). Wirft nie. -> True, wenn er wirkt"""
+    try:
+        if not PV_SCHATTEN or aus or not isinstance(z, dict) or z.get('state') != 'an':
+            return False
+        a = z['attributes']
+        if abs((jetzt - parse_iso(a['stand'])).total_seconds()) > PV_SCHATTEN_ALT_H * 3600.0:
+            raise ValueError('Stand von %s' % str(a['stand'])[:16])
+        F = [float(x) for x in a['faktor']]
+        if len(F) != 24 or not all(math.isfinite(x) and 0.0 < x <= 3.0 for x in F):
+            raise ValueError('Faktoren unlesbar')
+        fx = float(E['pv_faktor']['wert'])
+        F = [min(x, 1.0 / fx) for x in F]
+        je = lambda t: F[t.astimezone(dt.timezone.utc).hour]
+        pv = [w * je(t) for w, t in zip(E['plan_pv_w'], E['plan_zeiten'])]
+        roh = [w * je(t) for w, t in zip(E['plan_pv_w_roh'], E['plan_zeiten'])]
+        T = alt = E.get('plan_tage')
+        if isinstance(T, dict):
+            N = {}
+            for d, w in T.items():
+                t0 = dt.datetime.combine(dt.date.fromisoformat(d), dt.time(0), tzinfo=TZ).astimezone(dt.timezone.utc)
+                N[d] = [float(x) * F[(t0 + dt.timedelta(hours=i)).hour] for i, x in enumerate(w)]
+            T = N
+        E['pv_schatten'] = {'tage_ohne': alt if isinstance(alt, dict) else None, 'decke_w': list(E['plan_pv_w_roh'])}
+        E['plan_pv_w'], E['plan_pv_w_roh'], E['plan_tage'] = pv, roh, T
+        ab_, st_ = E.get('pv_abgeregelt_kwh'), E.get('pv_abgeregelt_h')   # die Prognose der abgeregelten Stunden von heute traegt dieselbe Form, sonst zoege PV_HEUTE zu viel ab
+        if ab_ and st_ and len(ab_) == len(st_):
+            t0 = dt.datetime.combine(jetzt.astimezone(TZ).date(), dt.time(0), tzinfo=TZ)
+            E['pv_abgeregelt_kwh'] = [(i_, p_ * je(t0.replace(hour=h_))) for (i_, p_), h_ in zip(ab_, st_)]
+        E['pv_faktor']['schatten'] = [[int(h), round(float(x), 2)] for h, x in a.get('stunden') or []]
+        return True
+    except Exception as x:
+        if isinstance(E.get('pv_faktor'), dict):
+            E['pv_faktor']['schatten_status'] = ('RUECKFALL ohne Schatten: %s' % x)[:90]
+        return False
+
+
+def pv_schatten_summe(E, wert, jetzt, rest):
+    """PV_SCHATTEN_V1: eine Tagessumme (rest: ab jetzt) der Prognose aus einer Entity kennt den Schatten nicht -- im Verhaeltnis der Stunden mitgenommen, sonst passte
+    gemessen / Prognose bis jetzt nicht zur Kurve. Alles andere unveraendert."""
+    try:
+        tag = jetzt.astimezone(TZ).date().isoformat(); ohne = ((E.get('pv_schatten') or {}).get('tage_ohne') or {}).get(tag)
+        if not ohne:
+            return wert
+        t0 = dt.datetime.combine(jetzt.astimezone(TZ).date(), dt.time(0), tzinfo=TZ).astimezone(dt.timezone.utc)
+        h = (jetzt.astimezone(dt.timezone.utc) - t0).total_seconds() / 3600.0 if rest else 0.0
+        g = [min(1.0, max(0.0, i + 1.0 - h)) for i in range(len(ohne))]
+        a, b = (sum(float(x) * k for x, k in zip(L, g)) for L in (ohne, E['plan_tage'][tag]))
+        return float(wert) * b / a if a > 0.0 else wert
+    except Exception:
+        return wert
+
+
 def pv_ersatz_sagen(E, a):
     z_ = a.get('pv_ersatz')
     E['pv_ersatz'] = z_ if isinstance(z_, dict) else None
@@ -413,6 +518,14 @@ def abgeregelt_heute(attribute):
     """-> die Stunden von heute, in denen der Wechselrichter abgeregelt hat (sortiert); [] ohne Angabe oder bei fremder Form"""
     v_ = (attribute or {}).get('abgeregelt_heute') if PV_ABGEREGELT_VT else None
     return sorted(h_ for h_ in v_ if isinstance(h_, int) and 0 <= h_ <= 23) if isinstance(v_, list) else []
+
+
+def abgeregelt_stunden(attribute):
+    """PV_SCHATTEN_V1: -> die Ortsstunden zu abgeregelt_kwh oder None"""
+    try:
+        return [int(h_) for h_ in attribute['abgeregelt_stunden'] if 0 <= int(h_) < 24]
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def abgeregelt_kwh(attribute):
@@ -542,7 +655,7 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
                 E['pv_faktor']['heute_status'] = E['pv_heute']['status'][:60]
             return None
         r_ = max(PV_HEUTE_MIN_R, min(1.0, ist_k / bisher))
-        tag = jetzt.astimezone(TZ).date(); n = 0
+        tag = jetzt.astimezone(TZ).date(); n = 0; dk_ = (E.get('pv_schatten') or {}).get('decke_w') or [math.inf] * len(E['plan_zeiten'])   # PV_SCHATTEN_V1: nie ueber die Prognose
         if PV_LIVE:   # PV_LIVE_V1 (V108): Tagesfaktor f + 0,5 x (r - f), beide Richtungen, hoechstens 1,0; roh wie V63 nur nach unten
             fx = (E.get('pv_faktor') or {}).get('wert', 1.0)
             r2 = max(PV_HEUTE_MIN_R, min(PV_HEUTE_MAX_R, ist_k / bisher))
@@ -550,7 +663,7 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
             roh = E.get('plan_pv_w_roh') or list(E['plan_pv_w'])
             for i, z in enumerate(E['plan_zeiten']):
                 if z.astimezone(TZ).date() == tag:
-                    E['plan_pv_w'][i] = roh[i] * m_
+                    E['plan_pv_w'][i] = min(roh[i] * m_, dk_[i])
                     if r_ < 1.0:
                         roh[i] = roh[i] * r_
                     n += 1
@@ -569,7 +682,7 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
             roh = E.get('plan_pv_w_roh') or list(E['plan_pv_w'])
             for i, z in enumerate(E['plan_zeiten']):
                 if z.astimezone(TZ).date() == tag:
-                    E['plan_pv_w'][i] = roh[i] * min(fx, r_)
+                    E['plan_pv_w'][i] = min(roh[i] * min(fx, r_), dk_[i])
                     roh[i] = roh[i] * r_
                     n += 1
             if E.get('plan_pv_w_roh') is not None:
@@ -1371,6 +1484,19 @@ def holz_vl2_c(kv, t, s):
     b = (kv['pm10'] - kv['p10']) / 20.0
     return min(kv['vmax'], kv['p10'] + 10.0 * b - b * t + kv['ks'] * s)
 
+def holz_grenzen2(E, td, s, r):
+    """Zahl fuer Zahl [holz_grenze2_kwh(E, t, s) for t in td]; was in allen Vierteln gleich ist, nur einmal (jeder Plan fragt je Durchgang 192-mal)."""
+    kv = E['kurve']; tab = kv.get('tab'); b = (kv['pm10'] - kv['p10']) / 20.0; c = kv['p10'] + 10.0 * b; d = kv['ks'] * s; vmax = kv['vmax']
+    fest = tuple(P[k] for k in ('holz_kwh_je_k', 'holz_t_bezug_c', 'holz_max_kwh', 'holz_min_kwh')); aus = []
+    try:
+        hash(tab)
+    except TypeError:
+        return [holz_grenze2_kwh(E, t, s) for t in td]
+    for t in td:
+        ziel = min(vmax, c - b * t + d) + r; w = _HOLZ_G.get(('v2', ziel, tab) + fest)
+        aus.append(holz_grenze2_kwh(E, t, s) if w is None else w)
+    return aus
+
 def holz_grenze2_kwh(E, t, s, tab=None):
     """HOLZ_D_V2: Untergrenze (Dreiklang-Skala), bei der 'oben' das Soll (t, s) + Reserve traegt. MERKEN wie V1."""
     kv = E['kurve']; r = stell(E, 'holz_reserve_soll_k')
@@ -1413,7 +1539,7 @@ def holz_grenzen(E, q):
             tq, _f = stunde_zu_viertel(E['wf_zeiten'], t, q, 't_aussen', teilen=1.0)
             if holz_v2(E):
                 kv = E['kurve']; r = stell(E, 'holz_reserve_soll_k'); td = kurve_t_gedaempft(kv, tq)
-                k = [holz_grenze2_kwh(E, x, kv['s']) for x in td]
+                k = holz_grenzen2(E, td, kv['s'], r)
                 if E.get('grenze_max_kwh') is not None: k = [min(x, E['grenze_max_kwh']) for x in k]   # VORLAUF_FREMD_V1: hoechstens so hoch, dass sich ein Lauf noch lohnt
                 return k, {'quelle': ('D2: Soll %.1f C + Reserve %g K (Kurve %g/%g, Schieber %g %%, aussen gedaempft %.1f C)' % (
                                holz_vl2_c(kv, td[0], kv['s']), r, kv['p10'], kv['pm10'], kv['s'], td[0]))[:119], 'jetzt_kwh': round(k[0], 1),
@@ -2567,6 +2693,35 @@ def regler_lesen(ha, E, schluessel, name, art, vorgabe, text):
         if text:
             E.setdefault('ohne_vorlage', []).append(text)
         return vorgabe
+
+
+_REGLER_WEG = 'W\u00e4rmepumpe: Start und Stopp am Puffer aus seiner Gr\u00f6\u00dfe, die eigenen Regler fehlen'
+REGLER_BLEIBT = True   # REGLER_BLEIBT_V1 (V172, 25.12.2026). Rueckweg False
+
+
+def puffer_regler_lesen(ha, E, sp):
+    """REGLER_OHNE_HELFER_V1 (V156) -> E start_kwh und stopp_kwh, die beiden Regler der Waermepumpe am Puffer in kWh; -1 = kein Regler (dann kein eigener Startrahmen, und die
+    Decke kommt aus Ziel und Groesse; die gelernte geht vor). REGLER_BLEIBT_V1: ein Haus mit diesen Reglern ist an seinem eigenen Puffer vermessen. Nennt es dazu die Liter
+    (PUFFER_LITER_V1), galt es bis V171 als fremdes Haus: am Referenzstandort fiel mit der Angabe '4000 Liter' (25.12.2026 10:03) die Schichtung aus der Rechnung (Holz fast
+    einen Tag zu spaet angesagt), und die Startschranke der Waermepumpe von 20 auf 8 K. Jetzt rechnen die Liter nur noch die kWh je K um. Ein Haus, das seine Vorlagen
+    erklaert nicht hat (ohne_vorlage), wird mit Litern wie bisher nicht nach den Reglern gefragt; fehlen sie einem Haus ohne diese
+    Erklaerung (HTTP 404), gilt es als fremd, und der Status nennt es."""
+    e = next((x for x in sp if x['platz'] == 'puffer' and 'volumen_l' in x), None)
+    if e is not None:
+        E['start_kwh'] = E['stopp_kwh'] = -1.0
+        if not REGLER_BLEIBT: return
+        try: ov_ = set(_VT_ANLAGE.ohne_vorlage()) if OHNE_VORLAGE_EIDS[0] is None else {k_ for k_ in _REGLER_MARKE['wp'] if ent(k_) in OHNE_VORLAGE_EIDS[0]}
+        except Exception: ov_ = set()   # kaputter Eintrag: fragen wie an einem Haus ohne ihn
+        if ov_ & set(_REGLER_MARKE['wp']): return
+    try:
+        w_ = (regler_lesen(ha, E, 'regler.wp_puffer_start_kwh', 'wp_puffer_start_kwh', 'wp', -1.0, None), regler_lesen(ha, E, 'regler.wp_puffer_stopp_kwh', 'wp_puffer_stopp_kwh', 'wp', -1.0, None))
+    except Exception as x_:
+        if e is not None and 'HTTP 404' in str(x_): E.setdefault('ohne_vorlage', []).append(_REGLER_WEG); return   # nie still: am vermessenen Haus hiesse das wieder 'fremd'
+        raise
+    E['start_kwh'], E['stopp_kwh'] = w_
+    if e is not None and min(w_) >= 0.0:
+        E['puffer_vermessen'] = True   # -> unten_netto
+        if not ('max_c' in e or 'decke_kwh' in e): E.pop('puffer_max_kwh', None)   # nur aus der Vorgabe 80 C: wie ohne die Angabe der Liter
 
 
 def puffer_groesse(E, sp, er):
@@ -4094,20 +4249,23 @@ def puffer_schichten_start(oben_c, mitte_c, unten_c, p0):
 
 def puffer_schichten_mittel(T, m):
     """im Mittel m, ohne dass oben anders wird, solange es unten reicht: was fehlt oder zu viel ist, tragen erst die Schichten darunter (sie bleiben zwischen Bezug und oben). Rein."""
-    T = list(T); fehlt = (m - sum(T) / len(T)) * len(T); lo = min(P['holz_t_bezug_c'], min(T))
+    T = list(T); n = len(T); fehlt = (m - sum(T) / n) * n; lo = min(P['holz_t_bezug_c'], min(T)); o = T[0]
     for _ in range(4):
-        L = [k for k in range(1, len(T)) if (T[k] < T[0] - 1e-9 if fehlt > 0 else T[k] > lo + 1e-9)]
-        if abs(fehlt) < 1e-9 or not L: break
+        if abs(fehlt) < 1e-9: break
+        L = [k for k in range(1, n) if T[k] < o - 1e-9] if fehlt > 0 else [k for k in range(1, n) if T[k] > lo + 1e-9]
+        if not L: break
         je = fehlt / len(L)
-        for k in L: x = min(T[0], max(lo, T[k] + je)); fehlt -= x - T[k]; T[k] = x
-    return sorted((x + fehlt / len(T) for x in T), reverse=True)
+        for k in L: x = T[k] + je; x = x if x > lo else lo; x = x if x < o else o; fehlt -= x - T[k]; T[k] = x
+    je = fehlt / n
+    return sorted([x + je for x in T], reverse=True)
 
 
 def puffer_schichten_weiter(T, p1, wp_kwh, wp_ziel_c, heiss_kwh, heiss_c, ruecklauf_c):
     """PUFFER_SCHICHTEN_V1: der Puffer nach einem Viertel, an dessen Ende p1 (kWh ueber dem Bezug) darin sind. Die Waermepumpe zieht Wasser unten ab und bringt es WP_HUB_K waermer zurueck (hoechstens wp_ziel_c); es legt
     sich dorthin, wo es gleich warm ist. Ist der Puffer unten kalt, wird es oben also nicht waermer, solange das Haus oben zapft. Andere Waerme kommt heiss an. Was danach mehr da ist als p1, hat das Haus oben
-    entnommen; sein Wasser kommt mit ruecklauf_c unten zurueck. Rein."""
-    n = len(T); c = P['holz_kwh_je_k'] / n; b_ = P['holz_t_bezug_c']; p0 = c * sum(x - b_ for x in T); T = list(T); p1 = max(0.0, p1)
+    entnommen; sein Wasser kommt mit ruecklauf_c unten zurueck. Rein.
+    Ein Plan ruft es zwei Millionen Mal: deshalb an Ort und Stelle gerechnet (SCHICHTEN_SCHNELL_V1), Zahl fuer Zahl wie mit neuen Listen."""
+    n = len(T); c = P['holz_kwh_je_k'] / n; b_ = P['holz_t_bezug_c']; p0 = c * sum([x - b_ for x in T]); T = list(T); p1 = max(0.0, p1)
     aus = p0 + wp_kwh + heiss_kwh - p1
     if aus < 0.0: heiss_kwh -= aus; aus = 0.0   # mehr darin, als hineinging: der Rueckfall-Erzeuger hat aufgefuellt
     for g, hub, zmax in ((wp_kwh, WP_HUB_K, wp_ziel_c), (heiss_kwh, None, heiss_c)):
@@ -4115,13 +4273,16 @@ def puffer_schichten_weiter(T, p1, wp_kwh, wp_ziel_c, heiss_kwh, heiss_c, rueckl
             if g <= 1e-6: break
             u = T[-1]; t = min(zmax, u + hub if hub is not None else max(T[0], u + HEISS_LADE_K))
             if t - u < 0.2: break
-            f = min(0.5, g / (c * (t - u))); j = next((k for k in range(n) if T[k] < t), n - 1); g -= f * c * (t - u)
-            T = [x if k < j else x * (1.0 - f) + (t if k == j else T[k - 1]) * f for k, x in enumerate(T)]
+            f = min(0.5, g / (c * (t - u))); g -= f * c * (t - u); a = 1.0 - f; j = 0
+            while j < n - 1 and T[j] >= t: j += 1
+            for k in range(n - 1, j, -1): T[k] = T[k] * a + T[k - 1] * f   # von unten nach oben: T[k - 1] ist noch der alte Wert
+            T[j] = T[j] * a + t * f
     for _ in range(40):
         d = T[0] - ruecklauf_c
         if aus <= 1e-6 or d <= 0.2: break
-        f = min(0.5, aus / (c * d)); aus -= f * c * d
-        T = [T[k] * (1.0 - f) + (T[k + 1] if k < n - 1 else ruecklauf_c) * f for k in range(n)]
+        f = min(0.5, aus / (c * d)); aus -= f * c * d; a = 1.0 - f
+        for k in range(n - 1): T[k] = T[k] * a + T[k + 1] * f
+        T[n - 1] = T[n - 1] * a + ruecklauf_c * f
     return puffer_schichten_mittel(T, b_ + p1 / P['holz_kwh_je_k'])
 
 
@@ -4603,7 +4764,7 @@ def lese_eingaenge(ha):
     E['dinge_status'] = ('OK: ohne %s -- %s' % (', '.join(_fehlt), DINGE_NULL_TEXT)) if _fehlt else 'OK: alle Dinge da'
     if _da('pv'):
         try:   # PV_FAKTOR_V1: einmal an der Quelle -- jeder Planschritt sieht die realistische PV, roh bleibt in plan_pv_w_roh
-            _pfz = ha.state(ent('pv.faktor_7t')); _pf = _pfz['state']; E['pv_abgeregelt'] = abgeregelt_heute(_pfz.get('attributes')); E['pv_abgeregelt_kwh'] = abgeregelt_kwh(_pfz.get('attributes'))   # PV_ABGEREGELT_VT_V1
+            _pfz = ha.state(ent('pv.faktor_7t')); _pf = _pfz['state']; E['pv_abgeregelt'] = abgeregelt_heute(_pfz.get('attributes')); E['pv_abgeregelt_kwh'] = abgeregelt_kwh(_pfz.get('attributes')); E['pv_abgeregelt_h'] = abgeregelt_stunden(_pfz.get('attributes'))   # PV_ABGEREGELT_VT_V1
         except Exception as e_pf:
             _pf = e_pf
             if vorlage_fehlt(ent('pv.faktor_7t'), e_pf):   # OHNE_VORLAGE_V126: erklaert fehlend (ohne_vorlage UND HTTP 404) -> Faktor 1,0 im Status, nie 'RUECKFALL'
@@ -4611,6 +4772,8 @@ def lese_eingaenge(ha):
         pv_faktor_anwenden(E, _pf, lern_aus('sonne'))   # LERN_AUS_V1
         if ent('pv.faktor_7t') in E.get('vorlage_ersetzt', ()):   # OHNE_VORLAGE_V126
             E['pv_faktor']['quelle'] = 'ohne Vorlage: PV-Faktor 1,0'
+        if PV_SCHATTEN:   # PV_SCHATTEN_V1: fehlt die Entity (kein Schatten-Lerner an diesem Haus), bleibt alles wie bisher
+            pv_schatten_anwenden(E, pv_schatten_lesen(ha), now_tz(), lern_aus('sonne'))
     E['pv_roh_quelle'] = list(E['plan_pv_w_roh'])   # PV_JETZT_V1: die Rohprognose vor PV_HEUTE (der Bezug fuer gemessen / Prognose)
     if PV_HEUTE and _da('pv'):   # PV_HEUTE_V1: der gemessene Tag kuerzt die Plan-PV fuer den Rest von heute
         _ph = []
@@ -4620,6 +4783,9 @@ def lese_eingaenge(ha):
             except Exception as e_ph:
                 _ph.append(e_ph)
         _jph = now_tz()
+        for _i_ph in (1, 2):   # PV_SCHATTEN_V1: Summen aus einer Entity
+            if PV_HEUTE_E[_i_ph] != _REST_STUNDEN:
+                _ph[_i_ph] = pv_schatten_summe(E, _ph[_i_ph], _jph, _i_ph == 2)
         if PV_HEUTE_E[2] == _REST_STUNDEN:   # REST_PRUEFEN_V1 / REST_FORM_HINWEIS_V1 (V130): der Ersatz-Rest gegen die Summe heute; Formfallback im Status
             _ph[2] = rest_pruefen(E, _ph[1], _ph[2], _jph)
         pv_heute_anwenden(E, _ph[0], _ph[1], _ph[2], _jph)
@@ -4670,9 +4836,7 @@ def lese_eingaenge(ha):
             _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
             if not _pt: raise
             E['isg_unten_c'] = f(_pt[2], 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
-        _liter = any(x_['platz'] == 'puffer' and 'volumen_l' in x_ for x_ in _wsp)   # PUFFER_LITER_V1 (V156): nennt der Standort die Liter, gelten die kWh-Regler des Referenz-Puffers nicht (Angabe vor Regler)
-        E['start_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_start_kwh', 'wp_puffer_start_kwh', 'wp', -1.0, None)   # REGLER_OHNE_HELFER_V1 (V156): -1 = kein Regler (unten: kein eigener Startrahmen)
-        E['stopp_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_stopp_kwh', 'wp_puffer_stopp_kwh', 'wp', -1.0, None)   # -1 = kein Regler (unten: Decke aus Ziel und Groesse, die gelernte geht vor)
+        puffer_regler_lesen(ha, E, _wsp)   # REGLER_OHNE_HELFER_V1, PUFFER_LITER_V1, REGLER_BLEIBT_V1
     elif _dwp is not None:
         dinge_null(E, 'waermepumpe')   # DIREKT_PAAR_V1 (V128): fuer den Kern gesperrt wie ohne Speicher (V127); gelesen wird in direkt_lesen
     E['raum_tau_h'], E['raum_tau_quelle'] = lese_raum_tau()   # RAUM_TAU_V1, wirft nie

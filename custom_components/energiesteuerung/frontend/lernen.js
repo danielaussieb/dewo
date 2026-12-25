@@ -4,6 +4,7 @@
 // senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
 
 export const VERSION = "LERNKARTE_V4";   // V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
+const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
 const NS = "http://www.w3.org/2000/svg";
 const NAME = { zeugnis: "Plan und Messung", netz: "Netzbezug", netz_ohne_auto: "Netzbezug ohne Auto", verbrauch: "Hausverbrauch", geraete: "Haushaltsger\u00e4te", sonne: "Sonnenstrom", akku: "Hausakku", wp: "W\u00e4rmepumpe", puffer: "Puffer", heizbedarf: "Heizbedarf", haus: "Haus" };
@@ -75,10 +76,16 @@ export function imPlan(k) {
 }
 // ein Wert des Zeugnisses -> wohin der Plan meist danebenlag
 export function richtung(w) { return Math.abs(w.schief) < 0.5 * w.fehler || w.fehler < 0.05 ? "mal mehr, mal weniger" : w.schief > 0 ? "zu viel geplant" : "zu wenig geplant"; }
+// PV_SCHATTEN_V1: [[Stunde, Anteil weniger]] -> ein Satz; da nur, solange der Plan damit rechnet
+export function schatten(k) {
+  const L = Array.isArray(k.schatten) ? k.schatten : [], T = [];
+  L.forEach(([h]) => { const l = T[T.length - 1]; if (l && l[1] === h) l[1] = h + 1; else T.push([h, h + 1]); });
+  return T.length ? " Von " + T.map(([a, b]) => a + " bis " + b).join(" und von ") + " Uhr plant sie weniger ein: Dort kam zuletzt deutlich weniger an als vorhergesagt, meist ist das Schatten auf den Modulen." : "";
+}
 function wirkung(k) {
   switch (k.id) {
     case "verbrauch": return k.plan_24h === null || k.plan_24h === undefined ? "" : "Der Plan rechnet f\u00fcr die n\u00e4chsten 24 Stunden mit " + zahl(k.plan_24h, 1) + " kWh.";
-    case "sonne": return "Sagt die Vorhersage f\u00fcr morgen 10 kWh, plant die App mit " + zahl(k.anteil * 10, 1) + ".";
+    case "sonne": return "Sagt die Vorhersage f\u00fcr morgen 10 kWh, plant die App mit " + zahl(k.anteil * 10, 1) + "." + schatten(k);
     case "akku": return k.angabe ? "Der Plan rechnet mit " + zahl(k.im_plan || k.wert, 1) + " kWh, also mit " + (k.angabe === "zu_gross" ? "mehr" : "weniger") + ", als der Akku hergibt." : "Aus 10 kWh im Akku plant die App " + zahl((10 * k.wert) / k.von, 1) + " kWh f\u00fcrs Haus ein.";
     case "wp": return k.angabe ? "Passt die Messung, plant die App sie mit " + (k.angabe === "zu_gross" ? "zu viel" : "zu wenig") + " Strom ein." : "So viel Strom plant die App f\u00fcr W\u00e4rme ein (bei " + zahl(k.bei_c, 0) + " \u00b0C im Puffer" + (k.quelle_c === undefined ? "" : " und " + zahl(k.quelle_c, 1) + " \u00b0C drau\u00dfen oder im Boden") + "; ist es k\u00e4lter, braucht sie mehr).";
     case "puffer": return "Die W\u00e4rmepumpe l\u00e4dt den Puffer h\u00f6chstens bis " + zahl(k.grenze || k.wert, 0) + " kWh" + (k.grenze ? ", so ist es eingestellt." : ".");
@@ -138,8 +145,8 @@ export class Gelerntes {
     if (this._laeuft) return;
     this._laeuft = true; this._text = "wird gespeichert \u2026"; this._zeichnen(true);
     this._o.senden(art, name, an, zahl_).then((r) => {
-      this._text = r && r.ok ? "Gespeichert. Der Plan rechnet meist binnen einer Stunde damit." : "Nicht gespeichert: " + ((r && (r.grund || r.fehler)) || "keine Antwort");
-    }, (e) => { this._text = "Nicht gespeichert: " + ((e && e.message) || e); })
+      this._text = r && r.ok ? "Gespeichert. Der Plan rechnet meist binnen einer Stunde damit." : "Nicht gespeichert: " + ((r && r.grund) || KEINE_ANTWORT);
+    }, (e) => { this._text = "Nicht gespeichert: " + KEINE_ANTWORT; })
       .then(() => { this._laeuft = false; return this.laden(); }).then(() => this._zeichnen(true));
   }
   _knopf(text, tat) {

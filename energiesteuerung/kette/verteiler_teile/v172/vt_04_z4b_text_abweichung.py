@@ -387,7 +387,7 @@ def halten_und_laden(E, out):
     """LADE_GEMESSEN_V1 um NACHKAUF_V1: wie schnell der Akku wirklich laedt, gilt fuer beide Rechnungen; danach der Merkzettel fuer den naechsten Plan. Wirft nie."""
     E.pop('lade_ist', None); ist = teil('lade_gemessen', lambda: lade_gemessen(E, out.get('jetzt')))
     if ist is not None: E['lade_ist'] = ist
-    E['_gem_bis'] = time.time() + GEM_ZUSAMMEN_S   # GEM_FRIST_V1 (vt_12)
+    E['_gem_bis'] = time.time() + plan_gemeinsam_s(GEM_ZUSAMMEN_S)   # GEM_FRIST_V1 (vt_12)
     out = teil_plan('gem_auto', gem_auto_planen, E, out)   # GEMEINSAM_AUTO_V1 (vt_15): lohnt es sich, ein Auto jetzt aus dem Netz vorzuladen; nur wo die App den Rahmen fuer evcc stellt, sonst unveraendert
     out = teil_plan('gem_geraete', gem_geraete_planen, E, out)   # GEMEINSAM_GERAETE_V1 (vt_14): angemeldete Haushaltsgeraete auf ihren gemeinsamen Start, als Last im Plan; ohne Anmeldung unveraendert
     out = teil_plan('gem_waerme', gem_waerme_rufen, E, out)   # GEMEINSAM_WAERME_V1 (vt_13): Waermepumpe, Puffer, Boiler, Holz und Heizstab aus einer Rechnung; wo es nicht besser geht, unveraendert

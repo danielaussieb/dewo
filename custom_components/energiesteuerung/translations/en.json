@@ -688,7 +688,7 @@
       },
       "anlage_angaben": {
         "title": "{thema}",
-        "description": "The numbers the setup asks for. Leave empty to keep as is. Every number is checked.{angenommen}{pruefen}\n\nStill without a value:\n{ohne}"
+        "description": "The numbers the setup asks for. Clear a field to go back to the number from the last apply. Every number is checked.{angenommen}{pruefen}\n\nStill without a value:\n{ohne}"
       },
       "anlage_waerme": {
         "title": "What heats the hot water tank",

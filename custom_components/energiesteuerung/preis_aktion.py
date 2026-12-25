@@ -172,6 +172,36 @@ async def holen(hass, domain: str, dienst: str, entry_id: str) -> tuple[list[lis
     return reihe_aus(domain, ant, str(hass.config.currency or 'EUR'))
 
 
+EIGEN = 'sensor.energiesteuerung_preis_aktion'
+NAMEN = {'tibber': 'Tibber', 'nordpool': 'Nord Pool', 'green_planet_energy': 'Green Planet Energy'}
+
+
+def name(domain: str) -> str:
+    return 'Strompreise aus %s' % NAMEN.get(domain, domain)
+
+
+async def zustand(hass, Z: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """PREIS_GLEICH_V1 (25.12.2026, Echtfall zweiter Standort): bei der ersten Einrichtung gibt es unseren Preis-Sensor noch nicht, und der Sensor von Tibber zeigt nur
+    den Preis von jetzt. Darum holt die Einrichtung die Reihe einmal selbst -> {EIGEN: Zustand wie der Sensor spaeter}, {} ohne Quelle, ohne Antwort oder
+    wenn der Sensor sie schon traegt. Wirft nie, wartet hoechstens 10 s."""
+    import asyncio
+    if ((Z.get(EIGEN) or {}).get('attributes') or {}).get('reihe'):
+        return {}
+    try:
+        q = quelle_finden(hass)
+        if q is None:
+            return {}
+        async with asyncio.timeout(10):
+            r, u, g = await holen(hass, *q)
+    except Exception:   # noqa: BLE001 -- ohne Antwort geht es weiter wie bisher
+        return {}
+    if g is not None or not r:
+        return {}
+    j = _dt.datetime.now(_dt.timezone.utc).isoformat()
+    return {EIGEN: {'entity_id': EIGEN, 'state': str(len(r)), 'last_updated': j,
+                    'attributes': {'friendly_name': name(q[0]), 'quelle': '%s.%s' % q[:2], 'reihe': r, 'reihe_einheit': u, 'stand': j, 'grund': None}}}
+
+
 def selbsttest() -> int:
     ok, fehl = [0], []
 

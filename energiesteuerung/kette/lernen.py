@@ -1073,7 +1073,7 @@ def skala_pruefen(eingang, runner):
         t = E.get("plan_stand") if isinstance(E.get("plan_stand"), datetime) else snap["jetzt"]
         lt = t.astimezone(TZ); tag = lt.date().isoformat()
         fx = float((E.get("pv_faktor") or {}).get("wert") or 1.0)
-        v = (E.get("plan_tage") or {}).get((lt.date() + timedelta(days=1)).isoformat())
+        v = ((E.get("pv_schatten") or {}).get("tage_ohne") or E.get("plan_tage") or {}).get((lt.date() + timedelta(days=1)).isoformat())
         if not v:
             return None, "ungeprueft: Mitschnitt %s ohne tage fuer morgen" % name, tag
         a = sum(float(x) for x in v) / fx
@@ -1629,11 +1629,12 @@ def _selbsttest_rumpf(verteiler=None):
            str(teile5.get("stunde")).startswith("FEHLER") and teile5.get("pv_band") == "OK" and g5.startswith("FEHLER"), teile5)
         ein9 = os.path.join(td, "ein9"); os.makedirs(ein9, exist_ok=True)
         ergebnis = []
-        for tg, fak, stunde_min in ((0, 1.0, (2, 40)), (0, 1.5, (2, 41)), (1, 1.5, (2, 40)), (2, 1.0, (2, 40))):
+        for tg, fak, stunde_min, sch in ((0, 1.0, (2, 40), 1.0), (0, 1.5, (2, 41), 1.0), (1, 1.5, (2, 40), 1.0), (2, 1.0, (2, 40), 0.7)):   # zuletzt mit Schatten im Plan (PV_SCHATTEN_V1): verglichen wird ohne ihn
             jt = jetzt + timedelta(days=tg) + timedelta(minutes=stunde_min[1] - 40)
             m9 = (jt.date() + timedelta(days=1))
             with gzip.open(os.path.join(ein9, "E_%s.pkl.gz" % jt.strftime("%Y%m%d_%H%M%S")), "wb") as fh:
-                pickle.dump({"jetzt": jt, "E": {"plan_tage": {m9.isoformat(): [prog(m9) * 0.9 * fak / 24.0] * 24}, "pv_faktor": {"wert": 0.9},
+                pickle.dump({"jetzt": jt, "E": {"plan_tage": {m9.isoformat(): [prog(m9) * 0.9 * fak * sch / 24.0] * 24}, "pv_faktor": {"wert": 0.9},
+                                                **({"pv_schatten": {"tage_ohne": {m9.isoformat(): [prog(m9) * 0.9 * fak / 24.0] * 24}}} if sch != 1.0 else {}),
                                                 "plan_stand": jt - timedelta(minutes=4)}}, fh)
             g3, teile3, txt3 = nacht(jt, attrappe_runner(94, verh, prog, start), ab=None, ordner=td, modell=pm, verteiler="/gibt/es/nicht", eingang=ein9,
                                      plaene=os.path.join(td, "y"))   # 94 Tage: die Prognose reicht bis zum Mitschnitt

@@ -24,6 +24,8 @@
 // scheitert er, steht an seiner Stelle ein Satz -- die Seite bleibt. Reines ASCII: Umlaute als \u-Escapes.
 
 // MELDUNG_KLAR_V1: fuer Bewohner gibt es nur "die App" -- interne Woerter kommen hier nicht durch
+const GRUNDZUSTAND_HEISST = "Im Grundzustand gilt die sichere Einstellung, die das Ger\u00e4t ohne Plan hat.";   // GRUNDZUSTAND_V1 (Paket 56): einmal erkl\u00e4rt, dort wo das Wort steht
+const teilFehlt = (e) => { console.warn("DEWO Energiesteuerung", e); return "Dieser Teil lie\u00df sich nicht laden. Bitte lade die Seite neu."; };   // ROHFEHLER_V1 (Paket 56): der rohe Fehler steht in der Konsole
 const appWort = (t) => String(t == null ? "" : t).replace(/\bder Motor\b/g, "die App").replace(/\bDer Motor\b/g, "Die App").replace(/\bvom Motor\b/g, "von der App").replace(/\bam Motor\b/g, "an der App")
   .replace(/^Motor nicht eingerichtet/, "Die Seite ist noch nicht mit der App verbunden").replace(/^Motor /, "Die App ").replace(/\bMotor\b/g, "App").replace(/ -- /g, " \u2013 ");
 const EINRICHTEN_PFAD = "energiesteuerung-einrichtung";
@@ -477,7 +479,7 @@ class EnergiesteuerungPanel extends HTMLElement {
         .then(() => (name === "zeit" ? baender : null))
         .then(() => geholt)
         .then((a) => this._teilEinsetzen(name, element, a))
-        .catch((e) => this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e)))
+        .catch((e) => this._satz(name, teilFehlt(e)))
         .then(() => { if (name === "zeit") this._baenderSetzen(); });
     }
     if (!teile["zeitstrahl.js"]) baender.then(() => this._baenderSetzen());
@@ -616,7 +618,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (name === "bild" && this._stellt) el.stellt = this._stellt;   // STELLJOURNAL_V1: "Zuletzt gestellt" im Fenster
       el.hass = this._hassTeile();
     } catch (e) {
-      this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e));
+      this._satz(name, teilFehlt(e));
       return;
     }
     this._teile[name] = el;
@@ -1088,6 +1090,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     } else {
       this._setze(this._sText, "");
     }
+    if (/Grundzustand/.test(this._sText.textContent)) this._setze(this._sText, this._sText.textContent + ". " + GRUNDZUSTAND_HEISST);
     this._sText.style.display = this._sText.textContent ? "" : "none";
     this._worte(this._sWege, aktiv ? wege.filter((w) => !w.wirkt) : [], false, true, "kopf");   // angehalten: oben die Akkus, an denen es NICHT wirkt
     this._setze(this._sFehler, f);
@@ -1233,7 +1236,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const box = this._dialogOeffnen("nach-plan");
     this._dlgNur = Array.isArray(nur) ? nur : null;   // BAENDER_V1: nur die Stellwege des angetippten Geraets
     box.appendChild(this._el("div", "d-titel", "Automatik"));
-    box.appendChild(this._el("div", "d-text", "Aus hei\u00dft: Das Ger\u00e4t bleibt im Grundzustand, der Plan wird nur angezeigt."));
+    box.appendChild(this._el("div", "d-text", "Aus hei\u00dft: Der Plan wird nur angezeigt, geschaltet wird nicht. " + GRUNDZUSTAND_HEISST));
     this._dlgListe = this._el("div", "d-liste");
     box.appendChild(this._dlgListe);
     this._dlgFehler = this._el("div", "s-fehler", "");

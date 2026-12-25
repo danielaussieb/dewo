@@ -97,6 +97,72 @@ KLAR = (
     (r'^heute (\d+) Starts gescheitert.*$', 'Die App konnte heute {0}-mal etwas nicht ausf\u00fchren.', 'Starte sie neu. Kommt es wieder, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'neustart'),
     (r'^heute \d+ (?:Starts zu|fehlt).*$', 'Die App ist heute einzelne Male ins Stocken gekommen.', NICHTS, None),
     (r'^Die Vorgabe aus dem Plan kommt nicht an.*$', 'Der Plan kommt gerade nicht bei den Ger\u00e4ten an.', WARTEN, 'neustart'),
+    #ab Paket 56: die seltenen Saetze (Vorrat: jeder Satz aus dem Selbsttest des Waechters findet hier eine Zeile, test_meldung_klar.py); die [t] und [r] halten nur zustand_worte.py ruhig, es sind Suchmuster, keine Texte
+    (r'^Der erste Plan wird gerade gerechnet.*$', 'Der erste Plan wird gerade gerechnet, meist dauert das wenige Minuten.', NICHTS, None),
+    (r'^Kein Plan: (Die App kann gerade nicht planen.*?)\.? Starte die App in Home Assistant neu\..*$', '{0}.', 'Starte die App neu.', 'neustart'),
+    (r'^Kein Plan: (?!FEHLER|None|es liegt|der letzte|der Verteiler|der W(?:\u00e4|ae)rmeplan)(.+?)(?: Meldung des Planers: .*| -- .*)?$', 'Gerade gibt es keinen Plan. {0}', '', None),   # die App nennt die Ursache und den Weg selbst (start.py plan_lage_satz)
+    (r'^Kein Plan: .*$', 'Gerade gibt es keinen g\u00fcltigen Plan. Bis dahin laufen die Ger\u00e4te im Grundzustand.', WARTEN, 'neustart'),
+    (r'^Ohne g(?:\u00fc|ue)ltigen Auftrag aus dem Plan seit (.+?): (.+?) -- .*$', 'Seit {0} kommt hier kein g\u00fcltiger Auftrag aus dem Plan an: {1}.', WARTEN, 'neustart'),
+    (r'^Der Plan ist zu gro(?:\u00df|ss), einige Ger(?:\u00e4|ae)te stehen ohne Auftrag: (.+?) -- .*$', 'Der Plan ist zu gro\u00df geworden. Ohne Auftrag sind deshalb: {0}.', 'Entferne unter Einrichtung Ger\u00e4te, die du nicht mehr brauchst.', 'geraete'),
+    (r'^Der Plan wird bald zu gro(?:\u00df|ss).*$', 'Du hast sehr viele Ger\u00e4te angelegt. Noch bekommt jedes seinen Auftrag.', 'Bevor du weitere anlegst, entferne unter Einrichtung die, die du nicht mehr brauchst.', 'geraete'),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. Der Auftrag der App steht.*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Er folgt dem Auftrag der App nicht.', 'Starte unter Einrichtung beim Hausakku den Schalt-Test.', 'geraete'),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. (?:Etwas anderes|Eine Regel in Home Assistant) .*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Etwas anderes in Home Assistant stellt ihn auch.', 'Sieh nach, welche andere Automatik an ihm arbeitet, und schalte sie aus.', None),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. Der App fehlt ein Messwert.*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Der App fehlt ein Messwert, darum wartet sie.', 'Sieh nach, ob Auto, W\u00e4rmepumpe, Stromz\u00e4hler und Akku in Home Assistant Werte liefern.', None),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. (?:Dazu muss die Integration|Der Teil der App).*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Der Teil der App, der ihn schaltet, arbeitet nicht.', 'Starte die App neu. Hilft das nicht, starte Home Assistant neu.', 'neustart'),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. Der Auftrag passt nicht.*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Der Auftrag passt nicht zu seinen Einstellungen.', 'Pr\u00fcfe unter Einrichtung die Angaben zum Hausakku.', 'geraete'),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. Laden aus dem Netz ist am Rechner.*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Der Rechner neben Home Assistant gibt das Laden nicht frei.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. Der Rechner.*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Der Rechner, der ihn schaltet, arbeitet gerade ohne den Plan.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es wollte \(ab (.+?)\)\. .*$', 'Der Hausakku hat nicht aus dem Netz geladen, obwohl der Plan es ab {0} wollte. Die App konnte ihn nicht schalten.', 'Sieh nach, ob er in Home Assistant und in evcc erreichbar ist.', None),
+    (r'^Das Haus kann kalt werden: .*ohne dass die App sie anh(?:\u00e4|ae)lt.*$', 'Das Haus kann kalt werden: Es ist k\u00fchler als sonst, und die W\u00e4rmepumpe steht seit Stunden. Die App hat sie nicht ausgeschaltet.', 'Hast du die Heizung selbst heruntergedreht, ist alles gut. Sonst sieh an der W\u00e4rmepumpe nach einer St\u00f6rung.', None),
+    (r'^Das Haus kann kalt werden: Es ist k(?:\u00fc|ue)hler als sonst.*$', 'Das Haus kann kalt werden: Es ist k\u00fchler als sonst, und die App hat die W\u00e4rmepumpe ausgeschaltet.', 'Hast du die Heizung selbst heruntergedreht, ist alles gut. Sonst schalte unter Einrichtung die Automatik der W\u00e4rmepumpe aus, dann heizt sie selbst.', 'geraete'),
+    (r'^Das Haus kann kalt werden: .*$', 'Das Haus kann kalt werden: Die App hat die W\u00e4rmepumpe zuletzt lange ausgeschaltet, obwohl der Puffer zu kalt war.', 'Ist es im Haus zu kalt, schalte unter Einrichtung die Automatik der W\u00e4rmepumpe aus, dann heizt sie selbst.', 'geraete'),
+    (r'^Die App schaltet seit (.+?) nichts, sie zeigt nur an.*$', 'Die App schaltet seit {0} nichts, sie zeigt nur an.', 'Soll sie wieder arbeiten, tippe auf der Seite Strom + W\u00e4rme auf \u201eAb jetzt stellen\u201c.', None),
+    (r'^Akku-Steuerung seit (.+?) angehal[t]en.*$', 'Die Akkus schaltet die App seit {0} nicht, sie laufen im Grundzustand.', 'Soll sie wieder arbeiten, tippe auf der Seite Strom + W\u00e4rme auf \u201eAkku-Steuerung wieder an\u201c.', None),
+    (r'^Die App stellt nichts mehr: .*$', 'Die App schaltet nichts mehr, weil nicht mehr lesbar ist, welche Automatiken an sind.', 'Schalte die Automatiken unter Einrichtung wieder ein.', 'geraete'),
+    (r'^Die Steuerung ist angehal[t]en: ob jemand .*$', 'Die App schaltet gerade nichts. Ob das jemand so wollte, ist nicht mehr lesbar.', 'Soll sie wieder arbeiten, tippe auf der Seite Strom + W\u00e4rme auf \u201eAb jetzt stellen\u201c.', None),
+    (r'^Die W(?:\u00e4|ae)rmepumpe ist angehal[t]en: ob jemand .*$', 'Die W\u00e4rmepumpe ist ausgeschaltet. Ob das jemand so wollte, ist nicht mehr lesbar.', 'Schalte sie auf der Seite Strom + W\u00e4rme wieder ein.', None),
+    (r'^Kein Platz am Hausanschluss seit (.+?): (.+?) brauch(?:t|en) etwa (.+?), erlaubt sind (.+?) f.*$', '{1}: Der Start wartet seit {0}. N\u00f6tig sind etwa {2}, am Hausanschluss erlaubt sind {3} f\u00fcr das ganze Haus.', 'Schalte starke Ger\u00e4te aus, oder pr\u00fcfe unter Einrichtung die Grenze am Hausanschluss.', 'geraete'),
+    (r'^Sp(?:\u00e4|ae)tere (?:\u00c4|Ae)nderungen an der Einrichtung gelten nicht.* -- die Datei ist besch.*$', 'Deine \u00c4nderungen an der Einrichtung gelten nicht mehr, weil die Datei dazu besch\u00e4digt ist. Ger\u00e4te, die du dort hinzugef\u00fcgt hast, schaltet gerade niemand.', 'Stelle die App aus einer Sicherung von Home Assistant wieder her.', None),
+    (r'^Sp(?:\u00e4|ae)tere (?:\u00c4|Ae)nderungen an der Einrichtung gelten nicht.* -- es passt nicht: (.+?)\. Bitte.*$', 'Deine letzten \u00c4nderungen an der Einrichtung gelten nicht. Es passt nicht: {0}. Ger\u00e4te, die du dort hinzugef\u00fcgt hast, schaltet gerade niemand.', 'Entferne das Ger\u00e4t unter Einrichtung und f\u00fcge es neu hinzu.', 'geraete'),
+    (r'^Sp(?:\u00e4|ae)tere (?:\u00c4|Ae)nderungen an der Einrichtung gelten nicht.*$', 'Deine letzten \u00c4nderungen an der Einrichtung gelten nicht. Ger\u00e4te, die du dort hinzugef\u00fcgt hast, schaltet gerade niemand.', 'Starte die App neu.', 'neustart'),
+    (r'^evcc antwortet nicht seit (.+?) -- .*$', 'evcc antwortet seit {0} nicht. Was \u00fcber evcc l\u00e4uft, folgt so lange nicht dem Plan.', 'Sieh nach, ob evcc l\u00e4uft.', None),
+    (r'^evcc kann den Hausakku mitsteuern.*? -- (.+) -- .*$', 'evcc steuert den Hausakku mit, dann schalten zwei am selben Akku: {0}.', 'Schalte das in evcc ab, oder lass es bewusst so.', None),
+    (r'^evcc rechnet mit einem anderen Strompreis als die App, im Mittel (.+?) -- .*$', 'evcc rechnet mit einem anderen Strompreis als die App, im Mittel {0}. Deine Preisgrenze in evcc greift dann anders als im Plan.', 'Pr\u00fcfe in evcc den Stromtarif.', None),
+    (r'^(.+?) folgt dem Plan nicht seit (.+?) -- .*?evcc: (.+)$', '{0} folgt seit {1} nicht dem Plan. evcc meldet: {2}.', 'Sieh in evcc nach diesem Ger\u00e4t.', None),
+    (r'^Keine PV-Prognose seit (.+?) -- der Plan (.+?), bitte.*$', 'Seit {0} kommt keine Solar-Prognose. Der Plan {1}.', 'Sieh nach, ob ihre Quelle in Home Assistant Werte liefert.', None),
+    (r'^Open-Meteo-Prognose .*$', 'Die Solar-Prognose f\u00fcr morgen fehlt oder ist alt.', 'Sieh nach, ob Home Assistant ins Internet kommt.', None),
+    (r'^Unver(?:\u00e4|ae)ndert seit (.+?): (.+?) -- .*$', 'Seit {0} hat sich nicht ge\u00e4ndert: {1}. Der Plan rechnet wohl mit einem alten Wert.', 'Sieh nach dem Ger\u00e4t und seiner Batterie.', None),
+    (r'^Schalt-Test von (.+?) abgelaufen .*$', '{0}: Der Schalt-Test ist abgelaufen, die App schaltet hier nicht mehr.', 'Starte ihn unter Einrichtung neu.', 'geraete'),
+    (r'^Schalt-Test von (.+?) endet am (.+?) -- .*$', '{0}: Der Schalt-Test gilt nur noch bis {1}, die App konnte ihn nicht selbst erneuern.', 'Starte ihn unter Einrichtung neu.', 'geraete'),
+    (r'^Speicher-Nachladen geplant, Ladeschalter bleibt aus seit (\d+ min) \((.+?), .*$', '{1} soll nachladen, der Ladeschalter bleibt aber seit {0} aus. Der Speicher wird dadurch zu leer.', 'Sieh nach, ob die Steckdose Strom hat und in Home Assistant erreichbar ist.', None),
+    (r'^Speicher-Nachladen wirkt nicht \((.+?)\).*$', '{0}: Das Nachladen wirkt nicht. Der Schalter ist an, es kommt aber kein Strom an.', 'Pr\u00fcfe Kabel und Stecker.', None),
+    (r'^Speicher-Ladeschalter an ohne Plan seit (.+?) \((.+?)(?:, .*)?\).*$', '{1} l\u00e4dt seit {0} aus dem Netz, obwohl der Plan das nicht vorsieht.', 'Hast du den Schalter selbst eingeschaltet, ist alles gut. Sonst schalte ihn aus.', None),
+    (r'^Delta 2 .*$', 'Der Zusatzakku ist nicht erreichbar. Er gibt so lange keinen Strom ab.', 'Sieh nach, ob er eingeschaltet ist und WLAN hat.', None),
+    (r'^EcoFlow-Manager schreibt nicht.*$', 'Der Zusatzakku nimmt die Vorgaben der App nicht an.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^BYD-Manager schreibt nicht.*$', 'Der Hausakku nimmt die Vorgaben der App nicht an.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^BYD-Manager im R(?:\u00fc|ue)ckfall.*$', 'Der Hausakku l\u00e4uft gerade ohne den Plan.', WARTEN, 'neustart'),
+    (r'^ETA eingefro[r]en: seit (\d+) min .*$', 'Der Holzkessel meldet seit {0} Minuten keinen neuen Wert. Puffer und Holz rechnet die App so lange mit alten Werten.', 'Sieh nach, ob der Kessel und seine Verbindung zu Home Assistant laufen.', None),
+    (r'^ISG eingefro[r]en: seit (\d+) min .*$', 'Die W\u00e4rmepumpe meldet seit {0} Minuten keinen neuen Wert. Starts brechen so lange ab.', 'Sieh nach, ob ihre Verbindung zu Home Assistant l\u00e4uft.', None),
+    (r'^(?:SG4-Schalter|WP-Leseseite) .*$', 'Der Schalter oder die Werte der W\u00e4rmepumpe sind nicht richtig lesbar.', 'Sieh nach, ob die W\u00e4rmepumpe und ihr Schalter in Home Assistant erreichbar sind.', None),
+    (r'^SG4-Totmann .*$', 'Die Notabschaltung am Schalter der W\u00e4rmepumpe ist nicht gepr\u00fcft oder falsch eingestellt.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^WP heizt ohne SG4.*$', 'Die W\u00e4rmepumpe l\u00e4uft, obwohl die App sie ausgeschaltet hat. Sie kann Strom aus dem Netz ziehen.', 'Sieh an der W\u00e4rmepumpe nach.', None),
+    (r'^WP-Sitzung h(?:\u00e4|ae)ngt.*$', 'Die W\u00e4rmepumpe soll laufen, steht aber seit L\u00e4ngerem.', 'Sieh an der W\u00e4rmepumpe nach einer St\u00f6rung.', None),
+    (r'^WP zieht Netz: (.+?), .*$', 'Die W\u00e4rmepumpe zieht {0} aus dem Netz, obwohl sie das nicht soll.', 'Sieh an der W\u00e4rmepumpe nach, ob sie jemand von Hand gestartet hat.', None),
+    (r'^WP (?:taktet|Kurzlauf).*$', 'Die W\u00e4rmepumpe startet zu oft oder l\u00e4uft zu kurz.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^(?:ETA-Schieber|Haus-Wunsch|ISG-Soll).*$', 'Die Heizkurve im Wohnhaus l\u00e4sst sich gerade nicht verstellen.', 'Sieh nach, ob Kessel und W\u00e4rmepumpe in Home Assistant erreichbar sind.', None),
+    (r'^Ger(?:\u00e4|ae)te(?:zeuge|formel) .+? uneinig seit (\d+) min \((.+?)\).*$', '{1}: Die App und eine \u00e4ltere Regel in Home Assistant wollen seit {0} Minuten Verschiedenes.', 'Schalte die \u00e4ltere Regel aus, wenn die App schalten soll.', None),
+    (r'^Urlaub: das Wohnhaus hat (.+?) C, .*$', 'Urlaub: Im Wohnhaus sind es nur noch {0} \u00b0C, und der Plan heizt nicht nach.', 'Lass jemanden nach der Heizung sehen.', None),
+    (r'^Urlaub: im Nebengeb(?:\u00e4|ae)ude nur (.+?) C .*$', 'Urlaub: Im Nebengeb\u00e4ude sind es nur noch {0} \u00b0C, es droht Frost.', 'Lass jemanden nach der Heizung sehen.', None),
+    (r'^(?:Waermeplan|W\u00e4rmeplan|Kern|K\u00e4lte-Voraus|Kaelte-Voraus) .*$', 'Ein Teil der Berechnung l\u00e4uft nicht. Der Plan rechnet so lange mit alten Werten.', WARTEN, 'neustart'),
+    (r'^\S+: .* -- der Solarertrag von heute ist nicht zu zeigen.*$', 'Der Solarertrag von heute l\u00e4sst sich nicht anzeigen: Sein Z\u00e4hler liefert keinen brauchbaren Wert.', 'Pr\u00fcfe unter Einrichtung bei der Photovoltaik den Ertragsz\u00e4hler.', 'geraete'),
+    (r'^Ausfall: \S+ .*? -- (.+?): .*$', 'In Home Assistant fehlt ein Wert, den die App braucht: {0}.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^Influx.*$', 'Die Messwerte werden nicht mehr f\u00fcr die Langzeit-Auswertung gespeichert.', 'Sieh in Home Assistant nach, ob InfluxDB l\u00e4uft.', None),
+    (r'^Platte knapp: (.+?) (\S+) GB frei.*$', 'Der Speicherplatz wird knapp ({0}): nur noch {1} GB frei.', 'Schaffe dort Platz.', None),
+    (r'^Fehler in der Steuerung um (\d\d:\d\d).*$', 'In der App ist um {0} Uhr ein Fehler aufgetreten.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^L(?:\u00fc|ue)fter.*$', 'Der L\u00fcfter, der Abw\u00e4rme verteilt, wird gerade nicht richtig geschaltet.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^Home Assistant liefert zu wenig Verlauf des Stromverbrauchs.*$', 'Home Assistant hat zu wenig Verlauf vom Stromverbrauch gespeichert. Der Plan rechnet so lange mit \u00e4lteren Werten.', 'Nach einem Neustart f\u00fcllt sich das von selbst. Bleibt es l\u00e4nger als einen Tag so, sieh in Home Assistant nach, ob der Verlauf des Stromz\u00e4hlers L\u00fccken hat.', None),
+    (r'^Wie viel Strom das Haus gerade braucht, l(?:\u00e4|ae)sst sich nicht messen.*$', 'Wie viel Strom das Haus gerade braucht, l\u00e4sst sich nicht messen. Der Plan rechnet so lange mit \u00e4lteren Werten.', 'Sieh nach, ob Stromz\u00e4hler und Wechselrichter in Home Assistant Werte liefern.', None),
+    (r'^(?:LXC|Faktor|Nenner|Kreis-Beobachter|Deckel-Zeuge|Lauf-Protokoll|Tagesbedarf-Schatten|Heartbeat|Cron|Rollen|Kennlinie|Kennfeld|Preisregel|Auto-Deckel|Regler-Grenze|Floor WP|KPI-Kachel|Freigabe|Stopp-Z|W(?:\u00e4|ae)chter|Lastprofil|Hausmittel|\S+ eingefro[r]en seit |t_pv_rest_real ).*$', 'Ein Teil der Steuerung im Hintergrund arbeitet nicht richtig.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
 )
 
 
@@ -107,7 +173,7 @@ def klar(text: Any) -> dict[str, Any]:
     for q, was, tun, knopf in KLAR:
         m = re.match(q, s, re.S)
         if m:
-            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': was.format(*m.groups()), 'tun': tun, 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
+            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': re.sub(r'^d(?=(?:ie|er|as) )', 'D', was.format(*m.groups())), 'tun': tun, 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
     return {'roh': roh, 'ruhig': False, 'was': s.replace(' -- ', ' \u2013 '), 'tun': '' if re.search(r'\bbitte\b|\b[Mm]usst\b', s) else 'Verschwindet das nicht von selbst, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'knopf': None}
 
 
@@ -115,7 +181,7 @@ def handy(text: Any) -> str:
     """MELDUNG_KLAR_V1: derselbe Satz fuers Handy; was die Tabelle nicht kennt, bleibt, wie der Waechter es sagt."""
     k = klar(text)
     s = str(text)
-    return '%s %s' % (k['was'], k['tun']) if any(re.match(x[0], s[len(BEOBACHTET):] if s.startswith(BEOBACHTET) else s, re.S) for x in KLAR) else s
+    return ('%s %s' % (k['was'], k['tun'])).strip() if any(re.match(x[0], s[len(BEOBACHTET):] if s.startswith(BEOBACHTET) else s, re.S) for x in KLAR) else s
 
 
 def _jetzt() -> float:

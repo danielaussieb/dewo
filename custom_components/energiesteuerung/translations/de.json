@@ -688,7 +688,7 @@
       },
       "anlage_angaben": {
         "title": "{thema}",
-        "description": "Leere Felder bleiben, wie sie sind.{angenommen}{pruefen}\n\nNoch ohne Angabe:\n{ohne}"
+        "description": "Leerst du ein Feld, gilt wieder die Zahl vom letzten \u00dcbernehmen.{angenommen}{pruefen}\n\nNoch ohne Angabe:\n{ohne}"
       },
       "anlage_waerme": {
         "title": "Was den Warmwasserspeicher heizt",
