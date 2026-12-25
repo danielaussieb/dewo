@@ -39,7 +39,7 @@
       },
       "stufe2": {
         "title": "\ud83c\udf9b\ufe0f Was darf die App schalten?",
-        "description": "Eingeschaltet wird hier noch nichts, und du kannst es sp\u00e4ter \u00e4ndern ({offen})."
+        "description": "Bis du \u00fcbernimmst, bleibt alles wie heute, und du kannst es sp\u00e4ter \u00e4ndern ({offen})."
       },
       "zweiter": {
         "title": "\ud83c\udf9b\ufe0f Schaltet dort noch etwas anderes?",
@@ -119,7 +119,7 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\n{leer}\n\n{bisher}"
+        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\n{leer}\n\n{bisher}"
       },
       "verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
@@ -232,6 +232,7 @@
       "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
       "preis_hart": "Bitte den Strompreis eintragen, er steht auf der Stromrechnung. Wei\u00dft du ihn nicht, dr\u00fccke unten noch einmal auf den Knopf: Dann rechnet die App vorerst mit 37 Cent, dem Durchschnitt in Deutschland.",
       "griff_pflicht": "Diese Einstellung braucht die App. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann plant die App die W\u00e4rmepumpe nur.",
+      "griff_pflicht_heute": "Diese Einstellung braucht die App. Bitte eine w\u00e4hlen, oder alles leer lassen: Dann bleibt es wie heute.",
       "nenn_w": "Bitte eine Leistung zwischen 100 und 100000 W eintragen oder das Feld leer lassen.",
       "griff_domain": "Diese Art Eintrag l\u00e4sst sich hier nicht stellen. Bitte eine Einstellung (Zahl, Auswahl oder Schalter) w\u00e4hlen.",
       "griff_fremd": "Diese Einstellung geh\u00f6rt schon zu etwas anderem (siehe oben). Bitte eine andere w\u00e4hlen.",
@@ -240,6 +241,7 @@
       "griff_einheit": "Diese Einstellung ist keine Leistung (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_null": "Diese Einstellung l\u00e4sst 0 nicht zu (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
+      "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
@@ -410,7 +412,7 @@
         "unbekannt": "Diesen Eintrag kennt Home Assistant nicht.",
         "falsche_art": "Das passt hier nicht \u2013 bitte einen Eintrag der angebotenen Art w\u00e4hlen.",
         "keine_leistung": "Hier passt nur eine Leistungsmessung (Sensor in W oder kW).",
-        "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
+        "doppelt": "Dieser Eintrag ist schon an einer anderen Stelle gew\u00e4hlt. Nimm einen anderen, oder \u00e4ndere zuerst dort.",
         "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
         "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
         "netzbezug": "Darunter k\u00e4me der Rest aus dem Netz: Der Wert muss mindestens so hoch sein wie die Leistung des Ger\u00e4ts.",
@@ -595,7 +597,7 @@
       },
       "uebernehmen": {
         "title": "Entwurf \u00fcbernehmen",
-        "description": "{text}\n\nDurch das \u00dcbernehmen schaltet sich nichts ein oder aus.",
+        "description": "{text}",
         "data": {
           "was": "Was soll geschehen?",
           "evcc": "Adresse von evcc",
@@ -698,7 +700,7 @@
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
@@ -738,15 +740,6 @@
           "anlage_verbrauch_ja": "Ja, \u00fcbernehmen",
           "anlage_verbrauch": "\u00c4ndern"
         }
-      },
-      "aus": {
-        "title": "Ger\u00e4te schalten gerade selbst",
-        "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die App sie aus und macht die \u00c4nderung. {danach}",
-        "data": {}
-      },
-      "wieder": {
-        "title": "Wieder einschalten?",
-        "description": "Die \u00c4nderung ist gespeichert. Diese Ger\u00e4te hast du daf\u00fcr ausgeschaltet. Angehakt hei\u00dft: wieder einschalten (die App pr\u00fcft jedes Ger\u00e4t)."
       },
       "anlage_schalten": {
         "title": "Wer schaltet was?",
@@ -825,7 +818,7 @@
       "unbekannt": "Diesen Eintrag kennt Home Assistant nicht.",
       "falsche_art": "Das passt hier nicht \u2013 bitte einen Eintrag der angebotenen Art w\u00e4hlen.",
       "keine_leistung": "Hier passt nur eine Leistungsmessung (Sensor in W oder kW).",
-      "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
+      "doppelt": "Dieser Eintrag ist schon an einer anderen Stelle gew\u00e4hlt. Nimm einen anderen, oder \u00e4ndere zuerst dort.",
       "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
       "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
       "netzbezug": "Darunter k\u00e4me der Rest aus dem Netz: Der Wert muss mindestens so hoch sein wie die Leistung des Ger\u00e4ts.",
@@ -839,6 +832,7 @@
       "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",
       "nur_eines": "Bitte nur eine der beiden Angaben zum Verbrauch eintragen.",
       "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern.",
+      "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",

@@ -12,6 +12,9 @@ herunterladen, ohne LXC oder Zugang, Knopf fuer jeden angemeldeten Nutzer).
     FEHLT.txt. Ist die App nicht erreichbar, kommt der Teil der Integration trotzdem (FEHLT nennt den Grund).
 (3) WebSocket energiesteuerung/protokoll_link {tage}: ein signierter Pfad (2 min gueltig) fuer den Knopf der Seite -- ein normaler Download, auch
     in der Handy-App. Ohne require_admin.
+IPROTOKOLL_V3 (25.12.2026, Paket 54): PROTOKOLL_FERTIG_V1 -- gepackt wird im Hintergrund, die Seite zeigt es an und holt die Datei erst, wenn sie fertig ist
+(vorher "gestartet" vor dem Packen, und ein zweiter Klick lieferte eine protokoll.json); PROTOKOLL_ZUEGIG_V1 -- was die App schon geschwaerzt hat, laeuft
+hier nicht noch einmal durch.
 IPROTOKOLL_V2 (23.12.2026, Paket 46, WEITERGABE_V1): das Paket laesst sich weitergeben. Namen und Standort raus wie in der App (basis/weitergabe.py,
 byte-gleich): die Integration kennt die Namen (Nutzer, Personen, Bereiche, Tibber-Wohnung) und die Koordinaten, nennt sie der App im Kopf
 X-Protokoll-Namen und geht zuletzt selbst ueber alles, auch ueber den Teil einer aelteren App.
@@ -41,7 +44,7 @@ try:
 except ImportError:   # ausserhalb von HA (Gates): als einzelne Datei
     from basis import weitergabe as _w
 
-VERSION = 'IPROTOKOLL_V2'
+VERSION = 'IPROTOKOLL_V3'
 DOMAIN = 'energiesteuerung'
 ORDNER = ('energiesteuerung', 'protokoll')
 DATEI = 'integration.log'
@@ -50,6 +53,8 @@ MAX_B = 1024 * 1024
 BACKUPS = 9
 URL = '/api/energiesteuerung/protokoll'
 LINK_S = 120
+APP_BESETZT_N, APP_BESETZT_S = 130, 5   # packt die App gerade schon: so oft und in diesem Abstand noch einmal fragen
+FERTIG_S = 900   # PROTOKOLL_FERTIG_V1: so lange liegt das fertige Paket bereit (Android fragt zweimal, erst die Seite, dann der Download-Dienst)
 MOTOR_PFAD = '/api/v1/protokoll'
 MOTOR_ZEIT_S = 600   # 'alles' (30 Tage) dauert auf einem kleinen Rechner Minuten
 MOTOR_MAX_B = 100 * 1024 * 1024   # Zweitpruefer e7512b MUSS 1: das Paket liegt bis zu dreimal im Speicher von HA -- 7 Tage messen ~11 MB
@@ -58,6 +63,7 @@ MOTOR_TEILE = ('app/daten/motor/', 'app/zustand/')   # dort nennt "von" die Pers
 PROT_LOGGER = 'energiesteuerung_protokoll'
 HAUPT_LOGGER = 'custom_components.energiesteuerung'
 DATA_KEY = 'energiesteuerung_protokoll'
+AUFTRAG_KEY = 'energiesteuerung_protokoll_auftrag'
 GESCHWAERZT = '<GEHEIM>'
 JWT = re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}')
 BEARER = re.compile(r'(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}')
@@ -68,7 +74,6 @@ HEX64 = re.compile(r'\b[0-9a-fA-F]{64}\b')
 
 _L = logging.getLogger(PROT_LOGGER)
 _L.propagate = False   # schon beim Laden des Moduls (Zweitpruefer KANN 4): nie ins HA-Log, auch mit PROTOKOLL False
-_SPERRE: list = []   # ein Export zugleich (Zweitpruefer KANN 1); asyncio.Lock erst in der Ereignisschleife
 
 
 class _Zeit(logging.Formatter):
@@ -202,6 +207,13 @@ def fassungen(ordner: str) -> list[tuple[str, str, str, int]]:
     return aus
 
 
+def _entpackt(b: bytes) -> bytes:
+    try:
+        return gzip.decompress(b)
+    except (OSError, EOFError, zlib.error):
+        return b''
+
+
 def _app_glied(w: _w.Weitergabe, name: str, b: bytes, neu: dict[str, tuple[str, int, str] | None]) -> tuple[str, bytes] | None:
     """WEITERGABE_V1: ein Glied der App ohne Namen und genauen Standort (eine App ab PROTOKOLL_V2 hat das schon getan, dann aendert sich nichts).
     INDEX.tsv und MD5SUMS stehen im Paket der App zuletzt: ihre Zeilen folgen den Aenderungen. None: ein Mitschnitt, den niemand lesen kann."""
@@ -264,10 +276,16 @@ def paket_bauen(app_tgz: bytes | None, app_grund: str | None, app_info: dict, pr
                     for m in glieder:   # zuerst: wer in den Dateien des Motors steht (eine aeltere App hat ihn noch in ihren Logs)
                         if m.isfile() and m.name.startswith(MOTOR_TEILE) and not m.name.endswith('.gz'):
                             w.sammeln(a.extractfile(m).read().decode('utf-8', 'replace'), von=True)
+                    # PROTOKOLL_ZUEGIG_V1: eine App mit derselben Schwaerzung und unseren Namen hat jedes Glied schon geprueft -- ein zweites Mal dauerte Minuten
+                    # und bremste Home Assistant. Kennt sie eine andere Fassung oder unsere Namen nicht, laeuft alles wie bisher noch einmal durch.
+                    schon = app_info.get('weitergabe') == _w.VERSION and app_info.get('namen_aus_ha') is True and app_info.get('alle_namen') is True and not w.ohne
                     for m in glieder:
                         if not m.isfile() or not m.name.startswith('app/') or '..' in m.name.split('/'):
                             continue
-                        g = _app_glied(w, m.name, a.extractfile(m).read(), neu)
+                        roh = a.extractfile(m).read()
+                        if schon:
+                            w.nummern(_entpackt(roh) if m.name.endswith('.gz') else roh)
+                        g = (m.name, roh) if schon else _app_glied(w, m.name, roh, neu)
                         if g is None:
                             fehlt.append('%s: herausgenommen -- nicht lesbar (beschaedigt)' % m.name)
                             continue
@@ -430,6 +448,7 @@ async def app_holen(hass, tage: str, w: _w.Weitergabe) -> tuple[bytes | None, st
                     info = json.loads(r.headers.get('X-Protokoll-Info') or '{}')
                 except ValueError:
                     pass
+                info['alle_namen'] = _w.kopf_lesen(kopf[_w.KOPF]) == ([tuple(x) for x in w.liste], [tuple(x) for x in w.orte])   # der Kopf ist begrenzt: fiel etwas weg, hier noch einmal schwaerzen
                 try:
                     t_app = float(r.headers.get('X-App-Zeit') or 'x')
                     info['uhr_abweichung_s'] = round(t_app - (t0 + time.time()) / 2.0, 1)
@@ -451,10 +470,64 @@ def _tage(q: str | None) -> str | None:
     return None
 
 
-async def antwort_bauen(hass, user, tage: str) -> tuple[bytes, str]:
+def auftrag(hass, user, tage: str) -> dict:
+    """PROTOKOLL_FERTIG_V1: das Paket wird im Hintergrund gebaut, die Seite fragt nach (wo es steht) und holt die Datei erst, wenn sie da ist. Je Zeitraum
+    ein Auftrag, gebaut wird einer nach dem anderen (die App packt nur einmal zugleich); wer waehrenddessen dasselbe will, bekommt denselben.
+    -> {tage, seit, schritt, aufgabe, fertig (bytes, name) | None, fehler}"""
+    alle = hass.data.setdefault(AUFTRAG_KEY, {})
+    a = alle.get(tage)
+    if a is not None and laeuft(a):
+        return a
+    fertige = sorted((x for x in alle.values() if not laeuft(x) and x is not a), key=lambda x: x['seit'])
+    for x in ([a] if a is not None else []) + fertige[:-1]:   # der Speicher gehoert Home Assistant: hoechstens ein fertiges neben dem neuen
+        _auftrag_weg(alle, x)
+    vor = [x['aufgabe'] for x in alle.values() if laeuft(x)]
+    a = {'tage': tage, 'seit': time.time(), 'schritt': 'wartet' if vor else 'app', 'fertig': None, 'fehler': None}
+    alle[tage] = a
+
+    async def weg():
+        await asyncio.sleep(FERTIG_S)
+        a['weg'] = None
+        _auftrag_weg(alle, a)
+
+    async def lauf():
+        try:
+            if vor:
+                await asyncio.wait(vor)
+            a['schritt'] = 'app'
+            a['fertig'] = await antwort_bauen(hass, user, tage, a)
+        except Exception as x:   # noqa: BLE001 -- die Seite nennt es
+            logging.getLogger(__name__).exception('Protokoll nicht gebaut')
+            a['fehler'] = 'nicht gebaut (%s)' % type(x).__name__
+        except BaseException:
+            a['fehler'] = 'abgebrochen'
+            raise
+        for x in sorted((x for x in alle.values() if not laeuft(x) and x is not a), key=lambda x: x['seit'])[:-1]:
+            _auftrag_weg(alle, x)
+        a['weg'] = hass.async_create_background_task(weg(), 'energiesteuerung protokoll aufraeumen')   # beim Beenden bricht HA sie selbst ab
+    a['aufgabe'] = hass.async_create_background_task(lauf(), 'energiesteuerung protokoll')
+    return a
+
+
+def laeuft(a: dict) -> bool:
+    return a['fertig'] is None and a['fehler'] is None
+
+
+def _auftrag_weg(alle: dict, a: dict) -> None:
+    if alle.get(a['tage']) is a:
+        alle.pop(a['tage'])
+    if a.get('weg') is not None:
+        a['weg'].cancel()
+
+
+async def antwort_bauen(hass, user, tage: str, stand: dict | None = None) -> tuple[bytes, str]:
     from homeassistant.const import __version__ as ha_version
     w = await wer_und_wo(hass)
-    app_tgz, grund, info = await app_holen(hass, tage, w)
+    for _i in range(APP_BESETZT_N):
+        app_tgz, grund, info = await app_holen(hass, tage, w)
+        if not (grund or '').startswith('App antwortet HTTP 429'):
+            break
+        await asyncio.sleep(APP_BESETZT_S)   # sie packt noch an einem frueheren Auftrag (Home Assistant startete mittendrin neu)
     werte: tuple[str, ...] = ()
     try:
         from . import gesicht as G
@@ -468,6 +541,8 @@ async def antwort_bauen(hass, user, tage: str) -> tuple[bytes, str]:
           'nutzer': getattr(user, 'name', None) or '-', 'nutzer_admin': bool(getattr(user, 'is_admin', False)),
           'motor_adresse': getattr(k, 'adresse', None), 'app_info': info}
     jetzt = time.time()
+    if stand is not None:
+        stand['schritt'] = 'packen'
     b, i = await hass.async_add_executor_job(paket_bauen, app_tgz, grund, info, hass.config.path(*ORDNER), os.path.dirname(__file__), ha, werte, jetzt, w)
     prot('EXPORT %s Tage fuer %s: %d B, App %s' % (tage, ha['nutzer'], len(b), 'ja' if app_tgz is not None else 'nein (%s)' % grund))
     return b, 'dewo_protokoll_%s.tgz' % time.strftime('%Y%m%d_%H%M', time.localtime(jetzt))
@@ -500,12 +575,14 @@ class ProtokollView(_View):
         if tage is None:
             return web.json_response({'fehler': 'tage 1..%d oder alles' % TAGE_MAX}, status=400)
         user = request.get(KEY_HASS_USER)
-        if not _SPERRE:
-            _SPERRE.append(asyncio.Lock())
-        if _SPERRE[0].locked():
-            return web.json_response({'fehler': 'ein Export laeuft schon -- gleich noch einmal'}, status=429)
-        async with _SPERRE[0]:
-            b, name = await antwort_bauen(hass, user, tage)
+        a = hass.data.get(AUFTRAG_KEY, {}).get(tage)
+        if a is None or a['fehler'] is not None or (a['fertig'] is not None and request.query.get('fertig') != '1'):
+            a = auftrag(hass, user, tage)
+        if a['fertig'] is None:   # eine aeltere Seite (noch im Speicher des Browsers) holt direkt: sie wartet auf denselben Auftrag
+            await asyncio.shield(a['aufgabe'])
+        if a['fertig'] is None:
+            return web.Response(status=500, text='Protokoll %s' % a['fehler'])
+        b, name = a['fertig']
         return web.Response(body=b, headers={'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="%s"' % name,
                                              'Cache-Control': 'no-store'})
 
@@ -516,7 +593,7 @@ def _ws():
 
     from homeassistant.core import callback
 
-    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/protokoll_link', vol.Optional('tage', default='7'): str})
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/protokoll_link', vol.Optional('tage', default='7'): str, vol.Optional('warten'): bool, vol.Optional('neu'): bool})
     @callback
     def ws_protokoll_link(hass, connection, msg):
         from homeassistant.components.http.auth import async_sign_path
@@ -524,7 +601,19 @@ def _ws():
         if tage is None:
             connection.send_error(msg['id'], 'invalid_format', 'tage 1..%d oder alles' % TAGE_MAX)
             return
-        pfad = async_sign_path(hass, '%s?tage=%s' % (URL, tage), dt.timedelta(seconds=LINK_S), refresh_token_id=connection.refresh_token_id)
+        fertig = ''
+        if msg.get('warten'):   # PROTOKOLL_FERTIG_V1: erst bauen; die Seite fragt alle paar Sekunden wieder (neu: der Klick, danach nur noch nachfragen)
+            a = hass.data.get(AUFTRAG_KEY, {}).get(tage)
+            if a is None or (msg.get('neu') and not laeuft(a)):
+                a = auftrag(hass, connection.user, tage)
+            if a['fehler'] is not None:
+                connection.send_error(msg['id'], 'failed', a['fehler'])
+                return
+            if a['fertig'] is None:
+                connection.send_result(msg['id'], {'laeuft': True, 'seit_s': round(time.time() - a['seit'], 1), 'schritt': a['schritt']})
+                return
+            fertig = '&fertig=1'
+        pfad = async_sign_path(hass, '%s?tage=%s%s' % (URL, tage, fertig), dt.timedelta(seconds=LINK_S), refresh_token_id=connection.refresh_token_id)
         connection.send_result(msg['id'], {'pfad': pfad, 'gueltig_s': LINK_S})
     return ws_protokoll_link
 

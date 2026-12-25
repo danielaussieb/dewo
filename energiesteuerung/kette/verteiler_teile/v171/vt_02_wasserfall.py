@@ -1474,7 +1474,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         if _wwk['aus_puffer']: R['ww_puffer'] = [0.0] * N   # WW_AUS_PUFFER_V1: aus dem Puffer ins Warmwasser (kWh)
         if _ww_pu: R['puffer_oben'] = [0.0] * N   # WW_AUS_PUFFER_V1: Puffer oben am Ende jedes Viertels (Grad C)
         _wb = float(_ww0) if _wdir else 0.0; _wlad = _schuld and (not WW_SCHWELLE or bool(E.get('ww_laedt'))); _wsch = 0.0; _wsq = [0.0] * N; _wd = 0.0; _wd_q = [0.0] * N; _wdt = False; _vorl = _nrest if _wwk['aus_puffer'] else 0; _wwl = set(); _wwb = None   # WW_KLEIN_V1: _vorl = Rest des Mindestlaufs, den der vorige Plan begann; WW_DIREKT_V1: der Boiler, je Durchgang vom Anfang: Temperatur, was ihm fehlt (kWh, je Viertel), laeuft sie fuer ihn, in welchen Vierteln, ab wann er zu kalt ist
-        _pr = _pr0 if _nur_ww else None; _po = _po0; _ps = list(_ps0) if _ps0 is not None else None; _wdx = 0.0; _wl_i = None; _wl_n = _wl_k = 0; _wl_t = 0.0; _wl_w = [False, False]; _wl_s = 0.0; _wl_0 = False; _ww_l = None; _kz = [0.0] * N   # WP_WW_V1 (V156): der echte Puffer neben dem Konto, je Durchgang vom Anfang; WW_AUS_PUFFER_V1: Puffer oben; die Strecke, in der das Duschwasser nicht reicht
+        _pr = _pr0 if _nur_ww else None; _po = _po0; _ps = list(_ps0) if _ps0 is not None else None; _wdx = 0.0; _wl_i = _wl_e = None; _wl_n = _wl_k = 0; _wl_t = 0.0; _wl_w = [False, False]; _wl_s = 0.0; _wl_0 = False; _ww_l = None; _kz = [0.0] * N   # WP_WW_V1 (V156): der echte Puffer neben dem Konto, je Durchgang vom Anfang; WW_AUS_PUFFER_V1: Puffer oben; die Strecke, in der das Duschwasser nicht reicht
         R['defizit'] = [0.0] * N   # UEBERBRUECKUNG_PREIS_V1: Waerme, die der Plan-Puffer nicht liefern kann (das Haus zehrt von seiner Masse)
         if netz_an: R['wp_netz'] = [0.0] * N   # NETZ_WP_V1: der Netzanteil der WP je Viertel (nur im Pflicht-Viertel > 0)
         holz_ab = None; holz_kwh = 0.0; decke_um = None; start_um = None
@@ -1803,6 +1803,8 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                         _kalt += _wwk['kombi_q'][i]; _kt = max(_kt, (_kombi_min - _po) / ww_luecke_k(_kombi_min - WW_ABSTAND_K)); _wl_s = max(_wl_s, (_kombi_min - _po) / max(0.5, _kombi_min - WW_ABSTAND_K - WW_DUSCH_C - WW_RAND_K)); _wl_w[0] |= _wwk['wp_oben'] and not _nur_ww; _wl_w[1] = True
                 if (_wwk['aus_puffer'] or _nur_ww or _hww) and ww < _wwk['min_c'] - _wtol:
                     _kalt += _wwk['ab_q'][i]; _kt = max(_kt, (_wwk['min_c'] - ww) / ww_luecke_k(_wwk['min_c'])); _wl_s = max(_wl_s, (_wwk['min_c'] - ww) / max(0.5, _wwk['min_c'] - WW_DUSCH_C - WW_RAND_K)); _wl_w[0] |= _nur_ww or _wwk['wp_dusch']; _wl_w[1] |= _wwk['aus_puffer'] or _wwk['holz_ww']
+                if not (_wwk['kombi_q'] is not None and _po < _kombi_min - 1e-9 or (_wwk['aus_puffer'] or _nur_ww or _hww) and ww < _wwk['min_c'] - 1e-9) or urlaub is not None and _udq <= i < _uiq: _wl_e = None
+                elif _wl_e is None: _wl_e = i   # WW_FRUEH_V1: ab hier unter der Grenze, vielleicht noch im Spielraum
                 if urlaub is not None and _udq <= i < _uiq: _kt = 0.0   # URLAUB_V1: in der Abwesenheit duscht niemand -- gezaehlt wird ab der Ankunft
                 if _hwb and _ww_abb is not None and R['ww_abbrand'][i] > 0.0: _kt = 0.0   # GETRENNT_VERSORGT_V1: das Feuer, das schon brennt, waermt ihn gerade -- ein zweites ruft er nicht; bleibt er danach zu kalt, zaehlt es ab dann
                 if _hbf and i > 0 and _lad_q[i - 1] > 0.0 >= _lad_q[i]: _wl_i = None; _wl_n = _wl_k = 0; _wl_t = _wl_s = 0.0   # GETRENNT_VERSORGT_V1: ein kleines Feuer macht einen grossen Boiler nicht warm genug -- danach zaehlt eine neue Strecke, sonst riefe ihn bis zum Ende des Plans niemand mehr
@@ -1816,7 +1818,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                                         or _ww_nw and _wp0 and _wl_i * DT_H <= _WW_LAUF[2] and _wl_n * DT_H >= _WW_LAUF[0] - 1e-9 and _wl_s >= _WW_LAUF[1] - 1e-9) and _luecke_i is None and _wl_i > _ep_abw
                             and (_wl_i > _nabw or i >= _nibw)):
                         _luecke_i = _wl_i; _luecke_d = _wl_i - 1 if urlaub is not None and _wl_i == _uiq and _uiq > 0 else _wl_i   # URLAUB_V1: warm bis zur Ankunft (der Block liegt davor)
-                        _bm_grund = 'Warmwasser'; _ww_l = {'netz': _wl_w[0], 'holz': _wl_w[1]}   # wer kann helfen? Der Netz-Block liegt vor dem Beginn der Strecke (warm bleiben statt 4 h kalt)
+                        _bm_grund = 'Warmwasser'; _ww_l = {'netz': _wl_w[0], 'holz': _wl_w[1], 'ab': _wl_i if _wl_e is None else _wl_e}   # wer kann helfen? Der Netz-Block liegt vor dem Beginn der Strecke (warm bleiben statt 4 h kalt)
                     if _gbs and _ww_l is not None and _wl_i == _luecke_i and _wl_n * DT_H >= WW_LUECKE_H - 1e-9 and (_wl_t >= 1.0 - 1e-9 or _wl_k * DT_H >= WW_LUECKE_H - 1e-9): _ww_l['tief'] = True   # SELBST_HEIZT_V1: lange und wirklich kalt, oder so lange zu kalt zum Duschen
                 else:
                     if _ww_l is not None and _wl_i is not None and _wl_i == _luecke_i: _ww_l['bis'] = i   # GETRENNT_VERSORGT_V1: ab hier ist es wieder warm genug
@@ -2034,6 +2036,7 @@ def ruhe_platz(ru, mn, zu, i, pq):
     n = max(1, mn - 1) if ru[i + mn] else mn
     return max(0.0, n * pq - max(0.0, -sum(zu[i:i + n])))
 
+WW_FRUEH = True           # WW_FRUEH_V1: der Lauf der Waermepumpe fuers Duschwasser beginnt, wo es unter die Grenze faellt, nicht erst ein halbes Grad darunter. Rueckweg False
 OHNE_APP = True          # OHNE_APP_V1. Rueckweg: sed -i 's/^OHNE_APP = True/OHNE_APP = False/' (Ordner v168, diese Datei)
 OHNE_APP_WW_C = 41.0     # OHNE_APP_V1: darueber ist der Boiler warm genug, darunter zaehlt jedes Grad (Abnahme bei 40, 1 K Luft)
 OHNE_APP_HOLZ_Q = 16     # OHNE_APP_V1: so viele Viertel nach dem angesagten Feuer muss es auch ohne das Feuer reichen. So lange braucht die Waermepumpe, bis ihr Wasser oben ankommt
@@ -2718,6 +2721,7 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
         # besteht dieselbe Strecke nach einem Block weiter, sofort; laeuft sie schon, entscheidet der Preis samt Startkosten (netz_block, NETZ_WEITER_V1). None, wo die Waermepumpe es nicht heizt.
         # Findet sich vor der Strecke keiner (kein Platz), der frueheste danach; solange das Auto aus dem Netz laedt, startet sie am Referenzstandort nicht (AUTO_NEBEN_WP_V1).
         if not (out['_ww_luecke']['netz'] and 0 <= d_ < ib_): return None
+        if WW_FRUEH and w_ is None: d_ = min(d_, out['_ww_luecke']['ab'])   # WW_FRUEH_V1: ob das Duschwasser zu kalt wird, entscheidet der Spielraum (WW_RAND_K); die Waermepumpe beginnt aber, wo die Grenze faellt. Sonst kommt ihr Wasser oben zu spaet an, und der Plan rief im Juni Holz
         o_ = dict(out, kmin_q=out['_kmin_ww']); so_ = w_ is not None
         frei = lambda k: next((x for x in range(k, N) if (out['R']['auto_netz'][x] <= 1e-9 or unten_netto(E)) and x not in pfl), N)
         def _suche(o_):

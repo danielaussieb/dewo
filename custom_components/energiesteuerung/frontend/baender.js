@@ -256,10 +256,11 @@ class EnergiesteuerungBaender extends HTMLElement {
   _jetzt(z) { return tut(z, (e) => { const s = (this._hass.states || {})[e]; return s ? this._lies(e)(s.state) * this._faktor(e) : NaN; }); }
   _wort(z, t, n, eng) {
     if (z.zustand === "fehler") return z.wort || "reagiert nicht";
+    if (z.wort && t && z.wort.indexOf("Automatik ") === 0) return eng ? z.wort : WAS[t] + " \u00b7 " + z.wort;   // TEILS_AUS_V1: ein Akku, der gerade laedt, verschweigt sonst, dass seine Automatik aus ist
     if (z.wort && !t) return z.wort;
     if (n && n[2] === "anheizen" && !t && tag(n[0], Date.now()) === "heute") return n[0] <= Date.now() ? "bitte jetzt anheizen" : "bitte ab " + hm(n[0]) + " anheizen";
     const soc = z.mess && z.mess.soc && z.mess.soc[0] && (this._hass.states || {})[z.mess.soc[0]], p = soc ? Number(soc.state) : NaN;
-    const a = t === null ? (z.mess ? "ohne Messwert" : z.gesperrt ? "gesperrt" : "") : t ? (eng && KURZ[t]) || WAS[t] : z.haelt ? "spart Strom auf" : z.mess && z.mess.art === "akku" ? "ruht" : z.platz === "auto" && z.grund === "Nicht angesteckt" ? "nicht angesteckt" : "aus";
+    const a = t === null ? (z.mess ? "Messwert fehlt" : z.gesperrt ? "gesperrt" : "") : t ? (eng && KURZ[t]) || WAS[t] : z.haelt ? "spart Strom auf" : z.mess && z.mess.art === "akku" ? "ruht" : z.platz === "auto" && z.grund === "Nicht angesteckt" ? "nicht angesteckt" : "aus";
     return (isFinite(p) ? Math.round(p) + " %" + (a ? " \u00b7 " : "") : "") + a;
   }
 
@@ -358,7 +359,9 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (w && w.state === "on") return { art: "fehler", text: "Die App antwortet nicht", folge: String((w.attributes || {}).text || "Die Ger\u00e4te gehen von selbst in den Grundzustand."), tun: "In Home Assistant unter Einstellungen, Apps nachsehen, ob die App l\u00e4uft, und sie neu starten." };
     if (!s || (a.ampel !== "rot" && a.ampel !== "gelb")) return null;
     const b = (Array.isArray(a.befunde) && a.befunde.length ? a.befunde : a.hinweise || []).map((x) => (typeof x === "string" ? x : (x && (x.text || x.klartext)) || "")).filter(Boolean);
-    return { art: a.ampel === "rot" ? "fehler" : "hinsehen", text: a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: b[0] || a.text || "", tun: b.length > 1 ? "Dazu " + (b.length - 1) + " weitere Hinweise unter \u201eF\u00fcr Fachleute\u201c." : "" };
+    const K = b.map((x) => (Array.isArray(a.klar) ? a.klar : []).find((y) => y && y.roh === x) || null), n = Math.max(0, K.findIndex((x) => !x || !x.ruhig)), k = K[n];   // MELDUNG_KLAR_V1: was los ist, was zu tun ist, welcher Knopf; voran, was etwas verlangt
+    const ruhig = b.length > 0 && K.every((x) => x && x.ruhig) && (Array.isArray(a.hinweise) ? a.hinweise : []).every((x) => (a.klar || []).some((y) => y && y.roh === x && y.ruhig));   // bei keinem etwas zu tun: kein Rot
+    return { art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: [k && k.tun, b.length > 1 ? "Dazu " + (b.length - 1) + " weitere Hinweise unter \u201eF\u00fcr Fachleute\u201c." : ""].filter(Boolean).join(" "), knopf: k && k.knopf };
   }
   _kopf(d, sc) {
     const r = { ok: 0, hand: 1, hinsehen: 2, fehler: 3 };
@@ -370,6 +373,13 @@ class EnergiesteuerungBaender extends HTMLElement {
     t.appendChild(el("div", "b-lage", l.text));
     if (l.folge) t.appendChild(el("div", "b-folge", l.folge));
     if (l.tun) t.appendChild(el("div", "b-tun", l.tun));
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    if (admin && (l.knopf === "neustart" || l.knopf === "geraete")) {   // MELDUNG_KLAR_V1: die Seite fuehrt den Knopf aus (panel.js)
+      const kn = el("button", "b-los", l.knopf === "neustart" ? "App neu starten" : "Einrichtung \u00f6ffnen");
+      kn.type = "button"; kn.setAttribute("data-k", "kopf-" + l.knopf);
+      kn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("energiesteuerung-baender", { detail: { was: l.knopf }, bubbles: true, composed: true })));
+      t.appendChild(kn);
+    }
     EnergiesteuerungBaender.fehler = l.art === "fehler";
     k.append(this._punkt(l.art, true), t, el("span", "b-stand" + (alt > 5 * NEU_MS ? " alt" : ""), d && d.stand ? "Stand " + hm(d.stand * 1000) : ""));
     return k;
@@ -514,7 +524,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
       .b-karte { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #dfe3e8); border-radius: 12px; overflow: hidden; overflow: clip; }
       .b-kopf { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--divider-color, #e8ebee); }
-      .b-lage { font-size: 19px; font-weight: 600; } .b-tun { font-weight: 500; margin-top: 2px; } .b-ktext { flex: 1; min-width: 0; }
+      .b-lage { font-size: 19px; font-weight: 600; } .b-tun { font-weight: 500; margin-top: 2px; } .b-los { font: inherit; font-weight: 600; min-height: 44px; margin-top: 8px; padding: 0 18px; border-radius: 22px; border: 1.5px solid var(--primary-color, #0288d1); background: none; color: var(--primary-color, #0288d1); cursor: pointer; } .b-ktext { flex: 1; min-width: 0; }
       .b-folge, .b-stand, .b-wort, .b-dk, .b-fuss { color: var(--secondary-text-color, #55616d); } .b-stand { font-size: 13px; white-space: nowrap; } .b-stand.alt { color: var(--error-color, #c62828); }
       .b-punkt { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; color: #fff; font: 700 12px/20px Arial, sans-serif; text-align: center; }
       .schmal .b-kopf { align-items: flex-start; } .schmal .b-stand { line-height: 32px; }

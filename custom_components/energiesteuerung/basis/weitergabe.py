@@ -23,12 +23,13 @@ import struct
 import unicodedata
 from urllib.parse import quote
 
-VERSION = 'WEITERGABE_V1'
+VERSION = 'WEITERGABE_V2'   # V2 (25.12.2026, Paket 54): zusammengeschriebene Namen in EINEM Lauf ganz weg (V1 brauchte den zweiten der Integration)
 KOPF = 'X-Protokoll-Namen'
 KOPF_MAX = 16000           # Zeichen im Kopf der Anfrage
 NAMEN_MAX = 200
 ORTE_MAX = 20
 LAENGE_MAX = 80
+MERK_MAX = 200000          # Zeichenketten, die binaer() sich ueber die Mitschnitte hinweg merkt
 STELLEN = 1                # Nachkommastellen, die bleiben
 LABEL = {'nutzer': 'Nutzer', 'ort': 'Ort', 'adresse': 'Adresse'}
 # wer nie eine Person ist, obwohl er hinter 'von' steht
@@ -117,12 +118,14 @@ _AUSSEN = re.compile(r'(?:(?<![\w.\\-])|' + _ESC + r')[\w-]{1,63}(?:\.[\w-]{1,63
                      r'spdns\.de|selfhost\.(?:de|eu)|dynv6\.net|goip\.de|ts\.net)\b', re.I)
 _AUSSEN_KURZ = re.compile(r'\.(?:org|casa|net|com|biz|de|eu)\b', re.I)
 _ENT = re.compile(_VORN + r'((?:person|device_tracker)\.|mobile_app_)(?!(?:see|reload|turn_on|turn_off)\b)([a-z0-9_]+)')
+_ENT_FERTIG = re.compile(rb'(?:(?:person|device_tracker)\.|mobile_app_)(?:name|nutzer|ort|adresse)_(\d{1,6})')
 _ENT_NAME = re.compile(r'(?:name|nutzer|ort|adresse)_(\d+)(?:_.*)?\Z')
 _VON_JSON = re.compile(r'("von"\s*:\s*")((?:[^"\\\n]|\\.){2,%d})(")' % (6 * LAENGE_MAX))
 # Zeilen, in denen hinter 'von' bzw. 'fuer' eine Person steht: ereignisse.log (SCHUTZ: ...), Grund eines Not-Aus, Protokoll der Integration, Uebersicht
 _VON_TEXT = re.compile(r'((?:SCHUTZ: [^\n]{0,400}?(?:\(von |; von )|SCHUTZ: zugang \S+ \S+ von |\bseit [^\s()]{1,30} \(von ))([^(),;:"\\\n]{2,%d}?)(?=[,;:)]| \(gilt)' % LAENGE_MAX)
 _FUER = re.compile(r'(\bEXPORT \S+ Tage fuer )([^\n]{2,%d}?)(?=: \d+ B\b)' % LAENGE_MAX)
 _ANGEFORDERT = re.compile(r'(\bAngefordert von: )([^\n]{2,%d}?)(?= \. Zeitraum)' % LAENGE_MAX)
+_DACH = re.compile(r'("dach(\d+)_name"\s*:\s*")(?:[^"\\\n]|\\.)*(")')   # DACH_NAME_V1: ein frei getippter Name kann Stra\u00dfe oder Nachbarn nennen
 _NUTZER_JSON = re.compile(r'("nutzer"\s*:\s*")((?:[^"\\\n]|\\.){2,%d})(")' % (6 * LAENGE_MAX))
 # Buchstaben, die sich nicht in Grundbuchstabe und Zeichen zerlegen lassen
 _BUCHSTABE = {'\u0142': 'l', '\u00f8': 'o', '\u0111': 'd', '\u0131': 'i', '\u00e6': 'ae', '\u0153': 'oe', '\u00f0': 'd', '\u00fe': 'th', '\u00df': 'ss'}
@@ -201,6 +204,7 @@ class Weitergabe:
         self.ohne = []              # Quellen, die der Aufrufer nicht lesen konnte
         self.allein = 0             # Namen, von denen ein Teil auch ein Wort ist oder zu kurz: allein koennen sie stehen bleiben
         self._rx = None
+        self._merk = {}             # binaer(): Zeichenkette -> geprueft (gilt, bis ein Name dazukommt)
         for x in namen:
             self.name_dazu(x[1], x[0], *x[2:])
         for o in orte:
@@ -237,6 +241,7 @@ class Weitergabe:
             return
         if math.isfinite(o[0]) and math.isfinite(o[1]) and abs(o[0]) <= 90 and abs(o[1]) <= 180 and o not in self.orte and (o[0] or o[1]) and len(self.orte) < 4 * ORTE_MAX:
             self.orte.append(o)
+            self._merk.clear()
 
     def sammeln(self, text, von=False):
         """Namen und Koordinaten, die der Text selbst nennt (vor dem Schwaerzen ueber alles, was Personen nennt). von: auch "von": "..." der Dateien des Motors."""
@@ -259,6 +264,7 @@ class Weitergabe:
     # -- schwaerzen
     def _bauen(self):
         """ein Ausdruck fuer alle Namen: ganze Namen zuerst, dann ihre Woerter. Immer nur als ganzes Wort (auch mit s: Annas), nie als Wortanfang."""
+        self._merk.clear()          # neue Namen: nichts gilt mehr als geprueft
         je = {}
         gilt = [(a, n, e, self.nummer[n.lower()]) for a, n, e in self.liste if n not in self.nur_stelle]
         for _a, n, e, lab in gilt:
@@ -354,6 +360,26 @@ class Weitergabe:
 
     def text(self, t, von=False):
         """der Text ohne Namen und ohne genauen Standort. von: Datei des Motors ("von" nennt dort eine Person)."""
+        t = self._ort_mail(t)
+        for rx in (_VON_TEXT, _FUER, _ANGEFORDERT, _NUTZER_JSON):
+            t = rx.sub(self._person, t)
+        t = _DACH.sub(lambda m: '%sFlaeche %s%s' % m.group(1, 2, 3), t)
+        t = _VON_JSON.sub(self._person if von else self._bekannt, t)
+        if 'person.' in t or 'device_tracker.' in t or 'mobile_app_' in t:   # PROTOKOLL_ZUEGIG_V1: der Ausdruck nur, wo eins der Woerter steht
+            t = _ENT.sub(self._ent, t)
+        if self._rx is None:
+            self._bauen()
+        if self._rx:
+            k = t.lower()
+            if any(f in k for f in self._je):
+                for _i in range(12):   # zusammengeschrieben (NamevonZweien) gibt erst das ersetzte vordere Wort das hintere frei
+                    vorher, t = t, self._rx.sub(self._name, t)
+                    if t == vorher:
+                        break
+                t = self._ort_mail(t)    # ein Name kann eine Zahl oder Adresse verdeckt haben (Name-52.12, -Name@web.de)
+        return t
+
+    def _ort_mail(self, t):
         t = _SCHL.sub(lambda m: m.group(1) + self._rund(m.group(2)), t)
         t = _WORTE.sub(lambda m: m.group(1) + self._rund(m.group(2)) + m.group(3) + self._rund(m.group(4)), t)
         if self.orte:
@@ -363,16 +389,6 @@ class Weitergabe:
             t = _MAIL.sub(self._zaehl('<mail>'), t)
         if _AUSSEN_KURZ.search(t):   # der lange Ausdruck nur, wo eine Endung steht
             t = _AUSSEN.sub(self._zaehl('<adresse>'), t)
-        for rx in (_VON_TEXT, _FUER, _ANGEFORDERT, _NUTZER_JSON):
-            t = rx.sub(self._person, t)
-        t = _VON_JSON.sub(self._person if von else self._bekannt, t)
-        t = _ENT.sub(self._ent, t)
-        if self._rx is None:
-            self._bauen()
-        if self._rx:
-            k = t.lower()
-            if any(f in k for f in self._je):
-                t = self._rx.sub(self._name, t)
         return t
 
     def _zaehl(self, neu):
@@ -392,6 +408,11 @@ class Weitergabe:
             self.entity[m.group(0)] = 'name_%d' % self.entity_n
         return m.group(1) + self.entity[m.group(0)]
 
+    def nummern(self, b):
+        """PROTOKOLL_ZUEGIG_V1: die Nummern (name_7), die im fertigen Teil der App schon stehen, vergibt der andere Teil nicht noch einmal."""
+        for m in _ENT_FERTIG.finditer(b):
+            self.entity_n = max(self.entity_n, int(m.group(1)))
+
     def binaer(self, b):
         """Bytes eines Mitschnitts (pickle, ausgepackt): jede Zeichenkette wie ein Text, Koordinaten als Zahl gerundet; ohne Fund dieselben Bytes.
         ValueError, wenn es kein lesbares pickle ist -- dann gehoert es nicht ins Paket."""
@@ -404,7 +425,11 @@ class Weitergabe:
         if not schritte or schritte[-1][2] + 1 != len(b):
             raise ValueError('nach dem pickle steht noch etwas')
         ende = [p for _o, _a, p in schritte[1:]] + [len(b)]
-        merk = {}
+        if self._rx is None:
+            self._bauen()
+        merk = self._merk   # PROTOKOLL_ZUEGIG_V1: dieselben Namen und Texte stehen in jedem Mitschnitt, einmal pruefen genuegt
+        if len(merk) > MERK_MAX:
+            merk.clear()
         for (op, arg, p), q in zip(schritte, ende):
             if op.name == 'FRAME':   # nur eine Lesehilfe; ihre Laenge stimmte nach dem Ersetzen nicht mehr
                 aus.append(b[wo:p])

@@ -261,9 +261,9 @@ const GERAET_TON = { "l\u00e4uft": "gruen", "gesperrt": "orange", "Fehler": "rot
 const KURVE_SLOT_MS = 300000;      // 5 min
 
 const WORT = {
-  unavailable: "nicht verf\u00fcgbar",
+  unavailable: "Messwert fehlt",
   unknown: "unbekannt",
-  fehlt: "nicht verf\u00fcgbar",
+  fehlt: "Messwert fehlt",
   uneinheitlich: "nicht summierbar",
   ohne: "ohne Messwert",   // OHNE_MESSWERT_V1: dem Ding ist kein Wert zugeordnet -- kein Fehler
 };
@@ -2838,7 +2838,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     setzeText(x.el.z, s.zahl);
     const leer = s.st !== "ok";
     if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
-    setzeText(x.el.alter, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+    setzeText(x.el.alter, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
     if (x.art === "chip") return;
     if (x.el.wasE) setzeText(x.el.wasE, s.was === undefined ? x.def.was : s.was);
     setzeText(x.el.wort, s.wort);   // ohne Hauptwert kein Wort (nie ein falsches 'kein Bezug')
@@ -2892,7 +2892,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
     setzeText(x.el.was, s.was);
     setzeText(x.el.wort, s.wort);
-    setzeText(x.el.alter, s.fehlt ? "Wert fehlt" : alterT(s.lc));
+    setzeText(x.el.alter, s.fehlt ? "nicht gefunden" : alterT(s.lc));
     for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], s.unter[i] || null);
     if (s.ton !== x.tonAlt) {
       if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
@@ -2902,11 +2902,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
   _uhrTick() {
     if (!this._modell) return;
-    for (const g of this._gruppen) { const s = this._stand(g.x); setzeText(g.x.el.alter, s.fehlt ? "Wert fehlt" : alterT(s.lc)); }
+    for (const g of this._gruppen) { const s = this._stand(g.x); setzeText(g.x.el.alter, s.fehlt ? "nicht gefunden" : alterT(s.lc)); }
     for (const x of this._modell.ansichten) {
       if (!x.el || !x.el.alter) continue;
       const s = this._stand(x);
-      setzeText(x.el.alter, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+      setzeText(x.el.alter, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
     }
     if (this._dlg) this._dialogWerte();
     this._altTakt(true);   // ALTTEXT_V1: "vor x min" im alten Bild laeuft mit der Uhr
@@ -2978,13 +2978,27 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       window.setTimeout(() => sp.classList.remove("laeuft"), 8000);
     }), fehler);
   }
+  // MELDUNG_KLAR_V1 (Nutzer 25.12.: "unvollstaendig und mir voellig unklar was zu tun ist"): das alte Bild kuerzt die Meldung auf eine Zeile. Hier ist Platz: was los ist und was
+  // zu tun ist (Attribut klar am Systemcheck der Integration); kennt sie den Satz nicht, steht er wenigstens ganz da.
+  _ganzerSatz(t) {
+    if (!/\u2026$/.test(t)) return t;
+    const v = t.slice(0, -1).trim(), Z = (this._hass && this._hass.states) || {};
+    let roh = "";
+    for (const id of Object.keys(Z)) {
+      if (id.indexOf("sensor.") !== 0) continue;
+      const a = Z[id].attributes || {};
+      for (const k of Array.isArray(a.klar) ? a.klar : []) if (k && typeof k.roh === "string" && k.roh.replace(/^Wird beobachtet: /, "").indexOf(v) === 0) return k.was + " " + k.tun;
+      for (const s of [].concat(Array.isArray(a.befunde) ? a.befunde : [], Array.isArray(a.hinweise) ? a.hinweise : [])) if (!roh && typeof s === "string" && s.replace(/^Wird beobachtet: /, "").indexOf(v) === 0) roh = s;
+    }
+    return roh || t;
+  }
   _altSetzen(ziel, zeilen) {
     if (ziel === "kopf:status" || ziel === "kopf:wetter" || ziel === "kopf:fehler") {
       // je Teil EINE Zeile: die Stuecke nach Spalte (40 px) und Hoehe, mit " \u00b7 " getrennt (Wetter: heute, dann morgen)
       const e = [].concat(...zeilen).sort((a, b) => Math.round(a.x / 40) - Math.round(b.x / 40) || a.y - b.y);
       const tipp = this._kopfTipp(ziel);
       const aktion = this._kopfAktion(ziel);   // GESEHEN_KLICK_V1
-      const sig = JSON.stringify(e) + "|" + tipp + "|" + (aktion ? aktion.text + aktion.script : "");
+      const sig = JSON.stringify(e) + "|" + (ziel === "kopf:status" ? e.map((x) => this._ganzerSatz(x.t)).join("|") : "") + tipp + "|" + (aktion ? aktion.text + aktion.script : "");
       if (this._altSig[ziel] === sig) return;
       this._altSig[ziel] = sig;
       let d = this._altKopf.querySelector('[data-kopf="' + ziel.slice(5) + '"]');
@@ -3005,7 +3019,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const kinder = [];
       e.forEach((x, i) => {
         if (i) kinder.push(document.createTextNode(" \u00b7 "));
-        const sp = altSpan(x);
+        const sp = altSpan(ziel === "kopf:status" ? Object.assign({}, x, { t: this._ganzerSatz(x.t) }) : x);
         if (aktion && x.t === aktion.text) {   // GESEHEN_KLICK_V1: dieses Stueck ist ein Knopf (das Antippen der Zeile oeffnet es nicht)
           sp.classList.add("a-knopf");
           sp.setAttribute("role", "button");
@@ -3756,21 +3770,21 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const s = this._stand(ds.x);
       setzeText(ds.z, s.zahl);
       setzeText(ds.w, s.wort);
-      setzeText(ds.a, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+      setzeText(ds.a, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
     }
     for (const z of this._dlgZeilen || []) {
-      if (z.teil) { const s = this._stand(z.teil); setzeText(z.w, s.zahl + (s.wort ? " \u00b7 " + s.wort : "")); setzeText(z.a, s.st === "fehlt" ? "Wert fehlt" : alterT(s.lc)); continue; }
+      if (z.teil) { const s = this._stand(z.teil); setzeText(z.w, s.zahl + (s.wort ? " \u00b7 " + s.wort : "")); setzeText(z.a, s.st === "fehlt" ? "nicht gefunden" : alterT(s.lc)); continue; }
       const w = this._wert(z.d, z.f);
       if (z.glied >= 0) {
         const t = w.teile && w.teile[z.glied];
         if (!t) continue;
         setzeText(z.n, t.name || t.id);
         setzeText(z.w, fEinheit({ st: t.st, n: t.n, s: t.s, einheit: t.einheit || z.d.rollen[z.f].einheit || "" }));
-        setzeText(z.a, t.st === "fehlt" ? "Wert fehlt" : alterT(t.lc));
+        setzeText(z.a, t.st === "fehlt" ? "nicht gefunden" : alterT(t.lc));
         setzeText(z.q, quelleText(null, t.id, t.st));
       } else {
         setzeText(z.w, fEinheit(w));
-        setzeText(z.a, w.st === "fehlt" ? "Wert fehlt" : alterT(w.lc));
+        setzeText(z.a, w.st === "fehlt" ? "nicht gefunden" : alterT(w.lc));
         const r = z.d.rollen[z.f] || {};
         setzeText(z.q, (Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st))
           + (w.abzug_w !== undefined ? ABZUG_WORT : ""));   // PV_OHNE_ZUSATZAKKU_V1

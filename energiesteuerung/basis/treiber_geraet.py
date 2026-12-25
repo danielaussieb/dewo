@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V22'   # V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V23'   # V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -225,6 +225,15 @@ FS_STANDARD_S = 120.0                     # FS_PROGRAMM_V1: so lange muss der St
 FS_NEU_S = 6 * 3600.0                     # FS_PROGRAMM_V1: eine neue Wahl so lange nach der Uebernahme ist ein neuer Lauf
 FS_AUS = ('off', 'power_off', 'inactive')  # NACH_LAUF_V2: ganz aus
 FS_TUER_TEXT = 'T\u00fcr ist offen'          # wie programm.py TUER_AUF
+NACHLADEN = True   # NACHLADEN_V1 (25.12.2026): manche Schalter gehen als Schutz nach fester Zeit von selbst aus (Shelly Auto-Aus, Steckdosen mit Abschalttimer). Der Treiber merkt sich,
+                   # wie lange das Geraet nach unserem Ein lief; zweimal dieselbe Zeit = eigene Abschaltung. Danach schickt er das Ein nach 40 % der Zeit noch einmal. Der Schutz im
+                   # Geraet bleibt: faellt die App aus, geht es wie bisher aus. Startet das Ein den Zaehler nicht neu, merkt er das am naechsten Aus und laesst es.
+                   # Nur an Geraeten, die gefahrlos laenger laufen duerfen (nachladbar).
+                   # Rueckweg: sed -i 's/^NACHLADEN = True/NACHLADEN = False/' basis/treiber_geraet.py
+NACHLADEN_NACH = 0.4         # Anteil der Zeit bis zum naechsten Ein; nicht die Haelfte, sonst fiele das zweite genau auf das Aus
+NACHLADEN_MIN_S = 300.0      # kuerzere Laeufe sagen nichts
+NACHLADEN_TOL = (20.0, 0.02, 60.0)   # gleich lang: auf 20 s oder 2 %, hoechstens 60 s (HA fragt manche Steckdosen nur alle 30 s)
+NACHLADEN_NEU_S = 86400.0    # wirkte das Ein zweimal nicht, wird es nach einem Tag wieder versucht
 ANSAGE = True   # GERAET_ANGESAGT_V1 (P1-C29, Paket 49): die Integration fragt alle 30 s. Starb die App in den Sekunden nach dem Einschalten, kannte ihr Schutz das nicht, und das Geraet
                 # blieb an. Jetzt nennt der Kanal den neuen Wert vorher (stellt_hier); gesendet wird, sobald die Integration danach gefragt hat (1 bis 2 min). Zurueckstellen wartet nie.
                 # Rueckweg: sed -i 's/^ANSAGE = True/ANSAGE = False/' basis/treiber_geraet.py
@@ -852,6 +861,13 @@ def normal_an(g):   # NORMAL_AN_V1: der Normalzustand eines Schalters ohne Profi
 def waerme_bauart(g):   # STROMHEIZUNG_V1: 'speicher' | 'raum' | None (keine Stromheizung)
     w = (g or {}).get('waerme')
     return w.get('bauart') if STROMHEIZUNG and isinstance(w, dict) and w.get('bauart') in ('speicher', 'raum') else None
+
+
+def nachladbar(g):   # NACHLADEN_V1: nur, was gefahrlos laenger laufen darf (Luefter, Umwaelzpumpe, Pool, Entfeuchter)
+    """Alles andere bleibt aussen vor: an Heizung, Heizstab, Boiler, Waermepumpe, Ladeschalter und einem unbekannten eigenen Schalter ist ein Abschalttimer
+    ein Schutz, und ein taegliches Aus um dieselbe Zeit saehe dort aus wie die eigene Abschaltung (Zweitpruefer 25.12.)."""
+    z = (g or {}).get('ziel') or {}
+    return waerme_bauart(g) is None and z.get('speicher') is None and (z.get('art') == 'waerme_verschieben' or (z.get('art') == 'ueberschuss' and g.get('vorlage') == 'pool_entfeuchter'))
 
 
 def normal_kontakt(g):   # NORMAL_AN_V1: der Normalwert eines Kontakts ('off' wie bisher, 'on' bei normal an)
@@ -2658,6 +2674,7 @@ class GeraetTeil(object):
         self._werte, self._E, self._z, self._ok, self._motor, self._fremd = {}, None, {}, False, None, None
         self._abgelaufen, self._diff, self._jetzt, self._fremd_text = [], [], None, None
         self._unlesbar, self._pausiert, self._fz = [], {}, None
+        self._laden = []   # NACHLADEN_V1
         self._angesagt, self._ansage_wartet, self._ansage_text = {}, False, ANSAGE_GRUND   # GERAET_ANGESAGT_V1
 
     # --- Hilfen ---
@@ -2726,6 +2743,72 @@ class GeraetTeil(object):
 
     def kontakte(self):
         return (self.g.get('schalten') or {}).get('kontakte') or []
+
+    # --- NACHLADEN_V1 (kz['selbst']: dauer = nach so vielen Sekunden geht das Geraet von selbst aus, lief = der letzte Lauf bis zum fremden Aus, geladen = wann
+    #     das Ein zuletzt noch einmal hinausging, geht = True/False/None: startet ein erneutes Ein den Zaehler neu?) ---
+    laedt_nach = True
+
+    def _selbst_aus(self, kz, aus_um, hin, kid):
+        """das Geraet ging aus, ohne dass wir es waren -> True, wenn es seine eigene Abschaltung war"""
+        S = dict(kz['selbst']) if isinstance(kz.get('selbst'), dict) else {}
+        an, geladen = _zahl(kz.get('lauf_start')), _zahl(S.pop('geladen', None))
+        T, vor = _zahl(S.get('dauer')), _zahl(S.get('lief'))
+        gleich_ = lambda a, b: abs(a - b) <= min(NACHLADEN_TOL[2], max(NACHLADEN_TOL[0], NACHLADEN_TOL[1] * b))   # noqa: E731
+        if not NACHLADEN or aus_um is None or an is None:
+            return False
+        if geladen is None or geladen < an:
+            geladen = None
+        lief = aus_um - (an if geladen is None else geladen)
+        if T is not None and geladen is not None and gleich_(aus_um - an, T):   # aus zur alten Zeit: das erneute Ein hat nichts bewirkt
+            S['fehl'] = int(S.get('fehl') or 0) + 1
+            if S['fehl'] >= 2:   # einmal kann der Befehl verloren gegangen sein
+                S.update(geht=False, fehl_um=self._jetzt or self.uhr())
+            hin.append('%s: geht nach %.0f min von selbst aus, erneutes Einschalten verlaengert das nicht' % (kid, T / 60.0))
+        elif T is not None and gleich_(lief, T):
+            pass
+        elif geladen is None and lief >= NACHLADEN_MIN_S:
+            if vor is not None and gleich_(lief, vor):
+                S.update(dauer=round((lief + vor) / 2.0, 1), geht=None, fehl=0)
+                hin.append('%s: geht nach %.0f min von selbst aus (Schutz im Geraet) -- wird ab jetzt rechtzeitig nachgeladen' % (kid, S['dauer'] / 60.0))
+                T = S['dauer']
+            S['lief'] = round(lief, 1)
+            if T is None or not gleich_(lief, T):
+                kz['selbst'] = S
+                return False
+        else:
+            kz['selbst'] = S
+            return False
+        kz['selbst'] = S
+        return True
+
+    def _nachladen(self, E, zustand):
+        """-> [(entity, kid)]: diese laufenden Kontakte brauchen jetzt ein erneutes Ein, sonst gehen sie von selbst aus"""
+        if not nachladbar(self.g):
+            return []
+        if not NACHLADEN or self.art() != 'schalter' or normal_kontakt(self.g) != 'off' or ist_einmal(self.g) or self._motor or self._abgelaufen or self._fremd or not self.laedt_nach or (isinstance(self.probe, dict) and self.probe.get('aktiv')):
+            return []
+        t, L = self._jetzt or self.uhr(), []
+        for k in self.kontakte():
+            kz = (zustand.get('g_kontakte') or {}).get(k['id']) or {}
+            S = kz.get('selbst')
+            an = _zahl(kz.get('lauf_start'))
+            if not isinstance(S, dict) or _zahl(S.get('dauer')) is None or an is None or k['id'] in self._pausiert or k['id'] in self._unlesbar:
+                continue
+            if (E.get('soll') or {}).get(k['id']) != 'on' or kz.get('geschrieben') != 'on' or _state(self._werte, k['entity']) != 'on':
+                continue
+            T, geladen = _zahl(S['dauer']), _zahl(S.get('geladen'))
+            if geladen is None or geladen < an:
+                geladen = None
+            spaet = T + max(NACHLADEN_TOL[0], NACHLADEN_TOL[1] * T) + 90.0   # 90 s: ein Aus meldet HA mit Verzug
+            if geladen is not None and t - an > spaet and S.get('geht') is None:
+                S.update(geht=True, fehl=0)   # laeuft ueber die alte Zeit hinaus
+            if S.get('geht') is False and t - (_zahl(S.get('fehl_um')) or 0.0) > NACHLADEN_NEU_S:
+                S.update(geht=None, fehl=1)
+            if t - (an if geladen is None else geladen) > spaet:   # laeuft laenger, ohne dass wir nachgeladen haben: diese Abschaltung gibt es nicht mehr
+                kz.pop('selbst', None)
+            elif S.get('geht') is not False and t - (an if geladen is None else geladen) >= NACHLADEN_NACH * T:
+                L.append((k['entity'], k['id']))
+        return L
 
     # --- Schnittstelle des Rahmens ---
     def faehigkeiten(self):
@@ -2849,6 +2932,8 @@ class GeraetTeil(object):
                     if v is not None and st != v:
                         hin.append('%s: Befehl %s noch nicht angekommen' % (k['id'], v))
                     bis_ = _zahl(kz.get('bis'))
+                    if g == 'on' and st == no == 'off' and not ist_einmal(self.g) and nachladbar(self.g):   # NACHLADEN_V1
+                        self._selbst_aus(kz, lc, hin, k['id'])
                     for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis', 'lauf_start'):
                         kz.pop(x, None)
                     if (g == nn and st == no and hm is not None and waerme_bauart(self.g)   # STROMHEIZUNG_V1: jemand hat unser Heizen/Sperren zurueckgenommen -- das gilt hand_min
@@ -3172,7 +3257,8 @@ class GeraetTeil(object):
                 E['grund'] = '%s%s%s' % (E['grund'], ''.join('; %s: Hand ruht' % x for x in sorted(self._pausiert)),
                                          ''.join('; %s: unlesbar' % x for x in self._unlesbar))
         self._ablage_sync(zustand.get('g_zahl') or {})
-        return bool(self._diff)
+        self._laden = self._nachladen(E, zustand)
+        return bool(self._diff or self._laden)
 
     # --- GERAET_ANGESAGT_V1 ---
     def _neu_gestellt(self, zustand):
@@ -3255,6 +3341,11 @@ class GeraetTeil(object):
                 kz['verlangt'], kz['verlangt_wand'] = z_, self.uhr()
                 self.speichern()
                 self._dienst(eid, z_, gesendet)
+            for eid, kid in self._laden:   # NACHLADEN_V1: kein neuer Start, nur der Zaehler im Geraet
+                if ((self.ha.zustand(eid) or {}).get('state')) != 'on':   # eben hat es jemand ausgeschaltet
+                    continue
+                self._dienst(eid, 'on', gesendet)
+                KZ[kid]['selbst']['geladen'] = self.uhr()
         return {'ok': True, 'gesendet': gesendet}
 
     def zuruecklesen(self, soll, zustand):
@@ -3637,6 +3728,8 @@ BA_SPAET_S = 600.0   # BA_SPAET_V1: so lange gilt ein gesendeter, nicht zurueckg
 
 class BetriebsartTeil(GeraetTeil):
     """BETRIEBSART_V1: ein Geraet mit Betriebsarten -- GeraetTeil mit gedachten Kontakten (Kopf oben)."""
+
+    laedt_nach = False   # NACHLADEN_V1: eine Betriebsart hat keinen Abschalttimer
 
     def __init__(self, ha, geraet, name, **k):
         super(BetriebsartTeil, self).__init__(ha if isinstance(ha, _BaHa) else _BaHa(ha), geraet, name, **k)
@@ -6746,6 +6839,72 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     h.schlaf(60)
     e, tl = lauf(L, h, o, ap, teil=tl)
     chk('L12 Auto-Off im Shelly (fremdes Aus) -> keine Hand, wieder an (%s)' % e['status'][:60], h.log[-1][2] == 'turn_on' and len(h.log) == 2)
+    # NACHLADEN_V1: ein Schalter mit Auto-Aus nach aus_s; neu: ein erneutes Ein startet seinen Zaehler neu
+    def selbst(g_, W_, e_, minuten, aus_s, neu=True, stoer=None, ap_=ap):
+        hs, os_ = welt(g_, W_)
+        tl_, ab_, an_min, z_ = None, [None], 0, []
+
+        def nach(*_a):
+            n_ = hs.log[-1]
+            if json.loads(n_[3]).get('entity_id') == e_:
+                ab_[0] = None if n_[2] == 'turn_off' else hs.t if ab_[0] is None or (neu((hs.t - T0.timestamp()) / 60.0) if callable(neu) else neu) else ab_[0]
+        hs.nach_dienst = nach
+        for m_ in range(minuten):
+            ziel = hs.t + 60.0
+            if aus_s and ab_[0] is not None and hs.z[e_]['state'] == 'on' and ab_[0] + aus_s <= ziel:
+                hs.t = ab_[0] + aus_s
+                hs.setze(e_, 'off')
+                z_.append(m_)
+                ab_[0] = None
+            hs.t = ziel
+            for x_ in hs.z:   # Fuehler frisch halten
+                hs.z[x_]['lu'] = hs.t
+            if stoer:
+                stoer(m_, hs)
+            motor(hs)
+            _e, tl_ = lauf(g_, hs, os_, ap_, teil=tl_)
+            an_min += hs.z[e_]['state'] == 'on'
+        zk_ = (rahmen.json_lesen(os.path.join(os_, g_['stellweg'], 'zustand.json'))[0] or {}).get('g_kontakte', {})
+        return z_, [round((x_[0] - T0.timestamp()) / 60.0) for x_ in hs.log if x_[2] == 'turn_on'], next(iter(zk_.values()), {}), hs
+    r1_ = selbst(L, luefter_welt(), S, 420, 3600.0)
+    chk('NACHLADEN_V1: nach zwei gleich langen Laeufen kennt die App die eigene Abschaltung, danach laeuft das Geraet durch (Aus bei %s, Ein bei %s, %s)' % (r1_[0], r1_[1], r1_[2].get('selbst')),
+        len(r1_[0]) == 2 and abs(r1_[2]['selbst']['dauer'] - 3600.0) < 5 and r1_[2]['selbst']['geht'] is True and len(r1_[1]) <= 3 + 13 and r1_[3].z[S]['state'] == 'on')
+    chk('NACHLADEN_V1: Nachladen ist kein neuer Start (%s)' % r1_[2].get('starts'), r1_[2]['starts'][1] == 3)
+    r2_ = selbst(L, luefter_welt(), S, 420, 3600.0, neu=False)
+    chk('NACHLADEN_V1: startet das Ein den Zaehler nicht neu, merkt er es am naechsten Aus und laesst es (Aus bei %s, Ein bei %s)' % r2_[:2], len(r2_[0]) == 6 and r2_[2]['selbst']['geht'] is False and len(r2_[1]) == 7 + 4)
+    r7_ = selbst(L, luefter_welt(), S, 1900, 3600.0, neu=lambda m_: m_ > 400)
+    chk('NACHLADEN_V1: wirkt es spaeter doch, findet er das nach einem Tag (Aus bei %s, %s)' % (r7_[0][-2:], r7_[2].get('selbst')), r7_[2]['selbst']['geht'] is True and 1600 < r7_[0][-1] < 1850)
+    r3_ = selbst(L, luefter_welt(), S, 300, None)
+    chk('NACHLADEN_V1: ohne eigene Abschaltung ein einziges Ein', r3_[1] == [1] and 'selbst' not in r3_[2])
+    r4_ = selbst(L, luefter_welt(), S, 400, None, stoer=lambda m_, h_: h_.setze(S, 'off') if m_ in (40, 130, 290) else None)
+    chk('NACHLADEN_V1: von Hand zu verschiedenen Zeiten aus -> nichts gelernt (%s)' % r4_[2].get('selbst'), len(r4_[1]) == 4 and 'dauer' not in r4_[2].get('selbst', {}))
+    r5_ = selbst(L, luefter_welt(), S, 300, 3600.0, stoer=lambda m_, h_: h_.setze('input_boolean.test_l_automatik', 'off') if m_ == r1_[1][4] - 1 else None)   # genau, wenn das Nachladen faellig waere
+    chk('NACHLADEN_V1: soll das Geraet aus sein, wird nicht nachgeladen (%s)' % r5_[1], r5_[3].z[S]['state'] == 'off' and r5_[1] == r1_[1][:4])
+    hw_, ow_ = welt(L, luefter_welt())
+    tw_ = GeraetTeil(hw_, L, 'x', uhr=hw_.uhr)
+    tw_._reset()
+    hw_.setze(S, 'on')
+    zw_ = {'g_kontakte': {'luefter': {'geschrieben': 'on', 'lauf_start': hw_.t - 1800.0, 'selbst': {'dauer': 3600.0}}}}
+    def faellig_(probe_):
+        tw_.probe, tw_._werte, tw_._jetzt = probe_, {S: hw_.zustand(S)}, hw_.t
+        aus_ = tw_._nachladen({'soll': {'luefter': 'on'}}, zw_)
+        return aus_
+    chk('NACHLADEN_V1: ein alter Auftrag des Geraete-Tests stoert nicht, ein laufender schon', faellig_({'aktiv': False}) == [(S, 'luefter')] and faellig_({'aktiv': True}) == [])
+    nl_ = lambda art_, **x_: nachladbar(dict({'ziel': dict({'art': art_}, **({'speicher': 'd2'} if x_.pop('sp', None) else {}))}, **x_))   # noqa: E731
+    chk('NACHLADEN_V1: nur, was gefahrlos laenger laeuft', nl_('waerme_verschieben') and nl_('ueberschuss', vorlage='pool_entfeuchter') and not any((
+        nl_('temperatur_halten'), nl_('speicher'), nl_('frist'), nl_('ueberschuss'), nl_('ueberschuss', vorlage='eigener_schalter'), nl_('ueberschuss', vorlage='pool_entfeuchter', sp=1),
+        nl_('waerme_verschieben', waerme={'bauart': 'raum'}), nachladbar(None))))
+    tw_.g = dict(L, ziel=dict(L['ziel'], art='temperatur_halten'))
+    chk('NACHLADEN_V1: am Heizstab wird nie nachgeladen', faellig_(None) == [])
+    tw_.g = L
+    tw_._laden = faellig_(None)
+    hw_.setze(S, 'off')
+    tw_.schreiben(None, None, zw_)
+    chk('NACHLADEN_V1: eben von Hand ausgeschaltet -> kein Ein', hw_.log == [])
+    globals()['NACHLADEN'] = False
+    r6_ = selbst(L, luefter_welt(), S, 300, 3600.0)
+    globals()['NACHLADEN'] = True
+    chk('NACHLADEN_V1: Rueckweg wie bisher', len(r6_[0]) == 4 and len(r6_[1]) == 5 and 'selbst' not in r6_[2])
     # Hand: jemand schaltet an, die Regel will aus -> PAUSE 60 min
     h.setze('input_boolean.test_l_automatik', 'off')
     h.schlaf(60)
@@ -11877,6 +12036,10 @@ def _selbsttest_probe_wp(chk, mo, welt, lauf, minute, kan, zst, dn, welten, ents
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("gleich_(aus_um - an, T):   # aus zur alten Zeit", "False:   # aus zur alten Zeit", 'NACHLADEN_V1: merkt, wenn es nichts bewirkt'),
+    ("        if not nachladbar(self.g):", "        if False:", 'NACHLADEN_V1: hebt den Schutz einer Heizung auf'),
+    (">= NACHLADEN_NACH * T:\n", ">= 9 * T:\n", 'NACHLADEN_V1: laedt rechtzeitig nach'),
+    ("if vor is not None and gleich_(lief, vor):", "if vor is not None:", 'NACHLADEN_V1: nur gleich lange Laeufe zaehlen'),
     ("            zustand['g_start'] = {'um': um, 'seit': seit, 'lief': lief}\n", "            pass\n", 'TEST_START_V1: der Start des Tests zaehlt nicht als gesendet'),
     ("        einmal = bool(F.get('test') or fs_programm", "        einmal = bool(fs_programm", 'TEST_START_V1: der Knopf wird nach dem Test noch einmal gedrueckt'),
     ("    if dr_ and not F_.get('test') and any(", "    if dr_ and any(", 'TEST_START_V1: der Start des Tests zaehlt als Start der Automatik'),

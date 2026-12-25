@@ -52,6 +52,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _umbenannt.starten(hass, entry)
     except Exception:   # noqa: BLE001
         _gesicht.LOGGER.exception('Umbenannt: nicht gestartet')
+    try:   # UEBERNOMMEN_V1
+        from . import uebernommen as _uebernommen
+        await _uebernommen.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Uebernommen: nicht gestartet')
     if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
         try:
             from . import einrichten as _einrichten
@@ -81,5 +86,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     await _gesicht.vor_dem_loeschen(hass, entry)   # WEG_ZURUECK_V1, NUR_ZEIGEN_V1
     await Store(hass, _gesicht.PROFIL_STORE_FASSUNG, _gesicht.PROFIL_STORE).async_remove()
+    await Store(hass, 1, _gesicht.GESEHEN_STORE).async_remove()   # GESEHEN_TEST_V1
     await _urlaub.entfernen(hass)   # URLAUB_ALLE_V1
     await _umbenannt.entfernen(hass)   # UMBENANNT_V1
+    from . import uebernommen as _uebernommen
+    await _uebernommen.entfernen(hass)   # UEBERNOMMEN_V1

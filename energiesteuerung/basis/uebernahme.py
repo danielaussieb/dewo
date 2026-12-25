@@ -388,6 +388,86 @@ def zaehlen(U):
     return sorted(n.items())
 
 
+def einzeln(KAT, vor, nach, sw_vor, sw_nach):
+    """UEB_KLARTEXT_V1 (25.12.2026, Nutzer nach dem Uebernehmen: mir ist nicht klar, was uebernommen ist und was nicht), rein: der geltende Standort vorher und nachher ->
+    {'anders': [[art, schluessel, alt, neu]], 'gleich': [Teil]}. art: teil, wert (Rolle; Sensoren wie der Mensch sie gewaehlt hat), richtung, umrechnung (Aufschlag, Faktor), angabe, geraet, geraet_mehr (sonst etwas am Geraet), baustein,
+    ziel, steller; None = nichts.
+    Geht nur an die Oberflaeche dieses Hauses, nie ins Protokoll."""
+    K = KAT.get('eintraege') or {}
+    pf = {(e.get('platz'), e.get('feld')): k for k, e in K.items() if e.get('gruppe') == 'rolle' and e.get('platz')}
+    vor = vor if isinstance(vor, dict) else {}
+    fuer = lambda S: [d for d in S.get('dinge') or [] if isinstance(d, dict)]
+    A, B = {}, {}
+    for d in fuer(vor):
+        A[d.get('platz') or 'ding_%s' % d.get('id')] = d
+    for d in fuer(nach):
+        B[d.get('platz') or 'ding_%s' % d.get('id')] = d
+    name = lambda d: str(d.get('text') or d.get('name') or d.get('id') or '')[:80]
+
+    def quelle(S, k, w):
+        f = (S.get('normierung') or {}).get(k)
+        f = f if isinstance(f, dict) else {}
+        L = [f['quelle']] if isinstance(f.get('quelle'), str) else [x for x in f.get('summe') or f.get('paar') or () if isinstance(x, str)]
+        L = L or [x for x in (w if isinstance(w, list) else [w]) if isinstance(x, str) and x]
+        return sorted(L) or None
+
+    def gedreht(S, k):
+        f = (S.get('normierung') or {}).get(k)
+        return k in (S.get('umkehren') or ()) or isinstance(f, dict) and f.get('umkehren') is True
+
+    def rechnet(S, k):   # was die Normierung ausser Quelle und Richtung tut; 0, nein und Faktor 1 tun nichts
+        f = (S.get('normierung') or {}).get(k)
+        return {n: x for n, x in f.items() if n not in ('quelle', 'summe', 'paar', 'umkehren') and x not in (None, False, 0, '') and not (n == 'faktor' and x == 1)} or None if isinstance(f, dict) else None
+
+    def womit(g):
+        L, offen = [], [(g or {}).get('schalten')]
+        while offen:
+            x = offen.pop()
+            if isinstance(x, dict):
+                L += [x['entity']] if isinstance(x.get('entity'), str) else []
+                offen += list(x.values())
+            elif isinstance(x, list):
+                offen += x
+        return sorted(set(L))
+    U, gleich = [], []
+    for p in list(A) + [p for p in B if p not in A]:
+        a, b = A.get(p), B.get(p)
+        if a is None or b is None:
+            U.append(['teil', p, None if a is None else name(a), None if b is None else name(b)])
+            continue
+        n = len(U)
+        ra, rb = a.get('rollen') or {}, b.get('rollen') or {}
+        for f in sorted(set(ra) | set(rb)):
+            k = pf.get((p, f), '%s/%s' % (p, f))
+            qa, qb = quelle(vor, k, ra.get(f)), quelle(nach, k, rb.get(f))
+            if qa != qb:
+                U.append(['wert', k, qa, qb])
+            elif qb and gedreht(vor, k) != gedreht(nach, k):
+                U.append(['richtung', k, gedreht(vor, k), gedreht(nach, k)])
+            elif qb and rechnet(vor, k) != rechnet(nach, k):
+                U.append(['umrechnung', k, rechnet(vor, k), rechnet(nach, k)])
+        ka, kb = a.get('kennwerte') or {}, b.get('kennwerte') or {}
+        U += [['angabe', '%s.%s' % (p, k), ka.get(k), kb.get(k)] for k in sorted(set(ka) | set(kb)) if ka.get(k) != kb.get(k)]
+        wa, wb = womit(a.get('geraet')), womit(b.get('geraet'))
+        if (a.get('geraet') or {}).get('vorlage') != (b.get('geraet') or {}).get('vorlage') or a.get('stellweg') != b.get('stellweg') or wa != wb:
+            U.append(['geraet', p, wa or None, wb or None])   # worueber geschaltet wird: die Entities
+        elif (a.get('geraet') or {}) != (b.get('geraet') or {}):
+            U.append(['geraet_mehr', p, None, None])
+        if p == 'hausakku':   # die anderen Bausteine folgen aus den Teilen und dem Steller
+            na, nb = ((S.get('bausteine') or {}).get('netzladen') is True for S in (vor, nach))
+            U += [['baustein', 'netzladen', na, nb]] if na != nb else []
+        if len(U) == n:
+            gleich.append(p)
+    ga, gb = ({x.get('id'): name(x) for x in S.get('nur_gezeigt') or () if isinstance(x, dict) and x.get('id') not in A and x.get('id') not in B} for S in (vor, nach))
+    U += [['teil', i, ga.get(i), gb.get(i)] for i in sorted({*ga, *gb}, key=str) if (i in ga) != (i in gb)]   # Solarthermie, Pelletkessel ...: die App zeigt sie nur, im Haus sind sie trotzdem neu oder weg
+    za, zb = vor.get('ziele') or {}, nach.get('ziele') or {}
+    vg = lambda z: ((KAT.get('ziele') or {}).get(z) or {}).get('vorgabe')
+    U += [['ziel', z, za.get(z, vg(z)), zb.get(z, vg(z))] for z in sorted(set(za) | set(zb)) if za.get(z, vg(z)) != zb.get(z, vg(z))]
+    st = lambda M, s: (M or {}).get(s) or 'niemand'
+    U += [['steller', s, st(sw_vor, s), st(sw_nach, s)] for s in sorted(set(sw_vor or {}) | set(sw_nach or {})) if st(sw_vor, s) != st(sw_nach, s)]
+    return {'anders': U, 'gleich': [[p, name(B[p])] for p in gleich]}
+
+
 def selftest(kat_pfad=None):
     """UEBERNAHME_V1: mit dem Katalog der App (anlage/katalog.json neben basis/) und basis/anlage.py (steller_mit, pruefe_mit)."""
     import importlib.util
@@ -506,6 +586,11 @@ def selftest(kat_pfad=None):
     ck(json.dumps(P, sort_keys=True) == P0 and json.dumps(SE, sort_keys=True) == SE0, '6 Basis und Entwurf bleiben unberuehrt')
     ck(leerer_standort({'standort': 'Pruefstandort X'})['standort'] == EIGEN_NAME and leerer_standort(None)['standort'] == EIGEN_NAME, '7 leerer Standort heisst nie Pruefstandort')
     ck(zaehlen([('a', 1), ('b', 2), ('a', 3)]) == [('a', 2), ('b', 1)], '8 zaehlen')
+    z10 = lambda *N: {'dinge': [], 'nur_gezeigt': [{'id': n_, 'name': n_.title(), 'grund': g_} for n_, g_ in N]}
+    e10 = lambda a_, b_: einzeln(KAT, a_, b_, {}, {})['anders']
+    ck(e10(z10(('pellet', 'x')), z10(('pellet', 'y'), ('solarthermie', 'x'))) == [['teil', 'solarthermie', None, 'Solarthermie']] and e10(z10(('pellet', 'x')), {'dinge': []}) == [['teil', 'pellet', 'Pellet', None]],
+       '10 was die App nur zeigt, ist neu oder weg; ein anderer Grund ist keine Aenderung')
+    ck([x_[1:] for x_ in e10(z10(('solarthermie', 'x')), {'dinge': [{'id': 'st', 'platz': 'solarthermie', 'text': 'Solarthermie'}]})] == [['solarthermie', None, 'Solarthermie']], '10 plant die App es jetzt, steht es einmal da')
     print('UEBERNAHME_SELBSTTEST %d ok / %d FEHL %s' % (ok, len(fe), fe))
     return 0 if not fe else 1
 

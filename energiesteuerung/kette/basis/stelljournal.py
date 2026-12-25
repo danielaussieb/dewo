@@ -338,6 +338,8 @@ SONST = 'Regel des Ger\u00e4ts'   # geraet_satz.GRUND_SONST: sein Uebersetzer ha
 EIGENE_REGEL = 'Nach der eingestellten Regel, nicht nach Plan'
 SOFORT_WORT = 'Sofort gestartet, ohne auf eine g\u00fcnstige Zeit zu warten'
 ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'
+SELBST_AUS = 'Das Ger\u00e4t schaltet sich etwa %s selbst ab, die App hat es %d-mal wieder eingeschaltet'   # SELBST_AUS_V1 (25.12.2026): Schutz im Geraet (Shelly Auto-Aus)
+SELBST_AUS_S = 150.0         # so weit duerfen die Abstaende auseinanderliegen: der Treiber merkt das Aus erst mit seinem naechsten Lauf
 SCHONT = ('Laden sanft: ', 'Laden spaeter: ', 'Laden zuegig: ')   # LADEN_SPAET_V1: so beginnen die Gruende des Verteilers (z4b_drossel)
 GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und nach Rechensprache aussieht, wird nicht gezeigt
     (re.compile(r'GRENZE \d+ W: ([\d.]+) kWh fuer spaetere Viertel \(\+([\d.]+) ct/kWh'), lambda m: '%s kWh sind f\u00fcr teurere Stunden eingeplant (%s ct mehr je kWh)' % (_de(m.group(1)), _de(m.group(2)))),
@@ -521,6 +523,31 @@ def test_text(L):
     return s[:1].upper() + s[1:]
 
 
+def _selbst_aus(R):
+    """SELBST_AUS_V1: R = [(Vorgang, Gruppe)] in der Reihenfolge der Zeit. Ging ein Geraet mehrmals nacheinander in gleichen Abstaenden zwischendurch aus, war es seine eigene
+    Abschaltung: eine Zeile mit Zeit und Anzahl statt einer je Stunde. -> die Vorgaenge"""
+    out, je = [], {}
+    for v, g in R:
+        je.setdefault(v['sw'], []).append((v, g))
+    for sw, P in je.items():
+        i = 0
+        while i < len(P):
+            j = i
+            if i and P[i][0]['grund'] == ZWISCHEN_AUS and P[i - 1][1]['L'][-1].get('gesetzt') == 'on':
+                ab = lambda n: (P[n][1]['L'][0]['_t'] - P[n - 1][1]['L'][0]['_t']).total_seconds()   # noqa: E731
+                while ab(i) >= 2 * SELBST_AUS_S and j + 1 < len(P) and P[j + 1][0]['grund'] == ZWISCHEN_AUS and max(abs(ab(j + 1) - ab(n)) for n in range(i, j + 1)) <= SELBST_AUS_S:
+                    j += 1
+            v = P[i][0]
+            if j > i:
+                m = round((sum(ab(n) for n in range(i, j + 1)) / (j - i + 1) / 60.0 - 0.5) / 5.0) * 5
+                E = [d for _v, g in P[i:j + 1] for d in g['L']]
+                v = dict(P[j][0], id=v['id'], ab=v['um'], grund=SELBST_AUS % ('jede Stunde' if m == 60 else 'alle %d Minuten' % m, j - i + 1), technik=technik(E),
+                         ok=all(x[0]['ok'] for x in P[i:j + 1]), folgt=P[j][0]['folgt'])
+            out.append(v)
+            i = j + 1
+    return out
+
+
 def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None, ab=None):
     """Eintraege -> Handlungen, die neueste zuerst: {um, sw, name, art: 'regelung'|'test', satz, grund, ok, ergebnis, technik}. tests = schalt_tests()
     des Motors; klartext(sw, grund) -> Text|None: der Uebersetzer der Geraete, zuerst gefragt. Der juengste Test je Stellweg traegt sein Ergebnis; ein Test ohne Eintraege (vor dem Journal) steht trotzdem da, wenn er nicht aelter als ab ist."""
@@ -545,7 +572,7 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
             offen[d['sw']] = g
             fertig.append((d['sw'], g))
         g['L'].append(d)
-    out, mit, stand = [], set(), {}
+    roh, mit, stand = [], set(), {}
     for sw, g in fertig:
         L = g['L']
         if not g['test'] and _nur_verlaengert(L):
@@ -579,7 +606,8 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
                     stand[x['ziel']] = x.get('gesetzt')
             if all(x.get('feld') == 'modus' and x.get('name') for x in L):
                 v['name'] = ' und '.join(sorted(set(x['name'] for x in L)))
-        out.append(v)
+        roh.append((v, g))
+    out = _selbst_aus(roh)
     for sw, t in tests.items():
         if sw not in mit and isinstance(t, dict) and t.get('phase') in ('laeuft', 'bestanden', 'fehl') and zeit(t.get('start')) is not None and not t.get('kein_test') and (ab is None or zeit(t['start']) >= ab):
             out.append({'id': 'test-%s' % sw, 'um': t['start'], 'sw': sw, 'name': t.get('name') or namen.get(sw, sw), 'art': 'test', 'satz': 'Schalt-Test', 'ok': t['phase'] != 'fehl', 'folgt': True,
@@ -699,6 +727,13 @@ def selbsttest():
                                                               for i_, g_ in enumerate(F)], klartext=lambda s_, x_: SONST)][::-1]
         ck(R_('ding_l', 'on', 'on', 'off', 'on') == [('eingeschaltet', EIGENE_REGEL), ('eingeschaltet', ZWISCHEN_AUS), ('ausgeschaltet', EIGENE_REGEL), ('eingeschaltet', EIGENE_REGEL)] and R_('sg_ready', 'on')[0][1] not in (EIGENE_REGEL, None),
            'JOURNAL_GRUND_V1: die eigene Regel des Ger\u00e4ts nennt nie den Plan als Grund; ging es zwischendurch von allein aus, steht das da')
+        # SELBST_AUS_V1: eine echte Nacht: jede Stunde aus, eine Minute spaeter wieder an
+        N_ = lambda *M: [(v_['satz'], v_['grund'], v_['um'][11:16]) for v_ in vorgaenge([dict(K('switch.l', g_, vorher='off' if g_ == 'on' else 'on', wort='frei', grund='gesperrt: x', _t=t0 + m_ * 60 * s, um=(t0 + m_ * 60 * s).isoformat()), id='n%d' % m_, sw='ding_l')
+                                                                                  for m_, g_ in M], klartext=lambda s_, x_: SONST)][::-1]
+        ck(N_((0, 'on'), (61, 'on'), (122, 'on'), (182, 'on'), (243, 'on'), (271, 'off')) == [('eingeschaltet', EIGENE_REGEL, '05:01'), ('eingeschaltet', SELBST_AUS % ('jede Stunde', 4), '09:04'), ('ausgeschaltet', EIGENE_REGEL, '09:32')],
+           'SELBST_AUS_V1: gleiche Abst\u00e4nde sind die eigene Abschaltung, eine Zeile mit Anzahl')
+        ck([x_[1] for x_ in N_((0, 'on'), (61, 'on'), (150, 'on'), (180, 'on'))] == [EIGENE_REGEL] + [ZWISCHEN_AUS] * 3 and [x_[1] for x_ in N_((0, 'on'), (61, 'on'))] == [EIGENE_REGEL, ZWISCHEN_AUS]
+           and [x_[1] for x_ in N_((0, 'on'), (31, 'on'), (62, 'on'))] == [EIGENE_REGEL, SELBST_AUS % ('alle 30 Minuten', 2)] and len(N_((0, 'on'), (3, 'on'), (6, 'on'), (9, 'on'))) == 4, 'SELBST_AUS_V1: verschiedene Abst\u00e4nde, ein einzelnes Mal und Minutentakt bleiben, wie sie sind')
         F_ = lambda w_: ['CHARGE_MIN', w_, '02:15', '02:45']
         T_ = lambda *P: len(vorgaenge([dict(K('akku', [b_], feld='timeofuse', vorher=[a_], wort='laden', grund={'netzladen': 'Netz 0.90 kWh zu 17.6 ct', 'laden': 'frei: Netzladung'}, _t=t0 + i_ * 900 * s, um=(t0 + i_ * 900 * s).isoformat()), id='f%d' % i_) for i_, (a_, b_) in enumerate(P)]))
         ck([T_((['DISCHARGE_MAX', 0.0, 'a', 'b'], F_(3586.0)), (F_(3586.0), F_(3491.0)), (F_(3491.0), F_(3506.0))), T_((F_(3500.0), F_(1500.0))), T_((['DISCHARGE_MAX', 100.0, 'a', 'b'], ['DISCHARGE_MAX', 95.0, 'a', 'b']))] == [1, 1, 1]

@@ -292,6 +292,8 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         if z['zustand'] == 'ok' and v is not None and (v.get('folgt') is False or v.get('ok') is False) and jetzt - (sek(v.get('um')) or 0) < FOLGT_NICHT_S:
             z = dict(z, zustand='hinsehen', grund='Das Ger\u00e4t hat den letzten Befehl nicht \u00fcbernommen', tun=TUN['folgt'], sw=v.get('sw'))
         haelt, gr = False, z['grund']
+        if z['zustand'] == 'ok' and z['wort'] is None and any(x['sw'] == sws[0] and x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' for x in L):   # TEILS_AUS_V1 (25.12.2026): Hausakku ausgeschaltet, sein Ladeziel nicht -- der gruene Haken allein sagte, es sei alles an
+            z, gr = dict(z, wort='Automatik teils aus'), 'Ein Teil der Automatik ist von Hand ausgeschaltet, den Rest steuert die App weiter'
         a = AB.get(sws[0]) if sws else None
         if z['zustand'] in ('ok', 'hinsehen') and a:
             w = str(a.get('wort') or '')
@@ -489,6 +491,8 @@ def selbsttest():
     y_ = {y['id']: y for y in B(schutz=st('ladeziel', scharf=False, marker=False, von='Anna', seit='x'))['zeilen']}['akku']
     ck(y_['zustand'] == 'ok' and y_['wort'] is None and y_['hand'] == ['ladeziel'], 'AUS_SICHTBAR_V1 nur das Ladeziel aus: der Hausakku folgt weiter dem Plan %s' % [y_['zustand'], y_['wort'], y_['hand']])
     ck([(y['zustand'], y['wort']) for y in x] == [('hand', 'Automatik aus'), ('hinsehen', 'Automatik aus'), ('zeigt', None)], 'AUS_SICHTBAR_V1 ausgeschaltet, Marker weg: Automatik aus; nie eingeschaltet: nur gezeigt %s' % [(y['zustand'], y['wort']) for y in x])
+    x = [{y['id']: y for y in B(schutz=S_)['zeilen']}['akku'] for S_ in (st('hausakku', scharf=False, marker=False, von='Anna', seit='x'), S)]
+    ck((x[0]['zustand'], x[0]['wort'], x[0]['hand']) == ('ok', 'Automatik teils aus', ['hausakku']) and 'teils' not in str(x[1]['wort']), 'TEILS_AUS_V1 Hausakku aus, Ladeziel an: teils aus %s' % [(y['zustand'], y['wort'], y['hand']) for y in x])
     x = [{y['id']: y for y in B(schutz=dict(st('d2', scharf=True, marker=False, test=t_), anlauf=a_))['zeilen']}['d2'] for t_, a_ in (('2026-12-01', True), ('2026-12-01', False), (None, True))]
     ck([(y['zustand'], y['grund']) for y in x] == [('ok', ANLAUF_SATZ), ('zeigt', None), ('zeigt', None)], 'ANLAUF_BAND_V1 gleich nach dem Neustart bleibt es ein Geraet der App, spaeter oder ohne Test nicht %s' % [(y['zustand'], y['grund']) for y in x])
     x = B(schutz=st('d2', scharf=False, von='Motor', seit='x'))

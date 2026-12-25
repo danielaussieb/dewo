@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.52.0 (Integration) und 0.55.0 (App)
+
+- **Einrichtung:** Sie hat jetzt eine Startseite &bdquo;Dein Haus&ldquo;. Jeder Teil zeigt, ob er fertig ist, ob noch etwas fehlt oder ob er noch nicht &uuml;bernommen ist, und dahinter liegt alles zu diesem Teil. Alle Automatiken stehen mit Schalter an einer Stelle.
+- **&Uuml;bernehmen:** Vorher steht jede &Auml;nderung mit vorher und jetzt da.
+- **Nach dem &Uuml;bernehmen** startet die App selbst neu und schaltet wieder ein, was vorher lief. Nur ein neuer Schaltweg wartet auf seinen Schalt-Test. Das gilt auch beim R&uuml;ckg&auml;ngigmachen.
+- **App neu starten:** Klappt der Neustart nicht von selbst, steht ein Knopf da, der es tut.
+- **Nur nachsehen:** Wer in der Einrichtung nichts &auml;ndert, muss auch nichts &uuml;bernehmen.
+- **Modulfl&auml;chen:** Jede Fl&auml;che kann einen eigenen Namen bekommen.
+- **Meldungen:** Jede Warnung sagt, was los ist und was du tun kannst, auf der Seite und am Handy. Nach dem Ausschalten eines Ger&auml;ts kommt kein Fehlalarm mehr.
+- **Schalt-Test:** Einen bestandenen Test klickst du mit &bdquo;Gesehen&ldquo; weg, dann ist er auf allen Bildschirmen weg.
+- **Protokoll herunterladen:** Die Seite zeigt, dass gepackt wird, und die Datei kommt erst, wenn sie fertig ist.
+
 ## 1.51.0 (Integration) und 0.54.0 (App)
 
 - **Einrichtung:** Jeder Schritt zeigt, die wievielte seiner Seiten du gerade siehst und was danach kommt.

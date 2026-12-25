@@ -23,7 +23,11 @@
 // ruft keinen Dienst. Teile laden mit eigenem Cache-Bust (md5-8 aus der Panel-Konfiguration); fehlt ein Teil oder
 // scheitert er, steht an seiner Stelle ein Satz -- die Seite bleibt. Reines ASCII: Umlaute als \u-Escapes.
 
+// MELDUNG_KLAR_V1: fuer Bewohner gibt es nur "die App" -- interne Woerter kommen hier nicht durch
+const appWort = (t) => String(t == null ? "" : t).replace(/\bder Motor\b/g, "die App").replace(/\bDer Motor\b/g, "Die App").replace(/\bvom Motor\b/g, "von der App").replace(/\bam Motor\b/g, "an der App")
+  .replace(/^Motor nicht eingerichtet/, "Die Seite ist noch nicht mit der App verbunden").replace(/^Motor /, "Die App ").replace(/\bMotor\b/g, "App").replace(/ -- /g, " \u2013 ");
 const EINRICHTEN_PFAD = "energiesteuerung-einrichtung";
+const UEBERNIMMT_MS = 10 * 60000;   // so lange darf der Treiber nach dem Einschalten brauchen
 const DOMAIN_VORGABE = "energiesteuerung";
 const TITEL = "Strom + W\u00e4rme";
 const PLAN_TAKT_MS = 300000;
@@ -392,12 +396,20 @@ class EnergiesteuerungPanel extends HTMLElement {
     kopf.appendChild(this._zeile);   // KOMPAKT_V1: neben dem Titel
     this._einr = this._el("button", "einr", "Einrichtung");   // BLAETTERN_V1: nur Admins, nur wenn es die Seite gibt
     this._einr.type = "button";
-    this._einr.addEventListener("click", () => {
-      window.history.pushState({ einrichtungVon: 1 }, "", "/" + EINRICHTEN_PFAD);
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-    });
+    this._einr.addEventListener("click", () => this._einrichten(""));
     this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
     this._platz = {};
+    this._neu = this._el("div", "nurzeigen neustart");   // NEUSTART_SAGEN_V1: uebernommen, gilt erst nach dem Neustart
+    this._neu.setAttribute("data-rolle", "neustart");
+    this._neu.style.display = "none";
+    const nt = this._el("div", "nz-text");
+    this._neuUnter = this._el("div", "nz-unter", "");
+    nt.append(this._el("b", "", "Deine \u00c4nderungen gelten noch nicht"), this._neuUnter);
+    this._neuKnopf = this._el("button", "s-knopf nz-los", "App neu starten");
+    this._neuKnopf.type = "button";
+    this._neuKnopf.addEventListener("click", () => this._appNeuStarten());
+    this._neu.append(nt, this._neuKnopf);
+    seite.appendChild(this._neu);
     this._stelltHinweis = this._el("div", "");   // STELLJOURNAL_V1: laufender oder juengster Schalt-Test, leer ohne
     seite.appendChild(this._stelltHinweis);
     for (const [name, titel] of [["bild", "Anlage"], ["zeit", "Verlauf und Plan"]]) {
@@ -472,7 +484,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const sv = teile["stellt.js"];
     if (sv) {   // STELLJOURNAL_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
       import(basis + "/stellt.js?v=" + sv).then((m) => {
-        this._stellt = new m.Stellt({ hinweis: this._stelltHinweis, ort: this._stelltOrt, huelle: this._fTage, holen: () => this._stelltHolen() });
+        this._stellt = new m.Stellt({ hinweis: this._stelltHinweis, ort: this._stelltOrt, huelle: this._fTage, holen: () => this._stelltHolen(), gesehen: (k) => this._hass.callWS({ type: this._domain() + "/stellt_gesehen", test: k }) });
         if (this._teile.bild) this._teile.bild.stellt = this._stellt;
         this._stellt.laden();
       }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + ((e && e.message) || e); });
@@ -533,15 +545,38 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._teile.baender = el;
     this._teilSetzen("baender", "hass", this._hassTeile());
   }
+  _einrichten(wohin) {
+    window.history.pushState({ einrichtungVon: 1 }, "", "/" + EINRICHTEN_PFAD + wohin);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
   _baenderTat(d) {
     if (d.was === "wp") { if (d.an) this._wAuf.click(); }   // ein Befehl, eine Stelle: der Knopf im Block Steuerung
+    else if (d.was === "neustart") this._dialogFrage("app-neustart", "App neu starten", ["Das dauert etwa eine Minute. So lange schaltet die App nichts, danach geht es von selbst weiter."], "Neu starten", () => this._appNeuStarten());
+    else if (d.was === "geraete") this._einrichten("?teil=automatiken");
     else if (d.was === "automatik") this._dialogNachPlan(Array.isArray(d.sw) ? d.sw : null);
     else if (d.was === "verlauf" && this._stellt) { this._fTage.open = true; this._stellt.nur(Array.isArray(d.sw) ? d.sw : []); this._fTage.scrollIntoView({ block: "start" }); }
   }
 
+  // NEUSTART_SAGEN_V1: ein Knopf statt "App oder Integration?"; energiesteuerung/app_neustart (einrichten.py). Geht es nicht, steht der ganze Weg da.
+  _appNeuStarten() {
+    if (this._neuLaeuft || !this._hass || !this._hass.callWS) return;
+    const zeigen = (t) => { this._neuText = t; this._neuZeichnen(); }, weg = "Das ging nicht von hier. \u00d6ffne in Home Assistant Einstellungen, dann Apps, dann DEWO Energiesteuerung, und dr\u00fccke dort \u201eNeu starten\u201c.";
+    this._neuLaeuft = Date.now();
+    zeigen("Die App startet neu. Das dauert etwa eine Minute \u2026");
+    window.setTimeout(() => { this._neuLaeuft = 0; this._neuText = ""; this._neuZeichnen(); }, 120000);
+    this._hass.callWS({ type: this._domain() + "/app_neustart" }).then((r) => { if (!r || !r.ok) throw new Error("nein"); }).catch(() => { this._neuLaeuft = 0; zeigen(weg); });
+  }
+  _neuZeichnen() {
+    const s = this._eigene().find((x) => x.schluessel === "status"), noetig = !!(s && (s.st.attributes || {}).neustart_noetig === true);
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    this._neu.style.display = noetig || this._neuText ? "" : "none";
+    this._setze(this._neu.querySelector("b"), noetig && !this._neuLaeuft ? "Deine \u00c4nderungen gelten noch nicht" : this._neuLaeuft ? "Neustart l\u00e4uft" : "Neustart");
+    this._setze(this._neuUnter, this._neuText || ("Dazu muss die App einmal neu starten, das dauert etwa eine Minute. Bis dahin nimmt sie keine Eingaben an. Es ist nichts kaputt." + (admin ? "" : " Das kann nur ein Admin.")));
+    this._neuKnopf.style.display = admin && noetig && !this._neuLaeuft ? "" : "none";
+  }
   _stelltHolen() {
     if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
-    return this._hass.callWS({ type: this._domain() + "/stellt" })
+    return this._hass.callWS({ type: this._domain() + "/stellt" }).then((r) => (r && r.grund ? Object.assign({}, r, { grund: appWort(r.grund) }) : r))
       .catch((e) => ({ ok: false, grund: "nicht lesbar (" + ((e && e.message) || e) + ")", alt: !!(e && e.code === "unknown_command") }));
   }
   _stelltNeu() {   // ein Schalt-Test beginnt oder endet: gleich nachlesen, nicht erst mit dem Takt
@@ -737,6 +772,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (einr && !this._einr.isConnected) this._kopf.appendChild(this._einr);
     if (!einr && this._einr.isConnected) this._einr.remove();
     this._stelltNeu();
+    this._neuZeichnen();
     if (this._leer) this._leerZeigen();   // NICHTS_DA_V1: die App kam oder ging
     const eigene = this._eigene();
     const status = eigene.find((x) => x.schluessel === "status");
@@ -746,22 +782,23 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (!status) {
       this._setze(this._zWer, "");
       this._setze(this._zWort, "keine Daten");
-      this._setze(this._zGrund, "Motor nicht eingerichtet (Adresse fehlt).");
+      this._setze(this._zGrund, "Die Seite hat noch keine Verbindung zur App. Direkt nach einem Neustart dauert das bis zu zwei Minuten. Kommt nichts, starte die App neu: Einstellungen, Apps, DEWO Energiesteuerung.");
       this._zeile.title = "";
       this._setze(this._zAlter, "");
     } else if (status.st.state === "unavailable") {
       this._setze(this._zWer, "App");
-      this._setze(this._zWort, WORT.unavailable);
-      this._setze(this._zGrund, "Die App antwortet nicht seit " + uhrzeit(status.st.last_changed));
+      this._setze(this._zWort, "antwortet nicht");
+      this._setze(this._zGrund, "Startet sie gerade neu, dauert das etwa zwei Minuten. Sonst: Einstellungen, Apps, DEWO Energiesteuerung, dort neu starten.");
       this._zeile.title = "";
       this._setze(this._zAlter, "");
       datenStatus = "unavailable";
     } else {
       const wort = status.st.state === "unknown" ? WORT.unknown : status.st.state;
       this._setze(this._zWer, "App");
-      this._setze(this._zWort, wort === "OK" ? "l\u00e4uft" : wort);
+      this._setze(this._zWort, wort === "OK" ? "l\u00e4uft" : wort === "WARNUNG" ? "Hinweis" : wort === "FEHLER" ? "St\u00f6rung" : wort);
       const grund = (status.st.attributes && status.st.attributes.grund) || "";
-      this._setze(this._zGrund, wort === "OK" ? "" : grund);   // KOMPAKT_V1: der Grund steht nur, wenn etwas nicht OK ist
+      const kl = (status.st.attributes || {}).klar;
+      this._setze(this._zGrund, wort === "OK" ? "" : kl && kl.was ? kl.was + " " + kl.tun : appWort(grund));   // KOMPAKT_V1: der Grund steht nur, wenn etwas nicht OK ist
       if (this._zeile.title !== grund) this._zeile.title = grund;
       this._setze(this._zAlter, herz && herz.st.state !== "unavailable" && herz.st.state !== "unknown"
         ? "zuletzt gemeldet vor " + alterText(sekundenSeit(herz.st.state)) : "");
@@ -839,8 +876,26 @@ class EnergiesteuerungPanel extends HTMLElement {
   _protokollHolen(tage) {
     if (!this._hass || !this._hass.callWS || this._pLaeuft) return;
     this._pLaeuft = true;
-    this._pText.textContent = "wird zusammengestellt \u2026 (das dauert einige Sekunden)";
-    this._hass.callWS({ type: this._domain() + "/protokoll_link", tage: tage }).then((r) => {
+    // PROTOKOLL_FERTIG_V1: die Integration packt im Hintergrund, die Seite fragt nach und holt die Datei erst, wenn sie fertig daliegt
+    const t0 = Date.now(), knoepfe = [this._pKnopf, this._pAlles];
+    knoepfe.forEach((k) => { k.disabled = true; });
+    const text = (r) => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      this._pText.textContent = (r && r.schritt === "packen" ? "wird gepackt \u2026 " : r && r.schritt === "wartet" ? "ein anderes Protokoll ist noch in Arbeit, danach kommt dieses \u2026 " : "die App stellt das Protokoll zusammen \u2026 ") + (s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60) + " s";
+    };
+    let stand = null, fehl = 0;
+    text(stand);
+    const uhr = window.setInterval(() => text(stand), 1000);
+    const fragen = (neu) => this._hass.callWS({ type: this._domain() + "/protokoll_link", tage: tage, warten: true, neu: neu }).then((r) => {
+      fehl = 0;
+      if (!r.laeuft) return r;
+      stand = r;
+      return new Promise((ok) => window.setTimeout(ok, 1500)).then(() => fragen(false));
+    }, (e) => {   // kurz getrennt (Handy gesperrt, WLAN gewechselt): der Auftrag laeuft in Home Assistant weiter
+      if ((e && e.code && e.code !== 3 && e.code !== "timeout") || Date.now() - t0 > 900000 || (fehl += 1) > 20) throw e;
+      return new Promise((ok) => window.setTimeout(ok, 3000)).then(() => fragen(false));
+    });
+    fragen(true).then((r) => {
       const a = document.createElement("a");
       a.href = r.pfad;
       a.download = "";
@@ -849,10 +904,10 @@ class EnergiesteuerungPanel extends HTMLElement {
       this.shadowRoot.appendChild(a);
       a.click();
       a.remove();
-      this._pText.textContent = "Download gestartet " + uhrzeit(new Date().toISOString()) + " \u2013 die Datei endet auf .tgz";
+      this._pText.textContent = "Fertig gepackt " + uhrzeit(new Date().toISOString()) + " \u2013 der Download startet jetzt, die Datei endet auf .tgz";
     }).catch((e) => {
       this._pText.textContent = "Protokoll nicht geholt: " + ((e && e.message) || e);
-    }).finally(() => { this._pLaeuft = false; });
+    }).finally(() => { window.clearInterval(uhr); knoepfe.forEach((k) => { k.disabled = false; }); this._pLaeuft = false; });
   }
 
   // ---- SCHUTZ_V1 (PANEL_V8), Anordnung PANEL_V9 (e3212c, Nutzer 01.12. 13:22/13:23: "nein bitte ganz unten iwo hin -- nicht in die kopfzeile"):
@@ -884,7 +939,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bText = this._el("span", "s-text", "");
     this._bText.setAttribute("data-rolle", "steuerung-text");
     this._bWege = this._el("span", "s-wege", "");
-    b.append(this._sKnopf, this._bText, this._bWege);
+    this._bAlle = this._el("button", "s-knopf", "Automatiken ansehen und schalten");   // AUTOMATIKEN_V1: alle Schalter stehen an einer Stelle in der Einrichtung
+    this._bAlle.setAttribute("data-rolle", "alle-automatiken");
+    this._bAlle.style.display = "none";
+    this._bAlle.addEventListener("click", () => this._einrichten("?teil=automatiken"));
+    b.append(this._bWege, this._bAlle, this._sKnopf, this._bText);
     // Die Waermepumpe allein haelt hier niemand mehr an (NUR_ZEIGEN_V1); eine von frueher noch angehaltene steht hier, bis ein Admin sie wieder nach Plan stellt
     const w = this._el("div", "wp-steuerung");
     w.setAttribute("data-rolle", "wp-steuerung");
@@ -920,8 +979,12 @@ class EnergiesteuerungPanel extends HTMLElement {
   }
 
   _wegText(w, notAus) {
-    const s = w.st.state;
+    const s = w.st.state, a = w.st.attributes || {};
     if (notAus && !w.wirkt) return w.wort + ": Anhalten wirkt hier nicht (Freigabe fehlt)";
+    if (s === "on" && w.wirkt && !w.stellt && a.scharf === true && a.seit) {   // EINGESCHALTET_V1 (25.12.2026): der Schalter ist an, der Treiber hat ihn noch nicht uebernommen
+      if (Date.now() - new Date(a.seit) < UEBERNIMMT_MS) return w.wort + ": eingeschaltet, \u00fcbernimmt in wenigen Minuten";
+      return w.wort + ": eingeschaltet, schaltet aber nicht" + (a.grund ? ". " + a.grund : "");
+    }
     if (s === "on") return w.wort + (w.wirkt && w.stellt ? ": nach Plan" : ": steuert die App hier nicht");   // ohne Treiber-Marker stellt hier niemand
     if (s === "off" && !w.wirkt) return w.wort + ": Abschalten wirkt hier nicht (Freigabe fehlt)";
     if (s === "off" && String((w.st.attributes && w.st.attributes.grund) || "").indexOf("Selbsttest:") === 0)   // SELBSTTEST_GERAETE_V1 (e3212c, B5)
@@ -1004,7 +1067,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._sKnopf.disabled = !!this._schutzLaeuft;
     this._sAuf.disabled = !!this._schutzLaeuft;
     if (schweigt) {
-      this._setze(this._sText, String((sw.st.attributes && sw.st.attributes.text) || "") || ("Motor antwortet nicht seit " + uhrzeit((sw.st.attributes && sw.st.attributes.seit) || sw.st.last_changed)));
+      this._setze(this._sText, appWort((sw.st.attributes && sw.st.attributes.text) || "") || ("Die App antwortet nicht seit " + uhrzeit((sw.st.attributes && sw.st.attributes.seit) || sw.st.last_changed)));
     } else if (aktiv) {
       const a = na.st.attributes || {};
       const ohne = [];
@@ -1035,11 +1098,13 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._setze(this._sAuf, st + " wieder an");
     this._sKnopf.style.display = zustand === "aus" ? "" : "none";
     this._setze(this._fSteuer.querySelector(".k-unter"), zustand === "aus" ? "Die App schaltet nach Plan" : "");
-    const bt = tot ? "Umschalten gerade nicht m\u00f6glich: " + (na && na.st.state === "unknown" && !schweigt ? "der Motor meldet keinen Schutz-Zustand" : "der Motor antwortet nicht") +
+    const bt = tot ? "Umschalten gerade nicht m\u00f6glich: " + (na && na.st.state === "unknown" && !schweigt ? "die App startet gerade" : "die App antwortet nicht") +
       (na ? " (seit " + uhrzeit(na.st.last_changed) + ")" : "") : (aktiv ? st + " angehalten" : "");
     this._setze(this._bText, bt);
     this._bText.style.display = bt ? "" : "none";
-    this._worte(this._bWege, zustand === "aus" ? wege : [], admin && zustand === "aus", false, "block");
+    const seite = admin && !!((this._hass.panels || {})[EINRICHTEN_PFAD]);
+    this._bAlle.style.display = seite && !tot ? "" : "none";
+    this._worte(this._bWege, zustand === "aus" ? wege : [], admin && !seite && zustand === "aus", false, "block");   // ohne die Seite (alte Integration) schaltet man wie bisher am Wort
     const wpAlt = this._wpZeichnen(eigene, admin, schweigt);   // WP_ANHALTEN_V1
     if (nz && !wpAlt) this._steuer.style.display = "none";   // NUR_ZEIGEN_V1: alles steht oben im Hinweis, der Block waere leer
     if (this._dlgArt === "nach-plan") this._dialogNachPlanFuellen();
@@ -1079,10 +1144,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._schutzFehlerSetzen("");
     this._zeichnen();
     return this._hass.callWS(msg).then((r) => {
-      if (r && r.ok === false) this._schutzFehlerSetzen(vorsatz + ": " + (r.grund || "abgelehnt"));
+      if (r && r.ok === false) this._schutzFehlerSetzen(vorsatz + ": " + appWort(r.grund || "abgelehnt"));
       return r;
     }, (e) => {
-      this._schutzFehlerSetzen(vorsatz + ": " + ((e && (e.message || e.code)) || e));
+      this._schutzFehlerSetzen(vorsatz + ": " + appWort((e && (e.message || e.code)) || e));
       return null;
     }).then((r) => {
       this._schutzLaeuft = false;
@@ -1279,6 +1344,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .schutz[data-zustand="aktiv"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px;
         font-size: 15px; font-weight: 500; }
       .schutz[data-zustand="tot"] .s-text { color: var(--error-color, #c62828); }
+      .steuerung > .s-wege { flex: 1 1 100%; }
       .s-wege { display: flex; flex-wrap: wrap; gap: 2px 12px; }
       .s-knopf { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 14px; cursor: pointer;
         border: 1px solid var(--divider-color, rgba(0,0,0,.25)); background: var(--card-background-color, #fff); color: var(--primary-text-color); }

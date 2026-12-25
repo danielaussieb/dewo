@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.55.0
+
+- **Warmwasserspeicher am Puffer:** An Sommertagen bittet die App nicht mehr um Holz, wenn die W&auml;rmepumpe das Duschwasser selbst warm bekommt.
+- **Hausakku:** Eine kurze Lastspitze, zum Beispiel am Herd, l&auml;sst ihn nicht mehr so leicht hin und her springen.
+- **L&uuml;fter, Umw&auml;lzpumpe, Pool und Entfeuchter,** die nach fester Zeit von selbst ausgehen: Die App lernt diese Zeit und schaltet rechtzeitig nach. Schaltest du das Ger&auml;t von Hand aus, bleibt es aus.
+- **Einrichtung:** Nach dem &Uuml;bernehmen startet die App selbst neu, und was vorher eingeschaltet war, l&auml;uft wieder.
+
 ## 0.54.0
 
 - **Zeitumstellung:** Pl&auml;ne und Fristen stimmen auch in den N&auml;chten, in denen die Uhr umgestellt wird. Vorher waren sie eine Stunde daneben.

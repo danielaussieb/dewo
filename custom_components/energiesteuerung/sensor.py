@@ -99,6 +99,7 @@ def standort_lage(z: Any) -> dict[str, Any]:
 class MotorStatus(MotorEntity, SensorEntity):
     """OK / WARNUNG / FEHLER, wie der Motor es meldet; grund als Attribut."""
 
+    _unrecorded_attributes = frozenset({'klar'})   # MELDUNG_KLAR_V1: abgeleitet, gehoert nicht in die Datenbank
     _attr_icon = 'mdi:engine-outline'
 
     def __init__(self, k: MotorKoordinator) -> None:
@@ -112,7 +113,9 @@ class MotorStatus(MotorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         a = {'grund': self._feld('grund'), 'betrieb': self._feld('betrieb'), 'scharf': stellt_geraete(self.coordinator)[0],   # STELLT_ECHT_V1: eine Wahrheit mit 'Motor stellt Geraete'
-             'gestartet_um': self._feld('gestartet_um'), 'version': self._feld('version')}
+             'gestartet_um': self._feld('gestartet_um'), 'version': self._feld('version'),
+             'neustart_noetig': self._feld('neustart_noetig') is True,
+             'klar': _melder.klar(self._feld('grund')) if self._feld('grund') and self._feld('status') != 'OK' else None}   # NEUSTART_SAGEN_V1
         if STANDORT_LAGE_ZEIGEN:
             a.update(standort_lage(self.coordinator.data))
         return a
@@ -162,6 +165,7 @@ class SchaltTest(CoordinatorEntity[MotorKoordinator], SensorEntity):
 class Systemcheck(SensorEntity):
     """SYSTEMCHECK_V1: der Systemcheck des Waechters der App, aus dem Melder (melder.py). Zustand = Zahl der Befunde; ohne frischen Stand unbekannt."""
 
+    _unrecorded_attributes = frozenset({'klar'})   # MELDUNG_KLAR_V1: abgeleitet, gehoert nicht in die Datenbank
     _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_icon = 'mdi:shield-check-outline'
@@ -193,7 +197,7 @@ class Systemcheck(SensorEntity):
         b, h = _melder.zeigen(L) if fr else ([], [])
         nb, nh = len(b), len(h)
         if not fr:
-            text = 'Der W\u00e4chter meldet sich nicht' if self._m.tot() else 'Noch kein frischer Stand des W\u00e4chters'
+            text = 'Die App meldet sich nicht' if self._m.tot() else 'Die App hat sich noch nicht gemeldet'
         else:
             text = 'OK' if nb == 0 and nh == 0 else ' \u00b7 '.join(x for x in (('%d Befund%s' % (nb, 'e' if nb != 1 else '')) if nb else '',
                                                                               ('%d Hinweis%s' % (nh, 'e' if nh != 1 else '')) if nh else '') if x)
@@ -201,7 +205,7 @@ class Systemcheck(SensorEntity):
         return {'befunde': b, 'hinweise': h, 'ampel': 'rot' if nb or self._m.tot() else ('gelb' if nh or not fr else 'gruen'), 'text': text,
                 'stand': datetime.fromtimestamp(su).astimezone().isoformat(timespec='seconds') if su else None, 'alter_min': self._m.alter_min(),
                 'grund': None if fr else (L.get('grund') or self._m.fehler), 'wer_meldet': _melder.WER_TEXT.get(m.get('wer')),
-                'gemeldet': sorted((m.get('gemeldet') or {}).values()), 'melder': _melder.MELDER_VERSION}
+                'gemeldet': sorted((m.get('gemeldet') or {}).values()), 'melder': _melder.MELDER_VERSION, 'klar': [_melder.klar(x) for x in b + h]}   # MELDUNG_KLAR_V1
 
 
 class MotorHeartbeat(MotorEntity, SensorEntity):

@@ -371,9 +371,12 @@ class _Geheim:
     def __init__(self, werte):
         self.werte = sorted({w for w in werte if isinstance(w, str) and len(w) >= WERT_MIN}, key=len, reverse=True)
         self.n = 0
+        self._sauber = set()   # PROTOKOLL_ZUEGIG_V1: kurze Texte ohne Fund (Schluessel, Zustaende), in jeder Zeile dieselben
 
     def schwaerzen(self, text):
-        n0 = self.n
+        if text in self._sauber:
+            return text, 0
+        n0, vorher = self.n, text
         for w in self.werte:
             if w in text:
                 self.n += text.count(w)
@@ -391,6 +394,8 @@ class _Geheim:
             self.n += 1
             return kw + vorn + GESCHWAERZT + hinten
         text = GEHEIM_RX.sub(kv, text)
+        if len(vorher) <= 200 and text == vorher and self.n == n0 and len(self._sauber) < 200000:
+            self._sauber.add(vorher)
         return text, self.n - n0
 
     def fund(self, b):

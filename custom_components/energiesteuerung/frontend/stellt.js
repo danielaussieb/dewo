@@ -1,13 +1,13 @@
 // Energiesteuerung -- "Was die App geregelt hat" (STELLT_V1 22.12.2026 STELLJOURNAL_V1, Nutzer 22.12.: in der App sehen, was sie wann wie regelt; vorn ohne
 // Technikwoerter, die Einzelheiten beim Antippen). Drei Stellen, eine Quelle (energiesteuerung/stellt, geholt von panel.js):
 //   ort      die Liste: je Handlung Uhrzeit, Satz, Grund; Antippen klappt die Technik auf (Entity, vorher, gesetzt, nachgelesen, Weg, Versuche)
-//   hinweis  oben auf der Seite: ein Schalt-Test laeuft gerade, ist bestanden (einen Tag lang) oder nicht bestanden (bis zum naechsten); Antippen fuehrt in die Liste
+//   hinweis  oben auf der Seite: ein Schalt-Test laeuft gerade, ist bestanden (sechs Stunden lang oder bis ihn jemand wegklickt, GESEHEN_TEST_V1) oder nicht bestanden (bis zum naechsten); Antippen fuehrt in die Liste
 //   fenster  im Fenster einer Kachel: "Zuletzt gestellt" und davor, nur dieses Geraet
 // Liest nur, ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
 
 export const VERSION = "STELLT_V1";
 const ERSTE = 8, MEHR = 25, FENSTER_N = 4;   // so viele Handlungen stehen zuerst da, kommen dazu, stehen im Fenster einer Kachel
-const LAEUFT_MS = 5000, GUT_ZEIGEN_S = 86400;   // Takt, waehrend ein Test laeuft; so lange steht ein bestandener Test oben
+const LAEUFT_MS = 5000, GUT_ZEIGEN_S = 6 * 3600;   // Takt, waehrend ein Test laeuft; so lange steht ein bestandener Test oben, wenn ihn niemand wegklickt
 const ERGEBNIS = { bestanden: "bestanden", fehl: "nicht bestanden", laeuft: "l\u00e4uft" };
 
 function el(tag, klasse, text) {
@@ -70,6 +70,7 @@ export class Stellt {
     this._uhr = null;
     this._laeuft = false;
     this._sig = "";
+    this._weg = new Set();   // GESEHEN_TEST_V1: hier weggeklickt, bis die Antwort es bestaetigt
   }
   ruhe() { window.clearTimeout(this._uhr); this._uhr = null; }
   async laden() {
@@ -174,7 +175,7 @@ export class Stellt {
     const T = {}, jetzt = Date.now();
     for (const v of this._d ? this._d.vorgaenge : []) if (v.art === "test" && ERGEBNIS[v.ergebnis] && !T[v.sw]) T[v.sw] = v;   // je Geraet der juengste mit Ergebnis
     const A = Object.keys(T).map((k) => T[k]), ende = (v) => new Date(v.bis || v.um).getTime();
-    const L = A.filter((v) => v.ergebnis !== "bestanden"), g = A.filter((v) => v.ergebnis === "bestanden" && (jetzt - ende(v)) / 1000 < GUT_ZEIGEN_S).sort((a, b) => ende(b) - ende(a))[0];
+    const L = A.filter((v) => v.ergebnis !== "bestanden"), g = A.filter((v) => v.ergebnis === "bestanden" && (jetzt - ende(v)) / 1000 < GUT_ZEIGEN_S && !(this._d.gesehen || []).includes(v.sw + "|" + v.um) && !this._weg.has(v.sw + "|" + v.um)).sort((a, b) => ende(b) - ende(a))[0];
     if (g) L.push(g);
     const Z = L.map((v) => {
       const b = el("button", "sj-hinweis sj-h-" + v.ergebnis), um = new Date(v.um);
@@ -186,12 +187,25 @@ export class Stellt {
         + (v.ergebnis === "fehl" && v.grund ? ": " + v.grund : "")));
       b.appendChild(el("span", "sj-pfeil", "\u203a"));
       b.addEventListener("click", () => this._zeigen(v));
-      return b;
+      if (v.ergebnis !== "bestanden" || !this._o.gesehen) return b;
+      const z = el("div", "sj-hz"), w = el("button", "sj-weg", "Gesehen");
+      w.type = "button";
+      w.setAttribute("data-rolle", "stellt-gesehen");
+      w.setAttribute("aria-label", "Schalt-Test " + v.name + ": gesehen, ausblenden");
+      w.addEventListener("click", () => this._gesehen(v));
+      z.append(b, w);
+      return z;
     });
     const sig = Z.map((b) => b.textContent).join("|");
     if (sig === this._hSig) return;
     this._hSig = sig;
     this._o.hinweis.replaceChildren(...(Z.length ? [stil()].concat(Z) : []));
+  }
+  _gesehen(v) {   // GESEHEN_TEST_V1: gleich weg; kann Home Assistant es nicht merken, kommt der Hinweis zurueck
+    const k = v.sw + "|" + v.um;
+    this._weg.add(k);
+    this._hinweis();
+    this._o.gesehen(k).then((r) => { if (!r || !r.ok) throw new Error("nein"); if (this._d) this._d.gesehen = r.gesehen; }).catch(() => { this._weg.delete(k); this._hinweis(); });
   }
   fenster(ids) {   // -> Knoten fuer das Fenster einer Kachel oder null (die App stellt dort nichts)
     const V = (this._d ? this._d.vorgaenge : []).filter((v) => v.ding && ids.indexOf(v.ding) >= 0);
@@ -249,6 +263,8 @@ function stil() {
 .sj-hinweis { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--primary-text-color); padding: 8px 12px; margin: 0 0 8px; cursor: pointer;
   border: none; border-left: 5px solid var(--primary-color, #0288d1); border-radius: 10px; background: var(--card-background-color, #fff); }
 .sj-hinweis .sj-pfeil { margin-left: 6px; }
+.sj-hz { display: flex; margin: 0 0 8px; background: var(--card-background-color, #fff); border-radius: 10px; } .sj-hz .sj-hinweis { margin: 0; flex: 1; min-width: 0; }
+.sj-weg { font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 0 16px; border: none; background: none; color: var(--primary-color, #0288d1); cursor: pointer; }
 .sj-h-bestanden { border-left-color: var(--success-color, #2e7d32); }
 .sj-h-fehl { border-left-color: var(--error-color, #c62828); }
 .sj-f { padding: 6px 14px; }

@@ -119,7 +119,7 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\n{leer}\n\n{bisher}"
+        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\n{leer}\n\n{bisher}"
       },
       "verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
@@ -232,6 +232,7 @@
       "pflicht_hart": "Please choose a value, or \"Gibt es bei mir nicht\" (not present).",
       "preis_hart": "Please enter the electricity price, it is on your bill. If you do not know it, press the button below again: the app then uses 37 cents for now, the average in Germany.",
       "griff_pflicht": "The control needs this setting. Please choose one. If there is none: leave everything empty and press the button below again, then the app only plans the heat pump.",
+      "griff_pflicht_heute": "The control needs this setting. Please choose one, or leave everything empty: then it stays as it is today.",
       "nenn_w": "Please enter a power between 100 and 100000 W or leave the field empty.",
       "griff_domain": "This kind of entry cannot be set here. Please choose a setting (number, select or switch).",
       "griff_fremd": "This setting already belongs to something else (see above). Please choose another one.",
@@ -240,6 +241,7 @@
       "griff_einheit": "This setting is not a power value (see above). Please choose another one.",
       "griff_null": "This setting does not allow 0 (see above). Please choose another one.",
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
+      "dach_name": "The name is too long, 30 characters at most.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
@@ -595,7 +597,7 @@
       },
       "uebernehmen": {
         "title": "Apply draft",
-        "description": "{text}\n\nApplying does not switch anything on or off.",
+        "description": "{text}",
         "data": {
           "was": "What should happen?",
           "evcc": "Address of evcc",
@@ -698,7 +700,7 @@
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
@@ -738,15 +740,6 @@
           "anlage_verbrauch_ja": "Yes, use it",
           "anlage_verbrauch": "Change"
         }
-      },
-      "aus": {
-        "title": "Devices are switching on their own right now",
-        "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off and makes the change. {danach}",
-        "data": {}
-      },
-      "wieder": {
-        "title": "Switch back on?",
-        "description": "The change is saved. You switched these devices off for it. Ticked means: switch back on (the control checks each device)."
       },
       "anlage_schalten": {
         "title": "Who controls what?",
@@ -839,6 +832,7 @@
       "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",
       "nur_eines": "Please enter only one of the two consumption values.",
       "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
+      "dach_name": "The name is too long, 30 characters at most.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",

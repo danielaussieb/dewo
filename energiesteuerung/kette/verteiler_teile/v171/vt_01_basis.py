@@ -209,6 +209,12 @@ PROGNOSE_BUCKET = 'prognose'
 PROGNOSE_REIHEN = ('pv', 'haushalt', 'netzladen', 'live', 'erwartet', 'netz', 'export', 'akku_ein', 'akku_aus', 'soc', 'wp_el', 'wp_an', 'auto', 'ohm', 'puffer')
 PROGNOSE_TIMEOUT_S = 30
 NACHLAUF_TAU_H = 1.5      # LAST_LIVE_V1: Rueckfall ohne Kern-Wert exp(-t/1,5 h) -- gesetzt, nicht gemessen; der Kern misst last_nachlauf (MODELL_V13)
+# NACHLAUF_KURZ_V1 (25.12.2026): eine Lastspitze rechnet der Plan kuerzer weiter, Anteil r(h) ** NACHLAUF_HOCH. Der Kern misst r an ganzen Vierteln gegen den
+#   Median; der Verteiler sieht 6 min, und die erwarteten Geraete stehen schon im Plan. Gemessen an 44 Spitzen 11. bis 25.12.: Fehler
+#   ueber 5 h 1,40 -> 0,97 kWh (ohne Nachlauf 0,98); von den +1,26 kWh zu viel sind rund 0,6 der Versatz des Plans selbst. Zweiter Leser, 21 Laeufe gegen den
+#   eigenen Grundplan, Stunde 1 bis 4: wirklich 0,25 kWh mehr, bisher 0,82, neu 0,19. Haelt eine Last schon eine Stunde an, ist es zu wenig (jeder Lauf misst nach).
+#   Rueckweg sed -i 's/^NACHLAUF_HOCH = 2.0/NACHLAUF_HOCH = 1.0/' ~/verteiler_teile/v170/vt_01_basis.py
+NACHLAUF_HOCH = 2.0
 TIB_DATEI = os.path.join(HOME, 'verteiler', 'tibber_letzt.json')   # TIBBER_ZWISCHEN_V1: das letzte gute Lesen (nur heute_/morgen_viertel, Status, Abruf)
 PEAK_HALTEN_KW = 0.3    # PEAK_MITTEL_V1: ein anderer Start loest den alten nur ab, wenn er im Mittel mehr als 0,3 kW Ueberschuss mehr hat (07.10.: Kandidaten 8,5-8,9 kW)
 PEAK_FEST_MIN = 30      # PEAK_MITTEL_V1: ab 30 min vor dem Start steht er fest (zwei Cron-Laeufe), solange er noch traegt
@@ -2294,7 +2300,7 @@ def lese_last_live(ha, E, jetzt):
 def last_live_anwenden(plan_kw, E):
     """LAST_LIVE_V1: -> (Zuschlag je Viertel ab jetzt in kWh, Info). Ueberschuss = gemessen - Plan im laufenden Viertel (Profil +
     Buchung + Erwartung), nur nach oben: eine unterschaetzte Last zieht Netz zu teuren Zeiten, eine ueberschaetzte haelt nur Akku
-    zurueck (Betreiber 09.10.: der Prognosefehler ist nur in einer Richtung gefaehrlich). Viertel h: Ueberschuss x r(h) x 0,25 h. Rein."""
+    zurueck (Betreiber 09.10.: der Prognosefehler ist nur in einer Richtung gefaehrlich). Viertel h: Ueberschuss x r(h) ** NACHLAUF_HOCH x 0,25 h. Rein."""
     r = E.get('nachlauf') or nachlauf_rueckfall()
     mess = float(E['live_kw']); ueb = mess - plan_kw
     info = {'status': 'OK', 'gemessen_kw': round(mess, 2), 'plan_kw': round(plan_kw, 2), 'ueber_kw': 0.0, 'kwh': 0.0,
@@ -2304,7 +2310,7 @@ def last_live_anwenden(plan_kw, E):
     if ueb < LIVE_SCHWELLE_KW:
         info['status'] = 'OK: Last wie im Plan'
         return [], info
-    zu = [ueb * r[h] * DT_H for h in range(len(r))]
+    zu = [ueb * r[h] ** NACHLAUF_HOCH * DT_H for h in range(len(r))]   # NACHLAUF_KURZ_V1
     info.update({'status': 'OK: Last ueber dem Plan', 'ueber_kw': round(ueb, 2), 'kwh': round(sum(zu), 2)})
     return zu, info
 

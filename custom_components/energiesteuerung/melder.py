@@ -21,6 +21,7 @@ Schalter MELDER unten (Rueckweg: False -> die Entities bleiben, es wird nie geme
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 from typing import Any
 
@@ -44,6 +45,77 @@ WER_TEXT = {'rechner': 'der Rechner meldet (nicht die Integration)', 'integratio
             'unbekannt': 'unbekannt -- es meldet niemand von hier (App zu alt oder sagt nicht, ob ein Rechner da ist)', None: 'noch kein Stand des W\u00e4chters'}
 TEXT_MAX = 1000
 _DATA = 'energiesteuerung_melder'
+
+
+# MELDUNG_KLAR_V1 (25.12.2026, Nutzer: "unvollstaendig und mir voellig unklar was zu tun ist"): zu jedem Satz des Waechters, was los ist, ob etwas zu tun ist und welcher
+# Knopf dorthin fuehrt ('neustart' = App neu starten, 'geraete' = Einrichtung, Geraete, None). Der rohe Satz bleibt unter "Fuer Fachleute".
+BEOBACHTET = 'Wird beobachtet: '
+NICHTS = 'Du musst nichts tun.'
+WARTEN = 'Warte kurz, oft geht es von selbst weiter. Steht das nach 30 Minuten noch hier, starte die App neu.'
+KLAR = (
+    (r'^(.+) stellt weiter nach Plan, obwohl .*$', '{0} wird noch geschaltet, obwohl die Automatik aus ist.', 'Starte die App neu, dann h\u00f6rt es auf.', 'neustart'),
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: letzte Meldung vor (\d+ min).*$', '{0}: Die App hat seit {1} nichts mehr geschaltet oder gepr\u00fcft.', WARTEN, 'neustart'),
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: in der App eingerichtet, stellt aber nicht -- (.+)$', '{0} wird gerade nicht geschaltet: {1}',
+     'Sieh unter Ger\u00e4te nach, ob die Automatik an ist.', 'geraete'),
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: .*ihr Manager stellt aber weiter nach Plan.*$', '{0} wird noch geschaltet, obwohl die Automatik aus ist.', 'Starte die App neu, dann h\u00f6rt es auf.', 'neustart'),
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: die Meldung sagt (.+)$', '{0}: Das Schalten klappt gerade nicht ({1}).', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: .*$', '{0}: Die App kann gerade nicht pr\u00fcfen, ob das Ger\u00e4t dem Plan folgt.', WARTEN, 'neustart'),
+    (r'^(.+?) stellt nach Sicherheitsregeln: die Rechnung hatte kein Ziel.*$', '{0} l\u00e4uft im Grundzustand, weil der Plan gerade nichts vorgibt.', NICHTS + ' Mit dem n\u00e4chsten Plan geht es von selbst weiter.', None),
+    (r'^(.+?) stellt nach Sicherheitsregeln: (.+?)(?: -- die Vorgabe aus dem Plan gilt dort gerade nicht)?$', '{0} l\u00e4uft im Grundzustand statt nach Plan ({1}).', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^(.+?) folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben.*$', '{0} macht gerade nicht, was die App vorgibt.', 'Sieh am Ger\u00e4t und in Home Assistant nach, ob es erreichbar ist oder ob es jemand von Hand verstellt hat.', None),
+    (r'^Temperatur fehlt: (.+) \(.+?\) seit (\d+) min.*$', '{0}: Seit {1} Minuten kommt keine Temperatur an. So lange bleibt diese Heizung aus.', 'Sieh nach dem Temperaturf\u00fchler, oft ist die Batterie leer.', None),
+    (r'^Niemand stellt \S+ \((.+?)\): .*$', '{0} wird gerade von niemandem geschaltet.', 'Schalte die Automatik unter Einrichtung ein.', 'geraete'),
+    (r'^Die App ist mehrmals abgest(?:\u00fc|ue)rzt und stellt vorsichtshalber nicht mehr nach Plan: (.+) -- .+$', 'Die App ist mehrmals abgest\u00fcrzt und schaltet deshalb nicht mehr: {0}.', 'Schalte die Automatik wieder ein, unter Einrichtung oder mit \u201eAb jetzt stellen\u201c.', 'geraete'),
+    (r'^(.+?) nach einem Update im Grundzustand: .*$', '{0}: Nach dem Update muss die App erst wieder testen, ob das Schalten klappt. Bis dahin l\u00e4uft es im Grundzustand.', 'Starte unter Einrichtung bei diesem Ger\u00e4t den Schalt-Test.', 'geraete'),
+    (r'^(?:Motor|Die App) antwortet nicht seit (\d\d:\d\d|\?).*$', 'Die App antwortet seit {0} nicht. Solange schaltet sie nichts.', WARTEN, 'neustart'),
+    (r'^Netzz(?:\u00e4|ae)hler eingefroren: seit (\d+) min .*$', 'Der Stromz\u00e4hler am Hausanschluss liefert seit {0} Minuten keinen neuen Wert. Die App sieht nicht, ob Strom aus dem Netz kommt.',
+     'Sieh nach, ob der Z\u00e4hler und seine Anbindung in Home Assistant laufen.', None),
+    (r'^W(?:\u00e4|ae)rmepumpe angehalten, aber die Sperre ist unlesbar.*$', 'Die W\u00e4rmepumpe ist ausgeschaltet und bleibt aus.', 'Schalte sie auf der Seite Strom + W\u00e4rme wieder ein.', None),
+    (r'^Nach einem Update kennt die Steuerung .+ am (.+?) nicht -- .*$', '{0}: Nach dem Update muss die App erst wieder testen, ob das Schalten klappt. Bis dahin l\u00e4uft das Ger\u00e4t im Grundzustand.',
+     'Starte unter Einrichtung bei diesem Ger\u00e4t den Schalt-Test.', 'geraete'),
+    (r'^Nach einem Absturz des Motors stellt (.+?) nicht mehr nach Plan.*$', '{0}: Nach einem Absturz der App ist die Automatik ausgeschaltet.', 'Schalte sie unter Einrichtung wieder ein.', 'geraete'),
+    (r'^Kein Plan: .*sie sind wieder da.*$', 'Die fehlenden Messwerte sind wieder da, der neue Plan kommt gleich.', NICHTS, None),
+    (r'^Kein Plan: es fehlen Werte, bis dahin gelten die Sicherheitsregeln -- (.+)$', 'Gerade gibt es keinen Plan, weil Messwerte fehlen: {0}. Bis dahin laufen die Ger\u00e4te im Grundzustand.',
+     'Sieh nach, ob diese Ger\u00e4te in Home Assistant Werte liefern.', None),
+    (r'^Noch kein Plan: (.+)$', 'Noch gibt es keinen Plan: {0}', 'Die App ist gerade erst gestartet. ' + NICHTS, None),
+    (r'^Der Plan erreicht die Ger(?:\u00e4|ae)te nicht: .*$', 'Der Plan kommt nicht bei den Ger\u00e4ten an. Sie laufen im Grundzustand.', WARTEN, 'neustart'),
+    (r'^Der Plan rechnet seit (.+?) ohne (.+?) -- in diesem Teil.*$', 'Der Plan rechnet seit {0} ohne {1}. Der Rest l\u00e4uft normal weiter.',
+     'Das ist ein Fehler im Programm. Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^Wetterdienst seit (.+?) nicht erreichbar -- .*$', 'Der Wetterdienst antwortet seit {0} nicht. Der Plan nimmt so lange die letzte Vorhersage.', NICHTS, None),
+    (r'^Wetter-Vorrat reicht nur noch bis (.+?) -- .*$', 'Der Wetterdienst antwortet nicht. Die gespeicherte Vorhersage reicht noch bis {0}.', 'Sieh nach, ob Home Assistant ins Internet kommt.', None),
+    (r'^Der gemeinsame Plan f(?:\u00fc|ue)r die Akkus wird seit .*$', 'Die App braucht zum Rechnen zu lange. Der Plan gilt trotzdem.', NICHTS + ' Der Akku schaltet nur \u00f6fter als n\u00f6tig.', None),
+    (r'^Der gemeinsame Plan f(?:\u00fc|ue)r (.+?) kommt seit (.+?) nicht zustande .*$', '{0}: Die App plant seit {1} nach einfacheren Regeln, weil die genaue Rechnung nicht fertig wird.', NICHTS, None),
+    (r'^(Der|Ein) Hausakku meldet keinen Ladestand seit (.+?) -- .*$', '{0} Hausakku meldet seit {1} keinen Ladestand. Er regelt sich so lange selbst.', 'Sieh nach, ob der Akku in Home Assistant Werte liefert.', None),
+    (r'^Keine Werte seit (.+?): (.+?) -- (.+)$', 'Seit {0} fehlen Messwerte: {1}. Folge: {2}.', 'Sieh nach, ob diese Ger\u00e4te in Home Assistant Werte liefern.', None),
+    (r'^Hauptschleife steht .*$|^l(?:\u00e4|ae)uft noch beim \d+\. Start in Folge .*$', 'Die App h\u00e4ngt.', 'Starte sie neu.', 'neustart'),
+    (r'^Ger(?:\u00e4|ae)tekanal .+? (?:fehlt|alt: .+?) \((.+)\) -- der Treiber.*$', '{0}: Die App hat sich zu diesem Ger\u00e4t l\u00e4nger nicht gemeldet.', WARTEN, 'neustart'),
+    (r'^Ger(?:\u00e4|ae)tekanal .+? meldet FEHLER \((.+?)\): der Plan wird abgelehnt, (.+)$', '{0}: Die App kann den Plan f\u00fcr dieses Ger\u00e4t nicht umsetzen ({1}).', 'Pr\u00fcfe unter Einrichtung die Angaben zu diesem Ger\u00e4t.', 'geraete'),
+    (r'^Ger(?:\u00e4|ae)tekanal .+? meldet FEHLER \((.+?)\): (.+)$', '{0}: Das Schalten klappt gerade nicht ({1}).', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
+    (r'^W(?:\u00e4|ae)rmepumpe: Ihre Verbindung zu Home Assistant (.+)$', 'Die Verbindung der W\u00e4rmepumpe zu Home Assistant {0}.', 'Sieh in Home Assistant unter Einstellungen, Ger\u00e4te und Dienste nach der Integration der W\u00e4rmepumpe.', None),
+    (r'^nach einer Unterbrechung um (.+?) Uhr neu gestartet$', 'Die App hat um {0} Uhr neu gestartet und l\u00e4uft wieder.', NICHTS, None),
+    (r'^.+ -- (.+?) im Normalzustand, bis ein Admin sie wieder nach Plan schaltet$', 'Die App ist abgest\u00fcrzt und l\u00e4uft wieder. Sicherheitshalber ausgeschaltet: {0}.', 'Schalte sie unter Einrichtung wieder ein.', 'geraete'),
+    (r'^heute (\d+) Starts gescheitert.*$', 'Die App konnte heute {0}-mal etwas nicht ausf\u00fchren.', 'Starte sie neu. Kommt es wieder, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'neustart'),
+    (r'^heute \d+ (?:Starts zu|fehlt).*$', 'Die App ist heute einzelne Male ins Stocken gekommen.', NICHTS, None),
+    (r'^Die Vorgabe aus dem Plan kommt nicht an.*$', 'Der Plan kommt gerade nicht bei den Ger\u00e4ten an.', WARTEN, 'neustart'),
+)
+
+
+def klar(text: Any) -> dict[str, Any]:
+    """Satz des Waechters -> {roh, was, tun, knopf}; ein unbekannter Satz bleibt ganz stehen und sagt, wie es weitergeht. Wirft nie."""
+    roh = str(text)
+    s = roh[len(BEOBACHTET):] if roh.startswith(BEOBACHTET) else roh
+    for q, was, tun, knopf in KLAR:
+        m = re.match(q, s, re.S)
+        if m:
+            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': was.format(*m.groups()), 'tun': tun, 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
+    return {'roh': roh, 'ruhig': False, 'was': s.replace(' -- ', ' \u2013 '), 'tun': '' if re.search(r'\bbitte\b|\b[Mm]usst\b', s) else 'Verschwindet das nicht von selbst, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'knopf': None}
+
+
+def handy(text: Any) -> str:
+    """MELDUNG_KLAR_V1: derselbe Satz fuers Handy; was die Tabelle nicht kennt, bleibt, wie der Waechter es sagt."""
+    k = klar(text)
+    s = str(text)
+    return '%s %s' % (k['was'], k['tun']) if any(re.match(x[0], s[len(BEOBACHTET):] if s.startswith(BEOBACHTET) else s, re.S) for x in KLAR) else s
 
 
 def _jetzt() -> float:
@@ -148,15 +220,15 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
         return a, dict(merk_leer(), wer=m['wer'])
     fr = frisch(lage, jetzt)
     if tot(lage, jetzt) and not m['tot']:
-        t = 'Der W\u00e4chter der Steuerung rechnet nicht mehr (letzter Stand %s). Ohne ihn kommt keine Meldung, wenn etwas faul ist.' % _uhr(lage.get('stand_um'))
+        t = 'Die App meldet sich nicht mehr (zuletzt %s). Kommt sie in 30 Minuten nicht wieder: in Home Assistant Einstellungen, Apps, DEWO Energiesteuerung \u00f6ffnen und neu starten.' % _uhr(lage.get('stand_um'))
         if lage.get('grund'):
             t += ' Grund: %s' % lage['grund']
-        a += [{'art': 'notiz', 'id': NOTIZ_TOT, 'titel': 'Steuerung meldet sich nicht', 'text': t[:TEXT_MAX]},
-              {'art': 'push', 'titel': 'Steuerung meldet sich nicht', 'text': t[:TEXT_MAX], 'tag': NOTIZ_TOT}]
+        a += [{'art': 'notiz', 'id': NOTIZ_TOT, 'titel': 'App meldet sich nicht', 'text': t[:TEXT_MAX]},
+              {'art': 'push', 'titel': 'App meldet sich nicht', 'text': t[:TEXT_MAX], 'tag': NOTIZ_TOT}]
         m['tot'] = True
     elif fr and m['tot']:
         a += [{'art': 'notiz_weg', 'id': NOTIZ_TOT},
-              {'art': 'push', 'titel': 'Steuerung meldet sich wieder', 'text': 'Der W\u00e4chter rechnet wieder (Stand %s).' % _uhr(lage.get('stand_um')), 'tag': NOTIZ_TOT}]
+              {'art': 'push', 'titel': 'App meldet sich wieder', 'text': 'Die App meldet sich wieder (Stand %s). Du musst nichts tun.' % _uhr(lage.get('stand_um')), 'tag': NOTIZ_TOT}]
         m['tot'] = False
     if not fr:
         return a, m
@@ -165,10 +237,10 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
     befunde = list(lage.get('befunde') or [])
     m['gemeldet'] = {k: v for k, v in m['gemeldet'].items() if k in reif}   # verschwunden (auch aus der Haltezeit): darf wieder gemeldet werden
     neu = [k for k in reif if k not in m['gemeldet']] if jetzt >= (lage.get('anlauf_bis') or 0) else []
-    alle = ' \u00b7 '.join(befunde) if befunde else ' \u00b7 '.join(texte.get(k, k) for k in reif)
+    alle = ' \u00b7 '.join(handy(x) for x in befunde) if befunde else ' \u00b7 '.join(handy(texte.get(k, k)) for k in reif)
     if neu:
         titel = 'Systemcheck: %d neu%s' % (len(neu), (' \u00b7 %d insgesamt' % len(befunde)) if len(befunde) > len(neu) else '')
-        nt = ' \u00b7 '.join(texte.get(k, k) for k in neu)
+        nt = ' \u00b7 '.join(handy(texte.get(k, k)) for k in neu)
         a += [{'art': 'notiz', 'id': NOTIZ_BEFUND, 'titel': titel, 'text': (alle or nt)[:TEXT_MAX]},
               {'art': 'push', 'titel': titel, 'text': ('%s (Stand %s)' % (nt, _uhr(lage.get('stand_um'))))[:TEXT_MAX], 'tag': NOTIZ_BEFUND}]
         for k in neu:
@@ -199,7 +271,7 @@ def wieder_anlegen(alt: dict[str, Any], neu: dict[str, Any], akt: list[dict[str,
         a.append({'art': 'notiz', 'id': NOTIZ_BEFUND, 'titel': 'Systemcheck: %d Befund%s' % (len(neu.get('gemeldet') or {}), 'e' if len(neu.get('gemeldet') or {}) != 1 else ''),
                   'text': str(neu.get('notiz') or alt['notiz'])[:TEXT_MAX]})
     if alt.get('tot') and neu.get('tot') and NOTIZ_TOT not in ids:
-        a.append({'art': 'notiz', 'id': NOTIZ_TOT, 'titel': 'Steuerung meldet sich nicht', 'text': 'Der W\u00e4chter der Steuerung rechnet nicht mehr. Ohne ihn kommt keine Meldung, wenn etwas faul ist.'})
+        a.append({'art': 'notiz', 'id': NOTIZ_TOT, 'titel': 'App meldet sich nicht', 'text': 'Die App meldet sich nicht mehr. In Home Assistant Einstellungen, Apps, DEWO Energiesteuerung \u00f6ffnen und neu starten.'})
     return a
 
 
@@ -454,7 +526,7 @@ def selbsttest() -> int:
     out, m = lauf([(nach, w(nach - 30, [])), (nach + STAND_MAX_S + TOT_NACH_S - 60, w(nach - 30, [], ok_=False)),
                    (nach + STAND_MAX_S + TOT_NACH_S + 30, w(nach - 30, [], ok_=False)), (nach + 2000, w(nach - 30, [], ok_=False)), (nach + 2100, w(nach + 2090, []))])
     ck(out[1] == [] and arten(out[2]) == [('notiz', NOTIZ_TOT), ('push', NOTIZ_TOT)] and out[3] == [] and arten(out[4]) == [('notiz_weg', NOTIZ_TOT), ('push', NOTIZ_TOT)]
-       and out[2][1]['titel'] == 'Steuerung meldet sich nicht' and out[4][1]['titel'] == 'Steuerung meldet sich wieder', 'TOT nach 25 min einmal, wieder da einmal')
+       and out[2][1]['titel'] == 'App meldet sich nicht' and out[4][1]['titel'] == 'App meldet sich wieder', 'TOT nach 25 min einmal, wieder da einmal')
     L0 = lage_aus(None, None, T0)   # Motor nie erreicht: Uhr ab Start, wer vom letzten Stand
     out, _ = lauf([(nach, w(nach - 30, [])), (T0 + 99999, dict(L0))])
     ck(arten(out[1]) == [('notiz', NOTIZ_TOT), ('push', NOTIZ_TOT)], 'Motor nicht erreichbar: TOT (wer vom letzten Stand)')

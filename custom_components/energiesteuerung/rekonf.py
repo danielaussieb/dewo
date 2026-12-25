@@ -491,3 +491,81 @@ def einsprung(KAT, seiten, rolle, antworten, ohne_frage=()):
     j = next((i for i, (g, _r, _n) in enumerate(S) if g in reihe and reihe.index(g) > reihe.index(gid)), len(S))
     S.insert(j, (gid, [rolle], 0))
     return S, j, ''
+
+
+def aenderungen(KAT, einzeln, name_von):
+    """UEB_KLARTEXT_V1 (25.12.2026, Nutzer nach dem Uebernehmen: mir ist nicht klar, was uebernommen ist und was nicht), rein: die Antwort der App (einzeln: anders, gleich) ->
+    {'anders': [{'art', 'platz', 'teil', 'was', 'alt', 'neu'}], 'gleich': [Teil], 'mehr': n}. alt/neu None = gab es nicht bzw. faellt weg; mehr = Aenderungen ohne Namen fuer Laien.
+    name_von(entity) -> ihr Name in Home Assistant."""
+    from . import kern as _kern
+    PL, K = KAT.get('plaetze') or {}, KAT.get('eintraege') or {}
+    E = einzeln if isinstance(einzeln, dict) else {}
+    texte = {}
+
+    def teil(p, text=None):
+        if text:
+            texte[p] = str(text).split(' (')[0]
+        return texte.get(p) or str((PL.get(p) or {}).get('text') or (p[5:] if p.startswith('ding_') else p)).split(' (')[0]
+
+    def sensoren(L, L2):
+        if not L:
+            return None
+        N = [name_von(x) or x for x in L]
+        if L2 and sorted(N) == sorted(name_von(x) or x for x in L2):   # derselbe Name: dann sagt nur die Kennung, was anders ist
+            N = list(L)
+        return ' + '.join(N)
+
+    def zahl(w, e):
+        if w is None:
+            return None
+        if isinstance(w, bool):
+            return 'ja' if w else 'nein'
+        if isinstance(w, (int, float)):
+            u = str((e or {}).get('einheit') or '')
+            return (_kern._zahl_text(w) + ('' if u in ('', '1') else ' ' + u))   # noqa: SLF001
+        if isinstance(w, list) and all(isinstance(x, list) and len(x) == 2 for x in w):
+            return ', '.join('%s bis %s Uhr' % (x[0], x[1]) for x in w) or None
+        return None
+
+    def steller(sw, w):
+        return _kern.STELLER_TEXT.get(w) or _kern.GRIFF_STELLER_TEXT.get(sw) or _kern.STELLEN_STELLER_TEXT
+    A, mehr = [], 0
+    for x in E.get('anders') or []:
+        if not (isinstance(x, list) and len(x) == 4):
+            continue
+        art, k, alt, neu = x
+        if art == 'teil':
+            z = {'platz': k, 'teil': teil(k, neu or alt), 'was': None, 'alt': None if alt is None else 'vorhanden', 'neu': None if neu is None else 'vorhanden'}
+        elif art in ('wert', 'richtung') and (k in K or '/' in k):
+            p = (K.get(k) or {}).get('platz') or k.split('/')[0]
+            was = _kern.anzeige(KAT, k) if k in K else 'Leistung'
+            z = {'platz': p, 'teil': teil(p), 'was': was, 'alt': sensoren(alt, neu), 'neu': sensoren(neu, alt)} if art == 'wert' else {
+                'platz': p, 'teil': teil(p), 'was': was, 'alt': 'umgedreht' if alt else 'wie gemessen', 'neu': 'umgedreht' if neu else 'wie gemessen'}
+        elif art == 'umrechnung' and any('aufschlag_ct_kwh' in (x or {}) for x in (alt, neu)):
+            p = (K.get(k) or {}).get('platz') or 'netz'
+            ct = lambda f: None if _kern.preis_teile(f)[0] is None else _kern._zahl_text(_kern.preis_teile(f)[0]) + ' ct/kWh'   # noqa: SLF001 -- mit Mehrwertsteuer, wie ihn der Mensch eingibt
+            z = {'platz': p, 'teil': teil(p), 'was': 'Aufschlag auf den B\u00f6rsenpreis', 'alt': ct(alt), 'neu': ct(neu)}
+        elif art == 'baustein':
+            z = {'platz': 'hausakku', 'teil': teil('hausakku'), 'was': 'Aus dem Netz laden, wenn der Strom billig ist', 'alt': 'ja' if alt else 'nein', 'neu': 'ja' if neu else 'nein'}
+        elif art == 'angabe':
+            p, n = k.split('.', 1)
+            e = ((PL.get(p) or {}).get('kennwerte') or {}).get(n) or {}
+            z = {'platz': p, 'teil': teil(p), 'was': e.get('anzeige'), 'alt': zahl(alt, e), 'neu': zahl(neu, e)}
+        elif art == 'ziel':
+            e = (KAT.get('ziele') or {}).get(k) or {}
+            t = str(e.get('anzeige') or '')
+            t = t[:t.index('?') + 1] if '?' in t else t
+            W = e.get('werte_anzeige') or {}
+            z = {'platz': None, 'teil': 'Ziele', 'was': t or None, 'alt': W.get(alt), 'neu': W.get(neu)}
+        elif art == 'steller':
+            p = ((KAT.get('stellwege') or {}).get(k) or {}).get('platz') or k
+            z = {'platz': p, 'teil': teil(p), 'was': 'Wer schaltet: ' + ('Ladeziel' if k == 'ladeziel' else str(((KAT.get('stellwege') or {}).get(k) or {}).get('text') or teil(p)).split(':', 1)[0]), 'alt': steller(k, alt), 'neu': steller(k, neu)}
+        elif art == 'geraet':
+            z = {'platz': k, 'teil': teil(k), 'was': 'Wor\u00fcber geschaltet wird', 'alt': sensoren(alt, neu) or 'bisher', 'neu': sensoren(neu, alt) or 'ge\u00e4ndert'}
+        else:
+            z = None
+        if z is None or (art != 'teil' and not z['was']) or z['alt'] == z['neu']:
+            mehr += 1
+            continue
+        A.append(dict(z, art=art))
+    return {'anders': A, 'gleich': list(dict.fromkeys(teil(p, None if p in PL else t) for p, t in E.get('gleich') or [])), 'mehr': mehr}

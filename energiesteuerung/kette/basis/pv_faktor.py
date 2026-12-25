@@ -71,7 +71,7 @@ def _zeit(x):
 def schluessel(standort):
     """anlage.json (dict) -> Kennung der Prognose und der Messung: Rollen, Module und Normierung der PV. Aendert sie sich, passen alte Tage nicht mehr."""
     s = standort if isinstance(standort, dict) else {}
-    pv = [{'rollen': {k: v for k, v in (d.get('rollen') or {}).items() if str(k).startswith('prognose') or k == 'heute_kwh'}, 'kennwerte': d.get('kennwerte') or {}}
+    pv = [{'rollen': {k: v for k, v in (d.get('rollen') or {}).items() if str(k).startswith('prognose') or k == 'heute_kwh'}, 'kennwerte': {k: v for k, v in (d.get('kennwerte') or {}).items() if not str(k).endswith('_name')}}   # DACH_NAME_V1: ein neuer Name ist keine neue Anlage
           for d in (s.get('dinge') or []) if isinstance(d, dict) and d.get('platz') == 'pv']
     zu = {k: v for k, v in (s.get('zuordnung') or {}).items() if str(k).startswith('pv.prognose') or k == 'pv.heute_kwh'}
     nm = {k: v for k, v in (s.get('normierung') or {}).items() if str(k).startswith('pv.')}
@@ -347,6 +347,8 @@ def selbsttest():
     S2 = json.loads(json.dumps(S)); S2['dinge'][0]['kennwerte']['dach1_kwp'] = 6
     S3 = json.loads(json.dumps(S)); S3['dinge'][0]['rollen']['w'] = 'sensor.anders'; S3['dinge'][1]['rollen']['w'] = 'sensor.n'
     ck(schluessel(S) != schluessel(S2) and schluessel(S) == schluessel(S3) and schluessel(None) == schluessel({}), 'Kennung: Module ja, fremde Rollen nein')
+    S4 = json.loads(json.dumps(S)); S4['dinge'][0]['kennwerte']['dach1_name'] = 'Garage'
+    ck(schluessel(S4) == schluessel(S), 'DACH_NAME_V1: ein Name verwirft das Gelernte nicht')
     # PV_ABGEREGELT_V1: Haus mit 20 kWh Prognose je Tag, die Sonne liefert genau das, der Wechselrichter begrenzt
     W_ = lambda v, e='W': {'state': str(v), 'attributes': {'unit_of_measurement': e}}   # noqa: E731
 
