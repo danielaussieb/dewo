@@ -13,9 +13,9 @@ const UHR = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const NAME = { user: "Was", geraet_wahl: "Welches", modus: "Start", schalten: "Womit", programm: "Programm", ziel: "Zeit", woraus: "Strom", schutz: "Fein", satz: "Pr\u00fcfen" };
 const LEISTE = ["user", "modus", "schalten", "ziel", "satz"];       // die Schrittleiste eines Geraets; "woraus" und "schutz" kommen dazu, wenn es sie gibt
 const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite, die hier fehlt, zaehlt zur Etappe davor
-  ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["stufe2", "zweiter"]],
-  ["Messwerte", ["evcc", "strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "richtung", "helfer"]],
-  ["Angaben", ["prognose", "dach", "planung", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "griffe", "griffe_wert"]], ["Pr\u00fcfen", ["regeln", "abschluss"]],
+  ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["evcc", "stufe2", "zweiter"]],
+  ["Messwerte", ["strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "helfer"]],
+  ["Angaben", ["richtung", "prognose", "dach", "planung", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "zeiten", "netzentgelt", "griffe", "griffe_rezept", "griffe_wert"]], ["Pr\u00fcfen", ["regeln", "abschluss"]],
 ];
 // EIN_ABSCHLUSS_V1 (24.12.2026, Ansage des Nutzers "man hat dreimal einen Abschluss"): ein Geraet ist EIN Weg mit drei Etappen, oben immer zu sehen; fertig ist er erst, wenn die Automatik an ist
 const DREI = ["Angaben", "Schalt-Test", "Automatik an"];
@@ -80,7 +80,7 @@ const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege ander
   [/unter \u201e(Das gilt in deinem Haus|Ziele des Hauses)\u201c/g, "unter \u201eZiele und Grenzen \u2192 $1\u201c"], [/unter \u201e(Zug\u00e4nge der App|Wer bekommt Meldungen\?)\u201c/g, "unter \u201eMeldungen und Zug\u00e4nge \u2192 $1\u201c"],   // GLIEDERUNG_V1: der ganze Weg
   [/unter \u201e(Angaben zum Haus|Verbrauch der Heizung|Solar-Prognose|Teil hinzuf\u00fcgen oder \u00e4ndern)\u201c/g, "unter \u201eDein Haus \u2192 $1\u201c"], [/unter \u201eWer schaltet was\u201c/g, "unter \u201eGer\u00e4te \u2192 Wer schaltet was\u201c"],
 ];
-const AENDERN = { zurueck_modus: "Wer es startet", zurueck_schalten: "Schalter und Messwerte", zurueck_programm: "Programm", zurueck_ziel: "Zeit und Verbrauch" };
+const AENDERN = { zurueck_modus: "Wer es startet", zurueck_schalten: "Schalter und Messwerte", zurueck_programm: "Programm", zurueck_ziel: "Zeit und Verbrauch", zurueck_schutz: "Wann es starten darf" };
 function kurzliste(L) {   // [[Wort, Wert]] -> eine kleine Tafel statt eines langen Satzes
   const d = el("dl", "k kurz"); let vor = "";
   for (const [a, b] of L) { d.append(el("dt", "", a === vor ? "" : a), el("dd", "", b)); vor = a; }
@@ -263,6 +263,7 @@ const blatt = (r) => r.schritt + "|" + (r.felder || []).map((f) => f.name).join(
 const LEISTUNG = /^Leistung( aller zusammen| Stufe 1)? \(W\)$/;
 const leer = (v) => v === "" || v === null || v === undefined || (Array.isArray(v) && !v.length);
 const opt = (f) => ((f.selector.select || {}).options || []).map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+const quelle = (f, w) => { const x = opt(f).find((y) => y.value === w); return x && String(x.label).split(": ")[0]; };   // der Name einer Solar-Prognose ohne ihre Tageswerte
 const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Text mit **fett**, Listen und Tabellen -> Knoten (nie HTML aus der Fremde)
@@ -327,6 +328,7 @@ main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 ol{list-style:none;display:flex;gap:6px;margin:4px 0 0;padding:0}ol li{flex:1 1 auto}
 ol button,ol span{display:block;width:100%;font-size:14px;color:var(--mut);padding:8px 0 2px;border-top:5px solid var(--line);min-height:44px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 ol button.war,ol span.war{border-color:var(--pri);color:var(--ink)}ol button.da,ol span.da{border-color:var(--pri);color:var(--ptx);font-weight:700}ol button:disabled{cursor:default}
+ol.mit span{min-height:0}ol.mit span.da{border-image:linear-gradient(to right,var(--pri) var(--teil),var(--line) var(--teil)) 1}.wo{font-size:14px;color:var(--mut);padding:4px 0 6px}
 ol.klein{margin:0;gap:10px}ol.klein li{flex:0 1 auto}ol.klein button{border:0;font-size:13px;padding:0}nav .vor{justify-content:center}
 .blatt{flex:1;overflow:auto;padding:26px 28px}.blatt>div{max-width:660px;margin:auto}
 h3{font-size:26px;font-weight:500;line-height:1.2;margin:0 0 8px;text-wrap:balance}h3:focus{outline:none}
@@ -617,7 +619,7 @@ class Einrichtung extends HTMLElement {
       for (const [id, name, , d] of BEREICHE) if (id === "geraete" || id === "haus" || M.some((m) => bereichVon(m.id) === id)) N.append(knopf("ber", () => this._auf(id), el("span", "bild1", bild(d)), el("span", "txt", el("b", "", name), el("small", "", unter[id])), el("span", "winkel", bild(WINKEL))));
       N.append(el("hr"));
       const rueck = M.find((m) => m.id === "uebernehmen");
-      N.append(knopf(o.schluessel === "erst" ? "da" : "", () => this._darf(() => this._erst()), el("span", "txt", el("b", "", "Alles noch einmal durchgehen"), el("small", "", "Die ganze Einrichtung, mit deinen Antworten von heute"))));   // EIN_WEG_V1
+      N.append(knopf(o.schluessel === "erst" ? "da" : "", () => this._darf(() => this._erst()), el("span", "txt", el("b", "", "Alles noch einmal durchgehen"), el("small", "", this._u.fest ? "Nur zum Ansehen: \u00dcbernehmen kann die App hier nichts" : "Die ganze Einrichtung, mit deinen Antworten von heute"))));   // EIN_WEG_V1
       if (rueck) { const t = "Letzte \u00dcbernahme r\u00fcckg\u00e4ngig machen"; N.append(knopf(o.schluessel === "uebernehmen" ? "da" : "", () => this._darf(() => this._gang({ schluessel: "uebernehmen", name: t, art: "opt", pfad: rueck.pfad, rueck: true })), el("span", "txt", el("b", "", t)))); }
       return;
     }
@@ -883,6 +885,11 @@ class Einrichtung extends HTMLElement {
       ol.setAttribute("aria-label", "Fortschritt");
       ETAPPEN.forEach(([n], k) => { const b = el("span", k === jetzt ? "da" : k < jetzt ? "war" : "", n); if (k === jetzt) b.setAttribute("aria-current", "step"); ol.append(el("li", "", b)); });
       this._kopf.append(ol);
+      const [nr, n] = i >= 0 && o.r.seite || [];   // FORTSCHRITT_V1: wie weit man in dieser Etappe ist und was danach kommt
+      if (n) {
+        ol.className = "mit"; ol.children[jetzt].firstChild.style.setProperty("--teil", Math.round(100 * nr / n) + "%");
+        this._kopf.append(el("div", "wo", (n === 1 ? "Nur diese Seite" : "Seite " + nr + (o.r.schritt === "haus" ? " von etwa " : " von ") + n) + (ETAPPEN[jetzt + 1] ? ", danach: " + ETAPPEN[jetzt + 1][0] : this._u && this._u.fest ? "" : ", danach: \u00dcbernehmen")));
+      }
       return;
     }
     const w3 = this._etappe(o);
@@ -1017,6 +1024,7 @@ class Einrichtung extends HTMLElement {
       const n = f.f.name, start = f.neu ? f.anfang : davor[n] ? davor[n].start : vorgabe(f.f);
       const wert = uhrHalb(f.ort) ? f.anfang : f.roh();   // halb Getipptes wird nicht gemerkt: es gilt wieder, was vorher dastand
       M[n] = { vor: vorgabe(f.f), wert, start, anders: !gleich(wert, start) };
+      if (r.schritt === "prognose" && f.f.selector && f.f.selector.select) M[n].quelle = quelle(f.f, wert);
     }
     for (const f of this._felder) if (f.voll && f.voll() && !(o.geheim = o.geheim || []).includes(f.f.name)) o.geheim.push(f.f.name);   // ein Schluessel wird nie gemerkt, nur, dass er noch einmal noetig ist
     const vorher = this._merk.get(o.schluessel + "|" + blatt(r));
@@ -1040,7 +1048,12 @@ class Einrichtung extends HTMLElement {
       const w = [...this._merk].reverse().filter(([k, x]) => k.startsWith(vorn) && Object.keys(x).some((y) => LEISTUNG.test(y))).map((x) => x[1][Object.keys(x[1]).find((y) => LEISTUNG.test(y))])[0];
       if (w && w.anders && w.wert !== "") return w.wert;
     }
-    if (!m || !gleich(m.vor, vorgabe(f))) return undefined;
+    if (m && m.anders && m.quelle && this._ort.r.schritt === "prognose") {   // PROGNOSE_BLEIBT_V1: die gewaehlte Solar-Prognose, auch wenn evcc dazukam (andere Vorauswahl) und sie in der Liste jetzt an anderer Stelle steht; gibt es sie nicht mehr, gilt der neue Vorschlag
+      const g = opt(f).filter((x) => quelle(f, x.value) === m.quelle);
+      return g.length === 1 ? g[0].value : gleich(m.vor, vorgabe(f)) && g.some((x) => x.value === m.wert) ? m.wert : undefined;
+    }
+    const selbst = m && m.anders && this._ort.schluessel === "erst" && s && s.custom_value && [].concat(m.wert).length && [].concat(m.wert).every((x) => ENTITY.test(x) && (opt(f).some((y) => y.value === x) || !!this._zu(x)));   // WAHL_BLEIBT_V1: einen Sensor, den der Mensch in der Einrichtung selbst gewaehlt hat, verdraengt kein neuer Vorschlag (evcc eben dazugekommen). Die Frage heisst dort wie ihr Wert, eine andere mit demselben Namen gibt es nicht
+    if (!m || !selbst && !gleich(m.vor, vorgabe(f))) return undefined;
     if (s && !s.custom_value) {
       const L = opt(f).map((x) => x.value);
       if ((Array.isArray(m.wert) ? m.wert : [m.wert]).some((x) => x !== "" && !L.includes(x))) return undefined;
@@ -1133,7 +1146,7 @@ class Einrichtung extends HTMLElement {
       if ((r.kurz || []).length) I.append(kurzliste(r.kurz));
       if (aendern) I.append(el("h4", "", "Was m\u00f6chtest du \u00e4ndern?"));
       for (const x of opt(weiter)) {   // nur was sich nicht zurueckblaettern laesst, steht als eigener Punkt da
-        if (!x.value.startsWith("zurueck_") || ((r.kurz || []).length && x.value === "zurueck_schutz") || (!aendern && o.weg.slice(0, Math.max(0, o.weg.indexOf("satz"))).includes(x.value.slice(8)))) continue;
+        if (!x.value.startsWith("zurueck_") || ((r.kurz || []).length && x.value === "zurueck_schutz" && !/starten darf$/.test(x.label)) || (!aendern && o.weg.slice(0, Math.max(0, o.weg.indexOf("satz"))).includes(x.value.slice(8)))) continue;
         I.append(knopf("k", () => this._weiter({ [weiter.name]: x.value }), el("span", "txt", ...(AENDERN[x.value] && (r.kurz || []).length ? [el("b", "", AENDERN[x.value])] : [el("b", "", x.label.replace(/^\u00c4ndern: /, "")), el("small", "", "Ansehen oder \u00e4ndern")]))));
       }
       hinten = () => this._weiter({ [weiter.name]: "uebernehmen" });
@@ -1152,6 +1165,7 @@ class Einrichtung extends HTMLElement {
       const hat = (v) => opt(probe).some((x) => x.value === v), los = (v) => this._weiter({ [probe.name]: v });
       for (const x of opt(probe)) if (!["jetzt", "spaeter"].includes(x.value)) { const [a, b] = teilen(x.label.replace(/ \(([^)]*)\)$/, " \u2013 $1")); I.append(knopf("k", () => los(x.value), el("span", "txt", el("b", "", a), b ? el("small", "", b.replace(/^./, (y) => y.toUpperCase())) : null))); }
       this._knoepfe(r.zurueck ? "Zur\u00fcck" : "Sp\u00e4ter", () => this._zurueck(), hat("jetzt") ? "Jetzt testen" : null, () => los("jetzt"));
+      if (!hat("jetzt")) this._nachfragen(r, 20000);   // TEST_WARTET_V1: wer hier auf die genannte Uhrzeit wartet, bekommt den Knopf von selbst
       return;
     }
     const ja = !ueb && F.length === 1 && (F[0].selector || {}).boolean ? jaKnopf(F[0].titel) : null;
@@ -1253,9 +1267,9 @@ class Einrichtung extends HTMLElement {
     L.sort((a, b) => (a.id === "entfernen") - (b.id === "entfernen"));   // was etwas wegnimmt, steht zuletzt
     const g = r.schritt === "geraet" && this._u && this._u.geraete.find((x) => x.id === o.geraet), test = L.findIndex((w) => w.id === "stellweg_test"), ein = L.findIndex((w) => w.id === "scharf_an");
     const zeigt = !!g && !!this._u.nur_zeigen && test >= 0;   // NUR_ZEIGEN_V1: solange lehnt die App den Schalt-Test ab
-    const erst = !zeigt && !!g && !!g.test && g.test !== "bestanden" && test >= 0 && ein >= 0;   // die App lehnt das Einschalten vorher ab
-    const aus = L.some((w) => w.id === "scharf_aus"), prog = !!g && g.fehlt === "programm" && (aus || L.some((w) => w.id === "aendern")), jetztAn = !!g && g.fehlt === "an" && ein >= 0;   // ES_FEHLT_V1
-    if (erst) { L.splice(ein, 1); L.splice(L.findIndex((w) => w.id === "stellweg_test"), 1); }   // der Schalt-Test ist der naechste Schritt und liegt auf dem Knopf (kommt vorher das Programm, folgt er danach von selbst)
+    const aus = L.some((w) => w.id === "scharf_aus"), erst = !zeigt && !!g && !!g.test && (g.test !== "bestanden" || g.fehlt === "test") && test >= 0 && !aus && (ein >= 0 || g.id !== "evcc_rahmen");   // die App lehnt das Einschalten vorher ab, der Weg dorthin fehlt dann (ERST_TEST_V1)
+    const prog = !!g && g.fehlt === "programm" && (aus || L.some((w) => w.id === "aendern")), jetztAn = !!g && g.fehlt === "an" && ein >= 0;   // ES_FEHLT_V1
+    if (erst) { if (ein >= 0) L.splice(ein, 1); L.splice(L.findIndex((w) => w.id === "stellweg_test"), 1); }   // der Schalt-Test ist der naechste Schritt und liegt auf dem Knopf (kommt vorher das Programm, folgt er danach von selbst)
     if (zeigt) for (const id of ["stellweg_test"].concat(g.test === "bestanden" ? [] : ["scharf_an"])) { const i = L.findIndex((w) => w.id === id); if (i >= 0) L.splice(i, 1); }
     const nochmal = erg && ein < 0 && test >= 0;   // sonst liegt das Einschalten auf dem Knopf und der neue Test steht darueber
     if (g && (g.satz || (g.kurz || []).length)) this._inhalt.append((g.kurz || []).length ? kurzliste(g.kurz) : el("div", "k", el("b", "", "Das gilt"), el("div", "hilfe", absaetze(wege(g.satz)))));
@@ -1289,7 +1303,7 @@ class Einrichtung extends HTMLElement {
       const n = await this._sicher(() => this._ruf("lesen", { sitzung: r.sitzung }));
       if (this._ort !== o) return;
       if (n.art === "stumm") this._nachfragen(r, WARTE_MS * 4);
-      else if (n.art === "progress" && blatt(n) === blatt(r) && n.titel === r.titel && n.text === r.text) this._nachfragen(n, WARTE_MS);
+      else if (["progress", "form"].includes(n.art) && blatt(n) === blatt(r) && n.titel === r.titel && n.text === r.text) this._nachfragen(n, n.art === "form" ? ms : WARTE_MS);
       else this._zeigen(n);
     }, ms);
   }
@@ -1312,6 +1326,7 @@ class Einrichtung extends HTMLElement {
     if (r.grund === "geraet_gleich" && o.warAn) { this._schliessen(); return; }
     o.warAn = false;
     if (gut && o.weg[o.weg.length - 1] === "scharf_an" && !/^\s*Nichts/.test(r.text)) { o.istAn = true; this._schluss(r.text, true, null, null, "Fertig"); this._nachsehen(); return; }   // EIN_ABSCHLUSS_V1: der eine Abschluss
+    if (r.grund === "entwurf_fest") { this._schluss(r.text, true, null, null, "Nichts ge\u00e4ndert"); return; }   // FEST_V1
     if (r.grund === "geraet_uebernommen") { this._nachUebernahme(r); return; }
     if (r.grund === "geraet_test_gilt") { this._nachUebernahme(r, "Ge\u00e4ndert. Der Schalt-Test gilt weiter, du kannst das Ger\u00e4t gleich wieder einschalten."); return; }
     if (r.grund === "entwurf_geschrieben") { this._uebernehmen(o.name, o.ruf === "haus" && !o.teil); return; }   // gespeichert: gleich weiter zu dem, was sich aendert
@@ -1377,7 +1392,7 @@ class Einrichtung extends HTMLElement {
       const soll = JSON.stringify(o.soll || []), alt = g && o.geraet && (g.kurz || []).length && soll !== "[]" && JSON.stringify(g.kurz) !== soll && i < GERAET_VERSUCHE - 1;   // die App kennt das Geraet schon, meldet aber noch die Werte von eben
       if (g && !alt) {
         this._u = u;
-        const nun = u.nur_zeigen || g.art !== "aus" || g.fehlt === "programm" ? null : g.test !== "bestanden" ? "stellweg_test" : satz ? "scharf_an" : null;   // EIN_ABSCHLUSS_V1: ohne Zwischenhalt weiter
+        const nun = u.nur_zeigen || g.art !== "aus" || g.fehlt === "programm" ? null : g.test !== "bestanden" || g.fehlt === "test" ? "stellweg_test" : satz ? "scharf_an" : null;   // EIN_ABSCHLUSS_V1: ohne Zwischenhalt weiter
         if (nun) { this._gang({ schluessel: "a|" + g.id, geraet: g.id, name: g.name, art: "opt", pfad: [{ next_step_id: "geraete" }, { [FRAGE]: g.id }, { next_step_id: nun }], gelernt: g.gelernt, drei: true, gut: nun === "scharf_an" ? "Ge\u00e4ndert. Der Schalt-Test gilt weiter." : "Deine Angaben sind gespeichert." }); return; }
         this._geraet(g, satz || (u.nur_zeigen ? "Gespeichert." : "Gespeichert. Jetzt noch pr\u00fcfen und einschalten.")); return; }
       await new Promise((ok) => setTimeout(ok, 1500));

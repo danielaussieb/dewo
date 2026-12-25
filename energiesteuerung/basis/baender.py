@@ -550,7 +550,7 @@ def selbsttest():
     with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage', 'katalog.json'), encoding='utf-8') as fh_:
         pu_ = json.load(fh_)['geraete_vorlagen']['umwaelzpumpe']['vorschlag']
     y = next(y_ for y_ in B(absicht=ab_(ding_leer=[zl(0, 2, 'frei')]), geraete=dict(G, ding_leer=gn), dinge={'leer': pu_})['zeilen'] if y_['id'] == 'leer')   # vt_09 sagt ihr immer 'frei'
-    ck(y['bedarf'] and 'unter 45' in y['erwartet'] and 'mindestens 5 Grad' in y['erwartet'], 'PUMPE_ERWARTET_V1: die Zeile sagt, bei welchen Temperaturen sie laeuft: %s' % ascii(y['erwartet']))
+    ck(y['bedarf'] and 'unter 52' in y['erwartet'] and 'mindestens 5 Grad' in y['erwartet'], 'PUMPE_ERWARTET_V1: die Zeile sagt, bei welchen Temperaturen sie laeuft: %s' % ascii(y['erwartet']))
     for an_, soll in ((True, [[q + 3600, q + 7200, 'laeuft']]), (False, [[q, q + 9000, 'laeuft']])):
         x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(4, 8, 'gern')]), geraete=dict(G, ding_leer=dict(gn, scharf=an_)), roh={'buchung': {'leer': {'von': iso(q), 'bis': iso(q + 9000)}}})['zeilen']}
         ck(x['leer']['plan'] == soll, 'GEPLANT_V1: Lauf der App vor der Buchung; stellt sie das Geraet nicht, gilt die Buchung (%s)' % an_)

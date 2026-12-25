@@ -139,7 +139,8 @@ def z4b_drossel(E, out, f_, k=0):
         return None, 'frei: Pflicht-Lauf aus dem Netz, der Akku haelt'
     soc_pct = E['soc_pct'] if k == 0 else R['soc'][k - 1] / kap_plan(E) * 100.0
     rest_dc = max(0.0, E['deckel_pct'] - soc_pct) / 100.0 * E['kap_kwh']
-    if rest_dc < 0.4:
+    _sp = laden_spaet_an(E)   # LADEN_SPAET_V1
+    if rest_dc < (SPAET_REST_KWH if _sp else 0.4):
         return None, 'praktisch voll - keine Drossel'
     ueb = [(R['akku_ein'][i] + R['ohm'][i] + R['export'][i]) / DT_H for i in range(k, N)]
     s = 0.0; luecke = 0
@@ -158,6 +159,17 @@ def z4b_drossel(E, out, f_, k=0):
     if _g:
         return _w, ('Laden frei: hier bringt Einspeisen am wenigsten' if _w is None else 'Laden wartet: Platz fuer die Sonne, die sonst nichts einbringt' if _w == 0.0 else
                     'Laden nach dem Wert der Einspeisung: %.0f W von %.1f kW jetzt' % (_w, ueb[0]))
+    if _sp:   # LADEN_SPAET_V1
+        _kp = kap_plan(E); _sj = soc_pct / 100.0 * _kp
+        if _sj < (R.get('floor_eff') or [0.0] * N)[k] - 1e-6:
+            return None, 'Laden frei: unter der Untergrenze wartet er nicht'
+        if (R.get('auto') or [0.0] * N)[k] > 1e-9:   # wie im Wasserfall: laedt das Auto, gilt keine Drossel
+            return None, 'Laden frei: das Auto nimmt gerade von der Sonne'
+        _nl = R.get('netzladen') or [0.0] * N   # nach dem gemeinsamen Plan steckt das Netzladen in akku_ein -- es ist keine Sonne, auf die er warten kann
+        w = laden_spaet_w(E, [max(0.0, u - _nl[k + i] / DT_H) for i, u in enumerate(ueb)], [x / DT_H for x in R['pv'][k:]], _sj, E['deckel_pct'] / 100.0 * _kp, _kp, R.get('auto') or [0.0] * N)
+        return w, ('Laden zuegig: die Sonne reicht spaeter nicht sicher (Platz %.1f kWh, %.1f kWh Ueberschuss im Plan)' % (rest_dc, s) if w is None else
+                   'Laden spaeter: Platz %.1f kWh, die Sonne danach reicht auch zur Haelfte (%.1f kWh Ueberschuss im Plan)' % (rest_dc, s) if w <= Z4B_DROSSEL_MIN_W else
+                   'Laden sanft: %.0f W von %.1f kW, Platz %.1f kWh bis zum Abend' % (w, ueb[0], rest_dc))
     if laden_frei(E):   # LADEN_FREI_V1
         return None, 'Laden frei: %.1f kWh Platz, %.1f kWh Ueberschuss im Plan' % (rest_dc, s)
     anteil = min(1.0, rest_dc * f_ / s)
@@ -373,19 +385,21 @@ def _plan_eur(E, out):
 
 def halten_und_laden(E, out):
     """LADE_GEMESSEN_V1 um NACHKAUF_V1: wie schnell der Akku wirklich laedt, gilt fuer beide Rechnungen; danach der Merkzettel fuer den naechsten Plan. Wirft nie."""
-    E.pop('lade_ist', None); ist = lade_gemessen(E, out.get('jetzt'))
+    E.pop('lade_ist', None); ist = teil('lade_gemessen', lambda: lade_gemessen(E, out.get('jetzt')))
     if ist is not None: E['lade_ist'] = ist
     E['_gem_bis'] = time.time() + GEM_ZUSAMMEN_S   # GEM_FRIST_V1 (vt_12)
-    out = gem_auto_planen(E, out)   # GEMEINSAM_AUTO_V1 (vt_15): lohnt es sich, ein Auto jetzt aus dem Netz vorzuladen; nur wo die App den Rahmen fuer evcc stellt, sonst unveraendert
-    out = gem_geraete_planen(E, out)   # GEMEINSAM_GERAETE_V1 (vt_14): angemeldete Haushaltsgeraete auf ihren gemeinsamen Start, als Last im Plan; ohne Anmeldung unveraendert
-    out = gem_waerme_rufen(E, out)   # GEMEINSAM_WAERME_V1 (vt_13): Waermepumpe, Puffer, Boiler, Holz und Heizstab aus einer Rechnung; wo es nicht besser geht, unveraendert
-    o = gem_strom(E, out)   # GEMEINSAM_V1 (vt_12): beide Akkus in einer Rechnung; None = der bisherige Weg
-    if o is None: o = halten_nach_laden(out, _halten_und_laden(E, out))
-    gem_waerme_melden(E, o)   # WAERME_MELDEN_V1 (vt_13)
-    lade_merken(E, o); E.pop('_gem_bis', None)
+    out = teil_plan('gem_auto', gem_auto_planen, E, out)   # GEMEINSAM_AUTO_V1 (vt_15): lohnt es sich, ein Auto jetzt aus dem Netz vorzuladen; nur wo die App den Rahmen fuer evcc stellt, sonst unveraendert
+    out = teil_plan('gem_geraete', gem_geraete_planen, E, out)   # GEMEINSAM_GERAETE_V1 (vt_14): angemeldete Haushaltsgeraete auf ihren gemeinsamen Start, als Last im Plan; ohne Anmeldung unveraendert
+    out = teil_plan('gem_waerme', gem_waerme_rufen, E, out)   # GEMEINSAM_WAERME_V1 (vt_13): Waermepumpe, Puffer, Boiler, Holz und Heizstab aus einer Rechnung; wo es nicht besser geht, unveraendert
+    zu_ = []; o = teil_plan('gem_strom', gem_strom, E, out, zu_.append)   # GEMEINSAM_V1 (vt_12): beide Akkus in einer Rechnung; None = der bisherige Weg
+    if zu_: out = zu_[0]   # TEIL_FEHLT_V1: der Plan von davor, weiter auf dem bisherigen Weg
+    if o is None: o = teil_plan('halten', lambda E_, o_: halten_nach_laden(o_, _halten_und_laden(E_, o_)), E, out, lambda o_: dict(o_, halten=_teil_halten(), netzladen=_teil_halten()))
+    teil('gem_waerme', lambda: gem_waerme_melden(E, o))   # WAERME_MELDEN_V1 (vt_13)
+    teil('lade_gemessen', lambda: lade_merken(E, o)); E.pop('_gem_bis', None)
     return o
 
 
+_teil_halten = lambda: {'status': 'FEHLER: nicht gerechnet', 'viertel': 0, 'kwh': 0.0, 'eur': 0.0, 'erstes': None}   # TEIL_FEHLT_V1
 HALTEN_NACH_LADEN = True      # HALTEN_NACH_LADEN_V1 (V165): Rueckweg sed -i 's/^HALTEN_NACH_LADEN = True/HALTEN_NACH_LADEN = False/' (Ordner v165, diese Datei)
 
 
@@ -460,8 +474,13 @@ def _z4b_grenze_voll(E, out, k, pool0, pool, defizit, pr, fl):
     spread = (pe - float(pr[0])) * 100.0
     if spread < p['min_spread_ct']:
         return None, 'frei: Bagatelle (%.1f ct unter Schwelle %.1f ct)' % (spread, p['min_spread_ct'])
-    w = max(0.0, min(p['max_watt'], zut[0] / DT_H * 1000.0))
+    w = max(0.0, min(_z4b_max_w(), zut[0] / DT_H * 1000.0))
     return w, 'GRENZE %.0f W: %.2f kWh fuer spaetere Viertel (+%.1f ct/kWh, %.2f EUR, %s)' % (w, v, spread, (pe - float(pr[0])) * menge, hz)
+
+
+def _z4b_max_w():
+    """KLEINES_53_V1: die hoechste Haltegrenze in W: 10 kW, bei einem staerkeren Akku seine eigene Entladeleistung (sonst bekaeme das Haus daneben Netzstrom). Rein."""
+    return max(Z4B_ENTLADE['max_watt'], float(P['akku_entlade_max_kw']) * 1000.0)
 
 
 def _z4b_defizit(E, out, k):
@@ -509,7 +528,7 @@ def _z4b_grenze_einzeln(E, out, k=0):
     spread = (pe - pr[0]) * 100.0
     if spread < p['min_spread_ct']:
         return None, 'frei: Bagatelle (%.1f ct unter Schwelle %.1f ct)' % (spread, p['min_spread_ct'])
-    w = max(0.0, min(p['max_watt'], zut[0] / DT_H * 1000.0))
+    w = max(0.0, min(_z4b_max_w(), zut[0] / DT_H * 1000.0))
     return w, 'GRENZE %.0f W: %.2f kWh fuer spaetere Viertel (+%.1f ct/kWh, %.2f EUR)' % (w, v, spread, gewinn)
 
 
@@ -595,7 +614,7 @@ def z4b_grenze(E, out, k=0, nachbarn=None):
         gew = _glatt_gewinn(E, out, k)
         if gew is None or gew > HALTEN_WECHSEL_EUR + 1e-12:
             return w, g
-        wg = max(0.0, min(Z4B_ENTLADE['max_watt'], float(max(wv, wn))))
+        wg = max(0.0, min(_z4b_max_w(), float(max(wv, wn))))
         return wg, 'GRENZE %.0f W: Luecke geglaettet (Gewinn %.1f ct <= %.0f ct Wechsel)' % (wg, gew * 100.0, HALTEN_WECHSEL_EUR * 100.0)
     except Exception:
         return w, g   # fail-safe: frei wie V135
@@ -640,7 +659,7 @@ def _wp_teile(o):
                 if b and b[-1][1] == k: b[-1][1] = k + 1
                 else: b.append([k, k + 1])
             b = [x for x in b if sum(wn[x[0]:x[1]]) >= 0.05]
-            o['wp_netz']['viertel'] = ['%s-%s' % (o['q'][i].strftime('%d.%m. %H:%M'), (o['q'][j - 1] + dt.timedelta(minutes=15)).strftime('%H:%M')) for i, j in b][:3]
+            o['wp_netz']['viertel'] = ['%s-%s' % (o['q'][i].strftime('%d.%m. %H:%M'), echt_plus(o['q'][j - 1], 15).strftime('%H:%M')) for i, j in b][:3]
             o['wp_netz']['grund'] = ('%d %s aus dem Netz %s' % (len(b), 'Block' if len(b) == 1 else 'Bloecke', m.group(1)) if b else 'kein Netz noetig ' + m.group(1))[:80]
 
 
@@ -1172,10 +1191,13 @@ def _k(x, n=1):
 
 def _k2(x, y):
     """zwei Zahlen, die der Satz vergleicht: gerundet gleich ('3,0 kW, braucht 3,0 kW') waere der Grund unverstaendlich -> dann eine Stelle mehr"""
-    return (_k(x), _k(y)) if _k(x) != _k(y) else (_k(x, 2), _k(y, 2))
+    if _k(x) != _k(y):
+        return _k(x), _k(y)
+    return (_k(x, 2), _k(y, 2)) if _k(x, 2) != _k(y, 2) else ('knapp ' + _k(y), _k(y))   # KNAPP_WORT_V1: der Grund selbst kam schon gerundet ('es fehlen 2,30 kWh, er lohnt erst ab 2,30 kWh')
 
 _FREI = 'freier Akku'
 _KLAR = [
+    (r'^kuehlt gerade$', lambda m: 'k\u00fchlt gerade'),   # WP_KUEHLT_V1
     (r'^kein Waermebedarf', lambda m: 'kein W\u00e4rmebedarf'),   # KLAR_WORT_V1 (V164): ohne '(Sommer)', das stand auch im Dezember
     (r'^Puffer an der Decke$', lambda m: 'Puffer voll'),
     (r'^Ziel unten erreicht \(([\d.]+) >= ([\d.]+) C\)$', lambda m: 'Puffer unten am Ziel (%s \u00b0C)' % _k(m.group(1))),
@@ -1442,7 +1464,7 @@ def schoen_attrs(a):
     return a
 
 def attrs(E, out, status, verletz):
-    g = gruende(E, out); tz = tageszahlen(out); pz = platz_zahlen(out)
+    g = teil('texte', lambda: gruende(E, out), dict); tz = teil('texte', lambda: tageszahlen(out), dict); pz = teil('texte', lambda: platz_zahlen(out, 'waermepumpe' not in (E.get('dinge_null') or ())), dict)   # TEIL_FEHLT_V1: nur Anzeige
     a = {'version': VERSION, 'stand': iso(out['jetzt']), 'status': status, 'rechenzeit_s': out['rechenzeit_s'],
          'plan_stand': iso(E['plan_stand']), 'waermeplan_stand': iso(E['wf_stand']), 'tibber_status': E['tib_status'] + (' . ' + E['tib_hinweis'] if E.get('tib_hinweis') else ''),
          'einspeisung_quelle': E.get('einspeisung_quelle'),   # K08_EINSPEISUNG_V1
@@ -1474,7 +1496,7 @@ def attrs(E, out, status, verletz):
     a['estrich'] = estrich_lage(E, out)[2]   # ESTRICH_SPEICHER_V1: < 100 Zeichen, immer (aus: 'aus: ESTRICH = False'; Leser: urlaub.yaml)
     if AUFHEIZ_V2 and AUFHEIZ and ESTRICH: a['aufheiz'] = aufheiz_lage(E, out)[2]   # AUFHEIZ_V2 (Zweitpruefer b0111b F4): der eigene Grund des Aufheizens, < 100 Zeichen (Leser: Waechter V53)
     if isinstance(E.get('kurve'), dict): a['kurve'] = E['kurve'].get('zeile')   # HOLZ_D_V2: was die Grenze nimmt, < 120 B, 'RUECKFALL ...' (Leser: Waechter V53)
-    _sch = schicht_attr(E, out)   # SCHICHT_START_V1 (V131): nur wenn die Regel greift oder ungeprueft ist (Leser: --probe und wer das Attribut ansieht; kein Leser in HA)
+    _sch = teil('texte', lambda: schicht_attr(E, out))   # SCHICHT_START_V1 (V131): nur wenn die Regel greift oder ungeprueft ist (Leser: --probe und wer das Attribut ansieht; kein Leser in HA)
     if _sch is not None: a['schicht'] = _sch
     a['puffer_h'] = [round(out['R']['puffer'][i], 1) for i in range(0, N, 4)]
     a['soc_h'] = [round(out['R']['soc'][i], 2) for i in range(0, N, 4)]
@@ -1487,7 +1509,7 @@ def attrs(E, out, status, verletz):
     a['haushalt'] = {'status': E.get('haushalt_status'), 'reserve': _h.get('reserve') or [], 'reserve_kwh': _h.get('reserve_kwh', 0.0)}
     a['wp_reserve'] = out.get('wp_reserve')   # V30
     a['wp_peak'] = out.get('peak')   # WP_PEAK_V1
-    a['akku_reicht'] = akku_reicht(E, out)   # AKKU_REICHT_V1
+    a['akku_reicht'] = teil('texte', lambda: akku_reicht(E, out))   # AKKU_REICHT_V1
     a['last_live'] = out.get('last_live')   # LAST_LIVE_V1
     a['netzladen'] = out.get('netzladen')   # NETZLADEN_V1
     if out.get('gemeinsam') is not None: a['gemeinsam'] = out['gemeinsam']   # GEMEINSAM_V1: Status, Grund und je Akku das Warum (Saetze: basis/gemeinsam_text.py); mit Schalter aus fehlt das Feld
@@ -1497,12 +1519,13 @@ def attrs(E, out, status, verletz):
     a['pv_faktor'] = E.get('pv_faktor') or {'wert': 1.0, 'quelle': 'nicht gelesen (Plan-PV roh)'}   # PV_FAKTOR_V1: der Faktor der Plan-PV und seine Quelle
     a['wp_pth_max'] = {'kw': pth_decke_kw(E), 'quelle': E.get('wp_pth_quelle') or 'nicht gelesen -> %.1f kW' % PTH_RUECKFALL_KW}   # PTH_DECKE_V1
     a['drossel_plan'] = out.get('drossel_plan')   # DROSSEL_IM_PLAN_V1: Ladeziel im Plan erreicht um (mit Drossel) und ohne Drossel
-    a.update(plan_spiegel(E, out))   # V60 PLAN_SPIEGEL_V1 (fest seit V143)
+    a.update(teil('texte', lambda: plan_spiegel(E, out), dict))   # V60 PLAN_SPIEGEL_V1 (fest seit V143)
     if E.get('wp_angehalten') is not None:   # WP_ANHALTEN_V1 (V134): nur angehalten (ohne Datei die Attribute wie V133)
         a['wp_angehalten'] = {k_: E['wp_angehalten'].get(k_) for k_ in ('seit', 'von', 'rolle', 'kaputt', 'text')}
         if E['wp_angehalten'].get('geraet') is True: a['wp_angehalten']['geraet'] = True   # WP_GERAET_AUS_V1 (V166)
+    if E.get('wp_kuehlt'): a['wp_kuehlt'] = True   # WP_KUEHLT_V1
     if out.get('_ruhe') and out['_ruhe'][0]: a['wp_ruhe'] = {'bis': ruhe_ende(out['_ruhe'], out['q'])}   # RUHE_V1 (V167): der Waechter haelt sie dann nicht fuer vergessen
-    return klartext_attrs(a)   # V12
+    return teil('texte', lambda: klartext_attrs(dict(a)), a)   # V12
 
 def drucke(E, out, verletz, status):
     R = out['R']; q = out['q']

@@ -152,6 +152,12 @@ def _pausiert(jetzt_s, j):
     return 0 < (_zahl(j.get('bis')) or 0.0) - jetzt_s <= HALTE_S
 
 
+def last_pausiert(ordner, name, jetzt_s):
+    """LAEUFT_WIRKLICH_V1: haelt die Grenze am Hausanschluss diese Last gerade aus? Fehlt die Datei oder ist sie alt: nein. Liest nur, wirft nie."""
+    j = _last_lesen(os.path.join(ordner, str(name), LAST_DATEI))
+    return _vor(jetzt_s + LAST_VORLAUF_S, j.get('um'), FRISCH_S + LAST_VORLAUF_S) and _pausiert(jetzt_s, j)
+
+
 def _wartet(jetzt_s, j):
     """will diese Last laufen und bekam eben keinen Platz? -> ihre Leistung in W oder None"""
     w = _zahl(j.get('will_w'))

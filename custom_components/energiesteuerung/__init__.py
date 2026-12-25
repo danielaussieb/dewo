@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from . import evcc_ha as _evcc, gesicht as _gesicht, ohmpilot_ha as _ohmpilot, urlaub as _urlaub   # EVCC_DIREKT_V1, OHMPILOT_V1, URLAUB_ALLE_V1
+from . import evcc_ha as _evcc, gesicht as _gesicht, ohmpilot_ha as _ohmpilot, umbenannt as _umbenannt, urlaub as _urlaub   # EVCC_DIREKT_V1, OHMPILOT_V1, UMBENANNT_V1, URLAUB_ALLE_V1
 
 PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
 BLAETTERN = True   # BLAETTERN_V1 (E307). Rueckweg: sed -i 's/^BLAETTERN = True/BLAETTERN = False/' __init__.py
@@ -48,6 +48,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _urlaub.starten(hass, entry)
     except Exception:   # noqa: BLE001
         _gesicht.LOGGER.exception('Urlaub: Felder nicht angelegt')
+    try:   # UMBENANNT_V1
+        await _umbenannt.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Umbenannt: nicht gestartet')
     if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
         try:
             from . import einrichten as _einrichten
@@ -78,3 +82,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _gesicht.vor_dem_loeschen(hass, entry)   # WEG_ZURUECK_V1, NUR_ZEIGEN_V1
     await Store(hass, _gesicht.PROFIL_STORE_FASSUNG, _gesicht.PROFIL_STORE).async_remove()
     await _urlaub.entfernen(hass)   # URLAUB_ALLE_V1
+    await _umbenannt.entfernen(hass)   # UMBENANNT_V1

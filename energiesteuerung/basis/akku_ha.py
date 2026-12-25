@@ -79,11 +79,22 @@ MODUS = '@modus'   # GRIFF_MODUS_V1
 MODUS_DIENST = {'climate': ('set_hvac_mode', 'hvac_mode', 'hvac_modes'), 'water_heater': ('set_operation_mode', 'operation_mode', 'operation_list')}   # (Dienst, Feld, Attribut der Auswahl)
 KNOPF_DOMAINS = ('button', 'input_button')   # KNOPF_V1
 KNOPF_WERT = 'press'
+DRUCK_LESEN = True   # DRUCK_LESEN_V1 (Sofar am WLAN-Stick LSE-3): der Knopf meldet einen Fehler, obwohl der Befehl im Geraet ankam. Traegt seine Setzung nachlesen_s, zeigen die Zahlen
+# daneben nach dieser Zeit wieder, was im Geraet steht: steht dort das Verlangte, gilt der Druck; sonst gehen Zahlen und Druck noch einmal hinaus. Vorher wechselt die Betriebsart nie.
+# Rueckweg: sed -i 's/^DRUCK_LESEN = True/DRUCK_LESEN = False/' basis/akku_ha.py -- dann zaehlt nur ein Druck ohne Fehler
+GERAET_RUECKFALL = True   # GERAET_RUECKFALL_V1 (Sungrow, Externes EMS): eine Setzung mit ablauf true ist die Laufzeit der Betriebsart davor -- laeuft sie ab, geht das Geraet von selbst in den
+# Normalbetrieb, auch wenn App, Home Assistant und Rechner tot sind. Sie wird gesendet und alle erneuern_s Sekunden erneuert, nie verglichen, nie gemerkt, nie zurueckgestellt.
+# Rueckweg: in der Einrichtung unter Konfigurieren die Einstellungen selbst waehlen; GERAET_RUECKFALL = False lehnt solche Griffe ab
+ABLAUF_VERSUCH_S = 17.0   # so lange wird die erste Laufzeit nach dem Umschalten versucht: die Integration nimmt sie erst, wenn sie die neue Betriebsart gelesen hat, das Geraet gibt 20 s
+ABLAUF_SPERRE_S = 900.0
 EIGEN_KANAL = True   # EIGEN_KANAL_V1: fehlen zustand.json und akku_basis.json, nennt der eigene letzte Bericht (kanal.json), was von uns steht. Rueckweg: sed -i 's/^EIGEN_KANAL = True/EIGEN_KANAL = False/' basis/akku_ha.py -- dann gilt der stehende Wert wieder als fremd
 SPAET = True   # SPAET_V1. Rueckweg: sed -i 's/^SPAET = True/SPAET = False/' basis/akku_ha.py -- dann ist jede unlesbare Einstellung ein Fehler
 SPAET_S = 11.0          # so lange wartet ein Lauf insgesamt auf die Schritte
 SPAET_AUF_S = 300.0     # so lange darf ein Oeffner offen stehen, ohne dass der Rest folgt
 SPAET_SPERRE_S = 900.0
+LADEGRENZE_RUHIG = True   # LADEGRENZE_RUHIG_V1 (25.12.2026): die Ladegrenze folgt nicht jeder kleinen Aenderung des Plans -- manche Wechselrichter schreiben jede Einstellung in ihren
+# dauerhaften Speicher (Sofar: typisch 100000-mal). Rauf ab 300 W und 10 %, runter ab 500 W und 30 %; 0, frei und neben Netzladen sofort. Rueckweg: sed -i 's/^LADEGRENZE_RUHIG = True/LADEGRENZE_RUHIG = False/' basis/akku_ha.py
+RUHIG_RAUF, RUHIG_RUNTER = (300.0, 0.1), (500.0, 0.3)   # (W, Anteil der stehenden Grenze); rauf enger: zu wenig Laden kostet an einer Einspeisegrenze Strom, zu viel nur ein wenig Schonung
 NIE_GESTELLT_S = 600.0  # ein Grundwert ohne angekommene Sendung wird so lange nach dem letzten Versuch vergessen (sonst ueberschreibt er spaeter einen Wert des Menschen)
 WIRKUNG = True   # WIRKUNG_V1. Rueckweg: sed -i 's/^WIRKUNG = True/WIRKUNG = False/' basis/akku_ha.py
 WIRKUNG_NACH_S = 300.0   # so lange steht der Griff mindestens, bevor die Messung zaehlt
@@ -194,6 +205,14 @@ def griffe(g):
         if ok and all(ist_knopf(s['entity']) for s in ok):
             F.append('Griff %s: nur ein Knopf -- er hat keinen Zustand' % n)   # KNOPF_V1
         elif ok and len(ok) == len(L):
+            A = [s for s in ok if s.get('ablauf')]
+            if A:   # GERAET_RUECKFALL_V1: sie haengt an der Betriebsart davor und ist selbst kein Ziel
+                a_ = A[0]
+                if not GERAET_RUECKFALL or len(A) > 1 or ok[-1] is not a_ or len(ok) < 2 or domain_art(a_['entity']) != 'zahl' or a_['wert'] == '$w' or domain_art(ok[-2]['entity']) not in ('auswahl', 'schalter') \
+                        or not 0 < (_zahl(a_.get('erneuern_s')) or 0) < _zahl(a_['wert']):
+                    F.append('Griff %s: %s mit ablauf muss als letzte nach einer Betriebsart stehen, mit erneuern_s unter ihrem Wert' % (n, a_['entity']))
+                    continue
+                ok = ok[:-2] + [dict(ok[-2], nachlauf=a_)]
             G[n] = ok
     if n_netz_ohne_w(G):
         F.append('Griff netzladen: keine Setzung mit $w (die Ladeleistung ginge verloren)')
@@ -226,6 +245,19 @@ def knoepfe(G):
             if domain_art(schluessel(s)) == 'zahl':
                 out.setdefault(schluessel(s), []).extend(x for x in kn if x not in out.get(schluessel(s), []))
     return out
+
+
+def nachlauf(G, teile):
+    """GERAET_RUECKFALL_V1: [(Betriebsart, Setzung der Laufzeit)] der Griffe teile"""
+    return [(schluessel(s), s['nachlauf']) for n in teile for s in G.get(n) or [] if s.get('nachlauf')]
+
+
+DRUCK_DOCH_S = 1800.0   # DRUCK_LESEN_V1: faellt der Stick beim Nachlesen aus, zeigt die Zahl den gewuenschten Wert weiter; so lange nach dem Annehmen zaehlt ihr Sprung auf den Wert vor unserem Schreiben als "kam nicht an"
+
+
+def nachlesen_s(G, k):
+    """DRUCK_LESEN_V1: so lange nach einem Druck mit Fehler zeigen die Zahlen neben dem Knopf k wieder den Wert aus dem Geraet; 0 = das tun sie nie"""
+    return max([_zahl(s.get('nachlesen_s')) or 0.0 for L in G.values() for s in L if s['entity'] == k] + [0.0]) if DRUCK_LESEN else 0.0
 
 
 def oeffner(G, k):
@@ -266,6 +298,14 @@ def teile_der_zeile(zusatz):
         elif x > 0:
             T.append(('netzladen', x))
     return T, F
+
+
+def ruhige_grenze(alt, neu):
+    """LADEGRENZE_RUHIG_V1: (stehende, verlangte) Ladegrenze in W -> die Grenze, die gilt. Rein."""
+    if not LADEGRENZE_RUHIG or alt is None or neu == 0:
+        return neu
+    w, a = RUHIG_RAUF if neu > alt else RUHIG_RUNTER
+    return neu if abs(neu - alt) >= max(w, a * alt) else alt
 
 
 def oeffner_alle(G):
@@ -554,6 +594,15 @@ def _teil_klasse():
                 K = zustand['g_knopf'] = {}
             return K
 
+        def _druck(self, zustand):
+            """DRUCK_LESEN_V1: {Knopf: {seit, soll {Zahl: Wert}}} -- gedrueckt, das Geraet meldete einen Fehler, nachgelesen ist noch nicht"""
+            D = zustand.get('g_druck')
+            if not isinstance(D, dict):
+                D = zustand['g_druck'] = {}
+            for e in [e for e, d in D.items() if e not in self._knopf(zustand) or not isinstance(d, dict) or _zahl(d.get('seit')) is None or not isinstance(d.get('soll'), dict)]:
+                D.pop(e)
+            return D
+
         def faehigkeiten(self):
             w = ['frei'] + [x for x, n in (('halten', 'halten'), ('nicht_laden', 'nicht_laden'), ('laden', 'netzladen')) if n in self.G]
             return {'woerter': w, 'zusaetze': list(ZUSAETZE), 'auskunft': list(AUSKUNFT),
@@ -729,6 +778,15 @@ def _teil_klasse():
                         M.pop(e, None)
                         hin.append('FREMD: %s steht auf %s -- eigener Merker vergessen' % (e, ist))
                         continue
+                    if 'basis' in m and _gleich(ist, m['basis']) and self._selbst_zurueck(zustand, e, t):   # GERAET_RUECKFALL_V1: die Laufzeit im Geraet ist abgelaufen -- keine Hand
+                        M.pop(e, None)
+                        hin.append('%s: Laufzeit abgelaufen, das Geraet ist von selbst im Normalbetrieb' % e)
+                        continue
+                    if any(e in d['soll'] for d in self._druck(zustand).values()) or self._druck_doch_nicht(zustand, e, ist, t):   # DRUCK_LESEN_V1: der Befehl kam nicht an, die Zahl zeigt wieder den Wert aus dem Geraet -- keine Hand
+                        m.pop('geschrieben', None)
+                        m['bis'] = None
+                        hin.append('%s: der Befehl kam nicht im Geraet an' % e)
+                        continue
                     hand = hand or 'Hand: %s steht auf %s, zuletzt geschrieben %s' % (e, ist, g)
                     M.pop(e, None)   # der Wert des Menschen gilt -- der Grundwert entsteht neu beim naechsten eigenen Griff
                     continue
@@ -807,11 +865,12 @@ def _teil_klasse():
                         and not _gleich(ist_wert(self._werte, e), m['basis']))   # SPAET_V1: was gerade nicht lesbar ist, wartet
 
         def entscheiden(self, soll, zustand):
-            grund, teile, nein = None, [], None
+            grund, teile, nein, ruhig = None, [], None, None
             if self._abgelaufen and getattr(self, '_nur_waechter', False) and (soll or {}).get('quelle') == 'Absicht' and (_zahl((soll.get('zusatz') or {}).get('ladeleistung_w')) or 0) <= 0:
                 self._abgelaufen = []   # nur der Waechter fehlt, und diese Zeile laedt nicht aus dem Netz: sie gilt gleich
             if soll and soll.get('quelle') == 'Absicht':
-                Z, R, teile, f = soll_werte(self.G, soll.get('zusatz') or {}, self._werte)
+                zus, ruhig = self._ruhig(zustand, soll.get('zusatz') or {})
+                Z, R, teile, f = soll_werte(self.G, zus, self._werte)
                 if not f and WAECHTER_PFLICHT and (_zahl((soll.get('zusatz') or {}).get('ladeleistung_w')) or 0) > 0:   # AKKU_WAECHTER_V1
                     ok_w, gw = akku_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, self.uhr())
                     if not ok_w:
@@ -842,8 +901,17 @@ def _teil_klasse():
             ziele = dict(N)
             ziele.update(Z)
             self._ziele, self._reihe, self._teile = ziele, R, teile
-            self._E = {'soll': dict(ziele), 'grund': grund, 'stufe': len(teile), 'teile': {'griffe': list(teile)}, 'zustand': {}, 'fehler': False}
+            self._E = {'soll': dict(ziele), 'grund': grund, 'stufe': len(teile), 'teile': dict({'griffe': list(teile)}, **(ruhig if ruhig and Z else {})), 'zustand': {}, 'fehler': False}
             return self._E
+
+        def _ruhig(self, zustand, zusatz):
+            """LADEGRENZE_RUHIG_V1: -> (Zusatz mit der Grenze, die gilt, None | beide Zahlen fuer den Kanal). Merkt sie im Zustand (g_lade_w); ein zweiter Aufruf im selben Lauf gibt dasselbe."""
+            neu = _zahl(zusatz.get('laden_max_w'))
+            if neu is None or neu < 0 or (_zahl(zusatz.get('ladeleistung_w')) or 0) > 0:
+                zustand.pop('g_lade_w', None)   # frei: die naechste Grenze gilt sofort
+                return zusatz, None
+            w = zustand['g_lade_w'] = ruhige_grenze(_zahl(zustand.get('g_lade_w')), neu)
+            return (zusatz, None) if w == neu else (dict(zusatz, laden_max_w=w), {'laden_w': w, 'laden_plan_w': neu})
 
         def _spaet_sperre(self, zustand, Z):
             """SPAET_V1: -> Grund, solange der letzte Versuch gescheitert ist (dann gelten die Grundwerte), sonst None"""
@@ -869,11 +937,12 @@ def _teil_klasse():
                                  and self.uhr() - (_zahl(GE.get(schluessel(s))) or 0) >= _zahl(s['erneuern_s']))
             neu += [e for e in self._reihe if e in self._erneuern]
             self._diff = [(e, ziel[e]) for e in zurueck + neu]
-            del M
             P = zustand.get('g_spaet')
             if not self._diff and isinstance(P, dict) and P.pop('seit', None) is not None and not P.get('sperre_bis'):   # der Rest ist doch noch angekommen: die Uhr beginnt neu
                 zustand.pop('g_spaet', None)
-            return bool(self._diff) or bool(self._knopf(zustand))   # KNOPF_V1: ein offener Druck wird nachgeholt
+            for k in [k for k in self._nachlauf_stand(zustand) if k not in [x for x, _s in nachlauf(self.G, self._teile)] and k not in M]:   # GERAET_RUECKFALL_V1: vorbei und zurueck
+                self._nachlauf_stand(zustand).pop(k)
+            return bool(self._diff) or bool(self._knopf(zustand)) or bool(self._nachlauf_faellig(zustand))   # KNOPF_V1: ein offener Druck wird nachgeholt
 
         def _senden(self, eid, ziel, gesendet):
             self._frist()
@@ -884,15 +953,117 @@ def _teil_klasse():
 
         def _druecken(self, zustand, gesendet):
             """KNOPF_V1: die offenen Knoepfe druecken; der Merker faellt erst nach dem Druck"""
-            K = self._knopf(zustand)
+            K, D, NN = self._knopf(zustand), self._druck(zustand), zustand.setdefault('g_druck_n', {})
             for e in sorted(K):
                 self._frist()
+                d, dom = D.get(e), e.split('.', 1)[0]
+                if d is not None:   # DRUCK_LESEN_V1
+                    rest = d['seit'] + nachlesen_s(self.G, e) - self.uhr()
+                    if rest > 0:
+                        raise RuntimeError('Befehl mit Fehler beantwortet%s, in %.0f min wird nachgelesen' % ('' if (_zahl(NN.get(e)) or 0) < 3 else ' (%d-mal, Verbindung pruefen)' % NN[e], math.ceil(rest / 60.0)))
+                    falsch = [(x, z) for x, z in d['soll'].items() if not _gleich(ist_wert(self._werte, x), z)]
+                    if not falsch:   # im Geraet steht das Verlangte: er kam an
+                        o = zustand.setdefault('g_druck_ok', {}).get(e) or {}
+                        zustand['g_druck_ok'][e] = {'um': self.uhr(), 'soll': d['soll'], 'vor': d.get('vor') or {}, 'n': o.get('n', 0) if self.uhr() - (_zahl(o.get('um')) or 0) < 2 * DRUCK_DOCH_S else 0}
+                        for q in (D, K, NN):
+                            q.pop(e, None)
+                        continue
+                    for x, z in falsch:   # die Zahl traegt wieder den alten Wert -- ein Druck allein schriebe den
+                        self._senden(x, z, gesendet)
                 self._vor_dienst()
-                dom = e.split('.', 1)[0]
-                a = self.ha.dienst(dom, 'press', {'entity_id': e})
+                try:
+                    a = self.ha.dienst(dom, 'press', {'entity_id': e})
+                except Exception as x_:   # noqa: BLE001
+                    if (_zahl(getattr(x_, 'code', None)) or 0) >= 500 and nachlesen_s(self.G, e) > 0:   # HA sagt: das Geraet antwortete nicht richtig. Ein 4xx oder keine Verbindung zu HA: nichts ging hinaus
+                        NN[e] = int(_zahl(NN.get(e)) or 0) + 1
+                        so = d['soll'] if d is not None else self._druck_soll(zustand, e)
+                        D[e] = {'seit': self.uhr(), 'soll': so, 'vor': d.get('vor') or {} if d is not None else {x: (self._M(zustand).get(x) or {}).get('vor') for x in so}}
+                        self.speichern()
+                        raise RuntimeError('Befehl mit Fehler beantwortet, wird nachgelesen')
+                    raise
                 gesendet.append({'dienst': '%s.press' % dom, 'daten': {'entity_id': e}, 'antwort': str(a or '')[:60]})
-                K.pop(e, None)
+                for q in (D, K, NN):
+                    q.pop(e, None)
             self.speichern()
+
+        def _nachlauf_stand(self, zustand):
+            """GERAET_RUECKFALL_V1: {Betriebsart: {zuletzt (letzte angenommene Laufzeit), ablauf_s, umgeschaltet, n (Fehlschlaege in Folge)}}"""
+            N = zustand.get('g_nachlauf')
+            if not isinstance(N, dict):
+                N = zustand['g_nachlauf'] = {}
+            return N
+
+        def _selbst_zurueck(self, zustand, e, t):
+            """GERAET_RUECKFALL_V1: gehoert e zu einem Griff, dessen Laufzeit im Geraet abgelaufen ist (oder nie ankam)? Steht dann der Grundwert da, war es das Geraet"""
+            for n, L in self.G.items():
+                for k, _s in nachlauf(self.G, [n]) if any(schluessel(s) == e for s in L if not ist_knopf(s['entity'])) else ():
+                    q = self._nachlauf_stand(zustand).get(k)
+                    if isinstance(q, dict) and _zahl(q.get('umgeschaltet')) is not None and (_zahl(q.get('zuletzt')) is None or t >= q['zuletzt'] + (_zahl(q.get('ablauf_s')) or 0)):
+                        return True
+            return False
+
+        def _nachlauf_faellig(self, zustand):
+            N, M, t, r = self._nachlauf_stand(zustand), self._M(zustand), self.uhr(), []
+            for k, s in nachlauf(self.G, self._teile):
+                m = M.get(k) or {}
+                if not _gleich(m.get('geschrieben') if m.get('verlangt') is None else m['verlangt'], self._ziele.get(k)):   # noch nicht von uns umgeschaltet
+                    continue
+                q = N.get(k) if isinstance(N.get(k), dict) else {}
+                if _zahl(q.get('zuletzt')) is None or t - q['zuletzt'] >= _zahl(s['erneuern_s']):
+                    r.append((k, s))
+            return r
+
+        def _nachlauf_senden(self, zustand, gesendet):
+            """GERAET_RUECKFALL_V1: die Laufzeit nach der Betriebsart senden bzw. erneuern. Nach dem Umschalten gibt das Geraet nur Sekunden, darum gleich und mit Wiederholung;
+            kommt sie zweimal nicht an, geht der Griff zurueck (nie still ohne Laufzeit weiterladen)"""
+            for k, s in self._nachlauf_faellig(zustand):
+                q = self._nachlauf_stand(zustand).setdefault(k, {})
+                q.setdefault('umgeschaltet', self.uhr())
+                q['ablauf_s'] = _zahl(s['wert'])
+                self.speichern()
+                t0 = self.mono()
+                while True:
+                    try:
+                        z = self.ha.zustand(s['entity'])
+                        if not isinstance(z, dict) or z.get('state') == 'unavailable':
+                            raise RuntimeError('%s nicht lesbar' % s['entity'])
+                        self._senden(s['entity'], _zahl(s['wert']), gesendet)
+                        q.update(zuletzt=self.uhr(), n=0)
+                        break
+                    except Exception as x:   # noqa: BLE001
+                        if self.mono() - t0 >= ABLAUF_VERSUCH_S:
+                            q['n'] = int(_zahl(q.get('n')) or 0) + 1
+                            if q['n'] >= 2 and (_zahl(q.get('zuletzt')) is None or self.uhr() - q['zuletzt'] >= 2 * _zahl(s['erneuern_s'])):
+                                zustand['g_spaet'] = {'sperre_bis': self.uhr() + ABLAUF_SPERRE_S, 'was': 'Laufzeit %s' % s['entity']}
+                            raise RuntimeError('Laufzeit: %s' % rahmen.fehler_text(x, 80))
+                        self._warte(1.0)
+
+        def _nachlauf_zuletzt(self, zustand, gesendet, F):
+            try:
+                self._nachlauf_senden(zustand, gesendet)
+            except Exception as x:   # noqa: BLE001
+                F.append(rahmen.fehler_text(x, 120))
+
+        def _druck_doch_nicht(self, zustand, e, ist, t):
+            """DRUCK_LESEN_V1 (Gegenleser 24.12.2026): angenommen, obwohl seither nichts gelesen wurde (Stick weg)? Dann springt die Zahl spaeter genau auf den Wert vor unserem Schreiben.
+            Hoechstens zweimal in Folge -- stellt ihn der Mensch immer wieder so, ist es seine Hand"""
+            for q in (zustand.get('g_druck_ok') or {}).values():
+                vor = q['vor'].get(e)
+                if vor is not None and _gleich(ist, vor) and not _gleich(ist, q['soll'].get(e)) and t - q['um'] <= DRUCK_DOCH_S and q['n'] < 2:
+                    q['vor'].pop(e)
+                    if not q.get('gezaehlt'):
+                        q['n'], q['gezaehlt'] = q['n'] + 1, True
+                    return True
+            return False
+
+        def _druck_soll(self, zustand, knopf):
+            """DRUCK_LESEN_V1: was die Zahlen neben diesem Knopf nach dem Druck im Geraet zeigen muessen"""
+            M, r = self._M(zustand), {}
+            for e in [e for e, L in knoepfe(self.G).items() if knopf in L]:
+                m = M.get(e) or {}
+                w = m.get('verlangt') if m.get('verlangt') is not None else m.get('geschrieben')
+                r[e] = ist_wert(self._werte, e) if w is None else w
+            return r
 
         def _setzen(self, zustand, eid, ziel, gesendet, zurueck=False):
             """eine Entity stellen: Grundwert merken (nur wenn sie einen hat), Knopf vormerken, senden"""
@@ -903,13 +1074,18 @@ def _teil_klasse():
                 m['basis'] = vor   # der Grundwert: der Wert vor unserer ersten Aenderung
             m['verlangt'], m['wand'] = ziel, self.uhr()
             kn = knoepfe(self.G).get(eid) or []
+            if any(nachlesen_s(self.G, x) for x in kn):   # DRUCK_LESEN_V1
+                m['vor'] = vor
             if K and domain_art(eid) != 'zahl' and not zurueck:   # KNOPF_V1: erst uebernehmen, dann die Betriebsart; zurueck haelt ein Knopf nichts auf
                 self._druecken(zustand, gesendet)
             for x in kn:
                 K[x] = self.uhr()
+                self._druck(zustand).pop(x, None)   # DRUCK_LESEN_V1: ein neuer Wert braucht einen neuen Druck
             self._ablage_sync()
             self.speichern()
             self._senden(eid, ziel, gesendet)
+            if nachlauf(self.G, self.G) and not zurueck and any(k == eid for k, _s in nachlauf(self.G, self._teile)):   # GERAET_RUECKFALL_V1: neu umgeschaltet, die Laufzeit beginnt neu
+                self._nachlauf_stand(zustand)[eid] = {'umgeschaltet': self.uhr(), 'n': _zahl((self._nachlauf_stand(zustand).get(eid) or {}).get('n')) or 0}
             m['raus'] = True   # angenommen; ob er steht, sagt das Zuruecklesen
             if any(schluessel(s) == eid and s.get('erneuern_s') for L in self.G.values() for s in L):   # ERNEUERN_V1: erst wenn HA ihn angenommen hat
                 zustand.setdefault('g_erneuert', {})[eid] = self.uhr()
@@ -987,6 +1163,7 @@ def _teil_klasse():
                 F.append(rahmen.fehler_text(x, 120))
             else:
                 self._druecken_zuletzt(zustand, gesendet, F)
+            self._nachlauf_zuletzt(zustand, gesendet, F)
             self._ablage_sync()
             if F:
                 return {'ok': False, 'gesendet': gesendet, 'fehler': '; '.join(F)[:240]}
@@ -1028,6 +1205,7 @@ def _teil_klasse():
                 self._warte(0.5)
             self._diff = rest + offen
             self._druecken_zuletzt(zustand, gesendet, F)
+            self._nachlauf_zuletzt(zustand, gesendet, F)
             P = zustand.get('g_spaet') if isinstance(zustand.get('g_spaet'), dict) else {}
             if not offen:
                 if (_zahl(P.get('sperre_bis')) or 0) <= self.uhr():   # die Sperre ueberlebt das Zurueckstellen
@@ -1804,6 +1982,25 @@ def selbsttest(mut=None):
         _absicht(ap, h.t, {'entladen_max_w': 3000})
         e, dev = lauf_()
         chk('Faehigkeit fehlt (entladen_grenze) -> ABGELEHNT, nichts geschrieben (%s)' % e['status'], str(e['status']).startswith('ABGELEHNT') and not e['geschrieben'])
+        # LADEGRENZE_RUHIG_V1: Ladestrom in A bei 50 V, Grundwert 100 A; 0 sperrt hier ueber einen anderen Griff
+        def lade_(w, extra=None):
+            h.t += 60
+            motor_lebt(h)
+            _absicht(ap, h.t, {} if w is None else dict({'laden_max_w': w}, **(extra or {})))
+            n_ = len(h.log)
+            e_, _d = lauf_()
+            return h.z['number.t_ladestrom']['state'], len(h.log) - n_, e_
+        L_ = [lade_(w)[:2] for w in (1000, 1200, 1300, 900, 850, 800, 0, 200, 300, None, 200)]
+        chk('LADEGRENZE_RUHIG_V1 kleine Aenderungen stellen nichts, grosse, 0 und frei sofort (%s)' % L_, [x[0] for x in L_] ==
+            ['20.0', '20.0', '26.0', '26.0', '26.0', '16.0', '100.0', '100.0', '6.0', '100.0', '4.0'] and [x[1] > 0 for x in L_] ==
+            [True, False, True, False, False, True, True, False, True, True, True])
+        a_, _n, e = lade_(400)
+        chk('LADEGRENZE_RUHIG_V1 der Kanal nennt beide Zahlen, der Grund bleibt lesbar (%s %s)' % (e.get('teile'), e.get('grund')), a_ == '4.0'
+            and e.get('teile') == {'griffe': ['laden_grenze'], 'laden_w': 200.0, 'laden_plan_w': 400.0} and str(e.get('grund')).endswith(': laden_grenze'))
+        chk('LADEGRENZE_RUHIG_V1 Anteil: rauf 10 %, runter 30 % der stehenden Grenze, neben Netzladen nie', ruhige_grenze(5000, 5400) == 5000 and ruhige_grenze(5000, 5500) == 5500
+            and ruhige_grenze(5000, 3600) == 5000 and ruhige_grenze(5000, 3500) == 3500 and ruhige_grenze(None, 100) == 100 and ruhige_grenze(400, 0) == 0
+            and dev._ruhig({'g_lade_w': 1000.0}, {'laden_max_w': 1100, 'ladeleistung_w': 500}) == ({'laden_max_w': 1100, 'ladeleistung_w': 500}, None))
+        lade_(None)
         # Hand
         _absicht(ap, h.t, {'entladen_max_w': 0})
         e, dev = lauf_()
@@ -2007,6 +2204,175 @@ def selbsttest(mut=None):
         chk('KNOPF_V1: ein Griff nur aus einem Knopf ist keiner', griffe({'schalten': {'art': 'akku', 'griffe': {'halten': [{'entity': 'button.s_neu', 'wert': 'press'}]}}})[0] == {})
         chk('KNOPF_V1: ein Knopf mit anderem Wert als press zaehlt nicht', griffe({'schalten': {'art': 'akku', 'griffe': {'halten': [
             {'entity': 'number.s_min', 'wert': 0}, {'entity': 'button.s_neu', 'wert': 'an'}]}}})[0] == {})
+        # DRUCK_LESEN_V1: Sofar am Stick LSE-3 -- jedes Schreiben meldet HTTP 500, auch wenn es ankam; die Zahlen zeigen nach 120 s wieder den Wert aus dem Geraet
+        import urllib.error
+
+        def stick(kommt_an, code=500, lesen=300, auswahl=False):
+            kn_ = dict({'entity': 'button.s_neu', 'wert': 'press'}, **({'nachlesen_s': lesen} if lesen else {}))
+            h_, run_, zu_ = neu_({'halten': [{'entity': 'number.s_min', 'wert': 0}, kn_, {'entity': 'select.s_art', 'wert': 'passiv'}]})
+            h_.setze('number.s_min', -5000, min=-9000, max=9000, step=1, unit_of_measurement='W')
+            h_.setze('button.s_neu', 'unknown')
+            h_.setze('select.s_art', 'selbst', options=['selbst', 'passiv'])
+            h_.reg, h_.um, h_.kommt_an, h_.liest = -5000.0, None, kommt_an, True
+            alt_z, alt_d = h_.zustand, h_.dienst
+
+            def zustand(eid):
+                if h_.um is not None and h_.t - h_.um > 120 and h_.liest:
+                    h_.z['number.s_min']['state'], h_.um = str(h_.reg), None
+                return alt_z(eid)
+
+            def dienst(dom, dn, q):
+                zustand('number.s_min')
+                a_ = alt_d(dom, dn, q)
+                if dn == 'set_value':
+                    h_.um = h_.t
+                if dn == 'press' and h_.kommt_an:
+                    h_.reg = float(h_.z['number.s_min']['state'])
+                if dn == 'press' or (auswahl and dn == 'select_option'):
+                    raise urllib.error.HTTPError('http://t', code, 'Fehler', None, None)
+                return a_
+            h_.zustand, h_.dienst = zustand, dienst
+            return h_, run_, zu_
+
+        def fahrt(run_, h_, woerter, n):
+            out = []
+            for _i in range(n):
+                e_, L_ = run_(woerter, 60)
+                out.append((str(e_['status']), L_, h_.reg, h_.z['select.s_art']['state']))
+            return out
+        h, run, zu = stick(True)
+        A = fahrt(run, h, {'entladen_max_w': 0}, 9)
+        L = [x for a in A for x in a[1]]
+        chk('DRUCK_LESEN_V1: Fehler gemeldet, Befehl angekommen -- ein Druck, nach dem Nachlesen die Betriebsart (%s %s)' % (L, A[-1][0]), L == [('s_min', 0), ('s_neu', 'press'), ('s_art', 'passiv')] and A[-1][0].startswith('OK') and not zu().get('g_druck') and not zu().get('g_knopf'))
+        chk('DRUCK_LESEN_V1: vor dem Nachlesen bleibt die Betriebsart, und der Bericht sagt es (%s)' % A[2][0], all(a[3] == 'selbst' for a in A[:4]) and 'wird nachgelesen' in A[2][0])
+        A = fahrt(run, h, {}, 9)
+        L = [x for a in A for x in a[1]]
+        chk('DRUCK_LESEN_V1: zurueck -- die Betriebsart sofort, ein Druck, danach Ruhe (%s %s)' % (L, A[-1][0]), L == [('s_art', 'selbst'), ('s_min', -5000), ('s_neu', 'press')] and h.reg == -5000 and A[-1][0].startswith('OK') and not zu().get('g_akku') and not zu().get('g_knopf'))
+        h, run, zu = stick(True, auswahl=True)
+        A = fahrt(run, h, {'entladen_max_w': 0}, 9)
+        chk('DRUCK_LESEN_V1: auch die Betriebsart meldet einen Fehler und steht doch (%s)' % (A[-1],), A[-1][0].startswith('OK') and A[-1][2:] == (0.0, 'passiv') and sum(x[0] == 's_art' for a in A for x in a[1]) == 1)
+        h, run, zu = stick(False)
+        A = fahrt(run, h, {'entladen_max_w': 0}, 20)
+        L = [x for a in A for x in a[1]]
+        chk('DRUCK_LESEN_V1: Befehl kam wirklich nicht an -- nie auf passiv, keine Handpause, Zahl und Druck noch einmal (%s %s)' % (L, A[-1][0]), all(a[3] == 'selbst' for a in A) and not any('Hand' in a[0] for a in A)
+            and 3 <= L.count(('s_neu', 'press')) <= 7 and L == [('s_min', 0), ('s_neu', 'press')] * L.count(('s_neu', 'press')) and any('Verbindung' in a[0] for a in A))
+        h.kommt_an = True
+        A = fahrt(run, h, {'entladen_max_w': 0}, 14)
+        chk('DRUCK_LESEN_V1: kommt er wieder an, steht der Griff (%s)' % (A[-1],), A[-1][0].startswith('OK') and A[-1][2:] == (0.0, 'passiv') and not zu().get('g_druck_n'))
+        h.kommt_an = False
+        A = fahrt(run, h, {}, 7)
+        h.kommt_an = True
+        A += fahrt(run, h, {}, 14)
+        chk('DRUCK_LESEN_V1: kam das Zuruecknehmen nicht an, geht der Grundwert noch einmal hinaus (%s %s)' % (h.reg, A[-1][0]), h.reg == -5000 and A[-1][3] == 'selbst' and A[-1][0].startswith('OK') and not zu().get('g_knopf') and not zu().get('g_akku'))
+        h, run, zu = stick(False)
+        h.liest = False   # der Stick ist ganz weg: nichts kommt an, nichts wird gelesen, die Zahl zeigt den Wunsch weiter
+        A = fahrt(run, h, {'entladen_max_w': 0}, 10)
+        h.liest = h.kommt_an = True
+        B = fahrt(run, h, {'entladen_max_w': 0}, 14)
+        chk('DRUCK_LESEN_V1: beim Nachlesen war der Stick weg -- springt die Zahl auf den alten Wert zurueck, geht der Befehl noch einmal hinaus, keine Handpause (%s | %s)' % (A[-1][0], B[-1]),
+            A[-1][0].startswith('OK') and not any('Hand' in a[0] for a in B) and B[-1][0].startswith('OK') and B[-1][2:] == (0.0, 'passiv'))
+        h, run, zu = stick(True)
+        fahrt(run, h, {'entladen_max_w': 0}, 9)
+        h.z['number.s_min']['state'], h.reg = '-2000', -2000.0
+        A = fahrt(run, h, {'entladen_max_w': 0}, 1)
+        chk('DRUCK_LESEN_V1: ein anderer Wert als der von vorher ist die Hand des Menschen (%s)' % A[0][0], 'Hand' in A[0][0])
+        h, run, zu = stick(True)
+        n_ = 0
+        for _i in range(40):
+            A = fahrt(run, h, {'entladen_max_w': 0}, 1)
+            if 'Hand' in A[0][0]:
+                break
+            if A[0][0].startswith('OK: steht'):
+                h.z['number.s_min']['state'], h.reg, n_ = '-5000', -5000.0, n_ + 1
+        chk('DRUCK_LESEN_V1: stellt der Mensch immer wieder den alten Wert, gilt beim dritten Mal seine Hand (%d %s)' % (n_, A[0][0]), n_ == 3 and 'Hand' in A[0][0])
+        h, run, zu = stick(True, code=400)
+        fahrt(run, h, {'entladen_max_w': 0}, 1)
+        chk('DRUCK_LESEN_V1: ein abgelehnter Aufruf (400) wird nicht nachgelesen', not zu().get('g_druck') and 'button.s_neu' in zu()['g_knopf'])
+        h, run, zu = stick(True, lesen=0)
+        A = fahrt(run, h, {'entladen_max_w': 0}, 9)
+        chk('DRUCK_LESEN_V1: ohne nachlesen_s zaehlt nur ein Druck ohne Fehler', all(a[3] == 'selbst' for a in A) and not zu().get('g_druck'))
+        # GERAET_RUECKFALL_V1: Sungrow im Externen EMS -- nach dem Umschalten laufen 20 s, die Laufzeit gibt mehr; laeuft sie ab, geht das Geraet selbst in den Eigenverbrauch
+        def sungrow(L=None, hb_geht=True, hb_nach=0):
+            h_, run_, zu_ = neu_({'netzladen': L or [{'entity': 'number.g_l', 'wert': '$w', 'einheit': 'W'}, {'entity': 'select.g_cmd', 'wert': 'charge'}, {'entity': 'select.g_ems', 'wert': 'external_ems'},
+                                                     {'entity': 'number.g_hb', 'wert': 900, 'erneuern_s': 300, 'ablauf': True}]})
+            h_.setze('number.g_l', 0, min=0, max=10000, step=1, unit_of_measurement='W')
+            h_.setze('number.g_hb', 0, min=1, max=1000, step=1, unit_of_measurement='s')
+            h_.setze('select.g_cmd', 'stop', options=['stop', 'charge', 'discharge'])
+            h_.setze('select.g_ems', 'self', options=['self', 'forced', 'external_ems'])
+            for q_, w_ in (('sensor.t_soc', 50), ('switch.t_sg4', 'off'), ('binary_sensor.t_auto', 'off')):
+                h_.setze(q_, w_)
+            h_.ende, h_.hb_geht, h_.seit = None, hb_geht, 0
+            alt_z, alt_d = h_.zustand, h_.dienst
+
+            def tick():
+                if h_.ende is not None and h_.t >= h_.ende:
+                    h_.z['select.g_ems']['state'], h_.z['select.g_cmd']['state'], h_.z['number.g_hb']['state'], h_.ende = 'self', 'stop', '0', None
+                elif h_.ende is not None:
+                    h_.z['number.g_hb']['state'] = str(int(h_.ende - h_.t))
+
+            def zustand(eid):
+                tick()
+                return alt_z(eid)
+
+            def dienst(dom, dn, q):
+                tick()
+                e_ = q.get('entity_id')
+                if e_ == 'number.g_hb' and (h_.z['select.g_ems']['state'] != 'external_ems' or not h_.hb_geht or h_.t < h_.seit + hb_nach):
+                    raise urllib.error.HTTPError('http://t', 500, 'nur im Externen EMS', None, None)
+                a_ = alt_d(dom, dn, q)
+                if e_ == 'select.g_ems':
+                    h_.ende = h_.t + 20 if q['option'] == 'external_ems' else None
+                    h_.seit = h_.t
+                elif e_ == 'number.g_hb':
+                    h_.ende = h_.t + float(q['value'])
+                return a_
+            h_.zustand, h_.dienst, h_.tick = zustand, dienst, tick
+            return h_, run_, zu_
+
+        def strecke(run_, h_, woerter, n):
+            out = []
+            for _i in range(n):
+                e_, L_ = run_(woerter, 60)
+                h_.tick()
+                out.append((str(e_['status']), L_, h_.z['select.g_ems']['state'] == 'external_ems' and h_.z['select.g_cmd']['state'] == 'charge'))
+            return out
+        LADEN = {'ladeleistung_w': 3000}
+        h, run, zu = sungrow()
+        A = strecke(run, h, LADEN, 40)
+        hb = sum(x[0] == 'g_hb' for a in A for x in a[1])
+        chk('GERAET_RUECKFALL_V1: laedt durch, die Laufzeit wird alle 5 min erneuert, keine Handpause (%d Laeufe laden, %d mal gesendet, %s)' % (sum(a[2] for a in A), hb, A[-1][0]),
+            all(a[2] for a in A) and 7 <= hb <= 9 and all(a[0].startswith('OK') for a in A) and [x[0] for x in A[0][1]] == ['g_l', 'g_cmd', 'g_ems', 'g_hb'])
+        chk('GERAET_RUECKFALL_V1: die Laufzeit ist kein Wert von uns (%s)' % sorted(zu()['g_akku']), 'number.g_hb' not in zu()['g_akku'] and 'number.g_hb' not in (rahmen.json_lesen(os.path.join(run.ordner, BASIS_DATEI))[0] or {}).get('basis', {'number.g_hb': 0}))
+        h.t += 1800
+        h.tick()
+        chk('GERAET_RUECKFALL_V1: faellt alles aus, endet das Netzladen im Geraet von selbst', h.z['select.g_ems']['state'] == 'self' and h.z['select.g_cmd']['state'] == 'stop')
+        e, L = run(LADEN, 60)
+        A = strecke(run, h, LADEN, 3)
+        chk('GERAET_RUECKFALL_V1: nach der Luecke ohne Handpause weiter (%s | %s)' % (e['status'], A[-1][0]), 'Hand' not in str(e['status']) and not any('Hand' in a[0] for a in A) and A[-1][2])
+        A = strecke(run, h, {}, 3)
+        chk('GERAET_RUECKFALL_V1: normales Ende -- alles zurueck, die Laufzeit nicht (%s %s)' % (A[0][1], A[-1][0]), [x[0] for x in A[0][1]] == ['g_ems', 'g_cmd', 'g_l'] and A[-1][0].startswith('OK') and not zu().get('g_nachlauf') and not zu().get('g_akku'))
+        h, run, zu = sungrow()
+        strecke(run, h, LADEN, 4)
+        h.z['select.g_ems']['state'], h.ende = 'self', None
+        e, L = run(LADEN, 60)
+        chk('GERAET_RUECKFALL_V1: stellt der Mensch vor dem Ablauf um, gilt seine Hand (%s %s)' % (e['status'], L), 'Hand' in str(e['status']) and not any(x[0] == 'g_ems' for x in L))
+        h, run, zu = sungrow(hb_nach=14)
+        A = strecke(run, h, LADEN, 3)
+        chk('GERAET_RUECKFALL_V1: nimmt das Geraet die Laufzeit erst Sekunden nach dem Umschalten, wartet der Lauf darauf (%s)' % A[0][0], A[0][0].startswith('OK') and all(a[2] for a in A))
+        h, run, zu = sungrow(hb_geht=False)
+        A = strecke(run, h, LADEN, 12)
+        chk('GERAET_RUECKFALL_V1: kommt die Laufzeit nicht an, FEHLER und nach zwei Versuchen zurueck, keine Handpause (%s | %s)' % (A[0][0], A[-1][0]), 'Laufzeit' in A[0][0] and A[0][0].startswith('FEHLER')
+            and sum(x[0] == 'g_ems' and x[1] == 'external_ems' for a in A for x in a[1]) == 2 and not any('Hand' in a[0] for a in A) and zu()['g_spaet'].get('sperre_bis') and h.z['select.g_ems']['state'] == 'self')
+        h, run, zu = sungrow()
+        A = strecke(run, h, LADEN, 6)
+        h.hb_geht = False
+        A = strecke(run, h, LADEN, 12)
+        chk('GERAET_RUECKFALL_V1: scheitert das Erneuern laenger, geht der Griff geordnet zurueck (%s)' % A[-1][0], any(a[0].startswith('FEHLER') for a in A) and not any('Hand' in a[0] for a in A) and h.z['select.g_ems']['state'] == 'self' and float(h.z['number.g_l']['state']) == 0)
+        hb_ = {'entity': 'number.g_hb', 'wert': 900, 'erneuern_s': 300, 'ablauf': True}
+        ems_ = {'entity': 'select.g_ems', 'wert': 'external_ems'}
+        l_ = {'entity': 'number.g_l', 'wert': '$w', 'einheit': 'W'}
+        chk('GERAET_RUECKFALL_V1: falsch gebaute Griffe werden abgelehnt', all(griffe({'schalten': {'art': 'akku', 'griffe': {'netzladen': x}}})[0] == {} for x in (
+            [l_, hb_, ems_], [hb_], [ems_, l_, hb_], [l_, ems_, dict(hb_, erneuern_s=900)], [l_, ems_, dict(hb_, erneuern_s=None)])) and griffe({'schalten': {'art': 'akku', 'griffe': {'netzladen': [l_, ems_, hb_]}}})[1] == [])
         # Homevolt: die Betriebsart ist erst nach "Local mode" da
         GH = {'halten': [{'entity': 'switch.v_lokal', 'wert': 'on'}, {'entity': 'select.v_art', 'wert': 'solar'}]}
 
@@ -2310,9 +2676,31 @@ def mutanten():
          ('KNOPF_V1 nie gedrueckt', "                a = self.ha.dienst(dom, 'press', {'entity_id': e})", "                a = ''"),
          ('KNOPF_V1 erst nach der Betriebsart', "            if K and domain_art(eid) != 'zahl' and not zurueck:", "            if False:"),
          ('KNOPF_V1 offener Druck vergessen', "            return bool(self._diff) or bool(self._knopf(zustand))", "            return bool(self._diff)"),
+         ('DRUCK_LESEN_V1 Fehler heisst immer gescheitert', "if DRUCK_LESEN else 0.0", "if False else 0.0"),
+         ('DRUCK_LESEN_V1 Fehler gilt ungelesen als angekommen', "                    if rest > 0:\n", "                    if False:\n"),
+         ('DRUCK_LESEN_V1 falscher Wert gilt als angekommen', "                    if not falsch:   #", "                    if True:   #"),
+         ('DRUCK_LESEN_V1 Druck ohne die Zahl', "                        self._senden(x, z, gesendet)\n", "                        pass\n"),
+         ('DRUCK_LESEN_V1 auch ein 400 gilt', ">= 500 and nachlesen_s", ">= 400 and nachlesen_s"),
+         ('DRUCK_LESEN_V1 Rueckfall der Zahl als Hand', "if any(e in d['soll'] for d in self._druck(zustand).values()) or", "if"),
+         ('DRUCK_LESEN_V1 Stick weg beim Nachlesen gilt als Hand', " or self._druck_doch_nicht(zustand, e, ist, t):", ":"),
+         ('DRUCK_LESEN_V1 jeder Sprung heisst kam nicht an', "vor is not None and _gleich(ist, vor) and", "vor is not None and"),
+         ('DRUCK_LESEN_V1 der Mensch kommt nie zu Wort', " and q['n'] < 2:", ":"),
+         ('DRUCK_LESEN_V1 neuer Wert ohne neuen Druck', "                self._druck(zustand).pop(x, None)", "                pass"),
+         ('GERAET_RUECKFALL_V1 Laufzeit nie erneuert', "t - q['zuletzt'] >= _zahl(s['erneuern_s'])", "False"),
+         ('GERAET_RUECKFALL_V1 jede Minute erneuert', "t - q['zuletzt'] >= _zahl(s['erneuern_s'])", "True"),
+         ('GERAET_RUECKFALL_V1 Rueckfall gilt als Hand', "and self._selbst_zurueck(zustand, e, t):", "and False:"),
+         ('GERAET_RUECKFALL_V1 die Hand gilt als Rueckfall', "(_zahl(q.get('zuletzt')) is None or t >= q['zuletzt'] + (_zahl(q.get('ablauf_s')) or 0))", "True"),
+         ('GERAET_RUECKFALL_V1 Fehler verschluckt', "                F.append(rahmen.fehler_text(x, 120))\n\n        def _druck_doch", "                pass\n\n        def _druck_doch"),
+         ('GERAET_RUECKFALL_V1 laedt ohne Laufzeit immer weiter', "                                zustand['g_spaet'] = {'sperre_bis': self.uhr() + ABLAUF_SPERRE_S,", "                                zustand['g_x'] = {'sperre_bis': self.uhr() + ABLAUF_SPERRE_S,"),
+         ('GERAET_RUECKFALL_V1 zu kurz auf die Laufzeit gewartet', "ABLAUF_VERSUCH_S = 17.0", "ABLAUF_VERSUCH_S = 8.0"),
+         ('GERAET_RUECKFALL_V1 ein Versuch nach dem Umschalten reicht', "                        if self.mono() - t0 >= ABLAUF_VERSUCH_S:", "                        if True:"),
          ('KNOPF_V1 Griff nur aus Knopf', "        if ok and all(ist_knopf(s['entity']) for s in ok):", "        if False:"),
          ('SPAET_V1 aus', "SPAET = True   #", "SPAET = False   #"),
          ('SPAET_V1 Reihenfolge der Setzungen egal', "            out += [x for x in ks[:ks.index(k)] if", "            out += [x for x in ks if x != k and"),
+         ('LADEGRENZE_RUHIG_V1 aus', "LADEGRENZE_RUHIG = True   #", "LADEGRENZE_RUHIG = False   #"),
+         ('LADEGRENZE_RUHIG_V1 null wartet', "or alt is None or neu == 0:", "or alt is None:"),
+         ('LADEGRENZE_RUHIG_V1 frei vergisst nicht', "                zustand.pop('g_lade_w', None)   # frei", "                pass   # frei"),
+         ('LADEGRENZE_RUHIG_V1 rauf wie runter', "RUHIG_RAUF if neu > alt else RUHIG_RUNTER", "RUHIG_RUNTER"),
          ('SPAET_V1 ohne Sperre', "            schutz = schutz or self._spaet_sperre(zustand, Z)", "            pass"),
          ('SPAET_V1 Sperre faellt mit dem Zurueckstellen', "                if (_zahl(P.get('sperre_bis')) or 0) <= self.uhr():", "                if True:"),
          ('SPAET_V1 Ruecknahme nicht in Schreibfolge', "            return sorted(L, key=lambda e: -(((M.get(e) or {}).get('nr')) or 0))", "            return sorted(L, key=lambda e: (((M.get(e) or {}).get('nr')) or 0))"),

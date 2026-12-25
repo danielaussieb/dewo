@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.53.0 (App) mit der Integration 1.50.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.54.0 (App) mit der Integration 1.51.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -209,7 +209,7 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er jederzeit mit **&bdquo;Noch einmal testen&ldquo;**, auch nach einem bestandenen Test und am eingeschalteten Ger&auml;t; die Automatik bleibt dabei an.
 - **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: &bdquo;Ger&auml;te&ldquo; &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
   auch die Tests, die die App selbst f&auml;hrt. Auf dem Dashboard sagt der Sensor **Schalt-Test** dasselbe.
-- **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. &Auml;nderst du, wor&uuml;ber geschaltet wird, kommt davor ein Schalt-Test. Andere Ger&auml;te schaltest du vorher selbst aus.
+- **Werte &auml;ndern:** Bei einem eingeschalteten Ger&auml;t, das du hinzugef&uuml;gt hast, geht die Automatik daf&uuml;r kurz aus, danach schaltest du sie wieder ein. &Auml;nderst du, wor&uuml;ber geschaltet wird, kommt davor ein Schalt-Test. Andere Ger&auml;te schaltest du vorher selbst aus. Bei einem Haushaltsger&auml;t stehen dort auch die Zeiten, zu denen die App es starten darf: **Wann es starten darf**.
 - **Zur&uuml;cksetzen:** Hast du die Werte eines Ger&auml;ts aus der Einrichtung ge&auml;ndert, gelten danach wieder die aus der Einrichtung. Nur, solange es ausgeschaltet ist.
 - **Entfernen:** Die App schaltet das Ger&auml;t dann nicht mehr, das Ger&auml;t selbst bleibt, wie es ist. Nur f&uuml;r Ger&auml;te, die du hinzugef&uuml;gt hast, und nur, solange sie ausgeschaltet sind.
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
@@ -237,7 +237,7 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   laufen darf. Nur beim Heizstab an einem Schalter kannst du zus&auml;tzlich Strom
   aus dem Akku oder billigen Netzstrom erlauben; ohne Eintrag passiert das nie. Stellt schon ein anderes Ger&auml;t
   die Leistung (zum Beispiel der Wechselrichter), schalte dort die Regelung ab, bevor du ihn hier einschaltest.
-- **Weitere Arten:** elektrischer Heizk&ouml;rper, Entfeuchter und andere Ger&auml;te an einem Schalter laufen mit Solar-&Uuml;berschuss. Eine Umw&auml;lzpumpe bringt W&auml;rme in einen k&auml;lteren Speicher, ein L&uuml;fter bl&auml;st
+- **Weitere Arten:** elektrischer Heizk&ouml;rper, Entfeuchter und andere Ger&auml;te an einem Schalter laufen mit Solar-&Uuml;berschuss. Eine Ladepumpe bringt W&auml;rme vom Puffer ins Warmwasser, ein L&uuml;fter bl&auml;st
   W&auml;rme aus einem warmen Raum in einen kalten. Die Heizkurve stellt die Heizung w&auml;rmer oder k&uuml;hler, ein Ladeschalter l&auml;dt einen Zusatzakku g&uuml;nstig aus dem Netz bis zu seiner Schutzgrenze nach.
 - **Aufgabe mit Frist:** **Warmwasser-W&auml;rmepumpe**, **Legionellenschaltung** und **Pflichtlauf** k&ouml;nnen eine Aufgabe tragen, die sp&auml;testens alle
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
@@ -388,6 +388,11 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 - **Hausanschluss: So viel darf das Haus h&ouml;chstens aus dem Netz ziehen** (fortgeschritten): 0 bis 100 kW, Vorgabe 0 kW. 0 hei&szlig;t ohne Grenze. Zieht das Haus mehr, l&auml;dt zuerst der Hausakku nicht mehr aus dem Netz. Reicht das nicht, schaltet die App nacheinander f&uuml;r mindestens 15 Minuten aus, was sie stellt und dessen Leistung sie kennt: Heizstab und andere Ger&auml;te, zuletzt die W&auml;rmepumpe. Ist nicht f&uuml;r alles Platz, geht die W&auml;rmepumpe vor. Nicht gebremst werden: eine W&auml;rmepumpe &uuml;ber SG-Ready, laufende Haushaltsger&auml;te, Herd, Licht und die Wallbox. Bleibt es zu viel, bekommst du eine Meldung.
 
+### Haushalt
+
+- **Ger&auml;te von Hand einschalten: fr&uuml;hestens ab** (fortgeschritten): 0 bis 11 Uhr, Vorgabe 6 Uhr. F&uuml;r Ger&auml;te, die du selbst startest, und f&uuml;r die Sauna: Fr&uuml;her am Tag nennt dir die App keine beste Startzeit. Was die App von selbst startet, betrifft das nicht. Hat dein Ger&auml;t eine Zeitvorwahl, trag 0 und bei &bdquo;sp&auml;testens bis&ldquo; 24 ein, dann nennt sie jede Zeit.
+- **Ger&auml;te von Hand einschalten: sp&auml;testens bis** (fortgeschritten): 17 bis 24 Uhr, Vorgabe 22 Uhr. F&uuml;r Ger&auml;te, die du selbst startest, und f&uuml;r die Sauna: Ab dieser Stunde nennt dir die App keine beste Startzeit mehr. Laufen darf das Ger&auml;t danach noch.
+
 <!-- EINSTELLUNGEN_AUTO aus -->
 
 ## Das gilt in deinem Haus
@@ -420,6 +425,11 @@ Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;c
 Bei &bdquo;Ja, wenn der eigene Strom nicht reicht&ldquo; nimmt die W&auml;rmepumpe Netzstrom nur, wenn die Kilowattstunde W&auml;rme daraus billiger ist als aus Holz (Einstellung
 &bdquo;Was eine Kilowattstunde W&auml;rme aus Holz kostet&ldquo;); sonst plant die Steuerung Holz. Fragen nach Ger&auml;ten, die das Haus nicht hat, erscheinen nicht.
 
+Mit Hausakku stehen dort zwei weitere Fragen:
+
+- **&bdquo;Wie soll der Hausakku aus der Sonne laden?&ldquo;** &bdquo;Schonend &ndash; so sp&auml;t wie m&ouml;glich&ldquo; ist die Vorgabe: Er l&auml;dt erst, wenn die Sonne danach nicht mehr sicher reicht, und oben langsam. Bei tr&uuml;bem Wetter l&auml;dt er sofort. &bdquo;M&ouml;glichst fr&uuml;h voll&ldquo; l&auml;dt, sobald die Sonne reicht. Die Frage kommt nur, wo die App die Ladeleistung begrenzen kann.
+- **&bdquo;Aus welchen Zellen besteht der Hausakku?&ldquo;** Die Angabe ist freiwillig. Bei NMC oder NCA rechnet die App mit mehr Abnutzung je Kilowattstunde, sonst wie bei Eisenphosphat (LFP).
+
 ## Zug&auml;nge der App (evcc, Tibber)
 
 Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; **&bdquo;Zug&auml;nge der App&ldquo;** &ndash; hier tr&auml;gst du die Adresse von evcc und den Tibber-Schl&uuml;ssel ein. Die App
@@ -438,6 +448,7 @@ und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;c
 Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 
 - **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Wer schaltet was&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **Sensor in Home Assistant umbenannt?** Bei Messwerten &uuml;bernimmt die App den neuen Namen nach etwa einer halben Minute von selbst und sagt es in einer Benachrichtigung. Schalter und Regler, die sie stellt, w&auml;hlst du selbst neu aus. Tr&auml;gt inzwischen ein anderer Messwert den alten Namen (ein neues Ger&auml;t, oder du hast zwei Namen getauscht), bleibt sie bei diesem Namen und sagt auch das: W&auml;hle dann selbst aus, was sie lesen soll. Ein neu angelegtes Ger&auml;t mit einem anderen Namen erkennt sie nicht wieder: Tausche dann den Sensor.
 - **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.

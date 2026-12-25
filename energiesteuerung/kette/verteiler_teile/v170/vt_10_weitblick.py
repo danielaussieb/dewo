@@ -70,7 +70,7 @@ def schnee_anwenden(E, b, jetzt):
         r = (E.get('pv_heute') or {}).get('r')
         fassung = 'h_frei' if (r is not None and r >= SCHNEE_FREI_R) else 'h'
         je = schnee_faktoren(ws, fassung)
-        ab = jetzt.astimezone(TZ).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+        ab = echt_plus(jetzt.replace(minute=0, second=0, microsecond=0), 60)
         n = 0; kwh_p = 0.0; kwh_d = 0.0
 
         def fk(t):
@@ -105,7 +105,7 @@ def schnee_anwenden(E, b, jetzt):
             pf = E.get('pv_faktor') or {}
             fx = 1.0 if 'tage roh' in str(pf.get('quelle')) else float(pf.get('wert') or 1.0)
             fx = fx if fx > 0.0 else 1.0
-            ende = (pz[-1] + dt.timedelta(hours=1)) if pz else ab
+            ende = echt_plus(pz[-1], 60) if pz else ab
             tg = {}
             for d_, v_ in E['plan_tage'].items():
                 fl = je.get(d_)
@@ -185,8 +185,8 @@ def weitblick(E, out, jetzt):
                         p_h[h] = round(sum(z['pr']) / len(z['pr']), 2) if z['pr'] else None
                         continue
                     fein = False
-                elif k == 0 and dt.datetime(d.year, d.month, d.day, h, tzinfo=TZ) + dt.timedelta(hours=1) <= jetzt:
-                    continue   # vorbei
+                elif k == 0 and echt_plus(dt.datetime(d.year, d.month, d.day, h, tzinfo=TZ), 60) <= jetzt or echt_plus(dt.datetime(d.year, d.month, d.day, h, tzinfo=TZ), 0).hour != h:
+                    continue   # vorbei, oder es gibt die Stunde nicht (02 Uhr am Tag der Sommerzeit)
                 else:
                     fein = False
                 tp = tage_pv.get(ds)

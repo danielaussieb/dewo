@@ -1814,7 +1814,7 @@ def preis_ziele(z, L, tarif, W):
             wort = e.get('wort') if e.get('wort') != 'laden' or _zahl(e.get('eur')) and abs(e['eur']) <= PREIS_MAX_EUR else 'nicht'
             if wort == 'laden' and not tut and nr not in (z.get('preis_hand') or {}):
                 ziel = max(round(float(e['eur']), 4), mensch if mensch is not None else -PREIS_MAX_EUR)
-            elif wort == 'nicht' and tut:
+            elif wort == 'nicht':   # PREIS_ZURUECK_V1: unsere geht auch dann gleich zurueck, wenn evcc mit ihr gerade nicht laedt: sonst steht sie stundenlang dort, und faellt der Preis, laedt evcc bis zum naechsten Takt
                 ziel = mensch
         if not _pg_gleich(ziel, ist):
             o[nr] = ziel
@@ -5014,9 +5014,9 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     lauf(g, o, dt_s=30)
     chk('R16c evcc laedt schon -> der neue Wert wird nicht geschrieben', len(f.post) == 1)
     f.st['tariffGrid'] = 0.30
-    pabsicht(pg('nicht'))
+    pabsicht(pg('egal'))
     lauf(g, o, dt_s=60)
-    chk('R16d nicht laden, der Preis liegt ohnehin ueber der Grenze -> bleibt stehen', len(f.post) == 1)
+    chk('R16d egal, der Preis liegt ueber der Grenze -> bleibt stehen', len(f.post) == 1)
     f.st['tariffGrid'] = 0.20
     pabsicht(pg('egal'))
     lauf(g, o, dt_s=90)
@@ -5024,6 +5024,15 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     pabsicht(pg('nicht'))
     lauf(g, o, dt_s=120)
     chk('R16f nicht laden, aber evcc wuerde -> keine Grenze mehr, wie der Mensch (%s)' % f.post[1:], f.post[1:] == [('grenze1', None)] and 'preis' not in zst(o))
+    f, g, o = pneu()
+    wach(f, o)
+    pabsicht(pg())
+    lauf(g, o)
+    f.st['tariffGrid'] = 0.53
+    pabsicht(pg('nicht'))
+    lauf(g, o, dt_s=60)
+    lauf(g, o, dt_s=90)
+    chk('R16f2 PREIS_ZURUECK_V1: nicht laden, der Preis liegt ohnehin ueber der Grenze -> sie geht gleich zurueck, einmal (%s)' % f.post, f.post == [('grenze1', 0.25), ('grenze1', None)] and 'preis' not in zst(o))
     f, g, o = pneu(mensch=0.22)
     wach(f, o)
     pabsicht(pg(eur=0.21))
@@ -5098,6 +5107,9 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     lauf(g, o, dt_s=60)
     chk('R18d nach einer Laufluecke auf dem Wert des Menschen -> der Waechter, keine Hand (%s)' % zst(o), 'preis' not in zst(o))
     chk('R18e preis_abgleich: mit Luecke keine Hand, ohne Luecke Hand', [preis_abgleich({'preis': {'1': {'mensch': 0.2, 'wir': 0.25, 'seit': 1.0}}}, {'1': 0.2}, l_) is None for l_ in (True, False)] == [True, False])
+    zz_ = {'preis': {'1': {'mensch': 0.05, 'wir': 0.3108, 'seit': 1.0}, '2': {'mensch': None, 'wir': 0.173, 'seit': 1.0}}}; nn_ = {'1': {'wort': 'nicht'}, '2': {'wort': 'nicht'}}
+    chk('R18i PREIS_ZURUECK_V1: sagt der Plan nicht mehr laden, steht bei jedem Strompreis gleich wieder die Grenze des Menschen', [preis_ziele(zz_, {'1': 0.3108, '2': 0.173}, t_, nn_) for t_ in (0.53, 0.25, 0.15)] == [{'1': 0.05, '2': None}] * 3)
+    chk('R18j seine eigene Grenze bleibt, wo evcc mit ihr nicht laedt, und egal laesst unsere stehen', preis_ziele({}, {'1': 0.05}, 0.53, nn_) == {} and preis_ziele(zz_, {'1': 0.3108, '2': 0.173}, 0.53, {'1': {'wort': 'egal'}, '2': {'wort': 'egal'}}) == {})
     chk('R18f preis_ziele: nie unter die Grenze des Menschen', preis_ziele({'preis': {'1': {'mensch': 0.2, 'wir': 0.25, 'seit': 1.0}}}, {'1': 0.25}, 0.3, {'1': {'wort': 'laden', 'eur': 0.15}}) == {'1': 0.2})
     f, g, o = pneu(residual=100.0)
     wach(f, o)

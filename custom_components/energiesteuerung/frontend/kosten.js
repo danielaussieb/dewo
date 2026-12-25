@@ -4,7 +4,7 @@
 // Ein Teil der Seite (kein eigenes Element): new Stromkosten({ort, unter, huelle, holen}). holen() -> Antwort von energiesteuerung/kosten (basis/nutzen.py anzeige).
 // Liest nur, ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "STROMKOSTEN_V2";
+export const VERSION = "STROMKOSTEN_V3";
 const TAG_MS = 86400000;
 const WOTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const MONAT = ["Januar", "Februar", "M\u00e4rz", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -56,6 +56,20 @@ const FEHLT = [["hausakku", "F\u00fcr den Vergleich fehlen Leistung oder Ladesta
 const wpFehlt = (n) => (n === 1 ? "An einem Tag" : "An " + n + " Tagen") + " fehlt die W\u00e4rmepumpe im Vergleich, weil ihr Stromverbrauch nicht l\u00fcckenlos gemessen ist.";
 const fehlt = (d, k) => Array.isArray(d.fehlt) && d.fehlt.includes(k);
 
+// LADEZIEL_KOSTEN_V1: was das t\u00e4gliche Ladeziel in evcc gekostet hat, im Nachhinein gerechnet (basis/ladeziel.py) -> [erster Satz, Rest]
+export function ladeziel(x, viele) {
+  if (!x || !istZahl(x.eur) || !istZahl(x.ziel) || !istZahl(x.tage)) return null;
+  const wer = "Das t\u00e4gliche Ladeziel " + Math.round(x.ziel) + "\u00a0%" + (viele ? " f\u00fcr " + x.auto : "") + " hat in den letzten " + x.tage + " Tagen ", M = x.summe;
+  const wenig = x.eur < 1, erster = wer + (wenig ? "fast nichts gekostet (gerechnet)." : "etwa " + ganz(x.eur) + " gekostet (gerechnet).");
+  const rest = [];
+  if (!wenig) rest.push("So viel weniger h\u00e4tte das Laden gekostet, wenn das Auto nur eine Reserve h\u00e4lt und sonst auf Sonne und billige Stunden wartet.");
+  if (!wenig && istZahl(x.eur50) && x.eur50 < x.eur) rest.push("Mit einem Ziel von 50\u00a0% w\u00e4ren es " + (x.eur50 < 1 ? "fast nichts" : "etwa " + ganz(x.eur50)) + ".");
+  if (M && istZahl(M.eur) && M.monate > 1) rest.push(M.monate + " volle Monate seit " + monatName(M.ab) + ": etwa " + ganz(M.eur) + ".");
+  if (!wenig) rest.push("\u00c4ndern kannst du das Ziel in evcc.");
+  return [erster, rest.join(" ")];
+}
+const ganz = (v) => Math.round(v) + "\u00a0\u20ac";
+
 export class Stromkosten {
   constructor(o) { this._o = o; this._d = null; this._wahl = null; this._sicht = "tage"; this._sig = ""; o.ort.replaceChildren(); }
 
@@ -65,7 +79,7 @@ export class Stromkosten {
       const da = Array.isArray(d.tage) && (jeMonat(d) || (d.tage.length > 0 && !!d.summe));
       this._o.huelle.style.display = da ? "" : "none";
       if (!da) return;
-      const sig = JSON.stringify([d.tage, d.summe, d.vergleich, d.noch, d.luecken, d.verg_ct, d.verg_ang, d.min_pct, d.fehlt, d.null, d.monate, d.jahr, new Date().toDateString()]);
+      const sig = JSON.stringify([d.tage, d.summe, d.vergleich, d.noch, d.luecken, d.verg_ct, d.verg_ang, d.min_pct, d.fehlt, d.null, d.monate, d.jahr, d.ladeziel, new Date().toDateString()]);
       this._d = d;
       if (sig !== this._sig) { this._sig = sig; this._zeichnen(); }
     }).catch(() => {});
@@ -78,7 +92,7 @@ export class Stromkosten {
     const w = el("div", "ko");
     w.append(this._stil());
     if (jm && alle.tage.length) w.append(this._waehler());
-    w.append(this._zahlen(d, s), this._tage(d, mo), this._saetze(d, s, mo));
+    w.append(this._zahlen(d, s), this._tage(d, mo), this._ladeziel(alle), this._saetze(d, s, mo));
     this._o.ort.replaceChildren(w);
   }
 
@@ -161,6 +175,20 @@ export class Stromkosten {
     return h;
   }
 
+  _ladeziel(d) {
+    const L = Array.isArray(d.ladeziel) ? d.ladeziel : [], h = el("div", "");
+    for (const x of L) {
+      const t = ladeziel(x, L.length > 1);
+      if (!t) continue;
+      const k = el("div", "ko-ziel");
+      k.setAttribute("data-rolle", "kosten-ladeziel");
+      k.append(el("div", "ko-ziel-satz", t[0]));
+      if (t[1]) k.append(el("div", "ko-wie", t[1]));
+      h.append(k);
+    }
+    return h;
+  }
+
   _saetze(d, s, mo) {
     const f = el("div", "ko-fuss"), p = (t) => { if (t) f.append(el("p", "", t)); };
     if (d.vergleich) {
@@ -201,6 +229,7 @@ export class Stromkosten {
 .ko-zahlen { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }
 .ko-zahl { flex: 1 1 150px; min-width: 0; box-sizing: border-box; border: 1px solid var(--ko-r); border-radius: 10px; padding: 8px 12px; } .ko-gerechnet { border: 1.5px dashed var(--secondary-text-color, #727272); }
 .ko-titel { font-size: 13px; } .ko-betrag { font-size: 20px; font-weight: 600; line-height: 1.3; } .ko-betrag:empty { display: none; } .ko-wie { font-size: 12px; color: var(--secondary-text-color, #727272); }
+.ko-ziel { border: 1.5px dashed var(--secondary-text-color, #727272); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; max-width: 640px; } .ko-ziel-satz { font-weight: 600; }
 .ko-legende { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 8px; font-size: 13px; } .ko-legende span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; box-sizing: border-box; border-radius: 2px; }
 .ko-l-ist::before { background: var(--ko-a); } .ko-legende .ko-l-ohne::before { width: 14px; height: 2.5px; vertical-align: 3px; background: var(--primary-text-color, #1f2933); }
 .ko-feld { display: flex; gap: 8px; } .ko-skala { height: 120px; display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 12px; color: var(--secondary-text-color, #727272); white-space: nowrap; }

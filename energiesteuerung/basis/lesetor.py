@@ -108,6 +108,19 @@ def _norm_laden():
 
 
 _norm = _norm_laden()   # NORM_TOR_V1
+AUSSETZER = True                       # AUSSETZER_V1 (24.12.2026, BAU 90 §8, Paket 53): kurzer Aussetzer von HA. Ein Planer schickt an GET den Kopf X-Lesetor-Letzt: <Sekunden>
+                                       # und bekommt dafuer eine zweite Frage und, wenn auch die scheitert, den letzten gelesenen Zustand (Tor.fest). Ohne den Kopf (Treiber,
+                                       # Waechter, Geraete) aendert sich nichts. False: der Kopf wird nicht beachtet, wie LESETOR_V3
+LETZT_KOPF, ALTER_KOPF, WEG_KOPF = 'X-Lesetor-Letzt', 'X-Lesetor-Alter-S', 'X-Lesetor-Weg'
+AUSSETZER_PAUSE_S = 1.0                # vor der zweiten Frage
+AUSSETZER_SCHNELL_S = 3.0              # eine zweite Frage nur, wenn die erste schnell scheiterte
+AUSSETZER_FRIST_S = 8.0                # je Frage nach einem Zustand (zwei Fragen und die Pause bleiben unter den 20 s des Verteilers)
+AUS_WEG = 3                            # so viele verschiedene Fragen in Folge ohne Antwort: HA ist weg
+LETZT_MAX_S = 86400                    # laenger wird nichts gemerkt
+LETZT_404_S = 1200                     # 404 auf etwas, das eben noch da war (HA startet neu)
+LETZT_MAX_B = 256 * 1024               # je Zustand
+LETZT_MAX_EIDS = 500
+LETZT_SCHREIB_S = 60
 ZUGANG_FD = True                       # ZUGANG_FD_V1: --zugang-fd N (False: Option abgewiesen, rc 2 -- wie V2, das sie nicht kannte)
 NICHT_AUSLESBAR = True                 # NICHT_AUSLESBAR_V1: prctl(PR_SET_DUMPABLE, 0) im Dienst (False: wie V2)
 EVCC_LESEN = True                      # EVCC_LESEN_V1: --evcc oeffnet den lesenden evcc-Weg (False: --evcc nicht beachtet, kein Port, wie V2)
@@ -158,6 +171,7 @@ GLEICHZEITIG_TOR = 48                  # gleichzeitige Verbindungen je Lauscher;
 GLEICHZEITIG_AUSKUNFT = 16
 
 RE_EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
+RE_TOT = re.compile(rb'"state": *"(unavailable|unknown)"')   # AUSSETZER_V1
 RE_NAME = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$')
 RE_ZEIT = re.compile(r'^(?:[0-9A-Za-z:._+-]|%(?:2[bB]|3[aA]))+$')
 RE_QUERY = re.compile(r'^[A-Za-z0-9_.,:=&%+~-]*$')
@@ -823,6 +837,13 @@ class Tor:
                      'letzter_fehler': None if (self.norm_dir or not norm_anlage) else
                      {'zeit': jetzt_iso(), 'grund': 'basis/norm.py fehlt neben dem Lesetor' if _norm is None else 'NORM_TOR aus'}}
         self.norm_gewollt = bool(norm_anlage)
+        # AUSSETZER_V1: letzter gelesener Zustand je eid und die eids, die es zuletzt nicht gab; ueberlebt den Neustart des Tors
+        self._tls = threading.local()
+        self._letzt, self._fehlt, self._folge, self._letzt_neu = {}, {}, [], False
+        self.letzt_datei = self.ablage_dir + '_letzt.json'   # neben der Ablage, nie darin
+        self.aussetzer = {'fassung': 'AUSSETZER_V1', 'an': AUSSETZER, 'gestoert': 0, 'zweite_gut': 0, 'letzter': 0, 'fehlt': 0, 'weg': 0, 'zuletzt': None}
+        if AUSSETZER:
+            self.letzt_laden()
 
     def __repr__(self):
         return 'Tor(%s)' % self.ziel_host      # nie das Token
@@ -888,6 +909,7 @@ class Tor:
                     'ablage': sorted(self.ablage)[:MAX_ABLAGE_EIDS], 'dateien': sorted(self.dateien), 'overlay': ov,
                     'ws': dict(self.ws, erlaubt=list(WS_LESEN)),
                     'schutz': {'dumpable': ist_auslesbar(), 'zugang_weg': self.zugang_weg},   # NICHT_AUSLESBAR_V1: jetzt nachgelesen
+                    'aussetzer': dict(self.aussetzer, gemerkt=len(self._letzt)),   # AUSSETZER_V1
                     'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None),
                     **({'norm': dict(self.norm, eids=list(self.norm['eids']))} if self.norm_gewollt else {})}   # NORM_TOR_V1: nur mit --norm-anlage
 
@@ -1193,10 +1215,13 @@ class Tor:
         """-> (status, content_type geprueft, body) von HA. Nur feste Koepfe nach oben, nie ein Kopf des Skripts.
         Wirft socket.timeout, OSError, HTTPException (auch: abgeschnitten, zu gross, komprimiert, Zugang gespiegelt -> Spiegel)."""
         u = self._u
+        ende = getattr(self._tls, 'ende', None)            # AUSSETZER_V1: nur waehrend fest() gesetzt
+        zeit = self.zeitlimit if ende is None else min(self.zeitlimit, max(1.0, ende - time.monotonic()))
+        self._tls.aus = True                               # bis die Antwort ganz da ist
         if u.scheme == 'https':
-            c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=self.zeitlimit, context=ssl.create_default_context())
+            c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=zeit, context=ssl.create_default_context())
         else:
-            c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.zeitlimit)
+            c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=zeit)
         try:
             h = {'Authorization': 'Bearer ' + self._tok, 'Accept': 'application/json', 'Accept-Encoding': 'identity', 'Connection': 'close'}
             if body is not None:
@@ -1226,9 +1251,118 @@ class Tor:
             if self.spiegelt(b, *(v for _k, v in r.getheaders())):
                 raise _Spiegel()
             ct = (r.getheader('Content-Type') or '').strip()
+            if r.status >= 500:                            # AUSSETZER_V1: je Anfrage eines Skripts ein Merker (eine Norm-Entity fragt mehrere Quellen)
+                self._tls.gestoert = True
+            self._tls.aus = False
             return r.status, (ct if RE_CTYPE.match(ct) else 'application/octet-stream'), b
         finally:
+            if self._tls.aus:
+                self._tls.gestoert = True
             c.close()
+
+    # -------------------------------------------------- AUSSETZER_V1: zweite Frage und letzter Zustand
+    def letzt_kopf(self, kopf):
+        """-> so viele Sekunden darf der letzte Zustand alt sein (0: nur die zweite Frage); None: ohne Kopf, unbrauchbar oder abgeschaltet -- wie LESETOR_V3"""
+        k = kopf.get_all(LETZT_KOPF) or []
+        if not AUSSETZER or len(k) != 1 or not re.match(r'^[0-9]{1,5}$', k[0].strip(), re.A):
+            return None
+        return min(int(k[0].strip()), LETZT_MAX_S)
+
+    def fest(self, hole, eid, pfad, sek):
+        """hole() -> Antwort des Handlers. Aussetzer (HA antwortet nicht oder mit 5xx, auch bei einer Quelle einer Norm-Entity): einmal nachfragen, dann der letzte
+        gelesene Zustand dieser eid, hoechstens sek alt, mit seinen eigenen Zeiten und dem Kopf X-Lesetor-Alter-S; gab es die eid zuletzt nicht (404): wieder 404.
+        Sonst der Fehler. AUS_WEG verschiedene Fragen in Folge ohne Antwort: HA ist weg -- der Fehler mit dem Kopf X-Lesetor-Weg, keine zweite Frage, nie der letzte
+        Zustand (aus lauter alten Werten wird kein Plan). Nur Zustaende zaehlen dafuer: ein Verlauf oder die Liste kann scheitern, waehrend HA sonst antwortet (Datenbank
+        kaputt); sie bekommen nur die zweite Frage. Was die App selbst abgelegt hat, wird nie gemerkt: raeumt sie die Ablage, ist es weg. -> (Antwort, Koepfe)."""
+        for versuch in (0, 1):
+            t0 = time.monotonic()
+            self._tls.gestoert = False
+            self._tls.ende = t0 + AUSSETZER_FRIST_S if eid is not None else None
+            try:
+                r = hole()
+            finally:
+                self._tls.ende = None
+            aus = self._tls.gestoert
+            if not aus:
+                break
+            with self.lock:
+                self.aussetzer['gestoert'] += 1
+                weg = len(self._folge) >= AUS_WEG
+            if versuch or weg or time.monotonic() - t0 > AUSSETZER_SCHNELL_S:
+                break
+            time.sleep(AUSSETZER_PAUSE_S)
+        jetzt = time.time()
+        with self.lock:
+            if not aus:
+                self._folge = []
+                if versuch:
+                    self.aussetzer['zweite_gut'] += 1
+            elif eid is not None:
+                if eid not in self._folge:
+                    self._folge = (self._folge + [eid])[-AUS_WEG:]
+                if len(self._folge) >= AUS_WEG:
+                    self.aussetzer['weg'] += 1
+                    return r, {WEG_KOPF: '1'}
+            if eid is None:
+                return r, None
+            z = self._letzt.get(eid)
+            alter = jetzt - z['um'] if z else None
+            if eid in self.overlay:
+                self._letzt_neu = self._letzt.pop(eid, None) is not None or self._letzt_neu
+                return r, None
+            if not aus and r[0] == 200:
+                if sek > 0 and len(r[1]) <= LETZT_MAX_B and not (alter is not None and 0 <= alter <= sek and RE_TOT.search(r[1])):   # 'unavailable' verdraengt keinen guten Zustand
+                    self._letzt[eid] = {'um': jetzt, 'b': r[1]}
+                    self._letzt_neu = True
+                self._fehlt.pop(eid, None)
+            elif z is not None and 0 <= alter <= (sek if aus else min(sek, LETZT_404_S)):   # 404 auf etwas, das eben noch da war: HA startet neu
+                self.aussetzer['letzter'] += 1
+                self.aussetzer['zuletzt'] = {'zeit': jetzt_iso(), 'eid': eid, 'alter_s': int(alter)}
+                return (200, z['b'], 'application/json'), {ALTER_KOPF: str(int(alter))}
+            elif aus and eid in self._fehlt:
+                self.aussetzer['fehlt'] += 1
+                return (404, {'message': 'Entity not found.'}), None
+            elif not aus and r[0] == 404:
+                self._fehlt[eid] = jetzt
+                self._letzt.pop(eid, None)
+                self._letzt_neu = True
+        return r, None
+
+    def letzt_laden(self):
+        """letzt.json neben der Ablage -- unlesbar oder falsche Form: leer (dann gibt es nur die zweite Frage)"""
+        try:
+            fd = os.open(self.letzt_datei, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    return
+                d = json.loads(f.read(MAX_ANTWORT).decode('utf-8'))
+            jetzt = time.time()
+            for e, z in d['letzt'].items():
+                b = z['b'].encode('utf-8')
+                if RE_EID.match(e) and 0 <= jetzt - float(z['um']) <= LETZT_MAX_S and json.loads(z['b'])['entity_id'] == e and not self.spiegelt(b) and not traegt(json.loads(z['b']), self._tok):
+                    self._letzt[e] = {'um': float(z['um']), 'b': b}
+            self._fehlt = {e: float(u) for e, u in d['fehlt'].items() if RE_EID.match(e) and e not in self._letzt}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            pass
+
+    def letzt_schreiben(self):
+        """hoechstens alle LETZT_SCHREIB_S (Faden) und beim Ende; atomar, 0600. Wirft nie."""
+        with self.lock:
+            if not self._letzt_neu:
+                return
+            jetzt = time.time()
+            self._letzt = {e: z for e, z in sorted(self._letzt.items(), key=lambda x: -x[1]['um'])[:LETZT_MAX_EIDS] if jetzt - z['um'] <= LETZT_MAX_S}
+            self._fehlt = dict(sorted(self._fehlt.items(), key=lambda x: -x[1])[:LETZT_MAX_EIDS])
+            d = {'fassung': 'AUSSETZER_V1', 'letzt': {e: {'um': z['um'], 'b': z['b'].decode('utf-8', 'replace')} for e, z in self._letzt.items()}, 'fehlt': dict(self._fehlt)}
+            self._letzt_neu = False
+        try:
+            tmp = self.letzt_datei + '.neu'
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(d, f)
+            os.replace(tmp, self.letzt_datei)
+        except OSError as e:
+            self.fehler('-', 'letzt.json', 'nicht geschrieben: %s' % type(e).__name__)
 
     # -------------------------------------------------- Ablage
     def ablegen(self, eid, daten, groesse, von, verfall=None):
@@ -1597,14 +1731,29 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 return self._antwort(code, {'message': rec})
             return self._antwort(200, {'entity_id': eid, 'state': str(rec['state']), 'attributes': rec['attributes'],
                                        'last_changed': rec['zeit'], 'last_updated': rec['zeit'], 'context': {'id': 'lesetor'}})
+        body = None
+        if m == 'POST':
+            body, f = self._koerper(MAX_TEMPLATE)
+            if f:
+                tor.fehler(m, pfad, f[1])
+                return self._antwort(f[0], {'message': f[1]})
+        sek = tor.letzt_kopf(self.headers) if m == 'GET' else None   # AUSSETZER_V1: nur wer den Kopf schickt (die Planer), bekommt die zweite Frage und den letzten Zustand
+        if sek is not None:
+            r_, extra = tor.fest(lambda: self._lesen(m, pfad, query, eid, None), eid, pfad, sek)
+            return self._antwort(*r_, extra=extra)
+        return self._antwort(*self._lesen(m, pfad, query, eid, body))
+
+    def _lesen(self, m, pfad, query, eid, body):
+        """der lesende Weg -> (Status, Koerper[, Content-Type]); AUSSETZER_V1 ruft ihn bei einem Aussetzer ein zweites Mal"""
+        tor = self.tor
         # lesen -- OVERLAY_V1: GET /api/states/<eid> einer eid, die dieses Tor abgelegt hat: der abgelegte Zustand, nichts an HA
         if m == 'GET' and eid is not None:
             ob = tor.overlay_holen(eid)
             if ob is not None:
                 if tor.spiegelt(ob):
                     tor.fehler(m, pfad, 'Overlay verworfen (Inhalt unzulaessig)')
-                    return self._antwort(502, {'message': SPIEGEL_TEXT})
-                return self._antwort(200, ob, 'application/json')
+                    return (502, {'message': SPIEGEL_TEXT})
+                return (200, ob, 'application/json')
         sp = tor.norm_spec() if (tor.norm_dir and m == 'GET') else {}   # NORM_TOR_V1
         if sp and (eid in sp or pfad.startswith('/api/history/period')):
             try:
@@ -1614,37 +1763,31 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     r_ = tor.norm_verlauf(pfad, query, sp)
             except _Spiegel:
                 tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
-                return self._antwort(502, {'message': SPIEGEL_TEXT})
+                return (502, {'message': SPIEGEL_TEXT})
             except (socket.timeout, TimeoutError):
                 tor.fehler(m, pfad, 'Zeitablauf %s s' % tor.zeitlimit)
-                return self._antwort(504, {'message': 'Lesetor: Home Assistant antwortet nicht (Zeitablauf)'})
+                return (504, {'message': 'Lesetor: Home Assistant antwortet nicht (Zeitablauf)'})
             except (OSError, http.client.HTTPException, ValueError, UnicodeError, AttributeError, TypeError, KeyError) as e:
                 tor.norm_fehler('Norm-Entity nicht gebildet: %s' % type(e).__name__)
-                return self._antwort(502, {'message': 'Lesetor: Norm-Entity nicht gebildet (%s)' % type(e).__name__})
+                return (502, {'message': 'Lesetor: Norm-Entity nicht gebildet (%s)' % type(e).__name__})
             if r_ is not None:
                 if tor.spiegelt(r_[1]):
                     tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
-                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                    return (502, {'message': SPIEGEL_TEXT})
                 with tor.lock:
                     tor.zaehler['gelesen'] += 1
-                return self._antwort(r_[0], r_[1], 'application/json')
-        body = None
-        if m == 'POST':
-            body, f = self._koerper(MAX_TEMPLATE)
-            if f:
-                tor.fehler(m, pfad, f[1])
-                return self._antwort(f[0], {'message': f[1]})
+                return (r_[0], r_[1], 'application/json')
         try:
             st, ct, b = tor.weiter(m, pfad, query, body)
         except _Spiegel:
             tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
-            return self._antwort(502, {'message': SPIEGEL_TEXT})
+            return (502, {'message': SPIEGEL_TEXT})
         except (socket.timeout, TimeoutError):
             tor.fehler(m, pfad, 'Zeitablauf %s s' % tor.zeitlimit)
-            return self._antwort(504, {'message': 'Lesetor: Home Assistant antwortet nicht (Zeitablauf)'})
+            return (504, {'message': 'Lesetor: Home Assistant antwortet nicht (Zeitablauf)'})
         except (OSError, http.client.HTTPException) as e:
             tor.fehler(m, pfad, 'HA nicht erreichbar oder Antwort unbrauchbar: %s' % type(e).__name__)
-            return self._antwort(502, {'message': 'Lesetor: Home Assistant nicht erreichbar oder Antwort unbrauchbar (%s)' % type(e).__name__})
+            return (502, {'message': 'Lesetor: Home Assistant nicht erreichbar oder Antwort unbrauchbar (%s)' % type(e).__name__})
         with tor.lock:
             tor.zaehler['gelesen'] += 1
         if m == 'GET' and pfad == '/api/states' and st == 200 and tor.overlay_an:
@@ -1654,11 +1797,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     raise ValueError('Liste mit Overlay groesser %d B' % MAX_ANTWORT)
             except (ValueError, UnicodeError) as e:   # ohne Overlay ausliefern hiesse: still die Werte von HA statt der abgelegten
                 tor.fehler(m, pfad, 'Liste nicht mit dem Overlay zusammenfuehrbar: %s' % type(e).__name__)
-                return self._antwort(502, {'message': 'Lesetor: Liste von Home Assistant nicht mit dem Overlay zusammenfuehrbar'})
+                return (502, {'message': 'Lesetor: Liste von Home Assistant nicht mit dem Overlay zusammenfuehrbar'})
             if n_ov:
                 if tor.spiegelt(b2):
                     tor.fehler(m, pfad, 'Overlay verworfen (Inhalt unzulaessig)')
-                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                    return (502, {'message': SPIEGEL_TEXT})
                 with tor.lock:
                     tor.ov_zaehler['liste'] += 1
                 b = b2
@@ -1669,16 +1812,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     raise ValueError('Liste mit Norm-Entities groesser %d B' % MAX_ANTWORT)
             except _Spiegel:
                 tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
-                return self._antwort(502, {'message': SPIEGEL_TEXT})
+                return (502, {'message': SPIEGEL_TEXT})
             except (socket.timeout, TimeoutError, OSError, http.client.HTTPException, ValueError, UnicodeError, AttributeError, TypeError, KeyError) as e:
                 tor.norm_fehler('Liste ohne Norm-Entities: %s' % type(e).__name__)   # ohne sie ausliefern hiesse: die Rolle fehlt still
-                return self._antwort(502, {'message': 'Lesetor: Liste nicht mit den Norm-Entities zusammenfuehrbar (%s)' % type(e).__name__})
+                return (502, {'message': 'Lesetor: Liste nicht mit den Norm-Entities zusammenfuehrbar (%s)' % type(e).__name__})
             if b3 is not b:
                 if tor.spiegelt(b3):
                     tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
-                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                    return (502, {'message': SPIEGEL_TEXT})
                 b = b3
-        return self._antwort(st, b, ct)
+        return (st, b, ct)
 
     def _ws(self):
         """WS_LESEN_V1: WebSocket wie HA gegenueber dem Skript; oben eine eigene Sitzung mit dem echten Zugang; nur Befehle aus WS_LESEN."""
@@ -1938,9 +2081,13 @@ def dienst(a):
         (' . evcc %s:%d' % (TOR_HOST, tor.evcc['port'])) if tor.evcc['an'] else '',
         ('an (%d wiederhergestellt, %d nicht)' % (tor.ov_zaehler['wiederhergestellt'], tor.ov_zaehler['nicht_wiederhergestellt'])) if tor.overlay_an else 'aus'),
         flush=True)
+    n_ = 0
     while not ende.wait(1.0):
-        pass
+        n_ += 1
+        if n_ % LETZT_SCHREIB_S == 0:
+            tor.letzt_schreiben()
     tor.stop()
+    tor.letzt_schreiben()
     print('%s beendet' % FASSUNG, flush=True)
     return 0
 
@@ -1995,6 +2142,7 @@ class _Attrappe:
         self.log = []
         self.liste, self.liste_status = None, 200
         self.ws_log, self.ws_zugang = [], None      # V2 WS_LESEN_V1: was die WS-Seite der Attrappe sah; der Zugang, den sie annimmt
+        self.stoer = {}                             # AUSSETZER_V1: Pfad -> Liste von Status (je Anfrage einer; der letzte bleibt), 0 = Verbindung ohne Antwort zu
         self.zust, self.verlauf = {}, None          # NORM_TOR_V1: Quellen-Zustaende {eid: obj}; Verlauf-Funktion(pfad) -> Liste
         at = self
 
@@ -2025,6 +2173,16 @@ class _Attrappe:
                        '/api/states/sensor.pruef_gzip': b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: 4\r\n\r\nabcd',
                        '/api/states/sensor.pruef_spiegelkopf': ('HTTP/1.1 200 OK\r\nContent-Type: application/json; echo="%s"\r\nContent-Length: 2\r\n\r\n{}'
                                                                 % auth).encode('latin-1')}
+                q_ = at.stoer.get(p.split('?', 1)[0]) or at.stoer.get('*')   # AUSSETZER_V1
+                c_ = (q_.pop(0) if len(q_) > 1 else q_[0]) if q_ else 200
+                if c_ == 0:
+                    self.close_connection = True
+                    return
+                if c_ != 200:
+                    self.send_response(c_)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
                 if p in roh:
                     self.wfile.write(roh[p])
                     self.close_connection = True
@@ -3735,6 +3893,21 @@ def selbsttest():
             w_ = [(x_['last_changed'][11:16], x_['state']) for x_ in j.get('sensor.es_norm_ww_oben_c') or []]
             ck('ATTRIBUT_V1 Verlauf: Zusatzangabe mit eigener Zeit, die anderen Reihen wie gefragt', w_ == [('10:00', '40.0'), ('11:00', '44.0')] and [x_['state'] for x_ in j.get('sensor.es_norm_netz_w') or []] == ['1000.0', '2000.0'], (st, b[:300]))
             ck('ATTRIBUT_V1 Verlauf: genau eine eigene Anfrage ohne Sparschalter, nur nach dem Boiler, mit demselben Ende', len(vb) == 2 and sum('no_attributes' not in v_ and 'minimal_response' not in v_ and 'q_bezug' not in v_ and 'end_time=' in v_ for v_ in vb) == 1, vb)
+            # KUEHLT_TOR_V1: der Verdichter meldet "cooling" als Text; die Rolle wp.kuehlt steht nicht in der Datei des Standorts, das Tor liefert sie trotzdem
+            bs_ = {'gruppe': 'rolle', 'domain': ['binary_sensor'], 'einheit': None, 'platz': 'waermepumpe', 'text': 'WP'}
+            kat3 = {'eintraege': dict(kat['eintraege'], **{'wp.verdichter': dict(bs_, feld='laeuft'), 'wp.kuehlt': dict(bs_, feld='kuehlt', aus_text='wp.verdichter', zustand_text={'an': ['cooling'], 'aus': ['heating'], 'sonst': 'aus'})})}
+            anl3 = {'dinge': [{'platz': 'waermepumpe', 'rollen': {'laeuft': 'binary_sensor.es_norm_wp_verdichter'}}],
+                    'normierung': dict(anl['normierung'], **{'wp.verdichter': {'quelle': 'sensor.q_text', 'an_wenn_text': ['heating', 'cooling']}})}
+            for n_, d_ in (('katalog.json', kat3), ('anlage.json', anl3)):
+                with open(os.path.join(na, n_), 'w', encoding='utf-8') as f_:
+                    json.dump(d_, f_)
+            for w_, soll_ in (('cooling', ['on', 'on']), ('heating', ['on', 'off'])):
+                at.zust['sensor.q_text'] = {'entity_id': 'sensor.q_text', 'state': w_, 'attributes': {}, 'last_changed': T0, 'last_updated': T0}
+                at.liste = json.dumps(list(at.zust.values())).encode()
+                E_ = ['binary_sensor.es_norm_wp_verdichter', 'binary_sensor.es_norm_wp_kuehlt']
+                e_ = [q('GET', '/api/states/' + x_, port=PN) for x_ in E_]
+                L_ = {x_.get('entity_id'): x_.get('state') for x_ in json.loads(q('GET', '/api/states', port=PN)[2])}
+                ck('KUEHLT_TOR_V1 %s: einzeln und Liste' % w_, [json.loads(x_[2]).get('state') if x_[0] == 200 else x_[0] for x_ in e_] == soll_ == [L_.get(x_) for x_ in E_], ([x_[:1] for x_ in e_], sorted(L_)))
             with open(os.path.join(na, 'anlage.json'), 'w', encoding='utf-8') as f_:
                 f_.write('{kaputt')
             f0 = tn.norm['fehler']
@@ -3747,6 +3920,101 @@ def selbsttest():
             tn.stop()
             at.zust.clear()
             at.verlauf = None
+        # ---- AUSSETZER_V1 (24.12.2026): zweite Frage, letzter Zustand mit Alter, 404 aus dem Gedaechtnis, HA weg; ohne Kopf alles wie V3
+        at.zust['sensor.au_a'] = {'entity_id': 'sensor.au_a', 'state': '7', 'attributes': {'friendly_name': 'A'}, 'last_reported': '2026-12-24T10:00:00+00:00'}
+        at.zust['sensor.au_b'] = {'entity_id': 'sensor.au_b', 'state': '8', 'attributes': {}}
+        pa_, pb_, pf_ = '/api/states/sensor.au_a', '/api/states/sensor.au_b', '/api/states/input_number.au_fehlt'
+        global AUSSETZER_PAUSE_S
+        pause_, AUSSETZER_PAUSE_S = AUSSETZER_PAUSE_S, 0.05
+        ta = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'au'), 0, 0, '127.0.0.1', log=lambda z_: None)
+        ta.start()
+        try:
+            def au(p_, s_='1200', port_=None):
+                neu_ = neu()
+                st_, h_, b_ = q('GET', p_, kopf=({'X-Lesetor-Letzt': s_} if s_ is not None else None), port=port_ or ta.port)
+                h_ = {str(k_).lower(): v_ for k_, v_ in (h_.items() if hasattr(h_, 'items') else h_)}
+                return st_, h_.get('x-lesetor-alter-s'), h_.get('x-lesetor-weg'), b_, len(neu_())
+            g0 = au(pa_, None)
+            g1 = au(pa_)
+            ck('AUSSETZER ohne Stoerung: mit und ohne Kopf dieselben Bytes, eine Frage, kein Kopf', g0 == g1 and g1[0] == 200 and g1[1:3] == (None, None) and g1[4] == 1, (g0, g1))
+            for c_ in (500, 502, 503, 504, 0):
+                at.stoer[pa_] = [c_, 200]
+                x_ = au(pa_)
+                ck('AUSSETZER %d, dann gut: zweite Frage, dieselben Bytes, kein Alter' % c_, x_ == g1[:4] + (2,), x_)
+            at.stoer[pa_] = [503]
+            ta._letzt['sensor.au_a']['um'] -= 300
+            x_ = au(pa_)
+            ck('AUSSETZER bleibt: der letzte Zustand mit seinen eigenen Zeiten, Alter 300 s genannt', x_[0] == 200 and x_[3] == g1[3] and 299 <= int(x_[1]) <= 303 and x_[2] is None and x_[4] == 2, x_)
+            ck('AUSSETZER: das Alter waechst weiter, der Ersatz gilt nie als neu gelesen', 299 <= time.time() - ta._letzt['sensor.au_a']['um'] <= 310)
+            x_ = au(pa_, '200')
+            ck('AUSSETZER: aelter als erlaubt -> der Fehler', x_[0] == 503 and x_[1] is None, x_)
+            x_ = au(pa_, '0')
+            ck('AUSSETZER: Frist 0 (Ladestand) -> zweite Frage, nie der letzte Zustand', x_[0] == 503 and x_[4] == 2, x_)
+            for k_ in (None, 'x', '-1', '123456', '1200, 5'):
+                x_ = au(pa_, k_)
+                ck('AUSSETZER: ohne brauchbaren Kopf (%r) wie V3 -- eine Frage, der Fehler' % (k_,), x_[0] == 503 and x_[4] == 1 and x_[1:3] == (None, None), x_)
+            at.stoer.clear()
+            au(pa_), au(pf_)
+            at.stoer[pf_] = [503]
+            x_ = au(pf_)
+            ck('AUSSETZER: was es zuletzt nicht gab, gibt es auch bei einem Aussetzer nicht (404)', x_[0] == 404 and x_[4] == 2, x_)
+            at.stoer['/api/states/input_number.au_nie'] = [503]
+            ck('AUSSETZER: nie gefragt -> der Fehler, nichts erfunden', au('/api/states/input_number.au_nie')[0] == 503)
+            at.stoer.clear()
+            au(pb_)
+            alt_ = at.zust.pop('sensor.au_b')
+            x_ = au(pb_, '86400')
+            ck('AUSSETZER: 404 auf etwas, das eben noch da war (HA startet) -> der letzte Zustand', x_[0] == 200 and x_[1] is not None and x_[4] == 1, x_)
+            ta._letzt['sensor.au_b']['um'] -= LETZT_404_S + 5
+            x_ = au(pb_, '86400')
+            ck('AUSSETZER: nach 20 min gilt das 404, auch bei einer Frist von einem Tag', x_[0] == 404 and 'sensor.au_b' not in ta._letzt and 'sensor.au_b' in ta._fehlt, x_)
+            at.zust['sensor.au_b'] = alt_
+            ck('AUSSETZER: wieder da -> gelesen und gemerkt', au(pb_)[0] == 200 and 'sensor.au_b' in ta._letzt and 'sensor.au_b' not in ta._fehlt)
+            ta.letzt_schreiben()
+            tb = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'au'), 0, 0, '127.0.0.1', log=lambda z_: None)
+            ck('AUSSETZER: ein neues Tor kennt die letzten Zustaende und was es nicht gibt; Datei 0600 neben der Ablage',
+               sorted(tb._letzt) == ['sensor.au_a', 'sensor.au_b'] and 'input_number.au_fehlt' in tb._fehlt and stat.S_IMODE(os.stat(ta.letzt_datei).st_mode) == 0o600
+               and not os.path.exists(os.path.join(td, 'au', 'letzt.json')) and abs(tb._letzt['sensor.au_a']['um'] - ta._letzt['sensor.au_a']['um']) < 0.01)
+            open(ta.letzt_datei, 'w').write('{kaputt')
+            tb._letzt = {}
+            tb.letzt_laden()
+            ck('AUSSETZER: kaputte Datei -> leer, kein Absturz', tb._letzt == {})
+            at.stoer['*'] = [502]
+            r_ = [au(p_) for p_ in (pa_, pb_, '/api/states/sensor.au_c', pa_, pb_)]
+            ck('AUSSETZER: HA ganz weg -> ab der dritten Frage der Fehler mit Kopf Weg, ohne zweite Frage und ohne letzten Zustand',
+               [x_[0] for x_ in r_] == [200, 200, 502, 502, 502] and [x_[2] for x_ in r_] == [None, None, '1', '1', '1'] and [x_[4] for x_ in r_][3:] == [1, 1], r_)
+            at.stoer.clear()
+            ck('AUSSETZER: HA wieder da -> sofort wie immer', au(pa_) == g1 and ta._folge == [])
+            at.stoer['/api/states'] = [503, 200]
+            x_ = au('/api/states', '0')
+            ck('AUSSETZER: auch die Liste bekommt die zweite Frage, gemerkt wird sie nicht', x_[0] == 200 and x_[4] == 2, x_[:3])
+            at.stoer.clear()
+            for z_ in ('unavailable', 'unknown'):
+                at.zust['sensor.au_a']['state'], gut_ = z_, at.zust['sensor.au_a']['state']
+                x_ = au(pa_)
+                at.stoer[pa_] = [503]
+                y_ = au(pa_)
+                at.stoer.clear()
+                at.zust['sensor.au_a']['state'] = gut_
+                ck('AUSSETZER: %s kommt durch, verdraengt aber den letzten guten Zustand nicht' % z_, json.loads(x_[3])['state'] == z_ and y_[0] == 200 and json.loads(y_[3])['state'] == gut_, (x_, y_))
+            au(pa_)
+            at.stoer['/api/history/period/x'] = [500]
+            for i_ in range(4):
+                x_ = au('/api/history/period/x?filter_entity_id=sensor.h%d' % i_, '0')
+            at.stoer[pa_] = [503]
+            y_ = au(pa_)
+            ck('AUSSETZER: Verlaeufe scheitern, Zustaende nicht -> HA gilt nie als weg', x_[0] == 500 and x_[2] is None and y_[0] == 200 and y_[1] is not None, (x_, y_))
+            at.stoer.clear()
+            with ta._schreib:
+                ta._ablegen('sensor.au_b', {'state': 'abgelegt', 'attributes': {}}, 20, None)
+            x_ = au(pb_)
+            ck('AUSSETZER: was die App abgelegt hat, wird nie gemerkt (vorher Gemerktes faellt weg)', json.loads(x_[3])['state'] == 'abgelegt' and 'sensor.au_b' not in ta._letzt, x_)
+            ck('AUSSETZER: Auskunft zaehlt', ta.zustand()['aussetzer']['letzter'] >= 4 and ta.zustand()['aussetzer']['weg'] == 3, ta.zustand()['aussetzer'])
+        finally:
+            AUSSETZER_PAUSE_S = pause_
+            ta.stop()
+            at.stoer.clear()
+            at.zust.clear()
     finally:
         at.stop()
         ev.stop()

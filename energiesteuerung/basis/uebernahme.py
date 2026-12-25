@@ -123,7 +123,7 @@ class EntwurfAbgelehnt(ValueError):
 
 # VORGABE_GLEICH_V1 (24.12.2026): fehlt eines dieser Ziele, rechnet die App mit der Vorgabe; steht sie danach ausdruecklich da, aendert sich nichts. Ohne wp_quelle: das
 # lesen grundlast.py und der Heizlerner ohne die Vorgabe
-ZIEL_VORGABE_GLEICH = ('optimierung', 'netz_fuer_wp', 'preis_prognose')
+ZIEL_VORGABE_GLEICH = ('optimierung', 'netz_fuer_wp', 'preis_prognose', 'akku_laden', 'akku_zellart')
 
 
 def uebernehmen(S0, SE, KAT):

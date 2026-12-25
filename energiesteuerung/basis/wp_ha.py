@@ -212,7 +212,7 @@ def soll_werte(G, griff, W, basis):
             b = _zahl((basis or {}).get(eid))
             b = ak.ist_wert(W, eid) if b is None else b
             if b is None:
-                return {}, [], '%s: Grundwert unlesbar' % eid
+                return {}, [], '%s: %s' % (eid, 'keine Soll-Temperatur in dieser Betriebsart (%s)' % str((W.get(eid) or {}).get('state'))[:20] if eid.split('.', 1)[0] in ak.SOLL_DOMAINS and (W.get(eid) or {}).get('state') not in ak.UNLESBAR else 'Grundwert unlesbar')
             lo, hi, st = _grenzen(W, eid)
             st = st if st > 0 else 1.0
             k = float(s['plus']) / st
@@ -1876,6 +1876,9 @@ def selbsttest(mut=None):
     chk('WP_GRENZE_V1: schon an der Grenze -> abgelehnt', 'Maximum' in str(kurve(5, 3)[2]) and 'Minimum' in str(kurve(-5, -5)[2]) and 'Maximum' in str(kurve(4.5, 3)[2]))
     chk('WP_GRENZE_V1: vom Grundwert gerechnet, nicht vom gesperrten Wert', kurve(-5, -5, b={'number.k': -1})[0] == {'number.k': -5.0})
     chk('plus 0,3 unter dem Schritt -> abgelehnt', 'Schritt' in str(soll_werte({'anheben': [{'entity': 'climate.t_wp', 'plus': 0.3}]}, 'anheben', Wz, {})[2]))
+    ohne_t = {'climate.t_wp': {'state': 'auto', 'attributes': {'temperature': None, 'min_temp': 16, 'max_temp': 30}}}
+    ot_ = [str(soll_werte({'anheben': [{'entity': e_, 'plus': 3}]}, 'anheben', W_, {})[2]) for e_, W_ in (('climate.t_wp', ohne_t), ('climate.t_wp', {'climate.t_wp': {'state': 'unavailable', 'attributes': {}}}), ('number.k', {'number.k': {'state': 'x'}}))]
+    chk('GRIFF_OHNE_SOLL_V1 Automatik ohne Soll-Temperatur: der Bericht nennt den Grund (%s)' % ot_, 'keine Soll-Temperatur' in ot_[0] and 'auto' in ot_[0] and all('Grundwert unlesbar' in x for x in ot_[1:]))
     chk('Option, die es nicht gibt -> abgelehnt', 'Option' in str(soll_werte({'sperren': [{'entity': 'select.t_modus', 'wert': 'aus'}]}, 'sperren', Wz, {})[2]))
     Wk = dict(Wz)
     Wk['sensor.t_netz'] = dict(Wk['sensor.t_netz'], state='0.5', attributes={'unit_of_measurement': 'kW'})
@@ -2909,6 +2912,7 @@ def mutanten():
          ('WP_STEHT_V1: angehalten zaehlt nicht', "return (a, ga) if w is None else", "return (a, ga) if True else"),
          ('sperren ohne Waechter', "wort == 'gesperrt' and 'sperren' in self.G and self._waechter_grund():", "wort == 'gesperrt' and False:"),
          ('gilt_bis aus', "            return True, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis", "            return False, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis"),
+         ('GRIFF_OHNE_SOLL_V1 Grund fehlt', "if eid.split('.', 1)[0] in ak.SOLL_DOMAINS and", "if False and"),
          ('gesperrt ohne Griff hebt an', "                    grund = grund_wert = 'gesperrt ohne Griff sperren", "                    Z, R, _f = soll_werte(self.G, 'anheben', self._werte, {})\n                    grund = grund_wert = 'gesperrt ohne Griff sperren"),
          ('Stellweg egal', "        if not th and name != STELLWEG:", "        if False:"),
          ('angehoben ungenau (gesperrter Wert)', "                    if not ANGEHOBEN_GENAU:\n                        return True", "                    if True:\n                        return True"),

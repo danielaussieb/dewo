@@ -23,7 +23,7 @@ import uuid
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigSubentryFlowManager, OptionsFlowManager
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryFlowManager, OptionsFlowManager
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.helpers.data_entry_flow import _BaseFlowManagerView
@@ -38,6 +38,7 @@ EIN_WEG = True   # EIN_WEG_V1. Rueckweg: sed -i 's/^EIN_WEG = True/EIN_WEG = Fal
 SEITE_PFAD, SEITE_ELEMENT, SEITE_DATEI = 'energiesteuerung-einrichtung', 'energiesteuerung-einrichtung', 'einrichten.js'
 SITZUNGEN_MAX = 12
 SITZUNG_S = 3600                    # so lange bleibt ein offener Stand liegen
+LAEDT_S = 20                        # LAEDT_NEU_V1: so lange wartet die Seite, wenn sich die Integration gerade neu laedt
 FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
 SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
 ABGELEHNT = ('abgelehnt', 'rechenfehler', 'schreibfehler', 'app_antwortet_nicht')   # nichts gespeichert: die Eingaben bleiben stehen
@@ -223,11 +224,11 @@ def zurueck(s):
 
 
 async def lesen(s):
-    """die Seite von jetzt; nach dem Warten (Schalt-Test) die naechste."""
+    """die Seite von jetzt; nach dem Warten (Schalt-Test) die naechste. Die Frage vor dem Schalt-Test nennt die Zeit, ab der er geht: Sie wird neu gestellt (TEST_WARTET_V1)."""
     if s.flow is None:
         raise UnknownFlow
     r = s.flow.cur_step
-    if r['type'] is FlowResultType.SHOW_PROGRESS_DONE:
+    if r['type'] is FlowResultType.SHOW_PROGRESS_DONE or r['type'] is FlowResultType.FORM and r.get('step_id') == 'stellweg_test':
         r = await s.verwalter.async_configure(s.flow_id)
     return r
 
@@ -306,6 +307,11 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         return _fuellen(t, ph)
     art = r['type'].value
     aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'tiefe': len(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
+    if r['type'] in SEITE and hasattr(s.flow, 'fortschritt'):   # FORTSCHRITT_V1
+        try:
+            aus['seite'] = s.flow.fortschritt(sid, [x[1].get('step_id') for x in s.vorher])
+        except Exception:   # noqa: BLE001 -- eine Zahl weniger, nie eine Einrichtung weniger
+            LOGGER.exception('Einrichtungsseite: Fortschritt nicht zu zaehlen')
     if r.get('step_id') == 'abschluss' and hasattr(s.flow, 'verbundene'):
         L = s.flow.verbundene()
         if L:
@@ -485,7 +491,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')
     if 'kabel' in strom and 'wallbox' not in strom:   # ohne Wallbox heisst der Teil, wie er ist
         haus = [dict(x, name=x['name'].replace('Auto an der Wallbox', 'Auto am Ladekabel')) for x in haus]
-    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fehler': fehler, 'app': bool(k.last_update_success),
+    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'nur_zeigen': _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G), 'schaltet': _schaltet(k.data)}   # NUR_ZEIGEN_V1: wo die App nichts schalten kann, gibt es auch nichts freizugeben
 
 
@@ -533,6 +539,14 @@ def anmelden(hass: HomeAssistant) -> None:
     def eintrag():
         return next((e.entry_id for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id in (hass.data.get(DOMAIN) or {})), None)
 
+    async def geladen():
+        """LAEDT_NEU_V1 (24.12.2026): der Eintrag. Laedt er sich gerade neu (am Ende der Einrichtung wird die Adresse von evcc gespeichert), wartet die Seite darauf; sonst stand dort nach der letzten Frage "Das hat nicht geklappt"."""
+        laedt = (ConfigEntryState.UNLOAD_IN_PROGRESS, ConfigEntryState.NOT_LOADED, ConfigEntryState.SETUP_IN_PROGRESS)
+        ende = time.monotonic() + LAEDT_S
+        while (e := eintrag()) is None and time.monotonic() < ende and any(x.disabled_by is None and x.state in laedt for x in hass.config_entries.async_entries(DOMAIN)):
+            await asyncio.sleep(0.2)
+        return e
+
     async def antworten(connection, msg, los):
         D = _daten(hass)
         s = None
@@ -576,7 +590,7 @@ def anmelden(hass: HomeAssistant) -> None:
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_beginnen(hass, connection, msg) -> None:
-        e = eintrag()
+        e = await geladen()
         if e is None:
             connection.send_result(msg['id'], {'art': 'weg', 'text': 'Die DEWO Energiesteuerung ist gerade nicht geladen.'})
             return
@@ -592,7 +606,7 @@ def anmelden(hass: HomeAssistant) -> None:
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_uebersicht(hass, connection, msg) -> None:
-        e = eintrag()
+        e = await geladen()
         connection.send_result(msg['id'], {'weg': True} if e is None else await uebersicht(hass, connection.user.id, e, msg['sprache']))
 
     async def _zurueck(s):

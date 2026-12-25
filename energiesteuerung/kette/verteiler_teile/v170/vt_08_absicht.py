@@ -22,7 +22,7 @@ def _ab_plus15(t_iso):
     """ISO-Zeit eines Viertelanfangs -> ISO-Zeit seines Endes (None bleibt None)."""
     if not t_iso:
         return None
-    return iso(dt.datetime.fromisoformat(t_iso) + dt.timedelta(minutes=15))
+    return iso(echt_plus(dt.datetime.fromisoformat(t_iso), 15))
 
 
 def _ab_grund(g):
@@ -237,7 +237,7 @@ def _ab_sg_ready(E, out, a):
                             'zusatz': _ab_wp_zusatz(a, 'wp_schwelle_naechste_w', 'wp_freigabe_netz_naechste', 'wp_stopp_akku_naechste'), 'grund': _ab_grund(R['grund_wp'][1])})
         for k in range(2, Z4B_VIERTEL_N):
             s['zeilen'].append({'ab': iso(q[k]), 'bis': _ab_plus15(iso(q[k])), 'wort': _ab_wp_wort(wp_frei(out, k)), 'zusatz': {}, 'grund': _ab_grund(R['grund_wp'][k])})
-    if (E.get('wp_angehalten') or {}).get('geraet') is True:   # WP_GERAET_AUS_V1 (V166): sie ist schon aus; gesperrt schaltete sie gleich wieder aus, wenn der Mensch sie einschaltet
+    if (E.get('wp_angehalten') or {}).get('geraet') is True or E.get('wp_kuehlt') and ziel_netz_fuer_wp() != 'nie':   # WP_KUEHLT_V1: gesperrt naehme dem Haus die Kuehlung; wo sie nie Netzstrom nehmen darf, bleibt es dabei. WP_GERAET_AUS_V1 (V166): sie ist schon aus; gesperrt schaltete sie gleich wieder aus, wenn der Mensch sie einschaltet
         for z_ in s['zeilen']:
             if z_['wort'] == 'gesperrt': z_['wort'] = 'normal'
     if isinstance(out.get('anhebung'), dict):   # DIREKT_PAAR_V1 (V128, E6): die Anhebung ohne Puffer -- nur die Absicht
@@ -340,6 +340,23 @@ def _ab_gemeinsam(out, a, sw):
         pass
 
 
+def _ab_teil_fehlt(platz, name):
+    """TEIL_FEHLT_V1: der Stellweg eines gescheiterten Teils: da, aber FEHLER -- der Treiber stellt den Normalzustand, der Waechter nennt es (VORGABE_FEHLT_V1)."""
+    return {'platz': platz, 'status': 'FEHLER: %s nicht gerechnet (Programmfehler)' % name, 'zeilen': []}
+
+
+def _ab_geraete_fehlen(sw):
+    """TEIL_FEHLT_V1: scheitert die Schleife der Geraete, bekommt jedes FEHLER. Wirft, wenn die Geraete unlesbar sind: dann weiss niemand, welche fehlen (keine Absicht)."""
+    for gid, platz, g, _f in _gt_geraete():
+        n = (g or {}).get('stellweg') or (_GT_DING_VOR + str(gid))
+        if str(n).startswith(_GT_DING_VOR) or n in sw: sw[n] = _ab_teil_fehlt(platz, 'geraete_vorgabe')
+
+
+def _ab_eigen_fehlt(sw, name):
+    """TEIL_FEHLT_V1: auto und evcc_rahmen haben nur mit eigenem Steller einen Schluessel; genau dann bekommt er FEHLER. Wirft wie die Bauer, wenn der Standort unlesbar ist."""
+    if hat('auto') and _VT_ANLAGE.stellweg(name).get('steller') == 'eigen': sw[name] = _ab_teil_fehlt('auto', name)
+
+
 def absicht_bilden(E, out, a):
     """ABSICHT_V1: -> {fassung, verteiler, stand, status, plan_status, stellwege}. a = die Attribute NACH schoen_attrs (dieselben Texte, die nach HA
     gehen). Rechnet nichts neu, aendert E, out und a nicht. Wirft nie: ein Fehler -> status 'FEHLER: ...' und stellwege {}."""
@@ -352,11 +369,14 @@ def absicht_bilden(E, out, a):
         sw = {}
         for name, platz in _AB_PLATZ:
             if hat_platz(platz):   # ohne Ding am Platz kein Stellweg
-                sw[name] = _AB_BAUER[name](E, out, a)
-        geraet_absicht(E, out, a, sw)   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
-        ladepunkte_absicht(E, out, a, sw)   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
-        rahmen_absicht(E, out, a, sw)   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
-        _ab_gemeinsam(out, a, sw)   # GEMEINSAM_TEXT_V1
+                sw[name] = teil(name, lambda: _AB_BAUER[name](E, out, a), lambda: _ab_teil_fehlt(platz, name))
+        teil('geraete_vorgabe', lambda: geraet_absicht(E, out, a, sw), lambda: _ab_geraete_fehlen(sw))   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
+        teil('auto', lambda: ladepunkte_absicht(E, out, a, sw), lambda: _ab_eigen_fehlt(sw, 'auto'))   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
+        teil('evcc_rahmen', lambda: rahmen_absicht(E, out, a, sw), lambda: _ab_eigen_fehlt(sw, 'evcc_rahmen'))   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
+        teil('texte', lambda: _ab_gemeinsam(out, a, sw))   # GEMEINSAM_TEXT_V1
+        for t_ in list(_TEILE_FEHL):   # TEIL_FEHLT_V1: was an einem gescheiterten Teil haengt, geht in den Normalzustand
+            for n_ in _TEILE[t_][0]:
+                if n_ in sw: sw[n_] = _ab_teil_fehlt((sw[n_] or {}).get('platz'), t_)
         txt_ = json.dumps(sw)   # gezaehlt wie geschrieben (absicht_ausgeben: ein Umlaut hat dort 6 Bytes)
         n = len(json.dumps(dict(ab, stellwege={}))) + len(txt_)
         if n > _AB_DATEI_MAX_B:   # ABSICHT_GROSS_V1
@@ -457,7 +477,7 @@ def ladepunkte_absicht(E, out, a, sw):
     T = (out.get('auto_info') or {}).get('ladepunkte') if E.get('ladepunkte') else None
     zeilen = []
     for i in range(n_):
-        z = {'ab': iso(q[i]), 'bis': iso(q[i] + dt.timedelta(minutes=15)), 'zusatz': {}}
+        z = {'ab': iso(q[i]), 'bis': iso(echt_plus(q[i], 15)), 'zusatz': {}}
         if T:
             lp = {str(t_['nr']): ('laden' if i < len(t_['fest']) and t_['fest'][i] > _LP_AB_FEST_KWH else 'frei') for t_ in T}   # Zweitpruefer Nr. 13: kurze Reihe wirft nicht
             z['zusatz'] = {'ladepunkte': lp}; z['wort'] = 'laden' if 'laden' in lp.values() else 'frei'
@@ -503,7 +523,7 @@ def rahmen_absicht(E, out, a, sw):
         if isinstance(hp, (int, float)) and not isinstance(hp, bool) and 0 <= hp <= 100:
             z['prioritaet_soc'] = int(round(hp))
         if pg: z['preisgrenzen'] = pg
-        zeilen.append({'ab': iso(q[i]), 'bis': iso(q[i] + dt.timedelta(minutes=15)), 'wort': 'rahmen', 'zusatz': z,
+        zeilen.append({'ab': iso(q[i]), 'bis': iso(echt_plus(q[i], 15)), 'wort': 'rahmen', 'zusatz': z,
                        'grund': ' . '.join(x for x in (('W\u00e4rmepumpe startet: %d W f\u00fcrs Haus frei' % w) if w else '', gem_auto_satz(E)) if x) or 'keine Reserve n\u00f6tig'})
     st_ = str(a.get('status') or 'OK')
     sw['evcc_rahmen'] = {'platz': 'auto', 'status': 'OK' if st_.startswith('OK') else 'FEHLER: %s' % st_[:110], 'zeilen': zeilen}

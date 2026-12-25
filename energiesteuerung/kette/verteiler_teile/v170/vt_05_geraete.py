@@ -22,6 +22,7 @@ GER_RASTER = '15'         # Viertel -- dasselbe Raster wie der Plan
 GER_MAX = 8               # mehr angemeldete Geraete als das = Ausfall (Schutz vor einem entgleisten Attribut)
 GER_FENSTER_H = 24        # ohne Anmeldung: Empfehlung fuer die naechsten 24 h
 GER_K_ZYK_EUR = 0.03      # EUR/kWh Akku-Zyklus (VERTEILER_SPEZIFIKATION Par. 1, gesetzt, ungemessen)
+GER_ZYK_CODE = 0.03       # ZELLART_V1: P['opt_zyklus_eur_kwh'] ohne Zellart (vt_01)
 GER_MIN_GEWINN_EUR = 0.05  # darunter wird NICHT zum Warten geraten: 15 h spaeter fuer 0,3 ct ist eine
                            # rechnerisch richtige und praktisch falsche Empfehlung (Regel C). Gesetzt,
                            # nicht gemessen -- Rueckweg ist diese eine Zeile.
@@ -177,7 +178,7 @@ def ger_kosten(out, i0, kwh, eta, floor_kwh, budget0, spur=None):
     Ende der Reihe noch offen: den mittleren Preis (wie ein_eur, vt_07); nie mehr als gleich Netzstrom."""
     R = out['R']; preis = out['preis']
     pv = akku = netz = 0.0; eur = 0.0; gleich = 0.0; budget = max(0.0, budget0)
-    akku_satz = P['einspeisung_eur'] / max(0.5, eta) + GER_K_ZYK_EUR
+    akku_satz = P['einspeisung_eur'] / max(0.5, eta) + GER_K_ZYK_EUR * P.get('opt_zyklus_eur_kwh', GER_ZYK_CODE) / GER_ZYK_CODE   # ZELLART_V1: im selben Verhaeltnis wie im Plan
     for j, e in enumerate(kwh):
         i = i0 + j
         r = float(e)
@@ -234,20 +235,27 @@ def ger_netz_sim(R, i0, kwh, eta, floor_kwh, spur=None):
     return netz, D, pv, ak
 
 
-def ger_netzfrei_felder(d, out, kwh, s, e, eta, floor_kwh, q, jetzt, angemeldet=False):
-    """V24: kurz / netzfrei_text / netzfrei_ab / netzfrei_bis / netz_jetzt_kwh je Geraet ins Ergebnis d. Wirft nie."""
+def ger_netzfrei_felder(d, out, kwh, s, e, eta, floor_kwh, q, jetzt, angemeldet=False, g=None):
+    """V24: kurz / netzfrei_text / netzfrei_ab / netzfrei_bis / netz_jetzt_kwh je Geraet ins Ergebnis d. g: das Geraet, wenn es nur zu bestimmten Zeiten
+    laufen darf (KLEINES_53_V1: 'netzfrei ab' nannte sonst eine gesperrte Zeit); 'jetzt' bleibt das erste Viertel des Fensters. Wirft nie."""
     try:
         R = out['R']; nk = len(kwh); ende = e - nk
         if ende < s:
             d['kurz'] = 'Fenster zu kurz'
             return d
         erg = []
-        for i0 in range(s, ende + 1):
+        J = list(range(s, ende + 1))
+        darf = J if g is None else _gt_fenster_wahl(g, J, q, nk)
+        for i0 in ([] if s in darf else [s]) + darf:
             nz, rest, pv, ak = ger_netz_sim(R, i0, kwh, eta, floor_kwh)
             erg.append((i0, nz, rest, pv, ak, ger_ist_netzfrei(nz, rest)))   # V25: ein Kriterium
         d['netz_jetzt_kwh'] = round(erg[0][1] + (erg[0][2] if erg[0][2] > GER_HEIL_KWH else 0.0), 2)
         if s == 0:   # V25: woher der Strom kaeme, wenn jetzt gestartet -- Zahlen fuer die Anzeige statt Text
             d['jetzt_pv_kwh'] = round(erg[0][3], 1); d['jetzt_akku_kwh'] = round(erg[0][4], 1)
+        if s not in darf:   # jetzt gesperrt: zaehlt nur fuer die Zahlen zu 'jetzt'
+            jetzt_nicht = True; erg.pop(0)
+        else:
+            jetzt_nicht = False
         h = max(1, int(round((ende - s + nk) * 15 / 60.0)))
         wo = 'im Anmeldefenster' if angemeldet else 'in den naechsten %d h' % h
         erst = next((k for k, x in enumerate(erg) if x[5]), None)
@@ -259,22 +267,22 @@ def ger_netzfrei_felder(d, out, kwh, s, e, eta, floor_kwh, q, jetzt, angemeldet=
                 wo, ger_zeit(q[i0], jetzt), nz, ', Akku bleibt %.1f kWh tiefer' % rest if rest > GER_HEIL_KWH else '')
             return d
         letzt = erst
-        while letzt + 1 < len(erg) and erg[letzt + 1][5]:
+        while letzt + 1 < len(erg) and erg[letzt + 1][5] and erg[letzt + 1][0] == erg[letzt][0] + 1:
             letzt += 1
         i_a, i_b = erg[erst][0], erg[letzt][0]
         _, nz, rest, pv, ak, _ = erg[erst]
         d.update({'netzfrei_ab': iso(q[i_a]), 'netzfrei_bis': iso(q[i_b])})
         woher = '%.1f kWh aus PV%s' % (pv, ', %.1f aus dem Akku, wird nachgeladen' % ak if ak > 0.05 else '')
-        if erst == 0 and letzt == len(erg) - 1:
+        if erst == 0 and not jetzt_nicht and letzt == len(erg) - 1:
             d['kurz'] = '\u2713'
             d['netzfrei_text'] = 'netzfrei jederzeit %s -- jetzt %s' % (wo, woher)
-        elif erst == 0:
+        elif erst == 0 and not jetzt_nicht:
             d['kurz'] = 'bis ' + ger_zeit(q[i_b], jetzt)
             d['netzfrei_text'] = 'jetzt netzfrei (%s) -- letzter Start %s' % (woher, ger_zeit(q[i_b], jetzt))
         else:
             d['kurz'] = 'ab ' + ger_zeit(q[i_a], jetzt)
-            d['netzfrei_text'] = 'netzfrei ab %s (%s), Start bis %s -- jetzt %.1f kWh Netz' % (
-                ger_zeit(q[i_a], jetzt), woher, ger_zeit(q[i_b], jetzt), d['netz_jetzt_kwh'])
+            d['netzfrei_text'] = 'netzfrei ab %s (%s), Start bis %s -- %s' % (
+                ger_zeit(q[i_a], jetzt), woher, ger_zeit(q[i_b], jetzt), 'vorher nicht erlaubt' if jetzt_nicht and erst == 0 else 'jetzt %.1f kWh Netz' % d['netz_jetzt_kwh'])
     except Exception as x:
         d['kurz'] = 'Fehler'
         d['netzfrei_text'] = ('FEHLER netzfrei: %s' % x)[:120]
@@ -501,7 +509,7 @@ def ger_sonne(R, q, jetzt):
         s += w
         if w >= SONNE_MIN_KWH:
             bis = t
-    return round(s, 1), (iso(bis + dt.timedelta(minutes=15)) if bis is not None else None)
+    return round(s, 1), (iso(echt_plus(bis, 15)) if bis is not None else None)
 
 
 def sauna_lauf(R, q, i0, heiz, halten_w, minuten, eta, floor_kwh):
@@ -517,7 +525,12 @@ def sauna_lauf(R, q, i0, heiz, halten_w, minuten, eta, floor_kwh):
     return nz, rest
 
 
-def sauna_abende(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich=SAUNA_UEBLICH_FALLBACK):
+def sauna_spaet(ueblich):
+    """SAUNA_ZEIT_V1: bis zu dieser Stunde gilt heute 'jetzt' als Start -- abends SAUNA_ABEND_SPAET, bei einer Sauna am Vormittag ebenso drei Stunden danach. Rein."""
+    return SAUNA_ABEND_SPAET if ueblich[0] >= 14 else ueblich[0] + SAUNA_ABEND_SPAET - SAUNA_ABEND_START[0]
+
+
+def sauna_abende(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich=SAUNA_UEBLICH_FALLBACK, dach_ab_h=SAUNA_DACH_AB_H):
     """V25/V26: je Abend im Horizont (heute, morgen, uebermorgen) ein Start zur ueblichen Zeit (V26: aus den erkannten Abenden,
     sauna_ueblich; ohne Kern 18:00 wie V25) -- heute danach: jetzt, bis SAUNA_ABEND_SPAET. -> Liste {t, ok (der typische Lauf
     ist netzfrei), netz_kwh, offen (kein Netz, aber das Defizit ist am Horizontende nicht nachgeladen), bis_h (die laengste
@@ -534,7 +547,7 @@ def sauna_abende(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich=S
         tag = (j + dt.timedelta(days=d)).date()
         st = dt.datetime(tag.year, tag.month, tag.day, ueblich[0], ueblich[1], tzinfo=TZ)
         if st < q[0]:
-            if d == 0 and q[0].astimezone(TZ).hour < SAUNA_ABEND_SPAET:
+            if d == 0 and q[0].astimezone(TZ).hour < sauna_spaet(ueblich):
                 st = q[0]
             else:
                 continue
@@ -549,7 +562,7 @@ def sauna_abende(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich=S
             if r_ is None or not ger_ist_netzfrei(*r_):
                 break
             bis = m
-        db, dk, bb, bk = sauna_dach(R, q, tag, jetzt, kw_typ, eta, floor_kwh)
+        db, dk, bb, bk = sauna_dach(R, q, tag, jetzt, kw_typ, eta, floor_kwh, dach_ab_h)
         aus.append({'t': iso(q[i0]), 'ok': ger_ist_netzfrei(nz, rest), 'netz_kwh': round(nz, 1),
                     'offen': nz <= GER_NETZFREI_KWH and rest > GER_HEIL_KWH, 'bis_h': round(bis / 60.0, 2),
                     'dach_bis': hm(db), 'dach_kwh': dk, 'best_um': hm(bb), 'best_kwh': bk})
@@ -613,7 +626,7 @@ def reihe_lang(E, R, q, floor_kwh):
         return Rk, list(q), ('ohne Verlaengerung (%s)' % x)[:80]
 
 
-def sauna_tage(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich, tage_n, ohne=()):
+def sauna_tage(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich, tage_n, ohne=(), dach_ab_h=SAUNA_DACH_AB_H):
     """V33: dieselbe Abend-Rechnung wie sauna_abende (Start zur ueblichen Zeit, bis_h, dach), fuer die Tage 0..tage_n-1 ab heute
     ohne die Daten in ohne (die stehen schon in abende); ein Tag, dessen Start vor q[0] liegt, fehlt; einer, dessen Lauf nicht mehr
     in q passt, beendet die Liste. -> Liste wie abende, dazu schaetzung=True und '~' vor dach_bis."""
@@ -643,7 +656,7 @@ def sauna_tage(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich, ta
             if r_ is None or not ger_ist_netzfrei(*r_):
                 break
             bis = m
-        db, dk, bb, bk = sauna_dach(R, q, tag, jetzt, kw_typ, eta, floor_kwh)
+        db, dk, bb, bk = sauna_dach(R, q, tag, jetzt, kw_typ, eta, floor_kwh, dach_ab_h)
         aus.append({'t': iso(q[i0]), 'ok': ger_ist_netzfrei(nz, rest), 'netz_kwh': round(nz, 1),
                     'offen': nz <= GER_NETZFREI_KWH and rest > GER_HEIL_KWH, 'bis_h': round(bis / 60.0, 2),
                     'dach_bis': ('~' + hm(db)) if db is not None else None, 'dach_kwh': dk, 'schaetzung': True})
@@ -668,7 +681,7 @@ def sauna_woche(E, R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich
         schon = set()
         for x in abende or []:
             schon.add(parse_iso(x['t']).astimezone(TZ).date())
-        w = sauna_tage(Rw, qw, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich, SAUNA_WOCHE_TAGE, schon)
+        w = sauna_tage(Rw, qw, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich, SAUNA_WOCHE_TAGE, schon, dach_ab_h=max(SAUNA_DACH_AB_H, tag_zeiten(E)[0]))
         return w, 'OK: %d Tage aus der Tagesprognose (%d Viertel nach dem Plan)' % (len(w), len(qw) - len(q))
     except Exception as x:
         return [], ('FEHLER: %s' % x)[:120]
@@ -704,7 +717,7 @@ def geraete_lage(E, rest, pr, res, q, jetzt, eta, floor_kwh, profil_pfad, rest_s
     except Exception as x:
         L['status'] = ('FEHLER: %s' % x)[:160]
     for g in GER_AUSSER_GRUNDLAST:
-        if g not in pr or pr[g].get('fehler'):
+        if g not in pr or pr[g].get('fehler') or str((L.get('sauna') or {}).get('status')) == 'OK':   # KLEINES_53_V1: der Platz im Popup ist einer; das erste Geraet behaelt ihn (vorher ueberschrieb ihn das letzte)
             continue
         s = {'name': g}
         try:
@@ -720,7 +733,7 @@ def geraete_lage(E, rest, pr, res, q, jetzt, eta, floor_kwh, profil_pfad, rest_s
                 s['angemeldet'] = True   # gebucht bzw. gemeinsam geplant -- die Antwort steht in der Zeile des Geraets
             else:
                 uh = hi.get('ueblich'); ue = (int(uh[:2]), int(uh[3:5])) if uh else SAUNA_UEBLICH_FALLBACK
-                s['abende'] = sauna_abende((rest_s or rest)['R'], q, jetzt, heiz, halten_w, typ, eta, floor_kwh, ue)
+                s['abende'] = sauna_abende((rest_s or rest)['R'], q, jetzt, heiz, halten_w, typ, eta, floor_kwh, ue, max(SAUNA_DACH_AB_H, tag_zeiten(E)[0]))
                 s['woche'], s['woche_status'] = sauna_woche(E, (rest_s or rest)['R'], q, jetzt, heiz, halten_w, typ, eta, floor_kwh,
                                                             ue, s['abende'])   # V33 SAUNA_WOCHE_V1, wirft nie
             s['status'] = 'OK'
@@ -794,7 +807,7 @@ def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt, g=None):
         hi_ += 1
     d['guenstig_von'] = iso(q[kosten[lo_][0]]); d['guenstig_bis'] = iso(q[kosten[hi_][0]])
     _, i0, eur, pv, ak, nz = best if wartet else frueh
-    d.update({'start': iso(q[i0]), 'ende': iso(q[i0] + dt.timedelta(minutes=15 * n_prof)),
+    d.update({'start': iso(q[i0]), 'ende': iso(echt_plus(q[i0], 15 * n_prof)),
               'aus_pv_kwh': round(pv, 2), 'aus_akku_kwh': round(ak, 2), 'aus_netz_kwh': round(nz, 2),
               'kosten_eur': round(eur, 3), 'kosten_frueheste_eur': round(frueh[2], 3),
               'ersparnis_eur': round(gewinn if wartet else 0.0, 3),
@@ -817,7 +830,7 @@ def ger_eine(out, pr, f, eta, floor_kwh, q, jetzt, g=None):
     elif frueh[2] - min(x for x in (best[2],)) > 0.001:
         txt += ' (Warten braechte nur %.2f EUR)' % gewinn
     d['grund'] = txt
-    return ger_netzfrei_felder(d, out, pr['kwh'], s, e, eta, floor_kwh, q, jetzt, angemeldet=bool(f))   # V24
+    return ger_netzfrei_felder(d, out, pr['kwh'], s, e, eta, floor_kwh, q, jetzt, angemeldet=bool(f), g=g)   # V24
 
 
 # ---------------- V5 (23.09.2026): gelernte Profile aus den festen Plugs (profil_lerner.py) ----------------
@@ -1155,6 +1168,11 @@ def buchung_energie(heiz, halten_w, ab, bis):
     return (e + max(0.0, minuten - len(heiz)) * halten_w) / 60000.0
 
 
+# BUCHUNG_EINZELN_V1 (25.12.2026, Paket 53): ein angemeldetes Geraet ohne 1-Minuten-Profil liess die Buchung aller wegfallen, der Plan rechnete dann auch ohne die Sauna. Jetzt
+#   fehlt nur dieses, der Status nennt es. Rueckweg: BUCHUNG_EINZELN = False
+BUCHUNG_EINZELN = True
+
+
 def buchungen(ha, E, jetzt, intent=None, profil_pfad=PROFIL_PFAD):
     """-> E['zusatz_last'], E['buchung'], E['buchung_status']. intent != None ueberspringt den HA-Aufruf (Selbsttest)."""
     E['zusatz_last'] = {}; E['buchung'] = {}; st = 'OK: nichts gebucht'
@@ -1164,29 +1182,35 @@ def buchungen(ha, E, jetzt, intent=None, profil_pfad=PROFIL_PFAD):
             if intent is None:
                 E['buchung_status'] = ist[:200]
                 return
-        q = raster(floor_q(jetzt)); teile = []
+        q = raster(floor_q(jetzt)); teile = []; fehl = []
         for g in GER_AUSSER_GRUNDLAST:
             f_ = (intent or {}).get(g)
             if not f_:
                 continue
-            ab = float(f_['von']); bis = float(f_['bis'])
-            if ha is not None and f_.get('slug'):
-                # 'von' im Sensor ist nie aelter als jetzt -- lief die Sauna schon, liegt das Aufheizen hinter uns
-                ts = (ha.state('input_datetime.%s_fruehestens_ab' % f_['slug']).get('attributes') or {}).get('timestamp')
-                if ts is not None and bis - BUCHUNG_MAX_H * 3600.0 <= float(ts) < ab:
-                    ab = float(ts)
-            heiz, halten_w, modell = sauna_modell(profil_pfad, g)
-            lst = buchung_last(heiz, halten_w, ab, bis, q)
+            try:   # BUCHUNG_EINZELN_V1: jedes Geraet fuer sich
+                ab = float(f_['von']); bis = float(f_['bis'])
+                if ha is not None and f_.get('slug'):
+                    # 'von' im Sensor ist nie aelter als jetzt -- lief die Sauna schon, liegt das Aufheizen hinter uns
+                    ts = (ha.state('input_datetime.%s_fruehestens_ab' % f_['slug']).get('attributes') or {}).get('timestamp')
+                    if ts is not None and bis - BUCHUNG_MAX_H * 3600.0 <= float(ts) < ab:
+                        ab = float(ts)
+                heiz, halten_w, modell = sauna_modell(profil_pfad, g)
+                lst = buchung_last(heiz, halten_w, ab, bis, q)
+                von_t = _fest(dt.datetime.fromtimestamp(ab, TZ)); bis_t = _fest(dt.datetime.fromtimestamp(bis, TZ))
+                b_ = {'von': iso(von_t), 'bis': iso(bis_t), 'kwh_fenster': round(buchung_energie(heiz, halten_w, ab, bis), 2), 'kwh_offen': round(sum(lst.values()), 2),
+                      'aufheizen_min': len(heiz), 'halten_kw': round(halten_w / 1000.0, 2), 'modell': modell, '_last': lst}
+            except Exception as e_:
+                if not BUCHUNG_EINZELN:
+                    raise
+                fehl.append((g, e_)); continue
+            E['buchung'][g] = b_   # erst hier: ein halb gerechnetes Geraet steht nie im Plan
             for k, v in lst.items():
                 E['zusatz_last'][k] = E['zusatz_last'].get(k, 0.0) + v
-            von_t = dt.datetime.fromtimestamp(ab, TZ); bis_t = dt.datetime.fromtimestamp(bis, TZ)
-            E['buchung'][g] = {'von': iso(von_t), 'bis': iso(bis_t), 'kwh_fenster': round(buchung_energie(heiz, halten_w, ab, bis), 2),
-                               'kwh_offen': round(sum(lst.values()), 2), 'aufheizen_min': len(heiz), 'halten_kw': round(halten_w / 1000.0, 2),
-                               'modell': modell, '_last': lst}
-            teile.append('%s %s-%s %.1f kWh (offen %.1f)' % (g, von_t.strftime('%H:%M'), bis_t.strftime('%H:%M'),
-                                                          E['buchung'][g]['kwh_fenster'], E['buchung'][g]['kwh_offen']))
+            teile.append('%s %s-%s %.1f kWh (offen %.1f)' % (g, von_t.strftime('%H:%M'), bis_t.strftime('%H:%M'), b_['kwh_fenster'], b_['kwh_offen']))
         if teile:
             st = 'OK: gebucht ' + ' . '.join(teile)
+        if fehl:   # FEHLER bleibt vorn: der Waechter liest den Kanal
+            st = ('FEHLER: %s -- Plan ohne Buchung%s' % (' . '.join(str(e_)[:80] for _g, e_ in fehl), ' von %s . gebucht %s' % (', '.join(g_ for g_, _e in fehl), ' . '.join(teile)) if teile else ''))[:200]
     except Exception as e:
         E['zusatz_last'] = {}; E['buchung'] = {}
         st = ('FEHLER: %s -- Plan ohne Buchung' % e)[:200]

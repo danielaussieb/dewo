@@ -79,7 +79,7 @@ def hohe_last(ha, E, jetzt, roh=None):
                 raise RuntimeError('Leistung %.1f kW ausserhalb 0..%.0f' % (kw, HL_KW_MAX))
             if bis <= ab:
                 raise RuntimeError('bis liegt nicht nach ab')
-            bis_t = dt.datetime.fromtimestamp(bis, TZ)
+            bis_t = _fest(dt.datetime.fromtimestamp(bis, TZ))
             if bis <= j:
                 E['hohe_last'][name] = {'status': 'vorbei'}
                 ok_t.append('%s: vorbei (bis %s)' % (name, ger_zeit(bis_t, jetzt)))
@@ -87,7 +87,7 @@ def hohe_last(ha, E, jetzt, roh=None):
             if bis - max(ab, j) > HL_MAX_H * 3600.0:
                 raise RuntimeError('Fenster reicht %.0f h ab jetzt (hoechstens %.0f)' % ((bis - max(ab, j)) / 3600.0, HL_MAX_H))
             lst = hohe_last_reihe(kw, ab, bis, q)
-            von_t = dt.datetime.fromtimestamp(max(ab, j), TZ)
+            von_t = _fest(dt.datetime.fromtimestamp(max(ab, j), TZ))
             reihen.append((name, kw, von_t, bis_t, lst))
         except Exception as e:
             if 'HTTP 404' in str(e) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): ein Standort ohne die Helfer des Referenzstandorts kennt dieses Fenster nicht -- kein Fehler
@@ -485,7 +485,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
                             t0 = hi; quelle = 'spaetestens'
                         else:
                             t0 = lo; quelle = 'fruehestens'
-                        d_ = setze(t0); t_fest = dt.datetime.fromtimestamp(t0, TZ)
+                        d_ = setze(t0); t_fest = _fest(dt.datetime.fromtimestamp(t0, TZ))
                     for k_, v in d_.items():
                         lst[k_] = lst.get(k_, 0.0) + v
                     if d_:
@@ -518,7 +518,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
                 for k_, v in d_.items():
                     lst[k_] = lst.get(k_, 0.0) + v
                 plan.append([iso(max(seit, q[0])), round(sum(d_.values()), 2), 100])
-            ue = sauna_ueblich(m) if g in GER_AUSSER_GRUNDLAST else None   # die Sauna zur ueblichen Zeit (dieselbe wie ihre Abende)
+            ue = sauna_ueblich(m, tag_zeiten(E)[0]) if g in GER_AUSSER_GRUNDLAST else None   # die Sauna zur ueblichen Zeit (dieselbe wie ihre Abende)
             for d, pt, j in tage:
                 if pt >= HAUS_SCHWELLE:
                     if ue is not None:
@@ -538,7 +538,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
             info[g] = {'p': pz, 'plan': plan, 'letztes': iso(letztes) if letztes else None, 'alle_tage': m.get('alle_tage'),
                        'quelle': haus_kurz_quelle(m), 'laeuft': seit is not None}
             if g in GER_AUSSER_GRUNDLAST:
-                info[g]['ueblich'] = '%02d:%02d' % sauna_ueblich(m)
+                info[g]['ueblich'] = '%02d:%02d' % sauna_ueblich(m, tag_zeiten(E)[0])
             for x in plan:
                 res_.append([g] + x)
         res_.sort(key=lambda x: x[1])
@@ -624,12 +624,26 @@ def haus_zeile(E):
     return t.encode('ascii', 'replace').decode()
 
 
-def sauna_ueblich(m):
-    """Uebliche Sauna-Zeit aus den Stundengewichten des Kerns (14-23 Uhr, gewichteter Median, auf das Viertel). -> (h, min)."""
+SAUNA_ZEIT = True   # SAUNA_ZEIT_V1 (Paket 53, E8): wer vormittags sauniert, bekommt seine Zeit (vorher zaehlten nur 14 bis 23 Uhr, sonst galt 18 Uhr). Rueckweg: sed -i 's/^SAUNA_ZEIT = True/SAUNA_ZEIT = False/'
+SAUNA_ABENDS_H = (14, 23)   # die Stunden der zweiten Tageshaelfte (wie bisher)
+
+
+def sauna_stunden(sw, ab_h=TAG_H[0]):
+    """SAUNA_ZEIT_V1: die Tageshaelfte, in der die Sauna ueblich ist -- vormittags (ab_h bis 14 Uhr) nur, wenn dort je Stunde mehr gelernt ist als danach,
+    sonst 14 bis 23 Uhr. Die Mitte ueber beide laege mittags, wenn niemand sauniert. Rein."""
+    spaet = range(*SAUNA_ABENDS_H); frueh = range(ab_h, SAUNA_ABENDS_H[0])
+    if not SAUNA_ZEIT or not len(frueh):
+        return list(spaet)
+    je = lambda hs: sum(max(0.0, float(sw[h])) for h in hs) / len(hs)
+    return list(frueh) if je(frueh) > je(spaet) + 1e-9 else list(spaet)
+
+
+def sauna_ueblich(m, ab_h=TAG_H[0]):
+    """Uebliche Sauna-Zeit aus den Stundengewichten des Kerns (sauna_stunden, gewichteter Median, auf das Viertel). -> (h, min)."""
     sw = (m or {}).get('stunden_w')
     if not sw or len(sw) != 24:
         return SAUNA_UEBLICH_FALLBACK
-    hs = list(range(14, 23)); w = [max(0.0, float(sw[h])) for h in hs]; s = sum(w)
+    hs = sauna_stunden(sw, ab_h); w = [max(0.0, float(sw[h])) for h in hs]; s = sum(w)
     if s <= 0:
         return SAUNA_UEBLICH_FALLBACK
     acc = 0.0
@@ -641,8 +655,8 @@ def sauna_ueblich(m):
     return SAUNA_UEBLICH_FALLBACK
 
 
-def sauna_dach(R, q, tag, jetzt, kw, eta, floor_kwh):
-    """'vom Dach' fuer einen Tag: je Start ab SAUNA_DACH_AB_H (heute ab jetzt) bis zum letzten Viertel mit PV-Ueberschuss der
+def sauna_dach(R, q, tag, jetzt, kw, eta, floor_kwh, ab_h=SAUNA_DACH_AB_H):
+    """'vom Dach' fuer einen Tag: je Start ab ab_h (heute ab jetzt) bis zum letzten Viertel mit PV-Ueberschuss der
     direkte PV-Anteil des typischen Laufs (ger_netz_sim). -> (dach_bis: spaetester Start mit >= SAUNA_DACH_MIN_KWH | None,
     kWh dort, best: Start mit dem meisten | None, kWh dort). Rein."""
     ex = R['export']; oh = R.get('ohm') or [0.0] * len(ex)
@@ -650,7 +664,7 @@ def sauna_dach(R, q, tag, jetzt, kw, eta, floor_kwh):
     sonne = [i for i in idx if max(0.0, ex[i]) + max(0.0, oh[i]) >= SONNE_MIN_KWH]
     if not sonne:
         return None, 0.0, None, 0.0
-    ab = [i for i in idx if q[i].astimezone(TZ).hour >= SAUNA_DACH_AB_H and q[i] >= floor_q(jetzt) and i <= sonne[-1]]
+    ab = [i for i in idx if q[i].astimezone(TZ).hour >= ab_h and q[i] >= floor_q(jetzt) and i <= sonne[-1]]
     bis = None; bis_kwh = 0.0; best = None; best_kwh = 0.0
     for i0 in ab:
         pv = ger_netz_sim(R, i0, kw, eta, floor_kwh)[2]

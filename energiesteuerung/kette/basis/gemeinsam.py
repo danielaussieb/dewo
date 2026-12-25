@@ -390,6 +390,8 @@ def baue(haus):
             if ueber[k] <= 1e-9 or sum(min(p, ueber[k]) for p in wer[k].values()) <= ueber[k] + 1e-9: m.zeile(-INF, ueber[k], lad + [(x, min(p, ueber[k])) for x, p in zug[k]]); continue
             y = m.neu(0, 1, 0.0, True); M = sum(wer[k].values()); g['rest'].append((y, ueber[k], list(zug[k])))   # mehrere zugleich nehmen mehr als die Sonne gibt: dann bleibt nichts, nicht weniger als nichts
             m.zeile(-INF, 0, lad + [(y, -ueber[k])]); m.zeile(-INF, ueber[k] + M, lad + [(x, p) for x, p in zug[k]] + [(y, M)])
+        for k, y in g['kauf'].items():   # ZAEHLER_AKKU_V1: bezieht das Haus gerade, ist keine Sonne uebrig; ein Speicher, der nur Ueberschuss laedt, laedt dann nicht (sonst wartet das Auto auf eine Stunde, in der angeblich beide zugleich aus dem Netz laden)
+            m.zeile(-INF, ueber[k], [(b['lad'][k], 1.0) for b in nur_sonne] + [(j, a) for b in nur_sonne if b['nl'] for j, a in ((b['nl'][k], -1.0), (b['z'][k], -ueber[k]))] + [(y, ueber[k])])   # laedt er selbst aus dem Netz, nimmt er die Sonne daneben mit
     return m, g
 
 
@@ -643,6 +645,15 @@ def selbsttest():
     r = loese(H([30, 10, 5, 20], 0.0, sp=[], autos=[C(stand_kwh=2.0, erlaubt=0.0)])); ck(r['status'] == 'OK' and abs(r['autos']['1']['fehlt'] - 6.0) < 1e-6, '... ohne Gelegenheit zu laden geht die Rechnung auf und sagt, was fehlt: %s' % r['autos'])
     h_ = H([-40, 20], 0.0, pv=[4.0, 0.0], sp=[], autos=[C(fahrt_kwh=0.0, erlaubt=[1.0, 1.0], min_kwh=12.4, max_kwh=12.4)]); q = loese(h_); h_['strom']['ein_zaehler'] = True; r = loese(h_)
     ck(sum(r['netz']) < 1e-6 and abs(L_(r)[0] - 3.0) < 1e-6 and abs(sum(r['export']) - 1.0) < 1e-6 and sum(q['netz']) > 1.0, 'ein Zaehler: neben der eigenen Sonne kauft er nicht, auch nicht bei minus 40 ct: %s, ohne die Angabe %s' % (rd(r['netz']), rd(q['netz'])))
+    zk_ = lambda p_, pv_, **k: loese(dict(dt_h=[0.25] * 4, strom=dict(preis_ct=p_, einspeisung_ct=8.0, pv_kwh=pv_, last_kwh=0.0, ein_zaehler=True, netz_max_kw=11.0), stromspeicher=[A(jetzt_kwh=5.0, laden_kw=5.0, entladen_kw=0.0, ende_ct=20.0, **k)],
+                                     autos=[C(stand_kwh=30.0, max_kwh=32.0, fahrt_kwh=0.0, eta=0.85, max_kw=11.0, erlaubt=1.0, ende_ct=17.0)]), luecke_ct=0.0, luecke=0)
+    r = zk_([-42.0] * 4, 1.6); a = r['stromspeicher']['a']['laden']; ck(len([1 for x in r['netz'] if x > 1e-6]) == 1 and abs(sum(r['netz']) - (2.0 / 0.85 - 1.6)) < 1e-6 and all(x < 1e-6 or y < 1e-6 for x, y in zip(a, r['netz'])) and abs(sum(a) - 3.75) < 1e-6,
+        'ein Zaehler: zieht das Auto aus dem Netz, laedt der Hausakku in dieser Zeit nicht, auch nicht bei minus 42 ct: Netz %s, Akku %s' % (rd(r['netz']), rd(a)))
+    r = zk_([-42.0, -42.0, -42.0, 5.0], [1.6, 1.6, 1.6, 0.0], netz=dict(max_kw=[0, 0, 0, 5.0], min_kwh=0.0)); ck(rd(r['stromspeicher']['a']['laden'])[3] == rd(r['netz'])[3] == 1.25 and abs(sum(r['netz']) - 1.25 - (2.0 / 0.85 - 1.6)) < 1e-6, '... wo er selbst aus dem Netz laden darf, laedt er: %s' % rd(r['netz']))
+    for p_ in (-42.0, 5.0):
+        r = loese(dict(dt_h=[0.25] * 4, strom=dict(preis_ct=p_, einspeisung_ct=8.0, pv_kwh=0.3, last_kwh=0.0, ein_zaehler=True, netz_max_kw=11.0),
+                  stromspeicher=[A(jetzt_kwh=2.0, laden_kw=5.0, entladen_kw=0.0, ende_ct=20.0, netz=dict(max_kw=5.0, min_kwh=0.1))]), luecke_ct=0.0, luecke=0)
+        ck(rd(r['stromspeicher']['a']['laden']) == [1.25] * 4 and rd(r['netz']) == [0.95] * 4, '... und nimmt die Sonne daneben mit (%d ct): Laden %s, Netz %s' % (p_, rd(r['stromspeicher']['a']['laden']), rd(r['netz'])))
     r = loese(H([40, 40], 0.0, sp=[A(jetzt_kwh=9.0)], autos=[C(fahrt_kwh=0.0, erlaubt=1.0, min_kwh=[0, 14.0], akku_anteil=0.4)])); ck(abs(sum(r['netz']) - 3.0) < 1e-6 and abs(sum(L_(r)) - 5.0) < 1e-6, '... hoechstens 40 Prozent der Ladung aus dem Speicher: Netz %s' % rd(r['netz']))
     r = loese(H([30, 30], 0.0, dt=0.25, sp=[], autos=[C(fahrt_kwh=0.0, erlaubt=[1.0, 0.5], min_kwh=[0, 13.0])])); ck(L_(r) == [2.5, 1.25], '... halb da, halb so viel: %s' % L_(r))
     I_ = lambda **k: C(**dict(dict(fahrt_kwh=0.0, erlaubt=1.0, min_kwh=0.0, stand_kwh=10.0, max_kwh=20.0, eta=1.0, immer_kw=2.0), **k))

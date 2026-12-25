@@ -31,6 +31,11 @@ VORRAT_H, VORRAT_EUR = 8.0, 0.1   # Speicher: die Waerme der naechsten 8 h soll 
 START_EUR = 0.02           # je Einschalten: keine kurzen Laeufe fuer Bruchteile eines Cents
 GRENZE_PLANEN = True       # GRENZE_STROMHEIZUNG_V1 (Einstellung netz_max_kw): die Heizungen legen sich im Plan unter die Grenze am Hausanschluss, statt dass der Treiber sie dort abwirft. Rueckweg: False
 ZUVIEL_EUR = 1.5           # je kWh ueber der Grenze: mehr als jeder uebliche Preisabstand. Fehlende Waerme kostet immer mehr (STRAFE_EUR und dies): passt es nirgends, wird trotzdem geheizt. Laeuft sie schon, zaehlt das laufende Viertel nicht: sonst schaltete jede kleine Aenderung der Vorhersage sie aus und wieder ein. Ist es wirklich zu viel, wirft der Treiber sie ab
+GRENZE_FENSTER = True      # GRENZE_FENSTER_V1 (24.12.2026, Entwurf E5): wer nur nachts laden darf, bekommt unter der Grenze den Platz zuerst, wenn es sonst jemandem an Waerme fehlt. Rueckweg: False
+FENSTER_BLICK_H = 24.0        # so weit schaut der Vergleich der beiden Reihenfolgen
+FENSTER_TOLERANZ, FENSTER_GEWINN = 0.01, 0.05   # kWh: so viel mehr darf dem anderen fehlen (Rundung); so viel muss der Tausch insgesamt bringen
+KNAPP_KWH = 1.0               # laedt ein Geraet in 24 h so viel ueber der Grenze, nennt der Satz den Hausanschluss
+LAEUFT_WIRKLICH = True     # LAEUFT_WIRKLICH_V1 (24.12.2026): eine Heizung, die der Treiber an der Grenze ausgeschaltet hat, gilt im Plan nicht mehr als laufend. Rueckweg: False
 NX = 24                    # Stufen des Speicherinhalts
 LERN_TAGE, LERN_MIN_TAGE, LERN_MIN_KH = 21, 4, 100.0   # Tagessummen: so viele aufheben; ab so vielen Tagen und Kelvinstunden gilt die Messung
 LERN_TAG_H = 20.0          # ein Tag zaehlt, wenn so viele Stunden gemessen sind
@@ -570,12 +575,48 @@ def platz(S, last_kw, grenze_kw):
     return [dict(s, frei=max(0.0, grenze_kw - (max(0.0, last_kw[k]) if k < len(last_kw) else mittel.get(s['ab'].hour, alle))) * s['h']) for k, s in enumerate(S)]
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None):
+def fehlt_bald(d, S, x0, kwh, stunden=FENSTER_BLICK_H):
+    """GRENZE_FENSTER_V1 -> kWh Waerme, die diesem Geraet mit dem Strom kwh in den naechsten Stunden fehlen. Dieselbe Bilanz wie planen(). Rein."""
+    x, f, h = max(0.0, min(d['voll_kwh'], x0)), 0.0, 0.0
+    for s, e in zip(S, kwh):
+        if h >= stunden - 1e-9:
+            break
+        y = x + e * d['cop'] - bedarf_kw(d, s['t'], s.get('tag_c')) * s['h'] - s.get('auf', 0.0); h += s['h']
+        f += max(0.0, -y); x = min(d['voll_kwh'], max(0.0, y)) * max(0.0, 1.0 - d['verlust_h'] * s['h'])
+    return f
+
+
+def _reihe(V, S, verguetung):
+    """die Geraete V in dieser Reihenfolge planen; jedes sieht nur Sonne und Platz, die das vorige uebrig laesst -> ({id: {r, rl, S, S_}}, kWh ueber der Grenze in FENSTER_BLICK_H)"""
+    S = [dict(s) for s in S]; R = {}; n = int(FENSTER_BLICK_H / S[0]['h']) if S else 0
+    for v in V:
+        d = v['d']; vor = [dict(s) for s in S]
+        S_ = [dict(s, t=GRENZE_C) for s in vor] if v['ruhig'] else mit_urlaub(d, vor, v['weg'])   # aus oder auf Kuehlen: kein Bedarf
+        r = planen(d, S_, v['x0'], v['an0'], verguetung)
+        rl = r if v['stellt'] else planen(d, S_, v['x0'], v['an0'], verguetung, immer=d['bauart'] == 'speicher')
+        R[d['id']] = z = {'r': r, 'rl': rl, 'S': vor, 'S_': S_, 'zuviel': 0.0}
+        for k, (s, e, x) in enumerate(zip(S, rl['pv_kwh'], rl['kwh'])):
+            s['pv'] = max(0.0, s['pv'] - e)
+            if 'frei' in s:
+                z['zuviel'] += max(0.0, x - e - s['frei']) if k < n else 0.0
+                s['frei'] = max(0.0, s['frei'] - (x - e))
+    return R, sum(z['zuviel'] for z in R.values())
+
+
+def _fenster_zuerst(V):
+    """GRENZE_FENSTER_V1: dieselben Geraete, wer ein Ladefenster hat vor denen ohne; was von selbst heizt, bleibt ganz vorn"""
+    return sorted(V, key=lambda v: (v['stellt'], v['stellt'] and not v['d']['laden']))
+
+
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=None):
     """Alle Geraete nacheinander nach Rang; jedes sieht nur die Sonne, die das vorige uebrig laesst.
     -> ({id: {wort, naechstes, grund, inhalt_pct, kwh, last, fehler, ...}}, {id: neuer Merker}). last = kWh je Viertel des Plans oder None (nicht dazurechnen).
     scharf(stellweg) -> bool: stellt die App dieses Geraet? Sonst traegt die Last, was es von selbst tut.
-    weg (URLAUB_ALLE_V1): None oder {'von', 'wieder', 'bis', 'dk', 'speicher'} -- speicher False: ohne Raumfuehler laedt eine Speicherheizung wie immer."""
-    A, M = {}, {}
+    weg (URLAUB_ALLE_V1): None oder {'von', 'wieder', 'bis', 'dk', 'speicher'} -- speicher False: ohne Raumfuehler laedt eine Speicherheizung wie immer.
+    pause(stellweg) -> bool (LAEUFT_WIRKLICH_V1): hat der Treiber dieses Geraet gerade an der Grenze am Hausanschluss ausgeschaltet?
+    GRENZE_FENSTER_V1: fehlt es unter der Grenze einem mit Ladefenster an Waerme, plant ein zweiter Durchgang die mit Fenster zuerst. Er gilt nur, wenn es keinem ohne Fenster schadet:
+    der Rang entscheidet, wer warm bleibt, nicht, wer die billigste Stunde bekommt."""
+    A, M, V = {}, {}, []
     S = [dict(s) for s in S]
     if S and 'frei' in S[0] and scharf is not None:   # was von selbst heizt, weicht nicht: es belegt den Hausanschluss zuerst (und bekommt damit auch die Sonne zuerst, selbst wenn die Grenze nie greift)
         L = sorted(L, key=lambda d: bool(scharf(d['stellweg'])))
@@ -599,26 +640,31 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None):
         neu.update(mess)
         if w_ is not None and d['bauart'] == 'raum' and max(w_['von'], w_['wieder']) <= jetzt < w_['bis']:
             neu['auf_bis'] = int(w_['bis'].timestamp())   # begonnen bleibt begonnen
-        x0 = neu['inhalt_kwh']; an0 = (alt or {}).get('wort') in ('gern', 'vorladen')
-        ruhig = ruht(d, Z); S_ = [dict(s, t=GRENZE_C) for s in S] if ruhig else Sd   # aus oder auf Kuehlen: kein Bedarf
-        r = planen(d, S_, x0, an0, verguetung)
-        rl = r if stellt else planen(d, S_, x0, an0, verguetung, immer=d['bauart'] == 'speicher')
+        V.append({'d': d, 'neu': neu, 'stellt': stellt, 'weg': w_, 'ruhig': ruht(d, Z), 'x0': neu['inhalt_kwh'],
+                  'an0': (alt or {}).get('wort') in ('gern', 'vorladen') and not (LAEUFT_WIRKLICH and pause is not None and bool(pause(d['stellweg'])))})
+    R, zuviel = _reihe(V, S, verguetung); eng = GRENZE_FENSTER and bool(S) and 'frei' in S[0]
+    fehlt = lambda R_: {v['d']['id']: fehlt_bald(v['d'], R_[v['d']['id']]['S_'], v['x0'], R_[v['d']['id']]['rl']['kwh']) for v in V}
+    F = fehlt(R) if eng else {}
+    W = _fenster_zuerst(V) if eng and any(v['stellt'] and v['d']['laden'] for v in V) else V
+    if [v['d']['id'] for v in W] != [v['d']['id'] for v in V] and (zuviel > FENSTER_GEWINN or any(F[v['d']['id']] > FENSTER_GEWINN for v in V if v['stellt'] and v['d']['laden'])):
+        R2, zuviel2 = _reihe(W, S, verguetung); F2 = fehlt(R2)
+        if all(F2[v['d']['id']] <= F[v['d']['id']] + FENSTER_TOLERANZ for v in V if not v['d']['laden']) and sum(F2.values()) + zuviel2 < sum(F.values()) + zuviel - FENSTER_GEWINN:
+            R, F = R2, F2
+    for v in V:
+        d, neu, stellt, w_, ruhig, x0 = v['d'], v['neu'], v['stellt'], v['weg'], v['ruhig'], v['x0']; r, rl, Sv = (R[d['id']][k] for k in ('r', 'rl', 'S'))
+        knapp = ', mehr passt nicht durch den Hausanschluss' if stellt and R[d['id']]['zuviel'] > KNAPP_KWH else ''   # geplant wird es trotzdem: ohne Waerme ist schlimmer. Der Treiber schaltet dort ab, wo es wirklich zu viel wird
         ein, aus = ('gern', 'aus') if d['bauart'] == 'speicher' else ('vorladen', 'frei')
         wort = ein if r['an'][0] else aus
         neu['wort'] = wort if stellt else aus
         M[str(d['id'])] = neu
         seit = _zeit(neu['seit']); zaehlt = erkennbar(d, Z) and (jetzt - seit).total_seconds() >= PROFIL_TAGE * 86400
-        S1, r1 = S[1:], {k: v[1:] if isinstance(v, list) else v for k, v in r.items()}   # das naechste Viertel hat seinen eigenen Satz
+        S1, r1 = Sv[1:], {k: x[1:] if isinstance(x, list) else x for k, x in r.items()}   # das naechste Viertel hat seinen eigenen Satz
         ruhe_ = 'das Thermostat heizt gerade nicht, die App stellt nichts' if ruhig else None
-        A[d['id']] = {'wort': wort, 'naechstes': ein if len(r['an']) > 1 and r['an'][1] else aus, 'grund': ruhe_ or _grund(d, S, r, n_plan), 'naechster_grund': ruhe_ or _grund(d, S1, r1, n_plan - 1), 'stellweg': d['stellweg'], 'bauart': d['bauart'], 'kw': d['kw'],
+        A[d['id']] = {'wort': wort, 'naechstes': ein if len(r['an']) > 1 and r['an'][1] else aus, 'grund': ruhe_ or _grund(d, Sv, r, n_plan) + knapp, 'naechster_grund': ruhe_ or _grund(d, S1, r1, n_plan - 1) + knapp, 'stellweg': d['stellweg'], 'bauart': d['bauart'], 'kw': d['kw'],
                       'inhalt_pct': int(round(100.0 * x0 / d['voll_kwh'])), 'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1),
                       'fehlt_kwh_48h': round(rl['fehlt_kwh'], 1), 'bedarf_quelle': d['je_k_quelle'], 'kw_je_k': round(d['je_k'], 4), 'stellt': stellt, 'gezaehlt': zaehlt,
                       'wieder': w_['wieder'].isoformat() if w_ is not None else None,
-                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, S, r, n_plan) if stellt and not ruhig else []}
-        for s, e, x in zip(S, rl['pv_kwh'], rl['kwh']):
-            s['pv'] = max(0.0, s['pv'] - e)
-            if 'frei' in s:
-                s['frei'] = max(0.0, s['frei'] - (x - e))
+                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, Sv, r, n_plan) if stellt and not ruhig else []}
     return A, M
 
 
@@ -932,6 +978,36 @@ def selbsttest():
     hell = [dict(s, frei=0.0) for s in achse(sonne=1.2)]; rh = planen(sp, hell, 12.0, False, 0.08); ck('Grenze: Strom vom Dach braucht den Hausanschluss nicht', sum(rh['pv_kwh']) >= sum(rv['pv_kwh']) - 0.01 and rh['fehlt_kwh'] < 0.01, (sum(rh['pv_kwh']), sum(rv['pv_kwh']), rh['eur']))
     kn_ = [dict(s, ct=20.0 if i < 8 else 30.0, frei=0.5) for i, s in enumerate(dunkel)]; ck('Grenze: laeuft sie schon, schaltet ein knappes Viertel sie nicht aus; steht sie, wartet sie', planen(trio[0], kn_[:1] + [dict(s, frei=9.0) for s in kn_[1:]], 9.0, True, 0.08)['an'][0] and not planen(trio[0], kn_[:1] + [dict(s, frei=9.0) for s in kn_[1:]], 9.0, False, 0.08)['an'][0])
     pl = platz(dunkel, heim_, 7.0); ck('Grenze: hinter dem Plan zaehlt die uebliche Last der Stunde', all(abs(s['frei'] - (5.0 if s['ab'].hour in (18, 19, 20) else 6.5)) < 1e-9 for s in pl[192:]) and abs(pl[0]['frei'] - 1.25) < 1e-9 and platz(dunkel, [9.0] * 192, 7.0)[0]['frei'] == 0.0)
+    # GRENZE_FENSTER_V1: vorn zwei, die jederzeit laden duerfen, dahinter eine nur von 22 bis 6 Uhr. Alle wollen in die billige Nacht, der Hausanschluss traegt dort nur eine
+    nur_n = dict(lesen('g3', _block('speicher', laden=[['22:00', '06:00']])), stellweg='ding_g3'); kalt_ = achse(t=0.0, sonne=0.0); gl = globals(); drei = (trio[0], trio[1], nur_n); alle_ = lambda n: True
+
+    def fz(an, S_, L_=drei, sch=alle_, x_=8.0):
+        """-> (Auskunft, {Geraet: fehlende kWh Waerme in 24 h}, kWh ueber der Grenze in 24 h)"""
+        gl['GRENZE_FENSTER'] = an
+        try:
+            A_ = rechnen(list(L_), {}, {'dinge': {d['id']: {'seit': (q0 - dt.timedelta(days=30)).isoformat(), 'inhalt_kwh': x_, 'stand': q0.isoformat()} for d in L_}}, q0, S_, 0.08, 192, sch)[0]
+        finally:
+            gl['GRENZE_FENSTER'] = True
+        zug = [sum(A_[d['id']]['last'][k] for d in L_) for k in range(96)]
+        return A_, {d['id']: fehlt_bald(d, S_, x_, A_[d['id']]['last']) for d in L_}, sum(max(0.0, x - s.get('frei', 99.0)) for x, s in zip(zug, S_))
+    nacht = platz(kalt_, heim_, 4.0); v_, t_ = fz(False, nacht), fz(True, nacht); fehl_ = lambda X_: sum(X_[1].values()) + X_[2]
+    ck('Grenze: wer nur nachts laden darf, kommt zuerst dran, und den anderen fehlt nichts', fehl_(v_) > fehl_(t_) + 1.0 and all(t_[1][i] <= v_[1][i] + 0.0101 for i in ('g1', 'g2')), (v_[1:], t_[1:]))
+    ck('Grenze: Fenster egal, solange keine eingetragen ist oder genug Platz bleibt', fz(True, kalt_) == fz(False, kalt_) and fz(True, platz(kalt_, heim_, 99.0)) == fz(False, platz(kalt_, heim_, 99.0)))
+    ck('Grenze: was von selbst heizt, bleibt auch vor einem Ladefenster', [v['d']['id'] for v in _fenster_zuerst([{'d': trio[0], 'stellt': False}, {'d': trio[1], 'stellt': True}, {'d': nur_n, 'stellt': True}])] == ['g1', 'g3', 'g2'])
+    ck('Grenze: der Satz nennt den Hausanschluss nur, wenn es an ihm liegt', 'Hausanschluss' in fz(False, platz(kalt_, heim_, 2.0))[0]['g3']['grund'] and 'Hausanschluss' not in t_[0]['g3']['grund'] and 'Hausanschluss' not in fz(True, platz(kalt_, heim_, 99.0), (dict(nur_n, kw=0.5),))[0]['g3']['grund'], (fz(False, platz(kalt_, heim_, 2.0))[0]['g3']['grund'], t_[0]['g3']['grund']))
+    echt_ = _reihe; zahl_ = []   # ein Tausch, bei dem einer ohne Fenster kaelter wuerde (an 4000 Zufallshaeusern kam das nie vor): der zweite Durchgang nimmt g1 den Strom, spart aber insgesamt
+    def boese(V_, S_, vg_):
+        R_, u_ = echt_(V_, S_, vg_); zahl_.append(1)
+        return (R_, u_) if len(zahl_) == 1 else (dict(R_, g1=dict(R_['g1'], rl=dict(R_['g1']['rl'], kwh=[0.0] * len(S_)))), -999.0)
+    gl['_reihe'] = boese
+    try:
+        schlecht = fz(True, nacht)
+    finally:
+        gl['_reihe'] = echt_
+    ck('Grenze: ein Tausch, der eine ohne Fenster kaelter macht, gilt nicht', len(zahl_) == 2 and schlecht[0] == v_[0], schlecht[1:])
+    # LAEUFT_WIRKLICH_V1: vom Treiber abgeworfen heisst nicht mehr laufend
+    vl_ = [dict(s, frei=0.5 if i < 1 else 9.0) for i, s in enumerate(dunkel)]; lw = lambda p_: rechnen([trio[0]], {}, {'dinge': {'g1': {'wort': 'gern', 'inhalt_kwh': 9.0, 'stand': q0.isoformat()}}}, q0, [dict(s, ct=20.0 if i < 8 else 30.0) for i, s in enumerate(vl_)], 0.08, 192, lambda n: True, None, p_)[0]['g1']['wort']
+    ck('Grenze: laeuft sie, laedt sie weiter; hat der Treiber sie ausgeschaltet, wartet der Plan', lw(None) == lw(lambda n: False) == lw(lambda n: n == 'ding_g2') == 'gern' and lw(lambda n: n == 'ding_g1') == 'aus', (lw(None), lw(lambda n: n == 'ding_g1')))
     return T
 
 
@@ -976,7 +1052,7 @@ MUTANTEN = (
     ('halbe Tage lernen', "t.get('h', 0) >= LERN_TAG_H", 'True'),
     ('Klemme weg', 'r = max(LERN_KLEMME[0], min(LERN_KLEMME[1], ', 'r = max(0.0, min(99.0, '),
     ('Sonne doppelt vergeben', "s['pv'] = max(0.0, s['pv'] - e)", 'pass'),
-    ('ungestellt wie gestellt', 'rl = r if stellt else', 'rl = r if True else'),
+    ('ungestellt wie gestellt', "rl = r if v['stellt'] else", 'rl = r if True else'),
     ('Last ohne Beleg', 'if zaehlt else None, ', 'if True else None, '),
     ('Rang egal', "key=lambda d: (d['rang'], str(d['id']))", "key=lambda d: str(d['id'])"),
     ('Grundlast doppelt', "if any(e in schon for e in d['messung']):", 'if False:'),
@@ -987,7 +1063,7 @@ MUTANTEN = (
     ('Voll ausserhalb des Fensters', "kw < grenze and erlaubt(d['laden'], jetzt):", 'kw < grenze:'),
     ('fuellt ausserhalb des Fensters', "offen = wie == 'gemessen' or erlaubt(d['laden'], jetzt)", 'offen = True'),
     ('Kuehlen als Heizen', "and not ruht(d, Z) and not weg:", 'and not weg:'),
-    ('Last trotz Thermostat aus', 'if ruhig else Sd ', 'if False else Sd '),
+    ('Last trotz Thermostat aus', "if v['ruhig'] else mit_urlaub(", 'if False else mit_urlaub('),
     ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'),
     ('Wort trotz nicht gestellt', "neu['wort'] = wort if stellt else aus", "neu['wort'] = ein"),
     ('gemessener Bedarf ohne Reserve', "sicher=SICHER if d['bauart']", "sicher=1.0 if d['bauart']"),
@@ -1004,6 +1080,9 @@ MUTANTEN = (
     ('Urlaub: heizt im Sommer auf', "                s['auf'] = 0.0\n", "                pass\n"),
     ('Urlaub: heizt schon Wochen vorher auf', "if luecke >= SPEICHER_AUF_H or hat", "if hat"),
     ('Urlaub: Luecke hinter dem Wetter zaehlt nicht', "hat = frei(S[-1]) * luecke", "hat = 0.0"),
+    ('Fenster zuerst: nie', 'W = _fenster_zuerst(V) if eng and', 'W = V if eng and'), ('Fenster zuerst: auch vor dem, was von selbst heizt', "key=lambda v: (v['stellt'], v['stellt'] and not v['d']['laden'])", "key=lambda v: not v['d']['laden']"),
+    ('Fenster zuerst: auf Kosten der anderen', "if all(F2[v['d']['id']] <= F[v['d']['id']] + FENSTER_TOLERANZ for v in V if not v['d']['laden']) and", 'if'), ('Satz: Hausanschluss ist immer schuld', "R[d['id']]['zuviel'] > KNAPP_KWH", 'True'),
+    ('abgeworfen gilt als laufend', "and not (LAEUFT_WIRKLICH and", "and not (False and"),
     ('ohne Wetter weiter', "raise ValueError('keine Aussentemperatur im Waermeplan')", "return []"),
 )
 

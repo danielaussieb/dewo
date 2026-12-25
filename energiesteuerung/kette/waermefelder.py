@@ -2067,8 +2067,25 @@ def creds():
     return d
 
 
+AUSSETZER = True   # AUSSETZER_V1 (24.12.2026): zweite Frage und letzter Zustand (hoechstens 20 min alt) vom Lesetor der App, basis/lesetor.py fest(). Rueckweg: False
+HA_ALTER, HA_WEG = {}, [False]   # Pfad -> Alter in Sekunden, wo es der letzte Zustand war; HA antwortet gar nicht mehr
+
+
+def ha_noch_da():
+    """AUSSETZER_V1: vor dem Veroeffentlichen -- aus lauter fehlenden Werten wird kein Waermeplan"""
+    if HA_WEG[0]:
+        raise SystemExit('ABBRUCH: Home Assistant antwortet nicht. Nichts publiziert.')
+
+
 def ha(pfad):
-    r = requests.get(URL + pfad, headers=H, timeout=30)
+    if HA_WEG[0]:
+        raise SystemExit('ABBRUCH: Home Assistant antwortet nicht (%s)' % pfad)
+    r = requests.get(URL + pfad, headers=dict(H, **{'X-Lesetor-Letzt': '1200' if pfad.startswith('/api/states/') else '0'}) if AUSSETZER else H, timeout=30)
+    k = (getattr(r, 'headers', None) or {}) if AUSSETZER else {}
+    if k.get('X-Lesetor-Weg'):
+        HA_WEG[0] = True
+    if k.get('X-Lesetor-Alter-S'):
+        HA_ALTER[pfad] = int(k['X-Lesetor-Alter-S'])
     if r.status_code != 200:
         raise SystemExit('ABBRUCH: HTTP %s fuer %s' % (r.status_code, pfad))
     return r.json()
@@ -2297,7 +2314,8 @@ def puffer_lesen(eids):
         except (SystemExit, ValueError, TypeError) as x:
             fehler = fehler or x; w.append(None)
     if fehler is None:
-        return w, {'um': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 't': w}
+        alt_ = max([HA_ALTER.get('/api/states/' + e, 0) for e in eids])   # AUSSETZER_V1: gemessen wurde der Abstand mit dem aeltesten der drei
+        return w, {'um': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=alt_)).isoformat(timespec='seconds'), 't': w}
     echt, h = puffer_echt_lesen() if WF_FUEHLER_TOT else (None, None)
     r = puffer_ersatz(w, echt and echt['t'], h)
     if r is None or not WF_FUEHLER_TOT:
@@ -2828,7 +2846,7 @@ def nur_wetter():
     Aussentemperatur auch ohne zentrale Heizung: ein Waermeplan mit Bedarf 0. Wirft nie."""
     try:
         from basis import stromheizung
-        return bool(stromheizung.geraete(basis_anlage)) or any((d.get('geraet') or {}).get('vorlage') == 'heizkoerper_elektrisch' for d in basis_anlage.dinge())   # HEIZKOERPER_FREMD_V1: vt_09 heizkoerper_wetter
+        return bool(stromheizung.geraete(basis_anlage)) or any((d.get('geraet') or {}).get('vorlage') == 'heizkoerper_elektrisch' for d in basis_anlage.dinge()) or basis_anlage.hat_platz('auto') and basis_anlage.stellweg('evcc_rahmen').get('steller') == 'eigen'   # HEIZKOERPER_FREMD_V1: vt_09 heizkoerper_wetter; GA_WETTER_V1: vt_15 rechnet die Fahrten der Autos nach der Aussentemperatur
     except Exception:
         return False
 
@@ -2963,6 +2981,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
     if '--publish' not in ARGS:
         print('DRY RUN - es wurde nichts publiziert und nichts im System geaendert.')
         return
+    ha_noch_da()
     alt_min = 9999   # wie mit Puffer: ein alter Plan darf keine frischen Felder vortaeuschen
     try:
         _l = dt.datetime.fromisoformat(plan.get('lauf'))
@@ -3539,6 +3558,7 @@ def main():
     # zeitreihe.py nicht an. Ruckweg: leere retained Nachricht auf das Discovery-Topic.
     if '--publish' in ARGS:
         # Fail-safe: ein alter Plan darf keine frischen Felder vortaeuschen.
+        ha_noch_da()
         alt_min = 9999
         try:
             lauf = dt.datetime.fromisoformat(plan.get('lauf'))

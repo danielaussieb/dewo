@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.54.0
+
+- **Zeitumstellung:** Pl&auml;ne und Fristen stimmen auch in den N&auml;chten, in denen die Uhr umgestellt wird. Vorher waren sie eine Stunde daneben.
+- **Solarthermie:** Die App rechnet die Sonne im Boiler auch dann mit, wenn die Angabe dazu fehlt.
+- **Solarthermie und Puffer:** Das Warmwasser wird im Plan nicht mehr doppelt abgezogen.
+- **Gro&szlig;e Solaranlagen:** Die Prognose passt sich auch an sehr guten Tagen an die gemessene Leistung an.
+- **L&uuml;cken in Messwerten:** Fehlt eine Stunde, sch&auml;tzt die App sie nur noch aus Stunden, die wirklich gemessen sind.
+- **Negative Strompreise:** Bringt ein Start Geld, schl&auml;gt die App ihn vor, auch wenn ein anderer ganz ohne Netz ausk&auml;me.
+- **Haushaltsger&auml;te:** &bdquo;jetzt starten&ldquo; und das Anmelden wirken sofort statt erst zur n&auml;chsten Minute.
+- **Haushaltsger&auml;te:** Mehrere Fristen am Tag stehen kurz in einem Satz.
+- **Heizk&ouml;rper mit zwei Heizst&auml;ben:** Der kleinere l&auml;uft ab dem &Uuml;berschuss, den er selbst braucht.
+- **Schalt-Test:** Solange er noch aussteht, bietet das Men&uuml; des Ger&auml;ts kein Einschalten an.
+- **Hausakku:** Stellt die App nur das Ladeziel, sagt sie genau das.
+- **Protokoll weitergeben:** Die &Uuml;bersicht sagt, wenn darin steht, wann Autos angesteckt waren.
+- **Aussetzer von Home Assistant:** Antwortet es kurz nicht, rechnet die App mit dem letzten Wert und seinem echten Alter weiter. Ein eingetragener Urlaub bleibt dabei bestehen.
+- **Neustart der App:** Kurz vor der Viertelstunde plant sie sofort und nimmt laufende Ger&auml;te nicht mehr zur&uuml;ck.
+- **W&auml;rmepumpe, die im Sommer k&uuml;hlt:** Die App h&auml;lt das nicht mehr f&uuml;r Warmwasser oder Heizen, plant in dieser Zeit keinen Heizlauf und sagt &bdquo;k&uuml;hlt gerade&ldquo;.
+- **W&auml;rmepumpe mit eigenem Stromz&auml;hler,** die trotzdem Solarstrom nutzt: Die App plant sie jetzt mit. Bisher zeigte sie sie nur.
+- **Was der Strom gekostet hat:** Dort steht jetzt auch, was ein t&auml;gliches Ladeziel in evcc gekostet hat.
+- **Autos im Plan:** Die App rechnet mit ein, dass ein Auto bei K&auml;lte mehr braucht.
+- **Langsame Rechner:** Reicht die Zeit f&uuml;r den Plan der Autos nicht, beh&auml;lt evcc seine Werte.
+- **Elektrische Heizungen an der Grenze des Hausanschlusses:** Reicht er nicht f&uuml;r alle zugleich, kommt die mit Nachtstrom zuerst dran, solange keine andere dadurch k&auml;lter wird. Der Grund steht dabei.
+- **Sofar-Akkus am WLAN-Stick:** Sie gehorchen auch dann, wenn der Stick f&auml;lschlich einen Fehler meldet.
+- **Sungrow-Akkus:** L&auml;dt die App den Akku aus dem Netz und f&auml;llt dein Rechner aus, h&ouml;rt das Laden nach h&ouml;chstens 15 Minuten von selbst auf. Das braucht eine Sungrow-Integration mit der Einstellung &bdquo;External EMS heartbeat&ldquo;. Ein schon eingerichteter Akku bleibt, wie er ist; umstellen l&auml;sst er sich unter &bdquo;Konfigurieren&ldquo;.
+- **Haus mit Holzkessel und Puffer:** Der angegebene Vorlauf gilt auch, wenn die Gr&ouml;&szlig;e des Puffers fehlt.
+- **Grundlast:** Meldet ein F&uuml;hler unm&ouml;glich viel, z&auml;hlt der Wert nicht mehr.
+- **Jeder Plan** wird jetzt zus&auml;tzlich auf Mindestlauf, Pause und Ruhezeit der W&auml;rmepumpe und auf die Leistung des Akkus gepr&uuml;ft.
+- **Warmwasserspeicher am Puffer:** Die App plant so, dass das Duschwasser in aller Regel nicht k&uuml;hler wird als ohne sie. Daf&uuml;r l&auml;uft die W&auml;rmepumpe etwas mehr; das macht w&auml;rmer, nicht billiger.
+- **Haushaltsger&auml;te:** F&uuml;r jedes l&auml;sst sich einstellen, zu welchen Zeiten die App es starten darf. Der Lauf darf dar&uuml;ber hinausgehen. Passt die Frist nicht, gilt die n&auml;chste.
+- **Ger&auml;te, die du selbst startest:** Die App nennt nur noch Startzeiten am Tag, ab Werk von 6 bis 22 Uhr. &Auml;ndern l&auml;sst sich das unter &bdquo;Konfigurieren&ldquo;, &bdquo;Haushalt&ldquo;.
+- **Sauna:** Wer vormittags sauniert, bekommt seine &uuml;bliche Zeit gelernt.
+- **Fehler im Programm:** Scheitert ein Teil des Plans, kommt der Plan trotzdem, und der Systemcheck sagt, was gerade fehlt.
+- **Wenn etwas ausf&auml;llt:** F&auml;llt ein F&uuml;hler oder das Internet aus, kommt eine einzige Meldung in klaren Worten.
+- **Autos:** Steht ein Auto an der Wallbox, rechnet der Plan f&uuml;rs Haus jetzt mit, wann es wieder losf&auml;hrt und wann es zur&uuml;ckkommt. Der Hausakku hebt keinen Strom mehr f&uuml;r ein Auto auf, das dann gar nicht da ist.
+- **Fahrten des Autos:** Die App lernt sie jetzt je Wochentag, wenn sich ein Tag deutlich unterscheidet, zum Beispiel ein fester Tag zu Hause.
+- **Autos bei sehr billigem Strom:** L&auml;dt ein Auto aus dem Netz, rechnet die App in dieser Zeit nicht mehr mit Sonne f&uuml;r den Hausakku und wartet nicht auf eine Stunde, die es so nicht gibt.
+- **Protokoll:** Das weitergegebene Protokoll enth&auml;lt auch dann keine Zug&auml;nge, wenn sie in der App eingetragen wurden.
+- **Einrichtung:** Jeder Schritt zeigt, die wievielte seiner Seiten du gerade siehst und was danach kommt.
+- **W&auml;rmepumpe &uuml;ber evcc:** Stellt evcc die W&auml;rmepumpe, gibt es in Home Assistant jetzt auch daf&uuml;r ein Fenster mit Zustand und Grund.
+- **Neustart:** Die Fenster der Ger&auml;te zeigen beim ersten Start nicht mehr kurz &bdquo;Fehler&ldquo;.
+- **Haushaltsger&auml;te:** Fehlt f&uuml;r ein angemeldetes Ger&auml;t das Messprofil, plant die App die anderen trotzdem weiter.
+- **Neustart von Home Assistant:** W&auml;hrenddessen h&auml;lt die App das Haus nicht mehr kurz f&uuml;r ein anderes.
+- **Autos &uuml;ber evcc:** L&auml;dt die App ein Auto bei billigem Strom vor, nimmt sie ihre Preisgrenze in evcc danach sofort wieder zur&uuml;ck.
+- **Puffer mit nur einem F&uuml;hler oben:** Der Plan h&auml;lt ihn nicht mehr f&uuml;r voller, als er ist. Raum und Duschwasser bleiben in aller Regel so warm wie ohne App.
+- **W&auml;rmepumpe mit Netzstrom:** Steht sie, weil die W&auml;rme noch reicht, sagt die App &bdquo;Puffer reicht noch&ldquo; statt &bdquo;kein PV-&Uuml;berschuss&ldquo;.
+- **Haushaltsger&auml;te:** Kosten zwei Startzeiten gleich viel, w&auml;hlt die App die Stunde mit dem niedrigeren Strompreis.
+- **Hausakku:** Aus der Sonne l&auml;dt er jetzt gleichm&auml;&szlig;ig und so sp&auml;t wie m&ouml;glich, oben langsam. Bei tr&uuml;bem Wetter l&auml;dt er sofort. Das schont Akkus, die bisher sofort voll wurden. Wer das nicht will, w&auml;hlt unter &bdquo;Ziele des Hauses&ldquo; &bdquo;M&ouml;glichst fr&uuml;h voll&ldquo;. Dort l&auml;sst sich auch die Zellart angeben.
+
 ## 0.53.0
 
 - **Haushaltsger&auml;te:** Die App plant ihren Start zusammen mit den Akkus. Ein angesagter Start wandert nicht mehr.

@@ -73,7 +73,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V169'   # V169 (25.12.2026, Paket 52, auf V168): der ganze Plan rechnet gemeinsam: Haushaltsgeraete (GEMEINSAM_GERAETE_V1) und Autos (GEMEINSAM_AUTO_V1) mit den Akkus, Grenze am Hausanschluss (ANSCHLUSS_AKKU_V1), Urlaub mit Wunschtemperatur (URLAUB_WUNSCH_V1)
+VERSION = 'VERTEILER_V170'   # V170 (25.12.2026, Paket 53, auf V169): Hausakku laedt gleichmaessig und spaet (LADEN_SPAET_V1), Boiler am Puffer nicht kaelter als ohne App (OHNE_APP_V1), Zeitumstellung (ECHTE_ZEIT_V1), Aussetzer von Home Assistant (AUSSETZER_V1), kuehlende Waermepumpe (WP_KUEHLT_V1), Abfahrt der Autos (AUTO_VORSCHAU_V1)
+# V169 (25.12.2026, Paket 52, auf V168): der ganze Plan rechnet gemeinsam: Haushaltsgeraete (GEMEINSAM_GERAETE_V1) und Autos (GEMEINSAM_AUTO_V1) mit den Akkus, Grenze am Hausanschluss (ANSCHLUSS_AKKU_V1), Urlaub mit Wunschtemperatur (URLAUB_WUNSCH_V1)
 # V168 (24.12.2026, Paket 50, auf V167): GEMEINSAM_V1 -- Hausakku und Zusatzakku in einer Rechnung ueber sieben Tage (vt_12, basis/gemeinsam.py mit HiGHS), PV_STREUUNG_V1 (ab Werk aus), SCHICHT_GLEIT_V1 (Holz-Zeit springt nicht, wenn die Sonne die Puffermitte anwaermt), HOLZ_HAUS_KNAPP_V1 (Holz fuers Haus, wo die Waermepumpe allein nicht reicht), RUHE_VOLL_V1 (voller Puffer vor der Ruhezeit) und LADEZIEL_LAUF_V1 (starke Waermepumpe am kleinen Puffer, Rueckweg LADEZIEL_LAUF = False in vt_01); fehlt das Rechenpaket oder findet sie nichts, rechnet der Weg von V167. Rueckweg: GEMEINSAM = False (vt_12)
 # V167 (24.12.2026, Paket 49, auf V166; am Referenzstandort rechnet er gleich): HAUS_WUNSCH_V1 (Wunschtemperatur und untere Grenze je Haus), RUHE_V1 (Ruhezeiten, Mindestlauf und Pause der Waermepumpe), HOLZ_KAM_NICHT_V1 (der Plan wartet nicht auf ein Feuer, das niemand anzuendet), KNAPP_HOLZ_V1 (LADEZIEL_KNAPP auch neben einem Holzkessel), HOLZ_KLEIN_HAUS_V1, BOILER_VERLUST_V1, AUFHEIZEN_GEMESSEN_V1, LAUF_DAUER_V1, GERAET_KEIN_AUTO_V1. Je Teil ein Schalter an seiner Stelle; ganz zurueck: _VT_ORDNER v166 und VERSION V166
 # V166 (23.12.2026, Paket 48, Thread 'Waermeerzeuger und Warmwasser universell planen', auf V165, nur fremde Haeuser): WW_OHNE_FUEHLER_V1 -- laedt die Waermepumpe den Warmwasserspeicher selbst und misst ihn niemand, merkt sich der Plan, wie warm er noch ist (Verbrauch ab, Laeufe dazu, raum.json); vorher galt er immer als voll, und ausserhalb der Heizzeit blieb die Waermepumpe gesperrt, bis das Duschwasser kalt war. Rueckweg: WW_OHNE_FUEHLER = False (vt_01). WW_ANKUNFT_V1 -- der Boiler ist zur Ankunft aus dem Urlaub warm, auch wenn das Haus erst danach Waerme braucht (vorher brach die Suche an dieser Luecke ab). URLAUB_PREIS_V1 -- mit Netz nach Preis gilt das auch vor der Abreise und nach der Ankunft; in der Abwesenheit bleibt alles wie bisher. Rueckweg: URLAUB_PREIS = False (vt_02), fuer die Ankunft der Ordner v165
@@ -114,7 +115,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v169')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v170')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -158,7 +159,7 @@ def main():
     if args.selftest:
         sys.exit(0 if selftest() else 1)
     KERN_EINMAL[0] = True   # KERN_EINMAL_V1: ab hier liest jeder Kern-Leser denselben Text (ein Lauf = eine Lesung)
-    ha = None; status = 'OK'; verletz = []
+    ha = None; status = 'OK'; verletz = []; _TEILE_FEHL.clear()   # TEIL_FEHLT_V1
     try:
         ha = HA()
         ziel_netz_fuer_wp()   # ZIEL_V1 (V109): ein nicht umgesetztes Ziel wirft -> FEHLER unten, kein Plan
@@ -231,16 +232,23 @@ def main():
             E['auto_frei_kwh'] = None
             E['auto_frei_info'] = {'auto_version': 'AUTO_FREI_V1 (Verteiler)', 'auto_fehler': ('AUSNAHME %s: %s' % (type(e_af).__name__, e_af))[:140],
                                    'auto_frei_kwh': None, 'stand': iso(jetzt), 'soc_byd': E.get('soc_pct')}
-        out = optimiere(E, jetzt); out = halten_und_laden(E, out); verletz = pruefe(E, out)   # V8: Regel + Optimierer (faellt bei Ausnahme auf die Regel); HALTEN_IM_PLAN_V1: danach das Halten in die Reihen
-        if E.get('direkt') is not None: direkt_anhebung(E, out)   # DIREKT_PAAR_V1 (V128): die Anhebung ohne Puffer am fertigen Plan (R bleibt), nur mit dem Paar ohne Puffer
-        if args.apply and isinstance(out.get('opt'), dict): out['opt']['mitschnitt'] = mitschnitt(E, jetzt, out)   # EINGANG_MITSCHNITT_V1, wirft nie
+        if getattr(ha, 'weg', False): raise RuntimeError(HA_WEG_TEXT)   # AUSSETZER_V1: aus lauter fehlenden Werten wird kein Plan
+        if getattr(ha, 'alter', None): E['eingang_ersatz'] = (' . '.join(_LETZT['ersatz']))[:200]   # AUSSETZER_V1: auch was nach lese_eingaenge kam
+        out = optimiere(E, jetzt); out = halten_und_laden(E, out); verletz = pruefe(E, out)
+        if verletz and _TEILE_FEHL:   # TEIL_FEHLT_V1: ein Schritt scheiterte, und danach stimmt eine Regel nicht -> der Regelplan ohne die Schritte
+            out = plane(E, jetzt); out['opt'] = {'status': 'FEHLER: Teil nicht gerechnet, Regelplan', 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0}; out['halten'] = _teil_halten(); out['netzladen'] = _teil_halten(); verletz = pruefe(E, out)
+        # V8: Regel + Optimierer (faellt bei Ausnahme auf die Regel); HALTEN_IM_PLAN_V1: danach das Halten in die Reihen
+        if E.get('direkt') is not None: teil('direkt_anhebung', lambda: direkt_anhebung(E, out))   # DIREKT_PAAR_V1 (V128): die Anhebung ohne Puffer am fertigen Plan (R bleibt), nur mit dem Paar ohne Puffer
+        if args.apply and isinstance(out.get('opt'), dict): out['opt']['mitschnitt'] = teil('mitschnitt', lambda: mitschnitt(E, jetzt, out), 'FEHLER')   # EINGANG_MITSCHNITT_V1, wirft nie
         if verletz: status = 'FEHLER: %d Regelverletzungen im Plan' % len(verletz)
+        zeiten = pruefe_zeiten(E, out)   # ZEITEN_PRUEFEN_V1: der Plan steht, der Status sagt es
+        if zeiten: status += ' . Selbstpruefung: ' + zeiten[0]
         if out['fehl_pv'] or out['fehl_wf']: status = (status if status != 'OK' else 'OK') + ' . Horizont: %d/%d Viertel gehalten' % (out['fehl_pv'], out['fehl_wf'])
         if str(E.get('haus_floor_quelle', '')).startswith('AUSFALL'): status += ' . Haushalt-Grenze AUSFALL (wie V18)'   # V19
         if E.get('speicher_ausfall'): status += ' . ' + str(E['speicher_ausfall'])   # SPEICHER_FUEHRUNG_V1 (V113): ein toter Speicher ohne Platz (Lieferplan) -- der Plan steht, der Status sagt es
         if out.get('_plane_endet'): status += ' . ' + str(out['_plane_endet'])   # PLANE_ENDET_V1 (V135): der Guertel der Schleife in plane() griff -- der Plan steht, der Status sagt es
         if E.get('waerme_ausfall'): status += ' . ' + str(E['waerme_ausfall'])   # WAERME_LISTE_V1 (V116): ein Waermespeicher ohne Leser oder ein Paar, das der Kern nicht kennt -- der Plan steht, der Status sagt es
-        out_a, out_s = haus_anzeige(E, out, jetzt)   # V26: Anzeige ohne die eigene Erwartung; V91 ANZEIGE_OHNE_WP_V1: die WP weicht (Haushalt vor WP)
+        out_a, out_s = teil('haus_anzeige', lambda: haus_anzeige(E, out, jetzt), (out, out))   # V26: Anzeige ohne die eigene Erwartung; V91 ANZEIGE_OHNE_WP_V1: die WP weicht (Haushalt vor WP)
         a = attrs(E, out, status, verletz)
         if isinstance(out.get('anhebung'), dict): a['wp_anhebung'] = anhebung_attr(out)   # DIREKT_PAAR_V1 (V128, E6): ein eigenes Attribut, nie in Last, Akku-, Netz-Plan oder Bilanz
         if not args.cron: print('HOLZ   %s' % json.dumps(a.get('holz_ladung'), ensure_ascii=True))   # HOLZ_LADUNG_V1
@@ -248,32 +256,34 @@ def main():
         if not args.cron: print('ESTRICH %s' % a.get('estrich'))   # AUFHEIZ_V2: was urlaub.yaml liest
         if not args.cron: print('VORWP  %s . wp_stopp_akku %s / naechste %s' % ((out.get('wp_reserve') or {}).get('vor_wp'), a.get('wp_stopp_akku'), a.get('wp_stopp_akku_naechste')))   # AKKU_VOR_WP_V1/_V2
         a['raum'] = rinfo   # V9
-        abw, abw_txt = abweichung(E, jetzt, OUTDIR, args.apply)   # V2: vor schreibe_dateien, wirft nie
+        abw, abw_txt = teil('abweichung', lambda: abweichung(E, jetzt, OUTDIR, args.apply), ({'abw_status': 'FEHLER: nicht gerechnet', 'abw_wp_heute': 0, 'abw_soc_max_heute': 0.0}, 'FEHLER'))   # V2: vor schreibe_dateien, wirft nie
         a.update(abw)
-        ger, ger_txt = geraete(ha, E, out_a, jetzt, out_sauna=out_s)   # V3/V26: Anmeldung, wirft nie
-        gem_geraete_zeigen(E, out, ger)   # GEMEINSAM_GERAETE_V1 (vt_14): dieselben Starts im Popup und an den Stellwegen, wirft nie
+        ger, ger_txt = teil('geraete', lambda: geraete(ha, E, out_a, jetzt, out_sauna=out_s), lambda: ({'geraete_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V3/V26: Anmeldung, wirft nie
+        teil('gem_geraete', lambda: gem_geraete_zeigen(E, out, ger))   # GEMEINSAM_GERAETE_V1 (vt_14): dieselben Starts im Popup und an den Stellwegen, wirft nie
         a.update(ger)
-        a['sterne'] = sterne(E, out_a, out_s, jetzt, ger)   # STERNE_V1 (V91): frei je Tag und Sterne je Geraet auf den Anzeige-Plaenen, wirft nie; nach HA nur in sensor.verteiler_woche (woche_ha)
-        a['weitblick'] = weitblick_ha(weitblick(E, out, jetzt))   # WEITBLICK_V1 (V146): die Tage heute bis +6 aus dem fertigen Plan, wirft nie; nach HA nur im Sensor der Woche (woche_ha)
+        a['sterne'] = teil('sterne', lambda: sterne(E, out_a, out_s, jetzt, ger), {'status': 'FEHLER: nicht gerechnet'})   # STERNE_V1 (V91): frei je Tag und Sterne je Geraet auf den Anzeige-Plaenen, wirft nie; nach HA nur in sensor.verteiler_woche (woche_ha)
+        a['weitblick'] = teil('weitblick', lambda: weitblick_ha(weitblick(E, out, jetzt)), {'status': 'FEHLER: nicht gerechnet', 'tage': []})   # WEITBLICK_V1 (V146): die Tage heute bis +6 aus dem fertigen Plan, wirft nie; nach HA nur im Sensor der Woche (woche_ha)
         if not str(a['sterne'].get('status', '')).startswith(('OK: ', 'AUS')): a['geraete_status'] = ger_status_kurz('%s . Sterne FEHLER' % a.get('geraete_status'))   # STERNE_V1: in den Kanal, den der Waechter liest; GER_STATUS_ERSATZ_V1 (V130): der Ersatz-Hinweis bleibt ganz
-        z4, z4_txt = z4_deckel(E, jetzt, OUTDIR, args.apply)   # V7: Z4-Schatten, wirft nie
+        z4, z4_txt = teil('z4_deckel', lambda: z4_deckel(E, jetzt, OUTDIR, args.apply), ({'z4_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V7: Z4-Schatten, wirft nie
         a.update(z4)
-        z5, z5_txt = z5_felder(E, out, jetzt, OUTDIR, args.apply)   # V15 (Z5): wirft nie
+        z5, z5_txt = teil('z5_felder', lambda: z5_felder(E, out, jetzt, OUTDIR, args.apply), ({'auto_status': 'FEHLER: nicht gerechnet', 'delta2_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V15 (Z5): wirft nie
         _g5 = dict(a.get('grund') or {}); _g5.update(z5.pop('_grund', {})); a['grund'] = _g5; a.update(z5)
-        z4b, z4b_txt = z4b_felder(E, out, jetzt, OUTDIR, args.apply)   # V17 (Z4 Teil 2): Schatten, wirft nie
+        z4b, z4b_txt = teil('z4b_felder', lambda: z4b_felder(E, out, jetzt, OUTDIR, args.apply), ({'z4b_status': 'FEHLER: nicht gerechnet', 'z4b': None, 'z4b_viertel': None, 'z4b_viertel_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V17 (Z4 Teil 2): Schatten, wirft nie
         a.update(z4b)
         # BASIS_AUTO_V1 (fest seit V102): Vorschlag fuer die Schieber-Basis, wirft nie (Proben nur mit --apply); kein Vorschlag, wenn dieser Lauf eine Anhebung beginnt oder nicht OK ist
         _halt = 'Anhebung beginnt' if str(a.get('estrich', '')).startswith('an') else (None if str(status).startswith('OK') else 'Plan nicht OK')
-        _bas, _bas_txt = basis_auto(E, jetzt, OUTDIR, args.apply, _halt); a.update(_bas)
-        a = schoen_attrs(a)   # V13: alle Anzeige-Felder einheitlich, vor Datei und HA
+        _bas, _bas_txt = teil('basis_auto', lambda: basis_auto(E, jetzt, OUTDIR, args.apply, _halt), ({'basis': 'aus: FEHLER', 'basis_soll': None, 'basis_von': None}, 'FEHLER')); a.update(_bas)
+        a = teil('texte', lambda: schoen_attrs(dict(a)), a)   # V13: alle Anzeige-Felder einheitlich, vor Datei und HA
         # KLARTEXT_VOLL_V1 (fest seit V101):
-        a['text_leck'] = text_leck(a)   # KLARTEXT_VOLL_V1: '' = sauber; der Waechter liest es (Hinweis)
+        a['text_leck'] = teil('texte', lambda: text_leck(a), '')   # KLARTEXT_VOLL_V1: '' = sauber; der Waechter liest es (Hinweis)
         globals()['_FR_SCHREIBEN'] = bool(args.apply) and not args.probe; globals()['_FR_HA'] = ha   # FRIST_V1 (V147): frist.json nur im echten Lauf, Bestaetigung aus der HA-Geschichte
         ab_ = absicht_bilden(E, out, a)   # ABSICHT_V1 (V124): die Absicht je Stellweg aus dem fertigen Plan (nach schoen_attrs: die Texte, die nach HA gehen), wirft nie
         if not args.cron: print(absicht_kurz(ab_))
-        geplant_ = geplant_geraete(E, out)   # GEPLANT_GERAETE_V1 (V166): fuer den Zeitplan der Seite, wirft nie; nur in die Plan-Datei, nicht nach HA
+        geplant_ = teil('geplant', lambda: geplant_geraete(E, out))   # GEPLANT_GERAETE_V1 (V166): fuer den Zeitplan der Seite, wirft nie; nur in die Plan-Datei, nicht nach HA
         if not args.cron: print('TEXT  Kachel-Grund: %s . text_leck: %s' % (str(a.get('wp_freigabe_grund')).encode('ascii', 'replace').decode()[:120], a['text_leck'] or '-'))
-        a_ha = ger_ha(a)   # V25: nach HA ohne die langen Geraete-Texte (die Plan-Datei behaelt alles)
+        fehl_ = teile_fehl_liste(jetzt, OUTDIR, bool(args.apply) and not args.probe)   # TEIL_FEHLT_V1: ohne Fehler kein Feld
+        if fehl_: a['teile_fehl'] = fehl_
+        gesagt_ = set(_TEILE_FEHL); a_ha = ger_ha(a)   # V25: nach HA ohne die langen Geraete-Texte (die Plan-Datei behaelt alles)
         a_ha, a_wo = woche_ha(a_ha)   # V33: die Sauna-Woche in ihren eigenen Sensor
         if ATTR_BUDGET: a_ha = attr_kompakt(a_ha)   # ATTR_BUDGET_V1: Reihen gerundet, nur nach HA
         _ab = ger_attr_grenze(a_ha)   # V24: Recorder-Grenze -- gemessen an dem, was nach HA geht
@@ -305,11 +315,11 @@ def main():
         a['geplant_geraete'] = geplant_
         pf = schreibe_dateien(E, out, a)
         if E.get('tib_quelle') == 'HA' and E.get('tib_roh'):
-            tibber_merken(E['tib_roh'])   # TIBBER_ZWISCHEN_V1: nur das gute Lesen, nie der Zwischenspeicher selbst
-        if args.apply: letzt_merken()   # EINGANG_LETZT_V1: nur ein scharfer Lauf merkt sich die frisch gelesenen Werte, wirft nie
-        if args.apply: pv_jetzt_merken(E)   # PV_JETZT_V1: nur ein scharfer Lauf merkt sich PV und Rohprognose, wirft nie
+            teil('merken', lambda: tibber_merken(E['tib_roh']))   # TIBBER_ZWISCHEN_V1: nur das gute Lesen, nie der Zwischenspeicher selbst
+        if args.apply: teil('merken', letzt_merken)   # EINGANG_LETZT_V1: nur ein scharfer Lauf merkt sich die frisch gelesenen Werte, wirft nie
+        if args.apply: teil('merken', lambda: pv_jetzt_merken(E))   # PV_JETZT_V1: nur ein scharfer Lauf merkt sich PV und Rohprognose, wirft nie
         if args.apply:
-            _pst = prognose_schreiben(out, jetzt)   # PROGNOSE_INFLUX_V1, wirft nie
+            _pst = teil('prognose', lambda: prognose_schreiben(out, jetzt), 'FEHLER')   # PROGNOSE_INFLUX_V1, wirft nie
             if not args.cron: print('PROGNOSE %s' % _pst)
             rc = ha.post_state(ent('aus.verteiler'), round(sum(out['R']['export']), 2), a_ha)   # V25
             if not args.cron: print(('GESCHRIEBEN ' + ent('aus.verteiler') + ' HTTP %s . %s') % (rc, pf))
@@ -321,6 +331,7 @@ def main():
             _abs = absicht_ausgeben(ha, ab_, OUTDIR)   # ABSICHT_V1 (V124): ~/verteiler/absicht.json und der eigene Sensor, nur ein scharfer Lauf, wirft nie
             if 'FEHLER' in _abs: print('FEHLER Absicht: %s' % _abs, file=sys.stderr)
             elif not args.cron: print('GESCHRIEBEN Absicht %s' % _abs)
+            teile_fehl_spaet(gesagt_, jetzt, OUTDIR)   # TEIL_FEHLT_V1
         elif not args.cron:
             print('DRY-RUN -- nichts nach HA geschrieben . Plan-Datei %s' % pf)
         sys.exit(0 if status.startswith('OK') else 2)

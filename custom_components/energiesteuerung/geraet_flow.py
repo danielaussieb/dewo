@@ -226,7 +226,7 @@ START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'program
 _REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
 
 
-APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
 
 
 def app_kann_lesen(st):
@@ -241,6 +241,14 @@ MESS_WATT = {'W': 1.0, 'kW': 1000.0, 'MW': 1000000.0}   # MESSUNG_KW_V1 (24.12.2
 
 def leistung_geht(u):
     return u == 'W' or (u in MESS_WATT and APP_KANN['messung_kw'])
+
+
+START_WEG = 'Wann es starten darf'   # START_WEG_V1: so heisst die Seite, wo es die Frage gibt; einrichten.js blendet sie sonst bei Geraeten mit Kurzfassung aus
+START_FRAGE = 'Zu welchen Zeiten darf die App es starten? Zum Beispiel 07:00-21:00. Leer hei\u00dft: jederzeit'
+
+
+def start_zeiten_koennen(z):   # START_ZEITEN_V1
+    return APP_KANN['start_zeiten'] and _d(z).get('modus') in POPUP_MODI and 'start_zeiten' in getattr(_anlage, 'EINMAL_V2', ())
 
 
 def regeln_koennen(z):
@@ -327,7 +335,7 @@ GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, T
               ('heizkoerper_elektrisch', 'Elektrischer Heizk\u00f6rper \u2013 heizt mit Solar-\u00dcberschuss'),
               ('pool_entfeuchter', 'Entfeuchter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
               ('eigener_schalter', 'Anderes Ger\u00e4t an einem Schalter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
-              ('umwaelzpumpe', 'Umw\u00e4lzpumpe \u2013 bringt W\u00e4rme in einen k\u00e4lteren Speicher'),
+              ('umwaelzpumpe', 'Ladepumpe \u2013 bringt W\u00e4rme vom Puffer ins Warmwasser'),
               ('luefter_abwaerme', 'L\u00fcfter \u2013 bl\u00e4st W\u00e4rme aus einem warmen Raum in einen kalten'),
               ('ww_legionellen', 'Legionellenschaltung \u2013 macht das Warmwasser regelm\u00e4\u00dfig einmal hei\u00df'),
               ('aufgabe_frist', 'Pflichtlauf \u2013 muss alle paar Tage einmal laufen'),
@@ -358,6 +366,53 @@ def ohne_pv_marke(V, antworten):
             if _d(_d(_d(_d(v.get('vorschlag')).get('woraus')).get('gern')).get('ueberschuss')):
                 v[OHNE_PV] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
     return V
+
+
+def _nur_fuehler(g, V):
+    """LADEPUMPE_V1 (E7, 24.12.2026): der Plan hat fuer dieses Geraet keine Regel, es laeuft allein nach seinen zwei Fuehlern -- dann fragt auch niemand nach Strom, Reihenfolge und einer zweiten
+    Temperatur, die nie gilt. Wer frueher eine Stromquelle gewaehlt oder die Freigabe weggenommen hat, sieht seine Felder weiter."""
+    w = _d(g.get('woraus')); ge = _d(w.get('gern'))
+    return g.get('vorlage') in _satz.OHNE_PLANSIGNAL and _d(w.get('noetig')).get('immer') is True and not any(ge.get(k) not in (None, [], False) for k in ('ueberschuss', 'wenn', 'akku_bis_pct', 'netz_bis_ct')) and not w.get('budget')
+
+
+WW_FUEHLER = '_ww_fuehler'   # LADEPUMPE_V1: welche Sensoren der Standort im Warmwasser und welche er woanders kennt (vorlagen_lesen)
+WW_AM_PUFFER_C = 52   # so warm nimmt der Verteiler einen Boiler am Puffer an (P['ohm_grenze_c']), solange das Haus nichts anderes sagt
+
+
+def _ww_soll(st):
+    """LADEPUMPE_V1 -> (so warm rechnet der Plan das Warmwasser am Puffer, stimmt die Angabe hier?) aus GET standort. False: hier gibt es keines, es haengt an keinem Puffer, oder eine Waermepumpe haelt es selbst."""
+    KW = _d(_d(st).get('kennwerte'))
+    da = isinstance(KW.get('warmwasser'), dict) and isinstance(KW.get('puffer'), dict) and 'warmwasser' not in str(_d(KW.get('waermepumpe')).get('speicher') or '')
+    s = _zahl(_d(KW.get('warmwasser')).get('soll_c'))
+    return (s if s is not None else WW_AM_PUFFER_C), da
+
+
+def ladepumpe_vorgabe(V, st):
+    """LADEPUMPE_V1: laedt bis dahin, womit der Plan rechnet -- sonst haelt er den Boiler fuer waermer, als die Pumpe ihn je macht (gemessen: bis 7 Grad)."""
+    s, da = _ww_soll(st)
+    for vid in _satz.OHNE_PLANSIGNAL:
+        h = _d(_d(_d(_d(V.get(vid)).get('vorschlag')).get('ziel')).get('hoechstens'))
+        if da and 'noetig' in h:
+            h['noetig'] = _ganz(s)
+    return V
+
+
+def _ins_warmwasser(g, V):
+    """LADEPUMPE_V1: misst die kalte Seite das Warmwasser? Kennt der Plan dort einen Fuehler, muss es seiner sein; gehoert ihrer woanders hin (zweiter Puffer), nie."""
+    F = _d(_d(_d(V).get(_d(g).get('vorlage'))).get(WW_FUEHLER)); k = {e for e in _l(_d(_d(_d(g).get('ziel')).get('ziel')).get('entities')) if e}
+    return not k & set(F.get('sonst') or ()) and (not F.get('hier') or bool(k & set(F['hier'])))
+
+
+def ladepumpe_plan(g, st, V):
+    """LADEPUMPE_V1 -> die Temperatur, die der Plan mit dieser Pumpe uebernehmen soll, None: er rechnet schon damit, sie haengt an einem Regler, sie laedt etwas anderes, oder der Kennwert kennt sie
+    nicht (35 bis 65)."""
+    n = _zahl(_d(_d(_d(g).get('ziel')).get('hoechstens')).get('noetig'))
+    s, da = _ww_soll(st)
+    return _ganz(n) if da and _d(g).get('vorlage') in _satz.OHNE_PLANSIGNAL and _ins_warmwasser(g, V) and n is not None and 35 <= n <= 65 and n != s else None
+
+
+LADEPUMPE_PLAN = ' Der Plan rechnet beim Warmwasser danach auch mit %g \u00b0C.'
+LADEPUMPE_GILT = '. Der Plan rechnet beim Warmwasser trotzdem schon mit %g \u00b0C.'
 
 
 OHNE_REGEL = ('heizkurve',)   # P1-B39: ein hier angelegtes Geraet bekommt seinen eigenen Stellweg, und dort gibt der Plan der Heizkurve nichts vor -- es schriebe nur immer den Grundwert. Wer die Kurve schon ueber ein Geraet stellt, behaelt die Zeile
@@ -900,7 +955,7 @@ def regel_text(g, lies):
         return None
     e_, R_ = _d(_d(g.get('ziel')).get('fertig_bis')).get('entity'), _l(_d(g.get('ziel')).get('fertig_regeln'))
     zeit = re.search(r'fertig bis (\d\d:\d\d) Uhr', satz)
-    if not zeit:
+    if not zeit and not R_:
         return satz
     n_ = e_ and (_d(_d(lies(e_)).get('attributes')).get('friendly_name') or e_)
     if R_:   # FRIST_REGEL_V1: die Fristen je Tageszeit nennt schon der Satz (geraet_satz.py _fertig_bis)
@@ -928,6 +983,8 @@ def kurz(g, lies):
         n = R_[(i + 1) % len(R_)]
         if len(R_) > 1 and x['ab'] < x['bis'] < n['ab']:
             L.append(['Fertig bis', '%s Uhr am n\u00e4chsten Tag, wenn zwischen %s und %s Uhr bereit' % (x['bis'], x['bis'], n['ab'])])
+    if _l(z.get('start_zeiten')):   # START_ZEITEN_V1
+        L.append(['Startet nur', ', '.join('%s bis %s Uhr' % tuple(p) for p in z['start_zeiten'])])
     if sch.get('programm'):
         L.append(['Programm', 'w\u00e4hlst du am Ger\u00e4t'])
     if _zahl(z.get('kwh')) is not None:
@@ -1097,9 +1154,10 @@ def felder_ziel(g, V):
             L.append(_f_ent(t, n, [x for x in _l(_d(z.get(t)).get('entities')) if isinstance(x, str)] or None, DOM_FUEHLER, pflicht=True, viele=True))
         L += _f_wert('gefaelle', 'Warme Seite mindestens w\u00e4rmer um (Grad)', z.get('gefaelle_min_k'), zv.get('gefaelle_min_k'), 0, 50, 'K')
         h, hv = _d(z.get('hoechstens')), _d(zv.get('hoechstens'))
-        L += _f_wert('noetig', 'Immer bis (\u00b0C)', h.get('noetig'), hv.get('noetig'), -50, 120, '\u00b0C')
-        if 'gern' in hv:
-            L += _f_wert('gern', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt, bis (\u00b0C)', h.get('gern'), hv.get('gern'), -50, 120, '\u00b0C')
+        kurz_ = _nur_fuehler(g, V)   # LADEPUMPE_V1
+        L += _f_wert('noetig', 'Laden bis (\u00b0C)' if kurz_ else 'Immer bis (\u00b0C)', h.get('noetig'), h['noetig'] if _wert_vor(h.get('noetig'))[1] else hv.get('noetig'), -50, 120, '\u00b0C')   # ein Regler, der schon daran haengt, bleibt
+        if 'gern' in hv or 'gern' in h and not kurz_:
+            L += _f_wert('gern', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt, bis (\u00b0C)', h.get('gern'), hv['gern'] if 'gern' in hv else h.get('gern'), -50, 120, '\u00b0C')
     elif art == 'sollwert':
         L.append(_f_ent('basis_auto', 'Grundwert dem Plan folgen lassen \u2013 Schalter' + OPT, _d(z.get('basis_auto')).get('entity'), DOM_FREIGABE))
     elif art == 'einmal':
@@ -1151,6 +1209,12 @@ def _felder_popup(z):
         return []
     return [_f_ent('fertig_feld', FERTIG_FELD_FRAGE, _d(z.get('fertig_bis')).get('entity'), DOM_FERTIG),
             _f_ent('anmelde_schalter', ANMELDEN_FRAGE, _d(z.get('anmeldung_helfer')).get('entity'), DOM_ANMELDEN)]
+
+
+def _felder_start(z):   # START_ZEITEN_V1: der Lauf darf ueber das Ende hinausgehen, gefragt ist nur der Start
+    S = z.get('start_zeiten')
+    return [{'id': 'start_zeiten', 'k': START_FRAGE, 'art': 'text', 'pflicht': False,
+             'vor': ', '.join('%s-%s' % tuple(p) for p in S) if isinstance(S, list) and S else None}] if start_zeiten_koennen(z) else []
 
 
 def _popup_da(z):
@@ -1225,6 +1289,8 @@ def felder_woraus(g, V):
     lade = LADESCHALTER and 'speicher' in _d(vs.get('ziel'))   # LADESCHALTER_V1: nur nach Plan -- keine Quelle, keine Schwellen, kein Akku/Netz
     geplant = nur_geplant(vs)
     preis = _nur_preis(g, V)
+    if _nur_fuehler(g, V):   # LADEPUMPE_V1
+        return []
     if geplant or _d(vs.get('waerme')):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
         return []
     if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant and not preis:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
@@ -1265,7 +1331,7 @@ def felder_schutz(g, V):
     s, sv = _d(g.get('schutz')), _d(vs.get('schutz'))
     if nur_geplant(vs):   # GEPLANT_FRAGEN_V1; GERAET_KURZ_V1: was die Regel nicht traegt, sondern nur verfeinert
         z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
-        return (_felder_einmal(z, zv, ('fertig_w', 'fertig_min')) if MODI else []) + ([] if _popup_da(z) else _felder_popup(z)) + [_f_rang(g)] \
+        return (_felder_einmal(z, zv, ('fertig_w', 'fertig_min')) if MODI else []) + ([] if _popup_da(z) else _felder_popup(z)) + _felder_start(z) + [_f_rang(g)] \
             + ([] if _d(vs.get('schalten')).get('art') == 'empfehlung' else _felder_sperren(s, sv, True))   # empfohlen: geschaltet wird nie
     if _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1: Zeiten und Schwellen rechnet der Plan
         kann = _d(vs.get('schalten')).get('art') == 'schalter'
@@ -1534,7 +1600,7 @@ def nimm_ziel(g, V, W, F):
             z[t]['entities'] = list(W.get(t) or [])
         z['gefaelle_min_k'] = _wert_pflicht(W, F, 'gefaelle')
         z['hoechstens']['noetig'] = _wert_pflicht(W, F, 'noetig')
-        if 'gern' in _d(zv.get('hoechstens')):
+        if 'gern' in _d(zv.get('hoechstens')) or 'gern' in W or 'gern_e' in W:   # LADEPUMPE_V1: nur, wo die Seite danach fragt
             z['hoechstens']['gern'] = _wert_pflicht(W, F, 'gern')
     elif art == 'sollwert':
         e = W.get('basis_auto')
@@ -1542,6 +1608,8 @@ def nimm_ziel(g, V, W, F):
     elif art == 'einmal':
         t = W.get('fertig_bis')
         z.pop('fertig_regeln', None)
+        if z.get('modus') not in POPUP_MODI:   # START_ZEITEN_V1: die App startet es dort nie
+            z.pop('start_zeiten', None)
         R = regeln_lesen(t) if regeln_koennen(z) else None
         if R:   # eine Regel allein ist einfach eine Uhrzeit
             t = R[0]['bis']
@@ -1592,6 +1660,8 @@ def nimm_ziel(g, V, W, F):
 
 def nimm_woraus(g, V, W, F):
     g = _kopie(g)
+    if _nur_fuehler(g, V):   # LADEPUMPE_V1: nichts gefragt, nichts geaendert
+        return g, F
     vs = _vs(g, V)
     wr, wv = g['woraus'], _d(vs.get('woraus'))
     ge = wr['gern']
@@ -1679,6 +1749,14 @@ def nimm_schutz(g, V, W, F):
             s['zeitfenster'] = zf
     else:   # GERAET_KURZ_V1
         _nimm_einmal(g['ziel'], W, F)
+        if 'start_zeiten' in W:   # START_ZEITEN_V1
+            t = W.get('start_zeiten')
+            S = _fenster(t) if t else None
+            if t and (S is None or any(a == b for a, b in S)):
+                F.setdefault('start_zeiten', 'zeitfenster')
+            g['ziel'].pop('start_zeiten', None)
+            if S:
+                g['ziel']['start_zeiten'] = S
         _nimm_popup(g['ziel'], W, F)
         if 'rang' in W:
             g['rang'] = W['rang']
@@ -1823,6 +1901,9 @@ def vorlagen_lesen(anzeige_pfad):
         for v in V.values():
             if isinstance(v, dict) and 'speicher' in _d(_d(v.get('vorschlag')).get('ziel')):
                 v[SPEICHER_WAHL] = [list(x) for x in sw]
+    F = [(_d(d).get('platz') == 'warmwasser', _d(r).get('entity_id')) for d in _l(_d(res.get('anzeige')).get('dinge') if res.get('ok') else []) for r in _d(_d(d).get('rollen')).values()]
+    for v in (V[i] for i in _satz.OHNE_PLANSIGNAL if isinstance(V.get(i), dict)):   # LADEPUMPE_V1
+        v[WW_FUEHLER] = {'hier': [e for w, e in F if w and e], 'sonst': [e for w, e in F if not w and e]}
     return V, belegt
 
 
@@ -1933,6 +2014,7 @@ class AssistentMixin:
             app_kann_lesen(st)
             if st.get('ok'):
                 ohne_pv_marke(self._V0, st.get('antworten'))
+                ladepumpe_vorgabe(self._V0, st)
             self._V = _kopie(self._V0)
         return None
 
@@ -2359,8 +2441,9 @@ class AssistentMixin:
         satz, womit = regel_text(g, self._lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
         ueb = await self._darf_uebernehmen()
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
+        ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if ueb and g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None   # LADEPUMPE_V1: wird mit uebernommen, also vorher gesagt
         wege = ([(UEBERNEHMEN_WEG, UEBERNEHMEN_TEXT_NIE if nie else UEBERNEHMEN_TEXT)] if ueb else []) + ([] if self._aendern or ueb else [(SPEICHERN, SPEICHERN_TEXT)]) \
-            + [(ZURUECK + s, ZURUECK_TEXT + FRAGE[s]) for s in self._schritte()]
+            + [(ZURUECK + s, ZURUECK_TEXT + (START_WEG if s == 'schutz' and start_zeiten_koennen(g.get('ziel')) else FRAGE[s])) for s in self._schritte()]
         if user_input is not None:
             w = user_input.get(WIE_WEITER)
             if isinstance(w, str) and w.startswith(ZURUECK) and w[len(ZURUECK):] in self._schritte():
@@ -2380,7 +2463,7 @@ class AssistentMixin:
         S = vol.Schema({vol.Required(WIE_WEITER, default=vor): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=w, label=t) for w, t in wege], mode=selector.SelectSelectorMode.LIST))})
         hinweis = ('**Noch nicht \u00fcbernommen:** %s\n\n' % nein if nein else '') + (HINWEIS_AENDERN if self._aendern else ((HINWEIS_EMPFEHLUNG if nie else HINWEIS_UEBERNEHMEN) + ((HINWEIS_AN_NIE if nie else HINWEIS_AN) % self._an['name'] if self._an else '') if ueb else HINWEIS_ENTWURF))
-        return self.async_show_form(step_id='satz', data_schema=S, description_placeholders={'satz': satz, 'name': str(g.get('name') or ''), 'hinweis': (womit + '\n\n' if womit else '') + hinweis})
+        return self.async_show_form(step_id='satz', data_schema=S, description_placeholders={'satz': satz + (LADEPUMPE_PLAN % ww_ if ww_ is not None else ''), 'name': str(g.get('name') or ''), 'hinweis': (womit + '\n\n' if womit else '') + hinweis})
 
     async def _uebernehmen(self, g):
         """POST /api/v1/standort geraet_uebernehmen -- neue id aus dem Namen (nie eine des Standorts, des Overlays, des Zustands), beim Aendern die eigene."""
@@ -2405,13 +2488,19 @@ class AssistentMixin:
             gid = geraet_id(g.get('name'), set(self._belegt) | belegt_aus(st, getattr(k, 'data', None)))
         if self._aendern and block_md5(fassung_bilden(g)) == block_md5(self._vorher):   # NICHTS_NEU_V1 (22.12.2026): ohne Aenderung kein Auftrag an die App
             return self.async_abort(reason='geraet_gleich', description_placeholders={'name': str(g.get('name') or '')})
-        uid = (self.context or {}).get('user_id')
+        uid, gilt = (self.context or {}).get('user_id'), ''
         try:
+            ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None
+            if ww_ is not None:   # LADEPUMPE_V1: zuerst der Plan; lehnt die App das ab, bleibt auch die Pumpe, wie sie war. Lehnt sie danach die Pumpe ab, gilt die Temperatur schon: dann sagt es der Grund
+                res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {'warmwasser': {'soll_c': ww_}}, 'von': await nutzer_name(self.hass, uid)})
+                if res.get('ok') is False:
+                    return await self.async_step_satz(None, grund_klar(res.get('grund')))
+                gilt = LADEPUMPE_GILT % ww_
             res = await motor_befehl(self.hass, PFAD_STANDORT, uebernehmen_body(gid, g, await nutzer_name(self.hass, uid), an, self._vorher))
         except HomeAssistantError as x:   # was eingetragen ist, bleibt; der Grund steht ueber dem Satz
-            return await self.async_step_satz(None, grund_klar(x))
+            return await self.async_step_satz(None, grund_klar(x).rstrip('.' if gilt else '') + gilt)
         if res.get('ok') is False:
-            return await self.async_step_satz(None, grund_klar(res.get('grund')))
+            return await self.async_step_satz(None, grund_klar(res.get('grund')).rstrip('.' if gilt else '') + gilt)
         return self.async_abort(reason='geraet_empfehlung' if _d(g.get('schalten')).get('art') == 'empfehlung' else 'geraet_test_gilt' if res.get('test_gilt') is True else 'geraet_uebernommen', description_placeholders={'name': str(g.get('name') or '')})
 
 

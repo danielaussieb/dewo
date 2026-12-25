@@ -55,7 +55,7 @@ try:
 except ImportError:   # direkt aufgerufen
     from geraet_satz import name_klar
 
-FASSUNG = 'GERAETE_TABELLE_V11'   # V11 (Paket 46, 24.12.2026): START_NIE_V1 (Programme, die niemand aus der Ferne startet). V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V12'   # V12 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Laufzeit im Geraet). V11 (Paket 46, 24.12.2026): START_NIE_V1 (Programme, die niemand aus der Ferne startet). V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -387,7 +387,7 @@ def _akku_glieder(s, griffe_=None, dienste_=None):
     if not isinstance(G, dict) or not G:
         return [], 'schalten.griffe fehlt'
     BE = s.get('bereiche') if isinstance(s.get('bereiche'), dict) else {}
-    out, ids, fest, frei = [], [], {}, set()
+    out, ids, fest, frei, lauf = [], [], {}, set(), set()
     for n, L in G.items():
         if n not in AG or not isinstance(L, list) or not L:
             return [], 'schalten.griffe: Griff %s unbekannt oder leer' % str(n)[:40]
@@ -400,6 +400,8 @@ def _akku_glieder(s, griffe_=None, dienste_=None):
                 e = e + '@modus'
             if e not in ids:
                 ids.append(e)
+            if z.get('ablauf') is True:   # GERAET_RUECKFALL_V1: die Laufzeit im Geraet, die der Treiber alle paar Minuten erneuert
+                lauf.add(e)
             w_ = z.get('wert')   # AKKU_WERTE_V1 (Zweitpruefer 3): je Entity die festen Werte der Griffe und ob ein Griff sie mit $w (Leistung) stellt
             if w_ == '$w' or 'plus' in z:   # WP_HA_V1: plus (Grundwert + K) ist wie $w eine freie Zahl im Bereich
                 frei.add(e)
@@ -420,8 +422,8 @@ def _akku_glieder(s, griffe_=None, dienste_=None):
                 return [], 'schalten.bereiche[%s] [min, max] ist kaputt' % e
             b = [float(b[0]), float(b[1])]
         for dn, feld in AD[d]:
-            out.append({'domain': d, 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': b, 'kontakt': None, 'werte': None, 'ruhe': None, 'teil': 'akku',
-                        'akku_werte': list(dict.fromkeys(fest.get(e, []))), 'akku_frei': e in frei})   # AKKU_WERTE_V1
+            out.append(dict({'domain': d, 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': b, 'kontakt': None, 'werte': None, 'ruhe': None, 'teil': 'akku',
+                             'akku_werte': list(dict.fromkeys(fest.get(e, []))), 'akku_frei': e in frei}, **({'ablauf': True} if e in lauf else {})))   # AKKU_WERTE_V1
     return out, None
 
 
@@ -858,6 +860,9 @@ def selbsttest():
         gl, gr = _glieder({'schalten': dict(SA, griffe={'halten': [{'entity': 'number.t_entladen', 'wert': 0}, {'entity': 'button.t_neu', 'wert': 'press'}]})})
         ck('KNOPF_V1: der Knopf ist ein Glied button.press am Akku (%s)' % gr, gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['teil']) for g in gl] == [
             ('number.t_entladen', 'set_value', 'value', 'akku'), ('button.t_neu', 'press', None, 'akku')])
+        gl, gr = _glieder({'schalten': dict(SA, griffe={'netzladen': [{'entity': 'number.t_w', 'wert': '$w'}, {'entity': 'select.t_m', 'wert': 'x'}, {'entity': 'number.t_ab', 'wert': 900, 'erneuern_s': 300, 'ablauf': True}]})})
+        ck('GERAET_RUECKFALL_V1: die Laufzeit ist als solche markiert, nur ihr Wert ist erlaubt', gr is None and [(g['entity_id'], g.get('ablauf'), g['akku_werte'], g['akku_frei']) for g in gl] == [
+            ('number.t_w', None, [], True), ('select.t_m', None, ['x'], False), ('number.t_ab', True, [900.0], False)])
         ck('WP_HA_V1: normal_lesen -> akku_basis', normal_lesen(SW) == AKKU_NORMAL)
         gl, gr = _glieder({'schalten': dict(SW, griffe=dict(SW['griffe'], leistung=[{'entity': 'number.t_kw', 'wert': '$w', 'einheit': 'kW'}]))})
         ck('WP_LEISTUNG_V1: die Leistung ist ein Glied mit freier Zahl (%s)' % gr, gr is None and [(g['entity_id'], g['dienst'], g['akku_frei']) for g in gl][-1] == ('number.t_kw', 'set_value', True))
@@ -1079,6 +1084,7 @@ MUTANTEN = [
     ("        return _akku_glieder(s, WP_GRIFFE, WP_DIENSTE)", "        return _akku_glieder(s)", 'WP_HA_V1: Griffe und Dienste der Waermepumpe'),
     ("    if s_.get('art') in ('akku', 'wp', 'thermostat'):", "    if s_.get('art') in ('akku', 'thermostat'):", 'WP_HA_V1: Normal akku_basis'),
     ("        if not WP_GLIEDER:\n            return [], 'Waermepumpe", "        if True:\n            return [], 'Waermepumpe", 'WP_HA_V1: Rueckweg-Schalter'),
+    ("**({'ablauf': True} if e in lauf else {})", "**{}", 'GERAET_RUECKFALL_V1: die Laufzeit markiert'),
     ("            if w_ == '$w' or 'plus' in z:", "            if True:", 'AKKU_WERTE_V1: $w nur, wo ein Griff ihn stellt'),
     ("or float(b[0]) >= float(b[1]):", "or float(b[0]) > float(b[1]):", 'AKKU_HA_V1: Bereich lo < hi'),
     ("        return AKKU_NORMAL", "        return None", 'AKKU_HA_V1: Normal akku_basis'),

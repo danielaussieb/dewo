@@ -157,7 +157,7 @@ import urllib.parse
 import urllib.request
 
 ABSENDER = True   # ABSENDER_V1. Rueckweg: sed -i 's/^ABSENDER = True/ABSENDER = False/' basis/schreibtor.py
-VERSION = 'SCHREIBTOR_V14'   # V14 (Paket 46): MELDEWEG_V1 (melden ohne MQTT-Broker), WORT_UMLAUT_V1 (Optionen mit Umlaut), der gemerkte Grundwert uebersteht Uhrsprung, gescheiterten Rueckweg und den Umstieg von einer alten Fassung; ABSENDER_V1 (nennt der Treiber im Kopf X-Stellweg, wer stellt, steht der Eintrag im Journal unter diesem Geraet; durchlassen oder sperren entscheidet das Tor wie bisher); V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V15'   # V15 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Erneuern der Laufzeit steht nicht im Protokoll). V14 (Paket 46): MELDEWEG_V1 (melden ohne MQTT-Broker), WORT_UMLAUT_V1 (Optionen mit Umlaut), der gemerkte Grundwert uebersteht Uhrsprung, gescheiterten Rueckweg und den Umstieg von einer alten Fassung; ABSENDER_V1 (nennt der Treiber im Kopf X-Stellweg, wer stellt, steht der Eintrag im Journal unter diesem Geraet; durchlassen oder sperren entscheidet das Tor wie bisher); V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -1358,8 +1358,9 @@ class Tor(object):
 
     @staticmethod
     def journal_glied(sw, g):
-        """gehoert das Glied zu einem Geraet? Helfer, Zeugen und Zaehler der eigenen Rechnung (Gruppe ladeziel/gen24 in HA) sind keine Stellung."""
-        return g.get('dienst') != 'increment' and (g.get('geraet') is not None or sw == 'd2')
+        """gehoert das Glied zu einem Geraet? Helfer, Zeugen und Zaehler der eigenen Rechnung (Gruppe ladeziel/gen24 in HA) sind keine Stellung. Die Laufzeit
+        im Geraet (GERAET_RUECKFALL_V1) auch nicht: sie zaehlt herunter und wird alle paar Minuten erneuert, das waere je Ladestunde zwoelfmal dieselbe Handlung."""
+        return g.get('dienst') != 'increment' and g.get('ablauf') is not True and (g.get('geraet') is not None or sw == 'd2')
 
     def journal_vor(self, sw, g, eid):
         g_, self.j_faden.gelesen = getattr(self.j_faden, 'gelesen', None), None
@@ -3384,7 +3385,7 @@ def selbsttest_journal(ck, td, ha_url, zug, ha_log, ha_art):   # STELLJOURNAL_V1
         ck('START_KNOPF_JOURNAL_V1: jeder Druck steht da, ohne Wert davor, ohne Nachlesen', [(x['ziel'], x['feld'], x['vorher'], x['gesetzt'], x['ok'], 'gelesen' in x) for x in z]
            == [(e_, 'start', None, None, True, False) for e_ in ('button.j_starten', 'script.j_starten') * 2], z)
         ck('STELLJOURNAL_V1: Helfer, Zeugen und Zaehler sind keine Stellung', [t.journal_glied(sw_, g_) for sw_, g_ in (
-            ('ladeziel', {'dienst': 'set_value', 'feld': 'value'}), ('d2', {'dienst': 'set_value'}), ('x', {'dienst': 'increment', 'geraet': 'wp'}), ('x', {'dienst': 'turn_on', 'geraet': 'wp'}))] == [False, True, False, True])
+            ('ladeziel', {'dienst': 'set_value', 'feld': 'value'}), ('d2', {'dienst': 'set_value'}), ('x', {'dienst': 'increment', 'geraet': 'wp'}), ('x', {'dienst': 'turn_on', 'geraet': 'wp'}), ('hausakku', {'dienst': 'set_value', 'geraet': 'akku', 'ablauf': True}))] == [False, True, False, True, False])
         n = len(zeilen())
         T, B, J_ = '/api/config/timeofuse', '/api/config/batteries', lambda d: json.dumps(d).encode()
         F = lambda *a: {'timeofuse': [{'Active': True, 'Power': a[1], 'ScheduleType': a[0], 'TimeTable': {'Start': a[2], 'End': a[3]}}]}
@@ -3929,9 +3930,10 @@ MUTANTEN = [   # START_AKTION_V1
     ("    if g.get('teil') == 'start':   # FERNSTART_TOR_V1", "    if False:   # FERNSTART_TOR_V1", 'FERNSTART_TOR_V1: ein Druck ist nie ein Rueckzug'),
     ("            if g.get('teil') == 'start':   # START_KNOPF", "            if False:   # START_KNOPF", 'START_KNOPF_JOURNAL_V1: ein Druck ist keine Stellung'),
     ("                ok = gut and not (nein and k not in ja)", "                ok = gut", 'STELLJOURNAL_V1: Ablehnung des Gen24'),
-    ("        return g.get('dienst') != 'increment' and (g.get('geraet') is not None or sw == 'd2')", "        return True", 'STELLJOURNAL_V1: Helfer sind keine Stellung'),
+    ("        return g.get('dienst') != 'increment' and g.get('ablauf') is not True and (g.get('geraet') is not None or sw == 'd2')", "        return True", 'STELLJOURNAL_V1: Helfer sind keine Stellung'),
     ("                for k, i in auf:\n                    self.journal.gelesen(i, w[k])", "                pass", 'STELLJOURNAL_V1: Gen24 nachgelesen'),
     ("            f_.join(WARTEN_VORHER)", "            f_.join()", 'STELLJOURNAL_V1: Lesen davor begrenzt'),
+    (" and g.get('ablauf') is not True and", " and", 'GERAET_RUECKFALL_V1: Erneuern der Laufzeit steht nicht im Protokoll'),
     ("            if vor is not None:   # in der Lesezeit entschaerft", "            if False:   # in der Lesezeit entschaerft", 'STELLJOURNAL_V1: nach dem Lesen noch scharf (d2)'),
     ("            v = self.ha_zahl(eid) if g['feld'] == 'value' else self.ha_soll(eid)", "            v = self.ha_zahl(eid)", 'GRIFF_SOLL_TOR_V1: Soll davor aus dem Attribut'),
     ("            if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):\n                return None\n            v = (d.get", "            if False:\n                return None\n            v = (d.get", 'GRIFF_SOLL_TOR_V1: unavailable gilt als unlesbar'),

@@ -16,6 +16,7 @@ GEMEINSAM_GERAETE = True
 GEM_GER_ZEIT_S = 6.0         # laenger sucht der Loeser die Starts nicht
 GEM_GER_FEHLT_CT = 1000.0        # gar nicht starten: teurer als jeder Lauf (mindestens; siehe _gem_baustein)
 GEM_FRUEH_CT = 0.1           # GEM_FRUEH_V1: je Stunde, die ein Start spaeter liegt. Kostet es gleich viel, dann lieber gleich: die Sonne von jetzt ist sicher, die von spaeter nimmt vielleicht das Auto, das heimkommt. Gesetzt; gemessen in kreis_alles.py
+GEM_NETZ_TEIL = 0.05         # GEM_NETZPREIS_V1: Anteil vom Netzpreis der Laufzeit. Kostet es gleich viel (beides aus dem Akku), dann lieber in der billigen Stunde: ist der Akku leerer als gedacht, kommt der Strom aus dem Netz. 0 = aus; gemessen in kreis_alles.py (0,05, 0,1 und 0,2)
 GEM_ANSAGE_MIN = 60.0        # die letzte Absicht nennt den angesagten Start, wenn sie hoechstens so alt ist (= FEST_VORPLAN_MIN)
 GEM_KANAL_MIN = 10.0         # 'laeuft' aus dem Kanal des Treibers gilt so lange (er schreibt jede Minute)
 GEM_ERWARTET_H = 12.0        # Erwartungen, die so nah beieinander liegen, sind ein Einsatz (= HAUS_EREIGNIS_H); auch so lange nach der Frist noch
@@ -135,7 +136,7 @@ def _gem_liste(E, out, ha=None, intent=None, profile=None, anm=None):
         if isinstance(dp, (int, float)) and not isinstance(dp, bool) and 0 < dp <= 1440: dauer = float(dp)
         if not dauer > 0 or kwh < 0: raise ValueError('%s: dauer_min %r / kwh %r ungueltig' % (sw, dauer, kwh))
         P_ = _gem_strecken(v['kwh'], v['dauer_min'], dauer) if v and v.get('kwh') else _gem_strecken([kwh], 15.0, dauer)
-        frist = fb - dt.timedelta(minutes=dauer); lq = len(P_)
+        frist = echt_plus(fb, -dauer); lq = len(P_)
         o = {'name': sw, 'stellweg': sw, 'popup': False, 'g': g, 'anm': A, 'kwh': P_, 'dauer_min': dauer, 'frist': fb, 'lief_min': None, 'fenster': None}
         seit = _gem_laeuft(sw, jetzt)
         if seit == 'fertig': return None
@@ -179,6 +180,7 @@ def _gem_baustein(o, dt_h, je_q, preis):
     o['ref'] = ref; kr = je_q[ref] if ref is not None else None
     halt = [0.0 if kr is None or k == kr else 100.0 * GER_MIN_GEWINN_EUR for k in range(K)]
     if not o['popup']: halt = [h + GEM_FRUEH_CT * sum(dt_h[:k]) for k, h in enumerate(halt)]   # GEM_FRUEH_V1; im Popup zieht schon der frueheste Start
+    if GEM_NETZ_TEIL and not o['popup']: halt = [h + (GEM_NETZ_TEIL * sum(x * float(preis[j + i]) for i, x in enumerate(kwh) if j + i < len(preis)) if j is not None else 0.0) for h, j in zip(halt, [min(je[k]) if k in je else None for k in range(K)])]   # GEM_NETZPREIS_V1, nur fuer die Wahl
     fehlt = max(GEM_GER_FEHLT_CT, 10.0 * sum(kwh) * max([abs(float(x)) for x in preis] + [0.0]))
     return {'name': o['name'], 'profil_kwh_h': [x / DT_H for x in kwh], 'dauer_h': DT_H * len(kwh), 'erlaubt': [k in je for k in range(K)], 'start_ct': halt, 'fehlt_ct': fehlt}
 
@@ -326,7 +328,7 @@ def _gem_planen(E, out, intent, anm):
         if o['popup'] and name in hg: hg[name] = dict(hg[name], fest=st, fest_kwh=round(sum(d.values()), 2), fest_quelle='Empfehlung')
     hh.update(geraete=hg, reserve=sorted(zeilen, key=lambda z: z[1])); hh['reserve_kwh'] = round(sum(z[2] for z in hh['reserve']), 2)
     n = dict(erwartet_last=erw, erw_je=je, haushalt=hh); E1 = dict(E, **n); plan = optimiere(E1, jetzt)
-    if len(pruefe(E1, plan)) > len(pruefe(E, out)): return 'RUECKFALL: der Plan haette eine Hausregel verletzt', None
+    if len(pruefe(E1, plan) + pruefe_zeiten(E1, plan)) > len(pruefe(E, out) + pruefe_zeiten(E, out)): return 'RUECKFALL: der Plan haette eine Hausregel verletzt', None
     n.update(_gem_geraete=E['_gem_geraete'], _gem_fehler=E['_gem_fehler'], _gem_res=res, _gem_geraete_status='OK: %d zusammen gerechnet' % len(res) + ''.join('; ohne %s: %s' % x for x in sorted(E['_gem_fehler'].items()))[:150])
     return n, plan
 
@@ -382,7 +384,7 @@ def gem_geraete_zurueck(E, out, erg):
         while lo > 0 and ko[J[lo - 1]] <= ko[j] + GER_BAND_EUR and J[lo - 1] == J[lo] - 1: lo -= 1
         while hi + 1 < len(J) and ko[J[hi + 1]] <= ko[j] + GER_BAND_EUR and J[hi + 1] == J[hi] + 1: hi += 1
         m0 = mehr(o, ko, 0) if o['lief_min'] is None and j else 0.0; mf = m0 if J[0] == 0 else mehr(o, ko, J[0]) if J[0] != j else 0.0
-        d.update({'guenstig_von': iso(q[J[lo]]), 'guenstig_bis': iso(q[J[hi]]), 'start': iso(q[j]), 'ende': iso(q[j] + dt.timedelta(minutes=15 * len(kwh))),
+        d.update({'guenstig_von': iso(q[J[lo]]), 'guenstig_bis': iso(q[J[hi]]), 'start': iso(q[j]), 'ende': iso(echt_plus(q[j], 15 * len(kwh))),
                   'aus_pv_kwh': round(pv, 2), 'aus_akku_kwh': round(ak, 2), 'aus_netz_kwh': round(nz, 2), 'kosten_eur': round(ko[j], 3), 'kosten_frueheste_eur': round(ko[j] + mf, 3),
                   'ersparnis_eur': round(mf, 3), 'mehr_jetzt_eur': round(m0, 3), 'deckung_pct': round(100.0 * (pv + ak) / max(1e-9, sum(kwh)))})
         txt = 'ab %s -- mit Akku und allen Geraeten zusammen gerechnet . %.2f EUR' % (ger_zeit(q[j], jetzt), ko[j])
@@ -390,7 +392,7 @@ def gem_geraete_zurueck(E, out, erg):
         d['grund'] = txt
         if o['popup']:
             s, e = o['fenster']
-            if e - s >= len(kwh): ger_netzfrei_felder(d, rest, kwh, s, e, eta, floor, q, jetzt, angemeldet=True)
+            if e - s >= len(kwh): ger_netzfrei_felder(d, rest, kwh, s, e, eta, floor, q, jetzt, angemeldet=True, g=o['g'])
             else: d['kurz'] = 'Fenster zu kurz'
         o['start'] = j; res[o['name']] = d
     return res
@@ -398,14 +400,14 @@ def gem_geraete_zurueck(E, out, erg):
 
 def gem_zeilen(out, o, d):
     """die Zeilen eines Stellwegs mit dem Start aus der gemeinsamen Rechnung -- Aufbau, Zusaetze und Grund wie _gt_einmal (vt_09). Rein."""
-    q = out['q']; n = len(q); j = o['start']; fb = o['frist']; dauer = o['dauer_min']; lq = len(o['kwh']); st = q[j]; frist = fb - dt.timedelta(minutes=dauer)
+    q = out['q']; n = len(q); j = o['start']; fb = o['frist']; dauer = o['dauer_min']; lq = len(o['kwh']); st = q[j]; frist = echt_plus(fb, -dauer)
     if frist < q[0] or o.get('sofort'):
-        return [{'ab': iso(q[0]), 'bis': iso(max(fb, q[0] + dt.timedelta(minutes=15))), 'wort': 'gern', 'zusatz': {'start': iso(q[0]), 'ende': iso(q[0] + dt.timedelta(minutes=dauer)), 'kosten_eur': None},
+        return [{'ab': iso(q[0]), 'bis': iso(max(fb, echt_plus(q[0], 15))), 'wort': 'gern', 'zusatz': {'start': iso(q[0]), 'ende': iso(echt_plus(q[0], dauer)), 'kosten_eur': None},
                  'grund': 'Frist: Start jetzt, fertig bis %s' % fb.strftime('%H:%M')}]
-    Z = {'start': iso(st), 'ende': iso(st + dt.timedelta(minutes=dauer)), 'kosten_eur': round(d['kosten_eur'], 2)}
+    Z = {'start': iso(st), 'ende': iso(echt_plus(st, dauer)), 'kosten_eur': round(d['kosten_eur'], 2)}
     gr = 'Start %s, fertig bis %s (%.2f EUR)' % (st.strftime('%H:%M'), fb.strftime('%H:%M'), d['kosten_eur'])
     L = [{'ab': iso(q[0]), 'bis': iso(st), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr}] if j > 0 else []
-    bis = q[j + lq] if j + lq < n else st + dt.timedelta(minutes=15 * lq)
+    bis = q[j + lq] if j + lq < n else echt_plus(st, 15 * lq)
     L.append({'ab': iso(st), 'bis': iso(bis), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
     if frist > bis: L.append({'ab': iso(frist), 'bis': iso(fb), 'wort': 'gern', 'zusatz': dict(Z), 'grund': 'Frist: Start spaetestens %s' % frist.strftime('%H:%M')})
     return L

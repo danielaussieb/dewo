@@ -270,6 +270,9 @@ def quelle_statt_norm(S, NM, alle=False, KAT=None):
         return S
     W, minus = dict(S.get('wahl') or {}), {}
     halb = _halb(KAT, NM) if KAT is not None else {}
+    for k, e in (KAT or {}).get('eintraege', {}).items():   # AUS_TEXT_WAHL_V1: diese Rolle leitet die App selbst aus einem Text ab (norm.rollen_aus_text), sie steht nur in der Anzeige -- als Wahl kaeme sie ohne ihre Umrechnung in den Entwurf, und "Neu konfigurieren" bliebe haengen
+        if e.get('aus_text') and k not in NM and '.es_norm_' in str(W.get(k) or ''):
+            del W[k]
     for k, f in NM.items():
         if isinstance(f, dict) and isinstance(W.get(k), list) and any('.es_norm_' in str(x) for x in W[k]):   # LISTE_NORM_V1: die Quellen einer Liste, auch ohne alle -- die Form entsteht beim Bauen neu
             W[k] = quellen_liste(f)

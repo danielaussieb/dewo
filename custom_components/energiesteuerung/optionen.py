@@ -161,6 +161,8 @@ ZIEL_AKKU = 'Wie viel Akku bleibt immer dem Haus? (%)'
 ZIEL_NIE = 'Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen?'
 ZIEL_QUELLE = 'Woher holt die W\u00e4rmepumpe ihre W\u00e4rme?'   # KONFIG_VOLL_V1: dieselbe Frage wie die Einrichtung (Katalog ziele.wp_quelle.anzeige)
 ZIEL_PREIS = 'Womit rechnet die App, wenn der Strompreis noch nicht bekannt ist?'   # PREIS_PROGNOSE_V1 (22.12.2026): Katalog ziele.preis_prognose.anzeige; nur mit dynamischem Tarif
+ZIEL_LADEN = 'Wie soll der Hausakku aus der Sonne laden?'   # LADEN_SPAET_V1 (Paket 53): Katalog ziele.akku_laden.anzeige; nur, wo die App die Ladeleistung begrenzen kann
+ZIEL_ZELLART = 'Aus welchen Zellen besteht der Hausakku?'   # ZELLART_V1: Katalog ziele.akku_zellart.anzeige
 ZIEL_OPT_VORGABE = {'kosten': 'M\u00f6glichst g\u00fcnstig', 'netz': 'M\u00f6glichst wenig Strom aus dem Netz'}
 WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
@@ -519,6 +521,14 @@ def aktionen(x):
     return [a for a in AKTIONEN if a in A]
 
 
+def geraet_menue(zustand, x):
+    """ERST_TEST_V1: aktionen(x) ohne \u201eEinschalten\u201c, solange die App es ablehnt, weil erst der Schalt-Test laufen muss; der steht daneben. Rein."""
+    A, s = aktionen(x), _d(_d(_d(_d(zustand).get('schutz')).get('stellwege')).get(x.get('stellweg')))
+    if 'stellweg_test' in A and s.get('an_moeglich') is False and 'erst den Test' in str(s.get('an_grund')):
+        A = [a for a in A if a != 'scharf_an']
+    return A
+
+
 ERST_ZEIGEN = 'Die App zeigt erst einmal nur an, was sie tun w\u00fcrde. Schalten darf sie, sobald du auf der Seite \u201eStrom + W\u00e4rme\u201c oben auf \u201eAb jetzt stellen\u201c tippst.'   # NUR_ZEIGEN_V1
 ES_FEHLT = True   # ES_FEHLT_V1. Rueckweg: sed -i 's/^ES_FEHLT = True/ES_FEHLT = False/' optionen.py -- die Uebersicht sagt dann wie vorher nur an oder aus
 
@@ -583,7 +593,7 @@ def einst_katalog(K):
     return E
 
 
-ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',), 'wp_quelle': ('waermepumpe',), 'optimierung': ('pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku')}   # NUR_MIT_V1: ein Ziel nur mit einem dieser Plaetze; KONFIG_VOLL_V1: wp_quelle
+ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',), 'wp_quelle': ('waermepumpe',), 'optimierung': ('pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku'), 'akku_laden': ('hausakku',), 'akku_zellart': ('hausakku',)}   # NUR_MIT_V1: ein Ziel nur mit einem dieser Plaetze; KONFIG_VOLL_V1: wp_quelle
 NUR_MIT = True   # NUR_MIT_V1 (20d). Rueckweg: sed -i 's/^NUR_MIT = True/NUR_MIT = False/' optionen.py -- dann alle Einstellungen wie bisher
 
 
@@ -639,6 +649,13 @@ def einst_baustein(E, B, ST=None):
     E = {i: x for i, x in E.items() if all(_d(ST).get(a) == s for a, s in _d(x.get('nur_steller')).items())}   # EVCC_VORRANG_V1: die Reserve fuer die Waermepumpe wirkt nur, wo die App evcc den Vorrang sagt
     return {i: x for i, x in E.items() if x.get('nur_baustein') is None or (_d(B).get(x['nur_baustein']) is True and not ohne)}
 
+
+
+def einst_von_hand(E, anzeige, S):
+    """TAG_ZEITEN_V1: eine Einstellung mit nur_von_hand (von wann bis wann die App eine Startzeit nennt) wirkt nur, wo ein Mensch Geraete nach ihrem Rat startet: ein Geraet
+    'nur empfehlen' (von_hand aus der Auskunft der App) oder die Karte 'Heute und morgen' (Dinge mit Namen). Ohne Anzeige-Modell: zeigen."""
+    da = not isinstance(anzeige, dict) or _d(S).get('von_hand') is True or any(isinstance(_d(d).get('name'), str) for d in _l(anzeige.get('dinge')))
+    return {i: x for i, x in E.items() if da or x.get('nur_von_hand') is not True}
 
 
 def einst_wenn(E, R, Z, regler):
@@ -824,6 +841,13 @@ def ziel_hinweise(K, z):
     return '\n'.join('- **%s**: %s' % (t, H[w].strip().replace(' -- ', ' \u2013 ')) for w, t in ziel_werte(K, z) if isinstance(H.get(w), str) and H[w].strip())
 
 
+def akku_laden_geht(standort):
+    """LADEN_SPAET_V1: kann die App hier die Ladeleistung des Hausakkus begrenzen (eigener Steller oder ein Geraet mit dem Griff laden_grenze)? Sonst haette die Frage keine Wirkung. Rein."""
+    st = _d(_d(standort).get('steller')).get('hausakku')
+    G = _d(_d(_d(_d(_d(standort).get('griffe')).get('hausakku')).get('schalten')).get('griffe'))
+    return st == 'eigen' or st == 'ha_profil' and bool(G.get('laden_grenze'))
+
+
 def ziel_vorgabe(K, z, standort):
     zst = _d(_d(standort).get('ziele'))
     zz = _d(_d(_d(K).get('ziele')).get(z))
@@ -939,12 +963,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
             um_ = await self.hass.async_add_executor_job(os.path.getmtime, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
             neu_ = not res.get('ok') or um_ > (res.get('datei_um') or 0)
+            st_ = await standort_holen(self.hass)
             if neu_:   # UEBERNOMMEN_GILT_V1 (23.12.2026): anzeige.json schreibt die App erst nach Neustart und Kettenlauf -- bis dahin sagt sie selbst, wann sie zuletzt uebernommen hat
                 from .config_flow import _entwurf_wartet
-                st_ = await standort_holen(self.hass)
                 if st_.get('ok') and st_.get('uebernommen_um'):
                     neu_ = _entwurf_wartet(um_, st_['uebernommen_um']) is not None
-            m_.insert(0 if neu_ else len(m_), 'uebernehmen')   # UEB_KLAR_V1: wartet ein Entwurf, steht er vorn -- wie in der Einrichtung juenger als der laufende Stand
+            if st_.get('fest') is not True:   # FEST_V1: die App naehme ihn nie an
+                m_.insert(0 if neu_ else len(m_), 'uebernehmen')   # UEB_KLAR_V1: wartet ein Entwurf, steht er vorn -- wie in der Einrichtung juenger als der laufende Stand
         return self.async_show_menu(step_id='init', menu_options=m_)
 
     # ---------------------------------------------------------------- UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird der Standort der App
@@ -988,9 +1013,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         zeigt = bool(gilt or test) and (a.get('nur_zeigen') is True or getattr(self, '_ueb_zeigt', False))   # NUR_ZEIGEN_V1: ein neues Haus stellt zuerst nichts; der Schalt-Test kommt danach
         L += [''] + ([ERST_ZEIGEN] if zeigt else []) + (['Schalt-Test gilt weiter, danach nur noch einschalten: %s.' % ', '.join(gilt)] if gilt and not zeigt else []) + (['Schaltet erst nach einem bestandenen Schalt-Test: %s.' % ', '.join(test)] if test and not zeigt else []) \
             + (['Hier plant und zeigt die App vorerst nur: %s.' % ', '.join(nur)] if nur else []) + ([] if gilt or test or nur else ['Die App schaltet hier nichts, sie rechnet und zeigt dir ihren Plan.'])
-        ohne = [name(sw) for sw in self._nur_geplant(E, KS, st_) if name(sw) not in nur] if isinstance(a.get('steller'), dict) and (gilt or test or nur) else []   # NUR_GEPLANT_V1: schaltet die App gar nichts, steht das schon da
+        ohne = [name(sw) for sw in self._nur_geplant(E, KS, st_) if name(sw) not in nur and not (sw == 'hausakku' and 'ladeziel' in st_)] if isinstance(a.get('steller'), dict) and (gilt or test or nur) else []   # NUR_GEPLANT_V1: schaltet die App gar nichts, steht das schon da
         if ohne:
             L.append('Hier plant und zeigt die App nur, niemand schaltet: %s.' % ', '.join(ohne))
+        if 'ladeziel' in st_ and 'ladeziel' not in NS and st_.get('hausakku') in (None, 'niemand'):   # HAUSAKKU_EINMAL_V1: ein Name, zwei Stellwege -- sagen, welchen die App stellt
+            L.append('Beim Hausakku stellt die App nur das Ladeziel.')
         L += ['\u26a0\ufe0f ' + x for x in self._noch_dort(a)]
         if a.get('rollen_verworfen'):   # ROLLEN_APP_V2: einzeln getauschte Sensoren gelten danach nicht mehr
             L.append('\u26a0\ufe0f %d einzeln getauschte Sensoren gelten danach nicht mehr, es gilt der Entwurf.' % int(a['rollen_verworfen']))
@@ -2114,8 +2141,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         self._liste = geraete_liste(k.data, self._st)
 
     async def async_step_geraet(self, user_input=None):
-        x = self._x
-        return self.async_show_menu(step_id='geraet', menu_options=aktionen(x), description_placeholders={'name': x['name'], 'stand': geraet_label(x)})
+        x, k = self._x, self._k()
+        return self.async_show_menu(step_id='geraet', menu_options=geraet_menue(k.data if k is not None else None, x), description_placeholders={'name': x['name'], 'stand': geraet_label(x)})
 
     async def _bestaetigt(self, sid, frage, user_input, weiter, ph=None):
         if user_input is not None:
@@ -2363,6 +2390,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if NUR_MIT:   # NUR_WIRKT_V1
             self._E = einst_regler(self._E, einst_stand(st), lambda e_: self.hass.states.get(e_) is not None, einst_urlaub(self._E, self._K, st.get('geraete_vorlagen')))
             self._E = einst_baustein(self._E, st.get('bausteine'), st.get('steller'))
+            self._E = einst_von_hand(self._E, res_.get('anzeige') if res_.get('ok') else None, st)   # TAG_ZEITEN_V1
             self._E = einst_wenn(self._E, R_, st.get('ziele'), lambda r_: self.hass.states.get(str(_d(_d(self._K.get('eintraege')).get(r_)).get('eid'))) is not None)
         self._rollen_alt = {} if SCHREIBWEG_MOTOR else await self._rollen()
         return None
@@ -2409,9 +2437,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         K, E, st = self._K, self._E, self._st
         ak = akku_einstellung(E)
         F = []
-        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()) + (('preis_prognose', ZIEL_PREIS),):
+        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()) + (('preis_prognose', ZIEL_PREIS), ('akku_laden', ZIEL_LADEN), ('akku_zellart', ZIEL_ZELLART)):
             if z == 'preis_prognose' and not getattr(self, '_preis_dyn', False):
                 continue   # PREIS_PROGNOSE_V1: ein fester Tarif braucht keine Vorhersage
+            if z in ('akku_laden', 'akku_zellart') and 'akku_schonen' not in (st.get('kann') or ()):
+                continue   # KANN_V1: eine aeltere App lehnt die Angabe ab
+            if z == 'akku_laden' and not akku_laden_geht(st) and ziel_vorgabe(K, z, st) in (None, 'schonend'):
+                continue   # LADEN_SPAET_V1: nichts fragen, was hier nichts bewirkt
             if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT and (z != 'optimierung' or ziel_vorgabe(K, z, st) in (None, 'kosten')):   # 'netz' sperrt Geraete, die nach dem Preis laufen: das muss sich zuruecknehmen lassen
                 continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom
             W = ziel_werte(K, z)
@@ -2493,6 +2525,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         """Was sonst gilt und wo es sich aendern laesst: Ziele, Einstellungen (ohne die fortgeschrittenen), am Referenzstandort der Regler fuer das Haus -> [Zeile]."""
         F, akf = self._ziele_felder()
         Z = ['- %s **%s**' % (fr_, t_.split(' \u2013 ')[0].split(' (')[0]) for _z, fr_, W_, vor_ in F for w_, t_ in W_ if w_ == vor_]
+        Z += ['- %s **Noch nicht angegeben**' % fr_ for z_, fr_, _w, vor_ in F if z_ == 'wp_quelle' and vor_ is None]   # ZIEL_OFFEN_V1
         e_ = _d(_d(self._K.get('eintraege')).get('regler.haus_mittel_normal_c')).get('eid')
         z_ = self.hass.states.get(str(e_))
         if z_ is not None and _zahl(z_.state) is not None:
@@ -2586,7 +2619,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if not S:
             return self.async_abort(reason='keine_ziele')
         return self.async_show_form(step_id='ziele', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler,
-                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), ziel_hinweise(self._K, 'preis_prognose') if any(z == 'preis_prognose' for z, *_r in F) else '', einst_text(self._E, akf) if akf else ''] if x)})
+                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), *(ziel_hinweise(self._K, z_) if any(z == z_ for z, *_r in F) else '' for z_ in ('preis_prognose', 'akku_laden', 'akku_zellart')), einst_text(self._E, akf) if akf else ''] if x)})
 
     async def async_step_einstellungen(self, user_input=None):
         if user_input is None:

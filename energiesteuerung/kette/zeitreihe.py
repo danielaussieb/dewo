@@ -1193,7 +1193,7 @@ except KeyError as ex:
     raise SystemExit('ABBRUCH: %s fehlt in ~/.wp_env.' % ex)
 H = {'Authorization': 'Bearer ' + TOKEN}
 
-S = {s['entity_id']: s for s in requests.get(URL + '/api/states', headers=H, timeout=60).json()}
+S = {s['entity_id']: s for s in requests.get(URL + '/api/states', headers=dict(H, **{'X-Lesetor-Letzt': '0'}), timeout=60).json()}
 def _ohne_hausakku():   # ZR_DING_V1: kein Ding am Platz hausakku -- nur an einem lesbaren Standort ohne Befund, sonst nie (MUST wie vorher)
     try:   # ZR_DING_V1
         return not basis_anlage.pruefe() and not basis_anlage.hat_platz('hausakku')   # ZR_DING_V1

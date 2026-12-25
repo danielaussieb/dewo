@@ -537,6 +537,7 @@ class _Paket:
         self.roh = 0
         self.roh_max = roh_max
         self.raus = 0
+        self.autos = False   # STECKER_GESAGT_V1
 
     def dazu(self, rel, b, art, quelle='', mtime=None, text=True, pflicht=False, geheim_fertig=False):
         if not pflicht and self.roh + len(b) > self.roh_max:
@@ -578,6 +579,7 @@ class _Paket:
         ti.mtime = int(mtime if mtime is not None else time.time())
         ti.mode = 0o644
         self.tar.addfile(ti, io.BytesIO(b))
+        self.autos = self.autos or (art == 'daten' and ANGESTECKT.search(b) is not None)
         self.roh += len(b)
         self.index.append((rel, len(b), hashlib.md5(b).hexdigest(), art, self.w.text(quelle)))
         return True
@@ -587,6 +589,7 @@ class _Paket:
         return self.buf.getvalue()
 
 
+ANGESTECKT = re.compile(rb'"angesteckt": ?(?:true|false)')   # STECKER_GESAGT_V1: die Plaene sagen je Viertelstunde, ob ein Auto steckt, und gerade "false" verraet, wann es fort ist. In einem Haus ohne Auto steht das Feld nicht. Der Mitschnitt daneben ist gepackt und kommt nie ohne Plaene. Ohne das laesst sich ein Plan nicht nachrechnen, darum bleibt es drin und die UEBERSICHT sagt es
 PRIVAT_DATEI = re.compile(r'(^|/)fahrten\.json')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst
 
 
@@ -721,7 +724,7 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
     info = {'version': VERSION, 'tage': tage, 'von': _iso(von) if tage is not None else 'alles', 'bis': _iso(jetzt),
             'protokoll_tage': n_tage, 'quellen': sorted(texte), 'app_starts': [_iso(x) for x in app_starts[-20:]],
             'stellt': None if stellt is None else stellt_n, 'stellt_ab': min((str(e.get('um')) for e in stellt or ()), default=None), 'stellt_fehlt': len(stellt_fehlt),
-            'geschwaerzt': g.n, 'herausgenommen': pk.raus, 'weitergabe': _w.VERSION, 'namen_ersetzt': w.n, 'nutzer_n': w.zahl.get('nutzer', 0), 'namen_aus_ha': kopf is not None, 'namen_allein': w.allein, 'luecken_n': sum(len(e['luecken']) for e in lu.values()),
+            'geschwaerzt': g.n, 'herausgenommen': pk.raus, 'autos': pk.autos, 'weitergabe': _w.VERSION, 'namen_ersetzt': w.n, 'nutzer_n': w.zahl.get('nutzer', 0), 'namen_aus_ha': kopf is not None, 'namen_allein': w.allein, 'luecken_n': sum(len(e['luecken']) for e in lu.values()),
             'abgebrochen_n': sum(len(e['abgebrochen']) for e in lu.values())}
     pk.dazu('UEBERSICHT.txt', uebersicht(info, lu, fa, pk.fehlt).encode('utf-8'), 'uebersicht', '', jetzt, pflicht=True)
     pk.dazu('FEHLT.txt', ('\n'.join(pk.fehlt) + '\n' if pk.fehlt else 'nichts\n').encode('utf-8'), 'fehlt', '', jetzt, pflicht=True)
@@ -751,7 +754,10 @@ def uebersicht(info, lu, fa, fehlt):
          'Geschwaerzte Stellen: %d . herausgenommene Dateien (Geheimnis gefunden): %d' % (info['geschwaerzt'], info['herausgenommen']),
          ('Zum Weitergeben: Personen heissen Nutzer 1, Nutzer 2, ..., der Standort steht nur auf rund 10 km genau (%d Stellen ersetzt)'
           if info['namen_aus_ha'] else 'VOR DEM WEITERGEBEN DURCHSEHEN: Namen koennen noch darin stehen, die Integration ist aelter als die App (%d Stellen ersetzt)')
-         % info['namen_ersetzt'] + _w.allein_satz(info['namen_allein']), '']
+         % info['namen_ersetzt'] + _w.allein_satz(info['namen_allein'])]
+    if info.get('autos'):
+        z.append('Enthalten sind auch die Zeiten, zu denen ein Auto an der Wallbox steckte oder fehlte. Daran laesst sich erkennen, wann jemand unterwegs ist.')
+    z.append('')
     wichtig = [x for x in fa if x[1] != '-' and (x[0].endswith(('start.py', 'motor.py', 'verteiler.py', 'waechter.py', 'treiber_geraet.py', 'protokoll.py'))
                                                  or '/kette/' not in '/' + x[0])][:25]
     z.append('Fassungen (Auszug; alle mit md5 in FASSUNGEN.tsv):')

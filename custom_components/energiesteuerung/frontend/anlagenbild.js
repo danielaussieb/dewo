@@ -756,9 +756,9 @@ const KACHEL = {
             (v) => (v.s("verbunden") === "on" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
   waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#e8820c", bild: "wp", kurve: ["#haupt"],
     zahl: (v) => fW(v.n(v.hf)),
-    wort: (v) => (wpLaeuft(v) ? "l\u00e4uft" : "steht"),
+    wort: (v) => (!wpLaeuft(v) ? "steht" : v.s("kuehlt") === "on" ? "k\u00fchlt" : "l\u00e4uft"),   // KUEHLT_WORT_V1
     ton: (v) => (wpLaeuft(v) ? "gruen" : ""),
-    ohne: (v) => ({ on: "l\u00e4uft", off: "steht" })[v.s("laeuft")] || "",
+    ohne: (v) => (v.s("laeuft") === "on" && v.s("kuehlt") === "on" ? "k\u00fchlt" : ({ on: "l\u00e4uft", off: "steht" })[v.s("laeuft")] || ""),
     unter: [(v) => v.t("speicher_c", (w) => "Puffer (WP-F\u00fchler) " + fC(w.n), "Puffer (WP-F\u00fchler)"),
             (v) => v.t("ruecklauf_c", (w) => "R\u00fccklauf " + fC(w.n), "R\u00fccklauf"),
             (v) => v.t("freigabe", (w) => "Freigabe " + (ROH_WORT[w.s] || w.s), "Freigabe")] },

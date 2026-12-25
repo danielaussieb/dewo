@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.51.0 (Integration) und 0.54.0 (App)
+
+- **Einrichtung:** Jeder Schritt zeigt, die wievielte seiner Seiten du gerade siehst und was danach kommt.
+- **W&auml;rmepumpe &uuml;ber evcc:** Stellt evcc die W&auml;rmepumpe, gibt es in Home Assistant jetzt auch daf&uuml;r ein Fenster mit Zustand und Grund.
+- **Zeitplan:** Das Diagramm nennt das Ende der Akku-Sperre auf die Viertelstunde genau, wie der Satz am Akku.
+- **Einrichtung:** Die Frage, wer den Hausakku sonst noch steuert, nennt jetzt auch die App des Stromanbieters.
+- **Karte und Kachel der Haushaltsger&auml;te:** Beide zeigen denselben Vorschlag f&uuml;r den Start wie die App.
+- **Einrichtung, zur&uuml;ckbl&auml;ttern:** Wer einen Sensor oder die Solar-Prognose selbst gew&auml;hlt hat, beh&auml;lt seine Wahl, auch wenn danach evcc dazukommt.
+- **Einrichtung mit zwei W&auml;rmepumpen oder einer zweiten Heizung:** Ein Hinweis sagt, womit die App rechnet und was sie nicht tut.
+- **Konfigurieren, W&auml;rmequelle:** Wurde sie nie angegeben, steht dort nicht mehr &bdquo;Erdreich&ldquo;, und die Auswahl l&auml;sst sich speichern.
+- **Einrichtung mit evcc:** Wer die Adresse von evcc am Ende selbst eingetippt hat, bekommt keine falsche Fehlermeldung mehr.
+- **Schalt-Test:** Wartet er noch auf etwas, erscheint &bdquo;Jetzt testen&ldquo; von selbst, sobald es geht.
+- **Ladepumpe (bisher Umw&auml;lzpumpe):** Beim Hinzuf&uuml;gen gibt es nur noch vier Fragen, die passende Temperatur ist vorgeschlagen, und der Plan rechnet mit derselben.
+- **Umbenannte Sensoren:** Benennst du einen Sensor in Home Assistant um, &uuml;bernimmt die App den neuen Namen nach etwa einer halben Minute von selbst und sagt es dir. Schalter und Regler, die sie stellt, w&auml;hlst du weiterhin selbst neu aus.
+
 ## 1.50.0 (Integration) und 0.53.0 (App)
 
 - **F&auml;llt die App aus,** nimmt die Integration auch die Preisgrenze zur&uuml;ck, die die App in evcc gesetzt hat.

@@ -1990,9 +1990,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const tt = jetzt ? this._jetzt - 1 : t, q = l.find((s) => s.a <= tt && tt < s.b);
       return q ? q.k : "";
     };
-    const gesperrtBis = () => {   // Ende der Sperre auf die Stunde; kurze Unterbrechungen beenden sie
+    const gesperrtBis = () => {   // HALT_UHR_V1: Ende der Sperre auf das Viertel genau, wie im Satz am Akku; kurze Unterbrechungen beenden sie
       const tt = jetzt ? this._jetzt + 1 : t, q = ((this._zst && this._zst.akku) || []).find((s) => s.k === "gesperrt" && s.a <= tt && tt < s.b);
-      return q && q.b - tt > 1800000 && q.b < this._geo.T1 ? " bis " + uhrVoll(q.b) + " Uhr" : "";
+      return q && q.b - tt > 1800000 && q.b < this._geo.T1 ? " bis " + (new Date(q.b).getMinutes() ? hm(q.b) : uhrVoll(q.b) + " Uhr") : "";
     };
     // Akku
     if (hat("akku")) {

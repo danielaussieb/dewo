@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V18'   # V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V19'   # V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -184,6 +184,9 @@ def _freigabe(g):
     ut = None
     if isinstance(ue, dict):
         ein = [w for w in (_zahl(x) for x in _l(ue.get('ein_w'))) if w is not None]
+        K, le = _l(_d(g.get('schalten')).get('kontakte')), [_zahl(x) for x in _l(_d(g.get('leistung')).get('w'))]
+        if ein and ue.get('bezug_zaehlt') is True and len(K) == len(le) == len(ein) and None not in le and len({str(_d(k).get('ziel')) for k in K}) > 1:   # KONTAKT_EINZELN_V1 (treiber_geraet.py): der kleinste laeuft allein schon ab dem, was er selbst braucht
+            ein[0] = max(min(le), ein[0] - (max(le) - min(le)))
         ut = 'nur mit %s ab %s' % (UEBERSCHUSS, _mit(ein[0], 'W')) if ein else 'nur mit ' + UEBERSCHUSS
     return f, immer, ut
 
@@ -298,8 +301,7 @@ def erwartung(g):
 
 def _waerme_verschieben(g, z, werte, N):
     q, zz = _gruppe_name(z.get('quelle'), 'Quelle'), _gruppe_name(z.get('ziel'), 'Ziel')
-    stumm = _plan_schweigt(g)
-    g = _ohne_plan(g) if stumm else g
+    g = _ohne_plan(g) if _plan_schweigt(g) else g
     h = _d(z.get('hoechstens'))
     hn, hg = wert(h.get('noetig'), werte), wert(h.get('gern'), werte)
     gg = _l(h.get('gern_gueltig'))
@@ -318,8 +320,7 @@ def _waerme_verschieben(g, z, werte, N):
     u = ('nur bei mindestens %s Grad Unterschied' % zahl_text(gf)) if gf is not None else 'nur bei einstellbarem Unterschied'
     if ut:
         u += ', ' + ut
-    nie = ' F%sr mehr, bis %s, ist keine Stromquelle gew%shlt, zum Beispiel %s.' % (UE, _mit(hg, GRAD_C), AE, UEBERSCHUSS) if stumm and not f and immer and hg is not None and hn is not None and hg > hn else ''
-    return '%s bringt W%srme %s %s: %s %s %s.%s' % (N, AE, ORT_KLAR.get(q, ('von ' + q,))[0], ORT_KLAR.get(zz, ('', 'nach ' + zz))[1], ', '.join(teile), STRICH, u, nie)
+    return '%s bringt W%srme %s %s: %s %s %s.' % (N, AE, ORT_KLAR.get(q, ('von ' + q,))[0], ORT_KLAR.get(zz, ('', 'nach ' + zz))[1], ', '.join(teile), STRICH, u)
 
 
 def _bedingung_wahr(b, werte):
@@ -393,9 +394,18 @@ def _fertig_bis(z, werte):   # FRIST_SATZ_V1: ', fertig bis 12:00 Uhr'; mit Rege
     R = z.get('fertig_regeln') if isinstance(z.get('fertig_regeln'), list) else []
     L = sorted((_uhr(_d(r).get('ab'), None) or '', _uhr(_d(r).get('bis'), None) or '') for r in R)
     if L and all(a and b for a, b in L):
+        B = sorted({b for _a, b in L})
+        if len(B) > 1 and (len(L) > 2 or all(b == L[(i + 1) % len(L)][0] for i, (_a, b) in enumerate(L))):   # FRIST_KURZ_V1: schliessen die Regeln aneinander an, gilt immer die naechste ihrer Uhrzeiten
+            luecke = any(b != L[(i + 1) % len(L)][0] for i, (_a, b) in enumerate(L))
+            return ', fertig bis %s oder %s Uhr (%s)' % (', '.join(B[:-1]), B[-1], 'je nachdem, wann es startbereit ist' if luecke else 'was zuerst kommt')
         return ', fertig ' + ', '.join('bis %s Uhr (startbereit ab %s Uhr)' % (b, a) for a, b in L)
     fb = _uhr(z.get('fertig_bis'), werte)
     return ', fertig bis %s Uhr' % fb if fb else ''
+
+
+def _start_zeiten(z):   # START_ZEITEN_V1: ' Die Steuerung startet es nur 07:00 bis 21:00 Uhr.'
+    S = z.get('start_zeiten') if isinstance(z.get('start_zeiten'), list) else []
+    return ' Die Steuerung startet es nur %s Uhr.' % ' und '.join('%s bis %s' % (p[0], p[1]) for p in S) if S else ''
 
 
 def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
@@ -404,8 +414,8 @@ def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
     if k is not None:
         s += ' (etwa %s)' % _mit(k, 'kWh')
     if SATZ_V5 and z.get('start_erkennen') is True:
-        return s + '. Von Hand gestartet: die Steuerung schaltet den Stecker kurz aus und zur g%snstigsten Zeit wieder ein.' % UE
-    return s + '. Ohne Anmeldung bleibt der Stecker an.'
+        return s + '. Von Hand gestartet: die Steuerung schaltet den Stecker kurz aus und zur g%snstigsten Zeit wieder ein.' % UE + _start_zeiten(z)
+    return s + '. Ohne Anmeldung bleibt der Stecker an.' + _start_zeiten(z)
 
 
 def _einmal_fernstart(g, z, werte, N):   # SATZ_V5 HAUSHALT_START_V1: modus fernstart
@@ -413,7 +423,7 @@ def _einmal_fernstart(g, z, werte, N):   # SATZ_V5 HAUSHALT_START_V1: modus fern
     s = '%s: Programm w%shlen und Fernstart am Ger%st einschalten %s die Steuerung startet es zur g%snstigsten Zeit' % (N, AE, AE, STRICH, UE) + _fertig_bis(z, werte)
     if k is not None:
         s += ' (etwa %s)' % _mit(k, 'kWh')
-    return s + '.'
+    return s + '.' + _start_zeiten(z)
 
 
 def _anmeldung_satz(g, anmeldung):   # SATZ_V2: die laufende Anmeldung als eigener Satz
@@ -628,6 +638,7 @@ GRUENDE = [
     (r'ausserhalb der Zeitfenster', 'au' + SZ + 'erhalb der erlaubten Zeit'),
     (r'aus von Hand: (.+) -- Normalzustand \(an\)', 'Steuerung von Hand aus ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
     (r'aus von Hand: (.+)', 'Steuerung von Hand aus ({1})'),
+    (r'gesperrt: (.+) -- startet erst wieder in den erlaubten Zeiten', 'gesperrt ({1}) ' + STRICH + ' startet erst wieder in den erlaubten Zeiten'),   # START_ZEITEN_V1
     (r'gesperrt: (.+) -- Normalzustand \(an\)', 'gesperrt ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
     (r'gesperrt: (.+)', 'gesperrt ({1})'),
     (r'\w+ unlesbar', 'ein Temperaturf' + UE + 'hler ist nicht lesbar'),
@@ -723,6 +734,7 @@ GRUENDE = [
     (r'nicht gestartet: Geraet nicht mehr startbereit -- .*', 'nicht gestartet: Ger' + AE + 't nicht mehr startbereit ' + STRICH + ' bitte Programm w' + AE + 'hlen und Fernstart einschalten'),
     (r'Frist ' + GRUND_HM + r' erreicht, Geraet nicht startbereit -- .*', 'm' + UE + 'sste jetzt starten, ist aber nicht startbereit ' + STRICH + ' bitte am Ger' + AE + 't starten'),
     (r'eben uebernommen -- startet fruehestens in einer Minute', 'eben ' + UE + 'bernommen ' + STRICH + ' startet gleich, am Ger' + AE + 't l' + AE + 'sst sich noch umw' + AE + 'hlen'),
+    (r'wartet -- die App startet es nur (\d\d:\d\d bis \d\d:\d\d(?: und \d\d:\d\d bis \d\d:\d\d)*) Uhr', 'wartet ' + STRICH + ' die App startet das Ger' + AE + 't nur von {1} Uhr'),   # START_ZEITEN_V1
     (r'wartet -- Geraet nicht startbereit: .*', 'nicht startbereit ' + STRICH + ' Programm w' + AE + 'hlen und Fernstart am Ger' + AE + 't einschalten'),
     # -- Fernstart mit Programm und Wecken (FS_PROGRAMM_V1, VERPASST_V1)
     (r'Start gesendet um ' + GRUND_HM + r' -- wartet auf den Anlauf \(.*\)', 'Start um {1} Uhr gesendet ' + STRICH + ' wartet, bis das Ger' + AE + 't anl' + AE + 'uft'),
@@ -784,6 +796,7 @@ GRUENDE = [
     (r'frei nicht mehr stellbar: die Waermepumpe wird erst wieder eingeschaltet.*', 'wird gerade wieder eingeschaltet'),
     (r'gesperrt ohne Griff sperren -- .*', 'der Plan braucht sie gerade nicht ' + STRICH + ' sie arbeitet von selbst'),
     (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*', 'l' + AE + 'sst sich gerade nicht wie geplant stellen'),
+    (r'Laufzeit \S+ wird nach dem Umschalten nicht bedienbar -- naechster Versuch in (\d+) min', 'das Ger' + AE + 't nimmt die Laufzeit nicht an ' + STRICH + ' n' + AE + 'chster Versuch in {1} Minuten, unter Konfigurieren geht es auch ohne'),   # GERAET_RUECKFALL_V1
     (r'\S+ wird nach dem Umschalten nicht bedienbar -- naechster Versuch in (\d+) min', 'das Ger' + AE + 't nimmt den Wert nicht an ' + STRICH + ' n' + AE + 'chster Versuch in {1} Minuten'),
     (r'PAUSE: Handvorrang -- .*', 'von Hand verstellt ' + STRICH + ' die Steuerung wartet'),
     (r'PAUSE: die Steuerung war .* aus, in der Zeit wurde das Geraet umgestellt', 'umgestellt, w' + AE + 'hrend die Steuerung aus war'),
@@ -791,6 +804,22 @@ GRUENDE = [
     (r'(?:SCHUTZ: )?Herzschlag: Ablauf vorbei.*', 'die Steuerung war unterbrochen ' + STRICH + ' zur' + UE + 'ck auf den Grundwert'),
     (r'die Zeile ab \S+ hat der Ablauf schon beendet -- .*', 'die Steuerung war unterbrochen ' + STRICH + ' weiter mit dem n' + AE + 'chsten Schritt des Plans'),
     (r'(?:STOPP: )?FREMD: .*', 'die App stellt hier gerade nicht: etwas anderes ist zust' + AE + 'ndig'),
+    (r'Stellweg \S+ meldet FEHLER.*', 'der Plan konnte daf' + UE + 'r gerade nichts rechnen ' + STRICH + ' so lange stellt die App es auf normal'),   # TEIL_FEHLT_V1
+    (r'NICHT GESTELLT: Stellweg sg_ready fehlt in der Absicht.*', 'im Plan steht sie gerade nicht ' + STRICH + ' die App l' + AE + 'sst sie, wie sie ist'),
+    # -- Waermepumpe ueber evcc (EVCC_FENSTER_V1; die Texte stehen in basis/treiber_evcc.py EvccWaerme)
+    (r'evcc: evcc regelt den Waerme-Ladepunkt \d+ selbst .*', 'gerade regelt evcc sie selbst ' + STRICH + ' damit die App sie steuert, dort bitte auf Aus stellen'),
+    (r'evcc: evcc-Optimierer .*', 'der Optimierer von evcc steuert sie ' + STRICH + ' bitte dort ausschalten'),
+    (r'evcc: Aenderungen von aussen.*', 'etwas anderes verstellt sie in evcc ' + STRICH + ' eine Automation oder jemand von Hand'),
+    (r'evcc: in evcc stehen (\d+) Waermeerzeuger, .*', 'in evcc stehen {1} W' + AE + 'rmeerzeuger ' + STRICH + ' bitte in der Einrichtung w' + AE + 'hlen, welcher die ' + WP_ + ' ist'),
+    (r'evcc: in evcc heissen zwei Waermeerzeuger (".*"), .*', 'in evcc hei' + SZ + 'en zwei W' + AE + 'rmeerzeuger {1} ' + STRICH + ' bitte dort verschieden benennen'),
+    (r'evcc: in evcc fehlt der Waermeerzeuger (".*"), .*', 'in evcc fehlt der W' + AE + 'rmeerzeuger {1} ' + STRICH + ' bitte in der Einrichtung w' + AE + 'hlen'),
+    (r'evcc: in evcc heisst der Waermeerzeuger jetzt (".*"), .*', 'in evcc hei' + SZ + 't der W' + AE + 'rmeerzeuger jetzt {1} ' + STRICH + ' bitte in der Einrichtung w' + AE + 'hlen'),
+    (r'evcc: (".*") ist in evcc deaktiviert, .*', '{1} ist in evcc deaktiviert ' + STRICH + ' bitte dort aktivieren oder in der Einrichtung w' + AE + 'hlen'),
+    (r'evcc: (?:bitte jedem Waermeerzeuger in evcc einen eigenen Namen geben|in evcc hat der Waermeerzeuger keinen Namen), .*', 'bitte jedem W' + AE + 'rmeerzeuger in evcc einen eigenen Namen geben, dann in der Einrichtung w' + AE + 'hlen'),
+    (r'evcc: bitte den laufenden Waermeerzeuger in evcc ausschalten, .*', 'bitte den laufenden W' + AE + 'rmeerzeuger in evcc ausschalten, vermutlich hat ihn die App eingeschaltet'),
+    (r'evcc: (?:kein Waerme-Ladepunkt in evcc|Ladepunkt \d+ ist kein Waerme-Ladepunkt.*)', 'in evcc ist keine ' + WP_ + ' eingerichtet'),
+    (r'evcc: (?:evcc nicht erreichbar.*|evcc /api/state.*|evcc meldet noch nicht.*|(?!(?:Value|Key|Type|Attribute)Error|Schreiben|Zuruecklesen|Beenden|Rahmen|Normalzustand|Geraete)[A-Z]\w+: .*)', 'gerade antwortet evcc nicht'),
+    (r'evcc: .*', 'gerade nimmt evcc die Vorgabe nicht an'),
     (r'(?:STOPP: )?TEST: Stellweg-Test laeuft bis (\d\d:\d\d).*', 'der Schalt-Test l' + AE + 'uft ' + STRICH + ' sp' + AE + 'testens ab {1} Uhr regelt die App wieder selbst'),   # NOCH_EINMAL_V1: der Test am scharfen Geraet
 ]
 _GRUENDE_RE = None
@@ -920,9 +949,8 @@ ERWARTET = {
 
 # Vorlagen des Katalogs mit festem Satz (nur Woerter des Katalogs, kein Standort)
 ERWARTET_VORLAGE = {
-    'umwaelzpumpe': 'Umw\u00e4lzpumpe bringt W\u00e4rme von Quelle nach Ziel: immer bis 45 \u00b0C \u2013 nur bei '
-                    'mindestens 5 Grad Unterschied. F\u00fcr mehr, bis 55 \u00b0C, ist keine Stromquelle '
-                    'gew\u00e4hlt, zum Beispiel PV-\u00dcberschuss. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
+    'umwaelzpumpe': 'Ladepumpe bringt W\u00e4rme von Quelle nach Ziel: immer bis 52 \u00b0C \u2013 nur bei '
+                    'mindestens 5 Grad Unterschied. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
     'haushaltsgeraet_stecker': 'Haushaltsger\u00e4t: die Steuerung sucht die beste Startzeit, fertig bis 18:00 Uhr (etwa 1 kWh) \u2013 sie empfiehlt nur '
                                'und schaltet nicht selbst.',
     'nachtspeicher': 'Nachtspeicherheizung l\u00e4dt nach Plan in den g\u00fcnstigen Stunden. Ohne Plan bleibt der Strom an. L\u00e4uft mindestens 10 Minuten am St\u00fcck, '
@@ -1180,6 +1208,7 @@ def selbsttest():
                       ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand (an))', 'L\u00e4uft ohne Steuerung'),
                       ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand)', 'L\u00e4uft ohne Steuerung'),
                       ('keine Anmeldung -- Normalzustand (an); Leistung unlesbar, Start nicht erkennbar', 'Nicht angemeldet \u2013 Stecker an; Leistung nicht lesbar \u2013 Start nicht erkennbar'),
+                      ('Stellweg sg_ready meldet FEHLER: sg_ready nicht gerechnet (Programmfehler)', 'Der Plan konnte daf\u00fcr gerade nichts rechnen \u2013 so lange stellt die App es auf normal'),
                       ('STOPP: TEST: Stellweg-Test laeuft bis 14:24 -- nichts gestellt -- stellt nicht', 'Der Schalt-Test l\u00e4uft \u2013 sp\u00e4testens ab 14:24 Uhr regelt die App wieder selbst'),
                       ('Start erkannt (1450 W) -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
                       ('Start erkannt -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
@@ -1193,6 +1222,8 @@ def selbsttest():
                        'M\u00fcsste jetzt starten, ist aber nicht startbereit \u2013 bitte am Ger\u00e4t starten'),
                       ('bis 18:00 nicht mehr zu schaffen -- wartet auf die naechste Frist', 'Bis 18:00 Uhr nicht mehr zu schaffen \u2013 nimmt gleich die n\u00e4chste Frist'),
                       ('eben uebernommen -- startet fruehestens in einer Minute', 'Eben \u00fcbernommen \u2013 startet gleich, am Ger\u00e4t l\u00e4sst sich noch umw\u00e4hlen'),
+                      ('wartet -- die App startet es nur 11:00 bis 13:00 und 20:00 bis 06:00 Uhr', 'Wartet \u2013 die App startet das Ger\u00e4t nur von 11:00 bis 13:00 und 20:00 bis 06:00 Uhr'),
+                      ('gesperrt: Tor vermutet -- startet erst wieder in den erlaubten Zeiten', 'Gesperrt (Tor vermutlich offen) \u2013 startet erst wieder in den erlaubten Zeiten'),
                       ('wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (Status off)',
                        'Nicht startbereit \u2013 Programm w\u00e4hlen und Fernstart am Ger\u00e4t einschalten'),
                       ('Start gesendet um 02:11 -- wartet auf den Anlauf (Status off)', 'Start um 02:11 Uhr gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),
@@ -1220,6 +1251,10 @@ def selbsttest():
     fm_ = lambda R_, m_='fernstart': satz(dict(fs_g, ziel=dict(fs_g['ziel'], modus=m_, fertig_regeln=R_)))   # noqa: E731
     pr(all(', fertig bis 12:00 Uhr (startbereit ab 06:00 Uhr), bis 06:00 Uhr (startbereit ab 18:00 Uhr) (etwa 1 kWh)' in fm_(fr_, m_) and '17:00' not in fm_(fr_, m_) for m_ in ('fernstart', 'start_planen'))
        and 'fertig bis 12:00 Uhr' in fm_(fr_[1:]) and all('fertig bis 17:00 Uhr' in fm_(x_) for x_ in ([], None, [{'ab': 'x', 'bis': '06:00'}], ['x'])), 'FRIST_SATZ_V1 Fristen je Tageszeit im Satz: %s' % fm_(fr_))
+    dr_ = [{'ab': '06:00', 'bis': '12:00'}, {'ab': '12:00', 'bis': '18:00'}, {'ab': '18:00', 'bis': '06:00'}]
+    pr(all(', fertig bis 06:00, 12:00 oder 18:00 Uhr (was zuerst kommt) (etwa 1 kWh)' in fm_(dr_, m_) and len(fm_(dr_, m_)) < 220 for m_ in ('fernstart', 'start_planen'))
+       and ', fertig bis 06:00 oder 18:00 Uhr (was zuerst kommt)' in fm_([{'ab': '06:00', 'bis': '18:00'}, {'ab': '18:00', 'bis': '06:00'}])
+       and ', fertig bis 06:00, 12:00 oder 17:00 Uhr (je nachdem, wann es startbereit ist)' in fm_([dr_[0], dict(dr_[1], bis='17:00'), dr_[2]]), 'FRIST_KURZ_V1 drei Fristen: ein kurzer Satz (%s)' % fm_(dr_))
     pr([_anmeldung_satz(dict(fs_g, ziel=dict(fs_g['ziel'], fertig_regeln=fr_)), x_) for x_ in ({}, {'frist': '2026-12-24T06:00:00+01:00'})] == ['Angemeldet.', 'Angemeldet, fertig bis 06:00 Uhr.'],
        'FRIST_SATZ_V1 mit Regeln nennt die Anmeldung nie die feste Uhrzeit')
     pr(_anmeldung_satz(fs_g, {'fertig_bis': '2026-12-20T17:00:00+01:00'}) == 'Angemeldet, fertig bis 17:00 Uhr.', 'SATZ_V5 Anmeldung auch bei fernstart')
@@ -1230,6 +1265,9 @@ def selbsttest():
         'hoechstens': {'noetig': {'entity': None, 'vorgabe': 45}, 'gern': {'entity': None, 'vorgabe': 55}}}, **k.pop('ziel', {})),
         'woraus': {'noetig': {'immer': k.pop('immer', True)}, 'gern': dict({'absicht': True, 'wenn': [], 'ueberschuss': None}, **k)}}
     kalt_ = 'L' + AE + 'uft, wenn die kalte Seite unter 45 \u00b0C liegt und die warme Seite mindestens 5 Grad w' + AE + 'rmer ist'
+    zk_ = lambda b_, z_: _freigabe({'schalten': {'kontakte': [{'ziel': 'u'}, {'ziel': z_}]}, 'leistung': {'w': [500, 1500]}, 'woraus': {'gern': {'ueberschuss': {'ein_w': [1650, 2200], 'bezug_zaehlt': b_}}}})[2]   # noqa: E731
+    pr([zk_(*x_).split(' ab ')[1] for x_ in ((True, 'o'), (True, 'u'), (None, 'o'))] == [_mit(650, 'W'), _mit(1650, 'W'), _mit(1650, 'W')],
+       'KONTAKT_EINZELN_V1 zwei Schalter mit eigenem Fuehler: der Satz nennt, ab wann der kleinere laeuft (%s)' % zk_(True, 'o'))
     ue_ = {'ein_w': [40], 'aus_w': [28], 'bezug_zaehlt': True}
     pr(erwartung(up_()) == kalt_ + '.', 'PUMPE_ERWARTET_V1 die Temperaturen, bei denen sie laeuft: %s' % erwartung(up_()))
     pr(erwartung(up_(ueberschuss=ue_)) == kalt_ + '. Bis 55 \u00b0C mit genug ' + UEBERSCHUSS + '.', 'PUMPE_ERWARTET_V1 mit Ueberschuss auch hoeher: %s' % erwartung(up_(ueberschuss=ue_)))
@@ -1245,6 +1283,8 @@ def selbsttest():
            'woraus': {'gern': {'wenn': [{'text': 'Kreis heizt'}, {'text': 'Fest'}]}}, 'schutz': {'freigabe': {'text': 'X Manager aus'}, 'sperren': [{'text': 'Tor vermutet'}, {'text': 'Frost'}]}}
     pr(satz(gl_) == 'L bringt W\u00e4rme vom Heizraum nach Dachboden: wenn der Heizkreis l\u00e4uft oder bei Fest bis 16 \u00b0C \u2013 nur bei mindestens 4 Grad Unterschied. '
        'Nie bei: Automatik aus, Tor vermutlich offen, Frost.', 'BEDINGUNG_KLAR_V1 Satz: %s' % satz(gl_))
+    k_ = grund_klartext('Laufzeit number.x_hb wird nach dem Umschalten nicht bedienbar -- naechster Versuch in 6 min')
+    pr('Laufzeit' in k_ and '6 Minuten' in k_ and 'Konfigurieren' in k_, 'GERAET_RUECKFALL_V1 Grund: %s' % k_)
     pr(grund_klartext('gesperrt: Tor vermutet') == 'Gesperrt (Tor vermutlich offen)', 'BEDINGUNG_KLAR_V1 Grund: %s' % grund_klartext('gesperrt: Tor vermutet'))
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
     sb_ = satz({'name': 'WW', 'ziel': {'art': 'temperatur_halten', 'fuehler': [], 'soll': 55, 'hysterese_k': 5},
@@ -1325,7 +1365,7 @@ MUTANTEN = [
      "        ut = 'nur mit Ueberschuss'", 'Wort nicht aus der Wortliste'),
     ("        if 'akku_reserve' in w:\n", "        if 'akku_reserve' in z:\n", 'WP: Akku-Untergrenze fehlt'),
     ("        teile.append('immer ' + _bis(hn))", "        teile.append('immer ' + _bis(hg))", 'Waerme verschieben: falsche Grenze'),
-    ("    stumm = _plan_schweigt(g)\n", "    stumm = False\n", 'PUMPE_ERWARTET_V1: der Satz verspricht den Plan'),
+    ("    g = _ohne_plan(g) if _plan_schweigt(g) else g\n", "", 'PUMPE_ERWARTET_V1: der Satz verspricht den Plan'),
     ("isinstance(v, dict) and v.get('entity') else wert(v)", "False else wert(v)", 'PUMPE_ERWARTET_V1: Vorgabe statt Regler'),
     ("        if not immer and not womit:\n", "        if False:\n", 'PUMPE_ERWARTET_V1: laeuft nie bleibt ungesagt'),
     ("    return gleich if b['op'] == '==' else not gleich", "    return not gleich if b['op'] == '==' else gleich", 'Bedingung verdreht'),

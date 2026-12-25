@@ -22,7 +22,10 @@ weil diese Entities keine nennen. Eine Zusatzangabe bewegt in Home Assistant nur
 Rueckweg: Schalter NORM in basis/anlage.py auf False (dann gilt keine Normierung; ent() wie vor NORM_V1).
 """
 import datetime as _dt
+import functools
 import math
+import re
+import unicodedata
 
 FASSUNG = 'NORM_V1'
 PRAEFIX = 'sensor.es_norm_'
@@ -563,11 +566,59 @@ def reihe(schluessel, form, eintrag, reihen, einheiten=None, tz=None):
     return dedup
 
 
+# ---------------------------------------------------------------- Rollen aus einem Text (KUEHLT_TOR_V1)
+_UML = {0xe4: 'a', 0xf6: 'o', 0xfc: 'u', 0xdf: 'ss'}   # wie anlage._UML: so bildet HA eine Kennung aus dem Namen
+_TEXT_NICHT = (' not ', ' no ', ' nicht ', ' kein ', ' keine ')   # "Not heating", "heizt nicht"
+
+
+@functools.lru_cache(maxsize=8192)
+def _text_fein(text):
+    """VORSCHLAG_FLOTT_V2: ein Zustandstext bzw. Wort des Katalogs gefaltet, gemerkt -- jeder Sensor fragt dieselben."""
+    return ' %s ' % ' '.join(re.sub(r'[^0-9a-z]+', ' ', unicodedata.normalize('NFC', text).lower().translate(_UML)).split())
+
+
+def text_art(x, T):
+    """ZUSTAND_TEXT_V1, rein: 'an', 'aus' oder None (kennt die App nicht) fuer den Text x nach den Worten T des Katalogs; T sonst = aus: ein fremder Text heisst nur, dass diese Rolle nicht gilt.
+    T ohne: Worte, die nur das Geraet nennen ("heat pump cooling" heizt nicht)."""
+    y = _text_fein(str(x))
+    for w in T.get('ohne') or ():
+        y = y.replace(_text_fein(str(w)), ' ')
+    if any(w in y for w in _TEXT_NICHT):
+        return 'aus'
+    n = next((n for n in ('aus', 'offen', 'an') if any(_text_fein(str(w)) in y for w in T.get(n) or ())), T.get('sonst'))
+    return n if n != 'offen' else None
+
+
+def rollen_aus_text(s, katalog):
+    """KUEHLT_TEXT_V1: meldet ein Haus den Verdichter als Text ("heating", "cooling"), sagt derselbe Text auch, ob die Waermepumpe kuehlt. Dann traegt der Standort s die freiwillige Rolle
+    (Katalog aus_text) von selbst, auch an einem Haus, das laengst eingerichtet ist. Eine eigene Zuordnung geht vor; die Datei bleibt, wie sie ist. Rein; ohne das alles s selbst. Wirft nie."""
+    try:
+        N = s.get('normierung') if isinstance(s.get('dinge'), list) else None
+        if not isinstance(N, dict) or not any(isinstance(f, dict) and f.get('an_wenn_text') for f in N.values()):
+            return s
+        for k, e in katalog['eintraege'].items():
+            q = e.get('aus_text')
+            f = N.get(q) if q else None
+            if not isinstance(f, dict) or k in N or not isinstance(f.get('quelle'), str):
+                continue
+            L = [x for x in f.get('an_wenn_text') or () if text_art(x, e['zustand_text']) == 'an']
+            i = next((i for i, d in enumerate(s['dinge']) if d.get('platz') == e['platz'] and not d['rollen'].get(e['feld'])), None)
+            if not L or i is None:
+                continue
+            D = list(s['dinge'])
+            D[i] = dict(D[i], rollen=dict(D[i]['rollen'], **{e['feld']: rolle_wert(k, e)}))
+            N = dict(N, **{k: {'quelle': f['quelle'], 'an_wenn_text': L}})
+            s = dict(s, dinge=D, normierung=N)
+    except Exception:
+        pass
+    return s
+
+
 # ---------------------------------------------------------------- HA-Formen fuer Tor und basis/ha.py (VERLAUF_V1)
 def spec_aus(anlage, katalog):
     """anlage.json und katalog.json (dicts) -> {norm_eid: (schluessel, form, eintrag)} -- fuer Leser ohne basis.anlage (das Lesetor).
     Nur die Normierung selbst; ob die Rolle auf ihre Norm-Entity zeigt, prueft basis.anlage.pruefe()."""
-    N = anlage.get('normierung') if isinstance(anlage, dict) else None
+    N = rollen_aus_text(anlage, katalog).get('normierung') if isinstance(anlage, dict) else None   # KUEHLT_TOR_V1: auch die Rollen, die der Planer von selbst kennt
     K = (katalog.get('eintraege') if isinstance(katalog, dict) else None) or {}
     if not isinstance(N, dict):
         return {}
@@ -822,6 +873,13 @@ def selbsttest():
     SP = spec_aus({'normierung': {'netz.w': {'paar': ['sensor.ab', 'sensor.su']}, 'wp.verdichter': {'quelle': 'sensor.hz', 'an_wenn': {'op': '>', 'wert': 5}}}},
                   {'eintraege': {'netz.w': W, 'wp.verdichter': VD}})
     ck(sorted(SP) == ['binary_sensor.es_norm_wp_verdichter', 'sensor.es_norm_netz_w'], 'spec_aus %s' % sorted(SP))
+    # KUEHLT_TOR_V1
+    KK = {'eintraege': {'wp.verdichter': VD, 'wp.kuehlt': {'gruppe': 'rolle', 'domain': ['binary_sensor'], 'platz': 'waermepumpe', 'feld': 'kuehlt', 'aus_text': 'wp.verdichter',
+                                                           'zustand_text': {'ohne': ['heat pump'], 'an': ['cooling'], 'aus': ['off', 'heat', 'dhw'], 'offen': ['passive'], 'sonst': 'aus'}}}}
+    AK = lambda L, **r: {'dinge': [{'platz': 'waermepumpe', 'rollen': dict({'laeuft': 'binary_sensor.es_norm_wp_verdichter'}, **r)}], 'normierung': {'wp.verdichter': {'quelle': 'sensor.t', 'an_wenn_text': L}}}
+    SK = spec_aus(AK(['heating', 'cooling', 'heat_cool', 'DHW + cooling', 'Heat pump cooling', 'passive cooling']), KK)
+    ck(SK.get('binary_sensor.es_norm_wp_kuehlt', (0, 0))[1] == {'quelle': 'sensor.t', 'an_wenn_text': ['cooling', 'Heat pump cooling']}
+       and [sorted(spec_aus(x, KK)) for x in (AK(['heating', 'heat_cool']), AK(['cooling'], kuehlt='binary_sensor.k'))] == [['binary_sensor.es_norm_wp_verdichter']] * 2, 'KUEHLT_TOR_V1 spec_aus %s' % SK)
     ck(verlauf_eids(['sensor.x', 'sensor.es_norm_netz_w', 'sensor.ab'], SP) == (['sensor.x', 'sensor.ab', 'sensor.su'], ['sensor.es_norm_netz_w']), 'verlauf_eids')
     H = [[{'entity_id': 'sensor.x', 'state': '1', 'last_changed': '2026-12-20T10:00:00+00:00'}],
          [{'entity_id': 'sensor.ab', 'state': '100', 'attributes': {'unit_of_measurement': 'W'}, 'last_changed': '2026-12-20T10:00:00+00:00'},

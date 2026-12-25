@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V21'   # V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V22'   # V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -497,6 +497,13 @@ def _mindestlauf_bis(zn, k, t, P):
     return bis if bis is not None and t < bis else None
 
 
+def _takt_wartet(zn, k, t, P, tag):   # KONTAKT_EINZELN_V1: dieselben zwei Gruende wie in _schutz_takt
+    """-> True, wenn der Kontakt k (gerade aus) jetzt nicht angehen darf: Mindestpause oder Starts je Tag"""
+    kz, st = (zn.get('g_kontakte') or {}).get(k) or {}, P.get('schutz.starts_tag')
+    a, n = _zahl(kz.get('aus_seit')), kz.get('starts')
+    return (a is not None and t < a + (P.get('schutz.pause_min') or 0.0) * 60.0) or (st is not None and isinstance(n, list) and n[:1] == [tag] and n[1] >= st)
+
+
 def _stufe_folge(berechtigt, K):
     """-> berechtigte Kontakte in ihrer Reihenfolge, je Fuehler ohne Luecke davor"""
     ziel = dict((k['id'], k.get('ziel')) for k in K)
@@ -513,6 +520,45 @@ def ue_stufe(f, ue, n_an):   # GERAET_V1 par. 2.4: Stufe k erlaubt ab aus_w[k-1]
         if f >= schwelle:
             best = k
     return best
+
+
+KONTAKT_EINZELN = True   # KONTAKT_EINZELN_V1 (Paket 53): folgt jeder Kontakt seinem eigenen Fuehler (Heizkoerper oben/unten), gilt fuer ihn, was er selbst braucht. Vorher galt je Stufe
+# die Schwelle der groessten Kontakte (STUFE_EINZELN_W_V1): 500 W neben 1500 W liefen erst ab 1650 W Ueberschuss. Nur mit bezug_zaehlt.
+# Rueckweg: sed -i 's/^KONTAKT_EINZELN = True/KONTAKT_EINZELN = False/' basis/treiber_geraet.py
+
+
+def einzeln_schwelle(g):
+    """KONTAKT_EINZELN_V1 -> schwelle(ids) = (ein_w, aus_w) fuer genau diese Kontakte zusammen, oder None: die Regel gilt an diesem Geraet nicht. Die Schwelle der Stufe ist nach den
+    groessten Kontakten bemessen; wer weniger zieht, braucht um den Unterschied weniger, aber nie weniger, als er zieht. Rein, wirft nie."""
+    try:
+        ue = g['woraus']['gern']['ueberschuss']
+        K, je = g['schalten'].get('kontakte'), g['leistung'].get('w')
+        if not (KONTAKT_EINZELN and g['schalten'].get('art') == 'schalter' and g['ziel'].get('art') == 'temperatur_halten' and bezug_zaehlt(ue) and isinstance(je, list)
+                and len(set(str(k.get('ziel')) for k in K)) > 1 and len(K) == len(je) == len(ue['ein_w']) == len(ue['aus_w'])):
+            return None
+        ein, aus, gross = [float(x) for x in ue['ein_w']], [float(x) for x in ue['aus_w']], sorted((float(x) for x in je), reverse=True)
+        je = dict((k['id'], float(x)) for k, x in zip(K, je))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+    def schwelle(ids):
+        n, zieht = len(ids), sum(je[i] for i in ids)
+        weniger = sum(gross[:n]) - zieht
+        return max(zieht, ein[n - 1] - weniger), max(zieht, aus[n - 1] - weniger)
+    return schwelle
+
+
+def einzeln_wahl(berechtigt, K, an, f, schwelle, wartet=()):
+    """KONTAKT_EINZELN_V1 -> die Kontakte, die f zusammen traegt, in ihrer Reihenfolge. Reicht es fuer einen nicht oder darf er noch nicht wieder an (wartet), kommt der naechste mit
+    eigenem Fuehler dran; am selben Fuehler geht die zweite Stufe nie ohne die erste. Rein."""
+    ziel, on, zu = dict((k['id'], k.get('ziel')) for k in K), [], set()
+    for i in _stufe_folge(berechtigt, K):
+        ein, aus = schwelle(on + [i])
+        if ziel[i] in zu or i in wartet or f < (aus if all(an.get(j) for j in on + [i]) else ein):
+            zu.add(ziel[i])
+        else:
+            on.append(i)
+    return on
 
 
 AKKUS_ALLE = True   # AKKUS_ALLE_V1 (V12, Zweitpruefer Paket 40): mit bezug_zaehlt mindert die Entladung JEDES Akkus am Standort den Ueberschuss (ausser dem Auto), nicht nur die
@@ -562,8 +608,16 @@ def _reserve_bezug(g2, werte, t, w, laeuft, will, vorladen=False):
             offen, laden = [k.get('ziel') for k in K if k not in an], [k.get('ziel') for k in an]
             F = [gr for gr in z['fuehler'] if not offen or None in offen or gr.get('id') in offen]
             T = [(gruppe(gr, werte, t)['wert'], n > 0 and (not K or None in laden or gr.get('id') in laden)) for gr in F]
-            if soll is not None and T and all(x is not None and x >= soll + (h if l_ else -h) for x, l_ in T) and not any(isinstance(e, dict) and e.get('soll') is not None for gr in F for e in gr.get('entities') or []):
+            je_soll = any(isinstance(e, dict) and e.get('soll') is not None for gr in F for e in gr.get('entities') or [])
+            if soll is not None and T and all(x is not None and x >= soll + (h if l_ else -h) for x, l_ in T) and not je_soll:
                 will = False
+            einzeln = einzeln_schwelle(g2) if RESERVE_BEZUG and soll is not None and not je_soll else None
+            if einzeln and will:   # KONTAKT_EINZELN_V1: frei bleibt, was der naechste braucht, dem es zu kalt ist
+                kalt = [gr.get('id') for gr, (x, _l) in zip(F, T) if x is not None and x < soll - h]
+                da = [k['id'] for k in an]
+                br = [einzeln(da + [k['id']])[0] for k in K if k not in an and k.get('ziel') in kalt]
+                if br:
+                    w, laeuft = max(0.0, min(br) - (eigen_w(g2, werte, t) if an else 0.0)), False
         except _Fehler:
             pass
     return w, laeuft, will
@@ -990,11 +1044,14 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'keine Freigabe der Stufe gern')
     else:
         raise _Fehler('ziel.art %s gibt es in Bau 1 nicht' % art)
-    stufe_max = len(ids)
+    stufe_max, traegt = len(ids), None
     if quelle == 'gern' and isinstance(ue, dict) and q_gern:   # QUELLEN_V1: Akku/Netz tragen die Stufe auch ohne PV-Ueberschuss
         teile['ueberschuss_stufe'] = 'Quelle %s' % ', '.join(q_gern)
     elif quelle == 'gern' and isinstance(ue, dict):
-        k_ = ue_stufe(f, ue, n_an)
+        einzeln = einzeln_schwelle(g) if f is not None else None
+        if einzeln:   # KONTAKT_EINZELN_V1
+            traegt = einzeln_wahl(berechtigt, K, an, f, einzeln, [k for k in ids if not an[k] and _takt_wartet(zn, k, t, P, _hhmm_lokal(jetzt)[1])])
+        k_ = len(traegt) if einzeln else ue_stufe(f, ue, n_an)
         teile['ueberschuss_stufe'] = k_
         stufe_max = min(stufe_max, k_)
         if stufe_max == 0:
@@ -1012,7 +1069,9 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'Tagesbudget erschoepft (%.1f/%.1f kWh)' % (heute, mx))
     folge = STUFE_FOLGE and stufe_max < len(ids)
     on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[:stufe_max]
-    if folge:   # haelt der Mindestlauf am selben Fuehler noch eine andere Stufe, geht keine dazu an: beide zusammen zoegen mehr, als da ist
+    if traegt is not None:   # KONTAKT_EINZELN_V1: solange der Mindestlauf einen anderen haelt, geht keiner dazu an
+        on = [i for i in traegt if an[i] or not any(an[j] and j not in traegt and _mindestlauf_bis(zn, j, t, P) is not None for j in ids)]
+    elif folge:   # haelt der Mindestlauf am selben Fuehler noch eine andere Stufe, geht keine dazu an: beide zusammen zoegen mehr, als da ist
         ziel = dict((k['id'], k.get('ziel')) for k in K)
         haelt = [ziel[i] for i in ids if an[i] and i not in on and _mindestlauf_bis(zn, i, t, P) is not None]
         on = [i for i in on if an[i] or ziel[i] not in haelt]
@@ -1525,11 +1584,53 @@ def _datum_zeit(v):   # HAUSHALT_POPUP_V1: 'YYYY-MM-DD HH:MM[:SS]' (input_dateti
         return None
 
 
+START_ZEITEN = True   # START_ZEITEN_V1 (Paket 53): ziel.start_zeiten [['07:00', '21:00'], ...] -- die App startet das Geraet nur in diesen Zeiten (Ortszeit); der Lauf darf darueber hinausgehen. Rueckweg: sed -i 's/^START_ZEITEN = True/START_ZEITEN = False/' basis/treiber_geraet.py
+START_RAND_S = 900.0   # so lange vor dem Ende einer Startzeit geht der spaeteste Start hinaus (einschalten und starten brauchen ein paar Minuten)
+
+
+def start_zeiten(z):   # rein: [((h, m), (h, m)), ...] oder [] (jederzeit)
+    S = (z or {}).get('start_zeiten') if START_ZEITEN else None
+    return [(_hhmm_text(a, 'ziel.start_zeiten'), _hhmm_text(b, 'ziel.start_zeiten')) for a, b in S] if isinstance(S, list) else []
+
+START_GNADE_S = 300.0   # so lange darf der Strom nach dem Startbefehl noch brauchen, auch ueber das Ende der Startzeit hinweg
+
+
+def start_darf(z, t):   # rein: darf die App das Geraet zur Zeit t starten?
+    S, d = start_zeiten(z), dt.datetime.fromtimestamp(t)
+    x = (d.hour, d.minute)
+    return not S or any(a <= x < b if a < b else (x >= a or x < b) for a, b in S)
+
+
+def start_spaet(z, bis, ab):   # rein: der spaeteste Start bis spaetestens 'bis' und nicht vor 'ab', der in die Startzeiten passt (epoch_s); None: keiner. Ohne Startzeiten: bis
+    S = start_zeiten(z)
+    if not S:
+        return bis
+    d, L = dt.datetime.fromtimestamp(bis), []
+    for i in (-2, -1, 0):
+        for a, b in S:
+            x = (d + dt.timedelta(days=i)).replace(second=0, microsecond=0, fold=0)
+            v = x.replace(hour=a[0], minute=a[1]).timestamp()
+            e = (x + dt.timedelta(days=0 if a < b else 1)).replace(hour=b[0], minute=b[1]).timestamp()
+            s = min(bis, max(e - START_RAND_S, v, ab))
+            if max(v, ab) <= s < e:
+                L.append(s)
+    return max(L) if L else None
+
+
+def regeln_von(z):   # rein: ziel.fertig_regeln; mit Startzeiten zaehlt auch eine einzelne feste Uhrzeit als Regel, damit die Frist auf den naechsten Tag ruecken kann
+    R = (z or {}).get('fertig_regeln') if FRIST_REGEL else None
+    if isinstance(R, list) and R:
+        return R
+    v = (z or {}).get('fertig_bis')
+    v = v.get('vorgabe') if _ist_verweis(v) and z.get('anmeldung_helfer') else v
+    return [{'ab': '00:00', 'bis': v}] if isinstance(v, str) and start_zeiten(z) else []
+
+
 def frist_uhr(z, v, s0, t, frist=None):   # FRIST_REGEL_V1 (rein, gleich im Plan: vt_09 _gt_frist_uhr): das naechste Ende nach der Anmeldung s0 -> epoch_s
     # ziel.fertig_regeln [{ab, bis}]: es gilt die Regel mit dem letzten 'ab' vor der Anmeldung (vor dem ersten: die letzte vom Vortag), sonst die Uhrzeit v.
     # Ist dieses Ende schon vorbei (Geraet war nicht startbereit, Popup abgemeldet), zaehlt das naechste ab jetzt -- nie ein Start aus einer alten Frist.
     # frist (FRIST_WEITER_V1, epoch): die naechste zu schaffende Frist aus der Anmeldung; sie gilt mit Regeln, bis sie vorbei ist.
-    R = z.get('fertig_regeln') if FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
+    R = regeln_von(z)
     L = sorted((_hhmm_text(r['ab'], 'ziel.fertig_regeln ab'), _hhmm_text(r['bis'], 'ziel.fertig_regeln bis')) for r in R)
     if L and frist is not None and frist > t:
         return frist
@@ -1546,7 +1647,9 @@ def frist_uhr(z, v, s0, t, frist=None):   # FRIST_REGEL_V1 (rein, gleich im Plan
 
 def regeln_text(g):   # REGEL_NEU_V1 (rein; auch der Motor): ziel.fertig_regeln -> '06:00-12:00,12:00-18:00', ohne Regeln '' -- mit welchen Fristen die Anmeldung rechnete
     R = ((g or {}).get('ziel') or {}).get('fertig_regeln')
-    return ','.join(sorted('%s-%s' % (r.get('ab'), r.get('bis')) for r in R if isinstance(r, dict)))[:400] if isinstance(R, list) else ''
+    S = ((g or {}).get('ziel') or {}).get('start_zeiten') if START_ZEITEN else None   # START_ZEITEN_V1: auch sie bestimmen, welche Frist zu schaffen ist
+    x = ','.join(sorted('%s-%s' % (r.get('ab'), r.get('bis')) for r in R if isinstance(r, dict))) if isinstance(R, list) else ''
+    return (x + (' Start ' + ','.join('%s-%s' % tuple(p) for p in S) if isinstance(S, list) and S else ''))[:400]
 
 
 FRIST_WEITER = True   # FRIST_WEITER_V1 (Paket 48). Rueckweg: sed -i 's/^FRIST_WEITER = True/FRIST_WEITER = False/' basis/treiber_geraet.py (Start sofort, Ende zu spaet wie zuvor)
@@ -1558,18 +1661,20 @@ FRIST_LUECKE_S = 600.0   # FRIST_LUECKE_V1: so lange wartet der Treiber auf die 
 def frist_weiter(z, s0, dauer_min, t=None, k=None):   # k: die Frist, die jetzt gilt (ohne: das Ende der Regel ab s0).
     # FRIST_WEITER_V1 (rein; ruft der Motor beim Anmelden): ist das Ende der Regel ab s0 mit dieser Laufdauer nicht mehr zu schaffen -> (naechstes Ende, das zu schaffen ist; das alte)
     # sonst None. Nur mit Regeln je Tageszeit und mindestens zwei verschiedenen Zeiten: bei einer einzigen waere das naechste erst am Tag darauf.
-    R = z.get('fertig_regeln') if FRIST_WEITER and FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
+    # START_ZEITEN_V1: zu schaffen heisst mit Startzeiten, dass ein erlaubter Start vor der Frist liegt; dort genuegt eine Uhrzeit, denn mit dem naechsten Tag passt es immer.
+    R, S = regeln_von(z) if FRIST_WEITER else [], start_zeiten(z)
     B = {_hhmm_text(r['bis'], 'ziel.fertig_regeln bis') for r in R}
-    if len(B) < 2 or not dauer_min or not dauer_min > 0:
+    if len(B) < (1 if S else 2) or not dauer_min or not dauer_min > 0:
         return None
     t = s0 if t is None else max(t, s0)   # REGEL_NEU_V1: die Regeln aendern sich, waehrend es schon seit s0 wartet -> gerechnet ab t
     k, da = frist_uhr(z, None, s0, t) if k is None else k, t + dauer_min * 60.0 - FRIST_ZU_SPAET_S
-    if da <= k:
+    geht = lambda x: da <= x and (not S or start_spaet(z, max(t, x - dauer_min * 60.0), t) is not None)   # noqa: E731
+    if geht(k):
         return None
     d, L = dt.datetime.fromtimestamp(k), []
     for h, m in B:
         L += [(d.replace(hour=h, minute=m, second=0, microsecond=0, fold=0) + dt.timedelta(days=i)).timestamp() for i in (0, 1)]
-    L = [x for x in L if x > k and x >= da]
+    L = [x for x in L if x > k and geht(x)]
     return (min(L), k) if L else None
 
 
@@ -1588,7 +1693,7 @@ def einmal_fertig_bis(g, anm, werte, t, alt=None):   # EINMAL_V1: -> epoch_s; di
         if alt is not None and (s_ not in ('on', 'off') or (s_ == 'on' and f_ in ('none', 'unknown', 'unavailable', ''))):
             return alt
         v = v['vorgabe']
-    elif FRIST_REGEL and z.get('fertig_regeln') and not (_ist_verweis(h_) and popup_schluessel(g, werte, t)[0]):
+    elif regeln_von(z) and not (_ist_verweis(h_) and popup_schluessel(g, werte, t)[0]):
         v = None   # FRIST_REGEL_V1: die Regeln je Tageszeit, ausser im Popup steht eine Zeit fuer diesen Lauf
     else:
         try:
@@ -1820,6 +1925,9 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     M['dauer_gemessen'] = fs_dauer(g, zn, (teile.get('fernstart') or {}).get('programm')) if PG and anm.get('von') == 'popup' and M.get('phase') != 'laeuft' else M.get('dauer_gemessen')   # LAUF_DAUER_V1: die Empfehlung des Popups kennt nur den gelernten Lauf. Eigener Merker: im dauer_plan bliebe die eines frueher gewaehlten Programms haengen
     dauer = max(dauer, M['dauer_gemessen'] or 0.0)
     frist = M['fertig_bis'] - dauer * 60.0
+    fest_ = bool(anm.get('fertig_bis') or anm.get('von') == 'popup' or popup_k)   # START_ZEITEN_V1: eine Zeit nur fuer diesen Lauf ('jetzt starten', Popup) geht vor, wenn sie mit den Startzeiten nicht zu halten ist
+    sp_ = start_spaet(z, frist, _t(M['seit']) or t)
+    frist = frist if sp_ is None else sp_
     M['spaet'] = frist if (FRIST_LUECKE and not anm.get('fertig_bis') and anm.get('von') != 'popup' and not popup_k and not dr_ and _zahl(M.get('unbereit_ab')) is None
                            and not (fs and len(F_.get('geweckt') or []) >= FS_WECKE)) else None   # FRIST_LUECKE_V1: nur die Frist je Tageszeit rueckt weiter, und nur, solange noch nichts gesendet ist
     if M.get('frist_ab') != anm.get('frist_ab'):   # die Frist ist weitergerueckt: der alte Plan zaehlt nicht mehr
@@ -1844,6 +1952,12 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 M.update(phase='laeuft', start=t)
             elif hand and laeuft_k:
                 M.update(phase='laeuft', start=min(hand), hand=True)
+    if M.get('phase') == 'laeuft' and not fs and start_zeiten(z):   # START_ZEITEN_V1: beschlossen ist nicht gestartet -- war die Steckdose seitdem nie an (nicht erreichbar), startet das Geraet erst mit dem Strom
+        if laeuft_k:
+            M['strom_da'] = True
+        elif not (M.get('strom_da') or M.get('ueber') or M.get('hand') or fest_ or start_darf(z, t) or t - (_zahl(M.get('start')) or t) < START_GNADE_S):
+            M.update(phase='wartet')
+            M.pop('start', None)
     if M.get('phase') == 'laeuft':   # an bis fertig; nie abschalten, solange es laeuft
         ak = laeuft_k if fs else (w is not None and w > fw)
         weg_ = False
@@ -1928,6 +2042,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             return ende([] if fs else ids, 'aus von Hand: %s -- Normalzustand%s' % (tx, '' if fs else ' (an)'))
     for s in sz.get('sperren') or []:
         w_, _u, tx = bedingung(s, werte, t, fm)
+        if w_ and not fs and not start_darf(z, t) and not (fest_ and t >= frist):   # START_ZEITEN_V1: der Normalzustand (an) liesse eine wartende Maschine jetzt loslaufen
+            return ende([], 'gesperrt: %s -- startet erst wieder in den erlaubten Zeiten' % tx)
         if w_:
             return ende([] if fs else ids, 'gesperrt: %s -- Normalzustand%s' % (tx, '' if fs else ' (an)'))
     if fs and not bereit:   # FERNSTART_V1: ohne Startbereitschaft kein Druck (auch nicht zur Frist)
@@ -1944,6 +2060,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         M['spaet_seit'] = t if luecke_ else _zahl(M.get('spaet_seit')) or t
         if t - M['spaet_seit'] < FRIST_LUECKE_S:
             return ende([], 'bis %s nicht mehr zu schaffen -- wartet auf die naechste Frist' % _hhmm(M['fertig_bis']))
+    if not start_darf(z, t) and not (fest_ and t >= frist):   # START_ZEITEN_V1: unmittelbar vor jedem Start; der Plan allein genuegt nicht
+        return ende([], 'wartet -- die App startet es nur %s Uhr' % ' und '.join('%02d:%02d bis %02d:%02d' % (a + b) for a, b in start_zeiten(z)))
     if t >= frist:   # Frist: spaetestens jetzt starten
         M.update(phase='laeuft', start=t, frist=True)
         if t - frist > FRIST_VERFEHLT_S:   # GRUND_SOFORT_V1: 'jetzt starten' (Frist = gleich) oder zu spaet dran -- keine Uhrzeit nennen, bis zu der es nicht fertig wird
@@ -8321,11 +8439,11 @@ def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
     chk('LS30 EIGEN_NENN_V1: ohne Messung zaehlt die Nennleistung der eingeschalteten Kontakte (%s)' % [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))],
         [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))] == [1500.0, 1500.0, 2800.0, 0.0]
         and nenn(dict(gs, leistung={'art': 'fest', 'w': 3000, 'messung': None}), 'ab', 0) == 3000.0)
-    def stufen(w_, verlauf, starts=3, ziele=('ww', 'ww'), tc=48.0, ml=0):   # STUFE_FOLGE_V1: Stufe 2 laeuft, Stufe 1 ist aus; der Speicher steht zwischen den Grenzen der Hysterese
+    def stufen(w_, verlauf, starts=3, ziele=('ww', 'ww'), tc=48.0, ml=0, bezug=True):   # STUFE_FOLGE_V1: Stufe 2 laeuft, Stufe 1 ist aus; der Speicher steht zwischen den Grenzen der Hysterese
         gg_ = _ls_testgeraet(schalten={'art': 'schalter', 'kontakte': [dict(k_, ziel=z_) for k_, z_ in zip(K3, ziele)], 'normal': 'aus', 'profil': None},
                              leistung={'art': 'stufen', 'w': w_, 'messung': None})
         gg_['ziel'] = {'art': 'temperatur_halten', 'soll': 50, 'hysterese_k': 5, 'fuehler': [{'id': z_, 'entities': ['sensor.test_%s_t' % z_], 'wahl': 'erster', 'bereich': [0, 95]} for z_ in sorted(set(ziele))]}
-        gg_['woraus']['gern']['ueberschuss'] = {'ein_w': [w_[0] + 300, sum(w_) + 600], 'aus_w': [w_[0], sum(w_)], 'netz_w': 'sensor.test_netz_w', 'glaetten_min': 1, 'reserve': 0, 'bezug_zaehlt': True}
+        gg_['woraus']['gern']['ueberschuss'] = {'ein_w': [w_[0] + 300, sum(w_) + 600], 'aus_w': [w_[0], sum(w_)], 'netz_w': 'sensor.test_netz_w', 'glaetten_min': 1, 'reserve': 0, 'bezug_zaehlt': bezug}
         gg_['schutz'] = dict(gg_.get('schutz') or {}, starts_tag=3, min_lauf_min=ml, pause_min=0)
         t_, an_, r__ = T0, {'a': False, 'b': True}, []
         zu_ = {'g_kontakte': {'a': {'starts': [_hhmm_lokal(T0)[1], starts]}, 'b': {'starts': [_hhmm_lokal(T0)[1], 1], 'lauf_start': T0.timestamp()}}}
@@ -8338,11 +8456,51 @@ def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
                 zu_, an_, t_ = e_['zustand'], dict((k_, v__ == 'on') for k_, v__ in e_['soll'].items()), t_ + dt.timedelta(minutes=1)
             r__.append(''.join(k_ for k_ in 'ab' if an_[k_]))
         return r__
-    r_ = [stufen(w__, (2500, 2500), starts=0, ziele=z__, ml=10, tc=c__) for w__, z__, c__ in (([2000, 4000], ('ww', 'ww'), 48.0), ([2000, 4000], ('ww', 'ww'), 40.0), ([1000, 2000], ('oben', 'unten'), 40.0))]
-    chk('LS63 STUFE_FOLGE_V1: solange der Mindestlauf Stufe 2 noch haelt, geht Stufe 1 nicht dazu an, danach uebernimmt sie; eigene Fuehler wie bisher (%s)' % r_, r_ == [['b', 'a'], ['b', 'a'], ['ab', 'a']])
+    r_ = [stufen(w__, (2500, 2500), starts=0, ziele=z__, ml=10, tc=c__) for w__, z__, c__ in (([2000, 4000], ('ww', 'ww'), 48.0), ([2000, 4000], ('ww', 'ww'), 40.0), ([1000, 2000], ('oben', 'unten'), 40.0))] + [stufen([1000, 2000], (4500, 4500), starts=0, ziele=('oben', 'unten'), ml=10, tc=40.0, bezug=False)]
+    chk('LS63 STUFE_FOLGE_V1: solange der Mindestlauf Stufe 2 noch haelt, geht Stufe 1 nicht dazu an, danach uebernimmt sie; ohne bezug_zaehlt eigene Fuehler wie bisher (%s)' % r_, r_ == [['b', 'a'], ['b', 'a'], ['b', 'a'], ['ab', 'a']])
     r_ = [stufen([2000, 4000], (9000, 2500)), stufen([2000, 4000], (9000, 2500), starts=0), stufen([2000, 4000], (9000, 2500), tc=56.0), stufen([1000, 2000], (4000, 1500), ziele=('oben', 'unten'))]
     chk('LS62 STUFE_FOLGE_V1: Stufe 1 hat ihre Starts verbraucht -> mit 2500 W laeuft Stufe 2 (4000 W) nicht allein weiter; sonst uebernimmt Stufe 1; warm genug bleibt aus; eigene Fuehler wie bisher (%s)' % r_,
-        r_ == [['b', ''], ['b', 'a'], ['', ''], ['b', 'b']])
+        r_ == [['b', ''], ['b', 'a'], ['', ''], ['b', '']])
+
+    def heizkoerper(w_, warm, sonne, ml=0, pause=0, an_='', je_=4):   # KONTAKT_EINZELN_V1: a (unten) und b (oben) mit eigenem Fuehler, die Schwellen wie aus der Einrichtung
+        k_ = [max(w_), sum(w_)]
+        g_ = _ls_testgeraet(schalten={'art': 'schalter', 'kontakte': [{'id': 'a', 'entity': 'switch.a', 'ziel': 'unten'}, {'id': 'b', 'entity': 'switch.b', 'ziel': 'oben'}], 'normal': 'aus', 'profil': None},
+                            leistung={'art': 'stufen', 'w': w_, 'messung': None})
+        g_['ziel'] = {'art': 'temperatur_halten', 'soll': 21, 'hysterese_k': 0.5, 'fuehler': [{'id': z_, 'entities': ['sensor.test_%s_t' % z_], 'wahl': 'erster', 'bereich': [0, 40]} for z_ in ('oben', 'unten')]}
+        g_['woraus']['gern']['ueberschuss'] = {'ein_w': [round(x_ + max(100, 0.1 * x_)) for x_ in k_], 'aus_w': k_, 'netz_w': 'sensor.test_netz_w', 'glaetten_min': 1, 'reserve': 0, 'bezug_zaehlt': True}
+        g_['schutz'] = dict(g_['schutz'], min_lauf_min=ml, pause_min=pause)
+        t_, an2, zu2, r2 = T0, dict((k2, k2 in an_) for k2 in 'ab'), {'g_kontakte': dict((k2, {'lauf_start': T0.timestamp()}) for k2 in an_)}, []
+        for u_ in sonne:
+            for _ in range(je_):
+                W_ = {'switch.a': 'on' if an2['a'] else 'off', 'switch.b': 'on' if an2['b'] else 'off', 'sensor.test_netz_w': sum(x_ for x_, k2 in zip(w_, 'ab') if an2[k2]) - u_,
+                      'sensor.test_unten_t': 25 if 'a' in warm else 18, 'sensor.test_oben_t': 25 if 'b' in warm else 18}
+                W_ = dict((k2, {'state': str(v2), 'attributes': {}, 'last_updated': rahmen.iso(t_), 'last_reported': rahmen.iso(t_)}) for k2, v2 in W_.items())
+                e_ = entscheide(g_, W_, {'wort': 'gern', 'umfeld': {}}, zu2, t_)
+                zu2 = e_['zustand']
+                for k2, v2 in e_['soll'].items():   # wie der Treiber: Beginn und Ende je Kontakt
+                    if an2[k2] != (v2 == 'on'):
+                        zu2.setdefault('g_kontakte', {}).setdefault(k2, {})['lauf_start' if v2 == 'on' else 'aus_seit'] = t_.timestamp()
+                an2, t_ = dict((k2, v2 == 'on') for k2, v2 in e_['soll'].items()), t_ + dt.timedelta(minutes=1)
+            r2.append(''.join(k2 for k2 in 'ab' if an2[k2]) or '-')
+        return ' '.join(r2)
+    sonne_ = (600, 800, 1700, 2300, 1600, 520, 400)
+    r_ = [heizkoerper(w_, m_, sonne_) for w_ in ([500, 1500], [1500, 500]) for m_ in ('', 'a', 'b')]
+    chk('LS64 KONTAKT_EINZELN_V1 Heizkoerper mit zwei Fuehlern: 500 W laufen ab 650 W Ueberschuss, 1500 W ab 1650 W, beide ab 2200 W (%s)' % r_,
+        r_ == ['- a a ab a a -', '- - b b b - -', '- a a a a a -', '- b a ab a - -', '- b b b b b -', '- - a a a - -'])
+    r_ = [heizkoerper([1500, 500], '', (800, 800, 800), ml=10, an_='a'), heizkoerper([1500, 500], '', (1700, 800, 1700, 1700, 1700), pause=10), heizkoerper([1500, 500], '', (800, 2050))]
+    chk('LS65 KONTAKT_EINZELN_V1 solange der Mindestlauf 1500 W haelt, gehen die 500 W nicht dazu an; solange der grosse pausiert, laeuft der kleine weiter (%s)' % r_, r_ == ['a a b', 'a b b a a', 'b a'])
+    g1_ = {'id': 'hk', 'schalten': {'art': 'schalter', 'kontakte': [{'id': 'a', 'entity': 'switch.a', 'ziel': 'u'}, {'id': 'b', 'entity': 'switch.b', 'ziel': 'o'}]}, 'leistung': {'w': [500, 1500]},
+           'ziel': {'art': 'temperatur_halten', 'soll': 21, 'hysterese_k': 0.5, 'fuehler': [{'id': z_, 'entities': ['sensor.' + z_], 'wahl': 'erster', 'bereich': [0, 40]} for z_ in 'uo']},
+           'woraus': {'gern': {'ueberschuss': {'ein_w': [1650, 2200], 'aus_w': [1500, 2000], 'bezug_zaehlt': True}}}}
+    rb_ = lambda u_, o_, an_='', g_=g1_: _reserve_bezug(g_, {'switch.a': {'state': 'on' if 'a' in an_ else 'off'}, 'switch.b': {'state': 'on' if 'b' in an_ else 'off'}, 'sensor.u': {'state': str(u_)}, 'sensor.o': {'state': str(o_)}}, T0.timestamp(), 1500.0, False, True)   # noqa: E731
+    r_ = [rb_(18, 25), rb_(25, 18), rb_(18, 18), rb_(18, 18, 'a'), rb_(18, 25, 'a')[2], rb_(25, 25)[2]]
+    chk('LS66 KONTAKT_EINZELN_V1 fuer den Vorrang bleibt frei, was der kalte Kontakt braucht (%s)' % r_, r_ == [(650.0, False, True), (1650.0, False, True), (650.0, False, True), (1700.0, False, True), False, False])
+    sw_ = einzeln_schwelle(g1_)
+    chk('LS67 KONTAKT_EINZELN_V1 je Kontakt, nie unter der eigenen Leistung; gleicher Fuehler, ohne eigenen Verbrauch oder kaputt: wie bisher',
+        [sw_(x_) for x_ in (['a'], ['b'], ['a', 'b'])] == [(650, 500), (1650, 1500), (2200, 2000)]
+        and einzeln_schwelle(dict(g1_, woraus={'gern': {'ueberschuss': {'ein_w': [900, 2200], 'aus_w': [700, 2000], 'bezug_zaehlt': True}}}))(['a']) == (500, 500)
+        and all(einzeln_schwelle(dict(g1_, **x_)) is None for x_ in ({'schalten': {'art': 'schalter', 'kontakte': [dict(k2, ziel='u') for k2 in g1_['schalten']['kontakte']]}}, {'leistung': {'w': 1500}}, {'leistung': {}},
+                {'woraus': {'gern': {'ueberschuss': {'ein_w': [1650, 2200], 'aus_w': [1500, 2000]}}}}, {'woraus': None}, {'leistung': {'w': [500, None]}}, {'ziel': {'art': 'waerme_verschieben'}}, {'leistung': {'w': [500]}})))
     chk('LS29 nie ueber max der Entity, auch wenn der Block mehr nennt', v_.stellen(8000.0)[1]['daten']['value'] == 3500.0 and v_.stellen(1234.0)[1]['daten']['value'] == 1200.0)
     # Funde des Zweitpruefers (21.12.2026)
     w = Haus(G, 5000.0)
@@ -10488,6 +10646,47 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
         chk('FL3 FRIST_LUECKE_V1 %s (%s)' % (n_, r_[-1][1]), r_[-1][0] and not any(x_[0] for x_ in r_[:-1]))
     r_ = fl_([(0, pl_('aus'), FEST_), (0, pl_('aus'), AL_)]) + fl_([(0, pl_('aus'), AL_)], w_=pw('on', fb=lok(T0 + dt.timedelta(hours=5))))
     chk('FL4 den spaetesten Start nennt der Kanal nur, wenn die Frist je Tageszeit gilt', ['spaetester' in (x_[2] or {}) for x_ in r_] == [False, True, False])
+    # SZ: START_ZEITEN_V1 -- die App startet nur in diesen Zeiten, der Lauf darf darueber hinausgehen
+    S1_ = {'start_zeiten': [['07:00', '21:00']]}
+    chk('SZ1 darf starten: Anfang dabei, Ende nicht; ueber Mitternacht; ohne Angabe immer', [start_darf(S1_, zu_(*x_)) for x_ in ((6, 59), (7, 0), (20, 59), (21, 0))] == [False, True, True, False]
+        and [start_darf({'start_zeiten': [['22:00', '05:00']]}, zu_(*x_)) for x_ in ((21, 59), (22, 0), (4, 59), (5, 0))] == [False, True, True, False] and start_darf({}, zu_(3)))
+    for n_, z_, b_, a_, so_ in (('fertig 06:00, 2 h, bereit 19:00: 20:45 statt 04:00', S1_, zu_(4, 0, 1), zu_(19), zu_(20, 45)), ('mittags wie ohne', S1_, zu_(10), zu_(8), zu_(10)),
+                                ('bereit 20:50: gleich', S1_, zu_(4, 0, 1), zu_(20, 50), zu_(20, 50)), ('bereit 21:30: keiner', S1_, zu_(4, 0, 1), zu_(21, 30), None), ('zu frueh am Morgen: keiner', S1_, zu_(6, 30), zu_(5), None),
+                                ('zwei Zeiten, die letzte zaehlt', {'start_zeiten': [['07:00', '09:00'], ['13:00', '15:00']]}, zu_(18), zu_(6), zu_(14, 45)), ('ueber Mitternacht', {'start_zeiten': [['22:00', '02:00']]}, zu_(4), zu_(1), zu_(1, 45)),
+                                ('ohne Startzeiten', {}, zu_(4), zu_(1), zu_(4))):
+        r_ = start_spaet(z_, b_, a_)
+        chk('SZ2 spaetester Start, %s (%s)' % (n_, r_ and dt.datetime.fromtimestamp(r_).strftime('%d. %H:%M')), r_ == so_)
+    for n_, z_, s_, d_, so_ in (('bereit 21:30: 12:00 statt 06:00', dict(RD, **S1_), zu_(21, 30), 120, (zu_(12, 0, 1), zu_(6, 0, 1))), ('bereit 19:00: 06:00 bleibt', dict(RD, **S1_), zu_(19), 120, None),
+                                ('eine Uhrzeit, bereit 21:30: einen Tag spaeter', dict(S1_, fertig_bis='06:00'), zu_(21, 30), 120, (zu_(6, 0, 2), zu_(6, 0, 1))), ('eine Uhrzeit, bereit 19:00', dict(S1_, fertig_bis='06:00'), zu_(19), 120, None),
+                                ('langer Lauf 10 h, bereit 21:30: 18:00', dict(RD, **S1_), zu_(21, 30), 600, (zu_(18, 0, 1), zu_(6, 0, 1)))):
+        r_ = frist_weiter(z_, s_, d_)
+        chk('SZ3 naechste Frist, %s -> %s' % (n_, r_ and [dt.datetime.fromtimestamp(x).strftime('%d. %H:%M') for x in r_]), r_ == so_)
+    chk('SZ4 eine Uhrzeit: die weitergerueckte Frist gilt', frist_uhr(dict(S1_, fertig_bis='06:00'), '06:00', zu_(21, 30), zu_(21, 31), zu_(6, 0, 2)) == zu_(6, 0, 2) and frist_uhr(S1_, '06:00', zu_(21, 30), zu_(21, 31)) == zu_(6, 0, 1))
+    chk('SZ5 die Startzeiten stehen in regeln (neue Startzeiten rechnen die Frist neu), ohne sie bleibt der Text', regeln_text({'ziel': dict(RG, **S1_)}) == regeln_text({'ziel': RG}) + ' Start 07:00-21:00' and regeln_text({'ziel': S1_}) == ' Start 07:00-21:00')
+    GS_ = json.loads(json.dumps(GL_))   # fertig in 5 h, 2 h Lauf; starten darf es nur von jetzt an 1 h lang (oder erst wieder in 4 h)
+    GS_['ziel']['start_zeiten'] = [[hm_(-1), hm_(1)]]
+    AS_ = dict(ANM, fertig_bis=None, regeln=regeln_text(GS_))
+    r_ = fl_([(0, pl_('aus'), AS_), (0.7, pl_('aus'), AS_), (0.8, pl_('aus'), AS_)], GS_)
+    chk('SZ6 der spaeteste Start liegt am Ende der Startzeit, nicht eine Laufdauer vor der Frist (%s)' % [x_[1] for x_ in r_], [x_[0] for x_ in r_] == [False, False, True] and abs(_t(r_[0][2]['spaetester']) - _t(zp_(0.75))) < 61)
+    r_ = fl_([(0, pl_('aus'), AS_), (1.1, pl_('gern', 1), AS_), (1.5, None, AS_), (3.5, pl_('gern'), AS_)] + [(3.5 + i_ * 5 * m_, pl_('gern'), AS_) for i_ in range(1, 12)], GS_)
+    chk('SZ7 verpasst: ausserhalb nie ein Start, auch wenn der Plan es sagt oder fehlt (%s)' % [x_[1] for x_ in r_], not any(x_[0] for x_ in r_))
+    for n_, da_, so_ in (('nicht erreichbar: der Strom geht nicht ausserhalb an', False, False), ('Strom war da: der Lauf geht darueber hinaus', True, True)):
+        z_, r_ = {}, []
+        for h_, an_ in ((0, 'off'), (0.5, 'off'), (0.6, 'on' if da_ else 'unavailable'), (1.5, 'off'), (1.6, 'off')):
+            x_ = ent(GS_, dict(pw('off'), **{'switch.test_hg': _w(an_)}), pl_('gern' if h_ else 'aus'), z_, anm=AS_, t=T0 + dt.timedelta(hours=h_))
+            z_ = json.loads(json.dumps(x_['zustand']))
+            r_.append((x_['soll'] == {'stecker': 'on'}, x_['grund']))
+        chk('SZ9 Steckdose nach dem Startbefehl %s (%s)' % (n_, [x_[1] for x_ in r_]), [x_[0] for x_ in r_[:3]] == [False, True, True] and [x_[0] for x_ in r_[3:]] == [so_] * 2)
+    GP_ = json.loads(json.dumps(GS_))
+    GP_.setdefault('schutz', {})['sperren'] = [{'entity': 'binary_sensor.test_sperre', 'op': '==', 'wert': 'on', 'unlesbar': 'falsch', 'text': 'Sperre'}]
+    PW_ = dict(pw('off'), **{'binary_sensor.test_sperre': _w('on')})
+    r_ = fl_([(1.5, pl_('aus'), AS_)], GP_, PW_) + fl_([(0.5, pl_('aus'), AS_)], GP_, PW_) + fl_([(1.5, pl_('aus'), None)], GP_, PW_)
+    chk('SZ10 eine Sperre ausserhalb der Startzeit laesst die wartende Maschine nicht los; innerhalb und ohne Anmeldung der Normalzustand (%s)' % [x_[1] for x_ in r_], [x_[0] for x_ in r_] == [False, True, True] and r_[0][1].startswith('gesperrt: '))
+    chk('SZ8 jetzt starten gilt immer, auch ausserhalb', fl_([(1.1, pl_('aus'), dict(AS_, fertig_bis=zp_(1.1)))], GS_)[0][0] is True)
+    for n_, a_, w_, h_, so_ in (('Zeit im Popup, sonst nicht zu halten', dict(AS_, seit=zp_(1.1)), pw('on', fb=lok(T0 + dt.timedelta(hours=5))), 3.1, True),
+                                ('eine Zeit fuer diesen Lauf, die zu halten ist: der Plan startet nicht ausserhalb', dict(AS_, fertig_bis=zp_(29), seit=zp_(1.1)), None, 1.5, False)):
+        r_ = fl_([(1.1, pl_('aus'), a_), (h_, pl_('gern', h_), a_)], GS_, w_)
+        chk('SZ8 %s (%s)' % (n_, r_[-1][1]), r_[-1][0] is so_ and not r_[0][0])
     chk('FL5 frist_ab kommt aus anmeldung.json mit', (anmeldung_eintrag({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'x': AN2_}}, 'x')[0] or {}).get('frist_ab') == AN2_['frist_ab'])
     chk('FR2 ohne Regeln die feste Uhrzeit; schon vorbei -> das naechste Mal', frist_uhr({}, '18:00', zu_(10), zu_(10, 1)) == zu_(18) and frist_uhr({}, '18:00', zu_(10), zu_(20)) == zu_(18, 0, 1))
     Gr = dict(Gp, ziel=dict(Gp['ziel'], **RG))
@@ -11747,6 +11946,13 @@ MUTANTEN = [
     ("zl.get('ab') if zl and not waerme_bauart(g) else None", "zl.get('ab') if zl else None", 'STROMHEIZUNG_V1: Zeilen-Sperre laesst das Haus kalt'),
     ("elif art == 'absicht' and waerme_bauart(g) == 'speicher':", "elif art == 'absicht':", 'STROMHEIZUNG_V1: ziel absicht an jedem Schalter'),
     ("    folge = STUFE_FOLGE and stufe_max < len(ids)", "    folge = False", 'STUFE_FOLGE_V1: die Folge der Stufen'),
+    ("        einzeln = einzeln_schwelle(g) if f is not None else None", "        einzeln = None", 'KONTAKT_EINZELN_V1: der kleine erst ab der Schwelle des grossen'),
+    ("        weniger = sum(gross[:n]) - zieht", "        weniger = 0.0", 'KONTAKT_EINZELN_V1: die Schwelle der Stufe statt der des Kontakts'),
+    ("return max(zieht, ein[n - 1] - weniger), max(zieht, aus[n - 1] - weniger)", "return ein[n - 1] - weniger, aus[n - 1] - weniger", 'KONTAKT_EINZELN_V1: unter der eigenen Leistung'),
+    ("        if ziel[i] in zu or i in wartet or f <", "        if ziel[i] in zu or f <", 'KONTAKT_EINZELN_V1: der pausierende haelt den anderen auf'),
+    ("(aus if all(an.get(j) for j in on + [i]) else ein):", "(aus if an.get(i) else ein):", 'KONTAKT_EINZELN_V1: beide zusammen schon an der Ausschaltschwelle'),
+    ("if an[i] or not any(an[j] and j not in traegt and _mindestlauf_bis(zn, j, t, P) is not None for j in ids)]", "]", 'KONTAKT_EINZELN_V1: zu dem, den der Mindestlauf haelt, geht einer dazu an'),
+    ("            if einzeln and will:   # KONTAKT_EINZELN_V1", "            if False:   # KONTAKT_EINZELN_V1", 'KONTAKT_EINZELN_V1: die Reserve nach dem grossen'),
     ("        on = [i for i in on if an[i] or ziel[i] not in haelt]", "        pass", 'STUFE_FOLGE_V1: keine zweite Stufe zu der, die der Mindestlauf haelt'),
     ("if an[i] or ziel[i] not in haelt]", "if an[i] or not haelt]", 'STUFE_FOLGE_V1: der Mindestlauf nur am selben Fuehler'),
     ("if i in berechtigt or any(j in berechtigt and ziel[j] == ziel[i] for", "if i in berechtigt or any(j in berechtigt for", 'STUFE_FOLGE_V1: nur am selben Fuehler'),
@@ -11781,6 +11987,16 @@ MUTANTEN = [
     ("frist_ab=anm.get('frist_ab'), geplant_t=None,", "frist_ab=anm.get('frist_ab'),", 'FRIST_LUECKE_V1: der alte Start gilt ohne Plan weiter'),
     ("    plan_seit = max(_zahl(M.get('wartet_seit')) or t, ab_ or 0.0)", "    plan_seit = _zahl(M.get('wartet_seit')) or t", 'FRIST_LUECKE_V1: keine Wartezeit auf den neuen Plan'),
     ("        if t - M['spaet_seit'] < FRIST_LUECKE_S:", "        if True:", 'FRIST_LUECKE_V1: ohne neue Frist nie ein Start'),
+    ("    if not start_darf(z, t) and not (fest_ and t >= frist):", "    if False:", 'START_ZEITEN_V1: der Treiber verlaesst sich auf den Plan'),
+    ("elif not (M.get('strom_da') or M.get('ueber')", "elif False and not (M.get('strom_da') or M.get('ueber')", 'START_ZEITEN_V1: beschlossen gilt als gestartet'),
+    ("            M['strom_da'] = True\n", "            pass\n", 'START_ZEITEN_V1: ein Lauf wird am Ende der Startzeit angehalten'),
+    ("        if w_ and not fs and not start_darf(z, t) and", "        if False and", 'START_ZEITEN_V1: eine Sperre laesst die Maschine nachts los'),
+    ("    if not start_darf(z, t) and not (fest_ and t >= frist):", "    if not start_darf(z, t) and True:", 'START_ZEITEN_V1: jetzt starten wartet'),
+    ("    if not start_darf(z, t) and not (fest_ and t", "    if not start_darf(z, t) and not (t", 'START_ZEITEN_V1: die Frist startet auch ausserhalb'),
+    ("    frist = frist if sp_ is None else sp_\n", "", 'START_ZEITEN_V1: der spaeteste Start verpasst die Startzeit'),
+    (" and (not S or start_spaet(z, max(t, x - dauer_min * 60.0), t) is not None)", "", 'START_ZEITEN_V1: die Frist rueckt nicht weiter'),
+    ("max(e - START_RAND_S, v, ab)", "e", 'START_ZEITEN_V1: kein Rand vor dem Ende'),
+    (" + (' Start ' + ','.join('%s-%s' % tuple(p) for p in S) if isinstance(S, list) and S else '')", "", 'START_ZEITEN_V1: neue Startzeiten rechnen nicht neu'),
     ("FRIST_LUECKE and not anm.get('fertig_bis') and", "FRIST_LUECKE and", 'FRIST_LUECKE_V1: eine feste Zeit rueckt weiter'),
     ("anm.get('von') != 'popup' and not popup_k and not dr_ and", "anm.get('von') != 'popup' and not dr_ and", 'FRIST_LUECKE_V1: eine Zeit aus dem Popup rueckt weiter'),
     ("update(seit=M.get('seit'), spaetester=_iso_lokal(M['spaet']))", "update(seit=M.get('seit'))", 'FRIST_LUECKE_V1: der Motor erfaehrt den spaetesten Start nicht'),
@@ -11818,7 +12034,7 @@ MUTANTEN = [
     ("        hoch = max([ist] + [x[0] for x in L.get('sendungen') or []])", '        hoch = ist', 'LEISTUNG_V1: Zahl spaet gezeigt'),
     ('        if ist is not None:   # erst ein lesbarer Wert entscheidet', '        if True:   # erst ein lesbarer Wert entscheidet', 'LEISTUNG_V1: erst ein lesbarer Wert'),
     ('        if um is not None and nw and _zahl(', '        if jung and nw and _zahl(', 'LEISTUNG_V1: stehendes Netz erhoeht nie'),
-    ("                will = False\n        except _Fehler:", "                pass\n        except _Fehler:", 'RESERVE_BEZUG_V1: warm genug braucht nichts'),
+    ("and not je_soll:\n                will = False\n", "and not je_soll:\n                pass\n", 'RESERVE_BEZUG_V1: warm genug braucht nichts'),
     ("            w, laeuft = max(0.0, ein[n] - eig), False", "            pass", 'RESERVE_BEZUG_V1: naechste Stufe'),
     ('        if neu or (w > 0 and (um is None or t - um >= w - 5.0)):', '        if neu:', 'LEISTUNG_V1: Wert regelmaessig neu senden'),
     ('            if mx is not None:\n                w = min(w, mx)\n            if st:', '            if st:', 'LEISTUNG_V1: nie ueber max der Entity'),

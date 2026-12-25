@@ -24,6 +24,7 @@ STERNE_TAGE = 7             # heute + 6 (soweit die PV-Prognose reicht)
 STERNE_FREI_H = (6, 22)     # frei je Tag: Entnahme zu jeder vollen Stunde dieses Bereichs
 STERNE_FREI_SCHRITTE = 16   # Bisektion 0..FREI_MAX_KWH auf ~0,0005 kWh
 STERNE_RANG = {3: 5, 2: 4, 1: 3, '?': 2, 0: 1}   # fuer die beste Zelle und den besten Tag: bewiesen vor unbewiesen
+STERNE_RANG_GELD = 6   # GELD_ZURUECK_V1: ein Start, fuer den es Geld gibt (negativer Preis), geht auch dem Start ohne Netz vor; ein Stern spart 0 EUR
 STERNE_FENSTER = True       # V92 STERNE_FENSTER_V1 (Betreiber 04.11.: 'frueh oder abend oder mittag?'): je Feld das Startfenster, in dem der Tag gleich gut ist;
                             # Rueckweg sed -i 's/^STERNE_FENSTER = True/STERNE_FENSTER = False/' ~/verteiler_teile/v141/vt_07_sterne.py (dann ohne fe/pv)
 STERNE_FENSTER_SONNE = False   # STERNE_FENSTER_SONNE_V1 (V93, Betreiber 04.11. 10:01: '3 sterne waere fuer mich wie passt immer'): das Fenster = wo dieselben Sterne gelten; True = wie V92 (nur die Viertel mit fast so viel Sonne direkt wie der beste). Rueckweg sed -i 's/^STERNE_FENSTER_SONNE = False/STERNE_FENSTER_SONNE = True/' ~/verteiler_teile/v141/vt_07_sterne.py
@@ -42,13 +43,26 @@ STERNE_FENSTER_PV_KWH = 0.1  # gleich gut = dieselben Sterne und der direkte PV-
 EINSCHALTEN = True
 EIN_TAGE = 2                                    # heute und morgen
 EIN_STUFEN = ((3, 2.0), (2, 1.5), (1, 1.0))     # Sterne <- so viele Laeufe ohne Netz
-EIN_START_H = (6, 21)                           # Alltagsgeraete: Start 06:00 bis 21:45
+EIN_START_H = (6, 21)                           # Alltagsgeraete: Start 06:00 bis 21:45 (Vorgabe; TAG_ZEITEN_V1: E['tag_h'])
 EIN_BLOECKE = ((6, 9), (9, 12), (12, 15), (15, 18), (18, 22))   # Start-Stunde a <= h < b
+
+
+def ein_blockgrenzen(th=TAG_H):
+    """TAG_ZEITEN_V1: die Bloecke der Karte fuer Starts von th[0] bis th[1] Uhr -- der erste beginnt bei ab, der letzte endet bei bis, ein leerer faellt weg. Rein."""
+    if tuple(th) == TAG_H:
+        return EIN_BLOECKE
+    k = [th[0]] + [a for a, _b in EIN_BLOECKE[1:] if th[0] < a < th[1]] + [th[1]]
+    return tuple(zip(k, k[1:]))
 
 
 def sterne_stufen():
     """EINSCHALTEN_V1: die geltenden Stufen (Sterne, Laeufe)."""
     return EIN_STUFEN if EINSCHALTEN else STERNE_STUFEN
+
+
+def sterne_rang(s, eur):
+    """GELD_ZURUECK_V1: der Rang einer Zelle; ohne Stern und ab einem halben Cent Gewinn vor allen Sternen. Rein."""
+    return STERNE_RANG_GELD if s == 0 and eur is not None and eur <= -0.005 else STERNE_RANG[s]
 
 
 def ein_preis_reihe(q, out):
@@ -85,11 +99,11 @@ def ein_eur(spur, rest, preis, mittel):
     return e / 100.0
 
 
-def ein_bloecke(kand, q):
-    """EINSCHALTEN_V1: je Block (EIN_BLOECKE) der beste Start aus kand {i0: (s, pv, eur, key)} -> [None | [s, eur | None, 'HH:MM']]
+def ein_bloecke(kand, q, bl=EIN_BLOECKE):
+    """EINSCHALTEN_V1: je Block (bl) der beste Start aus kand {i0: (s, pv, eur, key)} -> [None | [s, eur | None, 'HH:MM']]
     (eur nur ohne Stern). Rein."""
     z = []
-    for a, b in EIN_BLOECKE:
+    for a, b in bl:
         best = None
         for i0, (s, _pv, eur, key) in kand.items():
             if a <= q[i0].astimezone(TZ).hour < b and (best is None or key > best[1]):
@@ -193,7 +207,7 @@ def sterne_zelle(R, q, idx, stunden, kw, eta, floor, sw=None, aus=None, preis=No
         if s == 0 and offen and preis is None:
             s = '?'
         wh = float(sw[h]) if sw and len(sw) == 24 else 0.0
-        key = (STERNE_RANG[s], -eur if (s == 0 and eur is not None) else 0.0, round(pv1, 1), wh, -i0)
+        key = (sterne_rang(s, eur), -eur if (s == 0 and eur is not None) else 0.0, round(pv1, 1), wh, -i0)
         kand[i0] = (s, round(pv1, 1), eur, key)
         if best is None or key > best[0]:
             best = (key, s, i0)
@@ -215,9 +229,9 @@ def sterne_zelle(R, q, idx, stunden, kw, eta, floor, sw=None, aus=None, preis=No
     return best[1], best[2]
 
 
-def sterne_frei(R, q, idx, eta, floor):
-    """frei je Tag: die groesste Entnahme zu einer vollen Stunde STERNE_FREI_H des Tages (in idx), die netzfrei bleibt. -> kWh | None. Rein."""
-    anker = [i for i in idx if q[i].astimezone(TZ).minute == 0 and STERNE_FREI_H[0] <= q[i].astimezone(TZ).hour <= STERNE_FREI_H[1]]
+def sterne_frei(R, q, idx, eta, floor, frei_h=STERNE_FREI_H):
+    """frei je Tag: die groesste Entnahme zu einer vollen Stunde frei_h des Tages (in idx), die netzfrei bleibt. -> kWh | None. Rein."""
+    anker = [i for i in idx if q[i].astimezone(TZ).minute == 0 and frei_h[0] <= q[i].astimezone(TZ).hour <= frei_h[1]]
     if not anker:
         return None
     def geht(i, e):
@@ -240,9 +254,11 @@ def sterne_frei(R, q, idx, eta, floor):
     return best
 
 
-def sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad, preise=None):
+def sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad, preise=None, th=TAG_H):
     """STERNE_V1: ein Geraet -> {kwh, std, std_we?, s, ab, best, angemeldet?}. Wirft bei kaputtem Profil (sterne() faengt je Geraet).
-    V104 EINSCHALTEN_V1 (preise = {'a'|'s': (Viertelpreise, mittel)}): Alltagsgeraete starten 06:00-21:45; dazu eur, z, j."""
+    V104 EINSCHALTEN_V1 (preise = {'a'|'s': (Viertelpreise, mittel)}): Alltagsgeraete starten 06:00-21:45; dazu eur, z, j.
+    TAG_ZEITEN_V1 (th): ab und bis des Standorts statt 6 und 22 Uhr, auch fuer die Sauna."""
+    bl = ein_blockgrenzen(th)
     sa_ = g in GER_AUSSER_GRUNDLAST
     Rg, qg, fg, _, _ = reihe['s' if sa_ else 'a']
     if sa_:
@@ -262,13 +278,15 @@ def sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad
         if k is None:
             continue
         aus = {} if (STERNE_FENSTER or ein) else None
-        hs = list(range(EIN_START_H[0], EIN_START_H[1] + 1)) if (ein and not sa_) else sterne_stunden(m, sa_, d.weekday() >= 5)
+        hs = list(range(th[0], th[1])) if (ein and not sa_) else sterne_stunden(m, sa_, d.weekday() >= 5)
+        if tuple(th) != TAG_H:   # TAG_ZEITEN_V1: nie ein Vorschlag ausserhalb; liegt alles Gelernte ausserhalb, bleibt der Tag leer
+            hs = [h for h in hs if th[0] <= h < th[1]]
         s, i0 = sterne_zelle(Rg, qg, idx, hs, kw, eta, fg, sw, aus, preise['s' if sa_ else 'a'] if ein else None)
         s_l[k] = s; ab_l[k] = qg[i0].astimezone(TZ).strftime('%H:%M') if i0 is not None else None
         if ein:   # V104: Euro des besten Starts (ohne Stern), die Bloecke, der Start jetzt (nur Alltagsgeraete, nur im ersten Viertel der Reihe)
             kd = aus.get('kand') or {}
             eur_l[k] = round(kd[i0][2], 2) if (i0 is not None and s == 0 and kd[i0][2] is not None) else None
-            z_l[k] = ein_bloecke(kd, qg)
+            z_l[k] = ein_bloecke(kd, qg, bl)
             if not sa_ and idx and idx[0] == 0 and 0 in kd:
                 j_ = [kd[0][0], round(kd[0][2], 2) if (kd[0][0] == 0 and kd[0][2] is not None) else None]
         if aus and 'fenster' in aus:   # V92: [erster Start, letzter Start, 1 = ganzer Tag]; pv in Prozent eines Laufs
@@ -293,10 +311,10 @@ def sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad
             eur_l[k] = None
             if ein and isinstance(z_l[k], list):   # V104: der Block des Starts traegt 'an', die anderen Bloecke bleiben (die Reihe hat den Lauf schon abgezogen)
                 hk = an_t.astimezone(TZ).hour
-                for b_, (a, b) in enumerate(EIN_BLOECKE):
+                for b_, (a, b) in enumerate(bl):
                     if a <= hk < b:
                         z_l[k][b_] = ['an', None, ab_l[k]]
-    kand = [(STERNE_RANG[s], -k) for k, s in enumerate(s_l) if s in STERNE_RANG]
+    kand = [(sterne_rang(s, eur_l[k]), -k) for k, s in enumerate(s_l) if s in STERNE_RANG]
     best = None
     if kand:
         r_, mk = max(kand)
@@ -337,7 +355,7 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
         else:
             hst = 'OK: gestellt'
         mod = (H or {}).get('geraete') or {}
-        eta = E['eta']
+        eta = E['eta']; th = tag_zeiten(E)   # TAG_ZEITEN_V1
         res = (ger or {}).get('geraete') or {}
         geb = E.get('buchung') or {}
         namen = [g for g in sorted(pr) if not pr[g].get('fehler')]
@@ -364,18 +382,18 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
         heute = jetzt.astimezone(TZ).date()
         tl = []
         for d, idx in tage:
-            fr = sterne_frei(R, q, idx, eta, floor)
+            fr = sterne_frei(R, q, idx, eta, floor, STERNE_FREI_H if th == TAG_H else th)
             so = sum(max(0.0, R['export'][i]) + max(0.0, R['ohm'][i]) for i in idx)
             tl.append({'d': d.isoformat(), 'frei': None if fr is None else round(fr, 1), 'sonne': round(so, 1), 'plan': bool(idx[-1] < n_plan)})
-            if EINSCHALTEN:   # V104: morgen ist Prognose; preis_fest = alle Preise 6-22 Uhr von Tibber (sonst geschaetzt)
+            if EINSCHALTEN:   # V104: morgen ist Prognose; preis_fest = alle Preise der Startzeiten (6-22 Uhr) von Tibber (sonst geschaetzt)
                 tl[-1]['prognose'] = d != heute
-                tl[-1]['preis_fest'] = all(fest[i] for i in idx if 6 <= q[i].astimezone(TZ).hour < 22)
+                tl[-1]['preis_fest'] = all(fest[i] for i in idx if th[0] <= q[i].astimezone(TZ).hour < th[1])
         tpos = {x['d']: k for k, x in enumerate(tl)}
         gd = {}
         fehl = []
         for g in namen:
             try:
-                gd[g] = sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad, preise)
+                gd[g] = sterne_geraet(g, pr, mod, reihe, tl, tpos, jetzt, eta, res, geb, profil_pfad, preise, th)
             except Exception as x:   # ein Geraet mit Fehler nimmt den anderen ihre Sterne nicht (wie geraete_lage)
                 gd[g] = {'fehler': ('%s' % x)[:80], 's': [None] * len(tl), 'ab': [None] * len(tl), 'best': None}
                 fehl.append(g)
@@ -386,7 +404,7 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
             st = 'OK, ohne %s (FEHLER) . %s' % (', '.join(fehl), st[4:])
         aus_ = {'status': st[:200], 'basis': basis, 'tage': tl, 'geraete': gd}
         if EINSCHALTEN:
-            aus_['bloecke'] = [list(b) for b in EIN_BLOECKE]
+            aus_['bloecke'] = [list(b) for b in ein_blockgrenzen(th)]
         return aus_
     except Exception as x:
         return {'status': ('FEHLER: %s' % x)[:160]}

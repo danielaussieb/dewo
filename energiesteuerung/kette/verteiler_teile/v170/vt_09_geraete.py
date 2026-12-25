@@ -292,8 +292,22 @@ def _gt_im_zeitfenster(g, t):
     return any(a_ <= hm < b_ if a_ <= b_ else (hm >= a_ or hm < b_) for a_, b_ in zf)
 
 
+_GT_START_ZEITEN = True   # START_ZEITEN_V1 (Paket 53): ziel.start_zeiten. Rueckweg: sed -i 's/^_GT_START_ZEITEN = True/_GT_START_ZEITEN = False/' in diesem Teil
+
+
+def _gt_start_wahl(g, J, q):
+    """START_ZEITEN_V1: die Startviertel aus J, zu denen die App das Geraet starten darf (ziel.start_zeiten, Ortszeit; nur der Start zaehlt). Passt keines, alle: dann hat der
+    Mensch fuer diesen Lauf eine Zeit genannt, oder der Motor rueckt die Frist gleich weiter; ausserhalb startet der Treiber nie von selbst. Rein."""
+    S = (g.get('ziel') or {}).get('start_zeiten') if _GT_START_ZEITEN else None
+    if not S:
+        return J
+    hm = {j: q[j].astimezone(TZ).strftime('%H:%M') for j in J}
+    return [j for j in J if any(a_ <= hm[j] < b_ if a_ < b_ else (hm[j] >= a_ or hm[j] < b_) for a_, b_ in S)] or J
+
+
 def _gt_fenster_wahl(g, J, q, lq):
     """FENSTER_WAHL_V1 (Paket 52): die Startviertel aus J, die zu 'nur zu diesen Zeiten' passen: der ganze Lauf (lq Viertel) liegt darin, sonst der Start, sonst alle (dann zaehlt die Frist)."""
+    J = _gt_start_wahl(g, J, q)
     return [j for j in J if all(_gt_im_zeitfenster(g, t) for t in q[j:j + lq])] or [j for j in J if _gt_im_zeitfenster(g, q[j])] or list(J)
 
 
@@ -303,7 +317,7 @@ def _gt_popup_fenster():
     try:
         for _gid, _platz, g, fehler in _gt_geraete():
             z = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
-            if fehler is None and z.get('art') == 'einmal' and (g.get('schutz') or {}).get('zeitfenster'):
+            if fehler is None and z.get('art') == 'einmal' and ((g.get('schutz') or {}).get('zeitfenster') or z.get('start_zeiten')):
                 r[z.get('profil') or g.get('name')] = g
     except Exception:
         return {}
@@ -390,7 +404,7 @@ def _gt_weg(E, jetzt):
     if not ul.get('aktiv'): return None
     ng, rc, al = ul['notgrenze_c'], E.get('raum_c'), E.get('raum_alter_min')
     t0 = (E.get('urlaub') or {}).get('ab_ts'); bl = ul['bis'].astimezone(TZ)
-    return {'von': ul['ab'] or ul['absenk_ab'], 'vorlauf': ul['absenk_ab'], 'begann': dt.datetime.fromtimestamp(float(t0), TZ) if t0 is not None else None,
+    return {'von': ul['ab'] or ul['absenk_ab'], 'vorlauf': ul['absenk_ab'], 'begann': _fest(dt.datetime.fromtimestamp(float(t0), TZ)) if t0 is not None else None,
             'sonne': dt.datetime(bl.year, bl.month, bl.day, tzinfo=TZ) - dt.timedelta(days=1), 'wieder': ul['ww_ab'], 'bis': ul['bis'], 'dk': haus_kuehler_k(E, ng), 'grenze': ng,
             'soll': max(ng + haus_kuehler_k(E, ng), min(URLAUB_T_REF_C, haus_ziel_c(E))),   # URLAUB_WUNSCH_V1: wie warm ein Raum wieder wird, dessen Soll niemand kennt: 20 C, im kuehleren Haus die Wunschtemperatur
             'speicher': rc is not None and al is not None and al <= URLAUB_RAUM_ALT_MIN and rc > ng + URLAUB_NOT_AB_K}
@@ -459,10 +473,12 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
                 n_ = min(max(0.0, float(x_)), kwh_)
                 if n_ > 1e-6:
                     S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
+        pause_ = None
         if E.get('anschluss_last_kw') is not None:   # GRENZE_STROMHEIZUNG_V1: neben Haushalt, Waermepumpe und Auto unter der Grenze am Hausanschluss bleiben
             from basis import anschluss as _an
             r_ = o_['R']; S = sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
-        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt))
+            pause_ = lambda n_: _an.last_pausiert(os.path.join(heim, 'treiber'), n_, jetzt.timestamp())   # LAEUFT_WIRKLICH_V1
+        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), pause_)
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_['last'] or []):
@@ -542,6 +558,8 @@ def _gt_frist_uhr(z, v, s0, jetzt, frist=None):
             raise ValueError('%s %r ist keine Uhrzeit HH:MM' % (wo, x))
         return h, m
     R = z.get('fertig_regeln') if _GT_FRIST_REGEL and isinstance(z.get('fertig_regeln'), list) else []
+    if not R and _GT_START_ZEITEN and z.get('start_zeiten') and isinstance(v, str):   # START_ZEITEN_V1: auch die Frist einer einzelnen Uhrzeit darf auf den naechsten Tag ruecken
+        R = [{'ab': '00:00', 'bis': v}]
     L = sorted((uhr(r['ab'], 'ziel.fertig_regeln ab'), uhr(r['bis'], 'ziel.fertig_regeln bis')) for r in R)
     if L and isinstance(frist, str) and frist:
         try:
@@ -550,7 +568,7 @@ def _gt_frist_uhr(z, v, s0, jetzt, frist=None):
             f = jetzt   # unlesbar: wie ohne (der Treiber ebenso)
         if f.timestamp() > jetzt.timestamp():
             return f
-    for x in (s0, jetzt):
+    for x in (s0.astimezone(TZ), jetzt.astimezone(TZ)):   # ECHTE_ZEIT_V1: die Uhrzeit gilt in Ortszeit
         h, m = ([b for a, b in L if a <= (x.hour, x.minute)] or [L[-1][1]])[-1] if L else uhr(v, 'ziel.fertig_bis')
         k = x.replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
         if k.timestamp() <= x.timestamp():
@@ -643,6 +661,12 @@ def _gt_popup(a, g):
         return None
 
 
+def _gt_popup_fehlt(a, g):
+    """TEIL_FEHLT_V1: wird dieses Geraet im Popup angemeldet, und geraete() ist in diesem Lauf gescheitert? Dann ist 'nicht angemeldet' geraten. Rein."""
+    z = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+    return bool(z.get('profil') or z.get('anmeldung_helfer')) and a.get('geraete') is None and str(a.get('geraete_status') or '').startswith('FEHLER')
+
+
 def _gt_gelernt(a, g):
     """GELERNT_VOR_SCHAETZUNG_V1: (kwh, dauer_min) aus den gemessenen Laeufen dieses Geraets | None (dann gilt die Schaetzung im Ziel). Wirft nie."""
     try:
@@ -674,7 +698,7 @@ def _gt_popup_zeilen(out, g, e, belegt):
         gr = 'Start jetzt (Popup: %s)' % (e.get('kurz') or 'kein Start im Fenster')
     else:
         gr = 'Start %s laut Popup' % st_.strftime('%H:%M')
-    en_ = st_ + dt.timedelta(minutes=dauer)
+    en_ = echt_plus(st_, dauer)
     ko_ = e.get('kosten_eur')
     Z = {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': round(float(ko_), 2) if isinstance(ko_, (int, float)) and not isinstance(ko_, bool) else None}
     j = 0
@@ -686,7 +710,7 @@ def _gt_popup_zeilen(out, g, e, belegt):
     L = []
     if st_ > q0:
         L.append({'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr})
-    L.append({'ab': iso(st_), 'bis': iso(max(en_, st_ + dt.timedelta(minutes=15))), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
+    L.append({'ab': iso(st_), 'bis': iso(max(en_, echt_plus(st_, 15))), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
     return L
 
 
@@ -713,7 +737,7 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
         raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
     lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))
     e_q = kwh / lq
-    frist = fb - dt.timedelta(minutes=dauer)
+    frist = echt_plus(fb, -dauer)
     opt = _gt_optimierung()
     ev = float(P.get('einspeisung_eur') or 0.0)
     best = None
@@ -730,24 +754,24 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
             best = (m, j, kosten)
     zus = lambda st_, en_, ko_: {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': None if ko_ is None else round(ko_, 2)}   # noqa: E731
     if best is None or frist < q0:   # die Frist ist schon vorbei (oder kein Viertel passt): ab jetzt
-        en = max(fb, q0 + dt.timedelta(minutes=15))
+        en = max(fb, echt_plus(q0, 15))
         if belegt is not None:   # TEILEN_V1 (Zweitpruefer 20.12.): auch der Lauf ab jetzt nimmt seine PV aus dem Ueberschuss
             for k in range(0, min(n, lq)):
                 belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
-        return [{'ab': iso(q0), 'bis': iso(en), 'wort': 'gern', 'zusatz': zus(q0, q0 + dt.timedelta(minutes=dauer), None),
+        return [{'ab': iso(q0), 'bis': iso(en), 'wort': 'gern', 'zusatz': zus(q0, echt_plus(q0, dauer), None),
                  'grund': 'Frist: Start jetzt, fertig bis %s' % fb.strftime('%H:%M')}]
     _m, j, ko = best
     if belegt is not None:   # TEILEN_V1: dieser Lauf nimmt seine PV aus dem Ueberschuss
         for k in range(j, min(n, j + lq)):
             belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
     st_ = q[j]
-    en_ = st_ + dt.timedelta(minutes=dauer)
+    en_ = echt_plus(st_, dauer)
     Z = zus(st_, en_, ko)
     gr = 'Start %s, fertig bis %s (%.2f EUR%s)' % (st_.strftime('%H:%M'), fb.strftime('%H:%M'), ko, ', wenig Netzstrom' if opt == 'netz' else '')
     L = []
     if j > 0:
         L.append({'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr})
-    bis_lauf = q[j + lq] if j + lq < n else st_ + dt.timedelta(minutes=15 * lq)
+    bis_lauf = q[j + lq] if j + lq < n else echt_plus(st_, 15 * lq)
     L.append({'ab': iso(st_), 'bis': iso(bis_lauf), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
     if frist > bis_lauf:   # die Frist liegt nach dem Ende: ab ihr noch einmal gern (falls das Geraet nicht gestartet ist)
         L.append({'ab': iso(frist), 'bis': iso(fb), 'wort': 'gern', 'zusatz': dict(Z), 'grund': 'Frist: Start spaetestens %s' % frist.strftime('%H:%M')})
@@ -846,19 +870,14 @@ def _fr_versuche(v, tag):
     return v[1] if isinstance(v, list) and len(v) == 2 and v[0] == tag and isinstance(v[1], int) else 0
 
 
-def _fr_plus(t, minuten):
-    """t + minuten in echter Zeit, auch ueber die Zeitumstellung (Ortszeit + timedelta rechnet auf der Wanduhr: im Herbst lief der Pflichtlauf eine Stunde zu lang)."""
-    return (t.astimezone(dt.timezone.utc) + dt.timedelta(minutes=minuten)).astimezone(TZ)
-
-
 def _fr_spaet(st_, dauer, frist):
     """FRIST_RECHTZEITIG_V1: endet ein Lauf ab st_ nach der Frist? In echter Zeit: in der Nacht zur Sommerzeit fehlt eine Stunde."""
-    return _fr_plus(st_, dauer).timestamp() > frist.timestamp()
+    return echt_plus(st_, dauer).timestamp() > frist.timestamp()
 
 
 def _fr_im_fenster(g, st_, dauer):
     """FRIST_HALTEN_V1: liegt der ganze Lauf in den Zeitfenstern des Geraets (schutz.zeitfenster, Ortszeit)? Der Treiber schaltet ausserhalb ab."""
-    return not _FR_HALTEN or all(_gt_im_zeitfenster(g, _fr_plus(st_, i_)) for i_ in list(range(0, int(math.ceil(dauer)), 5)) + [max(0, dauer - 1)])
+    return not _FR_HALTEN or all(_gt_im_zeitfenster(g, echt_plus(st_, i_)) for i_ in list(range(0, int(math.ceil(dauer)), 5)) + [max(0, dauer - 1)])
 
 
 
@@ -916,16 +935,16 @@ def _gt_frist(E, out, a, g, name):
     notiz = ''
     if lauf:
         try:
-            st_ = zt(lauf['start']); en_ = _fr_plus(st_, dauer)   # B6: das Ende folgt dem heutigen Ziel
+            st_ = zt(lauf['start']); en_ = echt_plus(st_, dauer)   # B6: das Ende folgt dem heutigen Ziel
         except Exception:
             lauf = None
         else:
             if jetzt.timestamp() < en_.timestamp():   # der begonnene Lauf wird zu Ende gefuehrt, nicht neu gewaehlt
-                return [{'ab': iso(q0), 'bis': iso(max(en_, _fr_plus(q0, 15), key=lambda x_: x_.timestamp())), 'wort': 'gern',
+                return [{'ab': iso(q0), 'bis': iso(max(en_, echt_plus(q0, 15), key=lambda x_: x_.timestamp())), 'wort': 'gern',
                          'zusatz': {'start': iso(st_), 'ende': iso(en_), 'frist': True}, 'grund': 'Pflichtlauf bis %s' % en_.strftime('%H:%M')}]
             ok_, txt_ = _fr_bestaetigt(g, st_, en_, dauer)
             if _FR_HALTEN and ok_ is None and txt_.startswith('nicht lesbar') and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:   # gleich noch einmal lesen, nicht raten
-                return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
+                return [{'ab': iso(q0), 'bis': iso(echt_plus(q0, 30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
             if ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
                 M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}
                 if _FR_HALTEN and not txt_.startswith('gemessen 0 '):   # er lief an und reichte nicht: zaehlt als Versuch
@@ -953,8 +972,8 @@ def _gt_frist(E, out, a, g, name):
         ft_ = int(round(_gt_wert(ft_, 'ziel.frueh_tage'))) if ft_ is not None else max(1, int(round(tage)) // 2)   # FRIST_TEMP_V1: Einstellung, sonst die halbe Spanne
         ed = (zl + dt.timedelta(days=max(1, min(ft_, int(round(tage)))))).date()   # B1: fruehestens nach frueh_tage, nie zweimal am Tag
         frueh = dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ)
-        if _FR_HALTEN and frueh > frist - dt.timedelta(minutes=dauer):   # so frueh am Tag fertig, dass kein Lauf dieses Tages mehr passt: am Tag davor, nie am Tag des letzten Laufs
-            fv_ = frist - dt.timedelta(minutes=dauer); m1_ = (zl + dt.timedelta(days=1)).date()
+        if _FR_HALTEN and frueh > echt_plus(frist, -dauer):   # so frueh am Tag fertig, dass kein Lauf dieses Tages mehr passt: am Tag davor, nie am Tag des letzten Laufs
+            fv_ = echt_plus(frist, -dauer); m1_ = (zl + dt.timedelta(days=1)).date()
             frueh = min(frueh, max(dt.datetime(fv_.year, fv_.month, fv_.day, tzinfo=TZ), dt.datetime(m1_.year, m1_.month, m1_.day, tzinfo=TZ)))
         try:   # der letzte Lauf ging ueber Mitternacht: die Spanne zaehlt ab seinem Beginn, sonst liefe eine taegliche Aufgabe nur jeden zweiten Tag; nie weniger als 20 h nach Beginn
             bg_ = zt(M['begann']) if M.get('begann') else None
@@ -962,10 +981,10 @@ def _gt_frist(E, out, a, g, name):
             bg_ = None
         if bg_ is not None:
             ed = ed - dt.timedelta(days=(zl.date() - bg_.date()).days)
-            frueh = max(dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ), bg_ + dt.timedelta(hours=20), zl)
-        if _FR_RECHTZEITIG and frueh > _fr_plus(frist, -dauer):   # taeglich und frueh am Tag fertig: der letzte Start liegt am Tag des letzten Laufs. 20 h nach dessen Beginn darf er wieder beginnen, sonst liefe er jeden Tag ab 0 Uhr und ueber die Frist
-            frueh = min(frueh, max((bg_ or _fr_plus(zl, -dauer)) + dt.timedelta(hours=20), zl))
-            while frueh > _fr_plus(frist, -dauer):   # auch dann noch zu dicht am letzten Lauf: die naechste Frist gilt
+            frueh = max(dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ), echt_plus(bg_, 1200), zl)
+        if _FR_RECHTZEITIG and frueh > echt_plus(frist, -dauer):   # taeglich und frueh am Tag fertig: der letzte Start liegt am Tag des letzten Laufs. 20 h nach dessen Beginn darf er wieder beginnen, sonst liefe er jeden Tag ab 0 Uhr und ueber die Frist
+            frueh = min(frueh, max(echt_plus(bg_ or echt_plus(zl, -dauer), 1200), zl))
+            while frueh > echt_plus(frist, -dauer):   # auch dann noch zu dicht am letzten Lauf: die naechste Frist gilt
                 frist = frist + dt.timedelta(days=1)
         wie = 'zuletzt %s' % zl.strftime('%d.%m.')
     else:
@@ -973,14 +992,14 @@ def _gt_frist(E, out, a, g, name):
     if frist is None or frist <= lt:   # unbekannt oder ueberfaellig: heute bis fertig_bis, sonst morgen
         wie = wie if frist is None else 'ueberfaellig seit %s' % frist.strftime('%d.%m. %H:%M')
         frist = lt.replace(hour=fh, minute=fm, second=0, microsecond=0)
-        if _fr_plus(frist, 0) < _fr_plus(q0, dauer):   # ab dem laufenden Viertel, nicht ab jetzt: sonst springt die Frist mitten im letztmoeglichen Start auf morgen
+        if echt_plus(frist, 0) < echt_plus(q0, dauer):   # ab dem laufenden Viertel, nicht ab jetzt: sonst springt die Frist mitten im letztmoeglichen Start auf morgen
             frist = frist + dt.timedelta(days=1)
         frueh = None
     vs_ = M.get('versuche')
     if _FR_HALTEN and _fr_versuche(vs_, lt.date().isoformat()) >= _FR_VERSUCHE:
         mg_ = (lt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         frueh = mg_ if frueh is None else max(frueh, mg_)
-        while frist < frueh + dt.timedelta(minutes=dauer):
+        while frist < echt_plus(frueh, dauer):
             frist = frist + dt.timedelta(days=1)
         wie = '%s; heute %d Versuche, naechster morgen' % (wie, vs_[1])
     if notiz:
@@ -1002,11 +1021,11 @@ def _gt_frist(E, out, a, g, name):
         C = []
         for j in range(len(S)):
             w = S[j:j + nh]
-            if len(w) < nh or any(w[k][0] != w[0][0] + dt.timedelta(hours=k) for k in range(nh)):
+            if len(w) < nh or any(abs(w[k][0].timestamp() - w[0][0].timestamp() - 3600 * k) > 1 for k in range(nh)):
                 continue
             st_ = max(w[0][0], q0)
             if not _fr_im_fenster(g, st_, dauer):   # FRIST_HALTEN_V1: auch zur Viertelstunde, wenn die volle Stunde nicht ins Fenster passt
-                st_ = next((x_ for x_ in (w[0][0] + dt.timedelta(minutes=15 * i_) for i_ in range(1, 4)) if x_ > st_ and _fr_im_fenster(g, x_, dauer)), None)
+                st_ = next((x_ for x_ in (echt_plus(w[0][0], 15 * i_) for i_ in range(1, 4)) if x_ > st_ and _fr_im_fenster(g, x_, dauer)), None)
                 if st_ is None:
                     continue
             if frueh is not None and st_ < frueh:
@@ -1022,7 +1041,7 @@ def _gt_frist(E, out, a, g, name):
             return None
         mx = max(c[1] for c in C)
         if mx < _FR_PV_MIN * kwh:   # B3: kein nennenswerter Ueberschuss bis zur Frist -> Netz erst am Tag der Frist (der Plan rechnet jedes Viertel neu)
-            ls_ = next((x_ for x_ in (_fr_plus(frist, -dauer - 15 * i_) for i_ in range(97)) if _fr_im_fenster(g, x_, dauer)), None) if (g.get('schutz') or {}).get('zeitfenster') else None   # mit Zeitfenster: der letzte Start, der vor der Frist noch ganz hineinpasst
+            ls_ = next((x_ for x_ in (echt_plus(frist, -dauer - 15 * i_) for i_ in range(97)) if _fr_im_fenster(g, x_, dauer)), None) if (g.get('schutz') or {}).get('zeitfenster') else None   # mit Zeitfenster: der letzte Start, der vor der Frist noch ganz hineinpasst
             C = [c for c in C if (c[0].date() == frist.date() if ls_ is None else c[0] > ls_ - dt.timedelta(days=1))]   # nur am Tag der Frist; liegt er hinter dem Horizont: warten
             if not C:
                 return None
@@ -1034,16 +1053,16 @@ def _gt_frist(E, out, a, g, name):
     if best is None and quelle == 'Weitblick':   # B5: Luecken im Weitblick -> der 48-h-Plan
         S, quelle = _fr_stunden({}, out, jetzt); best = waehle(S); quelle = '48-h-Plan (Weitblick mit Luecken)'
     if best is None:
-        if _fr_plus(frist, -dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0) or not _fr_im_fenster(g, q0, dauer):   # B5: noch Zeit -> warten, nie blind jetzt
+        if echt_plus(frist, -dauer) > echt_plus(q0, 15) or (frueh is not None and frueh > q0) or not _fr_im_fenster(g, q0, dauer):   # B5: noch Zeit -> warten, nie blind jetzt
             gr = 'Pflichtlauf wartet: kein passendes Fenster bekannt, Frist %s (%s, %s)' % (frist.strftime('%d.%m. %H:%M'), wie, quelle)
-            return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {'frist': iso(frist)}, 'grund': gr}]
+            return [{'ab': iso(q0), 'bis': iso(echt_plus(q0, 30)), 'wort': 'aus', 'zusatz': {'frist': iso(frist)}, 'grund': gr}]
         st_, ged, ko = q0, None, None
         gr = 'Frist %s: Start jetzt (%s)' % (frist.strftime('%d.%m. %H:%M'), wie)
     else:
         st_, ged, ko = best
         gr = 'Pflichtlauf %s, Frist %s (%s, %.1f von %.1f kWh aus PV, %s)' % (st_.strftime('%d.%m. %H:%M'), frist.strftime('%d.%m. %H:%M'), wie,
                                                                            ged, kwh, quelle)
-    en_ = _fr_plus(st_, dauer)
+    en_ = echt_plus(st_, dauer)
     Z = {'start': iso(st_), 'ende': iso(en_), 'frist': iso(frist), 'kosten_eur': None if ko is None else round(ko, 2)}
     if st_ <= q0:   # der Lauf beginnt jetzt: merken (nur im echten Lauf) und bis zum Ende halten
         D[name] = dict(M, lauf={'start': iso(q0)}); _fr_schreiben(D)
@@ -1061,8 +1080,16 @@ def _gt_empfehlung(E, out, a, g):
     gl_ = _gt_gelernt(a, g)
     dauer = gl_[1] if gl_ else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
     fb = _gt_fertig_bis(z, {}, jetzt)
-    if fb - dt.timedelta(minutes=dauer) < jetzt:
+    if echt_plus(fb, -dauer) < jetzt:
         fb = _gt_fertig_bis(z, {}, fb)
+    ab_, bis_ = tag_zeiten(E)   # TAG_ZEITEN_V1: hier startet ein Mensch -- keine Zeit nennen, zu der er nicht am Geraet ist
+    if TAG_ZEITEN and not z.get('start_zeiten') and (ab_, bis_) != (0, 24):
+        g = dict(g, ziel=dict(z, start_zeiten=[['%02d:00' % ab_, '%02d:00' % bis_]]))
+        wach = lambda f_: any(t >= out['q'][0] and echt_plus(t, dauer) <= f_ and ab_ <= t.astimezone(TZ).hour < bis_ for t in out['q'])   # noqa: E731
+        for _i in range(4):   # bis zur naechsten Frist passt keine dieser Zeiten: die danach (nie eine Nachtzeit aus Not)
+            if wach(fb):
+                break
+            fb = _gt_fertig_bis(z, {}, fb)
     L = _gt_einmal(E, out, a, g, {'seit': None, 'fertig_bis': iso(fb)})
     if L[0]['grund'].startswith('Frist: Start jetzt'):   # kein ganzer Lauf passt in den Plan: keine Zeit erfinden
         return _gt_zeile(out, 'frei', 'Empfehlung: noch keine Startzeit im Plan')
@@ -1188,6 +1215,8 @@ def geraet_absicht(E, out, a, sw):
                         s['zeilen'].extend(teil[name])
                     else:
                         s['zeilen'].extend(_gt_einmal(E, out, a, g, anm.get(name) or {'seit': None, 'fertig_bis': None}))
+                elif TEIL_FEHLT and _gt_popup_fehlt(a, g):
+                    raise ValueError('die Empfehlungen der Geraete fehlen in diesem Lauf')
                 else:
                     s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
             elif _GT_EMPFEHLUNG and zi.get('art') == 'einmal' and (g.get('schalten') or {}).get('art') == 'empfehlung':   # EMPFEHLUNG_PLAN_V1

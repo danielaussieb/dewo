@@ -338,6 +338,7 @@ SONST = 'Regel des Ger\u00e4ts'   # geraet_satz.GRUND_SONST: sein Uebersetzer ha
 EIGENE_REGEL = 'Nach der eingestellten Regel, nicht nach Plan'
 SOFORT_WORT = 'Sofort gestartet, ohne auf eine g\u00fcnstige Zeit zu warten'
 ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'
+SCHONT = ('Laden sanft: ', 'Laden spaeter: ', 'Laden zuegig: ')   # LADEN_SPAET_V1: so beginnen die Gruende des Verteilers (z4b_drossel)
 GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und nach Rechensprache aussieht, wird nicht gezeigt
     (re.compile(r'GRENZE \d+ W: ([\d.]+) kWh fuer spaetere Viertel \(\+([\d.]+) ct/kWh'), lambda m: '%s kWh sind f\u00fcr teurere Stunden eingeplant (%s ct mehr je kWh)' % (_de(m.group(1)), _de(m.group(2)))),
     (re.compile(r'GRENZE \d+ W: Pflicht-Lauf aus dem Netz'), lambda m: 'Die W\u00e4rmepumpe l\u00e4uft gerade aus dem Netz, der Akku wird geschont'),
@@ -349,6 +350,11 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^frei: der Akku gibt hier'), lambda m: 'Der Akku ist leer'),
     (re.compile(r'^Laden wartet: Platz'), lambda m: 'Der Akku h\u00e4lt Platz f\u00fcr Sonnenstrom, der sonst nichts einbringt'),
     (re.compile(r'^Laden frei: hier bringt|^Laden nach dem Wert'), lambda m: 'Der Akku l\u00e4dt jetzt, weil Einspeisen gerade wenig bringt'),
+    (re.compile(r'^Laden sanft: (\d+) W'), lambda m: 'Der Akku l\u00e4dt langsam (%s kW): Die Sonne reicht noch, und so altert er weniger' % _de('%.1f' % (int(m.group(1)) / 1000.0))),   # LADEN_SPAET_V1
+    (re.compile(r'^Laden spaeter: Platz'), lambda m: 'Der Akku wartet noch mit dem Laden: Die Sonne reicht sp\u00e4ter auch, und so altert er weniger'),
+    (re.compile(r'^Laden zuegig:'), lambda m: 'Der Akku l\u00e4dt z\u00fcgig, die Sonne reicht sp\u00e4ter nicht sicher'),
+    (re.compile(r'^Laden frei: das Auto nimmt'), lambda m: 'Der Akku l\u00e4dt, was das Auto von der Sonne \u00fcbrig l\u00e4sst'),
+    (re.compile(r'^Laden frei: unter der Untergrenze'), lambda m: 'Der Akku l\u00e4dt erst einmal die Reserve wieder auf'),
     (re.compile(r'Luecke geglaettet'), lambda m: 'F\u00fcr die kurze Zeit lohnt sich das Umschalten nicht'),   # JOURNAL_GRUND_V1 (24.12.2026, eine Woche Journal gelesen)
     (re.compile(r'Aufheizen: Haus ([\d.]+) C, normal ([\d.]+) C'), lambda m: 'Aufheizen: Im Haus sind es %s \u00b0C, normal sind %s \u00b0C' % (_de(m.group(1)), _de(m.group(2)))),
     (re.compile(r'^Netz ([\d.]+) kWh zu ([\d.]+) ct'), lambda m: 'Netzstrom ist gerade g\u00fcnstig (%s ct)' % _de(m.group(2))),
@@ -389,6 +395,8 @@ def grund_text(g, L=()):
         frei = any(d.get('gesetzt') == [] for d in L)
         if isinstance(g.get('satz'), str) and _satz_passt(g.get('wort'), L):   # GEMEINSAM_TEXT_V1
             return g['satz']
+        if not L and str(g.get('laden')).startswith(SCHONT) and str(g.get('entladen')).startswith('frei: kein Defizit'):   # LADEN_SPAET_V1: die Sonne deckt das Haus, zu erklaeren ist das Laden
+            laden = True
         g = (g.get('netzladen') or g.get('laden')) if laden else g.get('entladen')
         if frei and isinstance(g, str) and g.startswith('GRENZE'):   # freigegeben, aber der Plan nennt noch das Halten: kein Grund ist besser als der falsche
             return None
@@ -743,6 +751,11 @@ def selbsttest():
         fa = lambda z, n=None: dict({'ziel': z, 'feld': 'fremd_aus', 'gesetzt': 'off', 'vorher': 'on'}, **({'name': n} if n else {}))
         ck([satz([fa('switch.b', 'Heizk\u00f6rper Bad')]), satz([fa('switch.b')]), satz([fa('switch.b', 'B'), fa('switch.c', 'A')]), satz([fa('switch.b', 'B'), dict(fa('switch.wp'), feld='kontakt', gesetzt='on')])]
            == ['schaltet \u201eHeizk\u00f6rper Bad\u201c aus', 'schaltet ein anderes Ger\u00e4t aus', 'schaltet \u201eA\u201c und \u201eB\u201c aus', 'eingeschaltet'], 'ABSENDER_V1: macht die WP nur Platz, steht das Geraet da, das ausging')
+        _ls = [grund_text({'laden': x, 'entladen': 'frei: kein Defizit in diesem Viertel'}) for x in ('Laden sanft: 1200 W von 6.0 kW, Platz 5.0 kWh bis zum Abend', 'Laden spaeter: Platz 5.0 kWh, die Sonne danach reicht',
+                                                                                                          'Laden zuegig: die Sonne reicht spaeter nicht sicher (Platz 5.0 kWh', 'Laden frei: 3.0 kWh Platz')]
+        ck(_ls[0] == 'Der Akku l\u00e4dt langsam (1,2 kW): Die Sonne reicht noch, und so altert er weniger' and _ls[1].startswith('Der Akku wartet noch mit dem Laden') and 'z\u00fcgig' in _ls[2]
+           and _ls[3] == 'Das Haus braucht den Akku gerade nicht', 'LADEN_SPAET_V1: der Grund des Ladens in Klartext, sonst wie bisher (%s)' % _ls)
+        ck(grund_text({'laden': 'Laden sanft: 1200 W von', 'entladen': 'GRENZE 0 W: 0.21 kWh fuer spaetere Viertel (+4.10 ct/kWh'}).startswith('0,21 kWh sind'), 'LADEN_SPAET_V1: haelt er fuer spaeter, erklaert der Satz das Halten')
         global STELLJOURNAL
         STELLJOURNAL = False
         ck(J.eintrag('d2', 'ha', 'a.b', 'x', 1, 2) is None, 'Schalter aus: kein Eintrag')

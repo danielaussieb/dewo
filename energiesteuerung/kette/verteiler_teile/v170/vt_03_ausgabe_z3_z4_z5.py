@@ -26,6 +26,40 @@ def pruefe(E, out):
         if R['wp_an'][i] and R['puffer'][i] - (out['_heiss'][i + 1] if out.get('_heiss') else 0.0) - _fremdw(i) > out['decke'] + _duld and not out.get('_konto') and i not in _wwl: v.append('WP an bei Puffer %.1f > Decke %.1f um %s' % (R['puffer'][i], out['decke'], iso(out['q'][i])))
     return v
 
+# ZEITEN_PRUEFEN_V1 (24.12.2026): pruefe() sah nie nach, ob der Plan Mindestlauf, Pause und Ruhezeit der Waermepumpe und die Lade- und Entladeleistung des Hausakkus einhaelt. Die Geraete halten sie
+# selbst ein; ein Plan, der sie verletzt, laeuft also anders ab als gerechnet. Darum kein Regelbruch (der verwirft den ganzen Plan), sondern ein Hinweis im Status, und eine gemeinsame Rechnung
+# (vt_12 bis vt_15), die mehr davon hat als der bisherige Weg, gilt nicht. Gemessen am Tag des Baus: 293 Plaene aus Mitschnitten und 144 an Zufallshaeusern, kein Fund.
+ZEITEN_PRUEFEN = True   # Rueckweg: False
+ZEITEN_ENDE = ('Puffer an der Decke', 'Warmwasser warm genug', 'Ruhezeit bis', 'Aufnahme nicht ohne Netz deckbar', 'kein Waermebedarf', 'Auto laedt aus dem Netz')   # davon endet ein Lauf auch vor dem Mindestlauf: voll, eine Regel des Hauses, oder sie duerfte nur mit Netzstrom weiter
+
+
+def pruefe_zeiten(E, out):
+    """ZEITEN_PRUEFEN_V1 -> Liste der Verstoesse gegen Akkuleistung, Ruhezeit, Mindestlauf und Pause im fertigen Plan. Eine Pause, die beim Planbeginn schon laeuft, zaehlt nicht (der Plan kennt sie nicht,
+    das Geraet wartet sie ab). Rein, wirft nie."""
+    if not ZEITEN_PRUEFEN: return []
+    try:
+        R = out['R']; q = out['q']; v = []; um = lambda k: iso(q[k])
+        for r_, g_, t_ in (('akku_ein', P['akku_p_max_kw'], 'laedt'), ('akku_aus', P['akku_entlade_max_kw'], 'entlaedt')):
+            k = max(range(N), key=lambda i: R[r_][i])
+            if R[r_][k] > g_ * DT_H + 1e-3: v.append('Akku %s mit %.1f kW, er kann %.1f (um %s)' % (t_, R[r_][k] / DT_H, g_, um(k)))
+        an = R['wp_an']; pp = paar(E, 'plan') if any(an) else None
+        if pp is None or not pp['im_kern']: return v
+        mn, mp = pp['min_lauf_viertel'], pp['min_pause_viertel']; ru = ruhe_viertel(pp['ruhe'], q); lief = bool(E.get('sg4') and E.get('verdichter'))
+        k = next((i for i in range(N) if ru is not None and ru[i] and an[i]), None)
+        if k is not None: v.append('Waermepumpe laeuft in der Ruhezeit um %s' % um(k))
+        aus = None; k = 0
+        while k < N:
+            if not an[k]: k += 1; continue
+            b = next((i for i in range(k, N) if not an[i]), N); vor = 0
+            if k == 0 and lief: vor = mn if E.get('sg4_seit') is None else max(0, int((out['jetzt'] - E['sg4_seit']).total_seconds() // 900))
+            if b < N and b - k + vor < mn and not str(R['grund_wp'][b]).startswith(ZEITEN_ENDE): v.append('Lauf der Waermepumpe nur %d statt %d min ab %s (%s)' % ((b - k + vor) * 15, mn * 15, um(k), str(R['grund_wp'][b])[:40]))
+            if aus is not None and k - aus < mp: v.append('Pause der Waermepumpe nur %d statt %d min vor %s' % ((k - aus) * 15, mp * 15, um(k)))
+            aus = k = b
+        return v
+    except Exception as e:   # noqa: BLE001 -- die Pruefung haelt nie den Plan auf
+        return ['Pruefung der Zeiten FEHLER: %s: %s' % (type(e).__name__, str(e)[:60])]
+
+
 # ---------------- Tageszahlen + Gruende ----------------
 def tageszahlen(out):
     q = out['q']; R = out['R']; tage = {}
@@ -92,6 +126,20 @@ def lau_text(l_):
     """WW_LAU_V1 (V156): das Duschwasser am Puffer wird nie warm genug -- warum, in einem Satz. Rein."""
     return '%szum Duschen zu kalt: h\u00f6chstens %.0f \u00b0C, denn %s' % ('ohne Sonne ' if l_.get('sonne') else '', l_['bis_c'], ('die W\u00e4rmepumpe l\u00e4dt den Puffer nur bis %.0f \u00b0C' if l_['von'] == 'wp' else 'der Puffer wird h\u00f6chstens %.0f \u00b0C warm') % l_['quelle_c'])
 
+def wp_wartet(E, out):
+    """WP_WARTET_V1 (V168, Paket 53) -> der Grund, warum die Waermepumpe jetzt steht, wenn sie Netzstrom nehmen darf und ihr naechster Lauf ein Pflicht-Lauf ist (aus dem Netz, oder der Akku deckt ihn): Der Vorrat reicht bis dahin.
+    Sonst None (der Grund aus dem Plan). Vorher stand dort 'kein PV-Ueberschuss', obwohl sie im Viertel davor aus dem Netz lief (300 l, 22.12.2026 02:05). Fehlt bis zu diesem Lauf Waerme (auch im Urlaub: der
+    Puffer liegt mehr als 1 K unter der Heizgrenze, lange bevor er leer ist), brennt vorher Holz, ist das Duschwasser vorher zu kalt (wie im Satz zum Warmwasser: out['ww']['unter'], im Urlaub zaehlt ein Boiler an der Waermepumpe nicht) oder kommt erst der Akku, bleibt der alte Grund. Rein, wirft nie."""
+    try:
+        R = out['R']; k = next(k_ for k_ in range(N) if R['wp_an'][k_]); g = R['grund_wp'][0]
+        if not unten_netto(E) or R['wp_netz'][k] <= 1e-6 and ' aus dem Akku (Netz ' not in R['grund_wp'][k] or sum(R['defizit'][:k]) > 0.05 or not g.startswith(('kein Ueberschuss', 'Ueberschuss ')) or ' . erst ' in g: return None
+        if max((out.get('_fehlt') or [a_ - b_ for a_, b_ in zip(out['kmin_q'], R['puffer'])])[:k]) > P['holz_kwh_je_k'] or sum(R['holz'][:k]) > 0.05: return None
+        ww_ = (out.get('ww') or {}).get('unter')
+        if ww_ is not None and ww_ < out['q'][k]: return None
+        return 'Warmwasser reicht noch' if out.get('ww_sommer') or R['grund_wp'][k].startswith('Warmwasser') else 'Puffer reicht noch'
+    except Exception: return None
+
+
 def gruende(E, out):
     R = out['R']; q = out['q']; g = {}
     i = 0
@@ -99,7 +147,7 @@ def gruende(E, out):
         ende = next((q[j] for j in range(1, N) if not R['wp_an'][j]), None)
         g['wp'] = 'laeuft: %s -- bis %s' % (R['grund_wp'][0], ende.strftime('%H:%M') if ende else 'Horizontende')
     else:
-        g['wp'] = 'steht: %s' % R['grund_wp'][0]
+        g['wp'] = 'steht: %s' % (wp_wartet(E, out) or R['grund_wp'][0])
         if out['start_um']: g['wp'] += ' -- naechster Lauf ab %s' % out['start_um'].strftime('%d.%m. %H:%M')
         elif unten_netto(E):   # GRUND_SONNE_V1 (V156): kein Lauf im ganzen Plan, obwohl Sonne uebrig bleibt -- der Grund von dort (vorher 'kein Ueberschuss', nachts richtig, fuer die zwei Sonnentage falsch)
             k_ = max(range(N), key=lambda x_: R['export'][x_] + R['akku_ein'][x_])
@@ -130,7 +178,7 @@ def gruende(E, out):
     # GRUND_OHNE_GERAET_V1 (V156): was es an diesem Standort nicht gibt, hat keinen Grund -- vorher 'kein Waermebedarf (Sommer)' ohne Waermepumpe, 'Heizstab aus' ohne Heizstab (wie 'kein Auto' in z5_felder)
     _nu = E.get('dinge_null') or (); _wwd = out.get('ww') or {}
     _ga = (E.get('wp_angehalten') or {}).get('geraet') is True   # WP_GERAET_AUS_V1 (V166)
-    if E.get('direkt'): g['wp'] = 'heizt das Haus direkt, nach ihrer eigenen Regelung' if not _ga else E['wp_angehalten']['text']
+    if E.get('direkt'): g['wp'] = 'k\u00fchlt gerade' if E.get('wp_kuehlt') else 'heizt das Haus direkt, nach ihrer eigenen Regelung' if not _ga else E['wp_angehalten']['text']
     elif 'waermepumpe' in _nu: g['wp'] = 'keine W\u00e4rmepumpe'
     if 'hausakku' in _nu: g['akku'] = 'kein Akku' if not E.get('akku_blind') else AKKU_BLIND_KURZ   # AKKU_BLIND_V1
     if ('heizstab' in _nu and not E.get('ww_ersatz')) or E.get('ww_geschaetzt') or E.get('ww_gerechnet'):
@@ -142,7 +190,7 @@ def gruende(E, out):
     if 'puffer' in _nu and exp48 > 0.05: g['export'] = '%.1f kWh geplant \u2013 PV-\u00dcberschuss' % exp48
     return g
 
-def platz_zahlen(out):
+def platz_zahlen(out, mit_wp=True):
     """Platz ohne PV: Decke - Puffer am Ende des letzten PV-Viertels je Tag. PV ohne Platz: Export je Tag."""
     q = out['q']; R = out['R']; z = {}
     for i, t in enumerate(q):
@@ -152,7 +200,7 @@ def platz_zahlen(out):
     for d, e in z.items():
         if e['letztes_pv'] is not None: e['platz_ohne_pv'] = round(max(0.0, out['decke'] - R['puffer'][e['letztes_pv']]), 1)
         e['pv_ohne_platz'] = round(e['pv_ohne_platz'], 1); e.pop('letztes_pv')
-        if (e['platz_ohne_pv'] or 0) > 2 and e['pv_ohne_platz'] > 2:
+        if mit_wp and (e['platz_ohne_pv'] or 0) > 2 and e['pv_ohne_platz'] > 2:   # KLEINES_53_V1: die drei Regeln im Hinweis sind die der Waermepumpe
             e['hinweis'] = 'Platz UND Export am selben Tag: eine Regel bremst (Startschranke unten %.0f C / Startrahmen %.0f kWh / Mindestpause)' % (out['schranke'], out['start'])
     return z
 
@@ -184,7 +232,7 @@ def z3_felder(E, out):
         R = out['R']; q = out['q']
         an = wp_frei(out, 0)
         _nw = 'waermepumpe' in (E.get('dinge_null') or ()) or E.get('direkt') is not None   # GRUND_OHNE_GERAET_V1 (V156): ohne Waermepumpe oder ohne Puffer (sie heizt direkt) kein 'Sommer' im Dezember
-        d = {'wp_freigabe': 'an' if an else 'aus', 'wp_freigabe_grund': str(R['grund_wp'][0]) if not _nw or an else E['wp_angehalten']['text'] if (E.get('wp_angehalten') or {}).get('geraet') is True else 'heizt nach ihrer eigenen Regelung' if E.get('direkt') else 'keine W\u00e4rmepumpe',   # KLARTEXT_VOLL_V1
+        d = {'wp_freigabe': 'an' if an else 'aus', 'wp_freigabe_grund': str((None if an else wp_wartet(E, out)) or R['grund_wp'][0]) if not _nw or an else E['wp_angehalten']['text'] if (E.get('wp_angehalten') or {}).get('geraet') is True else 'k\u00fchlt gerade' if E.get('wp_kuehlt') else 'heizt nach ihrer eigenen Regelung' if E.get('direkt') else 'keine W\u00e4rmepumpe',   # KLARTEXT_VOLL_V1
              'wp_freigabe_viertel': iso(q[0]), 'wp_freigabe_bis': None, 'wp_schwelle_w': None, 'wp_schwelle_grund': None}
         if an:
             ende = next((q[j] for j in range(1, N) if not wp_frei(out, j)), None)
@@ -653,7 +701,7 @@ def d2_perspektive(d2, jetzt, K):
     der Prognose ok False mit Grund (sie haelt R)."""
     r_, q_ = d2_reserve(d2)
     morgen_ = jetzt.hour >= Z5_D2_FENSTER_H
-    abend_ = jetzt.replace(hour=Z5_D2_ABEND_H, minute=0, second=0, microsecond=0) + dt.timedelta(days=1 if morgen_ else 0)
+    abend_ = _fest(jetzt.astimezone(TZ).replace(hour=Z5_D2_ABEND_H, minute=0, second=0, microsecond=0, fold=0) + dt.timedelta(days=1 if morgen_ else 0))
     h_ = max(0.0, (abend_ - jetzt).total_seconds() / 3600.0)
     bt_ = d2.get('balkon_teile'); kwh_ = None; grund_ = None
     try:
@@ -1053,6 +1101,8 @@ def lg_merken(E, jetzt):
                     break
             e_ = D.setdefault(k_, {'kwh': []}); l_ = lg_lauf(e_, jetzt)
             h_ = (jetzt - max(dt.datetime.fromisoformat(l_['letzt']), dt.datetime.fromisoformat(l_['ruhe']))).total_seconds() / 3600.0 if l_ else 0.0
+            if l_ and l_['seit'] == l_['letzt'] and h_ <= _LG_LUECKE_H:   # KLEINES_53_V1: auch das Viertel VOR dem ersten Lauf (sonst fehlt jeder Ladung eines: 19,4 statt 22 kWh). Erst beim zweiten Lauf: ein einzelnes Aufblitzen ist keine Ladung
+                h_ += DT_H
             e_['lauf'] = {'seit': l_['seit'] if l_ else iso(jetzt), 'letzt': iso(jetzt), 'lp': lp_, 'kwh': round((l_['kwh'] if l_ else 0.0) + (kw_ * h_ if h_ <= _LG_LUECKE_H else 0.0), 3)}
         D = {k_: e_ for k_, e_ in D.items() if 'lauf' in e_ or lg_kwh(e_)}
         if json.dumps(D, sort_keys=True) == vorher:
@@ -1104,6 +1154,11 @@ def za_weitere(lps, vs, jetzt):
         return []
 
 
+def _auto_bis(inf):
+    """AUTO_VORSCHAU_V1: bis zu diesem Viertel redet ein Text von der Ladung: bis das Auto das naechste Mal faehrt, sonst bis zum Ende des Plans"""
+    return N if (inf or {}).get('ab') is None else inf['ab']
+
+
 def za_text(E, out, jetzt):
     """ZWEITES_AUTO_V1: -> Text oder ''. Frei wird die Wallbox, wenn die geplante Ladung fertig ist; danach zaehlt die Einspeisung des
     Plans am ersten Tag mit genug davon, in Vierteln ab der kleinsten Ladeleistung der Wallbox. Steckt nichts, sagt z5_auto schon, wann Laden guenstig ist."""
@@ -1113,11 +1168,13 @@ def za_text(E, out, jetzt):
     R = out['R']; q = out['q']; T = []
     namen = ' oder '.join(w_['titel'] for w_ in W[:2]); frei_ab = None
     if A.get('angesteckt') and A.get('modus') != 'off' and str(A.get('status', '')).startswith('OK'):
-        idx = [i for i in range(N) if R['auto'][i] > 1e-9]
+        b_ = _auto_bis(out.get('auto_info')); idx = [i for i in range(b_) if R['auto'][i] > 1e-9]
         if float(A.get('rest_kwh') or 0.0) <= 1e-6 and not idx:
             frei_ab = 0
-        elif idx and float((out.get('auto_info') or {}).get('rest_kwh') or 0.0) - sum(R['auto']) <= 0.05:
+        elif idx and float((out.get('auto_info') or {}).get('rest_kwh') or 0.0) - sum(R['auto'][:b_]) <= 0.05:
             frei_ab = idx[-1] + 1
+        elif b_ < N:
+            frei_ab = b_   # nicht fertig, aber fort: die Wallbox ist frei
         ab_kwh = max(Z5_PV_MIN_KWH, float(A.get('p_min_kw') or 0.0) * DT_H); tage = {}
         for i in range(frei_ab if frei_ab is not None else N, N):
             if R['export'][i] >= ab_kwh:
@@ -1594,10 +1651,10 @@ def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw, haus=None):
     T = ss_pv_ladung(s, K, pv)
     tt = min(range(T + 1), key=lambda t_: (s[t_], t_))
     tief = s[tt]
-    r = {'tief_pct': round(tief, 1), 'tief_um': iso(q[tt]) if tt < n_ else (iso(q[-1] + dt.timedelta(minutes=15)) if n_ else None),
+    r = {'tief_pct': round(tief, 1), 'tief_um': iso(q[tt]) if tt < n_ else (iso(echt_plus(q[-1], 15)) if n_ else None),
          'bedarf_kwh': round(max(0.0, S_ - tief) / 100.0 * kap, 3), 'kwh': 0.0, 'netz_kwh': 0.0, 'zeilen': [], 'status': None}
     if _NACHLADEN_SPERRE:   # NACHLADEN_SPERRE_V1: die naechste eigene PV-Ladung (Ende der Sperre); ohne im Horizont dessen Ende
-        r['pv_um'] = iso(q[T]) if T < n_ else (iso(q[-1] + dt.timedelta(minutes=15)) if n_ else None)
+        r['pv_um'] = iso(q[T]) if T < n_ else (iso(echt_plus(q[-1], 15)) if n_ else None)
     if S_ - tief <= _SS_EPS_PCT:
         return r
     if not (_NACHLADEN and lw.get('moeglich') and lw.get('scharf')):
@@ -1654,7 +1711,7 @@ def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw, haus=None):
             Z[i] = m_; rest -= m_ / 60.0 * p_akku
     for i in sorted(Z):
         a_ = ab0 if i == 0 else q[i]
-        r['zeilen'].append([iso(a_), iso(a_ + dt.timedelta(minutes=Z[i]))])
+        r['zeilen'].append([iso(a_), iso(echt_plus(a_, Z[i]))])
     r['kwh'] = round(sum(Z.values()) / 60.0 * p_akku, 3); r['netz_kwh'] = round(sum(Z[i] - Zpv.get(i, 0) for i in Z) / 60.0 * K['lade_w'] / 1000.0, 3)
     if haus is not None and _NACHLADEN_HAUS and not not_:
         r['pv_kwh'] = round(sum(Zpv.values()) / 60.0 * K['lade_w'] / 1000.0, 3)   # NACHLADEN_HAUS_V1: am AC-Eingang aus dem PV-Ueberschuss
@@ -2017,7 +2074,7 @@ def lese_auto_ladung(ha, E):
     E['auto_ladung'] = A
     if roh_:   # LADEPUNKTE_V1: ab zwei Auto-Ladepunkten rechnet der Plan jeden fuer sich (sonst E wie V143)
         ladepunkte_setzen(E, roh_[0])
-        E['evcc_autos'] = ga_lesen(roh_[0], now_tz()) if ga_an() else []   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
+        E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
     return A
 
 
@@ -2050,9 +2107,9 @@ def auto_ladung_text(E, out, jetzt):
     rest = float(inf.get('rest_kwh') or 0.0)
     if rest <= 1e-6:
         return {'status': A['status']}, A['status'][4:]
-    pv_, ak_, nz_ = sum(R['auto_pv']), sum(R['auto_akku']), sum(R['auto_netz'])
-    idx = [i for i in range(N) if R['auto'][i] > 1e-9]
-    offen = max(0.0, rest - sum(R['auto']))
+    b_ = _auto_bis(inf); pv_, ak_, nz_ = sum(R['auto_pv'][:b_]), sum(R['auto_akku'][:b_]), sum(R['auto_netz'][:b_])
+    idx = [i for i in range(b_) if R['auto'][i] > 1e-9]
+    offen = max(0.0, rest - sum(R['auto'][:b_]))
     fertig = (q[idx[-1]] + dt.timedelta(minutes=15)) if idx and offen <= 0.05 else None
     d = {'kwh': round(rest, 1), 'ziel': A.get('ziel'), 'soc': A.get('soc'), 'pv': round(pv_, 1), 'akku': round(ak_, 1), 'netz': round(nz_, 1),
          'fertig': iso(fertig) if fertig else None, 'offen': round(offen, 1)}
@@ -2062,11 +2119,11 @@ def auto_ladung_text(E, out, jetzt):
         t = 'Ladung ~%s kWh bis %s %% (jetzt %s %%) \u00b7 im Plan ~%s aus PV, ~%s Akku, ~%s Netz' % (
             _k(rest, 0), _k(max(A['ziel'], (A.get('ladeplan') or {}).get('soc') or 0.0), 0), _k(A['soc'], 0), _k(pv_, 0), _k(ak_, 0), _k(nz_, 0))
     if nz_ > 0.05:
-        jn = [i for i in range(N) if R['auto_netz'][i] > 1e-6]
-        t += ' (%s\u2013%s)' % (ger_zeit(q[jn[0]], jetzt), (q[jn[-1]] + dt.timedelta(minutes=15)).strftime('%H:%M'))
+        jn = [i for i in range(b_) if R['auto_netz'][i] > 1e-6]
+        t += ' (%s\u2013%s)' % (ger_zeit(q[jn[0]], jetzt), echt_plus(q[jn[-1]], 15).strftime('%H:%M'))
     if A.get('ladeplan'):   # LADEPLAN_VIERTEL_V1
         t += ' \u00b7 Ladeplan in evcc: ~%s kWh bis %s' % (_k(A['ladeplan']['kwh'], 0), ger_zeit(A['ladeplan']['bis'].astimezone(TZ), jetzt))
-    t += (' \u00b7 fertig ~%s' % ger_zeit(fertig, jetzt)) if fertig else (' \u00b7 in 48 h offen ~%s kWh' % _k(offen, 0))
+    t += (' \u00b7 fertig ~%s' % ger_zeit(fertig, jetzt)) if fertig else ((' \u00b7 bis zur n\u00e4chsten Fahrt offen ~%s kWh' if b_ < N else ' \u00b7 in 48 h offen ~%s kWh') % _k(offen, 0))
     return d, t
 
 
@@ -2079,7 +2136,7 @@ def z5_auto(E, out, jetzt, au):
             j = i
             while j < N and R['export'][j] >= Z5_PV_MIN_KWH:
                 j += 1
-            pvf = {'von': iso(q[i]), 'bis': iso(q[j - 1] + dt.timedelta(minutes=15)), 'kwh': round(sum(R['export'][i:j]), 1)}
+            pvf = {'von': iso(q[i]), 'bis': iso(echt_plus(q[j - 1], 15)), 'kwh': round(sum(R['export'][i:j]), 1)}
             break
         i += 1
     best = None
@@ -2387,7 +2444,7 @@ def d2_ladegrenze(R, q, jetzt, fenster=None):
     netz = sum(netz_haus(R, i) for i in range(i_pv, bis))
     if netz >= Z5_D2_BEDARF_KWH:
         i_n = next(i for i in range(i_pv, bis) if netz_haus(R, i) > 1e-6)
-        return Z5_D2_VOLL_PCT, netz, 'l\u00e4dt mit Sonne bis %d %%, sonst braucht das Haus ab %s %s kWh aus dem Netz' % (Z5_D2_VOLL_PCT, ger_zeit(q[i_n], jetzt), _k(netz, 1))   # KLAR_WORT_V1 (V164): '(Netz 5,7 kWh ab 19:30)' las sich wie Netzladen
+        return Z5_D2_VOLL_PCT, netz, 'l\u00e4dt mit Sonne bis %d %%, damit das Haus ab %s weniger aus dem Netz braucht (im Plan %s kWh)' % (Z5_D2_VOLL_PCT, ger_zeit(q[i_n], jetzt), _k(netz, 1))   # KLAR_WORT_V1 (V164): '(Netz 5,7 kWh ab 19:30)' las sich wie Netzladen
     return Z5_D2_RUHE_PCT, netz, 'l\u00e4dt bis %d %% (kein Bedarf)' % Z5_D2_RUHE_PCT
 
 
@@ -2545,17 +2602,17 @@ def ladepunkte_profil(E, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deck
     pmin_q das kleinste, pmax_q die Summe der ladenden, prio_kwh das groesste, ladepunkte [{nr, titel, fest, weich, info}]."""
     LP = E.get('ladepunkte') if _LADEPUNKTE else None
     if not LP:
-        return auto_profil(dict(E.get('auto_ladung') or {}, am_akku=auto_am_akku(E)), q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap)
+        return auto_profil(dict(E.get('auto_ladung') or {}, am_akku=auto_am_akku(E), vorschau=(E.get('_auto_vorschau') or {}).get('auto')), q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap)
     n_ = len(pv_kwh)
     fest = [0.0] * n_; weich = [0.0] * n_; pv_r = list(pv_kwh); teile = []
     for e in LP:
         a0 = e['live']['kw'] * DT_H if (e['live']['laedt'] and not e['fehler']) else 0.0
-        f_, w_, i_ = auto_profil(dict(e['ladung'], am_akku=auto_am_akku(E)), q, pv_r, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, a0, kap)
+        f_, w_, i_ = auto_profil(dict(e['ladung'], am_akku=auto_am_akku(E), vorschau=(E.get('_auto_vorschau') or {}).get(str(e['nr']))), q, pv_r, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, a0, kap)
         for k in range(n_):
             fest[k] += f_[k]; weich[k] += w_[k]
             pv_r[k] = max(min(pv_r[k], last_kwh[k]), pv_r[k] - f_[k] - w_[k])   # was er an Ueberschuss nimmt, fehlt dem naechsten
         teile.append({'nr': e['nr'], 'titel': e['titel'], 'fest': f_, 'weich': w_, 'info': i_})
-    la_ = [t_['info'] for t_ in teile if float(t_['info'].get('rest_kwh') or 0.0) > 1e-6]
+    la_ = [t_['info'] for t_ in teile if float(t_['info'].get('rest_kwh') or 0.0) + float(t_['info'].get('weg_kwh') or 0.0) > 1e-6]   # auch ein volles Auto, das nach der Fahrt wieder laedt
     info = {'rest_kwh': round(sum(float(i_.get('rest_kwh') or 0.0) for i_ in la_), 2), 'fest_kwh': round(sum(fest), 3), 'weich_kwh': round(sum(weich), 3),
             'offen_kwh': round(sum(float(i_.get('offen_kwh') or 0.0) for i_ in la_), 2),
             'erstes': min([i_['erstes'] for i_ in la_ if i_.get('erstes')] or [None]) if any(i_.get('erstes') for i_ in la_) else None,
@@ -2563,6 +2620,8 @@ def ladepunkte_profil(E, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deck
     if la_:
         info.update({'pmin_q': min(i_.get('pmin_q', 0.0) for i_ in la_), 'pmax_q': sum(i_.get('pmax_q', 0.0) for i_ in la_),
                      'prio_kwh': max(i_.get('prio_kwh', 0.0) for i_ in la_), 'res_q': max(i_.get('res_q', 0.0) for i_ in la_)})
+    if any('weg_kwh' in i_ for i_ in la_):   # AUTO_VORSCHAU_V1
+        info.update(weg_kwh=round(sum(i_.get('weg_kwh', 0.0) for i_ in la_), 2), ab=min((i_['ab'] for i_ in la_ if i_.get('ab') is not None), default=None))
     return fest, weich, info
 
 
@@ -2608,9 +2667,9 @@ def ladepunkte_felder(E, out, jetzt):
         A = []
         for e in sorted(L, key=lambda e_: e_['nr']):
             la = e.get('ladung') or {}; rk = 'auto_lp%d' % e['nr']
-            ip = sum(R.get(rk) or []) if e['nr'] in nrs else 0.0
-            idx = [i for i in range(len(R.get(rk) or [])) if R[rk][i] > 1e-9]
-            bis = iso(q[idx[-1]] + dt.timedelta(minutes=15)) if idx else None
+            b_ = _auto_bis(next((t_['info'] for t_ in (out.get('auto_info') or {}).get('ladepunkte') or [] if t_['nr'] == e['nr']), None)); ip = sum((R.get(rk) or [])[:b_]) if e['nr'] in nrs else 0.0
+            idx = [i for i in range(len((R.get(rk) or [])[:b_])) if R[rk][i] > 1e-9]
+            bis = iso(echt_plus(q[idx[-1]], 15)) if idx else None
             st = e['fehler'] or str(la.get('status') or '')[:120]
             fz = la.get('titel') or la.get('fahrzeug') or None
             if e['live']['laedt']:
@@ -2620,7 +2679,10 @@ def ladepunkte_felder(E, out, jetzt):
             else:
                 t = 'nicht angesteckt'
             if ip > 0.05:
-                t += ' \u00b7 im Plan ~%s kWh%s bis %s' % (_k(ip, 0), ' (gesch\u00e4tzt)' if la.get('geschaetzt') else '', ger_zeit(parse_iso(bis), jetzt))
+                if str(la.get('status', '')).startswith('OK'):
+                    t += ' \u00b7 im Plan ~%s kWh%s bis %s' % (_k(ip, 0), ' (gesch\u00e4tzt)' if la.get('geschaetzt') else '', ger_zeit(parse_iso(bis), jetzt))
+                else:   # KLEINES_53_V1: niemand kennt die Restmenge, der Plan rechnet nur ein Stueck weit; 'im Plan ~3 kWh bis 05:00' klang nach dem Ende der Ladung
+                    t += ' \u00b7 Restmenge unbekannt, im Plan erst ~%s kWh' % _k(ip, 1 if ip < 1.0 else 0)
             elif e['live']['angesteckt'] and not str(la.get('status', '')).startswith('OK'):
                 t += ' \u00b7 nicht im Plan: ' + str(la.get('status', ''))[11:].split(' -- ')[0][:60]
             A.append({'nr': e['nr'], 'titel': e['titel'], 'reihe': rk if e['nr'] in nrs else None, 'modus': Z5_MODUS.get(e['live']['modus'].lower(), e['live']['modus']),

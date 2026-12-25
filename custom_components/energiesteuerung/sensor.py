@@ -28,7 +28,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator, stellt_geraete
+from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, fenster_liste, koordinator, stellt_geraete
 from . import melder as _melder, schalt_anzeige as _sa
 
 PARALLEL_UPDATES = 0
@@ -62,7 +62,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 
     @callback
     def neue_geraete() -> None:
-        L, weg = geraete_liste(k.data)
+        L, weg = fenster_liste(k.data)
         for x in weg:
             if x not in gemeldet:   # eine unbrauchbare id nie still, aber einmal je Lauf
                 gemeldet.add(x)
@@ -259,7 +259,7 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
         self._bekannt.discard(self._gid)   # entfernt (Registry, Entladen): kommt das Geraet wieder, entsteht der Sensor neu
 
     def _e(self) -> dict[str, Any] | None:
-        return (geraete_liste(self.coordinator.data)[0] or {}).get(self._gid)
+        return (fenster_liste(self.coordinator.data)[0] or {}).get(self._gid)
 
     @property
     def available(self) -> bool:

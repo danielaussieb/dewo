@@ -283,6 +283,7 @@
       "discovery_kaputt": "The app sent an incomplete message ({grund}). Restart the app; if it stays, check its log.",
       "already_configured": "The DEWO Energiesteuerung is already set up.",
       "already_in_progress": "The setup is already running.",
+      "entwurf_fest": "Everything stays as it is. A file on your computer sets what the app works with, and the app never changes that file. Your answers are stored as a draft.",
       "entwurf_geschrieben": "Saved ({dinge} parts of the house). Nothing changes yet. It only takes effect with \u201cApply the setup draft\u201d.",
       "app_antwortet_nicht": "The app is not answering right now. Without it, defaults would appear here instead of your current settings. Please try again in a minute, otherwise restart the app.",
       "netzentgelt_zeiten": "The app cannot combine the time-variable grid fee with a day and night price.",

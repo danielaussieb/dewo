@@ -160,7 +160,7 @@ def gem_strom(E, out):
     try:
         o, g = _gem_rechnen(E, out)
         if o is not None:
-            v = pruefe(E, o) + gem_pruefe(o); v0 = pruefe(E, out)
+            v = pruefe(E, o) + gem_pruefe(o) + pruefe_zeiten(E, o); v0 = pruefe(E, out) + pruefe_zeiten(E, out)   # ZEITEN_PRUEFEN_V1
             if len(v) > len(v0): o, g = None, 'Hausregel: %s' % v[0]
     except Exception as e:   # noqa: BLE001 -- im Zweifel der bisherige Weg
         o, g = None, ('Loeser fehlt: %s' if isinstance(e, ImportError) else 'FEHLER: ' + type(e).__name__ + ': %s') % e

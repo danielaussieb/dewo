@@ -36,6 +36,7 @@ ERG = {
     'kabel': ('Auto am Ladekabel', 'zeigen', 'steckt im Hausverbrauch, mit Zwischenstecker ein Ger\u00e4t'),
     'ventil': ('Heizstab in beiden Beh\u00e4ltern', 'spaeter', 'Kette (warmwasser,puffer) auch am Heizstab bzw. zweiter Heizstab'),
     'zaehler2': ('zweiter Z\u00e4hler', 'spaeter', 'eigener Preis, kein Solarstrom'),
+    'kaskade': ('eigener Z\u00e4hler, Solarstrom kommt an', 'spaeter', 'KASKADE_V1: geplant wie ohne ihn; ihr eigener Preis fehlt dem Plan noch'),
     'offen': ('Antwort fehlt', 'zeigen', 'Wei\u00df ich nicht oder Stimmt nicht'),
 }
 VOL_VORGABE = 500.0   # Liter, wenn niemand sie nennt: eher zu klein, dann raet der Plan eher zu frueh als zu spaet zum Einheizen -- und sagt es
@@ -87,7 +88,7 @@ def _boiler_da(a):
 
 W = ('weiss', 'Wei\u00df ich nicht', None)
 FRAGEN = (   # WORT_V2 (22.12.2026, Nutzer: uebliche Begriffe statt Umschreibungen; je Seite ein Thema): Reihenfolge = THEMEN
-    ('heizung', 'Womit heizt du?', 'Alles ankreuzen, was R\u00e4ume heizt. Eine Hybridheizung ist W\u00e4rmepumpe und Gasheizung zusammen. Nach Warmwasser und Solarthermie fragen wir danach.', True,
+    ('heizung', 'Womit heizt du?', 'Alles ankreuzen, was R\u00e4ume heizt. Eine Hybridheizung ist W\u00e4rmepumpe und Gasheizung zusammen. Zwei W\u00e4rmepumpen am selben Speicher z\u00e4hlen als eine. Nach Solarthermie und Warmwasser fragen wir danach, auch nach einer reinen Warmwasser-W\u00e4rmepumpe.', True,
      (('wp', 'W\u00e4rmepumpe', None), ('holz', 'Holzkessel oder wasserf\u00fchrender Kaminofen (Scheitholz)', None), ('gas', 'Gas- oder \u00d6lheizung', None), ('pellet', 'Pellet- oder Hackschnitzelheizung', None),
       ('fern', 'Fernw\u00e4rme', None), ('ofen', 'Kaminofen oder Kachelofen, der nur den Raum heizt', None), ('strom', 'Elektroheizung (Infrarot, Nachtspeicher, Klimager\u00e4t, Elektrokessel)', None)), lambda a: True),
     ('puffer', 'Gibt es einen Pufferspeicher?', 'Ein Wasserspeicher f\u00fcr die Heizung, egal wie gro\u00df. Ein Warmwasserspeicher (Boiler) z\u00e4hlt nicht, ein Kombispeicher f\u00fcr beides schon.', False,
@@ -118,7 +119,8 @@ FRAGEN = (   # WORT_V2 (22.12.2026, Nutzer: uebliche Begriffe statt Umschreibung
     ('steck_pv', 'Hat der Zusatzakku eigene Solarmodule?', 'Module, die direkt am Akku angeschlossen sind.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'steck' in (a.get('strom') or ())),
     ('kabel_misst', 'Wird der Ladestrom des Autos gemessen?', 'Zum Beispiel von einer Messsteckdose oder einem Zwischenz\u00e4hler, den Home Assistant kennt.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)),
      lambda a: 'kabel' in (a.get('strom') or ()) and 'wallbox' not in (a.get('strom') or ())),   # der Plan kennt einen Platz fuer das Laden (V156 AUTO_GEMESSEN): mit Messung zaehlt es im Plan, gestellt wird nichts
-    ('zaehler', 'Hat die W\u00e4rmepumpe einen eigenen Stromz\u00e4hler mit eigener Rechnung?', 'Also einen W\u00e4rmepumpentarif. Im Zweifel Nein.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'wp' in _h(a)),
+    ('zaehler', 'Hat die W\u00e4rmepumpe einen eigenen Stromz\u00e4hler mit eigener Rechnung?', 'Also einen W\u00e4rmepumpentarif. Nutzt sie trotzdem deinen Solarstrom, nennt der Elektriker das Kaskadenmessung. Wei\u00dft du es nicht, nimm \u201eganz getrennt\u201c: Dann zeigt die App sie vorerst nur und plant sie nicht.', False,
+     (('nein', 'Nein', None), ('kaskade', 'Ja, und sie nutzt auch meinen Solarstrom', lambda a: 'pv' in (a.get('strom') or ())), ('ja', 'Ja, ganz getrennt vom Haus', None)), lambda a: 'wp' in _h(a)),   # KASKADE_V1
     ('netz', 'Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen?', 'Das kannst du sp\u00e4ter jederzeit \u00e4ndern.', False,
      (('nach_preis', 'Ja, wenn der eigene Strom nicht reicht', None), ('nie', 'Nein, nur eigenen Strom. Den Rest heizt die andere Heizung (bei Holz heizt du nach)', None)), _nie_geht),   # nur wo "nie" haltbar ist; sonst gilt Ja, ohne Frage
 )
@@ -272,7 +274,7 @@ def haus(a, ohne=()):
         if k in h:
             z = (('warmwasser',) if k in wer else ()) + (('puffer',) if puffer else ('haus',))
             ding(i, n, 'erzeuger', 'waerme', reg, misst='zaehler2' if k == 'wp' and a.get('zaehler') == 'ja' else None,
-                 mehr=('offen' if p_offen else None, 'zaehler2' if k == 'wp' and a.get('zaehler') == 'ja' else None, 'neben_anderer' if h & set(SELBST) else None))
+                 mehr=('offen' if p_offen else None, {'ja': 'zaehler2', 'kaskade': 'kaskade'}.get(a.get('zaehler')) if k == 'wp' else None, 'neben_anderer' if h & set(SELBST) else None))
             kante(i, z, 'waerme', None if (z in KETTEN[i] if puffer else i == 'waermepumpe' and z in DIREKT) else 'andere')
     if gross:   # Heizungen, die sich selbst regeln: ein Kasten, genau benannt
         ding('andere', ' + '.join(n for _k, n in gross), 'erzeuger', 'waerme', 'selbst', mehr=('andere',))
@@ -439,6 +441,7 @@ def netz(H, g):
     return 'nie' if H['netz'] == 'nie' and andere and 'pv' in D and g['pv'] is None else 'nach_preis'
 
 
+ZAEHLER_FRAGE = ('Also einen W\u00e4rmepumpentarif. Bei Ja zeigt die App sie vorerst nur und plant sie nicht.', (('nein', 'Nein', None), ('ja', 'Ja', None)))   # passend(): ohne Photovoltaik gibt es keine Kaskade (KASKADE_V1)
 STAB_FRAGE = ('Wann heizt der Heizstab?', 'Wann heizt der Elektroboiler?')   # passend(): nur einer von beiden
 PLAETZE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'pv_zusatzakku', 'auto', 'puffer', 'warmwasser', 'haus', 'nebengebaeude', 'waermepumpe', 'holzkessel', 'heizstab', 'solarthermie')   # diese Kaesten sind im Datenmodell Plaetze
 
@@ -486,7 +489,7 @@ def standort(H):
 BRAUCHT = {   # Frage -> die Fragen, von denen abhaengt, ob und mit welchen Antworten sie kommt (der Selbsttest rechnet es nach)
     'heizung': (), 'strom': (), 'vertrag': (), 'puffer': ('heizung',), 'puffer_l': ('puffer',), 'warmwasser': ('heizung', 'puffer'), 'boiler_wer': ('heizung', 'puffer', 'warmwasser', 'stab'),
     'solar': ('puffer', 'warmwasser', 'stab'), 'stab': ('puffer', 'warmwasser'), 'stab_regelt': ('warmwasser', 'solar', 'stab'), 'bwwp_regelt': ('warmwasser',), 'neben': ('heizung', 'puffer', 'warmwasser', 'stab'),
-    'steck_pv': ('strom',), 'kabel_misst': ('strom',), 'zaehler': ('heizung',), 'netz': ('heizung', 'zaehler', 'puffer', 'warmwasser', 'stab', 'boiler_wer', 'strom')}
+    'steck_pv': ('strom',), 'kabel_misst': ('strom',), 'zaehler': ('heizung', 'strom'), 'netz': ('heizung', 'zaehler', 'puffer', 'warmwasser', 'stab', 'boiler_wer', 'strom')}
 WARTET = {'neben': ('puffer',), 'boiler_wer': ('warmwasser', 'puffer'), 'solar': ('warmwasser', 'stab')}   # kuerzer als BRAUCHT: hier haengt nur an einem "Weiss ich nicht" beim Puffer noch mehr; loest das spaeter die Frage aus, kommt sie in der naechsten Runde
 SEITE_MAX = 4   # so viele Fragen stehen hoechstens zusammen
 OHNE_RUNDE = ('puffer_l',)   # die Liter fragt die Seite des Puffers, neben seinen Fuehlern
@@ -496,6 +499,8 @@ VOR = 'hb.'   # so stehen die Antworten am Standort (Schluessel antworten): hb.<
 
 def passend(f, a):
     """Eine Frage aus FRAGEN so, wie sie zu den Antworten passt (22.12.2026, Leser: "Heizstab oder Elektroboiler?", obwohl nur eins angekreuzt war). Rein."""
+    if f[0] == 'zaehler' and 'pv' not in (a.get('strom') or ()):
+        return f[:2] + (ZAEHLER_FRAGE[0], f[3], ZAEHLER_FRAGE[1]) + tuple(f[5:])
     stab, eb = bool(_t(a) & {'puffer', 'boiler', 'wo'}), 'eboiler' in _w(a) and not _zweiter(a)
     return (f[0], STAB_FRAGE[eb]) + tuple(f[2:]) if f[0] == 'stab_regelt' and stab != eb else f
 
@@ -822,7 +827,10 @@ def saetze(H, gleich=()):
         t += {'app': '' if i == 'waermepumpe' else '; die App plant %s' % ('sie als eigenes Ger\u00e4t' if i == 'bwwp' else 'ihn'), 'sonne': ' und richtet sich nach dem Solarstrom'}.get(reg, '') if not grund else ''
         if i == 'waermepumpe' and not grund:
             t += ', nur mit eigenem Strom' if netz(H, g) == 'nie' else ', mit Netzstrom nur, wenn der eigene Strom nicht reicht' if 'puffer' in D else ''
+            t += '. %sNimm als Netz-Messwert den Z\u00e4hler, der Haus und W\u00e4rmepumpe zusammen misst' % ('' if netz(H, g) == 'nie' else 'F\u00fcr ihren Netzstrom rechnet die App mit dem Strompreis des Hauses. ') if 'kaskade' in d['erg'] else ''   # KASKADE_V1
         L.append(t + ('. Nur gezeigt: %s' % grund if grund else '') + '.')
+        if d.get('heizung') and 'fehlt' in d['erg'] and 'waermepumpe' in D and not g['waermepumpe']:   # ZWEITE_HEIZUNG_V1 (24.12.2026, Entwurf E9 F3): sie misst niemand; den Anteil lernt der Heizlerner erst aus der Waerme der Waermepumpe
+            L.append('Wie viel davon \u201e%s\u201c \u00fcbernimmt, wei\u00df die App nicht. Am Anfang plant sie die W\u00e4rmepumpe deshalb eher zu viel ein.' % d['name'])
     n = {'pv': 'PV', 'hausakku': 'Hausakku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Zusatzakku' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App zeigt ihn an, steuern kann sie ihn nicht)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
     n.update({i: D[i]['name'] for i in D if i.startswith('fehlt') and D[i]['seite'] == 'strom'})
     da = [n[i] + (' (nur gezeigt)' if g[i] and i != 'auto_kabel' else '') for i in n if i in D]; v = D['netz']['groesse'] or 'Vertrag offen'

@@ -743,7 +743,7 @@ class HA:
         self.k = {'Authorization': 'Bearer ' + os.environ['HASS_TOKEN'], 'Content-Type': 'application/json'}
     zeit_s = 120.0   # so lange darf eine Abfrage haengen; ZgHoler kuerzt es auf den Rest seiner Frist
     def get(self, p):
-        return json.load(ur.urlopen(ur.Request(self.u + p, headers=self.k), timeout=self.zeit_s))
+        return json.load(ur.urlopen(ur.Request(self.u + p, headers=dict(self.k, **{'X-Lesetor-Letzt': '0'})), timeout=self.zeit_s))   # AUSSETZER_V1: nur die zweite Frage, gelernt wird nie aus dem letzten Zustand
     def post(self, p, d):
         ur.urlopen(ur.Request(self.u + p, data=json.dumps(d).encode(), headers=self.k, method='POST'), timeout=30).read()
     def delete(self, p):
@@ -2415,6 +2415,7 @@ def param_zeugnis(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None):
 # 23.12.2026 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL Punkt 3, BAU_2026-12-92). Zeilen nutzen.KOPF_ROH in ~/modell/kosten.csv: Zaehler wie das Zeugnis, der Preis
 # aus den Plaenen des Verteilers (nur echte Preise, nie die Vorhersage). Gerechnet wird hier nichts: das tut basis/nutzen.py (Leser: motor.py). Stellt nichts, der Plan liest es nicht.
 # V45 KOSTEN_JAHR_V1: die von basis/nutzen.py gerechneten Tage bleiben in ~/modell/kosten_tage.csv, auch wenn die Viertelstunden herausfallen (Monate und Jahr auf der Seite).
+LADEZIEL_KOSTEN = True   # LADEZIEL_KOSTEN_V1. Rueckweg: sed -i 's/^LADEZIEL_KOSTEN = True/LADEZIEL_KOSTEN = False/' ~/modell.py -- es wird nichts mehr gerechnet, nach drei Tagen ist die Zeile weg
 KOSTEN = True   # Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' ~/modell.py -- es kommt kein Tag mehr dazu
 KO = {'schritt_s': 900.0, 'zeit_s': 40, 'dazu_s': 15,   # dazu_s: so viel laenger als das Zeugnis; dessen Verlaeufe sind schon geholt
       'tage_zurueck': 2, 'folgt_t': 2,   # folgt_t: so viele Tage nach dem letzten Stellbefehl gilt ein Geraet noch als gesteuert
@@ -3781,6 +3782,34 @@ def js_schreiben(doc):
     os.replace(JS + '.tmp', JS)
 
 
+def param_ladeziel(m, jetzt, schreiben, still, dirpfad=None, heim=None):
+    """LADEZIEL_KOSTEN_V1 (24.12.2026, RECHERCHE_2026-12-77): was das taegliche Ladeziel der Autos gekostet hat -> ladeziel.json (basis/ladeziel.py; Leser: motor.py). Nur Anzeige.
+    Liest, was Zeugnis und Kosten eben geschrieben haben, dazu fahrten.json des Verteilers; fragt HA nichts."""
+    if not LADEZIEL_KOSTEN:
+        return {'wert': None, 'n': 0, 'status': 'AUS: LADEZIEL_KOSTEN = False', 'text': 'AUS'}
+    from basis import gemeinsam, ladeziel
+    d, h = dirpfad or DIR, heim or HOME
+    pf = os.path.join(d, os.path.basename(ladeziel.REL))
+    try:
+        with open((None if heim else os.environ.get('ES_APP_FAHRTEN')) or os.path.join(h, 'verteiler', 'fahrten.json'), encoding='utf-8') as fh:   # in der App hat der Lernkern ein eigenes Heim
+            autos = json.load(fh)['autos']
+    except (OSError, ValueError, LookupError, TypeError):
+        autos = {}
+    if not autos or lernregel.lern_aus(AUSNAHME['werte'], 'alles'):
+        return {'wert': None, 'n': 0, 'status': 'ZU WENIG: keine Fahrten bekannt', 'text': 'Ladeziel: nichts zu rechnen'}
+    try:
+        gemeinsam._paket()
+    except ImportError:   # kein Fehler dieses Laufs: dass das Rechenpaket fehlt, sagt der Systemcheck
+        return {'wert': None, 'n': 0, 'status': 'AUS: ohne Rechenpaket', 'text': 'Ladeziel: ohne Rechenpaket nicht gerechnet'}
+    T, K = zeugnis.ordnen(zeugnis.roh_lesen(os.path.join(d, os.path.basename(zeugnis.ROH_REL)))), nutzen.ordnen(nutzen.roh_lesen(os.path.join(d, 'kosten.csv')))
+    neu = ladeziel.nacht(ladeziel.lesen(pf), T, K, autos, ladeziel.hausakku(nutzen.angaben(basis_anlage.kennwert, h)), fest(jetzt).date(), gemeinsam.loese, time.monotonic() + 15.0)
+    if schreiben:
+        with open(pf + '.tmp', 'w', encoding='utf-8') as fh:
+            json.dump(neu, fh, ensure_ascii=True, sort_keys=True); fh.write('\n')
+        os.replace(pf + '.tmp', pf)
+    return {'wert': None, 'n': len(neu['letzte']), 'status': neu['status'], 'text': 'Ladeziel: %s' % ('; '.join('%.0f %% kosteten in %d Tagen %.2f EUR' % (x['ziel'], x['tage'], x['eur']) for x in neu['letzte'].values()) or neu['status'])}
+
+
 def zeugnis_kosten(m, jetzt, schreiben, still):
     """V44 ZEUGNIS_V1 (Leser: lernkarte.py, heizlerner.py ueber basis/zeugnis.py) und KOSTEN_V1 (Leser: motor.py ueber basis/nutzen.py) -> (zeugnis, kosten). Nur Anzeige: laufen
     zuletzt, wenn die Lernwerte schon geschrieben sind. Beide lesen dieselben Zaehler, geholt wird einmal, mit gemeinsamer Frist. Wirft nie."""
@@ -3978,9 +4007,15 @@ def lauf(schreiben, still):
     zgn, kos = zeugnis_kosten(m, jetzt, schreiben, still)   # zuletzt: haengt HA hier, sind die Lernwerte des Tages schon geschrieben
     par['zeugnis'] = zgn
     par['kosten'] = kos
+    try:
+        lzk = param_ladeziel(m, jetzt, schreiben, still)
+    except Exception as e:   # noqa: BLE001 -- nur Anzeige
+        lzk = {'wert': None, 'n': 0, 'status': 'FEHLER: %s' % type(e).__name__, 'text': 'Ladeziel nicht gerechnet'}   # nie der Text: er koennte eine Fahrzeit nennen
+    par['ladeziel'] = lzk
     if not still:
         print('  zeugnis:        %s . %s' % (zgn['status'], zgn.get('text')))
         print('  kosten:         %s . %s' % (kos['status'], kos.get('text')))
+        print('  ladeziel:       %s . %s' % (lzk['status'], lzk.get('text')))
     if schreiben:
         js_schreiben(doc)
     return doc
@@ -5645,6 +5680,35 @@ def _selftest_kern():
             G_.update(zk_)
         check('kosten: scheitert das eine, laeuft das andere, danach gilt wieder die normale Zeitgrenze', r5[0]['status'].startswith('FEHLER') and r5[1] == {'status': 'OK'} and mz_.ha.zeit_s == 120.0, r5)
         KOSTEN_ = G_['KOSTEN']; G_['KOSTEN'] = False
+        # LADEZIEL_KOSTEN_V1: dieselben Dateien, die Zeugnis und Kosten schreiben; Fahrten vom Verteiler
+        from basis import ladeziel as ladeziel_
+        lh_ = os.path.join(td44, 'lz'); lm_ = os.path.join(lh_, 'modell'); os.makedirs(os.path.join(lh_, 'verteiler')); os.makedirs(lm_); l0_ = fest(j4_).replace(hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(days=20)
+        for n_, K_, Z_ in (('zeugnis.csv', zeugnis.KOPF_ROH, [dict(stunde=(l0_ + dt.timedelta(hours=h_)).isoformat(), bezug_ist=0.4, einsp_ist=2.6 if h_ % 24 in range(10, 15) else 0.0, laden_ist=0.0, entladen_ist=0.0, auto_ist=0.0) for h_ in range(480)]),
+                           ('kosten.csv', nutzen.KOPF_ROH, [dict(viertel=(l0_ + dt.timedelta(minutes=15 * h_)).isoformat(), preis_ct=30.0 if h_ % 96 > 19 else 20.0, verg_ct=8.0) for h_ in range(1920)])):
+            with open(os.path.join(lm_, n_), 'w', newline='') as f_:
+                w_ = csv.DictWriter(f_, K_); w_.writeheader(); w_.writerows(Z_)
+        lt_ = lambda d_, h_: (l0_ + dt.timedelta(days=d_, hours=h_)).isoformat(timespec='minutes'); lf_ = os.path.join(lh_, 'verteiler', 'fahrten.json'); la_ = lambda: param_ladeziel(None, j4_, True, True, dirpfad=lm_, heim=lh_)
+        check('ladeziel: ohne Fahrten nichts zu rechnen, keine Datei', la_()['status'].startswith('ZU WENIG') and not os.path.exists(os.path.join(lm_, 'ladeziel.json')))
+        with open(lf_, 'w') as f_:
+            json.dump({'autos': {'db:1': {'seit': lt_(-1, 0), 'fahrten': [{'ab': lt_(d_, 7), 'an': lt_(d_, 17), 'kwh': 6.0} for d_ in range(20) if d_ % 7 < 5], 'ziele': {lt_(d_, 7): [80.0, 1] for d_ in range(20)},
+                                          'evcc': {'kap': 60.0, 'kw': 11.0, 'min': 0.0, 'grenze': 80.0, 'akku': False, 'titel': 'Kombi'}}}}, f_)
+        from basis import gemeinsam as gem_   # der Pruefort (Rechner vor dem Einspielen) hat das Rechenpaket nicht
+        def ohne_():
+            raise ImportError('nicht installiert')
+        paket_ = gem_._paket; gem_._paket = ohne_
+        try: r6 = la_()
+        finally: gem_._paket = paket_
+        check('ladeziel: ohne Rechenpaket AUS, kein Fehler, keine Datei', r6['status'] == 'AUS: ohne Rechenpaket' and not os.path.exists(os.path.join(lm_, 'ladeziel.json')), r6)
+        try: gem_._paket(); mit_ = True
+        except ImportError: mit_ = False; print('HINWEIS ladeziel: hier ohne Rechenpaket, der Betrag ist nicht nachgerechnet')
+        r6 = la_() if mit_ else {}; d6 = json.load(open(os.path.join(lm_, 'ladeziel.json'))) if r6.get('status') == 'OK' else {}
+        if mit_: check('ladeziel: der Lauf schreibt den Betrag, aber weder Fahrzeiten noch den Namen des Autos', r6['n'] == 1 and list(d6['letzte'].values())[0]['eur'] > 0.5 and list(d6['letzte'].values())[0]['tage'] == 20 and 'Kombi' not in json.dumps(d6) + r6['text'] and not re.search(r'\d\d:\d\d', json.dumps(d6) + r6['text']), (r6, d6))
+        if mit_: check('ladeziel: der Schluessel verraet den Namen in evcc nicht', list(d6['letzte']) == [ladeziel_.kuerzel('db:1')] and 'db:1' not in json.dumps(d6))
+        HOME_, G_['HOME'], G_['DIR'], DIR_ = G_['HOME'], os.path.join(lh_, 'leer'), lm_, G_['DIR']; os.environ['ES_APP_FAHRTEN'] = lf_
+        if mit_: os.remove(os.path.join(lm_, 'ladeziel.json'))
+        try: r7 = param_ladeziel(None, j4_, True, True); check('ladeziel: in der App liegen die Fahrten in einem anderen Heim', (r7['n'] == 1 and os.path.exists(os.path.join(lm_, 'ladeziel.json'))) if mit_ else r7['status'] == 'AUS: ohne Rechenpaket', r7)
+        finally: G_['HOME'], G_['DIR'] = HOME_, DIR_; del os.environ['ES_APP_FAHRTEN']
+        G_['LADEZIEL_KOSTEN'] = False; check('ladeziel: Schalter aus', la_()['status'].startswith('AUS')); G_['LADEZIEL_KOSTEN'] = True
         check('kosten: Schalter aus', param_kosten(None, j4_, True, True)['status'].startswith('AUS')); G_['KOSTEN'] = KOSTEN_
     finally:
         G_['hb_da'], G_['_ohne_platz'], G_['zg_quellen'], basis_anlage.dinge, basis_anlage.hat_platz = alt44; _gl.standort_lesen = alt_gl

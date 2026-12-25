@@ -69,7 +69,7 @@ def gem_ruf(E, jetzt, out):
     r['halten'] = lauf_halten_n(E, b); r['peak'] = [k for k in (peak_sperre(b) if (PEAK_AN and PEAK_OPT) else []) if not out['R']['wp_an'][k]]
     if not all(out['R']['wp_an'][k] for k in range(r['halten'])): r['halten'] = 0
     al = (((E.get('vorplan') or {}).get('holz') or {}).get('ladungen') or [None])[0]; r['ansage'] = next((k for k in range(N) if al is not None and q[k].strftime('%d.%m. %H:%M') == al), None)
-    r['ruhe'] = ruhe_viertel(paar(E, 'plan')['ruhe'], q)   # RUHE_V1: None ohne Ruhezeit
+    r['ruhe'] = wp_ruhe(E, paar(E, 'plan')['ruhe'], q)   # RUHE_V1: None ohne Ruhezeit
     r['fest'] = sorted(set(r['ladungen']) | ({r['ansage']} & set(_gem_holz(E, out))))   # angesagtes Holz verschiebt niemand
     return r
 
@@ -101,7 +101,7 @@ def _gem_heute(E, jetzt, r, out):
 def _gem_ruhe(E, q, dt_h, r):
     """RUHE_V1 -> je Schritt (Anteil in der Ruhezeit, passt ein Start mit seinem Mindestlauf noch davor); auch hinter dem Plan."""
     if not r['ruhe']: return [(0.0, True)] * len(dt_h)
-    n = [int(round(h / DT_H)) for h in dt_h]; mn = paar(E, 'plan')['min_lauf_viertel']; ru = ruhe_viertel(paar(E, 'plan')['ruhe'], [q[0] + dt.timedelta(minutes=15 * k) for k in range(sum(n) + mn)]); o = []; k = 0
+    n = [int(round(h / DT_H)) for h in dt_h]; mn = paar(E, 'plan')['min_lauf_viertel']; ru = wp_ruhe(E, paar(E, 'plan')['ruhe'], [q[0] + dt.timedelta(minutes=15 * k) for k in range(sum(n) + mn)]); o = []; k = 0
     for x in n: o.append((sum(ru[k:k + x]) / max(1, x), not any(ru[k:k + mn]))); k += x
     return o
 
@@ -187,7 +187,7 @@ def gem_waerme(E, out, dt_h, jetzt=None, schnitt=None, heute=None):
         boiler = {'name': 'warmwasser', 'jetzt_kwh': oben, 'min_kwh': 0.0, 'max_kwh': oben, 'zufluss_kwh': 0.0, 'bedarf_kwh': [x + (sum(L['_wq'][-96:]) / 24.0 * dt_h[i] if a == b else 0.0) for i, ((a, b), x) in enumerate(zip(je, je_s(L['_wq'])))],
                   'fehlt_ct': GEM_WAERME_FEHLT_CT, 'fehlt_bis_kwh': 0.2, 'weich_kwh': oben - (wk['soll_c'] - tief) * kw * wf, 'weich_ct': GEM_KALT_CT_KH / (kw * wf), 'ende_ct': ps['ende_ct']}
     elif eigen and not direkt and (hs_ww or wk['holz_ww']):
-        oben = (wk['max_c'] - 20.0) * kw; ab_d = sum(wk['ab_q'][-96:]) / 24.0
+        oben = (max(wk['max_c'], wk.get('solar_max_c', 0.0)) - 20.0) * kw; ab_d = sum(wk['ab_q'][-96:]) / 24.0
         boiler = {'name': 'warmwasser', 'jetzt_kwh': max(0.0, (E['ww_c'] - 20.0) * kw), 'min_kwh': 0.0, 'max_kwh': max(oben, (E['ww_c'] - 20.0) * kw), 'zufluss_kwh': je_s([(RL.get('ww_solar') or [0.0] * N)[k] + (RL.get('ww_abbrand') or [0.0] * N)[k] for k in range(N)]),
                   'bedarf_kwh': [x + (ab_d * dt_h[i] if a == b else 0.0) for i, ((a, b), x) in enumerate(zip(je, je_s(wk['ab_q'])))], 'fehlt_ct': 0.0, 'fehlt_bis_kwh': 0.2, 'weich_kwh': (wk['min_c'] - 20.0) * kw,
                   'weich_ct': GEM_KALT_CT_KH / kw if holz_boiler(E, wk) else 0.0, 'ende_ct': 0.0}   # ruft den Boiler niemand warm (planen und warnen), kostet er auch hier nichts; fehlen darf nur, was ein kalter Boiler (20 Grad) nicht gibt
@@ -300,13 +300,13 @@ def _gem_lau_h(l_):
 
 def gem_kalt(E, o):
     """-> {'kh': Kelvinstunden, die der Puffer unter seiner Untergrenze liegt, 'fehlt_kwh': was er schuldig blieb, 'ww_kh': dasselbe fuers Duschwasser, 'lau_h', 'lau_am_stueck_h': Stunden unter WW_DUSCH_C, je [Boiler, Kombispeicher] (_gem_lau), 'luecke': erstes Viertel einer Strecke, die laenger
-    zu kalt ist, als die Regeln erlauben, oder None, 'raum_min_c', 'raum_an_c': im Urlaub der tiefste Raum und der Raum bei der Ankunft (sonst None), 'raum_48h_c': der tiefste Raum der Raum-Vorschau; die steht nur in ihrem Satz}. Der Massstab, nach dem ein neuer Plan nie schlechter sein darf als der heutige."""
+    zu kalt ist, als die Regeln erlauben, oder None, 'raum_min_c', 'raum_an_c': im Urlaub der tiefste Raum und der Raum bei der Ankunft (sonst None), 'raum_48h_c': der tiefste Raum der Raum-Vorschau; die steht nur in ihrem Satz, 'ohne_app_k': OHNE_APP_V1, wie viel kaelter es mit dem Plan ist als mit einem gewoehnlichen Regler}. Der Massstab, nach dem ein neuer Plan nie schlechter sein darf als der heutige."""
     R = o['R']; ke = P['holz_kwh_je_k']; f = o.get('_fehlt') or [max(0.0, o['kmin_q'][k] - R['puffer'][k]) for k in range(N)]; ww = o.get('ww') or {}; mi = ww.get('min_c'); wk = o.get('_urlaub_k') or {}
     from re import search
     vs = search(r'min (-?[0-9.]+) C', str((o.get('traeg') or {}).get('modell') or ''))
     lz = R.get('ww_c') if not (ww.get('aus_puffer') and 'ww_c' not in R) else None; weg = range(wk.get('aq', 0), wk.get('iq', 0)) if wk else (); lau = [_gem_lau_h(x) for x in _gem_lau(E, o)]
     return {'kh': sum(f) / ke * DT_H, 'fehlt_kwh': sum(R.get('defizit') or ()), 'ww_kh': 0.0 if not lz or mi is None or ww.get('ersatz') else sum(max(0.0, mi - lz[k]) for k in range(N) if k not in weg) * DT_H, 'luecke': o.get('_luecke_i'), 'lau_h': [x[0] for x in lau], 'lau_am_stueck_h': [x[1] for x in lau],
-            'raum_min_c': wk.get('raum_min_c'), 'raum_an_c': wk.get('raum_an_c'), 'raum_48h_c': float(vs.group(1)) if vs else None}
+            'raum_min_c': wk.get('raum_min_c'), 'raum_an_c': wk.get('raum_an_c'), 'raum_48h_c': float(vs.group(1)) if vs else None, 'ohne_app_k': ohne_app_mass(E, o)}
 
 
 def _gem_fehlt(o):
@@ -323,7 +323,7 @@ def _gem_rund(kh):
 
 def _gem_kaelter(kn, kh):
     """ist der neue Plan (kn, aus gem_kalt) kaelter als der von heute (kh)? Mehr als Rundung (_gem_rund) nie."""
-    rd = _gem_rund(kh); return (kn['luecke'] is not None and kh['luecke'] is None) or any(kn[x] > kh[x] + g * rd[x] for x, g in (('kh', 0.2), ('fehlt_kwh', 0.1), ('ww_kh', 0.2))) or _gem_lau_k(kn, kh) > 1e-6 or _gem_raum_k(kn, kh) > 0.1
+    rd = _gem_rund(kh); return (kn['luecke'] is not None and kh['luecke'] is None) or any(kn[x] > kh[x] + g * rd[x] for x, g in (('kh', 0.2), ('fehlt_kwh', 0.1), ('ww_kh', 0.2))) or _gem_lau_k(kn, kh) > 1e-6 or _gem_raum_k(kn, kh) > 0.1 or kn.get('ohne_app_k', 0.0) > kh.get('ohne_app_k', 0.0) + 0.1
 
 
 def _gem_lau_k(kn, kh):
@@ -391,7 +391,7 @@ def _gem_nachbessern(E, jetzt, r, out, an, lad, heute, kh, zuege=GEM_STUFEN[0][1
     rd = _gem_rund(kh); muss = set(r['fest']); fest = None if an is not None else set(out.get('pflicht') or []); an0 = list(out['R']['wp_an']) if an is None else list(an)
     def rechne(w, l_):
         p = _gem_nachrechnen(E, jetzt, r, out, w, l_, fest)[0]; k_ = gem_kalt(E, p)
-        z = max(0.0, k_['kh'] - kh['kh'] - 0.1 * rd['kh']) + 4.0 * max(0.0, k_['fehlt_kwh'] - kh['fehlt_kwh'] - 0.05 * rd['fehlt_kwh']) + max(0.0, k_['ww_kh'] - kh['ww_kh'] - 0.1 * rd['ww_kh']) + 4.0 * _gem_lau_k(k_, kh) + 20.0 * max(0.0, _gem_raum_k(k_, kh) - 0.05) + (5.0 if k_['luecke'] is not None and kh['luecke'] is None else 0.0) + (5.0 if an is not None and not _gem_erlaubt(r, p['R']['wp_an']) else 0.0)   # was der Kern daraus macht, muss erlaubt sein, nicht nur der Wunsch: sonst verwirft die Pruefung am Ende eine gute Loesung
+        z = max(0.0, k_['kh'] - kh['kh'] - 0.1 * rd['kh']) + 4.0 * max(0.0, k_['fehlt_kwh'] - kh['fehlt_kwh'] - 0.05 * rd['fehlt_kwh']) + max(0.0, k_['ww_kh'] - kh['ww_kh'] - 0.1 * rd['ww_kh']) + 4.0 * _gem_lau_k(k_, kh) + 20.0 * max(0.0, _gem_raum_k(k_, kh) - 0.05) + 4.0 * max(0.0, k_['ohne_app_k'] - kh['ohne_app_k'] - 0.05) + (5.0 if k_['luecke'] is not None and kh['luecke'] is None else 0.0) + (5.0 if an is not None and not _gem_erlaubt(r, p['R']['wp_an']) else 0.0)   # was der Kern daraus macht, muss erlaubt sein, nicht nur der Wunsch: sonst verwirft die Pruefung am Ende eine gute Loesung
         return p, (z, bewerte(E, dict(p, holz_ladung={'ladungen': list(l_)}))[0])
     def feuer(l_):
         for j in l_:
@@ -450,6 +450,7 @@ def gem_waerme_zurueck(E, jetzt, out, erg, dt_h, zuege=GEM_STUFEN[0][1], r=None)
         n, lad, z_, s1 = _gem_nachbessern(E, jetzt, r, out, None if an_ is None else list(R0['wp_an']), _gem_holz(E, out), heute, kh, zuege // 2); info['zuege'] += z_; info['von_heute'] = True
     info['kalt'] = kn = gem_kalt(E, n); info['kalt_heute'] = kh
     v = pruefe(E, _gem_grenzen(n, out)) or ([] if wp is None or _gem_erlaubt(r, n['R']['wp_an']) else ['schaltet die laufende Waermepumpe ab oder faengt vor der Spitze an'])
+    if not v and len(pruefe_zeiten(E, n)) > len(pruefe_zeiten(E, out)): v = pruefe_zeiten(E, n)   # ZEITEN_PRUEFEN_V1
     if v: info['grund'] = 'Regel: %s' % v[0]; return None, info
     if _gem_kaelter(kn, kh):
         info['grund'] = 'kaelter als heute: %.1f statt %.1f Kh, Duschwasser %.1f statt %.1f Kh und %.2f statt %.2f h unter 40 C, Raum %.1f K' % (kn['kh'], kh['kh'], kn['ww_kh'], kh['ww_kh'], max(kn['lau_h']), max(kh['lau_h']), -_gem_raum_k(kn, kh)); f, f0 = _gem_fehlt(n), _gem_fehlt(heute); ke = P['holz_kwh_je_k']

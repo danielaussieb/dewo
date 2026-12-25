@@ -51,7 +51,7 @@ def werte(st):
 
     def dazu(eid, wert, name, einheit=None, klasse=None, zaehlt=None, auswahl=None, stellen=None):
         w = wert if stellen is None or wert is None else round(wert, stellen or None)
-        aus[eid] = {k: v for k, v in (('wert', w), ('name', '[evcc] ' + name), ('einheit', einheit), ('klasse', klasse), ('zaehlt', zaehlt), ('auswahl', auswahl)) if k == 'wert' or v is not None}
+        aus[eid] = {k: v for k, v in (('wert', w), ('name', 'evcc ' + name), ('einheit', einheit), ('klasse', klasse), ('zaehlt', zaehlt), ('auswahl', auswahl)) if k == 'wert' or v is not None}
 
     ja = lambda x: x if isinstance(x, bool) else None
     for k, t, lp in ladepunkte(st):
@@ -129,7 +129,7 @@ def selbsttest():
        'ohne Hausakku und PV keine Werte dazu; Kaputtes wirft nicht')
     Z = zustaende(S, 'um')
     ck(Z['sensor.' + VOR + 'sud_charge_power'] == {'entity_id': 'sensor.' + VOR + 'sud_charge_power', 'state': '7.36', 'last_updated': 'um',
-                                             'attributes': {'friendly_name': '[evcc] S\xfcd Ladeleistung', 'unit_of_measurement': 'kW', 'device_class': 'power', 'state_class': 'measurement'}}
+                                             'attributes': {'friendly_name': 'evcc S\xfcd Ladeleistung', 'unit_of_measurement': 'kW', 'device_class': 'power', 'state_class': 'measurement'}}
        and Z['binary_sensor.' + VOR + 'sud_charging']['state'] == 'on', 'Zustaende fuer die Einrichtung')
     ck(hat_evcc(Z) and hat_evcc({'select.' + VOR + 'hof_mode': 1}) and not hat_evcc({'sensor.' + VOR + 'grid_power': 1, 'sensor.auto': 1}) and not hat_evcc(None), 'kennt Home Assistant evcc schon?')
     print('EVCC_WERTE_V1 SELBSTTEST: %d ok / %d FEHL' % (ok[0], len(fehl)))

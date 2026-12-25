@@ -55,7 +55,7 @@ LERNER = {
     'preis_prognose': ('Boersenpreis hinter dem bekannten Ende', None, 'basis/preis_prognose.py')}
 ENTWEDER = (('haus_kw_k', 'heizbedarf'),)   # modell.py hb_aus(): wo haus_kw_k misst, ist heizbedarf aus
 # modell.py misst sie, der Plan rechnet nicht damit
-NUR_MESSUNG = ('k_steh_kwh_h_k', 'hk_haus_nacht_kwh_h', 'haushalt_abw_kwh', 'puffer_morgen', 'zeugnis', 'kosten', 'buchung', 'urlaub', 'wp_strom')
+NUR_MESSUNG = ('k_steh_kwh_h_k', 'hk_haus_nacht_kwh_h', 'haushalt_abw_kwh', 'puffer_morgen', 'zeugnis', 'kosten', 'buchung', 'urlaub', 'wp_strom', 'ladeziel')
 ANHALTEN = ('alles', 'sonne', 'akku', 'wp', 'puffer', 'heizbedarf', 'haus')   # Zeilen der Karte, deren Lernen der Mensch anhalten kann. Der Hausverbrauch nicht: er ist die Messung selbst
 AUS_STATUS = 'AUS: von Hand angehalten'
 

@@ -283,6 +283,7 @@
       "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
       "already_configured": "Die DEWO Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
+      "entwurf_fest": "Es bleibt alles, wie es ist. Womit die App arbeitet, legt bei dir eine Datei auf deinem Rechner fest, und die \u00e4ndert die App nie. Deine Antworten sind als Entwurf gespeichert.",
       "entwurf_geschrieben": "Gespeichert ({dinge} Teile im Haus). Noch \u00e4ndert sich nichts. Wirksam wird es erst mit \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c.",
       "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten.",
       "netzentgelt_zeiten": "Zusammen mit einem Tag- und Nachtpreis rechnet die App das zeitvariable Netzentgelt nicht.",
