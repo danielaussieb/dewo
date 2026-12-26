@@ -1,0 +1,40 @@
+# Legt nach jedem Push auf main das Release zur Fassung der Integration an (custom_components/energiesteuerung/manifest.json).
+# Ohne Release zeigt HACS statt der Nummer nur das Kuerzel des letzten Commits. Gibt es das Release schon, passiert nichts.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Release zur Fassung der Integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          lies() { gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/$1?ref=$GITHUB_SHA"; }
+          lies custom_components/energiesteuerung/manifest.json > manifest.json
+          FASSUNG=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')
+          if ! [[ "$FASSUNG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Keine Fassung in manifest.json"; exit 1; fi
+          DA=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "$FASSUNG" <<< "$DA"; then echo "$FASSUNG gibt es schon"; exit 0; fi
+          lies CHANGELOG.md > liste.md
+          python3 - "$FASSUNG" "$GH_REPO" > text.md <<'PY'
+          import re, sys
+          fassung, repo = sys.argv[1:3]
+          m = re.search(r'^## (.+?)\n(.*?)(?=^## |\Z)', open('liste.md', encoding='utf-8').read(), re.M | re.S)
+          passt = m and re.search(r'(?<![\d.])%s(?![\d.])' % re.escape(fassung), m.group(1))
+          punkte = [z.rstrip() for z in m.group(2).splitlines() if z.startswith('- ')] if passt else []
+          print('\n'.join(punkte[:3]))
+          if len(punkte) > 3 or not punkte:
+              print('\n%s steht in der [Liste der &Auml;nderungen](https://github.com/%s/blob/%s/CHANGELOG.md).' % ('Alles Weitere' if punkte else 'Was neu ist,', repo, fassung))
+          PY
+          gh release create "$FASSUNG" --target "$GITHUB_SHA" --title "$FASSUNG" --notes-file text.md --latest
