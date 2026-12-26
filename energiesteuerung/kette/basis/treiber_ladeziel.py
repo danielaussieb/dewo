@@ -32,8 +32,8 @@ from basis import treiber as T   # noqa: E402
 
 FASSUNG = 'TREIBER_LADEZIEL_V1'
 STELLWEG = 'ladeziel'
-STUFEN = (50, 60, 70, 80, 90, 100)                                                      # = deckel_manager.Z4_STUFEN (der Aufrufer reicht seine); 50 und 60: AKKU_MITTE_V1
-KURZ = {50: 'genug Sonne', 60: 'genug Sonne', 70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}   # = deckel_manager.Z4_KURZ (der Aufrufer reicht seine)
+STUFEN = (40, 50, 60, 70, 80, 90, 100)                                                   # = deckel_manager.Z4_STUFEN (der Aufrufer reicht seine); 50 und 60: AKKU_MITTE_V1, 40: AKKU_STARK_V1
+KURZ = {40: 'genug Sonne', 50: 'genug Sonne', 60: 'genug Sonne', 70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}   # = deckel_manager.Z4_KURZ (der Aufrufer reicht seine)
 GRUND_FORM = 'Verteiler: Ladeziel %d - %s (Netz 48 h je Stufe %s kWh)'                     # = die Form aus deckel_manager.z4_wunsch
 
 

@@ -1,4 +1,5 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V15 22.12.2026 Paket 44 NORM_SEITE_V1: umgerechnete Werte rechnet die Seite aus ihren Quellen, statt "Wert fehlt"; PANEL_V14 22.12.2026 Paket 43 BAENDER_V1: unter dem Diagramm je Geraet ein Zeitband (baender.js); alles Weitere zugeklappt: "Fr\u00fchere Tage",
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V16 26.12.2026 KOPF_OBEN_V1: eine Kopfzeile mit Zustand, Wetter und Menue, Meldungen als Zeile darunter;
+// PANEL_V15 22.12.2026 Paket 44 NORM_SEITE_V1: umgerechnete Werte rechnet die Seite aus ihren Quellen, statt "Wert fehlt"; PANEL_V14 22.12.2026 Paket 43 BAENDER_V1: unter dem Diagramm je Geraet ein Zeitband (baender.js); alles Weitere zugeklappt: "Fr\u00fchere Tage",
 // "Anhalten und Automatik" (klappt von selbst auf, sobald etwas angehalten ist oder die App schweigt), "F\u00fcr Fachleute"; PANEL_V13 22.12.2026 DASHBOARD_SCHEMA_V1: "Akku-Steuerung anhalten" steht nur in einem Haus mit Akku (oder solange
 // sie angehalten ist), "Waermepumpe anhalten" nur mit Waermepumpe; ohne Anlagenmodell beide wie bisher; ohne Akku, aber mit gesteuerten Geraeten heisst der Knopf
 // "Geraete-Steuerung anhalten" (derselbe Befehl haelt sie an); eine offene Seite uebernimmt ein geaendertes Anlagenmodell im Takt des Plans; PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
@@ -33,6 +34,16 @@ const UEBERNIMMT_MS = 10 * 60000;   // so lange darf der Treiber nach dem Einsch
 const DOMAIN_VORGABE = "energiesteuerung";
 const TITEL = "Strom + W\u00e4rme";
 const PLAN_TAKT_MS = 300000;
+const PLAN_NOCHMAL_MS = [5000, 15000, 45000];   // PLAN_BLEIBT_V1: nach einem Aussetzer nicht erst mit dem naechsten Takt
+const PLAN_GILT_MS = 7200000;                   // so alt darf ein Plan hoechstens dastehen (wie motor.py PLAN_ALTER_MAX_S)
+const AUSSETZER = /^Motor antwortet nicht: (keine Antwort|HTTP 5|(Client|Server)\w*$)/;   // gesicht.py plan_holen: die App war nicht zu erreichen; alles andere hat sie selbst gesagt
+// FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
+function fehlerText(e) {
+  const f = e && typeof e === "object" && e.error && typeof e.error === "object" ? e.error : e;
+  if (f === 3 || (f && f.code === 3)) return "die Verbindung zu Home Assistant war kurz weg";
+  if (f && typeof f === "object") return typeof f.message === "string" && f.message ? f.message : typeof f.code === "string" || typeof f.code === "number" ? "Fehler " + f.code : "unbekannter Fehler";
+  return String(f);
+}
 const WORT = { unavailable: "nicht verf\u00fcgbar", unknown: "unbekannt", an: "an", aus: "aus" };
 const FARBE = {
   OK: "var(--success-color, #2e7d32)",
@@ -268,6 +279,17 @@ function inApp() {
   return !!(w.externalAppV2 || w.externalApp || (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.getExternalAuth) || w.location.search.includes("external_auth=1"));
 }
 
+const LAGE_GILT_MS = 600000;   // KOPF_OBEN_V1: so alt darf ein gruener Satz oben sein
+// KOPF_OBEN_V1: Wetterwoerter von Home Assistant -> Zeichen mdi:weather-*
+const WETTER_BILD = { sunny: "sunny", "clear-night": "night", partlycloudy: "partly-cloudy", cloudy: "cloudy", fog: "fog", rainy: "rainy", pouring: "pouring", snowy: "snowy", "snowy-rainy": "snowy-rainy",
+  lightning: "lightning", "lightning-rainy": "lightning-rainy", hail: "hail", windy: "windy", "windy-variant": "windy-variant", exceptional: "cloudy-alert" };
+// KOPF_OBEN_V1: Zeichen des Menues (Material Design Icons, wie Home Assistant)
+const MENUE_BILD = {
+  planung: "M19 19H5V8h14m-3-7v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1z",
+  waechter: "M12 1 3 5v6c0 5.5 3.800 10.700 9 12 5.200-1.300 9-6.500 9-12V5zm-2 16-4-4 1.400-1.400L10 14.200l6.600-6.600L18 9z",
+  anordnen: "M3 3h8v8H3zm10 0h8v5h-8zM3 13h8v8H3zm10-3h8v11h-8z",
+  einrichtung: "M12 15.500A3.500 3.500 0 1 1 12 8.500a3.500 3.500 0 0 1 0 7m7.430-2.530a7.800 7.800 0 0 0 0-1.940l2.110-1.650a.5.5 0 0 0 .12-.64l-2-3.460a.5.5 0 0 0-.61-.22l-2.490 1a7.300 7.300 0 0 0-1.690-.98l-.38-2.650A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.5.42l-.37 2.650c-.61.25-1.170.59-1.690.98l-2.490-1a.5.5 0 0 0-.61.22l-2 3.460a.5.5 0 0 0 .12.640l2.110 1.650a7.800 7.800 0 0 0 0 1.940l-2.110 1.650a.5.5 0 0 0-.12.640l2 3.460c.12.220.39.300.61.220l2.490-1c.52.400 1.080.730 1.690.980l.37 2.650c.04.240.25.420.5.420h4c.25 0 .46-.180.5-.420l.37-2.650c.61-.250 1.170-.580 1.690-.980l2.490 1c.22.080.49 0 .61-.220l2-3.460a.5.5 0 0 0-.12-.640z",
+};
 class EnergiesteuerungPanel extends HTMLElement {
   constructor() {
     super();
@@ -314,6 +336,8 @@ class EnergiesteuerungPanel extends HTMLElement {
   _modellGilt(a) {   // das Modell und seine Formen gelten immer zusammen
     this._anzeige = a;
     this._norm = normAus(a.anzeige);
+    const wr = ((a.anzeige || {}).ableitungen || {})["aus.waermeplan_48h"];
+    this._wetterRolle = wr && typeof wr.entity_id === "string" ? wr.entity_id : "";   // KOPF_OBEN_V1
     this._hassVon = null;
   }
   set narrow(wert) {
@@ -353,6 +377,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   disconnectedCallback() {
     window.clearInterval(this._uhr);
     window.clearInterval(this._planUhr);
+    window.clearTimeout(this._planNochmal);
     if (this._stellt) this._stellt.ruhe();   // STELLJOURNAL_V1
     document.removeEventListener("visibilitychange", this._aufSicht);
     this._uhr = null;
@@ -367,7 +392,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       el[feld] = wert;
     } catch (e) {
       this._teile[name] = null;
-      const satz = this._el("div", "satz", "Teil gestoppt: " + ((e && e.message) || e));
+      if (name === "bild") this._altKopf = {};   // KOPF_OBEN_V1: sonst bliebe seine letzte Meldung stehen
+      const satz = this._el("div", "satz", "Teil gestoppt: " + fehlerText(e));
       satz.setAttribute("data-rolle", "satz-" + name);
       if (el.parentNode) el.replaceWith(satz);
       this._platz[name].satz = satz;
@@ -406,9 +432,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._zAlter = this._el("span", "alter", "");
     this._zeile.append(this._zWer, this._zWort, this._zGrund, this._zAlter);
     kopf.appendChild(this._zeile);   // KOMPAKT_V1: neben dem Titel
-    this._einr = this._el("button", "einr", "Einrichtung");   // BLAETTERN_V1: nur Admins, nur wenn es die Seite gibt
-    this._einr.type = "button";
-    this._einr.addEventListener("click", () => this._einrichten(""));
+    this._kopfBauen(kopf, seite);   // KOPF_OBEN_V1
     this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
     this._platz = {};
     this._neu = this._el("div", "nurzeigen neustart");   // NEUSTART_SAGEN_V1: uebernommen, gilt erst nach dem Neustart
@@ -484,7 +508,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const plan = [["bild", "anlagenbild.js", "energiesteuerung-anlagenbild"], ["zeit", "zeitstrahl.js", "energiesteuerung-zeitstrahl"]];
     const geholt = this._anzeigeHolen();
     const bv = teile["baender.js"];   // BAENDER_V1: vor dem Zeitstrahl, damit er die Baender unter sein Diagramm haengen kann; fehlt der Teil, bleibt die Seite
-    const baender = bv ? import(basis + "/baender.js?v=" + bv).catch((e) => { this._bHuelle.title = "Zeitb\u00e4nder nicht geladen: " + ((e && e.message) || e); }) : Promise.resolve();
+    const baender = bv ? import(basis + "/baender.js?v=" + bv).catch((e) => { this._bHuelle.title = "Zeitb\u00e4nder nicht geladen: " + fehlerText(e); }) : Promise.resolve();
     for (const [name, datei, element] of plan) {
       const v = teile[datei];
       if (!v) { this._satz(name, "Dieser Teil fehlt in dieser Fassung."); continue; }
@@ -502,14 +526,14 @@ class EnergiesteuerungPanel extends HTMLElement {
         this._stellt = new m.Stellt({ hinweis: this._stelltHinweis, ort: this._stelltOrt, huelle: this._fTage, holen: () => this._stelltHolen(), gesehen: (k) => this._hass.callWS({ type: this._domain() + "/stellt_gesehen", test: k }) });
         if (this._teile.bild) this._teile.bild.stellt = this._stellt;
         this._stellt.laden();
-      }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + ((e && e.message) || e); });
+      }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + fehlerText(e); });
     }
     const wv = teile["wasser.js"];
     if (wv) {   // WW_KARTE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
       import(basis + "/wasser.js?v=" + wv).then((m) => {
         this._was = new m.Warmwasser({ ort: this._wasOrt, unter: this._fWas.querySelector(".k-unter"), huelle: this._fWas });
         if (this._plan) this._was.plan(this._plan);
-      }).catch((e) => { this._stand.title = "Warmwasser nicht geladen: " + ((e && e.message) || e); });
+      }).catch((e) => { this._stand.title = "Warmwasser nicht geladen: " + fehlerText(e); });
     }
     const uv = teile["urlaub.js"];
     if (uv) {   // URLAUB_ALLE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
@@ -519,15 +543,15 @@ class EnergiesteuerungPanel extends HTMLElement {
           senden: (ab, bis) => this._hass.callWS({ type: this._domain() + "/urlaub_setzen", ab, bis }) });
         if (this._plan) this._url.plan(this._plan);
         this._url.laden();
-      }).catch((e) => { this._stand.title = "Urlaub nicht geladen: " + ((e && e.message) || e); });
+      }).catch((e) => { this._stand.title = "Urlaub nicht geladen: " + fehlerText(e); });
     }
     const kv = teile["kosten.js"];
     if (kv) {   // KOSTEN_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
       import(basis + "/kosten.js?v=" + kv).then((m) => {
         this._kost = new m.Stromkosten({ ort: this._kostOrt, unter: this._fKost.querySelector(".k-unter"), huelle: this._fKost,
-          holen: () => this._hass.callWS({ type: this._domain() + "/kosten" }).catch(() => ({ ok: false })) });
+          holen: () => this._hass.callWS({ type: this._domain() + "/kosten" }).then((d) => { this._kennzahlen(m, d); return d; }, () => ({ ok: false })) });
         this._kost.laden();
-      }).catch((e) => { this._stand.title = "Stromkosten nicht geladen: " + ((e && e.message) || e); });
+      }).catch((e) => { this._stand.title = "Stromkosten nicht geladen: " + fehlerText(e); });
     }
     const lv = teile["lernen.js"];
     if (lv) {   // LERNKARTE_V1: fehlt oder scheitert der Teil, bleibt die Liste unter "Fuer Fachleute"
@@ -536,7 +560,7 @@ class EnergiesteuerungPanel extends HTMLElement {
           senden: (art, name, an, wert) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an, ...(wert ? { wert } : {}) }),
           admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin) });
         this._lernt.laden();
-      }).catch((e) => { this._lernListe.title = "Karte nicht geladen: " + ((e && e.message) || e); });
+      }).catch((e) => { this._lernListe.title = "Karte nicht geladen: " + fehlerText(e); });
     }
     this._planHolen();
   }
@@ -551,6 +575,182 @@ class EnergiesteuerungPanel extends HTMLElement {
     d.append(s, inhalt);
     return d;
   }
+  // ---- KOPF_OBEN_V1 (26.12.2026, Nutzer: Auswahl "Bild zuerst"): eine Zeile ueber dem Bild. Links ein Zustand (der Satz ueber den Baendern), rechts Wetter und das
+  // Menue. Was Aufmerksamkeit braucht, steht als eigene Zeile darunter und nie nur im Menue.
+  _kopfBauen(kopf, seite) {
+    this._altKopf = {};   // {status, wetter} aus dem Bild
+    const knopf = (k, los) => { const b = this._el("button", k); b.type = "button"; b.addEventListener("click", los); return b; };
+    this._kZustand = knopf("k-zustand", () => this._zustandAuf());
+    this._kZustand.setAttribute("data-rolle", "kopf-zustand");
+    this._kPunkt = this._el("i", "");
+    this._kWort = this._el("span", "", "");
+    this._kStand = this._el("small", "", "");
+    this._kZustand.append(this._kPunkt, this._kWort, this._kStand);
+    this._kWetter = knopf("k-wetter", () => { if (this._wetterEid) this._mehrInfo(this._wetterEid); });
+    this._kWetter.setAttribute("data-rolle", "kopf-wetter");
+    this._mKnopf = knopf("m-knopf", () => this._menueAuf(this._mListe.hidden));
+    this._mKnopf.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4m0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4m0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4"/></svg>';
+    for (const [k, w] of [["data-rolle", "kopf-menue"], ["aria-label", "Mehr"], ["aria-haspopup", "menu"], ["aria-expanded", "false"]]) this._mKnopf.setAttribute(k, w);
+    this._mListe = this._el("div", "m-liste");
+    this._mListe.setAttribute("role", "menu");
+    this._mListe.setAttribute("data-rolle", "kopf-menue-liste");
+    this._mListe.hidden = true;
+    this._mListe.addEventListener("keydown", (e) => {
+      const P = Array.from(this._mListe.querySelectorAll("button")), i = P.indexOf(this.shadowRoot.activeElement);
+      if (e.key === "Escape") { this._menueAuf(false); this._mKnopf.focus(); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); P[(i + (e.key === "ArrowDown" ? 1 : P.length - 1)) % P.length].focus(); }
+    });
+    seite.addEventListener("pointerdown", (e) => { if (!this._mListe.hidden && !this._mListe.contains(e.target) && !this._mKnopf.contains(e.target)) this._menueAuf(false); });
+    const rechts = this._el("div", "k-rechts");
+    rechts.append(this._mKnopf, this._mListe);
+    kopf.append(this._kZustand, this._kWetter, rechts);
+    this._kMeldung = this._el("div", "k-meldung");
+    this._kMeldung.setAttribute("data-rolle", "kopf-meldung");
+    this._kMeldung.setAttribute("role", "status");
+    this._kMeldung.style.display = "none";
+    seite.appendChild(this._kMeldung);
+  }
+  _mehrInfo(eid) {
+    const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+    ev.detail = { entityId: eid };
+    this.dispatchEvent(ev);
+  }
+  // KENNZAHLEN_V1: Autarkie und Ersparnis fuer die Reihe unter dem Bild, aus derselben Antwort wie der Abschnitt Stromkosten
+  _kennzahlen(m, d) {
+    if (!d || !d.ok) return;
+    const x = d.autark, K = { autark: null, geld: null, ohneAkku: !!x && !x.akku, geldAuf: () => { if (this._fKost.style.display === "none") return; this._fKost.open = true; this._fKost.scrollIntoView({ block: "start", behavior: "smooth" }); } };
+    if (x) {
+      K.autark = typeof x.pct === "number" ? { titel: "Strom-Autarkie", wert: Math.round(x.pct) + "\u00a0%", unter: (x.tage >= 28 ? "letzte 30 Tage, " : "an " + x.tage + " Tagen, ") + Math.round(x.bezug) + "\u00a0kWh zugekauft", art: x.pct >= 80 ? "gut" : "" }
+        : { titel: "Strom-Autarkie", wert: x.noch === 1 ? "ab morgen" : "in " + x.noch + " Tagen", unter: "dann gibt es den ersten Wert", art: "" };
+    }
+    try { K.geld = typeof m.kachel === "function" && Array.isArray(d.tage) && d.tage.length ? m.kachel(d) || null : null; } catch (e) { K.geld = null; }
+    this._kennz = K;
+    if (this._teile.bild) this._teile.bild.kennzahlen = K;
+  }
+  _zuBaendern() {
+    const z = this._teile.baender || (this._teile.zeit && this._teile.zeit.shadowRoot && this._teile.zeit.shadowRoot.querySelector("energiesteuerung-baender"));
+    if (z) z.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  _zustandAuf() { const b = this._teile.bild; if (b && b.hatFenster && b.hatFenster("+waechter")) b.fensterAuf("+waechter"); else this._zuBaendern(); }
+  // nur, was es an diesem Haus und fuer diesen Menschen gibt
+  _menuePunkte() {
+    const b = this._teile.bild, h = this._hass || {}, P = [], { L, M, gut } = this._kopfStand(this._appGut);
+    if (b && b.hatFenster && b.hatFenster("+planung")) P.push(["planung", "Abwesend und Planung", MENUE_BILD.planung, () => b.fensterAuf("+planung")]);
+    else if (this._fUrl.style.display !== "none") P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
+    if (L || M.length || (b && b.hatFenster && b.hatFenster("+waechter"))) P.push(["waechter", "W\u00e4chter", MENUE_BILD.waechter, () => this._zustandAuf(), M.length ? String(M.reduce((n, m) => n + 1 + m.mehr, 0)) : gut ? "in Ordnung" : "", M.length ? M[0].art : "ok"]);
+    if (b && b.darfAnordnen && b.darfAnordnen()) P.push(["anordnen", "Kacheln anordnen", MENUE_BILD.anordnen, () => b.anordnen()]);
+    if (h.user && h.user.is_admin && h.panels && h.panels[EINRICHTEN_PFAD]) P.push(["einrichtung", "Einrichtung", MENUE_BILD.einrichtung, () => this._einrichten("")]);
+    return P;
+  }
+  _menueAuf(auf) {
+    if (auf && !this._menuePunkte().length) return;
+    this._mListe.hidden = !auf;
+    this._mKnopf.setAttribute("aria-expanded", auf ? "true" : "false");
+    if (!auf) return;
+    this._mListe.replaceChildren(...this._menuePunkte().map((p) => {
+      const k = this._el("button", "m-punkt");
+      k.type = "button";
+      k.setAttribute("role", "menuitem");
+      k.setAttribute("data-rolle", "menue-" + p[0]);
+      k.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="' + p[2] + '"/></svg>';   // nur feste Zeichen aus MENUE_BILD
+      k.appendChild(this._el("span", "", p[1]));
+      if (p[4]) k.appendChild(this._el("em", "z-" + p[5], p[4]));
+      k.addEventListener("click", () => { this._menueAuf(false); this._mKnopf.focus(); p[3](); });
+      return k;
+    }));
+    this._mListe.querySelector("button").focus({ preventScroll: true });
+  }
+  // Wetter der App (Attribut wetter am Waermeplan, an jedem Haus gleich); solange es fehlt, der Text des alten Bildes. Jetzt: der Aussenfuehler des Hauses vor der
+  // Vorhersage. Ohne alles bleibt die Zeile weg.
+  _wetterText() {
+    const w = this._altKopf.wetter, b = this._teile.bild, a = b && b.aussen ? b.aussen() : null, tipp = (w && w.tipp) || (a && a.eid) || "";
+    const q = this._wetterRolle, st = q && this._hass && this._hass.states[q], W = st && st.attributes && st.attributes.wetter;
+    if (W && Array.isArray(W.tage)) {
+      const j = new Date(), um = (n) => { const d = new Date(j.getFullYear(), j.getMonth(), j.getDate() + n), z = (x) => String(x).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); };
+      const zahl = (x) => typeof x === "number" && isFinite(x), tag = (n) => W.tage.find((t) => t && t.tag === um(n)) || {};
+      const satz = (t) => [zahl(t.tmin) && zahl(t.tmax) ? (Math.round(t.tmin) + " bis " + Math.round(t.tmax) + "\u00b0").replace(/-/g, "\u2212") : "", zahl(t.regen_mm) ? (t.regen_mm < 0.1 ? "kein Regen" : "Regen " + String(Math.round(t.regen_mm * 10) / 10).replace(".", ",") + " mm") : ""].filter(Boolean).join(" \u00b7 ");
+      const heute = satz(tag(0)), morgen = satz(tag(1)), h = typeof W.stand === "string" ? (j - new Date(W.stand)) / 36e5 : NaN;
+      const gross = a ? a.text : zahl(W.jetzt_c) && h <= 6 ? (Math.round(W.jetzt_c * 10) / 10 || 0).toFixed(1).replace(".", ",").replace("-", "\u2212") + " \u00b0C" : "";   // eine alte Vorhersage ist kein "jetzt"
+      if (gross || heute || morgen) return { gross: gross, bild: WETTER_BILD[tag(0).zustand] || "", rest: [heute && "heute " + heute, morgen && "morgen " + morgen, h > 6 ? "Vorhersage " + Math.round(h) + " h alt" : ""].filter(Boolean).join(" \u00b7 "), eid: tipp };
+    }
+    if (w && w.e.length) {
+      const T = w.e.map((x) => x.t).filter((t) => t), i = T.findIndex((t) => /^morgen$/i.test(t));
+      const spanne = (t) => t.replace(/^H (-?\d+)\u00b0 \u00b7 T (-?\d+)\u00b0/, "$2 bis $1\u00b0");
+      const heute = T.slice(1, i < 0 ? T.length : i).map(spanne).join(" \u00b7 "), morgen = i < 0 ? "" : T.slice(i + 1).map(spanne).join(" \u00b7 ");
+      return { gross: T[0], rest: [heute && "heute " + heute, morgen && "morgen " + morgen].filter(Boolean).join(" \u00b7 "), eid: tipp };
+    }
+    return a ? { gross: a.text, rest: "drau\u00dfen", eid: a.eid } : null;
+  }
+  _wetterBild(n) { const i = document.createElement("ha-icon"); i.icon = "mdi:weather-" + n; i.setAttribute("icon", i.icon); i.setAttribute("aria-hidden", "true"); return i; }
+  _kopfZeichnen(datenStatus) {
+    const appGut = datenStatus === "OK";
+    this._appGut = appGut;
+    const w = this._wetterText(), sigW = JSON.stringify(w);
+    if (sigW !== this._wetterSig) {
+      this._wetterSig = sigW;
+      this._wetterEid = w ? w.eid : "";
+      this._kWetter.replaceChildren(...(w ? [...(w.bild ? [this._wetterBild(w.bild)] : []), this._el("b", "", w.gross), document.createTextNode(" " + w.rest)] : []));
+      this._kWetter.style.display = w ? "" : "none";
+      this._kWetter.disabled = !this._wetterEid;
+    }
+    const { L, M, gut } = this._kopfStand(appGut);
+    this._kZustand.style.display = L && !M.length && (gut || L.art !== "ok") ? "" : "none";
+    if (L) {
+      this._kZustand.setAttribute("data-art", L.art);
+      this._setze(this._kWort, L.text);
+      this._setze(this._kStand, L.stand ? "Stand " + new Date(L.stand).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "");
+    }
+    this._mKnopf.style.display = this._menuePunkte().length ? "" : "none";
+    const sigM = JSON.stringify(M);
+    if (sigM === this._meldungSig) return;
+    this._meldungSig = sigM;
+    this._kMeldung.style.display = M.length ? "" : "none";
+    this._kMeldung.replaceChildren(...M.map((m) => {
+      const z = this._el("div", "k-mzeile"), t = this._el("button", "k-mtext");
+      z.setAttribute("data-art", m.art);
+      t.type = "button";
+      t.append(this._el("b", "", m.was), this._el("span", "", m.tun), this._el("span", "k-mehr", m.mehr ? (m.mehr === 1 ? "und ein weiterer Hinweis" : "und " + m.mehr + " weitere Hinweise") : ""));
+      t.addEventListener("click", () => this._zustandAuf());
+      z.appendChild(t);
+      if (m.knopf) { const g = this._el("button", "s-knopf", m.knopf); g.type = "button"; g.setAttribute("data-rolle", "kopf-aktion"); g.addEventListener("click", () => { const x = this._altKopf.status && this._altKopf.status.aktion; if (x) x.los(g); }); z.appendChild(g); }
+      return z;
+    }));
+  }
+  // Der Satz der Baender gilt nur, solange sie da sind; ein altes "in Ordnung" ist keins.
+  _lage() {
+    const b = this._teile.baender || (this._teile.zeit && this._teile.zeit.shadowRoot && this._teile.zeit.shadowRoot.querySelector("energiesteuerung-baender"));
+    const L = b && b.isConnected && b.style.display !== "none" ? (customElements.get("energiesteuerung-baender") || {}).lage : null;
+    return L && L.art === "ok" && !(Date.now() - L.stand < LAGE_GILT_MS) ? null : L || null;
+  }
+  // Was der Kopf des alten Bildes meldet, in den Worten des Waechters: {was, tun, roh}
+  _altSatz(t) {
+    const v = t.replace(/\u2026$/, "").trim(), glatt = (x) => String(x).replace(/^Wird beobachtet: /, ""), Z = (this._hass && this._hass.states) || {};
+    let roh = t;
+    for (const id of Object.keys(Z)) {
+      const a = id.indexOf("sensor.") === 0 && Z[id] && Z[id].attributes;
+      if (!a || !v) continue;
+      for (const k of Array.isArray(a.klar) ? a.klar : []) if (k && typeof k.was === "string" && (typeof k.roh === "string" && glatt(k.roh).indexOf(v) === 0 || v.indexOf(k.was) === 0)) return { was: k.was, tun: String(k.tun || ""), roh: k.roh };
+      for (const f of ["befunde", "hinweise"]) roh = (Array.isArray(a[f]) && a[f].find((x) => typeof x === "string" && glatt(x).indexOf(v) === 0)) || roh;
+    }
+    return { was: glatt(roh), tun: "", roh: roh };
+  }
+  // Ein Zustand aus App, Waechter und altem Bild. Gruen nur, wenn alle es sagen; keine Meldung verdraengt eine andere: weg bleibt nur, was der Satz der Baender schon traegt.
+  _kopfStand(appGut) {
+    const L = this._lage(), alt = this._altKopf.status, M = [];
+    if (L && (L.art === "fehler" || L.art === "hinsehen")) {
+      const wer = /^(.+?): bitte hinsehen$/i.exec(L.text), allg = /^(Bitte hinsehen|Etwas stimmt nicht|Zur Info)$/.test(L.text);   // das Geraet steht nur in der Ueberschrift
+      M.push(Object.assign({ art: L.art, mehr: L.mehr.length }, !L.folge ? { was: L.text, tun: L.tun } : wer ? { was: wer[1] + ": " + L.folge, tun: L.tun } : allg ? { was: L.folge, tun: L.tun } : { was: L.text, tun: (L.folge + " " + L.tun).trim() }));
+    }
+    const aktion = (alt && alt.aktion && alt.aktion.text) || "", S = alt ? alt.e.filter((x) => x.t && x.t !== aktion) : [];
+    const T = S.map((x) => x.t).join(" \u00b7 ").split(" \u00b7 ").filter((t) => t && !/^Stand \d/.test(t));
+    if (T.length && !/^(alles )?in Ordnung/i.test(T[0])) {
+      const k = this._altSatz(T[0]), rot = S.some((x) => /^#(e03131|c62828)$/i.test(x.f || "")), gleich = (x) => x === k.was || x === k.roh, n = T.slice(1).map((t) => /^\+(\d+) weitere/.exec(t)).find(Boolean);
+      if (M.length && gleich(L.folge)) M[0].knopf = aktion;
+      else if (!M.length || aktion || !(L.traegt || L.mehr).some(gleich)) M[rot ? "unshift" : "push"]({ art: rot ? "fehler" : "hinsehen", was: k.was, tun: k.tun || T.slice(1).filter((t) => !/^\+\d/.test(t) && !k.was.includes(t)).join(" \u00b7 "), mehr: n ? Number(n[1]) : 0, knopf: aktion });
+    }
+    return { L: L, M: M, gut: appGut && !M.length && !!L && L.art === "ok" };
+  }
+
   _baenderBauen(seite) {
     this._bHuelle = this._el("section", "teil teil-baender");
     this._bHuelle.style.display = "none";
@@ -572,9 +772,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
   _baenderTat(d) {
-    if (d.was === "wp") { if (d.an) this._wAuf.click(); }   // ein Befehl, eine Stelle: der Knopf im Block Steuerung
+    if (d.was === "lage") this._zeichnen();
+    else if (d.was === "wp") { if (d.an) this._wAuf.click(); }   // ein Befehl, eine Stelle: der Knopf im Block Steuerung
     else if (d.was === "neustart") this._dialogFrage("app-neustart", "App neu starten", ["Das dauert etwa eine Minute. So lange schaltet die App nichts, danach geht es von selbst weiter."], "Neu starten", () => this._appNeuStarten());
     else if (d.was === "geraete") this._einrichten("?teil=automatiken");
+    else if (d.was === "geraet" && d.id) this._einrichten("?geraet=" + encodeURIComponent(d.id) + "&voraus=1");   // VORAUS_FEHLT_V1
     else if (d.was === "automatik") this._dialogNachPlan(Array.isArray(d.sw) ? d.sw : null);
     else if (d.was === "verlauf" && this._stellt) { this._fTage.open = true; this._stellt.nur(Array.isArray(d.sw) ? d.sw : []); this._fTage.scrollIntoView({ block: "start" }); }
   }
@@ -599,7 +801,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _stelltHolen() {
     if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
     return this._hass.callWS({ type: this._domain() + "/stellt" }).then((r) => (r && r.grund ? Object.assign({}, r, { grund: appWort(r.grund) }) : r))
-      .catch((e) => ({ ok: false, grund: "nicht lesbar (" + ((e && e.message) || e) + ")", alt: !!(e && e.code === "unknown_command") }));
+      .catch((e) => ({ ok: false, grund: "nicht lesbar (" + fehlerText(e) + ")", alt: !!(e && e.code === "unknown_command") }));
   }
   _stelltNeu() {   // ein Schalt-Test beginnt oder endet: gleich nachlesen, nicht erst mit dem Takt
     const x = this._stellt && this._eigene().find((e) => e.schluessel === "schalt_test");
@@ -610,7 +812,7 @@ class EnergiesteuerungPanel extends HTMLElement {
 
   _anzeigeHolen() {
     return this._hass.callWS({ type: this._domain() + "/anzeige" })
-      .catch((e) => ({ ok: false, grund: "Anzeige-Modell nicht lesbar (" + ((e && e.message) || e) + ")" }));
+      .catch((e) => ({ ok: false, grund: "Anzeige-Modell nicht lesbar (" + fehlerText(e) + ")" }));
   }
 
   _teilEinsetzen(name, element, a) {
@@ -625,6 +827,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       el = document.createElement(element);
       if (!klasse || !(el instanceof klasse)) throw new Error("Element " + element + " nicht bereit");
       el.narrow = this._narrow;
+      if (name === "bild") el.kopfZiel = (z) => { this._altKopf[z.art] = z; this._zeichnen(); };   // KOPF_OBEN_V1: vor dem Modell
+      if (name === "bild") el.kennzahlen = this._kennz || null;
       if (name === "bild") {   // ANORDNUNG_V1: vor dem Modell, sonst zeichnet das Bild erst im Raster
         el.anordnung = a.anordnung || null;
         if (a.anordnung_grund) el.anordnungGrund = a.anordnung_grund;
@@ -669,6 +873,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       this._modellGilt(a);
       const cfg = this._cfg();
       for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", this._hassTeile());   // NORM_SEITE_V1: vor dem Modell, sonst fragt es nach Entities, die hass noch nicht traegt
+      if (!(a.detail && a.detail.bild)) this._altKopf = {};   // KOPF_OBEN_V1
       this._teilSetzen("bild", "detailQuelle", { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static", js: (cfg.teile || {})["detail.js"] || null });
       for (const n of ["bild", "zeit"]) this._teilSetzen(n, "anzeige", a.anzeige);
       this._zeichnen();
@@ -679,25 +884,40 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._nachholen();
     this._modellNachziehen();
     if (!this._hass || !this._hass.callWS) return;
-    this._hass.callWS({ type: this._domain() + "/plan" })
-      .then((p) => p, (e) => ({ ok: false, grund: "Plan nicht lesbar (" + ((e && e.message) || e) + ")" }))
-      .then((p) => {
-        this._plan = p;
-        this._teilSetzen("zeit", "plan", p);
-        if (this._was) this._was.plan(p);   // WW_KARTE_V1
-        if (this._url) { this._url.plan(p); this._url.laden(); }   // URLAUB_ALLE_V1
-      });
+    this._planFragen(0);
     this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
     if (this._stellt) this._stellt.laden();   // STELLJOURNAL_V1
     if (this._lernt) this._lernt.laden();   // LERNKARTE_V1
     if (this._kost) this._kost.laden();   // KOSTEN_V1
   }
 
+  // PLAN_BLEIBT_V1: war nur die Leitung kurz weg oder die App nicht zu erreichen, bleibt der letzte Plan stehen -- mit dem Hinweis, dass kein neuer ankommt (Feld
+  // stumm), und hoechstens PLAN_GILT_MS ab seinem Stand. Sagt die App selbst, dass sie keinen Plan hat, gilt das sofort.
+  _planFragen(versuch) {
+    window.clearTimeout(this._planNochmal);
+    const nr = this._planNr = (this._planNr || 0) + 1;
+    this._hass.callWS({ type: this._domain() + "/plan" })
+      .then((p) => ({ p: p, weg: !!(p && p.ok !== true && AUSSETZER.test(String(p.grund || ""))) }), (e) => ({ p: { ok: false, grund: ((t) => (/^die /.test(t) ? "D" + t.slice(1) : "Plan nicht lesbar: " + t))(fehlerText(e)) }, weg: true }))
+      .then((r) => {
+        if (nr !== this._planNr) return;   // eine spaetere Frage laeuft schon
+        let p = r.p;
+        if (p && p.ok !== true && p.grund) p = Object.assign({}, p, { grund: r.weg ? String(p.grund).replace(AUSSETZER, "Die App antwortet gerade nicht").replace(/^(Die App antwortet gerade nicht).*/, "$1") : appWort(String(p.grund)) });
+        if (r.weg) {
+          const alt = this._plan, um = alt && alt.ok === true ? Date.parse(alt.um) : NaN;
+          if (Date.now() - um < PLAN_GILT_MS) p = Object.assign({}, alt, { stumm: p.grund });
+          if (versuch < PLAN_NOCHMAL_MS.length && this.isConnected) this._planNochmal = window.setTimeout(() => { if (this._hass && document.visibilityState === "visible") this._planFragen(versuch + 1); }, PLAN_NOCHMAL_MS[versuch]);
+        }
+        this._plan = p;
+        this._teilSetzen("zeit", "plan", p);
+        if (this._was) this._was.plan(p);   // WW_KARTE_V1
+        if (this._url) { this._url.plan(p); if (!versuch) this._url.laden(); }   // URLAUB_ALLE_V1
+      });
+  }
 
   // ---- LERNZUSTAND_V1 (e3212c, B6): ein Abschnitt "Lernen" unter dem Motor -- je Lerner eine Zeile, Klartext-Namen aus LERNER_NAME ----------------
   _lernenFrage() {
     if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
-    return this._hass.callWS({ type: this._domain() + "/lernen" }).catch((e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + ((e && e.message) || e) + ")" }));
+    return this._hass.callWS({ type: this._domain() + "/lernen" }).catch((e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + fehlerText(e) + ")" }));
   }
   _lernenHolen() {
     if (!this._hass || !this._hass.callWS || !this._lernListe) return;
@@ -738,7 +958,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     p.satz.replaceChildren(this._el("b", "", da ? "Dein Haus ist noch nicht eingerichtet" : "Die App antwortet gerade nicht"),
       this._el("p", "", !da ? "Sobald sie l\u00e4uft, geht es hier weiter. In Home Assistant unter Einstellungen, Apps nachsehen, ob sie gestartet ist."
         : admin ? "Die App sucht in Home Assistant nach allem, was sie kennt, und du best\u00e4tigst es Seite f\u00fcr Seite." : "Das kann nur jemand mit Verwalter-Rechten in Home Assistant."));
-    if (da && admin) { const k = this._el("button", "los", "Einrichtung beginnen"); k.type = "button"; k.addEventListener("click", () => this._einr.click()); p.satz.appendChild(k); }
+    if (da && admin) { const k = this._el("button", "los", "Einrichtung beginnen"); k.type = "button"; k.addEventListener("click", () => this._einrichten("")); p.satz.appendChild(k); }
   }
 
   _satz(name, text) {
@@ -791,9 +1011,6 @@ class EnergiesteuerungPanel extends HTMLElement {
     const menue = this._narrow && !this.hasAttribute("data-karte");   // PANEL_V6: im Dashboard hat die Kopfleiste das Menue
     if (menue && !this._menue.isConnected) this._kopf.insertBefore(this._menue, this._kopf.firstChild);
     if (!menue && this._menue.isConnected) this._menue.remove();
-    const einr = !!(this._hass && this._hass.user && this._hass.user.is_admin && this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]);
-    if (einr && !this._einr.isConnected) this._kopf.appendChild(this._einr);
-    if (!einr && this._einr.isConnected) this._einr.remove();
     this._stelltNeu();
     this._neuZeichnen();
     if (this._leer) this._leerZeigen();   // NICHTS_DA_V1: die App kam oder ging
@@ -831,7 +1048,8 @@ class EnergiesteuerungPanel extends HTMLElement {
     for (const sp of [this._zWer, this._zGrund, this._zAlter]) sp.style.display = sp.textContent ? "" : "none";
     if (this._zeile.style.borderLeftColor !== farbe) this._zeile.style.borderLeftColor = farbe;
     if (datenStatus) this._zeile.setAttribute("data-status", datenStatus); else this._zeile.removeAttribute("data-status");
-    this._zeile.style.display = datenStatus === "OK" && (customElements.get("energiesteuerung-baender") || {}).zeigt ? "none" : "";   // BAENDER_V1: "Alles in Ordnung" steht mit Stand ueber den Baendern
+    this._zeile.style.display = datenStatus === "OK" && (customElements.get("energiesteuerung-baender") || {}).zeigt && this._lage() ? "none" : "";   // BAENDER_V1: "Alles in Ordnung" steht mit Stand ueber den Baendern
+    this._kopfZeichnen(datenStatus);   // KOPF_OBEN_V1
     this._schutzZeichnen(eigene);   // SCHUTZ_V1
     const los = this._steuer.style.display !== "none" && ((customElements.get("energiesteuerung-baender") || {}).fehler === true || this._schutz.style.display !== "none" || !/^(aus|zeigt)$/.test(this._steuer.getAttribute("data-zustand")) || /^(aktiv|tot)$/.test(this._wp.style.display === "none" ? "" : this._wp.getAttribute("data-zustand")));
     this._fSteuer.style.display = this._steuer.style.display;
@@ -1029,7 +1247,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       a.remove();
       this._pText.textContent = "Fertig gepackt " + um + " \u2013 der Download startet jetzt, die Datei endet auf .tgz";
     }).catch((e) => {
-      this._pText.textContent = "Protokoll nicht geholt: " + ((e && e.message) || e);
+      this._pText.textContent = "Protokoll nicht geholt: " + fehlerText(e);
     }).finally(() => { window.clearInterval(uhr); knoepfe.forEach((k) => { k.disabled = false; }); this._pLaeuft = false; });
   }
 
@@ -1271,7 +1489,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (r && r.ok === false) this._schutzFehlerSetzen(vorsatz + ": " + appWort(r.grund || "abgelehnt"));
       return r;
     }, (e) => {
-      this._schutzFehlerSetzen(vorsatz + ": " + appWort((e && (e.message || e.code)) || e));
+      this._schutzFehlerSetzen(vorsatz + ": " + appWort(fehlerText(e)));
       return null;
     }).then((r) => {
       this._schutzLaeuft = false;
@@ -1416,7 +1634,31 @@ class EnergiesteuerungPanel extends HTMLElement {
       .kopf { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 6px; }
       .kopf h1 { font-size: 20px; font-weight: 400; margin: 0; }
       .menue { font-size: 22px; background: none; border: none; color: inherit; cursor: pointer; padding: 4px 8px; }
-      .einr { margin-left: auto; min-height: 40px; padding: 0 14px; font: inherit; font-size: 14px; color: var(--primary-color); background: none; border: 1px solid var(--divider-color, rgba(0,0,0,.2)); border-radius: 20px; cursor: pointer; }
+      /* KOPF_OBEN_V1 */
+      .kopf { position: relative; min-height: 44px; padding-right: 48px; }
+      .k-zustand, .k-wetter { font: inherit; font-size: 14px; color: var(--secondary-text-color); background: none; border: 0; padding: 6px 0; cursor: pointer; text-align: left; }
+      .k-wetter:disabled { cursor: default; }
+      .k-zustand { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--primary-text-color); }
+      .k-zustand small { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+      .k-zustand i { width: 9px; height: 9px; border-radius: 50%; background: #6b7785; flex: 0 0 auto; }
+      .k-zustand[data-art="ok"] { color: var(--success-color, #2e7d32); } .k-zustand[data-art="ok"] i { background: currentColor; }
+      .k-wetter { margin-left: auto; } .k-wetter ha-icon { --mdc-icon-size: 22px; margin-right: 6px; vertical-align: -5px; } .k-wetter b { font-size: 18px; font-weight: 600; color: var(--primary-text-color); }
+      .k-rechts { position: absolute; right: -8px; top: 0; }   /* fest oben rechts, auch am Tablet und in der schmalen Spalte eines Dashboards */
+      .m-knopf { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--secondary-text-color); cursor: pointer; }
+      .m-knopf:hover, .m-knopf[aria-expanded="true"] { background: rgba(127,127,127,.16); }
+      .m-liste { position: absolute; right: 4px; top: 46px; z-index: 20; min-width: 250px; max-width: calc(100vw - 24px); padding: 8px 0; background: var(--card-background-color, #fff); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.28); }
+      .m-liste[hidden] { display: none; }
+      .m-punkt { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 0 18px; font: inherit; font-size: 15px; color: var(--primary-text-color); background: none; border: 0; cursor: pointer; text-align: left; white-space: nowrap; }
+      .m-punkt:hover, .m-punkt:focus-visible { background: rgba(127,127,127,.14); outline: none; }
+      .m-punkt svg { color: var(--secondary-text-color); flex: 0 0 auto; }
+      .m-punkt em { margin-left: auto; font-style: normal; font-size: 13px; } .m-punkt em.z-ok { color: var(--success-color, #2e7d32); }
+      .m-punkt em.z-fehler, .m-punkt em.z-hinsehen { color: #fff; background: #c62828; border-radius: 10px; padding: 1px 8px; font-weight: 600; } .m-punkt em.z-hinsehen { background: #b26a00; }
+      .k-meldung { margin: 0 0 10px; }
+      .k-mzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 6px; padding: 10px 14px; background: var(--card-background-color, #fff); border: 1px solid #b26a00; border-left-width: 6px; border-radius: 12px; }
+      .k-mzeile[data-art="fehler"] { border-color: var(--error-color, #c62828); }
+      .k-mtext { flex: 1 1 260px; min-width: 0; font: inherit; font-size: 15px; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; } .k-mtext > * { display: block; } .k-mtext > :empty { display: none; }
+      .k-mzeile[data-art="fehler"] b { color: var(--error-color, #c62828); } .k-mehr { font-size: 13px; color: var(--secondary-text-color); }
+      @media (max-width: 700px) { .kopf { gap: 0 8px; padding-right: 0; } .kopf h1 { flex: 1 1 auto; margin-right: 48px; line-height: 40px; } .status { margin-right: 48px; } .k-zustand { order: 2; } .k-wetter { order: 3; margin-left: 0; } .k-zustand { flex: 1 1 auto; } .schutz { order: 4; } }
       .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 10px;
         background: var(--card-background-color, #fff); border-radius: 14px;
         border-left: 5px solid; box-shadow: var(--ha-card-box-shadow, none); }
@@ -1424,7 +1666,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .status .wort { font-size: 14px; font-weight: 600; }
       .status .grund { font-size: 13px; }
       .status .alter { font-size: 12px; color: var(--secondary-text-color); }
-      .status:not([data-status="OK"]) { padding: 6px 12px; }
+      .status:not([data-status="OK"]) { padding: 6px 12px; order: 5; flex: 1 0 100%; box-sizing: border-box; }   /* KOPF_OBEN_V1: eigene Zeile, das Menue bleibt oben rechts */
       .status:not([data-status="OK"]) .wort { font-size: 18px; }
       .teil { margin-bottom: 14px; }
       .nurzeigen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; margin: 0 0 12px; background: var(--card-background-color, #fff); border-radius: 12px; border: 1px solid var(--warning-color, #b26a00); border-left-width: 6px; }

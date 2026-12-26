@@ -104,6 +104,7 @@ NEUSTART_APP = True   # NEUSTART_APP_V1: nach dem Uebernehmen startet die Integr
 # bei uns meldet); geht das nicht, steht der Handgriff im Text wie vorher. Rueckweg: sed -i 's/^NEUSTART_APP = True/NEUSTART_APP = False/' optionen.py
 ANLAGE_WAHL = 'wert'
 KONFIG_VOLL = True   # KONFIG_VOLL_V1 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): "Angaben zum Haus" (Motor aktion kennwerte),
+PV_JE_FLAECHE = True   # PV_JE_FLAECHE_V1 (26.12.2026): je Modulflaeche alles an einer Stelle, samt Wechselrichter. Rueckweg: sed -i 's/^PV_JE_FLAECHE = True/PV_JE_FLAECHE = False/' optionen.py
 # gefuehrtes Ausschalten, wenn Geraete gerade schalten (Sensor tauschen, Uebernehmen), danach Wiedereinschalten anbieten; Ziel Waermequelle.
 # Rueckweg: sed -i 's/^KONFIG_VOLL = True/KONFIG_VOLL = False/' optionen.py -- dann wie 1.35 (Abbruch mit Grund)
 GEDULD_S, GEDULD_TAKT_S = 150, 10   # UEBERNOMMEN_V1: so lange wartet das Uebernehmen, bis die App am alten Geraet zurueckgestellt hat, was sie dort eingestellt hat
@@ -887,6 +888,14 @@ def ziel_hinweise(K, z):
     return '\n'.join('- **%s**: %s' % (t, H[w].strip().replace(' -- ', ' \u2013 ')) for w, t in ziel_werte(K, z) if isinstance(H.get(w), str) and H[w].strip())
 
 
+def katalog_wie_app(K, kann):
+    """AKKU_STARK_V1 / KANN_V1: der Katalog ohne die Stufe "stark schonen", wenn die App sie noch nicht kennt (sie lehnte die Angabe ab). Rein, K bleibt."""
+    z = _d(_d(_d(K).get('ziele')).get('akku_laden'))
+    if 'akku_stufen' in (kann or ()) or 'stark_schonend' not in _l(z.get('werte')):
+        return K
+    return dict(K, ziele=dict(K['ziele'], akku_laden=dict(z, werte=[w for w in z['werte'] if w != 'stark_schonend'])))
+
+
 def akku_laden_geht(standort, plaetze=None):
     """LADEN_SPAET_V1: kann die App hier das Laden des Hausakkus begrenzen oder sperren (eigener Steller oder ein Geraet mit dem Griff laden_grenze oder, AKKU_MITTE_V1, nicht_laden, dieser nur ohne Auto)? Sonst haette die Frage keine Wirkung. Rein."""
     st = _d(_d(standort).get('steller')).get('hausakku')
@@ -1175,6 +1184,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             E = await self.hass.async_add_executor_job(_entwurf_lesen, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
         except (OSError, ValueError) as x:
             return self._nein('Kein lesbarer Entwurf der Einrichtung. Bitte zuerst die Einrichtung durchlaufen.' if x else '')
+        if E.get('von_vorn') is True and 'von_vorn' not in ((await standort_holen(self.hass)).get('kann') or ()):   # VON_VORN_V1: eine aeltere App mischte still das alte Haus hinein
+            return self._nein('Diese Fassung der App kann keine neu begonnene Einrichtung \u00fcbernehmen. Bitte zuerst die App aktualisieren.')
         fehlt = {'was': 'waehlen'} if user_input is not None and user_input.get('was') is None else {}   # WAHL_OFFEN_V1
         ev_ = str((user_input or {}).get('evcc') or '').strip()   # EVCC_FRAGE_V1 (22.12.2026, Pruefer: evcc gewaehlt, aber nach seiner Adresse fragte niemand)
         self._ueb_evcc = evcc_vorschlag([{'host': ev_}]) if ev_ else ''
@@ -1354,7 +1365,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         from . import kern as _kern
         st = await standort_holen(self.hass) if KONFIG_VOLL else {}
         vb_ = KONFIG_VOLL and _kern.VERBRAUCH_FRAGE and self._verbrauch_da(st)   # VERBRAUCH_FRAGE_V1: nur, wo der Plan das Haus heizt
-        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_verbrauch'] if vb_ else []) + (['anlage_waerme'] if KONFIG_VOLL and await self._waerme_lage(st) else []) + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []) + ['ohmpilot'] + (['evcc'] if _evcc_url(self.config_entry) or not _kennt_evcc(self.hass) else []))   # OHMPILOT_V1, EVCC_DIREKT_V1: kennt Home Assistant evcc schon, gibt es hier nichts zu tun
+        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_verbrauch'] if vb_ else []) + (['anlage_waerme'] if KONFIG_VOLL and await self._waerme_lage(st) else []) + (['anlage_angaben'] + (['anlage_pv'] if self._pv_da(st) else []) + ['anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []) + ['ohmpilot'] + (['evcc'] if _evcc_url(self.config_entry) or not _kennt_evcc(self.hass) else []))   # OHMPILOT_V1, EVCC_DIREKT_V1: kennt Home Assistant evcc schon, gibt es hier nichts zu tun
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
@@ -1723,6 +1734,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             x, fehler, saetze = _cf.prognose_weiter(KAT, _cf.zustaende(self.hass) if user_input.get(_cf.PROGNOSE_ANDERE) else self._an['Z'], self._an['G'], L, user_input, self._pro_ok)
             if not fehler:
                 if x['art'] == 'app':
+                    st = await standort_holen(self.hass)
+                    if self._pv_da(st) and _kern.dach_lesen(KAT, st['kennwerte'].get('pv')):   # PV_JE_FLAECHE_V1: die Flaechen stehen schon da und haben ihre eigene Seite
+                        if x.get('jetzt'):
+                            return self._fertig('Nichts ge\u00e4ndert.')
+                        return await self._prognose_senden(x, (await _cf._prognose_holen(self.hass, st['kennwerte']['pv']))['tage'])
                     return await self.async_step_anlage_dach()
                 if x.get('jetzt'):
                     return self._fertig('Nichts ge\u00e4ndert.')
@@ -1768,14 +1784,14 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             self._dach_kw = st['kennwerte'].get('pv') or {}
             self._dach_benannt = 'dach_name' in _cf.app_kann(st)   # DACH_NAME_V1
             self._dach, self._dach_i, self._dach_ok = _kern.dach_lesen(KAT, self._dach_kw), 0, set()
+            self._wr = _kern.wr_lesen(KAT, self._dach_kw)   # PV_WR_V1: hier nicht gefragt, die Zuordnung bleibt an ihrer Flaeche
             self._dach_alt = _kern.dach_zahl(KAT, self._dach_kw)
         fehler = {}
         if user_input is not None:
             self._dach, self._dach_i, fertig, fehler = _cf.dach_weiter(KAT, self._dach, self._dach_i, user_input, self._dach_ok, self._dach_benannt)
             fehler = {n: 'zahl' if t == 'bereich' else t for n, t in fehler.items()}   # hier heisst 'bereich' etwas anderes
             if fertig:
-                neu = {k: w for k, w in _kern.dach_kennwerte(KAT, self._dach, self._dach_alt).items() if self._dach_kw.get(k) != w}
-                neu.update(dict.fromkeys(_kern.dach_namen_weg(self._dach_kw, _kern.dach_kennwerte(KAT, self._dach)), ''))   # DACH_NAME_V1: '' = kein Name mehr
+                neu = self._dach_neu(KAT)
                 ohne = _kern.PROGNOSE_WAHL and not self._dach and getattr(self, '_pro', None) is not None and self._pro_heute.get(_kern.DACH_PROGNOSE[0]) == _kern.PROGNOSE_APP
                 wechsel = _kern.PROGNOSE_WAHL and getattr(self, '_pro', None) is not None and bool(self._dach) and self._pro_heute != {_kern.DACH_PROGNOSE[0]: _kern.PROGNOSE_APP}
                 if not neu and not wechsel:
@@ -1807,6 +1823,122 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         P_ = _cf.dach_platzhalter(KAT, self._dach, self._dach_i)
         return self.async_show_form(step_id='anlage_dach', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, self._dach, self._dach_i, self._dach_benannt)), fehler, user_input), errors=fehler,
                                     description_placeholders=dict(P_, bisher='\n\n'.join(x for x in (_cf.DACH_OHNE_BALKON if 'pv_zusatzakku' in S['plaetze'] else '', P_['bisher']) if x)))
+
+    def _dach_neu(self, KAT):
+        """was sich an Flaechen und Wechselrichtern gegen heute aendert -> {kennwert: Zahl, Text, '' oder 0 = gibt es nicht mehr}."""
+        from . import kern as _kern
+        K = dict(_kern.dach_kennwerte(KAT, self._dach), **_kern.wr_kennwerte(KAT, self._dach, self._wr))
+        return dict({k: w for k, w in dict(_kern.dach_kennwerte(KAT, self._dach, self._dach_alt), **K).items() if self._dach_kw.get(k) != w}, **_kern.pv_reste(self._dach_kw, K))   # DACH_NAME_V1, PV_WR_V1
+
+    # ---------------------------------------------------------------- PV_JE_FLAECHE_V1 (26.12.2026, Nutzer: alles je Flaeche gemeinsam): eine Flaeche oder ein Wechselrichter
+    @staticmethod
+    def _pv_da(st):
+        """Hat das Haus eine PV, und kennt die App Wechselrichter je Flaeche?"""
+        from . import config_flow as _cf
+        return PV_JE_FLAECHE and st.get('ok') is True and 'pv_wr' in _cf.app_kann(st) and isinstance((st.get('kennwerte') or {}).get('pv'), dict)
+
+    async def async_step_anlage_pv(self, user_input=None):
+        """Was an der PV-Anlage: eine Flaeche (f1, f2, ...), eine neue (neu) oder ein Wechselrichter (w1, ...)."""
+        from . import config_flow as _cf, kern as _kern
+        if self._an is None:
+            r = await self._anlage_laden()
+            if r is not None:
+                return r
+        KAT = self._an['KAT']
+        if getattr(self, '_pv', None) is None:
+            st = await standort_holen(self.hass)
+            if not self._pv_da(st):
+                return self._nein(st.get('grund') or 'Das kann deine App noch nicht. Bitte zuerst die App aktualisieren.')
+            self._pv = self._dach_kw = st['kennwerte']['pv']
+            self._dach_benannt, self._dach_ok = True, set()
+            self._dach, self._wr, self._dach_alt = _kern.dach_lesen(KAT, self._pv), _kern.wr_lesen(KAT, self._pv), _kern.dach_zahl(KAT, self._pv)
+        D, W = self._dach, self._wr
+        O = [('f%d' % (i + 1), '%s \u2013 %s%s' % (_kern.dach_heisst(d, i + 1), _kern.dach_text(d), ', ' + _kern.wr_heisst(W, d['wr']) if d.get('wr') else '')) for i, d in enumerate(D)]
+        O += ([('neu', 'Fl\u00e4che hinzuf\u00fcgen')] if len(D) < _kern.dach_max(KAT) else []) + [('w%d' % n, '%s \u2013 %s' % (_kern.wr_heisst(W, n), _kern.wr_text(W, D, n))) for n in W]
+        x = (user_input or {}).get('was')
+        if x in [a for a, _b in O]:
+            if x.startswith('w'):
+                self._wr_nr = int(x[1:])
+                return await self.async_step_anlage_wr()
+            self._dach_i = len(D) if x == 'neu' else int(x[1:]) - 1
+            return await self.async_step_anlage_flaeche()
+        return self.async_show_form(step_id='anlage_pv', data_schema=vol.Schema({vol.Optional('was'): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=a, label=b) for a, b in O], mode=selector.SelectSelectorMode.LIST))}), errors={} if user_input is None else {'was': 'waehlen'})
+
+    async def async_step_anlage_flaeche(self, user_input=None):
+        """PV_JE_FLAECHE_V1: eine Modulflaeche samt ihrem Wechselrichter."""
+        from . import config_flow as _cf, kern as _kern
+        KAT, i, D = self._an['KAT'], self._dach_i, self._dach
+        N, fehler = _cf.dach_namen(KAT, i + 1), {}
+        if user_input is not None:
+            if user_input.get(N['weg']) and i < len(D):
+                self._dach = D[:i] + D[i + 1:]
+                return await self._pv_senden()
+            neu, j, _f, fehler = _cf.dach_weiter(KAT, D, i, user_input, self._dach_ok, True, self._wr)
+            fehler = {n: 'zahl' if t == 'bereich' else t for n, t in fehler.items()}
+            if not fehler:
+                if j < i:   # nichts eingetragen: eine Flaeche faellt nur ueber "entfernen" weg, eine neue braucht ihre Zahlen
+                    fehler = {N[t]: 'dach_fehlt' for t in _kern.DACH_TEILE}
+                else:
+                    self._dach = neu + D[i + 1:]   # dach_weiter endet mit dieser Flaeche
+                    self._wr_nr = _cf.wr_offen(self._dach, self._wr)
+                    return await self.async_step_anlage_wr() if self._wr_nr else await self._pv_senden()
+        d = D[i] if i < len(D) else {}
+        return self.async_show_form(step_id='anlage_flaeche', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, D, i, True, self._wr, True)), fehler, user_input), errors=fehler,
+                                    description_placeholders={'name': _kern.dach_heisst(d, i + 1), 'gemessen': ' '.join(x for x in (self._wr_jetzt(d.get('wr'), i), '%s versorgt nur diese Fl\u00e4che. H\u00e4ngst du sie an einen anderen, f\u00e4llt er weg.' % _kern.wr_heisst(self._wr, d['wr']) if d.get('wr') in self._wr and [x.get('wr') for x in D].count(d['wr']) == 1 else '') if x)})
+
+    def _wr_jetzt(self, nr, ohne=None):
+        """PV_WR_V1: der Messwert eines Wechselrichters in einem Satz, '' ohne einen. Er gilt fuer alles, was an ihm haengt."""
+        from . import config_flow as _cf, kern as _kern
+        e = (self._wr.get(nr) or {}).get('mess')
+        w = _cf._wert_jetzt(self._an['Z'], e) if e else None
+        if not w:
+            return ''
+        L = [_kern.dach_heisst(d, i + 1) for i, d in enumerate(self._dach) if d.get('wr') == nr]
+        return '%s liefert gerade %s%s.' % (_kern.wr_heisst(self._wr, nr), w, ', f\u00fcr %s zusammen' % ' und '.join([', '.join(L[:-1]), L[-1]]) if len(L) > 1 else '')
+
+    async def async_step_anlage_wr(self, user_input=None):
+        """PV_WR_V1: ein Wechselrichter: Name, hoechste Leistung, sein Messwert und welche Flaechen an ihm haengen."""
+        from . import config_flow as _cf, kern as _kern
+        KAT, nr, Z = self._an['KAT'], self._wr_nr, self._an['Z']
+        fehler, saetze, S_ = {}, [], _cf.wr_sensoren(Z, self._an['S']['wahl'])
+        if user_input is not None:
+            W, D, fehler, saetze = _cf.wr_weiter(KAT, self._wr, self._dach, nr, user_input, self._dach_ok, _cf.wr_geraete(self._an['G'], S_))
+            if not fehler:
+                self._wr, self._dach = W, D
+                return await self._pv_senden()
+        return self.async_show_form(step_id='anlage_wr', data_schema=mit_eingabe(vol.Schema(_cf.wr_schema(KAT, Z, self._wr, self._dach, nr, S_, self._pv.get('pv_wr_kw'))), fehler, user_input), errors=fehler,
+                                    description_placeholders={'name': _kern.wr_heisst(self._wr, nr) if nr in self._wr else 'Neuer Wechselrichter', 'pruefen': '**Bitte pr\u00fcfen:**\n%s\n\n' % '\n'.join(saetze) if saetze else ''})
+
+    async def _pv_senden(self):
+        """PV_JE_FLAECHE_V1: nur, was sich aendert. Ohne eine Flaeche rechnet die App keine Prognose mehr, dann soll der Standort sie auch nicht nennen."""
+        from . import config_flow as _cf, kern as _kern
+        KAT, KU, L = self._an['KAT'], _kern.DACH_PROGNOSE[0], self._dach
+        neu = self._dach_neu(KAT)
+        if not neu:
+            return self._fertig('Nichts ge\u00e4ndert.')
+        try:
+            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {'pv': neu}, 'von': await self._von()})
+            if not L and res.get('ok') is not False and self._an['S']['wahl'].get(KU) == _kern.PROGNOSE_APP:
+                res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'rollen', 'rollen': {}, 'leer': [KU], 'von': await self._von()})
+        except HomeAssistantError as x:
+            return self._nein(x)
+        if res.get('ok') is False:
+            return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
+        W0, D0, wahl = _kern.wr_lesen(KAT, self._pv), _kern.dach_lesen(KAT, self._pv), self._an['S']['wahl']
+        Z = _kern.dach_zeilen(L, self._wr) + (['Die Fl\u00e4che ist entfernt.'] if L and len(L) < len(D0) else ['Es gibt keine Fl\u00e4chen mehr.'] if not L else [])
+        Z += ['%s ist entfernt, an ihm h\u00e4ngt keine Fl\u00e4che mehr.' % _kern.wr_heisst(W0, n) for n in W0 if L and n not in {d.get('wr') for d in L}]
+        if wahl.get(KU) == _kern.PROGNOSE_APP and L:
+            q = 'Die App rechnet in wenigen Minuten damit.'
+        elif wahl.get(KU) != _kern.PROGNOSE_APP and any(wahl.get(k) for k in _kern.DACH_PROGNOSE):   # die Prognose kommt von woanders und bleibt, wie sie ist
+            q = 'Die Solar-Prognose kommt weiter aus der Quelle, die du gew\u00e4hlt hast.'
+        elif (await _cf.prognose_dashboard(self.hass))[0]:
+            q = 'Die Solar-Prognose kommt aus dem Energie-Dashboard.'
+        else:
+            q = _kern.DACH_LUECKE if not L else 'Die App rechnet in wenigen Minuten damit.'
+        if L and all(k.endswith(('_name', '_mess')) for k in neu):   # daran rechnet nichts
+            q = ''
+        return self._fertig('\u2705 Gespeichert.\n' + '\n'.join(Z + [q] if q else Z))
 
     def _antworten_jetzt(self, S, KW, st):
         """Die Antworten der Einrichtung, wie sie heute gelten (GET standort st, seine Kennwerte KW, der Standort S aus dem Anzeige-Modell)."""
@@ -1951,6 +2083,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             S, KAT = self._an['S'], self._an['KAT']
             antw = self._antworten_jetzt(S, KW, st)
             Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or (), self._an['Z']) if q['platz'] in S['plaetze']
+                 and not (q['kennwert'] == 'pv_wr_kw' and _kern.wr_genau(KAT, KW.get('pv')))   # PV_WR_V1
                  and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH)   # VERBRAUCH_FRAGE_V1: eine eigene Seite
                  and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(self.hass) is None)]   # EINSPEISE_FRAGE_V1
             if getattr(self, 'nur_platz', None):   # TEILE_V1
@@ -2620,7 +2753,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return 'Gespeichert: %s.' % ', '.join(gesetzt), None
 
     def _ziele_felder(self):
-        K, E, st = self._K, self._E, self._st
+        E, st = self._E, self._st
+        K = self._K = katalog_wie_app(self._K, st.get('kann'))
         ak = akku_einstellung(E)
         F = []
         for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()) + (('preis_prognose', ZIEL_PREIS), ('akku_laden', ZIEL_LADEN), ('akku_zellart', ZIEL_ZELLART)):

@@ -74,7 +74,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V173'   # V173 (25.12.2026, Paket 57, auf V172): Hausakku im Sommer mittig, Ladeziel 50 und 60 bei zwei sicheren Sonnentagen (AKKU_MITTE_V1); die Holz-Zeit folgt dem gemessenen Fall oben im Puffer (HOLZ_FAELLT_V1)
+VERSION = 'VERTEILER_V174'   # V174 (26.12.2026, Paket 61, auf V173): Haushaltsgeraete rechnen mit der gemeldeten Dauer und der gewaehlten Frist (MELDET, FRIST_WAHL), Wechselrichter je Modulflaeche (PV_WR_V1), Akku schonen in drei Stufen, Schnee ohne Puffer
+# V173 (25.12.2026, Paket 57, auf V172): Hausakku im Sommer mittig, Ladeziel 50 und 60 bei zwei sicheren Sonnentagen (AKKU_MITTE_V1); die Holz-Zeit folgt dem gemessenen Fall oben im Puffer (HOLZ_FAELLT_V1)
 # V172 (25.12.2026, Paket 55, auf V171): Waermepumpe wartet auf die Sonne (LAUF_NIMMT_V1), Holz rechtzeitig vor zu kaltem Duschwasser (HOLZ_FRUEH_V1), Schatten je Stunde (PV_SCHATTEN_V1), Rechenzeit auf kleinen Rechnern (RECHENKERN_SCHNELL_V1, PLAN_FRIST_V1)
 # V171 (25.12.2026, Paket 54, auf V170): Duschwasser vor der Sonne statt Holz im Juni (WW_FRUEH_V1), kurze Lastspitzen klingen schneller ab (NACHLAUF_KURZ_V1)
 # V170 (25.12.2026, Paket 53, auf V169): Hausakku laedt gleichmaessig und spaet (LADEN_SPAET_V1), Boiler am Puffer nicht kaelter als ohne App (OHNE_APP_V1), Zeitumstellung (ECHTE_ZEIT_V1), Aussetzer von Home Assistant (AUSSETZER_V1), kuehlende Waermepumpe (WP_KUEHLT_V1), Abfahrt der Autos (AUTO_VORSCHAU_V1)
@@ -119,7 +120,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v173')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v174')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:

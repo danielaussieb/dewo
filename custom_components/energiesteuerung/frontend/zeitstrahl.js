@@ -66,6 +66,13 @@ const NEU_NACH_FEHLER = 60000;       // nach einem Fehler schon nach 1 min wiede
 const LUECKE = 20 * 60000;           // Messluecke > 20 min: Linie bricht ab
 const LIVE_MAX = 120;
 const PLAN_NULL = "kein Plan geliefert";
+// FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
+function fehlerText(e) {
+  const f = e && typeof e === "object" && e.error && typeof e.error === "object" ? e.error : e;
+  if (f === 3 || (f && f.code === 3)) return "die Verbindung zu Home Assistant war kurz weg";
+  if (f && typeof f === "object") return typeof f.message === "string" && f.message ? f.message : typeof f.code === "string" || typeof f.code === "number" ? "Fehler " + f.code : "unbekannter Fehler";
+  return String(f);
+}
 const KLEIN_KW = 0.05;               // darunter gilt eine Leistung in der Ablese-Leiste als 0 (Rauschen der Zaehler)
 const PUFFER_FASSUNG = "PUFFER_VOLL_V1";   // PUFFER_PROZENT_V1: Feld puffer_voll der Plan-Datei (zeitstrahl.py V12)
 
@@ -854,7 +861,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._neueIds();   // das Modell kann sich waehrend des Abrufs geaendert haben
       this._rechnen();
     } catch (e) {
-      const g = (e && (e.message || e.code)) || String(e);
+      const g = fehlerText(e);
       this._fehler = { grund: String(g), um: Date.now() };
       this._naechster = Date.now() + NEU_NACH_FEHLER;
     } finally {
@@ -1273,6 +1280,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _planHinweis() {
     if (!this._planOk()) return "";
     const p = this._plan, g = p.gemeinsam, L = [];
+    if (p.stumm) L.push("Gerade kommt kein neuer Plan an, zu sehen ist der von " + zeitText(isoMs(p.um)) + ". " + String(p.stumm) + (/[.!?]$/.test(p.stumm) ? "" : "."));   // PLAN_BLEIBT_V1
     if (typeof p.hinweis === "string" && p.hinweis) L.push(p.hinweis);
     if (g && typeof g.hinweis === "string" && g.hinweis) {
       const um = isoMs(g.stand), min = Math.round((Date.now() - um) / 60000);
@@ -2128,7 +2136,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (g.spuren.akku && ak) {
       const v = this._name("akku"), soc = parseFloat(ak[1]);
       void v;
-      h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, "", zust(e("akku_leistung")));
+      h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, a.art === "jetzt" || (schmal && g.W < 330) ? "" : "um " + hm(a.t), zust(e("akku_leistung")));
     }
     const pu = e("puffer");
     if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust([heizen && eng ? "" : heizen && schmal && g.W < 330 ? ZUSTAND[pz[5]].w[1] || pz[0] : pz[0], pz[1]].concat(["", pz[3], pz[4], pz[5]]), heizen) : "") + heizen);

@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V28'   # V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V29'   # V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -515,8 +515,22 @@ class Lage:
             return False
 
     def nur_wetter(self):
-        """GA_WETTER_V1: ohne Puffer und ohne Waermebedarf liefert der Waermeplan hier nur die Aussentemperatur (fuer Autofahrten und elektrische Heizungen)"""
+        """GA_WETTER_V1: ohne Puffer und ohne Waermebedarf liefert der Waermeplan hier nur das Wetter (Autofahrten, elektrische Heizungen, Schnee auf den Modulen, Startseite)"""
         return 'puffer' in self.ohne_teile() and ('waermepumpe' in self.ohne_teile() or not self.waermebedarf_da())
+
+    def wetter_folge(self):
+        """WETTER_UEBERALL_V1: was an diesem Haus ohne Wetter anders geplant wird -> Satzteil, '' wenn nichts (dann keine Meldung). Unlesbar: die Heizungen wie bisher. Wirft nie."""
+        try:
+            D = self.kat.A.dinge(); x = []
+            au = any(d.get('platz') == 'auto' for d in D) and (self.kat.A.stellweg('evcc_rahmen') or {}).get('steller') == 'eigen'   # nur dann plant die App die Fahrten (vt_15)
+            g = [d.get('geraet') or {} for d in D]; hz = any(q.get('waerme') or str(q.get('vorlage')).startswith(('heizkoerper_elektrisch', 'nachtspeicher', 'stromheizung_')) for q in g)
+            if au or hz:
+                x.append(' und '.join((['Autofahrten'] if au else []) + (['elektrische Heizungen'] if hz else [])) + ' werden ohne Aussentemperatur geplant')
+            if any(d.get('platz') == 'pv' for d in D):
+                x.append('liegt Schnee auf den Solarmodulen, erwartet der Plan zu viel Solarstrom')
+            return ', und '.join(x)
+        except Exception:   # noqa: BLE001
+            return NUR_WETTER_TEXT
 
     def ohne_teile(self):
         """OHNE_TEIL_STILL_V1: die Teile, die es an diesem Standort nicht gibt -> set der Plaetze, aus dem Status des Verteilers ('OK . ohne puffer, waermepumpe: ...';
@@ -1888,13 +1902,14 @@ def r_wetter_vorrat(L):   # SYSCHECK_V55 WETTER_SPEICHER_V1
     e = L.n('aus.waermeplan_48h')
     r = L.a(e, 'wetter_reicht_bis')
     if (L.a(e, 'wetter_quelle') == 'Speicher' and r is not None and ts(r, 0) > 0 and (ts(r, 0) - L.jetzt) / 3600 < S['wetter_vorrat_min_h']
-            and not L.u55kein()):
-        return ['Wetter-Vorrat reicht nur noch bis ' + tsc(ts(r, 0), '%d.%m. %H:%M') + ' -- der Wetterdienst ist seit ' + tsc(ts(L.a(e, 'wetter_stand'), 0), '%d.%m. %H:%M') + ' nicht erreichbar, danach ' + ('gilt: ' + NUR_WETTER_TEXT if L.nur_wetter() else 'steht der Waermeplan und mit ihm der Plan')]
+            and not L.u55kein() and not (L.nur_wetter() and not L.wetter_folge())):
+        return ['Wetter-Vorrat reicht nur noch bis ' + tsc(ts(r, 0), '%d.%m. %H:%M') + ' -- der Wetterdienst ist seit ' + tsc(ts(L.a(e, 'wetter_stand'), 0), '%d.%m. %H:%M') + ' nicht erreichbar, danach ' + ('gilt: ' + L.wetter_folge() if L.nur_wetter() else 'steht der Waermeplan und mit ihm der Plan')]
     return []
 
 
 KLAR_MUSTER = r'^(Der Waermebedarf|Die Aussentemperatur fuer den Plan) (ist seit|fehlt gerade)'   # AUSFALL_KLAR_V1: diese Saetze gibt es nur am Haus ohne Rechner, sie stehen nicht im YAML (V71_FILTER bleibt wie dort)
 NUR_WETTER_TEXT = 'Autofahrten und elektrische Heizungen werden ohne Aussentemperatur geplant'
+NUR_WETTER_MIN = 360   # WETTER_UEBERALL_V1: hoechstens so lange nutzt der Verteiler das letzte Wetter weiter (vt_09, vt_10, vt_15); kuerzere Luecken sind keine Meldung wert
 
 
 @regel('waermeplan', r'^Waermeplan (still seit|ohne Zeitstempel)', KLAR_MUSTER)
@@ -1905,18 +1920,24 @@ def r_waermeplan(L):   # SYSCHECK_V44 (4), V55
     w = L.a(e, 'publiziert_um')
     nur = L.nur_wetter()
     if L.z(e) is None and nur:
-        return []   # OHNE_TEIL_STILL_V1: ohne Puffer rechnet waermefelder.py nur mit Waermepumpe und Waermebedarf; gab es den Sensor nie, ist das dort Absicht. Verstummt er, sagt es 'still seit'
+        return []   # OHNE_TEIL_STILL_V1: ohne Heizung am Plan kein Alarm, wenn es den Sensor nie gab (kein Ort in Home Assistant, erster Start): das zeigt die Einrichtung
+    if nur:   # WETTER_UEBERALL_V1: erst, wenn der Verteiler das letzte Wetter nicht mehr nimmt, und nur, wo es etwas aendert
+        o = L.z(e); st = ts(w, 0) if w is not None else (ts(o.last_changed, 0) - S['wp_expire_s'] if o.state == 'unavailable' else 0)
+        m = ii((L.jetzt - st) / 60)
+        if not L.wetter_folge() or (m <= NUR_WETTER_MIN if st > 0 else L.anlauf_min() <= S['anlauf_min']) or _eingang_an(L) and _eingang_plan_namen(L):
+            return []
+        return ['Die Aussentemperatur fuer den Plan ' + ('ist seit ' + js(m) + ' min nicht neu abgerufen' if st > 0 else 'fehlt gerade') + ' -- ' + L.wetter_folge()]
     if _eingang_an(L):   # AUSFALL_KLAR_V1: am Haus ohne Rechner ein Satz fuer Laien; fehlt Puffer oder Aussentemperatur, sagt es gleich 'Kein Plan', spaeter 'Keine Werte'
         m = L.min_seit(w) if w is not None else None
         schon = any(isinstance(t, str) and re.match(KLAR_MUSTER, t) for t in L.vorher_liste('befunde'))   # ein flackernder Fuehler setzt die Frist nicht zurueck
         if _eingang_plan_namen(L) and not schon or (m <= S['schatten_max_min'] if m is not None else L.anlauf_min() <= S['anlauf_min']):
             return []
-        return [('Die Aussentemperatur fuer den Plan ' if nur else 'Der Waermebedarf ') + ('fehlt gerade' if m is None else 'ist seit ' + js(m) + ' min nicht neu ' + ('abgerufen' if nur else 'gerechnet')) + ' -- ' + (NUR_WETTER_TEXT if nur else 'der Plan rechnet so lange ohne neue Werte dafuer')]
+        return ['Der Waermebedarf ' + ('fehlt gerade' if m is None else 'ist seit ' + js(m) + ' min nicht neu gerechnet') + ' -- der Plan rechnet so lange ohne neue Werte dafuer']
     if w is None:
         return ['Waermeplan ohne Zeitstempel (' + e + ') -- der Verteiler plant ohne frischen Waermebedarf'] if L.anlauf_min() > S['anlauf_min'] else []
     m = L.min_seit(w)
     if m > S['schatten_max_min']:
-        return ['Waermeplan still seit ' + js(m) + ' min (Grenze ' + js(S['schatten_max_min']) + ') -- waermefelder.py (Cron 5-59/15) laeuft nicht, ' + (NUR_WETTER_TEXT if nur else 'der Verteiler plant mit altem Waermebedarf')]
+        return ['Waermeplan still seit ' + js(m) + ' min (Grenze ' + js(S['schatten_max_min']) + ') -- waermefelder.py (Cron 5-59/15) laeuft nicht, der Verteiler plant mit altem Waermebedarf']
     return []
 
 
@@ -4513,7 +4534,7 @@ def h_wetter(L):   # SYSCHECK_V55 WETTER_SPEICHER_V1
     s = L.a(e, 'wetter_stand')
     if L.a(e, 'wetter_quelle') == 'Speicher' and s is not None and ts(s, 0) > 0 and (L.jetzt - ts(s, 0)) / 3600 >= S['wetter_hinweis_h']:
         r = ts(L.a(e, 'wetter_reicht_bis'), 0)
-        return ['Wetterdienst seit ' + tsc(ts(s, 0), '%d.%m. %H:%M') + ' nicht erreichbar -- der Waermeplan rechnet mit der gespeicherten Vorhersage'
+        return ['Wetterdienst seit ' + tsc(ts(s, 0), '%d.%m. %H:%M') + ' nicht erreichbar -- der ' + ('Plan' if L.nur_wetter() else 'Waermeplan') + ' rechnet mit der gespeicherten Vorhersage'
                 + ((', Vorrat bis ' + tsc(r, '%d.%m. %H:%M')) if r > 0 else '')]
     return []
 
@@ -7088,11 +7109,14 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
         zw_ = baue_zustaende(fall_spec({'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne %s: Groesse null' % st_}}}, TAB_TEST), j, TAB_TEST, Katalog(kw_))
         wo_.append(len(r_waermeplan(Lage(zw_, j, TAB_TEST, Katalog(kw_)))))
     ck(wo_ == [1, 0, 0, 1, 1, 0, 1], 'waermeplan ohne Puffer: gemeldet wird er nur, wo er hingehoert (%s)' % wo_)
-    kw_.dinge = lambda art=None: []; wo_ = []   # GA_WETTER_V1: ein Haus mit Auto ohne Puffer und ohne Heizung hat den Waermeplan nur fuers Wetter
-    for st_ in ('puffer, waermepumpe', 'hausakku'):
-        zw_ = baue_zustaende(fall_spec({'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}', 'wetter_quelle': 'Speicher', 'wetter_reicht_bis': '{T+60}', 'wetter_stand': '{T-7200}'}}, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne %s: Groesse null' % st_}}}, TAB_TEST), j, TAB_TEST, Katalog(kw_))
-        wo_.append([NUR_WETTER_TEXT in (r_(Lage(zw_, j, TAB_TEST, Katalog(kw_))) or [''])[0] for r_ in (r_waermeplan, r_wetter_vorrat)])
-    ck(wo_ == [[True, True], [False, False]], 'fehlt nur das Wetter, steht da, was ohne es anders ist (%s)' % wo_)
+    wo_ = []   # GA_WETTER_V1 / WETTER_UEBERALL_V1: ohne Puffer und ohne Heizung nur Wetter -- gemeldet ab 6 h und nur, was dieses Haus betrifft
+    AU_, PV_ = {'platz': 'auto'}, {'platz': 'pv'}
+    HZ_ = {'platz': None, 'geraet': {'vorlage': 'nachtspeicher'}}; kw_.stellweg = lambda k: {'steller': sw_}
+    for d_, alt_, st_, sw_ in (([AU_, HZ_], 21660, 'puffer, waermepumpe', 'eigen'), ([PV_], 21660, 'puffer, waermepumpe', 'eigen'), ([AU_, HZ_, PV_], 21660, 'puffer, waermepumpe', 'eigen'), ([PV_], 3660, 'puffer, waermepumpe', 'eigen'), ([], 21660, 'puffer, waermepumpe', 'eigen'), ([AU_, HZ_], 21660, 'hausakku', 'eigen'), ([AU_, PV_], 21660, 'puffer, waermepumpe', 'evcc')):
+        kw_.dinge = lambda art=None, d_=d_: d_ if art is None else []
+        zw_ = baue_zustaende(fall_spec({'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-%d}' % alt_, 'wetter_quelle': 'Speicher', 'wetter_reicht_bis': '{T+60}', 'wetter_stand': '{T-7200}'}}, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne %s: Groesse null' % st_}}}, TAB_TEST), j, TAB_TEST, Katalog(kw_))
+        wo_.append([(''.join(b_ for b_, x_ in (('A', 'Autofahrten'), ('S', 'Schnee auf den Solarmodulen')) if x_ in (r_(Lage(zw_, j, TAB_TEST, Katalog(kw_))) or [''])[0]) or 'x' * len(r_(Lage(zw_, j, TAB_TEST, Katalog(kw_))))) for r_ in (r_waermeplan, r_wetter_vorrat)])
+    ck(wo_ == [['A', 'A'], ['S', 'S'], ['AS', 'AS'], ['', 'S'], ['', ''], ['x', 'x'], ['S', 'S']], 'fehlt nur das Wetter, steht da, was ohne es anders ist (%s)' % wo_)
     nur = {k: w for k, w in TAB_TEST.items() if k != 'namen'}
     nur['namen'] = {k: w for k, w in TAB_TEST['namen'].items() if k != 'systemcheck'}
     neu_, reif_ = [], []
@@ -7167,8 +7191,8 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
     wp_ = lambda pub, mods=None, wer='integration': r_waermeplan(fall_lage(_et(dict({'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': 'OK'}}, 'aus.waermeplan_48h': {'a': {'publiziert_um': pub}}}, **(mods or {})), wer=wer), TAB_TEST, kat, j))   # noqa: E731
     fr_ = dict(tot, lc=2700)
     t_ = [wp_(DEL), wp_('{T-3660}'), wp_('{T-3600}'), wp_(DEL, {'puffer.oben_c': fr_}), wp_('{T-3660}', {'aussen.kessel_c': fr_}), wp_(DEL, {'anlauf': {'lc': 900}}), wp_(DEL, {'puffer.oben_c': fr_, '_vorher': {'befunde': ['Der Waermebedarf fehlt gerade -- x']}}),
-          wp_('{T-3660}', {'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}})]
-    ck([len(x_) for x_ in t_] == [1, 1, 0, 0, 0, 0, 1, 1] and t_[7][0].startswith('Die Aussentemperatur fuer den Plan ist seit 61 min nicht neu abgerufen -- ') and t_[0][0].startswith('Der Waermebedarf fehlt gerade -- ') and t_[1][0].startswith('Der Waermebedarf ist seit 61 min nicht neu gerechnet -- ')
+          wp_('{T-21660}', {'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}})]
+    ck([len(x_) for x_ in t_] == [1, 1, 0, 0, 0, 0, 1, 1] and t_[7][0].startswith('Die Aussentemperatur fuer den Plan ist seit 361 min nicht neu abgerufen -- ') and t_[0][0].startswith('Der Waermebedarf fehlt gerade -- ') and t_[1][0].startswith('Der Waermebedarf ist seit 61 min nicht neu gerechnet -- ')
        and not re.search('sensor|Cron|Verteiler', ' '.join(t_[0] + t_[1])) and all(re.match(KLAR_MUSTER, x_[0]) for x_ in t_[:2] + t_[7:]) and wp_(DEL, {'puffer.oben_c': fr_}, 'rechner')[0].startswith('Waermeplan ohne Zeitstempel ('),
        'AUSFALL_KLAR_V1 Waermeplan alt: ein Satz ohne Technik, still, solange Puffer oder Aussentemperatur fehlt; mit Rechner wie bisher (%s)' % t_)
     x_ = {'aus.verteiler': {'a': {'status': 'FEHLER: x'}}, '_extra': {'plan_lage': ('Trage den Verbrauch ein.', 'genau')}}   # PLAN_LAGE_V1
@@ -8351,7 +8375,9 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("if EINGANG_PROGNOSE in ja and (not ohne_plan or netz(EINGANG_PROGNOSE)):", "if EINGANG_PROGNOSE in ja:", 'AUSFALL_KLAR_V1: Ersatzwert ohne Plan'),
     ("if _eingang_plan_namen(L) and not schon or (m <=", "if (m <=", 'AUSFALL_KLAR_V1: Hinweis Waermebedarf neben dem fehlenden Fuehler'),
     ("if _eingang_plan_namen(L) and not schon or (m <=", "if _eingang_plan_namen(L) or (m <=", 'AUSFALL_KLAR_V1: flackernder Fuehler bleibt stumm'),
-    ("[('Die Aussentemperatur fuer den Plan ' if nur else", "[('Der Waermebedarf ' if nur else", 'AUSFALL_KLAR_V1: Waermebedarf an einem Haus ohne'),
+    ("(m <= NUR_WETTER_MIN if", "(m <= 60 if", 'WETTER_UEBERALL_V1: gemeldet, obwohl der Plan das Wetter noch nimmt'),
+    ("if not L.wetter_folge() or (m <=", "if (m <=", 'WETTER_UEBERALL_V1: gemeldet, wo es nichts aendert'),
+    ("D) and (self.kat.A.stellweg('evcc_rahmen') or {}).get('steller') == 'eigen'", "D)", 'WETTER_UEBERALL_V1: Autofahrten, die evcc plant'),
     ("    if _eingang_an(L):   # AUSFALL_KLAR_V1", "    if False:   # AUSFALL_KLAR_V1", 'AUSFALL_KLAR_V1: Technik im Satz'),
     (" if n != EINGANG_AKKU_W or EINGANG_AKKU not in N]", "]", 'V16: der Akku steht zweimal im Text'),
     (" or getattr(L, 'evcc_da', True) is False:", ":", 'EVCC_WEG_V1: Adresse entfernt, trotzdem gemeldet'),
@@ -9173,9 +9199,9 @@ FAELLE = [
     ('waermeplan', 'ohne Puffer und Waermepumpe', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer, waermepumpe, heizstab: Groesse null'}}}, []),
     ('waermeplan', 'ohne Puffer und Waermepumpe, Punkt statt Mittelpunkt', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}}, []),
     ('waermeplan', 'ohne Puffer, mit Waermepumpe, nie ein Plan', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null'}}}, []),
-    ('waermeplan', 'ohne Puffer, mit Waermepumpe, Sensor da', {'aus.waermeplan_48h': {'a': {'publiziert_um': DEL}}, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null'}}}, ['Waermeplan ohne Zeitstempel ({e:aus.waermeplan_48h})']),
+    ('waermeplan', 'ohne Puffer, mit Waermepumpe, Sensor da', {'aus.waermeplan_48h': {'a': {'publiziert_um': DEL}}, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null'}}}, ['Die Aussentemperatur fuer den Plan fehlt gerade -- ']),
     ('waermeplan', 'mit Puffer, nie ein Plan', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne hausakku, waermepumpe: Groesse null'}}}, ['Waermeplan ohne Zeitstempel ({e:aus.waermeplan_48h})']),
-    ('waermeplan', 'still, auch ohne Puffer und Waermepumpe', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}'}}, 'aus.verteiler': {'a': {'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}}, ['Waermeplan still seit 61 min (Grenze 60)']),
+    ('waermeplan', 'still, auch ohne Puffer und Waermepumpe', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-21660}'}}, 'aus.verteiler': {'a': {'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}}, ['Die Aussentemperatur fuer den Plan ist seit 361 min nicht neu abgerufen']),
     ('waermeplan', '60 min', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3600}'}}}, []),
     ('waermeplan', '61 min', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}'}}}, ['Waermeplan still seit 61 min (Grenze 60)']),
     ('waermeplan', 'kein Plan', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-9999}'}}, 'aus.verteiler': {'a': {'status': 'FEHLER'}}}, []),

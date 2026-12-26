@@ -152,7 +152,7 @@ _VON_JSON = re.compile(r'("von"\s*:\s*")((?:[^"\\\n]|\\.){2,%d})(")' % (6 * LAEN
 _VON_TEXT = re.compile(r'((?:SCHUTZ: [^\n]{0,400}?(?:\(von |; von )|SCHUTZ: zugang \S+ \S+ von |\bseit [^\s()]{1,30} \(von ))([^(),;:"\\\n]{2,%d}?)(?=[,;:)]| \(gilt)' % LAENGE_MAX)
 _FUER = re.compile(r'(\bEXPORT \S+ Tage fuer )([^\n]{2,%d}?)(?=: \d+ B\b)' % LAENGE_MAX)
 _ANGEFORDERT = re.compile(r'(\bAngefordert von: )([^\n]{2,%d}?)(?= \. Zeitraum)' % LAENGE_MAX)
-_DACH = re.compile(r'("dach(\d+)_name"\s*:\s*")(?:[^"\\\n]|\\.)*(")')   # DACH_NAME_V1: ein frei getippter Name kann Stra\u00dfe oder Nachbarn nennen
+_DACH = re.compile(r'("(dach|wr)(\d+)_name"\s*:\s*")(?:[^"\\\n]|\\.)*(")')   # DACH_NAME_V1, PV_WR_V1: ein frei getippter Name kann Stra\u00dfe oder Nachbarn nennen
 _NUTZER_JSON = re.compile(r'("nutzer"\s*:\s*")((?:[^"\\\n]|\\.){2,%d})(")' % (6 * LAENGE_MAX))
 # Buchstaben, die sich nicht in Grundbuchstabe und Zeichen zerlegen lassen
 _BUCHSTABE = {'\u0142': 'l', '\u00f8': 'o', '\u0111': 'd', '\u0131': 'i', '\u00e6': 'ae', '\u0153': 'oe', '\u00f0': 'd', '\u00fe': 'th', '\u00df': 'ss'}
@@ -393,7 +393,7 @@ class Weitergabe:
         t = self._ort_mail(t)
         for rx in (_VON_TEXT, _FUER, _ANGEFORDERT, _NUTZER_JSON):
             t = rx.sub(self._person, t)
-        t = _DACH.sub(lambda m: '%sFlaeche %s%s' % m.group(1, 2, 3), t)
+        t = _DACH.sub(lambda m: '%s%s %s%s' % (m[1], 'Flaeche' if m[2] == 'dach' else 'Wechselrichter', m[3], m[4]), t)
         t = _VON_JSON.sub(self._person if von else self._bekannt, t)
         if 'person.' in t or 'device_tracker.' in t or 'mobile_app_' in t:   # PROTOKOLL_ZUEGIG_V1: der Ausdruck nur, wo eins der Woerter steht
             t = _ENT.sub(self._ent, t)

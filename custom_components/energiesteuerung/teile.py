@@ -14,7 +14,7 @@ WW_WP_MACHT = 'um ihn k\u00fcmmert sich'   # der Grund aus basis/hausbild.py
 EINRICHTEN = ('noch einrichten', 'Die App schaltet sie erst, wenn du sie als Ger\u00e4t eingerichtet hast')   # BWWP_DA_V1
 WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   # ohne eigene Zeile, wenn es das Ziel gibt
 GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'ladeziel': 'hausakku'}
-MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
+MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_pv': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
            'einst|Holz': ('holzkessel',), 'einst|Puffer': ('puffer',), 'einst|Akku': ('hausakku', 'zusatzakku'), 'einst|Netz': ('netz',), 'einst|Haushalt': (GERAETE,)}   # der erste, den es gibt
 REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'solarthermie')
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
@@ -37,6 +37,8 @@ def _geraet(g, pause, nur_zeigen):
     p = pause.get(g['id'])
     if p and not p.get('grund'):
         return FEHLT, 'kurz aus', 'Geht gleich von selbst wieder an'
+    if g.get('voraus_fehlt') and not any((p, g.get('angehalten'), g.get('steht'), g.get('hand'), g.get('test') == 'laeuft')):   # VORAUS_FEHLT_V1: vor dem Schalt-Test, der prueft sonst ein Geraet, das gleich noch geaendert wird; Dringenderes und Gewolltes geht vor
+        return FEHLT, 'Angabe fehlt', 'Gr\u00f6\u00dfe des Speichers eintragen'
     if g.get('fehlt') in FEHLT_WORT:
         return (FEHLT, *FEHLT_WORT[g['fehlt']])
     if p:

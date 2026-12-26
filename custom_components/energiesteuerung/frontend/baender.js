@@ -18,13 +18,32 @@ const LUECKE = 2;                      // so viele Slots (10 min) Pause trennen 
 const NACHLAUF_MS = 20 * 60000;
 const ANDERS_MS = 30 * 60000;          // ab dieser Abweichung sagt die Seite, was geplant war
 const KREIS = { haus: 1, nebengebaeude: 1 };   // Heizkreise laufen im Winter fast immer: vorn nur, wenn etwas nicht stimmt
-const WAS = { laeuft: "l\u00e4uft", laedt: "l\u00e4dt", versorgt: "versorgt das Haus", anheizen: "anheizen", starten: "gut zum Starten", senkt: "abgesenkt" };
-const KURZ = { versorgt: "versorgt", starten: "g\u00fcnstig" };
+const WAS = { laeuft: "l\u00e4uft", laedt: "l\u00e4dt", versorgt: "versorgt das Haus", anheizen: "anheizen", starten: "gut zum Starten", senkt: "abgesenkt", zieht: "zieht Strom" };
+const KURZ = { zieht: "Strom", versorgt: "versorgt", starten: "g\u00fcnstig" };
+// LAUF_GANZ_V1 (26.12.2026, fremdes Haus: Geschirrspueler und Gastherme standen nur in ihren Heizphasen als "an" da). Gemessene Spuelgaenge: zwischen zwei
+// Heizphasen 10 bis 70 W, in Ruhe 1 W; die Pausen dauern bis zu zwei Stunden. Ein Lauf beginnt und endet deshalb bei NEBEN_W, nicht erst bei der vollen Leistung.
+const NEBEN_W = 8;                     // so viel zieht ein Geraet in Ruhe nicht (EU: hoechstens 2 W, mit Funk 8 W)
+const GRUND_W = 15;                    // zieht es nie weniger, ist seine Ruhe unbekannt ...
+const PAUSE = 24;                      // laenger (2 h) dauert keine Pause zwischen zwei Heizphasen: danach ist es ein neuer Lauf
+const RAND = 6;                        // Vor- und Nachlauf ohne volle Leistung, hoechstens 30 min: danach ist es Bereitschaft
+const TAKT = 6;                        // ... dann verbindet nur eine kurze Pause (so viele Slots, 30 min), etwa das Takten eines Brenners
+// ZIEHT_STROM_V1 (26.12.2026, fremdes Haus): der Zaehler einer Gastherme sieht nur ihre Umwaelzpumpe, 45 bis 60 W rund um die Uhr. Das ist kein Heizen: solange
+// die App ein Geraet nur misst und es so wenig zieht, steht "zieht Strom" da, nicht "laeuft".
+const LEISE_W = 100;                   // was arbeitet (heizt, schleudert, saugt), zieht im Lauf mehr
+const TAGESLANG = 144;                 // erst nach so vielen Messwerten (12 h) gilt "nie in Ruhe": vorher ist es vielleicht nur mitten im Lauf
+const GENAU = { hausakku: 1, zusatzakku: 1, auto: 1, waermepumpe: 1, heizstab: 1, holzkessel: 1, solarthermie: 1, haus: 1, nebengebaeude: 1 };   // hier zaehlt die Pause selbst
 const ALT_MS = 10 * 60000;            // aelter: die App nennt nichts mehr, also auch keine gruenen Haken
 const ZEICHEN = { unklar: "?", ok: "\u2713", hinsehen: "!", fehler: "\u2715", hand: "\u2013", zeigt: "" };
 const ZWORT = { unklar: "gerade unbekannt", ok: "in Ordnung", hinsehen: "bitte hinsehen", fehler: "reagiert nicht", hand: "von Hand angehalten", zeigt: "wird nur angezeigt" };
 const AN = { on: 1, true: 1, an: 1, ein: 1, eingeschaltet: 1, "l\u00e4uft": 1, open: 1, heat: 1 }, AUS = { off: 1, false: 1, aus: 1, ausgeschaltet: 1, steht: 1, closed: 1 };
 
+// FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
+function fehlerText(e) {
+  const f = e && typeof e === "object" && e.error && typeof e.error === "object" ? e.error : e;
+  if (f === 3 || (f && f.code === 3)) return "die Verbindung zu Home Assistant war kurz weg";
+  if (f && typeof f === "object") return typeof f.message === "string" && f.message ? f.message : typeof f.code === "string" || typeof f.code === "number" ? "Fehler " + f.code : "unbekannter Fehler";
+  return String(f);
+}
 function el(tag, klasse, text) {
   const e = document.createElement(tag);
   if (klasse) e.className = klasse;
@@ -85,6 +104,44 @@ export function entities(m) { return m ? [].concat(m.e || [], m.netto || [], m.l
 // STATUS_LAEUFT_V1: ein Geraet mit eigenem Status sagt selbst, ob es laeuft (ein Geschirrspueler braucht beim Spuelen lange unter 50 W): Status -> 1 laeuft, 0 nicht, NaN unlesbar
 export function alle(m) { return entities(m).concat(m && m.zustand ? [m.zustand.e] : []); }
 export function statusAuf(an) { return (s) => (s === null || s === undefined || s === "" || s === "unavailable" || s === "unknown" ? NaN : an.includes(String(s)) ? 1 : 0); }
+// LAUF_GANZ_V1: S = was es je Slot tat ("laeuft" | "" | null), W = Watt je Slot -> ab wie viel Watt es noch zum Lauf gehoert; NaN = Ruhe unbekannt
+export function nebenAb(W) {
+  const w = W.filter(isFinite).sort((a, b) => a - b), ruhe = w[Math.floor(w.length * 0.05)];   // nicht der kleinste: ein einzelner Aussetzer der Steckdose ist keine Ruhe
+  return !w.length || ruhe >= GRUND_W ? NaN : Math.max(NEBEN_W, 2 * ruhe);
+}
+export function ganz(S, W) {
+  const ab = nebenAb(W), kennt = isFinite(ab), stufe = kennt ? ab : GRUND_W, L = S.slice();
+  const fuellen = (a, b) => { for (let k = a; k <= b; k++) L[k] = "laeuft"; };
+  let ende = S.length - 1, l = -1;
+  while (ende >= 0 && S[ende] === null) ende--;   // die Statistik haengt nach
+  const weit = (i, r) => {   // wie weit zieht es von der vollen Leistung aus noch mehr als in Ruhe? kurze Einbrueche zaehlen mit, eine Messluecke nicht
+    let g = i, zu = 0;
+    for (let k = i + r; k >= 0 && k <= ende && S[k] !== "laeuft" && S[k] !== null && zu <= LUECKE; k += r) if (W[k] >= stufe) { g = k; zu = 0; } else zu += 1;
+    return g;
+  };
+  for (let i = 0; i <= ende; i++) {
+    if (S[i] !== "laeuft") continue;
+    const h = kennt ? weit(i, -1) : i, v = l >= 0 ? weit(l, 1) : -1;
+    if (l >= 0 && i - l - 1 <= (kennt ? PAUSE : TAKT) && h <= v + LUECKE + 1 && (kennt || v === i - 1)) fuellen(l + 1, i - 1);   // eine Pause im Lauf
+    else { if (l >= 0 && kennt) fuellen(l + 1, Math.min(v, l + RAND)); if (kennt) fuellen(Math.max(h, i - RAND), i - 1); }
+    l = i;
+  }
+  if (l >= 0 && kennt) { const v = weit(l, 1); fuellen(l + 1, v >= ende - LUECKE && ende - l <= PAUSE ? v : Math.min(v, l + RAND)); }   // bis jetzt: vielleicht nur eine Pause
+  return L;
+}
+// ZIEHT_STROM_V1: zieht es rund um die Uhr ein wenig (nie in Ruhe)? -> ab wie viel Watt es arbeitet; sonst NaN
+export function dauerndAb(W) {
+  const w = W.filter(isFinite).sort((a, b) => a - b), ruhe = w[Math.floor(w.length * 0.05)];
+  return w.length >= TAGESLANG && ruhe >= GRUND_W && ruhe < LEISE_W ? Math.max(LEISE_W, 2 * ruhe) : NaN;
+}
+// S und W wie bei ganz(), aber fuer ein Geraet, das die App nur misst -> dazu "zieht" fuer alles, was nur wenig Strom ist
+export function gemessen(S, W) {
+  const ab = dauerndAb(W);
+  if (isFinite(ab)) return ganz(S.map((s, i) => (s === "laeuft" && W[i] < ab ? "" : s)), W).map((s, i) => (s === "" && W[i] >= GRUND_W ? "zieht" : s));
+  const klein = ganz(S, W), L = ganz(S.map((s, i) => (s === "laeuft" && W[i] < LEISE_W ? "" : s)), W);   // der Lauf reicht nur um die grossen Werte herum: eine Spitze faerbt nicht den ganzen Tag
+  for (let i = 0; i < L.length; i++) if (L[i] === "" && klein[i] === "laeuft") L[i] = "zieht";
+  return L;
+}
 // Messung + ein Leser (Entity -> Zahl; Leistung in W) -> was tut es: "laeuft" | "laedt" | "versorgt" | "" (ruht) | null (kein Wert)
 export function tut(z, wert) {
   const m = z.mess;
@@ -115,6 +172,7 @@ export function gebuendelt(L) {
 
 class EnergiesteuerungBaender extends HTMLElement {
   static fehler = false;  // die Lage ist rot: die Seite klappt "Anhalten und Automatik" auf
+  static lage = null;   // KOPF_OBEN_V1: der Satz oben im Block, die Seite zeigt ihn auch in ihrer Kopfzeile
   static zeigt = false;   // true, sobald die App einen Stand geliefert hat: dann braucht die Seite keine eigene Statuszeile mehr
   constructor() {
     super();
@@ -148,7 +206,12 @@ class EnergiesteuerungBaender extends HTMLElement {
   get hass() { return this._hass; }
   set achse(a) { this._achse = a && a.breite > 0 && a.T1 > a.T0 ? a : null; this._zeichnen(); }
   get achse() { return this._achse; }
-  set zeiger(t) { this._zeiger = typeof t === "number" ? t : null; this._zeigerSetzen(); }
+  set zeiger(t) {
+    const vor = this._zeiger;
+    this._zeiger = typeof t === "number" ? t : null;
+    if ((vor === null) !== (this._zeiger === null)) this._zeichnen();   // JETZT_WORT_V1
+    this._zeigerSetzen();
+  }
   get zeiger() { return this._zeiger; }
   set uhr(s) { this._uhr1 = typeof s === "string" ? s : ""; }   // die Uhrzeit zum naechsten Zeiger, wie der Zeitstrahl sie nennt (auf den Wert gerundet)
   // ZEITLINIE_UEBERALL_V1: auch auf den Baendern laesst sich die Zeitlinie greifen. Waagrecht ziehen verschiebt sie, senkrecht wischen scrollt weiter die Seite,
@@ -221,7 +284,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (!h || !h.callWS || this._holt || !this.isConnected) return;
     this._holt = true;
     try {
-      const d = await h.callWS({ type: "energiesteuerung/baender" }).catch((e) => ({ ok: false, grund: (e && e.message) || String(e), alt: !!(e && e.code === "unknown_command") }));
+      const d = await h.callWS({ type: "energiesteuerung/baender" }).catch((e) => ({ ok: false, grund: fehlerText(e), alt: !!(e && e.code === "unknown_command") }));
       if (d && d.ok) { this._d = d; this._nutzt = null; this._fehler = ""; this._fehlt = 0; EnergiesteuerungBaender.zeigt = true; } else { this._fehlt = (this._fehlt || 0) + 1; this._fehler = (d && d.grund) || "unbekannt"; this._alt = !!(d && d.alt); }
       this.style.display = this._alt && !this._d ? "none" : "";   // eine aeltere App kennt die Baender nicht
       this._zeichnen();
@@ -254,16 +317,29 @@ class EnergiesteuerungBaender extends HTMLElement {
   _faktor(e) { const u = String((((this._hass.states || {})[e] || {}).attributes || {}).unit_of_measurement || "").trim(); return u === "kW" ? 1000 : u === "MW" ? 1e6 : 1; }
   _war(z) {
     const E = alle(z.mess).filter((e) => this._roh[e]);
-    if (!E.length) return Object.assign([], { luecken: [], gemessen: 0 });
+    const watt = !GENAU[z.platz] && !!z.mess && z.mess.art === "watt" && !z.mess.zustand, nur = watt && !(z.sw && z.sw.length);   // ZIEHT_STROM_V1: was die App selbst einschaltet, "laeuft" auch mit wenig Watt
+    if (!E.length) { const t = this._jetzt(z), w = nur ? this._watt(z) : NaN; return Object.assign([], { luecken: [], gemessen: 0, hoch: Math.round(w), t: t && w < LEISE_W ? "zieht" : t }); }
     const f = {}, n = this._roh[E[0]].length, S = [];
     for (const e of E) f[e] = this._faktor(e);
     for (let i = 0; i < n; i++) S.push(tut(z, (e) => (this._roh[e] ? this._roh[e][i] * f[e] : NaN)));
-    const L = laeufe(S, this._T0, Date.now()), l = L[L.length - 1], t = this._jetzt(z);
+    const W = watt ? S.map((_, i) => z.mess.e.reduce((a, e) => a + (this._roh[e] ? Math.abs(this._roh[e][i]) * f[e] : NaN), 0)) : [];
+    const L = laeufe(nur ? gemessen(S, W) : watt ? ganz(S, W) : S, this._T0, Date.now()), l = L[L.length - 1];
+    let t = this._jetzt(z);
+    const ab = watt ? nebenAb(W) : NaN;
+    if (watt && t === "" && l && Date.now() - l[1] < NACHLAUF_MS && this._watt(z) >= ab) t = "laeuft";   // mitten im Lauf, gerade zwischen zwei Heizphasen; ist die Ruhe unbekannt (NaN), gilt nur die volle Leistung
+    if (nur) L.hoch = Math.round(Math.max(this._watt(z) || 0, ...W.filter(isFinite)));
+    if (nur && t !== null) {
+      const w = this._watt(z), da = dauerndAb(W);
+      if (isFinite(da) && isFinite(w)) t = w >= da ? "laeuft" : w >= GRUND_W ? "zieht" : "";
+      else if (t && w < LEISE_W && !(l && l[2] === "laeuft" && Date.now() - l[1] < NACHLAUF_MS)) t = "zieht";
+    }
+    L.t = t;
     if (l && t === l[2] && Date.now() - l[1] < NACHLAUF_MS) l[1] = Date.now();   // die Statistik haengt bis zu zehn Minuten nach
     L.luecken = laeufe(S.map((w) => (w === null ? "luecke" : "")), this._T0, Date.now()).filter((x) => x[1] - x[0] > 3 * SLOT);
     L.gemessen = S.filter((w) => w !== null).length / n;
     return L;
   }
+  _watt(z) { return z.mess.e.reduce((a, e) => { const s = (this._hass.states || {})[e]; return a + (s ? Math.abs(zahlAus(s.state)) * this._faktor(e) : NaN); }, 0); }
   _jetzt(z) { return tut(z, (e) => { const s = (this._hass.states || {})[e]; return s ? this._lies(e)(s.state) * this._faktor(e) : NaN; }); }
   _wort(z, t, n, eng) {
     if (z.zustand === "fehler") return z.wort || "reagiert nicht";
@@ -287,7 +363,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     const g = this._geo(), d = this._d;
     if (g.b < 50) return;
     const Z = d ? d.zeilen.map((z) => {
-      const war = this._war(z), t = this._jetzt(z), voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
+      const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
       return { z, war, t, plan, voll };   // PLAN_VOLL_V1: aufgeklappt steht alles Eingeplante, auch was am Handy rechts neben dem Bild liegt
     }) : [];
     const w0 = this._eigen("schweigt", "binary_sensor."), unklar = !!(w0 && w0.state === "on") || !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || (this._fehlt || 0) >= 2;
@@ -296,7 +372,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     for (const x of Z) if (x.z.zustand === "ok" && x.z.mess && x.t === null) x.z = Object.assign({}, x.z, { zustand: "unklar" });   // kein Messwert: kein gruener Haken
     for (const x of Z) x.wort = this._wort(x.z, x.t, x.plan[0], g.b < 340);
     const sc = this._systemcheck() || (unklar ? { art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" } : null);
-    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll]), d && d.lage, d && d.plan, this._fehler, this._vFehler, sc, this._offen, this._mehr, this._legende]);
+    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, this._offen, this._mehr, this._legende]);
     if (sig === this._sig) return;
     this._sig = sig;
     const wurzel = this.shadowRoot, fk = wurzel.activeElement && wurzel.activeElement.getAttribute("data-k");
@@ -320,7 +396,7 @@ class EnergiesteuerungBaender extends HTMLElement {
         if (this._mehr) for (const x of rest) feld.append(...this._zeile(x, g));
       } else for (const x of rest) feld.append(...this._zeile(x, g));
       this._zl = el("div", "b-zeiger"); feld.appendChild(this._zl);
-      k.append(feld, this._zeichen(Z.some((x) => x.plan.some((p) => p[2] === "anheizen"))));
+      k.append(feld, this._zeichen(Z.some((x) => x.plan.some((p) => p[2] === "anheizen")), Z.some((x) => x.t === "zieht" || x.war.some((w) => w[2] === "zieht"))));
     }
     this._ort.replaceChildren(k);
     this._namenKuerzen();
@@ -372,7 +448,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     const b = (Array.isArray(a.befunde) && a.befunde.length ? a.befunde : a.hinweise || []).map((x) => (typeof x === "string" ? x : (x && (x.text || x.klartext)) || "")).filter(Boolean);
     const K = b.map((x) => (Array.isArray(a.klar) ? a.klar : []).find((y) => y && y.roh === x) || null), n = Math.max(0, K.findIndex((x) => !x || !x.ruhig)), k = K[n];   // MELDUNG_KLAR_V1: was los ist, was zu tun ist, welcher Knopf; voran, was etwas verlangt
     const ruhig = b.length > 0 && K.every((x) => x && x.ruhig) && (Array.isArray(a.hinweise) ? a.hinweise : []).every((x) => (a.klar || []).some((y) => y && y.roh === x && y.ruhig));   // bei keinem etwas zu tun: kein Rot
-    return { art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: (k && k.tun) || "", knopf: k && k.knopf,
+    return { traegt: b.map((x, i) => (K[i] && K[i].was) || x), art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: (k && k.tun) || "", knopf: k && k.knopf,
       mehr: gebuendelt(b.map((x, i) => (i === n ? null : { was: (K[i] && K[i].was) || x, tun: (K[i] && K[i].tun) || "" })).filter(Boolean)) };   // HINWEISE_ALLE_V1: hier zum Aufklappen; unter "Fuer Fachleute" standen sie nur im Fenster einer Kachel
   }
   _kopf(d, sc) {
@@ -400,6 +476,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       t.appendChild(kn);
     }
     EnergiesteuerungBaender.fehler = l.art === "fehler";
+    EnergiesteuerungBaender.lage = { art: l.art, text: l.text || "", folge: l.folge || "", tun: l.tun || "", mehr: (l.mehr || []).map((x) => x.was), traegt: l.traegt || null, stand: d && d.stand ? d.stand * 1000 : 0 };   // KOPF_OBEN_V1: derselbe Zustand oben auf der Seite
+    this.dispatchEvent(new CustomEvent("energiesteuerung-baender", { detail: { was: "lage" }, bubbles: true, composed: true }));
     k.append(this._punkt(l.art, true), t, el("span", "b-stand" + (alt > 5 * NEU_MS ? " alt" : ""), d && d.stand ? "Stand " + hm(d.stand * 1000) : ""));
     return k;
   }
@@ -441,7 +519,7 @@ class EnergiesteuerungBaender extends HTMLElement {
   _zeile(x, g) {
     const { z, war, plan, wort } = x, auf = this._offen === z.id, b = el("button", "b-zeile"), nm = el("span", "b-nm"), nt = el("span", "b-nt");
     b.type = "button"; b.setAttribute("data-k", "z" + z.id); b.setAttribute("data-geraet", z.id); b.setAttribute("data-platz", z.platz || ""); b.setAttribute("data-zustand", z.zustand); b.setAttribute("aria-expanded", String(auf));
-    nt.append(el("b", "", z.name), el("span", "b-wort", wort));
+    nt.append(el("b", "", z.name), el("span", "b-wort", (this._zeiger !== null && z.mess && wort && wort !== z.wort && !/^bitte /.test(wort) ? "jetzt " : "") + wort));
     nm.append(this._punkt(z.zustand), nt);
     b.appendChild(nm);
     const kurve = z.platz === "hausakku";   // seinen Verlauf zeigt die Akku-Kurve im Diagramm; ein Band hat er nur, wenn das Laden aus dem Netz eingeplant ist
@@ -461,7 +539,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       if (!kurve) for (const w of war.luecken) if (w[1] > g.T0) { const s = el("span", "b-luecke"), l = this._x(w[0], g); s.style.left = l + "px"; s.style.width = this._x(w[1], g) - l + "px"; s.title = "nicht aufgezeichnet"; band.appendChild(s); }
       if (!kurve) for (const w of war) if (w[1] > g.T0) seg(w[0], w[1], w[2]);
       for (const p of plan) seg(Math.max(p[0], g.jetzt), p[1], p[2], "plan");
-      if ((KREIS[z.platz] || z.bedarf) && !plan.length) { const s = el("span", "b-kp", z.bedarf ? "nach Bedarf" : "kein Plan"); s.style.left = this._x(g.jetzt, g) + 10 + "px"; band.appendChild(s); }
+      if ((KREIS[z.platz] || z.bedarf) && !plan.length) { const s = el("span", "b-kp", z.bedarf ? (z.voraus_fehlt ? "Vorrat nur mit Sonne" : "nach Bedarf") : "kein Plan"); s.style.left = this._x(g.jetzt, g) + 10 + "px"; band.appendChild(s); }
       const zk = el("span", "b-zk"); zk.style.left = this._x(g.jetzt, g) + "px";
       band.prepend(zk);
       b.appendChild(band);
@@ -483,11 +561,13 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (l && z.platz !== "hausakku") {
       const nah = vp.filter((p) => p[0] < l[1] + 3 * STUNDE && p[1] > l[0] - 3 * STUNDE), gr = L.find((q) => q.grund && Math.abs(q.um * 1000 - l[1]) < 15 * 60000);
       const v = nah.length ? [nah[0][0], nah[nah.length - 1][1]] : null, anders = v && (Math.abs(v[0] - l[0]) > ANDERS_MS || Math.abs(v[1] - l[1]) > ANDERS_MS);
-      r("Zuletzt", (z.platz === "zusatzakku" ? WAS[l[2]] + " " : "") + spanne(l[0], l[1], j), anders ? "Geplant war " + spanne(v[0], v[1], j) + "." : "", gr ? "Beendet: " + gr.grund + "." : "");
+      r("Zuletzt", (z.platz === "zusatzakku" ? WAS[l[2]] + " " : l[2] === "zieht" ? "Strom gezogen " : "") + spanne(l[0], l[1], j), anders ? "Geplant war " + spanne(v[0], v[1], j) + "." : "", gr ? "Beendet: " + gr.grund + "." : "");
     } else if (vp.length && !war.length && war.gemessen > 0.9) r("Zuletzt", "nichts", "Geplant war " + spanne(vp[0][0], vp[vp.length - 1][1], j) + ". Es kam anders.");
     else if (z.platz === "hausakku" && L.length) r("Zuletzt", tag(L[0].um * 1000, j) + " " + hm(L[0].um * 1000), "Der Akku " + L[0].satz + ".", L[0].grund ? L[0].grund + "." : "");
     const sn = z.schalter && ((((this._hass.states || {})[z.schalter] || {}).attributes || {}).friendly_name || z.schalter);
     r("Jetzt", (wort || ZWORT[z.zustand]).replace(/^bitte /, "Bitte "), sn ? "Der Schalter \u201e" + sn + "\u201c in Home Assistant ist aus. Einschalten, dann steuert die App es wieder." : z.grund && z.grund.toLowerCase() !== String(wort).toLowerCase() ? z.grund.replace(/\.$/, "") + "." : "", z.folge, z.tun);
+    const dauer = (k) => war.reduce((q, w) => q + (w[2] === k ? w[1] - w[0] : 0), 0);
+    if (t === "zieht" || dauer("zieht") > dauer("laeuft")) r("Hinweis", "", "Gemessen wird nur, wie viel Strom das Ger\u00e4t zieht, " + (war.length ? "in den letzten 24 Stunden h\u00f6chstens " : "gerade ") + war.hoch + " W. Ob eine Heizung gerade heizt, ist daran nicht zu erkennen.");   // ZIEHT_STROM_V1
     const p = plan[0], ok = this._d.plan && this._d.plan.ok && !this._unklar;
     if (z.zustand === "hand") r("Geplant", "", z.wort === "Automatik aus" ? "Nichts, solange die Automatik aus ist." : "Nichts, solange es " + (z.wort || "aus") + " ist."); else
     if (!ok) r("Geplant", "", "Gerade gibt es keinen aktuellen Plan.");
@@ -496,11 +576,15 @@ class EnergiesteuerungBaender extends HTMLElement {
       r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
     } else if (p) r("Geplant", (p[2] === "starten" ? "gut zum Starten: " : p[2] === "senkt" ? "abgesenkt " : z.platz === "hausakku" ? "aus dem Netz laden, " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
       plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere" : "") + "." : "");
+    else if (z.bedarf && z.voraus_fehlt) r("Geplant", "Vorrat nur mit Sonnenstrom", "Die App l\u00e4dt vor, wenn genug davon \u00fcbrig ist. K\u00fchlt das Wasser ab, wird es wie gewohnt nachgeheizt.");   // VORAUS_FEHLT_V1
     else if (z.bedarf) r("Geplant", "nach Bedarf", z.erwartet || "Die App entscheidet alle 15 Minuten neu, ob es l\u00e4uft.");   // PUMPE_ERWARTET_V1
     else if (z.platz === "zusatzakku") r("Geplant", "", "L\u00e4dt, wenn die Sonne scheint.");
     else if (z.platz === "hausakku") r("Geplant", "", "Siehe Akku-Kurve im Diagramm.");
     else if (z.platz === "waermepumpe" || z.platz === "heizstab" || z.platz === "auto") r("Geplant", "", "In den n\u00e4chsten zwei Tagen nichts.");
+    const chef = !!(this._hass.user && this._hass.user.is_admin);
+    if (z.voraus_fehlt && z.zustand !== "hand") r("Es fehlt", "die Gr\u00f6\u00dfe des Speichers", "Damit plant die App das Laden mehrere Tage voraus, nach Wetter und Strompreis." + (chef ? "" : " Eintragen kann sie, wer Home Assistant verwaltet."));   // VORAUS_FEHLT_V1 (26.12.2026, Echtfall zweites Haus: "nach Bedarf" klang nach fertig)
     const kn = el("div", "b-knoepfe"), knopf = (n, detail) => { const b = el("button", "b-knopf", n); b.type = "button"; b.setAttribute("data-k", "k" + n); b.addEventListener("click", () => this._melden(detail)); kn.appendChild(b); };
+    if (z.voraus_fehlt && z.zustand !== "hand" && chef) knopf("Jetzt eintragen", { was: "geraet", id: z.id });
     if (z.zustand !== "zeigt" && z.sw.length) {
       const wpS = z.platz === "waermepumpe" ? this._eigen("wp_angehalten", "binary_sensor.") : null, admin = !!(this._hass.user && this._hass.user.is_admin);   // NUR_ZEIGEN_V1: anhalten geht fuer das ganze Haus; eine von frueher noch angehaltene laesst sich hier wieder nach Plan stellen
       if (wpS && wpS.state === "on" && admin) knopf("Wieder nach Plan", { was: "wp", id: z.id, an: true });
@@ -519,9 +603,10 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (d.was === "info") { const ev = new Event("hass-more-info", { bubbles: true, composed: true }); ev.detail = { entityId: d.entity }; this.dispatchEvent(ev); return; }
     this.dispatchEvent(new CustomEvent("energiesteuerung-baender", { bubbles: true, composed: true, detail: d }));
   }
-  _zeichen(holz) {
+  _zeichen(holz, zieht) {
     const l = el("div", "b-leg"), c = (k, t) => { const s = el("span"); for (const q of k) s.appendChild(el("i", q)); s.append(t); return s; };
     l.append(c(["w-laeuft"], "l\u00e4uft oder l\u00e4dt"), c(["w-versorgt"], "versorgt das Haus"), c(["w-laeuft plan", "w-versorgt plan"], "blass: geplant"));
+    if (zieht) l.appendChild(c(["w-zieht"], "zieht nur etwas Strom"));
     if (holz) l.appendChild(c(["w-anheizen plan"], "bitte anheizen"));
     const b = el("button", "b-frage", this._legende ? "weniger" : "Was hei\u00dfen die Zeichen?");
     b.type = "button"; b.setAttribute("data-k", "legende"); b.setAttribute("aria-expanded", String(!!this._legende));
@@ -560,7 +645,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-ruht { position: absolute; left: 0; right: 0; top: 25px; height: 2px; background: var(--divider-color, #d5dbe1); }
       .b-zk { position: absolute; top: 0; bottom: 0; right: 0; background: var(--secondary-background-color, #f1f3f6); opacity: .7; border-left: 2px solid var(--primary-text-color, #1f2933); }
       .b-s { position: absolute; box-sizing: border-box; top: 13px; height: 26px; border-radius: 5px; font-size: 12.5px; line-height: 26px; text-align: center; white-space: nowrap; overflow: hidden; color: #fff; }
-      .w-laeuft, .w-laedt { background: #1f77b4; } .w-versorgt { background: #22845a; } .w-anheizen { background: #9c6b30; } .w-starten { background: #1f77b4; }
+      .w-laeuft, .w-laedt { background: #1f77b4; } .w-versorgt { background: #22845a; } .w-zieht { background: #6b7785; } .w-anheizen { background: #9c6b30; } .w-starten { background: #1f77b4; }
       .plan { border: 1.5px dashed; } .b-s.plan { line-height: 23px; }
       .w-laeuft.plan, .w-laedt.plan, .w-starten.plan { background: #dcebf7; color: #155a8a; } .w-versorgt.plan { background: #dbf0e7; color: #1a6444; } .w-anheizen.plan { background: #f4e8d8; color: #74491a; } .w-senkt.plan { background: #e9ecef; color: #4a5560; }
       .b-siehe { position: absolute; top: 1px; z-index: 1; padding-right: 6px; background: var(--card-background-color, #fff); left: var(--l); line-height: 50px; font-size: 13px; color: var(--secondary-text-color, #66727f); }

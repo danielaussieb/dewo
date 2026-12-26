@@ -429,6 +429,47 @@ def monate(D, heute):
     return [monat(d, je[d]) for d in sorted(je)], dict({k: x if isinstance(x, int) else c(x) for k, x in S.items()}, vergleich=S['m'] >= TAGE_MIN)
 
 
+def _pv_nacht(Z):
+    """Viele Wechselrichter melden nachts nichts: eine Luecke am Anfang oder Ende des Tages zaehlt als 0, wenn daneben nichts kam. Jede andere bleibt eine Luecke, auch von
+    der Daemmerung bis zum Abend (WLAN weg): sonst fehlte der Ertrag eines ganzen Tages."""
+    V = [z['pv'] for z in Z]
+    if sum(v is not None for v in V) < 16 or V[0] is not None or V[-1] is not None:   # vier Stunden am Tag muss sie etwas melden; wer nachts Nullen meldet und dann abreisst, ist ausgefallen
+        return Z
+    out, k = [], 0
+    while k < len(V):
+        e = k
+        while e < len(V) and V[e] is None:
+            e += 1
+        if e == k:
+            out.append(Z[k]); k += 1
+            continue
+        still = (k == 0 or e == len(V)) and all(not v or v < 0.05 for v in ([V[k - 1]] if k else []) + ([V[e]] if e < len(V) else []))
+        out += [dict(z, pv=0.0) if still else z for z in Z[k:e]]; k = e
+    return out
+
+
+def autark(T, heute):
+    """AUTARK_V1: Anteil des Stromverbrauchs der letzten ZEITRAUM Tage, der nicht aus dem Netz kam -> {'pct', 'tage', 'bezug', 'akku', 'noch'} oder None (nicht messbar).
+    Verbrauch = Netzbezug - Einspeisung + PV - Laden + Entladen. Erst ab TAGE_MIN Tagen (sonst pct None, 'noch' sagt wie viele fehlen): laedt der Hausakku nachts aus dem Netz,
+    steht der Bezug an dem einen und der Verbrauch am naechsten Tag. 'akku': Laden und Entladen sind darin."""
+    ab, bis = (heute - dt.timedelta(days=ZEITRAUM)).isoformat(), heute.isoformat()
+    T = {d: _pv_nacht(Z) for d, Z in T.items()}
+    D = {d: Z for d, Z in T.items() if ab <= d < bis and len(Z) >= 92 and _da(Z, 'bezug', 'einsp', 'pv')}
+    mit = any(_hat_akku(z) for Z in D.values() for z in Z)
+    F = ('bezug', 'einsp', 'pv') + (('laden', 'entladen') if mit else ())
+    D = {d: Z for d, Z in D.items() if _da(Z, *F)}
+    if not D or max(D) < (heute - dt.timedelta(days=TAGE_MIN)).isoformat():
+        return None
+    S = {k: sum(z[k] for Z in D.values() for z in Z if None not in [z[x] for x in F]) for k in F}
+    v = S['bezug'] - S['einsp'] + S['pv'] - S.get('laden', 0.0) + S.get('entladen', 0.0)
+    if S['pv'] <= 0 or v <= 1.0:   # keine Sonne im Haus oder kein Verbrauch: keine Aussage
+        return None
+    n = len(D)
+    if n < TAGE_MIN and (heute - dt.date.fromisoformat(min(D))).days >= 2 * TAGE_MIN:   # die Messung hat Luecken: nicht ewig "in 1 Tag" versprechen
+        return None
+    return {'pct': None if n < TAGE_MIN else round(max(0.0, min(100.0, 100.0 * (1.0 - S['bezug'] / v))), 1), 'tage': n, 'bezug': round(S['bezug'], 1), 'akku': mit, 'noch': max(0, TAGE_MIN - n)}
+
+
 def anzeige(pf, akku=None, heute=None):
     """kosten.csv -> {'tage': [{'d', 'ist', 'ohne', 'bezug', 'einsp'}] der letzten ZEITRAUM Tage, 'summe': summe() darueber, 'vergleich': gibt es genug Tage
     fuer den Vergleich, 'noch': so viele fehlen dafuer (None: die App stellt weder Akku noch Waermepumpe, oder was sie stellt, ist nicht messbar), 'fehlt': die Geraete, die die App
@@ -447,7 +488,7 @@ def anzeige(pf, akku=None, heute=None):
         fest = {}
     M, J = monate(dauer(fest, alle, heute), heute)
     if not L:
-        return {'monate': M, 'jahr': J, 'tage': [], 'summe': None, 'vergleich': False, 'noch': None, 'fehlt': [], 'null': False, 'luecken': 0, 'verg_ct': None, 'verg_ang': False, 'min_pct': None, 'grund': 'noch kein ganzer Tag gemessen'}
+        return {'monate': M, 'jahr': J, 'tage': [], 'summe': None, 'vergleich': False, 'noch': None, 'fehlt': [], 'null': False, 'luecken': 0, 'verg_ct': None, 'verg_ang': False, 'min_pct': None, 'grund': 'noch kein ganzer Tag gemessen', 'autark': autark(T, heute)}
     c = lambda x: None if x is None else round(x, 2)
     S, K = summe(L), kennlinie(T, akku)
     ve = max((z for z in T[L[-1]['d']] if z['verg_ct'] is not None), key=lambda z: z['verg_ct'], default=None)   # bei negativem Boersenpreis kann sie viertelstundenweise null sein
@@ -462,7 +503,7 @@ def anzeige(pf, akku=None, heute=None):
     return {'tage': [{k: c(x[k]) if k != 'd' else x[k] for k in ('d', 'ist', 'ohne', 'bezug', 'einsp')} for x in L], 'summe': {k: x if isinstance(x, int) else c(x) for k, x in S.items()},
             'vergleich': S['m'] >= TAGE_MIN, 'noch': max(0, TAGE_MIN - S['m']) if vergleichbar else None, 'fehlt': fehlt, 'null': null,
             'luecken': max(0, (bis - dt.date.fromisoformat(max(min(T), ab))).days - len(L)), 'verg_ct': ve and ve['verg_ct'], 'verg_ang': bool(ve and ve['verg_ang']),
-            'min_pct': K and round(K['min_pct']), 'monate': M, 'jahr': J, 'grund': None}
+            'min_pct': K and round(K['min_pct']), 'monate': M, 'jahr': J, 'grund': None, 'autark': autark(T, heute)}
 
 
 def selbsttest():
@@ -673,6 +714,27 @@ def selbsttest():
         with open(os.path.join(td, KAP_REL), 'w') as f:
             f.write('{"parameter": {"entlade_faktor": {"kap_kwh": 19.68}}}')
         ck(angaben(lambda p, k: kw[k], td) == {'kap_kwh': 19.68, 'eta': 0.9, 'lade_kw': 5.0, 'entlade_kw': None, 'min_pct': 12.0}, 'Angaben zum Hausakku: was fehlt oder nicht zu lesen ist, ist None', angaben(lambda p, k: kw[k], td))
+        # AUTARK_V1
+        au = lambda Z, heute=None: autark(ordnen(Z), heute or D0 + dt.timedelta(days=len(Z) // 96))
+        pv = lambda q: 0.5 if 10 <= q / 4.0 % 24 < 14 else 0.0
+        r_ = au(welt(10, kap=0, pv=pv, laden='', entladen=''))   # Verbrauch 9,6 kWh am Tag, davon 1,6 mittags aus der Sonne
+        ck(r_ == {'pct': 16.7, 'tage': 10, 'bezug': 80.0, 'akku': False, 'noch': 0}, 'Autarkie ohne Hausakku', r_)
+        netz = welt(10, 'A', pr, regel=schlau, pv=pv); r_ = au(netz); tag = [au(netz[i * 96:i * 96 + 96], D0 + dt.timedelta(days=i + 1)) for i in range(3)]
+        ck(r_['akku'] and abs(r_['pct'] - 100.0 * (1 - sum(z['bezug'] for z in netz) / sum(z['bezug'] - z['einsp'] + pv(i) - z['laden'] + z['entladen'] for i, z in enumerate(netz)))) < 0.06, 'mit Hausakku: Laden und Entladen gehoeren in den Verbrauch', r_)
+        ck(all(x['pct'] is None and x['noch'] == TAGE_MIN - 1 for x in tag), 'ein einzelner Tag sagt nichts: der Akku kann nachts aus dem Netz geladen haben', tag)
+        ck(au(welt(10, kap=0)) is None and au(welt(10, kap=0, pv=lambda q: 0.0, laden='', entladen='')) is None and autark({}, D0) is None, 'PV nicht gemessen oder ohne Ertrag, oder noch kein Tag: keine Autarkie')
+        ck(au(welt(10, kap=0, pv=pv), D0 + dt.timedelta(days=18)) is None, 'seit einer Woche nichts gemessen: keine Autarkie von frueher')
+        ck(au(welt(10, kap=0, pv=pv, preis_ct=''))['pct'] is not None, 'ohne Preis geht die Autarkie trotzdem')
+        ck(au(welt(8, kap=0, pv=pv, bezug=lambda q: '' if q < 5 else 0.1, laden='', entladen=''))['tage'] == 7, 'ein Tag mit Loechern zaehlt nicht')
+        nacht = lambda q: 0.01 if q / 4.0 % 24 in (9.75, 14.0) else 0.5 if 10 <= q / 4.0 % 24 < 14 else ''
+        r_ = au(welt(10, kap=0, pv=nacht, laden='', entladen='')); ck(r_ is not None and r_['tage'] == 10 and abs(r_['pct'] - 16.7) < 0.5, 'ein Wechselrichter, der nachts nichts meldet, zaehlt trotzdem', r_)
+        ck(au(welt(10, kap=0, pv=lambda q: 0.5 if 10 <= q / 4.0 % 24 < 14 else '', laden='', entladen='')) is None, 'bricht die PV mitten im Ertrag ab, fehlt der Tag')
+        weg_ = lambda q: '' if q >= 96 * 9 and 8.75 <= q / 4.0 % 24 < 16.25 else pv(q)
+        ck(au(welt(10, kap=0, pv=weg_, laden='', entladen=''))['tage'] == 9, 'faellt die PV von frueh bis abends aus, zaehlt der Tag nicht als sonnenlos')
+        rand = [au(welt(10, kap=0, laden='', entladen='', pv=lambda q, a=a, b=b: '' if q >= 96 * 9 and a <= q / 4.0 % 24 < b else pv(q)))['tage'] for a, b in ((8.75, 24), (0, 16.25))]
+        ck(rand == [9, 9], 'auch nicht, wenn der Ausfall bis Mitternacht reicht oder ab Mitternacht dauert', rand)
+        ck(au(welt(20, kap=0, pv=pv, bezug=lambda q: '' if q // 96 % 5 and q % 96 < 5 else 0.1, laden='', entladen='')) is None, 'eine Messung voller Luecken verspricht nicht jeden Tag einen Wert fuer morgen')
+        ab(welt(10, kap=0, pv=pv)); ck(anzeige(pf, None, D0 + dt.timedelta(days=10))['autark']['tage'] == 10 and anzeige(os.path.join(td, 'weg.csv'), None, D0)['autark'] is None, 'die Seite bekommt sie mit den Kosten')
         t0 = time.monotonic(); ab(welt(TAGE_MAX, 'AW', pr, wp=w)); t0 = time.monotonic() - t0
         ck(t0 < 8.0, 'vier Monate rechnen dauert %.1f s' % t0, t0)
     finally:

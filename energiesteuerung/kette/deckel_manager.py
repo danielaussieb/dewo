@@ -48,7 +48,7 @@ os.makedirs(DIR, exist_ok=True)
 STATE = os.path.join(DIR, 'state.json')
 TOOL_SOC = os.path.join(HOME, 'gen24_soc_set.py')
 TOOL_BACKUP = os.path.join(HOME, 'gen24_backup_set.py')
-VERSION = 'v4.15'   # AKKU_MITTE_V1 (25.12.2026, Paket 57): Ladeziel 50 und 60, liegt der Ladestand darueber, geht es in Stufen herunter (absenk_guard). v4.14: KANAL_ERGEBNIS_V1 (08.12.2026, RESTPLAN P4-B, Buendel e5112c): der Fehlerkanal ~/treiber/ladeziel/kanal.json traegt das Ergebnis des letzten Schreibversuchs am Gen24 (min, max, Reserve) -- scheitert ein Werkzeug (rc ungleich 0, Ausnahme, Lauf abgebrochen), steht der Status auf 'FEHLER: Schreiben ...' mit Zeit und Grund, bis ein Versuch gelingt oder ein Lauf nichts zu stellen hat, WEIL der in HA gespiegelte Ist dem Wunsch gleicht (Spiegel nach dem Versuch gemeldet, die Politik will in diesem Lauf den Slider-Wert: 'erledigt: Ist = Wunsch'); jeder andere Lauf ohne Schreiben laesst ihn stehen (~/treiber/ladeziel/schreiben.json). Gestellt wird wie v4.13: jede neue Zeile traegt die Marke, ohne sie und mit der alten VERSION-Zeile ist die Datei v4.13 Byte fuer Byte. Rueckweg: ein --zurueck . v4.13 EW8_LADEZIEL_ABBAU_V1 (03.12.2026, Abbau EW8 am Ladeziel, Buendel e3412a): der Schalter EW8_LADEZIEL_NORMAL ist fest (seine Zeile faellt), der Rueckfall-Weg 'mit der Marke Z4_OK und ohne guten Wunsch stellt die alte Politik' faellt weg -- ohne guten Wunsch gilt immer der Normalzustand des Katalogs ... (gekuerzt e3812d; weitere Marken: TEST_SPERRE_V1, STELLWEG_TEST_V1, EW8_LADEZIEL_NORMAL_V1, HANDENDE_V1, ABSICHT_LADEZIEL_V1, MANAGER_MITSCHNITT_V1, STELLWEG_DM_V1, OHNE_DING_V1, ROLLEN_DM_V1, K07_BC_WEG_V1, STATE_ATOMAR_V1, DECKEL_BASIS_V1, GEN24_SPERRE_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'v4.16'   # Paket 61 (26.12.2026): Akku schonen in Stufen. v4.15: AKKU_MITTE_V1 (25.12.2026, Paket 57): Ladeziel 50 und 60, liegt der Ladestand darueber, geht es in Stufen herunter (absenk_guard). v4.14: KANAL_ERGEBNIS_V1 (08.12.2026, RESTPLAN P4-B, Buendel e5112c): der Fehlerkanal ~/treiber/ladeziel/kanal.json traegt das Ergebnis des letzten Schreibversuchs am Gen24 (min, max, Reserve) -- scheitert ein Werkzeug (rc ungleich 0, Ausnahme, Lauf abgebrochen), steht der Status auf 'FEHLER: Schreiben ...' mit Zeit und Grund, bis ein Versuch gelingt oder ein Lauf nichts zu stellen hat, WEIL der in HA gespiegelte Ist dem Wunsch gleicht (Spiegel nach dem Versuch gemeldet, die Politik will in diesem Lauf den Slider-Wert: 'erledigt: Ist = Wunsch'); jeder andere Lauf ohne Schreiben laesst ihn stehen (~/treiber/ladeziel/schreiben.json). Gestellt wird wie v4.13: jede neue Zeile traegt die Marke, ohne sie und mit der alten VERSION-Zeile ist die Datei v4.13 Byte fuer Byte. Rueckweg: ein --zurueck . v4.13 EW8_LADEZIEL_ABBAU_V1 (03.12.2026, Abbau EW8 am Ladeziel, Buendel e3412a): der Schalter EW8_LADEZIEL_NORMAL ist fest (seine Zeile faellt), der Rueckfall-Weg 'mit der Marke Z4_OK und ohne guten Wunsch stellt die alte Politik' faellt weg -- ohne guten Wunsch gilt immer der Normalzustand des Katalogs ... (gekuerzt e3812d; weitere Marken: TEST_SPERRE_V1, STELLWEG_TEST_V1, EW8_LADEZIEL_NORMAL_V1, HANDENDE_V1, ABSICHT_LADEZIEL_V1, MANAGER_MITSCHNITT_V1, STELLWEG_DM_V1, OHNE_DING_V1, ROLLEN_DM_V1, K07_BC_WEG_V1, STATE_ATOMAR_V1, DECKEL_BASIS_V1, GEN24_SPERRE_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 
 GEN24_SPERRE = os.path.join(HOME, 'gen24.lock')   # GEN24_SPERRE_V1 (Review S-11): dieselbe Sperre wie byd_manager v1.10 und die Crontab
 GEN24_SPERRE_S = 45
@@ -208,7 +208,7 @@ def politik(engpass_kwh, netz_kwh):
     return BAND_LO, 'reichlich Vorrat (%.1f kWh) - Akku stuende sonst nur oben' % engpass_kwh
 
 STUFEN = (70, 80, 90, 100)     # FIXPUNKT_V1 (Div. 158): die Kandidaten der Kennlinie
-Z4_STUFEN = (50, 60) + STUFEN   # AKKU_MITTE_V1: was der Verteiler wuenschen darf; die eigene Politik (politik, fixpunkt) bleibt bei STUFEN
+Z4_STUFEN = (40, 50, 60) + STUFEN   # AKKU_MITTE_V1, AKKU_STARK_V1 (40): was der Verteiler wuenschen darf; die eigene Politik (politik, fixpunkt) bleibt bei STUFEN
 
 
 def kennlinie(p):
@@ -264,7 +264,7 @@ def entscheide(engpass_kwh, netz_kwh, p):
     return fixpunkt(k)
 
 
-Z4_KURZ = {50: 'genug Sonne', 60: 'genug Sonne', 70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}
+Z4_KURZ = {40: 'genug Sonne', 50: 'genug Sonne', 60: 'genug Sonne', 70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}
 
 
 def z4_wunsch(a, jetzt):
@@ -514,7 +514,7 @@ KURZ = [
     ('wird knapp',        'wird knapp'),
     ('wenig Luft',        'wenig Luft'),
     ('reichlich Vorrat',  'reichlich Vorrat'),
-    ('genug Sonne',       'genug Sonne'),   # AKKU_MITTE_V1: Ladeziel 50 oder 60
+    ('genug Sonne',       'genug Sonne'),   # AKKU_MITTE_V1: Ladeziel 40 bis 60
     ('normal',            'normal'),
 ]
 
@@ -679,7 +679,7 @@ def politik_selftest():
     chk('Z4 keine Attribute -> None', z4w(None, _tj)[0] is None)
     chk('Z4 Kennlinie kaputt -> trotzdem 70', z4w(dict(_va, deckel_kennlinie={'x': 1}), _tj)[0] == 70)
     chk('Z4 jede Stufe hat ein Wort', all(z in Z4_KURZ for z in Z4_STUFEN))
-    chk('Z4 50 und 60 -> gelten (AKKU_MITTE_V1), 40 -> None', [z4w(dict(_va, deckel_wunsch=x_), _tj)[0] for x_ in (50, '60', 40)] == [50, 60, None])
+    chk('Z4 40, 50 und 60 -> gelten (AKKU_MITTE_V1, AKKU_STARK_V1), 30 -> None', [z4w(dict(_va, deckel_wunsch=x_), _tj)[0] for x_ in (40, 50, '60', 30)] == [40, 50, 60, None])
     print('SELFTEST Politik %s' % ('BESTANDEN' if ok else 'FEHLGESCHLAGEN'))
     return ok
 

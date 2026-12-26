@@ -89,7 +89,7 @@ def lauf(url, tok, om_basis=None, apply=False):
     try:
         cfg = ha.konfig()
         lat, lon = cfg.get("latitude"), cfg.get("longitude")
-        if lat is None or lon is None:
+        if lat is None or lon is None or not (lat or lon):   # ORT_ZEIGEN_V1: 0/0 heisst nicht eingetragen
             raise ValueError("HA /api/config ohne Koordinaten")
         attr["koordinaten"] = "%.2f,%.2f" % (float(lat), float(lon))   # ORT_GRUND_V1
         zt, tw = prognose(om_basis or OM, lat, lon)

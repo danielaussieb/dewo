@@ -141,8 +141,10 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -154,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V24'   # V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V25'   # V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -209,7 +211,7 @@ EINMAL_DAUER_MIN = 120.0     # EINMAL_V1: Vorgaben von ziel.einmal (Katalog V37:
 EINMAL_FERTIG_W = 5.0
 HAUSHALT_W = 2000.0   # ANSCHLUSS_LAST_V1: so viel zieht eine Maschine beim Heizen, wo keine Leistung eingetragen ist
 EINMAL_FERTIG_MIN = 5.0
-EINMAL_ZUSAETZE = ('start', 'ende', 'kosten_eur')   # EINMAL_V1: Zusatz der Zeilen des Planers (vt_09 V140) -- nur Auskunft, gelesen wird start
+EINMAL_ZUSAETZE = ('start', 'ende', 'kosten_eur', 'fristen', 'frist_ab')   # EINMAL_V1: Zusatz der Zeilen des Planers (vt_09 V140) -- nur Auskunft, gelesen wird start
 EINMAL_PLAN_WARTE_MIN = 20.0   # EINMAL_V1: so lange haelt der Treiber nach der Anmeldung aus, bis der Plan sie kennt (Wort frei/normal), danach Normalzustand
 FERNSTART = True   # FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/treiber_geraet.py (ein Geraet fernstart stellt dann nichts: FEHLER schalten.art)
 FS_BEREIT = ('programmed',)   # FERNSTART_V1: Vorgabe schalten.status.bereit (Miele: Programm gewaehlt; waiting_to_start = Startvorwahl am Geraet -> die App laesst es)
@@ -261,6 +263,13 @@ FS_DAUERN, FS_DAUER_PROGRAMME = 5, 30   # LAUF_DAUER_V1: so viele Laeufe je Prog
 FS_DAUER_LUECKE_S, FS_DAUER_MIN = 300.0, (10.0, 720.0)   # LAUF_DAUER_V1: Anfang und Ende gelten nur, wenn der Treiber kurz davor hinsah; was kuerzer oder laenger ist, war kein Lauf
 FS_DAUER_ANTEIL = 0.4                      # LAUF_DAUER_V1: auch mit gemeldetem Ende (manche melden es nach einem Abbruch) mindestens dieser Teil des Erwarteten
 FS_PAUSE = ('pause', 'rinse_hold')
+MELDET = True   # GERAET_MELDET_V1 (26.12.2026): Restzeit, Programm und Einstellungen, die das Geraet schon vor dem Start meldet (motor/meldet.json: welche Entity was ist, sagt die Integration). Rueckweg: sed -i 's/^MELDET = True/MELDET = False/' basis/treiber_geraet.py
+MELDET_DATEI, MELDET_FASSUNG = 'meldet.json', 'MELDET_V1'   # wie motor.py
+MELDET_FELDER = ('programm', 'restzeit', 'temperatur', 'schleudern', 'trocken', 'prognose')
+MELDET_ALT_S = 24 * 3600.0                 # so lange gilt, was es vor dem Ausschalten meldete
+LAUF_KWH, LAUF_LUECKE_S, LAUF_MERK = (0.02, 12.0), 600.0, 40   # LAUF_MERKEN_V1: glaubhafter Verbrauch eines Laufs, laengste Luecke, so viele Laeufe
+LAUF_MEHR = 0.5                            # GERAET_MELDET_V1: hoechstens um diesen Teil laenger als gemeldet, auch wenn der letzte Lauf laenger ueberzog
+LAENGEN = ('kurz', 'normal', 'lang')       # LAENGE_V1: am Stecker, wie der Mensch den Lauf in der Nachricht nennt
 FS_ENDE = ('program_ended',)              # FS_PROGRAMM_V1: das Geraet zeigt das Ende eines Laufs
 FS_MERKER_S = 12 * 3600.0                 # FS_PROGRAMM_V1: so lange gilt eine Wahl ohne Anmeldung
 FS_MERKER_OHNE_S = 600.0                  # FS_PROGRAMM_V1: so lange gilt sie nach dem Abmelden noch (Aussetzer)
@@ -1562,6 +1571,118 @@ def fs_dauer(g, zn, prog):   # LAUF_DAUER_V1: die laengste der letzten gemessene
     return max(L) if L and fs_programm(g) else None
 
 
+def meldet_lesen(name):   # GERAET_MELDET_V1: {feld: Entity} dieses Stellwegs aus motor/meldet.json, sonst {}. Wirft nie.
+    try:
+        j, g = rahmen._sperre_json(os.path.join(rahmen.motor_ordner(), MELDET_DATEI)) if MELDET else (None, 'aus')
+        e = j['stellwege'].get(name) if not g and j.get('fassung') == MELDET_FASSUNG else None
+        return {k: v for k, v in (e or {}).items() if k in MELDET_FELDER and isinstance(v, str) and re.match(r'^sensor\.[a-z0-9_]{1,200}\Z', v)}
+    except Exception:   # noqa: BLE001 -- dann wie ohne
+        return {}
+
+
+def meldet_werte(E, werte):   # GERAET_MELDET_V1 (rein): was es gerade meldet -> {programm, restzeit (min), temperatur, schleudern, trocken, prognose}; Unlesbares fehlt
+    r = {}
+    for k, e in (E or {}).items():
+        v = _state(werte, e)
+        if v is None or str(v).lower() in TOT or str(v).lower() in FS_KEIN_PROGRAMM + ('unknown',):
+            continue
+        if k in ('programm', 'trocken'):
+            r[k] = str(v)[:60]
+            continue
+        x = _zahl(v)
+        if x is None:
+            continue
+        if k == 'restzeit':
+            u = str(((_z(werte, e) or {}).get('attributes') or {}).get('unit_of_measurement') or '')
+            f = {'min': 1.0, 'h': 60.0, 's': 1 / 60.0}.get(u)   # ohne bekannte Einheit: nicht geraten
+            if f is None or not FS_DAUER_MIN[0] <= x * f <= FS_DAUER_MIN[1]:
+                continue
+            x = x * f
+        r[k] = round(x, 1)
+    return r
+
+
+def meldet_merken(zn, W, t, bereit, geweckt):   # GERAET_MELDET_V1: vor dem Start gemeldet und nicht von uns geweckt (danach zeigt es sein Standardprogramm) -> gemerkt, es schaltet sich vor dem Start vielleicht aus
+    if bereit and not geweckt and W:
+        alt = meldet_gilt(zn, W.get('programm'), t) if W.get('programm') else {}
+        zn['g_meldet'] = {'um': t, 'was': dict(alt, **W)}   # ein Wert fehlt gerade: der vorige zum selben Programm bleibt
+
+
+def meldet_gilt(zn, prog, t):   # GERAET_MELDET_V1 -> was vor dem Start gemeldet wurde, wenn es zum gemerkten Programm gehoert; sonst {}
+    m = zn.get('g_meldet') if isinstance(zn.get('g_meldet'), dict) else {}
+    was = m.get('was') if isinstance(m.get('was'), dict) else {}
+    return was if 0 <= t - (_zahl(m.get('um')) or 0.0) <= MELDET_ALT_S and (prog is None or was.get('programm') == prog) else {}
+
+
+def lauf_merken(zn, t, aktiv, zu_ende, w, was=None, lesbar=True, bis=None):   # LAUF_MERKEN_V1: jeder Lauf mit dem, was das Geraet vorher meldete, seiner Dauer und seinem Verbrauch (Zwischenstecker)
+    # Merker g_messung {ab, um, w, kwh, ganz, was} waehrend des Laufs, g_laeufe [{um, min, kwh, was}]. was: gemeldete Felder bzw. {laenge} am Stecker. zu_ende False: abgebrochen
+    # oder unklar -> zaehlt nur, wenn er mindestens so lange lief wie gemeldet. Die Luecke am Anfang deckt der Merker g_ohne_lauf (zuletzt ohne Lauf gesehen).
+    if not lesbar:
+        return
+    M = zn.get('g_messung') if isinstance(zn.get('g_messung'), dict) else None
+    if aktiv:
+        if M is None:
+            r_ = _zahl(zn.get('g_ohne_lauf'))
+            M = {'ab': t, 'um': t, 'w': w, 'kwh': 0.0, 'ganz': r_ is not None and 0 <= t - r_ <= LAUF_LUECKE_S, 'was': dict(was or {})}
+        else:
+            dt_ = t - (_zahl(M.get('um')) or t)
+            v = _zahl(M.get('w'))
+            M = dict(M, um=t, w=w, kwh=None if v is None or w is None or _zahl(M.get('kwh')) is None else M['kwh'] + max(0.0, (v + w) / 2.0) * max(0.0, dt_) / 3.6e6,
+                     ganz=bool(M.get('ganz')) and 0 <= dt_ <= LAUF_LUECKE_S)
+        zn['g_messung'] = M
+        return
+    zn['g_ohne_lauf'] = t
+    if M is None:
+        return
+    zn['g_messung'] = None
+    um_ = _zahl(M.get('um')) or 0.0
+    m = round(((t if bis is None else min(um_, bis)) - (_zahl(M.get('ab')) or um_)) / 60.0, 1)   # bis: am Stecker endet der Lauf, wo die Leistung zuletzt fiel
+    soll = _zahl((M.get('was') or {}).get('restzeit'))
+    if not M.get('ganz') or t - um_ > LAUF_LUECKE_S or not FS_DAUER_MIN[0] <= m <= FS_DAUER_MIN[1] or not (zu_ende and (soll is None or m >= FS_DAUER_ANTEIL * soll) or soll is not None and m >= soll):
+        return
+    k = _zahl(M.get('kwh'))
+    zn['g_laeufe'] = ([x for x in zn.get('g_laeufe') or [] if isinstance(x, dict)] + [{'um': round(_zahl(M['ab'])), 'min': m, 'kwh': round(k, 3) if k is not None and LAUF_KWH[0] <= k <= LAUF_KWH[1] else None,
+                                                                                    'was': M.get('was') or {}}])[-LAUF_MERK:]
+
+
+def _lauf_abstand(a, b):   # LAUF_MERKEN_V1 (rein): wie verschieden zwei Laeufe desselben Programms eingestellt sind; 0 = gleich
+    d = 0.0
+    for k, x in (('temperatur', 20.0), ('schleudern', 600.0), ('restzeit', 60.0)):
+        u, v = _zahl(a.get(k)), _zahl(b.get(k))
+        d += abs(u - v) / x if u is not None and v is not None else (0.5 if (u is None) != (v is None) else 0.0)
+    return d + (0.0 if a.get('trocken') == b.get('trocken') else 1.0)
+
+
+def lauf_erwartet(zn, was):   # GERAET_MELDET_V1, LAUF_MERKEN_V1 (rein) -> (min oder None, kwh oder None) fuer das, was jetzt gewaehlt ist
+    # Dauer: was das Geraet meldet, dazu so viel, wie dieses Programm zuletzt ueberzog. Verbrauch: gleich eingestellte Laeufe, sonst der aehnlichste desselben Programms, sonst die Prognose
+    # des Geraets (nur ein Anteil) an den eigenen Laeufen geeicht. Sonst None: dann gilt der typische Lauf wie bisher.
+    L = [x for x in zn.get('g_laeufe') or [] if isinstance(x, dict) and isinstance(x.get('was'), dict)]
+    P = [x for x in L if x['was'].get('programm') == was.get('programm')]
+    rest = _zahl(was.get('restzeit'))
+    if rest is not None:
+        mehr = [_zahl(x.get('min')) - _zahl(x['was']['restzeit']) for x in P if _zahl(x.get('min')) is not None and _zahl(x['was'].get('restzeit')) is not None][-FS_DAUERN:]
+        rest = round(rest + min(max([0.0] + mehr), LAUF_MEHR * rest), 1)
+    K = [(_lauf_abstand(was, x['was']), -i, _zahl(x.get('kwh'))) for i, x in enumerate(P) if _zahl(x.get('kwh')) is not None]
+    gleich = [k for d, _i, k in sorted(K, key=lambda y: y[1]) if d < 0.15][:FS_DAUERN]
+    if gleich:
+        return rest, round(statistics.median(gleich), 3)
+    if K:
+        return rest, min(K)[2]
+    q = [_zahl(x.get('kwh')) / _zahl(x['was'].get('prognose')) for x in L if _zahl(x.get('kwh')) is not None and (_zahl(x['was'].get('prognose')) or 0) > 0]
+    p = _zahl(was.get('prognose')) or 0
+    return rest, round(min(LAUF_KWH[1], statistics.median(q) * p), 3) if len(q) >= 2 and p > 0 else None
+
+
+def laenge_erwartet(zn):   # LAENGE_V1 (rein): {kurz|normal|lang: [min, kwh]} aus den Laeufen, die der Mensch so genannt hat (der laengste bzw. der mittlere der letzten)
+    r = {}
+    for a in LAENGEN:
+        L = [x for x in zn.get('g_laeufe') or [] if isinstance(x, dict) and (x.get('was') or {}).get('laenge') == a and _zahl(x.get('min')) is not None][-FS_DAUERN:]
+        k = [_zahl(x.get('kwh')) for x in L if _zahl(x.get('kwh')) is not None]
+        if L:
+            r[a] = [max(_zahl(x['min']) for x in L), round(statistics.median(k), 3) if k else None]
+    return r
+
+
 def fs_merken(g, werte, zn, t, aktiv, wach, schlaeft, anm):   # FS_PROGRAMM_V1: das am Geraet gewaehlte Programm merken -> Name oder None
     # Eine Wahl ist ein anderes Programm als der Standard oder ein Wechsel, waehrend das Geraet wach ist (auch bei offener Tuer). Der Standard beim ersten
     # Hinsehen ist keine Wahl: so wacht das Geraet immer auf. Nur wer sich selbst anmeldet und nichts gewaehlt hat, meint den gezeigten Standard.
@@ -1788,6 +1909,17 @@ def frist_weiter(z, s0, dauer_min, t=None, k=None):   # k: die Frist, die jetzt 
     return (min(L), k) if L else None
 
 
+def fristen_wahl(z, t, dauer_min, jetzt_fb=None):   # FRIST_WAHL_V1 (rein; ruft der Motor) -> [epoch_s]: die naechsten Zeiten der Regeln je Tageszeit, die noch zu schaffen sind, ohne die, die schon gilt
+    R, S = regeln_von(z), start_zeiten(z)
+    if not isinstance((z or {}).get('fertig_regeln'), list) or not dauer_min or not dauer_min > 0:
+        return []
+    d, L = dt.datetime.fromtimestamp(t), []
+    for h, m in {_hhmm_text(r['bis'], 'ziel.fertig_regeln bis') for r in R}:
+        k = d.replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
+        L.append((k if k.timestamp() > t else k + dt.timedelta(days=1)).timestamp())
+    return sorted(x for x in L if t + dauer_min * 60.0 <= x and (jetzt_fb is None or abs(x - jetzt_fb) >= 60) and (not S or start_spaet(z, x - dauer_min * 60.0, t) is not None))
+
+
 def einmal_fertig_bis(g, anm, werte, t, alt=None):   # EINMAL_V1: -> epoch_s; die Anmeldung zuerst (fertig_bis iso), sonst ziel.fertig_bis 'HH:MM' nach der Anmeldung
     fb = (anm or {}).get('fertig_bis')
     if isinstance(fb, str) and _t(fb) is not None:
@@ -1900,10 +2032,25 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         teile['fernstart'] = {'aktiv': aktiv, 'bereit': bereit, 'lage': fs_text}
         if fs_programm(g):
             teile['fernstart'].update(programm=prog, nummer=fs_nummer(g, prog), schlaeft=schlaeft, dauer_min=fs_dauer(g, zn, prog))
+        if MELDET:   # GERAET_MELDET_V1, LAUF_MERKEN_V1
+            jetzt_ = meldet_werte((umfeld or {}).get('meldet'), werte)
+            steht_ = sst in [str(x) for x in ((sch.get('status') or {}).get('bereit') or FS_BEREIT)]
+            meldet_merken(zn, jetzt_, t, steht_ and (not fs_programm(g) or not prog or jetzt_.get('programm') == prog), bool(fs_programm(g) and (zn.get('g_programm') or {}).get('geweckt')))   # wieder eingeschaltet zeigt es sein Standardprogramm: gemerkt bleibt, was gewaehlt war
+            vor_ = meldet_gilt(zn, jetzt_.get('programm'), t)
+            if (umfeld or {}).get('meldet') or zn.get('g_messung'):
+                lauf_merken(zn, t, aktiv, sst in FS_ENDE, w, vor_ or {k: v for k, v in jetzt_.items() if k != 'restzeit'}, sst != 'None' and sst.lower() not in TOT)
+            was_ = {} if aktiv or not (bereit or fs_programm(g) and prog) else meldet_gilt(zn, prog if fs_programm(g) else jetzt_.get('programm'), t)
+            if was_:
+                d_, k_ = lauf_erwartet(zn, was_)
+                teile['fernstart'].update(programm=was_.get('programm'), kwh=k_, **({'dauer_min': d_, 'dauer_von': 'geraet'} if d_ is not None else {}))
     erk = bool(ERKENNEN and not fs and z.get('start_erkennen') is True)
 
     def ende(on_ids, grund):
         soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
+        if MELDET and erk:   # LAENGE_V1
+            le_ = laenge_erwartet(zn)
+            if le_:
+                teile['laengen'] = le_
         ek_ = zn.get('g_erkennen') if isinstance(zn.get('g_erkennen'), dict) else None
         if M is None and ek_ and ek_.get('phase') == 'erkannt':   # START_ERKENNEN_V1 / FERNSTART_V1: der Motor meldet an
             teile['einmal'] = {'phase': 'erkannt', 'start': None, 'fertig_bis': None, 'erkannt': _iso_lokal(_zahl(ek_.get('seit')))}
@@ -1918,6 +2065,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 if pg_ and M.get('phase') == 'laeuft' and not M.get('ueber') and not zn.get('g_start'):   # nur geweckt oder gleich dran: noch laesst es sich aufhalten
                     teile['einmal'].update(phase='wartet', start=None)
                     gp_ = t
+                if fs and dr_ and teile['einmal']['phase'] == 'wartet':   # FRIST_WAHL_V1: der Startbefehl ist hinaus, waehlen geht nicht mehr
+                    teile['einmal']['gesendet'] = True
                 ol_ = _zahl(M.get('ohne_lauf'))   # einmal gesagt, gilt es, bis ein Lauf gesehen ist. OHNE_LAUF_V1: seit wann ohne Lauf -- beim Fernstart ab dem Druck, solange der Status lesbar blieb; am Stecker, seit der Strom wirklich da ist
                 if M.get('phase') != 'laeuft' or M.get('ueber'):
                     ol_ = None
@@ -1936,6 +2085,9 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 teile['einmal'].update(geplant_ende=_iso_lokal(en_), programm=(teile.get('fernstart') or {}).get('programm'), geplant=_iso_lokal(gp_) if teile['einmal']['phase'] == 'wartet' else None,
                                        ohne_lauf=_iso_lokal(ol_),
                                        unbereit=_iso_lokal(ub_) if ub_ is not None and t - ub_ >= FS_UNBEREIT_S else None)
+                fr_ = ((az or {}).get('zusatz') or {}).get('fristen') if isinstance(az, dict) and teile['einmal']['phase'] == 'wartet' else None
+                if isinstance(fr_, list) and fr_:   # FRIST_WAHL_V1: was der Plan zu den anderen Fristen sagt [[iso, ct weniger], ...] (Leser: Motor, Nachricht)
+                    teile['einmal']['fristen'] = fr_[:4]
                 if M.get('phase') == 'wartet' and _zahl(M.get('spaet')) is not None:   # FRIST_LUECKE_V1: der Motor sieht daran auch nach einem Ausfall, dass der spaeteste Start verging
                     teile['einmal'].update(seit=M.get('seit'), spaetester=_iso_lokal(M['spaet']))
         if fs:   # FERNSTART_V1: kein Takt-Schutz am Knopf (er haelt nie etwas an)
@@ -2023,7 +2175,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     dauer = verweis(z.get('dauer_min', EINMAL_DAUER_MIN), werte, t, fm, wo='ziel.dauer_min')
     if 0 < (_zahl(anm.get('dauer_min')) or 0) <= 24 * 60:   # DAUER_GELERNT_V1: die gemessene Laufdauer, die der Motor beim Anmelden mitgab -- bis der erste Plan sie nennt
         dauer = _zahl(anm['dauer_min'])
-    if PG and 0 < (_zahl(anm.get('dauer_min')) or 0) <= 24 * 60:   # LAUF_DAUER_V1: sie gehoert zur Frist derselben Anmeldung; die des alten Plans gaelte nach dem Umwaehlen auf ein kurzes Programm weiter und startete sofort
+    if (PG or anm.get('dauer_von')) and 0 < (_zahl(anm.get('dauer_min')) or 0) <= 24 * 60:   # GERAET_MELDET_V1, LAENGE_V1: auch, was das Geraet oder der Mensch zu diesem Lauf sagt. LAUF_DAUER_V1: sie gehoert zur Frist derselben Anmeldung; die des alten Plans gaelte nach dem Umwaehlen auf ein kurzes Programm weiter und startete sofort
         M['dauer_plan'] = dauer
     elif POPUP:   # HAUSHALT_POPUP_V1: die Laufdauer aus der Planzeile (der Plan kennt das gelernte Programm), sonst ziel.dauer_min
         zu_ = (az or {}).get('zusatz') if isinstance((az or {}).get('zusatz'), dict) else {}
@@ -2044,6 +2196,10 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         M.update(frist_ab=anm.get('frist_ab'), geplant_t=None, spaet_seit=None)
     ab_ = _t(M.get('frist_ab')) if FRIST_LUECKE else None
     plan_seit = max(_zahl(M.get('wartet_seit')) or t, ab_ or 0.0)
+    zu_ = (az.get('zusatz') or {}) if isinstance(az, dict) else {}
+    plan_alt = FRIST_LUECKE and ab_ is not None and 'frist_ab' in zu_ and _t(zu_.get('frist_ab')) != ab_   # FRIST_WAHL_V1: dieser Plan ist zur alten Frist gerechnet; er gilt nie mehr, egal wie lange der neue braucht
+    if plan_alt:
+        az = None
     teile['einmal_messung_w'] = w
     if PG and not dr_ and anm.get('von') == 'erkannt' and M.get('phase') == 'wartet' and (zn.get('g_programm') or {}).get('wahl_neu') == t and t - (_t(M['seit']) or t) >= FS_NEU_S:
         M.update(phase='fertig', fertig_t=t)   # am naechsten Tag neu gewaehlt: neue Anmeldung mit neuer Frist statt der alten (sie liefe bald ab)
@@ -2068,6 +2224,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         elif not (M.get('strom_da') or M.get('ueber') or M.get('hand') or fest_ or start_darf(z, t) or t - (_zahl(M.get('start')) or t) < START_GNADE_S):
             M.update(phase='wartet')
             M.pop('start', None)
+    if MELDET and not fs and anm.get('laenge') in LAENGEN:   # LAENGE_V1: der Lauf, wie der Mensch ihn nannte
+        lauf_merken(zn, t, M.get('phase') == 'laeuft' and bool(M.get('ueber') or (w is not None and w > fw)), False, w, {'laenge': anm['laenge']}, w is not None)
     if M.get('phase') == 'laeuft':   # an bis fertig; nie abschalten, solange es laeuft
         ak = laeuft_k if fs else (w is not None and w > fw)
         weg_ = False
@@ -2131,6 +2289,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                     zn['g_popup_erledigt'] = popup_k
                 if fs:
                     return ende([], 'fertig (%s) -- Normalzustand' % fs_text)
+                if zn.get('g_messung'):   # LAENGE_V1
+                    lauf_merken(zn, t, False, True, w, bis=M['unter_seit'])
                 return ende(ids, 'fertig: %g min unter %g W -- Normalzustand (an)' % (fmin, fw))
         elif not fs and lesbar and t - (_zahl(M.get('strom_ab')) or t) >= OHNE_LAUF_ENDE_S:   # OHNE_LAUF_V1: Strom ist da, aber es laeuft nichts (die Maschine merkt sich den Start nicht oder ist aus)
             M.update(phase='fertig', fertig_t=t)
@@ -2178,10 +2338,14 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             return ende(ids, 'Frist: Start sofort')
         return ende(ids, 'Frist: Start spaetestens %s fuer fertig bis %s' % (_hhmm(frist), _hhmm(M['fertig_bis'])))
     wort = az.get('wort') if isinstance(az, dict) else None
-    if wort in ('gern', 'vorladen') and ab_ is not None and (t < ab_ + FRIST_LUECKE_S or (_t((az.get('zusatz') or {}).get('start')) or t) < ab_ - FRIST_ZU_SPAET_S):   # FRIST_LUECKE_V1: das ist noch der Plan zur alten Frist
+    gew_ = bool(anm.get('frist_wahl') or anm.get('laenge'))   # FRIST_WAHL_V1: der Mensch nannte die Frist oder die Laenge, der alte Plan zaehlt nicht mehr: ohne Plan wartet auch die Steckdose bis zum spaetesten Start, statt gleich loszulassen
+    if plan_alt:   # FRIST_WAHL_V1
+        M['geplant_t'] = None
+        return ende([], 'kein frischer Plan -- wartet bis spaetestens %s' % _hhmm(frist))
+    if wort in ('gern', 'vorladen') and ab_ is not None and 'frist_ab' not in zu_ and (t < ab_ + FRIST_LUECKE_S or (_t((az.get('zusatz') or {}).get('start')) or t) < ab_ - FRIST_ZU_SPAET_S):   # FRIST_LUECKE_V1: das ist noch der Plan zur alten Frist
         return ende([], 'wartet auf den Plan')
     if wort is None:
-        if fs:   # FERNSTART_V1: ohne frischen Plan wartet es bis zur Frist (der Normalzustand drueckt nie)
+        if fs or (gew_ and _zahl(M.get('geplant_t')) is None):   # FERNSTART_V1: ohne frischen Plan wartet es bis zur Frist (der Normalzustand drueckt nie)
             return ende([], 'kein frischer Plan -- wartet bis spaetestens %s' % _hhmm(frist))
         gm_ = _zahl(M.get('geplant_t'))   # WARTET_LUECKE_V1: der zuletzt geplante Start gilt weiter (ein gescheiterter Plan liesse es sonst sofort los)
         if gm_ is not None and t < gm_:
@@ -2199,7 +2363,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         return ende([], 'wartet auf den Start %s' % _hhmm(st_) if st_ is not None else 'wartet auf den Start')
     if t - plan_seit < EINMAL_PLAN_WARTE_MIN * 60.0:   # frei/normal: der Plan kennt die Anmeldung noch nicht
         return ende([], 'wartet auf den Plan')
-    if fs or (POPUP and anm.get('von') == 'popup'):   # HAUSHALT_POPUP_V1: im Popup angemeldet -- ohne Startzeit im Plan wartet es bis zur Frist (nie sofort)
+    if fs or gew_ or (POPUP and anm.get('von') == 'popup'):   # HAUSHALT_POPUP_V1: im Popup angemeldet -- ohne Startzeit im Plan wartet es bis zur Frist (nie sofort)
         return ende([], 'Plan ohne Startzeit -- wartet bis spaetestens %s' % _hhmm(frist))
     return ende(ids, 'Plan ohne Startzeit -- Normalzustand (an)')
 
@@ -2675,6 +2839,7 @@ def entities_des_geraets(g, umfeld=None):
                 walk(x)
     walk({k: g.get(k) for k in ('schalten', 'leistung', 'ziel', 'woraus', 'schutz')})
     walk({'entity': (wasser_block(g) or {}).get('fuehler')})   # WARMWASSER_PLAN_V1
+    E.update(((umfeld or {}).get('meldet') or {}).values())   # GERAET_MELDET_V1
     for e_ in ((umfeld or {}).get('rollen') or {}).values():   # QUELLEN_V1: die Rollen Ladestand, Untergrenze, Preis (nur mit den Feldern)
         if isinstance(e_, str) and '.' in e_:
             E.add(e_)
@@ -5969,7 +6134,7 @@ def anmeldung_eintrag(obj, name):   # EINMAL_V1 (rein): Inhalt von anmeldung.jso
         return None, 'anmeldung.json: Eintrag %s ohne gueltiges seit -- keine Anmeldung' % name
     if e.get('fertig_bis') is not None and (not isinstance(e.get('fertig_bis'), str) or _t(e['fertig_bis']) is None):
         return None, 'anmeldung.json: Eintrag %s mit ungueltigem fertig_bis -- keine Anmeldung' % name
-    return dict({'seit': e['seit'], 'fertig_bis': e.get('fertig_bis'), 'von': e.get('von')}, **{k: e[k] for k in ('frist', 'frist_statt', 'frist_ab', 'dauer_min', 'regeln') if e.get(k) or (k == 'regeln' and e.get(k) == '')}), None
+    return dict({'seit': e['seit'], 'fertig_bis': e.get('fertig_bis'), 'von': e.get('von')}, **{k: e[k] for k in ('frist', 'frist_statt', 'frist_ab', 'frist_wahl', 'dauer_min', 'dauer_von', 'laenge', 'regeln') if e.get(k) or (k == 'regeln' and e.get(k) == '')}), None
 
 
 def anmeldung_lesen(name):   # EINMAL_V1: <motor>/anmeldung.json wie probe.json (_sperre_json: Verweis/zu gross/kaputt = keine Anmeldung). Wirft nie.
@@ -6209,6 +6374,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     am = None
     if EINMAL and ist_einmal(g):   # EINMAL_V1: die Anmeldung je Lauf frisch (wie probe.json)
         dev.umfeld['anmeldung'], am = anmeldung_lesen(name)
+        if ist_fernstart(g):   # GERAET_MELDET_V1
+            dev.umfeld['meldet'] = meldet_lesen(name)
     if QUELLEN and hat_quellen(g):   # QUELLEN_V1: die Rollen des Planers und das Ziel, nur fuer ein Geraet mit den Feldern
         dev.umfeld['rollen'] = quellen_rollen(anlage_mod)
     if bezug_zaehlt(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')):   # BEZUG_V1
@@ -10088,6 +10255,20 @@ def _selbsttest_v5(chk, D, tmp, mo):   # TREIBER_GERAET_V5 (Vertrag BAU2B_V1 par
         geraet_lauf(EM_, he_, sch_, oe_, absicht_hg(he_, oe_, 'frei', z_) if zu_ else os.path.join(oe_, 'keine.json'), dt.datetime.fromtimestamp(he_.t, dt.timezone.utc), AnlQ(), [EM_], GeraetTeil(he_, EM_, 'ding_hg'), False)
         k_ = rahmen.json_lesen(os.path.join(oe_, 'ding_hg', 'kanal.json'))[0] or {}
         kl_.append((k_.get('status'), k_.get('empfehlung') and k_['grund'] == 'Empfehlung: beste Startzeit %s' % k_['empfehlung']['start'][11:16], k_.get('stellt_hier'), len(he_.log)))
+    # GERAET_MELDET_V1: der ganze Lauf, von motor/meldet.json bis zum Kanal
+    Gf_, me_ = dict(_fs_testgeraet(), stellweg='ding_fs'), []
+    pm_ = os.path.join(rahmen.motor_ordner(), MELDET_DATEI)
+    for in_ in ({'fassung': MELDET_FASSUNG, 'stellwege': {'ding_fs': {'restzeit': 'sensor.test_fs_rest', 'fremd': 'sensor.y', 'programm': 'switch.x'}}}, {'fassung': 'X', 'stellwege': {'ding_fs': {'restzeit': 'sensor.test_fs_rest'}}}, {'fassung': MELDET_FASSUNG, 'stellwege': {'ding_fs': 3}}):
+        he_, oe_ = HaAttrappe(t0), tempfile.mkdtemp(dir=tmp)
+        for e_, v_ in (('button.test_fs_start', 'unknown'), ('sensor.test_fs_status', 'programmed'), ('sensor.test_fs_w', '0.0'), ('binary_sensor.test_fs_tuer', 'off'), ('binary_sensor.test_fs_mobil', 'on')):
+            he_.setze(e_, v_)
+        he_.setze('sensor.test_fs_rest', '2.5', unit_of_measurement='h')
+        rahmen.atomar(pm_, in_)
+        geraet_lauf(Gf_, he_, False, oe_, os.path.join(oe_, 'keine.json'), dt.datetime.fromtimestamp(he_.t, dt.timezone.utc), AnlQ(), [Gf_], GeraetTeil(he_, Gf_, 'ding_fs'), False)
+        k_ = rahmen.json_lesen(os.path.join(oe_, 'ding_fs', 'kanal.json'))[0] or {}
+        me_.append((meldet_lesen('ding_fs'), ((k_.get('teile') or {}).get('fernstart') or {}).get('dauer_min')))
+    os.remove(pm_)
+    chk('GM8 GERAET_MELDET_V1 der Treiber liest, welche Sensoren gemeint sind, und nennt die Dauer im Kanal; Fremdes und Kaputtes zaehlt nicht (%s, %s)' % (me_, k_.get('status')), me_ == [({'restzeit': 'sensor.test_fs_rest'}, 150.0), ({}, None), ({}, None)])
     motor_hg(h)
     he_, oe_ = HaAttrappe(t0), tempfile.mkdtemp(dir=tmp)
     motor_hg(he_, True)
@@ -10280,13 +10461,15 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     warte = {'quelle': 'Absicht', 'wort': 'aus', 'ab': rahmen.iso(T0), 'bis': rahmen.iso(T0 + dt.timedelta(hours=9)), 'zusatz': {'start': rahmen.iso(T0 + dt.timedelta(hours=1))}}
     los = dict(warte, wort='gern', zusatz={})
 
+    um_ = {}   # GERAET_MELDET_V1: dazu
+
     def lauf_(hh, dd, zz, so_, min_=1, anm=ANM, **setz):
         for k_, v_ in setz.items():
             hh.setze({'st': 'sensor.test_fs_status', 'pr': 'sensor.test_fs_prog', 'tuer': 'binary_sensor.test_fs_tuer', 'mobil': 'binary_sensor.test_fs_mobil', 'w': 'sensor.test_fs_w'}[k_], v_)
         hh.t += min_ * 60
         with open(os.path.join(mo_, 'lauf', 'zustand.json'), 'w', encoding='utf-8') as f_:
             json.dump({'laeuft': True, 'um': _iso_lokal(hh.t)}, f_)
-        dd.umfeld = {'anmeldung': anm}
+        dd.umfeld = dict({'anmeldung': anm}, **um_)
         dd.lesen(zz)
         n_ = len(hh.log)
         if dd.abweichung(so_, None, zz):
@@ -10461,6 +10644,99 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     ap_ = dict(ANM, fertig_bis=in_(8), von='popup')
     r_ = [bool(L_(zu_, pl_(60), anm=ap_, **AUS)[0]), zu_['g_einmal'].get('dauer_gemessen'), bool(L_(zu_, None, anm=ap_, st='on', pr='power_wash')[0]), bool(L_(zu_, None, anm=dict(ap_, fertig_bis=in_(3)), st='on', pr='eco')[0]), zu_['g_einmal'].get('dauer_gemessen'), zu_['g_einmal'].get('dauer_plan')]
     chk('LD9 LAUF_DAUER_V1 im Popup, umgewaehlt, gerade ohne Plan: die Dauer des alten Programms bleibt nicht haengen (%s)' % r_, r_ == [False, 240.0, False, False, 60.0, 60.0])
+    # GERAET_MELDET_V1, LAUF_MERKEN_V1: was das Geraet vor dem Start meldet
+    um_['meldet'] = {'restzeit': 'sensor.test_fs_rest', 'programm': 'sensor.test_fs_prog', 'temperatur': 'sensor.test_fs_grad'}
+
+    def gm_(z_, folge):   # (Minuten, Status, Programm, Restzeit, Grad, W)
+        for mi_, st_, pr_, re_, gr_, w_ in folge:
+            hh.setze('sensor.test_fs_rest', re_, unit_of_measurement='min'), hh.setze('sensor.test_fs_grad', gr_)
+            while mi_ > 0:
+                e_ = L_(z_, warte, min_=min(4, mi_), anm=None, st=st_, pr=pr_, w=str(w_), tuer='off', mobil='on')[1]
+                mi_ -= 4
+        return e_['teile']['fernstart']
+    vier_ = lambda f_: tuple(f_.get(x_) for x_ in ('programm', 'dauer_min', 'dauer_von', 'kwh'))   # noqa: E731
+    zl_, w65_, w50_ = von_({}), (4, 'programmed', 'comfort_wash', 152, 65, 0), (4, 'programmed', 'comfort_wash', 120, 50, 0)
+    laeuft_ = lambda m_, w_, g_=65: [(m_, 'in_use', 'comfort_wash', 30, g_, w_), (4, 'program_ended', 'no_program', 'unknown', 'unknown', 0)]   # noqa: E731
+    r_ = [vier_(gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w65_]))]
+    gm_(zl_, laeuft_(160, 600))
+    r_ += [zl_['g_laeufe'], vier_(gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w65_]))]
+    gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w50_] + laeuft_(120, 300, 50))
+    r_ += [vier_(gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w50_])), vier_(gm_(zl_, [w65_])), vier_(gm_(zl_, [(4, 'programmed', 'comfort_wash', 150, 60, 0)]))]
+    k_ = [x_['kwh'] for x_ in zl_['g_laeufe']]
+    chk('GM1 GERAET_MELDET_V1 die Dauer kommt schon vor dem ersten Lauf vom Geraet (152 min), danach mit dem, was es ueberzog; der Verbrauch vom gleich, sonst vom aehnlich eingestellten Lauf (%s)' % r_,
+        r_[0] == ('comfort_wash', 152.0, 'geraet', None) and [(x_['min'], x_['was']) for x_ in r_[1]] == [(160.0, {'programm': 'comfort_wash', 'restzeit': 152.0, 'temperatur': 65.0})] and 1.5 < k_[0] < 1.7 and 0.5 < k_[1] < 0.7
+        and r_[2] == ('comfort_wash', 160.0, 'geraet', k_[0]) and r_[3] == ('comfort_wash', 128.0, 'geraet', k_[1]) and r_[4][3] == k_[0] and r_[5][3] == k_[0])
+    zl_ = von_({})
+    gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w65_])
+    f_ = L_(zl_, warte, st='off', pr='no_program', w='0')[1]['teile']['fernstart']
+    hh.setze('sensor.test_fs_rest', 235, unit_of_measurement='min')
+    r_ = [vier_(f_)[:3], zl_['g_meldet']['was']['restzeit']]
+    zl_['g_programm']['geweckt'] = hh.t
+    L_(zl_, warte, st='programmed', pr='eco')
+    r_ += [zl_['g_meldet']['was']['restzeit'], meldet_gilt(zl_, 'eco', hh.t), meldet_gilt(zl_, 'comfort_wash', hh.t + MELDET_ALT_S + 60)]
+    zl_ = von_({})
+    gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w65_])
+    a_ = dict(ANM, seit=in_(0), von='erkannt')
+    r2_ = []
+    for st_, p__, re_ in (('off', 'no_program', 'unknown'), ('programmed', 'eco', 235), ('off', 'no_program', 'unknown'), ('programmed', 'comfort_wash', 'unknown'), ('off', 'no_program', 'unknown')):
+        hh.setze('sensor.test_fs_rest', re_, unit_of_measurement='min')
+        r2_.append(vier_(L_(zl_, warte, anm=a_, st=st_, pr=p__, w='0')[1]['teile']['fernstart'])[:3])
+    chk('GM2b GERAET_MELDET_V1 im Warten wieder eingeschaltet (zeigt Eco) oder die Restzeit fehlt kurz: Programm und Dauer bleiben (%s)' % r2_, r2_ == [('comfort_wash', 152.0, 'geraet')] * 5)
+    chk('GM2 GERAET_MELDET_V1 es schlaeft: gemerkt; von uns geweckt zeigt es sein Standardprogramm: nicht gemerkt; anderes Programm oder zu alt: gilt nicht (%s)' % r_, r_ == [('comfort_wash', 152.0, 'geraet'), 152.0, 152.0, {}, {}])
+    r_ = []
+    for f_ in ([w65_] + laeuft_(20, 600), [w65_, (60, 'in_use', 'comfort_wash', 30, 65, 600), (4, 'off', 'no_program', 'unknown', 'unknown', 0)], [w65_, (160, 'in_use', 'comfort_wash', 30, 65, 600), (4, 'off', 'no_program', 'unknown', 'unknown', 0)],
+               [(160, 'in_use', 'comfort_wash', 30, 65, 600), (4, 'program_ended', 'no_program', 0, 65, 0)], [w65_, (80, 'in_use', 'comfort_wash', 30, 65, 600), (4, 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable')] + laeuft_(76, 600)):
+        zl_ = von_({})
+        gm_(zl_, f_)
+        r_.append([(x_['min'], x_['kwh'] and round(x_['kwh'], 1)) for x_ in zl_.get('g_laeufe') or []])
+    chk('GM3 LAUF_MERKEN_V1 abgebrochen oder ohne Anfang: nicht gemerkt; ohne gemeldetes Ende nur mit der ganzen Dauer; ein Aussetzer stoert nicht (%s)' % r_, r_[:4] == [[], [], [(160.0, 1.6)], []] and len(r_[4]) == 1 and r_[4][0][0] >= 160)
+    zl_ = von_({})
+    for u_, x_ in (('h', 2.5), ('s', 9000), ('min', 150), (None, 150), ('min', 2000), ('min', 'unknown')):
+        hh.setze('sensor.test_fs_rest', x_, **({'unit_of_measurement': u_} if u_ else {}))
+        zl_.setdefault('r', []).append(meldet_werte({'restzeit': 'sensor.test_fs_rest', 'trocken': 'sensor.fehlt'}, {'sensor.test_fs_rest': hh.zustand('sensor.test_fs_rest')}))
+    chk('GM4 GERAET_MELDET_V1 Minuten, Stunden, Sekunden; ohne Einheit oder unglaubhaft: nichts (%s)' % zl_['r'], zl_['r'] == [{'restzeit': 150.0}] * 3 + [{}] * 3)
+    um_.clear()
+    zl_ = von_({})
+    gm_(zl_, [(4, 'on', 'eco', 235, 50, 0), w65_] + laeuft_(160, 600))
+    chk('GM5 GERAET_MELDET_V1 ohne Zuordnung: kein Merker, wie zuvor', not {'g_meldet', 'g_messung', 'g_laeufe', 'g_ohne_lauf'} & set(zl_))
+    lx_ = lambda w_, **k_: {'min': 100.0, 'kwh': w_, 'was': k_}   # noqa: E731
+    L2_ = {'g_laeufe': [lx_(1.0, programm='a', prognose=50, restzeit=90), lx_(0.5, programm='b', prognose=25, trocken='schrank'), lx_(0.9, programm='b', prognose=40, trocken='extra')]}
+    r_ = [lauf_erwartet(L2_, x_) for x_ in ({'programm': 'neu', 'prognose': 30.0}, {'programm': 'neu'}, {'programm': 'b', 'trocken': 'extra', 'restzeit': 60.0}, {'programm': 'b', 'trocken': 'schrank', 'temperatur': 40.0}, {'programm': 'a', 'restzeit': 10.0})]
+    chk('GM6 GERAET_MELDET_V1 nie gelaufenes Programm: die Prognose des Geraets, an den eigenen Laeufen geeicht; ohne sie nichts; Trockenstufe zaehlt; hoechstens die Haelfte drauf (%s)' % r_, r_ == [(None, 0.6), (None, None), (60.0, 0.9), (None, 0.5), (15.0, 1.0)])
+    chk('GM7 LAUF_MERKEN_V1 kaputte Merker werfen nicht', lauf_erwartet({'g_laeufe': ['x', {}, {'was': 1}]}, {'programm': 'a'}) == (None, None) and meldet_gilt({'g_meldet': {'was': 3}}, 'a', hh.t) == {} and laenge_erwartet({'g_laeufe': ['x', {'was': None}]}) == {}
+        and lauf_merken({'g_messung': 'x', 'g_ohne_lauf': 'y'}, hh.t, True, False, None) is None)
+    # FRIST_WAHL_V1
+    fz_ = {'fertig_regeln': [{'ab': '06:00', 'bis': '12:00'}, {'ab': '12:00', 'bis': '18:00'}, {'ab': '18:00', 'bis': '06:00'}]}
+    um9_ = dt.datetime(2026, 12, 26, 9, 14).timestamp()
+    zeig_ = lambda L__: [dt.datetime.fromtimestamp(x_).strftime('%d. %H:%M') for x_ in L__]   # noqa: E731
+    r_ = [zeig_(fristen_wahl(fz_, um9_, 152.0, um9_ + 166 * 60)), zeig_(fristen_wahl(fz_, um9_, 180.0)), zeig_(fristen_wahl(dict(fz_, start_zeiten=[['20:00', '23:00']]), um9_, 152.0)), fristen_wahl({'fertig_regeln': None}, um9_, 60.0), fristen_wahl(fz_, um9_, None)]
+    chk('FW1 FRIST_WAHL_V1 die anderen Zeiten der Regeln, die noch zu schaffen sind, auch mit den erlaubten Startzeiten (%s)' % r_, r_ == [['26. 18:00', '27. 06:00'], ['26. 18:00', '27. 06:00'], ['27. 06:00'], [], []])
+    r_ = [L_(von_(zm), dict(warte, zusatz=dict(warte['zusatz'], fristen=[['x', 5]] * 6)), st='programmed', pr='power_wash')[1]['teile']['einmal'].get('fristen')]
+    chk('FW2 FRIST_WAHL_V1 der Kanal gibt weiter, was der Plan zu den anderen Fristen sagt (%s)' % r_, r_ == [[['x', 5]] * 4])
+    r_ = []
+    for was_, z_ab in (('alt', None), ('neu', 1), ('ohne Angabe', 0), ('andere', 2)):
+        z_ = von_(zm)
+        ab__ = rahmen.iso(dt.datetime.fromtimestamp(hh.t + 60, dt.timezone.utc))
+        a_ = dict(ANM, von='erkannt', frist=in_(9), frist_ab=ab__)
+        zus_ = {} if z_ab == 0 else {'frist_ab': {None: None, 1: ab__, 2: in_(-9)}[z_ab]}
+        L_(z_, dict(warte, zusatz=dict(warte['zusatz'], **zus_)), anm=a_, st='programmed', pr='power_wash')
+        gp_ = (dd._E['teile'].get('einmal') or {}).get('geplant')
+        n_ = [len(L_(z_, dict(los, zusatz=zus_), min_=x_, anm=a_, st='programmed', pr='power_wash')[0]) for x_ in (4, 4, 4, 4, 60)]
+        r_.append((was_, gp_ is not None, n_))
+    chk('FW3 FRIST_WAHL_V1 ein Plan zur alten Frist startet nie, auch nicht nach einer Stunde, und nennt keine Startzeit; einer zur neuen startet gleich (%s)' % r_,
+        [(x_[1], sum(x_[2])) for x_ in r_] == [(False, 0), (True, 1), (True, 1), (False, 0)] and r_[1][2][0] == 1 and r_[2][2][0] == 0)
+    # LAENGE_V1: am Stecker, Lauf fuer Lauf so gemerkt, wie der Mensch ihn nannte
+    zl_, t_ = {}, 1e9
+    for i_, (la_, n_) in enumerate((('kurz', 10), ('lang', 40), ('kurz', 12))):
+        for m_ in range(3):
+            t_ += 240
+            lauf_merken(zl_, t_, False, False, 0.0, {'laenge': la_})
+        for m_ in range(n_):
+            t_ += 240
+            lauf_merken(zl_, t_, True, False, 600.0, {'laenge': la_})
+        lauf_merken(zl_, t_ + 240, False, True, 0.0, bis=t_ - 480)
+    r_ = laenge_erwartet(zl_)
+    chk('LL1 LAENGE_V1 kurz und lang gelernt, der Lauf endet, wo die Leistung zuletzt fiel (%s)' % r_, sorted(r_) == ['kurz', 'lang'] and (r_['kurz'][0], r_['lang'][0]) == (36.0, 148.0) and 0.3 < r_['kurz'][1] < 0.5 and 1.4 < r_['lang'][1] < 1.7)
     zz = von_(zm)
     r_ = [L_(zz, los, **AUS)[0], L_(zz, los, st='on', pr='eco')[0]]
     zg = copy.deepcopy(zz)   # Start gesendet
@@ -11041,6 +11317,23 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     chk('SE2 Anlauf nach Ruhe (40 W > 10 W) -> Stecker aus, phase erkannt (%s)' % e['grund'], e['soll'] == {'stecker': 'off'}
         and (e['teile'].get('einmal') or {}).get('phase') == 'erkannt')
     ze = e['zustand']
+    zm_, al_ = copy.deepcopy(ze), dict(ANM, seit=rahmen.iso(T0 + dt.timedelta(minutes=35)), laenge='kurz', dauer_min=60.0, dauer_von='laenge')   # LAENGE_V1: warten, laufen, fertig
+    for m_ in range(36, 220, 4):
+        los_ = m_ >= 60
+        e = ent(Gs, hw('on' if los_ else 'off', 500.0 if 64 <= m_ < 140 else 0.5), _zeile('gern', {}) if los_ else _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(minutes=60))}), zm_, anm=al_, t=T0 + dt.timedelta(minutes=m_))
+        zm_ = e['zustand']
+    r_ = []
+    for wa_, zz_ in (((), _zeile('frei')), (('frist_wahl',), _zeile('frei')), (('frist_wahl',), None), (('laenge',), None), (('frist_wahl',), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(minutes=50)), 'frist_ab': None}))):   # (Wahl?, was der Plan sagt)
+        zm_ = copy.deepcopy(ze)
+        aw_ = dict(ANM, seit=rahmen.iso(T0 + dt.timedelta(minutes=35)), fertig_bis=rahmen.iso(T0 + dt.timedelta(hours=14)), frist_ab=rahmen.iso(T0 + dt.timedelta(minutes=36)), dauer_min=60.0, **{x_: 'kurz' if x_ == 'laenge' else True for x_ in wa_})
+        aus_ = []
+        for m_ in (36, 40, 70, 778, 782):
+            e2 = ent(Gs, hw('off', 0.0), zz_, zm_, anm=anmeldung_eintrag({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'x': aw_}}, 'x')[0], t=T0 + dt.timedelta(minutes=m_))
+            zm_ = e2['zustand']
+            aus_.append(e2['soll']['stecker'])
+        r_.append(aus_)
+    chk('FW4 FRIST_WAHL_V1 die Steckdose: nannte der Mensch die Frist, wartet sie ohne Plan bis zum spaetesten Start (%s)' % r_, r_ == [['off', 'off', 'on', 'on', 'on']] + [['off'] * 4 + ['on']] * 4)
+    chk('LL2 LAENGE_V1 ein ganzer Lauf am Stecker steht mit seinem Namen im Kanal (%s, %s)' % (e['teile'].get('laengen'), zm_.get('g_laeufe')), 60 <= ((e['teile'].get('laengen') or {}).get('kurz') or [0])[0] <= 80 and 0.5 < e['teile']['laengen']['kurz'][1] < 0.75)
     e = ent(Gs, hw('off', 0.0), _zeile('frei'), ze, anm=None, t=T0 + dt.timedelta(minutes=33 + 3))
     chk('SE3 erkannt, noch keine Anmeldung -> bleibt aus', e['soll'] == {'stecker': 'off'})
     e = ent(Gs, hw('off', 0.0), _zeile('frei'), ze, anm=None, t=T0 + dt.timedelta(minutes=33 + EINMAL_PLAN_WARTE_MIN + 2))
@@ -12574,7 +12867,7 @@ MUTANTEN = [
     ('                if k_ in self._z and not isinstance(self._z[k_], dict):', '                if False:', 'LEISTUNG_V1: kaputter Merker'),
     ('        um = None if um is not None and um > t else um', '        um = um', 'LEISTUNG_V1: Uhr zurueckgestellt'),
     ("    if M['spaet'] is not None and t - frist > FRIST_ZU_SPAET_S and", "    if False and", 'FRIST_LUECKE_V1: Sofortstart nach der Luecke'),
-    ("    if wort in ('gern', 'vorladen') and ab_ is not None and (", "    if False and (", 'FRIST_LUECKE_V1: der alte Plan startet'),
+    ("    if wort in ('gern', 'vorladen') and ab_ is not None and 'frist_ab' not in zu_ and (", "    if False and (", 'FRIST_LUECKE_V1: der alte Plan startet'),
     ("(t < ab_ + FRIST_LUECKE_S or (", "(False or (", 'FRIST_LUECKE_V1: ein Plan ohne Startzeit gleich nach der neuen Frist'),
     (" or (_t((az.get('zusatz') or {}).get('start')) or t) < ab_ - FRIST_ZU_SPAET_S)", ")", 'FRIST_LUECKE_V1: der alte Plan startet nach zehn Minuten'),
     ("frist_ab=anm.get('frist_ab'), geplant_t=None,", "frist_ab=anm.get('frist_ab'),", 'FRIST_LUECKE_V1: der alte Start gilt ohne Plan weiter'),
@@ -12593,7 +12886,7 @@ MUTANTEN = [
     ("FRIST_LUECKE and not anm.get('fertig_bis') and", "FRIST_LUECKE and", 'FRIST_LUECKE_V1: eine feste Zeit rueckt weiter'),
     ("anm.get('von') != 'popup' and not popup_k and not dr_ and", "anm.get('von') != 'popup' and not dr_ and", 'FRIST_LUECKE_V1: eine Zeit aus dem Popup rueckt weiter'),
     ("update(seit=M.get('seit'), spaetester=_iso_lokal(M['spaet']))", "update(seit=M.get('seit'))", 'FRIST_LUECKE_V1: der Motor erfaehrt den spaetesten Start nicht'),
-    ("'frist_statt', 'frist_ab', 'dauer_min'", "'frist_statt', 'dauer_min'", 'FRIST_LUECKE_V1: frist_ab geht verloren'),
+    ("'frist_statt', 'frist_ab', 'frist_wahl', 'dauer_min'", "'frist_statt', 'frist_wahl', 'dauer_min'", 'FRIST_LUECKE_V1: frist_ab geht verloren'),
     (' or self._wartet_einmal(zustand):', ':', 'WARTET_LUECKE_V1: nach der Luecke laeuft die Maschine los'),
     (' and not spaet_) or', ') or', 'WARTET_LUECKE_V1: fehlt sie im Plan, bleibt sie fuer immer aus'),
     ("        M.update(phase='laeuft', start=t)   # sie laeuft jetzt an", "        pass   # sie laeuft jetzt an", 'WARTET_LUECKE_V1: der Plan ist wieder da und schaltet aus'),
@@ -12610,7 +12903,33 @@ MUTANTEN = [
     ("(FS_DAUER_ANTEIL if sst in FS_ENDE else 1.0)", "(0.0 if sst in FS_ENDE else 1.0)", 'LAUF_DAUER_V1: abgebrochen mit gemeldetem Ende zaehlt'),
     ("list(S_.get('schlaf') or FS_SCHLAF)] else None", "list(S_.get('schlaf') or FS_SCHLAF)] else t", 'LAUF_DAUER_V1: der Rest nach einer Unterbrechung zaehlt als ganzer Lauf'),
     ("L['pause'] <= 3 * FS_DAUER_LUECKE_S", "True", 'LAUF_DAUER_V1: eine lange Pause zaehlt mit'),
-    ("    if PG and 0 < (_zahl(anm.get('dauer_min')) or 0) <= 24 * 60:", "    if False:", 'LAUF_DAUER_V1: nach dem Umwaehlen rechnet die Frist mit der Dauer des alten Plans'),
+    ("steht_ and (not fs_programm(g) or not prog or jetzt_.get('programm') == prog)", "steht_", 'GERAET_MELDET_V1: wieder eingeschaltet vergisst es die Dauer des gewaehlten Programms'),
+    ("{'um': t, 'was': dict(alt, **W)}", "{'um': t, 'was': dict(W)}", 'GERAET_MELDET_V1: ein Aussetzer der Restzeit loescht sie'),
+    ("_t(zu_.get('frist_ab')) != ab_", "False", 'FRIST_WAHL_V1: der Plan zur alten Frist startet'),
+    ("anm.get('frist_wahl') or anm.get('laenge')", "anm.get('frist_wahl')", 'LAENGE_V1: nach der Antwort Kurz laesst die Steckdose ohne Plan los'),
+    ("gew_ = bool(anm.get('frist_wahl') or anm.get('laenge'))", "gew_ = False", 'FRIST_WAHL_V1: ohne Plan laesst die Steckdose trotz gewaehlter Frist los'),
+    ("if 0 <= t - (_zahl(m.get('um')) or 0.0) <= MELDET_ALT_S and (prog is None or was.get('programm') == prog) else {}", "if 0 <= t - (_zahl(m.get('um')) or 0.0) <= MELDET_ALT_S else {}", 'GERAET_MELDET_V1: die Restzeit eines anderen Programms gilt'),
+    ("0 <= t - (_zahl(m.get('um')) or 0.0) <= MELDET_ALT_S and", "0 <= t and", 'GERAET_MELDET_V1: Uraltes gilt'),
+    ("            if f is None or not FS_DAUER_MIN[0] <= x * f", "            f = f or 1.0\n            if not FS_DAUER_MIN[0] <= x * f", 'GERAET_MELDET_V1: ohne Einheit geraten'),
+    ("            f = {'min': 1.0, 'h': 60.0, 's': 1 / 60.0}.get(u)", "            f = {'min': 1.0, 'h': 1.0, 's': 1.0}.get(u)", 'GERAET_MELDET_V1: Stunden als Minuten'),
+    ("rest = round(rest + min(max([0.0] + mehr), LAUF_MEHR * rest), 1)", "pass", 'GERAET_MELDET_V1: was es zuletzt ueberzog, zaehlt nicht'),
+    ("min(max([0.0] + mehr), LAUF_MEHR * rest)", "max([0.0] + mehr)", 'GERAET_MELDET_V1: ein Ausreisser verlaengert ohne Grenze'),
+    ("    if K:\n        return rest, min(K)[2]", "    if K:\n        return rest, max(K)[2]", 'LAUF_MERKEN_V1: der unaehnlichste Lauf'),
+    ("return d + (0.0 if a.get('trocken') == b.get('trocken') else 1.0)", "return d", 'LAUF_MERKEN_V1: die Trockenstufe zaehlt nicht'),
+    ("if len(q) >= 2 and p > 0 else None", "if len(q) >= 9 and p > 0 else None", 'GERAET_MELDET_V1: die Prognose hilft nie'),
+    ("    if not M.get('ganz') or t - um_ > LAUF_LUECKE_S or not", "    if not", 'LAUF_MERKEN_V1: ein Lauf ohne Anfang zaehlt'),
+    ("not (zu_ende and (soll is None or m >= FS_DAUER_ANTEIL * soll) or soll is not None and m >= soll)", "False", 'LAUF_MERKEN_V1: abgebrochen zaehlt'),
+    ("    if not lesbar:\n        return\n    M = zn", "    M = zn", 'LAUF_MERKEN_V1: ein Aussetzer beendet den Lauf'),
+    ("            dev.umfeld['meldet'] = meldet_lesen(name)", "            pass", 'GERAET_MELDET_V1: der Treiber liest die Sensoren nicht'),
+    ("    E.update(((umfeld or {}).get('meldet') or {}).values())", "    pass", 'GERAET_MELDET_V1: die Sensoren werden nicht abgefragt'),
+    ("{'dauer_min': d_, 'dauer_von': 'geraet'} if d_ is not None else {}", "{}", 'GERAET_MELDET_V1: der Kanal nennt die Dauer nicht'),
+    ("if t + dauer_min * 60.0 <= x and (jetzt_fb", "if (jetzt_fb", 'FRIST_WAHL_V1: eine Frist, die nicht zu schaffen ist'),
+    ("(jetzt_fb is None or abs(x - jetzt_fb) >= 60)", "True", 'FRIST_WAHL_V1: die Frist, die schon gilt'),
+    (" and (not S or start_spaet(z, x - dauer_min * 60.0, t) is not None))", ")", 'FRIST_WAHL_V1: ohne die erlaubten Startzeiten'),
+    ("                    teile['einmal']['fristen'] = fr_[:4]", "                    pass", 'FRIST_WAHL_V1: der Kanal gibt es nicht weiter'),
+    ("                teile['laengen'] = le_", "                pass", 'LAENGE_V1: der Kanal nennt die Laeufe nicht'),
+    ("lauf_merken(zn, t, False, True, w, bis=M['unter_seit'])", "pass", 'LAENGE_V1: das Ende am Stecker fehlt'),
+    ("    if (PG or anm.get('dauer_von')) and 0 < (_zahl(anm.get('dauer_min')) or 0) <= 24 * 60:", "    if False:", 'LAUF_DAUER_V1: nach dem Umwaehlen rechnet die Frist mit der Dauer des alten Plans'),
     ("    M['dauer_gemessen'] = fs_dauer(g, zn, ", "    M['dauer_gemessen'] = M.get('dauer_gemessen') or fs_dauer(g, zn, ", 'LAUF_DAUER_V1: im Popup bleibt die Dauer des alten Programms haengen'),
     ("    dauer = max(dauer, M['dauer_gemessen'] or 0.0)", "    pass", 'LAUF_DAUER_V1: das Popup kennt die gemessene Dauer nicht'),
     ("    return max(L) if L and fs_programm(g) else None", "    return min(L) if L and fs_programm(g) else None", 'LAUF_DAUER_V1: der kuerzeste statt des laengsten'),

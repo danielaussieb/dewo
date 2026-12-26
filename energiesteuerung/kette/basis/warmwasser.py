@@ -654,9 +654,10 @@ def reicht_bis(d, S, r, zapf):
     return None
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschichte=None):
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschichte=None, zeigen=False):
     """alle Geraete nach Rang; jedes sieht nur die Sonne und den Platz am Hausanschluss, die das vorige uebrig laesst.
     -> ({id: Auskunft}, {id: neuer Merker}). Auskunft: wort, naechstes, grund, last (kWh je Viertel oder None), voraus, t_c, hygiene ...
+    zeigen: die App zeigt gerade nur an (NUR_ZEIGEN_V1), dann stehen Ladezeiten und Temperaturverlauf auch fuer ein Geraet da, das noch nicht eingeschaltet ist (WUERDE_LADEN_V1).
     scharf(stellweg) -> bool; weg = {'von', 'wieder', 'bis'} der Abwesenheit oder None; geschichte(entity, ab) -> [(Zeit, C | None)] oder None.
     Woerter: vorladen (mehr heizen bzw. freigeben, unabhaengig vom gemessenen Ueberschuss) \u00b7 frei (das Geraet regelt sich selbst) \u00b7 aus (gesperrt bis zur Untergrenze)."""
     A, M = {}, {}; S = [dict(s) for s in S]; da = S[0]['ab']
@@ -693,6 +694,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
         aus = 'frei' if d['weg'] == 'heben' or not darf_sperren(d) else 'aus'; w = lambda k: 'vorladen' if r['u'][k] else aus
         neu['u'], neu['u2'] = r['u'][:2] if stellt else ((0, 0) if d['weg'] == 'heben' else (1, 1)); neu['hyg'] = dict(hyg, faellig=fr is not None) if d['hygiene'] else None
         M[i_] = {k: v for k, v in neu.items() if v is not None}
+        wuerde = zeigen and not stellt and darf_sperren(d); rz = r if stellt or wuerde else rl   # WUERDE_LADEN_V1 (26.12.2026, Echtfall zweites Haus): sonst sah niemand vor dem Einschalten, was die App vorhat
         zaehlt = bool(d['messung']) and (jetzt - _zeit(neu['seit'])).total_seconds() >= PROFIL_TAGE * 86400
         rb = reicht_bis(d, S, r, zapf); voraus = [False] * n_plan
         for k, j in laeufe(r, S, n_plan):
@@ -701,8 +703,8 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
         a_ = {'stellweg': d['stellweg'], 'name': d['name'], 'weg': d['weg'], 'wort': w(0), 'naechstes': w(1), 'grund': nur or _satz(d, S, r, n_plan), 'naechster_grund': nur or _satz(d, S[1:], {k: v[1:] if isinstance(v, list) else v for k, v in r.items()}, n_plan - 1),
               'ziel_c': [d['hygiene']['c'] + HYG_UEBER_K if x == 2 else None for x in r['u'][:2]], 't_c': neu['t_c'], 't_quelle': 'gemessen' if neu['t_mess'] is not None else 'gerechnet', 'reicht_bis': None if rb is None else _iso(rb), 'kw': d['kw'],
               'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1), 'verbrauch_kwh_tag': round(sum(zapf), 1), 'verbrauch_quelle': quelle, 'stellt': stellt, 'gezaehlt': zaehlt,
-              'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': voraus if stellt else [], 'verlauf': [round(x, 1) for x in rl['t'][:n_plan]],
-              'ab': _iso(S[0]['ab']), 'laeufe': laeufe_liste(rl, S, n_plan) if stellt else [], 'profil': [round(x, 2) for x in zapf], 'hoch_c': d['hoch_c'], 'unter_c': untergrenze(d['eigen_c'], d['eigen_k']), 'warm': d['warm'], 'warm_c': d['warm_c']}
+              'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': voraus if stellt or wuerde else [], 'verlauf': [round(x, 1) for x in rz['t'][:n_plan]],
+              'ab': _iso(S[0]['ab']), 'laeufe': laeufe_liste(rz, S, n_plan) if stellt or wuerde else [], 'profil': [round(x, 2) for x in zapf], 'hoch_c': d['hoch_c'], 'unter_c': untergrenze(d['eigen_c'], d['eigen_k']), 'warm': d['warm'], 'warm_c': d['warm_c']}
         if d['hygiene']:
             a_['hygiene'] = {'frist': _iso(frist), 'geplant': None if r['erledigt'] is None else _iso(r['erledigt']), 'zuletzt': hyg.get('zuletzt'), 'wie': hyg.get('wie'), 'minuten': hyg.get('minuten'), 'c': d['hygiene']['c'], 'alle_tage': d['hygiene']['alle_tage'],
                              'nicht_erreicht': zu_lang, 'ueberfaellig': jetzt > frist}
@@ -817,6 +819,18 @@ def selbsttest():
     ok('Auskunft vollstaendig', a['stellt'] and a['wort'] in ('aus', 'vorladen') and a['t_c'] == 52.0 and a['grund'] and len(a['voraus']) == 96 and M_['probe']['stand'] == _iso(q0), a)
     A, _m = rechnen([dict(d, fuehler=None)], Z, {}, q0, S, 0.08, 96); ok('Boiler ohne Fuehler wird nie gesperrt', not A['probe']['stellt'] and A['probe']['wort'] == A['probe']['naechstes'] == 'frei', A)
     A, _m = rechnen([d], Z, {}, q0, S, 0.08, 96, lambda w: False); ok('nicht scharf: stellt nicht, zaehlt nicht als Vorhaben', not A['probe']['stellt'] and not any(A['probe']['voraus']))
+    B_, mz_ = rechnen([d], Z, {}, q0, S, 0.08, 96, lambda w: False, zeigen=True); C_, _m2 = rechnen([d], Z, {}, q0, S, 0.08, 96); x_, y_ = B_['probe'], C_['probe']
+    ok('WUERDE_LADEN_V1: zeigt die App nur an, stehen dieselben Ladezeiten da, als wuerde sie stellen', not x_['stellt'] and any(y_['voraus']) and x_['voraus'] == y_['voraus'] and x_['laeufe'] == y_['laeufe'] and x_['verlauf'] == y_['verlauf'], (x_['laeufe'], y_['laeufe']))
+    ok('WUERDE_LADEN_V1: gerechnet und gemerkt wird weiter, was das Geraet von selbst tut', x_['kwh_48h'] == A['probe']['kwh_48h'] and mz_ == _m and A['probe']['laeufe'] == [] and A['probe']['verlauf'] != y_['verlauf'], (x_['kwh_48h'], A['probe']['kwh_48h']))
+    ohne = lambda A_: {i_: {k: v for k, v in a_.items() if k not in ('voraus', 'laeufe', 'verlauf')} for i_, a_ in A_.items()}; gl_, un_ = [], []   # der Plan selbst darf davon nichts merken: zwei Geraete, der Strom gemessen und schon lange da
+    for weg_ in ('heben', 'sperren'):
+        for t_ in (46, 49, 52, 57):
+            L_ = [dict(welt(weg_, messung='sensor.strom'), id=i_, stellweg='ding_' + i_) for i_ in ('eins', 'zwei')]; m_ = {'dinge': {i_: {'seit': _iso(q0 - dt.timedelta(days=60))} for i_ in ('eins', 'zwei')}}
+            r_ = [rechnen(L_, zu(probe=t_, strom=0), m_, q0, S, 0.08, 96, (lambda w: False) if not st_ else None, zeigen=zg_) for st_, zg_ in ((False, True), (False, False), (True, False))]
+            gl_.append(ohne(r_[0][0]) == ohne(r_[1][0]) and r_[0][1] == r_[1][1] and all(a_['last'] is not None for a_ in r_[0][0].values())); un_.append([r_[0][0][i_][k] != r_[2][0][i_][k] for i_ in ('eins', 'zwei') for k in ('last', 'kwh_48h')])
+    ok('WUERDE_LADEN_V1: Last, Strommenge, Wort und Merker sind mit und ohne Anzeige dieselben, auch fuer das zweite Geraet', all(gl_), gl_)
+    ok('... und die Probe beisst: gestellt waere es eine andere Last und Menge', all(any(x[k] for x in un_) for k in range(4)), un_)
+    A, _m = rechnen([dict(d, fuehler=None)], Z, {}, q0, S, 0.08, 96, lambda w: False, zeigen=True); ok('WUERDE_LADEN_V1: was die App nie sperren wuerde, zeigt sie auch nicht', not any(A['probe']['voraus']) and A['probe']['laeufe'] == [], A['probe']['laeufe'])
     A, _m = rechnen([dict(d, kw='x'), dict(welt(), id='zwei')], Z, {}, q0, S, 0.08, 96); ok('ein kaputtes Geraet nimmt den anderen nichts', 'fehler' in A['probe'] and A['zwei'].get('wort'), A)
     eng = [dict(s, pv=min(s['pv'], 0.125)) for s in rows(q0.replace(hour=10))]; A, _m = rechnen([dict(welt(), id=x, rang=i) for i, x in enumerate(('eins', 'zwei'))], zu(probe=44), {}, q0.replace(hour=10), eng, 0.08, 96)
     ok('jede Sonne nur einmal', A['eins']['sonne_kwh_48h'] + A['zwei']['sonne_kwh_48h'] <= sum(s['pv'] for s in eng[:96]) + 0.11, (A['eins']['sonne_kwh_48h'], A['zwei']['sonne_kwh_48h'], sum(s['pv'] for s in eng[:96])))

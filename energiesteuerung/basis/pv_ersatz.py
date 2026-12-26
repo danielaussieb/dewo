@@ -13,13 +13,13 @@ Der Verteiler kappt Schnee an der Quelle (vt_10 schnee_anwenden) -- hier also ni
 Ausrichtung als Kompass (90 Ost, 180 Sued, 270 West); Open-Meteo zaehlt 0 = Sued, -90 = Ost, 90 = West -> azimut = kompass - 180.
 
 Kennwerte am Ding pv (Katalog, Einrichtung fragt nur ohne Prognose-Dienst): dach1_kwp .. dach6_kwp, dach1_neigung_grad .., dach1_richtung_grad ..,
-pv_verlust_pct (Vorgabe 14), pv_wr_kw (optional, Kappung). Ein Dach zaehlt, wenn sein kWp gesetzt und nicht 0 ist; Neigung/Richtung fehlen -> Befund.
+pv_verlust_pct (Vorgabe 14), pv_wr_kw (optional, Kappung aller Daecher zusammen); PV_WR_V1: dach<n>_wr = Nummer k seines Wechselrichters und wr<k>_kw dessen Grenze. Ein Dach zaehlt, wenn sein kWp gesetzt und nicht 0 ist; Neigung/Richtung fehlen -> Befund.
 Nur Standardbibliothek, rein (keine Uhr ausser Argument, kein Netz). zustand() wirft nie.
 """
 import datetime as _dt
 import math
 
-FASSUNG = 'PV_ERSATZ_V2'
+FASSUNG = 'PV_ERSATZ_V3'   # V3 (26.12.2026): PV_WR_V1 (Kappung je Wechselrichter)
 EID = 'sensor.es_pv_ersatz'
 DAECHER = 6   # PV_ERSATZ_V2 (21.12.2026): sechs statt drei -- Haeuser mit Ost/West/Sued, Garage und Gaube; je Dach eine Abfrage je Stunde
 VERLUST_VORGABE_PCT = 14.0   # Leitungen, Wechselrichter, Verschmutzung, Fehlanpassung: PVGIS-Vorgabe fuer kristalline Module
@@ -57,6 +57,32 @@ def daecher(kennwerte):
         else:
             D.append({'nr': i, 'kwp': kwp, 'neigung': ng, 'azimut': ((ri - 180.0 + 180.0) % 360.0) - 180.0})
     return D, B
+
+
+def kappen(je, kennwerte):
+    """PV_WR_V1, rein: je = {dach_nr: {stunde: Wh}} -> {stunde: Wh} der ganzen Anlage. Flaechen am selben Wechselrichter (dach<n>_wr = k) zusammen hoechstens wr<k>_kw;
+    kennt jede Flaeche die Grenze ihres Wechselrichters, sagt pv_wr_kw nichts Neues und gilt nicht, sonst begrenzt es wie bisher alles zusammen."""
+    k = kennwerte if isinstance(kennwerte, dict) else {}
+    G, grenze = {}, {}
+    for nr in je:
+        w = _zahl(k.get('dach%d_wr' % nr))
+        w = int(w) if w and w > 0 else 0
+        kw = _zahl(k.get('wr%d_kw' % w)) if w else None
+        G.setdefault(w, []).append(nr)
+        grenze[w] = kw * 1000.0 if kw and kw > 0 else None
+    alle = [set(x) for x in je.values()]
+    H = set.intersection(*alle) if alle else set()   # nur Stunden, die alle Daecher haben
+    out = {}
+    for h in H:
+        s = 0.0
+        for w, L in G.items():
+            x = sum(je[nr][h] for nr in L)
+            s += x if grenze[w] is None else min(x, grenze[w])
+        out[h] = s
+    wr = _zahl(k.get('pv_wr_kw'))
+    if wr is not None and wr > 0 and any(g is None for g in grenze.values()):
+        out = {h: min(x, wr * 1000.0) for h, x in out.items()}
+    return out
 
 
 def url(lat, lon, dach):
@@ -105,16 +131,13 @@ def zustand(antworten, kennwerte, jetzt, tz):
         vl = VERLUST_VORGABE_PCT if vl is None else vl
         if not 0 <= vl < 100:
             return tot('Verlust %s %% ausserhalb 0..99' % vl)
-        W = None
+        je = {}
         for d in D:
             a = (antworten or {}).get(d['nr'])
             if not isinstance(a, dict):
                 return tot('Dach %d: keine Antwort von Open-Meteo (%s)' % (d['nr'], type(a).__name__ if a is not None else 'fehlt'))
-            w = dach_wh(a, d, vl)
-            W = w if W is None else {h: W[h] + w[h] for h in W if h in w}   # nur Stunden, die alle Daecher haben
-        wr = _zahl(k.get('pv_wr_kw'))
-        if wr is not None and wr > 0:
-            W = {h: min(x, wr * 1000.0) for h, x in W.items()}
+            je[d['nr']] = dach_wh(a, d, vl)
+        W = kappen(je, k)
         a0 = _dt.datetime.combine(jetzt.astimezone(tz).date(), _dt.time(0), tzinfo=tz).timestamp()
         a1 = _dt.datetime.combine(jetzt.astimezone(tz).date() + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz).timestamp()
         heute = sum(x for h, x in W.items() if a0 <= h < a1) / 1000.0
@@ -177,6 +200,12 @@ def selbsttest():
     K2 = dict(K, dach2_kwp=5, dach2_neigung_grad=90, dach2_richtung_grad=90, pv_wr_kw=12)
     z2 = zustand({1: om(), 2: om()}, K2, jetzt, tz)
     ck(z2['attributes']['wh_period']['2026-06-21T10:00:00+02:00'] == 12000.0 and z2['attributes']['daecher'] == 2, 'zwei Daecher, Kappung am WR 12 kW')
+    um10 = lambda k_: zustand({1: om(), 2: om()}, k_, jetzt, tz)['attributes']['wh_period']['2026-06-21T10:00:00+02:00']   # ungekappt 8600 + 4300 Wh
+    ck(um10(dict(K2, pv_wr_kw=None)) == 12900.0 and um10(dict(K2, pv_wr_kw=None, dach1_wr=1, wr1_kw=6)) == 10300.0, 'PV_WR_V1: ein Wechselrichter kappt nur seine Flaeche')
+    ck(um10(dict(K2, pv_wr_kw=None, dach1_wr=1, dach2_wr=1, wr1_kw=6)) == 6000.0 and um10(dict(K2, pv_wr_kw=None, dach1_wr=1, dach2_wr=2, wr1_kw=6, wr2_kw=3)) == 9000.0, 'PV_WR_V1: zwei Flaechen an einem zaehlen zusammen, an zweien jede fuer sich')
+    ck(um10(dict(K2, pv_wr_kw=5, dach1_wr=1, dach2_wr=2, wr1_kw=6, wr2_kw=3)) == 9000.0 and um10(dict(K2, pv_wr_kw=5, dach1_wr=1, wr1_kw=6)) == 5000.0 and um10(dict(K2, pv_wr_kw=5, dach1_wr=1, dach2_wr=2, wr1_kw=6, wr2_kw=0)) == 5000.0,
+       'PV_WR_V1: die Grenze fuer alle zusammen gilt nur, solange eine Flaeche ohne eigene Grenze ist')
+    ck(um10(dict(K2, dach1_wr=0, dach2_wr=0, wr1_kw=1)) == 12000.0, 'PV_WR_V1: ohne Zuordnung wie bisher')
     D, B = daecher(K2)
     ck(D[1]['azimut'] == -90.0 and D[0]['azimut'] == 0.0, 'Kompass -> Open-Meteo: Ost -90, Sued 0')
     ck('azimuth=-90.0' in url(50.0, 10.0, D[1]) and 'tilt=90.0' in url(50.0, 10.0, D[1]) and 'forecast_days=8' in url(50.0, 10.0, D[1]), 'url je Dach')

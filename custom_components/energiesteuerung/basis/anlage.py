@@ -253,7 +253,7 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
                  Eintrag im Standort kosten (auch an einem Katalog vor V37). OPTIMIERUNG False: ziel('optimierung') immer kosten, pruefe() nennt einen
                  anderen Eintrag des Standorts. Ohne Overlay, ohne einstellungen, ohne die neuen Felder: jede Funktion Ergebnis fuer Ergebnis wie V22.
 """
-import contextlib, functools, json, math, os, pickle, re, sys, threading, unicodedata
+import contextlib, functools, hashlib, json, math, os, pickle, re, sys, threading, time, unicodedata
 
 
 def _norm_laden(name='norm'):
@@ -289,10 +289,11 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V51'   # V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V52'   # V52 (26.12.2026): PV_WR_V1 (Wechselrichter je Modulflaeche). V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
+PV_WR = True   # PV_WR_V1 (26.12.2026): Kennwerte dach<n>_wr und wr<k>_{name,kw,mess} am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Wechselrichter je Flaeche
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
 VERKNUEPFT = True   # VERKNUEPFT_V1 (22.12.2026): das Overlay der App setzt auch den Kennwert speicher (wohin ein Erzeuger heizt) -- Rueckweg sed -i 's/^VERKNUEPFT = True/VERKNUEPFT = False/'
 ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
@@ -325,14 +326,16 @@ def ordner():
 
 def _lade(name):
     p = os.path.join(ordner(), name)
-    if p not in _C:
+    x = _C.get(p)   # ein anderer Faden darf _C jederzeit leeren (neu_laden)
+    if x is None:
         try:
             with open(p, encoding='utf-8') as f:
-                _C[p] = json.load(f)
-            if name == 'anlage.json': _C[p] = _rollen_aus_text(_C[p])   # KUEHLT_TEXT_V1
+                x = json.load(f)
+            if name == 'anlage.json': x = _rollen_aus_text(x)   # KUEHLT_TEXT_V1
+            _C[p] = x
         except FileNotFoundError:
             raise FileNotFoundError('anlage: %s fehlt -- ohne Katalog und Zuordnung kennt der Rechner keine Entity' % p) from None
-    return _C[p]
+    return x
 
 
 KUEHLT_TEXT = True   # KUEHLT_TEXT_V1 (24.12.2026) -- Rueckweg: sed -i 's/^KUEHLT_TEXT = True/KUEHLT_TEXT = False/' basis/anlage.py
@@ -3932,7 +3935,7 @@ def merge_app(basis, overlay, kat=None):
                     elif isinstance(ziel_[0].get('kennwerte'), dict):
                         ziel_[0]['kennwerte'].pop('speicher', None)
                     continue
-                if p == 'pv' and e.get('wort') is True and isinstance(n, str) and re.match(r'dach\d+_name\Z', n) and isinstance(v, str) and len(v) <= 40:   # DACH_NAME_V1: nur fuer die Anzeige, '' = kein Name
+                if p == 'pv' and e.get('wort') is True and isinstance(n, str) and (re.match(r'(dach|wr)\d+_name\Z', n) and isinstance(v, str) and len(v) <= 40 or re.match(r'wr\d+_mess\Z', n) and isinstance(v, str) and len(v) <= 255):   # DACH_NAME_V1, PV_WR_V1: nur fuer die Anzeige, '' = kein Name
                     if not isinstance(ziel_[0].get('kennwerte'), dict):
                         ziel_[0]['kennwerte'] = {}
                     ziel_[0]['kennwerte'][n] = v
@@ -5582,21 +5585,87 @@ def _nachlesen(L, R_NAMEN, FN, eig, hinten, k, richtung, liste=False, zweit=None
 
 
 _MERKEN = threading.local()
+_SUCHE = []   # SUCHE_MERKEN_V1: die letzten Suchen [(ganz, gestalt, Zeit der Rechnung, Ergebnis)], die zuletzt gebrauchte zuerst
+SUCHE_S, SUCHE_N = 300, 4
+_SUCHE_AT = ('friendly_name', 'unit_of_measurement', 'device_class', 'state_class', 'options')   # mehr liest die Suche nicht von einem Zustand (dazu die Zusatzangabe aus norm.attribut_von)
+_SUCHE_LEISTUNG = ('W', 'kW', 'MW', 'mW', 'GW')
 
 
 @contextlib.contextmanager
-def kandidaten_merken():
+def kandidaten_merken(lange=0):
     """VORSCHLAG_FLOTT_V1 (22.12.2026): im Block rechnet _kandidaten fuer dieselben Objekte zustaende und geraete nur einmal -- die Einrichtung fragt je Seite dreimal
     dasselbe (vorschlag, vorschlag_geraete, vorschlag). Jeder Aufrufer bekommt eigene Kopien. Bedingung: zustaende, geraete, Katalog und die Schalter
-    dieser Datei (FREMD_NAMEN) aendern sich im Block nicht. Je Faden; verschachtelt gilt der aeussere Block."""
+    dieser Datei (FREMD_NAMEN) aendern sich im Block nicht. Je Faden; verschachtelt gilt der aeussere Block.
+    lange (SUCHE_MERKEN_V1): auch ueber den Block hinaus, nach dem Inhalt statt nach dem Objekt (_suche_lange); so viele Sekunden, wenn sich nur Zahlen bewegt haben. Nur, wo ein
+    Faden zugleich rechnet."""
     if getattr(_MERKEN, 'd', None) is not None:
         yield
         return
     _MERKEN.d = {}
+    _MERKEN.lange = lange
     try:
         yield
     finally:
         _MERKEN.d = None
+
+
+def _suche_inhalt(zustaende, geraete, ohne_fach):
+    """SUCHE_MERKEN_V1, rein: -> (gestalt, ganz), zwei Pruefsummen ueber alles, was _kandidaten_rechnen liest. ganz: mit jedem Messwert. gestalt: ohne die Zahlen, aber mit dem, was an
+    ihnen haengt -- ob es eine Zahl ist, ob ein Wert fehlt und in welchen Bereichen des Katalogs er liegt (ausser bei Leistungen: die wechseln staendig ihr Vorzeichen)."""
+    KAT = katalog()
+    K = KAT['eintraege']
+    bekannt = {x.lower() for e in K.values() if isinstance(e, dict) and isinstance(e.get('zustand_text'), dict) for x in e['zustand_text'].get('bekannt') or ()}
+    grenzen = {}
+
+    def lage(x, u):
+        if u in _SUCHE_LEISTUNG:
+            return None
+        if u not in grenzen:
+            G_ = {}
+            for k, e in K.items():
+                b = e.get('bereich') if isinstance(e, dict) and e.get('gruppe') == 'rolle' else None
+                if e.get('einheit') is not None and isinstance(b, list) and len(b) == 2:
+                    um = None if _einheit(u) == _einheit(e['einheit']) else norm_umrechenbar(k, u, e)
+                    if um is not None or _einheit(u) == _einheit(e['einheit']):
+                        G_[(e['einheit'], tuple(b))] = um
+            grenzen[u] = [(um, b) for (_e, b), um in G_.items()]
+        return [(b[0] is not None and w < b[0], b[1] is not None and w > b[1], b[1] is not None and -w > b[1]) for um, b in grenzen[u] for w in [um(x) if um is not None else x]]
+
+    def lesen(st, u):
+        if st is None or str(st) in _TOT:
+            return str(st)
+        try:
+            x = float(str(st))
+        except ValueError:
+            return str(st).strip().lower() if str(st).strip().lower() in bekannt else 'text'
+        return lage(x, u if isinstance(u, str) else None) if math.isfinite(x) else 'text'
+    L, W = [], []
+    grad = temperatur_einheit(zustaende)
+    for eid in sorted(x for x in zustaende if isinstance(x, str)):
+        s = zustaende[eid]
+        if not isinstance(s, dict):
+            L.append((eid, None))
+            continue
+        at = s.get('attributes') if isinstance(s.get('attributes'), dict) else {}
+        a = _norm.attribut_von(eid) if _norm is not None else None
+        L.append((eid, [at.get(n) for n in _SUCHE_AT], lesen(s.get('state'), at.get('unit_of_measurement')), lesen(at.get(a), grad) if a else None))
+        W.append((s.get('state'), at.get(a) if a else None))
+    summe = lambda *x: hashlib.md5(json.dumps(x, sort_keys=True, default=repr).encode('utf-8', 'surrogatepass')).hexdigest()
+    G = {k: v for k, v in geraete.items() if k != 'um'} if isinstance(geraete, dict) else geraete
+    gestalt = summe(L, G, KAT, ohne_fach, grad, [FREMD_NAMEN, NORM, NORM_KANDIDATEN, ZUSTAND_TEXT, _norm is not None and _norm.ATTRIBUT])
+    return gestalt, summe(gestalt, W)
+
+
+def _suche_lange(zustaende, fach, geraete, lange):
+    """SUCHE_MERKEN_V1 (26.12.2026, "wieso steht im Einstellungsmenue so oft ein Moment"): dieselbe Suche ueber alle Werte des Hauses lief bei jedem Klick neu. -> pickle.
+    Mit genau denselben Zustaenden gilt sie weiter; haben sich nur Zahlen bewegt, hoechstens lange Sekunden seit der Rechnung (auch, wenn an den Zahlen eine Vorwahl haengt: zwei Zaehler mit demselben Stand). Ein neues oder umbenanntes Geraet, eine andere Einheit, ein Wert, der
+    fehlt oder wieder da ist, rechnet sofort neu. Gemerkt wird nur, was zur Wahl steht: jede Eingabe prueft der Aufrufer weiter am Zustand von jetzt."""
+    gestalt, ganz = _suche_inhalt(zustaende, geraete, fach is None)
+    jetzt = time.monotonic()
+    x = next((x for x in _SUCHE if x[0] == ganz), None) or next((x for x in _SUCHE if x[1] == gestalt and 0 <= jetzt - x[2] < lange), None)
+    x = x or (ganz, gestalt, jetzt, pickle.dumps(_kandidaten_rechnen(zustaende, fach, geraete), pickle.HIGHEST_PROTOCOL))
+    _SUCHE[:] = ([x] + [y for y in _SUCHE if y[0] != x[0]])[:SUCHE_N]
+    return x[3]
 
 
 def _kandidaten(zustaende, fach=None, geraete=None):
@@ -5606,7 +5675,8 @@ def _kandidaten(zustaende, fach=None, geraete=None):
         return _kandidaten_rechnen(zustaende, fach, geraete)
     k = (id(zustaende), id(geraete), fach is None)
     if k not in d:
-        d[k] = (zustaende, geraete, pickle.dumps(_kandidaten_rechnen(zustaende, fach, geraete), pickle.HIGHEST_PROTOCOL))   # die Objekte bleiben gehalten: ihre id gilt weiter
+        lange = getattr(_MERKEN, 'lange', 0)
+        d[k] = (zustaende, geraete, pickle.dumps(_kandidaten_rechnen(zustaende, fach, geraete), pickle.HIGHEST_PROTOCOL) if not lange else _suche_lange(zustaende, fach, geraete, lange))   # die Objekte bleiben gehalten: ihre id gilt weiter
     return pickle.loads(d[k][2])
 
 
@@ -7569,6 +7639,33 @@ def selftest():
                 ck((eins_, drei_, vier_) == (1, 3, 4), 'V39: im Block je (Zustaende, Geraete) einmal gerechnet, danach frisch %s' % ((eins_, drei_, vier_),))
                 ck(a2 == VG and a3 == vorschlag(Z6, G6) and a4 == vorschlag(Z6) and not any(a5.values()) and a1 != a3, 'V39: gemerkt = frisch gerechnet, eine Aenderung am Ergebnis trifft nur den, der sie macht')
                 ck(halt_ and faden_ == 1 and leer_, 'V39: Objekte gehalten, ein anderer Faden rechnet selbst, nach einer Ausnahme ist nichts gemerkt %s' % ((halt_, faden_, leer_),))
+                n_ = []; uhr_ = [1000.0]; alt_ = (globals()['time'], list(_SUCHE))   # SUCHE_MERKEN_V1
+                Z7_ = dict(Z6, **{'sensor.suche_soc': {'state': '55', 'attributes': {'friendly_name': 'Hausakku Ladestand', 'unit_of_measurement': '%', 'device_class': 'battery'}},
+                                  'sensor.suche_w': {'state': '900', 'attributes': {'friendly_name': 'PV Leistung', 'unit_of_measurement': 'W', 'device_class': 'power'}}})
+                neu_ = lambda e_, st_=None, **at_: dict(Z7_, **{e_: dict(Z7_[e_], state=Z7_[e_]['state'] if st_ is None else st_, attributes=dict(Z7_[e_]['attributes'], **at_))})
+
+                def suche_(Z_, G_=G6, lange=SUCHE_S):
+                    n0_ = len(n_)
+                    with kandidaten_merken(lange=lange):
+                        r_ = vorschlag(dict(Z_), json.loads(json.dumps(G_)))
+                    return len(n_) - n0_, r_
+                try:
+                    globals()['_kandidaten_rechnen'] = lambda *a: (n_.append(1), kern_(*a))[1]
+                    globals()['time'] = type('Uhr', (), {'monotonic': staticmethod(lambda: uhr_[0])}); _SUCHE.clear()
+                    s_ = [suche_(Z7_), suche_(Z7_), suche_(neu_('sensor.suche_soc', '56')), suche_(neu_('sensor.suche_w', '-3')), suche_(Z7_, dict(G6, um='spaeter'))]
+                    einzeln_ = lambda *a_: (_SUCHE.clear(), suche_(Z7_), suche_(*a_))[2]   # sonst verdraengt ein Fall den Fund, an dem sich der naechste misst
+                    s2_ = {'Name': einzeln_(neu_('sensor.suche_soc', friendly_name='Auto Ladestand')), 'Einheit': einzeln_(neu_('sensor.suche_soc', unit_of_measurement='kWh')), 'ohne Wert': einzeln_(neu_('sensor.suche_soc', 'unavailable')), 'Leistung ohne Wert': einzeln_(neu_('sensor.suche_w', 'unavailable')),
+                           'ausserhalb': einzeln_(neu_('sensor.suche_soc', '4711')), 'Text': einzeln_(neu_('sensor.suche_soc', 'voll')), 'neu': einzeln_(dict(Z7_, **{'sensor.suche_2': Z7_['sensor.suche_soc']}))}
+                    f2_ = {'Name': neu_('sensor.suche_soc', friendly_name='Auto Ladestand'), 'ohne Wert': neu_('sensor.suche_soc', 'unavailable'), 'ausserhalb': neu_('sensor.suche_soc', '4711')}
+                    f2_ = [x_ for x_, Z_ in f2_.items() if s2_[x_][1] != vorschlag(Z_, G6)]
+                    s3_ = einzeln_(Z7_, dict(G6, geraete=dict(G6['geraete'], suche={'name': 'Neues Geraet'})))
+                    _SUCHE.clear(); suche_(Z7_); uhr_[0] += SUCHE_S - 1; s4_ = suche_(neu_('sensor.suche_soc', '57'))[0]; uhr_[0] += 2
+                    s5_ = (suche_(Z7_)[0], suche_(neu_('sensor.suche_soc', '57'))[0], suche_(neu_('sensor.suche_soc', '58'))[0], suche_(Z7_, lange=0)[0], len(_SUCHE) <= SUCHE_N)
+                finally:
+                    globals()['_kandidaten_rechnen'] = kern_; globals()['time'] = alt_[0]; _SUCHE[:] = alt_[1]
+                ck([x_[0] for x_ in s_] == [1, 0, 0, 0, 0] and all(x_[1] == s_[0][1] for x_ in s_), 'SUCHE_MERKEN_V1: gleicher Inhalt oder nur andere Zahlen wird nicht neu gesucht %s' % [x_[0] for x_ in s_])
+                ck(all(x_[0] == 1 for x_ in s2_.values()) and s3_[0] == 1 and not f2_, 'SUCHE_MERKEN_V1: anderer Name, andere Einheit, ohne Wert, ausserhalb des Bereichs, neues Geraet: sofort neu und richtig %s %s' % ({y_: x_[0] for y_, x_ in s2_.items()}, f2_))
+                ck((s4_, s5_) == (0, (0, 1, 0, 1, True)), 'SUCHE_MERKEN_V1: nur andere Zahlen gelten hoechstens SUCHE_S ab der Rechnung, genau die gerechneten Zustaende weiter, ohne lange nie %s' % ((s4_, s5_),))
                 ck([_trifft(w_, ' pv leistung heute ') for w_ in ('pv', 'leist', 'eistung', 'p', '', '=pv')] == [True, True, False, False, False, True]
                    and [_enthaelt(w_, ' pv leistung heute ') for w_ in ('eistung', '=eistung', '=leistung', 'v', 'pv leist', 'v leist', '', '*heut')] == [True, False, True, False, True, False, False, True], 'V39: Suchmuster')
                 ck(sorted(VG) == sorted(T) and all(VG[t]['rollen'] == T[t]['rollen'] and VG[t]['text'] == T[t]['text'] for t in T), 'V6: je Teil ein Eintrag mit Text und Rollen')
@@ -9963,6 +10060,12 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     (" + ('verbrauch', 'consum', 'load', 'last ', 'haus')) else None", ') else None', 'ZWEI_MARKEN_V1: der Verbrauch im Haus sagt, dass es derselbe ist'),
     ("pv(x[6].replace('modul', ''))", 'pv(x[6])', 'ZWEI_MARKEN_V1: ein Modul der Lueftung ist ein PV-Modul'),
     (' and min(trifft(w, w2), trifft(w2, w)) <', ' and trifft(w, w2) <', 'ZWEI_MARKEN_V1: zwei fast gleiche Zahlen der einen treffen dieselbe'),
+    ("0 <= jetzt - x[2] < lange), None)", "True), None)", 'SUCHE_MERKEN_V1: alte Zahlen gelten fuer immer'),
+    ("    x = x or (ganz,", "    x = x and (x[0], gestalt, jetzt, x[3]) or (ganz,", 'SUCHE_MERKEN_V1: jeder Klick verlaengert die Frist'),
+    ("    x = x or (ganz,", "    x = x and (ganz,) + x[1:] or (ganz,", 'SUCHE_MERKEN_V1: alte Zahlen gelten als gerechnet fuer die neuen'),
+    ("[at.get(n) for n in _SUCHE_AT], lesen(", "[at.get(n) for n in _SUCHE_AT[1:]], lesen(", 'SUCHE_MERKEN_V1: ein neuer Name zaehlt nicht'),
+    ("            return str(st)\n        try:\n            x = float(str(st))\n        except ValueError:", "            return None\n        try:\n            x = float(str(st))\n        except ValueError:", 'SUCHE_MERKEN_V1: ohne Wert faellt nicht auf'),
+    ("return lage(x, u if isinstance(u, str) else None) if math.isfinite(x)", "return None if math.isfinite(x)", 'SUCHE_MERKEN_V1: der Bereich zaehlt nicht'),
     ('< min(2, max(1, min(', '< min(1, max(1, min(', 'ZWEI_MARKEN_V1: morgens derselbe Tag'),
     ("('ohmpilot', 'thor', 'plug',", "('thor',", 'ZWEI_MARKEN_V1: der Ohmpilot ist ein Wechselrichter'),
     (" for t in (name(g), modell(g)))))", " for t in (name(g),))))", 'ZWEI_MARKEN_V1: OpenDTU nennt den Typ nur im Modell'),

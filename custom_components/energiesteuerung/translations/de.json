@@ -121,6 +121,10 @@
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
         "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\n{leer}\n\n{bisher}"
       },
+      "dach_wr": {
+        "title": "\u2600\ufe0f Wechselrichter",
+        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer."
+      },
       "verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
         "description": "{pruefen}**Wie viel verbraucht deine Heizung in einem Jahr?** Die Zahl steht auf der letzten Jahresabrechnung oder Tankrechnung, bei Holz reicht eine Sch\u00e4tzung. Daraus rechnet die App, wie viel W\u00e4rme das Haus bei K\u00e4lte braucht. Einen Kaminofen, der nur einen Raum heizt, z\u00e4hle nicht mit.\n\n{heute}",
@@ -242,7 +246,10 @@
       "griff_null": "Diese Einstellung l\u00e4sst 0 nicht zu (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
+      "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
+      "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
+      "wr_ohne": "H\u00e4ngt keine Fl\u00e4che an ihm, entfernt die App diesen Wechselrichter. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
@@ -667,6 +674,7 @@
           "anlage_verbrauch": "\ud83d\udd25 Verbrauch der Heizung",
           "anlage_waerme": "\ud83d\udebf Was den Warmwasserspeicher heizt",
           "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
+          "anlage_pv": "\u2600\ufe0f Solarfl\u00e4chen und Wechselrichter",
           "anlage_prognose": "\u2600\ufe0f Solar-Prognose",
           "anlage_dach": "\u2600\ufe0f Solarmodule",
           "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
@@ -679,6 +687,7 @@
           "anlage_verbrauch": "\u00d6l, Gas, Holz oder Strom im Jahr \u2013 daraus rechnet die App den W\u00e4rmebedarf",
           "anlage_waerme": "Zum Beispiel W\u00e4rmepumpe, Holzkessel, Pufferspeicher oder Solarthermie",
           "anlage_angaben": "Strompreis, Stromverbrauch, Warmwasser und andere Zahlen",
+          "anlage_pv": "Jede Modulfl\u00e4che mit ihrem Wechselrichter",
           "anlage_prognose": "Woher sie kommt \u2013 und deine Module: Leistung, Neigung, Richtung",
           "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
           "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
@@ -727,7 +736,22 @@
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+      },
+      "anlage_pv": {
+        "title": "\u2600\ufe0f PV-Anlage",
+        "description": "W\u00e4hle eine Fl\u00e4che oder einen Wechselrichter.",
+        "data": {
+          "was": "Was m\u00f6chtest du \u00e4ndern?"
+        }
+      },
+      "anlage_flaeche": {
+        "title": "\u2600\ufe0f {name}",
+        "description": "- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n- **Wechselrichter:** Fl\u00e4chen am selben Ger\u00e4t bringen zusammen h\u00f6chstens so viel, wie es kann.\n\n{gemessen}"
+      },
+      "anlage_wr": {
+        "title": "\u2600\ufe0f {name}",
+        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer."
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
@@ -861,6 +885,8 @@
       "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
+      "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
+      "wr_ohne": "H\u00e4ngt keine Fl\u00e4che an ihm, entfernt die App diesen Wechselrichter. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",

@@ -168,7 +168,7 @@ def z4b_drossel(E, out, f_, k=0):
         if (R.get('auto') or [0.0] * N)[k] > 1e-9:   # wie im Wasserfall: laedt das Auto, gilt keine Drossel
             return None, 'Laden frei: das Auto nimmt gerade von der Sonne'
         _nl = R.get('netzladen') or [0.0] * N   # nach dem gemeinsamen Plan steckt das Netzladen in akku_ein -- es ist keine Sonne, auf die er warten kann
-        w = laden_spaet_w(E, [max(0.0, u - _nl[k + i] / DT_H) for i, u in enumerate(ueb)], [x / DT_H for x in R['pv'][k:]], _sj, E['deckel_pct'] / 100.0 * _kp, _kp, R.get('auto') or [0.0] * N)
+        w = laden_spaet_w(E, [max(0.0, u - _nl[k + i] / DT_H) for i, u in enumerate(ueb)], [x / DT_H for x in R['pv'][k:]], _sj, E['deckel_pct'] / 100.0 * _kp, _kp, R.get('auto') or [0.0] * N, akku_stark())
         return w, ('Laden zuegig: die Sonne reicht spaeter nicht sicher (Platz %.1f kWh, %.1f kWh Ueberschuss im Plan)' % (rest_dc, s) if w is None else
                    'Laden spaeter: Platz %.1f kWh, die Sonne danach reicht auch zur Haelfte (%.1f kWh Ueberschuss im Plan)' % (rest_dc, s) if w <= Z4B_DROSSEL_MIN_W else
                    'Laden sanft: %.0f W von %.1f kW, Platz %.1f kWh bis zum Abend' % (w, ueb[0], rest_dc))

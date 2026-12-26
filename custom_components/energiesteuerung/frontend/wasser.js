@@ -36,8 +36,8 @@ const womit = (x) => (x.sonne >= 0.9 ? "mit Sonne" : (x.sonne >= 0.1 ? "teils mi
 export function satz(g) {
   if (g.fehler) return "Die App kann dieses Ger\u00e4t gerade nicht einplanen. Es regelt sich selbst.";
   const S = [], L = Array.isArray(g.laeufe) ? g.laeufe : [];
-  if (g.stellt === false) return "Die App plant dieses Ger\u00e4t, schaltet es aber noch nicht.";
   const v = L.find((x) => !x.legionellen);
+  if (g.stellt === false) return "Die App plant dieses Ger\u00e4t, schaltet es aber noch nicht." + (v ? " Sie w\u00fcrde " + (v.ab <= g.ab ? "jetzt bis " : tagWort(v.ab, g.ab) + " " + teile(v.ab).uhr + " bis ") + (tagWort(v.bis, g.ab) !== tagWort(v.ab, g.ab) ? tagWort(v.bis, g.ab) + " " : "") + teile(v.bis).uhr + " " + womit(v) + " laden." : "");   // WUERDE_LADEN_V1
   if (v) {
     const jetzt = v.ab <= g.ab, w = tagWort(v.ab, g.ab), wb = tagWort(v.bis, g.ab);
     S.push((jetzt ? "L\u00e4dt jetzt bis " : "L\u00e4dt " + w + " " + teile(v.ab).uhr + " bis ") + (wb !== w ? wb + " " : "") + teile(v.bis).uhr + " " + womit(v) + ".");

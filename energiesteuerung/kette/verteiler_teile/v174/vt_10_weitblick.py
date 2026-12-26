@@ -48,6 +48,27 @@ def schnee_faktoren(ws, fassung):
     return je
 
 
+SCHNEE_UEBERALL = True   # SCHNEE_UEBERALL_V1 (26.12.2026, Betreiber: 'wetter ... bei jedem standort sauber mit drin?'): Schnee auf den Modulen auch in Haeusern ohne Puffer.
+SCHNEE_VORRAT_H = 48     # aus dem Vorrat (Wetterdienst weg) gilt eine Schneevorhersage hoechstens so lange, danach sagt sie zu wenig
+SCHNEE_ALT_H = 6         # aelter als so viele Stunden sagt der Waermeplan nichts mehr ueber den Schnee. Rueckweg: SCHNEE_UEBERALL = False (wie bis dahin ohne Schnee-Angabe)
+
+
+def schnee_ohne_puffer(ha, pv, jetzt):
+    """SCHNEE_UEBERALL_V1: nur die Schnee-Angabe des Waermeplans, fuer ein Haus ohne Puffer, aber mit PV -> dict fuer schnee_anwenden oder None. Ohne weit_tage und ohne Bedarf:
+    an der Waermerechnung aendert sich dort nichts. Ohne frischen Waermeplan nennt der Status den Grund, der Plan rechnet wie ohne Schnee. Wirft nie."""
+    if not (SCHNEE_UEBERALL and pv):
+        return None
+    try:
+        z = ha.state(ent('aus.waermeplan_48h')); b = z.get('attributes') or {}
+        if str(z.get('state')) in ('unknown', 'unavailable') or (jetzt - parse_iso(b['publiziert_um'])).total_seconds() > SCHNEE_ALT_H * 3600:
+            return {'weit_status': 'kein frisches Wetter'}
+        if float(b.get('wetter_alter_h') or 0.0) > SCHNEE_VORRAT_H:
+            return {'weit_status': 'Vorhersage zu alt'}
+        return {k: b[k] for k in ('weit_schnee', 'weit_status') if k in b}
+    except Exception:
+        return {'weit_status': 'kein frisches Wetter'}
+
+
 def schnee_anwenden(E, b, jetzt):
     """SCHNEE_V1: b = Attribute des Waermeplans (oder None). Setzt E['wf_weit_tage'] (Folgetage mit Temperatur und Bedarf, oder None),
     E['schnee'] {'status', 'fassung', 'je' {datum: [24 Faktoren]}, 'stunden', 'kwh_plan', 'kwh_danach'} und begrenzt ab der naechsten vollen Stunde

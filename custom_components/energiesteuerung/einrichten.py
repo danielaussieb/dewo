@@ -19,6 +19,7 @@ import logging
 import os
 import time
 import uuid
+from datetime import timedelta
 
 import voluptuous as vol
 
@@ -28,6 +29,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.helpers.data_entry_flow import _BaseFlowManagerView
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 
 LOGGER = logging.getLogger(__name__)
 
@@ -36,11 +38,14 @@ SPEICHER = DOMAIN + '_einrichten'   # hass.data
 TYP = 'geraet'                      # Subentry-Typ "Geraet hinzufuegen"
 EIN_WEG = True   # EIN_WEG_V1. Rueckweg: sed -i 's/^EIN_WEG = True/EIN_WEG = False/' einrichten.py
 SEITE_PFAD, SEITE_ELEMENT, SEITE_DATEI = 'energiesteuerung-einrichtung', 'energiesteuerung-einrichtung', 'einrichten.js'
+BEHALTEN = timedelta(hours=24)      # BEHALTEN_SAGEN_V1: so lange nach dem Anlegen steht der Hinweis da
 SITZUNGEN_MAX = 12
+ALLES_PFLICHT = ('stufe1', 'stufe2', 'planung')   # PFLICHT_EHRLICH_V1: auf diesen Seiten geht es ohne Antwort auf jede Frage nicht weiter
 SITZUNG_S = 3600                    # so lange bleibt ein offener Stand liegen
 BWWP_VORLAGE = 'ww_waermepumpe'   # BWWP_DA_V1
 EVCC_PLATZ, EVCC_FRIST_S = {'auto': 'auto', 'hausakku': 'hausakku', 'sg_ready': 'waermepumpe', 'waermepumpe': 'waermepumpe'}, 3   # EVCC_WEG_V1: welcher Teil es sagt; so lange darf evcc fuer eine Antwort brauchen
 LAEDT_S = 20                        # LAEDT_NEU_V1: so lange wartet die Seite, wenn sich die Integration gerade neu laedt
+VOR_S = 240                         # SUCHE_MERKEN_V1: etwas kuerzer, als die Suche gilt (basis/anlage.py SUCHE_S)
 FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
 SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
 ABGELEHNT = ('abgelehnt', 'rechenfehler', 'schreibfehler', 'app_antwortet_nicht')   # nichts gespeichert: die Eingaben bleiben stehen
@@ -60,6 +65,7 @@ class Sitzung:
         self.vorher = []   # [(Stand des Flows, seine Seite)]
         self.um = time.monotonic()
         self.heute = None   # HEUTE_GLEICH_V1: der Standort, von dem dieser Weg ausgeht
+        self.vor = None     # SUCHE_MERKEN_V1: fuer so viele Zustaende ist vorgerechnet
         self.schloss = asyncio.Lock()
 
     @property
@@ -67,9 +73,21 @@ class Sitzung:
         return self.verwalter._progress.get(self.flow_id)   # noqa: SLF001 -- eigener Verwalter
 
 
+def _nur_gelesen(flow):
+    """STAND_FLOTT_V1 (26.12.2026): gross und im Weg nie geaendert, nur als Ganzes ersetzt -- der Vorschlag, der Katalog, die Geraete und jeder einzelne Zustand (nicht die Sammlung
+    der Zustaende: in die kommen Werte dazu). Beim Neu konfigurieren am Flow selbst, beim Sensor tauschen in _an."""
+    an = getattr(flow, '_an', None)
+    if isinstance(an, dict):
+        yield from (an.get(k) for k in ('V', 'KAT', 'E', 'G'))
+        yield from (an.get('Z') or {}).values()
+    if isinstance(getattr(flow, '_KAT', None), dict):   # sonst ist _V die Vorlage eines Geraets, und die aendert sich
+        yield from (getattr(flow, k, None) for k in ('_V', '_KAT', '_G'))
+        yield from (getattr(flow, '_Z', None) or {}).values()
+
+
 def stand_merken(flow):
-    """-> der Stand des Flows als Kopie. Ein gemeinsames memo: was im Flow dasselbe Objekt ist, ist es auch in der Kopie."""
-    memo, aus = {}, {}
+    """-> der Stand des Flows als Kopie. Ein gemeinsames memo: was im Flow dasselbe Objekt ist, ist es auch in der Kopie. Was nur gelesen wird, bleibt der Verweis."""
+    memo, aus = {id(x): x for x in _nur_gelesen(flow) if x is not None}, {}
     for k, v in vars(flow).items():
         if k in NICHT_MERKEN or k.startswith('_FlowHandler__'):
             continue
@@ -172,13 +190,13 @@ async def _anders(hass, s):
     return None if h[0] is None else h[0] != s.heute[0]
 
 
-async def beginnen(hass, nutzer, eintrag, art, pfad, teil=None, merken=True):
+async def beginnen(hass, nutzer, eintrag, art, pfad, teil=None, merken=True, von_vorn=False):
     """-> (Sitzung, Seite). art: opt = Konfigurieren, neu = Geraet hinzufuegen, haus = Neu konfigurieren (teil: nur diesen Teil). pfad: Antworten, die schon feststehen (welches Geraet, welcher Teil); sie laufen durch dieselben Schritte."""
     D = _daten(hass)
     aufraeumen(D)
     m = hass.config_entries.flow if art == 'haus' else D[art]
     if art == 'haus':
-        r = await m.async_init(DOMAIN, context=dict({'source': 'reconfigure', 'entry_id': eintrag}, **({'dewo_teil': teil} if teil else {})))
+        r = await m.async_init(DOMAIN, context=dict({'source': 'reconfigure', 'entry_id': eintrag}, **({'dewo_teil': teil} if teil else {}), **({'dewo_von_vorn': True} if von_vorn else {})))
     elif art == 'neu':
         r = await m.async_init((eintrag, TYP), context={'source': 'user', 'user_id': nutzer})
     else:
@@ -398,8 +416,10 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
                 f['hilfe'] = text(weg + 'data_description.%s' % n) or (f.get('description') or {}).get('hilfe') or ''
         benennen(F, 'step.%s.' % sid)
         for f in F:   # PFLICHT_ZUERST_V1: Zahlen, ohne die der Plan nur raet, tragen dieselbe Marke wie Pflicht-Messwerte
-            if f['name'] in (getattr(s.flow, '_an_pflicht', None) or ()):
+            if f['name'] in (getattr(s.flow, '_an_pflicht', None) or ()) or s.art == 'haus' and (sid in ALLES_PFLICHT or sid == 'haus' and f['name'] in (getattr(s.flow, '_hb_muss', None) or ())):
                 f['pflicht'] = True
+            if f['name'] in (getattr(s.flow, '_wichtig', None) or ()) or f['name'] in (getattr(s.flow, '_an_wichtig', None) or ()):   # PFLICHT_EHRLICH_V1: "Pflicht" steht nur, wo es ohne Antwort nicht weitergeht
+                f['wichtig'] = True
             if f['name'] in (getattr(s.flow, '_an_angenommen', None) or ()):   # ANGABE_FEHLT_V1: am Feld, nicht nur unter "Mehr dazu"
                 f['angenommen'] = True
         aus['felder'] = F
@@ -484,6 +504,47 @@ def _bwwp_offen(st):
     return BWWP_VORLAGE not in (st.get('geraete_vorlagen') or ()) and not any(isinstance(d, dict) and (d.get('geraet') or {}).get('vorlage') == BWWP_VORLAGE for d in (st.get('overlay') or {}).get('dinge_dazu') or ())
 
 
+WINDE = ('Nord', 'Nordost', 'Ost', 'S\u00fcdost', 'S\u00fcd', 'S\u00fcdwest', 'West', 'Nordwest')
+
+
+def flaeche_kurz(z, d):
+    """PV_JE_FLAECHE_V1, rein: Leistung, Neigung und Himmelsrichtung so kurz, dass sie am Handy in eine Zeile passen (z: der Zahlentext des Kerns)."""
+    if not d.get('neigung_grad'):
+        return '%s kWp \u00b7 flach' % z(d['kwp'])
+    return '%s kWp \u00b7 %s\u00b0 \u00b7 %s' % (z(d['kwp']), z(d['neigung_grad']), WINDE[round((d.get('richtung_grad') or 0) / 45) % 8])
+
+
+def pv_block(_kern, KAT, KW, wahl, Z):
+    """PV_JE_FLAECHE_V1 (26.12.2026, Nutzer: alles je Flaeche gemeinsam), rein: die Modulflaechen mit ihrem Wechselrichter, die Wechselrichter mit ihrem Messwert, und woher die Prognose kommt
+    (app, evcc, der Name eines Sensors oder None = nicht gewaehlt)."""
+    D, W, q = _kern.dach_lesen(KAT, KW), _kern.wr_lesen(KAT, KW), next((w for w in ((wahl or {}).get(k) for k in _kern.DACH_PROGNOSE) if w), None)
+    q = q[0] if isinstance(q, list) and q else q
+    return {'flaechen': [{'id': 'f%d' % (i + 1), 'name': _kern.dach_heisst(d, i + 1), 'text': flaeche_kurz(_kern._zahl_text, d), 'wr': _kern.wr_heisst(W, d['wr']) if d.get('wr') else None} for i, d in enumerate(D)],
+            'wr': [{'id': 'w%d' % n, 'name': _kern.wr_heisst(W, n), 'text': _kern.wr_text(W, D, n), 'mess': w['mess'] if w['mess'] in (Z or {}) else None} for n, w in W.items()], 'mehr': len(D) < _kern.dach_max(KAT), 'hoechstens': _kern.dach_max(KAT),
+            'alle': _kern._zahl_text(KW['pv_wr_kw']) if isinstance(KW.get('pv_wr_kw'), (int, float)) and 0 < KW['pv_wr_kw'] < 1000 and not _kern.wr_genau(KAT, KW) else None,
+            'quelle': {_kern.PROGNOSE_APP: 'app', _kern.PROGNOSE_EVCC: 'evcc'}.get(q) or str((((Z or {}).get(q) or {}).get('attributes') or {}).get('friendly_name') or q) if q else None}
+
+
+async def _pv_heute(hass, KW):
+    """PV_JE_FLAECHE_V1: was die App fuer heute aus den Flaechen rechnet (kWh) oder None. Die Uebersicht wartet hoechstens 1 s darauf, dann gilt der letzte Stand. Wirft nie."""
+    from homeassistant.util import dt as dt_util
+    from . import config_flow as _cf
+    D, k = _daten(hass), repr(sorted((n, w) for n, w in KW.items() if isinstance(w, (int, float))))
+    alt = D.get('pv_heute')
+    if alt and alt[0] == k and time.monotonic() - alt[1] < (900 if alt[2] is not None else 30):
+        return alt[2]
+
+    async def fragen():
+        T = (await _cf._prognose_holen(hass, KW))['tage']   # noqa: SLF001 -- wirft nie
+        D['pv_heute'] = (k, time.monotonic(), T.get(dt_util.now().date().isoformat()))
+    t = D.get('pv_fragt')
+    if t is None or t.done():
+        t = D['pv_fragt'] = hass.async_create_background_task(fragen(), 'energiesteuerung pv_heute')
+    await asyncio.wait({t}, timeout=1)
+    a = D.get('pv_heute')
+    return a[2] if a and a[0] == k else None
+
+
 async def _haus(hass, dazu=None):
     """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
     from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk
@@ -513,7 +574,7 @@ async def _haus(hass, dazu=None):
         antw, off_ = f._antworten_jetzt(S, KW, st), _op.annahmen_offen(st, KW)   # noqa: SLF001
         fe_ = _kern.fehlt_fest(KAT, Z)   # genau wie die Seite, die danach fragt: sonst hiesse es "Angabe fehlt", und dort steht kein Feld dafuer
         for q in _kern.angaben(KAT, antw, S['wahl'], fe_, Z):
-            if q['platz'] in S['plaetze'] and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH) and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None):
+            if q['platz'] in S['plaetze'] and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH) and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None) and not (q['kennwert'] == 'pv_wr_kw' and _kern.wr_genau(KAT, KW.get('pv'))):   # PV_WR_V1
                 da_ = (KW.get(q['platz']) or {}).get(q['kennwert']) is not None
                 dazu.setdefault(q['platz'], []).append(da_)
                 k_ = '%s.%s' % (q['platz'], q['kennwert'])   # ANGABE_FEHLT_V1: was die App nur annimmt, sagt der Teil; den Verbrauch misst sie nach ein paar Tagen selbst
@@ -523,6 +584,9 @@ async def _haus(hass, dazu=None):
                     H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt 500 Liter an')
                 elif q['platz'] in H and not da_ and k_ != 'netz.jahresverbrauch_kwh' and _kern.angabe_pflicht(q, antw, S['wahl']):
                     H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'])
+    if 'pv' in H and _op.OptionenFlow._pv_da(st):   # noqa: SLF001 -- PV_JE_FLAECHE_V1
+        H['pv']['pv'] = pv_block(_kern, KAT, st['kennwerte']['pv'], S['wahl'], Z)
+        H['pv']['pv']['heute'] = await _pv_heute(hass, st['kennwerte']['pv']) if H['pv']['pv']['quelle'] == 'app' else None
     from .basis import hausbild as _hb
     for x in st.get('nur_gezeigt') or () if st.get('ok') else ():   # Pelletkessel, Solarthermie ...: ohne Messwert, aber angegeben -- sie fehlen sonst, als waeren sie verlorengegangen
         if isinstance(x, dict) and x.get('id') not in H and x.get('id') not in ('haus', 'dusche') and x.get('name'):
@@ -583,12 +647,49 @@ async def _evcc_lage(hass, k, st):
         return None
 
 
+def behalten(angelegt, uebernommen_um):
+    """BEHALTEN_SAGEN_V1 (26.12.2026, Echtfall zweites Haus: nach dem Loeschen unter Geraete & Dienste war beim Neuanlegen alles wieder da): ist der Eintrag juenger als das letzte Uebernehmen und
+    hoechstens einen Tag alt? Dann kommen die Angaben noch aus der App. Rein bis auf die Uhr."""
+    um = dt_util.parse_datetime(str(uebernommen_um or ''))
+    if um is None or angelegt is None:
+        return False
+    return dt_util.as_utc(um) < angelegt and dt_util.utcnow() - angelegt < BEHALTEN
+
+
+def vorrechnen(hass, s=None):
+    """SUCHE_MERKEN_V1, im Hintergrund: nach der Uebersicht hoechstens einmal je VOR_S; auf einem offenen Weg durchs Haus (s), wenn zu seinen Zustaenden etwas dazukam (der
+    Boersenpreis, was Home Assistant gerade nicht kennt). Scheitert es, rechnet der Klick selbst und nennt den Grund."""
+    from . import config_flow as _cf
+    if s is None:
+        D = _daten(hass)
+        if time.monotonic() - D.get('vor_um', -VOR_S) < VOR_S:
+            return
+        D['vor_um'] = time.monotonic()
+
+        async def was():
+            return _cf.zustaende(hass), *_cf.registry(hass)
+    else:
+        Z, G = getattr(s.flow, '_Z', None), getattr(s.flow, '_G', None)
+        if s.art != 'haus' or not Z or G is None or s.vor == len(Z):
+            return
+        s.vor, flow = len(Z), s.flow
+
+        async def was():
+            return await flow.vor_zustaende(), None, None, G
+
+    async def los():
+        try:
+            await hass.async_add_executor_job(_cf.rechne_vor, *await was())
+        except Exception as x:   # noqa: BLE001
+            LOGGER.debug('Einrichtungsseite: nichts vorgerechnet (%s)', type(x).__name__)
+    hass.async_create_background_task(los(), 'energiesteuerung vorrechnen')
+
+
 async def uebersicht(hass, nutzer, eintrag, sprache):
-    from . import geraet_flow as _gf, gesicht as _g, optionen as _op, programm as _prog, teile as _teile, uebernommen as _ue
+    from . import config_flow as _cfl, geraet_flow as _gf, gesicht as _g, optionen as _op, programm as _prog, teile as _teile, uebernommen as _ue
     k = hass.data[DOMAIN][eintrag]
-    await k.async_refresh()
-    st = await _op.standort_holen(hass)
-    L = _gelernt(await _g.lernen_holen(hass))
+    _r, st, L = await asyncio.gather(k.async_refresh(), _op.standort_holen(hass), _g.lernen_holen(hass))
+    L = _gelernt(L)
 
     def lies(eid):
         z = hass.states.get(eid) if isinstance(eid, str) else None
@@ -602,7 +703,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         s_ = ((((k.data or {}).get('schutz') or {}).get('stellwege') or {}).get(x['stellweg'])) or {}
         G.append({'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': _op.umschalten(k.data, x), 'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
                   'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
-                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
     if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
         T = (await _op.schalt_test_holen(hass)).get('tests')
         for g in G:
@@ -692,6 +793,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'teile': T, 'ganz': rest, 'ziele_neu': ziele, 'plan': plan, 'startet': st.get('neustart') is True or not st.get('ok'), 'neustart': st.get('neustart') is True,
             'pause': [dict(p, id=sw) for sw, p in pause.items()], 'stand': dict(stand, um=um) if um else None,
+            'ha_neustart': await _cfl.neustart_noetig(hass), 'behalten': bool(haus) and behalten(hass.config_entries.async_get_entry(eintrag).created_at, um),   # HA_NEUSTART_SAGEN_V1, BEHALTEN_SAGEN_V1
+            'von_vorn': bool(haus) and st.get('fest') is not True and 'von_vorn' in (st.get('kann') or ()),   # VON_VORN_V1
             'nur_zeigen': nz, 'schaltet': _schaltet(k.data)}   # NUR_ZEIGEN_V1: wo die App nichts schalten kann, gibt es auch nichts freizugeben
 
 
@@ -748,6 +851,11 @@ def anmelden(hass: HomeAssistant) -> None:
         return e
 
     async def antworten(connection, msg, los):
+        from . import gesicht as _g
+        with _g.eine_anfrage():   # EINMAL_FRAGEN_V1
+            await _antworten(connection, msg, los)
+
+    async def _antworten(connection, msg, los):
         D = _daten(hass)
         s = None
         try:
@@ -782,11 +890,13 @@ def anmelden(hass: HomeAssistant) -> None:
             D['offen'].pop(s.id, None)
             D['fertig'][s.id] = (time.monotonic(), connection.user.id, aus)
         connection.send_result(msg['id'], aus)
+        if s is not None and s.flow is not None:
+            vorrechnen(hass, s)
 
     spr = {vol.Optional('sprache', default='de'): str}
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_beginnen', vol.Required('art'): vol.In(('opt', 'neu', 'haus')), vol.Optional('pfad', default=[]): [dict],
-                                      vol.Optional('teil'): vol.All(str, vol.Length(max=60)), **spr})
+                                      vol.Optional('teil'): vol.All(str, vol.Length(max=60)), vol.Optional('von_vorn', default=False): bool, **spr})
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_beginnen(hass, connection, msg) -> None:
@@ -794,7 +904,7 @@ def anmelden(hass: HomeAssistant) -> None:
         if e is None:
             connection.send_result(msg['id'], {'art': 'weg', 'text': 'Die DEWO Energiesteuerung ist gerade nicht geladen.'})
             return
-        await antworten(connection, msg, lambda _s: beginnen(hass, connection.user.id, e, msg['art'], msg['pfad'], msg.get('teil')))
+        await antworten(connection, msg, lambda _s: beginnen(hass, connection.user.id, e, msg['art'], msg['pfad'], msg.get('teil'), von_vorn=msg['von_vorn']))
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_weiter', vol.Required('sitzung'): str, vol.Required('werte'): dict, **spr})
     @websocket_api.require_admin
@@ -807,7 +917,14 @@ def anmelden(hass: HomeAssistant) -> None:
     @websocket_api.async_response
     async def ws_uebersicht(hass, connection, msg) -> None:
         e = await geladen()
-        connection.send_result(msg['id'], {'weg': True} if e is None else await uebersicht(hass, connection.user.id, e, msg['sprache']))
+        if e is None:
+            connection.send_result(msg['id'], {'weg': True})
+            return
+        from . import gesicht as _g
+        with _g.eine_anfrage():
+            aus = await uebersicht(hass, connection.user.id, e, msg['sprache'])
+        connection.send_result(msg['id'], aus)
+        vorrechnen(hass)
 
     async def _zurueck(s):
         return zurueck(s), None

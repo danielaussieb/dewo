@@ -30,7 +30,7 @@ except ImportError:   # ohne Paket geladen (Pruefstand)
     import norm
 
 VERSION = 'ANZEIGE_MODELL_V2'
-EIGEN_ANZEIGE = ('haus.grundlast_kw', 'aus.verteiler')   # eigene Ausgaben, die eine Kachel braucht: Grundlast (grosse Zahl der Kachel Verbrauch), der Plan (Attribut warmwasser)
+EIGEN_ANZEIGE = ('haus.grundlast_kw', 'aus.verteiler', 'aus.waermeplan_48h')   # eigene Ausgaben, die eine Kachel braucht: Grundlast (grosse Zahl der Kachel Verbrauch), der Plan (Attribut warmwasser), das Wetter (Attribut wetter, KOPF_OBEN_V1)
 KLASSE = {'quelle': ('quelle', 'strom'), 'stromspeicher': ('speicher', 'strom'), 'verbraucher': ('verbraucher', 'strom'),
           'umgebung': ('umgebung', 'beide')}
 WAERME_PLATZ = {'puffer': ('speicher', 'waerme'), 'warmwasser': ('speicher', 'waerme'), 'haus': ('gebaeude', 'waerme'),

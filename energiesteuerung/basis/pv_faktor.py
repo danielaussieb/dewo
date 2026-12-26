@@ -24,6 +24,7 @@ import datetime as _dt
 import hashlib
 import json
 import math
+import re
 import sys
 
 FASSUNG = 'PV_FAKTOR_APP_V2'
@@ -68,10 +69,29 @@ def _zeit(x):
         return None
 
 
+def _kennwerte(k):
+    """PV_WR_V1, rein: die Kennwerte der PV, soweit sie die Rechnung aendern: ohne Namen und Messwerte (DACH_NAME_V1), die Wechselrichter als Gruppen ihrer Flaechen mit ihrer Grenze (welche Nummer
+    einer hat, ist gleich, und ohne Grenze aendert er nichts). Ohne Wechselrichter genau wie bisher."""
+    k = k or {}
+    z = lambda n: _zahl(k.get(n)) or 0
+    D = [m[1] for m in (re.match(r'dach(\d+)_kwp\Z', str(n)) for n in k) if m and z(m[0]) > 0]
+    G = {}
+    for i in D:
+        w = int(z('dach%s_wr' % i))
+        if w > 0 and z('wr%d_kw' % w) > 0:
+            G.setdefault(w, []).append(i)
+    R = {n: w for n, w in k.items() if not str(n).endswith(('_name', '_mess')) and not re.match(r'dach\d+_wr\Z|wr\d+_kw\Z', str(n))}
+    if sum(len(L) for L in G.values()) == len(D) and G:   # wie basis/pv_ersatz.kappen: dann gilt "alle zusammen" nicht; haengen alle an einem, ist seine Grenze genau diese
+        R.pop('pv_wr_kw', None)
+        if len(G) == 1:
+            return dict(R, pv_wr_kw=k['wr%d_kw' % next(iter(G))])
+    return dict(R, wr=sorted([sorted(L), z('wr%d_kw' % w)] for w, L in G.items())) if G else R
+
+
 def schluessel(standort):
     """anlage.json (dict) -> Kennung der Prognose und der Messung: Rollen, Module und Normierung der PV. Aendert sie sich, passen alte Tage nicht mehr."""
     s = standort if isinstance(standort, dict) else {}
-    pv = [{'rollen': {k: v for k, v in (d.get('rollen') or {}).items() if str(k).startswith('prognose') or k == 'heute_kwh'}, 'kennwerte': {k: v for k, v in (d.get('kennwerte') or {}).items() if not str(k).endswith('_name')}}   # DACH_NAME_V1: ein neuer Name ist keine neue Anlage
+    pv = [{'rollen': {k: v for k, v in (d.get('rollen') or {}).items() if str(k).startswith('prognose') or k == 'heute_kwh'}, 'kennwerte': _kennwerte(d.get('kennwerte'))}   # DACH_NAME_V1, PV_WR_V1: ein neuer Name ist keine neue Anlage
           for d in (s.get('dinge') or []) if isinstance(d, dict) and d.get('platz') == 'pv']
     zu = {k: v for k, v in (s.get('zuordnung') or {}).items() if str(k).startswith('pv.prognose') or k == 'pv.heute_kwh'}
     nm = {k: v for k, v in (s.get('normierung') or {}).items() if str(k).startswith('pv.')}
@@ -353,7 +373,10 @@ def selbsttest():
     S2 = json.loads(json.dumps(S)); S2['dinge'][0]['kennwerte']['dach1_kwp'] = 6
     S3 = json.loads(json.dumps(S)); S3['dinge'][0]['rollen']['w'] = 'sensor.anders'; S3['dinge'][1]['rollen']['w'] = 'sensor.n'
     ck(schluessel(S) != schluessel(S2) and schluessel(S) == schluessel(S3) and schluessel(None) == schluessel({}), 'Kennung: Module ja, fremde Rollen nein')
-    S4 = json.loads(json.dumps(S)); S4['dinge'][0]['kennwerte']['dach1_name'] = 'Garage'
+    S4 = json.loads(json.dumps(S)); S4['dinge'][0]['kennwerte'].update(dach1_name='Garage', wr1_name='Haus', wr1_mess='sensor.x')
+    _w = lambda **k: schluessel({'dinge': [{'platz': 'pv', 'kennwerte': dict({'dach1_kwp': 9, 'dach2_kwp': 4}, **k)}]})
+    ck(_w(pv_wr_kw=8) == _w(dach1_wr=1, dach2_wr=1, wr1_kw=8) == _w(dach1_wr=1, dach2_wr=1, wr1_kw=8, pv_wr_kw=5) == _w(dach1_wr=1.0, dach2_wr=1, wr1_kw=8) and _w(dach1_wr=1, wr1_kw=8, pv_wr_kw=5) != _w(dach1_wr=1, wr1_kw=8, pv_wr_kw=6), 'PV_WR_V1: die Grenze fuer alle zaehlt nur, solange sie gilt')
+    ck(_w() == _w(dach1_wr=1) == _w(dach1_wr=0, wr1_kw=0) == _w(dach1_wr=1, wr1_mess='sensor.a') and _w(dach1_wr=1, wr1_kw=8) == _w(dach1_wr=2, wr2_kw=8) and len({_w(), _w(dach1_wr=1, wr1_kw=8), _w(dach1_wr=1, wr1_kw=9), _w(dach2_wr=1, wr1_kw=8), _w(dach1_wr=1, dach2_wr=1, wr1_kw=8)}) == 5, 'PV_WR_V1: nur ein Wechselrichter, der die Rechnung aendert, verwirft das Gelernte')
     ck(schluessel(S4) == schluessel(S), 'DACH_NAME_V1: ein Name verwirft das Gelernte nicht')
     # PV_ABGEREGELT_V1: Haus mit 20 kWh Prognose je Tag, die Sonne liefert genau das, der Wechselrichter begrenzt
     W_ = lambda v, e='W': {'state': str(v), 'attributes': {'unit_of_measurement': e}}   # noqa: E731

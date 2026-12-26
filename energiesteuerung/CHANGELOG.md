@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.60.0
+
+- **PV-Fl&auml;chen und Wechselrichter:** Je Fl&auml;che steht jetzt alles auf einer Seite: Name, Leistung, Neigung, Himmelsrichtung und ihr Wechselrichter. Solar-Prognose und Messwerte der ganzen Anlage stehen einmal darunter.
+- **Prognose genauer:** Wei&szlig; die App, welche Fl&auml;chen am selben Wechselrichter h&auml;ngen, rechnet sie f&uuml;r diese zusammen h&ouml;chstens mit seiner Leistung. Ordnest du nichts zu, bleibt die Prognose wie bisher.
+- **Wetter an jedem Standort:** Liegt Schnee auf den Modulen, plant die App jetzt auch in H&auml;usern ohne Pufferspeicher mit weniger Solarstrom. Die Einrichtung zeigt, f&uuml;r welchen Ort sie Wetter und Sonne rechnet.
+- **Hausakku schonen:** Er l&auml;sst sich jetzt in drei Stufen laden: viel Reserve, ausgewogen oder stark schonen. Seine Ladegrenze wird h&ouml;chstens jede halbe Stunde umgestellt, das schont das Ger&auml;t.
+- **Haushaltsger&auml;te:** Meldet das Ger&auml;t selbst, wie lange sein Programm dauert, plant die App mit dieser Zeit. In der Nachricht aufs Handy kannst du jetzt w&auml;hlen, bis wann es fertig sein soll, und siehst, was das spart. Bei Ger&auml;ten an der Steckdose fragt sie je Lauf, ob er kurz, normal oder lang ist. Die Nachricht kommt au&szlig;erdem schneller.
+- **Warmwasser-W&auml;rmepumpe plant sichtbar voraus:** Fehlt der App die Gr&ouml;&szlig;e des Speichers, sagt sie das jetzt und f&uuml;hrt mit einem Knopf zu dieser Angabe. Ist sie eingetragen, siehst du die geplanten Ladezeiten auch, solange die App nur anzeigt.
+
 ## 0.59.0
 
 - **Warmwasser-W&auml;rmepumpe mit &bdquo;off&ldquo;:** Als gewohnte Betriebsart geht jetzt auch &bdquo;off&ldquo;. Das passt, wenn am Ger&auml;t nur eine Temperatur f&uuml;r alle Betriebsarten eingestellt ist. Die App h&auml;lt das Wasser dann selbst warm, auch ohne Sonne. F&auml;llt die App aus, stellt Home Assistant das Ger&auml;t auf die Betriebsart zum Laden, damit das Wasser nicht kalt wird.
@@ -8,7 +17,7 @@
 
 - **Zahnrad an jeder Kachel:** Es f&uuml;hrt jetzt gleich zu den Einstellungen genau dieses Teils: vom Puffer zum Puffer, von der Solaranlage zur Solaranlage, vom Ger&auml;t zum Ger&auml;t. Gibt es dort nichts einzustellen, steht kein Zahnrad da.
 - **Solarmodule am Handy:** Die Himmelsrichtung verstellt sich beim Scrollen nicht mehr, und den Namen einer Fl&auml;che &auml;nderst du direkt in der &Uuml;berschrift.
-- **Protokoll schneller:** Es ist fr&uuml;her fertig. Bekommt die Seite keine Antwort, fragt sie nach 20 Sekunden neu statt endlos zu warten.
+- **Protokoll schneller:** Es ist fr&uuml;her fertig. Bekommt die Seite keine Antwort, fragt sie nach 20 Sekunden neu statt endlos zu warten. Am Android-Handy zeigt sie, wie viel schon angekommen ist.
 
 ## 0.57.0
 

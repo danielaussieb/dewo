@@ -121,6 +121,10 @@
         "title": "\u2600\ufe0f Solar panels: area {nr}",
         "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\n{leer}\n\n{bisher}"
       },
+      "dach_wr": {
+        "title": "\u2600\ufe0f Inverter",
+        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know."
+      },
       "verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
         "description": "{pruefen}**How much does your heating use in a year?** The figure is on your last annual bill or fuel bill; for wood an estimate is enough. From it the app works out how much heat the house needs in cold weather. Do not count a stove that heats only one room.\n\n{heute}",
@@ -242,7 +246,10 @@
       "griff_null": "This setting does not allow 0 (see above). Please choose another one.",
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
       "dach_name": "The name is too long, 30 characters at most.",
+      "zahl": "This number is outside the possible range.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
+      "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
+      "wr_ohne": "If no roof area is connected to it, the app removes this inverter. If that is right, press the button below once more.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
@@ -667,6 +674,7 @@
           "anlage_verbrauch": "\ud83d\udd25 Heating consumption",
           "anlage_waerme": "\ud83d\udebf What heats the hot water tank",
           "anlage_angaben": "\ud83d\udd22 Details of the house",
+          "anlage_pv": "\u2600\ufe0f Panel areas and inverters",
           "anlage_prognose": "\u2600\ufe0f Solar forecast",
           "anlage_dach": "\u2600\ufe0f Solar panels",
           "anlage_teil": "\ud83e\udde9 Add or change a part",
@@ -679,6 +687,7 @@
           "anlage_verbrauch": "Oil, gas, wood or electricity per year \u2013 the app derives the heat demand from it",
           "anlage_waerme": "For example heat pump, wood boiler, buffer tank or solar thermal panels",
           "anlage_angaben": "Electricity price, consumption, hot water and other numbers",
+          "anlage_pv": "Each panel area with its inverter",
           "anlage_prognose": "Which forecast the app uses \u2013 and your panels: power, tilt, direction",
           "anlage_dach": "Power, tilt and direction \u2013 for the app's own solar forecast",
           "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated",
@@ -727,7 +736,22 @@
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+      },
+      "anlage_pv": {
+        "title": "\u2600\ufe0f PV system",
+        "description": "Choose an area or an inverter.",
+        "data": {
+          "was": "What do you want to change?"
+        }
+      },
+      "anlage_flaeche": {
+        "title": "\u2600\ufe0f {name}",
+        "description": "- **Power:** see your bill, for example 9.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n- **Inverter:** areas on the same device together deliver at most what it can handle.\n\n{gemessen}"
+      },
+      "anlage_wr": {
+        "title": "\u2600\ufe0f {name}",
+        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know."
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
@@ -861,6 +885,8 @@
       "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
       "dach_name": "The name is too long, 30 characters at most.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
+      "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
+      "wr_ohne": "If no roof area is connected to it, the app removes this inverter. If that is right, press the button below once more.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",

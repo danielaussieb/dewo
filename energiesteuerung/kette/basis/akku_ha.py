@@ -42,9 +42,11 @@ Schalter AKKU (Rueckweg: sed -i 's/^AKKU = True/AKKU = False/' basis/akku_ha.py 
 Aufruf: python3 -B ~/basis/akku_ha.py --selbsttest | --mutanten     (ohne Netz, nur Temp-Ordner)
 """
 import datetime as dt
+import itertools
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import time
@@ -93,8 +95,10 @@ SPAET_S = 11.0          # so lange wartet ein Lauf insgesamt auf die Schritte
 SPAET_AUF_S = 300.0     # so lange darf ein Oeffner offen stehen, ohne dass der Rest folgt
 SPAET_SPERRE_S = 900.0
 LADEGRENZE_RUHIG = True   # LADEGRENZE_RUHIG_V1 (25.12.2026): die Ladegrenze folgt nicht jeder kleinen Aenderung des Plans -- manche Wechselrichter schreiben jede Einstellung in ihren
-# dauerhaften Speicher (Sofar: typisch 100000-mal). Rauf ab 300 W und 10 %, runter ab 500 W und 30 %; 0, frei und neben Netzladen sofort. Rueckweg: sed -i 's/^LADEGRENZE_RUHIG = True/LADEGRENZE_RUHIG = False/' basis/akku_ha.py
+# dauerhaften Speicher (Sofar: typisch 100000-mal). Rauf ab 300 W und 10 %, runter ab 500 W und 30 %; auf 0, auf frei und neben Netzladen immer (seit LADEGRENZE_HALT_V1 aber fruehestens nach 30 min). Rueckweg: sed -i 's/^LADEGRENZE_RUHIG = True/LADEGRENZE_RUHIG = False/' basis/akku_ha.py
 RUHIG_RAUF, RUHIG_RUNTER = (300.0, 0.1), (500.0, 0.3)   # (W, Anteil der stehenden Grenze); rauf enger: zu wenig Laden kostet an einer Einspeisegrenze Strom, zu viel nur ein wenig Schonung
+RUHIG_HALT_S = 1800.0   # LADEGRENZE_HALT_V1 (26.12.2026): so lange steht eine Ladegrenze mindestens. Mit wechselnden Wolken aendert jeder Plan seine Meinung (300 W, gesperrt, frei): am sonnigen Junitag
+# 57 Wechsel am Geraet. Netzladen, alles beim Entladen und jeder Rueckzug auf den Grundwert gelten weiter sofort. Rueckweg: sed -i 's/^RUHIG_HALT_S = 1800.0/RUHIG_HALT_S = 0.0/' basis/akku_ha.py
 NIE_GESTELLT_S = 600.0  # ein Grundwert ohne angekommene Sendung wird so lange nach dem letzten Versuch vergessen (sonst ueberschreibt er spaeter einen Wert des Menschen)
 WIRKUNG = True   # WIRKUNG_V1. Rueckweg: sed -i 's/^WIRKUNG = True/WIRKUNG = False/' basis/akku_ha.py
 WIRKUNG_NACH_S = 300.0   # so lange steht der Griff mindestens, bevor die Messung zaehlt
@@ -306,6 +310,17 @@ def ruhige_grenze(alt, neu):
         return neu
     w, a = RUHIG_RAUF if neu > alt else RUHIG_RUNTER
     return neu if abs(neu - alt) >= max(w, a * alt) else alt
+
+
+def ladeziel_erreicht(soll):
+    """LADEGRENZE_HALT_V1: sperrt der Plan das Laden, weil der Akku am Ladeziel ist? Der Grund beginnt dann mit "Ladeziel ... erreicht" (vt_04 z4b_drossel; so liest ihn auch stelljournal). Rein, wirft nie."""
+    g = (soll or {}).get('grund')
+    return isinstance(g, dict) and re.match(r'Ladeziel \d+ % erreicht', str(g.get('laden'))) is not None
+
+
+def grenze_steht(alt, neu, um, jetzt):
+    """LADEGRENZE_HALT_V1: steht die Ladegrenze alt (W, None = frei) noch zu kurz, um schon auf neu zu wechseln? um: letzter Wechsel (Unixzeit oder None). Rein."""
+    return RUHIG_HALT_S > 0 and alt != neu and um is not None and 0 <= jetzt - um < RUHIG_HALT_S
 
 
 def oeffner_alle(G):
@@ -769,6 +784,7 @@ def _teil_klasse():
                 g = m.get('geschrieben')
                 if g is None and 'basis' in m and not m.get('raus') and not _gleich(ist, m['basis']):   # nie gesendet, und der Wert ist ein anderer: der Mensch
                     M.pop(e, None)
+                    self._grenze_weg(zustand, e)
                     continue
                 if g is None and 'basis' in m and _gleich(ist, m['basis']) and t - (_zahl(m.get('wand')) or 0) >= NIE_GESTELLT_S:   # nie angekommen und lange nicht mehr verlangt
                     M.pop(e, None)
@@ -776,10 +792,12 @@ def _teil_klasse():
                 if (g is not None or self._sicher_fremd(e, m, ist)) and not _gleich(ist, g) and not (v is not None and _gleich(ist, v)):
                     if self._fremd:   # FREMD_REIN_V1: waehrend die HA-Regel stellt, keine Hand -- unsere Merker sind hinfaellig
                         M.pop(e, None)
+                        self._grenze_weg(zustand, e)
                         hin.append('FREMD: %s steht auf %s -- eigener Merker vergessen' % (e, ist))
                         continue
                     if 'basis' in m and _gleich(ist, m['basis']) and self._selbst_zurueck(zustand, e, t):   # GERAET_RUECKFALL_V1: die Laufzeit im Geraet ist abgelaufen -- keine Hand
                         M.pop(e, None)
+                        self._grenze_weg(zustand, e)
                         hin.append('%s: Laufzeit abgelaufen, das Geraet ist von selbst im Normalbetrieb' % e)
                         continue
                     if any(e in d['soll'] for d in self._druck(zustand).values()) or self._druck_doch_nicht(zustand, e, ist, t):   # DRUCK_LESEN_V1: der Befehl kam nicht an, die Zahl zeigt wieder den Wert aus dem Geraet -- keine Hand
@@ -789,6 +807,7 @@ def _teil_klasse():
                         continue
                     hand = hand or 'Hand: %s steht auf %s, zuletzt geschrieben %s' % (e, ist, g)
                     M.pop(e, None)   # der Wert des Menschen gilt -- der Grundwert entsteht neu beim naechsten eigenen Griff
+                    self._grenze_weg(zustand, e)
                     continue
                 if g is not None and 'basis' in m and _gleich(ist, g) and not _gleich(g, m.get('basis')) and not self._fremd:   # HERZSCHLAG_V1
                     bis = _zahl(m.get('bis'))
@@ -868,9 +887,16 @@ def _teil_klasse():
             grund, teile, nein, ruhig = None, [], None, None
             if self._abgelaufen and getattr(self, '_nur_waechter', False) and (soll or {}).get('quelle') == 'Absicht' and (_zahl((soll.get('zusatz') or {}).get('ladeleistung_w')) or 0) <= 0:
                 self._abgelaufen = []   # nur der Waechter fehlt, und diese Zeile laedt nicht aus dem Netz: sie gilt gleich
+            if _zahl(zustand.get('g_lade_w')) is not None and not self._grenze_unsere(zustand):
+                self._grenze_weg(zustand)   # LADEGRENZE_HALT_V1: nach dem Beenden oder dem Probelauf haelt nichts
             if soll and soll.get('quelle') == 'Absicht':
-                zus, ruhig = self._ruhig(zustand, soll.get('zusatz') or {})
+                voll = ladeziel_erreicht(soll)
+                zus, ruhig = self._ruhig(zustand, soll.get('zusatz') or {}, voll)
                 Z, R, teile, f = soll_werte(self.G, zus, self._werte)
+                if f and ruhig and ruhig.get('laden_steht'):   # LADEGRENZE_HALT_V1: die stehende Grenze vertraegt sich nicht mit dem, was die neue Zeile sonst will -- der Plan geht vor
+                    zustand.pop('g_lade_um', None)
+                    zus, ruhig = self._ruhig(zustand, soll.get('zusatz') or {}, voll)
+                    Z, R, teile, f = soll_werte(self.G, zus, self._werte)
                 if not f and WAECHTER_PFLICHT and (_zahl((soll.get('zusatz') or {}).get('ladeleistung_w')) or 0) > 0:   # AKKU_WAECHTER_V1
                     ok_w, gw = akku_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, self.uhr())
                     if not ok_w:
@@ -897,21 +923,55 @@ def _teil_klasse():
             self._schutz_grund = schutz or nein
             if schutz:
                 Z, R, teile, grund = {}, [], [], schutz
+            if not Z and (schutz or nein or (soll or {}).get('quelle') != 'Absicht'):   # LADEGRENZE_HALT_V1: zurueck auf den Grundwert -- keine Grenze steht mehr
+                zustand.pop('g_lade_w', None)
+                zustand.pop('g_lade_um', None)
+                ruhig = None
             N = self._normal_ziele(zustand)
             ziele = dict(N)
             ziele.update(Z)
             self._ziele, self._reihe, self._teile = ziele, R, teile
-            self._E = {'soll': dict(ziele), 'grund': grund, 'stufe': len(teile), 'teile': dict({'griffe': list(teile)}, **(ruhig if ruhig and Z else {})), 'zustand': {}, 'fehler': False}
+            self._E = {'soll': dict(ziele), 'grund': grund, 'stufe': len(teile), 'teile': dict({'griffe': list(teile)}, **(ruhig or {})), 'zustand': {}, 'fehler': False}
             return self._E
 
-        def _ruhig(self, zustand, zusatz):
-            """LADEGRENZE_RUHIG_V1: -> (Zusatz mit der Grenze, die gilt, None | beide Zahlen fuer den Kanal). Merkt sie im Zustand (g_lade_w); ein zweiter Aufruf im selben Lauf gibt dasselbe."""
-            neu = _zahl(zusatz.get('laden_max_w'))
-            if neu is None or neu < 0 or (_zahl(zusatz.get('ladeleistung_w')) or 0) > 0:
-                zustand.pop('g_lade_w', None)   # frei: die naechste Grenze gilt sofort
+        def _grenze_weg(self, zustand, eid=None):
+            """LADEGRENZE_HALT_V1: keine Grenze steht mehr. eid: nur, wenn die Entity zu den Griffen des Ladens gehoert -- der Mensch, das Geraet selbst oder die HA-Regel hat sie verstellt."""
+            if eid is None or any(eid == schluessel(s_) for n_ in ('nicht_laden', 'laden_grenze') for s_ in self.G.get(n_) or []):
+                zustand.pop('g_lade_w', None)
+                zustand.pop('g_lade_um', None)
+
+        def _grenze_unsere(self, zustand):
+            """LADEGRENZE_HALT_V1: halten darf nur, was wirklich am Geraet gilt: eine Entity des Ladens traegt unseren Merker, oder die Werte der Grenze stehen dort (sie kann gleich dem Grundwert sein)"""
+            M = self._M(zustand)
+            if any(schluessel(s_) in M for n_ in ('nicht_laden', 'laden_grenze') for s_ in self.G.get(n_) or []):
+                return True
+            Z, _r, _t, f = soll_werte(self.G, {'laden_max_w': _zahl(zustand.get('g_lade_w'))}, self._werte)
+            return not f and bool(Z) and all(self._steht(M, e, ist_wert(self._werte, e), v) for e, v in Z.items())
+
+        def _ruhig(self, zustand, zusatz, voll=False):
+            """LADEGRENZE_RUHIG_V1: -> (Zusatz mit der Grenze, die gilt, None | beide Zahlen fuer den Kanal). Merkt sie im Zustand (g_lade_w, fehlt = frei; g_lade_um = letzter Wechsel);
+            ein zweiter Aufruf im selben Lauf gibt dasselbe. LADEGRENZE_HALT_V1: gewechselt wird fruehestens nach RUHIG_HALT_S, auch auf 0 und auf frei;
+            voll = das Ladeziel ist erreicht: dann gilt die Sperre sofort, sonst luede er noch eine halbe Stunde darueber (gemessen bis zehn Punkte)."""
+            neu, alt, t = _zahl(zusatz.get('laden_max_w')), _zahl(zustand.get('g_lade_w')), self.uhr()
+            if (neu is None and zusatz.get('laden_max_w') is not None) or (neu is not None and neu < 0) or (_zahl(zusatz.get('ladeleistung_w')) or 0) > 0:
+                zustand.pop('g_lade_w', None)   # neben Netzladen gilt keine Ruhe, und danach gilt die naechste Grenze sofort
+                zustand.pop('g_lade_um', None)
                 return zusatz, None
-            w = zustand['g_lade_w'] = ruhige_grenze(_zahl(zustand.get('g_lade_w')), neu)
-            return (zusatz, None) if w == neu else (dict(zusatz, laden_max_w=w), {'laden_w': w, 'laden_plan_w': neu})
+            w = None if neu is None else ruhige_grenze(alt, neu)
+            steht = not (voll and w == 0) and grenze_steht(alt, w, _zahl(zustand.get('g_lade_um')), t)
+            if steht:
+                w = alt
+            elif w != alt:
+                zustand['g_lade_um'] = t
+            zustand['g_lade_w'] = w
+            if w is None:
+                zustand.pop('g_lade_w')   # frei
+            if w == neu:
+                return zusatz, None
+            zus = dict(zusatz, laden_max_w=w)
+            if w is None:
+                zus.pop('laden_max_w')
+            return zus, dict({'laden_w': w, 'laden_plan_w': neu}, **({'laden_steht': True} if steht else {}))
 
         def _spaet_sperre(self, zustand, Z):
             """SPAET_V1: -> Grund, solange der letzte Versuch gescheitert ist (dann gelten die Grundwerte), sonst None"""
@@ -1990,6 +2050,7 @@ def selbsttest(mut=None):
             n_ = len(h.log)
             e_, _d = lauf_()
             return h.z['number.t_ladestrom']['state'], len(h.log) - n_, e_
+        halt_, globals()['RUHIG_HALT_S'] = RUHIG_HALT_S, 0.0   # erst ohne die halbe Stunde
         L_ = [lade_(w)[:2] for w in (1000, 1200, 1300, 900, 850, 800, 0, 200, 300, None, 200)]
         chk('LADEGRENZE_RUHIG_V1 kleine Aenderungen stellen nichts, grosse, 0 und frei sofort (%s)' % L_, [x[0] for x in L_] ==
             ['20.0', '20.0', '26.0', '26.0', '26.0', '16.0', '100.0', '100.0', '6.0', '100.0', '4.0'] and [x[1] > 0 for x in L_] ==
@@ -2001,6 +2062,85 @@ def selbsttest(mut=None):
             and ruhige_grenze(5000, 3600) == 5000 and ruhige_grenze(5000, 3500) == 3500 and ruhige_grenze(None, 100) == 100 and ruhige_grenze(400, 0) == 0
             and dev._ruhig({'g_lade_w': 1000.0}, {'laden_max_w': 1100, 'ladeleistung_w': 500}) == ({'laden_max_w': 1100, 'ladeleistung_w': 500}, None))
         lade_(None)
+        globals()['RUHIG_HALT_S'] = halt_
+        # LADEGRENZE_HALT_V1: jede Minute ein Lauf, der Plan wechselt; am Geraet aendert sich fruehestens nach 30 min etwas
+        def lange_(w, n, extra=None):
+            return [lade_(w, extra)[:2] for _i in range(n)]
+        lange_(None, 30)   # der letzte Wechsel ist lange her
+        A_ = lange_(1000, 1) + lange_(0, 10) + lange_(None, 10) + lange_(3000, 9)
+        B_ = lange_(3000, 1)
+        chk('LADEGRENZE_HALT_V1 eine Grenze steht 30 min, auch gegen 0 und frei, dann gilt der Plan (%s %s)' % (sorted({x[0] for x in A_}), B_), [x[0] for x in A_] == ['20.0'] * 30 and sum(x[1] > 0 for x in A_) == 1 and B_[0][0] == '60.0')
+        a_, n_, e = lade_(None)
+        chk('LADEGRENZE_HALT_V1 der Kanal sagt, dass sie steht (%s)' % e.get('teile'), a_ == '60.0' and n_ == 0 and e.get('teile') == {'griffe': ['laden_grenze'], 'laden_w': 3000.0, 'laden_plan_w': None, 'laden_steht': True})
+        A_ = lange_(None, 29)
+        B_ = lange_(0, 29)
+        chk('LADEGRENZE_HALT_V1 auch frei steht 30 min (%s)' % sorted({x[0] for x in A_ + B_}), [x[0] for x in A_] == ['60.0'] * 28 + ['100.0'] and [x[1] for x in B_] == [0] * 29)
+        a_, n_, e = lade_(0)
+        g0_ = list(e.get('teile', {}).get('griffe') or [])
+        lade_(None, {'entladen_max_w': 0})
+        e = lade_(0, {'entladen_max_w': 0})[2]
+        chk('LADEGRENZE_HALT_V1 halten gilt sofort, das gesperrte Laden steht daneben weiter (%s %s)' % (g0_, e.get('teile')), g0_ == ['nicht_laden'] and 'halten' in e['teile']['griffe'])
+        st_ = lambda **k: dict({'g_lade_w': 1000.0, 'g_lade_um': h.t - 60}, **k)
+        zu_ = [st_(), st_(), st_(g_lade_um=h.t - 1800), st_(g_lade_um=h.t + 60), st_()]
+        r_ = [dev._ruhig(z_, w_) for z_, w_ in zip(zu_, ({'laden_max_w': 0}, {}, {'laden_max_w': 0}, {'laden_max_w': 0}, {'laden_max_w': 0, 'ladeleistung_w': 500}))]
+        chk('LADEGRENZE_HALT_V1 Netzladen sofort und danach keine Ruhe, die Uhr ging zurueck -> gilt sofort (%s %s)' % (r_, zu_), [x[0].get('laden_max_w') for x in r_] == [1000.0, 1000.0, 0, 0, 0]
+            and zu_[4] == {} and zu_[3]['g_lade_um'] == h.t and r_[1][1] == {'laden_w': 1000.0, 'laden_plan_w': None, 'laden_steht': True})
+        z_ = st_(g_lade_w=0.0)
+        dev.entscheiden({'quelle': 'ohne Absicht'}, z_)
+        chk('LADEGRENZE_HALT_V1 ohne Absicht steht keine Grenze mehr (%s)' % z_, 'g_lade_w' not in z_ and 'g_lade_um' not in z_)
+        G_alt, dev.G = dev.G, {'halten': [{'entity': 'select.t_modus', 'wert': 'extern'}], 'nicht_laden': [{'entity': 'select.t_modus', 'wert': 'optimiert'}]}
+        z_ = st_(g_lade_w=0.0, g_akku={'select.t_modus': {'basis': 'optimiert'}})
+        e_ = dev.entscheiden({'quelle': 'Absicht', 'ab': '2026-06-21T12:00:00+02:00', 'zusatz': {'entladen_max_w': 0}}, z_)
+        dev.G = G_alt
+        chk('LADEGRENZE_HALT_V1 vertraegt sich die stehende Grenze nicht mit dem Plan, geht der Plan vor (%s %s)' % (e_['teile'], e_['grund']), e_['teile'] == {'griffe': ['halten']} and e_['soll'].get('select.t_modus') == 'extern')
+        # was nicht (mehr) unser Wert am Geraet ist, haelt nichts; eine unlesbare Grenze verdeckt die alte nicht
+        z_ = st_(g_lade_w=0.0)
+        e_ = dev.entscheiden({'quelle': 'Absicht', 'ab': '2026-06-21T12:00:00+02:00', 'zusatz': {}}, z_)
+        chk('LADEGRENZE_HALT_V1 nach Handeingriff, Beenden oder Probelauf (kein eigener Wert gemerkt) kommt die alte Sperre nicht zurueck (%s %s)' % (e_['teile'], z_), e_['teile'] == {'griffe': []} and 'g_lade_w' not in z_)
+        chk('LADEGRENZE_HALT_V1 eine unlesbare Grenze wird nicht von der alten verdeckt', dev._ruhig(st_(), {'laden_max_w': 'abc'}) == ({'laden_max_w': 'abc'}, None))
+        zg_ = {'laden': 'Ladeziel 40 % erreicht: morgen f\u00fcllt die Sonne ihn wieder', 'entladen': None}
+        L_ = [(dev._ruhig(z_, {'laden_max_w': w_}, ladeziel_erreicht({'grund': g_}))[0].get('laden_max_w'), z_.get('g_lade_um') == h.t) for z_, w_, g_ in
+              ((st_(), 0, zg_), (st_(), 0, {'laden': 'Laden spaeter: Platz 3 kWh'}), (st_(), 0, 'Ladeziel 40 %'), (st_(), 3000, zg_), ({'g_lade_um': h.t - 60}, 0, zg_), ({'g_lade_um': h.t - 60}, 0, None))]
+        chk('LADEGRENZE_HALT_V1 am Ladeziel wird sofort gesperrt, sonst nicht (%s)' % L_, L_ == [(0, True), (1000.0, False), (1000.0, False), (1000.0, False), (0, True), (None, False)])
+        lade_(None); lange_(None, 30); lade_(2000); lade_(None)
+        motor_, dev._motor = getattr(dev, '_motor', None), 'Motor steht'
+        e_ = dev.entscheiden({'quelle': 'Absicht', 'ab': '2026-06-21T12:00:00+02:00', 'zusatz': {}}, dict(st_(), g_akku={'number.t_ladestrom': {'basis': 100.0}}))
+        dev._motor = motor_
+        chk('LADEGRENZE_HALT_V1 beim Schutz sagt der Kanal nicht mehr, dass sie steht (%s)' % e_['teile'], e_['teile'] == {'griffe': []})
+        globals()['RUHIG_HALT_S'] = 0.0
+        lade_(None)
+        globals()['RUHIG_HALT_S'] = halt_
+        # ein zweites Haus, Minute fuer Minute durch den ganzen Lauf: ein Griff aus zwei Entities (Zahl und Schalter), und eine Grenze gleich dem Grundwert
+        def reihe_(griff_, plan_, minuten, hand_=None):
+            """plan_(minute) -> laden_max_w oder None; hand_ = {minute: (entity, wert)} -> [(Ladestrom, Schalter, gesendet)] je Minute"""
+            h2, d2 = _welt(h.t - h.t % 900), tempfile.mkdtemp(dir=tmp)
+            g2 = json.loads(json.dumps(g))
+            g2['schalten']['griffe'] = {'laden_grenze': griff_, 'nicht_laden': [{'entity': griff_[0]['entity'], 'wert': 0}] + griff_[1:]}
+            os.makedirs(os.path.join(d2, 'treiber', 'hausakku'))
+            open(os.path.join(d2, 'treiber', 'hausakku', rahmen.MARKER), 'w').close()
+            A2 = []
+            for m_ in range(minuten):
+                h2.t += 60
+                motor_lebt(h2)
+                if m_ in (hand_ or {}):
+                    h2.z[hand_[m_][0]]['state'] = str(hand_[m_][1])
+                w_, n2 = plan_(m_), len(h2.log)
+                _absicht(os.path.join(d2, 'absicht.json'), h2.t, {} if w_ is None else {'laden_max_w': w_})
+                lauf(g2, h2, True, os.path.join(d2, 'treiber'), os.path.join(d2, 'absicht.json'), dt.datetime.fromtimestamp(h2.t, dt.timezone.utc).astimezone(), an,
+                     teil=AkkuTeil(h2, g2, 'hausakku', uhr=h2.uhr, schlaf=h2.schlaf, mono=h2.uhr, motor_ordner=mo))
+                A2.append((_zahl(h2.z['number.t_ladestrom']['state']), h2.z['switch.t_entlade_begrenzen']['state'], len(h2.log) - n2))
+            motor_lebt(h)
+            return A2
+        eins_ = [{'entity': 'number.t_ladestrom', 'wert': '$w', 'einheit': 'A', 'spannung_v': 50}]
+        zwei_ = eins_ + [{'entity': 'switch.t_entlade_begrenzen', 'wert': 'on'}]
+        for was_, wert_ in (('number.t_ladestrom', 80), ('switch.t_entlade_begrenzen', 'off')):
+            A_ = reihe_(zwei_, lambda m_: 0 if m_ < 6 else None, 45, {6: (was_, wert_)})
+            L_ = [x[:2] for x in A_[7:]]
+            chk('LADEGRENZE_HALT_V1 Griff aus zwei Entities: stellt der Mensch eine um (%s), kommt die alte Sperre nicht wieder (%s, %s)' % (was_, A_[5], sorted(set(L_))), A_[5][:2] == (0.0, 'on') and L_[-1][1] == 'off'
+                and not any(x == (0.0, 'on') for x in L_) and (was_ != 'number.t_ladestrom' or all(x[0] == 80.0 for x in L_)))
+        A_ = reihe_(eins_, lambda m_: 5000 if m_ % 2 else 0, 240)   # Grundwert 100 A = 5000 W
+        halte_ = [len(list(g_)) for _k, g_ in itertools.groupby(x[0] for x in A_)]
+        chk('LADEGRENZE_HALT_V1 auch eine Grenze gleich dem Grundwert steht 30 min (%d gesendet, %s)' % (sum(x[2] for x in A_), halte_), all(x >= 30 for x in halte_[1:-1]) and len(halte_) >= 7)
         # Hand
         _absicht(ap, h.t, {'entladen_max_w': 0})
         e, dev = lauf_()
@@ -2505,9 +2645,11 @@ def selbsttest(mut=None):
         h, run, zu = sofar()
         run({'entladen_max_w': 0})
         gut = stoert(h, lambda e_, dn: dn == 'press')
+        halt_, globals()['RUHIG_HALT_S'] = RUHIG_HALT_S, 0.0   # LADEGRENZE_HALT_V1: hier geht es um den Knopf
         run({'laden_max_w': 0}, 60)
         chk('KNOPF_V1: der Druck steht aus (%s)' % zu().get('g_knopf'), bool(zu().get('g_knopf')))
         run({}, 60)
+        globals()['RUHIG_HALT_S'] = halt_
         chk('ZURUECK_EINZELN_V1: auch ein schon ausstehender Druck haelt die Betriebsart nicht auf', h.z['select.k_art']['state'] == 'selbst')
         gut()
         e, L = run({}, 60)
@@ -2699,8 +2841,20 @@ def mutanten():
          ('SPAET_V1 Reihenfolge der Setzungen egal', "            out += [x for x in ks[:ks.index(k)] if", "            out += [x for x in ks if x != k and"),
          ('LADEGRENZE_RUHIG_V1 aus', "LADEGRENZE_RUHIG = True   #", "LADEGRENZE_RUHIG = False   #"),
          ('LADEGRENZE_RUHIG_V1 null wartet', "or alt is None or neu == 0:", "or alt is None:"),
-         ('LADEGRENZE_RUHIG_V1 frei vergisst nicht', "                zustand.pop('g_lade_w', None)   # frei", "                pass   # frei"),
+         ('LADEGRENZE_RUHIG_V1 frei vergisst nicht', "                zustand.pop('g_lade_w')   # frei", "                zustand['g_lade_w'] = alt   # frei"),
          ('LADEGRENZE_RUHIG_V1 rauf wie runter', "RUHIG_RAUF if neu > alt else RUHIG_RUNTER", "RUHIG_RUNTER"),
+         ('LADEGRENZE_HALT_V1 haelt auch, was nicht unser Wert ist', "if _zahl(zustand.get('g_lade_w')) is not None and not self._grenze_unsere(zustand):", "if False:"),
+         ('LADEGRENZE_HALT_V1 nach der Hand kommt die Sperre wieder', "gilt -- der Grundwert entsteht neu beim naechsten eigenen Griff\n                    self._grenze_weg(zustand, e)\n", "gilt -- der Grundwert entsteht neu beim naechsten eigenen Griff\n"),
+         ('LADEGRENZE_HALT_V1 gleich dem Grundwert haelt sie nicht', "            return not f and bool(Z) and all(self._steht(M, e, ist_wert(self._werte, e), v) for e, v in Z.items())\n\n        def _ruhig", "            return False\n\n        def _ruhig"),
+         ('LADEGRENZE_HALT_V1 haelt auch am Ladeziel', "steht = not (voll and w == 0) and grenze", "steht = grenze"),
+         ('LADEGRENZE_HALT_V1 eine unlesbare Grenze verdeckt', "if (neu is None and zusatz.get('laden_max_w') is not None) or", "if"),
+         ('LADEGRENZE_HALT_V1 der Kanal meldet sie nach dem Schutz weiter', "                ruhig = None\n", "                pass\n"),
+         ('LADEGRENZE_HALT_V1 aus', "\nRUHIG_HALT_S = 1800.0", "\nRUHIG_HALT_S = 0.0"),
+         ('LADEGRENZE_HALT_V1 zu kurz', "\nRUHIG_HALT_S = 1800.0", "\nRUHIG_HALT_S = 1500.0"),
+         ('LADEGRENZE_HALT_V1 zurueckgestellte Uhr haelt ewig', "um is not None and 0 <= jetzt - um <", "um is not None and jetzt - um <"),
+         ('LADEGRENZE_HALT_V1 gilt auch neben Netzladen', "                zustand.pop('g_lade_w', None)   # neben Netzladen gilt keine Ruhe, und danach gilt die naechste Grenze sofort\n                zustand.pop('g_lade_um', None)", "                pass"),
+         ('LADEGRENZE_HALT_V1 der Widerspruch legt den Akku still', "if f and ruhig and ruhig.get('laden_steht'):", "if False:"),
+         ('LADEGRENZE_HALT_V1 ohne Absicht bleibt sie stehen', "            if not Z and (schutz or nein or", "            if False and (schutz or nein or"),
          ('SPAET_V1 ohne Sperre', "            schutz = schutz or self._spaet_sperre(zustand, Z)", "            pass"),
          ('SPAET_V1 Sperre faellt mit dem Zurueckstellen', "                if (_zahl(P.get('sperre_bis')) or 0) <= self.uhr():", "                if True:"),
          ('SPAET_V1 Ruecknahme nicht in Schreibfolge', "            return sorted(L, key=lambda e: -(((M.get(e) or {}).get('nr')) or 0))", "            return sorted(L, key=lambda e: (((M.get(e) or {}).get('nr')) or 0))"),

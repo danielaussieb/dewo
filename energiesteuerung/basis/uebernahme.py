@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-VERSION = 'UEBERNAHME_V4'   # V4 (HAUSBILD_V1, 22.12.2026): nur_gezeigt. V3 (KENNWERT_WEG_V1, 22.12.2026): kennwerte_geaendert. V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
+VERSION = 'UEBERNAHME_V5'   # V5 (VON_VORN_V1, 26.12.2026): von_vorn. V4 (HAUSBILD_V1, 22.12.2026): nur_gezeigt. V3 (KENNWERT_WEG_V1, 22.12.2026): kennwerte_geaendert. V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
 ENTWURF_STRENG = True
 TEST_FASSUNG = 'STELLWEG_TEST_V1'
 TEST_TAGE = 30
@@ -350,6 +350,51 @@ def geraet_wechsel(KAT, S0, S, sw_alt, sw_neu, evcc_bisher=None):
             [n for n, p in sorted(P.items()) if an(sw_alt, n) and p in a and (a[p] != b.get(p) or not an(sw_neu, n))])
 
 
+def name_weg(KAT, S0, S, sw_neu):
+    """VON_VORN_V1, rein: die Stellwege ueber evcc, fuer die in S0 ein bestimmter Eintrag gewaehlt war und in S keiner mehr -> [stellweg]. Ihr Schalt-Test galt dem gewaehlten (auch der Motor raeumt die Berichte danach weg)."""
+    N = lambda X, p: next(((d.get('kennwerte') or {}).get('evcc_name') for d in X.get('dinge') or [] if isinstance(d, dict) and d.get('platz') == p), None)
+    return sorted(n for n, x in (KAT.get('stellwege') or {}).items() if isinstance(x, dict) and (sw_neu or {}).get(n) == 'evcc' and N(S0, x.get('platz')) and not N(S, x.get('platz')))
+
+
+def von_vorn(S0, SE, KAT):
+    """VON_VORN_V1 (26.12.2026, Echtfall zweites Haus: kein Knopf, um die Einrichtung neu zu beginnen), rein: -> (S0, SE) fuer uebernehmen(), wenn der Entwurf leer begonnen hat ("von_vorn": true).
+    Ueber das Haus gilt dann nur, was der Entwurf sagt: Teile, Angaben, Steller, Umrechnungen und "gibt es hier nicht" von frueher gehen nicht mit. Es bleiben die Geraete im Haushalt (ohne Platz oder
+    an einem Platz der Art verbraucher) samt ihrem Stellweg, die Sperre gegen zwei Schreiber und alles, was an keinem Platz haengt."""
+    PL, KS = KAT.get('plaetze') or {}, KAT.get('stellwege') or {}
+    P = {k: (e.get('platz'), e.get('feld')) for k, e in (KAT.get('eintraege') or {}).items() if isinstance(e, dict) and e.get('platz')}
+
+    def fuehler(X, d):   # die Sensoren hinter einem Ding, so wie der Mensch sie gewaehlt hat
+        N, R, L = X.get('normierung') if isinstance(X.get('normierung'), dict) else {}, d.get('rollen') or {}, set()
+        for f, w in R.items() if isinstance(R, dict) else ():
+            n = next((N[k] for k, pf in P.items() if k in N and d.get('platz') and pf == (d['platz'], f)), None)
+            n = n if isinstance(n, dict) else {}
+            Q = [n['quelle']] if isinstance(n.get('quelle'), str) else n.get('summe') or n.get('paar') or w
+            L |= {x for x in (Q if isinstance(Q, (list, tuple)) else [Q]) if isinstance(x, str)}
+        return L
+    im = [d for d in SE['dinge'] if isinstance(d, dict)]
+    da = {d.get('platz') for d in im if d.get('platz')}
+    am_platz, belegt = (set().union(*[fuehler(SE, d) for d in L]) for L in ([d for d in im if d.get('platz')], im))
+
+    def bleibt(d):
+        if not isinstance(d, dict) or d.get('platz') and (PL.get(d['platz']) or {}).get('art') != 'verbraucher':
+            return False
+        if d.get('platz') in da:   # der Entwurf nennt es selbst: uebernehmen() fuehrt beide zusammen
+            return True
+# derselbe Sensor heisst jetzt anders (Waschmaschine statt Geschirrspueler oder Steckdose): es gilt, was der Entwurf sagt, die Liste nennt das alte als weg. Zwei Geraete ohne Platz fuehrt uebernehmen() zusammen
+        return not fuehler(S0, d) & (belegt if d.get('platz') else am_platz)
+    S = {k: copy.deepcopy(v) for k, v in S0.items() if k not in ('umkehren', 'normierung', 'ohne_vorlage', 'fehlt_hier', 'antworten', 'nur_gezeigt')}
+    S['dinge'] = [d for d in S.get('dinge') or [] if bleibt(d)]
+    mit = [d for d in S['dinge'] if d.get('platz') and d['platz'] not in da]
+    K = {k for k, (p, _f) in P.items() if p in {d['platz'] for d in mit}}   # die Umrechnung gehoert zum Geraet, das bleibt
+    N, D = {k: copy.deepcopy(v) for k, v in (S0.get('normierung') or {}).items() if k in K}, [k for k in S0.get('umkehren') or () if k in K]
+    S.update(**({'normierung': N} if N else {}), **({'umkehren': D} if D else {}))
+    if isinstance(S.get('stellwege'), dict):
+        S['stellwege'] = {k: v for k, v in S['stellwege'].items() if k not in KS and (not k.startswith('ding_') or k[5:] in {d.get('id') for d in S['dinge']})}
+    E = dict(SE, dinge=list(SE['dinge']) + [copy.deepcopy(d) for d in mit])
+    E.update(**({'normierung': dict(copy.deepcopy(N), **(SE.get('normierung') or {}))} if N else {}), **({'umkehren': list(SE.get('umkehren') or ()) + [k for k in D if k not in (SE.get('umkehren') or ())]} if D else {}))
+    return S, E
+
+
 def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None, evcc_bisher=None):
     """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
     steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
@@ -365,11 +410,18 @@ def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None, evcc
     if basis.get('entwurf') not in (None, False):
         raise ValueError('Basis: traegt selbst eine Entwurf-Marke')
     pruef = ist_pruefstandort(basis)
+    if SE.get('von_vorn') not in (None, False, True):   # VON_VORN_V1
+        raise EntwurfAbgelehnt('Entwurf: von_vorn ist %s -- erwartet ist true oder false; abgelehnt, nie still uebergangen' % _form(SE['von_vorn']))
     S0 = leerer_standort(SE) if pruef else copy.deepcopy(basis)
-    S, U = uebernehmen(S0 if pruef or heute is None else copy.deepcopy(heute), SE, KAT)
+    ab, SE_ = S0 if pruef or heute is None else copy.deepcopy(heute), SE
+    if SE.get('von_vorn') is True and not pruef:   # verglichen wird unten weiter mit dem, was wirklich lief
+        ab, SE_ = von_vorn(ab, SE, KAT)
+    S, U = uebernehmen(ab, SE_, KAT)
     sw_alt = {} if pruef else dict(steller_von(S0) or {})
     sw_ns = dict(steller_von(S) or {})
     gn_ = [] if pruef else geraet_wechsel(KAT, S0, S, sw_alt, sw_ns, evcc_bisher)[0]   # GERAET_PLATZ_V1: ein anderes Geraet ist ungeprueft, auch wenn derselbe Steller schon scharf war
+    if SE.get('von_vorn') is True and not pruef:   # VON_VORN_V1: war ein bestimmter Eintrag in evcc gewaehlt und jetzt keiner, ist offen, was die App dort schaltet
+        gn_ = sorted(set(gn_) | set(name_weg(KAT, S0, S, sw_ns)) | (set(name_weg(KAT, heute, S, sw_ns)) if heute is not None else set()))
     sw_alt = {k_: v_ for k_, v_ in sw_alt.items() if k_ not in gn_}
     NS, U_ns = nicht_scharf_bauen(KAT, None if pruef else S0.get('nicht_scharf'), SE.get('nicht_scharf'), sw_alt, sw_ns,
                                   {(a_, s_) for a_, s_ in bestanden_von(stellen_entities(S)) if a_ not in gn_}, {} if pruef else stellen_entities(S0), stellen_entities(S))
@@ -386,6 +438,9 @@ def zaehlen(U):
     for art, _k in U:
         n[art] = n.get(art, 0) + 1
     return sorted(n.items())
+
+
+ZIEL_TEIL = {'netz_fuer_wp': 'waermepumpe', 'wp_quelle': 'waermepumpe', 'akku_laden': 'hausakku', 'akku_zellart': 'hausakku'}   # wozu die Frage gehoert
 
 
 def einzeln(KAT, vor, nach, sw_vor, sw_nach):
@@ -462,7 +517,7 @@ def einzeln(KAT, vor, nach, sw_vor, sw_nach):
     U += [['teil', i, ga.get(i), gb.get(i)] for i in sorted({*ga, *gb}, key=str) if (i in ga) != (i in gb)]   # Solarthermie, Pelletkessel ...: die App zeigt sie nur, im Haus sind sie trotzdem neu oder weg
     za, zb = vor.get('ziele') or {}, nach.get('ziele') or {}
     vg = lambda z: ((KAT.get('ziele') or {}).get(z) or {}).get('vorgabe')
-    U += [['ziel', z, za.get(z, vg(z)), zb.get(z, vg(z))] for z in sorted(set(za) | set(zb)) if za.get(z, vg(z)) != zb.get(z, vg(z))]
+    U += [['ziel', z, za.get(z, vg(z)), zb.get(z, vg(z))] for z in sorted(set(za) | set(zb)) if za.get(z, vg(z)) != zb.get(z, vg(z)) and not (z not in zb and ZIEL_TEIL.get(z) in A and ZIEL_TEIL[z] not in B)]   # faellt das Teil weg, gibt es dazu nichts mehr zu waehlen
     st = lambda M, s: (M or {}).get(s) or 'niemand'
     U += [['steller', s, st(sw_vor, s), st(sw_nach, s)] for s in sorted(set(sw_vor or {}) | set(sw_nach or {})) if st(sw_vor, s) != st(sw_nach, s)]
     return {'anders': U, 'gleich': [[p, name(B[p])] for p in gleich]}
@@ -591,6 +646,49 @@ def selftest(kat_pfad=None):
     ck(e10(z10(('pellet', 'x')), z10(('pellet', 'y'), ('solarthermie', 'x'))) == [['teil', 'solarthermie', None, 'Solarthermie']] and e10(z10(('pellet', 'x')), {'dinge': []}) == [['teil', 'pellet', 'Pellet', None]],
        '10 was die App nur zeigt, ist neu oder weg; ein anderer Grund ist keine Aenderung')
     ck([x_[1:] for x_ in e10(z10(('solarthermie', 'x')), {'dinge': [{'id': 'st', 'platz': 'solarthermie', 'text': 'Solarthermie'}]})] == [['solarthermie', None, 'Solarthermie']], '10 plant die App es jetzt, steht es einmal da')
+    # 11 VON_VORN_V1: leer begonnen -- vom Haus bleibt nur, was der Entwurf sagt; Geraete im Haushalt und ihr Stellweg bleiben, scharf ist nur, was vorher mit demselben Steller scharf war
+    pu = {'id': 'puffer', 'art': 'waermespeicher', 'platz': 'puffer', 'text': 'Puffer', 'kennwerte': {'liter': 800}, 'rollen': {'oben': 'sensor.alt_oben'}}
+    gs = {'id': 'geschirrspueler', 'art': 'verbraucher', 'platz': 'geschirrspueler', 'text': 'Geschirrspueler', 'rollen': {'w': 'sensor.gs_w'}}
+    B11 = {'version': 'T', 'standort': 'Haus Test', 'bekannt': {'x.y': 1}, 'dinge': [dict(netz('haus'), kennwerte={'bezug_ct_kwh': 30, 'einspeise_ct_kwh': 8}), pu, gs, dose], 'bausteine': dict(P['bausteine']), 'ziele': {'netz_fuer_wp': 'nie'},
+           'stellwege': {'ding_dose': 'ha_profil', 'sg_ready': 'evcc'}, 'umkehren': ['netz.w'], 'normierung': {'puffer.oben': {'quelle': 'sensor.alt_f'}}, 'fehlt_hier': ['puffer.unten'], 'antworten': {'hb.puffer': 'ja'},
+           'nur_gezeigt': [{'id': 'pellet', 'name': 'Pellet'}], 'ohne_vorlage': ['puffer.mitte']}
+    E11 = {'entwurf': True, 'von_vorn': True, 'standort': 'Haus Test', 'dinge': [netz('neu')], 'bausteine': dict(P['bausteine']), 'ziele': {'netz_fuer_wp': 'immer'}, 'antworten': {'hb.puffer': 'nein'}}
+    v11 = json.dumps([B11, E11], sort_keys=True)
+    S11, _u = uebernehmen_app(B11, E11, KAT, stv, kein)
+    ck([d['id'] for d in S11['dinge']] == ['geschirrspueler', 'dose', 'netz'] or sorted(d['id'] for d in S11['dinge']) == ['dose', 'geschirrspueler', 'netz'], '11 Teile von vorn, Geraete bleiben %s' % [d['id'] for d in S11['dinge']])
+    n11 = next(d for d in S11['dinge'] if d['id'] == 'netz')
+    ck(n11['kennwerte'] == {'bezug_ct_kwh': 30} and n11['rollen'] == {'w': 'sensor.neu_netz_w'}, '11 keine alte Angabe %s' % n11)
+    ck(S11['stellwege'] == {'ding_dose': 'ha_profil'} and 'nicht_scharf' not in S11, '11 Steller der Geraete bleiben, die anderen nicht %s' % [S11.get('stellwege'), S11.get('nicht_scharf')])
+    ck(not {'umkehren', 'normierung', 'fehlt_hier', 'nur_gezeigt', 'ohne_vorlage', 'von_vorn', 'entwurf'} & set(S11) and S11['antworten'] == {'hb.puffer': 'nein'} and S11['ziele'] == {'netz_fuer_wp': 'immer'} and S11['bekannt'] == {'x.y': 1}, '11 nichts Altes am Haus %s' % sorted(S11))
+    ck(json.dumps([B11, E11], sort_keys=True) == v11, '11 Basis und Entwurf bleiben unberuehrt')
+    gk = lambda p_, w_: {'id': p_, 'art': 'verbraucher', 'platz': p_, 'text': p_, 'rollen': {'w': w_}}
+    nk = {'geschirrspueler.w': {'quelle': 'sensor.gs_kw', 'faktor': 1000}}
+    r11 = next(k for k, e in KAT['eintraege'].items() if e.get('platz') == 'geschirrspueler' and e.get('feld') == 'w')
+    B12 = dict(B11, dinge=[netz('haus'), gk('geschirrspueler', 'sensor.es_norm_gs'), dose], normierung={r11: nk['geschirrspueler.w'], 'netz.w': {'quelle': 'sensor.alt', 'faktor': 1000}}, umkehren=['netz.w'])
+    S13, _u = uebernehmen_app(B12, E11, KAT, stv, kein)
+    ck(S13.get('normierung') == {r11: nk['geschirrspueler.w']} and 'umkehren' not in S13, '11 die Umrechnung eines Geraets, das bleibt, bleibt; die des Hauses nicht %s' % S13.get('normierung'))
+    S14, _u = uebernehmen_app(dict(B12, normierung={}, umkehren=['netz.w', r11]), E11, KAT, stv, kein)
+    ck(S14.get('umkehren') == [r11], '11 auch die Richtung %s' % S14.get('umkehren'))
+    S15, _u = uebernehmen_app(B12, dict(E11, dinge=[netz('neu'), gk('waschmaschine', 'sensor.gs_kw')]), KAT, stv, kein)
+    ck(sorted(d['id'] for d in S15['dinge']) == ['dose', 'netz', 'waschmaschine'] and not S15.get('normierung'), '11 derselbe Zaehler heisst jetzt anders: nur das neue Geraet %s' % [[d['id'] for d in S15['dinge']], S15.get('normierung')])
+    S16, _u = uebernehmen_app(dict(B11, stellwege={'ding_dose': 'ha_profil', 'ding_weg': 'ha_profil'}), E11, KAT, stv, kein)
+    ck(S16['stellwege'] == {'ding_dose': 'ha_profil'}, '11 kein Stellweg ohne sein Geraet %s' % S16['stellwege'])
+    dg = dict(dose, geraet={'x': 1}, text='Mein Name', kennwerte={'schaltbar': 'ja'})
+    S17, _u = uebernehmen_app(dict(B11, dinge=[netz('haus'), dg]), dict(E11, dinge=[netz('neu'), {k_: v_ for k_, v_ in dose.items() if k_ != 'stellweg'}]), KAT, stv, kein)
+    S18, _u = uebernehmen_app(dict(B11, dinge=[netz('haus'), dg]), dict(E11, dinge=[netz('neu'), gk('waschmaschine', 'sensor.dose_w')]), KAT, stv, kein)
+    d17 = [d for d in S17['dinge'] if d['id'] == 'dose']
+    ck(len(S17['dinge']) == 2 and d17[0].get('geraet') == {'x': 1} and d17[0].get('stellweg') and d17[0]['kennwerte'].get('schaltbar') == 'ja' and S17['stellwege'] == {'ding_dose': 'ha_profil'}, '11 ohne Platz wieder genannt: Steuerung und Einstellungen bleiben %s' % S17['dinge'])
+    ck(sorted(d['id'] for d in S18['dinge']) == ['netz', 'waschmaschine'] and not S18.get('stellwege'), '11 die Steckdose heisst jetzt Waschmaschine: kein Doppel, kein verwaister Stellweg %s' % [S18['dinge'], S18.get('stellwege')])
+    ck(name_weg(KAT, S9g, S9, {'sg_ready': 'evcc'}) == ['sg_ready'] and name_weg(KAT, S9g, S9g, {'sg_ready': 'evcc'}) == [] and name_weg(KAT, S9g, S9, {'sg_ready': 'ha_profil'}) == [], '11 name_weg')
+    S9k = uebernehmen_app(S9g, dict(e9(None, 'evcc'), von_vorn=True), KAT, stv, ge_)[0]
+    ck(w9(S9k) == [None] and 'sg_ready' in (S9k.get('nicht_scharf') or {}), '11 der gewaehlte Eintrag in evcc fehlt jetzt: erst ein neuer Test %s' % S9k.get('nicht_scharf'))
+    ck([x_[1] for x_ in e10({'dinge': [wp9()], 'ziele': {'wp_quelle': 'luft'}}, {'dinge': []})] == ['waermepumpe'], '11 mit dem Teil faellt auch seine Frage weg, ohne eigene Zeile')
+    S12, _u = uebernehmen_app(B11, dict(E11, von_vorn=False), KAT, stv, kein)
+    ck(next(d for d in S12['dinge'] if d['id'] == 'netz')['kennwerte'].get('einspeise_ct_kwh') == 8 and S12['stellwege'].get('sg_ready') == 'evcc', '11 ohne die Marke bleibt es beim Mischen')
+    try:
+        uebernehmen_app(B11, dict(E11, von_vorn='ja'), KAT, stv, kein); ck(False, '11 falsche Form nicht abgelehnt')
+    except EntwurfAbgelehnt:
+        ck(True, '')
     print('UEBERNAHME_SELBSTTEST %d ok / %d FEHL %s' % (ok, len(fe), fe))
     return 0 if not fe else 1
 

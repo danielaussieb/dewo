@@ -1145,7 +1145,12 @@ def akku_ziel(name, umgesetzt):
     return w if w in umgesetzt else umgesetzt[0]
 
 
-AKKU_LADEN = ('schonend', 'frueh_voll')   # Ziel akku_laden: frueh_voll = aus der Sonne ungebremst, sobald sie reicht
+AKKU_LADEN = ('schonend', 'frueh_voll', 'stark_schonend')   # Ziel akku_laden: frueh_voll = aus der Sonne ungebremst, sobald sie reicht; stark_schonend: AKKU_STARK_V1
+# AKKU_STARK_V1 (Paket 61, Betreiber 26.12.: "vielleicht noch iwie nen regler viel reserve bis hoechst aggressiv akku schonen"): die dritte Stufe derselben Wahl. Gegen schonend: gewartet wird, bis die
+# Sonne den Rest gerade noch einmal deckt (STARK_RESERVE statt SPAET_RESERVE), das Ladeziel geht bis 40 % (STARK_STUFEN), schon wenn die Sonne ihn morgen allein wieder fuellt, und nach dem Laden bleiben
+# STARK_RESERVE_PCT statt MITTE_RESERVE_PCT. Uebers Jahr gerechnet (bau/paket61/akku_regler, 13 Faelle aus fuenf Haeusern und vier Wetterjahren): Kosten plus Alterung 0,40 bis 10,49 EUR besser als schonend, je nach Haus und Zellmodell, ein Fall dazwischen (+0,23 / -1,35). Rueckweg: AKKU_STARK = False (die Wahl gilt wie schonend).
+AKKU_STARK = True
+STARK_RESERVE = 1.0
 AKKU_ZELLART = ('unbekannt', 'lfp', 'nmc')
 AKKU_ZYKLUS_NMC = 5.0 / 3.0   # ZELLART_V1: Abnutzung je kWh gegen den Code-Wert (3 ct, Eisenphosphat). Aus oeffentlichen Zellmodellen: NMC und NCA 2,5 bis 6,8 ct, LFP 0,7 bis 3,0 ct (Entwurf Akku schonen, Abschn. 12)
 
@@ -1156,9 +1161,14 @@ def akku_zellart_setzen():
         P['opt_zyklus_eur_kwh'] = _P_CODE['opt_zyklus_eur_kwh'] * AKKU_ZYKLUS_NMC
 
 
+def akku_stark():
+    """AKKU_STARK_V1: ist die Stufe "stark schonen" gewaehlt?"""
+    return bool(AKKU_STARK and akku_ziel('akku_laden', AKKU_LADEN) == 'stark_schonend')
+
+
 def laden_spaet_an(E):
     """LADEN_SPAET_V1: gilt die Regel hier? Nur, wo jemand die Ladeleistung wirklich begrenzt (eigener Steller oder Griff laden_grenze); sonst plante sie eine Bremse, die keiner stellt."""
-    if not LADEN_SPAET or akku_ziel('akku_laden', AKKU_LADEN) != 'schonend':
+    if not LADEN_SPAET or akku_ziel('akku_laden', AKKU_LADEN) == 'frueh_voll':
         return False
     kann = _ab_akku_kann()
     return 'laden_grenze' in kann if kann is not None else 'eigen' not in (E.get('z4b_in') or {})
@@ -1187,9 +1197,9 @@ def spaet_auto_kwh(E):
     return E['_spaet_auto']
 
 
-def laden_spaet(ueb, pv, soc, ziel, kap, eta, auto=0.0):
+def laden_spaet(ueb, pv, soc, ziel, kap, eta, auto=0.0, stark=False):
     """LADEN_SPAET_V1: -> kW, die jetzt (Viertel 0) in den Akku muessen; 0.0 = warten, inf = sofort laden, was geht. ueb, pv: kW je Viertel ab jetzt (Ueberschuss im Plan, Sonne im Plan); soc, ziel,
-    kap in kWh; auto: kWh, die sich Autos vom Ueberschuss noch nehmen koennten (spaet_auto_kwh, ohne das schon Geplante). Rein."""
+    kap in kWh; auto: kWh, die sich Autos vom Ueberschuss noch nehmen koennten (spaet_auto_kwh, ohne das schon Geplante); stark: AKKU_STARK_V1. Rein."""
     def fenster(ab):   # bis zur Luecke (Nacht)
         luecke = 0; e_ = ab
         for i in range(ab, len(ueb)):
@@ -1212,7 +1222,7 @@ def laden_spaet(ueb, pv, soc, ziel, kap, eta, auto=0.0):
         a = min(V[i], auto); auto -= a; V[i] = min(pm, V[i] - a)
     jetzt = 0.0
     if SPAET_RESERVE:
-        jetzt = max(0.0, rest - sum(V) / SPAET_RESERVE)
+        jetzt = max(0.0, rest - sum(V) / (min(SPAET_RESERVE, STARK_RESERVE) if stark else SPAET_RESERVE))
         m = next((i for i in range(aus, len(ueb)) if ueb[i] > Z4B_UEB_MIN_KW), None)
         if m is not None and (me := fenster(m)) + Z4B_LUECKE_VIERTEL <= len(ueb):   # ein ganzer Tag im Plan; reicht der Plan nicht so weit, zaehlt nur heute
             if sum(min(P['akku_p_max_kw'], max(0.0, ueb[i] - (1.0 - SPAET_MORGEN) * pv[i])) for i in range(m, me)) * DT_H * eta < ziel:
@@ -1227,9 +1237,9 @@ def laden_spaet(ueb, pv, soc, ziel, kap, eta, auto=0.0):
     return max(jetzt, oben + unten) / DT_H
 
 
-def laden_spaet_w(E, ueb, pv, soc, ziel, kap, auto):
+def laden_spaet_w(E, ueb, pv, soc, ziel, kap, auto, stark=False):
     """LADEN_SPAET_V1: -> Watt oder None (frei laden). auto: kWh je Viertel ab jetzt (nicht ab dem Viertel, um das es geht), die der Plan schon in Autos laedt."""
-    x = laden_spaet(ueb, pv, soc, ziel, kap, E['eta'], max(0.0, spaet_auto_kwh(E) - max(0.0, sum(auto[:96]) - E.get('_spaet_fest', 0.0))))
+    x = laden_spaet(ueb, pv, soc, ziel, kap, E['eta'], max(0.0, spaet_auto_kwh(E) - max(0.0, sum(auto[:96]) - E.get('_spaet_fest', 0.0))), stark)
     if x >= min(ueb[0], P['akku_p_max_kw']) * 0.98:
         return None
     w = round(x * 10.0) * 100.0; kann = _ab_akku_kann()
@@ -1238,7 +1248,7 @@ def laden_spaet_w(E, ueb, pv, soc, ziel, kap, auto):
 
 class DrosselPlan:
     def __init__(self, E, R1, kap, ei=None):
-        self.spaet = laden_spaet_an(E); self.pv1 = [x / DT_H for x in R1['pv']]; self.unter1 = R1.get('floor_eff') or [0.0] * N; self.auto1 = R1.get('auto') or [0.0] * N   # LADEN_SPAET_V1
+        self.spaet = laden_spaet_an(E); self.stark = akku_stark(); self.pv1 = [x / DT_H for x in R1['pv']]; self.unter1 = R1.get('floor_eff') or [0.0] * N; self.auto1 = R1.get('auto') or [0.0] * N   # LADEN_SPAET_V1
         self.ei = ei   # EINSPEISE_WERT_V1
         z = E.get('z4b_in') or {}
         self.f_ = z4b_marge(z.get('band'), E['eta'], z.get('ladefaktor'))[0]   # dieselbe Marge wie z4b_felder
@@ -1277,7 +1287,7 @@ class DrosselPlan:
             return None if _w is None else _w / 1000.0 * DT_H
         if self.spaet:   # LADEN_SPAET_V1
             x = soc_pct / 100.0 * self.kap
-            self.w[k] = _w = None if x < self.unter1[k] - 1e-6 else laden_spaet_w(E, self.ueb[k:], self.pv1[k:], x, E['deckel_pct'] / 100.0 * self.kap, self.kap, self.auto1)
+            self.w[k] = _w = None if x < self.unter1[k] - 1e-6 else laden_spaet_w(E, self.ueb[k:], self.pv1[k:], x, E['deckel_pct'] / 100.0 * self.kap, self.kap, self.auto1, self.stark)
             return None if _w is None else _w / 1000.0 * DT_H
         if laden_frei(E):   # LADEN_FREI_V1
             return None
@@ -4822,7 +4832,7 @@ def lese_eingaenge(ha):
         except Exception:
             E['wf_haus_anteil'] = None
         E['wf_bezug_c'] = wf_bezug(b)   # URLAUB_WUNSCH_V1
-    schnee_anwenden(E, _wpl, now_tz())   # WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
+    schnee_anwenden(E, _wpl if _da('puffer') else schnee_ohne_puffer(ha, _da('pv'), now_tz()), now_tz())   # SCHNEE_UEBERALL_V1; WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
     tp = preis_sicher(ha, E, now_tz())   # PREIS_OHNE_V1 (V162); TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
     E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf'); E['tib_zonen'] = tp.get('zonen')   # DST_PREIS_V1; ZONEN_V1
@@ -5336,6 +5346,8 @@ def direkt_lesen(ha, E, wp, sp):
         b_ = w_.get('attributes') or {}; z_ = b_.get('zeiten'); q_ = b_.get('waermebedarf_kwh')
         if not (isinstance(z_, list) and isinstance(q_, list) and len(z_) == len(q_) == 48):
             raise ValueError('Waermeplan ohne 48 Stunden')
+        if 'nur Wetter' in str(b_.get('bedarf_quelle')):   # WETTER_UEBERALL_V1: sie macht nur das Warmwasser -- keine gerechnete Null als Grundbedarf ausgeben
+            raise ValueError('sie heizt das Haus nicht')
         je_ = {}
         for t_, v_ in zip(z_, q_):
             x_ = f(v_, 'waermebedarf_kwh')

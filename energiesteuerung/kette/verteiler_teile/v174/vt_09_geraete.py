@@ -103,6 +103,8 @@ _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (M
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
 _GT_ANM_MAX_BYTES = 65536
 _GT_LAUF_DAUER = True   # LAUF_DAUER_V1 (V167). Rueckweg: False
+_GT_LAUF_ANGABE = True   # GERAET_MELDET_V1, LAENGE_V1 (26.12.2026): Dauer und Verbrauch genau dieses Laufs aus der Anmeldung (vom Geraet gemeldet bzw. in der Nachricht gewaehlt). Rueckweg: False
+_GT_FRIST_WAHL = True   # FRIST_WAHL_V1 (26.12.2026): was die anderen Fristen je Tageszeit kosten wuerden (fuer die Nachricht aufs Handy). Rueckweg: False
 _GT_DAUER_MIN = 120.0            # Katalog V37 ziel einmal: dauer_min 120
 _GT_DING_VOR = 'ding_'           # GERAET_V1 par. 1: der Stellweg eines Geraets ohne Katalog-Stellweg heisst ding_<id> (ANLAGE_V20 DING_VOR)
 _GT_EXPORT_MIN_KWH = 5.0         # Vorgabe von woraus.gern.export_min_kwh (luefter_ueberschuss.yaml: emin 5.0)
@@ -531,7 +533,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import anschluss as _an
             from basis import stromheizung as _sh
             S = _sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
-        A, M = ww.rechnen(L, Z, ww.merker_lesen(heim), jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt))
+        A, M = ww.rechnen(L, Z, ww.merker_lesen(heim), jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen())
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_.get('last') or []):
@@ -632,6 +634,15 @@ def _gt_motor_ordner():
     if ad:
         return os.path.join(os.path.dirname(os.path.abspath(ad)), 'motor')
     return os.path.join(os.path.expanduser('~'), 'motor')
+
+
+def _gt_nur_zeigen():
+    """WUERDE_LADEN_V1: zeigt die App gerade nur an (not_aus.json, art nur_zeigen)? Nur fuer die Anzeige. Wirft nie (dann False)."""
+    try:
+        with open(os.path.join(_gt_motor_ordner(), 'not_aus.json'), encoding='utf-8') as fh:
+            return json.load(fh).get('art') == 'nur_zeigen'
+    except Exception:
+        return False
 
 
 def _gt_anmeldungen():
@@ -735,6 +746,42 @@ def _gt_optimierung():
         return 'netz'
 
 
+def _gt_dauer_gilt(g, anm):
+    """traegt die Anmeldung die Dauer genau dieses Laufs? LAUF_DAUER_V1: das Geraet nennt sein Programm; GERAET_MELDET_V1, LAENGE_V1: sie kommt vom Geraet oder vom Menschen. Rein."""
+    return isinstance((g.get('schalten') or {}).get('programm'), dict) or bool(_GT_LAUF_ANGABE and anm.get('dauer_von'))
+
+
+def _gt_lauf_kwh(anm):
+    """GERAET_MELDET_V1: der gelernte Verbrauch genau dieses Laufs (Programm, Einstellungen, Laenge) aus der Anmeldung -> kWh | None. Rein."""
+    x = anm.get('kwh') if _GT_LAUF_ANGABE else None
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 < x <= 20 else None
+
+
+def _gt_fristen(E, out, a, g, anm):
+    """FRIST_WAHL_V1: [[Frist iso, so viel ct weniger als mit der jetzigen], ...] fuer die anderen Zeiten der Regeln je Tageszeit; beide Seiten gleich gerechnet (Preis und Ueberschuss,
+    ohne Akku -- der macht den Unterschied eher kleiner). None: hier gibt es nichts zu waehlen. Wirft nie."""
+    try:
+        z = g.get('ziel') or {}
+        if not _GT_FRIST_WAHL or not isinstance(z.get('fertig_regeln'), list) or anm.get('von') != 'erkannt' or anm.get('fertig_bis') or _gt_popup(a, g) is not None:
+            return None
+        jetzt = (out.get('jetzt') or out['q'][0]).astimezone(TZ)
+        kostet = lambda fb: (_gt_einmal(E, out, a, g, dict(anm, fertig_bis=iso(fb)))[0].get('zusatz') or {}).get('kosten_eur')   # noqa: E731
+        fb0 = _gt_fertig_bis(z, anm, jetzt)
+        k0 = kostet(fb0)
+        r = []
+        for x in sorted({str(y['bis']) for y in z['fertig_regeln']}):
+            h, m = [int(y) for y in x.split(':')[:2]]
+            fb = jetzt.replace(hour=h, minute=m, second=0, microsecond=0, fold=0)
+            fb = fb + dt.timedelta(days=1) if fb.timestamp() <= jetzt.timestamp() else fb
+            if abs(fb.timestamp() - fb0.timestamp()) >= 60 and fb.timestamp() <= out['q'][-1].timestamp() + 900:   # weiter als der Plan reicht: keine Zahl
+                k = kostet(fb)
+                if k is not None and k0 is not None:
+                    r.append([iso(fb), round(100.0 * (k0 - k))])
+        return sorted(r)
+    except Exception:
+        return []
+
+
 def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Geraete gemeinsam -- das groesste (kwh) zuerst, sein Lauf geht vom Ueberschuss ab
     """-> {stellweg: [Zeilen] | Exception}. Nur Geraete mit ziel.art einmal, modus in _GT_EINMAL_MODI und Anmeldung. Die Eingangsreihe R['export']
     bleibt unberuehrt (eigene Liste belegt; der Kern laeuft je Plan zweimal)."""
@@ -757,6 +804,11 @@ def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Gera
         except Exception as e_:
             r[name] = e_
     r.update((k, v) for k, v in (E.get('_gem_zeilen') or {}).items() if k in r)   # GEMEINSAM_GERAETE_V1 (vt_14): der Start aus der gemeinsamen Rechnung; ohne sie wie bisher
+    for _p, _k, name, g in L:   # FRIST_WAHL_V1
+        fr_ = _gt_fristen(E, out, a, g, anm[name]) if name in anm and isinstance(r.get(name), list) else None
+        if fr_ is not None:   # frist_ab: mit welcher Frist gerechnet ist; hat der Mensch seitdem eine andere gewaehlt, wartet der Treiber auf den neuen Plan. Die gemeinsame Rechnung las die Anmeldung frueher
+            ab_ = E['_gem_frist_ab'].get(name) if name in (E.get('_gem_zeilen') or {}) and isinstance(E.get('_gem_frist_ab'), dict) else anm[name].get('frist_ab')
+            r[name] = [dict(x_, zusatz=dict(x_.get('zusatz') or {}, fristen=fr_, frist_ab=ab_)) for x_ in r[name]]
     return r
 
 
@@ -843,10 +895,10 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
     fb = _gt_fertig_bis(z, anm, jetzt)
     gl_ = _gt_gelernt(a, g)   # GELERNT_VOR_SCHAETZUNG_V1
     dauer = gl_[1] if gl_ else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
-    dp_ = anm.get('dauer_min') if _GT_LAUF_DAUER and isinstance((g.get('schalten') or {}).get('programm'), dict) else None   # LAUF_DAUER_V1: die gemessene Laufzeit des gewaehlten Programms (Treiber -> Motor)
+    dp_ = anm.get('dauer_min') if _GT_LAUF_DAUER and _gt_dauer_gilt(g, anm) else None   # LAUF_DAUER_V1: die gemessene Laufzeit des gewaehlten Programms (Treiber -> Motor)
     if isinstance(dp_, (int, float)) and not isinstance(dp_, bool) and 0 < dp_ <= 1440:
         dauer = float(dp_)
-    kwh = gl_[0] if gl_ else _gt_wert(z.get('kwh'), 'ziel.kwh')
+    kwh = _gt_lauf_kwh(anm) or (gl_[0] if gl_ else _gt_wert(z.get('kwh'), 'ziel.kwh'))
     if not dauer > 0 or kwh < 0:
         raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
     lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))

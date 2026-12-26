@@ -487,6 +487,11 @@ def wasser_vorlage(vid):
     return getattr(_anlage, 'WASSER_VORLAGEN', {}).get(vid) if WASSER and APP_KANN['wasser'] else None
 
 
+def voraus_fehlt(g):
+    """VORAUS_FEHLT_V1: koennte die App dieses Geraet vorausplanen, sobald jemand die Angaben zum Speicher macht (Seite ww_speicher)? -> bool"""
+    return wasser_vorlage(_d(g).get('vorlage')) is not None and _satz.voraus_fehlt(g)
+
+
 def _wasser_neu(g, V):
     """plant die App dieses Geraet voraus? Eins von vorher (ohne Block) erst, wenn jemand die Seite speichert."""
     return isinstance(_d(g).get('wasser'), dict) and wasser_vorlage(_d(g).get('vorlage')) is not None

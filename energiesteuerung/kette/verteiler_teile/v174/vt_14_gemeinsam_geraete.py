@@ -73,12 +73,14 @@ def _gem_laeuft(name, jetzt):
         return jetzt
 
 
-def _gem_ansage(name, jetzt, seit):
+def _gem_ansage(name, jetzt, seit, frist_ab=None):
     """-> der Start (epoch), den die letzte Absicht fuer diesen Stellweg nannte, wenn sie juenger ist als die Anmeldung; sonst None."""
     d = _gem_json(os.path.join(OUTDIR, 'absicht.json'), jetzt, GEM_ANSAGE_MIN)
     try:
         if seit and parse_iso(d['stand']) < parse_iso(seit): return None
-        return parse_iso(d['stellwege'][name]['zeilen'][0]['zusatz']['start']).timestamp()
+        z = d['stellwege'][name]['zeilen'][0]['zusatz']
+        if frist_ab and 'frist_ab' in z and z['frist_ab'] != frist_ab: return None   # FRIST_WAHL_V1: angesagt zur alten Frist
+        return parse_iso(z['start']).timestamp()
     except Exception:
         return None
 
@@ -132,10 +134,12 @@ def _gem_liste(E, out, ha=None, intent=None, profile=None, anm=None):
         if A is None: return None
         z = g['ziel']; fb = _gt_fertig_bis(z, A, jetzt); gl = _gt_gelernt(a_, g); v = pr.get(z.get('profil') or g.get('name')) if gl else None
         dauer = gl[1] if gl else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min'); kwh = gl[0] if gl else _gt_wert(z.get('kwh'), 'ziel.kwh')
-        dp = A.get('dauer_min') if _GT_LAUF_DAUER and isinstance((g.get('schalten') or {}).get('programm'), dict) else None
+        dp = A.get('dauer_min') if _GT_LAUF_DAUER and _gt_dauer_gilt(g, A) else None
         if isinstance(dp, (int, float)) and not isinstance(dp, bool) and 0 < dp <= 1440: dauer = float(dp)
         if not dauer > 0 or kwh < 0: raise ValueError('%s: dauer_min %r / kwh %r ungueltig' % (sw, dauer, kwh))
         P_ = _gem_strecken(v['kwh'], v['dauer_min'], dauer) if v and v.get('kwh') else _gem_strecken([kwh], 15.0, dauer)
+        k_ = _gt_lauf_kwh(A)   # GERAET_MELDET_V1: die Form des typischen Laufs, der Verbrauch dieses Laufs
+        if k_: P_ = [x * k_ / sum(P_) for x in P_] if sum(P_) > 0 else _gem_strecken([k_], 15.0, dauer)
         frist = echt_plus(fb, -dauer); lq = len(P_)
         o = {'name': sw, 'stellweg': sw, 'popup': False, 'g': g, 'anm': A, 'kwh': P_, 'dauer_min': dauer, 'frist': fb, 'lief_min': None, 'fenster': None}
         seit = _gem_laeuft(sw, jetzt)
@@ -147,7 +151,7 @@ def _gem_liste(E, out, ha=None, intent=None, profile=None, anm=None):
         J = _gt_fenster_wahl(g, J, q, lq)   # Ruhezeiten: der ganze Lauf, sonst der Start, sonst zaehlt die Frist
         if seit is not None: o['lief_min'] = max(0.0, (jetzt - seit).total_seconds() / 60.0); J = [0]
         elif not J: J = [0]; o['sofort'] = True   # die Frist ist vorbei: ab jetzt
-        t = _gem_ansage(sw, jetzt, A.get('seit'))
+        t = _gem_ansage(sw, jetzt, A.get('seit'), A.get('frist_ab'))
         o['erlaubt'], o['ansage'], o['frueh'] = J, None if t is None else idx(t), None
         return o
     alle = [(name, aus_popup, (name,)) for name in sorted(intent)]
@@ -427,4 +431,4 @@ def gem_geraete_einsetzen(E, out, a, res):
     if pop and a.get('geraete_text'):   # dieselbe Zeile wie in geraete() (vt_05), mit den neuen Starts
         mit = sorted((v['start'], g) for g, v in a['geraete'].items() if v.get('start') and v.get('fest_quelle') not in ('laeuft', 'gelaufen'))
         a['geraete_text'] = ' . '.join('%s %s' % (g, ger_zeit(parse_iso(t), out.get('jetzt') or out['q'][0])) for t, g in mit[:4]) or a['geraete_text']
-    E['_gem_zeilen'] = zl
+    E['_gem_zeilen'] = zl; E['_gem_frist_ab'] = {o['stellweg']: (o.get('anm') or {}).get('frist_ab') for o in G.get('liste') or [] if o.get('stellweg') in zl}

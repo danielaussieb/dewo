@@ -64,7 +64,7 @@
 #   wird ihr eigener); erreicht sie das Geraet nicht, derselbe Weg wie auf dem Rechner. Ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) zeichengleich
 #   (Gleich-Gate ein/claude/melden_gleich.py). Rueckweg: ein --zurueck e5512a.
 
-import os, sys, json, datetime as dt
+import math, os, sys, json, datetime as dt
 _SCHATTEN = os.environ.get('ES_SCHATTEN') == '1'   # SCHATTEN_REST_V1: nur die App setzt es
 def meldet(umg=None):   # MELDEN_APP_V1: meldet die App selbst? Nur ES_SCHATTEN=1 UND ES_MELDET=1 (genau '1'); ES_MELDET allein gilt nicht
     u = os.environ if umg is None else umg   # MELDEN_APP_V1
@@ -578,6 +578,49 @@ def weit_felder(omj, tz, tag_q, bedarf, bedarf_b2, jetzt, je_tag=None):
         return {'weit_status': ('FEHLER: %s: %s' % (type(ex).__name__, ex))[:120]}
 
 
+# ---------------- WETTER_UEBERALL_V1 (26.12.2026, Betreiber 26.12. 10:57: 'wetter ist das automatisch bei jedem standort sauber mit drin?') ----------------
+#  - Der Waermeplan laeuft an JEDEM Standort, ohne Puffer und ohne Heizung als reines Wetter (Bedarf 0): Schnee auf den Modulen (weit_schnee, Leser vt_01),
+#    Aussentemperatur fuer Autofahrten (GA_WETTER_V1), Wetterzeile der Startseite. Bis dahin nur, wo eine elektrische Heizung oder ein eigenes Auto stand.
+#  - wetter: {'jetzt_c', 'stand', 'tage': [{'tag', 'zustand', 'tmax', 'tmin', 'regen_mm', 'regen_prob'}, ...]} ab heute, aus DERSELBEN Antwort. 'zustand' sind die
+#    Wetterwoerter von Home Assistant. Vorher kannte die Kopfzeile nur eine Vorlage des Referenzstandorts.
+#  Rueckweg: WETTER_UEBERALL = False (nur die Haeuser von vorher), WETTER_TAFEL = False (kein Feld, die alte Abfrage).
+WETTER_UEBERALL = True
+WETTER_TAFEL = True
+WETTER_TAG_FELDER = ',temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code'
+WETTER_WORT = {0: 'sunny', 1: 'sunny', 2: 'partlycloudy', 3: 'cloudy', 45: 'fog', 48: 'fog', 65: 'pouring', 82: 'pouring', 66: 'snowy-rainy', 67: 'snowy-rainy',
+               95: 'lightning', 96: 'lightning-rainy', 99: 'lightning-rainy', **{k: 'rainy' for k in (51, 53, 55, 56, 57, 61, 63, 80, 81)}, **{k: 'snowy' for k in (71, 73, 75, 77, 85, 86)}}
+WETTER_NASS_MM = 0.5           # der Code eines Tages nennt sein schlimmstes Wetter: Regen unter so viel mm am ganzen Tag ist 'cloudy'
+
+
+def wetter_tafel(omj, tz, jetzt, t_jetzt, stand):
+    """WETTER_UEBERALL_V1 -> {'wetter': {...}} fuer die Anzeige, {} ohne brauchbaren Tag. Jeder Wert darf None sein (nicht geliefert). jetzt: zeitbewusst. Wirft nie."""
+    try:
+        if not WETTER_TAFEL:
+            return {}
+        from zoneinfo import ZoneInfo
+        d = omj.get('daily') or {}; heute = jetzt.astimezone(ZoneInfo(tz)).date().isoformat()
+
+        def z(feld, i, st):
+            v = d.get(feld) or []
+            v = v[i] if i < len(v) else None
+            return (round(float(v), st) if st else round(v)) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+        tage = []
+        for i, tag in enumerate(d.get('time') or []):
+            if str(tag) < heute:
+                continue
+            code, mm = z('weather_code', i, 0), z('precipitation_sum', i, 1)
+            wort = WETTER_WORT.get(code)
+            if wort in ('rainy', 'pouring') and mm is not None and mm < WETTER_NASS_MM:
+                wort = 'cloudy'
+            x = {'tag': str(tag), 'zustand': wort, 'tmax': z('temperature_2m_max', i, 1), 'tmin': z('temperature_2m_min', i, 1), 'regen_mm': mm, 'regen_prob': z('precipitation_probability_max', i, 0)}
+            if x['tmax'] is not None or x['zustand'] is not None:
+                tage.append(x)
+        return {'wetter': {'jetzt_c': round(float(t_jetzt), 1) if t_jetzt is not None else None, 'stand': stand, 'tage': tage[:WEIT_TAGE]}} if tage else {}
+    except Exception as ex:
+        print('WETTER_UEBERALL_V1: keine Wetterzeile (%s: %s)' % (type(ex).__name__, str(ex)[:100]))
+        return {}
+
+
 def plan_schluessel(achse, versatz, tz):
     """Planstunde -> Schluessel im Rahmen der Open-Meteo-Antwort, ueber den ABSOLUTEN
     Zeitpunkt. PLAN48 traegt den Offset je Stunde ('2026-10-25T02:00:00+01:00'), damit
@@ -988,6 +1031,7 @@ def selftest():
 
     selftest_m12(chk)
     selftest_weitblick(chk)   # WEITBLICK_V1
+    selftest_wetter(chk)   # WETTER_UEBERALL_V1
     # ---- OM_URL_V1: die Abfrage selbst (vorher baute sie nur der Live-Pfad) ----
     global WEITBLICK
     _wb = WEITBLICK
@@ -1785,6 +1829,40 @@ def selftest_heizlerner(chk):
         basis_anlage, HOME, HEIZ_LERNER = alt
 
 
+def selftest_wetter(chk):
+    """WETTER_UEBERALL_V1: die Wetterzeile, rein; der alte Vorrat nach der neuen Abfrage; die Abfrage selbst"""
+    J = dt.datetime(2026, 12, 25, 23, 30, tzinfo=dt.timezone.utc)   # 26.12. 00:30 Ortszeit: gestern faellt weg
+    T = ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29']
+    om = {'daily': {'time': T, 'temperature_2m_max': [1.0, 10.44, 7.4, None, 0.0], 'temperature_2m_min': [0.0, 6.6, 3.2, None, -4.0], 'precipitation_sum': [0.0, 0.2, 12.0, 1.0, 3.0],
+                    'precipitation_probability_max': [0, 3, 90, None, 70], 'weather_code': [0, 61, 65, None, 73]}}
+    w = wetter_tafel(om, 'Europe/Berlin', J, 6.44, 'S').get('wetter') or {}
+    t = w.get('tage') or [{}] * 3
+    chk('WETTER_UEBERALL_V1: ab heute (Ortszeit), ein Tag ohne Werte fehlt, jetzt und Stand dabei', [x.get('tag') for x in t] == [T[1], T[2], T[4]] and w['jetzt_c'] == 6.4 and w['stand'] == 'S')
+    chk('WETTER_UEBERALL_V1: 0,2 mm am ganzen Tag ist bewoelkt, 12 mm Starkregen, Schnee', [x['zustand'] for x in t] == ['cloudy', 'pouring', 'snowy'])
+    chk('WETTER_UEBERALL_V1: Werte je Tag', t[0] == {'tag': T[1], 'zustand': 'cloudy', 'tmax': 10.4, 'tmin': 6.6, 'regen_mm': 0.2, 'regen_prob': 3})
+    alt = {'daily': {'time': T, 'temperature_2m_mean': [1.0] * 5}}
+    chk('WETTER_UEBERALL_V1: Antwort ohne die Tagesfelder, leer oder kaputt -> kein Feld, wirft nie', [wetter_tafel(x, 'Europe/Berlin', J, 1.0, 'S') for x in (alt, {}, None, {'daily': 5})] == [{}] * 4)
+    chk('WETTER_UEBERALL_V1: unbekannter Code -> kein Wort, die Werte bleiben',
+        wetter_tafel({'daily': {'time': [T[1]], 'temperature_2m_max': [5.0], 'weather_code': [42]}}, 'Europe/Berlin', J, None, 'S')['wetter']
+        == {'jetzt_c': None, 'stand': 'S', 'tage': [{'tag': T[1], 'zustand': None, 'tmax': 5.0, 'tmin': None, 'regen_mm': None, 'regen_prob': None}]})
+    u = om_url(52, 13, 'Europe/Berlin'); chk('WETTER_UEBERALL_V1: eine Abfrage mit den Tagesfeldern', u.count(WETTER_TAG_FELDER) == 1 and '&daily=temperature_2m_mean,' in u)
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, 'om.json'); jz = dt.datetime.now().astimezone()
+
+        def tot(*a):
+            raise SystemExit('weg')
+
+        def geht(uu):
+            json.dump({'version': 'WETTER_SPEICHER_V1', 'url': uu, 'abruf': jz.isoformat(), 'antwort': {'hourly': {'time': ['2026-12-26T00:00']}}}, open(f, 'w'))
+            try:
+                return om_mit_speicher(u, tot, f, jz)[2]['wetter_quelle']
+            except SystemExit:
+                return 'nein'
+        chk('WETTER_UEBERALL_V1: der Vorrat von vor den Tagesfeldern traegt weiter, ein anderer Ort nie', [geht(x) for x in (u, u.replace(WETTER_TAG_FELDER, ''), u.replace('=52.00', '=53.00').replace(WETTER_TAG_FELDER, ''))]
+            == ['Speicher', 'Speicher', 'nein'])
+
+
 def selftest_weitblick(chk):
     """WEITBLICK_V1: Schneedecke und Folgetage, rein (keine Abfrage)."""
     _chk = chk
@@ -2352,9 +2430,9 @@ def om_url(lat, lon, tz, neigung=None, azimut=None):
     felder = 'temperature_2m,shortwave_radiation,global_tilted_irradiance' + (',snowfall,snow_depth' if WEITBLICK else '')   # WEITBLICK_V1: Schnee aus demselben Abruf
     return ('https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f'   # ORT_GRUND_V1: nach aussen nur auf rund einen Kilometer, wie basis/pv_ersatz.py
             '&hourly=%s'
-            '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
+            '&daily=temperature_2m_mean%s&tilt=%d&azimuth=%d'
             '&timezone=%s&forecast_days=%d'
-            % (lat, lon, felder, SOLAR_TILT if neigung is None else neigung, SOLAR_AZIMUT if azimut is None else azimut, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+            % (lat, lon, felder, WETTER_TAG_FELDER if WETTER_TAFEL else '', SOLAR_TILT if neigung is None else neigung, SOLAR_AZIMUT if azimut is None else azimut, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
 
 
 def om_get(u, was='Open-Meteo'):
@@ -2455,7 +2533,7 @@ def om_mit_speicher(u, holen=None, datei=None, jetzt=None):
         try:
             if not isinstance(s, dict):
                 raise ValueError('kein Objekt')
-            if s.get('url') != u:
+            if s.get('url') not in (u, u.replace(WETTER_TAG_FELDER, '')):   # WETTER_UEBERALL_V1: ein Vorrat von vor den Tagesfeldern traegt weiter, nur ohne Wetterzeile
                 raise SystemExit('%s -- der Wetter-Speicher gehoert zu einer anderen Abfrage' % grund)
             a = s.get('antwort')
             ab = dt.datetime.fromisoformat(s['abruf'])
@@ -2843,7 +2921,9 @@ def heiz_lerner(kw_k, text, geschaetzt, omj, jetzt, schreiben):
 
 def nur_wetter():
     """STROMHEIZUNG_PLAN_V1 (22.12.2026, BAU_2026-12-88): hat der Standort eine elektrische Heizung (geraet.waerme) oder einen elektrischen Heizkoerper? Dann braucht der Verteiler die
-    Aussentemperatur auch ohne zentrale Heizung: ein Waermeplan mit Bedarf 0. Wirft nie."""
+    Aussentemperatur auch ohne zentrale Heizung: ein Waermeplan mit Bedarf 0. WETTER_UEBERALL_V1: jeder Standort braucht das Wetter. Wirft nie."""
+    if WETTER_UEBERALL:
+        return True
     try:
         from basis import stromheizung
         return bool(stromheizung.geraete(basis_anlage)) or any((d.get('geraet') or {}).get('vorlage') == 'heizkoerper_elektrisch' for d in basis_anlage.dinge()) or basis_anlage.hat_platz('auto') and basis_anlage.stellweg('evcc_rahmen').get('steller') == 'eigen'   # HEIZKOERPER_FREMD_V1: vt_09 heizkoerper_wetter; GA_WETTER_V1: vt_15 rechnet die Fahrten der Autos nach der Aussentemperatur
@@ -2860,7 +2940,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
     if not wetter and not mit_puffer and wp_heizt_haus() is False:   # VORGABE_OHNE_PUFFER_V1: der Verteiler buchte den Bedarf des Hauses sonst als Strom dieser Waermepumpe
         print('AUS: kein Puffer an diesem Standort, die Waermepumpe heizt nur das Warmwasser -- kein Waermeplan, nichts publiziert')
         return
-    kw_k, kq = (0.0, 'keiner zentralen Heizung (nur Wetter fuer die Stromheizung)') if wetter else verlust_angabe(basis_anlage.dinge('waermespeicher'))
+    kw_k, kq = (0.0, 'keiner zentralen Heizung (nur Wetter)') if wetter else verlust_angabe(basis_anlage.dinge('waermespeicher'))
     geschaetzt, lq = False, 'der Lernwert gilt nicht (HAUS_KERN aus)'
     if HAUS_KERN and not wetter:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
         _zugang()
@@ -2878,7 +2958,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
         geschaetzt = True
         OHNE_VORLAGE.append('Waermebedarf des Hauses geschaetzt, bitte die Heizwaerme im Jahr eintragen')
     if kw_k is None and nur_wetter():   # STROMHEIZUNG_PLAN_V1: ohne Angabe zum Haus trotzdem das Wetter
-        wetter, kw_k, kq = True, 0.0, 'keiner Angabe (nur Wetter fuer die Stromheizung)'
+        wetter, kw_k, kq = True, 0.0, 'keiner Angabe (nur Wetter)'
     if kw_k is None:
         print('AUS: kein Puffer an diesem Standort -- ohne Puffer: %s und kein gelernter Wert (%s) -- kein Waermeplan, keine erfundene Reihe, '
               'nichts publiziert' % (kq, lq))
@@ -2893,7 +2973,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
         raise SystemExit('ABBRUCH: PLAN48 liefert %d Zeitpunkte statt 48.' % len(achse))
     cfg = ha('/api/config')
     lat, lon, tz = cfg.get('latitude'), cfg.get('longitude'), cfg.get('time_zone', 'Europe/Berlin')
-    if lat is None or lon is None:
+    if lat is None or lon is None or not (lat or lon):   # ORT_ZEIGEN_V1: 0/0 heisst in Home Assistant 'nicht eingetragen' -- nie das Wetter vor Westafrika
         raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
     sol = solar_angabe() if mit_puffer else None   # WF_ANGABE_V1
     u = om_url(lat, lon, tz, *((sol[1], sol[2]) if sol else ()))   # dieselbe Abfrage wie mit Puffer (seit WF_ANGABE_V1 dieselbe Funktion: auch Schnee)
@@ -2967,6 +3047,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
         ERGEBNIS.update(puffer_felder(achse, t_aussen, bedarf, gti, sol))
     ERGEBNIS.update(weit_felder(omj, tz, tag_q, bedarf, None, dt.datetime.now(dt.timezone.utc), lambda tm: 0.0 if tm >= grenze else 24.0 * kw_k * max(0.0, normal - tm)) if WF_ANGABE else {})   # WEITBLICK_V1, wirft nie
     ERGEBNIS.update(wi)
+    ERGEBNIS.update(wetter_tafel(omj, tz, dt.datetime.now(dt.timezone.utc), t_aussen[0], wi.get('wetter_stand')))   # WETTER_UEBERALL_V1, wirft nie
     if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
     if FUEHLER_TOT:   # WF_FUEHLER_TOT_V1
@@ -3072,7 +3153,7 @@ def main():
         return ohne_puffer_lauf()   # WF_OHNE_PUFFER_V1
     if _ohne('puffer') and nur_wetter():   # STROMHEIZUNG_PLAN_V1
         return ohne_puffer_lauf(wetter=True)
-    if _ohne('puffer'):   # WF_DING_V1: ohne Puffer hat der Waermeplan keinen Leser -- keine Frage an HA, keine Datei, nichts publiziert, rc 0
+    if _ohne('puffer'):   # nur noch mit WETTER_UEBERALL = False -- WF_DING_V1: ohne Puffer hat der Waermeplan keinen Leser -- keine Frage an HA, keine Datei, nichts publiziert, rc 0
         print('AUS: kein Puffer an diesem Standort -- kein Waermeplan (der Verteiler rechnet ohne Puffer mit Groesse null), nichts gefragt, nichts publiziert')   # WF_DING_V1
         return   # WF_DING_V1
     if b2_regler_fehlen():   # WF_ANGABE_V1: Haus mit Puffer ohne die Regler des Referenzstandorts
@@ -3106,7 +3187,7 @@ def main():
     cfg = ha('/api/config')
     LAT, LON = cfg.get('latitude'), cfg.get('longitude')
     TZ = cfg.get('time_zone', 'Europe/Berlin')
-    if LAT is None or LON is None:
+    if LAT is None or LON is None or not (LAT or LON):   # ORT_ZEIGEN_V1
         raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
     print('Standort aus HA: %.2f / %.2f  Zeitzone %s' % (LAT, LON, TZ))
 
@@ -3537,6 +3618,7 @@ def main():
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
     ERGEBNIS.update(weit_felder(omj, TZ, TAG_Q, bedarf, BEDARF_B2, dt.datetime.now(dt.timezone.utc)))   # WEITBLICK_V1: Folgetage und Schnee, wirft nie
     ERGEBNIS.update(WETTER_INFO)   # WETTER_SPEICHER_V1: wetter_quelle, wetter_stand, wetter_alter_h, wetter_reicht_bis, wetter_solar, wetter_grund
+    ERGEBNIS.update(wetter_tafel(omj, TZ, dt.datetime.now(dt.timezone.utc), t_aussen[0], WETTER_INFO.get('wetter_stand')))   # WETTER_UEBERALL_V1, wirft nie
     # --- WFZEIT_V1 (30.07.2026) ---
     # Der Sensor konnte sein eigenes Alter nicht ausweisen. Das Feld lauf stammt aus
     # PLAN48 und ist dort auf die volle Stunde gerundet - ein 45 Minuten alter Wert

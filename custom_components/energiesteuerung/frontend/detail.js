@@ -10,6 +10,13 @@
 // Fehlerkanal: eine Vorlage, die wirft, zeigt '\u2013' und zaehlt in data-fehler; ein Diagramm ohne Daten sagt es in einem Satz.
 // Reines ASCII: Umlaute als \u-Escapes.
 
+// FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
+function fehlerText(e) {
+  const f = e && typeof e === "object" && e.error && typeof e.error === "object" ? e.error : e;
+  if (f === 3 || (f && f.code === 3)) return "die Verbindung zu Home Assistant war kurz weg";
+  if (f && typeof f === "object") return typeof f.message === "string" && f.message ? f.message : typeof f.code === "string" || typeof f.code === "number" ? "Fehler " + f.code : "unbekannter Fehler";
+  return String(f);
+}
 export const VERSION = "DETAIL_FENSTER_V2";
 const NS = "http://www.w3.org/2000/svg";
 const H_DIAGRAMM = 210;
@@ -439,13 +446,13 @@ export class DetailAnsicht {
         if (v === null) setze(t.k, "Text nicht lesbar."); else textSetzen(t.k, v);
       }
     } catch (e) {
-      for (const t of this.texte) setze(t.k, "Text nicht lesbar (" + String((e && (e.message || e.code)) || e) + ").");
+      for (const t of this.texte) setze(t.k, "Text nicht lesbar (" + fehlerText(e) + ").");
     }
   }
   async diagrammeLaden() {
     for (const d of this.diagramme) {
       if (this.zu) return;   // Fenster geschlossen: keine weiteren Abfragen
-      try { await this._diagramm(d); } catch (e) { d.k.replaceChildren(el("div", "dd-satz", "Verlauf nicht lesbar (" + String((e && (e.message || e.code)) || e) + ").")); }
+      try { await this._diagramm(d); } catch (e) { d.k.replaceChildren(el("div", "dd-satz", "Verlauf nicht lesbar (" + fehlerText(e) + ").")); }
     }
   }
   async _diagramm(d) {

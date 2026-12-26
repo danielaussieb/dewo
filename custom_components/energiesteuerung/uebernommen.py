@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .gesicht import _geladen, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_ZUSTAND, motor_holen, schutz_befehl, standort_holen
+from .gesicht import _geladen, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_ZUSTAND, motor_holen, neu_fragen, schutz_befehl, standort_holen
 
 WIEDER_AN = True
 STORE = DOMAIN + '.uebernommen'
@@ -131,6 +131,7 @@ async def takt(hass, k=None):
             return []
         if all(p.get('grund') for p in P.values()):
             return []
+        neu_fragen()   # hier wird geschaltet: immer der Stand von jetzt
         st = await standort_holen(hass)
         if not st.get('ok') or st.get('neustart'):
             return []
