@@ -73,8 +73,9 @@ GERAETE_ORDNER = 'geraete_entwurf'   # unter /config/energiesteuerung -- der ein
 MARKE = 'GERAET_ASSISTENT_V1'
 ENTWURF_FASSUNG = 'GERAET_ENTWURF_V1'
 GERAET_FASSUNG = 'GERAET_V1'
-SCHRITTE = ('user', 'modus', 'schalten', 'ziel', 'woraus', 'schutz')
-FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'programm': 'Programm am Ger\u00e4t', 'ziel': 'Was soll es erreichen?', 'woraus': 'Woraus darf es laufen?',
+SCHRITTE = ('user', 'modus', 'schalten', 'ziel', 'ww_speicher', 'ww_zeiten', 'ww_legio', 'woraus', 'schutz')
+FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'programm': 'Programm am Ger\u00e4t', 'ziel': 'Was soll es erreichen?',
+         'ww_speicher': 'Dein Warmwasserspeicher', 'ww_zeiten': 'Wann ihr viel warmes Wasser braucht', 'ww_legio': 'Schutz gegen Legionellen', 'woraus': 'Woraus darf es laufen?',
          'schutz': 'Feineinstellungen'}
 # GERAET_KURZ_V1 (22.12.2026, Klickprobe am Handy: sechs Seiten fuer eine Spuelmaschine): gefragt wird, was die App nicht wissen kann. Fuer diese beiden Seiten hat die Vorlage
 # brauchbare Werte -- sie erscheinen nur, wenn dort etwas fehlt oder der Mensch sie auf der letzten Seite aufschlaegt. Beim Aendern steht gleich die Regel mit allen Seiten zur Wahl.
@@ -93,6 +94,7 @@ DOM_ZAHL = ['number', 'input_number']
 # aus der Liste, die Home Assistant fuer sie nennt (select/input_select: options, water_heater: operation_list). Rueckweg: sed -i 's/^BETRIEBSART = True/BETRIEBSART = False/' geraet_flow.py
 BETRIEBSART = True
 DOM_BETRIEBSART = ['select', 'input_select', 'water_heater']
+BA_WEG = ('vacation', 'away', 'holiday', 'urlaub', 'abwesend', 'ferien')   # RUHE_AUS_V1: auch darin haelt es das Wasser nicht warm
 BA_OPTIONEN_MAX = 30
 BA_ENTITY = 'Betriebsart in Home Assistant (Auswahl oder Warmwasserbereiter)'
 GEWAEHLT = 'Vorgew\u00e4hlt: %s. Passt das nicht? Tippen durchsucht alles.'   # GEWAEHLT_V1: das Feld selbst zeigt nur die Kennung
@@ -125,6 +127,7 @@ QUELLE_PREIS = ('preis', 'Nur, wenn der Strom billig genug ist')   # OHNE_PV_V1:
 NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
 # der Treiber. "Wenn der Plan es will" allein hiesse Strom aus Netz und Akku und steht dort nicht zur Wahl
 OHNE_PV_HAUS = '_ohne_pv_haus'
+OHNE_PV_PREIS = '_ohne_pv_preis'   # wie OHNE_PV, an jeder Vorlage: ohne PV und mit festem Preis gibt es am Elektroboiler nichts zu verschieben
 OHNE_PV = '_ohne_pv'   # OHNE_PV_V1 (Nutzer 22.12.2026: was nicht da ist, wird nicht gefragt), Marke je Vorlage: 'preis' = keine PV, kein Akku, dynamischer Tarif; 'fest' = ein anderer: die Preisgrenze am Geraet braucht den Preis je Viertelstunde
 SONNE_ZEILE = re.compile(' \u2013 .*(?:Solar|PV)-\u00dcberschuss$')
 PREIS_BIS = 'Laufen, wenn die kWh h\u00f6chstens so viel kostet (ct)'
@@ -197,6 +200,34 @@ W_THERMOSTAT = 'Thermostat des Ger\u00e4ts (nicht eines Heizk\u00f6rpers der Zen
 W_STROM = 'Stromverbrauch beim Heizen in W (nicht die Heizleistung)'
 W_GRENZEN = {'watt': (100, 30000), 'norm': (-25, 5), 'soll': (5, 30)}   # wie basis/anlage.py _WAERME_ZAHLEN und WAERME_SOLL (der Test vergleicht sie)
 DOM_THERMOSTAT = ['climate']
+# WARMWASSER_PLAN_V1 (Paket 58): Warmwasser mit eigenem Speicher wird vorausgeplant (Block wasser). Gefragt wird, was die App nicht wissen kann: Groesse, Personen (nur bis der Verbrauch gelernt ist),
+# die Temperaturen und der Fuehler; freiwillig, zu wann es warm sein soll, und ob die App den Legionellenlauf uebernimmt. Ein Geraet von vorher bekommt den Block erst, wenn jemand die Seite speichert.
+# Rueckweg: sed -i 's/^WASSER = True/WASSER = False/' geraet_flow.py (dann wie vorher: die Warmwasser-Waermepumpe laeuft nur mit Ueberschuss, den Elektroboiler gibt es nicht)
+WASSER = True
+WA_VORGABE = {'liter': 300, 'personen': 4, 'cop': 3, 'eigen_c': 50, 'eigen_k': 5, 'hoch_c': 55, 'netz': True, 'warm': None, 'warm_c': None, 'fuehler': None, 'hygiene': None}
+WA_HYGIENE = {'c': 60, 'halten_min': 60, 'alle_tage': 7}
+WA_GRENZEN = {'liter': (30, 2000), 'personen': (1, 20), 'eigen_c': (35, 70), 'hoch_c': (35, 80), 'warm_c': (38, 70), 'c': (55, 75), 'halten_min': (3, 240), 'alle_tage': (1, 31)}   # wie basis/anlage.py _WASSER_ZAHLEN und _HYGIENE_ZAHLEN (der Test vergleicht sie)
+WA_LITER = 'Gr\u00f6\u00dfe des Speichers (Liter)'
+WA_PERSONEN = 'Personen im Haushalt'
+WA_EIGEN = {'heben': 'So warm h\u00e4lt das Ger\u00e4t das Wasser von selbst (\u00b0C)', 'sperren': 'So warm stand der Regler am Boiler bisher (\u00b0C)'}
+WA_HOCH = {'heben': 'Mit Sonne oder billigem Strom heizen bis (\u00b0C)', 'sperren': 'So warm steht der Regler am Boiler jetzt (\u00b0C)'}
+WA_FUEHLER = 'Temperatur-F\u00fchler im Speicher'
+WA_NETZ = 'Auch billigen Netzstrom nehmen'
+WA_WARM = 'Warm zu diesen Zeiten, z. B. 06:00-08:00, 18:00-21:00' + OPT
+WA_WARM_C = 'Dann mindestens (\u00b0C)'
+WA_WER = 'Soll die App das Wasser regelm\u00e4\u00dfig einmal hei\u00df machen?'
+WA_WER_O = (('nein', 'Nein, das Ger\u00e4t macht es selbst, oder ich brauche es nicht'), ('app', 'Ja, in den sonnigsten oder billigsten Stunden'))
+WA_C, WA_MIN, WA_TAGE = 'Mindestens so hei\u00df (\u00b0C)', 'So lange am St\u00fcck (Minuten)', 'Sp\u00e4testens alle (Tage)'
+WA_WIE = {'heben': 'Damit plant die App mehrere Tage voraus; die Zahlen sind nur ein Vorschlag. Wie viel ihr verbraucht, lernt sie selbst; die Personen z\u00e4hlen nur f\u00fcr die ersten Tage. K\u00e4lter als bisher wird das Wasser nicht: Das Ger\u00e4t regelt weiter selbst, auch wenn die App ausf\u00e4llt. '
+                   'Ob es dabei auch einen Heizstab einschaltet, steht in seiner Anleitung; dann lass den Netzstrom besser aus.',
+          'sperren': 'Stell den Regler am Boiler etwas h\u00f6her als bisher, zum Beispiel 10 Grad. Dann kann die App bei Sonne oder billigem Strom auf Vorrat laden. Sonst h\u00e4lt sie den Boiler nur so warm, wie du es gewohnt warst: '
+                     'K\u00e4lter wird es nicht. Wie viel ihr verbraucht, lernt sie selbst; die Personen z\u00e4hlen nur f\u00fcr die ersten Tage. F\u00e4llt die App aus, bleibt der Boiler an.'}
+WA_STUFE = {'wp': 'Betriebsart zum Laden (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart mit Heizstab (nur gegen Legionellen)'}
+WA_MODUS = {'eingang': 'Die App schlie\u00dft den Eingang in den Stunden, die sie zum Laden aussucht. Dazwischen regelt die W\u00e4rmepumpe ihr Warmwasser selbst.',
+            'betriebsart': 'Zum Laden stellt die App die Betriebsart um, danach wieder zur\u00fcck auf die gewohnte. Stellst du sie von Hand um, l\u00e4sst die App sie eine Zeit lang in Ruhe.'}
+WA_VORAUS = 'Ab jetzt vorausplanen (Warmwasserspeicher)'
+WA_HAUS = '_ww_haus'   # Liter und Personen aus den Angaben zum Haus
+WA_LEGIO_DA = '_legio_da'   # Marke an der Vorlage: den Legionellenlauf macht schon ein eigenes Geraet
 RANG = True   # GERAET_WAHL_V1: Rueckweg sed -i 's/^RANG = True/RANG = False/' geraet_flow.py (dann wie 1.39.0: jede Entity der Domain nach Namen, ohne Wert)
 VORHANDEN = True   # GERAET_AN_V1: Rueckweg sed -i 's/^VORHANDEN = True/VORHANDEN = False/' geraet_flow.py (dann legt der Assistent immer ein neues Geraet an)
 WAHL_FRAGE = 'Welches Ger\u00e4t?'
@@ -207,6 +238,7 @@ WAHL_EMPFIEHLT = '%s \u00b7 wird schon empfohlen: Werte \u00e4ndern'   # NUR_EMP
 WAHL_STEUERT = '%s \u00b7 wird schon gesteuert: Werte \u00e4ndern'
 PLATZ_VORLAGE = {'geschirrspueler': 'haushaltsgeraet_stecker', 'waschmaschine': 'haushaltsgeraet_stecker', 'trockner': 'haushaltsgeraet_stecker', 'waschtrockner': 'haushaltsgeraet_stecker'}
 HEIZSTAB_VORLAGEN = ('heizstab_ww', 'heizstab_stufenlos')
+HEIZSTAB_PLATZ = ('elektroboiler',) + HEIZSTAB_VORLAGEN   # BOILER_EINMAL_V1: was an diesem Teil des Hauses haengen kann; der Boiler steht vorn (art_wahl laesst ihn weg, wo ihn die App nicht kann)
 GLEICHE_WORTE = (('geschirrspuler', 'spulmaschine', 'dishwasher'), ('waschtrockner', 'washer dryer'), ('waschmaschine', 'washing machine', 'washer'), ('trockner', 'waschetrockner', 'dryer', 'tumble'),
                  ('warmwasser', 'brauchwasser', 'boiler', 'bwwp', 'hot water'), ('heizstab', 'heizpatrone', 'immersion heater', 'heating rod'), ('entfeuchter', 'dehumidifier'), ('lufter', 'ventilator'),
                  ('warmepumpe', 'heat pump'), ('heizkorper', 'radiator'))   # geglaettet (_glatt)
@@ -226,7 +258,7 @@ START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'program
 _REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
 
 
-APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True, 'wasser': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
 
 
 def app_kann_lesen(st):
@@ -329,6 +361,7 @@ GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, T
               ('heizstab_ww', 'Heizstab an einem Schalter \u2013 heizt mit Solar-\u00dcberschuss'),
               ('heizstab_stufenlos', 'Heizstab mit regelbarer Leistung \u2013 folgt dem Solar-\u00dcberschuss'),
               ('ww_waermepumpe', 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt bei PV-\u00dcberschuss'),
+              ('elektroboiler', 'Elektroboiler \u2013 l\u00e4dt voraus, wenn Sonne da oder Strom billig ist'),
               ('nachtspeicher', 'Nachtspeicherheizung \u2013 l\u00e4dt, wenn Strom g\u00fcnstig ist'),
               ('stromheizung_raum', 'Infrarot- oder Elektroheizung am Schalter \u2013 heizt g\u00fcnstig vor'),
               ('stromheizung_thermostat', 'Klimager\u00e4t, Heizung mit Thermostat \u2013 heizt g\u00fcnstig vor'),
@@ -363,6 +396,7 @@ def ohne_pv_marke(V, antworten):
     if ohne_sonne(antworten):
         for v in V.values():
             v[OHNE_PV_HAUS] = 'ganz' if ohne_pv(antworten) else 'akku'
+            v[OHNE_PV_PREIS] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
             if _d(_d(_d(_d(v.get('vorschlag')).get('woraus')).get('gern')).get('ueberschuss')):
                 v[OHNE_PV] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
     return V
@@ -394,6 +428,10 @@ def ladepumpe_vorgabe(V, st):
         h = _d(_d(_d(_d(V.get(vid)).get('vorschlag')).get('ziel')).get('hoechstens'))
         if da and 'noetig' in h:
             h['noetig'] = _ganz(s)
+    ww = _d(_d(_d(st).get('kennwerte')).get('warmwasser'))
+    for v in V.values():   # WARMWASSER_PLAN_V1: Groesse und Personen hat das Haus schon gesagt
+        if isinstance(v, dict):
+            v[WA_HAUS] = {k: _ganz(ww[q]) for k, q in (('liter', 'volumen_l'), ('personen', 'personen')) if _zahl(ww.get(q)) is not None}
     return V
 
 
@@ -421,11 +459,11 @@ OHNE_REGEL = ('heizkurve',)   # P1-B39: ein hier angelegtes Geraet bekommt seine
 def art_wahl(V, ist=None):
     """[(Vorlage, Zeile zur Auswahl)]. Den Ladeschalter gibt es nur mit einem Zusatzakku (LADESCHALTER_V1: seine Wahl steht an der Vorlage).
     OHNE_PV_V1: was nur von Ueberschuss lebt, gibt es ohne PV nicht; mit wechselndem Preis laeuft es stattdessen, wenn Strom billig ist. ist: diese Vorlage bleibt immer."""
-    A = dict(GERAET_ART)
+    A = dict(GERAET_ART, **({'ww_waermepumpe': 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt voraus, wenn Sonne da oder Strom billig ist'} if wasser_vorlage('ww_waermepumpe') else {}))
     O = [vid for vid, _t in GERAET_ART if vid in V] + [vid for vid in V if vid not in A]
-    O = [vid for vid in O if vid == ist or not V[vid].get(OHNE_PV) or V[vid][OHNE_PV] == 'preis' and vid not in NUR_SONNE + ('ww_waermepumpe', 'heizkoerper_elektrisch')]   # die gibt der Plan nur mit Einspeisung oder geheiztem Puffer frei
+    O = [vid for vid in O if vid == ist or not V[vid].get(OHNE_PV) or V[vid][OHNE_PV] == 'preis' and vid not in NUR_SONNE + (('heizkoerper_elektrisch',) if wasser_vorlage('ww_waermepumpe') else ('ww_waermepumpe', 'heizkoerper_elektrisch'))]   # die gibt der Plan nur mit Einspeisung oder geheiztem Puffer frei
     return [(vid, SONNE_ZEILE.sub(' \u2013 l\u00e4uft, wenn Strom billig ist', A.get(vid) or anzeige(V[vid], vid)) if V[vid].get(OHNE_PV) else A.get(vid) or anzeige(V[vid], vid))
-            for vid in O if (vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []) and (vid not in OHNE_REGEL or vid == ist)]
+            for vid in O if (vid != 'elektroboiler' or vid == ist or wasser_vorlage(vid) and V[vid].get(OHNE_PV_PREIS) != 'fest') and (vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []) and (vid not in OHNE_REGEL or vid == ist)]
 
 
 def geraet_id(name, belegt):
@@ -441,8 +479,32 @@ def geraet_id(name, belegt):
     return s[:ID_MAX - 6] + '_neu'
 
 
+def wasser_vorlage(vid):
+    """WARMWASSER_PLAN_V1 -> 'heben' (die App kann nur mehr heizen), 'sperren' (der Schalter vor dem Boiler) oder None"""
+    return getattr(_anlage, 'WASSER_VORLAGEN', {}).get(vid) if WASSER and APP_KANN['wasser'] else None
+
+
+def _wasser_neu(g, V):
+    """plant die App dieses Geraet voraus? Eins von vorher (ohne Block) erst, wenn jemand die Seite speichert."""
+    return isinstance(_d(g).get('wasser'), dict) and wasser_vorlage(_d(g).get('vorlage')) is not None
+
+
+def _haltezeit(g):
+    """LEGIO_NACHWEIS_V1: ein einzelner heisser Messwert reicht gegen Legionellen nicht; nur, wo die App die Haltezeit kennt."""
+    return WASSER and APP_KANN['wasser'] and _d(g).get('vorlage') == 'ww_legionellen'
+
+
+def legio_marke(V, st):
+    """WARMWASSER_PLAN_V1: gibt es schon eine Legionellenschaltung, fragt der Speicher nicht noch einmal danach -- sonst heizten zwei."""
+    if any(_d(_d(d).get('geraet')).get('vorlage') == 'ww_legionellen' for d in _l(_d(_d(st).get('overlay')).get('dinge_dazu'))):
+        for vid in V:
+            if wasser_vorlage(vid):
+                V[vid][WA_LEGIO_DA] = True
+    return V
+
+
 LEISTUNG_OFFEN = ('eigener_schalter',)
-WATT_AB = {'nachtspeicher': 200, 'stromheizung_raum': 100, 'stromheizung_thermostat': 100, 'heizstab_ww': 50, 'heizkoerper_elektrisch': 50, 'ww_waermepumpe': 50, 'waermepumpe_speicher': 50, 'ww_legionellen': 50, 'aufgabe_frist': 10, 'eigener_schalter': 10,
+WATT_AB = {'elektroboiler': 300, 'nachtspeicher': 200, 'stromheizung_raum': 100, 'stromheizung_thermostat': 100, 'heizstab_ww': 50, 'heizkoerper_elektrisch': 50, 'ww_waermepumpe': 50, 'waermepumpe_speicher': 50, 'ww_legionellen': 50, 'aufgabe_frist': 10, 'eigener_schalter': 10,
            'pool_entfeuchter': 10, 'haushaltsgeraet_stecker': 50}   # darunter ist keine Leistung in Watt gemeint: 3,5 waere ein Heizstab mit 3500 W, der ab 104 W Ueberschuss liefe
 
 
@@ -454,6 +516,8 @@ def neu(vid, V, name=None):
     if vid in LEISTUNG_OFFEN and u:   # ein beliebiges Geraet: die Zahl der Vorlage waere geraten, und an ihr haengt, ab wann es laeuft
         g['leistung']['w'] = None
         u['ein_w'], u['aus_w'] = _schwellen_vorschlag(g)
+    if wasser_vorlage(vid):
+        g['wasser'] = dict(WA_VORGABE, **dict(_d(g.get('wasser')), **_d(V[vid].get(WA_HAUS))))
     return g
 
 
@@ -511,8 +575,8 @@ def ba_optionen(st):
     return L or None
 
 
-def _ba_stufe_text(i, sid, n):
-    return BA_STUFE.get(sid) or ('Betriebsart Stufe %d' % (i + 1))
+def _ba_stufe_text(i, sid, n, wasser=False):
+    return (WA_STUFE if wasser else BA_STUFE).get(sid) or ('Betriebsart Stufe %d' % (i + 1))
 
 
 # ---- GERAET_WAHL_V1: welche Entity passt zu diesem Feld? (rein) -- Z {entity: {state, attributes}}, R {entity: {geraet, gname, marke, kat}}
@@ -911,6 +975,8 @@ def modus_ist(g, V):
 def modus_wie(g, V):
     """GERAET_KURZ_V1: die Erklaerung des gewaehlten Weges fuer die Seite danach, sonst ''."""
     m = next((m for m in modi(_d(V.get(_d(g).get('vorlage')))) if m['id'] == modus_ist(g, V)), None)
+    if m and _wasser_neu(g, V) and m['id'] in WA_MODUS:   # WARMWASSER_PLAN_V1
+        return WA_MODUS[m['id']] + '\n\n'
     return m['hinweis'] + '\n\n' if m and m['hinweis'] else ''
 
 
@@ -1028,7 +1094,8 @@ def belegt_aus(standort, zustand):
 # ---- Felder je Schritt: [Feld] (rein; der Flow macht daraus das Formular)
 def felder_user(g, V, an=None):
     p = _d(an).get('platz')   # GERAET_AN_V1: an einem vorhandenen Geraet steht der Name schon fest
-    O = [(vid, t_) for vid, t_ in art_wahl(V, (g or {}).get('vorlage') or PLATZ_VORLAGE.get(p)) if p != 'heizstab' or vid in HEIZSTAB_VORLAGEN]
+    O = [(vid, t_) for vid, t_ in art_wahl(V, (g or {}).get('vorlage') or PLATZ_VORLAGE.get(p)) if p != 'heizstab' or vid in HEIZSTAB_PLATZ]
+    O = sorted(O, key=lambda x: x[0] != 'elektroboiler') if p == 'heizstab' else O
     vor = (g or {}).get('vorlage') or PLATZ_VORLAGE.get(p)
     nam = (g or {}).get('name')
     nam = None if g and nam == anzeige(_d(V.get(g.get('vorlage'))), g.get('vorlage')) else nam   # NAME_FREI_V1: wer nichts eintippt, bekommt den Namen der Vorlage, auch nach einem Wechsel
@@ -1071,7 +1138,7 @@ def felder_schalten(g, V):
             vst = _l(_d(vs['schalten']).get('stufen'))
             for i, x in enumerate(vst):
                 w_ = ist.get(_d(x).get('id'))
-                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O],
+                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst), _wasser_neu(g, V)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O],
                           'vor': w_ if w_ in O else None, 'pflicht': i == 0})
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1
         K0 = (_l(sch.get('kontakte')) or [None])[0]
@@ -1132,6 +1199,8 @@ def felder_ziel(g, V):
     vs = _vs(g, V)
     z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
     art, L = zv.get('art'), []
+    if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1: das fragt die Seite des Speichers
+        return []
     if art == 'temperatur_halten':
         G = _l(z.get('fuehler'))
         GV = {gr.get('id'): gr for gr in _l(zv.get('fuehler')) if isinstance(gr, dict)}
@@ -1183,6 +1252,8 @@ def felder_ziel(g, V):
         L.append(_f_zahl('frueh_tage', 'Fr\u00fchestens nach (Tagen)', z.get('frueh_tage', zv.get('frueh_tage')), pflicht=False, lo=1, hi=60, einheit='Tage', ganz=True))
         L.append(_f_ent('fuehler', 'Temperatur-F\u00fchler: erreicht er die Temperatur, z\u00e4hlt das als erledigt' + OPT, z.get('fuehler'), DOM_FUEHLER))
         L.append(_f_zahl('erledigt_c', 'Erledigt ab (\u00b0C)', z.get('erledigt_c', 60), pflicht=False, lo=30, hi=95, einheit='\u00b0C'))
+        if _haltezeit(g):   # LEGIO_NACHWEIS_V1
+            L.append(_f_zahl('halten_min', 'So lange am St\u00fcck so hei\u00df (Minuten, nur mit F\u00fchler)', z.get('halten_min', None if z.get('fuehler') else WA_HYGIENE['halten_min']), pflicht=False, lo=3, hi=240, einheit='min', ganz=True))
     wv, w = _d(vs.get('waerme')), _d(g.get('waerme'))   # STROMHEIZUNG_FRAGEN_V1
     if wv.get('bauart') == 'speicher':
         la = w.get('laden')
@@ -1291,7 +1362,7 @@ def felder_woraus(g, V):
     preis = _nur_preis(g, V)
     if _nur_fuehler(g, V):   # LADEPUMPE_V1
         return []
-    if geplant or _d(vs.get('waerme')):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
+    if geplant or _d(vs.get('waerme')) or _wasser_neu(g, V):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
         return []
     if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant and not preis:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
         nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
@@ -1340,6 +1411,10 @@ def felder_schutz(g, V):
                + [_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=240, einheit='min')] if kann else []) \
             + [_f_zahl('w_norm', 'K\u00e4ltester Tag, f\u00fcr den die Heizung ausgelegt ist (\u00b0C)', _d(g.get('waerme')).get('norm_c'), lo=W_GRENZEN['norm'][0], hi=W_GRENZEN['norm'][1], einheit='\u00b0C'), _f_rang(g)] \
             + _felder_sperren(s, sv, True)
+    if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1: wann er laeuft, rechnet der Plan
+        hy = _d(g.get('ziel')).get('hysterese_k')
+        return ([_f_zahl('hysterese', 'Schaltabstand (Grad)', hy, lo=0, hi=20)] if hy is not None else []) + _f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 240, 'min') \
+            + [_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=240, einheit='min'), _f_rang(g)] + _felder_sperren(s, sv, True)
     L = _f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 1440, 'min')
     L.append(_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=1440, einheit='min'))
     L.append(_f_zahl('starts', 'H\u00f6chstens Starts am Tag' + OPT, s.get('starts_tag'), pflicht=False, lo=1, hi=100, ganz=True))
@@ -1364,7 +1439,44 @@ def _felder_sperren(s, sv, nur_zeit=False):
     return L
 
 
-FELDER = {'user': felder_user, 'modus': felder_modus, 'schalten': felder_schalten, 'ziel': felder_ziel, 'woraus': felder_woraus, 'schutz': felder_schutz}
+def felder_ww_speicher(g, V):   # WARMWASSER_PLAN_V1
+    art = wasser_vorlage(g.get('vorlage'))
+    if art is None:
+        return []
+    w = dict(WA_VORGABE, **_d(g.get('wasser'))); z = _d(g.get('ziel'))
+    f0 = (_l(_d((_l(z.get('fuehler')) or [None])[0]).get('entities')) or [None])[0]
+    f0 = f0.get('entity') if isinstance(f0, dict) else f0
+    soll = z.get('soll') if 'soll' in z else None
+    if not isinstance(g.get('wasser'), dict) and _wert_vor(soll)[0] is not None:   # ein Geraet von vorher: es haelt hoechstens, was bisher die Wunschtemperatur war
+        w['eigen_c'] = min(w['eigen_c'], _wert_vor(soll)[0])
+    hoch = soll if _wert_vor(soll)[0] is not None or _wert_vor(soll)[1] else w.get('hoch_c')
+    L = [_f_zahl('wa_liter', WA_LITER, w['liter'], lo=WA_GRENZEN['liter'][0], hi=WA_GRENZEN['liter'][1], einheit='l'), _f_zahl('wa_personen', WA_PERSONEN, w['personen'], lo=WA_GRENZEN['personen'][0], hi=WA_GRENZEN['personen'][1], ganz=True),
+         _f_zahl('wa_eigen', WA_EIGEN[art], w['eigen_c'], lo=WA_GRENZEN['eigen_c'][0], hi=WA_GRENZEN['eigen_c'][1], einheit='\u00b0C')]
+    L += _f_wert('wa_hoch', WA_HOCH[art], hoch, hoch if ist_verweis(hoch) and hoch.get('entity') else 0, *WA_GRENZEN['hoch_c'], '\u00b0C')
+    L.append(_f_ent('wa_fuehler', WA_FUEHLER + ('' if art == 'sperren' else OPT), w.get('fuehler') or f0, DOM_FUEHLER, pflicht=art == 'sperren'))
+    if not _d(V.get(g.get('vorlage'))).get(OHNE_PV_HAUS):   # ohne PV bliebe sonst nichts
+        L.append({'id': 'wa_netz', 'k': WA_NETZ, 'art': 'bool', 'vor': w.get('netz') is not False, 'pflicht': False})
+    return L
+
+
+def felder_ww_zeiten(g, V):
+    if not _wasser_neu(g, V):
+        return []
+    w = g['wasser']; L = w.get('warm')
+    return [{'id': 'wa_warm', 'k': WA_WARM, 'art': 'text', 'pflicht': False, 'vor': ', '.join('%s-%s' % tuple(p) for p in L) if isinstance(L, list) and L else None},
+            _f_zahl('wa_warm_c', WA_WARM_C, w.get('warm_c') if w.get('warm_c') is not None else min(50, w.get('eigen_c') or 50), pflicht=False, lo=WA_GRENZEN['warm_c'][0], hi=WA_GRENZEN['warm_c'][1], einheit='\u00b0C')]
+
+
+def felder_ww_legio(g, V):
+    if not _wasser_neu(g, V) or _d(V.get(g.get('vorlage'))).get(WA_LEGIO_DA) and not g['wasser'].get('hygiene'):
+        return []
+    h = _d(g['wasser'].get('hygiene')); v = dict(WA_HYGIENE, **h)
+    return [{'id': 'wa_wer', 'k': WA_WER, 'art': 'wahl', 'optionen': list(WA_WER_O), 'vor': 'app' if h else 'nein', 'pflicht': True},
+            _f_zahl('wa_hc', WA_C, v['c'], pflicht=False, lo=WA_GRENZEN['c'][0], hi=WA_GRENZEN['c'][1], einheit='\u00b0C'), _f_zahl('wa_hmin', WA_MIN, v['halten_min'], pflicht=False, lo=WA_GRENZEN['halten_min'][0], hi=WA_GRENZEN['halten_min'][1], einheit='min', ganz=True),
+            _f_zahl('wa_htage', WA_TAGE, v['alle_tage'], pflicht=False, lo=WA_GRENZEN['alle_tage'][0], hi=WA_GRENZEN['alle_tage'][1], einheit='Tage', ganz=True)]
+
+
+FELDER = {'user': felder_user, 'modus': felder_modus, 'schalten': felder_schalten, 'ziel': felder_ziel, 'ww_speicher': felder_ww_speicher, 'ww_zeiten': felder_ww_zeiten, 'ww_legio': felder_ww_legio, 'woraus': felder_woraus, 'schutz': felder_schutz}
 
 
 # ---- Eingaben pruefen und in den Block uebernehmen: (Block, {id: Fehler}) -- rein; lies(eid) -> {state, attributes} | None
@@ -1483,6 +1595,8 @@ def nimm_schalten(g, V, W, F):
                 gesehen.add(w_)
                 S.append({'id': _d(x).get('id'), 'wert': w_})
             sch['stufen'] = S
+            if _satz.ruhe_aus(g) and len([o for o in _l(_d(_d(V.get(g.get('vorlage'))).get('_ba_optionen')).get('optionen')) if str(o).strip().lower() not in _satz.AUS_WORTE + BA_WEG]) > 1:   # RUHE_AUS_V1
+                F.setdefault('ba_normal', 'ruhe_aus')
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1: der Knopf als einziger Kontakt 'start', der Status mit den Zustaenden des Katalogs
         vk = _l(_d(vs['schalten']).get('kontakte')) or [{'id': 'start', 'entity': None, 'ziel': None}]
         sch['kontakte'] = [dict(_kopie(_d(vk[0])), entity=W.get('fs_knopf'))] if W.get('fs_knopf') else []
@@ -1564,6 +1678,8 @@ def _nimm_popup(z, W, F):
 
 def nimm_ziel(g, V, W, F):
     g = _kopie(g)
+    if _wasser_neu(g, V):   # das fragt ww_speicher
+        return g, F
     vs = _vs(g, V)
     z, zv = g['ziel'], _d(vs.get('ziel'))
     art = zv.get('art')
@@ -1642,8 +1758,12 @@ def nimm_ziel(g, V, W, F):
             z.pop('frueh_tage', None)
         if W.get('fuehler'):
             z['fuehler'] = W.get('fuehler'); z['erledigt_c'] = W.get('erledigt_c') if W.get('erledigt_c') is not None else 60
+            if _haltezeit(g):
+                z['halten_min'] = W.get('halten_min')
+                if z['halten_min'] is None:
+                    z.pop('halten_min')
         else:
-            z.pop('fuehler', None); z.pop('erledigt_c', None)
+            z.pop('fuehler', None); z.pop('erledigt_c', None); z.pop('halten_min', None)
     if 'w_voll' in W:   # STROMHEIZUNG_FRAGEN_V1
         la = _fenster(W['w_laden']) if W.get('w_laden') else None
         if la is not None and all(a == b for a, b in la):
@@ -1658,8 +1778,77 @@ def nimm_ziel(g, V, W, F):
     return g, F
 
 
+def _hygiene_geht(g, F, feld):
+    """der Regler am Boiler muss ueber der Temperatur gegen Legionellen stehen, sonst schaltet er vorher ab"""
+    h, hoch = _d(_d(g.get('wasser')).get('hygiene')), _zahl(_d(g.get('wasser')).get('hoch_c'))
+    if h and wasser_vorlage(g.get('vorlage')) == 'sperren' and hoch is not None and _zahl(h.get('c')) is not None and hoch < h['c'] + getattr(_anlage, '_HYGIENE_UEBER_K', 0):
+        F.setdefault(feld, 'legio_regler')
+
+
+def nimm_ww_speicher(g, V, W, F):   # WARMWASSER_PLAN_V1
+    g = _kopie(g); art = wasser_vorlage(g.get('vorlage')); vs = _vs(g, V)
+    if art is None:
+        return g, F
+    w = g['wasser'] = dict(WA_VORGABE, **_d(g.get('wasser'))); hoch = _wert_pflicht(W, F, 'wa_hoch')
+    w.update(liter=W.get('wa_liter'), personen=W.get('wa_personen'), eigen_c=W.get('wa_eigen'), netz=W['wa_netz'] is True if 'wa_netz' in W else True)
+    zahl, regler = _wert_vor(hoch)
+    if zahl is not None and w['eigen_c'] is not None and w['eigen_c'] > zahl:
+        F.setdefault('wa_hoch', 'wa_unter')
+    f = W.get('wa_fuehler')
+    if art == 'sperren':
+        w['fuehler'], w['hoch_c'] = f, zahl
+        _hygiene_geht(g, F, 'wa_hoch')
+        return g, F
+    sch, z = _d(g.get('schalten')), g['ziel']
+    _d(_d(g.get('woraus')).get('gern'))['absicht'] = True   # sonst hoerte sie nicht auf den Plan
+    if f:   # mit Fuehler haelt die Regel die Temperatur selbst mit im Blick
+        zv = _d(vs.get('ziel')); gr = _kopie((_l(z.get('fuehler')) or _l(zv.get('fuehler')) or [{}])[0])
+        alle = [x for x in _l(gr.get('entities')) if (x.get('entity') if isinstance(x, dict) else x)]
+        gr['entities'] = alle if f in entities(gr) else [f]   # weitere Fuehler (Ersatz) bleiben nur neben dem, zu dem sie gehoeren
+        g['ziel'] = dict(_kopie(zv), **dict(z if z.get('art') == zv.get('art') else {}, fuehler=[gr], soll=hoch))
+        w['fuehler'], w['hoch_c'], zi = None, None, gr.get('id')
+    else:
+        g['ziel'], w['fuehler'], w['hoch_c'], zi = {'art': 'absicht'}, None, zahl, None
+    for k in _l(sch.get('kontakte')):
+        k['ziel'] = zi
+    if 'ziel' in sch:   # Betriebsart
+        sch['ziel'] = zi
+    return g, F
+
+
+def nimm_ww_zeiten(g, V, W, F):
+    if not _wasser_neu(g, V):
+        return g, F
+    g = _kopie(g); t = W.get('wa_warm'); L = _fenster(t) if t else None
+    if t and (L is None or any(a == b for a, b in L)):
+        F.setdefault('wa_warm', 'zeitfenster')
+    if t and W.get('wa_warm_c') is None:
+        F.setdefault('wa_warm_c', 'pflicht')
+    hoch = _wert_vor(_d(g.get('ziel')).get('soll'))[0] if _d(g.get('ziel')).get('soll') is not None else _zahl(g['wasser'].get('hoch_c'))
+    if t and hoch is not None and (W.get('wa_warm_c') or 0) > hoch:
+        F.setdefault('wa_warm_c', 'wa_ueber')
+    g['wasser'].update(warm=L, warm_c=W.get('wa_warm_c') if L else None)
+    return g, F
+
+
+def nimm_ww_legio(g, V, W, F):
+    if not felder_ww_legio(g, V):   # nicht gefragt: es bleibt, wie es ist
+        return g, F
+    g = _kopie(g); app = W.get('wa_wer') == 'app'; h = {'c': W.get('wa_hc'), 'halten_min': W.get('wa_hmin'), 'alle_tage': W.get('wa_htage')}
+    for f, k in (('wa_hc', 'c'), ('wa_hmin', 'halten_min'), ('wa_htage', 'alle_tage')):
+        if app and h[k] is None:
+            F.setdefault(f, 'pflicht')
+        elif not app and f in F:   # nicht gefragt
+            F.pop(f)
+    g['wasser']['hygiene'] = h if app else None
+    _hygiene_geht(g, F, 'wa_hc')
+    return g, F
+
+
 def nimm_woraus(g, V, W, F):
     g = _kopie(g)
+    if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1: nichts gefragt, nichts geaendert
+        return g, F
     if _nur_fuehler(g, V):   # LADEPUMPE_V1: nichts gefragt, nichts geaendert
         return g, F
     vs = _vs(g, V)
@@ -1730,7 +1919,11 @@ def nimm_schutz(g, V, W, F):
     g = _kopie(g)
     vs = _vs(g, V)
     s, sv = g['schutz'], _d(vs.get('schutz'))
-    if _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1
+    if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1
+        s['min_lauf_min'], s['pause_min'], g['rang'] = _wert_pflicht(W, F, 'min_lauf'), W.get('pause'), W.get('rang')
+        if 'hysterese' in W:
+            g['ziel']['hysterese_k'] = W['hysterese']
+    elif _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1
         if 'min_lauf' in W:
             s['min_lauf_min'], s['pause_min'] = _wert_pflicht(W, F, 'min_lauf'), W.get('pause')
         if 'hysterese' in W:
@@ -1781,7 +1974,7 @@ def nimm_schutz(g, V, W, F):
     return g, F
 
 
-NIMM = {'user': nimm_user, 'modus': lambda g, V, W, F: (g, F), 'schalten': nimm_schalten, 'ziel': nimm_ziel, 'woraus': nimm_woraus, 'schutz': nimm_schutz}
+NIMM = {'user': nimm_user, 'modus': lambda g, V, W, F: (g, F), 'schalten': nimm_schalten, 'ziel': nimm_ziel, 'ww_speicher': nimm_ww_speicher, 'ww_zeiten': nimm_ww_zeiten, 'ww_legio': nimm_ww_legio, 'woraus': nimm_woraus, 'schutz': nimm_schutz}
 
 
 def _behalten(o, a, b):
@@ -1842,13 +2035,15 @@ def nimm_aendern(sid, g, V, L, E, W, F, lies, urs=None):
     n0, F0 = NIMM[sid](g, V, W0, F0)
     n1, F = NIMM[sid](g, V, W, F)
     FU = F0
-    if urs is not None:
+    if urs is not None and (not sid.startswith('ww_') or isinstance(_d(urs[0]).get('wasser'), dict)):   # WARMWASSER_PLAN_V1: ein Geraet von vorher hatte diese Seite nicht
         LU = FELDER[sid](*urs)
         WU, FU = lesen(LU, {f['id']: f.get('vor') for f in LU}, lies)
         _g, FU = NIMM[sid](urs[0], urs[1], WU, FU)
     F = {i: c for i, c in F.items() if not (i in gleich and F0.get(i) == c and FU.get(i) == c)}
     if F:
         return g, F
+    if sid == 'ww_speicher' and not isinstance(g.get('wasser'), dict):   # WARMWASSER_PLAN_V1: ein Geraet von vorher: wer die Seite speichert, laesst es ab jetzt vorausplanen, auch wenn jeder Vorschlag stimmt
+        return n1, F
     r = _behalten(g, n0, n1)
     if sid == 'schalten':
         _stufen_angleichen(g, r, V)
@@ -1860,7 +2055,7 @@ def entities(x):
     R = []
     if isinstance(x, dict):
         for k, v in x.items():
-            if k in ('entity', 'messung', 'netz_w') and isinstance(v, str) and _EID.match(v):
+            if k in ('entity', 'messung', 'netz_w', 'fuehler') and isinstance(v, str) and _EID.match(v):
                 R.append(v)
             else:
                 R += entities(v)
@@ -2015,6 +2210,7 @@ class AssistentMixin:
             if st.get('ok'):
                 ohne_pv_marke(self._V0, st.get('antworten'))
                 ladepumpe_vorgabe(self._V0, st)
+                legio_marke(self._V0, st)
             self._V = _kopie(self._V0)
         return None
 
@@ -2035,7 +2231,7 @@ class AssistentMixin:
         from . import kern as _kern
         st = await standort_holen(self.hass)
         L, self._griffe = vorhandene(st, getattr(k, 'data', None), _satz.name_klar), stellwege_griffe(st, _kern.griff_teil)
-        ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN)   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
+        ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN) and 'elektroboiler' not in dict(art_wahl(self._V0))   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
         return [x for x in L if x['block'] is not None or x['platz'] != 'heizstab' or not ohne]
 
     async def async_step_geraet_wahl(self, user_input=None):
@@ -2133,6 +2329,15 @@ class AssistentMixin:
 
     async def async_step_ziel(self, user_input=None):
         return await self._schritt('ziel', user_input)
+
+    async def async_step_ww_speicher(self, user_input=None):   # WARMWASSER_PLAN_V1
+        return await self._schritt('ww_speicher', user_input)
+
+    async def async_step_ww_zeiten(self, user_input=None):
+        return await self._schritt('ww_zeiten', user_input)
+
+    async def async_step_ww_legio(self, user_input=None):
+        return await self._schritt('ww_legio', user_input)
 
     async def async_step_woraus(self, user_input=None):
         return await self._schritt('woraus', user_input)
@@ -2360,6 +2565,8 @@ class AssistentMixin:
 
     def _platz(self, sid, L, eingabe):
         """die Platzhalter im Text ueber den Feldern."""
+        if sid == 'ww_speicher':
+            return {'wie': WA_WIE[wasser_vorlage(self._g.get('vorlage')) or 'heben']}
         if sid not in ('schalten', 'ziel'):
             return {}
         from . import config_flow as _cf
@@ -2443,7 +2650,7 @@ class AssistentMixin:
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
         ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if ueb and g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None   # LADEPUMPE_V1: wird mit uebernommen, also vorher gesagt
         wege = ([(UEBERNEHMEN_WEG, UEBERNEHMEN_TEXT_NIE if nie else UEBERNEHMEN_TEXT)] if ueb else []) + ([] if self._aendern or ueb else [(SPEICHERN, SPEICHERN_TEXT)]) \
-            + [(ZURUECK + s, ZURUECK_TEXT + (START_WEG if s == 'schutz' and start_zeiten_koennen(g.get('ziel')) else FRAGE[s])) for s in self._schritte()]
+            + [(ZURUECK + s, WA_VORAUS if s == 'ww_speicher' and not _wasser_neu(g, self._V) else ZURUECK_TEXT + (START_WEG if s == 'schutz' and start_zeiten_koennen(g.get('ziel')) else FRAGE[s])) for s in self._schritte()]
         if user_input is not None:
             w = user_input.get(WIE_WEITER)
             if isinstance(w, str) and w.startswith(ZURUECK) and w[len(ZURUECK):] in self._schritte():

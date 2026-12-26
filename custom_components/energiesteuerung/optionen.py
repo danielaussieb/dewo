@@ -128,6 +128,7 @@ TEST_WAHL = 'Welcher Schalt-Test?'
 STELLER_APP = 'ha_profil'
 RAHMEN_GERAET = True   # RAHMEN_GERAET_V1 (1.35.1). Rueckweg: sed -i 's/^RAHMEN_GERAET = True/RAHMEN_GERAET = False/' optionen.py
 EVCC_STELLT, STELLER_EVCC = {'hausakku': 'Hausakku', 'sg_ready': 'W\u00e4rmepumpe'}, 'evcc'   # AKKU_EVCC_APP_V1: was die App ueber evcc stellt -- pruefen, ein- und ausschalten wie ein Geraet
+WW_VORLAGE = 'ww_waermepumpe'   # WW_DOPPELT_V1 (25.12.2026): fuehrt die App eine Warmwasser-Waermepumpe als Geraet, darf evcc sie nicht auch als Waerme-Ladepunkt fuehren
 RAHMEN_SW, RAHMEN_NAME, STELLER_EIGEN = 'evcc_rahmen', 'Rahmen f\u00fcrs Autoladen', 'eigen'   # Name ohne Fachwort (laien_gate: evcc nur im Schritt zugaenge)
 QUELLE_TEXT = {'app': 'hier eingestellt', 'rolle': 'aus Home Assistant', 'vorgabe': 'Vorgabe'}
 GERAET_FRAGE = 'Welches Ger\u00e4t?'
@@ -256,13 +257,21 @@ def zug_text(a):
     return '\n'.join(L)
 
 
-def evcc_umstellen(schalter, steller):
+def akku_stellt(zustand):
+    """FREMD_AKKU_V1, rein: stellt die App den Hausakku gerade selbst (eingeschaltet oder im Schalt-Test)? Ohne Auskunft gilt ja -- dann kann ein Modus in evcc von ihr sein."""
+    s = _d(_d(_d(zustand).get('schutz')).get('stellwege')).get('hausakku')
+    return not isinstance(s, dict) or s.get('scharf') is True and not nur_zeigen(zustand) or sa.laeuft(sa.eintrag(_d(zustand).get('schalt_tests'), 'hausakku'))
+
+
+def evcc_umstellen(schalter, steller, vorlagen=(), stellt=True):
     """EVCC_ABGLEICH_V1 (24.12.2026), rein: was in evcc umzustellen ist, damit evcc und die App nicht dasselbe steuern -> [Satz]; None: die App stellt hier nichts, was evcc mitsteuern koennte.
-    Dieselbe Bedingung wie im Treiber (basis/evcc_quelle.py mitsteuern)."""
+    Dieselbe Bedingung wie im Treiber (basis/evcc_quelle.py mitsteuern). vorlagen: die Arten der Geraete hier (WW_DOPPELT_V1); stellt: akku_stellt (FREMD_AKKU_V1)."""
     w = {n: x for n, x in _d(steller).items() if x not in (None, 'niemand')}
-    akku, wp = 'hausakku' in w, w.get('sg_ready') not in (None, STELLER_EVCC)
+    akku, wp, ww = 'hausakku' in w, w.get('sg_ready') not in (None, STELLER_EVCC), WW_VORLAGE in _l(vorlagen)
+    if w.get('sg_ready') == STELLER_EVCC and schalter is not None and len(_l(_d(schalter).get('waerme'))) < 2:
+        ww = False   # der einzige Waerme-Ladepunkt ist die Waermepumpe, die die App selbst ueber evcc stellt
     streng = any(w.get(n) == STELLER_EVCC for n in EVCC_STELLT) or w.get(RAHMEN_SW) == STELLER_EIGEN
-    return [x['text'] for x in _evcc.mitsteuern(schalter, akku, streng, wp)] if akku or streng or wp else None
+    return [x['text'] for x in _evcc.mitsteuern(schalter, akku, streng, wp, ww, not (stellt and w.get('hausakku') == STELLER_EVCC))] if akku or streng or wp or ww else None
 
 
 def evcc_umstellen_text(L):
@@ -865,11 +874,12 @@ def ziel_hinweise(K, z):
     return '\n'.join('- **%s**: %s' % (t, H[w].strip().replace(' -- ', ' \u2013 ')) for w, t in ziel_werte(K, z) if isinstance(H.get(w), str) and H[w].strip())
 
 
-def akku_laden_geht(standort):
-    """LADEN_SPAET_V1: kann die App hier die Ladeleistung des Hausakkus begrenzen (eigener Steller oder ein Geraet mit dem Griff laden_grenze)? Sonst haette die Frage keine Wirkung. Rein."""
+def akku_laden_geht(standort, plaetze=None):
+    """LADEN_SPAET_V1: kann die App hier das Laden des Hausakkus begrenzen oder sperren (eigener Steller oder ein Geraet mit dem Griff laden_grenze oder, AKKU_MITTE_V1, nicht_laden, dieser nur ohne Auto)? Sonst haette die Frage keine Wirkung. Rein."""
     st = _d(_d(standort).get('steller')).get('hausakku')
     G = _d(_d(_d(_d(_d(standort).get('griffe')).get('hausakku')).get('schalten')).get('griffe'))
-    return st == 'eigen' or st == 'ha_profil' and bool(G.get('laden_grenze'))
+    auto = _d(_d(standort).get('bausteine')).get('auto') is True or 'auto' in (plaetze or ())
+    return st == 'eigen' or st == 'ha_profil' and bool(G.get('laden_grenze') or G.get('nicht_laden') and not auto)
 
 
 def ziel_vorgabe(K, z, standort):
@@ -1187,7 +1197,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         self.plan = self._ueb_teile(res, E, True)   # fuer die Karten der Seite
         W_ = user_input or {}
         S_ = {vol.Optional('evcc', description={'suggested_value': ev_}): selector.TextSelector()} if ev_ or (res.get('zugang') or {}).get('evcc_fehlt') else {}   # EVCC_FRAGE_V1
-        WP_, hin_ = await asyncio.gather(self._wp_in_evcc(E, st_), self._evcc_hin(res))   # EVCC_WELCHER_V1, EVCC_ABGLEICH_V1
+        WP_, hin_ = await asyncio.gather(self._wp_in_evcc(E, st_), self._evcc_hin(res, st_))   # EVCC_WELCHER_V1, EVCC_ABGLEICH_V1
         if WP_[0]:
             vor_ = W_['evcc_wp'] if W_.get('evcc_wp') in WP_[0] else WP_[1]
             S_[vol.Optional('evcc_wp', default=vor_) if vor_ else vol.Optional('evcc_wp')] = selector.SelectSelector(selector.SelectSelectorConfig(options=WP_[0], mode=selector.SelectSelectorMode.LIST))
@@ -1206,6 +1216,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         u = getattr(self, '_ueb_evcc', '') or self._evcc_aus_ha() if EVCC_VORSCHLAG else ''
         return {'evcc': u} if u else {}
 
+    def _zustand(self):
+        k = self._k()
+        return k.data if k is not None else None
+
     async def _evcc_adresse(self):
         """zuerst die Adresse, mit der die App schaltet, sonst die aus dem Feld oder aus der evcc-Integration"""
         try:
@@ -1214,12 +1228,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             zg = {}
         return ((zg.get('zugaenge') or {}).get('evcc') or {}).get('url') or self._evcc_mit().get('evcc')
 
-    async def _evcc_hin(self, res, neu=False):
+    async def _evcc_hin(self, res, st, neu=False):
         """EVCC_ABGLEICH_V1: der Absatz, was in evcc umzustellen ist, oder ''. neu: nur zu der Adresse, die eben erst eingetippt wurde -- vorher konnte die Seite nichts davon wissen."""
-        if evcc_umstellen(None, res.get('steller')) is None:
+        V_ = _d(st).get('geraete_vorlagen')
+        if evcc_umstellen(None, res.get('steller'), V_) is None:
             return ''
         u = getattr(self, '_ueb_evcc', '') if neu else await self._evcc_adresse()
-        t = evcc_umstellen_text(evcc_umstellen(await evcc_schalter(self.hass, u), res['steller'])) if u else ''
+        t = evcc_umstellen_text(evcc_umstellen(await evcc_schalter(self.hass, u), res.get('steller'), V_, akku_stellt(self._zustand()))) if u else ''
         return '\n\n' + t if t else ''
 
     async def _wp_in_evcc(self, E, st=None):
@@ -1297,7 +1312,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             return self._fertig('\u26a0\ufe0f Vorheriger Stand zur\u00fcck (%s), aber er gilt erst nach einem Neustart der App: %s%s' % (st_, NEUSTART_WEG, weg_))
         if res.get('geschrieben') is False:
             return self._fertig('Nichts zu tun: der Standort ist schon so.' + lauf_)
-        ueb_ = self._ueb_text(res, E) + await self._evcc_hin(res, True)
+        ueb_ = self._ueb_text(res, E) + await self._evcc_hin(res, st_, True)
         danach = (' Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' if ERST_ZEIGEN not in ueb_ and any(str(g).startswith(OHNE_TEST) for g in (res.get('nicht_scharf') or {}).values()) else '') + ' Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.' + (ERSTER_PLAN if res.get('pruefstandort_vorher') else '')
         if await self._app_neu_starten():   # NEUSTART_APP_V1
             return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute).%s%s' % (ueb_, danach, lauf_))
@@ -2233,8 +2248,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             ev_u = self._evcc_mit().get('evcc')
         if ev_u:
             S_ = await evcc_schalter(self.hass, ev_u)
-            L_ = evcc_umstellen(S_, (await standort_holen(self.hass)).get('steller')) if S_ else None
+            st_ = await standort_holen(self.hass) if S_ else {}
+            L_ = evcc_umstellen(S_, st_.get('steller'), st_.get('geraete_vorlagen'), akku_stellt(self._zustand())) if S_ else None
             ev_ = ([] if ev_k else ['\u26a0\ufe0f evcc antwortet dort gerade nicht.']) if S_ is None else [evcc_umstellen_text(L_) or '\u2713 In evcc steuert nichts gegen die App.'] if L_ is not None else []
+            if L_ == [] and _d(st_.get('steller')).get('hausakku') is not None and S_.get('modus_extern'):
+                ev_ = []   # FREMD_AKKU_V1: den Modus kann die App selbst gesetzt haben oder ein anderes Programm -- von hier aus nicht zu unterscheiden, also kein Haken
         if ev_u or ev_k:
             ev_ += evcc_vergleich(res.get('evcc_abgleich'))
         vs_ = ''   # EVCC_VORSCHLAG_V1
@@ -2452,13 +2470,25 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_show_form(step_id='tests', errors={} if user_input is None else {TEST_WAHL: 'waehlen'}, data_schema=vol.Schema({vol.Optional(TEST_WAHL): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=sw, label=sa.label(T[sw], j)) for sw in sa.reihe(T)], mode=selector.SelectSelectorMode.LIST))}))
 
+    async def _evcc_davor(self, x):
+        """WW_DOPPELT_V1, FREMD_AKKU_V1: vor dem Einschalten steht, was in evcc noch dasselbe Geraet steuert, oder ''"""
+        S_, V_ = {x['stellweg']: x.get('steller')}, [_d(x.get('block')).get('vorlage')]
+        wp_ = _d(_d(_d(_d(self._zustand()).get('schutz')).get('stellwege')).get('sg_ready')).get('steller')
+        if WW_VORLAGE in V_ and wp_ == STELLER_EVCC:
+            S_['sg_ready'] = wp_
+        if evcc_umstellen(None, S_, V_) is None:
+            return ''
+        u = await self._evcc_adresse()
+        t = evcc_umstellen_text(evcc_umstellen(await evcc_schalter(self.hass, u), S_, V_, akku_stellt(self._zustand()))) if u else ''
+        return '\n\n' + t if t else ''
+
     async def async_step_scharf_an(self, user_input=None):
         x = self._x
 
         async def los():
             return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': True, 'von': await self._von()},
                                       'Die Automatik f\u00fcr %s ist an.%s' % (x['name'], start_hinweis(x.get('block'), self.config_entry.options.get(MELDER_SCHLUESSEL))))
-        return await self._bestaetigt('scharf_an', JA_SCHARF, user_input, los, {'name': x['name'], 'aus': aus_satz(x)})
+        return await self._bestaetigt('scharf_an', JA_SCHARF, user_input, los, {'name': x['name'], 'aus': aus_satz(x) + (await self._evcc_davor(x) if user_input is None else '')})
 
     async def async_step_scharf_aus(self, user_input=None):
         x = self._x
@@ -2585,7 +2615,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 continue   # PREIS_PROGNOSE_V1: ein fester Tarif braucht keine Vorhersage
             if z in ('akku_laden', 'akku_zellart') and 'akku_schonen' not in (st.get('kann') or ()):
                 continue   # KANN_V1: eine aeltere App lehnt die Angabe ab
-            if z == 'akku_laden' and not akku_laden_geht(st) and ziel_vorgabe(K, z, st) in (None, 'schonend'):
+            if z == 'akku_laden' and not akku_laden_geht(st, getattr(self, '_plaetze', None)) and ziel_vorgabe(K, z, st) in (None, 'schonend'):
                 continue   # LADEN_SPAET_V1: nichts fragen, was hier nichts bewirkt
             if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT and (z != 'optimierung' or ziel_vorgabe(K, z, st) in (None, 'kosten')):   # 'netz' sperrt Geraete, die nach dem Preis laufen: das muss sich zuruecknehmen lassen
                 continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom

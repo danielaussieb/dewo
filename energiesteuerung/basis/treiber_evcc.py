@@ -94,9 +94,23 @@ FASSUNG = 'TREIBER_EVCC_V6'   # EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e
 def evcc_kennung(url):
     """ADRESSE_RAUS_V1 (Paket 24, ZP 10): die Kennung einer evcc-Adresse fuer Sperrdateien und Auskunft -- md5-8 statt Host und Port."""
     return hashlib.md5(str(url).encode('utf-8')).hexdigest()[:8]
+def optimierer_stellt(st):
+    """OPT_NUR_RAT_V1 (Protokoll eines fremden Hauses, 25.12.2026): stellt evccs Optimierer selbst etwas, ist er also ein zweiter Schreiber? evcc stellt damit nur, wenn seine Automatik
+    nicht auf 'off' steht (core/site.go Automatic(), gelesen in 0.319.0 und im Stand vom 25.12.2026; auch die Ladepunkte haengen daran); sonst zeigt er nur Vorschlaege. Deshalb kein
+    zweiter Schreiber nur, wenn evcc ausdruecklich 'off' sagt und keinen Ladepunkt optimizerControlled nennt. Fehlt das Feld (aelteres evcc) oder steht etwas anderes darin: wie bisher
+    anhalten, sobald der Optimierer an ist."""
+    if st.get('optimizer') in (None, False) and st.get('optimizerAutomatic') in (None, False, '', 'off'):
+        return False
+    lps = st.get('loadpoints')
+    return not (OPT_NUR_RAT and st.get('optimizerAutomatic') == 'off' and not any(isinstance(lp, dict) and lp.get('optimizerControlled') for lp in (lps if isinstance(lps, list) else [])))
+
+
 # Schalter V3 (aus = V2). Rueckweg je Regel, Pfad live ~/basis/treiber_evcc.py:
 FOLGE_PRUEFEN = True     # FOLGE_PRUEFEN_V1: sed -i 's/^FOLGE_PRUEFEN = True/FOLGE_PRUEFEN = False/' ~/basis/treiber_evcc.py
 FREI_BUDGET = True       # FREI_BUDGET_V1: sed -i 's/^FREI_BUDGET = True/FREI_BUDGET = False/' ~/basis/treiber_evcc.py
+OPT_NUR_RAT = True       # OPT_NUR_RAT_V1 (25.12.2026): sed -i 's/^OPT_NUR_RAT = True/OPT_NUR_RAT = False/' ~/basis/treiber_evcc.py
+STOPP_ZURUECK = True     # STOPP_ZURUECK_V1 (25.12.2026): haelt die App an (zweiter Schreiber, der Plan nennt den Stellweg nicht, abgelehnt), geht unser Wert in evcc einmal auf den davor zurueck; was dort
+                         # nicht von uns steht, bleibt. Rueckweg: sed -i 's/^STOPP_ZURUECK = True/STOPP_ZURUECK = False/' ~/basis/treiber_evcc.py
 PROZESS_SPERRE = True    # PROZESS_SPERRE_V1: sed -i 's/^PROZESS_SPERRE = True/PROZESS_SPERRE = False/' ~/basis/treiber_evcc.py
 SCHLEIFE_SCHUTZ = True   # SCHLEIFE_SCHUTZ_V1: sed -i 's/^SCHLEIFE_SCHUTZ = True/SCHLEIFE_SCHUTZ = False/' ~/basis/treiber_evcc.py
 LESE_NACHLAUF = True     # LESE_NACHLAUF_V1: sed -i 's/^LESE_NACHLAUF = True/LESE_NACHLAUF = False/' ~/basis/treiber_evcc.py
@@ -533,8 +547,11 @@ class EvccGeraet(object):
         if gesetzt and ext == unser and s is not None and s > FRIST_S + self.intervall_s() + 2.0:
             frist_tot = 'evcc traegt unseren Modus %s seit %.0f s ohne Erneuern -- die 60-s-Frist von evcc wirkt nicht' % (ext, s)
         zweiter = []
+        fw = fremd_akku(zustand, self.uhr(), ext if gesetzt and hand is not None else None)   # FREMD_AKKU_V1
+        if fw:
+            zweiter.append(fw)
         opt, oa = st.get('optimizer'), st.get('optimizerAutomatic')
-        if opt not in (None, False) or oa not in (None, False, '', 'off'):
+        if optimierer_stellt(st):
             zweiter.append('evcc-Optimierer an (optimizer=%s, optimizerAutomatic=%s)' % (opt, oa))
         gcl = st.get('batteryGridChargeLimit')
         if gcl is not None:
@@ -668,6 +685,7 @@ class EvccGeraet(object):
         direkt = self._gestartet and ist.get('gesetzt') and ist.get('ext') == unser and s is not None and s <= LUECKE_S
         text = 'direkt (unser %s laeuft, %.0f s)' % (unser, s) if direkt else ''
         if not direkt:
+            zustand['evcc_wir'] = True   # FREMD_AKKU_V1: ab hier stellt die App; ein fremder Modus danach ist ein neuer Eingriff
             if not self._gestartet:
                 warum = 'Start des Treibers'
             elif s is not None and s > LUECKE_S:
@@ -692,6 +710,7 @@ class EvccGeraet(object):
             zustand['evcc_folge'] = {'modus': modus, 'ab': tw, 'ok': False}      # FOLGE_PRUEFEN_V1: ab hier muss batteryMode folgen
         zustand['evcc_modus'] = modus
         zustand['evcc_gesendet_wand'] = tw
+        zustand['evcc_eigene'] = dict(zustand['evcc_eigene'] if isinstance(zustand.get('evcc_eigene'), dict) else {}, **{modus: tw})   # FREMD_AKKU_V1
         self._mono_send = tm
         zustand['evcc_antwort'] = (antwort or '').strip()[:40]
         zustand.pop('evcc_geplant', None)
@@ -1536,8 +1555,7 @@ class EvccLadepunkte(_Hausanschluss):
             hinweise.append('Ladepunkt %s nicht mehr in evcc' % nr)
             z.pop(nr, None)
         zweiter = None
-        if (st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '')
-                or any(e['optimierer'] for e in L.values())):   # Nr. 10: auch das Feld optimizer wie platte.py
+        if optimierer_stellt(st) or any(e['optimierer'] for e in L.values()):   # Nr. 10: auch das Feld optimizer wie platte.py
             zweiter = 'evcc-Optimierer stellt die Ladepunkte (optimizer/optimizerAutomatic/optimizerControlled)'
         return {'ok': True, 'fehler': None, 'wort': None, 'roh': L, 'zweiter': zweiter, 'hand': ' . '.join(hand) or None, 'frist_tot': None,
                 'stellbar': bool(L), 'grund': None if L else 'kein Auto-Ladepunkt in evcc', 'hinweise': hinweise}
@@ -1599,9 +1617,18 @@ class EvccLadepunkte(_Hausanschluss):
                 return {'ok': False, 'fehler': 'nicht uebernommen: ' + '; '.join(falsch)}
             self.schlaf(0.5)
 
+    def loslassen(self, zustand, pause=False):
+        """STOPP_ZURUECK_V1: wie beenden, mit dem Stand, den lesen() eben sah. -> None (nichts von uns) | Ergebnis"""
+        if not STOPP_ZURUECK or pause:
+            return None
+        w = self._zurueck(lp_liste(self._last_st), zustand)
+        return w if self._ziel else None
+
     def beenden(self, zustand):
         """geordnetes Ende: jeden Ladepunkt, den WIR auf 'now' gestellt haben, zurueck auf den Grundmodus des Menschen"""
-        L = lp_liste(self._state())
+        return self._zurueck(lp_liste(self._state()), zustand)
+
+    def _zurueck(self, L, zustand):
         self._ziel = {nr: zl['grund'] for nr, zl in (zustand.get('lp') or {}).items()
                       if zl.get('wir') == LP_LADEN and zl.get('grund') and (L.get(nr) or {}).get('modus') == LP_LADEN}
         if not self._ziel:
@@ -1931,6 +1958,7 @@ class EvccRahmen(_Hausanschluss):
         return None
 
     def lesen(self, zustand):
+        self._ist = None   # STOPP_ZURUECK_V1: bleibt leer, solange ein Schalt-Test laeuft
         if RAHMEN_APP and ERNEUERN_EVCC and self.ablage:   # RAHMEN_APP_V1: waehrend des Stellweg-Tests stellt der Treiber nichts (wie die Waerme)
             from basis import treiber_entity as te_
             gilt, text = te_.test_sperre(os.path.basename(self.ablage), self.ablage)
@@ -1983,8 +2011,9 @@ class EvccRahmen(_Hausanschluss):
         if hp_:
             hinweise.append('%s: die App laesst diese Wallbox %.0f h in Ruhe' % (hp_, PREIS_HAND_S / 3600.0))
         zweiter = fremd_wiederholt(z, self.uhr, bool(hand))   # FREMD_WIEDERHOLT_V1
-        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
+        if optimierer_stellt(st):
             zweiter = 'evcc-Optimierer an (optimizer/optimizerAutomatic)'
+        self._ist = dict(ist)
         return {'ok': True, 'fehler': None, 'wort': None, 'roh': ist, 'zweiter': zweiter, 'hand': hand, 'frist_tot': None,
                 'stellbar': True, 'grund': None, 'hinweise': hinweise}
 
@@ -2128,11 +2157,15 @@ class EvccRahmen(_Hausanschluss):
         self.speichern()
         return {'ok': not fehler, 'gesendet': bool(gut), 'text': ', '.join(gut), 'fehler': ' . '.join(fehler) or None}
 
-    def loslassen(self, zustand):
-        """PREISGRENZE_V1: der Treiber stellt gerade nicht (Hand an der Reserve, zweiter Schreiber) -- unsere Preisgrenzen bleiben solange nicht stehen. Ruft basis/treiber.py. -> None (nichts von uns) | Ergebnis"""
+    def loslassen(self, zustand, pause=False):
+        """PREISGRENZE_V1: der Treiber stellt gerade nicht (Hand an der Reserve, zweiter Schreiber) -- unsere Preisgrenzen bleiben solange nicht stehen. STOPP_ZURUECK_V1: ausser in der kurzen
+        Pause nach einem Handgriff auch unsere Reserve und Vorfahrt nicht. Ruft basis/treiber.py. -> None (nichts von uns) | Ergebnis"""
         self._vor = {}
-        self._ziel, self._pziel = {}, preis_ziele(zustand.get('rahmen') or {}, self._preis[0], self._preis[1], {}) if (zustand.get('rahmen') or {}).get('preis') else {}
-        return self.schreiben({'wort': 'frei'}, {}, zustand) if self._pziel else None
+        z, ist = zustand.get('rahmen') or {}, getattr(self, '_ist', None)
+        self._ziel, self._pziel = {}, preis_ziele(z, self._preis[0], self._preis[1], {}) if z.get('preis') else {}
+        if STOPP_ZURUECK and not pause and ist is not None and isinstance(z.get('wir'), dict):
+            self._ziel, self._roh = self._ziele({'wort': 'frei'}, {'roh': ist}, zustand), ist
+        return self.schreiben({'wort': 'frei'}, {}, zustand) if self._ziel or self._pziel else None
 
     def _werte_schreiben(self, soll, ist, zustand):
         z = zustand.setdefault('rahmen', {})
@@ -2287,7 +2320,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
         st = g._state()
         ist = rahmen_lage(st)
         s.append('gelesen: Reserve %.0f W, Vorfahrt %.0f %%' % (ist['residual'], ist['prio']))
-        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
+        if optimierer_stellt(st):
             a_.scheitert('Die Ladesteuerung (evcc) plant selbst (Optimierer an) \u2013 dort erst ausschalten')
             return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
         if not ausfuehren:
@@ -2498,7 +2531,7 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
         nr, lp = g._lp(st)
         zeile_['ziel'] = 'Ladepunkt %d' % nr
         s.append('gelesen: Waerme-Ladepunkt %d (%s), Modus %s' % (nr, str(lp.get('title') or '-')[:40], lp.get('mode')))
-        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '') or lp.get('optimizerControlled'):
+        if optimierer_stellt(st) or lp.get('optimizerControlled'):
             a_.scheitert('Die Ladesteuerung (evcc) plant selbst (Optimierer an) \u2013 dort erst ausschalten')
             return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
         if lp.get('mode') != 'off':
@@ -3089,7 +3122,32 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
 # Karte an den Betreiber 19.12.) -- bis dahin stellt der Treiber nie 'now', nur den Normalzustand. Seit Paket 24 steht der Waechter in HA (WAERME_WAECHTER_V1).
 WAERME_FASSUNG = 'EVCC_WAERME_V1'
 FREMD_FENSTER_S = 6 * 3600.0     # FREMD_WIEDERHOLT_V1: so lange zaehlen Handgriffe an Rahmen/Waerme
+FREMD_AKKU_N = 3                 # FREMD_AKKU_V1 (25.12.2026): so oft nimmt ein fremder Modus der App den Hausakku wieder weg, dann ist es ein Programm und kein Mensch. Rueckweg: 10 ** 9
+FREMD_AKKU_RUHE_S = 3600.0       # so lange kein fremder Modus: das Programm ist aus (in evcc verfaellt er nach 60 s), die App stellt wieder
+FREMD_EIGEN_S = 30.0             # so lange kann evcc nach einer Sendung noch unseren Modus davor zeigen
 FREMD_AB_N = 2                   # ab so vielen Handgriffen im Fenster ist es kein Mensch mehr, sondern ein zweiter Schreiber (z. B. eine HA-Automation)
+
+
+def fremd_akku(z, t, ext):
+    """FREMD_AKKU_V1: ein anderes Programm (EOS connect, eine Automation) stellt denselben Hausakku ueber evcc. Nach jeder Handpause stellt die App wieder; nimmt der fremde Modus
+    ext (None = keiner) ihr den Akku jedes Mal wieder weg, ist es ein zweiter Schreiber. Gezaehlt wird nur, wenn die App davor selbst stellen wollte (evcc_wir, nie im Schatten),
+    und nie unser eigener Modus von eben. z ist der Zustand des Treibers -> Text oder None."""
+    f = z.get('evcc_fremd') if isinstance(z.get('evcc_fremd'), dict) else {}
+    n, zul = f.get('n') if _zahl(f.get('n')) and 0 <= f['n'] < 1000 else 0, f.get('zuletzt') if _zahl(f.get('zuletzt')) else None
+    ab = f.get('ab') if _zahl(f.get('ab')) else None
+    if zul is None or not 0 <= t - zul < FREMD_AKKU_RUHE_S:
+        n = 0
+    elif n >= FREMD_AKKU_N and not (ab is not None and 0 <= t - ab < FREMD_FENSTER_S):   # ein fremder Modus kann in evcc ohne Frist stehen bleiben: alle sechs Stunden ein neuer Versuch
+        n = FREMD_AKKU_N - 1
+    if ext is not None:
+        zul, wann = t, (z.get('evcc_eigene') if isinstance(z.get('evcc_eigene'), dict) else {}).get(ext)
+        if z.get('evcc_wir') and not (_zahl(wann) and 0 <= t - wann < FREMD_EIGEN_S):
+            z['evcc_wir'], n = False, n + 1
+            ab = t
+    z['evcc_fremd'] = {'n': n, 'zuletzt': zul, 'ab': ab} if n else {}
+    if n >= FREMD_AKKU_N:
+        return '%d Aenderungen von aussen -- ein anderes Programm stellt denselben Hausakku; erst abschalten, nach einer Stunde Ruhe stellt die App wieder' % n
+    return None
 
 
 def fremd_wiederholt(z, uhr, neu):
@@ -3110,6 +3168,8 @@ WAERME_MODUS = {'frei': 'now', 'normal': 'off', 'gesperrt': 'off'}
 WAERME_SENDBAR = ('now', 'off')
 WAERME_MIN_LAUF_S = 1800.0       # ein gestarteter Lauf haelt mindestens so lange 'now' (wie der Verteiler, 2 Viertel)
 WAERME_NETZ_W = 200.0            # Netzbezug ueber diesem Wert (zweimal hintereinander gelesen) -> Stopp, wenn die Zeile kein Netz erlaubt
+START_SONNE = True              # START_SONNE_V1 (25.12.2026): schwelle_w ist im Plan die Einspeisung, die vor dem Start da sein muss (wie wp_ha), nie ein erlaubter Netzbezug: laufend gilt immer
+                                # WAERME_NETZ_W. Rueckweg: sed -i 's/^START_SONNE = True /START_SONNE = False/' basis/treiber_evcc.py
 WAERME_HAND_S = 900
 WAERME_NETZ_SPERRE_S = 900.0     # ZP-Nr. 9: nach einem Netzbezug-Stopp so lange kein neues now
 WAERME_TOTMANN_AUSSEN = True    # WAERME_WAECHTER_V1 (Paket 24, E286): der Waechter der Integration (gesicht.py WAERME_WAECHTER) stellt den Ladepunkt auf 'off', wenn die App 5 min schweigt oder der Kanal steht. Rueckweg: sed -i 's/^WAERME_TOTMANN_AUSSEN = True .*/WAERME_TOTMANN_AUSSEN = False/' basis/treiber_evcc.py
@@ -3317,7 +3377,24 @@ class EvccWaerme(EvccRahmen):
     def pruefe(self, wort, zusatz):
         if wort not in WAERME_WOERTER:
             return 'Wort %s: nur %s' % (wort, ', '.join(WAERME_WOERTER))
-        return self._ansage(wort)
+        return self._start_wartet(wort, zusatz or {}) or self._ansage(wort)
+
+    def _start_wartet(self, wort, zusatz):
+        """START_SONNE_V1: -> warum die ausgeschaltete Waermepumpe ohne Netzstrom noch nicht startet (Saetze wie wp_ha), sonst None. Laeuft sie, entscheidet _schutz_netz."""
+        if not START_SONNE or WAERME_MODUS[wort] != 'now' or self._modus != 'off' or zusatz.get('netz_erlaubt') is True or ((self._zw or {}).get('hand_bis') or 0) > self.uhr() or not self.totmann_aussen:
+            return None
+        w = self._netz[-1] if self._netz else None
+        if w is None:
+            return 'Start wartet: Netzleistung nicht lesbar'
+        s = zusatz.get('schwelle_w')
+        if s is None:
+            return 'Start wartet: Netzbezug %.0f W ueber %.0f W' % (w, WAERME_NETZ_W) if w > WAERME_NETZ_W else None
+        if not _zahl(s) or s < 0:
+            return 'Zusatz schwelle_w=%r ist keine Leistung >= 0' % (s,)
+        st = self._last_st if isinstance(self._last_st, dict) else {}
+        b = st['battery'].get('power') if isinstance(st.get('battery'), dict) else st.get('batteryPower')   # > 0 Entladung
+        b = max(0.0, -float(b)) if _zahl(b) else 0.0   # was der Hausakku gerade laedt, bekommt sie auch: der Plan gibt sie erst frei, wenn der Akku sein Teil hat; was er abgibt, zaehlt nicht als Sonne
+        return 'Start wartet: Einspeisung %.0f W unter der Schwelle %.0f W' % (b - w, s) if b - w < s else None
 
     def _ansage(self, wort):
         """START_ANGESAGT_V1: -> START_WARTET, solange der Waechter in Home Assistant von diesem Start noch nichts weiss, sonst None."""
@@ -3367,7 +3444,7 @@ class EvccWaerme(EvccRahmen):
         zs = soll.get('zusatz') or {}
         if soll.get('wort') != 'frei' or zs.get('netz_erlaubt') is True:
             return False, ''
-        s_ = float(zs['schwelle_w']) if _zahl(zs.get('schwelle_w')) and zs['schwelle_w'] >= 0 else WAERME_NETZ_W
+        s_ = float(zs['schwelle_w']) if not START_SONNE and _zahl(zs.get('schwelle_w')) and zs['schwelle_w'] >= 0 else WAERME_NETZ_W
         if (self._netz_bis or 0) > self.uhr():
             return True, 'Netzbezug-Stopp haelt bis %s' % time.strftime('%H:%M', time.localtime(self._netz_bis))
         n = self._netz[-2:]
@@ -3432,6 +3509,9 @@ class EvccWaerme(EvccRahmen):
         if g == modus and g == 'now':   # die Antwort auf unser now ging verloren: es steht, also ist es unseres (seit dem Senden)
             z['wir'] = 'now'
             z['seit'] = float(gs) if _zahl(gs) else self.uhr()
+        if g == modus == 'off' and z.get('wir') == 'now':   # STOPP_ZURUECK_V1: die Antwort auf unser off ging verloren -- keine Hand
+            z['wir'] = None
+            z.pop('seit', None)
         if z.get('wir') == 'now' and modus == 'off' and luecke:   # WAERME_LUECKE_V1: der Treiber stand, der Waechter stellte aus -- keine Hand
             z['wir'] = None
             z.pop('seit', None)
@@ -3489,6 +3569,9 @@ class EvccWaerme(EvccRahmen):
         self.gestellt = [{'ziel': 'Ladepunkt %d' % self._nr, 'feld': 'modus', 'vorher': ((ist or {}).get('roh') or {}).get('modus'), 'gesetzt': m, 'fehler': None}]   # STELLJOURNAL_V1
         try:
             c, txt = self.http('POST', '%s/api/loadpoints/%d/mode/%s' % (self.url, self._nr, m), self._rest())
+            if c != 200 and m == 'off':   # STOPP_ZURUECK_V1: klar abgelehnt, nicht verloren -- steht er danach auf off, war es ein Mensch
+                z.pop('gesendet', None)
+                z.pop('gesendet_seit', None)
             if c != 200 or _antwort(txt) != m:
                 raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
         except Exception as e:
@@ -3517,6 +3600,16 @@ class EvccWaerme(EvccRahmen):
             if self.mono() - t0 >= LP_NACHLAUF_S:
                 return {'ok': False, 'fehler': 'nicht uebernommen: Modus %s statt %s' % (lp.get('mode'), m)}
             self.schlaf(0.5)
+
+    def loslassen(self, zustand, pause=False):
+        """STOPP_ZURUECK_V1: steht dort noch unser now, geht der Waermeerzeuger aus, nach dem Mindestlauf (wie beim Plan; so taktet er auch nicht, wenn der Grund kommt und geht). Im Schalt-Test ist self._zw leer.
+        -> None (nichts von uns, oder er laeuft noch) | Ergebnis"""
+        if not STOPP_ZURUECK or pause or self._zw is None or self._zw.get('wir') != 'now' or self._modus != 'now':
+            return None
+        if self.totmann_aussen and 0 <= self.uhr() - float(self._zw.get('seit') or 0) < WAERME_MIN_LAUF_S:   # ohne den Waechter in Home Assistant gleich
+            return None
+        self._ziel = {'modus': 'off'}
+        return self.schreiben({'wort': 'normal'}, {'roh': {'modus': self._modus}}, zustand)
 
     def beenden(self, zustand):
         z = (zustand or {}).get('waerme') or {}
@@ -3548,7 +3641,7 @@ def evcc_soll_pruefen(state, hausakku_steller, wp_steller=None):
         v = st.get('batteryGridChargeLimit')
         p('batteryGridChargeLimit', 'Netzladen des Hausakkus durch evcc', v, None, v is None, True)
     v1, v2 = st.get('optimizer'), st.get('optimizerAutomatic')
-    p('optimizer', 'evcc-Optimierer', {'optimizer': v1, 'optimizerAutomatic': v2}, 'aus', v1 in (None, False) and v2 in (None, False, 'off', ''), False,
+    p('optimizer', 'evcc-Optimierer', {'optimizer': v1, 'optimizerAutomatic': v2}, 'aus', not optimierer_stellt(st), False,
       'in evcc unter Einstellungen (Admin-Passwort) ausschalten')
     if wp_steller == 'app':
         heiz = [str(lp.get('title') or k + 1) for k, lp in enumerate(st.get('loadpoints') or []) if isinstance(lp, dict) and lp.get('chargerFeatureHeating')
@@ -3925,6 +4018,90 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     absicht('frei', netz_erlaubt=True)
     e = lauf(f, g, o)
     chk('W2c ANTWORT_ALT_V1: evcc bis 0.206, dasselbe now und kein Fehler (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('OK'))
+    # STOPP_ZURUECK_V1: haelt die App an, geht ihr now einmal auf off; ein now des Menschen bleibt
+    def ohne_zeile():   # der gute Plan nennt den Stellweg nicht
+        p_ = json.load(open(ap, encoding='utf-8'))
+        p_['stellwege'] = {}
+        rahmen.atomar(ap, p_)
+    absicht('frei', netz_erlaubt=True)
+    f, g, o = neu()
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['optimizerControlled'] = True
+    e = lauf(f, g, o, 60)
+    chk('STOPP_ZURUECK_V1 Waerme: im Mindestlauf bleibt sie an (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('STOPP'))
+    e = lauf(f, g, o, 1860)
+    chk('STOPP_ZURUECK_V1 Waerme: zweiter Schreiber, waehrend unser now steht -> STOPP und nach dem Mindestlauf off (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('STOPP') and 'zurueckgenommen' in json.dumps(e['meldungen']) and str((e.get('schreiben') or {}).get('text')).endswith(' -> off'))
+    f.st['loadpoints'][1]['mode'] = 'now'   # jetzt stellt es der andere
+    e = lauf(f, g, o, 1920); lauf(f, g, o, 3900)
+    chk('STOPP_ZURUECK_V1 Waerme: nur einmal, das now des anderen bleibt (%s, %s)' % (f.post, e.get('status')), len(f.post) == 2 and str(e.get('status')).startswith('STOPP'))
+    f, g, o = neu(modus='now')
+    f.st['loadpoints'][1]['optimizerControlled'] = True
+    lauf(f, g, o); lauf(f, g, o, 1860)
+    chk('STOPP_ZURUECK_V1 Waerme: ein now des Menschen bleibt (%s)' % f.post, f.post == [])
+    f, g, o = neu()
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['optimizerControlled'] = True
+    h_, f_weg = g.http, []
+    g.http = lambda m_, u_, t_: (f_weg.append(u_), (500, ''))[1] if m_ == 'POST' else h_(m_, u_, t_)
+    e = lauf(f, g, o, 1860)
+    g.http = h_
+    lauf(f, g, o, 1920)
+    chk('STOPP_ZURUECK_V1 Waerme: evcc nimmt off nicht an -> gemeldet, im naechsten Lauf noch einmal (%s, %s)' % (f.post, e['meldungen']), len(f_weg) == 1 and 'nicht zurueckgenommen' in json.dumps(e['meldungen']) and f.post == [(2, 'now'), (2, 'off')])
+    f, g, o = neu()
+    lauf(f, g, o)
+
+    def lauf_ohne(dt_s):
+        f.t = 1000.0 + dt_s
+        absicht('frei', dt_s, netz_erlaubt=True); ohne_zeile()
+        return rahmen.lauf('sg_ready', g, True, sw, g.schutz(), o, ap, t + rahmen._dt.timedelta(seconds=dt_s), anlage_mod=_Ohne())
+    e = lauf_ohne(1860)
+    chk('STOPP_ZURUECK_V1 Waerme: der Plan nennt sie nicht -> off (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')] and str(e.get('status')).startswith('NICHT GESTELLT'))
+    f, g, o = neu()
+    for k_ in range(60):   # der Plan nennt sie jede zweite Minute nicht
+        lauf_ohne(60 * k_) if k_ % 2 else lauf(f, g, o, 60 * k_)
+    chk('STOPP_ZURUECK_V1 Waerme: der Grund kommt und geht eine Stunde lang -> sie taktet nicht (%s)' % f.post, len(f.post) <= 4)
+    f, g, o = neu()
+    lauf(f, g, o)
+    g.http = lambda m_, u_, t_, h2_=g.http: (500, '') if m_ == 'POST' else h2_(m_, u_, t_)
+    e = lauf_ohne(1860)
+    chk('STOPP_ZURUECK_V1 Waerme: nicht zurueckgenommen und sonst still -> FEHLER (%s)' % e.get('status'), str(e.get('status')).startswith('FEHLER: nicht zurueckgenommen') and 'NICHT GESTELLT' in str(e.get('status')))
+    f, g, o = neu()
+    lauf(f, g, o)
+    f.verliere = 1
+    lauf_ohne(1860)
+    e = lauf(f, g, o, 1920)
+    chk('STOPP_ZURUECK_V1 Waerme: Antwort auf unser off verloren -> keine Hand, der Plan geht weiter (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off'), (2, 'now')] and str(e.get('status')).startswith('OK'))
+    f, g, o = neu()
+    lauf(f, g, o)
+    h_ = g.http
+    g.http = lambda m_, u_, t_: (500, '') if m_ == 'POST' else h_(m_, u_, t_)
+    lauf_ohne(1860)
+    g.http = h_
+    f.st['loadpoints'][1]['mode'] = 'off'   # ein Mensch
+    e = lauf(f, g, o, 1920)
+    chk('STOPP_ZURUECK_V1 Waerme: evcc lehnt unser off ab, dann schaltet ein Mensch aus -> seine Pause gilt (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('PAUSE'))
+    f, g, o = neu(totmann=False)
+    f.st['loadpoints'][1]['mode'] = 'now'
+    rahmen.atomar(os.path.join(o, 'sg_ready', 'zustand.json'), {'waerme': {'wir': 'now', 'seit': 990.0, 'nr': 2, 'titel': 'Heat pump'}})
+    lauf_ohne(0)
+    chk('STOPP_ZURUECK_V1 Waerme: ohne den Waechter in Home Assistant gleich off (%s)' % f.post, f.post == [(2, 'off')])
+    f, g, o = neu()
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['optimizerControlled'] = True
+    f.t = 2860.0
+    e = rahmen.lauf('sg_ready', g, False, sw, g.schutz(), o, ap, t, anlage_mod=_Ohne())
+    chk('STOPP_ZURUECK_V1 Waerme: im Schatten nichts gesendet (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')])
+    g.ablage = os.path.join(o, 'sg_ready')
+    from basis import treiber_entity as te_z
+    alt_z, te_z.test_sperre = te_z.test_sperre, lambda *_a: (True, 'Schalt-Test laeuft')
+    try:
+        e = lauf(f, g, o, 1860)
+    finally:
+        te_z.test_sperre = alt_z
+    chk('STOPP_ZURUECK_V1 Waerme: waehrend eines Schalt-Tests nichts gesendet (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and 'Schalt-Test' in str(e.get('status')))
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
     # W3 Mindestlauf: normal vor 30 min haelt now, danach off
     absicht('normal')
     lauf(f, g, o, 600)
@@ -3949,6 +4126,62 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     absicht('frei')
     lauf(f, g, o)
     chk('W4c Netz unlesbar, Zeile ohne Netz -> kein now (%s)' % f.post, f.post == [])
+    # START_SONNE_V1: schwelle_w ist die Einspeisung vor dem Start, nie ein erlaubter Netzbezug
+    def sonne(vor, nach, zs, minuten=46, ab=2, akku=None, **kw):   # -> (Modus je Minute, letzter Lauf, Attrappe, Treiber, Ordner)
+        f, g, o = neu(netz=vor, **kw)
+        if akku is not None:
+            f.st.update(akku)
+        absicht('frei', **zs)
+        v = []
+        for i_ in range(minuten):
+            if i_ >= ab:
+                f.st['grid']['power'] = nach
+            e = lauf(f, g, o, 60 * i_)
+            v.append(f.st['loadpoints'][1]['mode'])
+        return v, str(e.get('status')), f, g, o
+    OHNE = {'netz_erlaubt': False}
+    for was, vor, nach, sw_, an_, st_ in (('Wolke, 1500 W Bezug', -2500.0, 1500.0, 2000, 3, 'Einspeisung -1500 W unter der Schwelle 2000 W'), ('ohne Schwelle', -2500.0, 1500.0, None, 3, 'Netzbezug 1500 W ueber 200 W'),
+                                          ('2100 W Bezug', -2500.0, 2100.0, 2000, 3, 'Einspeisung -2100 W'), ('schon vorher 1500 W Bezug', 1500.0, 1500.0, 2000, 0, 'Einspeisung -1500 W'),
+                                          ('aus dem Akku, 60 W Bezug', 0.0, 60.0, 0, 46, 'OK: steht'), ('die Sonne reicht nicht', -1900.0, -1900.0, 2000, 0, 'Einspeisung 1900 W unter der Schwelle 2000 W'),
+                                          ('laeuft: die Schwelle gilt nur vor dem Start', -2500.0, 150.0, 2000, 46, 'OK: steht'), ('die Sonne kommt', 300.0, -2000.0, 2000, 44, 'OK: steht'),
+                                          ('Netz unlesbar', None, None, 2000, 0, 'Netzleistung nicht lesbar')):
+        v, e, f = sonne(vor, nach, dict(OHNE, **({} if sw_ is None else {'schwelle_w': sw_})))[:3]
+        chk('START_SONNE_V1 %s: %d von 46 Minuten an (%s, %s)' % (was, v.count('now'), f.post, e), v.count('now') == an_ and st_ in e and len(f.post) == (0 if not an_ else 1 if an_ > 3 else 2))
+    AK = lambda w_: {'battery': {'power': w_, 'soc': 50}}
+    for was, netz_, akku_, an_, st_ in (('der Akku laedt 3000 W', (0.0, 0.0), AK(-3000.0), 46, 'OK: steht'), ('der Akku laedt nur 1000 W', (0.0, 0.0), AK(-1000.0), 0, 'Einspeisung 1000 W unter der Schwelle 2000 W'),
+                                        ('der Akku laedt 5000 W aus dem Netz', (5000.0, 5000.0), AK(-5000.0), 0, 'Einspeisung 0 W'), ('der Akku gibt 3000 W ab', (0.0, 0.0), AK(3000.0), 0, 'Einspeisung 0 W'),
+                                        ('der Akku gibt 3000 W ab, davon 1900 ins Netz', (-1900.0, -1900.0), AK(3000.0), 0, 'Einspeisung 1900 W'), ('der Akku laedt 3000 W, dann 1500 W Bezug', (0.0, 1500.0), AK(-3000.0), 3, None),
+                                        ('evcc nennt den Akku in der alten Form', (0.0, 0.0), {'batteryPower': -3000.0}, 46, 'OK: steht'), ('Akku ohne Wert', (-2500.0, -2500.0), AK(None), 46, 'OK: steht')):
+        v, e, f = sonne(netz_[0], netz_[1], dict(OHNE, schwelle_w=2000), akku=akku_)[:3]
+        chk('START_SONNE_V1 %s: %d von 46 Minuten an (%s, %s)' % (was, v.count('now'), f.post, e), v.count('now') == an_ and (st_ or '') in e)
+    f, g, o = neu(netz=-2500.0)
+    absicht('frei', schwelle_w=2000, **OHNE)
+    lauf(f, g, o)
+    f.st['grid'] = {}
+    e = lauf(f, g, o, 60)
+    chk('W4g die Netzleistung verschwindet, waehrend sie laeuft -> off (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')])
+    v, e, f = sonne(1500.0, 1500.0, {'netz_erlaubt': True, 'schwelle_w': 2000})[:3]
+    chk('START_SONNE_V1 mit erlaubtem Netz wartet sie nicht (%s)' % f.post, v.count('now') == 46)
+    v, e, f, g, o = sonne(-2500.0, -2500.0, dict(OHNE, schwelle_w=2000), 3)
+    absicht('normal')
+    f.st['grid']['power'] = 0.0
+    lauf(f, g, o, 600); n_ = list(f.post); lauf(f, g, o, 1900)
+    chk('START_SONNE_V1 der Mindestlauf bleibt (%s)' % f.post, n_ == [(2, 'now')] and f.post == [(2, 'now'), (2, 'off')])
+    v, e, f, g, o = sonne(-2500.0, -2500.0, dict(OHNE, schwelle_w=2000), 3)
+    f.st['loadpoints'][1]['mode'] = 'off'   # ein Mensch
+    f.st['grid']['power'] = 500.0
+    e = [str(lauf(f, g, o, x_).get('status')) for x_ in (180, 960, 1200)]
+    chk('START_SONNE_V1 die Pause des Menschen gilt weiter, danach zaehlt die Sonne (%s, %s)' % (f.post, e), f.post == [(2, 'now')] and [x_[:9] for x_ in e] == ['PAUSE: Ha', 'PAUSE: Ha', 'ABGELEHNT'])
+    v, e, f = sonne(500.0, 500.0, dict(OHNE, schwelle_w=2000), 1, totmann=False)[:3]
+    chk('START_SONNE_V1 ohne den Waechter in Home Assistant nennt sie den Waechter, nicht die Sonne (%s)' % e, f.post == [] and 'Start wartet' not in e)
+    f, g, o = neu(modus='now', netz=1500.0)
+    absicht('frei', schwelle_w=2000, **OHNE)
+    lauf(f, g, o); lauf(f, g, o, 60); lauf(f, g, o, 120)
+    chk('START_SONNE_V1 ein now des Menschen bleibt auch bei Bezug (%s)' % f.post, f.post == [])
+    f, g, o = neu(netz=-2500.0)
+    absicht('frei', schwelle_w='x', **OHNE)
+    e = lauf(f, g, o)
+    chk('START_SONNE_V1 eine Schwelle ohne Zahl startet nichts (%s)' % e.get('status'), f.post == [] and 'keine Leistung' in str(e.get('status')))
     # W5 Hand: der Mensch stellt off, waehrend wir now halten -> Pause, kein neues now
     f, g, o = neu()
     absicht('frei', netz_erlaubt=True)
@@ -4869,6 +5102,41 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     absicht('rahmen', 2000)
     e = lauf(g, o)
     chk('R7 evcc-Optimierer -> STOPP (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    # STOPP_ZURUECK_V1: haelt die App an, stehen Reserve und Vorfahrt wieder wie davor; was inzwischen jemand anders gestellt hat, bleibt
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 1500, 60)
+    lauf(g, o)
+    f.st['optimizerAutomatic'] = 'on'
+    e = lauf(g, o, dt_s=30)
+    chk('STOPP_ZURUECK_V1 Rahmen: zweiter Schreiber -> STOPP, Reserve und Vorfahrt des Menschen (%s, %s)' % (f.post[2:], e.get('status')), sorted(f.post[2:]) == [('prioritysoc', 20.0), ('residualpower', 300.0)] and str(e.get('status')).startswith('STOPP') and 'zurueckgenommen' in json.dumps(e['meldungen']))
+    f.st['residualPower'] = 1800.0   # derselbe Wert wie unserer, jetzt von jemand anderem
+    lauf(g, o, dt_s=60); lauf(g, o, dt_s=90)
+    chk('STOPP_ZURUECK_V1 Rahmen: nur einmal (%s)' % f.post, len(f.post) == 4)
+    f, g, o = neu(residual=300.0, prio=20.0)
+    lauf(g, o)
+    f.st['prioritySoc'] = 35.0
+    e = lauf(g, o, dt_s=30)
+    chk('STOPP_ZURUECK_V1 Rahmen: in der Pause nach einem Handgriff bleibt die Reserve (%s, %s)' % (f.post, e.get('status')), len(f.post) == 2 and str(e.get('status')).startswith('PAUSE'))
+    f.st['optimizerAutomatic'] = 'on'
+    lauf(g, o, dt_s=60)
+    chk('STOPP_ZURUECK_V1 Rahmen: STOPP danach -> nur unsere Reserve geht zurueck, die fremde Vorfahrt 35 bleibt (%s)' % f.post, f.post[2:] == [('residualpower', 300.0)] and f.st['prioritySoc'] == 35.0)
+    f, g, o = neu(residual=300.0, prio=20.0)
+    lauf(g, o)
+    f.st.update(optimizerAutomatic='on', prioritySoc=45.0)   # beides zugleich
+    lauf(g, o, dt_s=30)
+    chk('STOPP_ZURUECK_V1 Rahmen: fremder Wert und Optimierer im selben Lauf -> die 45 bleibt (%s)' % f.post, f.post[2:] == [('residualpower', 300.0)])
+    f, g, o = neu(residual=300.0, prio=20.0)
+    lauf(g, o); lauf(g, o, dt_s=15)   # der zweite Lauf hat unsere Reserve gelesen
+    f.st['optimizerAutomatic'] = 'on'
+    g.ablage = os.path.join(o, 'evcc_rahmen')
+    from basis import treiber_entity as te_z
+    alt_z, te_z.test_sperre = te_z.test_sperre, lambda *_a: (True, 'Schalt-Test laeuft')
+    try:
+        e = lauf(g, o, dt_s=30)
+    finally:
+        te_z.test_sperre = alt_z
+    chk('STOPP_ZURUECK_V1 Rahmen: waehrend eines Schalt-Tests nichts gesendet (%s, %s)' % (f.post, e.get('status')), len(f.post) == 2 and 'Schalt-Test' in str(e.get('status')))
+    absicht('rahmen', 2000)
     f, g, o = neu(marker=False)
     e = lauf(g, o)
     chk('R8 ohne Marker -> SCHATTEN (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('SCHATTEN'))
@@ -5678,6 +5946,16 @@ def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
     absicht('laden')
     e = lauf(g, o)
     chk('LP6 evcc-Optimierer an -> STOPP (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    f, g, o = neu()   # STOPP_ZURUECK_V1
+    absicht('laden', {'1': 'laden'})
+    lauf(g, o)
+    f.optimierer = 'on'
+    f.lps[1]['mode'] = 'now'   # am zweiten steht das now des Menschen
+    e = lauf(g, o, dt_s=30)
+    chk('LP6b STOPP_ZURUECK_V1: STOPP, waehrend unser now steht -> zurueck auf smart, das now des Menschen bleibt (%s, %s)' % (f.post, e.get('status')), f.post == [(1, 'now'), (1, 'smart')] and str(e.get('status')).startswith('STOPP'))
+    f.lps[0]['mode'] = 'now'
+    lauf(g, o, dt_s=60)
+    chk('LP6c STOPP_ZURUECK_V1: nur einmal (%s)' % f.post, len(f.post) == 2)
     # 7 nicht angesteckt -> nie laden
     f, g, o = neu(lps=[{'title': 'A', 'mode': 'smart', 'connected': False, 'chargerFeatureHeating': False},
                        {'title': 'B', 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': False}])
@@ -6048,7 +6326,7 @@ def _selbsttest_akku_laden(chk, tmp, t, absicht, geraet, neu, lauf, arten, vier)
                               ('Hausanschluss zu klein', EvccAttrappe(), _AnlageAttrappe(netz_max_kw=5.0), 'uebersprungen')):
         r, st_ = test(f, anl)
         chk('T2 %s: bestanden ohne Laden (%s; %s)' % (text, r['laden'], arten(f)), r['ok'] is True and r['laden'].startswith(erw) and arten(f) == ['POST hold', 'DELETE'])
-    for text, f in (('fremder Modus', EvccAttrappe()), ('Optimierer', EvccAttrappe(optimizer=True)), ('Netzladegrenze', EvccAttrappe(netzgrenze=0.2)),
+    for text, f in (('fremder Modus', EvccAttrappe()), ('Optimierer', EvccAttrappe(optimizer=True, automatik='battery')), ('Netzladegrenze', EvccAttrappe(netzgrenze=0.2)),
                     ('nicht steuerbar', EvccAttrappe(steuerbar=False)), ('evcc weg', EvccAttrappe(weg=True))):
         if text == 'fremder Modus':
             f.http('POST', 'http://x:1/api/batterymode/charge', 1)
@@ -6344,6 +6622,68 @@ def selbsttest():
         e = lauf(g7c, o7c, s7c)
         chk('fremder Modus ohne eigenes Schreiben davor -> PAUSE (%s)' % e['status'], e['status'].startswith('PAUSE') and 'fremder externer Modus charge' in e['status']
             and len(f7c.schreibt()) == 1)
+        # FREMD_AKKU_V1: ein Programm stellt denselben Akku immer wieder (EOS connect): zweimal Handpause, dann STOPP; einmal und danach Ruhe -> die App stellt wieder
+        for fremd_, wort_, m_ in ((3, 'halten', 'normal'), (0, 'halten', 'normal'), (4, 'frei', 'hold'), (0, 'frei', 'hold')):   # je 60 s bleibt sein Modus in evcc ohne Frist stehen, je 80 s laeuft er ab
+            absicht(wort_, HA) if wort_ == 'halten' else absicht(wort_)
+            f7f, g7f, o7f, s7f = neu()
+            s7f['hand_pause_s'] = 100
+            S7, nach = [], None
+            for k in range(90):   # 30 min
+                if k == 3 or fremd_ and k > 3 and k % fremd_ == 0:
+                    f7f.http('POST', 'http://x:1/api/batterymode/' + m_, 1)
+                n = len(f7f.schreibt())
+                e = lauf(g7f, o7f, s7f)
+                w_ = e['status'].split(':')[0]
+                if not S7 or S7[-1] != w_:
+                    S7.append(w_)
+                nach = len(f7f.schreibt()) - n
+                f7f.schlaf(20)
+            if fremd_:
+                chk('FREMD_AKKU_V1 anderes Programm (Absicht %s): erst Pause, dann STOPP, nichts mehr gesendet (%s; %s)' % (wort_, S7, e['status']), S7 == ['OK', 'PAUSE', 'OK', 'PAUSE', 'OK', 'STOPP'] and nach == 0 and f7f.tot == (fremd_ == 3)
+                    and 'zweiter Schreiber: 3 Aenderungen von aussen' in e['status'])
+                for k in range(180 if fremd_ == 4 else 1000):   # eine Stunde lang kein fremder Modus, steht er noch, sechs: bis dahin haelt die App weiter an
+                    e = lauf(g7f, o7f, s7f)
+                    f7f.schlaf(19)
+                chk('FREMD_AKKU_V1 nicht sofort wieder (%s)' % e['status'], e['status'].startswith('STOPP'))
+                for k in range(30 if fremd_ == 4 else 100):
+                    e = lauf(g7f, o7f, s7f)
+                    f7f.schlaf(20)
+                chk('FREMD_AKKU_V1 das andere Programm ist aus -> die App stellt wieder (%s)' % e['status'], e['status'].startswith('OK'))
+            else:
+                chk('FREMD_AKKU_V1 ein einzelner Eingriff bleibt eine Handpause (%s: %s)' % (wort_, S7), S7 == ['OK', 'PAUSE', 'OK'])
+        absicht('halten', HA)
+        # FREMD_AKKU_V1: im Schatten stellt das andere Programm zu Recht; danach zaehlt nichts davon. Dreimal ein Mensch im Abstand von 100 min ist kein Programm
+        z7 = {}
+        s7_ = [fremd_akku(z7, 1e9 + 20 * k, 'hold') for k in range(500)]
+        chk('FREMD_AKKU_V1 im Schatten zaehlt nichts', not any(s7_) and not z7['evcc_fremd'])
+        z7 = {}
+        for k in range(5):
+            z7['evcc_wir'] = True
+            s7_.append(fremd_akku(z7, 1e9 + 6000 * k, 'hold'))
+        chk('FREMD_AKKU_V1 fuenfmal ein Mensch mit langem Abstand: kein zweiter Schreiber', not any(s7_))
+        z7 = {'evcc_eigene': {'hold': 1e9}}
+        for k in range(5):
+            z7.update(evcc_wir=True, evcc_eigene={'hold': 1e9 + 300 * k})
+            s7_ += [fremd_akku(z7, 1e9 + 300 * k + d_, 'hold') for d_ in (1, 9, 29)] + [fremd_akku(z7, 1e9 + 300 * k + 31, None)]
+        chk('FREMD_AKKU_V1 evcc zeigt noch unseren Modus von eben: kein fremder', not any(s7_))
+        chk('FREMD_AKKU_V1 steht er danach immer noch, zaehlt er', [bool(fremd_akku(dict(z7, evcc_wir=True, evcc_fremd={'n': 2, 'zuletzt': 1e9 + 1200}), 1e9 + 1200 + d_, 'hold')) for d_ in (29, 31)] == [False, True])
+        for iv_, je_ in ((10, 10), (30, 10), (30, 20), (30, 40)):   # traegere evcc, ein Programm, das sehr oft sendet: es kommt schon beim Loeschen dazwischen
+            f7o, g7o, o7o, s7o = neu(interval=iv_)
+            s7o['hand_pause_s'] = 100
+            alt_ = f7o.schlaf
+
+            def dazu(s, f_=f7o, je=je_, a=alt_):   # das andere Programm sendet auch, waehrend unser Treiber wartet
+                while s > 0:
+                    d_ = min(s, je - (f_.t % je) or je)
+                    a(d_)
+                    s -= d_
+                    if f_.t % je < 1e-6 and f_.t > 60:
+                        f_.http('POST', 'http://x:1/api/batterymode/charge', 1)
+            f7o.schlaf = g7o._schlafen = dazu
+            t7 = f7o.t
+            while f7o.t - t7 < 3600 and not lauf(g7o, o7o, s7o)['status'].startswith('STOPP'):
+                dazu(5)
+            chk('FREMD_AKKU_V1 evcc alle %d s, das Programm alle %d s: STOPP nach %.0f min' % (iv_, je_, (f7o.t - t7) / 60), f7o.t - t7 < 1800)
         f8, g8, o8, s8 = neu()
         lauf(g8, o8, s8)
         f8.schlaf(10)
@@ -6427,12 +6767,20 @@ def selbsttest():
         e = lauf(g15, o15, s15)
         chk('holddischarge statt hold (%s)' % e['status'], _l(f15)[2] == '/api/batterymode/holddischarge' and e['status'].startswith('OK'))
         # E19 zweiter Schreiber
-        for text, kw in (('Automatik an (optimizerAutomatic)', {'automatik': 'on'}), ('Optimierer an (optimizer)', {'optimizer': True}),
+        for text, kw in (('Automatik an (optimizerAutomatic)', {'automatik': 'on'}), ('Optimierer an, evcc nennt keine Automatik', {'optimizer': True, 'automatik': None}), ('Optimierer an, Automatik nur ein Bool', {'optimizer': True, 'automatik': False}),
+                         ('Optimierer an, Automatik leer', {'optimizer': True, 'automatik': ''}), ('Optimierer und Automatik an', {'optimizer': True, 'automatik': 'full'}),
                          ('Netzladegrenze gesetzt', {'netzgrenze': 0.25}), ('Netzladegrenze 0 gesetzt', {'netzgrenze': 0}),
                          ('Entladesperre an', {'entladesperre': True})):
             f16, g16, o16, s16 = neu(**kw)
             e = lauf(g16, o16, s16)
             chk('%s -> STOPP, nichts gesendet (%s)' % (text, e['status']), e['status'].startswith('STOPP: zweiter Schreiber') and f16.schreibt() == [])
+        f16, g16, o16, s16 = neu(optimizer=True)   # OPT_NUR_RAT_V1: Automatik 'off'
+        e = lauf(g16, o16, s16)
+        chk('OPT_NUR_RAT_V1 der Optimierer raet nur -> die App stellt (%s)' % e['status'], e['status'].startswith('OK') and len(f16.schreibt()) > 0)
+        LP_ = [{'mode': 'pv'}, {'mode': 'pv', 'optimizerControlled': True}]
+        chk('OPT_NUR_RAT_V1 stellt er einen Ladepunkt, ist er ein zweiter Schreiber, auch wenn die Automatik aus heisst', [optimierer_stellt(x) for x in (
+            {'optimizer': True, 'optimizerAutomatic': 'off', 'loadpoints': LP_}, {'optimizer': True, 'optimizerAutomatic': 'off', 'loadpoints': LP_[:1]}, {'optimizer': True, 'optimizerAutomatic': 'off'},
+            {'optimizer': False, 'optimizerAutomatic': 'full'}, {'optimizerAutomatic': 'off'}, {}, {'optimizer': True}, {'optimizer': 'x', 'optimizerAutomatic': 'Off'})] == [True, False, False, True, False, False, True, True])
         f16, g16, o16, s16 = neu()
         lauf(g16, o16, s16)
         f16.automatik = 'on'

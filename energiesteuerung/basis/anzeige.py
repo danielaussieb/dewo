@@ -98,6 +98,9 @@ def gezeigt(A, ids, je_platz=None):
     if 'bwwp' not in je and not any(x['id'] == 'bwwp' for x in L) and any(isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von'] for x in L):   # BWWP_DA_V1: die App soll sie schalten, das Geraet fehlt noch
         ziele = [x['id'] for x in L if isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von']]
         L.append({'id': 'bwwp', 'name': 'Warmwasser-W\u00e4rmepumpe', 'nach': ziele, 'grund': BWWP_OFFEN, 'klasse': 'wandler', 'strom': True, 'wort': BWWP_WORT})
+    if je.get('heizstab') and je['heizstab'] in ids:   # WARMWASSER_PLAN_V1: den Elektroboiler schaltet die App als eigenes Geraet; der Kasten aus der Einrichtung stuende sonst doppelt da und hiesse "steuert die App nicht"
+        w_ = next((x for x in L if x['id'] == 'heizstab' and x.get('nach') in (['warmwasser'], ('warmwasser',))), None)
+        L = [dict(x, von=['heizstab'], grund=None) if w_ and x['id'] == 'warmwasser' else x for x in L if x is not w_]
     alle = set(ids) | {x['id'] for x in L}
     ziel = lambda z: z if z in alle else je.get(z) or (GEZEIGT_ZIEL.get(z) and 'gezeigt_' + z)
     for z in GEZEIGT_ZIEL:
@@ -202,6 +205,7 @@ def bilden(A):
         kanten.append({'von': a, 'nach': b, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False})
     je = {x['platz']: x['id'] for x in dinge if x['platz']}
     je.update({'bwwp': d.get('id') for d in D if 'bwwp' not in je and isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') == 'ww_waermepumpe'})   # sie ist ein Geraet und traegt den Namen, den der Mensch ihr gab
+    je.update({'heizstab': d.get('id') for d in D if 'heizstab' not in je and isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') == 'elektroboiler'})
     gd, gk, um = gezeigt(A, {x['id'] for x in dinge}, je)   # NUR_GEZEIGT_V1
     dinge, kanten = dinge + gd, [k for k in kanten if k['seite'] != 'waerme' or (k['von'], k['nach']) not in um] + gk
     try:

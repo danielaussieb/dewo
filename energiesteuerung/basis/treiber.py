@@ -425,18 +425,21 @@ def stellweg_holen(name, gereicht=None, anlage_mod=None):
     return sw, 'Steller %s' % sw['steller']
 
 
-def _loslassen(name, geraet, zustand, erg, darf, d):
-    """PREISGRENZE_V1: stellt der Treiber gerade nicht, nimmt er zurueck, was ohne ihn weiterwirkt (heute nur die Preisgrenze in evcc). Wirft nie."""
+def _loslassen(name, geraet, zustand, erg, darf, d, pause=False):
+    """PREISGRENZE_V1, STOPP_ZURUECK_V1: stellt der Treiber gerade nicht, nimmt er zurueck, was ohne ihn weiterwirkt. pause: nur die kurze Pause nach einem Handgriff. Wirft nie."""
     if not hasattr(geraet, 'loslassen') or not darf or not _marker_noch(d):
         return
     try:
-        w = geraet.loslassen(zustand)
+        w = geraet.loslassen(zustand, pause)
     except Exception as e:
         w = {'ok': False, 'gesendet': False, 'fehler': fehler_text(e)}
     if w is None:
         return
     _journal(name, geraet, d, None)   # STELLJOURNAL_V1
+    erg['schreiben'] = w   # STOPP_ZURUECK_V1: die Seite zeigt, was hinausging (motor.py evcc_fenster)
     erg['geschrieben'] = bool(w.get('gesendet'))
+    if not w.get('ok') and not pause and not str(erg['status']).startswith('STOPP'):   # ein STOPP wird ohnehin gemeldet, die anderen Gruende nicht: dort stuende unser Wert still weiter
+        erg['status'] = 'FEHLER: nicht zurueckgenommen: %s (%s)' % (w.get('fehler'), erg['status'])
     erg['meldungen'].append('zurueckgenommen: %s' % w.get('text') if w.get('ok') else 'nicht zurueckgenommen: %s' % w.get('fehler'))
 
 
@@ -734,7 +737,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
             wer = 'Handvorrang' if not weg else 'die Steuerung war %d min aus, in der Zeit wurde das Geraet umgestellt; sie wartet noch' % weg
             erg['status'] = 'PAUSE: %s -- %s (seit %.0f s, Pause %.0f s) -- nichts geschrieben' % (
                 wer, re.sub('^Hand: ', '', str(zustand.get('hand_grund'))) if weg else zustand.get('hand_grund'), dauer, pause)
-            _loslassen(name, geraet, zustand, erg, darf, d)
+            _loslassen(name, geraet, zustand, erg, darf, d, True)
             return
         mel.append('Handpause vorbei (%.0f s): %s -- Ist uebernommen' % (dauer, zustand.get('hand_grund')))
         zustand['zuletzt'] = None

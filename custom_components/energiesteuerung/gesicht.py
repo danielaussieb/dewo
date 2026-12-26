@@ -270,6 +270,7 @@ DETAIL_DATEI = ('energiesteuerung', 'detail.json')   # DETAIL_V1: Standort-Daten
 DETAIL_JS = 'detail.js'
 BAENDER_JS = 'baender.js'   # BAENDER_V1: je Geraet ein Zeitband (Rueckschau, jetzt, Vorschau)
 LERNEN_JS = 'lernen.js'   # LERNKARTE_V1: "Was die App gelernt hat"
+WASSER_JS = 'wasser.js'   # WW_KARTE_V1: die Karte Warmwasser
 URLAUB_JS = 'urlaub.js'   # URLAUB_ALLE_V1: die Karte Urlaub
 KOSTEN_JS = 'kosten.js'   # KOSTEN_V1: "Was der Strom gekostet hat"
 STELLT_JS = 'stellt.js'   # STELLJOURNAL_V1: Liste "Was die App geregelt hat" und "Zuletzt gestellt"
@@ -1249,7 +1250,7 @@ async def _seite(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _teile_md5() -> dict[str, str | None]:
     """md5-8 je Teil der Seite (Cache-Bust); fehlt ein Teil, None -- die Seite zeigt dann an seiner Stelle einen Satz."""
     out: dict[str, str | None] = {}
-    for n in (BILD_DATEI, ZEIT_DATEI, DETAIL_JS, STELLT_JS, BAENDER_JS, LERNEN_JS, KOSTEN_JS, URLAUB_JS):
+    for n in (BILD_DATEI, ZEIT_DATEI, DETAIL_JS, STELLT_JS, BAENDER_JS, LERNEN_JS, KOSTEN_JS, URLAUB_JS, WASSER_JS):
         p = os.path.join(ORDNER_JS, n)
         out[n] = _md5_8(p) if os.path.isfile(p) else None
     return out

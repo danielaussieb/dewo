@@ -258,6 +258,16 @@ function modellSig(a) {   // der Inhalt ohne den Zeitpunkt, zu dem er gebildet w
   try { return JSON.stringify([Object.assign({}, a.anzeige, { erzeugt: null, standort_md5: null, katalog_md5: null }), a.detail || null]); } catch (e) { return ""; }
 }
 
+// PROTOKOLL_APP_V1: laeuft die Seite in der Home-Assistant-App (Android, iPhone)? Wie die Oberflaeche von Home Assistant es selbst erkennt
+function inAndroidApp() {
+  return !!(window.externalAppV2 || window.externalApp);
+}
+
+function inApp() {
+  const w = window;
+  return !!(w.externalAppV2 || w.externalApp || (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.getExternalAuth) || w.location.search.includes("external_auth=1"));
+}
+
 class EnergiesteuerungPanel extends HTMLElement {
   constructor() {
     super();
@@ -431,6 +441,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fTage = this._klapp("tage", "Fr\u00fchere Tage", "was die App geregelt hat", this._stelltOrt);
     this._fTage.style.display = "none";
     this._fSteuer = this._klapp("steuerung", "Steuerung", " ", this._steuer);   // PANEL_V9: der Block Steuerung
+    this._wasOrt = this._el("div", "");   // WW_KARTE_V1: zu sehen, sobald der Plan ein Warmwassergeraet nennt (wasser.js)
+    this._fWas = this._klapp("wasser", "Warmwasser", " ", this._wasOrt);
+    this._fWas.style.display = "none";
     this._urlOrt = this._el("div", "");   // URLAUB_ALLE_V1: zu sehen, sobald Home Assistant die zwei Zeiten kennt (urlaub.js)
     this._fUrl = this._klapp("urlaub", "Urlaub", " ", this._urlOrt);
     this._fUrl.style.display = "none";
@@ -442,7 +455,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fLern.style.display = "none";
     const fach = this._el("div", "fach");
     this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Lernen, Protokoll", fach);
-    seite.append(this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
+    seite.append(this._fWas, this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
     motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
@@ -490,6 +503,13 @@ class EnergiesteuerungPanel extends HTMLElement {
         if (this._teile.bild) this._teile.bild.stellt = this._stellt;
         this._stellt.laden();
       }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + ((e && e.message) || e); });
+    }
+    const wv = teile["wasser.js"];
+    if (wv) {   // WW_KARTE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
+      import(basis + "/wasser.js?v=" + wv).then((m) => {
+        this._was = new m.Warmwasser({ ort: this._wasOrt, unter: this._fWas.querySelector(".k-unter"), huelle: this._fWas });
+        if (this._plan) this._was.plan(this._plan);
+      }).catch((e) => { this._stand.title = "Warmwasser nicht geladen: " + ((e && e.message) || e); });
     }
     const uv = teile["urlaub.js"];
     if (uv) {   // URLAUB_ALLE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
@@ -664,6 +684,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .then((p) => {
         this._plan = p;
         this._teilSetzen("zeit", "plan", p);
+        if (this._was) this._was.plan(p);   // WW_KARTE_V1
         if (this._url) { this._url.plan(p); this._url.laden(); }   // URLAUB_ALLE_V1
       });
     this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
@@ -872,6 +893,45 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._pText.setAttribute("data-rolle", "protokoll-text");
     z.append(this._pKnopf, this._pAlles, this._pText);
     p.appendChild(z);
+    // PROTOKOLL_APP_V1: der Weg der Oberflaeche von Home Assistant selbst (Link mit download und _blank), aber als Knopf zum Antippen: nach dem Packen
+    // ist der erste Fingertipp zu lange her, und die Apps fuer Android und iPhone koennen einen Download ohne frischen Tipp uebergehen
+    this._pDatei = this._el("a", "s-knopf nz-los", "Datei speichern");
+    this._pDatei.style.textDecoration = "none";
+    this._pDatei.setAttribute("data-rolle", "protokoll-datei");
+    this._pDatei.target = "_blank";
+    this._pDatei.rel = "noopener";
+    this._pDatei.download = "";
+    this._pDatei.addEventListener("click", (e) => {
+      if (this._pBlob || Date.now() - this._pSeit < 840000) return;   // der Blob liegt in der Seite und laeuft nicht ab
+      e.preventDefault();
+      this._pZeile.style.display = "none";
+      this._pText.textContent = "Die Datei liegt nicht mehr bereit, bitte noch einmal herunterladen";
+    });
+    this._pLink = this._el("button", "s-knopf", "Link kopieren");   // der unterschriebene Link geht in jedem Browser, der Home Assistant erreicht
+    this._pLink.setAttribute("data-rolle", "protokoll-link");
+    this._pFeld = this._el("input", "protokoll-feld");
+    this._pFeld.readOnly = true;
+    this._pFeld.hidden = true;
+    this._pLink.addEventListener("click", () => {
+      if (Date.now() - this._pSeit > 840000) { this._pLink.textContent = "Link abgelaufen, bitte neu herunterladen"; return; }
+      const f = document.createElement("textarea");   // navigator.clipboard gibt es ohne https nicht
+      f.value = new URL(this._pPfad, location.href).href;
+      f.style.position = "fixed";
+      f.style.opacity = "0";
+      this.shadowRoot.appendChild(f);
+      f.focus();
+      f.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_e) { ok = false; }
+      f.remove();
+      if (ok) { this._pLink.textContent = "Link kopiert"; return; }
+      this._pFeld.value = new URL(this._pPfad, location.href).href;   // Kopieren verboten: den Link zum Markieren zeigen
+      this._pFeld.hidden = false;
+    });
+    this._pZeile = this._el("div", "protokoll-zeile");
+    this._pZeile.style.display = "none";
+    this._pZeile.append(this._pDatei, this._el("span", "s-text", "Kommt nichts an? Dann"), this._pLink, this._pFeld, this._el("span", "s-text", "und in Chrome oder Safari einf\u00fcgen (gilt 15 Minuten, ohne Anmeldung)."));
+    p.appendChild(this._pZeile);
     return p;
   }
 
@@ -881,6 +941,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     // PROTOKOLL_FERTIG_V1: die Integration packt im Hintergrund, die Seite fragt nach und holt die Datei erst, wenn sie fertig daliegt
     const t0 = Date.now(), knoepfe = [this._pKnopf, this._pAlles];
     knoepfe.forEach((k) => { k.disabled = true; });
+    this._pZeile.style.display = "none";
     const text = (r) => {
       const s = Math.round((Date.now() - t0) / 1000);
       this._pText.textContent = (r && r.schritt === "packen" ? "wird gepackt \u2026 " : r && r.schritt === "wartet" ? "ein anderes Protokoll ist noch in Arbeit, danach kommt dieses \u2026 " : "die App stellt das Protokoll zusammen \u2026 ") + (s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60) + " s";
@@ -898,6 +959,33 @@ class EnergiesteuerungPanel extends HTMLElement {
       return new Promise((ok) => window.setTimeout(ok, 3000)).then(() => fragen(false));
     });
     fragen(true).then((r) => {
+      if (!inAndroidApp()) return r;
+      // PROTOKOLL_BLOB_V1: die Android-App gibt eine Adresse an den Download-Dienst von Android, und der holt sie selbst noch einmal ("Unbekannter Fehler",
+      // Echtfall 25.12.). Deshalb laedt die Seite die Datei selbst und bietet sie als Blob an; geht das nicht, bleibt der Link
+      const ende = new Promise((ok) => window.setTimeout(() => ok(r), 90000));   // haengt das Netz, bleibt der Link
+      const holen = fetch(r.pfad).then((x) => { if (!x.ok) throw new Error("HTTP " + x.status); return x.blob(); }).then((b) => Object.assign({ blob: b }, r), () => r);
+      return Promise.race([holen, ende]);
+    }).then((r) => {
+      const um = uhrzeit(new Date().toISOString());
+      this._pSeit = Date.now();
+      this._pPfad = r.pfad;
+      this._pDatei.href = r.pfad;
+      this._pDatei.target = "_blank";
+      if (this._pBlob) URL.revokeObjectURL(this._pBlob);   // erst beim naechsten Mal: die App liest den Blob nach dem Tippen
+      this._pBlob = null;
+      if (r.blob) {
+        this._pBlob = URL.createObjectURL(r.blob);
+        this._pDatei.href = this._pBlob;
+        this._pDatei.removeAttribute("target");
+        this._pDatei.download = "dewo_protokoll_" + new Date().toISOString().slice(0, 10) + ".tgz";
+      }
+      this._pLink.textContent = "Link kopieren";
+      this._pFeld.hidden = true;
+      this._pZeile.style.display = "";
+      if (inApp()) {
+        this._pText.textContent = "Fertig gepackt " + um + " \u2013 jetzt auf \u201eDatei speichern\u201c tippen" + (r.blob ? ". Sie liegt danach unter \u201eDownloads\u201c, oft mit einem langen Zahlennamen: die neueste nehmen" : "");
+        return;
+      }
       const a = document.createElement("a");
       a.href = r.pfad;
       a.download = "";
@@ -906,7 +994,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       this.shadowRoot.appendChild(a);
       a.click();
       a.remove();
-      this._pText.textContent = "Fertig gepackt " + uhrzeit(new Date().toISOString()) + " \u2013 der Download startet jetzt, die Datei endet auf .tgz";
+      this._pText.textContent = "Fertig gepackt " + um + " \u2013 der Download startet jetzt, die Datei endet auf .tgz";
     }).catch((e) => {
       this._pText.textContent = "Protokoll nicht geholt: " + ((e && e.message) || e);
     }).finally(() => { window.clearInterval(uhr); knoepfe.forEach((k) => { k.disabled = false; }); this._pLaeuft = false; });
@@ -1336,7 +1424,7 @@ class EnergiesteuerungPanel extends HTMLElement {
         border-radius: 12px; padding: 5px 12px; font-size: 14px; }
       .schutz[data-zustand="abweichung"] .s-text { color: var(--warning-color, #ef6c00); font-weight: 600; }
       .steuerung { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin: 12px 0 0; }
-      .protokoll-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }   /* PROTOKOLL_KNOPF_V1 */
+      .protokoll-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin-top: 8px; }   /* PROTOKOLL_KNOPF_V1 */
       .wp-steuerung { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }   /* WP_ANHALTEN_V1: eine eigene Zeile unter der Akku-Steuerung */
       .wp-steuerung[data-zustand="aktiv"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 500; }
       .wp-steuerung[data-zustand="aktiv"] .s-knopf { background: #fff; color: var(--error-color, #c62828); border-color: #fff; font-weight: 600; }

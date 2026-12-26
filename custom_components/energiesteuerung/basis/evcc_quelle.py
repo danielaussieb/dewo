@@ -99,13 +99,15 @@ def unvollstaendig(s):
     return s['steuerbar'] is None or s['steuerbar'] is True and s['automatik'] is None and s['optimizer'] is None and not klar
 
 
-def mitsteuern(s, akku, streng, wp):
+def mitsteuern(s, akku, streng, wp, ww=False, fremd=False):
     """-> [{'feld', 'text'}]: was in evcc umzustellen ist, damit nie zwei dasselbe stellen, und wo es dort steht (Oberflaeche von evcc 0.321). akku: die App fuehrt den Hausakku. streng: die App
-    stellt etwas ueber evcc -- dann haelt sie schon an, sobald der Optimizer nur an ist; sonst stoert erst seine Automatik. wp: die App fuehrt die Waermepumpe ohne evcc. Rein, wirft nie."""
+    stellt etwas ueber evcc -- dann haelt sie auch an, wenn der Optimizer an ist und evcc nicht sagt, dass seine Automatik aus ist (OPT_NUR_RAT_V1); sonst stoert erst seine Automatik. wp: die App fuehrt die Waermepumpe ohne evcc.
+    ww (WW_DOPPELT_V1): sie fuehrt eine Warmwasser-Waermepumpe als Geraet. fremd (FREMD_AKKU_V1): die App stellt den Hausakku gerade nicht selbst ueber evcc, ein Modus von aussen
+    stammt also von einem anderen Programm. Rein, wirft nie."""
     if not isinstance(s, dict):
         return []
     out, p = [], lambda feld, text: out.append({'feld': feld, 'text': text})
-    if (akku or streng) and (not _aus(s.get('automatik')) or streng and s.get('optimizer') is True):
+    if (akku or streng) and (not _aus(s.get('automatik')) or streng and s.get('optimizer') is True and s.get('automatik') != 'off'):   # OPT_NUR_RAT_V1
         p('optimizer', 'In der Konfiguration den \u201eOptimizer\u201c ausschalten.')
     if akku and s.get('steuerbar') is not False:
         if s.get('entladesperre') is True:
@@ -114,8 +116,10 @@ def mitsteuern(s, akku, streng, wp):
             p('batteryGridChargeLimit', 'Unter \u201eHausbatterie\u201c, \u201eNetzladen\u201c die Grenze l\u00f6schen.')
         if s.get('netz_entladen') is True or s.get('netz_entlade_grenze') is not None:
             p('batteryGridDischarge', 'Unter \u201eHausbatterie\u201c, \u201eNetzentladen\u201c die Entladung ins Stromnetz ausschalten.')
-    if wp and s.get('waerme'):
-        p('waerme_ladepunkt', 'Ist \u201e%s\u201c deine W\u00e4rmepumpe? Dann dort auf \u201eAus\u201c stellen, denn sie steuert schon die App.' % '\u201c oder \u201e'.join(s['waerme']))
+        if fremd and s.get('modus_extern'):
+            p('batteryModeExternal', 'Ein anderes Programm stellt gerade deinen Hausakku \u00fcber evcc, zum Beispiel EOS connect oder eine Automation. Schalte es dort aus.')
+    if (wp or ww) and s.get('waerme'):
+        p('waerme_ladepunkt', 'Ist \u201e%s\u201c deine %s? Dann dort auf \u201eAus\u201c stellen, denn sie steuert schon die App.' % ('\u201c oder \u201e'.join(s['waerme']), 'W\u00e4rmepumpe' if wp else 'Warmwasser-W\u00e4rmepumpe'))
     return out
 
 
@@ -361,10 +365,16 @@ def selbsttest():
     ck(f_(s_()) == [] and f_(s_(), True, True, True) == [] and s_()['steuerbar'] is True and s_()['preisgrenze'] is False and 'GEHEIM' not in repr(auszug(G)), 'Abgleich: alles aus -> nichts zu tun')
     ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.0, batteryGridDischarge=True)) == ['batteryDischargeControl', 'batteryGridChargeLimit', 'batteryGridDischarge'], 'Abgleich: Entladesperre, Netzladen (auch 0 ct), Netzentladen')
     ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.1), False, True) == [] and f_(s_(batteryDischargeControl=True, battery={'devices': [{'controllable': False}]})) == [], 'Abgleich: fuehrt die App den Akku nicht oder kann evcc ihn nicht stellen, stoert nichts')
-    ck(f_(s_(optimizer=True)) == [] and f_(s_(optimizer=True), True, True) == ['optimizer'] and f_(s_(optimizer=True, optimizerAutomatic='battery')) == ['optimizer'] and f_(s_(optimizerAutomatic='full'), False, False) == []
-       and f_(s_(optimizerAutomatic='full'), False, True) == ['optimizer'], 'Abgleich: der Optimizer stoert mit seiner Automatik, ueber evcc schon eingeschaltet')
+    ck(f_(s_(optimizer=True)) == [] and f_(s_(optimizer=True), True, True) == [] and [f_(s_(optimizer=True, optimizerAutomatic=w), True, True) for w in (None, False, 'full')] == [['optimizer']] * 3 and f_(s_(optimizer=True, optimizerAutomatic='battery')) == ['optimizer'] and f_(s_(optimizerAutomatic='full'), False, False) == []
+       and f_(s_(optimizerAutomatic='full'), False, True) == ['optimizer'], 'OPT_NUR_RAT_V1 Abgleich: der Optimizer stoert mit seiner Automatik, ueber evcc auch, solange evcc sie nicht ausdruecklich aus nennt')
     W_ = [{'title': ' WP  Keller ', 'chargerFeatureHeating': True, 'mode': 'pv'}, {'title': 'Stab', 'chargerFeatureHeating': True, 'mode': 'off'}, {'smartCostLimit': 0.1}, 'x']
     ck(f_(s_(loadpoints=W_), wp=True) == ['waerme_ladepunkt'] and f_(s_(loadpoints=W_)) == [] and s_(loadpoints=W_)['waerme'] == ['WP Keller'] and s_(loadpoints=W_)['preisgrenze'] is True and s_(loadpoints=W_)['preisgrenze_lp'] == [3], 'Abgleich: Waerme-Ladepunkt nur, wenn die App die Waermepumpe fuehrt')
+    m_ = lambda s, **k: [(x['feld'], x['text']) for x in mitsteuern(s, k.pop('akku', False), False, k.pop('wp', False), **k)]
+    ck([m_(s_(loadpoints=W_), wp=a, ww=b)[0][1].split(' deine ')[1].split('?')[0] for a, b in ((True, False), (False, True), (True, True))] == ['W\u00e4rmepumpe', 'Warmwasser-W\u00e4rmepumpe', 'W\u00e4rmepumpe'] and m_(s_(), ww=True) == [],
+       'WW_DOPPELT_V1: fuehrt evcc auch die Warmwasser-Waermepumpe, steht es da')
+    F_ = s_(batteryModeExternal='holddischarge')
+    ck([f for f, _t in m_(F_, akku=True, fremd=True)] == ['batteryModeExternal'] and m_(F_, akku=True) == [] and m_(F_, fremd=True) == [] and m_(s_(batteryModeExternal='unknown'), akku=True, fremd=True) == [],
+       'FREMD_AKKU_V1: ein anderes Programm stellt den Hausakku ueber evcc; nicht, wenn es die App selbst sein kann')
     ck(unvollstaendig(s_(battery={'power': 1})) and unvollstaendig(s_(optimizer=None, optimizerAutomatic=None)) and not unvollstaendig(s_(battery=[])) and not unvollstaendig(s_()) and s_(batteryModeExternal='unknown')['modus_extern'] is None
        and s_(batteryModeExternal='hold')['modus_extern'] == 'hold' and not unvollstaendig(s_(optimizer=None, optimizerAutomatic=None, batteryDischargeControl=True)), 'Abgleich: sagt evcc es nicht, gilt es als unbekannt')
     ck(schalter(None) is None and schalter({'forecast': {}}) is None and mitsteuern(None, True, True, True) == [] and auszug(auszug(G)) == auszug(G), 'Abgleich: kein evcc, nichts; der Auszug vom Auszug ist derselbe')

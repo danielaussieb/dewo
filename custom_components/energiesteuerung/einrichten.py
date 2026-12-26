@@ -461,6 +461,21 @@ def _preis(Z, eid):
         return str(_cf._wert_jetzt(Z, eid) or '')   # noqa: SLF001
 
 
+def planen_setzen(haus, name, st):
+    """WARMWASSER_PLAN_V1, rein: der Weg zum Vorausplanen steht am Elektroboiler selbst -- planen: das gemessene Geraet, an das die Steuerung kommt ('' = ein neues), wenn die App es kann.
+    Ist er eingerichtet, steht dort als_geraet statt "schaltet hier nichts"."""
+    if name != 'Elektroboiler' or not st.get('ok'):
+        return haus
+    if 'elektroboiler' in (st.get('geraete_vorlagen') or ()) or any(isinstance(d, dict) and (d.get('geraet') or {}).get('vorlage') == 'elektroboiler' for d in (st.get('overlay') or {}).get('dinge_dazu') or ()):
+        return [dict(h, als_geraet=True) if h['platz'] == 'heizstab' else h for h in haus]
+    from . import geraet_flow as _gf
+    V = _gf.ohne_pv_marke({'elektroboiler': {}}, st.get('antworten'))['elektroboiler']
+    if 'wasser' not in (st.get('kann') or ()) or V.get(_gf.OHNE_PV_PREIS) == 'fest':   # ohne PV und mit festem Preis gibt es nichts zu verschieben, dort bietet der Assistent ihn auch nicht an (art_wahl)
+        return haus
+    x = next((x for x in st.get('geraete_da') or () if isinstance(x, dict) and x.get('platz') == 'heizstab'), {})
+    return haus if x.get('app') or x.get('block') else [dict(h, planen=x.get('id') or '') if h['platz'] == 'heizstab' else h for h in haus]
+
+
 def _bwwp_offen(st):
     """BWWP_DA_V1 (25.12.2026, zweiter Standort: "die hat er nicht wirklich drin"), rein: die Warmwasser-Waermepumpe soll die App schalten (dann ist sie ein eigenes Geraet), aber
     niemand hat dieses Geraet bisher angelegt."""
@@ -657,6 +672,9 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         haus, G, mehr = (ohne_pv_setzen(x) for x in (haus, G, mehr))
     if n:
         haus, G, mehr = stab_setzen(haus, n, ('name',)), stab_setzen(G, n, ('name', 'text')), stab_setzen(mehr, n, ('text',))
+    if n == 'Elektroboiler':   # im Hausbild heisst der Platz auch dann Heizstab
+        haus = [dict(h, name=n) if h['platz'] == 'heizstab' and h['name'] == 'Heizstab' else h for h in haus]
+    haus = planen_setzen(haus, n, st)
     strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')
     if 'kabel' in strom and 'wallbox' not in strom:   # ohne Wallbox heisst der Teil, wie er ist
         haus = [dict(x, name=x['name'].replace('Auto an der Wallbox', 'Auto am Ladekabel')) for x in haus]

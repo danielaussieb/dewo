@@ -57,6 +57,17 @@ KLAR = (
     (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: letzte Meldung vor (\d+ min).*$', '{0}: Die App hat seit {1} nichts mehr geschaltet oder gepr\u00fcft.', WARTEN, 'neustart'),
     (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: in der App eingerichtet, stellt aber nicht -- (.+)$', '{0} wird gerade nicht geschaltet: {1}',
      'Sieh unter Ger\u00e4te nach, ob die Automatik an ist.', 'geraete'),
+    # ZEUGE_APP_V1 (Paket 57): was die App an sich selbst und am Haus prueft (motor/waechter.py)
+    (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: eingeschaltet, stellt aber nicht\..*\((.+)\)$', '{0}: Die Automatik ist eingeschaltet, reagiert aber nicht.', 'Starte die App neu. Hilft das nicht, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'neustart'),
+    (r'^(.+?): Der Schalter geht nicht mehr von selbst aus \(bisher nach (.+?)\).*$', '{0}: Der Schalter geht nicht mehr von selbst aus, bisher tat er das nach {1}. F\u00e4llt Home Assistant aus, bleibt er an.',
+     'Trag in der Shelly-App unter Timer wieder {1} ein. War es Absicht, tu nichts: Die Meldung endet nach 7 Tagen.', None),
+    (r'^(.+?): Der Schalter geht jetzt nach (.+?) von selbst aus \(bisher nach (.+?)\).*$', '{0}: Der Schalter geht jetzt nach {1} von selbst aus, bisher nach {2}.',
+     'Trag in der Shelly-App unter Timer wieder {2} ein. War es Absicht, tu nichts: Die Meldung endet nach 7 Tagen.', None),
+    (r'^(.+?): Ob der Schalter noch von selbst ausgeht, wenn Home Assistant ausf(?:\u00e4|ae)llt, ist seit (?:\u00fc|ue)ber einem Tag nicht pr(?:\u00fc|ue)fbar \((.+)\)$',
+     '{0}: Die App kann seit \u00fcber einem Tag nicht pr\u00fcfen, ob der Schalter bei einem Ausfall von selbst ausgeht ({1}).', 'Sieh nach, ob der Schalter im WLAN erreichbar ist.', None),
+    (r'^Auf dem Ger(?:\u00e4|ae)t mit Home Assistant (?:ist|sind) nur noch (.+?) GB frei.*$', 'Auf dem Ger\u00e4t mit Home Assistant sind nur noch {0} GB frei. Bald gehen keine Updates und Sicherungen mehr.', 'L\u00f6sche alte Sicherungen in Home Assistant.', None),
+    (r'^Die Steuerung ist seit (.+?) ausgeschaltet \(mehr als .+$', 'Die Steuerung ist seit {0} ausgeschaltet, die Ger\u00e4te folgen dem Plan nicht.', 'Soll sie wieder laufen, schalte sie auf der Seite Strom + W\u00e4rme unter Steuerung wieder ein.', None),
+    (r'^Ob die Ger(?:\u00e4|ae)te der Vorgabe aus dem Plan folgen, ist nicht pr(?:\u00fc|ue)fbar: .*$', 'Die App kann gerade nicht pr\u00fcfen, ob die Ger\u00e4te dem Plan folgen.', WARTEN, 'neustart'),
     (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: .*ihr Manager stellt aber weiter nach Plan.*$', '{0} wird noch geschaltet, obwohl die Automatik aus ist.', 'Starte die App neu, dann h\u00f6rt es auf.', 'neustart'),
     (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: die Meldung sagt (.+)$', '{0}: Das Schalten klappt gerade nicht ({1}).', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
     (r'^(.+): ob die Vorgabe aus dem Plan befolgt wird, ist unklar: .*$', '{0}: Die App kann gerade nicht pr\u00fcfen, ob das Ger\u00e4t dem Plan folgt.', WARTEN, 'neustart'),
@@ -173,7 +184,7 @@ def klar(text: Any) -> dict[str, Any]:
     for q, was, tun, knopf in KLAR:
         m = re.match(q, s, re.S)
         if m:
-            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': re.sub(r'^d(?=(?:ie|er|as) )', 'D', was.format(*m.groups())), 'tun': tun, 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
+            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': re.sub(r'^d(?=(?:ie|er|as) )', 'D', was.format(*m.groups())), 'tun': tun.format(*m.groups()), 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
     return {'roh': roh, 'ruhig': False, 'was': s.replace(' -- ', ' \u2013 '), 'tun': '' if re.search(r'\bbitte\b|\b[Mm]usst\b', s) else 'Verschwindet das nicht von selbst, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'knopf': None}
 
 

@@ -23,7 +23,7 @@ import struct
 import unicodedata
 from urllib.parse import quote
 
-VERSION = 'WEITERGABE_V2'   # V2 (25.12.2026, Paket 54): zusammengeschriebene Namen in EINEM Lauf ganz weg (V1 brauchte den zweiten der Integration)
+VERSION = 'WEITERGABE_V3'   # V3 (25.12.2026, Paket 57): Strasse mit Hausnummer auch ohne bekannten Namen, technische Woerter bleiben (ein Konto kann so heissen). V2 (25.12.2026, Paket 54): zusammengeschriebene Namen in EINEM Lauf ganz weg (V1 brauchte den zweiten der Integration)
 KOPF = 'X-Protokoll-Namen'
 KOPF_MAX = 16000           # Zeichen im Kopf der Anfrage
 NAMEN_MAX = 200
@@ -105,9 +105,26 @@ WORT = set('''deckel phase phasen kurve reihe tief glatt schwelle tarif ring kra
  wenig wenige weniger wenn wer werk wert werts west wetter while white width wie wieder wiederkehr will wind window winter wir wirf wirken with woerter
  wohl wohnung wolf wolke word work works wort wuensche wunsch wurzel yax yet you zahl zahlen zap zapf zaptec zeile zeit zelle zendure zero ziel zigbee
  zin zip zok zoom zug zuhause zukunft zum zur zus zuschlag zwei zweifel zweig zweite zyg'''.split())
+# WORT_TECHNIK_V1: Ordner, Dateien und Felder des Pakets und was in Namen technischer Konten steht ('... Integration', '... Einrichtung'): hiesse ein Konto so,
+# wuerden sonst Ordner und Schluessel umbenannt
+WORT |= set('''ablage absicht absturz abw abweichung anlage anmeldung anzeige auftrag ausgabe ausnahmen automation benutzerkonto bericht config csv daten dienstkonto
+ einrichten einrichtung einstellung einstellungen entwurf ereignisse erkannt erledigt fassungen fehler fehlt gelernt geloescht geraet geraete grundlast gruppe
+ guetegrad hausakku heizkreis heizkurve index integration integrationen jetzt jsonl kaelte katalog kennlinie konfiguration ladegrenze ladepunkte ladeziel laeufe
+ lastprofil leistung lern lernen lesetor letzt letzte loeschen luecken luefter manager meldeweg mitschnitt nachsehen not overlay paket parameter pkl politik probe
+ profile prognose protokoll rahmen rueckblick ruheverlust schnittstelle schreibfehler schreibtor sicherung standort starts status stellt stellweg stellwege stopps
+ stuetze stunde sums takt takte tests txt uebernahme uebernommen uebersicht umzug verbindung verbraucher version verteiler voraus waermefelder werkzeug zeitreihe
+ aktuell heute morgen gestern today tomorrow yesterday monthly daily cost strompreis electricity durchschnitt batterie modul dach solar
+ zeitstrahl zeuge zeugnis zugang zugriff zulieferer zustand'''.split())
+# STRASSE_V1: eine Strasse mit Hausnummer, in Texten und Kennungen (sensor.electricity_price_lange_strasse_5), auch wenn niemand sie genannt hat: der Name der
+# Wohnung in Tibber kann geaendert sein, die Kennung traegt noch den alten
 # Anfang eines Wortes: davor kein Buchstabe und keine Ziffer -- oder ein Escape aus JSON bzw. einer Adresse (\n, \u201e, %20), das wie einer aussieht
 _ESC = r'(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})'
 _VORN = r'(?:(?<![^\W_])|' + _ESC + r')'
+_BU = r'(?:[a-z\u00e4\u00f6\u00fc\u00df]|\\u00[a-f0-9]{2})'
+_STR = r'(?:stra(?:ss|\u00df|\\u00df)e|allee|gasse|chaussee|(?<=[a-z\u00e4\u00f6\u00fc\u00df]{3})str|str\.)'
+_STRASSE = re.compile(r'(?:(?<![^\W_])(?<!\\)|' + _ESC + r')((?:' + _BU + r'{2,}(?:[_ -]|%20)){0,3})(' + _BU + r'*?)' + _STR
+                      + r'(?:[_ ]{1,2}|%20|(?<=\.))\d{1,4}(?:[_ ]?[a-h](?![^\W_]))?(?:-\d{1,4}[a-h]?)?(?![^\W_]|[-.:]\d|,\d{1,2}(?!\d)| ?(?:[kM]?Wh?|ct|%(?!20)|\u00b0C?|Grad|Euro?)(?![^\W_]))(?:, ?\d{5}(?![^\W_]|[.:]\d|, ?\d| ?(?:[kM]?Wh?|ct|%)(?![^\W_]))(?: ' + _BU + r'{3,})?)?', re.I)
+_STRASSE_KURZ = re.compile(r'(?:sse|\u00dfe|\\u00dfe|allee|gasse|chaussee|str\.?)(?:[_ ]|%20)?\d', re.I)
 _ZAHL = r'[-+]?\d{1,3}\.\d+'
 _SCHL = re.compile(r'((?<![A-Za-z])(?:latitude|longitude|lat|lon|lng|breitengrad|laengengrad)\\?["\']?\s*(?:[:=]|%3D)\s*\\?["\']?)(' + _ZAHL + r')', re.I)
 _WORTE = re.compile(r'((?:Koordinaten|Standort aus HA:)\s*\(?)(' + _ZAHL + r')(\s*[,/; ]\s*)(' + _ZAHL + r')')
@@ -199,6 +216,7 @@ class Weitergabe:
         self.zahl = {}              # art -> wie viele
         self.nur_stelle = set()     # gefunden, aber vielleicht kein Name: nur dort ersetzen, wo er gefunden wurde
         self.entity = {}            # Entity einer Person, eines Geraets mit Ort oder eines Handys -> name_1
+        self.strassen = {}
         self.entity_n = 0
         self.orte = []
         self.ohne = []              # Quellen, die der Aufrufer nicht lesen konnte
@@ -297,6 +315,8 @@ class Weitergabe:
         t, a, b = m.string, m.start(), m.end()
         if t[max(0, a - 7):a] == 'Europe/' or (t[a - 1:a] == '\\' and (a - len(t[max(0, a - 50):a].rstrip('\\')) - max(0, a - 50)) % 2):
             return m.group(0)       # eine Zeitzone -- oder der Anfang gehoert zu einem Escape (\\tim ist ein Tabulator und 'im')
+        if m.group(1).lower() == 'born' and re.search(r'cupra[ _-]\Z', t[max(0, a - 6):a], re.I):
+            return m.group(0)       # das Auto, nicht der Ort
         self.n += 1
         eng = lambda c: c == '_' or c.isalnum()
         esc = a and re.search(r'(?:\\[nrtbf]|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|%[0-9a-fA-F]{2})\Z', t[max(0, a - 6):a])
@@ -377,6 +397,8 @@ class Weitergabe:
                     if t == vorher:
                         break
                 t = self._ort_mail(t)    # ein Name kann eine Zahl oder Adresse verdeckt haben (Name-52.12, -Name@web.de)
+        if _STRASSE_KURZ.search(t):   # erst nach den Namen: eine bekannte Adresse geht als Ganzes weg
+            t = _STRASSE.sub(self._strasse, t)
         return t
 
     def _ort_mail(self, t):
@@ -390,6 +412,24 @@ class Weitergabe:
         if _AUSSEN_KURZ.search(t):   # der lange Ausdruck nur, wo eine Endung steht
             t = _AUSSEN.sub(self._zaehl('<adresse>'), t)
         return t
+
+    def _strasse(self, m):
+        """'electricity_price_lange_strasse_5' -> 'electricity_price_adresse_x1'. Woerter davor bleiben bis zum letzten gewoehnlichen Wort stehen; steht die
+        Strasse allein ('strasse', 'allee'), gehoert das Wort davor immer dazu. Je Fundstelle eine eigene Nummer, sonst fielen zwei Kennungen zusammen."""
+        davor = re.findall(r'.+?(?:[_ -]|%20)', m.group(1))
+        nah = 0 if m.group(2) else 1
+        if nah > len(davor):
+            return m.group(0)       # nur 'Strasse 5'
+        if nah and re.match(r'(?:pv|mppt|dc|modul|solar|dach|batterie)\b|(?:pv|mppt|dc|modul|solar|dach|batterie)_', davor[-1], re.I):
+            return m.group(0)       # 'PV-Str. 1' ist ein Strang
+        k = len(davor) - nah
+        while k and re.sub(r'(?:[_ -]|%20)\Z', '', davor[k - 1]).lower() not in WORT:
+            k -= 1
+        vorn = ''.join(davor[:k])
+        rest = m.group(0)[len(vorn):]
+        self.n += 1
+        nr = self.strassen.setdefault(rest.lower(), len(self.strassen) + 1)
+        return vorn + ('adresse_x%d' if '_' in rest or vorn.endswith('_') else 'Adresse X%d') % nr
 
     def _zaehl(self, neu):
         def f(_m):

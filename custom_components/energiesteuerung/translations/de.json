@@ -394,6 +394,18 @@
           "title": "Was soll es erreichen?",
           "description": "Die Zahlen sind Vorschl\u00e4ge \u2013 trag deine ein.{wahl}"
         },
+        "ww_speicher": {
+          "title": "Dein Warmwasserspeicher",
+          "description": "{wie}"
+        },
+        "ww_zeiten": {
+          "title": "Wann braucht ihr viel warmes Wasser?",
+          "description": "Das kannst du der App \u00fcberlassen: Lass die Zeiten leer, dann merkt sie sich, wann ihr viel verbraucht, und l\u00e4dt rechtzeitig vorher."
+        },
+        "ww_legio": {
+          "title": "Schutz gegen Legionellen",
+          "description": "Sinnvoll, wenn das Wasser meist unter 55 \u00b0C bleibt und das Ger\u00e4t keinen eigenen Schutz hat. War das Wasser durch Sonne schon lange genug so hei\u00df, entf\u00e4llt der Lauf. Am letzten Tag l\u00e4uft er auf jeden Fall. Als erledigt gilt er nur, wenn es gemessen ist.\n\n60 \u00b0C f\u00fcr 60 Minuten einmal in der Woche ist der Vorschlag des Schweizer Bundesamts f\u00fcr Gesundheit. Das deutsche Umweltbundesamt h\u00e4lt es f\u00fcr sicherer, das Wasser immer \u00fcber 55 \u00b0C zu halten; das braucht mehr Strom."
+        },
         "woraus": {
           "title": "Woraus darf es laufen?",
           "description": "Der Haushalt geht immer vor."
@@ -435,7 +447,11 @@
         "waehlen": "Hier fehlt noch deine Antwort.",
         "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
         "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
-        "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen."
+        "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen.",
+        "ruhe_aus": "Darin heizt das Ger\u00e4t gar nicht, und das Wasser k\u00f6nnte kalt werden. W\u00e4hle die Betriebsart, in der es sein Wasser selbst warm h\u00e4lt.",
+        "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
+        "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
+        "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."
       },
       "abort": {
         "geraet_entwurf": "Entwurf \u201e{name}\u201c gespeichert ({datei}). Geschaltet wird nichts; \u00fcbernommen wird der Entwurf sp\u00e4ter in einem eigenen Schritt.",
@@ -582,6 +598,18 @@
       "ziel": {
         "title": "Was soll es erreichen?",
         "description": "Die Zahlen sind Vorschl\u00e4ge \u2013 trag deine ein.{wahl}"
+      },
+      "ww_speicher": {
+        "title": "Dein Warmwasserspeicher",
+        "description": "{wie}"
+      },
+      "ww_zeiten": {
+        "title": "Wann braucht ihr viel warmes Wasser?",
+        "description": "Das kannst du der App \u00fcberlassen: Lass die Zeiten leer, dann merkt sie sich, wann ihr viel verbraucht, und l\u00e4dt rechtzeitig vorher."
+      },
+      "ww_legio": {
+        "title": "Schutz gegen Legionellen",
+        "description": "Sinnvoll, wenn das Wasser meist unter 55 \u00b0C bleibt und das Ger\u00e4t keinen eigenen Schutz hat. War das Wasser durch Sonne schon lange genug so hei\u00df, entf\u00e4llt der Lauf. Am letzten Tag l\u00e4uft er auf jeden Fall. Als erledigt gilt er nur, wenn es gemessen ist.\n\n60 \u00b0C f\u00fcr 60 Minuten einmal in der Woche ist der Vorschlag des Schweizer Bundesamts f\u00fcr Gesundheit. Das deutsche Umweltbundesamt h\u00e4lt es f\u00fcr sicherer, das Wasser immer \u00fcber 55 \u00b0C zu halten; das braucht mehr Strom."
       },
       "woraus": {
         "title": "Woraus darf es laufen?",
@@ -870,7 +898,11 @@
       "preis_euro": "Das ist weniger als 1 Cent. Meinst du Euro? 0,18 Euro sind 18 Cent. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
       "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten.",
-      "evcc_schon_da": "Home Assistant kennt evcc schon. Diese Werte gelten, eine zweite Verbindung braucht es nicht."
+      "evcc_schon_da": "Home Assistant kennt evcc schon. Diese Werte gelten, eine zweite Verbindung braucht es nicht.",
+      "ruhe_aus": "Darin heizt das Ger\u00e4t gar nicht, und das Wasser k\u00f6nnte kalt werden. W\u00e4hle die Betriebsart, in der es sein Wasser selbst warm h\u00e4lt.",
+      "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
+      "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
+      "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."
     },
     "abort": {
       "erledigt": "{text}",

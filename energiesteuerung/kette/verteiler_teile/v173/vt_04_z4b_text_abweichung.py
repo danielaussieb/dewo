@@ -140,6 +140,8 @@ def z4b_drossel(E, out, f_, k=0):
     soc_pct = E['soc_pct'] if k == 0 else R['soc'][k - 1] / kap_plan(E) * 100.0
     rest_dc = max(0.0, E['deckel_pct'] - soc_pct) / 100.0 * E['kap_kwh']
     _sp = laden_spaet_an(E)   # LADEN_SPAET_V1
+    if E.get('mitte_ziel') and E['deckel_pct'] < 100.0 and (rest_dc < SPAET_REST_KWH or E.get('mitte_zu') and soc_pct >= E['deckel_pct'] - MITTE_WIEDER_PCT - (1.0 if k else 0.0)):   # AKKU_MITTE_V1: das Ladeziel stellt hier kein anderer; ab k 1 ein Punkt mehr, denn der Ladestand kommt gerundet, der Plan rechnet genau (47 gegen 46,9 schaltete jede Viertelstunde)
+        return 0.0, 'Ladeziel %d %% erreicht: morgen f\u00fcllt die Sonne ihn wieder' % round(E['deckel_pct'])
     if rest_dc < (SPAET_REST_KWH if _sp else 0.4):
         return None, 'praktisch voll - keine Drossel'
     ueb = [(R['akku_ein'][i] + R['ohm'][i] + R['export'][i]) / DT_H for i in range(k, N)]

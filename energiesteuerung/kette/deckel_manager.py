@@ -48,7 +48,7 @@ os.makedirs(DIR, exist_ok=True)
 STATE = os.path.join(DIR, 'state.json')
 TOOL_SOC = os.path.join(HOME, 'gen24_soc_set.py')
 TOOL_BACKUP = os.path.join(HOME, 'gen24_backup_set.py')
-VERSION = 'v4.14'   # KANAL_ERGEBNIS_V1 (08.12.2026, RESTPLAN P4-B, Buendel e5112c): der Fehlerkanal ~/treiber/ladeziel/kanal.json traegt das Ergebnis des letzten Schreibversuchs am Gen24 (min, max, Reserve) -- scheitert ein Werkzeug (rc ungleich 0, Ausnahme, Lauf abgebrochen), steht der Status auf 'FEHLER: Schreiben ...' mit Zeit und Grund, bis ein Versuch gelingt oder ein Lauf nichts zu stellen hat, WEIL der in HA gespiegelte Ist dem Wunsch gleicht (Spiegel nach dem Versuch gemeldet, die Politik will in diesem Lauf den Slider-Wert: 'erledigt: Ist = Wunsch'); jeder andere Lauf ohne Schreiben laesst ihn stehen (~/treiber/ladeziel/schreiben.json). Gestellt wird wie v4.13: jede neue Zeile traegt die Marke, ohne sie und mit der alten VERSION-Zeile ist die Datei v4.13 Byte fuer Byte. Rueckweg: ein --zurueck . v4.13 EW8_LADEZIEL_ABBAU_V1 (03.12.2026, Abbau EW8 am Ladeziel, Buendel e3412a): der Schalter EW8_LADEZIEL_NORMAL ist fest (seine Zeile faellt), der Rueckfall-Weg 'mit der Marke Z4_OK und ohne guten Wunsch stellt die alte Politik' faellt weg -- ohne guten Wunsch gilt immer der Normalzustand des Katalogs ... (gekuerzt e3812d; weitere Marken: TEST_SPERRE_V1, STELLWEG_TEST_V1, EW8_LADEZIEL_NORMAL_V1, HANDENDE_V1, ABSICHT_LADEZIEL_V1, MANAGER_MITSCHNITT_V1, STELLWEG_DM_V1, OHNE_DING_V1, ROLLEN_DM_V1, K07_BC_WEG_V1, STATE_ATOMAR_V1, DECKEL_BASIS_V1, GEN24_SPERRE_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'v4.15'   # AKKU_MITTE_V1 (25.12.2026, Paket 57): Ladeziel 50 und 60, liegt der Ladestand darueber, geht es in Stufen herunter (absenk_guard). v4.14: KANAL_ERGEBNIS_V1 (08.12.2026, RESTPLAN P4-B, Buendel e5112c): der Fehlerkanal ~/treiber/ladeziel/kanal.json traegt das Ergebnis des letzten Schreibversuchs am Gen24 (min, max, Reserve) -- scheitert ein Werkzeug (rc ungleich 0, Ausnahme, Lauf abgebrochen), steht der Status auf 'FEHLER: Schreiben ...' mit Zeit und Grund, bis ein Versuch gelingt oder ein Lauf nichts zu stellen hat, WEIL der in HA gespiegelte Ist dem Wunsch gleicht (Spiegel nach dem Versuch gemeldet, die Politik will in diesem Lauf den Slider-Wert: 'erledigt: Ist = Wunsch'); jeder andere Lauf ohne Schreiben laesst ihn stehen (~/treiber/ladeziel/schreiben.json). Gestellt wird wie v4.13: jede neue Zeile traegt die Marke, ohne sie und mit der alten VERSION-Zeile ist die Datei v4.13 Byte fuer Byte. Rueckweg: ein --zurueck . v4.13 EW8_LADEZIEL_ABBAU_V1 (03.12.2026, Abbau EW8 am Ladeziel, Buendel e3412a): der Schalter EW8_LADEZIEL_NORMAL ist fest (seine Zeile faellt), der Rueckfall-Weg 'mit der Marke Z4_OK und ohne guten Wunsch stellt die alte Politik' faellt weg -- ohne guten Wunsch gilt immer der Normalzustand des Katalogs ... (gekuerzt e3812d; weitere Marken: TEST_SPERRE_V1, STELLWEG_TEST_V1, EW8_LADEZIEL_NORMAL_V1, HANDENDE_V1, ABSICHT_LADEZIEL_V1, MANAGER_MITSCHNITT_V1, STELLWEG_DM_V1, OHNE_DING_V1, ROLLEN_DM_V1, K07_BC_WEG_V1, STATE_ATOMAR_V1, DECKEL_BASIS_V1, GEN24_SPERRE_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 
 GEN24_SPERRE = os.path.join(HOME, 'gen24.lock')   # GEN24_SPERRE_V1 (Review S-11): dieselbe Sperre wie byd_manager v1.10 und die Crontab
 GEN24_SPERRE_S = 45
@@ -208,6 +208,7 @@ def politik(engpass_kwh, netz_kwh):
     return BAND_LO, 'reichlich Vorrat (%.1f kWh) - Akku stuende sonst nur oben' % engpass_kwh
 
 STUFEN = (70, 80, 90, 100)     # FIXPUNKT_V1 (Div. 158): die Kandidaten der Kennlinie
+Z4_STUFEN = (50, 60) + STUFEN   # AKKU_MITTE_V1: was der Verteiler wuenschen darf; die eigene Politik (politik, fixpunkt) bleibt bei STUFEN
 
 
 def kennlinie(p):
@@ -263,7 +264,7 @@ def entscheide(engpass_kwh, netz_kwh, p):
     return fixpunkt(k)
 
 
-Z4_KURZ = {70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}
+Z4_KURZ = {50: 'genug Sonne', 60: 'genug Sonne', 70: 'reichlich Vorrat', 80: 'normal', 90: 'wenig Luft', 100: 'Netzbezug geplant'}
 
 
 def z4_wunsch(a, jetzt):
@@ -289,8 +290,8 @@ def z4_wunsch(a, jetzt):
         wf = float(str(w).strip())
     except ValueError:
         return None, 'deckel_wunsch unlesbar (%r)' % (w,)
-    if wf not in STUFEN:
-        return None, 'deckel_wunsch %r nicht in %s' % (w, STUFEN)
+    if wf not in Z4_STUFEN:
+        return None, 'deckel_wunsch %r nicht in %s' % (w, Z4_STUFEN)
     stufe = int(wf)
     kl = a.get('deckel_kennlinie')
     try:
@@ -306,7 +307,7 @@ def ladeziel_quelle(lz, jetzt, scharf, z4_w, z4_g, ordner=None, absicht_pfad=Non
     try:   # ABSICHT_LADEZIEL_V1: Dreifach-Sperre -- scharf (kein Dry-Run) UND Marker hier, Steller eigen prueft basis.treiber_ladeziel.quelle
         lz['marker'] = os.path.exists(os.path.join(ordner or LZ_ORDNER, 'SCHARF_OK'))   # ABSICHT_LADEZIEL_V1: des Betreibers Akt, nie im Buendel
         from basis import treiber_ladeziel as _tl   # ABSICHT_LADEZIEL_V1: erst hier -- fehlt die Datei, faellt nur dieser Weg aus
-        w_, g_, lz['info'] = _tl.quelle(jetzt, bool(scharf and lz['marker']), z4_w, z4_g, lz.get('attr'), absicht_pfad, basis_anlage, gereicht, STUFEN, Z4_KURZ)   # ABSICHT_LADEZIEL_V1
+        w_, g_, lz['info'] = _tl.quelle(jetzt, bool(scharf and lz['marker']), z4_w, z4_g, lz.get('attr'), absicht_pfad, basis_anlage, gereicht, Z4_STUFEN, Z4_KURZ)   # ABSICHT_LADEZIEL_V1
         lz['status'] = lz['info']['status']   # ABSICHT_LADEZIEL_V1
         return w_, g_   # ABSICHT_LADEZIEL_V1
     except Exception as ex_:   # ABSICHT_LADEZIEL_V1: ein Fehler im neuen Weg -- scharf: Rueckfall alte Politik mit Grund; sonst der Sensor wie bisher
@@ -370,6 +371,7 @@ def ladeziel_selftest():   # ABSICHT_LADEZIEL_V1: die neue Quelle je Lage -- nur
         _lz = {'attr': _va}   # ABSICHT_LADEZIEL_V1
         chk('LZ Marker, scharf -> 90 aus der Absicht, Grund byte-gleich mit z4_wunsch', ladeziel_quelle(_lz, _t, True, _w80, _g80, _od, _ab, _sw) == (_w90, _g90)   # ABSICHT_LADEZIEL_V1
             and _lz['status'].startswith('OK: Ladeziel 90 aus der Absicht'))   # ABSICHT_LADEZIEL_V1
+        _tl._absicht(_ab, _t, pct=50); chk('AKKU_MITTE_V1 LZ Marker, scharf -> 50 aus der Absicht gilt', ladeziel_quelle({'attr': _va}, _t, True, _w80, _g80, _od, _ab, _sw)[0] == 50); _tl._absicht(_ab, _t, pct=90)
         os.remove(_kj); _lz = {'attr': _va}   # ABSICHT_LADEZIEL_V1
         _r = ladeziel_quelle(_lz, _t, False, _w80, _g80, _od, _ab, _sw); ladeziel_kanal(_lz, False, 'x', _od)   # ABSICHT_LADEZIEL_V1
         chk('LZ Marker, Dry-Run -> der Sensor (Aufruf nicht scharf), kein Kanal', _r == (_w80, _g80) and _lz['status'].startswith('SCHATTEN') and not os.path.exists(_kj))   # ABSICHT_LADEZIEL_V1
@@ -505,11 +507,14 @@ KURZ = [
     ('Normalzustand',     'bleibt ohne Plan'),   # EW8_LADEZIEL_NORMAL_V1: nach den drei Ursachen ohne Plan der Zeitreihe (deren Kacheltext bleibt), vor allem anderen
     ('Handbetrieb',       'von Hand'),
     ('von Hand',          'von Hand'),
+    ('wartet auf Bestaetigung', 'Absenkung wartet'),
+    ('in Stufen, zuerst', 'geht in Stufen herunter'),   # AKKU_MITTE_V1
     ('Absenkung',         'Absenkung wartet'),
     ('Netzbezug geplant', 'Netzbezug droht'),
     ('wird knapp',        'wird knapp'),
     ('wenig Luft',        'wenig Luft'),
     ('reichlich Vorrat',  'reichlich Vorrat'),
+    ('genug Sonne',       'genug Sonne'),   # AKKU_MITTE_V1: Ladeziel 50 oder 60
     ('normal',            'normal'),
 ]
 
@@ -534,6 +539,17 @@ def politik_faellig(jetzt, st):
         return (jetzt - dt.datetime.fromisoformat(st.get('politik_lauf'))).total_seconds() > P_NACHHOL_MIN * 60
     except (TypeError, ValueError):
         return True
+
+
+def absenk_guard(ziel, slider, soc):
+    """Nie unter den aktuellen Ladestand senken. AKKU_MITTE_V1 (Paket 57): liegt er ueber dem Wunsch, gilt solange die kleinste Stufe, die nicht unter ihm liegt -- sonst bliebe
+    der Slider nach jeder 100 oben, denn bis 50 oder 60 faellt der Akku nachts selten. -> (ziel, zusatzgrund)"""
+    if ziel is None or slider is None or ziel >= slider or soc is not None and soc <= ziel:
+        return ziel, ''
+    st = None if soc is None else next((s for s in Z4_STUFEN if ziel < s < slider and s >= soc), None)
+    if st is None:
+        return None, 'Absenkung auf %d verschoben (SoC %s > Ziel)' % (ziel, soc)
+    return st, 'Absenkung auf %d in Stufen, zuerst %d (SoC %s)' % (ziel, st, soc)
 
 
 def hand_sperre(st, slider, ziel, jetzt):
@@ -614,6 +630,20 @@ def politik_selftest():
     chk('Absenkung wartet im 1. Lauf', entprellt(70, 80, _st, _t0)[0] is None)
     chk('Absenkung kommt im 2. Lauf', entprellt(70, 80, _st, _t0 + dt.timedelta(minutes=15))[0] == 70)
     chk('Hebung sofort', entprellt(100, 80, {}, _t0)[0] == 100)
+    chk('Absenk-Guard: unter dem Wunsch, Hebung und ohne Ziel unveraendert', [absenk_guard(*a_) for a_ in ((60, 100, 58.0), (60, 100, 60), (100, 60, 80.0), (None, 100, 80.0), (60, None, 80.0))]
+        == [(60, ''), (60, ''), (100, ''), (None, ''), (60, '')])
+    chk('Absenk-Guard: darueber in Stufen, nie unter den Ladestand', [absenk_guard(*a_)[0] for a_ in ((60, 100, 80.0), (60, 100, 79.6), (60, 80, 70.4), (60, 80, 70.0), (50, 70, 50.5), (70, 85.0, 71))]
+        == [80, 80, None, 70, 60, 80])
+    chk('Absenk-Guard: keine Stufe dazwischen oder kein Ladestand -> bleibt', [absenk_guard(*a_) for a_ in ((70, 100, 95.0), (60, 70, 65.0), (60, 100, None))]
+        == [(None, 'Absenkung auf %d verschoben (SoC %s > Ziel)' % x_) for x_ in ((70, 95.0), (60, 65.0), (60, None))])
+    _st = {}; _sl, _sv = 100, []   # der Akku faellt ueber Nacht von 84 auf 62 %: der Slider folgt, ohne den Ladestand je zu unterschreiten
+    for _i in range(12):
+        _so = 84.0 - 2 * _i; _z = entprellt(absenk_guard(60, _sl, _so)[0], _sl, _st, _t0 + dt.timedelta(minutes=15 * _i))[0]
+        if _z is not None and _z != _sl:
+            _sl = _z; _sv.append((_z, _so))
+    chk('Absenk-Guard: Kacheltext', kurzgrund(absenk_guard(60, 100, 80.0)[1] + ' | x') == 'geht in Stufen herunter' and kurzgrund('Absenkung auf 80 wartet auf Bestaetigung (1/2) | ' + absenk_guard(60, 100, 80.0)[1]) == kurzgrund(absenk_guard(70, 100, 95.0)[1]) == 'Absenkung wartet')
+    with open(os.path.abspath(__file__), encoding='utf-8') as _fh: chk('Absenk-Guard: der Lauf fragt ihn vor der Entprellung', _fh.read().count('\n    ziel, _ag = absenk_guard(ziel, slider, soc)\n') == 1)
+    chk('Absenk-Guard mit Entprellung: 100 -> 90 -> 80 -> 70, je Stufe einmal', [x_[0] for x_ in _sv] == [90, 80, 70] and all(z_ >= s_ for z_, s_ in _sv))
     chk('Kandidat verfaellt nach 90 min', entprellt(70, 80, dict(kandidat=70, kandidat_n=1,
         kandidat_ts=_t0.isoformat()), _t0 + dt.timedelta(minutes=90))[0] is None)
     chk('kein Ziel -> unveraendert', entprellt(None, 80, {}, _t0)[0] is None)
@@ -648,7 +678,8 @@ def politik_selftest():
     chk('Z4 stand ohne Zone -> None', z4w(dict(_va, stand='2026-09-25T07:36'), _tj)[0] is None)
     chk('Z4 keine Attribute -> None', z4w(None, _tj)[0] is None)
     chk('Z4 Kennlinie kaputt -> trotzdem 70', z4w(dict(_va, deckel_kennlinie={'x': 1}), _tj)[0] == 70)
-    chk('Z4 jede Stufe hat ein Wort', all(z in Z4_KURZ for z in STUFEN))
+    chk('Z4 jede Stufe hat ein Wort', all(z in Z4_KURZ for z in Z4_STUFEN))
+    chk('Z4 50 und 60 -> gelten (AKKU_MITTE_V1), 40 -> None', [z4w(dict(_va, deckel_wunsch=x_), _tj)[0] for x_ in (50, '60', 40)] == [50, 60, None])
     print('SELFTEST Politik %s' % ('BESTANDEN' if ok else 'FEHLGESCHLAGEN'))
     return ok
 
@@ -1727,10 +1758,9 @@ def politik_lauf(JETZT, SCHARF):
         grund = '%s | %s' % (grund, _he)   # EW8_LADEZIEL_NORMAL_V1: die Ursache bleibt vorn, der Normalzustand in der Mitte
 
     # --- Absenk-Guard: nie unter den aktuellen Ladestand ---
-    if ziel is not None and slider is not None and ziel < slider:
-        if soc is None or soc > ziel:
-            grund = 'Absenkung auf %d verschoben (SoC %s > Ziel) | %s' % (ziel, soc, grund)
-            ziel = None
+    ziel, _ag = absenk_guard(ziel, slider, soc)
+    if _ag:
+        grund = '%s | %s' % (_ag, grund)
 
     try:                                                    # ENTPRELL_V1 (Div. 151)
         ziel, _zg = entprellt(ziel, slider, ST, JETZT)

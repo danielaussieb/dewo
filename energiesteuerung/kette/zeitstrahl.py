@@ -816,6 +816,9 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         roh['urlaub'] = dict(A_['urlaub'], warmwasser=isinstance(A_.get('warmwasser'), dict))
         if isinstance(roh['urlaub'].get('geraete'), list):   # Namen, wie sie ueberall auf der Seite stehen
             roh['urlaub']['geraete'] = [[name_klar(x[0])] + list(x[1:]) for x in roh['urlaub']['geraete'] if isinstance(x, (list, tuple)) and x]
+    if isinstance(A_.get('warmwasser_karte'), list):   # WW_KARTE_V1 (Paket 58): die Karte Warmwasser zeigt je Geraet Verlauf, Laeufe, Legionellen und den gelernten Verbrauch
+        N_ = {str(d_.get('id')): d_.get('name') or d_.get('text') for d_ in dinge or [] if isinstance(d_, dict)}
+        roh['wasser'] = [dict(x, name=N_.get(str(x.get('ding'))) or x.get('name') or name_klar(str(x.get('ding')))) for x in A_['warmwasser_karte'] if isinstance(x, dict)]
     if akku_halten is not None:   # AKKU_HALTEN_ANZEIGE_V1
         roh['akku_halten'] = akku_halten
     if absicht_satz:
@@ -1541,6 +1544,8 @@ def selftest():
     chk('AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve; mit Ladestand 0 % bleibt sie', all(v is None for v in plan_mit_waerme(Pbl, 19.68, None)[0]['soc']) and plan_mit_waerme(dict(Pbl, attr=Pz.get('attr')), 19.68, None)[0]['soc'][0] == 0.0)
     chk('AKKU_BLIND_ANZEIGE_V1: fehlt der Ladestand, traegt die Plan-Datei den Satz mit Punkt; sonst kein Feld', pbl.get('hinweis') == 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn.' and 'hinweis' not in plan_anzeige(Pz, Plz, jetzt, [], None), pbl.get('hinweis'))
     ul_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, urlaub={'aktiv': True, 'geraete': [['Bad-Heizkoerper', 'aus'], ['Pumpe', 'weiter'], None]})), Plz, jetzt, [], None).get('urlaub')
+    wk_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, warmwasser_karte=[{'ding': 'b', 't_c': 50}, {'ding': 'zweiter_boiler', 'name': 'Bad'}])), Plz, jetzt, [], None, dinge=[{'id': 'b', 'name': 'Boiler oben'}]).get('wasser')
+    chk('WW_KARTE_V1: die Karte Warmwasser nennt die Geraete, wie sie heissen; ohne solches Geraet kein Feld', [x_['name'] for x_ in wk_] == ['Boiler oben', 'Bad'] and wk_[0]['t_c'] == 50 and 'wasser' not in plan_anzeige(Pz, Plz, jetzt, [], None), wk_)
     chk('URLAUB_ALLE_V1: die Karte nennt die Geraete, wie sie ueberall auf der Seite heissen', ul_ == {'aktiv': True, 'geraete': [['Bad-Heizk\u00f6rper', 'aus'], ['Pumpe', 'weiter']], 'warmwasser': isinstance((Pz.get('attr') or {}).get('warmwasser'), dict)}, ul_)
     chk('V10 plan_anzeige ohne akku_halten: kein Feld (wie V9)', 'akku_halten' not in plan_anzeige(Pz, Plz, jetzt, [], None))
     json.dumps(pah, ensure_ascii=True).encode('ascii')

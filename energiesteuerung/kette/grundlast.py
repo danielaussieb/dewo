@@ -402,7 +402,8 @@ def stromheizung_abzug(Z, schon, jetzt=None):
     Schalter. Ohne solches Geraet []. Wirft nie (dann bleibt der Strom in der Grundlast)."""
     try:
         from basis import stromheizung
-        return stromheizung.abzug(basis_anlage, Z, schon, os.path.expanduser('~'), jetzt)
+        from basis import warmwasser
+        return stromheizung.abzug(basis_anlage, Z, schon, os.path.expanduser('~'), jetzt) + warmwasser.abzug(basis_anlage, Z, schon)
     except Exception:
         return []
 

@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V50'   # V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V51'   # V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -1595,7 +1595,7 @@ def _pruefe_stellweg_dinge():
 
 GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Geraete (jedes ist ein Befund 'abgeschaltet', geraete()/geraet() werfen, stellweg('ding_<id>') eines Geraets KeyError) -- nie still; der Rueckweg des Standorts ist anlage.json ohne Geraete (ohne_geraete())
 GERAET_FASSUNG = 'GERAET_V1'
-_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen', 'waerme')   # waerme: WAERME_V1 (V43); zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
+_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen', 'waerme', 'wasser')   # waerme: WAERME_V1 (V43); zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
 _SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche', 'einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s', 'programm', 'wecken', 'aktion')   # LEISTUNG_V1: die letzten fuenf nur bei art leistung   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
 _DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
@@ -1620,6 +1620,12 @@ WAERME_VORLAGEN = {'nachtspeicher': 'speicher', 'stromheizung_raum': 'raum', 'st
 _WAERME_ZAHLEN = {'kw': (0.1, 30), 'voll_h': (1, 24), 'cop': (1, 6), 'plus_k': (0.5, 5), 'norm_c': (-25, 5)}
 _WAERME_NUR = {'voll_h': 'speicher', 'laden': 'speicher', 'plus_k': 'raum'}
 WAERME_KONTAKTE_MAX = 3
+WASSER = True   # WARMWASSER_PLAN_V1 (ANLAGE_V51, Paket 58): geraet.wasser beschreibt den Warmwasserspeicher einer Warmwasser-Waermepumpe oder eines Elektroboilers fuer den Plan (basis/warmwasser.py).
+# Rueckweg: sed -i 's/^WASSER = True/WASSER = False/' basis/anlage.py (dann ist wasser ein Befund)
+WASSER_VORLAGEN = {'elektroboiler': 'sperren', 'ww_waermepumpe': 'heben'}   # sperren: Schalter, normal an; heben: Eingang oder Betriebsart, normal aus. Am elektroboiler ist wasser Pflicht
+_WASSER_ZAHLEN = {'liter': (30, 2000), 'personen': (1, 20), 'cop': (1, 6), 'eigen_c': (35, 70), 'eigen_k': (2, 20), 'hoch_c': (35, 80), 'warm_c': (38, 70)}
+_HYGIENE_ZAHLEN = {'c': (55, 75), 'halten_min': (3, 240), 'alle_tage': (1, 31)}
+_HYGIENE_UEBER_K = 1.5   # gleich basis/warmwasser.py HYG_UEBER_K
 WAERME_SOLL = (5, 30)   # Wunschtemperatur eines Raums: 90 waere ein Tippfehler, der dauerhaft heizt
 LEISTUNG = True   # LEISTUNG_V1 (ANLAGE_V35, 21.12.2026, Heizstab universell): schalten art leistung -- eine Zahl-Entity, die die Leistung eines Geraets
 # stufenlos vorgibt (Heizstab mit Leistungssteller), Einheit W, kW oder % der hoechsten Leistung. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/anlage.py (dann ist art leistung ein Befund)
@@ -2349,6 +2355,11 @@ def _wp_fehler(sch, wo, vl):
     return f
 
 
+def _fenster_falsch(L):
+    """[["HH:MM", "HH:MM"], ...], keins leer (Ladezeiten einer Heizung, Warmzeiten eines Wasserspeichers)"""
+    return not isinstance(L, list) or not L or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in p) or p[0] == p[1] for p in L)
+
+
 def _waerme_fehler(g, wo, vl):
     """WAERME_V1 (V43): geraet.waerme {bauart, kw, voll_h?, cop?, plus_k?, norm_c?, laden?} -> Befunde: Grenzen und ob der Rest des Blocks dazu passt."""
     vid, wa = g.get('vorlage'), g.get('waerme')
@@ -2378,7 +2389,7 @@ def _waerme_fehler(g, wo, vl):
         if k in wa and b_ != ba:
             f.append('%s %s nur bei bauart %s' % (w_, k, b_))
     L = wa.get('laden')
-    if L is not None and (not isinstance(L, list) or not L or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in p) or p[0] == p[1] for p in L)):
+    if L is not None and _fenster_falsch(L):
         f.append('%s laden -- [["HH:MM", "HH:MM"], ...] oder null (immer)' % w_)
     w = _d_(g['leistung']).get('w')
     w = w if isinstance(w, list) else [w]
@@ -2419,6 +2430,75 @@ def _waerme_fehler(g, wo, vl):
             f.append('%s: eine Heizung mit Raumfuehler haelt die Temperatur immer -- ohne ueberschuss und budget' % wo)
     elif art != 'thermostat':
         f.append('%s: waerme bauart raum nur mit schalten art schalter oder thermostat' % wo)
+    return f
+
+
+def _wasser_fehler(g, wo, vl):
+    """WARMWASSER_PLAN_V1: geraet.wasser {liter, personen, cop?, eigen_c, eigen_k?, hoch_c?, netz, warm?, warm_c?, fuehler?, hygiene?} -> Befunde: Grenzen und ob der Rest des Blocks dazu passt."""
+    vid, wa = g.get('vorlage'), g.get('wasser')
+    soll = WASSER_VORLAGEN.get(vid) if isinstance(vid, str) else None
+    sch, zi = _d_(g['schalten']), _d_(g['ziel'])
+    if not WASSER:
+        return ['%s: wasser -- das Einplanen des Warmwassers ist abgeschaltet (WASSER = False)' % wo] if wa is not None or vid == 'elektroboiler' else []
+    if wa is None:
+        return ['%s: wasser fehlt -- {liter, personen, eigen_c, ...} (Elektroboiler)' % wo] if vid == 'elektroboiler' else []
+    if not isinstance(wa, dict):
+        return ['%s: wasser -- {liter, personen, eigen_c, ...}' % wo]
+    f, w_ = [], wo + ': wasser'
+    fremd = sorted(str(k) for k in wa if k not in _WASSER_ZAHLEN and k not in ('netz', 'warm', 'fuehler', 'hygiene'))
+    if fremd:
+        f.append('%s mit unbekannten Schluesseln %s' % (w_, ', '.join(fremd)))
+    if soll is None:
+        f.append('%s nur an den Vorlagen %s' % (w_, ', '.join(sorted(WASSER_VORLAGEN))))
+    for k, (lo, hi) in _WASSER_ZAHLEN.items():
+        if wa.get(k) is not None and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):
+            f.append('%s %s %r -- eine Zahl von %s bis %s' % (w_, k, wa[k], lo, hi))
+    for k in ('liter', 'eigen_c'):
+        if wa.get(k) is None:
+            f.append('%s %s fehlt' % (w_, k))
+    if not isinstance(wa.get('netz'), bool):
+        f.append('%s netz -- true oder false (darf die App dafuer Netzstrom nehmen)' % w_)
+    L = wa.get('warm')
+    if L is not None and _fenster_falsch(L):
+        f.append('%s warm -- [["HH:MM", "HH:MM"], ...] oder null (kein Wunsch)' % w_)
+    if (L is None) != (wa.get('warm_c') is None):
+        f.append('%s warm und warm_c nur zusammen' % w_)
+    fu = wa.get('fuehler')
+    if fu is not None and not _eid_ok(fu):
+        f.append('%s fuehler %r ist keine entity_id' % (w_, fu))
+    so = zi.get('soll'); so = so.get('vorgabe') if isinstance(so, dict) else so
+    hoch = wa.get('hoch_c') if wa.get('hoch_c') is not None else so
+    if hoch is None:
+        f.append('%s hoch_c fehlt (bis dahin heizt die App auf Vorrat)' % w_)
+    elif _zahl20(hoch) and _zahl20(wa.get('eigen_c')) and wa['eigen_c'] > hoch:
+        f.append('%s eigen_c %s liegt ueber der hoechsten Temperatur %s' % (w_, wa['eigen_c'], hoch))
+    h = wa.get('hygiene')
+    if h is not None:
+        if not isinstance(h, dict) or set(h) != set(_HYGIENE_ZAHLEN):
+            f.append('%s hygiene -- {c, halten_min, alle_tage} oder null' % w_)
+        else:
+            for k, (lo, hi) in _HYGIENE_ZAHLEN.items():
+                if not _zahl20(h[k]) or not lo <= h[k] <= hi:
+                    f.append('%s hygiene %s %r -- eine Zahl von %s bis %s' % (w_, k, h[k], lo, hi))
+            if soll == 'sperren' and _zahl20(hoch) and _zahl20(h['c']) and hoch < h['c'] + _HYGIENE_UEBER_K:
+                f.append('%s hygiene c %s -- der Regler am Boiler steht mit %s Grad zu tief dafuer, noetig sind %s' % (w_, h['c'], hoch, h['c'] + _HYGIENE_UEBER_K))
+    if g['stellweg'] is not None:
+        f.append('%s: ein Warmwassergeraet hat seinen eigenen Stellweg -- stellweg null' % wo)
+    if sch.get('profil') is not None:
+        f.append('%s: ein Warmwassergeraet im Plan hat kein Profil' % wo)
+    if soll == 'sperren':
+        if sch.get('art') != 'schalter' or sch.get('normal') != 'an':
+            f.append('%s: ein Elektroboiler bleibt ohne die App an -- schalten art schalter, normal an' % wo)
+        if zi.get('art') != 'absicht':
+            f.append('%s: ein Elektroboiler folgt dem Plan -- ziel art absicht' % wo)
+        if _d_(_d_(g['woraus']).get('noetig')).get('immer') is not True:
+            f.append('%s: ein Elektroboiler bleibt ohne Vorgabe des Plans an -- woraus noetig immer true' % wo)
+        if fu is None and not vl:
+            f.append('%s fuehler fehlt -- ohne Temperatur im Boiler sperrt die App ihn nicht' % w_)
+        if _d_(g.get('schutz')).get('zeitfenster') is not None:
+            f.append('%s: ein Elektroboiler hat keine Zeitfenster -- warm nennt, wann das Wasser warm sein soll' % wo)
+    elif soll == 'heben' and sch.get('art') == 'schalter' and sch.get('normal') != 'aus':
+        f.append('%s: der Eingang einer Warmwasser-Waermepumpe ist ohne die App aus -- schalten normal aus' % wo)
     return f
 
 
@@ -2780,8 +2860,15 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 elif zi['fuehler'] is not None and not _eid_ok(zi['fuehler']):
                     f.append('%s: ziel fuehler %r ist keine entity_id' % (wo, zi['fuehler']))
                 f += _wert_fehler(zi['erledigt_c'], wo + ': ziel erledigt_c', vl)
+            if 'halten_min' in zi:   # LEGIO_NACHWEIS_V1: so lange am Stueck
+                v_ = zi['halten_min']; x_ = v_.get('vorgabe') if _ist_verweis(v_) else v_
+                f += _wert_fehler(v_, wo + ': ziel halten_min', vl)
+                if 'fuehler' not in zi:
+                    f.append('%s: ziel halten_min nur mit fuehler und erledigt_c' % wo)
+                if _zahl20(x_) and not 1 <= x_ <= 240:
+                    f.append('%s: ziel halten_min %r -- 1 bis 240' % (wo, x_))
         elif za == 'absicht':   # AKKU_HA_V1: nur der Hausakku folgt der Absicht seines Stellwegs; WP_HA_V1: und die Waermepumpe ueber Griffe
-            if ka not in ('akku', 'wp') and not (WAERME and (ka == 'thermostat' or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')):
+            if ka not in ('akku', 'wp') and not (WAERME and (ka == 'thermostat' or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')) and not (WASSER and ka in ('schalter', 'betriebsart') and isinstance(g.get('wasser'), dict)):
                 f.append('%s: ziel absicht nur mit schalten art akku oder wp' % wo)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
             f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
@@ -2792,6 +2879,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
     if ka == 'thermostat' and _d_(zi).get('art') != 'absicht':   # WAERME_V1
         f.append('%s: art thermostat nur mit ziel art absicht' % wo)
     f += _waerme_fehler(g, wo, vl)   # WAERME_V1
+    f += _wasser_fehler(g, wo, vl)   # WARMWASSER_PLAN_V1
     # 2.4 woraus
     wr = g['woraus']
     if not isinstance(wr, dict) or not isinstance(wr.get('noetig'), dict) or not isinstance(wr.get('gern'), dict) or 'budget' not in wr:
@@ -2898,7 +2986,7 @@ def _vorlage_fehler(vid, v):
         return ['%s: {text, anzeige, schalten_art, ziel_art, abwesend, vorschlag[, modi]}' % wo]
     if v['abwesend'] not in GERAET_ABWESEND:   # URLAUB_ALLE_V1: jede Vorlage sagt, was im Urlaub gilt -- auch jede spaetere
         return ['%s: abwesend %r -- eins von %s' % (wo, v['abwesend'], ', '.join(GERAET_ABWESEND))]
-    if WAERME and vid in WAERME_VORLAGEN and _d_(v['vorschlag']).get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
+    if (WAERME and vid in WAERME_VORLAGEN or WASSER and vid == 'elektroboiler') and _d_(v['vorschlag']).get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
         return []   # WAERME_V1: abgeschaltet -- die Vorlage ist nicht waehlbar (das Geraet meldet es), der Katalog bleibt heil
     f = _geraet_block_fehler(v['vorschlag'], wo + ' vorschlag', vl=True)
     if f:
@@ -3397,7 +3485,7 @@ def _stellweg_geraet(name):
     nm = {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Basis'} if art == 'zahl' else \
          {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die Normal-Betriebsart'} if art == 'betriebsart' else \
          {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Soll-Temperatur'} if art == 'thermostat' else \
-         {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'} if art == 'schalter' and _d_(e.get('waerme')).get('bauart') == 'speicher' else \
+         {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'} if art == 'schalter' and (_d_(e.get('waerme')).get('bauart') == 'speicher' or _d_(e.get('schalten')).get('normal') == 'an' and isinstance(e.get('wasser'), dict)) else \
          {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)' if art == 'schalter' else 'aus (Leistung 0)' if art == 'leistung' else 'aus (eine Empfehlung stellt nie)'}
     platz = next((d['platz'] for d in _dinge_stand()[1] if d['id'] == n), None)
     return {'name': name, 'platz': platz, 'steller': e['steller'], 'normal': nm,
@@ -8440,7 +8528,7 @@ def selftest():
                             if W_['schalten']['art'] == 'thermostat':
                                 W_['schalten']['entity'] = W_['schalten'].get('entity') or 'climate.t'
                             for gr_ in W_['ziel'].get('fuehler') or []:
-                                gr_['entities'] = [dict(x_, entity=x_.get('entity') or 'sensor.t') for x_ in gr_['entities']]
+                                gr_['entities'] = [dict(x_, entity=x_.get('entity') or 'sensor.t') if isinstance(x_, dict) else x_ or 'sensor.t' for x_ in gr_['entities']]
                             if mach_:
                                 mach_(W_)
                             return W_
@@ -8475,6 +8563,31 @@ def selftest():
                             if not any(txt_ in x_ for x_ in f_):
                                 bad_.append((v_, txt_, f_[:1]))
                         ck(not bad_, 'WAERME_V1: Befunde an %d Lagen %s' % (len(LW_), bad_))
+                        if WASSER and set(WASSER_VORLAGEN) <= set(KK['geraete_vorlagen']):   # WARMWASSER_PLAN_V1
+                            EB_, WP_ = 'elektroboiler', 'ww_waermepumpe'; WW_ = {'liter': 300, 'personen': 4, 'cop': 3, 'eigen_c': 50, 'hoch_c': 60, 'netz': True, 'warm': None, 'warm_c': None, 'fuehler': None, 'hygiene': None}
+                            HY_ = {'c': 60, 'halten_min': 60, 'alle_tage': 7}; F_ = 'sensor.t_boiler'
+
+                            def ww_(v_, mach_=None, **wasser_):
+                                return wa_(v_, mach_, wasser=dict(WW_ if v_ == WP_ else {'fuehler': F_}, **wasser_), **({'ziel': {'soll': 55}} if v_ == WP_ else {}))
+                            gut_ = [ww_(EB_), ww_(WP_), wa_(WP_, ziel={'soll': 55}), ww_(EB_, hygiene=HY_), ww_(WP_, hygiene=HY_, hoch_c=50), ww_(EB_, warm=[['05:30', '08:00'], ['22:00', '01:00']], warm_c=45), ww_(WP_, warm=None, warm_c=None),
+                                    ww_(EB_, liter=30, personen=1, cop=1, eigen_c=35, eigen_k=2, hoch_c=35), ww_(WP_, liter=2000, personen=20, cop=6, eigen_c=70, eigen_k=20, hoch_c=80, netz=False),
+                                    ww_(WP_, lambda W_: W_.update(ziel={'art': 'absicht'}, schalten={'art': 'betriebsart', 'entity': 'water_heater.t', 'normal': 'eco', 'ziel': None, 'stufen': [{'id': 'wp', 'wert': 'auto'}, {'id': 'heizstab', 'wert': 'strom'}]},
+                                                                  leistung={'art': 'stufen', 'w': [500, 1500], 'messung': None}))]
+                            bad_ = [x_ for W_ in gut_ for x_ in _geraet_block_fehler(W_, 'G')]
+                            ck(not bad_ and not _vorlage_fehler(EB_, KK['geraete_vorlagen'][EB_]), 'WARMWASSER_PLAN_V1: Boiler und Waermepumpe gueltig, auch ohne Block wasser an der Waermepumpe und an den Grenzen selbst %s' % bad_[:1])
+                            ck('wasser' not in wa_(WP_), 'WARMWASSER_PLAN_V1: die Vorlage der Waermepumpe schlaegt keinen Block vor, sonst aenderte sich ein bestehendes Haus von selbst')
+                            LW_ = [(ww_(EB_, x=1), 'unbekannten Schluesseln x'), (wa_(NS_, wasser=dict(WW_)), 'nur an den Vorlagen'), (ww_(EB_, liter=29), 'liter 29 -- eine Zahl'), (ww_(EB_, liter=True), 'liter True'), (ww_(EB_, liter=None), 'liter fehlt'),
+                                   (ww_(EB_, personen=0), 'personen 0'), (ww_(WP_, cop=6.5), 'cop 6.5'), (ww_(EB_, eigen_c=None), 'eigen_c fehlt'), (ww_(EB_, eigen_c=71, hoch_c=75), 'eigen_c 71'), (ww_(EB_, eigen_k=1), 'eigen_k 1'), (ww_(EB_, hoch_c=81), 'hoch_c 81'),
+                                   (ww_(EB_, netz=None), 'netz -- true oder false'), (ww_(EB_, warm=[], warm_c=45), 'warm --'), (ww_(EB_, warm=[['06:00', '06:00']], warm_c=45), 'warm --'), (ww_(EB_, warm=[['6', '08:00']], warm_c=45), 'warm --'),
+                                   (ww_(EB_, warm=[['06:00', '08:00']]), 'nur zusammen'), (ww_(EB_, warm_c=45), 'nur zusammen'), (ww_(EB_, fuehler='boiler'), 'keine entity_id'), (ww_(EB_, fuehler=None), 'fuehler fehlt'), (ww_(EB_, hoch_c=None), 'hoch_c fehlt'),
+                                   (ww_(EB_, eigen_c=66), 'liegt ueber der hoechsten'), (ww_(EB_, hygiene={'c': 60}), 'hygiene --'), (ww_(WP_, hygiene=dict(HY_, alle_tage=0)), 'hygiene alle_tage 0'), (ww_(EB_, hygiene=HY_, hoch_c=60), 'zu tief dafuer'),
+                                   (ww_(EB_, s_('stellweg', 'sg_ready')), 'eigenen Stellweg'), (ww_(EB_, s_('schalten', 'normal', 'aus')), 'bleibt ohne die App an'), (ww_(EB_, s_('ziel', {'art': 'ueberschuss', 'budget_kwh_tag': 1})), 'folgt dem Plan -- ziel'),
+                                   (ww_(EB_, s_('woraus', 'noetig', 'immer', False)), 'ohne Vorgabe des Plans an'), (ww_(EB_, s_('schutz', 'zeitfenster', [['06:00', '08:00']])), 'keine Zeitfenster'), (ww_(EB_, lambda W_: W_.pop('wasser')), 'wasser fehlt'),
+                                   (ww_(EB_, s_('wasser', 5)), 'wasser -- {liter'), (ww_(EB_, s_('schalten', 'profil', 'x')), 'kein Profil'), (ww_(WP_, lambda W_: W_['schalten'].update(art='schalter', normal='an')), 'ohne die App aus')]
+                            bad_ = [(txt_, _geraet_block_fehler(W_, 'G')[:1]) for W_, txt_ in LW_ if not any(txt_ in x_ for x_ in _geraet_block_fehler(W_, 'G'))]
+                            ck(not bad_, 'WARMWASSER_PLAN_V1: Befunde an %d Lagen %s' % (len(LW_), bad_))
+                            s21(g21('v21w', {'vorlage': EB_, 'schalten': {'kontakte': [{'id': 'boiler', 'entity': 'switch.v21w', 'ziel': None}]}, 'wasser': {'fuehler': F_}})); p_, n_ = pruefe(), stellweg('ding_v21w')['normal']
+                            ck(p_ == p0 and n_['wort'] == 'normal' and n_['text'].startswith('an'), 'WARMWASSER_PLAN_V1: Boiler am Standort gueltig, ohne die App an %s %s' % (p_[-1:], n_))
                         s21(g21('v21n', {'vorlage': NS_, 'schalten': {'kontakte': [{'id': 'speicher', 'entity': 'switch.v21n', 'ziel': None}]}, 'waerme': {'kw': 4}})); p_, n_ = pruefe(), stellweg('ding_v21n')['normal']
                         ck(p_ == p0 and geraet('v21n')['leistung']['w'] == 4000 and n_ == {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'}, 'WAERME_V1: Nachtspeicher am Standort gueltig, Normalzustand an %s' % p_[-1:])
                         s21(g21('v21t', {'vorlage': TH_, 'schalten': {'entity': 'climate.v21t'}})); p_, n_ = pruefe(), stellweg('ding_v21t')['normal']
@@ -8537,6 +8650,10 @@ def selftest():
                     s21(g21('v21w', b21({'entity': None, 'normal': None, 'stufen': [{'id': 'wp', 'wert': None}]}, leistung={'art': 'stufen', 'w': [500]})))
                     ck(any('entity fehlt (art betriebsart)' in x_ for x_ in pruefe()) and any('ohne wert' in x_ for x_ in pruefe()) and any('normal fehlt' in x_ for x_ in pruefe()), 'BETRIEBSART_V1: Luecken ausserhalb einer Vorlage -> Befund')
                     s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=4, fuehler='sensor.v21f_ww_c', erledigt_c=67)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage, fuehler und erledigt_c -> gueltig %s' % pruefe()[-1:])
+                    TF_ = dict(ZF_, fuehler='sensor.v21f_ww_c', erledigt_c=60)   # LEGIO_NACHWEIS_V1
+                    for ho_, m_ in ((60, None), ({'entity': 'input_number.v21f_min', 'vorgabe': 30}, None), (0, 'halten_min 0'), (241, 'halten_min 241'), ('x', 'halten_min')):
+                        s21(g21('v21f', k21(ziel=dict(TF_, halten_min=ho_)))); ck(pruefe() == p0 if m_ is None else any(m_ in x_ for x_ in pruefe()), 'LEGIO_NACHWEIS_V1: halten_min %r -> %s %s' % (ho_, m_ or 'gueltig', pruefe()[-1:]))
+                    s21(g21('v21f', k21(ziel=dict(ZF_, halten_min=60)))); ck(any('halten_min nur mit fuehler' in x_ for x_ in pruefe()), 'LEGIO_NACHWEIS_V1: ohne Fuehler keine Haltezeit')
                     s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=9)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage ueber alle_tage -> gueltig (gilt als alle_tage) %s' % pruefe()[-1:])
                     for fz_, m_ in (({'frueh_tage': 61}, 'frueh_tage'), ({'frueh_tage': 0}, 'frueh_tage'), ({'fuehler': 'sensor.x'}, 'nur zusammen'), ({'fuehler': 'kein id', 'erledigt_c': 67}, 'keine entity_id'),
                                     ({'fuehler': 'sensor.x', 'erledigt_c': 'heiss'}, 'erledigt_c')):
@@ -9525,6 +9642,20 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("(integ in _ATTRIBUT_NICHT or any(_enthaelt(w_, t) for w_ in _ATTRIBUT_GEGEN for t in T))", "integ in _ATTRIBUT_NICHT", 'ATTRIBUT_V1: der Pool wird Warmwasser'),
     ("    return '\\u00b0F' if n.get(", "    return '\\u00b0C' if n.get(", 'ATTRIBUT_V1: Fahrenheit als Celsius gelesen'),
     # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ('        if wa.get(k) is not None and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '        if False:', 'WARMWASSER_PLAN_V1: Grenzen egal'),
+    ('        if wa.get(k) is not None and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '        if wa.get(k) is not None and (not _zahl20(wa[k]) or not lo < wa[k] < hi):', 'WARMWASSER_PLAN_V1: Grenzwert selbst gilt'),
+    ("    if soll is None:\n        f.append('%s nur an", "    if False:\n        f.append('%s nur an", 'WARMWASSER_PLAN_V1: jede Vorlage'),
+    ("    if (L is None) != (wa.get('warm_c') is None):", '    if False:', 'WARMWASSER_PLAN_V1: Warmzeit ohne Temperatur'),
+    ("    if not isinstance(wa.get('netz'), bool):", '    if False:', 'WARMWASSER_PLAN_V1: Netzbezug offen'),
+    ('        if fu is None and not vl:', '        if False:', 'WARMWASSER_PLAN_V1: Boiler ohne Fuehler sperren'),
+    ("            if soll == 'sperren' and _zahl20(hoch) and _zahl20(h['c'])", "            if False and _zahl20(h['c'])", 'WARMWASSER_PLAN_V1: Legionellen ueber dem Regler'),
+    ("        if sch.get('art') != 'schalter' or sch.get('normal') != 'an':\n            f.append('%s: ein Elektroboiler bleibt ohne die App an", "        if False:\n            f.append('%s: ein Elektroboiler bleibt ohne die App an", 'WARMWASSER_PLAN_V1: Boiler ohne die App aus'),
+    ("        if _d_(_d_(g['woraus']).get('noetig')).get('immer') is not True:\n            f.append('%s: ein Elektroboiler", "        if False:\n            f.append('%s: ein Elektroboiler", 'WARMWASSER_PLAN_V1: Boiler ohne Vorgabe aus'),
+    ("    elif soll == 'heben' and sch.get('art') == 'schalter' and sch.get('normal') != 'aus':", '    elif False:', 'WARMWASSER_PLAN_V1: Eingang ohne die App an'),
+    ("        return ['%s: wasser fehlt -- {liter, personen, eigen_c, ...} (Elektroboiler)' % wo] if vid == 'elektroboiler' else []", '        return []', 'WARMWASSER_PLAN_V1: Boiler ohne Angaben'),
+    ("    elif _zahl20(hoch) and _zahl20(wa.get('eigen_c')) and wa['eigen_c'] > hoch:", '    elif False:', 'WARMWASSER_PLAN_V1: eigener Regler ueber der hoechsten Temperatur'),
+    ("                if 'fuehler' not in zi:\n", "                if False:\n", 'LEGIO_NACHWEIS_V1: Haltezeit ohne Fuehler'),
+    ("not 1 <= x_ <= 240:", "False:", 'LEGIO_NACHWEIS_V1: jede Haltezeit'),
     ('    _waerme_ableiten(g, roh)   # WAERME_V1\n', '', 'WAERME_V1: die Zahlen folgen nicht'),
     ("        le['w'] = round(rwa['kw'] * 1000)", '        pass', 'WAERME_V1: Leistung folgt kw nicht'),
     ("            wa['kw'] = round(sum(w) / 1000.0, 3)", '            pass', 'WAERME_V1: kw folgt der Leistung nicht'),
@@ -9532,7 +9663,7 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ('    if k in wa and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '    if False:', 'WAERME_V1: Grenzen egal'),
     ('    if k in wa and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '    if k in wa and (not _zahl20(wa[k]) or not lo < wa[k] < hi):', 'WAERME_V1: Grenzwert selbst gilt'),
     ('        if k in wa and b_ != ba:', '        if False:', 'WAERME_V1: Schluessel der anderen Bauart'),
-    (' or p[0] == p[1] for p in L)):', ' for p in L)):', 'WAERME_V1: leeres Ladefenster'),
+    (' or p[0] == p[1] for p in L)\n', ' for p in L)\n', 'WAERME_V1: leeres Ladefenster'),
     ("] if soll or sch.get('art') == 'thermostat' else []\n    if not isinstance(wa, dict):", '] if False else []\n    if not isinstance(wa, dict):', 'WAERME_V1: waerme ist Pflicht'),
     ('    if soll and ba != soll:', '    if False:', 'WAERME_V1: Vorlage und Bauart'),
     (" > max(1.0, 10.0 * wa['kw']):", ' > 1e9:', 'WAERME_V1: kw und Leistung widersprechen sich'),
@@ -9544,8 +9675,8 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("zi.get('plus_k') != wa['plus_k']:", 'False:', 'WAERME_V1: zwei verschiedene plus_k'),
     ("not e.startswith('climate.'):", 'False:', 'WAERME_V1: Thermostat an jeder Entity'),
     ('    if len(K) > WAERME_KONTAKTE_MAX:', '    if False:', 'WAERME_V1: beliebig viele Schalter'),
-    ("if art == 'schalter' and _d_(e.get('waerme')).get('bauart') == 'speicher' else", 'if False else', 'WAERME_V1: Normalzustand des Nachtspeichers'),
-    (" or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')):", " or ka == 'schalter')):", 'WAERME_V1: ziel absicht an jedem Schalter'),
+    ("if art == 'schalter' and (_d_(e.get('waerme')).get('bauart') == 'speicher' or", "if art == 'schalter' and (False or", 'WAERME_V1: Normalzustand des Nachtspeichers'),
+    (" or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')) and not (WASSER", " or ka == 'schalter')) and not (WASSER", 'WAERME_V1: ziel absicht an jedem Schalter'),
     ("            if not ev and e.get('art') == 'stromspeicher' and kennung.startswith(' evcc ')", "            if False and kennung.startswith(' evcc ')", 'LADEPUNKT_V1 Ladepunkt als Hausakku'),
     ("and ' battery ' not in kennung and any(kennung.endswith(x) for x in lade_):", "and any(kennung.endswith(x) for x in lade_):", 'LADEPUNKT_V1 Akku aus evcc nie'),
     ("            M['antworten'] = dict(M['antworten'] if isinstance(M.get('antworten'), dict) else {}, **aw)", "            M['antworten'] = dict(aw)", 'VERBRAUCH_FRAGE_V1: die uebrigen Antworten gehen verloren'),

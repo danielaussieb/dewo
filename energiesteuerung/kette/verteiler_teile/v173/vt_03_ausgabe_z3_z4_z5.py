@@ -324,6 +324,112 @@ Z4_WAERME_MIN_EUR = 0.10
 Z4_WAERME_TOL_EUR = 0.05
 
 
+# AKKU_MITTE_V1 (Paket 57, Betreiber 24.12.: "im Sommer zwischen 30 und 70 oder so, solange das sicher und sauber von allen her reicht", fuer alle Standorte): volles Stehen altert die Zelle, also
+# haelt der Plan den Hausakku in der Mitte, solange die Sonne ihn morgen UND uebermorgen aus leer wieder ganz fuellt (vorsichtige Sonne, z4_pv_faktor): dann zaehlen auch die Stufen 50 und 60, und genommen
+# wird die kleinste, bei der er im vorsichtigen Plan nach dem Laden nicht unter die Reserve faellt. Die Reserve ist ein Ziel beim Laden, keine Sperre beim Entladen. Einmal im Monat darf er dabei ganz
+# voll werden (die Ladestandsanzeige eicht sich daran), nie aus dem Netz. An jedem anderen Tag gilt genau die Liste Z4_STUFEN. Es gehoert zum Ziel akku_laden = schonend.
+# Gestellt: am Referenzstandort das Ladeziel am Wechselrichter (deckel_manager); an fremden Haeusern der Griff "Laden sperren", sobald der Akku am Ziel ist (vt_04 z4b_drossel) -- kann der Akku das
+# nicht oder steht dort ein Auto (es laedt auch aus dem Hausakku), gilt es dort nicht. Rechnung: bau/paket53/entwurf_akku_mitte.md, Teil 1. Rueckweg: AKKU_MITTE = False (Ladeziel wie bis V171, an fremden Haeusern 100).
+AKKU_MITTE = True
+MITTE_STUFEN = (50, 60)
+MITTE_RESERVE_PCT = 30.0
+MITTE_HALTEN_PCT = 5.0   # dem Ziel, das der vorige Lauf wollte (Merker 'wunsch'), reichen so viele Punkte weniger Reserve: sonst hob ein einziger Lauf knapp darunter (2,58 statt 2,59 kWh) es auf 100, und der Akku lud an dem Tag voll
+MITTE_VOLL_TAGE = 30.0
+MITTE_VOLL_PCT = 98.0   # an fremden Haeusern hoechstens zwei Punkte unter der Ladegrenze
+MITTE_SENKEN_MIN = 60.0   # an fremden Haeusern: hoeher sofort, tiefer erst, wenn der Plan es so lange sagt
+MITTE_FRISCH_MIN = 180.0   # aelter gilt der Merker nicht: 100 wie ohne die Regel
+MITTE_WIEDER_PCT = 3.0   # am Ziel bleibt das Laden gesperrt, bis er so weit darunter ist: sonst schaltete jede Wolke
+
+
+def mitte_merker_lesen(ordner):
+    try:
+        with open(os.path.join(ordner, 'akku_mitte.json'), encoding='utf-8') as fh:
+            m = json.load(fh)
+        return m if isinstance(m, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def mitte_merker_schreiben(ordner, m):
+    p_ = os.path.join(ordner, 'akku_mitte.json')
+    try:
+        with open(p_ + '.neu', 'w', encoding='utf-8') as fh:
+            json.dump(m, fh)
+        os.replace(p_ + '.neu', p_)
+    except OSError:
+        pass   # naechster Lauf; ohne frischen Merker gilt 100
+
+
+def _mitte_alter_min(t, jetzt):
+    try:
+        return (jetzt - parse_iso(t)).total_seconds() / 60.0
+    except Exception:
+        return float('inf')
+
+
+def mitte_fremd_kann(E):
+    """AKKU_MITTE_V1: ein fremdes Haus, dessen Steller das Laden sperren kann und an dem kein Auto steht. Dort zieht das Auto beim Laden am Hausakku (auto_am_akku), und was er weniger hat, kommt nachts aus dem
+    Netz: gerechnet 25.12.2026 mit einem Auto 0,26 bis 1,11 EUR je Woche teurer (Juni, Maerz, April), ohne 0,07 (kreis_mitte.py, bau/paket57)."""
+    kann = _ab_akku_kann()
+    return kann is not None and 'nicht_laden' in kann and not hat('auto') and last_platz_ding() is None   # E['dinge_null'] kennt das Auto nicht (DINGE_PLAETZE)
+
+
+def mitte_an():
+    return bool(AKKU_MITTE and akku_ziel('akku_laden', AKKU_LADEN) == 'schonend')
+
+
+def mitte_ziel_setzen(E, jetzt, ordner=None):
+    """AKKU_MITTE_V1, fremde Haeuser: das Ladeziel des letzten Laufs gilt fuer diesen Plan (E['deckel_pct']); E['mitte_ziel'] = True: das Laden endet dort. Wirft nie."""
+    try:
+        if not mitte_an() or not mitte_fremd_kann(E) or akku_nicht_stellen(E):
+            return
+        E['mitte_grenze'] = float(E['deckel_pct'])   # bis hierhin laedt er von sich aus: so voll wird er hoechstens
+        m = mitte_merker_lesen(ordner or OUTDIR)
+        z = m.get('ziel')
+        if z in MITTE_STUFEN + Z4_STUFEN and z < E['mitte_grenze'] and -5.0 <= _mitte_alter_min(m.get('stand'), jetzt) <= MITTE_FRISCH_MIN:
+            zu = float(E['soc_pct']) >= z - (MITTE_WIEDER_PCT if m.get('zu') else 0.5)
+            E.update(mitte_ziel=True, deckel_pct=float(z), mitte_zu=zu)
+    except Exception:
+        pass   # nichts gesetzt: 100 wie ohne die Regel
+
+
+def mitte_fuellt(E, tag, faktor, ziel):
+    """AKKU_MITTE_V1 -> fuellt die Sonne des Tags (0 = heute) mal Faktor den Akku aus der harten Grenze um ziel kWh? Aus der Tagesreihe, denn der Plan reicht nicht immer bis dorthin. Fehlt sie: nein."""
+    d = tag.isoformat(); pv = (E.get('plan_tage') or {}).get(d); prof = (E.get('plan_profil_kw') or {}).get('wochenende' if tag.weekday() >= 5 else 'werktag')
+    if not isinstance(pv, list) or not 23 <= len(pv) <= 25 or not prof or len(prof) != 24:
+        return False
+    x = 0.0
+    for h in range(len(pv)):
+        n = float(pv[h]) * faktor - float(prof[min(h, 23)])
+        x = max(0.0, x + (min(n, P['akku_p_max_kw']) * E['eta'] if n > 0 else max(n, -P['akku_entlade_max_kw'])))
+        if x >= ziel:
+            return True
+    return False
+
+
+def mitte_tief(o):
+    """AKKU_MITTE_V1 -> der tiefste Stand (kWh) des Plans, nachdem er das erste Mal geladen hat; ohne Laden unendlich"""
+    lud = False; t = float('inf')
+    for ein_, soc_ in zip(o['R']['akku_ein'], o['R']['soc']):
+        lud = lud or ein_ > 1e-6
+        if lud and ein_ <= 1e-6:
+            t = min(t, soc_)
+    return t
+
+
+def mitte_merken(E, jetzt, wunsch, ordner):
+    """AKKU_MITTE_V1: schreibt Ladeziel und "zuletzt voll"; hoeher gilt sofort, tiefer erst nach MITTE_SENKEN_MIN"""
+    m = mitte_merker_lesen(ordner); alt = m.get('ziel'); j = iso(jetzt)
+    voll = float(E['soc_pct']) >= min(MITTE_VOLL_PCT, float(E.get('mitte_grenze', 100.0)) - 2.0)
+    neu = {'stand': j, 'voll': j if voll or not -5.0 <= _mitte_alter_min(m.get('voll'), jetzt) < float('inf') else m['voll'], 'ziel': wunsch, 'wunsch': wunsch}
+    if alt in MITTE_STUFEN + Z4_STUFEN and _mitte_alter_min(m.get('stand'), jetzt) <= MITTE_FRISCH_MIN and wunsch < alt:
+        seit = m.get('tiefer_seit') or j
+        if _mitte_alter_min(seit, jetzt) < MITTE_SENKEN_MIN:
+            neu.update(ziel=alt, tiefer_seit=seit)
+    neu['zu'] = bool(E.get('mitte_zu'))
+    mitte_merker_schreiben(ordner, neu)
+
+
 def z4_stufe_werte(E, o):
     """Z4_WAERME_V1 -> die Posten einer Stufe im vorsichtigen Plan wie bewerte(): Netz-EUR, Einspeisung, aus dem Akku, Starts, Holz, Ladungen,
     Defizit, Puffer am Horizontende, Heizstab; dazu die WP-Waerme (nur fuer die Anzeige). Rein, wirft bei fehlender Reihe."""
@@ -335,7 +441,7 @@ def z4_stufe_werte(E, o):
             'pend': R['puffer'][-1], 'ohm': sum(R['ohm']), 'wth': sum(R['wp_th'])}
 
 
-def z4_waerme(E, wunsch, sw):
+def z4_waerme(E, wunsch, sw, stufen=None):
     """Z4_WAERME_V1 -> (stufe, info). sw = {stufe: z4_stufe_werte}. info = {'stufe', 'eur': {s: Wert gegen den Wunsch}, 'kwh': WP-Waerme mehr,
     'ende_kwh': davon am Horizontende noch im Puffer, 'ende_eur': waerme_ende_eur}. Wirft nicht, Fehler -> (wunsch, {'fehler'})."""
     try:
@@ -349,7 +455,7 @@ def z4_waerme(E, wunsch, sw):
             return (-x['netz_eur'] + x.get('exp_eur', x['exp'] * P['einspeisung_eur']) - zy * x['aus'] - se * x['starts'] - ww * x['holz'] - ga * x['lad'] - wd * x['defi']
                     + we * x['pend'] + ww * x['ohm'])
         v0 = wert(b); eur, kwh = {}, {}
-        for s_ in Z4_STUFEN:
+        for s_ in stufen or Z4_STUFEN:
             if s_ <= wunsch:
                 continue
             x = sw[s_]
@@ -369,7 +475,7 @@ def z4_ohne_akku(E):
     return 'kap_kwh' in E and kap_plan(E) <= 0.0
 
 
-def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None):
+def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None, stufen=None):
     """Z4_VERSICHERUNG_V1 -> (stufe, info). ein = {stufe: Summe akku_ein im vorsichtigen Plan}. Rechnet je Stufe einen Plan mit PV p10 ab
     morgen (heute roh x fz). info = {'eur10': {stufe: EUR}, 'kosten': {stufe: EUR}, 'stufe': s}. Wirft nicht, Fehler -> (wunsch, {'fehler'})"""
     try:
@@ -380,7 +486,7 @@ def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None):
         ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
         je_kwh = float(P['einspeisung_eur']) * (1.0 - float(E['eta'])) + float(P['opt_zyklus_eur_kwh'])
         eur10, kosten = {}, {}; o = None
-        for s_ in Z4_STUFEN:
+        for s_ in stufen or Z4_STUFEN:
             if s_ < wunsch:
                 continue
             o = plane_(dict(E, deckel_pct=float(s_), **ez), jetzt) if o is None or not z4_ohne_akku(E) else o
@@ -448,8 +554,10 @@ def z4_deckel(E, jetzt, outdir, schreiben):
         fz, fz_t = z4_pv_faktor(E)   # PV_FAKTOR_V1: die pessimistische PV = ROH x Band p25 (nicht Plan-PV x Band); Tier 2 rechnet darin wie bisher
         pv = [w * fz for w in (E.get('plan_pv_w_roh') or E['plan_pv_w'])]
         ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
-        k = {}; hz = {}; o100 = None; ein = {}; sw = {}; o = None; leer = z4_ohne_akku(E)   # ohne Akku ist jede Stufe derselbe Plan: einmal rechnen
-        for s in Z4_STUFEN:
+        k = {}; hz = {}; o100 = None; ein = {}; sw = {}; tief = {}; plaene = {}; stufen = Z4_STUFEN; o = None; leer = z4_ohne_akku(E)   # ohne Akku ist jede Stufe derselbe Plan: einmal rechnen
+
+        def rechne(s):
+            nonlocal o100, o
             o = plane(dict(E, deckel_pct=float(s), **ez), jetzt) if o is None or not leer else o
             k[s] = round(sum(o['R']['netz']), 2)
             hz[s] = round(sum(o['R']['holz']), 2)   # V56 Z4_HOLZ_V1
@@ -459,25 +567,39 @@ def z4_deckel(E, jetzt, outdir, schreiben):
                     sw[s] = z4_stufe_werte(E, o)
                 except Exception:
                     pass
+            plaene[s] = o   # AKKU_MITTE_V1
             if s == 100:
                 o100 = o
-        stufe_k = next(s for s in Z4_STUFEN if k[s] <= k[100] + Z4_NETZ_KWH)
-        grund = 'Netz 48 h bei PV x %.2f: %s -> %d (hoeher spart < %.1f kWh)' % (   # Form bleibt (klartext.schoen liest sie)
-            fz, ' . '.join('%d: %.1f' % (s, k[s]) for s in Z4_STUFEN), stufe_k, Z4_NETZ_KWH)
+        for s in Z4_STUFEN:
+            rechne(s)
         try:   # V35 MORGEN_LEER_V1: ein Fehler hier laesst die Kennlinie gelten (wie V34), sichtbar in deckel_morgen
             mg = z4_morgen(o100, E, ist, jetzt)
         except Exception as e_:
             mg = {'fehler': ('FEHLER: %s' % e_)[:120]}
+        mitte = False
+        if mg.get('voll') and mitte_an() and not leer:   # AKKU_MITTE_V1: nur, wenn die Sonne ihn an beiden naechsten Tagen aus leer fuellt
+            _fp = float((E.get('pv_faktor') or {}).get('wert') or 1.0); _t2 = jetzt.astimezone(TZ).date() + dt.timedelta(days=2)
+            mitte = mitte_fuellt(E, _t2, fz / _fp if _fp > 0 else fz, mg['ziel_kwh'])
+            mg['mitte'] = bool(mitte)
+        if mitte:
+            for s in MITTE_STUFEN:
+                rechne(s)
+            stufen = MITTE_STUFEN + Z4_STUFEN
+            _m = mitte_merker_lesen(outdir); _gilt = _m.get('wunsch', _m.get('ziel')); _gilt = _gilt if _gilt in stufen and -5.0 <= _mitte_alter_min(_m.get('stand'), jetzt) <= MITTE_FRISCH_MIN else 101
+            tief = {s: mitte_tief(plaene[s]) for s in stufen}; reserve = {s: min(kap_plan(E) * MITTE_RESERVE_PCT / 100.0, tief[100]) - (kap_plan(E) * MITTE_HALTEN_PCT / 100.0 if s >= _gilt else 0.0) - 1e-6 for s in stufen}
+        stufe_k = next(s for s in stufen if k[s] <= k[100] + Z4_NETZ_KWH and (not mitte or tief[s] >= reserve[s]))
+        grund = 'Netz 48 h bei PV x %.2f: %s -> %d (hoeher spart < %.1f kWh)' % (   # Form bleibt (klartext.schoen liest sie)
+            fz, ' . '.join('%d: %.1f' % (s, k[s]) for s in stufen), stufe_k, Z4_NETZ_KWH)
         mg['stufe_kennlinie'] = stufe_k
         wunsch = stufe_k
-        stufe_h = next(s for s in Z4_STUFEN if hz[s] <= hz[100] + Z4_HOLZ_KWH) if Z4_HOLZ else Z4_STUFEN[0]   # V56 Z4_HOLZ_V1
+        stufe_h = next(s for s in stufen if hz[s] <= hz[100] + Z4_HOLZ_KWH) if Z4_HOLZ else stufen[0]   # V56 Z4_HOLZ_V1
         mg['stufe_holz'] = stufe_h
         if stufe_h > wunsch:
             wunsch = stufe_h
             grund = ('Ladeziel %d %%: spart %.0f kWh Holz in 48 h -- der Akku traegt die WP am Abend '
                      '-- nach Netzbezug allein waeren %d %% genug' % (stufe_h, hz[stufe_k] - hz[stufe_h], stufe_k))
         if Z4_VERSICHERUNG and wunsch < 100:   # Z4_VERSICHERUNG_V1: der schlechte Tag (PV p10) als Erwartungswert
-            _sv, _vi = z4_versicherung(E, jetzt, wunsch, ein, fz)
+            _sv, _vi = z4_versicherung(E, jetzt, wunsch, ein, fz, stufen=stufen)
             mg['versicherung'] = _vi
             if _sv > wunsch:
                 grund = ('Ladeziel %d %%: Absicherung gegen einen schwachen Sonnentag (Netz dann %.2f statt %.2f EUR, kostet sonst %.2f EUR) '
@@ -485,7 +607,7 @@ def z4_deckel(E, jetzt, outdir, schreiben):
                                                                          _vi['kosten'][str(_sv)], stufe_k))
                 wunsch = _sv
         if Z4_WAERME and wunsch < 100:   # Z4_WAERME_V1: Waerme am Abend aus dem Akku statt Heizstab und Einspeisung
-            _sw, _wi = z4_waerme(E, wunsch, sw)
+            _sw, _wi = z4_waerme(E, wunsch, sw, stufen)
             mg['waerme'] = _wi
             if _sw > wunsch:
                 grund = ('Ladeziel %d %%: die WP bekommt am Abend Waerme aus dem Akku statt Heizstab und Einspeisung (%.1f kWh mehr WP-Waerme in 48 h, '
@@ -497,14 +619,23 @@ def z4_deckel(E, jetzt, outdir, schreiben):
             if stufe_k < 100:
                 grund = ('Ladeziel 100 %%: der Akku wird morgen aus %.0f %% nicht wieder voll (PV x %.2f fuellt %.1f von %.1f kWh) '
                          '-- nach Netzbezug allein waeren %d %% genug' % (mg['hart_pct'], fz, mg['max_kwh'], mg['ziel_kwh'], stufe_k))
-        a.update({'deckel_wunsch': wunsch, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in Z4_STUFEN},
-                  'deckel_holz': {str(s): hz[s] for s in Z4_STUFEN},   # V56 Z4_HOLZ_V1
+        if mitte:   # AKKU_MITTE_V1
+            _voll = _mitte_alter_min(mitte_merker_lesen(outdir).get('voll'), jetzt)
+            if _voll != float('inf') and _voll >= MITTE_VOLL_TAGE * 1440.0:
+                wunsch = 100; mg['abgleich'] = True
+                grund = 'Ladeziel 100 %%: einmal im Monat ganz voll, damit die Anzeige des Ladestands stimmt (zuletzt vor %d Tagen)' % (_voll // 1440)
+            elif wunsch in MITTE_STUFEN:
+                grund = 'Ladeziel %d %%: morgen und \u00fcbermorgen f\u00fcllt die Sonne ihn wieder, und so altert er langsamer' % wunsch
+        a.update({'deckel_wunsch': wunsch, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in stufen},
+                  'deckel_holz': {str(s): hz[s] for s in stufen},   # V56 Z4_HOLZ_V1
                   'deckel_grund': grund if 'hausakku' not in (E.get('dinge_null') or ()) else 'kein Akku', 'deckel_morgen': mg})   # GRUND_OHNE_GERAET_V1 (V156)
         if akku_nicht_stellen(E):   # AKKU_BLIND_V1: ohne Ladestand rechnet niemand ein Ladeziel aus -- es bleibt, wie es ist; auch keine Zeile in z4_deckel.csv
             ist = int(round(E['deckel_blind'])) if E.get('deckel_blind') is not None else None; schreiben = False
             a.update({'deckel_wunsch': ist, 'deckel_ist': ist, 'deckel_kennlinie': None, 'deckel_grund': 'Ladestand fehlt: das Ladeziel bleibt'})
         a['deckel_pv'] = {'faktor': round(fz, 3), 'quelle': fz_t}   # PV_FAKTOR_V1: woher der Faktor der vorsichtigen PV kommt
         if schreiben:
+            if AKKU_MITTE:
+                mitte_merken(E, jetzt, wunsch if mg.get('mitte') else 100, outdir)   # gestellt wird das Ziel an fremden Haeusern nur an zwei sicheren Sonnentagen, sonst 100 wie ohne die Regel
             pf = os.path.join(outdir, 'z4_deckel.csv')
             neu = not os.path.exists(pf)
             with open(pf, 'a', newline='') as fh:

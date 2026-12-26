@@ -27,6 +27,11 @@ def _gp_stromheizung(E, out, g):
     return ('laedt' if a_.get('bauart') == 'speicher' else 'laeuft'), _gp_viertel(out['q'], a_.get('voraus') or [])
 
 
+def _gp_wasser(E, out, g):   # WARMWASSER_PLAN_V1
+    a_ = (E.get('wasser') or {}).get(g.get('stellweg'))
+    return None if a_ is None or a_.get('fehler') else ('laedt', _gp_viertel(out['q'], a_.get('voraus') or []))
+
+
 def _gp_ww_wp(E, out, g):   # wann der Plan genug uebrig hat (nach der Heizungs-Waermepumpe); mehr Sonne als vorhergesagt nimmt sie trotzdem (WW_WP_V2)
     ein = ((((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}).get('ein_w') or [None])[0]
     return None if isinstance(ein, bool) or not isinstance(ein, (int, float)) else ('laeuft', _gp_viertel(out['q'], [_gt_rest_w(E, out, k_) >= ein for k_ in range(len(out['R']['export']))]))
@@ -43,10 +48,33 @@ def _gp_ueberschuss(E, out, g):   # UEBERSCHUSS_V1: was die Waermepumpe nimmt, z
     return 'laeuft', _gp_viertel(out['q'], an)
 
 
-_GP_VORAUS = {'nachtspeicher': _gp_stromheizung, 'stromheizung_raum': _gp_stromheizung, 'stromheizung_thermostat': _gp_stromheizung,
+_GP_VORAUS = {'wasser': _gp_wasser, 'nachtspeicher': _gp_stromheizung, 'stromheizung_raum': _gp_stromheizung, 'stromheizung_thermostat': _gp_stromheizung,
               'ww_waermepumpe': _gp_ww_wp, 'heizstab_ww': _gp_heizstab, 'heizstab_stufenlos': _gp_heizstab,
               'eigener_schalter': _gp_ueberschuss, 'pool_entfeuchter': _gp_ueberschuss}
 _GP_OHNE = {'heizkoerper_elektrisch': 'folgt der Stufe des Plans fuer jetzt und dem Raumfuehler', 'luefter_abwaerme': 'folgt den Temperaturen, der Plan gibt nur frei'}
+
+
+_GP_KARTE = ('ding', 'name', 'weg', 'stellt', 'ab', 'verlauf', 'laeufe', 't_c', 't_quelle', 'reicht_bis', 'hoch_c', 'unter_c', 'warm', 'warm_c', 'profil', 'verbrauch_kwh_tag', 'verbrauch_quelle', 'hygiene', 'fehler')
+
+
+def wasser_karte(E):
+    """WW_KARTE_V1 (Paket 58): je Warmwassergeraet, was die Karte Warmwasser der Seite zeigt -> Liste oder None (kein solches Geraet). Rechnet nichts. Wirft nie."""
+    L = [dict({'ding': str(sw)[len(_GT_DING_VOR):] if str(sw).startswith(_GT_DING_VOR) else sw}, **{k: a[k] for k in _GP_KARTE if a.get(k) is not None}) for sw, a in sorted((E.get('wasser') or {}).items()) if isinstance(a, dict)]
+    return L or None
+
+
+_GP_LEGIO_KARENZ_H = 24   # so lange nach der Frist meldet niemand: am letzten Tag laeuft er noch
+
+
+def legio_offen(E, jetzt):
+    """LEGIO_MELDEN_V1 (Paket 58): die Laeufe gegen Legionellen, die ausbleiben oder nicht heiss genug werden -> [{name, seit, grund kalt | offen}] fuer den Waechter (Attribut legionellen_offen); nur was
+    die App selbst schaltet. E['legio_frist'] traegt _gt_frist ein (Schaltung nur gegen Legionellen), den Speicher im Plan kennt E['wasser']."""
+    L = [dict(x) for x in E.get('legio_frist') or []]
+    for a in (E.get('wasser') or {}).values():
+        h = a.get('hygiene') if isinstance(a, dict) and a.get('stellt') else None
+        if h:
+            L.append({'name': a.get('name'), 'seit': h.get('frist'), 'grund': 'kalt' if h.get('nicht_erreicht') else 'offen'})
+    return [x for x in L if x.get('seit') and (x['grund'] == 'kalt' or parse_iso(x['seit']) + dt.timedelta(hours=_GP_LEGIO_KARENZ_H) < jetzt)]
 
 
 def geplant_geraete(E, out):

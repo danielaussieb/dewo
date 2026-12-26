@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V27'   # V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V28'   # V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -142,7 +142,7 @@ HA_ZEIT_S = 20                               # Zeitgrenze des einen GET /api/sta
 S = {
     'p_th_soll': 6.5, 'faktor_max_min': 15, 'quellen_max_std': 6, 'heartbeat_max_min': 15, 'sg4_karenz_s': 180, 'lxc_max_min': 45,
     'schatten_max_min': 60, 'dyn_max_std': 26, 'sole_max_min': 15, 'zeuge_max_min': 45, 'pv_tag_max_kwh': 200, 'luefter_max_min': 15,
-    'floor_wp_max_min': 30, 'ohm_min_w': 50, 'ohm_frier_min': 15, 'anlauf_min': 15, 'platte_min_gb': 5, 'd2_leer_pct': 20,
+    'floor_wp_max_min': 30, 'ohm_min_w': 50, 'ohm_frier_min': 15, 'anlauf_min': 15, 'platte_min_gb': 5, 'platz_min_gb': 3, 'd2_leer_pct': 20,
     'd2_schlaf_max_std': 24, 'takt_max_starts': 3, 'takt_frisch_min': 60, 'haenger_min': 75, 'ohne_sg4_min': 10, 'quelle_netz_max_min': 10,
     'quelle_eta_max_min': 60, 'quelle_isg_max_min': 60, 'wunsch_eta_max_min': 15, 'wp_expire_s': 2400, 'wp_verteiler_max_min': 45,
     'wetter_vorrat_min_h': 6, 'influx_max_min': 30, 'sperre_v1': True, 'not_aus_max_h': 12, 'motor_schweigt_v1': True,
@@ -172,7 +172,7 @@ WORTE = [('Waechter', 'W' + _AE + 'chter'), ('Luefter', 'L' + _UE + 'fter'), ('A
 # WORTE_GANZ_V1: ganze Woerter, gross oder klein, nie in entity_ids, Dateinamen und Aufrufen (--ausfuehren). Neue Woerter hier eintragen; der Selbsttest findet, was fehlt.
 # Rueckweg: sed -i 's/^WORTE_GANZ = True/WORTE_GANZ = False/' motor/waechter.py
 WORTE_GANZ = True
-WORTE_UM = '''verlaengert Haushaltsgeraete Haushaltsgeraeten Loeser beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung dafuer
+WORTE_UM = '''ausfaellt verlaengert pruefe ueberfaellig Haushaltsgeraete Haushaltsgeraeten Loeser beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung dafuer
 drueckt druecken Eintraege Eintraegen entfaellt enthaelt entlaedt erfuellt erhoeht erklaert erschoepft faehrt faellig faellt faengt frueh frueher fruehestens fuehrt fuenf fuer fuers
 Fuehler geaendert Gebaeude gedaempft gedrueckt Gefaelle gehoeren gehoert geloescht genuegt geprueft Geraet Geraete Geraeten Geraets geschaetzt geschaetzte geschaetzten gestoert
 gewaehlt gewaehlten gewuenscht Gesamtzaehler gezaehlt Groesse Gruende gueltig gueltige gueltigen gueltiger gueltiges haelt haengen haengt Heizkoerper hoechste hoechsten hoechstens
@@ -526,7 +526,10 @@ class Lage:
         return {x.strip() for x in m.group(1).split(',')} if m else set()
 
     def platte(self):
-        """-> (Zustand des LXC-Zeugen oder None, Minuten seit publiziert_um oder 9999)"""
+        """-> (Zustand des LXC-Zeugen oder None, Minuten seit publiziert_um oder 9999). ZEUGE_APP_V1: meldet die App selbst, ist sie ihr eigener Zeuge (basis/zeuge.py)"""
+        x = self.extra.get('zeuge')
+        if isinstance(x, dict) and getattr(self, 'melder', None) == 'integration':
+            return Zst('', {'state': '0', 'attributes': x}), 0
         p = self.z(self.n('aus.platte_frei'))
         return p, (self.min_seit(p.attributes.get('publiziert_um')) if p is not None else 9999)
 
@@ -1736,7 +1739,7 @@ def r_byd_rueckfall(L):   # SYSCHECK_V43 + V69 EINE_URSACHE_V2 + V70 SPERRE_V1, 
     return []
 
 
-@regel('not_aus', r'^Akku-Steuerung seit ', r'^Die App schaltet seit ')
+@regel('not_aus', r'^Akku-Steuerung seit ', r'^Die Steuerung ist seit .* ausgeschaltet', r'^Die App schaltet seit ')
 def r_not_aus(L):   # SYSCHECK_V70 SPERRE_V1
     nz = L.extra.get('nur_zeigen')   # NUR_ZEIGEN_V1: dieselbe Frist, aber der Text nennt das ganze Haus
     if nz:
@@ -1745,6 +1748,10 @@ def r_not_aus(L):   # SYSCHECK_V70 SPERRE_V1
         return []
     u = L.u70()
     if u['na'] > 0 and (L.jetzt - u['na']) / 3600 > S['not_aus_max_h']:
+        if _fremd(L):   # ZEUGE_APP_V1
+            return ['Die Steuerung ist seit ' + tsc(u['na'], '%d.%m. %H:%M') + ' ausgeschaltet (mehr als ' + js(S['not_aus_max_h']) + ' h), die Geraete folgen dem Plan nicht'
+                    + (' (die Waermepumpe laeuft weiter nach Plan)' if any(isinstance(g, dict) and g.get('stellweg') == 'sg_ready' and g.get('scharf') is True for g in L.extra.get('geraete') or []) else '')
+                    + '. Im Block Steuerung schaltet ein Admin sie wieder ein']
         return ['Akku-Steuerung seit ' + tsc(u['na'], '%H:%M') + ' angehalten (mehr als ' + js(S['not_aus_max_h']) + ' h): Hausakku, Ladeziel und Zusatzakku stehen im Grundzustand']
     return []
 
@@ -1757,6 +1764,8 @@ def r_motor_absturz(L):   # SYSCHECK_V70 SPERRE_V1
     # ABSTURZ_WEITER_V1 (P1-B46): was die App selbst weiss, zuerst -- den eigenen Rechner (u70) gibt es an einem fremden Haus nicht; nur Geraete, die die App hier stellt
     G = {g['stellweg']: g.get('name') for n in ('geraete', 'evcc_kanaele') for g in L.extra.get(n) or [] if isinstance(g, dict) and isinstance(g.get('stellweg'), str)}
     N = [js(G[x] or VORGABE_FEHLT_NAMEN.get(x) or x)[:24] for x in (L.extra.get('sperre_lage') or {}).get('absturz') or [] if x in G]
+    if _fremd(L):   # ZEUGE_APP_V1: Hausakku, Ladeziel und Zusatzakku ueber ihre Manager stehen nicht in G
+        N += [ANZEIGE.get(x, x) for x in L.u70()['absturz'] if x not in G]
     if N:
         return ['Die App ist mehrmals abgestuerzt und stellt vorsichtshalber nicht mehr nach Plan: ' + ', '.join(N[:3]) + ('' if len(N) < 4 else ' und %d weitere' % (len(N) - 3))
                 + (' -- mit "Ab jetzt stellen" schaltet sie wieder' if (L.extra.get('sperre_lage') or {}).get('ruht') == 'alle' else ' -- bitte auf der Seite Einrichtung unter Geraete wieder einschalten')]   # ABSTURZ_STELLEN_V1
@@ -1800,21 +1809,23 @@ def r_selbsttest_geraete(L):   # SYSCHECK_V71 SELBSTTEST_GERAETE_V1
             continue
         g = js(a.get(n)) if isinstance(a.get(n), str) else ''
         m = g[12:].split(' ')[0] if g.startswith('Selbsttest: ') else ''
-        w = SELBST_WORT.get(m, ('ein Stellglied' if m.endswith('.entity') else (m if m else 'einen Stand')))
+        w = SELBST_WORT.get(m, ('ein Stellglied' if m.endswith('.entity') else (m if m and not (_fremd(L) and '.' in m) else 'einen Stand')))
         x = ANZEIGE.get(n, n)
-        out.append('Nach einem Update kennt die Steuerung ' + w + ' am ' + x + ' nicht -- ' + x + ' stellt nur noch den Grundzustand, bis ein Stellweg-Test besteht')
+        out.append('Nach einem Update kennt die Steuerung ' + w + ' am ' + x + ' nicht -- ' + x + ' stellt nur noch den Grundzustand, bis ein ' + ('Schalt-Test' if _fremd(L) else 'Stellweg-Test') + ' besteht')
     return out
 
 
 @regel('lxc_zeuge', r'^LXC-Zeuge ', r'^Influx', r'^SG4-Totmann ')
 def r_lxc_zeuge(L):   # SYSCHECK_V44 (1)(2)
     e = L.n('aus.platte_frei')
-    p, pm = L.platte()
-    if p is None and getattr(L, 'melder', None) == 'integration':   # ZEUGE_WEITER_V1: ein Haus ohne Rechner hat diesen Sensor nie
-        return []
+    app = getattr(L, 'melder', None) == 'integration'   # ZEUGE_WEITER_V1: ein Haus ohne Rechner hat diesen Sensor nie
+    p = L.z(e)   # der Sensor selbst, nie der Zeuge der App: hier geht es um das, was nur der Rechner sieht
     if p is None:
-        return ['LXC-Zeuge fehlt (' + e + ') -- platte.py laeuft nicht: Influx- und SG4-Totmann-Pruefung blind'] if L.anlauf_min() > S['anlauf_min'] else []
+        return ['LXC-Zeuge fehlt (' + e + ') -- platte.py laeuft nicht: Influx- und SG4-Totmann-Pruefung blind'] if not app and L.anlauf_min() > S['anlauf_min'] else []
+    pm = L.min_seit(p.attributes.get('publiziert_um'))
     if pm > S['lxc_max_min']:
+        if app and isinstance(L.extra.get('zeuge'), dict):   # ZEUGE_APP_V1: die App misst selbst, der Rechner darf aus sein
+            return []
         return ['LXC-Zeuge platte.py still seit ' + js(pm) + ' min (Grenze ' + js(S['lxc_max_min']) + ') -- Influx- und SG4-Totmann-Pruefung blind']
     out = []
     i_s = p.attributes.get('influx_status')
@@ -1825,7 +1836,7 @@ def r_lxc_zeuge(L):   # SYSCHECK_V44 (1)(2)
         elif ia < 0 or ia > S['influx_max_min']:
             out.append('Influx schreibt nicht: juengster Netzzaehler-Punkt ' + js(ii(ia)) + ' min alt (Grenze ' + js(S['influx_max_min']) + ') -- HA-Integration InfluxDB pruefen, sonst fehlt die Messsaison')
     ss = p.attributes.get('sg4_status')
-    if ss is not None:
+    if ss is not None and not (app and any(isinstance(x, dict) and x.get('sg') for x in L.extra.get('notabschaltung') or [])):   # ZEUGE_APP_V1: eine Ursache, eine Meldung
         so = fl(p.attributes.get('sg4_auto_off_s'), -1)
         lo, hi = S['sg4_auto_off_min_s'], S['sg4_auto_off_max_s']
         if not js(ss).startswith('OK'):
@@ -1834,6 +1845,31 @@ def r_lxc_zeuge(L):   # SYSCHECK_V44 (1)(2)
             out.append('SG4-Totmann ' + ('aus' if so <= 0 else ('zu kurz' if so < lo else 'zu lang')) + ': auto_off ' + js(ii(so)) + ' s am Shelly (SOLL ' + js(lo) + '..' + js(hi) + ') -- '
                        + ('SG4 faellt mitten im Lauf ab' if 0 < so < lo else 'bei totem HA heizt die WP weiter'))
     return out
+
+
+@regel('notabschaltung', r'^.*: Der Schalter geht (nicht mehr|jetzt nach) ')
+def r_notabschaltung(L):   # ZEUGE_APP_V1
+    """Der Schalter ging bisher nach fester Zeit von selbst aus (Schutz, wenn Home Assistant ausfaellt) und tut es nicht mehr, oder nach einer ganz anderen Zeit (basis/zeuge.py)"""
+    out = []
+    for x in L.extra.get('notabschaltung') or []:
+        if not (isinstance(x, dict) and x.get('ab') and isnum(x.get('soll')) and isnum(x.get('ist'))):
+            continue
+        weg = ' -- Timer in der Shelly-App wieder eintragen. Gewollt? Dann endet die Meldung nach 7 Tagen'
+        out.append(js(x.get('name'))[:30] + ': Der Schalter geht ' + ('nicht mehr von selbst aus (bisher nach ' + _dauer(x['soll']) + '). Faellt Home Assistant aus, bleibt er an' if x['ist'] <= 0 else
+                   'jetzt nach ' + _dauer(x['ist']) + ' von selbst aus (bisher nach ' + _dauer(x['soll']) + ')') + weg)
+    return list(dict.fromkeys(out))   # zwei Schalter an einem Geraet: ein Satz
+
+
+def _dauer(s):
+    return '%d s' % s if s < 120 else '%d min' % round(s / 60.0) if s < 7200 else '%d h' % round(s / 3600.0)
+
+
+@regel('platz', r'^Auf dem Geraet mit Home Assistant ')
+def r_platz(L):   # ZEUGE_APP_V1
+    x = L.extra.get('platz_gb')
+    if not isnum(x) or x >= S['platz_min_gb']:
+        return []
+    return ['Auf dem Geraet mit Home Assistant ' + ('ist nur noch ' if x == 1 else 'sind nur noch ') + ('%.1f' % x).replace('.', ',') + ' GB frei -- unter 2 GB gehen Updates und Sicherungen nicht mehr. Meist hilft es, alte Sicherungen zu loeschen']
 
 
 @regel('byd_schreibt', r'^BYD-Manager schreibt nicht: ')
@@ -1927,7 +1963,7 @@ def r_rollen(L):   # SYSCHECK_V62 ROLLEN_V1
     return ['Rollen: ' + js(p.attributes.get('rollen_status'))[:100] + ' -- welche, steht nicht im Zeugen (platte.py)']
 
 
-NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'netz_grenze', 'waerme_fehlt', 'laden_fehlt', 'einrichtung_gilt', 'absicht_gross', 'vorgabe_fehlt', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
+NACH_V68 = ('notabschaltung', 'platz', 'evcc_hut', 'ausfall', 'eingang_tot', 'netz_grenze', 'waerme_fehlt', 'laden_fehlt', 'einrichtung_gilt', 'absicht_gross', 'vorgabe_fehlt', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
 
 
 @regel('treiber_kanal', r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
@@ -1947,7 +1983,10 @@ def r_treiber_kanal(L):   # SYSCHECK_V68 TREIBER_KANAL_V1 + V69 + V70, Gruppe B 
     da = any(js(a).startswith('Die Vorgabe aus dem Plan kommt nicht an') for a in L.riegel_liste('befunde'))
     u70 = L.u70()
     out = []
+    kaputt = js((L.extra.get('sperre_lage') or {}).get('kaputt') or SPERRE_WP_KAPUTT)
     for x in tl:
+        if not kaputt.startswith(SPERRE_WP_KAPUTT) and isinstance(x, dict) and x.get('art') == 'app' and _fremd(L):   # ZEUGE_APP_V1: warum nichts stellt, sagt schon vorgabe_fehlt
+            continue
         if not (isinstance(x, dict) and isinstance(x.get('text'), str) and len(x.get('text')) > 0):
             out.append('Vorgabe aus dem Plan: ein Eintrag des Zeugen ist nicht lesbar -- ob die Geraete ihr folgen, ist unklar (platte.py PLATTE_V8)')
             continue
@@ -1967,7 +2006,7 @@ def r_treiber_kanal(L):   # SYSCHECK_V68 TREIBER_KANAL_V1 + V69 + V70, Gruppe B 
 
 
 EVCC_AUTOMATIK = {'battery': 'den Hausakku automatisch', 'full': 'den Hausakku und die Wallbox automatisch'}
-EVCC_MODUS = {'normal': 'auf frei', 'hold': 'auf halten', 'charge': 'auf laden', 'holdcharge': 'auf halten und laden', 'discharge': 'auf entladen'}
+EVCC_MODUS = {'normal': 'auf frei', 'hold': 'auf halten', 'charge': 'auf laden', 'holdcharge': 'auf halten und laden', 'holddischarge': 'auf halten', 'discharge': 'auf entladen'}
 
 
 # EVCC_ABGLEICH_V1 (24.12.2026): am fremden Haus gibt es den Zeugen platte.py nicht. Dort liest die App evcc alle 5 min selbst (basis/evcc_quelle.py, Zustand evcc.abgleich); fuehrt sie den
@@ -2007,7 +2046,7 @@ def evcc_abgleich_lesen(L, katalog, home, steller_home):
                 return katalog.A.stellweg(sw).get('steller')
             except Exception:   # noqa: BLE001 -- diesen Stellweg gibt es hier nicht
                 return None
-        out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku'), 'auto': wer('auto') == 'evcc', 'preisgrenze': _preisgrenze_mensch(a, steller_home),
+        out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku') and not (NUR_GEWOLLT and not_aus_art(home)), 'auto': wer('auto') == 'evcc', 'preisgrenze': _preisgrenze_mensch(a, steller_home),
                'hut': dict({k: a.get(k) for k in ('steuerbar', 'optimizer', 'automatik', 'netzlade_grenze', 'entladesperre', 'modus_extern', 'netz_entladen', 'netz_entlade_grenze')}, status=js(z.state), stand=a['stand']),
                'preis': None, 'pv': None}
     except Exception:   # noqa: BLE001
@@ -3246,6 +3285,25 @@ SPEICHER_NACHLADEN = True   # WAECHTER_V9: Rueckweg sed -i 's/^SPEICHER_NACHLADE
 NACHLADEN_BEFUND = 'Nachladen wirkt nicht'   # WAECHTER_V9: das Wort des Verteilers (vt_03 _SS_TEXT_WIRKT, Anfang)
 
 
+LEGIO_MELDEN = True   # LEGIO_MELDEN_V1 (Paket 58): Rueckweg sed -i 's/^LEGIO_MELDEN = True/LEGIO_MELDEN = False/' motor/waechter.py
+
+
+@regel('legionellen', r'^Lauf gegen Legionellen ')
+def r_legionellen(L):   # LEGIO_MELDEN_V1: der Plan (Attribut legionellen_offen) nennt Laeufe, die einen Tag ueber der Frist noch nicht gemessen sind oder trotz Heizens nicht heiss genug werden
+    v = L.z(L.n('aus.verteiler')) if LEGIO_MELDEN else None
+    x = v.attributes.get('legionellen_offen') if v is not None else None
+    out = []
+    for e in x if ist_liste(x) else []:
+        if not isinstance(e, dict):
+            continue
+        n, t = js(e.get('name'))[:40], ts(e.get('seit'), 0)
+        if e.get('grund') == 'kalt':
+            out.append('Lauf gegen Legionellen ohne Erfolg (' + n + '): das Wasser wird trotz langen Heizens nicht heiss genug. Steht der Regler am Geraet hoch genug, und misst der Fuehler richtig?')
+        elif t:
+            out.append('Lauf gegen Legionellen ueberfaellig (' + n + ') seit ' + tsc(t, '%d.%m.') + ': bisher ist nicht gemessen, dass das Wasser heiss genug war. Pruefe Schalter und Fuehler.')
+    return out
+
+
 @regel('speicher_nachladen', r'^Speicher-Nachladen wirkt nicht')
 def r_speicher_nachladen(L):   # WAECHTER_V9 (Verteiler V141 NACHLADEN_V1): nur der Befund des Verteilers, je Kanal ein Text
     if not SPEICHER_NACHLADEN:
@@ -3752,6 +3810,55 @@ def formel_paare(g, L):   # FORMEL_ZEUGE_V1
     return out
 
 
+NUR_GEWOLLT = True   # NUR_GEWOLLT_V1 (26.12.2026). Rueckweg: False
+NUR_GEWOLLT_STILL = re.compile('(?!FEHLER)|FEHLER: (Geraet nicht lesbar|Normalzustand nicht stellbar|Standort|FEHLER: )')   # hier las oder rechnete der Treiber nur; was beim Stellen oder Zuruecknehmen scheitert, wird immer gemeldet
+
+
+def nicht_gewollt(L, g, evcc=False):
+    """NUR_GEWOLLT_V1: True, wenn die App das Geraet g gerade gar nicht stellen soll -- "Nur zeigen", Not-Aus oder noch nicht eingeschaltet (g['scharf'] ausdruecklich False, keine alte Regel in HA).
+    Dann kann es dem Plan nicht folgen, und das ist kein Befund; was beim Einschalten stoert, steht dort und unter "Zugaenge der App". Steht dort aber noch ein Wert der App (g['eigen']),
+    bleibt jede Meldung: niemand sonst sagte, dass er nicht zurueckgeht. evcc: ein Stellweg ueber evcc, dort haelt der Not-Aus auch die Waermepumpe an (motor.py _wp_not_aus_frei)."""
+    ruht = bool((L.extra.get('sperre_lage') or {}).get('ruht')) if evcc else geraet_ruht(L, g)
+    return NUR_GEWOLLT and not g.get('eigen') and (ruht or g.get('scharf') is False and not g.get('ha_regel'))
+
+
+def eigen_steht(heim_, sw, home=None):   # NUR_GEWOLLT_V1
+    """-> True, wenn am Geraet noch ein Wert der App stehen kann. Ueber evcc (home None) nennt ihn der Treiber in <heim_>/treiber/<sw>/zustand.json genau; bei jedem anderen Geraet gilt es, sobald
+    die App dort je stellen konnte: ein Eintrag in scharf.json (auch false), ein Schalt-Test (auch gescheitert) oder die Freigabe des Treibers. Unlesbar: True. Wirft nie."""
+    try:
+        d = os.path.join(heim_, 'treiber', sw)
+        if home is not None:
+            import glob
+            if any(os.path.lexists(os.path.join(d, n)) for n in ('SCHARF_OK', 'test.json')):
+                return True
+            p = os.path.join(home, 'motor', SCHARF_DATEI)
+            for q in ([p] if os.path.lexists(p) else []) + glob.glob(os.path.join(home, 'einrichtung', 'stellweg_test', '*.json')):
+                with open(q, encoding='utf-8') as f:
+                    z = json.load(f)
+                if sw in z['stellwege'] if q == p else z.get('stellweg') == sw:
+                    return True
+            return False
+        p = os.path.join(d, 'test.json')
+        if os.path.lexists(p):   # ein Schalt-Test, der laeuft oder nicht zurueckstellen konnte
+            with open(p, encoding='utf-8') as f:
+                if json.load(f).get('gesendet'):
+                    return True
+        p = os.path.join(d, 'zustand.json')
+        if not os.path.lexists(p):
+            return False
+        with open(p, encoding='utf-8') as f:
+            z = json.load(f)
+        if sw == 'sg_ready':
+            w = z.get('waerme') or {}
+            return 'now' in (w.get('wir'), w.get('gesendet'))
+        if sw == 'evcc_rahmen':
+            w = z.get('rahmen') or {}
+            return any(w.get(n) for n in ('wir', 'gesendet', 'preis', 'preis_weg'))
+        return bool(z.get('evcc_modus') or z.get('evcc_geplant'))
+    except Exception:   # noqa: BLE001
+        return True
+
+
 def geraet_niemand(g, jetzt):   # NIEMAND_STELLT_V1
     """Geraet g -> True, wenn sein Kanal frisch ist, kein FEHLER meldet, die alte HA-Regel aus ist (Status ohne FREMD:) und der Treiber nicht scharf lief. NIEMAND_NUR_GEWOLLT_V1:
     nur, wo jemand es stellen sollte -- eine alte Regel gibt es, oder der Nutzer hat es fuer die App eingeschaltet. Angelegt und noch nicht eingeschaltet ist kein Fehler."""
@@ -3833,7 +3940,10 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
             out.append('Geraetekanal ' + i + ' alt: ' + (js(ii((L.jetzt - t) / 60)) + ' min' if t > 0 else 'ohne Zeitstempel') + ' (' + nm + ') -- der Treiber der App laeuft nicht')
             continue
         st = js(k.get('status'))
-        if st.startswith('FEHLER'):
+        still = nicht_gewollt(L, g)
+        if still and NUR_GEWOLLT_STILL.match(st):   # NUR_GEWOLLT_V1
+            pass
+        elif st.startswith('FEHLER'):
             out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): ' + st[6:].lstrip(': ')[:120])
         elif st.startswith('ABGELEHNT') and ' kann der Treiber ' in st:   # ABGELEHNT_SICHTBAR_V1 (P1-B40): der Plan will etwas, das der Treiber nicht versteht -- das Geraet steht, und bisher sagte es niemand
             out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): der Plan wird abgelehnt, ' + st[9:].lstrip(': ')[:100])
@@ -3856,7 +3966,7 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
                 if a != v and seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:
                     out.append('Geraeteformel ' + i + ' ' + teil + ': App ' + ('an' if a else 'aus') + ', Vorlage ' + ('an' if v else 'aus') + ' seit ' +
                                js(ii((L.jetzt - seit) / 60)) + ' min (' + nm + ') -- die Formel der App weicht vom stillen Zeugen ab')
-        if geraet_fuehler(k):   # FUEHLER_FEHLT_V1
+        if geraet_fuehler(k) and not still:   # FUEHLER_FEHLT_V1
             falt = L.vorher.get(GERAET_FUEHLER_MERKER) if isinstance(L.vorher.get(GERAET_FUEHLER_MERKER), dict) else {}
             seit = ts(falt.get(i), 0)
             if seit > 0 and L.jetzt - seit > GERAET_FUEHLER_MIN * 60:
@@ -3882,6 +3992,8 @@ def evcc_kanal_stand(L):   # EVCC_KANAL_V1
         v = alt.get(sw) if isinstance(alt.get(sw), dict) else {}
         seit = _eingang_zahl(v.get('seit'))
         seit = seit if seit and seit <= L.jetzt else None
+        if nicht_gewollt(L, g, True) and (not isinstance(k, dict) or not -60 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S or NUR_GEWOLLT_STILL.match(js(k.get('status')))):   # NUR_GEWOLLT_V1
+            continue
         if not isinstance(k, dict):
             if g.get('kanal_grund') == 'fehlt' and seit is None and geraet_neu(L, 'evcc_' + sw):
                 continue
@@ -4192,7 +4304,7 @@ def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
         k, g = GT.kanal_lesen(sh, e['stellweg']) if e.get('app') else (None, 'Standort sperrt das Geraet: %s' % (e.get('grund') or '-')[:80])
         out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g,
                     'ha_regel': [a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # UMSCHALT_STAND_V1
-                    'scharf': bool(e.get('app')) and scharf_eintrag(home, e['stellweg'])})
+                    'scharf': bool(e.get('app')) and scharf_eintrag(home, e['stellweg']), 'eigen': eigen_steht(sh, e['stellweg'], home or heim())})   # NUR_GEWOLLT_V1
         if TEST_FRIST and out[-1]['scharf']:   # TEST_FRIST_V1: der juengste bestandene Schalt-Test (nur fuer scharfe Geraete gelesen)
             out[-1]['test_mtime'] = test_jung(home, e['stellweg'], GT.STELLER_APP, time.time())
         if LADESCHALTER_KANAL:   # WAECHTER_V10 LADESCHALTER_KANAL_V1: der Ladeschalter eines Speichers (ziel.speicher, genau ein Kontakt switch.*)
@@ -4237,8 +4349,22 @@ def rahmen_steht(katalog, home, k, jetzt):   # RAHMEN_WARTET_V1
         return False
 
 
+def evcc_an(katalog, home):   # NUR_GEWOLLT_V1
+    """-> {Stellweg ueber evcc, den die App stellen soll}: der Nutzer hat ihn eingeschaltet, oder (Waermepumpe, Autoladen) ohne Eintrag nach dem ersten bestandenen Schalt-Test. None: nicht lesbar"""
+    try:
+        home, S_ = home or heim(), {}
+        gesperrt, p = katalog.A.nicht_scharf() or {}, os.path.join(home, 'motor', SCHARF_DATEI)
+        if os.path.lexists(p):
+            with open(p, encoding='utf-8') as f:
+                S_ = dict(json.load(f)['stellwege'])
+        return {sw for sw in EVCC_KANAL_NAMEN if sw not in gesperrt and
+                (S_[sw].get('scharf') is True if S_.get(sw) else sw != 'hausakku' and test_jung(home, sw, 'eigen' if sw == 'evcc_rahmen' else 'evcc', time.time(), 3650) is not None)}
+    except Exception:   # noqa: BLE001 -- im Zweifel melden wie bisher
+        return None
+
+
 def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
-    """-> [{stellweg, kanal, kanal_grund}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft oder laufen muesste).
+    """-> [{stellweg, kanal, kanal_grund, scharf (NUR_GEWOLLT_V1; None: unbekannt)}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft oder laufen muesste).
     Wirft nie."""
     out = []
     if not EVCC_KANAL or katalog is None:
@@ -4250,6 +4376,7 @@ def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
         from basis import geraete_tabelle as GT
         sh = os.environ.get('MOTOR_STELLER_HOME') or ''
         sh = sh if os.path.isabs(sh) else home
+        an = evcc_an(katalog, home)
         for sw in EVCC_KANAL_NAMEN:
             try:
                 w = katalog.A.stellweg(sw).get('steller')
@@ -4259,7 +4386,7 @@ def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
                 continue
             k, g = GT.kanal_lesen(sh, sw)
             if sw != 'evcc_rahmen' or isinstance(k, dict) and k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein' or rahmen_steht(katalog, home, k, time.time()):
-                out.append({'stellweg': sw, 'kanal': k, 'kanal_grund': g})
+                out.append({'stellweg': sw, 'kanal': k, 'kanal_grund': g, 'scharf': None if an is None else sw in an or sw == 'evcc_rahmen', 'eigen': eigen_steht(sh, sw)})
     except Exception:   # noqa: BLE001 -- ohne lesbaren Standort wie bisher
         return []
     return out
@@ -4750,8 +4877,14 @@ def h_zeuge_fehler(L):   # SYSCHECK_V57, V62, V68
                     ('treiber_status', 'Ob die Geraete der Vorgabe aus dem Plan folgen, ist nicht pruefbar: ', 'PLATTE_V8')):
         s = js(p.attributes.get(a))
         if s.startswith('FEHLER'):
-            out.append(t + s[:120] + ' (platte.py ' + v + ')')
+            out.append(t + s[:120] + ('' if _fremd(L) else ' (platte.py ' + v + ')'))
     return out
+
+
+@hinweis('h_notabschaltung', r'^.*: Ob der Schalter noch von selbst ausgeht')
+def h_notabschaltung(L):   # ZEUGE_APP_V1
+    return list(dict.fromkeys(js(x.get('name'))[:30] + ': Ob der Schalter noch von selbst ausgeht, wenn Home Assistant ausfaellt, ist seit ueber einem Tag nicht pruefbar (' + js(x.get('grund'))[:60] + ')'
+                              for x in L.extra.get('notabschaltung') or [] if isinstance(x, dict) and x.get('blind')))
 
 
 @hinweis('h_evcc', r'^Ob evcc den Hausakku mitsteuert, ist nicht pruefbar', r'^evcc (nicht lesbar|antwortet unvollstaendig)')
@@ -5680,6 +5813,45 @@ def ha_vorlage(text):
     return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).vorlage(text)
 
 
+ZEUGE_APP = True   # ZEUGE_APP_V1 (25.12.2026). Rueckweg: sed -i 's/^ZEUGE_APP = True/ZEUGE_APP = False/' motor/waechter.py (dann zaehlt wieder nur der Sensor des Rechners)
+
+
+def zeuge_app(home, steller_home, jetzt, katalog, geraete, frage=None, hole=None):
+    """ZEUGE_APP_V1: was die App an einem Haus ohne Rechner selbst misst -> {'zeuge', 'notabschaltung', 'platz_gb'} (basis/zeuge.py). Wirft nie."""
+    out = {}
+    try:
+        oben = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if oben not in sys.path:
+            sys.path.insert(0, oben)
+        from basis import zeuge as Z
+        j = dt.datetime.fromtimestamp(jetzt).astimezone()
+        k = Z.kanaele(home, steller_home, j)
+        out['stellt_akku'] = bool(k['eingerichtet'])
+        out['zeuge'] = {'publiziert_um': j.isoformat(timespec='seconds'), 'treiber_status': k['treiber_status'], 'treiber_befunde': k['treiber_befunde']}
+        sp = Z.sperre(home, k['eingerichtet'])
+        if sp is not None:
+            out['zeuge']['sperre'] = sp
+        out['platz_gb'] = Z.platz(home)
+        S_, sg = [], set()
+        for g in geraete or []:
+            try:   # nur was die App stellt und wo ein Weiterlaufen schadet: Heizung, Heizstab, Waermepumpe -- nicht Luefter und Pumpe
+                from basis import treiber_geraet as TG
+                b = katalog.A.geraet(g['id'])
+                if g.get('scharf') is not True or TG.nachladbar(b) or (b.get('schalten') or {}).get('art') == 'fernstart':
+                    continue
+                for x in (b.get('schalten') or {}).get('kontakte') or []:
+                    if js(x.get('entity')).startswith('switch.'):
+                        S_.append({'entity': x['entity'], 'name': js(g.get('name') or g['id'])})
+                        if g.get('stellweg') == 'sg_ready':
+                            sg.add(x['entity'])
+            except Exception:   # noqa: BLE001 -- ein kaputtes Geraet haelt die anderen nicht auf
+                continue
+        out['notabschaltung'] = [dict(x, sg=x['entity'] in sg) for x in Z.notabschaltung(home, jetzt, S_, frage or ha_vorlage, hole)]
+    except Exception:   # noqa: BLE001
+        pass
+    return out
+
+
 def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None, geraete=None, env=None):
     """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog/ce fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
     home = home or heim()
@@ -5770,6 +5942,12 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     ea_ = evcc_abgleich_lesen(L0, katalog, home, sh_ if os.path.isabs(sh_) else home)
     if ea_:
         ex_['evcc_abgleich'] = ea_   # EVCC_ABGLEICH_V1
+    if ZEUGE_APP and wer_ == 'integration':
+        ex_.update(zeuge_app(home, sh_ if os.path.isabs(sh_) else home, jetzt, katalog, ge_, ce))   # ZEUGE_APP_V1
+        if not (ge_ or ek_) and ex_.pop('stellt_akku', False):   # ein Haus nur mit Akku am Wechselrichter: auch dort kann eine der Sperr-Dateien kaputt sein
+            sk_ = sperre_lage(home, False)
+            if sk_:
+                ex_['sperre_lage'] = sk_
     L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra=ex_)
     L.melder = wer_   # OHNE_RECHNER_V1
     L.evcc_da = (os.environ if env is None else env).get('ES_EVCC') != 'nein'   # start.py: gibt es eine evcc-Adresse?
@@ -6494,10 +6672,14 @@ def selbsttest_evcc_abgleich(ck, tmp, j):   # EVCC_ABGLEICH_V1
     np_ = lambda x: _wirft_nichtda(lambda: r_evcc_hut(x[1]))
     an = {'batteryDischargeControl': True}
     x = lies(**an); ck(x[0]['akku'] is True and x[0]['auto'] is True and x[0]['preis'] is None and x[0]['pv'] is None and 'evcc sperrt das Entladen' in ''.join(texte(r_evcc_hut, x)), 'evcc_abgleich: am fremden Haus ohne Rechner meldet dieselbe Regel die Entladesperre (%s)' % x[0])
-    ck([len(texte(r_evcc_hut, lies(**k))) for k in ({}, {'batteryGridChargeLimit': 0.0}, {'optimizer': True, 'optimizerAutomatic': 'battery'}, {'optimizer': True}, {'batteryModeExternal': 'hold'}, dict(an, battery={'devices': [{'controllable': False}]}))] == [0, 1, 1, 0, 1, 0],
+    ck([len(texte(r_evcc_hut, lies(**k))) for k in ({}, {'batteryGridChargeLimit': 0.0}, {'optimizer': True, 'optimizerAutomatic': 'battery'}, {'optimizer': True}, {'batteryModeExternal': 'hold'}, dict(an, battery={'devices': [{'controllable': False}]}))] == [0, 1, 1, 0, 1, 0] and 'auf halten' in ''.join(texte(r_evcc_hut, lies(batteryModeExternal='holddischarge'))),
        'evcc_abgleich: Netzladen, Automatik, ein anderes Programm; nicht, wenn evcc den Akku nicht stellen kann')
     ck([texte(r_evcc_hut, lies(**dict(an, **k))) for k in ({'steller': 'evcc'}, {'steller': 'niemand'}, {'steller': None}, {'scharf': False})] == [[]] * 4 or [np_(lies(**dict(an, **k))) for k in ({'steller': 'evcc'}, {'steller': 'niemand'}, {'steller': None}, {'scharf': False})] == [True] * 4,
        'evcc_abgleich: stellt die App den Akku ueber evcc, gar nicht oder noch nicht, steuern nicht zwei')
+    with open(os.path.join(h, 'motor', 'not_aus.json'), 'w') as f:
+        json.dump({'fassung': 'NOT_AUS_V1', 'art': 'nur_zeigen', 'seit': iso(j - 60)}, f)
+    x = lies(**an)[0]; os.remove(os.path.join(h, 'motor', 'not_aus.json'))
+    ck(x['akku'] is False and lies(**an)[0]['akku'] is True, 'NUR_GEWOLLT_V1: in "Nur zeigen" steuern nicht zwei am Akku')
     plan()
     ck(lies()[0]['preis'] == {'art': None, 'evcc_ct': lies()[0]['preis']['app_ct'], 'app_ct': lies()[0]['preis']['app_ct'], 'mehr_ct': 0.0, 'viertel': 120} and texte(h_evcc_preis, lies()) == [], 'evcc_abgleich: gleicher Preis, verglichen nur, was die App wirklich kennt (%s)' % lies()[0]['preis'])
     t = [texte(h_evcc_preis, lies(minus=14.0, **k)) for k in ({}, {'auto': 'ha_profil'}, {'loadpoints': [{'title': 'A'}]})]
@@ -6813,6 +6995,54 @@ def selbsttest_fremd_klar(ck, tmp, j):   # FREMD_KLAR_V1
     if os.path.exists(p):
         os.remove(p)
     ck(er[0][0] == [] and len(er[0][1]) == 1 and len(er[1][0]) == 1 and er[1][1] == [], 'FREMD_KLAR: zehn Minuten nach dem Uebernehmen ein Hinweis, nach einer Stunde der Befund (%s)' % er)
+
+
+def selbsttest_zeuge_app(ck, tmp, j):   # ZEUGE_APP_V1
+    """der ganze Lauf: Auskunft der App, scharf.json und ein Schalter -> Befunde; mit Rechner oder Schalter aus nichts davon"""
+    kontakt = 'switch' + '.wp'
+
+    class A(KatAttrappe):
+        def geraet(self, i):
+            return {'wp': {'ziel': {'art': 'waerme_speichern'}, 'schalten': {'kontakte': [{'entity': kontakt}]}},
+                    'lu': {'ziel': {'art': 'waerme_verschieben'}, 'schalten': {'kontakte': [{'entity': kontakt + '_luefter'}]}}}[i]
+    G = lambda k_, h_: [{'id': i, 'name': n, 'stellweg': sw, 'kanal': None, 'kanal_grund': 'x', 'scharf': s_} for i, n, sw, s_ in   # noqa: E731
+                        (('fehlt', 'F', 'ding_f', True), ('wp', 'Waermepumpe', 'sg_ready', True), ('lu', 'Luefter', 'ding_lu', True))]
+    h, kat, zeit = os.path.join(tmp, 'zeuge_app'), Katalog(A()), [1200.0]
+    os.makedirs(os.path.join(h, 'motor'))
+    iso_ = lambda t: dt.datetime.fromtimestamp(t).astimezone().isoformat()   # noqa: E731
+    gefragt, vf = [], []
+
+    def frage(t):
+        gefragt.append(t)
+        return json.dumps([[kontakt, 'Shelly', 'http://shelly-a.local']]) if 'manufacturer' in t else '{}'
+    from basis import zeuge as Z
+    alt, sp = Z._hole, fall_spec({}, TAB_TEST)
+    Z._hole = lambda u: {'type': 'x'} if u.endswith('/shelly') else {'relays': [{'auto_off': zeit[0]}]}
+
+    def takt(k, kanal_alter, wer='nein', an=True, G=G):
+        t = j + 300 * k
+        with open(os.path.join(h, 'stellwege.json'), 'w') as f:
+            json.dump({'fassung': 'APP_STELLWEGE_V1', 'stand': iso_(t - 60), 'stellwege': {'hausakku': {'eingerichtet': True, 'scharf': an, 'gesperrt': False, 'kanal': {
+                'status': 'OK: x', 'stand': iso_(t - kanal_alter * 60), 'betrieb': 'scharf'}}}}, f)
+        d, _ = lauf(home=h, jetzt=t, lies=lambda: baue_zustaende(sp, t, TAB_TEST, kat), namen=TAB_TEST, katalog=kat, ce=frage, setze=lambda *a: None, frei=False, geraete=G, env={'ES_IN_APP': '1', 'ES_RECHNER': wer})
+        vf.append(d['regeln']['vorgabe_fehlt']['texte'])
+        return [d['regeln'][x]['texte'][:1] for x in ('treiber_kanal', 'notabschaltung')] + [d['regeln']['platz']['befund'] == 'nein']
+    try:
+        ck(takt(0, 5) == [[], [], True] and 'luefter' not in ' '.join(gefragt), 'ZEUGE_APP: gesund still, der Luefter wird nicht gefragt')
+        zeit[0] = 0.0
+        a, b = takt(7, 50)[:2]
+        ck(a and a[0].startswith('Hausakku: ob die Vorgabe') and b and 'Der Schalter geht nicht mehr' in b[0], 'ZEUGE_APP: Manager steht, Notabschaltung weg (%s)' % [a, b])
+        ck(takt(8, 50, 'ja')[:2] == [[], []], 'ZEUGE_APP: mit Rechner meldet nur er')
+        a = takt(9, 5, an=False)[0]
+        ck(a and 'stellt aber nicht' in a[0], 'ZEUGE_APP: ohne Eintrag in scharf.json heisst eingeschaltet (%s)' % a)
+        with open(os.path.join(h, 'motor', SCHARF_DATEI), 'w') as f:
+            f.write('kaputt')
+        ck(takt(10, 5, an=False, G=lambda k_, h_: None)[0] == [] and vf[-1] and vf[-1][0].startswith('Die App stellt nichts mehr'), 'ZEUGE_APP: Haus nur mit Akku, Sperr-Datei kaputt: ein Befund (%s)' % vf[-1:])
+        globals()['ZEUGE_APP'] = False
+        ck(takt(11, 50)[:2] == [[], []], 'ZEUGE_APP aus: wie vorher')
+    finally:
+        globals()['ZEUGE_APP'] = True
+        Z._hole = alt
 
 
 def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
@@ -7467,7 +7697,7 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
             os.environ.pop('MOTOR_STELLER_HOME', None)
         else:
             os.environ['MOTOR_STELLER_HOME'] = alt_sh
-    ck(isinstance(gl, list) and [g_['id'] for g_ in gl] == ['a', 'b'] and gl[0]['kanal'] == {'status': 'OK', 'stand': I(-30)} and gl[1]['kanal'] is None
+    ck(isinstance(gl, list) and [g_['id'] for g_ in gl] == ['a', 'b'] and [g_['eigen'] for g_ in gl] == [False, False] and gl[0]['kanal'] == {'status': 'OK', 'stand': I(-30)} and gl[1]['kanal'] is None
        and 'Standort sperrt' in gl[1]['kanal_grund'], 'geraete_lesen: Steller ha_profil (auch gesperrt, dann ohne Kanal), Kanal im Steller-Heim, WP (eigen) nicht (%s)' % gl)
     ck(geraete_lesen(Katalog(KatAttrappe()), tmp) is None and geraete_lesen(None, tmp) is None, 'geraete_lesen ohne lesbaren Standort: None (Regel nicht in der Liste)')
     ck('zeugen' not in gl[0], 'FORMEL_ZEUGE_V1: basis.anlage ohne geraet() -> keine Zeugen')
@@ -7520,6 +7750,70 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     geraete_regel(False)
 
 
+def selbsttest_nur_gewollt(ck, sh, SA, K, r, WEG, Q, satz_):   # NUR_GEWOLLT_V1
+    """an einem neuen Haus in "Nur zeigen" stand "Hausakku folgt dem Plan nicht", obwohl die App noch nichts stellen darf"""
+    wp, ak, ra = 'sg_ready', 'hausakku', 'evcc_rahmen'
+    mo, te, ALT = os.path.join(sh, 'motor'), os.path.join(sh, 'einrichtung', 'stellweg_test'), [WEG, Q['opt'], Q['hand'], Q['pv'], Q['ruhe'], 'FEHLER: Geraet nicht lesbar: RuntimeError: kein Waerme-Ladepunkt in evcc -- nichts geschrieben']
+    os.makedirs(mo, exist_ok=True); os.makedirs(te, exist_ok=True)
+    A_ = SA({wp: 'evcc', ak: 'evcc'}); A_.nicht_scharf = lambda: {}
+
+    def gelesen(scharf=None, test=False, zu=None):   # -> {Stellweg: soll ihn die App stellen}, ueber die echten Dateien
+        for p_ in (os.path.join(mo, SCHARF_DATEI), os.path.join(te, 'w.json')):
+            if os.path.exists(p_):
+                os.remove(p_)
+        if scharf is not None:
+            with open(os.path.join(mo, SCHARF_DATEI), 'w') as f:
+                f.write(scharf if isinstance(scharf, str) else json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {n: {'scharf': w} for n, w in scharf.items()}}))
+        if test:
+            for n in (wp, ak):
+                with open(os.path.join(te, n + '.json'), 'w') as f:
+                    json.dump({'fassung': TEST_FASSUNG, 'ergebnis': 'bestanden', 'stellweg': n, 'steller': 'evcc'}, f)
+        A_.nicht_scharf = lambda: zu or {}
+        x = {g['stellweg']: g['scharf'] for g in evcc_kanaele_lesen(Katalog(A_), sh)}
+        for n in (wp, ak):
+            if os.path.exists(os.path.join(te, n + '.json')):
+                os.remove(os.path.join(te, n + '.json'))
+        return [x.get(wp), x.get(ak)]
+    g = [gelesen(), gelesen(test=True), gelesen({ak: True, wp: False}, test=True), gelesen({ak: False}), gelesen({ak: True, wp: True}, zu={wp: 'x'}), gelesen('kaputt')]
+    ck(g == [[False, False], [True, False], [False, True], [False, False], [False, True], [None, None]], 'NUR_GEWOLLT_V1: wer eingeschaltet ist, steht in den Dateien der App; unlesbar gilt nicht als aus (%s)' % g)
+    aus = lambda sw, st, an=False, **k: dict(K(sw, st, **k), scharf=an)   # noqa: E731
+    ck([r([aus(sw, st)]) for sw in (ak, wp, ra) for st in ALT] == [[]] * 18 and r([aus(ak, 'OK', alter=400)]) == r([aus(ak, 'OK', grund='fehlt')]) == [], 'NUR_GEWOLLT_V1: noch nicht eingeschaltet -> kein Befund')
+    ck(r([aus(ak, Q['opt'], True)]) == satz_('Hausakku', EVCC_KANAL_WORTE[2][1]) and len(r([aus(ak, Q['opt'], None)])) == 1 and len(r([aus(ak, 'OK', True, alter=400)])) == 1, 'NUR_GEWOLLT_V1: eingeschaltet oder unbekannt -> gemeldet wie bisher')
+    ck(r([aus(ak, Q['opt'], True), aus(wp, WEG)]) == satz_('Hausakku', EVCC_KANAL_WORTE[2][1]), 'NUR_GEWOLLT_V1: nur das eingeschaltete Geraet wird genannt')
+    sicher = ['FEHLER: Schreiben: x', 'FEHLER: Zuruecklesen: x', 'FEHLER: Beenden: x', 'FEHLER: NICHT SCHARF: x -- Zuruecknehmen gescheitert: y', 'FEHLER: evcc traegt unseren Modus hold seit 90 s ohne Erneuern -- nicht geheilt (Schatten)']
+    ck([len(r([aus(ak, st)])) for st in sicher] == [1] * 5, 'NUR_GEWOLLT_V1: scheitert das Zuruecknehmen, wird es auch dann gemeldet (%s)' % [r([aus(ak, st)]) for st in sicher])
+    zeigt = [[len(r([aus(sw, Q['opt'], True)], ruht=ru)) for sw in (ak, wp)] for ru in ('alle', 'not_aus', None)]
+    ck(zeigt == [[0, 0], [0, 0], [1, 1]] and len(r([aus(ak, sicher[0], True)], ruht='alle')) == 1, 'NUR_GEWOLLT_V1: "Nur zeigen" und der Not-Aus halten hier alles an (%s)' % zeigt)
+    bad = lambda st, an, alt=(), ru=None, **k: r([], ruht=ru, ge=[dict({'id': 'bad', 'name': 'Bad', 'stellweg': 'ding_bad', 'kanal_grund': None, 'scharf': an, 'ha_regel': list(alt)}, kanal=dict(K('x', st)['kanal'], **k))])   # noqa: E731
+    nl, ab = 'FEHLER: Geraet nicht lesbar: x', 'ABGELEHNT: x kann der Treiber nicht'
+    ck([len(r([dict(aus(sw, st, **k), eigen=True)], ruht=ru)) for sw in (ak, wp) for ru in (None, 'alle') for st, k in ((WEG, {}), (Q['opt'], {}), ('OK', {'alter': 400}), ('OK', {'grund': 'fehlt'}))] == [1] * 16,
+       'NUR_GEWOLLT_V1: steht noch ein Wert der App, bleibt jede Meldung')
+
+    def merker(sw, z=None, roh=None, wo=None, home=False):   # ueber die echten Dateien
+        with tempfile.TemporaryDirectory(dir=sh) as h_:
+            q = os.path.join(h_, wo or os.path.join('treiber', sw, 'zustand.json'))
+            os.makedirs(os.path.dirname(q))
+            if z is not None or roh is not None:
+                with open(q, 'w') as f:
+                    f.write(roh if roh is not None else json.dumps(z))
+            return eigen_steht(h_, sw, h_ if home else None)
+    SF, TF, dx = 'motor/' + SCHARF_DATEI, 'einrichtung/stellweg_test/t.json', 'ding_x'
+    m = [merker(wp), merker(wp, {'waerme': {'wir': 'off', 'gesendet': None}}), merker(ak, {'evcc_modus': None}), merker(ra, {'rahmen': {'wir': None}}), merker(dx, {'zuletzt': {}}, home=True),
+         merker(wp, {'gesendet': None}, wo='treiber/sg_ready/test.json'), merker(dx, {'stellwege': {'ding_y': {'scharf': True}}}, wo=SF, home=True), merker(dx, {'stellweg': 'ding_y'}, wo=TF, home=True)]
+    n = [merker(wp, {'waerme': {'wir': 'now'}}), merker(wp, {'waerme': {'wir': None, 'gesendet': 'now'}}), merker(ak, {'evcc_modus': 'hold'}), merker(ak, {'evcc_geplant': {'modus': 'hold'}}), merker(ra, {'rahmen': {'wir': {'prio': 50}}}),
+         merker(ra, {'rahmen': {'preis': {'1': {}}}}), merker(wp, roh='{'), merker(dx, {'stellwege': {dx: {'scharf': False}}}, wo=SF, home=True), merker(dx, {'stellweg': dx, 'ergebnis': 'gescheitert'}, wo=TF, home=True),
+         merker(wp, {'gesendet': 'now'}, wo='treiber/sg_ready/test.json'), merker(dx, roh='{', wo=SF, home=True), merker(dx, {}, wo='treiber/ding_x/SCHARF_OK', home=True)]
+    ck(m == [False] * 8 and n == [True] * 12, 'NUR_GEWOLLT_V1: wo noch ein Wert der App stehen kann (%s %s)' % (m, n))
+    KP_ = os.path.join(sh, 'treiber', wp, 'zustand.json')
+    with open(KP_, 'w') as f:
+        json.dump({'waerme': {'wir': 'now'}}, f)
+    m = {g_['stellweg']: g_['eigen'] for g_ in evcc_kanaele_lesen(Katalog(A_), sh)}
+    os.remove(KP_)
+    ck(m == {wp: True, ak: False}, 'NUR_GEWOLLT_V1: der Merker geht mit (%s)' % m)
+    ck(len(bad('FEHLER: FEHLER: Regel: x', False)) == 0 and [len(bad(st, *a)) for st in (nl, ab) for a in ((False,), (True,), (False, ['automation' + '.bad']), (True, (), 'alle'))] == [0, 1, 1, 0] * 2 and len(bad('FEHLER: RUECKZUG: x', False)) == 1,
+       'NUR_GEWOLLT_V1: dasselbe fuer jedes andere Geraet; ein gescheiterter Rueckzug bleibt')
+
+
 def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
     """folgt ein Stellweg ueber evcc dem Plan nicht, steht das nach zwei Takten im Systemcheck: eine Ursache, eine Meldung"""
     I, U = lambda d_: iso(j + d_), lambda d_: _eingang_uhr(j + d_)   # noqa: E731
@@ -7529,9 +7823,9 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
     def K(sw, status='OK', alter=30, grund=None):
         return {'stellweg': sw, 'kanal': None if grund else {'status': status, 'stand': I(-alter), 'betrieb': 'scharf'}, 'kanal_grund': grund}
 
-    def r(ks, seit=300, ge=None, evcc_da=True, neu=False, melder='rechner', eingang=None, grund=None):
+    def r(ks, seit=300, ge=None, evcc_da=True, neu=False, melder='rechner', eingang=None, grund=None, ruht=None):
         v = {EVCC_KANAL_MERKER: {k['stellweg']: dict({'seit': j - seit}, **({'grund': grund} if grund else {})) for k in ks}} if seit else {}
-        L = Lage({}, j, TAB_TEST, Katalog(KatAttrappe()), vorher=v, extra=dict({'evcc_kanaele': ks, 'uebernommen': j - (60 if neu else 9e5)}, **({'geraete': ge} if ge is not None else {})))
+        L = Lage({}, j, TAB_TEST, Katalog(KatAttrappe()), vorher=v, extra=dict({'evcc_kanaele': ks, 'uebernommen': j - (60 if neu else 9e5)}, **dict({'geraete': ge} if ge is not None else {}, **({'sperre_lage': {'ruht': ruht}} if ruht else {}))))
         L.melder, L.evcc_da = melder, evcc_da
         if eingang is not None:
             L._c['eingang'] = {'evcc_tot': eingang}
@@ -7628,6 +7922,7 @@ def selbsttest_evcc_kanal(ck, tmp, j, Zh, ce_ok):   # EVCC_KANAL_V1
         os.environ.pop('ES_EVCC')
         json.dump({'status': WEG, 'stand': I(-30), 'betrieb': 'schatten'}, open(os.path.join(sh, 'treiber', ra, 'kanal.json'), 'w'))
         ck(le(evcc_rahmen='eigen') == [] and evcc_kanaele_lesen(None, sh) == [], 'EVCC_KANAL_V1: ein Rahmen, der nicht laeuft, meldet nichts')
+        selbsttest_nur_gewollt(ck, sh, SA, K, r, WEG, Q, satz_)   # NUR_GEWOLLT_V1
         mo_, te_, KP = os.path.join(sh, 'motor'), os.path.join(sh, 'einrichtung', 'stellweg_test'), os.path.join(sh, 'treiber', ra, 'kanal.json')   # RAHMEN_WARTET_V1
         os.makedirs(mo_, exist_ok=True); os.makedirs(te_, exist_ok=True)
         SAn = SA(dict(evcc_rahmen='eigen')); SAn.nicht_scharf = lambda: {}
@@ -7869,8 +8164,23 @@ def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("if isinstance(x, dict) and getattr(self, 'melder', None) == 'integration':", "if isinstance(x, dict):", 'ZEUGE_APP_V1: zaehlt auch, wenn der Rechner meldet'),
+    ("            return Zst('', {'state': '0', 'attributes': x}), 0", "            pass", 'ZEUGE_APP_V1: niemand liest den Zeugen der App'),
+    ("    if ZEUGE_APP and wer_ == 'integration':", "    if ZEUGE_APP:", 'ZEUGE_APP_V1: zwei messen, mit Rechner'),
+    ("    p = L.z(e)   # der Sensor selbst", "    p, _ = L.platte()   # der Sensor selbst", 'ZEUGE_APP_V1: Influx des Rechners ungesehen'),
+    ("        if app and isinstance(L.extra.get('zeuge'), dict):", "        if False:", 'ZEUGE_APP_V1: rot, wenn der Rechner aus ist'),
+    ("isinstance(x, dict) and x.get('sg') for x", "isinstance(x, dict) for x", 'ZEUGE_APP_V1: der Schalter im Bad verdeckt den der Waermepumpe'),
+    ("        N += [ANZEIGE.get(x, x) for x in L.u70()['absturz'] if x not in G]", "        pass", 'ZEUGE_APP_V1: nennt die Akkus nach dem Absturz nicht'),
+    ("if not kaputt.startswith(SPERRE_WP_KAPUTT) and isinstance(x, dict)", "if False and isinstance(x, dict)", 'ZEUGE_APP_V1: kaputte Datei, zwei Meldungen'),
+    ("if not kaputt.startswith(SPERRE_WP_KAPUTT) and isinstance(x, dict)", "if (L.extra.get('sperre_lage') or {}).get('kaputt') and isinstance(x, dict)", 'ZEUGE_APP_V1: Datei der Waermepumpe kaputt, der Akku still'),
+    ("        if not (ge_ or ek_) and ex_.pop('stellt_akku', False):", "        if False:", 'ZEUGE_APP_V1: Haus nur mit Akku, kaputte Datei still'),
+    ("if g.get('scharf') is not True or TG.nachladbar(b) or", "if g.get('scharf') is not True or", 'ZEUGE_APP_V1: fragt auch den Luefter'),
+    ("isinstance(x, dict) and x.get('ab') and isnum", "isinstance(x, dict) and isnum", 'ZEUGE_APP_V1: meldet, was gilt'),
+    ("x >= S['platz_min_gb']", "x > S['platz_min_gb']", 'ZEUGE_APP_V1: Platz, Grenze'),
+    ("if isinstance(x, dict) and x.get('blind')))", "if isinstance(x, dict)))", 'ZEUGE_APP_V1: Hinweis immer'),
+    ("            except Exception:   # noqa: BLE001 -- ein kaputtes Geraet haelt die anderen nicht auf", "            except ValueError:   # noqa: BLE001 -- ein kaputtes Geraet haelt die anderen nicht auf", 'ZEUGE_APP_V1: ein kaputtes Geraet, kein Schalter geprueft'),
     ("'floor_wp', 'wunsch_eta',\n", "'floor_wp', 'wunsch_eta', 'lxc_zeuge',\n", 'ZEUGE_WEITER_V1: der Zeuge schweigt nach dem Umzug'),
-    ("    if p is None and getattr(L, 'melder', None) == 'integration':", "    if False:", 'ZEUGE_WEITER_V1: rot an jedem fremden Haus'),
+    ("if not app and L.anlauf_min() > S['anlauf_min'] else []", "if L.anlauf_min() > S['anlauf_min'] else []", 'ZEUGE_WEITER_V1: rot an jedem fremden Haus'),
     (", ('die W\\u00e4rme', g.get('waerme'))", ",", 'WAERME_MELDEN_V1: die Waerme faellt still aus'),
     ("L.jetzt - x[2] >= 86400]", "L.jetzt - x[2] >= 80000]", 'WAERME_MELDEN_V1: der Ausfall gilt zu frueh als faul'),
     ("if s and L.jetzt - s >= 86400 else []", "if s and L.jetzt - s >= 80000 else []", 'GEM_FRIST_V1: knapp gilt zu frueh als faul'),
@@ -7916,6 +8226,24 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("            gewohnt[x] = L.jetzt\n", "            pass\n", 'SCHLAF_MIT_PV_V1: schlaeft jede Nacht und meldet jede Nacht'),
     ("    return isinstance(v, dict) and bool(_eingang_zahl(v.get(name))) and (hell", "    return False and (hell", 'SCHLAF_MIT_PV_V1: die PV wacht zuerst auf'),
     ("L.jetzt - t >= GERAET_HAND_AUS_MIN * 60", "L.jetzt - t >= 0", 'HAND_AUS_V1: ein kurzes Aus meldet'),
+    ("        if nicht_gewollt(L, g, True) and (not isinstance", "        if False and (not isinstance", 'NUR_GEWOLLT_V1: Hausakku folgt dem Plan nicht, obwohl die App nichts stellen darf'),
+    ("    return NUR_GEWOLLT and not g.get('eigen') and (ruht or g.get", "    return NUR_GEWOLLT and not g.get('eigen') and (g.get", 'NUR_GEWOLLT_V1: Fehlalarm in Nur zeigen'),
+    ("g.get('scharf') is False and not g.get('ha_regel'))", "g.get('scharf') is False)", 'NUR_GEWOLLT_V1: eine alte Regel in HA gibt es noch'),
+    ("g.get('scharf') is False and not g.get('ha_regel'))", "not g.get('scharf') and not g.get('ha_regel'))", 'NUR_GEWOLLT_V1: unbekannt gilt als aus'),
+    ("re.compile('(?!FEHLER)|FEHLER: (Geraet nicht lesbar|", "re.compile('|FEHLER: (Geraet nicht lesbar|", 'NUR_GEWOLLT_V1: ein gescheitertes Zuruecknehmen bleibt still'),
+    ("NUR_GEWOLLT and not g.get('eigen') and (ruht", "NUR_GEWOLLT and (ruht", 'NUR_GEWOLLT_V1: unser Wert steht noch, und niemand meldet es'),
+    ("            return 'now' in (w.get('wir'), w.get('gesendet'))", "            return False", 'NUR_GEWOLLT_V1: die Waermepumpe laeuft weiter, und niemand meldet es'),
+    ("            return any(w.get(n) for n in ('wir', 'gesendet', 'preis', 'preis_weg'))", "            return False", 'NUR_GEWOLLT_V1: unser Rahmen steht noch'),
+    ("        return bool(z.get('evcc_modus') or z.get('evcc_geplant'))", "        return False", 'NUR_GEWOLLT_V1: unser Akku-Modus steht noch'),
+    ("                if sw in z['stellwege'] if q == p else z.get('stellweg') == sw:", "                if False:", 'NUR_GEWOLLT_V1: der Schalter steht noch auf unserem Wert'),
+    ("                if json.load(f).get('gesendet'):", "                if False:", 'NUR_GEWOLLT_V1: ein Schalt-Test liess die Waermepumpe an'),
+    ("            if any(os.path.lexists(os.path.join(d, n)) for n in ('SCHARF_OK', 'test.json')):", "            if False:", 'NUR_GEWOLLT_V1: der Treiber darf noch stellen'),
+    (", 'eigen': eigen_steht(sh, sw)})", "})", 'NUR_GEWOLLT_V1: der Merker kommt nicht an (evcc)'),
+    (", 'eigen': eigen_steht(sh, e['stellweg'], home or heim())})", "})", 'NUR_GEWOLLT_V1: der Merker kommt nicht an (Geraete)'),
+    ("(L.extra.get('sperre_lage') or {}).get('ruht')) if evcc else geraet_ruht(L, g)", "False) if evcc else geraet_ruht(L, g)", 'NUR_GEWOLLT_V1: Fehlalarm im Not-Aus'),
+    ("        if still and NUR_GEWOLLT_STILL.match(st):", "        if False:", 'NUR_GEWOLLT_V1: Fehlalarm am anderen Geraet'),
+    ("else sw != 'hausakku' and test_jung(home, sw, 'eigen'", "else test_jung(home, sw, 'eigen'", 'NUR_GEWOLLT_V1: der Hausakku geht nur von Hand an'),
+    (" and not (NUR_GEWOLLT and not_aus_art(home)),", ",", 'NUR_GEWOLLT_V1: zwei am Akku, obwohl die App nur zeigt'),
     ("/ 60 >= EVCC_KANAL_MIN\n    satz", "/ 60 >= 0\n    satz", 'EVCC_KANAL_V1: ein Aussetzer meldet sofort'),
     ("elif js(k.get('status')).startswith('BEENDET') and seit and", "elif False and seit and", 'EVCC_KANAL_STOPP_V1: ein Neustart der App loescht die Meldung'),
     ("else {'art': v[0]} if v[0] != 'fehler' else {})", "else {})", 'EVCC_KANAL_STOPP_V1: nach dem Neustart fehlt, dass evcc nicht antwortet'),
@@ -8122,7 +8450,7 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)\n    return neu\n\n\nEINRICHTUNG_GILT", "            neu[i] = iso(L.jetzt)\n    return neu\n\n\nEINRICHTUNG_GILT", 'Merker bleibt ueber die Takte'),
     ("    if an and not drin:", "    if not drin:", 'Regel nur mit Geraeten in der Liste'),
     ("    if isinstance(L.extra.get('geraete'), list):   # GERAET_ZEUGE_V1", "    if True:   # GERAET_ZEUGE_V1", 'Merker nur mit Geraeten im Stand'),
-    ("        if st.startswith('FEHLER'):", "        if st.startswith('FEHLERX'):", 'Kanal FEHLER meldet'),
+    ("        elif st.startswith('FEHLER'):", "        elif st.startswith('FEHLERX'):", 'Kanal FEHLER meldet'),
     ("        if e.get('steller') != GT.STELLER_APP or not e.get('stellweg'):", "        if not e.get('stellweg'):", 'nur Geraete mit Steller ha_profil'),
     ("            if seit > 0 and L.jetzt - seit > GERAET_FUEHLER_MIN * 60:", "            if seit > 0:", 'FUEHLER_FEHLT_V1: erst nach 180 min'),
     ("isinstance(t, dict) and any(isinstance(x, str) for x in t.values())", "False", 'FUEHLER_FEHLT_V1: meldet'),
@@ -8517,6 +8845,11 @@ FAELLE = [
     ('speicher_ladeschalter', 'an, Not-Aus seit 11 min', LS_FALL(gern=True, kontakt='on', lc=660, ab=-900, not_aus=True), ['Speicher-Ladeschalter an ohne Plan seit 11 min (Lader, ' + _LS_K + '; Not-Aus)']),
     ('speicher_ladeschalter', 'Kontakt unlesbar', LS_FALL(gern=True, kontakt='unavailable', lc=3600, ab=-900), []),
     ('speicher_ladeschalter', 'ohne Ladeschalter', {}, []),
+    ('legionellen', 'ueberfaellig', {'aus.verteiler': {'a': {'legionellen_offen': [{'name': 'Boiler', 'seit': '2026-11-08T10:00:00+01:00', 'grund': 'offen'}]}}}, ['Lauf gegen Legionellen ueberfaellig (Boiler) seit 08.11.: bisher ist nicht gemessen']),
+    ('legionellen', 'nicht heiss genug, dazu ein zweiter', {'aus.verteiler': {'a': {'legionellen_offen': [{'name': 'Bad', 'seit': '2026-11-12T10:00:00+01:00', 'grund': 'kalt'}, {'name': 'Keller', 'seit': '2026-11-08T10:00:00+01:00', 'grund': 'offen'}]}}},
+     ['Lauf gegen Legionellen ohne Erfolg (Bad): ', 'Lauf gegen Legionellen ueberfaellig (Keller) seit 08.11.']),
+    ('legionellen', 'still: keiner offen', {'aus.verteiler': {'a': {'status': 'OK'}}}, []),
+    ('legionellen', 'still: kaputtes Attribut', {'aus.verteiler': {'a': {'legionellen_offen': ['x', {'name': 'Bad'}]}}}, []),
     ('speicher_nachladen', 'wirkt nicht (Zusatzakku)', {'aus.verteiler': {'a': {'delta2_status': 'OK . Reserve 30 % . Schutz 20 % (Nachladen wirkt nicht (Kabel/Stecker?))'}}},
      ['Speicher-Nachladen wirkt nicht (Zusatzakku): der Ladeschalter ist an']),
     ('speicher_nachladen', 'wirkt nicht (ohne Platz)', {'aus.verteiler': {'a': {'lieferplan_schutz': 'Zusatzakku garage: Schutz 20 % (Nachladen wirkt nicht (Kabel/Stecker?))'}}},
@@ -8798,6 +9131,33 @@ FAELLE = [
     ('lxc_zeuge', 'SG4 1 s', _pl(sg4_auto_off_s=1), ['SG4-Totmann zu kurz: auto_off 1 s am Shelly (SOLL 600..1200) -- SG4 faellt mitten im Lauf ab']),
     ('lxc_zeuge', 'SG4 aus', _pl(sg4_auto_off_s=0), ['SG4-Totmann aus: auto_off 0 s am Shelly (SOLL 600..1200) -- bei totem HA']),
     ('lxc_zeuge', 'ohne SG4', _pl(sg4_status=DEL, sg4_auto_off_s=0), []),
+    ('lxc_zeuge', 'App misst selbst, Rechner aus', dict(_pl(publiziert_um='{T-9000}'), _melder='integration', _extra={'zeuge': {}}), []),   # ZEUGE_APP_V1
+    ('lxc_zeuge', 'App misst den Schalter selbst', dict(_pl(sg4_auto_off_s=0), _melder='integration', _extra={'zeuge': {}, 'notabschaltung': [{'sg': True}]}), []),
+    ('lxc_zeuge', 'App misst nur einen anderen Schalter', dict(_pl(sg4_auto_off_s=0), _melder='integration', _extra={'zeuge': {}, 'notabschaltung': [{'sg': False}]}), ['SG4-Totmann aus: auto_off 0 s am Shelly']),
+    ('notabschaltung', 'gibt es keine', {}, []),
+    ('notabschaltung', 'gilt', {'_extra': {'notabschaltung': [{'name': 'Waermepumpe', 'soll': 1200, 'ist': 1200, 'ab': None}]}}, []),
+    ('notabschaltung', 'weg', {'_extra': {'notabschaltung': [{'name': 'Waermepumpe', 'soll': 1200, 'ist': 0, 'ab': 5}]}},
+     ['Waermepumpe: Der Schalter geht nicht mehr von selbst aus (bisher nach 20 min). Faellt Home Assistant aus, bleibt er an -- Timer in der Shelly-App wieder eintragen']),
+    ('notabschaltung', 'kuerzer, zwei Schalter', {'_extra': {'notabschaltung': [{'name': 'Bad', 'soll': 10800, 'ist': 60, 'ab': 5}] * 2}},
+     ['Bad: Der Schalter geht jetzt nach 60 s von selbst aus (bisher nach 3 h) -- Timer in der Shelly-App']),
+    ('platz', 'unbekannt', {}, []),
+    ('platz', '3,0 GB', {'_extra': {'platz_gb': 3.0}}, []),
+    ('platz', '2,9 GB', {'_extra': {'platz_gb': 2.9}}, ['Auf dem Geraet mit Home Assistant sind nur noch 2,9 GB frei -- unter 2 GB gehen Updates']),
+    ('not_aus', 'App ihr eigener Zeuge', {'_melder': 'integration', '_extra': {'zeuge': {'sperre': {'not_aus_seit': '{T-43260}'}}}}, ['Die Steuerung ist seit 09.11. 23:34 ausgeschaltet (mehr als 12 h), die Geraete folgen dem Plan nicht. Im Block']),
+    ('not_aus', 'App ihr eigener Zeuge, Waermepumpe laeuft', {'_melder': 'integration', '_extra': {'geraete': [{'stellweg': 'sg_ready', 'scharf': True}], 'zeuge': {'sperre': {'not_aus_seit': '{T-43260}'}}}},
+     ['Die Steuerung ist seit 09.11. 23:34 ausgeschaltet (mehr als 12 h), die Geraete folgen dem Plan nicht (die Waermepumpe laeuft weiter nach Plan). Im Block']),
+    ('not_aus', 'App ihr eigener Zeuge, 12 h', {'_melder': 'integration', '_extra': {'zeuge': {'sperre': {'not_aus_seit': '{T-43200}'}}}}, []),
+    ('motor_absturz', 'App ihr eigener Zeuge', {'_melder': 'integration', '_extra': {'zeuge': {'sperre': {'absturz': ['d2']}}}}, ['Die App ist mehrmals abgestuerzt und stellt vorsichtshalber nicht mehr nach Plan: Zusatzakku -- bitte auf der Seite']),
+    ('motor_absturz', 'App ihr eigener Zeuge, Waermepumpe und Akku, dreimal', {'_melder': 'integration', '_extra': {'sperre_lage': {'absturz': ['d2', 'sg_ready'], 'abstuerze': {'n': 3, 'zuletzt': '07:53'}}, 'geraete': [{'stellweg': 'sg_ready', 'name': 'WP'}],
+     'zeuge': {'sperre': {'absturz': ['d2']}}}}, ['Die App ist mehrmals abgestuerzt und stellt vorsichtshalber nicht mehr nach Plan: WP, Zusatzakku -- bitte auf der Seite']),
+    ('treiber_kanal', 'App ihr eigener Zeuge, Sperr-Datei kaputt', dict(_pl(treiber_status='OK'), _melder='integration', _extra={'sperre_lage': {'kaputt': 'x'}, 'zeuge': {'treiber_status': 'BEFUND: 1 von 1', 'treiber_befunde': [{'art': 'app', 'text': 'Hausakku: x'}]}}), []),
+    ('treiber_kanal', 'App ihr eigener Zeuge, nur die Datei der Waermepumpe kaputt', dict(_pl(treiber_status='OK'), _melder='integration', _extra={'sperre_lage': {'kaputt': SPERRE_WP_KAPUTT + 'x'}, 'zeuge': {'treiber_status': 'BEFUND: 1 von 1', 'treiber_befunde': [{'art': 'app', 'text': 'Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: x'}]}}), ['Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: x']),
+    ('selbsttest_geraete', 'App ihr eigener Zeuge, Fachwort', {'_melder': 'integration', '_extra': {'zeuge': {'sperre': {'selbsttest': ['d2'], 'aus': {'d2': 'Selbsttest: gen24.felder.batteries anders'}}}}},
+     ['Nach einem Update kennt die Steuerung einen Stand am Zusatzakku nicht -- Zusatzakku stellt']),
+    ('selbsttest_geraete', 'App ihr eigener Zeuge', {'_melder': 'integration', '_extra': {'zeuge': {'sperre': {'selbsttest': ['d2'], 'aus': {'d2': 'Selbsttest: modus.optionen anders'}}}}},
+     ['Nach einem Update kennt die Steuerung die Betriebsarten am Zusatzakku nicht -- Zusatzakku stellt nur noch den Grundzustand, bis ein Schalt-Test besteht']),
+    ('treiber_kanal', 'App ihr eigener Zeuge', dict(_pl(treiber_status='OK'), _melder='integration', _extra={'zeuge': {'treiber_status': 'BEFUND: 1 von 1', 'treiber_befunde': [{'art': 'alt', 'text': 'Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: x'}]}}), ['Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: x']),
+    ('treiber_kanal', 'der Rechner meldet: sein Zeuge zaehlt', dict(_pl(treiber_status='OK'), _extra={'zeuge': {'treiber_status': 'BEFUND: 1 von 1', 'treiber_befunde': [{'art': 'alt', 'text': 'Hausakku: x'}]}}), []),
     ('byd_schreibt', '1 Fehler', {'aus.byd_manager_modus': {'a': {'schreibfehler_folge': 1}}}, []),
     ('byd_schreibt', '2 Fehler', {'aus.byd_manager_modus': {'a': {'schreibfehler_folge': 2, 'schreibfehler_seit': '2026-11-10T10:15:00+01:00', 'schreibfehler_letzter': 'Modbus 503'}}},
      ['BYD-Manager schreibt nicht: 2 scharfe Laeufe in Folge mit Gen24-Fehler (seit 10:15): Modbus 503']),
@@ -9486,6 +9846,10 @@ FAELLE_H = [
                                            'hk.schieber_stellwert': {'s': '20'}, 'regler.estrich_an': {'s': 'on'}, 'regler.estrich_ziel': {'s': '20.0'}}),
      ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
     ('h_urlaub', 'vorbei', {'regler.urlaub_bis': {'a': {'timestamp': '{E-60}'}}, 'regler.urlaub_ab': {'a': {'timestamp': '{E-86400}'}}}, []),
+    ('h_notabschaltung', 'lesbar', {'_extra': {'notabschaltung': [{'name': 'WP', 'blind': False}]}}, []),   # ZEUGE_APP_V1
+    ('h_notabschaltung', 'seit gestern nicht', {'_extra': {'notabschaltung': [{'name': 'WP', 'blind': True, 'grund': 'mit Kennwort geschuetzt'}]}},
+     ['WP: Ob der Schalter noch von selbst ausgeht, wenn Home Assistant ausfaellt, ist seit ueber einem Tag nicht pruefbar (mit Kennwort geschuetzt)']),
+    ('h_zeuge_fehler', 'App ihr eigener Zeuge', {'_melder': 'integration', '_extra': {'zeuge': {'treiber_status': 'FEHLER: x'}}}, ['Ob die Geraete der Vorgabe aus dem Plan folgen, ist nicht pruefbar: FEHLER: x']),
     ('h_eta_schieber', 'fehlt', {'hk.schieber_stellwert': None}, ['ETA-Schieber Haus fehlt {t:eta_schieber_klammer} -- der Haus-Wunsch kommt nicht an']),
     ('h_eta_schieber', 'unlesbar 61 min', {'hk.schieber_stellwert': {'s': 'unavailable', 'lc': 3660}}, ['ETA-Schieber Haus unlesbar (unavailable) seit 10:34']),
     ('h_eta_schieber', 'unlesbar 60 min', {'hk.schieber_stellwert': {'s': 'unavailable', 'lc': 3600}}, []),
@@ -10528,6 +10892,7 @@ def selbsttest():
         anschluss_.mit_last(selbsttest_last_wartet, ck, tmp, j)
         selbsttest_evcc_abgleich(ck, tmp, j)   # EVCC_ABGLEICH_V1
         selbsttest_laden_fehlt(ck, tmp, j)   # LADEN_FEHLT_V1 (WAECHTER_V18)
+        selbsttest_zeuge_app(ck, tmp, j)   # ZEUGE_APP_V1
         selbsttest_ohne_rechner(ck, tmp, j)   # OHNE_RECHNER_V1 (WAECHTER_V13)
         selbsttest_test_frist(ck, tmp, j)   # TEST_FRIST_V1 (WAECHTER_V13)
         selbsttest_urlaub_alle(ck, j)   # URLAUB_ALLE_V1

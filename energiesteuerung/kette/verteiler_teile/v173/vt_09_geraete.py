@@ -96,6 +96,7 @@ _GT_GELERNT = True   # GELERNT_VOR_SCHAETZUNG_V1
 _GT_FRIST_FELD = True   # FRIST_FELD_V1
 _GT_FRIST_REGEL = True   # FRIST_REGEL_V1: ziel.fertig_regeln. Rueckweg: sed -i 's/^_GT_FRIST_REGEL = True/_GT_FRIST_REGEL = False/' in diesem Teil
 _GT_STROMHEIZUNG = True   # STROMHEIZUNG_PLAN_V1
+_GT_WASSER = True   # WARMWASSER_PLAN_V1 (Paket 58). Rueckweg: sed -i 's/^_GT_WASSER = True/_GT_WASSER = False/' in diesem Teil (dann wie vorher: Warmwasser-Waermepumpe nur nach dem Ueberschuss, Elektroboiler bleibt an)
 _GT_EMPFEHLUNG = True   # EMPFEHLUNG_PLAN_V1. Rueckweg: sed -i 's/^_GT_EMPFEHLUNG = True/_GT_EMPFEHLUNG = False/' in diesem Teil
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
@@ -118,6 +119,7 @@ _FR_BESTAETIGT = 0.75            # FRIST_V1 (B2): erledigt, wenn der Kontakt min
 _FR_HALTEN = True                 # FRIST_HALTEN_V1 (P1-B40): der angesagte Start gilt, sobald seine Zeit da ist. Der Treiber schaltet zur vollen Viertelstunde nach dem alten Plan, der neue kam eine Minute spaeter und schnitt den Lauf ab
 _FR_RECHTZEITIG = True   # FRIST_RECHTZEITIG_V1 (24.12.2026): ein taeglicher Pflichtlauf, der frueh am Tag fertig sein soll, beginnt am Vorabend statt um 0 Uhr. Rueckweg: False
 _FR_NACHLESEN_H = 6               # FRIST_HALTEN_V1: ist die Geschichte nicht lesbar, wird so lange nachgelesen, bevor der Lauf ungemessen als erledigt gilt
+_FR_NACHWEIS = True               # LEGIO_NACHWEIS_V1 (Paket 58): ziel.halten_min (so lange am Stueck heiss), und eine Legionellenschaltung gilt nie ohne Nachweis als erledigt. Rueckweg: sed -i 's/^_FR_NACHWEIS = True/_FR_NACHWEIS = False/' in diesem Teil
 _FR_VERSUCHE = 2                  # FRIST_HALTEN_V1: hoechstens so viele Laeufe am Tag, die anfingen und nicht reichten; dann erst morgen wieder
 _FR_PV_MIN = 0.1                 # FRIST_V1 (B3): unter 10 % der Energie aus PV bis zur Frist -> Netz erst am Tag der Frist
 _GT_TAGE = 31                    # urlaub.yaml: bis <= jetzt + 31 * 86400
@@ -429,7 +431,9 @@ def _gt_urlaub(E, out, g, s, weg, name=None):
     for z in s['zeilen']:
         t_ = max(parse_iso(z['ab']), out.get('jetzt') or parse_iso(z['ab']))
         if not von <= t_ < wieder: continue
-        if tut != 'tiefer': z.update(wort='aus', grund='Urlaub: niemand da')
+        if tut != 'tiefer':
+            z.update(wort='aus', grund='Urlaub: niemand da')
+            if isinstance(g.get('wasser'), dict): z['zusatz'] = dict(((k_, v_) for k_, v_ in (z.get('zusatz') or {}).items() if k_ != 'ziel_c'), urlaub=True)   # WARMWASSER_PLAN_V1: der Boiler darf dann auskuehlen
         else: z.update(wort='absenken', grund='Urlaub: h\u00e4lt %s Grad' % _gt_zahl(weg['grenze'])); z['zusatz'] = dict(z.get('zusatz') or {}, wert=weg['grenze'])
 
 def _gt_urlaub_liste(E, L, weg):
@@ -491,6 +495,116 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             sh.merker_schreiben(heim, {'fassung': sh.FASSUNG, 'dinge': M})
     except Exception as e_:
         E['stromheizung_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
+
+
+def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
+    """WARMWASSER_PLAN_V1: Warmwasser-Waermepumpen und Elektroboiler mit Block wasser (basis/warmwasser.py) nach den elektrischen Heizungen einplanen: E['wasser'] {Stellweg: Auskunft},
+    E['wasser_status'] und die Last in E['zusatz_last'] (nur wenn die Grundlast das Geraet abzieht). Braucht kein Wetter: die Sonne steht im Ueberschuss. Wirft nie. Ohne solches Geraet nichts."""
+    if not _GT_WASSER:
+        return
+    try:
+        from basis import warmwasser as ww
+        L = ww.geraete(_VT_ANLAGE)
+        if not L:
+            return
+        E['wasser'] = {}; heim = heim or HOME
+        Z = {}
+        for e_ in sorted(set(x_ for d_ in L for x_ in d_['messung'] + d_['kontakte'] + [d_['fuehler'], d_['hoch'].get('entity') if isinstance(d_['hoch'], dict) else None] if x_)):
+            try:
+                Z[e_] = ha.state(e_)
+            except Exception:   # tot ist kein Fehler des Plans: die Rechnung kommt ohne den Wert aus, der Treiber meldet ihn
+                pass
+        try:   # nur fuer den Weitblick; ohne frischen Waermeplan bleiben die Stunden des Plans
+            wf_ = ha.state(ent('aus.waermeplan_48h')).get('attributes') or {}; frisch = (jetzt - parse_iso(wf_['publiziert_um'])).total_seconds() <= 6 * 3600
+        except Exception:
+            wf_, frisch = {}, False
+        E0 = dict(E, auto_frei_kwh=0.0, **({'wf_weit_tage': wf_.get('weit_tage')} if frisch else {}))
+        o_ = plane(E0, jetzt); r_ = o_['R']; ev_ = float(P.get('einspeisung_eur') or 0.0)
+        S = ww.schritte(o_['q'], ww.grenzpreise(o_['preis'], r_['netz'], r_['export'], ev_), r_['export'], weitblick(E0, o_, jetzt).get('tage'), TZ)
+        if o_.get('einsp') is not None:   # EINSPEISE_WERT_V1, wie stromheizung_einplanen
+            kwh_ = sum(d_['kw'] for d_ in L) * 0.25
+            for k_, x_ in enumerate(r_['export']):
+                n_ = min(max(0.0, float(x_)), kwh_)
+                if n_ > 1e-6:
+                    S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
+        if E.get('anschluss_last_kw') is not None:   # GRENZE_STROMHEIZUNG_V1
+            from basis import anschluss as _an
+            from basis import stromheizung as _sh
+            S = _sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
+        A, M = ww.rechnen(L, Z, ww.merker_lesen(heim), jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt))
+        zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
+        for a_ in A.values():
+            for t_, x_ in zip(qe, a_.get('last') or []):
+                if x_ > 0:
+                    zus[t_] = zus.get(t_, 0.0) + x_
+        E['zusatz_last'] = zus
+        E['wasser'] = dict((a_['stellweg'], a_) for a_ in A.values())
+        fehl_ = [a_['fehler'] for a_ in A.values() if a_.get('fehler')]
+        E['wasser_status'] = 'FEHLER: %s' % fehl_[0] if fehl_ else 'OK: %d Ger\u00e4te, %.1f kWh in 48 h' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()))
+        if schreiben:
+            ww.merker_schreiben(heim, {'fassung': ww.FASSUNG, 'dinge': M})
+    except Exception as e_:
+        E['wasser_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
+
+
+def wasser_statt_heizstab(er):
+    """BOILER_EINMAL_V1 (Paket 58): ist der Heizstab dieses Hauses der Elektroboiler, den die App als Geraet vorausplant (Vorlage elektroboiler, eingeschaltet; am Platz heizstab oder an seinem Schalter oder Zaehler)? Ein Heizstab im Pufferspeicher nie: er ist ein
+    anderer. er: die Erzeuger von lese_eingaenge. Wirft nie (dann False: wie bisher)."""
+    try:
+        D_ = _VT_ANLAGE.dinge(); pu_ = {str(d_['id']) for d_ in D_ if d_.get('platz') == 'puffer'}
+        if not _GT_WASSER or any(e_['platz'] == 'heizstab' and pu_ & {str(x_) for x_ in e_.get('kette') or [e_.get('speicher')]} for e_ in er):
+            return False
+        def ent_(d_):   # Schalter und Messungen eines Dings
+            g__ = d_.get('geraet') or {}; m_ = (g__.get('leistung') or {}).get('messung')
+            return {x_ for x_ in [y_ for r_ in (d_.get('rollen') or {}).values() for y_ in (r_ if isinstance(r_, list) else [r_.get('entity_id')] if isinstance(r_, dict) else [r_])] + (m_ if isinstance(m_, list) else [m_]) + [k_.get('entity') for k_ in (g__.get('schalten') or {}).get('kontakte') or []] if isinstance(x_, str)}
+        stab_ = set().union(*[ent_(d_) for d_ in D_ if d_.get('platz') == 'heizstab'])
+        for d_ in D_:
+            if d_.get('platz') != 'heizstab' and not ent_(d_) & stab_:   # ein anderer Boiler, etwa in der Kueche
+                continue
+            if isinstance(d_.get('geraet'), dict) and d_['geraet'].get('vorlage') == 'elektroboiler' and _ss_scharf(_VT_ANLAGE.geraet(d_['id']).get('stellweg') or _GT_DING_VOR + str(d_['id'])):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _gt_gemeldet(z_):
+    """wann der Fuehler sich zuletzt gemeldet hat (last_reported, bei aelterem Home Assistant last_updated) -> Zeit | None"""
+    for k_ in ('last_reported', 'last_updated'):
+        try:
+            return dt.datetime.fromisoformat(str((z_ or {})[k_]).replace('Z', '+00:00')).astimezone(TZ)
+        except Exception:
+            continue
+    return None
+
+
+def _gt_wasser_verlauf(ha, Z, eid, ab, jetzt):
+    """WARMWASSER_PLAN_V1: der Verlauf eines Fuehlers als [(Zeit, Grad Celsius | None)] oder None (nicht lesbar: dann gilt nichts als erledigt)"""
+    from basis import warmwasser as ww
+    try:
+        u_ = ((Z.get(eid) or {}).get('attributes') or {}).get('unit_of_measurement')   # FUEHLER_F_V1: die Geschichte traegt keine Einheit
+        R_ = [(t_, ww.temperatur({eid: {'state': w_, 'attributes': {'unit_of_measurement': u_}}}, eid)) for t_, w_ in ha.history(eid, ab, jetzt)]
+        return ww.bis_gemeldet(R_, _gt_gemeldet(Z.get(eid)), jetzt)   # FUEHLER_STEHT_V1
+    except Exception:
+        return None
+
+
+_GT_WASSER_ZUSAETZE = ('t_c', 'reicht_bis', 'verbrauch_kwh_tag', 'verbrauch_quelle', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'gezaehlt', 'hygiene')   # muss treiber_geraet.WASSER_ZUSAETZE kennen (Gate geraete_kette); dazu ziel_c und urlaub, nur wo sie gelten
+
+
+def _gt_wasser(E, out, a, g):
+    """WARMWASSER_PLAN_V1: zwei Zeilen (dieses Viertel, das naechste) aus wasser_einplanen. Ohne Rechnung: die Warmwasser-Waermepumpe folgt wie vorher dem gemessenen Ueberschuss, der Boiler bleibt an (FEHLER)."""
+    a_ = (E.get('wasser') or {}).get(g.get('stellweg'))
+    if a_ is None or a_.get('fehler'):
+        if g.get('vorlage') == 'ww_waermepumpe':
+            return _gt_ww_wp(E, out, a, g)
+        raise ValueError((a_ or {}).get('fehler') or E.get('wasser_status') or 'nicht gerechnet')
+    zus = [dict(((k_, a_[k_]) for k_ in _GT_WASSER_ZUSAETZE if a_.get(k_) is not None), **({'ziel_c': c_} if c_ is not None else {})) for c_ in a_['ziel_c']]
+    z1 = _gt_zeile(out, a_['wort'], a_['grund'], zus[0])
+    if (a_['naechstes'], a_['ziel_c'][1]) == (a_['wort'], a_['ziel_c'][0]) or not _GT_ZWEI_VIERTEL:
+        return z1
+    m_ = _ab_plus15(z1['ab'])
+    return [dict(z1, bis=m_), dict(_gt_zeile(out, a_['naechstes'], a_['naechster_grund'], zus[1]), ab=m_)]
 
 
 _GT_WAERME_ZUSAETZE = ('bauart', 'inhalt_pct', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt')   # muss treiber_geraet.WAERME_ZUSAETZE kennen, sonst lehnt der Treiber jede Zeile ab (Gate geraete_kette)
@@ -892,17 +1006,25 @@ def _fr_temp_erreicht(z, zl, lt, tage):
     if zl is not None and zl > a_:
         a_ = zl
     try:
-        R_ = ha.history(z['fuehler'], a_, lt)
-        grad_f = (ha.state(z['fuehler']).get('attributes') or {}).get('unit_of_measurement') == '\u00b0F'   # FUEHLER_F_V1 (Paket 52): die Geschichte traegt keine Einheit
+        R_ = ha.history(z['fuehler'], a_, lt); st_f = ha.state(z['fuehler'])
+        grad_f = (st_f.get('attributes') or {}).get('unit_of_measurement') == '\u00b0F'   # FUEHLER_F_V1 (Paket 52): die Geschichte traegt keine Einheit
     except Exception as e_:
         return None, ('Temperatur nicht gelesen (%s)' % e_)[:80]
-    t_ = None
+    t_, W_ = None, []
     for tt_, w_ in R_:
         try:
-            if ((float(w_) - 32.0) / 1.8 if grad_f else float(w_)) >= c_:
-                t_ = tt_
+            x_ = (float(w_) - 32.0) / 1.8 if grad_f else float(w_)
         except (TypeError, ValueError):
-            continue
+            x_ = None
+        W_.append((tt_, x_))
+        if x_ is not None and x_ >= c_:
+            t_ = tt_
+    if _FR_NACHWEIS and z.get('halten_min'):   # LEGIO_NACHWEIS_V1: so lange am Stueck, ein einzelner heisser Messwert reicht nicht
+        from basis import warmwasser as ww
+        h_ = _gt_wert(z['halten_min'], 'ziel.halten_min'); t_, lang_, _a = ww.heiss_am_stueck(ww.bis_gemeldet(W_, _gt_gemeldet(st_f), lt), c_, h_, lt)   # FUEHLER_STEHT_V1
+        if t_ is None:
+            return None, 'nur %d von %d min mit %g Grad' % (lang_, h_, c_)
+        return t_.astimezone(TZ), '%d min mit %g Grad bis %s' % (h_, c_, t_.astimezone(TZ).strftime('%d.%m. %H:%M'))
     return (None, 'Temperatur nicht erreicht') if t_ is None else (t_.astimezone(TZ), '%g Grad erreicht %s' % (c_, t_.astimezone(TZ).strftime('%d.%m. %H:%M')))
 
 def _gt_frist(E, out, a, g, name):
@@ -945,7 +1067,20 @@ def _gt_frist(E, out, a, g, name):
             ok_, txt_ = _fr_bestaetigt(g, st_, en_, dauer)
             if _FR_HALTEN and ok_ is None and txt_.startswith('nicht lesbar') and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:   # gleich noch einmal lesen, nicht raten
                 return [{'ab': iso(q0), 'bis': iso(echt_plus(q0, 30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
-            if ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
+            offen_ = False
+            if _FR_NACHWEIS and g.get('vorlage') == 'ww_legionellen' and ok_ is not False:   # LEGIO_NACHWEIS_V1: erledigt ist er nur mit Nachweis, zuerst der Temperatur, ohne Fuehler des Schalters
+                offen_ = ok_ is None
+                if z.get('fuehler') and z.get('erledigt_c') is not None:
+                    tz_, ttx_ = _fr_temp_erreicht(z, st_, jetzt.astimezone(TZ), tage); offen_ = tz_ is None
+                    if ttx_.startswith('Temperatur nicht gelesen') and jetzt.timestamp() < en_.timestamp() + _FR_NACHLESEN_H * 3600:
+                        return [{'ab': iso(q0), 'bis': iso(echt_plus(q0, 30)), 'wort': 'aus', 'zusatz': {}, 'grund': 'Pflichtlauf vorbei, Nachweis noch nicht lesbar'}]
+                    txt_ = ttx_ if offen_ else txt_
+            if offen_:   # gelaufen, aber ohne Nachweis: nicht erledigt. Mit Fuehler ein zweiter Versuch morgen, danach wie ohne Fuehler erst nach alle_tage wieder: taeglich nachzuheizen brachte keinen Nachweis, nur Strom
+                on_ = M.get('ohne'); on_ = on_[0] if isinstance(on_, list) and len(on_) == 2 and isinstance(on_[0], int) else 0
+                M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}; M['versuche'] = [jetzt.astimezone(TZ).date().isoformat(), _FR_VERSUCHE]
+                M['ohne'] = [on_ + 1 if z.get('fuehler') and z.get('erledigt_c') is not None else 2, iso(en_)]
+                notiz = 'letzter Lauf %s ohne Nachweis (%s)' % (st_.strftime('%d.%m. %H:%M'), txt_)
+            elif ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
                 M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}
                 if _FR_HALTEN and not txt_.startswith('gemessen 0 '):   # er lief an und reichte nicht: zaehlt als Versuch
                     vs_ = M.get('versuche'); tg_ = jetzt.astimezone(TZ).date().isoformat()
@@ -964,6 +1099,22 @@ def _gt_frist(E, out, a, g, name):
         if tz_ is not None and (zl is None or tz_ > zl):
             zl = tz_; M = {'zuletzt': iso(tz_), 'wie': ttx_}; D[name] = M; _fr_schreiben(D)
             notiz = (notiz + '; ' if notiz else '') + ttx_
+    if g.get('vorlage') == 'ww_legionellen' and _FR_NACHWEIS:   # LEGIO_MELDEN_V1: bleibt der Nachweis aus, sagt es der Waechter; gezaehlt ab dem letzten Nachweis, sonst seit die App es versucht
+        if zl is None and not M.get('seit'):
+            M = dict(M, seit=iso(lt)); D[name] = M; _fr_schreiben(D)
+        try:
+            ab_ = zl or zt(M['seit'])
+        except Exception:
+            ab_ = lt
+        if _ss_scharf(name):
+            E.setdefault('legio_frist', []).append({'name': g.get('name') or name, 'seit': iso(ab_ + dt.timedelta(days=int(round(tage)))), 'grund': 'offen'})
+    ohne_ = ''
+    if _FR_NACHWEIS and isinstance(M.get('ohne'), list) and len(M['ohne']) == 2:   # LEGIO_NACHWEIS_V1: der Takt zaehlt ab dem letzten Versuch, gemeldet wird weiter ab dem letzten Nachweis
+        try:
+            if M['ohne'][0] >= 2 and (zl is None or zt(M['ohne'][1]) > zl):
+                zl = zt(M['ohne'][1]); ohne_ = ' ohne Nachweis'; M = {k_: v_ for k_, v_ in M.items() if k_ != 'begann'}
+        except Exception:
+            pass
     frueh = None
     if zl is not None:
         fd = (zl + dt.timedelta(days=int(round(tage)))).date()
@@ -986,7 +1137,7 @@ def _gt_frist(E, out, a, g, name):
             frueh = min(frueh, max(echt_plus(bg_ or echt_plus(zl, -dauer), 1200), zl))
             while frueh > echt_plus(frist, -dauer):   # auch dann noch zu dicht am letzten Lauf: die naechste Frist gilt
                 frist = frist + dt.timedelta(days=1)
-        wie = 'zuletzt %s' % zl.strftime('%d.%m.')
+        wie = 'zuletzt %s%s' % (zl.strftime('%d.%m.'), ohne_)
     else:
         frist = None; wie = 'noch kein Lauf bekannt'
     if frist is None or frist <= lt:   # unbekannt oder ueberfaellig: heute bis fertig_bis, sonst morgen
@@ -1107,12 +1258,14 @@ def _gt_frei(E, out, a, g):
 
 _GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab,
              'eigener_schalter': _gt_ueberschuss, 'pool_entfeuchter': _gt_ueberschuss,   # UEBERSCHUSS_V1
+             'wasser': _gt_wasser,   # WARMWASSER_PLAN_V1: kein Name einer Vorlage, sondern jedes Geraet mit Block wasser
              'nachtspeicher': _gt_stromheizung, 'stromheizung_raum': _gt_stromheizung, 'stromheizung_thermostat': _gt_stromheizung}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
 
 
 def _gt_regel(g):
     """UEBERSCHUSS_V1: die Regel eines Geraets -> Schluessel in _GT_REGEL oder None. Eine Vorlage ohne eigene Regel, die Ueberschuss-Schwellen traegt, folgt der des eigenen Schalters. Rein."""
     v_, z_ = g.get('vorlage'), g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+    if _GT_WASSER and isinstance(g.get('wasser'), dict): return 'wasser'   # WARMWASSER_PLAN_V1
     if z_.get('art') == 'einmal': return 'eigener_schalter' if z_.get('modus') == 'ueberschuss' else None
     if z_.get('art') == 'frist': return None
     if v_ in _GT_REGEL: return v_

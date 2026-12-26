@@ -52,7 +52,7 @@ ENTWURF_DATEI = 'anlage_entwurf.json'   # der Entwurf der Einrichtung (entwurf.p
 MAX_B = 1024 * 1024
 BACKUPS = 9
 URL = '/api/energiesteuerung/protokoll'
-LINK_S = 120
+LINK_S = 900   # so lange wie FERTIG_S (PROTOKOLL_APP_V1): in der App fuers Handy tippt der Mensch erst, wenn er wieder hinsieht
 APP_BESETZT_N, APP_BESETZT_S = 130, 5   # packt die App gerade schon: so oft und in diesem Abstand noch einmal fragen
 FERTIG_S = 900   # PROTOKOLL_FERTIG_V1: so lange liegt das fertige Paket bereit (Android fragt zweimal, erst die Seite, dann der Download-Dienst)
 MOTOR_PFAD = '/api/v1/protokoll'
@@ -374,6 +374,9 @@ def _namen_im_protokoll(prot_ordner: str, w: _w.Weitergabe) -> None:
         pass
 
 
+_TIBBER_KENNUNG = re.compile(r'sensor\.(?:electricity_price|strompreis)_(\w{3,}?)(?:_\d)?\Z')   # (_2: der zweite gleichen Namens)
+
+
 async def wer_und_wo(hass) -> _w.Weitergabe:
     """WEITERGABE_V1: was Home Assistant ueber die Bewohner und den Ort weiss -- nur zum Weglassen. Wirft nie: faellt eine Quelle aus, steht sie in
     w.ohne (und in der UEBERSICHT), die anderen gelten."""
@@ -397,11 +400,15 @@ async def wer_und_wo(hass) -> _w.Weitergabe:
             w.ort_dazu(s.attributes.get('latitude'), s.attributes.get('longitude'))
 
     async def tibber():   # die Wohnung heisst dort oft wie die Strasse
-        from homeassistant.helpers import device_registry as dr
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
         for e in hass.config_entries.async_entries('tibber'):
             for d in dr.async_entries_for_config_entry(dr.async_get(hass), e.entry_id):
                 for x in (d.name, d.name_by_user):
                     w.name_dazu(x, 'adresse', slugify(x or ''))
+            for x in er.async_entries_for_config_entry(er.async_get(hass), e.entry_id):   # die Kennung traegt den Namen, den die Wohnung beim Einrichten hatte
+                k = _TIBBER_KENNUNG.match(x.entity_id)
+                if k and not set(k.group(1).split('_')) <= _w.WORT:
+                    w.name_dazu(k.group(1).replace('_', ' '), 'adresse', k.group(1))
 
     async def protokoll():
         await hass.async_add_executor_job(_namen_im_protokoll, hass.config.path(*ORDNER), w)

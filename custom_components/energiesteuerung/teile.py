@@ -10,6 +10,7 @@ FERTIG, FEHLT, NEU, AUS = 'fertig', 'fehlt', 'neu', 'aus'
 GERAETE, UMFELD = 'geraete', 'umfeld'
 NAMEN = {'netz': 'Strom und Tarif', 'pv': 'PV-Anlage', 'zusatzakku': 'Zusatzakku', 'haus': 'Wohnhaus', 'nebengebaeude': 'Nebengeb\u00e4ude', 'warmwasser': 'Warmwasser',
          GERAETE: 'Ger\u00e4te im Haushalt', UMFELD: 'Weitere Messwerte'}   # kuerzer als im Katalog; ein Teil ohne Eintrag heisst wie dort
+WW_WP_MACHT = 'um ihn k\u00fcmmert sich'   # der Grund aus basis/hausbild.py
 EINRICHTEN = ('noch einrichten', 'Die App schaltet sie erst, wenn du sie als Ger\u00e4t eingerichtet hast')   # BWWP_DA_V1
 WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   # ohne eigene Zeile, wenn es das Ziel gibt
 GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'ladeziel': 'hausakku'}
@@ -142,6 +143,10 @@ def _zustand(t, Z, H, lebt):
         return AUS, aus[0][2], aus[0][3] if alle else ', '.join(z[0]['name'] for z in aus)
     if Z:
         return FERTIG, 'fertig', Z[0][3]
+    if H and all(not h['werte'] and str(h.get('grund') or '').startswith(WW_WP_MACHT) for h in H):   # WARMWASSER_PLAN_V1
+        return FERTIG, 'fertig', 'Macht die Warmwasser-W\u00e4rmepumpe'
+    if any(h.get('als_geraet') for h in H):
+        return FERTIG, 'fertig', 'Eingerichtet unter \u201eGer\u00e4te im Haushalt\u201c'
     if not W:
         return FERTIG, 'fertig', 'Steht nur im Bild' if not any(h['werte'] for h in H) else 'Kein Messwert angegeben'
     vorn = next((w for r in WERT_VORN.get(t['id'], ()) for w in W if w['rolle'] == r and w.get('wert')), None)

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.56.0 (App) mit der Integration 1.53.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.57.0 (App) mit der Integration 1.54.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -124,7 +124,7 @@ Einrichtung, was ihn heizt. Einen Heizstab kreuzt du an derselben Stelle an; in 
 auf weniger als 50 &deg;C, wird das Warmwasser nicht 45 &deg;C warm; das sagt die Einrichtung.
 
 **Warmwasser-W&auml;rmepumpe:** Das ist ein eigenes Ger&auml;t nur f&uuml;rs Duschwasser, oft mit eingebautem Speicher. Du kreuzt sie beim Warmwasser an, auch wenn Gas oder &Ouml;l das Haus heizt. Danach fragt die Einrichtung,
-ob die App sie schalten soll, und f&uuml;hrt dich daf&uuml;r zum Einrichten des Ger&auml;ts. Bis dahin steht im Bild &bdquo;noch einrichten&ldquo;.
+ob die App sie schalten soll, und f&uuml;hrt dich daf&uuml;r zum Einrichten des Ger&auml;ts. Bis dahin steht im Bild &bdquo;noch einrichten&ldquo;. Wie die App dann l&auml;dt, steht unter &bdquo;Warmwasserspeicher vorausplanen&ldquo;.
 
 **E-Auto ohne steuerbare Wallbox:** ein Ladekabel an der Steckdose kann die App nicht schalten. Misst ein Zwischenz&auml;hler das Laden, tr&auml;gst du ihn
 als Ladeleistung ein; dann rechnet der Plan das Laden mit. Ohne ihn fehlt es im Plan. Nach zwei Ladungen sch&auml;tzt die App w&auml;hrend des Ladens, wie lange es noch
@@ -248,6 +248,28 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.
 
+## Warmwasserspeicher vorausplanen
+
+Hat dein Haus eine Warmwasser-W&auml;rmepumpe mit eigenem Speicher oder einen Elektroboiler, plant die App mehrere Tage voraus, wann sie ihn l&auml;dt: zuerst mit Sonne, sonst in den billigsten Stunden, und rechtzeitig, bevor ihr
+viel warmes Wasser braucht. Du richtest das Ger&auml;t unter &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; ein. Eine Warmwasser-W&auml;rmepumpe, die schon eingerichtet ist, &auml;nderst du dort mit &bdquo;Ab jetzt vorausplanen (Warmwasserspeicher)&ldquo;.
+
+- **Warmwasser-W&auml;rmepumpe:** Die App braucht den PV- oder SG-Eingang (ein Schalter in Home Assistant) oder die Betriebsart des Ger&auml;ts. Sie kann nur fr&uuml;her und w&auml;rmer laden. Dazwischen regelt sich das Ger&auml;t selbst, darum wird das Wasser nie
+  k&auml;lter als ohne die App. Ein Temperatur-F&uuml;hler im Speicher ist gut, muss aber nicht sein. Meldet sich ein eingetragener F&uuml;hler drei Stunden nicht, l&auml;dt die App nicht vor.
+  Stell als gewohnte Betriebsart eine ein, in der das Ger&auml;t sein Wasser selbst warm h&auml;lt, nicht &bdquo;aus&ldquo;. Steht dort schon &bdquo;aus&ldquo;, schaltet die App es ein, sobald das Wasser zu k&uuml;hl wird, auch ohne Sonne; f&auml;llt die App aus,
+  bleibt es dann aber kalt.
+- **Elektroboiler:** Die App braucht einen Schalter davor, der seinen Strom aush&auml;lt, und einen Temperatur-F&uuml;hler im Speicher. Lass den Schalter bei einem fest angeschlossenen Boiler von einer Elektrofachkraft einbauen. Stell den Regler am
+  Boiler etwas h&ouml;her als bisher, zum Beispiel 10 Grad. Die App sperrt den Boiler, solange das Wasser warm genug ist, und gibt ihn frei, sobald es unter die gewohnte Temperatur f&auml;llt. F&auml;llt die App oder der F&uuml;hler aus, bleibt der Boiler an.
+- **Verbrauch:** Wie viel ihr wann verbraucht, lernt die App aus dem Strom des Ger&auml;ts und der Temperatur. Bis dahin rechnet sie mit den Personen im Haushalt.
+- **Zu wann warm:** Das musst du nicht angeben. Willst du es fest, tr&auml;gst du Zeiten ein und wie warm es dann mindestens sein soll.
+- **Netzstrom:** Mit &bdquo;Auch billigen Netzstrom nehmen&ldquo; l&auml;dt die App auch ohne Sonne in billigen Stunden. Ohne den Haken l&auml;dt sie nur mit Sonne vor (zieht eine Wolke auf, kann ein Boiler bis zur n&auml;chsten Viertelstunde noch Netzstrom nehmen); nur der Lauf gegen Legionellen darf zur Frist ans Netz; f&uuml;r das gewohnte warme Wasser darf das Ger&auml;t immer Strom nehmen.
+
+**Schutz gegen Legionellen:** Auf Wunsch macht die App das Wasser regelm&auml;&szlig;ig einmal hei&szlig;. Sie legt den Lauf in die sonnigsten oder billigsten Stunden vor der Frist. Hat die Sonne das Wasser schon lange genug so hei&szlig; gemacht, entf&auml;llt er. Am letzten
+Tag l&auml;uft er auf jeden Fall, auch ohne g&uuml;nstige Stunde. Als erledigt gilt er nur, wenn die Temperatur gemessen ist; daf&uuml;r braucht es den F&uuml;hler. Sinnvoll ist er, wenn das Wasser meist unter 55 &deg;C bleibt und das Ger&auml;t keinen eigenen Schutz hat. Bleibt der Lauf aus oder wird das Wasser nicht hei&szlig; genug, meldet die App das. Macht das Ger&auml;t den
+Lauf schon selbst, lass die Frage auf &bdquo;Nein&ldquo;, sonst heizt ihr doppelt. Vorgeschlagen sind 60 &deg;C f&uuml;r 60 Minuten einmal in der Woche. Das ist keine medizinische Beratung: Wer im Haus besonders gef&auml;hrdet ist, fragt seinen Arzt oder Installateur.
+Hei&szlig;es Wasser kann verbr&uuml;hen; ein Mischventil am Speicher sch&uuml;tzt davor.
+
+**Auf der Seite &bdquo;Strom + W&auml;rme&ldquo;** zeigt der Bereich &bdquo;Warmwasser&ldquo; f&uuml;r jedes Ger&auml;t, wie warm das Wasser ist, wie lange es reicht, wann die App l&auml;dt und womit, den n&auml;chsten Lauf gegen Legionellen und was sie &uuml;ber euren Verbrauch gelernt hat.
+
 ## Schalt-Tests von Hausakku, Zusatzakku und Ladeziel
 
 Wo die App selbst den Hausakku, den Zusatzakku oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
@@ -278,7 +300,7 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; tr&auml;gst du unter &bdquo;Urlaub&ldquo; ein, wann niemand zu Hause ist: &bdquo;Urlaub ab&ldquo; und &bdquo;Urlaub bis&ldquo;. Das gilt f&uuml;r alles, was die App plant oder stellt, auch f&uuml;r Ger&auml;te, die du sp&auml;ter hinzuf&uuml;gst. Zur R&uuml;ckkehr sind Haus und Warmwasser wieder warm, soweit die Anlage das schafft; sonst steht es dort.
 
 - **Heizung**: Die App senkt sie nur ab, wenn sie deine Heizung wirklich stellt und einen Messwert vom Raumf&uuml;hler hat. Sonst sagt dir die Karte, was du vor der Abreise selbst niedriger stellst.
-- **Warmwasser und elektrische Raumheizungen**: Sie bleiben aus oder halten nur die Mindesttemperatur und laufen rechtzeitig vor der R&uuml;ckkehr wieder. Eine eigene Warmwasser-W&auml;rmepumpe regelt sich selbst, stell sie am Ger&auml;t auf Urlaub.
+- **Warmwasser und elektrische Raumheizungen**: Sie bleiben aus oder halten nur die Mindesttemperatur und laufen rechtzeitig vor der R&uuml;ckkehr wieder. Einen Elektroboiler, den die App vorausplant, l&auml;sst sie aus und l&auml;dt ihn vor der R&uuml;ckkehr. Eine Warmwasser-W&auml;rmepumpe l&auml;dt sie nicht zus&auml;tzlich; ihre gewohnte Temperatur h&auml;lt sie selbst, daf&uuml;r stell sie am Ger&auml;t auf Urlaub.
 - **Nachtspeicherheizung**: Sie l&auml;dt weniger, wenn ein Raumf&uuml;hler misst, sonst wie immer.
 - **Laufen weiter**: L&uuml;fter, ein Heizstab im Pufferspeicher (nur mit &Uuml;berschuss), Pool, eigene Schalter, Aufgaben mit Frist (zum Beispiel gegen Legionellen) und angemeldete Haushaltsger&auml;te.
 - **Fr&uuml;her zur&uuml;ck?** L&ouml;sch den Urlaub, dann heizt die App normal.
@@ -432,7 +454,7 @@ Bei &bdquo;Ja, wenn der eigene Strom nicht reicht&ldquo; nimmt die W&auml;rmepum
 
 Mit Hausakku stehen dort zwei weitere Fragen:
 
-- **&bdquo;Wie soll der Hausakku aus der Sonne laden?&ldquo;** &bdquo;Schonend &ndash; so sp&auml;t wie m&ouml;glich&ldquo; ist die Vorgabe: Er l&auml;dt erst, wenn die Sonne danach nicht mehr sicher reicht, und oben langsam. Bei tr&uuml;bem Wetter l&auml;dt er sofort. &bdquo;M&ouml;glichst fr&uuml;h voll&ldquo; l&auml;dt, sobald die Sonne reicht. Die Frage kommt nur, wo die App die Ladeleistung begrenzen kann.
+- **&bdquo;Wie soll der Hausakku aus der Sonne laden?&ldquo;** &bdquo;Schonend &ndash; so sp&auml;t wie m&ouml;glich&ldquo; ist die Vorgabe: Er l&auml;dt so sp&auml;t, wie die Sonne noch sicher reicht, und oben langsam. F&uuml;llt die Sonne ihn morgen und &uuml;bermorgen sicher wieder, h&ouml;rt er oft schon bei 50 bis 70 % auf, und einmal im Monat l&auml;dt er ganz. Mit einem Auto wird er oft trotzdem ganz voll. Bei tr&uuml;bem Wetter l&auml;dt er sofort. &bdquo;M&ouml;glichst fr&uuml;h voll&ldquo; l&auml;dt, sobald die Sonne reicht. Die Frage kommt nur, wo die App die Ladeleistung begrenzen oder das Laden sperren kann.
 - **&bdquo;Aus welchen Zellen besteht der Hausakku?&ldquo;** Die Angabe ist freiwillig. Bei NMC oder NCA rechnet die App mit mehr Abnutzung je Kilowattstunde, sonst wie bei Eisenphosphat (LFP).
 
 ## Zug&auml;nge der App (evcc, Tibber)

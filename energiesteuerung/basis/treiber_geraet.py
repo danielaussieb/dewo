@@ -178,6 +178,9 @@ SPEICHER_ZUSAETZE = ['speicher']   # ebenso am Ladeschalter eines Speichers (vt_
 STROMHEIZUNG = True   # STROMHEIZUNG_V1 (V14): Geraete mit Block waerme (WAERME_V1). Rueckweg: sed -i 's/^STROMHEIZUNG = True/STROMHEIZUNG = False/' basis/treiber_geraet.py
 # (dann stellt die App keine Stromheizung: die Zusaetze des Plans werden abgelehnt, ziel absicht am Schalter und schalten.art thermostat enden mit FEHLER)
 WAERME_ZUSAETZE = ['bauart', 'inhalt_pct', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt']   # dieselbe Liste wie _GT_WAERME_ZUSAETZE im Verteiler (Gate geraete_kette; P1-B36). Auskunft des Plans an der Zeile und am Stellweg, nie gestellt
+RUHE_AUS = True   # RUHE_AUS_V1 (Paket 58): eine Warmwasser-Waermepumpe mit gewohnter Betriebsart "off" wird nie kalt. Rueckweg: sed -i 's/^RUHE_AUS = True/RUHE_AUS = False/' basis/treiber_geraet.py (dann heizt sie wie vorher nur bei Ueberschuss)
+WASSER = True   # WARMWASSER_PLAN_V1 (Paket 58): Geraete mit Block wasser (basis/warmwasser.py). Rueckweg: sed -i 's/^WASSER = True/WASSER = False/' basis/treiber_geraet.py (dann bleibt ein Elektroboiler an und eine Warmwasser-Waermepumpe folgt nur dem gemessenen Ueberschuss)
+WASSER_ZUSAETZE = ['ziel_c', 't_c', 'reicht_bis', 'verbrauch_kwh_tag', 'verbrauch_quelle', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'gezaehlt', 'hygiene', 'urlaub']   # dieselbe Liste wie _GT_WASSER_ZUSAETZE im Verteiler (Gate geraete_kette)
 ERSTER_LAUF_S = 300.0   # ERSTER_LAUF_V1 (P1-B36): eine Heizung, deren Automatik gerade eingeschaltet wurde (nie gefuehrt oder so lange nur Auskunft), uebernimmt die App, wie sie steht. Vorher galt ein
 # ausgeschalteter Nachtspeicher als Hand und blieb 12 h kalt. Not-Aus, fehlender Marker und unlesbare scharf.json zaehlen nicht (automatik_aus): sie nehmen niemandem seine Hand
 WAERME_LUECKE_S = 150.0   # war der letzte Lauf laenger her, hat vielleicht der Schutz in Home Assistant zurueckgestellt (ab 180 s) -- das ist keine Hand
@@ -379,14 +382,16 @@ def verweis(v, werte, t, frische_min=None, zahl=True, wo='Verweis'):   # GERAET_
 RAUM_ALTER_H = 3.0   # FUEHLER_LEBT_V1: eine Stromheizung heizt nach Temperatur ohne Rueckfrage; nennt ihr Fuehler kein max_alter_h, gilt dieses (wie die Vorlage stromheizung_raum)
 
 
-def gruppe(g, werte, t, alter_h=None):   # GERAET_V1 par. 2.3 Fuehler-Gruppe
-    """-> {'wert', 'entity', 'eintrag', 'grund'}; wert None = kein gueltiger Fuehler. alter_h: Vorgabe fuer Fuehler ohne max_alter_h"""
+def gruppe(g, werte, t, alter_h=None, grad_f=False):   # GERAET_V1 par. 2.3 Fuehler-Gruppe
+    """-> {'wert', 'entity', 'eintrag', 'grund'}; wert None = kein gueltiger Fuehler. alter_h: Vorgabe fuer Fuehler ohne max_alter_h; grad_f: einen Fuehler in Fahrenheit umrechnen"""
     b = g.get('bereich') if isinstance(g.get('bereich'), list) and len(g['bereich']) == 2 else [None, None]
     lo, hi = _zahl(b[0]), _zahl(b[1])
     gueltig = []
     for e in g.get('entities') or []:
         e = {'entity': e} if isinstance(e, str) else e
         x = _zahl(_roh(werte, e.get('entity')))
+        if grad_f and x is not None and _roh(werte, e.get('entity'), 'unit_of_measurement') in ('\u00b0F', 'F'):   # WARMWASSER_PLAN_V1: der Plan rechnet ihn auch um
+            x = (x - 32.0) / 1.8
         if x is None or (lo is not None and not x > lo) or (hi is not None and not x < hi):
             continue
         mh = _zahl(e.get('max_alter_h', alter_h))
@@ -858,9 +863,75 @@ def normal_an(g):   # NORMAL_AN_V1: der Normalzustand eines Schalters ohne Profi
     return bool(NORMAL_AN and sch.get('art') == 'schalter' and sch.get('normal') == 'an' and not sch.get('profil'))
 
 
-def waerme_bauart(g):   # STROMHEIZUNG_V1: 'speicher' | 'raum' | None (keine Stromheizung)
+def wasser_block(g):   # WARMWASSER_PLAN_V1
+    w = (g or {}).get('wasser')
+    return w if WASSER and isinstance(w, dict) else None
+
+
+def waerme_bauart(g):   # STROMHEIZUNG_V1: 'speicher' | 'raum' | 'boiler' (WARMWASSER_PLAN_V1: gesperrt wird ein Schalter, der normal an ist) | None
     w = (g or {}).get('waerme')
+    if (g or {}).get('wasser') is not None and normal_an(g):
+        return 'boiler'
     return w.get('bauart') if STROMHEIZUNG and isinstance(w, dict) and w.get('bauart') in ('speicher', 'raum') else None
+
+
+def _boiler(g, werte, wort, az, zn, ids, t, teile):
+    """WARMWASSER_PLAN_V1: der Schalter vor einem Elektroboiler -> (Kontakte an, Grund). Gesperrt wird nur mit frischer Temperatur und nur, solange das Wasser waermer ist, als es mit dem
+    eigenen Regler je wuerde (basis/warmwasser.py untergrenze). Darunter heizt er bis eigen_c, ohne auf den Plan zu warten. Aendert zn."""
+    from basis import warmwasser as ww
+    w = wasser_block(g)
+    if w is None:
+        return ids, 'bleibt an'
+    T, e = ww.temperatur(werte, w.get('fuehler'), t), _zahl(w.get('eigen_c'))
+    if wort != 'aus':
+        zn['g_boiler_heizt'] = False
+        if wort == 'vorladen' and T is not None and e is not None and T < e:   # angefangen heisst bis eigen_c fertig heizen: so rechnet es auch der Plan (sonst an und aus im Viertelstundentakt)
+            zn['g_boiler_heizt'] = True
+        return ids, 'laedt nach Plan' if wort == 'vorladen' else 'bleibt an'
+    teile['temperatur'] = T
+    if T is None or e is None:
+        zn['g_boiler_heizt'] = False
+        return ids, 'Fuehler liefert keine Temperatur -- bleibt an'
+    weg = (az.get('zusatz') or {}).get('urlaub') is True
+    unten, oben = (ww.WEG_C, ww.WEG_C + 5.0) if weg else (ww.untergrenze(e, _zahl(w.get('eigen_k')) or ww.EIGEN_K), e)
+    if T <= unten or zn.get('g_boiler_heizt') and T < oben:
+        zn['g_boiler_heizt'] = True
+        return ids, 'Wasser %.1f Grad -- heizt bis %g Grad' % (T, oben)
+    zn['g_boiler_heizt'] = False
+    return [], 'Plan: aus%s' % (' (%s)' % az.get('grund') if az.get('grund') else '')
+
+
+RUHE_SONNE_K = 3.0   # RUHE_AUS_V1: so weit unter der Wunschtemperatur nimmt sie Ueberschuss; mit ihrem eigenen Abstand kaeme ihr das Warmhalten immer zuvor
+
+
+def gs_ruhe_aus(g):
+    if not g.get('_betriebsart'):
+        return False
+    from basis import geraet_satz as gs
+    return gs.ruhe_aus(g, g.get('_betriebsart'))
+
+
+def _ruhe_aus(g, werte, az, zn, ids, t, P):
+    """RUHE_AUS_V1: eine Warmwasser-Waermepumpe, die in ihrer gewohnten Betriebsart gar nicht heizt (\u201eoff\u201c). Niemand ausser der App haelt dann das Wasser warm: unter der Grenze heizt die erste Stufe,
+    auch wenn Plan und Sonne nichts hergeben; ohne Temperatur bleibt sie an, dort regelt das Geraet selbst. -> (Kontakte an, Grund) | None (warm genug: weiter wie jedes Geraet). Aendert zn."""
+    from basis import geraet_satz as gs
+    if not (RUHE_AUS and gs_ruhe_aus(g)):
+        return None
+    z = g.get('ziel') or {}; w = wasser_block(g); gr = (z.get('fuehler') or [None])[0]
+    T = gruppe(gr, werte, t, RAUM_ALTER_H, True)['wert'] if gr else None
+    unten, oben = gs.ruhe_grenzen(w, P.get('fuehler.0.0.soll', P.get('ziel.soll')), P.get('ziel.hysterese_k'))
+    zu = (az.get('zusatz') or {}) if isinstance(az, dict) else {}
+    if zu.get('urlaub') is True:
+        from basis import warmwasser as ww
+        unten, oben = ww.WEG_C, ww.WEG_C + 5.0
+    if T is None or unten is None:
+        zn['g_ruhe_heizt'] = False
+        return ids[:1], 'Fuehler liefert keine Temperatur -- bleibt an'
+    if T <= unten or zn.get('g_ruhe_heizt') and T < oben:
+        zn['g_ruhe_heizt'] = True
+        return ids[:1], 'Wasser %.1f Grad -- heizt bis %g Grad' % (T, oben)
+    zn['g_ruhe_heizt'] = False
+    return None
 
 
 def nachladbar(g):   # NACHLADEN_V1: nur, was gefahrlos laenger laufen darf (Luefter, Umwaelzpumpe, Pool, Entfeuchter)
@@ -937,10 +1008,15 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
     heute = tag_zaehlen(g, werte, t, zn) if mx_tag is not None else None
 
     qtext = []   # QUELLEN_V1: Hinweise der Quellen Akku/Netz (nur mit den Feldern des GERAET_V2; sonst leer und der Grund wie V4)
+    ruhe = [None]
 
     def ende(on_ids, grund):
+        if ruhe[0] is not None and not on_ids:   # RUHE_AUS_V1
+            on_ids, grund = ruhe[0]
         soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
-        return _schutz_takt(g, soll, an, zn, t, jetzt, P, grund + ''.join(qtext), teile)
+        legio = isinstance(az, dict) and az.get('wort') == 'vorladen' and wasser_block(g) is not None and (az.get('zusatz') or {}).get('ziel_c') is not None
+        P_ = dict(P, **{'schutz.starts_tag': None, 'schutz.min_lauf_min': max(10.0, P.get('schutz.min_lauf_min') or 0.0), 'schutz.pause_min': max(10.0, P.get('schutz.pause_min') or 0.0)}) if ruhe[0] is not None or legio else P   # kaltes Wasser und der Lauf gegen Legionellen warten nicht auf morgen, nur weil sie heute schon oft anging
+        return _schutz_takt(g, soll, an, zn, t, jetzt, P_, grund + ''.join(qtext), teile)
     nan = normal_an(g)   # NORMAL_AN_V1: Normalzustand an -- die Wege 'Normalzustand' und 'aus von Hand' stellen an
     if PROBE and isinstance(az, dict) and az.get('wort') == 'probe':   # PROBE_V1 (par. 3.2): Freigabe, Sperren (trotz_sperre), dann die Stufe
         return _probe_schalter(g, az.get('zusatz') or {}, ids, an, sz, werte, zn, t, jetzt, fm, P, teile)
@@ -957,6 +1033,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'gesperrt: %s' % tx)
     # Absicht
     wort = az.get('wort') if isinstance(az, dict) else None
+    ruhe[0] = _ruhe_aus(g, werte, az, zn, ids, t, P)   # RUHE_AUS_V1
     if wort in (None, 'normal'):
         if (wo.get('noetig') or {}).get('ohne_plan'):
             wort = 'frei'
@@ -965,8 +1042,13 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             wort = 'gern'
         else:
             return ende(ids if nan else [], 'keine frische Absicht -- Normalzustand')
+    if waerme_bauart(g) == 'boiler':   # WARMWASSER_PLAN_V1
+        return ende(*_boiler(g, werte, wort, az, zn, ids, t, teile))
     if wort == 'aus':
         return ende([], 'Plan: aus%s' % (' (%s)' % az.get('grund') if az.get('grund') else ''))
+    wa_ = wasser_block(g); laedt = wort == 'vorladen' and wa_ is not None and not nur_ueberschuss(g)   # WARMWASSER_PLAN_V1: der Plan hat Sonne, Preis und Vorrat gerechnet -- er fragt nicht noch einmal nach dem Ueberschuss dieser Minute
+    heiss = _zahl(((az or {}).get('zusatz') or {}).get('ziel_c')) if laedt else None   # Lauf gegen Legionellen
+    plan_traegt = laedt and (wa_.get('netz') is True or heiss is not None or not isinstance(ue, dict))   # OHNE_NETZ_V1: ohne erlaubten Netzstrom traegt nur, was gerade wirklich uebrig ist; allein der Lauf gegen Legionellen darf an der Frist ans Netz
     tief = None
     if wort == 'absenken' and waerme_bauart(g) == 'raum' and z.get('art') == 'temperatur_halten':   # URLAUB_ALLE_V1: hoechstens so warm; ohne gueltigen Wert sein eigenes Soll, nie aus (Frost)
         wort, tief = 'frei', absenken_wert(az.get('zusatz'))
@@ -1024,7 +1106,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             if k.get('ziel') not in F:
                 raise _Fehler('Kontakt %s: Fuehler-Gruppe %r fehlt' % (k['id'], k.get('ziel')))
             i, gr = F[k['ziel']]
-            r = gruppe(gr, werte, t, RAUM_ALTER_H if waerme_bauart(g) == 'raum' else None)
+            r = gruppe(gr, werte, t, RAUM_ALTER_H if waerme_bauart(g) == 'raum' or wa_ is not None else None, wa_ is not None)   # WARMWASSER_PLAN_V1: ein Fuehler, der stehen bleibt, liesse sie sonst ohne Ende hoeher heizen
             if r['wert'] is None:
                 tk[k['id']] = r['grund']
                 continue
@@ -1033,7 +1115,8 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             if soll is None:
                 raise _Fehler('Kontakt %s: kein Soll' % k['id'])
             soll = soll if tief is None else min(soll, tief)
-            grenze = soll + plus + (h if an[k['id']] else -h)
+            soll = soll if heiss is None else max(soll, heiss)
+            grenze = soll + plus + ((0.0 if an[k['id']] else -min(h, 0.5)) if laedt else h if an[k['id']] else -min(h, RUHE_SONNE_K) if RUHE_AUS and gs_ruhe_aus(g) else -h)   # WARMWASSER_PLAN_V1: der Plan rechnet genau bis zur Wunschtemperatur, nicht darueber hinaus
             tk[k['id']] = {'t': r['wert'], 'soll': soll + plus, 'grenze': grenze, 'fuehler': r['entity']}
             if r['wert'] < grenze:
                 berechtigt.append(k['id'])
@@ -1041,7 +1124,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         if not berechtigt:
             if tk and all(isinstance(x, str) for x in tk.values()):   # STROMHEIZUNG_V1, FUEHLER_LEBT_V1 (jedes Geraet): ohne Temperatur nie heizen, und es sagen
                 teile['steht'] = 'Fuehler'   # RUHT_V1, FUEHLER_TOT_V1: es kann nicht laufen und haelt den anderen nichts frei
-                return ende([], 'Raumfuehler liefert keine Temperatur -- heizt nicht')
+                return ende([], 'Raumfuehler liefert keine Temperatur -- heizt nicht' if wa_ is None else 'Fuehler liefert keine Temperatur -- heizt nicht hoeher')
             return ende([], 'warm genug oder ohne Temperatur-Bezug')
         if immer:
             quelle = 'noetig'
@@ -1051,7 +1134,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'keine Freigabe der Stufe gern')
     elif art == 'absicht' and waerme_bauart(g) == 'speicher':   # STROMHEIZUNG_V1: aus kam oben; sonst laedt er, gern nennt nur den Grund
         return ende(ids, 'Speicherheizung laedt nach Plan' if wort in ('gern', 'vorladen') else 'Speicherheizung bleibt an')
-    elif art in ('ueberschuss', None) or (FRIST and art == 'frist'):   # FRIST_V1 (Verteiler V147): die Aufgabe mit Frist folgt dem Wort des Plans (gern an, aus aus)
+    elif art in ('ueberschuss', None) or (FRIST and art == 'frist') or art == 'absicht' and wasser_block(g) is not None:   # FRIST_V1 (Verteiler V147): die Aufgabe mit Frist folgt dem Wort des Plans (gern an, aus aus)
         if immer:
             quelle = 'noetig'
         elif gern_frei:
@@ -1061,7 +1144,10 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
     else:
         raise _Fehler('ziel.art %s gibt es in Bau 1 nicht' % art)
     stufe_max, traegt = len(ids), None
-    if quelle == 'gern' and isinstance(ue, dict) and q_gern:   # QUELLEN_V1: Akku/Netz tragen die Stufe auch ohne PV-Ueberschuss
+    if quelle == 'gern' and plan_traegt:   # WARMWASSER_PLAN_V1: der Heizstab (zweite Stufe) nur fuer den Lauf gegen Legionellen
+        stufe_max = len(ids) if heiss is not None else 1
+        teile['ueberschuss_stufe'] = 'Plan'
+    elif quelle == 'gern' and isinstance(ue, dict) and q_gern:   # QUELLEN_V1: Akku/Netz tragen die Stufe auch ohne PV-Ueberschuss
         teile['ueberschuss_stufe'] = 'Quelle %s' % ', '.join(q_gern)
     elif quelle == 'gern' and isinstance(ue, dict):
         einzeln = einzeln_schwelle(g) if f is not None else None
@@ -1069,7 +1155,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             traegt = einzeln_wahl(berechtigt, K, an, f, einzeln, [k for k in ids if not an[k] and _takt_wartet(zn, k, t, P, _hhmm_lokal(jetzt)[1])])
         k_ = len(traegt) if einzeln else ue_stufe(f, ue, n_an)
         teile['ueberschuss_stufe'] = k_
-        stufe_max = min(stufe_max, k_)
+        stufe_max = min(stufe_max, 1 if laedt else k_, k_)   # WARMWASSER_PLAN_V1: auch hier der Heizstab nicht
         if stufe_max == 0:
             if f is None and bezug_zaehlt(ue):   # BEZUG_V1: der Grund steht im Klartext
                 return ende([], 'aus: %s' % teile.get('ueberschuss_jetzt'))
@@ -1093,6 +1179,8 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         on = [i for i in on if an[i] or ziel[i] not in haelt]
     if waerme_bauart(g) and art == 'temperatur_halten' and on:   # STROMHEIZUNG_V1
         return ende(on, 'heizt%s auf %.1f Grad%s' % (' vor' if vorladen else '', max(tk[k]['soll'] for k in on), ' (Urlaub)' if tief is not None else ''))
+    if laedt and on:
+        return ende(on, 'laedt nach Plan' if heiss is None else 'heizt gegen Legionellen bis %g Grad' % heiss)
     return ende(on, 'laeuft (%s, Stufe %d)' % (quelle, len(on) or 1))   # leer: es laeuft nur noch die gehaltene
 
 
@@ -2580,6 +2668,7 @@ def entities_des_geraets(g, umfeld=None):
             for x in o:
                 walk(x)
     walk({k: g.get(k) for k in ('schalten', 'leistung', 'ziel', 'woraus', 'schutz')})
+    walk({'entity': (wasser_block(g) or {}).get('fuehler')})   # WARMWASSER_PLAN_V1
     for e_ in ((umfeld or {}).get('rollen') or {}).values():   # QUELLEN_V1: die Rollen Ladestand, Untergrenze, Preis (nur mit den Feldern)
         if isinstance(e_, str) and '.' in e_:
             E.add(e_)
@@ -2815,7 +2904,7 @@ class GeraetTeil(object):
         return {'woerter': sorted(set(GERAET_WOERTER) | {getattr(self, '_normal_wort', 'normal')}),
                 'zusaetze': list(GERAET_ZUSAETZE) + (list(EINMAL_ZUSAETZE) if EINMAL and ist_einmal(self.g) or ist_empfehlung(self.g) else [])   # EINMAL_V1: nur am Geraet start_planen
                 + (FRIST_ZUSAETZE if FRIST and (self.g.get('ziel') or {}).get('art') == 'frist' else []) + (SPEICHER_ZUSAETZE if (self.g.get('ziel') or {}).get('speicher') is not None else [])   # FRIST_AN_V1
-                + (WAERME_ZUSAETZE if waerme_bauart(self.g) else []),   # STROMHEIZUNG_V1
+                + (WASSER_ZUSAETZE if wasser_block(self.g) is not None else WAERME_ZUSAETZE if waerme_bauart(self.g) else []),   # STROMHEIZUNG_V1, WARMWASSER_PLAN_V1
                 'auskunft': list(GERAET_AUSKUNFT), 'nicht_verfuegbar': []}   # RANG_AUSKUNFT_V1
 
     def schutz(self):
@@ -8881,7 +8970,7 @@ def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
 
 
 def _ba_testgeraet(entity='water_heater.test_ww', **k):   # BETRIEBSART_V1 (Selbsttest): Warmwasser-WP mit Betriebsarten, neutrale Entities
-    g = {'fassung': 'GERAET_V1', 'id': 'ww', 'stellweg': 'ding_ww', 'name': 'Test-WW', 'rang': 48, 'vorlage': 'ww_waermepumpe',
+    g = {'fassung': 'GERAET_V1', 'id': 'ww', 'stellweg': 'ding_ww', 'name': 'Test-WW', 'rang': 48, 'vorlage': 'eigener_schalter',
          'ha_regel': ['automation.test_ww_regel'], 'ha_regel_ids': ['test_ww_regel_id'],
          'schalten': {'art': 'betriebsart', 'entity': entity, 'normal': 'off', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'stab', 'wert': 'electric'}],
                       'ziel': 'ww', 'profil': None},
@@ -9194,6 +9283,85 @@ def _selbsttest_stromheizung(chk, tmp, mo):   # STROMHEIZUNG_V1: Nachtspeicher u
         r_ = w.lauf('aus')
         chk('SH13 ohne Block waerme bleibt alles wie bisher: Zusatz abgelehnt, ziel absicht am Schalter ein Fehler (%s)' % w.k['status'], r_ == '11' and 'ABGELEHNT' in w.k['status']
             and entscheide(go, {}, {'wort': 'frei'}, {}, T0)['fehler'] is True and probe_art({'schalten': {'art': 'thermostat'}}) is None)
+        # ---- WARMWASSER_PLAN_V1: Elektroboiler (gesperrt wird nur mit Temperatur) und Warmwasser-Waermepumpe ----
+        zus.clear(); zus.update(t_c=52.0, kw=2.0, kwh_48h=9.0, sonne_kwh_48h=4.0, verbrauch_kwh_tag=5.0, verbrauch_quelle='test', gezaehlt=True, reicht_bis=None, hygiene=None)
+        GW = dict(kopf, id='wb', name='Boiler', stellweg='ding_wb', leistung={'art': 'fest', 'w': 2000, 'messung': None}, ziel={'art': 'absicht'},
+                  schalten={'art': 'schalter', 'normal': 'an', 'profil': None, 'kontakte': [{'id': 'b', 'entity': 'switch.wb', 'ziel': None}]},
+                  woraus={'noetig': {'immer': True, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': []}, 'budget': None}, schutz=dict(sz, hand_min=240),
+                  wasser={'liter': 120, 'personen': 3, 'cop': 1, 'eigen_c': 55, 'eigen_k': 5, 'hoch_c': 65, 'netz': True, 'fuehler': 'sensor.ra_t', 'hygiene': None})
+        chk('WW0 die Entity des Fuehlers wird gelesen, der Boiler zaehlt als eigene Bauart', 'sensor.ra_t' in entities_des_geraets(GW) and waerme_bauart(GW) == 'boiler')
+        w = Welt(GW, switch__wb='on')
+        r_ = [w.lauf('aus', 7, 60.0), w.lauf('aus', 3, 50.2), w.lauf('aus', 1, 50.0), w.k['grund'], w.lauf('aus', 20, 54.8), w.lauf('aus', 2, 55.0), w.lauf('vorladen', 9, 58.0), w.k['grund'], w.lauf('aus', 7, 58.0)]
+        chk('WW1 Boiler: der Plan sperrt; so kalt wie mit dem eigenen Regler -> er heizt sofort, bis 55 Grad, ohne auf den Plan zu warten (%s)' % r_,
+            r_ == ['0', '0', '1', 'Wasser 50.0 Grad -- heizt bis 55 Grad', '1', '0', '1', 'laedt nach Plan', '0'])
+        w = Welt(GW, switch__wb='on')
+        r_ = [w.lauf('aus', 7, 60.0), w.lauf('aus', 1, 'unavailable'), w.k['grund'], w.lauf('aus', 8, 60.0), w.lauf(None, 1, 60.0), w.lauf('aus', 7, 60.0), w.lauf('aus', 1, 60.0, plan_alt=True)]
+        chk('WW2 Boiler: ohne Temperatur, ohne Plan oder mit altem Plan bleibt er an (%s)' % r_, r_ == ['0', '1', 'Fuehler liefert keine Temperatur -- bleibt an', '0', '1', '0', '1'])
+        w = Welt(GW, switch__wb='on'); w.lauf('aus', 7, 60.0); r_ = [w.lauf('aus', 170), w.lauf('aus', 12)]
+        chk('WW3 Boiler: der Fuehler meldet sich drei Stunden nicht -> an (%s)' % r_, r_ == ['0', '1'])
+        w = Welt(GW, switch__wb='on'); r_ = [w.lauf('aus', 7, 45.0, dazu={'urlaub': True}), w.lauf('aus', 1, 9.8, dazu={'urlaub': True}), w.lauf('aus', 7, 15.0, dazu={'urlaub': True}), w.lauf('aus', 1, 15.0)]
+        chk('WW4 Boiler im Urlaub: kuehlt aus bis 10 Grad, danach gilt wieder die Untergrenze (%s)' % r_, r_ == ['0', '1', '0', '1'])
+        w = Welt(GW, switch__wb='on'); w.lauf('aus', 7, 60.0); w.h.setze('switch.wb', 'on'); r_ = [w.lauf('aus', 200, 60.0), w.k['grund'], w.lauf('aus', 60, 60.0)]
+        chk('WW5 Boiler: von Hand eingeschaltet bleibt er vier Stunden an (%s)' % r_, r_[0] == '1' and 'Hand' in r_[1] and r_[2] == '0')
+        w = Welt(GW, switch__wb='on'); w.lauf('aus', 7, 60.0); scharf_['grund'] = 'Not-Aus'; r_ = w.lauf('aus', 1, 60.0); scharf_.clear(); chk('WW6 Boiler: Not-Aus -> an', r_ == '1')
+        GP = dict(kopf, id='wp', name='Warmwasser', stellweg='ding_wp', vorlage='ww_waermepumpe', leistung={'art': 'fest', 'w': 500, 'messung': None},
+                  ziel={'art': 'temperatur_halten', 'soll': 55, 'hysterese_k': 5, 'fuehler': [{'id': 'ww', 'wahl': 'erster', 'bereich': [0, 95], 'entities': ['sensor.ra_t']}]},
+                  schalten={'art': 'schalter', 'normal': 'aus', 'profil': None, 'kontakte': [{'id': 'e', 'entity': 'switch.wp', 'ziel': 'ww'}]},
+                  woraus={'noetig': {'immer': False, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [600], 'aus_w': [500], 'netz_w': None, 'glaetten_min': 10, 'reserve': None, 'bezug_zaehlt': True}}, 'budget': None},
+                  schutz=dict(sz), wasser={'liter': 300, 'personen': 4, 'cop': 3, 'eigen_c': 50, 'netz': True})
+        w = Welt(GP, switch__wp='off')
+        r_ = [w.lauf('vorladen', 1, 52.0), w.k['grund'], w.lauf('frei', 7, 52.0), w.lauf('vorladen', 7, 54.8), w.lauf('vorladen', 7, 54.8, dazu={'ziel_c': 61.5}), w.k['grund'], w.lauf('aus', 7, 52.0)]
+        chk('WW7 Warmwasser-Waermepumpe: vorladen heizt ohne gemessenen Ueberschuss und auch knapp unter der Wunschtemperatur, frei und aus nicht, der Lauf gegen Legionellen geht darueber (%s)' % r_,
+            r_ == ['1', 'laedt nach Plan', '0', '0', '1', 'heizt gegen Legionellen bis 61.5 Grad', '0'])
+        w = Welt(GP, switch__wp='off'); r_ = [w.lauf('vorladen', 1, 54.0), w.lauf('vorladen', 7, 54.9), w.lauf('vorladen', 7, 55.0), w.lauf('vorladen', 7, 60.0, dazu={'ziel_c': 61.5}), w.lauf('vorladen', 7, 61.5, dazu={'ziel_c': 61.5})]
+        chk('WW13 vorladen heizt bis zur Wunschtemperatur und nicht darueber hinaus, der Lauf gegen Legionellen bis zu seiner (%s)' % r_, r_ == ['1', '1', '0', '1', '0'])
+        GO = json.loads(json.dumps(GP)); GO.pop('wasser'); zus.clear(); w = Welt(GO, switch__wp='off'); r_ = w.lauf('vorladen', 7, 48.0)
+        chk('WW8 dieselbe ohne wasser: wie vorher nur mit gemessenem Ueberschuss (%s)' % w.k['grund'], r_ == '0')
+        GO = json.loads(json.dumps(GP)); GO['woraus']['gern']['absicht'] = False; w = Welt(GO, switch__wp='off'); r_ = w.lauf('vorladen', 7, 48.0)
+        chk('WW9 "Nur mit PV-Ueberschuss, auch ohne Plan" gilt weiter (%s)' % w.k['grund'], r_ == '0')
+        v_ = {'schalten': {'art': 'schalter', 'normal': 'aus', 'profil': None, 'kontakte': [{'id': 'wp', 'entity': 'x.a#1', 'ziel': 'ww'}, {'id': 'heizstab', 'entity': 'x.a#2', 'ziel': 'ww'}]}, 'leistung': {'art': 'stufen', 'w': [500, 1500]}}
+        G2 = dict(GP, **v_); W2 = {'x.a#1': {'state': 'off'}, 'x.a#2': {'state': 'off'}, 'sensor.ra_t': {'state': '50', 'attributes': {}, 'last_updated': dt.datetime.fromtimestamp(_epoch(T0), dt.timezone.utc).isoformat()}}
+        r_ = [entscheide(G2, W2, {'wort': 'vorladen', 'zusatz': z_}, {}, T0)['soll'] for z_ in ({}, {'ziel_c': 61.5})]
+        chk('WW10 mit zwei Stufen: der Heizstab nur gegen Legionellen (%s)' % r_, r_ == [{'wp': 'on', 'heizstab': 'off'}, {'wp': 'on', 'heizstab': 'on'}])
+        W2['sensor.ra_t'].update(state='122', attributes={'unit_of_measurement': '\u00b0F'}); r_ = [entscheide(G2, dict(W2, **{'sensor.ra_t': dict(W2['sensor.ra_t'], state=x_)}), {'wort': 'vorladen'}, {}, T0)['soll']['wp'] for x_ in ('122', '132')]
+        chk('WW14 der Fuehler misst in Fahrenheit: 122 sind 50 Grad, 132 sind genug (%s)' % r_, r_ == ['on', 'off'])
+        w = Welt(GP, switch__wp='off'); r_ = [w.lauf('vorladen', 1, 50.0), w.lauf('vorladen', 170), w.lauf('vorladen', 12), w.k['grund'], w.lauf('vorladen', 7, dazu={'ziel_c': 61.5}), w.lauf('vorladen', 25, 50.0)]
+        chk('WW15 der Fuehler bleibt stehen: nach drei Stunden heizt sie nicht hoeher, auch nicht gegen Legionellen (%s)' % r_, r_ == ['1', '1', '0', 'Fuehler liefert keine Temperatur -- heizt nicht hoeher', '0', '1'])
+        GO = json.loads(json.dumps(GP)); GO['wasser']['netz'] = False; w = Welt(GO, switch__wp='off'); r_ = [w.lauf('vorladen', 7, 50.0), w.lauf('vorladen', 7, 50.0, dazu={'ziel_c': 61.5})]
+        G3 = dict(G2, wasser=GO['wasser'], woraus=dict(G2['woraus'], gern={'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [600, 2200], 'aus_w': [500, 2000], 'netz_w': 'sensor.nz', 'glaetten_min': 10, 'reserve': None}}))
+        r_ += [entscheide(G3, dict(W2, **{'sensor.ra_t': dict(W2['sensor.ra_t'], state='122'), 'sensor.nz': {'state': x_, 'attributes': {}}}), {'wort': 'vorladen'}, {}, T0)['soll'] for x_ in ('-400', '-900', '-3000')]
+        chk('WW16 ohne erlaubten Netzstrom: vorladen nur mit gemessenem Ueberschuss und ohne Heizstab, gegen Legionellen immer (%s)' % r_, r_ == ['0', '1', {'wp': 'off', 'heizstab': 'off'}, {'wp': 'on', 'heizstab': 'off'}, {'wp': 'on', 'heizstab': 'off'}])
+        GO = json.loads(json.dumps(GP)); GO['ziel'] = {'art': 'absicht'}; GO['schalten']['kontakte'][0]['ziel'] = None; GO['wasser']['hoch_c'] = 55; w = Welt(GO, switch__wp='off')
+        r_ = [w.lauf('vorladen', 1), w.k['grund'], w.lauf('frei', 7), w.lauf('vorladen', 7), w.lauf('aus', 7), w.lauf('vorladen', 7), w.lauf(None, 7)]
+        chk('WW11 Warmwasser-Waermepumpe ohne Fuehler: der Plan schliesst und oeffnet den Eingang, die Temperatur haelt sie selbst (%s)' % r_, r_ == ['1', 'laedt nach Plan', '0', '1', '0', '1', '0'])
+        GB = json.loads(json.dumps(GO)); GB['schalten'] = {'art': 'betriebsart', 'entity': 'water_heater.wp', 'normal': 'eco', 'ziel': None, 'stufen': [{'id': 'wp', 'wert': 'performance'}, {'id': 'heizstab', 'wert': 'high_demand'}]}
+        GB['leistung'] = {'art': 'stufen', 'w': [500, 1500]}; W3 = {'water_heater.wp#1': {'state': 'off'}, 'water_heater.wp#2': {'state': 'off'}}
+        r_ = [list(entscheide(betriebsart_virtuell(GB), W3, {'wort': o_, 'zusatz': z_}, {}, T0)['soll'].values()) for o_, z_ in (('vorladen', {}), ('vorladen', {'ziel_c': 61.5}), ('frei', {}))]
+        chk('WW12 ohne Fuehler ueber die Betriebsart: Laden, Legionellen mit Heizstab, sonst die gewohnte (%s)' % r_, r_ == [['on', 'off'], ['on', 'on'], ['off', 'off']])
+        w = Welt(GW, switch__wb='on'); r_ = [w.lauf('aus', 7, 52.0), w.lauf('vorladen', 7, 51.0), w.lauf('aus', 7, 52.0), w.lauf('aus', 7, 55.2), w.lauf('vorladen', 7, 57.0), w.lauf('aus', 7, 56.9), w.lauf('aus', 7, 53.0), w.lauf('vorladen', 7, 51.0), w.lauf('vorladen', 7, 57.0), w.lauf('aus', 7, 53.0)]
+        chk('WW17 Boiler: angefangenes Laden heizt bis zur gewohnten Temperatur fertig, darueber endet es mit dem Plan und beginnt nicht von selbst neu (%s)' % r_, r_ == ['0', '1', '1', '0', '1', '0', '0', '1', '1', '0'])
+        GR = dict(json.loads(json.dumps(GB)), ziel=json.loads(json.dumps(GP['ziel']))); GR.pop('wasser'); GR['schalten'].update(normal='off', ziel='ww', stufen=[{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'heizstab', 'wert': 'performance'}]); GR['ziel']['hysterese_k'] = 12
+        def ruhe(g_, *folge):   # -> 'Stufe' je Lauf; folge (Wort, Zusatz, Temperatur)
+            zn_, L_ = {}, []
+            for i_, (o_, z_, T_) in enumerate(folge):
+                an_ = L_[-1] if L_ else 0
+                W_ = {'water_heater.wp#%d' % (n_ + 1): {'state': 'on' if n_ < an_ else 'off'} for n_ in (0, 1)}
+                if T_ is not None:
+                    W_['sensor.ra_t'] = {'state': str(T_), 'attributes': {}, 'last_updated': dt.datetime.fromtimestamp(_epoch(T0) + 3600 * i_, dt.timezone.utc).isoformat()}
+                e_ = entscheide(betriebsart_virtuell(g_), W_, {'wort': o_, 'zusatz': z_} if o_ else None, zn_, T0 + dt.timedelta(hours=i_)); zn_.update(e_['zustand']); L_.append(e_['stufe'])   # wie der Treiber: was fehlt, bleibt stehen
+            return L_
+        r_ = [ruhe(GR, ('gern', {}, 50), ('gern', {}, 45), ('gern', {}, 53), ('gern', {}, 55), ('gern', {}, 50)), ruhe(GR, (None, {}, 44), ('aus', {}, 54), ('gern', {}, None)), ruhe(GR, ('gern', {'urlaub': True}, 30), ('gern', {'urlaub': True}, 9)),
+              ruhe(dict(GR, vorlage='heizkoerper'), ('gern', {}, 30)), ruhe(dict(GR, schalten=dict(GR['schalten'], normal='eco')), ('gern', {}, 30))]
+        chk('WW18 RUHE_AUS_V1: heizt sie in ihrer gewohnten Betriebsart nicht, haelt die App das Wasser: auch ohne Sonne, ohne Plan und ohne Temperatur, im Urlaub nur gegen Frost; jedes andere Geraet wie vorher (%s)' % r_, r_ == [[0, 1, 1, 0, 0], [1, 1, 1], [0, 1], [0], [0]])
+        def an_(T_, starts=0, netz=0, zu=None, wort='gern', g_=GR, an=0):
+            W_ = {'water_heater.wp#1': {'state': 'on' if an else 'off'}, 'water_heater.wp#2': {'state': 'off'}, 'sensor.nz': {'state': str(netz), 'attributes': {}}, 'sensor.ra_t': {'state': str(T_), 'attributes': {}, 'last_updated': dt.datetime.fromtimestamp(_epoch(T0), dt.timezone.utc).isoformat()}}
+            z_ = {'g_kontakte': {'wp': {'starts': [_hhmm_lokal(T0)[1], starts]}, 'heizstab': {}}}
+            return entscheide(betriebsart_virtuell(g_), W_, {'wort': wort, 'zusatz': zu or {}}, z_, T0)['stufe']
+        GS_ = json.loads(json.dumps(GR)); GS_['schutz']['starts_tag'] = 6; GS_['woraus']['gern']['ueberschuss'].update(ein_w=[600, 2200], aus_w=[500, 2000], netz_w='sensor.nz', bezug_zaehlt=False)
+        r_ = [an_(51.9, 0, -900, g_=GS_), an_(52.1, 0, -900, g_=GS_), an_(51.9, 0, -3000, g_=GS_), an_(44, 0, -3000, g_=GS_), an_(44, 6, g_=GS_), an_(51.9, 6, -900, g_=GS_), an_(50, 6, zu={'ziel_c': 61.5}, wort='vorladen', g_=dict(GS_, wasser=dict(GP['wasser'], netz=False)))]
+        chk('WW20 RUHE_AUS_V1: mit Sonne schon 3 Grad unter der Wunschtemperatur und mit beiden Stufen; die Starts am Tag halten kaltes Wasser und den Lauf gegen Legionellen nicht auf, die Sonne schon (%s)' % r_, r_ == [1, 0, 2, 2, 1, 0, 2])
+        GN = dict(GR, wasser=dict(GP['wasser'], netz=False)); r_ = [ruhe(GN, ('vorladen', {}, 44), ('vorladen', {}, 51)), ruhe(dict(GR, wasser=GP['wasser']), ('vorladen', {}, 44), ('vorladen', {}, 54), ('aus', {}, 54)), ruhe(GN, ('vorladen', {'ziel_c': 61.5}, 58))]
+        chk('WW19 dieselbe vorausgeplant: ohne Netzstrom faellt sie nicht unter die Grenze, der Plan laedt hoeher, gegen Legionellen beide Stufen (%s)' % r_, r_ == [[1, 0], [1, 1, 0], [2]])
     finally:
         globals()['motor_scharf_grund'], globals()['motor_sofort'] = alt_
 
@@ -12086,7 +12254,7 @@ MUTANTEN = [
     ('        st = FRIST_STARTS   # FRIST_AN_V1', '        pass', 'FRIST_AN_V1: endlos neu geschaltet'),
     ("(FRIST_ZUSAETZE if FRIST and", "([] if FRIST and", 'FRIST_AN_V1: Pflichtlauf wird abgelehnt'),
     ('(SPEICHER_ZUSAETZE if (self', '([] if (self', 'FRIST_AN_V1: Ladeschalter wird abgelehnt'),
-    ('                + (WAERME_ZUSAETZE if waerme_bauart(self.g) else []),', '                + [],', 'STROMHEIZUNG_V1: Zusaetze des Plans abgelehnt'),
+    (' else WAERME_ZUSAETZE if waerme_bauart(self.g) else []),', ' else []),', 'STROMHEIZUNG_V1: Zusaetze des Plans abgelehnt'),
     ("'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt']", "'kw']", 'P1-B36: der Bedarf des Plans abgelehnt'),
     ("                    if (not kz.get('gefuehrt') and not (kz.get('hand_seit') and waerme_bauart(self.g) == 'raum')) or (ss is not None and zu is not None and zu - ss >= ERSTER_LAUF_S):", "                    if False:", 'ERSTER_LAUF_V1: aus beim Einschalten der Automatik gilt als Hand'),
     ("                    if (not kz.get('gefuehrt') and not (kz.get('hand_seit') and waerme_bauart(self.g) == 'raum')) or (ss is not None and zu is not None and zu - ss >= ERSTER_LAUF_S):", "                    if not kz.get('gefuehrt'):", 'ERSTER_LAUF_V1: nach Stunden Auskunft alte Hand'),
@@ -12100,7 +12268,7 @@ MUTANTEN = [
     ('            if tk and all(', '            if waerme_bauart(g) and tk and all(', 'FUEHLER_LEBT_V1: nur Stromheizungen sagen es'),
     ("_t(z_.get('last_reported')) or _t(z_.get('last_updated'))", "_t(z_.get('last_updated'))", 'FUEHLER_LEBT_V1: ruhiger Raum gilt als tot'),
     ("mh = _zahl(e.get('max_alter_h', alter_h))", "mh = _zahl(e.get('max_alter_h'))", 'FUEHLER_LEBT_V1: ohne Angabe heizt ein toter Fuehler ohne Ende'),
-    ("RAUM_ALTER_H if waerme_bauart(g) == 'raum' else None", "RAUM_ALTER_H", 'FUEHLER_LEBT_V1: die Vorgabe gilt nur der Stromheizung'),
+    ("RAUM_ALTER_H if waerme_bauart(g) == 'raum' or wa_ is not None else None", "RAUM_ALTER_H", 'FUEHLER_LEBT_V1: die Vorgabe gilt nur der Stromheizung'),
     ("    dev.fehlt_normal = bool(waerme_bauart(g)) or", "    dev.fehlt_normal = False or", 'STROMHEIZUNG_V1: fehlt im Plan -> bleibt stehen'),
     ("            elif waerme_bauart(self.g) == 'raum' and st_.startswith('ABGELEHNT'):", "            elif False:", 'STROMHEIZUNG_V1: abgelehnt -> bleibt an'),
     ("        return ende(ids, 'Speicherheizung laedt nach Plan'", "        return ende([], 'Speicherheizung laedt nach Plan'", 'STROMHEIZUNG_V1: Nachtspeicher aus statt an'),
@@ -12108,6 +12276,34 @@ MUTANTEN = [
     ('bis_ is not None and t <= bis_ - self.ablauf_s() + WAERME_LUECKE_S):', 'bis_ is not None):', 'STROMHEIZUNG_V1: der Schutz in HA gilt als Hand'),
     ("zl.get('ab') if zl and not waerme_bauart(g) else None", "zl.get('ab') if zl else None", 'STROMHEIZUNG_V1: Zeilen-Sperre laesst das Haus kalt'),
     ("elif art == 'absicht' and waerme_bauart(g) == 'speicher':", "elif art == 'absicht':", 'STROMHEIZUNG_V1: ziel absicht an jedem Schalter'),
+    ("    if T <= unten or zn.get('g_boiler_heizt') and T < oben:", "    if False:", 'WARMWASSER_PLAN_V1: Untergrenze'),
+    ("zn.get('g_boiler_heizt') and T < oben", "False", 'WARMWASSER_PLAN_V1: heizt bis eigen_c'),
+    ("        if wort == 'vorladen' and T is not None and e is not None and T < e:", "        if False:", 'WARMWASSER_PLAN_V1: angefangenes Laden bricht ab'),
+    ("    if T <= unten or zn.get('g_ruhe_heizt') and T < oben:", "    if False:", 'RUHE_AUS_V1: Untergrenze'),
+    ("zn.get('g_ruhe_heizt') and T < oben", "False", 'RUHE_AUS_V1: heizt fertig'),
+    ("    if T is None or unten is None:\n        zn['g_ruhe_heizt'] = False\n        return ids[:1]", "    if T is None or unten is None:\n        zn['g_ruhe_heizt'] = False\n        return []", 'RUHE_AUS_V1: ohne Temperatur aus'),
+    ("        zn['g_boiler_heizt'] = False\n        if wort", "        zn.pop('g_boiler_heizt', None)\n        if wort", 'WARMWASSER_PLAN_V1: der Merker bleibt stehen'),
+    ("    zn['g_ruhe_heizt'] = False\n    return None", "    zn.pop('g_ruhe_heizt', None)\n    return None", 'RUHE_AUS_V1: der Merker bleibt stehen'),
+    ("-min(h, RUHE_SONNE_K) if", "-h if", 'RUHE_AUS_V1: nimmt die Sonne nie'),
+    ("{'schutz.starts_tag': None, ", "{", 'RUHE_AUS_V1: zu viele Starts, das Wasser bleibt kalt'),
+    ("        if ruhe[0] is not None and not on_ids:", "        if ruhe[0] is not None:", 'RUHE_AUS_V1: nimmt die zweite Stufe weg'),
+    ("    if zu.get('urlaub') is True:\n        from basis", "    if False:\n        from basis", 'RUHE_AUS_V1: Urlaub'),
+    ("    if T is None or e is None:\n        zn['g_boiler", "    if e is None:\n        zn['g_boiler", 'WARMWASSER_PLAN_V1: ohne Temperatur an'),
+    ("T, e = ww.temperatur(werte, w.get('fuehler'), t)", "T, e = ww.temperatur(werte, w.get('fuehler'))", 'WARMWASSER_PLAN_V1: Fuehler schweigt'),
+    ("(ww.WEG_C, ww.WEG_C + 5.0) if weg else", "(ww.WEG_C, ww.WEG_C + 5.0) if False else", 'WARMWASSER_PLAN_V1: Urlaub'),
+    ("    if quelle == 'gern' and plan_traegt:", "    if False:", 'WARMWASSER_PLAN_V1: vorladen fragt nach dem Ueberschuss'),
+    ("(0.0 if an[k['id']] else -min(h, 0.5)) if laedt", "(0.0 if an[k['id']] else -h) if laedt", 'WARMWASSER_PLAN_V1: Schaltabstand beim Vorladen'),
+    ("(0.0 if an[k['id']] else -min(h, 0.5)) if laedt", "(h if an[k['id']] else -min(h, 0.5)) if laedt", 'WARMWASSER_PLAN_V1: heizt ueber die Wunschtemperatur hinaus'),
+    ("soll if heiss is None else max(soll, heiss)", "soll", 'WARMWASSER_PLAN_V1: Ziel gegen Legionellen'),
+    ("RAUM_ALTER_H if waerme_bauart(g) == 'raum' or wa_ is not None else None", "RAUM_ALTER_H if waerme_bauart(g) == 'raum' else None", 'WARMWASSER_PLAN_V1: der Fuehler bleibt stehen'),
+    ("else None, wa_ is not None)", "else None, False)", 'WARMWASSER_PLAN_V1: Fahrenheit'),
+    ("wa_.get('netz') is True or heiss is not None or", "True or", 'OHNE_NETZ_V1: vorladen aus dem Netz'),
+    ("wa_.get('netz') is True or heiss is not None or", "wa_.get('netz') is True or", 'OHNE_NETZ_V1: Legionellen an der Frist'),
+    ("1 if laedt else k_, k_)", "k_)", 'OHNE_NETZ_V1: Heizstab bei viel Sonne'),
+    (" or art == 'absicht' and wasser_block(g) is not None:", ":", 'WARMWASSER_PLAN_V1: ohne Fuehler'),
+    ("stufe_max = len(ids) if heiss is not None else 1", "stufe_max = len(ids)", 'WARMWASSER_PLAN_V1: Heizstab nur gegen Legionellen'),
+    ("wa_ is not None and not nur_ueberschuss(g)", "wa_ is not None", 'WARMWASSER_PLAN_V1: nur Ueberschuss gilt weiter'),
+    ("(WASSER_ZUSAETZE if wasser_block(self.g) is not None else WAERME_ZUSAETZE", "(WAERME_ZUSAETZE", 'WARMWASSER_PLAN_V1: Zusaetze abgelehnt'),
     ("    folge = STUFE_FOLGE and stufe_max < len(ids)", "    folge = False", 'STUFE_FOLGE_V1: die Folge der Stufen'),
     ("        einzeln = einzeln_schwelle(g) if f is not None else None", "        einzeln = None", 'KONTAKT_EINZELN_V1: der kleine erst ab der Schwelle des grossen'),
     ("        weniger = sum(gross[:n]) - zieht", "        weniger = 0.0", 'KONTAKT_EINZELN_V1: die Schwelle der Stufe statt der des Kontakts'),
@@ -12265,8 +12461,8 @@ MUTANTEN = [
      '        if False:', 'QUELLEN optimierung netz wirkungslos'),
     ('        elif pr <= w_:',
      '        elif pr >= w_:', 'QUELLEN Preisvergleich verdreht'),
-    ("    if quelle == 'gern' and isinstance(ue, dict) and q_gern:",
-     "    if quelle == 'gern' and isinstance(ue, dict) and q_gern and False:", 'QUELLEN PV-Ueberschuss begrenzt weiter'),
+    ("    elif quelle == 'gern' and isinstance(ue, dict) and q_gern:",
+     "    elif quelle == 'gern' and isinstance(ue, dict) and q_gern and False:", 'QUELLEN PV-Ueberschuss begrenzt weiter'),
     ('        immer = immer or bool(q_noetig)',
      '        immer = immer', 'QUELLEN noetig ohne Quelle'),
     ("        dev.umfeld['rollen'] = quellen_rollen(anlage_mod)",
@@ -12298,7 +12494,7 @@ MUTANTEN = [
     ("gern_abs = wort in ('gern', 'vorladen') and", "gern_abs = wort in ('gern', 'vorladen', 'frei') and", 'L8 nur gern/vorladen'),
     ("            wort = 'frei'\n            teile['absicht']", "            wort = 'gern'\n            teile['absicht']", 'ohne_plan wie frei'),
     ("soll = soll if tief is None else min(soll, tief)", "soll = soll if tief is None else tief", 'URLAUB_ALLE_V1: waermer als sein Soll'),
-    ("grenze = soll + plus + (h if an[k['id']] else -h)", "grenze = soll + plus + h", 'B4 Hysterese'),
+    ("-min(h, 0.5)) if laedt else h if an[k['id']] else -min(h, RUHE_SONNE_K) if RUHE_AUS and gs_ruhe_aus(g) else -h)", "-min(h, 0.5)) if laedt else h)", 'B4 Hysterese'),
     ("plus = (P.get('ziel.plus_k') or 0.0) if vorladen else 0.0", "plus = 0.0", 'B4 Vorladen plus'),
     ("schwelle = ue['aus_w'][k - 1] if n_an >= k else ue['ein_w'][k - 1]", "schwelle = ue['ein_w'][k - 1]", 'B8 aus_w bei laufenden'),
     ("    on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[:stufe_max]", "    on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[-stufe_max:]", 'B9 Vorrang Listenfolge'),
@@ -12521,7 +12717,7 @@ def mutanten():
         td = tempfile.mkdtemp(prefix='tg_mut_')
         try:
             os.makedirs(os.path.join(td, 'basis'))
-            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_evcc.py', 'anschluss.py', 'wp_ha.py', 'akku_ha.py'):   # treiber_evcc: waechter.json (GERAET_ANGESAGT_V1); die drei: ANSCHLUSS_LAST_V1
+            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_evcc.py', 'anschluss.py', 'wp_ha.py', 'akku_ha.py', 'warmwasser.py', 'geraet_satz.py'):   # treiber_evcc: waechter.json (GERAET_ANGESAGT_V1); die drei: ANSCHLUSS_LAST_V1
                 shutil.copy2(os.path.join(basis, f), os.path.join(td, 'basis', f))
             with open(os.path.join(td, 'basis', 'treiber_geraet.py'), 'w', encoding='ascii') as fh:
                 fh.write(code.replace(alt, neu) + rest)

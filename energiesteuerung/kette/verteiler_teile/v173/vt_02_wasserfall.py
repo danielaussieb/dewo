@@ -993,6 +993,61 @@ def heiss_oben(E, decke):
     except Exception:
         return 0.0, None
 
+# HOLZ_FAELLT_V1 (V173, 25.12.2026): solange es oben gleich heiss bleibt, sieht kein Fuehler, wie weit die heisse Schicht schon aufgebraucht ist; der Plan rechnet mit einer Annahme (SCHICHT_*).
+#   Faellt es oben, geht sie zu Ende, und der gemessene Fall sagt es besser: am 25.12. war der Puffer um 16:15 leer, der Plan sagte um 13:07 noch 03:00 (nach einem kurzen Lauf der
+#   Waermepumpe galten Mitte und unten wieder als mitgefuellt). Der Start reicht darum hoechstens so weit, wie es oben bei gleichem Fall je verbrauchter kWh bis zum Soll mit Reserve dauert.
+#   Der Fall wird gegen Ende immer schneller, die Rechnung liegt also eher zu spaet als zu frueh. Nur wenn die Mitte nicht mehr traegt (sonst endet der Fall bei ihrer Temperatur:
+#   21.12. 17:52, oben von 57 auf 40 C in zwei Stunden, danach stundenlang 40), nicht im Abbrand und nicht, solange die Waermepumpe laeuft.
+#   An einem fremden Haus nicht, wenn der Fall vom Duschwasser kommen kann: der Verbrauch kennt nur dessen Stundenschnitt, ein Schub aus dem Puffer in den Boiler saehe aus wie ein
+#   fast leerer Puffer (Start 59 statt 74 kWh bei 3000 l). Der gemessene Boiler verraet den Schub; ohne Fuehler und beim Kombispeicher gilt die Regel dort nicht. Rueckweg False
+HOLZ_FAELLT = True
+FALL_ALT_H = (0.5, 0.75, 1.25)   # der Punkt davor: mindestens, am liebsten, hoechstens so alt
+FALL_MIN_K = 1.0                 # weniger ist kein Fall
+FALL_BOILER_K = 0.5              # so viel waermer als am Punkt davor: der Boiler laedt aus dem Puffer
+
+
+def boiler_schub(E, punkte):
+    """HOLZ_FAELLT_V1 -> True: der Fall ueber diese Punkte kann vom Duschwasser kommen -- Kombispeicher, Boiler am Puffer ohne Fuehler oder von einem Punkt zum naechsten waermer."""
+    if E.get('kombi_zapf_h'): return True
+    b = [x[3] for x in punkte]
+    return bool(E.get('ww_aus_puffer')) and (None in b or any(v - u >= FALL_BOILER_K for u, v in zip(b, b[1:])))
+
+
+def oben_fall_merken(E, jetzt, alt):
+    """HOLZ_FAELLT_V1 -> die Punkte [Zeit, oben C, seither verbraucht kWh, Boiler C oder None] fuer raum.json; setzt E oben_fall: K je kWh, die das Haus oben verbraucht, oder None. Wirft nie."""
+    E['oben_fall'] = None
+    try:
+        o = float(E['kurve']['oben_c'])
+        if not math.isfinite(o) or E['wf_abbrand'][0] > 0.0: return []
+        r = [x for x in (alt or {}).get('oben_reihe') or [] if 0.0 <= (jetzt - parse_iso(x[0])).total_seconds() / 3600.0 <= FALL_ALT_H[2]]
+        v = max(0.0, E['wf_bedarf'][0] + E['wf_steh'][0] + ww_abfluss_h(E, jetzt))
+        q = r[-1][2] + v * (jetzt - parse_iso(r[-1][0])).total_seconds() / 3600.0 if r else 0.0
+        b = E.get('ww_c') if not E.get('ww_ersatz') else None
+        neu = [jetzt.isoformat(timespec='seconds'), round(o, 2), round(q, 3), None if b is None else round(float(b), 2)]
+        alter = lambda x: (jetzt - parse_iso(x[0])).total_seconds() / 3600.0
+        w = [x for x in r if alter(x) >= FALL_ALT_H[0]]
+        if w:
+            x = min(w, key=lambda y: abs(alter(y) - FALL_ALT_H[1]))
+            if x[1] - o >= FALL_MIN_K and q - x[2] > 0.05 and not (unten_netto(E) and boiler_schub(E, r[r.index(x):] + [neu])): E['oben_fall'] = (x[1] - o) / (q - x[2])
+        return r + [neu]
+    except Exception:
+        return []
+
+
+def fall_start(E):
+    """HOLZ_FAELLT_V1 -> so viele kWh hat der Puffer im Plan hoechstens (Untergrenze plus was bis zum Soll mit Reserve oben noch verbraucht wird), oder None: die Regel gilt nicht. Wirft nie."""
+    try:
+        f = E.get('oben_fall')
+        if not HOLZ_FAELLT or not f or E.get('puffer_schicht') is False or (E.get('sg4') and E.get('verdichter')): return None
+        on = schicht_grenze(E)[1]; o = float(E['kurve']['oben_c']); b = P['holz_t_bezug_c']
+        if on is None or o < on: return None   # kuehler als noetig: das sagt schon die Untergrenze
+        r = float(E['puffer_kwh']) / (P['holz_kwh_je_k'] / 3.0) - max(0.0, o - b)   # Mitte und unten zusammen ueber dem Bezug
+        if r < SCHICHT_REST_MIN_K or b + r - min(max(0.0, float(E['isg_unten_c']) - b), 0.5 * r) >= on: return None
+        return float(holz_grenze_jetzt(E)) + (o - on) / f
+    except Exception:
+        return None
+
+
 def puffer_start(E, decke, raum, t0, zuschlag=False):
     """SCHICHT_START_V1: der Puffer, mit dem der Plan startet -- V130 max(Decke - Platz, Dreiklang), ohne Platz der Dreiklang; bei Schichtung
     hoechstens schicht_kwh, mit SCHICHT_WEICH_V1 dazu der Zuschlag, solange oben reicht. Eine Formel fuer _plane_kern und raum_fortschreiben.
@@ -1000,6 +1055,8 @@ def puffer_start(E, decke, raum, t0, zuschlag=False):
     p = max(decke - raum, E['puffer_kwh']) if raum is not None else E['puffer_kwh']
     s, _t, c = schicht_start(E, p, t0)
     x = min(p, s) if s is not None else p
+    f = fall_start(E)   # HOLZ_FAELLT_V1
+    if f is not None: x = min(x, f)
     return (x, x - min(x, c) if s is not None else 0.0) if zuschlag else x
 
 STUFENLOS_LAUF_H = 1.0   # WP_STUFENLOS_V1 (V163): so lange soll eine stufenlose Waermepumpe noch laufen koennen, bevor der Speicher voll ist
@@ -3230,6 +3287,7 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
         raum = 0.0; quelle = quelle[:110] + ' . oben heisser als ihr Ladeziel'
     raum = min(max(raum, 0.0), rmax)
     # TRAEG_V1: seit wann liegt der Puffer (wie ihn der Plan startet) unter der Holz-Grenze -- die Ueberbrueckung zaehlt ab da, nicht je Lauf neu
+    _or = oben_fall_merken(E, jetzt, alt)   # HOLZ_FAELLT_V1: nur in der Datei, nicht im Attribut raum
     p0 = puffer_start(dict(E, **nur_oben_sicht(E, raum)), decke, raum, jetzt)   # SCHICHT_START_V1 (V131): derselbe Start wie der Plan (_plane_kern)
     traeg_seit = ((alt.get('traeg_seit') if alt else None) or iso(jetzt)) if p0 < kmin_j else None
     # PLATZ_FAKTOR_V1: der Bilanz-Platz beim Start des Laufs -- der Leser zieht im Lauf (1 - f) x raum_start ab
@@ -3266,7 +3324,7 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
     if schreiben:
         tmp = pfad + '.tmp'
         with open(tmp, 'w') as fh:
-            json.dump(neu, fh)
+            json.dump(dict(neu, oben_reihe=_or), fh)
         os.replace(tmp, pfad)
     return raum, neu
 

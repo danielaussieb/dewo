@@ -11,7 +11,8 @@ const NICHT_DA = "__gibt_es_nicht__";   // "Gibt es bei mir nicht"
 const EINHEIT = { W: ["W", "kW"], kW: ["W", "kW"], kWh: ["kWh", "Wh", "MWh"], "\u00b0C": ["\u00b0C", "\u00b0F", "K"], "%": ["%"] };
 const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
 const UHR = /^([01]?\d|2[0-3]):[0-5]\d$/;
-const NAME = { user: "Was", geraet_wahl: "Welches", modus: "Start", schalten: "Womit", programm: "Programm", ziel: "Zeit", woraus: "Strom", schutz: "Fein", satz: "Pr\u00fcfen" };
+const NAME = { user: "Was", geraet_wahl: "Welches", modus: "Start", schalten: "Womit", programm: "Programm", ziel: "Zeit", ww_speicher: "Speicher", ww_zeiten: "Zeiten", ww_legio: "Schutz", woraus: "Strom", schutz: "Fein", satz: "Pr\u00fcfen" };
+const WASSER = ["ww_speicher", "ww_zeiten", "ww_legio"];
 const LEISTE = ["user", "modus", "schalten", "ziel", "satz"];       // die Schrittleiste eines Geraets; "woraus" und "schutz" kommen dazu, wenn es sie gibt
 const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite, die hier fehlt, zaehlt zur Etappe davor
   ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["evcc", "stufe2", "zweiter"]],
@@ -33,6 +34,7 @@ const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + 
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
   anlage_angaben: "Alle Zahlen zu deinem Haus auf einer Seite", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen" };
 
+const WW_WP = (h) => (h.grund || "").startsWith("um ihn k\u00fcmmert sich");   // der Warmwasserspeicher geh\u00f6rt zur Warmwasser-W\u00e4rmepumpe
 const FRAGE = "Welches Ger\u00e4t?";
 const TEXT = {   // hier geht es gleich weiter, der Dialog von HA schickt an eine andere Stelle
   anlage_teil: "W\u00e4hle, was dazukommt oder sich \u00e4ndert. Danach kommen nur die Fragen dazu.",
@@ -726,10 +728,14 @@ class Einrichtung extends HTMLElement {
       const pk = h.werte.find((w) => w.kurve);
       if (pk) I.append(this._preisbild(pk.kurve));   // PREIS_BILD_V1: auch nach der Einrichtung zu sehen
       const da = h.werte.filter((w) => w.da), tot = da.length > 0 && da.every(stumm), leise = da.filter(stumm).length;   // ein einzelner Wert darf fehlen (kein Auto am Kabel, kein Fuehler im Speicher); erst wenn gar nichts kommt, ist etwas faul
+      if (h.als_geraet) { R.push(this._reihe("Mit Sonne oder billigem Strom heizen", "Eingerichtet. Zustand und Schalter unter \u201eGer\u00e4te im Haushalt\u201c", null, "", () => this._teil("geraete"))); if (!h.werte.length) continue; }
       if (h.werte.length) R.push(this._reihe("Messwerte" + (viele ? ": " + h.name : ""), (da.length === 1 ? "1 Wert" : da.length + " Werte") + (leise && !tot ? ", " + leise + (leise === 1 ? " liefert" : " liefern") + " gerade nichts" : " aus Home Assistant"), tot ? "fehlt" : neu.some((x) => x.platz === h.platz && ["wert", "richtung"].includes(x.art)) ? "neu" : da.length ? "fertig" : "aus", tot ? "kein Wert" : neu.some((x) => x.platz === h.platz && ["wert", "richtung"].includes(x.art)) ? "nicht \u00fcbernommen" : da.length ? "fertig" : "keine", () => this._haus(i, null, t.id)));
       else if (h.platz === "bwwp" && h.grund === "eine Antwort fehlt") R.push(this._reihe("Wer schaltet sie?", "Sie selbst oder die App, das ist noch offen", "fehlt", "Antwort fehlt", () => this._gang({ schluessel: "t|hb.warmwasser", name: "Warmwasser", art: "haus", teil: "hb.warmwasser" })));
+      else if (WW_WP(h)) R.push(el("div", "tz", el("span", "txt", el("b", "", viele ? h.name : "Speicher"), el("small", "", "Um ihn k\u00fcmmert sich die Warmwasser-W\u00e4rmepumpe."))));
       else R.push(el("div", "tz", el("span", "txt", el("b", "", viele ? h.name : "Nur im Bild"), el("small", "", "Die App plant und schaltet hier nichts" + (h.grund ? ": " + h.grund : "") + "."))));
     }
+    const pl = H.map((x) => x[1]).find((h) => h.planen !== undefined);
+    if (pl && !G.length) R.unshift(this._reihe("Mit Sonne oder billigem Strom heizen", "Zeig der App, wor\u00fcber sie den Boiler schaltet", null, "", () => this._gang({ schluessel: "g|" + pl.planen, name: pl.name, art: "neu", pfad: pl.planen ? [{ [FRAGE]: pl.planen }] : [], teil: "elektroboiler", leiste: true })));
     const ang = (U.mehr || []).find((m) => m.id === "anlage_angaben");
     if (t.angaben.length && ang) { const n = t.angaben.filter(Boolean).length; R.push(this._reihe("Angaben", t.angabe_fehlt ? (t.angabe_fehlt === "leer" ? "Bitte eintragen" : "Bitte ansehen und best\u00e4tigen") : n === t.angaben.length ? "Alles ausgef\u00fcllt" : n ? n + " eingetragen, sonst gilt der \u00fcbliche Wert" : "Zahlen zu diesem Teil. Ohne Angabe gilt der \u00fcbliche Wert", hat("angabe") ? "neu" : t.angabe_fehlt ? "fehlt" : "fertig", hat("angabe") ? "nicht \u00fcbernommen" : t.angabe_fehlt ? "Angabe fehlt" : "fertig", () => this._gang({ schluessel: "ang|" + t.id, name: t.name + ": Angaben", art: "opt", pfad: ang.pfad, teil: plaetze.join(",") }))); }
     for (const s of t.schalten) { const m = /^(.*?) \((z)um Beispiel (.*)\)$/.exec(s.text); R.push(this._reihe(m ? m[1] : s.text, m ? "Zum Beispiel " + m[3] : "Ansehen oder \u00e4ndern", s.id !== "sw.zweiter" && hat("steller", "geraet") ? "neu" : null, "nicht \u00fcbernommen", () => this._gang({ schluessel: "t|" + s.id, name: t.name, art: "haus", teil: s.id }))); }
@@ -889,9 +895,10 @@ class Einrichtung extends HTMLElement {
     if (L.length) I.append(el("h4", "", "So steht es"), this._schritte(L), knopf("link", () => this._teil("*autos"), "Alle Automatiken mit Schalter"));
     for (const t of (this._hinweise || []).filter((x, i, A) => A.indexOf(x) === i && !(neuT && /Danach noch unter/.test(x) && !/,/.test(x)) && !(nz && /^\s*(Die App zeigt erst einmal nur an|Hier plant und zeigt)/.test(x)))) { const k = el("div", /^\s*\u26a0/.test(t) ? "weich vorb" : "ein"); k.append(absaetze(wege(t))); I.append(k); }
     if (s.erst) {   // was nur im Bild steht, rechnet nicht mit
-      const A = (s.anders || []).filter((x) => x.art === "teil"), nur = (x) => U.haus.some((h) => h.platz === x.platz && !h.werte.length && (h.grund || h.einrichten)), N = (L) => reihung(L.map((x) => x.teil)) + ".";
+      const A = (s.anders || []).filter((x) => x.art === "teil"), nur = (x) => U.haus.some((h) => h.platz === x.platz && !h.werte.length && (h.grund || h.einrichten)), ww = (x) => U.haus.some((h) => h.platz === x.platz && WW_WP(h)), N = (L) => reihung(L.map((x) => x.teil)) + ".";
       I.append(el("h4", "", "Damit rechnet die App jetzt"), el("p", "ein", N(A.filter((x) => !nur(x)))));
-      if (A.some(nur)) I.append(el("p", "ein", "Dazu im Bild deines Hauses, ohne Plan: " + N(A.filter(nur))));
+      const B = A.filter((x) => nur(x) && !ww(x));
+      if (B.length) I.append(el("p", "ein", "Dazu im Bild deines Hauses, ohne Plan: " + N(B)));
     }
     else if ((s.anders || []).length || s.mehr) I.append(el("h4", "", "Das hat sich ge\u00e4ndert"), this._aendKarte(s));
     else if (s.anders) I.append(el("p", "ein", "An deinen Angaben hat sich dabei nichts ge\u00e4ndert."));
@@ -1159,6 +1166,7 @@ class Einrichtung extends HTMLElement {
     if (!o || !o.leiste) return;
     const da = o.r ? o.r.schritt : null, war = o.weg, L = LEISTE.slice();
     if (da === "programm" || war.includes("programm")) L.splice(3, 0, "programm");
+    if (WASSER.includes(da) || WASSER.some((x) => war.includes(x))) L.splice(L.indexOf("ziel"), 1, ...WASSER);   // WARMWASSER_PLAN_V1: der Speicher fragt statt nach dem Ziel nach sich selbst
     for (const x of ["woraus", "schutz"]) if (war.includes(x)) L.splice(L.length - 1, 0, x);
     if (da && !L.includes(da)) return;   // eine Seite ausserhalb der Leiste (welches Geraet?)
     for (const x of L.slice(0, Math.max(L.indexOf(da), 0))) if (!war.includes(x)) L.splice(L.indexOf(x), 1);   // was schon feststand, wurde nicht gefragt

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.54.0 (Integration) und 0.57.0 (App)
+
+- **Warmwasser mit Weitblick:** Eine Warmwasser-W&auml;rmepumpe mit eigenem Speicher und ein Elektroboiler werden jetzt mehrere Tage vorausgeplant: zuerst mit deinem Solarstrom, sonst in den billigsten Stunden, und nie k&auml;lter als mit ihrem eigenen Regler. Die App lernt, wann ihr warmes Wasser braucht; feste Zeiten, Netzstrom und die Gr&ouml;&szlig;e des Speichers stellst du bei Bedarf selbst ein. Auf Wunsch macht sie das Wasser gegen Legionellen regelm&auml;&szlig;ig einmal hei&szlig;, sp&auml;testens nach der Frist, die du nennst, und l&auml;sst den Lauf aus, wenn es nachweislich schon hei&szlig; genug war.
+- **Hausakku im Sommer:** F&uuml;llt die Sonne ihn morgen und &uuml;bermorgen sicher wieder, l&auml;dt er nur so weit, wie du ihn brauchst, oft bis 50 oder 70 %. So altert er langsamer. Einmal im Monat l&auml;dt er ganz voll. Willst du das nicht, w&auml;hle beim Hausakku &bdquo;M&ouml;glichst fr&uuml;h voll&ldquo;. Mit einem Auto wird er oft trotzdem ganz voll.
+- **Zweiter Steuerer:** Steuert schon jemand anderes dasselbe Ger&auml;t, zum Beispiel evcc oder EOS connect, sagt die App es und stellt nicht dagegen. Sie nimmt dann zur&uuml;ck, was sie selbst in evcc gestellt hat, damit zum Beispiel die W&auml;rmepumpe nicht weiterl&auml;uft. Beim reinen Zeigen meldet sie keine St&ouml;rung mehr.
+- **Optimizer in evcc:** Er darf an bleiben, solange er nur ber&auml;t. Die App h&auml;lt erst an, wenn seine Automatik wirklich stellt.
+- **Holz-Zeit:** K&uuml;hlt der Puffer oben schon ab, richtet sich die App danach, wie schnell das geht. Vorher konnte sie das Holz zu sp&auml;t ansagen.
+- **Die App pr&uuml;ft sich selbst:** Sie meldet, wenn der Hausakku oder ein Zusatzakku dem Plan nicht folgt, wenn die Steuerung l&auml;nger als zw&ouml;lf Stunden ausgeschaltet ist und wenn auf dem Ger&auml;t mit Home Assistant der Platz knapp wird.
+- **Shelly-Schalter an Heizger&auml;ten:** Geht ein Schalter bei einem Ausfall nicht mehr von selbst aus, sagt die App es und nennt die Zeit, die wieder hineingeh&ouml;rt.
+- **Protokoll am Handy:** In der Home-Assistant-App erscheint nach dem Packen der Knopf &bdquo;Datei speichern&ldquo;, dazu ein Link zum Kopieren. Vorher kam die Datei dort manchmal nicht an. Eine Stra&szlig;e mit Hausnummer wird jetzt auch dann geschw&auml;rzt, wenn sie im Namen eines Sensors steckt.
+
 ## 1.53.0 (Integration) und 0.56.0 (App)
 
 - **W&auml;rmepumpe:** Scheint bald die Sonne, wartet sie darauf. Bisher begann sie manchmal kurz davor mit Strom aus dem Netz und h&ouml;rte nach einer halben Stunde wieder auf.

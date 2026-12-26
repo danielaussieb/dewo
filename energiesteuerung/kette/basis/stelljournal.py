@@ -340,7 +340,7 @@ SOFORT_WORT = 'Sofort gestartet, ohne auf eine g\u00fcnstige Zeit zu warten'
 ZWISCHEN_AUS = 'War zwischendurch aus, aber nicht durch die App'
 SELBST_AUS = 'Das Ger\u00e4t schaltet sich etwa %s selbst ab, die App hat es %d-mal wieder eingeschaltet'   # SELBST_AUS_V1 (25.12.2026): Schutz im Geraet (Shelly Auto-Aus)
 SELBST_AUS_S = 150.0         # so weit duerfen die Abstaende auseinanderliegen: der Treiber merkt das Aus erst mit seinem naechsten Lauf
-SCHONT = ('Laden sanft: ', 'Laden spaeter: ', 'Laden zuegig: ')   # LADEN_SPAET_V1: so beginnen die Gruende des Verteilers (z4b_drossel)
+SCHONT = ('Laden sanft: ', 'Laden spaeter: ', 'Laden zuegig: ', 'Ladeziel ')   # LADEN_SPAET_V1: so beginnen die Gruende des Verteilers (z4b_drossel)
 GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und nach Rechensprache aussieht, wird nicht gezeigt
     (re.compile(r'GRENZE \d+ W: ([\d.]+) kWh fuer spaetere Viertel \(\+([\d.]+) ct/kWh'), lambda m: '%s kWh sind f\u00fcr teurere Stunden eingeplant (%s ct mehr je kWh)' % (_de(m.group(1)), _de(m.group(2)))),
     (re.compile(r'GRENZE \d+ W: Pflicht-Lauf aus dem Netz'), lambda m: 'Die W\u00e4rmepumpe l\u00e4uft gerade aus dem Netz, der Akku wird geschont'),
@@ -354,6 +354,7 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^Laden frei: hier bringt|^Laden nach dem Wert'), lambda m: 'Der Akku l\u00e4dt jetzt, weil Einspeisen gerade wenig bringt'),
     (re.compile(r'^Laden sanft: (\d+) W'), lambda m: 'Der Akku l\u00e4dt langsam (%s kW): Die Sonne reicht noch, und so altert er weniger' % _de('%.1f' % (int(m.group(1)) / 1000.0))),   # LADEN_SPAET_V1
     (re.compile(r'^Laden spaeter: Platz'), lambda m: 'Der Akku wartet noch mit dem Laden: Die Sonne reicht sp\u00e4ter auch, und so altert er weniger'),
+    (re.compile(r'^Ladeziel (\d+) % erreicht'), lambda m: 'Der Akku ist mit %s %% weit genug geladen. Morgen f\u00fcllt die Sonne ihn wieder, und so altert er weniger' % m.group(1)),   # AKKU_MITTE_V1
     (re.compile(r'^Laden zuegig:'), lambda m: 'Der Akku l\u00e4dt z\u00fcgig, die Sonne reicht sp\u00e4ter nicht sicher'),
     (re.compile(r'^Laden frei: das Auto nimmt'), lambda m: 'Der Akku l\u00e4dt, was das Auto von der Sonne \u00fcbrig l\u00e4sst'),
     (re.compile(r'^Laden frei: unter der Untergrenze'), lambda m: 'Der Akku l\u00e4dt erst einmal die Reserve wieder auf'),

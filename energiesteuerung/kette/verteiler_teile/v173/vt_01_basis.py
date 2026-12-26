@@ -3023,6 +3023,7 @@ _TEILE = {   # Name -> (Stellwege, die dann im Normalzustand sind; was der Mensc
     'evcc_rahmen': (('evcc_rahmen',), 'den Rahmen fuer evcc'), 'geraete_vorgabe': ((), 'die Vorgaben fuer die Geraete'),
     'haus_anzeige': ((), 'die bereinigte Anzeige'), 'abweichung': ((), 'den Vergleich mit dem vorigen Plan'), 'geraete': ((), 'die Hinweise zu den Haushaltsgeraeten'), 'sterne': ((), 'die Sterne der Geraete'),
     'weitblick': ((), 'den Blick auf die Woche'), 'texte': ((), 'einen Teil der Anzeige'), 'geplant': ((), 'die Geraete im Zeitplan'), 'mitschnitt': ((), 'den Mitschnitt'), 'merken': ((), 'die gemerkten Werte'),
+    'wasser_karte': ((), 'die Karte zum Warmwasser'), 'legio_offen': ((), 'die Meldung zum Lauf gegen Legionellen'),
     'prognose': ((), 'das Ablegen der Prognose')}
 _TEILE_FEHL = {}   # Name -> Grund, je Lauf (main leert es)
 _TEILE_ZETTEL = {}   # was teile_fehl.json am Anfang des Laufs sagte
@@ -4543,6 +4544,9 @@ def waerme_gesperrt(E, er, platz):
     heizstab, holzkessel, solarthermie; die Waermepumpe sperrt lese_eingaenge selbst (sommer_block, ihre Fuehler werden gelesen wie V115)."""
     if platz == 'heizstab':
         dinge_null(E, 'heizstab')
+        for e_ in er:   # BOILER_EINMAL_V1 (Paket 58): sonst setzt waerme_felder die angegebene Leistung wieder ein
+            if e_['platz'] == 'heizstab' and e_['kern']:
+                e_.pop('p_kw', None)
     elif platz == 'holzkessel':
         dinge_null(E, 'holzkessel')
     elif platz == 'solarthermie':
@@ -4921,7 +4925,7 @@ def lese_eingaenge(ha):
             else: _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, %s (%s)' % ('aus dem Puffer geschaetzt' if E.get('ww_geschaetzt') else 'WW voll angenommen', grund_klar(e_ww)))[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
     elif 'ww_c' not in E:   # WW_SPEICHER_V1: Heizstab im Puffer, kein Erzeuger liest das Warmwasser -- WW voll angenommen (wie gesperrt in V148)
         E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = False
-    if _da('heizstab') and not waerme_frei(_wer, 'heizstab'):   # WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
+    if _da('heizstab') and (not waerme_frei(_wer, 'heizstab') or wasser_statt_heizstab(_wer)):   # BOILER_EINMAL_V1 (Paket 58): plant ihn die App als Elektroboiler, steht er als dessen Last im Plan und nimmt nicht noch einmal Ueberschuss. WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
         _ww_gel = (E.get('ww_c'), E.get('ww_ersatz')) if ww_braucht_fuehler(_wsp, _wer) else None   # WW_SPEICHER_V1: liest ein anderer Erzeuger das Warmwasser, bleibt der gelesene Wert
         waerme_gesperrt(E, _wer, 'heizstab')
         if _ww_gel is not None:

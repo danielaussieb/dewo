@@ -60,7 +60,7 @@ Nachbesserung MOTOR_V16 nach der Zweitpruefung Paket 13 (15.12.2026; je Marke ei
   ERSETZEN_TEST_V1  (M3) geraet_uebernehmen ueber eine id des Overlays (Ersetzen, "Werte aendern"): die Berichte der Stellweg-Tests des Stellwegs gehen
                     wie beim Entfernen in die Sicherung (ANLAGE_DIR/sicherung_app/tests) und die Test-Phase des Zustands faellt auf keiner -- immer,
                     auch bei gleichem schalten (ein Test haengt nur an Stellweg-Name + Steller; ohne das ginge Scharf nach einem Wechsel der Entity
-                    ohne Test durch). TEST_BLEIBT_V1: ausser es aendern sich nur PLAN_FELDER (Name, Rang, woraus) -- dann schaltet er nichts anders, der
+                    ohne Test durch). TEST_BLEIBT_V1: ausser es aendern sich nur PLAN_FELDER (Name, Rang, woraus, wasser) -- dann schaltet er nichts anders, der
                     Bericht bleibt und die Antwort traegt test_gilt. Vor dem Schreiben: scheitert das Verschieben -> 500, nichts geschrieben. Ersetzen/Entfernen, waehrend der
                     Test dieses Stellwegs laeuft -> 409. (start.py TESTS_VERWORFEN_V1 holt einen verworfenen Bericht nicht aus dem Konfigurationsordner zurueck.)
   EINSTELLUNG_ROLLE_V1  (M2) GET /api/v1/standort: jeder Eintrag in einstellungen dazu entity (basis.anlage.einstellung_entity(id) oder null) und
@@ -325,7 +325,7 @@ ROLLEN_NUR_PLAN = frozenset(('pv.prognose_kurve', 'pv.prognose_heute_kwh', 'pv.p
 ROLLEN_APP = True   # ROLLEN_APP_V1 (MOTOR_V25, Betreiber 20.12.: nach der Einrichtung einzeln aendern): POST /api/v1/standort aktion rollen; beim Uebernehmen faellt rollen aus dem Overlay (der Entwurf traegt sie). Rueckweg: sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/' motor/motor.py
 ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i 's/^ERSETZEN_TEST = True/ERSETZEN_TEST = False/' motor/motor.py
 TEST_BLEIBT = True   # TEST_BLEIBT_V1 (22.12.2026): aendert sich nur, wann das Geraet laufen soll, gilt der bestandene Test weiter. Rueckweg: sed -i 's/^TEST_BLEIBT = True/TEST_BLEIBT = False/' motor/motor.py
-PLAN_FELDER = ('name', 'rang', 'woraus')   # TEST_BLEIBT_V1: diese Felder sagen, wann und mit welchem Strom das Geraet dran ist (Plan, Freigabe im Betrieb); der Schalt-Test liest schalten und leistung
+PLAN_FELDER = ('name', 'rang', 'woraus', 'wasser')   # WARMWASSER_PLAN_V1: wasser sagt nur, wann geladen wird. TEST_BLEIBT_V1: diese Felder sagen, wann und mit welchem Strom das Geraet dran ist (Plan, Freigabe im Betrieb); der Schalt-Test liest schalten und leistung
 PLAN_ZIEL = ('fertig_bis', 'fertig_regeln', 'start_zeiten', 'dauer_min', 'kwh', 'alle_tage', 'budget_kwh_tag')   # TEST_BLEIBT_V1: dasselbe im ziel -- wann und wie viel, nicht womit
 # ZIEL_OFFEN_V1 (24.12.2026): woher die Waermepumpe ihre Waerme holt, hat der Mensch hier nie gesagt -- dann nennt GET standort null, nicht die Vorgabe des Katalogs
 # (Erdreich). Die Leistungszahl rechnet ohne Angabe wie mit Luft (3,4), die Quellentemperatur bleibt fest; die Seite "Ziele" zeigte trotzdem Erdreich angekreuzt und speicherte es
@@ -4199,7 +4199,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('akku_schonen', _akku_schonen_da(A)), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan'))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('akku_schonen', _akku_schonen_da(A)), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan'))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
@@ -8412,7 +8412,7 @@ def selbsttest_evcc_fenster(ck, tmp):   # EVCC_FENSTER_V1
     for was, a, soll in (
             ('im Schalt-Test steht evcc auf an', dict(schritte=[(0, im_test), (60, 'normal')]), (an, IM_TEST, True, 'now')),
             ('ein anderer Waermeerzeuger gewaehlt, der alte geht erst aus', dict(schritte=[(0, waehle('Heat pump')), (0, 'frei'), (0, waehle('Heizstab')), (2400, 'frei')], zwei=True), (aus, 'Die App greift gerade nicht ein', True, 'off')),
-            ('der Plan nennt sie nicht', dict(schritte=[(0, None)]), (aus, 'Im Plan steht sie gerade nicht \u2013 die App l\u00e4sst sie, wie sie ist', True, 'off')),
+            ('der Plan nennt sie nicht', dict(schritte=[(0, None)]), (aus, 'Im Plan steht sie gerade nicht \u2013 die App steuert sie so lange nicht', True, 'off')),
             ('der Plan heizt, gerade geschrieben', dict(schritte=[(0, 'frei')]), (an, 'W\u00e4rme angehoben: Haus braucht W\u00e4rme', True, 'now')),
             ('der Plan heizt weiter', dict(schritte=[(0, 'frei'), (60, 'frei')]), (an, 'W\u00e4rme angehoben: Haus braucht W\u00e4rme', True, 'now')),
             ('Mindestlauf', dict(schritte=[(0, 'frei'), (60, 'gesperrt')]), (an, 'L\u00e4uft noch bis 12:34 Uhr (Mindestlaufzeit)', True, 'now')),
@@ -8422,7 +8422,8 @@ def selbsttest_evcc_fenster(ck, tmp):   # EVCC_FENSTER_V1
             ('von Hand an', dict(schritte=[(None, 'now'), (0, 'frei')]), (an, hand, True, 'now')),
             ('evcc regelt selbst', dict(schritte=[(0, 'frei')], modus='pv'), (aus, 'Gerade regelt evcc sie selbst \u2013 damit die App sie steuert, dort bitte auf Aus stellen', True, 'pv')),
             ('ohne Waechter in Home Assistant', dict(schritte=[(0, 'frei')], totmann=False), (aus, 'Wartet auf die Schutz-Automatik in Home Assistant', True, 'off')),
-            ('Netzbezug', dict(schritte=[(0, 'frei'), (60, 'frei')], netz=3000.0, netz_erlaubt=False), (aus, 'Angehalten: zu viel Strom aus dem Netz oder Netzleistung nicht lesbar', True, 'off')),
+            ('noch vor dem Start Netzbezug', dict(schritte=[(0, 'frei'), (60, 'frei')], netz=3000.0, netz_erlaubt=False), (aus, 'Startet noch nicht: 3000 W aus dem Netz, erlaubt sind 200 W', True, 'off')),
+            ('Netzbezug im Lauf', dict(schritte=[(0, 'frei'), (0, lambda f, g, d: f.st['grid'].update(power=3000.0)), (60, 'frei'), (120, 'frei')], netz_erlaubt=False), (aus, 'Angehalten: zu viel Strom aus dem Netz oder Netzleistung nicht lesbar', True, 'off')),
             ('zwei Waermeerzeuger', dict(schritte=[(0, 'frei')], zwei=True), (fehler, 'In evcc stehen 2 W\u00e4rmeerzeuger \u2013 bitte in der Einrichtung w\u00e4hlen, welcher die W\u00e4rmepumpe ist', True, 'off'))):
         ist = fahr(**a)
         if soll[1] is IM_TEST:   # die Uhrzeit im Satz ist echt
@@ -8510,7 +8511,7 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         r_ = [kl_('Absicht ab 14:00: halten', ak_), kl_('Absicht ab 14:00: nicht_laden', ak_), kl_('Absicht ab 14:00: frei', ak_), kl_('Absicht ab 14:00: sperren', 'Puffer voll'),
               kl_('Absicht ab 14:00: anheben', 'Haus braucht W\u00e4rme \u00b7 WP aus dem Netz (31,5 ct/kWh)'), kl_('Absicht ab 14:00: sperren', 'x_y >= 3'), kl_('Absicht ab 14:00: sperren', None)]
         ck(r_ == ['H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck: 0,21 kWh sind f\u00fcr teurere Stunden eingeplant (4,1 ct mehr je kWh)',
-                  'L\u00e4dt gerade nicht, der Platz bleibt f\u00fcr sp\u00e4ter frei: Der Akku h\u00e4lt Platz f\u00fcr Sonnenstrom, der sonst nichts einbringt', 'Der Akku arbeitet von selbst', 'Angehalten: Puffer voll',
+                  'L\u00e4dt gerade nicht weiter: Der Akku h\u00e4lt Platz f\u00fcr Sonnenstrom, der sonst nichts einbringt', 'Der Akku arbeitet von selbst', 'Angehalten: Puffer voll',
                   'W\u00e4rme angehoben: Haus braucht W\u00e4rme', 'Angehalten', 'Angehalten'] and m._plan_grund(None) is None, 'ABSICHT_KLAR_V1 Grund des Plans in Klartext, nie Rechensprache (%s)' % r_)
         # PROFIL_SCHUTZ_FELDER_V1: geraet_platzhalter an einer Attrappe von basis.anlage
         class _AP(object):
@@ -9074,7 +9075,7 @@ def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, 
     post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': False, 'von': 'T'})
     ck([(x_[0], x_[1].get('test_gilt')) for x_ in r_g] == [(200, True)] * 2 and r_s[0] == 200 and os.path.exists(os.path.join(et, bf)) and m.geraet_test(sw_s)['phase'] == 'bestanden',
        'TEST_BLEIBT_V1 nur Rang und Uhrzeit geaendert -> der bestandene Test gilt weiter (%s, scharf %s)' % ([x_[0] for x_ in r_g], r_s[0]))
-    ck([schalt_gleich(G_S, x_) for x_ in (dict(G_S), dict(G_S, name='x', rang=1, woraus={}, ziel=dict(G_S['ziel'], fertig_bis='1:00', fertig_regeln=[{'ab': '06:00', 'bis': '12:00'}], kwh=2)), dict(G_S, ziel=dict(G_S['ziel'], modus='fernstart')), dict(G_S, schalten={}), dict(G_S, leistung={}), dict(G_S, ziel={}), dict(G_S, schutz={}), dict(G_S, neu=1), None)]
+    ck([schalt_gleich(G_S, x_) for x_ in (dict(G_S), dict(G_S, name='x', rang=1, woraus={}, wasser={'personen': 5}, ziel=dict(G_S['ziel'], fertig_bis='1:00', fertig_regeln=[{'ab': '06:00', 'bis': '12:00'}], kwh=2)), dict(G_S, ziel=dict(G_S['ziel'], modus='fernstart')), dict(G_S, schalten={}), dict(G_S, leistung={}), dict(G_S, ziel={}), dict(G_S, schutz={}), dict(G_S, neu=1), None)]
        == [True, True] + [False] * 7 and not schalt_gleich(None, None), 'TEST_BLEIBT_V1 schalt_gleich: jedes andere Feld verlangt einen neuen Test')
     st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S2, 'von': 'Admin'})
     if SCHARF_WAISE:   # SCHARF_WAISE_V1: ein eingeschaltetes Geraet, das der Standort nicht mehr kennt
@@ -12068,7 +12069,7 @@ MUTANTEN = [
     ("            return 409, {'ok': False, 'grund': 'der Standort geh\\u00f6rt dem Rechner (%s) -- dort \\u00e4ndern' % rechner}",
      "            pass", 'UMBENANNT_V1: zwei Schreiber'),
     ("            if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST and not bleibt:", "            if False:", 'ZP M3: Ersetzen verwirft die Berichte des Tests'),
-    ("PLAN_FELDER = ('name', 'rang', 'woraus')", "PLAN_FELDER = ('name', 'rang', 'woraus', 'schalten')", 'TEST_BLEIBT_V1: ein anderer Schalter braucht einen neuen Test'),
+    ("PLAN_FELDER = ('name', 'rang', 'woraus', 'wasser')", "PLAN_FELDER = ('name', 'rang', 'woraus', 'wasser', 'schalten')", 'TEST_BLEIBT_V1: ein anderer Schalter braucht einen neuen Test'),
     ("PLAN_ZIEL = ('fertig_bis', ", "PLAN_ZIEL = ('modus', 'fertig_bis', ", 'TEST_BLEIBT_V1: ein anderer Modus braucht einen neuen Test'),
     ("PLAN_ZIEL = ('fertig_bis', ", "PLAN_ZIEL = (", 'TEST_BLEIBT_V1: die Uhrzeit nimmt den Test nicht weg'),
     ("PLAN_ZIEL = ('fertig_bis', 'fertig_regeln', ", "PLAN_ZIEL = ('fertig_bis', ", 'TEST_BLEIBT_V1: die Uhrzeit je Tageszeit nimmt den Test nicht weg'),
