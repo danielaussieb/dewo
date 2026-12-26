@@ -514,12 +514,13 @@ def flaeche_kurz(z, d):
     return '%s kWp \u00b7 %s\u00b0 \u00b7 %s' % (z(d['kwp']), z(d['neigung_grad']), WINDE[round((d.get('richtung_grad') or 0) / 45) % 8])
 
 
-def pv_block(_kern, KAT, KW, wahl, Z):
+def pv_block(_kern, KAT, KW, wahl, Z, sicht=None):
     """PV_JE_FLAECHE_V1 (26.12.2026, Nutzer: alles je Flaeche gemeinsam), rein: die Modulflaechen mit ihrem Wechselrichter, die Wechselrichter mit ihrem Messwert, und woher die Prognose kommt
-    (app, evcc, der Name eines Sensors oder None = nicht gewaehlt)."""
+    (app, evcc, der Name eines Sensors oder None = nicht gewaehlt). sicht (PV_SCHNEE_V1): der Schnee je Flaeche aus der App."""
+    SF = _kern.schnee_flaechen(sicht, KW, KAT)
     D, W, q = _kern.dach_lesen(KAT, KW), _kern.wr_lesen(KAT, KW), next((w for w in ((wahl or {}).get(k) for k in _kern.DACH_PROGNOSE) if w), None)
     q = q[0] if isinstance(q, list) and q else q
-    return {'flaechen': [{'id': 'f%d' % (i + 1), 'name': _kern.dach_heisst(d, i + 1), 'text': flaeche_kurz(_kern._zahl_text, d), 'wr': _kern.wr_heisst(W, d['wr']) if d.get('wr') else None} for i, d in enumerate(D)],
+    return {'flaechen': [{'id': 'f%d' % (i + 1), 'name': _kern.dach_heisst(d, i + 1), 'text': flaeche_kurz(_kern._zahl_text, d), 'wr': _kern.wr_heisst(W, d['wr']) if d.get('wr') else None, 'mess': [e for e in _kern.dach_mess(d.get('mess')) if e in (Z or {})], 'schnee': SF.get(i)} for i, d in enumerate(D)],
             'wr': [{'id': 'w%d' % n, 'name': _kern.wr_heisst(W, n), 'text': _kern.wr_text(W, D, n), 'mess': w['mess'] if w['mess'] in (Z or {}) else None} for n, w in W.items()], 'mehr': len(D) < _kern.dach_max(KAT), 'hoechstens': _kern.dach_max(KAT),
             'alle': _kern._zahl_text(KW['pv_wr_kw']) if isinstance(KW.get('pv_wr_kw'), (int, float)) and 0 < KW['pv_wr_kw'] < 1000 and not _kern.wr_genau(KAT, KW) else None,
             'quelle': {_kern.PROGNOSE_APP: 'app', _kern.PROGNOSE_EVCC: 'evcc'}.get(q) or str((((Z or {}).get(q) or {}).get('attributes') or {}).get('friendly_name') or q) if q else None}
@@ -585,7 +586,7 @@ async def _haus(hass, dazu=None):
                 elif q['platz'] in H and not da_ and k_ != 'netz.jahresverbrauch_kwh' and _kern.angabe_pflicht(q, antw, S['wahl']):
                     H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'])
     if 'pv' in H and _op.OptionenFlow._pv_da(st):   # noqa: SLF001 -- PV_JE_FLAECHE_V1
-        H['pv']['pv'] = pv_block(_kern, KAT, st['kennwerte']['pv'], S['wahl'], Z)
+        H['pv']['pv'] = pv_block(_kern, KAT, st['kennwerte']['pv'], S['wahl'], Z, st.get('pv_schnee'))
         H['pv']['pv']['heute'] = await _pv_heute(hass, st['kennwerte']['pv']) if H['pv']['pv']['quelle'] == 'app' else None
     from .basis import hausbild as _hb
     for x in st.get('nur_gezeigt') or () if st.get('ok') else ():   # Pelletkessel, Solarthermie ...: ohne Messwert, aber angegeben -- sie fehlen sonst, als waeren sie verlorengegangen

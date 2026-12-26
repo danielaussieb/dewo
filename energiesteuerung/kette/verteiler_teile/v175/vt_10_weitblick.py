@@ -69,11 +69,36 @@ def schnee_ohne_puffer(ha, pv, jetzt):
         return {'weit_status': 'kein frisches Wetter'}
 
 
-def schnee_anwenden(E, b, jetzt):
+PV_SCHNEE = True         # PV_SCHNEE_V1 (26.12.2026, Betreiber 11:38: wie lange der Schnee liegt, ist je PV-Flaeche sehr unterschiedlich): kennt die App die Modulflaechen, fuehrt sie je Flaeche
+#                          einen eigenen Schneestand, mit Messwert auch aus der Messung (basis/pv_schnee.py, dort EID), und legt Ertrag mit / ohne Schnee je Stunde ab. Der gilt hier fuer die PV
+#                          statt der einen Decke des Waermeplans; die Solarthermie bleibt bei dieser. Rueckweg: sed -i 's/^PV_SCHNEE = True/PV_SCHNEE = False/'
+PV_SCHNEE_ALT_H = 3.0    # so alt darf der Stand sein (die App legt ihn alle fuenf Minuten neu)
+
+
+def pv_schnee_lesen(ha, pv, jetzt):
+    """PV_SCHNEE_V1: -> weit_schnee der Modulflaechen (dict, {} = kein Schnee) oder None (keine Flaechen, App ohne diese Rechnung, zu alt): dann gilt die eine Decke des Waermeplans. Wirft nie."""
+    if not (PV_SCHNEE and pv):
+        return None
+    try:
+        from basis import pv_schnee as pn_
+        z = ha.state(pn_.EID); a = z.get('attributes') or {}
+        if str(z.get('state')) not in ('frei', 'teils', 'bedeckt') or abs((jetzt - parse_iso(a['stand'])).total_seconds()) > PV_SCHNEE_ALT_H * 3600.0:
+            return None
+        ws = a['weit_schnee']
+        for f_ in ('h', 'h_frei'):   # Unlesbares ist kein Schneestand, dann lieber die eine Decke
+            schnee_faktoren(ws, f_)
+        float(ws.get('frei_ab', SCHNEE_FREI_R))
+        return ws
+    except Exception:
+        return None
+
+
+def schnee_anwenden(E, b, jetzt, flaechen=None):
     """SCHNEE_V1: b = Attribute des Waermeplans (oder None). Setzt E['wf_weit_tage'] (Folgetage mit Temperatur und Bedarf, oder None),
     E['schnee'] {'status', 'fassung', 'je' {datum: [24 Faktoren]}, 'stunden', 'kwh_plan', 'kwh_danach'} und begrenzt ab der naechsten vollen Stunde
     plan_pv_w und plan_pv_w_roh auf Rohprognose x Faktor (min, nie zweimal: PV_HEUTE/PV_JETZT/7-Tage-Faktor haben vielleicht schon gekuerzt -- dieselbe
-    Ursache zaehlt einmal), plan_tage auf (Tag / 7-Tage-Faktor) x Faktor, die Solarthermie wf_solar/wf_solar_brutto x Faktor. Erst am Ende
+    Ursache zaehlt einmal), plan_tage auf (Tag / 7-Tage-Faktor) x Faktor, die Solarthermie wf_solar/wf_solar_brutto x Faktor. flaechen (PV_SCHNEE_V1): die Angabe
+    je Modulflaeche statt der des Waermeplans, nur fuer die PV; frei_ab darin: ab diesem Verhaeltnis von heute gelten auch die nicht gemessenen Flaechen als frei. Erst am Ende
     zugewiesen: ein Fehler laesst alles wie vorher. Der Status steht auch in pv_faktor.schnee (Fehlerkanal neben heute_status). Wirft nie."""
     E['wf_weit_tage'] = None
     try:
@@ -84,17 +109,20 @@ def schnee_anwenden(E, b, jetzt):
         if not SCHNEE:
             E['schnee'] = {'status': 'aus (SCHNEE = False)'}
             return
-        ws = b.get('weit_schnee')
-        if not isinstance(ws, dict) or not ws:
-            E['schnee'] = {'status': 'OK: kein Schnee' if 'weit_schnee' in b else 'OK: ohne Schnee-Angabe (%s)' % (b.get('weit_status') or 'Waermeplan ohne Weitblick')}
+        wd = b.get('weit_schnee')
+        wd = wd if isinstance(wd, dict) else {}
+        ws = wd if flaechen is None else flaechen
+        if not ws and not wd:
+            E['schnee'] = {'status': 'OK: kein Schnee' if 'weit_schnee' in b or flaechen is not None else 'OK: ohne Schnee-Angabe (%s)' % (b.get('weit_status') or 'Waermeplan ohne Weitblick')}
             return
         r = (E.get('pv_heute') or {}).get('r')
-        fassung = 'h_frei' if (r is not None and r >= SCHNEE_FREI_R) else 'h'
+        fassung = 'h_frei' if (r is not None and r >= float(ws.get('frei_ab', SCHNEE_FREI_R))) else 'h'
         je = schnee_faktoren(ws, fassung)
+        jd = je if flaechen is None else schnee_faktoren(wd, 'h_frei' if (r is not None and r >= SCHNEE_FREI_R) else 'h')   # die Kollektoren: die Decke des Waermeplans
         ab = echt_plus(jetzt.replace(minute=0, second=0, microsecond=0), 60)
         n = 0; kwh_p = 0.0; kwh_d = 0.0
 
-        def fk(t):
+        def fk(t, je=je):
             t = t.astimezone(TZ)
             v = je.get(t.date().isoformat())
             return float(v[t.hour]) if v else 1.0
@@ -118,7 +146,7 @@ def schnee_anwenden(E, b, jetzt):
                 sol[k_] = list(E[k_])
                 for i, z in enumerate(E['wf_zeiten']):
                     if z >= ab:
-                        f = fk(z)
+                        f = fk(z, jd)
                         if f < 1.0:
                             sol[k_][i] = sol[k_][i] * f; ns += 1
         tg = None
@@ -150,6 +178,7 @@ def schnee_anwenden(E, b, jetzt):
         if tg is not None:
             E['plan_tage'] = tg
         E['schnee'] = {'status': 'OK: Module %s . %d Plan-Stunden unter Schnee (%.1f kWh weniger), danach %.1f kWh weniger' % (
+                           '%s unter Schnee%s' % (ws['flaechen'], ', heute %.2f' % r if fassung == 'h_frei' else '') if ws.get('flaechen') else
                            'frei (heute gemessen %.2f)' % r if fassung == 'h_frei' else ('bedeckt' if ws.get('start') == 'bedeckt' else 'frei'), n, kwh_p, kwh_d),
                        'fassung': fassung, 'je': je, 'stunden': n, 'solar_stunden': ns, 'kwh_plan': round(kwh_p, 1), 'kwh_danach': round(kwh_d, 1)}
     except Exception as x:

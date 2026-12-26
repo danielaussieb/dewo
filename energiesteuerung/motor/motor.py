@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V55'   # V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V56'   # V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -317,6 +317,7 @@ PROTOKOLL_TAGE_MAX = 400
 PROTOKOLL_OHNE_SCHLUESSEL = True   # PROTOKOLL_EXPORT_V1: liegt am Motor KEIN Schluessel (Pruefstandort; ein Standort, dessen Schluessel fehlt), gibt er den
 # Export auch ohne Kopf (nur LAN wie jedes GET) -- gerade dann braucht man das Protokoll; mit Schluessel nur mit dem Schluessel. Rueckweg sed auf False (503).
 KLARTEXT_ZUSTAND = True   # KLARTEXT_ZUSTAND_V1 (MOTOR_V16). Rueckweg: sed -i 's/^KLARTEXT_ZUSTAND = True/KLARTEXT_ZUSTAND = False/' motor/motor.py
+PV_SCHNEE_ALT_S = 3 * 3600   # PV_SCHNEE_V1: so alt darf der Schneestand der Modulflaechen sein
 UMBENANNT = True   # UMBENANNT_V1 (24.12.2026): aktion umbenannt -- ein Messwert heisst in Home Assistant anders, der Standort zieht nach. Rueckweg: sed -i 's/^UMBENANNT = True/UMBENANNT = False/' motor/motor.py
 KENNWERTE_APP = True   # KENNWERTE_APP_V1 (MOTOR_V31): aktion kennwerte, GET kennwerte -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/' motor/motor.py
 SCHALTWEG_NEU = True   # SCHALTWEG_NEU_V1 (MOTOR_V33, Zweitpruefer 21.12.2026). Rueckweg: sed -i 's/^SCHALTWEG_NEU = True/SCHALTWEG_NEU = False/' motor/motor.py
@@ -365,7 +366,9 @@ ERKANNT_KANAL_S = 300        # ERKANNT_V1: der Kanal muss so frisch sein
 MELDET = True   # GERAET_MELDET_V1 (26.12.2026): was ein Geraet mit Fernstart schon vor dem Start meldet (Restzeit, Programm, Einstellungen): die Integration nennt die Entities (POST /api/v1/nachsehen {stellweg, meldet}),
 #   der Motor legt sie in <Motor-Ordner>/meldet.json ab, der Treiber liest sie dort. Die Anmeldung traegt dann Dauer und Verbrauch dieses Laufs. Rueckweg: sed -i 's/^MELDET = True/MELDET = False/' motor/motor.py
 MELDET_DATEI, MELDET_FASSUNG = 'meldet.json', 'MELDET_V1'   # Leser basis/treiber_geraet.py meldet_lesen
-MELDET_FELDER = ('programm', 'restzeit', 'temperatur', 'schleudern', 'trocken', 'prognose')
+MELDET_FELDER = ('programm', 'restzeit', 'temperatur', 'schleudern', 'trocken', 'prognose', 'smartgrid', 'start', 'ende')
+SMARTSTART = True   # SMARTSTART_V1 (26.12.2026): wartet ein Geraet mit SmartStart auf das Signal der App, gilt als Frist das Ende, das am Geraet eingestellt ist (Kanal teile.fernstart.smart, Treiber fs_smart). Rueckweg: sed -i 's/^SMARTSTART = True/SMARTSTART = False/' motor/motor.py (die Fristen der App)
+SMART_RAND_S, SMART_NEU_S = 600, 300   # so lange, bevor es selbst startete, ist die App spaetestens dran (nie beide zugleich); erst ab so viel Unterschied zaehlt ein anderes Ende (die Meldung schwankt um Minuten)
 FRIST_WAHL = True   # FRIST_WAHL_V1 (26.12.2026): aus der Nachricht eine andere Frist waehlen, LAENGE_V1: am Stecker sagen, ob der Lauf kurz, normal oder lang ist. Rueckweg: sed -i 's/^FRIST_WAHL = True/FRIST_WAHL = False/' motor/motor.py
 LAENGEN = {'kurz': (0.33, 0.15), 'normal': (0.67, 0.5), 'lang': (0.9, 0.85)}   # LAENGE_V1: so weit hinten in den gemessenen Laeufen des Geraets (Dauer: oberes Ende des Drittels, damit es zur Frist reicht; Verbrauch: Mitte), bis der Mensch Laeufe so genannt hat (wie treiber_geraet LAENGEN)
 GELERNT_DATEI = 'verbraucher_gelernt.json'   # LAENGE_V1: modell.py PROFILE_V1
@@ -457,6 +460,7 @@ ANLAUF_S = 900   # ANLAUF_BAND_V1: die Kette laeuft in Minute 7 des Viertels; bi
 BAENDER_PFAD = '/api/v1/baender'   # lesend, ohne Schluessel (wie stellt)
 KOSTEN = True   # KOSTEN_V1 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL Punkt 3): GET /api/v1/kosten {tage, summe, vergleich, ...} -- was der Strom gekostet hat (gemessen) und
 #   ohne Steuerung gekostet haette (gerechnet); basis/nutzen.py ueber ~/modell/kosten.csv. Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' motor/motor.py -- dann ist der Pfad 404.
+MITAPP_ZEIGEN = True   # MIT_APP_V1 (Nutzer 26.12.2026): 'haette gespart' auf der Seite. False: es wird weiter gerechnet (start.py MITAPP), aber nichts gezeigt
 KOSTEN_PFAD = '/api/v1/kosten'   # lesend, ohne Schluessel (wie stellt)
 STELLT_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Hausakku', 'd2': 'Zusatzakku', 'evcc_rahmen': 'Autoladen (evcc)', 'sg_ready': 'W\u00e4rmepumpe', 'auto': 'Auto',
                 'heizkurve': 'Heizung', 'heizkurve_ng': 'Heizung Nebengeb\u00e4ude'}   # Geraete am Standort tragen ihren eigenen Namen
@@ -3206,7 +3210,7 @@ class Motor:
                     if wa_ and out[sw]['grund_klartext'] is None:   # WARTET_KLAR_V1: vor dem ersten Lauf des Treibers sagt das Fenster, worauf es wartet
                         out[sw]['grund_klartext'] = AUTOMATIK_AUS_TEXT if aus_ else (plan_lage_lesen(self.home, jetzt) or WARTET_PLAN) if wa_ == WARTET_ERST else WARTET_START
                 if START_MELDUNG and isinstance(k, dict) and isinstance(k.get('einmal'), dict) and 'programm' in k['einmal']:   # START_MELDUNG_V1: nur Geraete, deren Programm die App kennt (sonst byte-gleich)
-                    out[sw]['einmal'] = {f_: (str(k['einmal'][f_])[:60] if k['einmal'].get(f_) is not None else None) for f_ in ('phase', 'start', 'geplant', 'geplant_ende', 'fertig_bis', 'programm', 'unbereit', 'ohne_lauf')}
+                    out[sw]['einmal'] = {f_: (str(k['einmal'][f_])[:60] if k['einmal'].get(f_) is not None else None) for f_ in ('phase', 'start', 'geplant', 'geplant_ende', 'fertig_bis', 'programm', 'unbereit', 'ohne_lauf') + (('selbst',) if k['einmal'].get('selbst') else ())}   # selbst: SMARTSTART_V1
                 if MELDET and KLARTEXT_ZUSTAND and out[sw].get('horcht') and me_.get(sw):   # GERAET_MELDET_V1: die Integration sieht, was der Motor schon weiss
                     out[sw]['meldet'] = me_[sw]
                 if FRIST_WAHL and KLARTEXT_ZUSTAND and isinstance(an_.get(sw), dict) and isinstance(k, dict) and (k.get('einmal') or {}).get('phase') == 'wartet':   # FRIST_WAHL_V1, LAENGE_V1
@@ -3547,7 +3551,7 @@ class Motor:
                     neu.pop('rollen')
             elif aktion == 'kennwerte':   # KENNWERTE_APP_V1: {platz: {kennwert: Zahl | null}} -- null = zurueck auf die Basis; Bereich prueft merge_app (Befund = nichts geschrieben)
                 KW_ = body.get('kennwerte')
-                if not isinstance(KW_, dict) or not KW_ or len(KW_) > 20 or not all(isinstance(p_, str) and isinstance(v_, dict) and v_ and len(v_) <= 40 for p_, v_ in KW_.items()):
+                if not isinstance(KW_, dict) or not KW_ or len(KW_) > 20 or not all(isinstance(p_, str) and isinstance(v_, dict) and v_ and len(v_) <= 60 for p_, v_ in KW_.items()):
                     return 400, {'ok': False, 'fehler': 'kennwerte ({platz: {kennwert: Zahl oder null}}) fehlt'}
                 neu.setdefault('kennwerte', {})
                 for p_, kv_ in KW_.items():
@@ -3556,7 +3560,7 @@ class Motor:
                             (neu['kennwerte'].get(p_) or {}).pop(n_, None)
                         elif n_ == 'speicher' and isinstance(v_, str) and len(v_) <= 60:   # VERKNUEPFT_V1: wohin ein Erzeuger heizt, als Plaetze mit Komma ('' = ohne Kennwert); welche Wege gehen, prueft merge_app
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
-                        elif p_ == 'pv' and isinstance(v_, str) and re.match(r'(dach|wr)\d+_name\Z', n_) and len(v_) <= 40 or p_ == 'pv' and isinstance(v_, str) and re.match(r'wr\d+_mess\Z', n_) and len(v_) <= 255:   # DACH_NAME_V1, PV_WR_V1: wie Flaeche und Wechselrichter heissen, welcher Messwert dazugehoert ('' = nichts)
+                        elif p_ == 'pv' and isinstance(v_, str) and re.match(r'(dach|wr)\d+_name\Z', n_) and len(v_) <= 40 or p_ == 'pv' and isinstance(v_, str) and re.match(r'(dach|wr)\d+_mess\Z', n_) and len(v_) <= 255:   # DACH_NAME_V1, PV_WR_V1, PV_SCHNEE_V1: wie Flaeche und Wechselrichter heissen, welcher Messwert dazugehoert ('' = nichts)
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
                         elif n_ == 'ruhe' and isinstance(v_, list) and len(v_) <= 12 and all(isinstance(x_, list) and len(x_) == 2 and all(isinstance(y_, str) and len(y_) == 5 for y_ in x_) for x_ in v_):   # HAUS_REGELN_V1: Ruhezeiten der Waermepumpe [[von, bis], ...]; ob es Uhrzeiten sind, prueft merge_app
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
@@ -4261,6 +4265,14 @@ class Motor:
             return None
         return {x_ for x_ in s_ if isinstance(x_, str)}
 
+    def _pv_schnee(self, ad):   # PV_SCHNEE_V1: was die App zum Schnee je Modulflaeche weiss (start.py schreibt es je Stunde neben den Standort) -> {'stand', 'flaechen'} oder None. Wirft nie.
+        try:
+            d, _g = _schutz_json(os.path.join(os.path.dirname(ad), 'pv_schnee.json'))
+            s_ = d['sicht']
+            return s_ if 0 <= self.uhr() - dt.datetime.fromisoformat(s_['stand']).timestamp() <= PV_SCHNEE_ALT_S and isinstance(s_['flaechen'], list) else None
+        except Exception:   # noqa: BLE001 -- kein Schneestand ist kein Fehler
+            return None
+
     def standort_lesen(self):   # STANDORT_APP_V1: GET /api/v1/standort
         """-> {overlay, befunde, basis_md5, einstellungen: [{id, wert, quelle}], ziele}. Wirft nie (Grund im Feld grund bzw. fehler)."""
         out = {'overlay': None, 'befunde': [], 'basis_md5': None, 'einstellungen': [], 'ziele': {}}
@@ -4274,7 +4286,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A))) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
@@ -4311,6 +4323,7 @@ class Motor:
             out['uebernommen_um'] = mk_['um']
         if getattr(self, 'neustart_noetig', False):   # WIEDER_AN_V1: uebernommen, aber noch nicht neu gestartet
             out['neustart'] = True
+        out['pv_schnee'] = self._pv_schnee(ad)   # PV_SCHNEE_V1
         ov, g_ = overlay_lesen(ad)
         out['overlay'] = ov
         if KENNWERTE_APP:   # KENNWERTE_APP_V1: die Zahlen-Kennwerte, die heute gelten (Basis mit Overlay), je Platz -- fuer "Angaben zum Haus"
@@ -5053,12 +5066,12 @@ class Motor:
             return {'zeilen': [], 'lage': None, 'grund': 'nicht lesbar (%s)' % type(x).__name__, 'fehler': type(x).__name__}
 
     def kosten(self):   # KOSTEN_V1
-        """-> basis/nutzen.anzeige(): Kosten je Tag und Vergleich mit ohne Steuerung; gerechnet nur, wenn sich Datei, Tag oder Standort geaendert hat. Liest nur, wirft nie."""
+        """-> basis/nutzen.anzeige(): Kosten je Tag und Vergleich mit ohne Steuerung, dazu 'ladeziel' und 'mitapp' (basis/mitapp.anzeige()); gerechnet nur, wenn sich Datei, Tag oder Standort geaendert hat. Liest nur, wirft nie."""
         try:
             A_ = (self._basis_holen() or (None,))[0]
             if A_ is None:
                 return {'tage': [], 'summe': None, 'vergleich': False, 'grund': 'kein Standort'}
-            from basis import ladeziel as LZ, nutzen as NZ   # LADEZIEL_KOSTEN_V1
+            from basis import ladeziel as LZ, mitapp as MA, nutzen as NZ   # LADEZIEL_KOSTEN_V1, MIT_APP_V1
             pf, heute = os.path.join(self.steller_home, NZ.ROH_REL), dt.datetime.fromtimestamp(self.uhr()).date()
 
             def stand(p):
@@ -5067,11 +5080,17 @@ class Motor:
                     return st.st_mtime_ns, st.st_size
                 except OSError:
                     return None
-            schl = tuple(stand(os.path.join(self.steller_home, r)) for r in (NZ.ROH_REL, NZ.TAG_REL, NZ.KAP_REL, LZ.REL)) + (heute, self.basis_stand)
+            stellt = (not_aus_lesen(self.ort) or {}).get('art') != NUR_ZEIGEN and any(os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')) for n in MA.STELLWEGE)   # MIT_APP_V1
+            schl = tuple(stand(os.path.join(self.steller_home, r)) for r in (NZ.ROH_REL, NZ.TAG_REL, NZ.KAP_REL, LZ.REL, MA.TAG_REL)) + (heute, self.basis_stand, stellt)
             alt = getattr(self, '_kosten_merker', None)
             if alt is None or alt[0] != schl:
                 alt = (schl, NZ.anzeige(pf, NZ.angaben(lambda p, n: A_.kennwert(p, n), self.steller_home), heute))
                 alt[1]['ladeziel'] = LZ.anzeige(os.path.join(self.steller_home, LZ.REL), heute, LZ.titel(os.path.join(self.steller_home, 'verteiler', 'fahrten.json')))
+                try:   # ein Fehler hier nimmt nur die Ersparnis mit, nicht die Kosten
+                    alt[1]['mitapp'] = MA.anzeige(os.path.join(self.steller_home, MA.TAG_REL), heute, stellt) if MITAPP_ZEIGEN else None
+                    json.dumps(alt[1]['mitapp'], allow_nan=False)
+                except Exception:   # noqa: BLE001
+                    alt[1]['mitapp'] = None
                 json.dumps(alt[1], allow_nan=False)
                 self._kosten_merker = alt
             return dict(alt[1])
@@ -5367,8 +5386,20 @@ class Motor:
             from basis.treiber_geraet import regeln_text
             d_ = self._dauer_gelernt(G)
             p_, m_ = self._lauf_angabe(G, {'von': von})
-            return dict(self._frist_weiter(G, t, dauer=p_[0]) if m_.get('dauer_von') else self._frist_weiter(G, t), regeln=regeln_text(G), **dict(dauer_dazu(p_) if p_[0] else {'dauer_min': d_} if d_ else {}, **m_))
+            return dict(self._smart_frist(G, t, p_[0] or d_) or (self._frist_weiter(G, t, dauer=p_[0]) if m_.get('dauer_von') else self._frist_weiter(G, t)), regeln=regeln_text(G), **dict(dauer_dazu(p_) if p_[0] else {'dauer_min': d_} if d_ else {}, **m_))
         except Exception:   # noqa: BLE001
+            return {}
+
+    def _smart_frist(self, G, t, dauer):   # SMARTSTART_V1: es wartet auf SmartStart -> {frist, frist_wahl, smart}: der Mensch hat das Ende am Geraet gewaehlt. {} ohne, oder wenn es nicht (mehr) zu schaffen ist. Wirft nie.
+        try:
+            from basis import geraete_tabelle as GT
+            from basis.treiber_geraet import regeln_von
+            k = GT.kanal_lesen(self.steller_home, G.get('stellweg') or 'ding_%s' % G['id'])[0]
+            b = _iso_zeit((((k or {}).get('teile') or {}).get('fernstart') or {}).get('smart', {}).get('ende')) if SMARTSTART else None
+            d = G['ziel'].get('dauer_min', 120)
+            f = {} if b is None or not regeln_von(G['ziel']) else {'frist': jetzt_iso(b - SMART_RAND_S), 'frist_wahl': True}   # ohne Regeln je Tageszeit gilt die feste Uhrzeit
+            return dict(f, smart=f['frist']) if f and self._wahl_bleibt(f, t, dauer or float(d.get('vorgabe') if isinstance(d, dict) else d)) else {}
+        except Exception:   # noqa: BLE001 -- dann die Fristen der App
             return {}
 
     @staticmethod
@@ -5384,6 +5415,8 @@ class Motor:
             from basis.treiber_geraet import fristen_wahl
             d = G['ziel'].get('dauer_min', 120)
             L = fristen_wahl(G['ziel'], t, _zahl_oder(e.get('dauer_min')) or self._dauer_gelernt(G) or float(d.get('vorgabe') if isinstance(d, dict) else d), _iso_zeit(e.get('frist')) or _iso_zeit(m.get('fertig_bis')))   # eben gewaehlt: der Kanal ist noch der alte
+            sb_ = _iso_zeit(e.get('smart') or self._smart_frist(G, t, None).get('smart'))   # SMARTSTART_V1: spaeter startet es laengst selbst
+            L = [x for x in L if sb_ is None or x <= sb_]
             ct = {round(_iso_zeit(x[0]) or 0): _zahl_oder(x[1]) for x in m.get('fristen') or [] if isinstance(x, list) and len(x) == 2}
             return [{'bis': jetzt_iso(x), 'ct': ct.get(round(x))} for x in L[:2]]
         except Exception:   # noqa: BLE001
@@ -5407,7 +5440,7 @@ class Motor:
                 f = _iso_zeit(fr)
                 if f is None or not any(abs(f - _iso_zeit(x['bis'])) < 60 for x in self._fristen(G, e, k, t)):
                     return 409, {'ok': False, 'zu_spaet': True, 'grund': 'diese Zeit ist nicht mehr zu schaffen'}
-                n = dict({a: b for a, b in e.items() if a != 'frist_statt'}, frist=jetzt_iso(f), frist_wahl=True, frist_ab=jetzt_iso(t))
+                n = dict({a: b for a, b in e.items() if a not in ('frist_statt', 'smart')}, **({'smart_war': e['smart']} if e.get('smart') else {}), frist=jetzt_iso(f), frist_wahl=True, frist_ab=jetzt_iso(t))
             else:
                 if not self._laengen(G).get(la):
                     return 409, {'ok': False, 'grund': 'f\u00fcr dieses Ger\u00e4t sind noch keine L\u00e4ufe gemessen'}
@@ -5467,6 +5500,11 @@ class Motor:
                 if lu_:
                     neu[sw] = dict(ohne_, **lu_, **da_neu)
                     lu_sw.add(sw)
+                    continue
+                sw_ = an[sw].get('smart') or an[sw].get('smart_war')
+                sm_ = self._smart_frist(G, t, d_ or da_) if sw_ or not an[sw].get('frist_wahl') else {}   # SMARTSTART_V1: am Geraet neu eingestellt, oder erst jetzt gemeldet; auf dem Handy gewaehlt geht vor, bis es am Geraet wieder jemand aendert
+                if sm_ and abs(_iso_zeit(sm_['smart']) - (_iso_zeit(sw_) or 0.0)) >= SMART_NEU_S:
+                    neu[sw] = dict({f: v for f, v in ohne_.items() if f not in ('frist_statt', 'smart_war')}, regeln=r_, frist_ab=jetzt_iso(t), **dict(da_neu, **sm_))
                     continue
                 if r_ == an[sw].get('regeln') and not dn_:
                     continue
@@ -5698,8 +5736,8 @@ class Motor:
             return 400, {'ok': False, 'fehler': 'kein Ger\u00e4t mit Fernstart: %s' % str(sw)[:40]}
         if MELDET and 'meldet' in body:   # GERAET_MELDET_V1: nur merken, welche Entity was ist
             m_ = body['meldet']
-            if not isinstance(m_, dict) or not all(f_ in MELDET_FELDER and isinstance(x_, str) and re.match(r'^sensor\.[a-z0-9_]{1,200}\Z', x_) for f_, x_ in m_.items()):
-                return 400, {'ok': False, 'fehler': 'meldet: {%s: sensor.*}' % '|'.join(MELDET_FELDER)}
+            if not isinstance(m_, dict) or not all(f_ in MELDET_FELDER and isinstance(x_, str) and re.match(r'^%s\.[a-z0-9_]{1,200}\Z' % ('binary_sensor' if f_ == 'smartgrid' else 'sensor'), x_) for f_, x_ in m_.items()):
+                return 400, {'ok': False, 'fehler': 'meldet: {%s: Entity}' % '|'.join(MELDET_FELDER)}
         fd = self._schutz_sperre()
         if fd is None:
             return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
@@ -10196,7 +10234,7 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
         for b_, w_ in (({'netz': {'bezug_ct_kwh': 999}}, 'ausserhalb'), ({'netz': {'bezug_ct_kwh': True}}, 'bool'), ({'netz': {'gibt_es_nicht': 1}}, 'fremd'),
                        ({'kein_platz': {'bezug_ct_kwh': 30}}, 'Platz ohne Ding'), ({}, 'leer'), ({'netz': {}}, 'leer am Platz'),
                        ({'netz': {'bezug_ct_kwh': 10 ** 400}}, 'riesige Ganzzahl'), ({'netz': {'bezug_ct_kwh': '33'}}, 'Text'), ({'netz': {'speicher': 'puffer'}}, 'Weg der Waerme am falschen Platz'),
-                       ({'netz': {'speicher': 'x' * 61}}, 'langer Text'), ({'pv': {'dach1_name': 'x' * 41}}, 'langer Name'), ({'netz': {'dach1_name': 'x'}}, 'Name am falschen Platz'), ({'pv': {'wr1_name': 'x' * 41}}, 'langer Name des Wechselrichters'), ({'pv': {'wr1_mess': 'x' * 256}}, 'langer Messwert'), ({'pv': {'dach1_wr': 7}}, 'Wechselrichter 7')):
+                       ({'netz': {'speicher': 'x' * 61}}, 'langer Text'), ({'pv': {'dach1_name': 'x' * 41}}, 'langer Name'), ({'netz': {'dach1_name': 'x'}}, 'Name am falschen Platz'), ({'pv': {'wr1_name': 'x' * 41}}, 'langer Name des Wechselrichters'), ({'pv': {'wr1_mess': 'x' * 256}}, 'langer Messwert'), ({'pv': {'dach1_mess': 'x' * 256}}, 'langer Messwert der Flaeche'), ({'netz': {'dach1_mess': 'sensor.x'}}, 'Messwert am falschen Platz'), ({'pv': {'dach1_wr': 7}}, 'Wechselrichter 7')):
             st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': b_})
             ck(st == 400 and lesen(opf) == vo_ and lesen(pb) == nb, 'KENNWERTE_APP_V1 %s -> 400, nichts geschrieben (%s %s)' % (w_, st, str(a_)[:120]))
         # VERBRAUCH_FRAGE_V1 (MOTOR_V42): die Antwort zu einem Kennwert steht im Overlay und in GET standort; eine falsche Form schreibt nichts
@@ -10515,7 +10553,7 @@ def selbsttest_zugang(ck, tmp):   # ZUGANG_APP_V1: mit dem echten basis/anlage.p
 
 
 def selbsttest_schalt_test(ck, tmp, m, j, kh, post, get, rc_, starter):   # SCHALT_TEST_V1 (MOTOR_V32)
-    global SCHALT_TEST, STELLT, BAENDER, KOSTEN
+    global SCHALT_TEST, STELLT, BAENDER, KOSTEN, MITAPP_ZEIGEN
     ST = m._schalt_modul()
     q = SCHALT_TEST_PFAD + '?stellweg=ding_luefter'
     log, umg = {}, []
@@ -10692,6 +10730,26 @@ def selbsttest_schalt_test(ck, tmp, m, j, kh, post, get, rc_, starter):   # SCHA
                 ck([(x_['eur'], x_['ziel']) for x_ in get(KOSTEN_PFAD)[1]['ladeziel']] == [(12.0, 80.0)], 'LADEZIEL_KOSTEN_V1 die Rechnung der Nacht steht sofort da (%s)' % get(KOSTEN_PFAD)[1].get('ladeziel'))
             finally:
                 os.remove(lz_)
+            from basis import mitapp as MA   # MIT_APP_V1
+            ma_ = os.path.join(m.steller_home, MA.TAG_REL); ck(m.kosten().get('mitapp', 0) is None, 'MIT_APP_V1 ohne Rechnung kein Vergleich mit der App')
+            with open(ma_, 'w') as f:
+                json.dump({'tage': {(ha_.date() - dt.timedelta(days=i_)).isoformat(): {'d': (ha_.date() - dt.timedelta(days=i_)).isoformat(), 'grund': None, 'ist': 3.0, 'mit': 2.5, 'um': 0.0, 'zeilen': []} for i_ in range(1, 8)}}, f)
+            zeigen_ = MITAPP_ZEIGEN
+            try:
+                MITAPP_ZEIGEN = False; m._kosten_merker = None
+                ck(get(KOSTEN_PFAD)[1].get('mitapp', 0) is None, 'MIT_APP_V1 gerechnet, aber noch nicht gezeigt')
+                MITAPP_ZEIGEN = True; m._kosten_merker = None
+                x_ = get(KOSTEN_PFAD)[1].get('mitapp') or {}; ck(x_.get('vergleich') is True and x_.get('jetzt') is True and (x_.get('summe') or {}).get('mit') == 17.5, 'MIT_APP_V1 sieben gerechnete Tage stehen sofort da (%s)' % str(x_)[:200])
+                sm_ = os.path.join(m.steller_home, 'treiber', 'hausakku', 'SCHARF_OK'); neu_ = not os.path.exists(sm_)
+                if neu_:
+                    os.makedirs(os.path.dirname(sm_), exist_ok=True); open(sm_, 'w').close()
+                x_ = get(KOSTEN_PFAD)[1].get('mitapp') or {}
+                if neu_:
+                    os.remove(sm_)
+                ck(x_.get('jetzt') is False and (x_.get('summe') or {}).get('m') == 7, 'MIT_APP_V1 stellt die App den Akku selbst, sind es Tage von frueher, sofort (%s)' % str(x_)[:200])
+            finally:
+                MITAPP_ZEIGEN = zeigen_
+                os.remove(ma_)
             ko_(3)
             ck(len(get(KOSTEN_PFAD)[1]['tage']) == 3, 'KOSTEN_V1 neue Datei: neu gerechnet')
             kt_ = os.path.join(m.steller_home, NZ.TAG_REL)   # KOSTEN_JAHR_V1
@@ -11459,6 +11517,34 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             m.anmeldung_regeln()
             r_ += [lies_('frist_wahl')]
             ck(r_ == [[sw_s], (20, 200.0, None), [9], 409, 409, 409, False, (None,)], 'FRIST_WAHL_V1 umgewaehlt: die gewaehlte Frist bleibt, solange sie zu schaffen ist; im Lauf keine Wahl (%s)' % r_)
+            # SMARTSTART_V1: das Ende, das am Geraet eingestellt ist, gilt als gewaehlte Frist
+            anl_ = lambda **x_: json.dump({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {sw_s: dict({'seit': se_, 'fertig_bis': None, 'von': 'erkannt'}, **x_)}}, open(os.path.join(ort, ANMELDUNG_DATEI), 'w'))   # noqa: E731
+            sm_k = lambda h_, **x_: kanal_g(fb_=h_, dauer_min=99.0, dauer_von='geraet', programm='x', smart={'start': None, 'ende': jetzt_iso(j[0] + h_ * 3600 + SMART_RAND_S)}, **x_)   # noqa: E731
+            Gs_ = lambda: ba_[0].geraet(sw_s[5:])   # noqa: E731
+            sm_k(12)
+            anl_(**m._anmeldung_dazu(Gs_(), j[0], 'erkannt'))
+            r_ = [lies_('frist', 'frist_wahl', 'dauer_min', 'frist_statt'), abs(_iso_zeit(anmeldung_lesen(ort)[sw_s]['smart']) - _iso_zeit(anmeldung_lesen(ort)[sw_s]['frist'])) + abs(_iso_zeit(anmeldung_lesen(ort)[sw_s]['frist']) - j[0] - 12 * 3600) < 5, m.anmeldung_regeln(), [std_(x_['bis']) for x_ in m.zustand()['geraete'][sw_s]['fristen']]]
+            sm_k(12 + 4 / 60)   # die Meldung schwankt
+            r_ += [m.anmeldung_regeln()]
+            sm_k(7)   # die Regeln boeten 3 und 9: um 9 waere es laengst selbst gelaufen
+            r_ += [m.anmeldung_regeln(), [std_(x_['bis']) for x_ in m.zustand()['geraete'][sw_s]['fristen']]]
+            sm_k(14)   # am Geraet neu eingestellt
+            r_ += [m.anmeldung_regeln(), lies_('frist', 'frist_ab'), m.anmeldung_regeln()]
+            r_ += [w_(frist=jetzt_iso(j[0] + 9 * 3600)), m.anmeldung_regeln(), lies_('frist', 'smart')]   # auf dem Handy eine fruehere: sie gilt
+            sm_k(16)   # danach am Geraet neu eingestellt: das zaehlt
+            r_ += [m.anmeldung_regeln(), lies_('frist', 'smart_war')]
+            sm_k(1)   # nicht zu schaffen: die Regeln der App
+            r_ += [m._smart_frist(Gs_(), j[0], 99.0)]
+            anl_(dauer_min=99.0, dauer_von='geraet', dauer_fuer='x', regeln=m._anmeldung_dazu(Gs_(), j[0], 'erkannt')['regeln'])
+            kanal_g(dauer_min=99.0, dauer_von='geraet', programm='x', smart={'start': None, 'ende': None})
+            r_ += [m.anmeldung_regeln()]
+            sm_k(12)   # das Ende wird erst jetzt gemeldet
+            r_ += [m.anmeldung_regeln(), lies_('frist')]
+            k_ = json.load(open(os.path.join(kd_s, 'kanal.json')))
+            json.dump(dict(k_, einmal=dict(k_['einmal'], selbst=jetzt_iso(j[0]))), open(os.path.join(kd_s, 'kanal.json'), 'w'))
+            r_ += [m.zustand()['geraete'][sw_s]['einmal'].get('selbst') == jetzt_iso(j[0]), post(NACHSEHEN_PFAD, {'stellweg': sw_s, 'meldet': {'smartgrid': 'binary_sensor.g', 'ende': 'sensor.e'}})[0], post(NACHSEHEN_PFAD, {'stellweg': sw_s, 'meldet': {'smartgrid': 'sensor.g'}})[0]]
+            ck(r_ == [(12, True, 99.0, None), True, [], [3, 9], [], [sw_s], [3], [sw_s], (14, 0), [], 200, [], (9, None), [sw_s], (16, None), {}, [], [sw_s], (12,), True, 200, 400],
+               'SMARTSTART_V1 die Frist ist das Ende am Geraet (weniger zehn Minuten), folgt ihm, spaetere stehen nicht zur Wahl; auf dem Handy gewaehlt geht vor; ist es nicht zu schaffen, gelten die Regeln (%s)' % r_)
             # am Stecker
             zp_.update(modus='start_planen', start_erkennen=True)
             gs_.clear(); gs_.update(art='schalter')
@@ -12150,7 +12236,16 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
 
 
 MUTANTEN = [
-    ("re.match(r'^sensor\\.[a-z0-9_]{1,200}\\Z', x_) for f_", "True for f_", 'GERAET_MELDET_V1: jede Entity wird angenommen'),
+    ("re.match(r'^%s\\.[a-z0-9_]{1,200}\\Z' % ('binary_sensor' if f_ == 'smartgrid' else 'sensor'), x_) for f_", "True for f_", 'GERAET_MELDET_V1: jede Entity wird angenommen'),
+    ("self._smart_frist(G, t, p_[0] or d_) or (", "(", 'SMARTSTART_V1: beim Anmelden zaehlt das Ende am Geraet nicht'),
+    ("jetzt_iso(b - SMART_RAND_S)", "jetzt_iso(b)", 'SMARTSTART_V1: App und Geraet starten zugleich'),
+    ("(_iso_zeit(sw_) or 0.0)) >= SMART_NEU_S", "(_iso_zeit(sw_) or 0.0)) >= 1", 'SMARTSTART_V1: jede Schwankung rechnet neu'),
+    ("{'smart_war': e['smart']} if e.get('smart') else {}", "{}", 'SMARTSTART_V1: nach der Wahl auf dem Handy zaehlt ein neues Ende am Geraet nicht mehr'),
+    ("sw_ = an[sw].get('smart') or an[sw].get('smart_war')", "sw_ = an[sw].get('smart') or 'x'", 'SMARTSTART_V1: die Wahl auf dem Handy haelt nicht'),
+    ("if a not in ('frist_statt', 'smart')}", "if a != 'frist_statt'}", 'SMARTSTART_V1: nach der Wahl auf dem Handy bleibt die alte Marke'),
+    ("            L = [x for x in L if sb_ is None or x <= sb_]\n", "", 'SMARTSTART_V1: eine Zeit zur Wahl, vor der es laengst selbst startet'),
+    ("if f and self._wahl_bleibt(f, t, dauer or", "if f or self._wahl_bleibt(f, t, dauer or", 'SMARTSTART_V1: ein Ende, das nicht zu schaffen ist'),
+    ("(('selbst',) if k['einmal'].get('selbst') else ())", "()", 'SMARTSTART_V1: der Zustand nennt den eigenen Start nicht'),
     ("                    out[sw]['meldet'] = me_[sw]", "                    pass", 'GERAET_MELDET_V1: der Zustand nennt die Sensoren nicht'),
     ("abs((me_.get('kwh') or 0.0) - (_zahl_oder(an[sw].get('kwh')) or 0.0)) >= 0.05", "False", 'GERAET_MELDET_V1: anderer Verbrauch bleibt liegen'),
     ("if not (dn_ and f in ('dauer_von', 'kwh'))}", "}", 'GERAET_MELDET_V1: der Verbrauch des alten Programms bleibt'),

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.60.0 (App) mit der Integration 1.57.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.61.0 (App) mit der Integration 1.58.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -224,6 +224,7 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   &bdquo;Der Stecker schaltet &ndash; du dr&uuml;ckst vorher Start&ldquo;: Programm w&auml;hlen, Start dr&uuml;cken, dann in Home Assistant auf &bdquo;anmelden&ldquo; tippen. Der Stecker muss die Leistung messen; er nimmt
   den Strom weg und gibt ihn zur besten Zeit frei. Probier vorher aus, ob dein Ger&auml;t nach einer Stromunterbrechung von selbst weiterl&auml;uft.
   &bdquo;Home Assistant startet es &ndash; zum Beispiel Miele&ldquo;: Programm w&auml;hlen und am Ger&auml;t den Fernstart einschalten, den Rest macht die App.
+  Bei Waschger&auml;ten geht auch SmartStart: SmartGrid einschalten, beim Programm SmartStart mit der sp&auml;testen Zeit w&auml;hlen und Start dr&uuml;cken.
   Die vierte Wahl, &bdquo;Schaltet bei PV-&Uuml;berschuss&ldquo;, ist nichts f&uuml;r diese Ger&auml;te: Sie schaltet auch mitten im Lauf aus.
   Mit &bdquo;abmelden&ldquo; nimmst du ein Ger&auml;t wieder heraus, mit &bdquo;jetzt starten&ldquo; wartet es nicht auf die beste Zeit.
 - **Fertig bis, je Tageszeit:** Im Feld &bdquo;Fertig bis&ldquo; steht eine Uhrzeit oder mehrere, zum Beispiel &bdquo;ab 06:00 bis 15:00, ab 15:00 bis 06:00&ldquo;: Morgens bereit hei&szlig;t
@@ -351,6 +352,16 @@ er an mehr als drei gesteuerten Tagen fehlt. Die Summen oben z&auml;hlen nur Tag
   Z&auml;hler. Bei einer Grenze von 60 % der Anlage f&auml;llt das kaum ins Gewicht. Liegt sie bei einem Drittel oder darunter, kann der Vergleich zu gut aussehen.
 - Stellt die App ein Ger&auml;t nicht mehr, z&auml;hlen noch zwei Tage danach als gesteuert.
 - Steht hinter der Verg&uuml;tung **angenommen**, ist f&uuml;r dein Haus keine eingetragen.
+
+**Solange die App Hausakku und W&auml;rmepumpe noch nicht steuert**, steht dort stattdessen, was sie gespart h&auml;tte. Links steht, was du bezahlt hast (gemessen), daneben, was es mit der App gekostet h&auml;tte (gerechnet).
+Tippst du einen Tag an, siehst du, was sie wann anders gemacht h&auml;tte und was das ausmacht. War es ohne die App g&uuml;nstiger, steht auch das da.
+
+- Mitgerechnet wird nur, was die App in deinem Haus auch wirklich schalten k&ouml;nnte: Hausakku, Warmwasser mit Strom und das Laden der Autos an evcc. Was fehlt, steht mit Grund darunter,
+  zum Beispiel die Gr&ouml;&szlig;e des Warmwasserspeichers.
+- Bei den Autos z&auml;hlt nur die Preisgrenze, die die App in evcc setzen w&uuml;rde. Ladeziele, Ladepl&auml;ne und das Laden mit Sonnenstrom macht evcc selbst.
+- L&auml;dt die App Warmwasser oder Auto fr&uuml;her als sonst, gilt das erst als gespart, wenn es sp&auml;ter teureren Strom ersetzt hat.
+- Autos und Warmwasser z&auml;hlen erst ab dem Tag mit, ab dem die App sie aufzeichnet. Eine Summe gibt es ab sieben Tagen. &Uuml;bernimmt die App das Schalten, gilt wieder der Vergleich ohne Steuerung;
+  Tage beider Arten z&auml;hlt sie nie zusammen.
 
 ## Was die App gelernt hat
 
@@ -481,7 +492,7 @@ Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 - **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. Hat die App eine Zahl nur angenommen, steht es dabei, bis du sie best&auml;tigst oder &auml;nderst. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.
-- **&bdquo;Solarfl&auml;chen und Wechselrichter&ldquo;** (auf der Seite unter &bdquo;PV-Anlage&ldquo;): je Modulfl&auml;che alles an einer Stelle: Name, Leistung (kWp), Neigung, Himmelsrichtung und an welchem Wechselrichter sie h&auml;ngt. Beim Wechselrichter tr&auml;gst du die h&ouml;chste Leistung in kW ein. Fl&auml;chen am selben Ger&auml;t bringen zusammen h&ouml;chstens so viel, damit rechnet die App die Prognose. Wei&szlig;t du es nicht, l&auml;sst du es weg, dann bleibt alles wie bisher. Es gehen h&ouml;chstens sechs Fl&auml;chen.
+- **&bdquo;Solarfl&auml;chen und Wechselrichter&ldquo;** (auf der Seite unter &bdquo;PV-Anlage&ldquo;): je Modulfl&auml;che alles an einer Stelle: Name, Leistung (kWp), Neigung, Himmelsrichtung und an welchem Wechselrichter sie h&auml;ngt. Beim Wechselrichter tr&auml;gst du die h&ouml;chste Leistung in kW ein. Fl&auml;chen am selben Ger&auml;t bringen zusammen h&ouml;chstens so viel, damit rechnet die App die Prognose. Wei&szlig;t du es nicht, l&auml;sst du es weg, dann bleibt alles wie bisher. Freiwillig ist der **Messwert nur dieser Fl&auml;che**: die Leistung nur dieser Module, zum Beispiel vom Eingang (MPPT) am Wechselrichter, in W oder kW. Daran merkt die App nach Schnee, wann die Fl&auml;che wieder frei ist. Hat eine Fl&auml;che zwei Eing&auml;nge, w&auml;hlst du beide; h&auml;ngen zwei Fl&auml;chen an einem Eingang, w&auml;hlst du ihn bei beiden. Zur Leistung der Anlage z&auml;hlt er nie dazu. Es gehen h&ouml;chstens sechs Fl&auml;chen.
 - **&bdquo;Solar-Prognose&ldquo;**: woher die Prognose kommt: aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Angeboten wird nur, was Werte je Stunde f&uuml;r heute und morgen liefert. Hier tr&auml;gst du auch die **Solarmodule** ein: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Prognose selbst, wenn du das gew&auml;hlt hast oder deine Quelle keine Stundenwerte f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.
 - **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox oder wie das Warmwasser warm wird. Danach kommen gleich nur die Fragen dazu, mit dem heutigen Stand vorgew&auml;hlt.
 - **&bdquo;Ohmpilot direkt verbinden&ldquo;**: den Fronius Ohmpilot &uuml;ber seine Adresse im Heimnetz lesen und auf Wunsch stellen; Einzelheiten stehen oben bei der Einrichtung.
@@ -505,7 +516,10 @@ Meldet der Stromz&auml;hler nichts, h&auml;lt die Grenze nichts an. Gilt bei dir
 
 Die Steuerung plant nicht nur heute und morgen, sondern sieben Tage voraus: Sonne, K&auml;lte und Schnee der n&auml;chsten Tage flie&szlig;en in den
 Plan f&uuml;r Akku, Puffer und Ger&auml;te ein (zum Beispiel heute mehr W&auml;rme in den Puffer, wenn morgen tr&uuml;b und kalt wird). Schnee auf den
-Modulen rechnet sie als weniger Sonne. Ab zwei Autos an evcc plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl.
+Modulen rechnet sie als weniger Sonne, f&uuml;r jede eingetragene Fl&auml;che einzeln: auf einem flachen Dach bleibt er lange liegen, von einem steilen rutscht
+er oft nach ein, zwei sonnigen Tagen knapp unter null ab, an einer Fassade h&auml;lt er sich nicht. Hat eine Fl&auml;che einen eigenen Messwert, entscheidet die Messung: Liefert sie
+wieder, gilt sie als frei, die anderen bleiben bedeckt. Der Stand steht in der Einrichtung unter &bdquo;PV-Anlage&ldquo; bei jeder Fl&auml;che. Ohne eingetragene Fl&auml;chen gilt eine
+Schneedecke f&uuml;r die ganze Anlage. Ab zwei Autos an evcc plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl.
 
 ## Nur zeigen, nichts schalten
 

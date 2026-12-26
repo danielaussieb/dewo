@@ -48,6 +48,12 @@ noch vier Stunden. Danach plant die App mit dem letzten brauchbaren Stand oder d
 Dazu kommt in der Einrichtung die **Karte** f&uuml;r die Himmelsrichtung deiner Module. Die Bilder holt Home Assistant bei [OpenStreetMap](https://www.openstreetmap.org/), nur wenn du dort auf &bdquo;Karte zeigen&ldquo; tippst. Dabei
 geht der Kartenausschnitt um dein Haus hinaus, also dein genauer Standort. Ohne Karte stellst du die Richtung am Kompass ein.
 
+## Schnee auf den Modulen
+
+Hast du deine Fl&auml;chen eingetragen, f&uuml;hrt die App f&uuml;r jede einen eigenen Schneestand: aus Neuschnee, W&auml;rme, Sonne und Neigung. Daf&uuml;r holt sie mit der Solar-Prognose auch Schneefall und Schneeh&ouml;he,
+kein zus&auml;tzlicher Dienst. Gibst du einer Fl&auml;che ihren Messwert (Eingang am Wechselrichter), entscheidet die Messung, ob sie frei ist. Die App glaubt ihm erst nach einer Nacht ohne Leistung:
+liefert er auch im Dunkeln, steckt ein Akku darin, und er sagt nichts &uuml;ber die Module. Fehlt der Messwert oder das Wetter, rechnet sie wie vorher.
+
 ## Wenn die Solar-Prognose dauerhaft zu hoch liegt
 
 Schatten, Schnee oder falsch eingetragene Module: Die App vergleicht jeden Tag die Prognose vom Vorabend mit dem, was deine Anlage wirklich erzeugt hat. Aus den

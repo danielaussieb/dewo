@@ -2093,6 +2093,18 @@ def lpl_lesen(A, j, lp, jetzt):
         return None
 
 
+EVCC_AUSZUG = ('loadpoints', 'vehicles', 'smartCostAvailable', 'smartCostType', 'tariffGrid', 'prioritySoc', 'residualPower', 'bufferSoc', 'bufferStartSoc')
+
+
+def evcc_auszug(j):
+    """MIT_APP_V1: was der Plan ueber die Autos aus evccs Antwort liest, damit basis/mitapp.py dieselbe Lage mit einem anderen Ladestand noch einmal lesen kann; ohne angestecktes Auto None. Wirft nie."""
+    try:
+        j = j.get('result', j); G = (j.get('forecast') or {}).get('grid')
+        if not any(isinstance(l, dict) and l.get('connected') and lp_auto(l) for l in j.get('loadpoints') or ()): return None
+        return dict({k: j[k] for k in EVCC_AUSZUG if k in j}, **({'forecast': {'grid': G}} if G else {}))
+    except Exception: return None
+
+
 def lpl_dazu(A, j, lp):
     """LADEPLAN_VIERTEL_V1: den Ladeplan an die gelesene Ladung haengen; die offene Menge reicht mindestens bis zu seinem Ziel. Ohne Ladeplan bleibt A, wie es ist. Wirft nie."""
     if not LADEPLAN_VIERTEL or not A.get('angesteckt') or not (A.get('p_min_kw') and A.get('p_max_kw') and 1.0 <= A['p_min_kw'] <= A['p_max_kw'] <= AUTO_PMAX_KW) or A.get('modus') not in AUTO_MODI_PV: return A
@@ -2218,6 +2230,7 @@ def lese_auto_ladung(ha, E):
     E['auto_ladung'] = A
     if roh_:   # LADEPUNKTE_V1: ab zwei Auto-Ladepunkten rechnet der Plan jeden fuer sich (sonst E wie V143)
         ladepunkte_setzen(E, roh_[0])
+        E['auto_mit'] = ga_an() and (not _sw_an('evcc_rahmen') or _gt_nur_zeigen()); E['_evcc_j'] = evcc_auszug(roh_[0]) if ga_an() else None   # MIT_APP_V1: nur fuer den Rechner am Haus (mitschnitt_auto)
         E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
     return A
 

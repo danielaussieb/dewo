@@ -621,7 +621,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const x = d.autark, K = { autark: null, geld: null, ohneAkku: !!x && !x.akku, geldAuf: () => { if (this._fKost.style.display === "none") return; this._fKost.open = true; this._fKost.scrollIntoView({ block: "start", behavior: "smooth" }); } };
     if (x) {
       K.autark = typeof x.pct === "number" ? { titel: "Strom-Autarkie", wert: Math.round(x.pct) + "\u00a0%", unter: (x.tage >= 28 ? "letzte 30 Tage, " : "an " + x.tage + " Tagen, ") + Math.round(x.bezug) + "\u00a0kWh zugekauft", art: x.pct >= 80 ? "gut" : "" }
-        : { titel: "Strom-Autarkie", wert: x.noch === 1 ? "ab morgen" : "in " + x.noch + " Tagen", unter: "dann gibt es den ersten Wert", art: "" };
+        : { titel: "Strom-Autarkie", wert: x.noch === 1 ? "ab morgen" : "noch " + x.noch + " Tage", unter: "dann steht hier der erste Wert", art: "" };
     }
     try { K.geld = typeof m.kachel === "function" && Array.isArray(d.tage) && d.tage.length ? m.kachel(d) || null : null; } catch (e) { K.geld = null; }
     this._kennz = K;

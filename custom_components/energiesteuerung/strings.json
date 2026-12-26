@@ -119,7 +119,7 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n\n{leer}\n\n{bisher}"
+        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n{messwert}\n{leer}\n\n{bisher}"
       },
       "dach_wr": {
         "title": "\u2600\ufe0f Inverter",
@@ -246,6 +246,8 @@
       "griff_null": "This setting does not allow 0 (see above). Please choose another one.",
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
       "dach_name": "The name is too long, 30 characters at most.",
+      "dach_mess": "That is not a power value. Choose a reading in watts or kilowatts.",
+      "dach_mess_viel": "Those are too many readings for one area. Choose only the inputs these panels are connected to.",
       "zahl": "This number is outside the possible range.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
@@ -747,7 +749,7 @@
       },
       "anlage_flaeche": {
         "title": "\u2600\ufe0f {name}",
-        "description": "- **Power:** see your bill, for example 9.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n- **Inverter:** areas on the same device together deliver at most what it can handle.\n\n{gemessen}"
+        "description": "- **Power:** see your bill, for example 9.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n- **Inverter:** areas on the same device together deliver at most what it can handle.\n{messwert}\n{gemessen}"
       },
       "anlage_wr": {
         "title": "\u2600\ufe0f {name}",
@@ -884,6 +886,8 @@
       "nur_eines": "Please enter only one of the two consumption values.",
       "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
       "dach_name": "The name is too long, 30 characters at most.",
+      "dach_mess": "That is not a power value. Choose a reading in watts or kilowatts.",
+      "dach_mess_viel": "Those are too many readings for one area. Choose only the inputs these panels are connected to.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
       "wr_ohne": "If no roof area is connected to it, the app removes this inverter. If that is right, press the button below once more.",

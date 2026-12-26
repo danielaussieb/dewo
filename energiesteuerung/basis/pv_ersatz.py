@@ -26,6 +26,7 @@ VERLUST_VORGABE_PCT = 14.0   # Leitungen, Wechselrichter, Verschmutzung, Fehlanp
 GAMMA = -0.0037              # Leistungs-Temperaturkoeffizient je K (kristallines Si, typisch -0,35..-0,40 %/K)
 ZELLE_K_JE_W = 0.03          # Zelle ueber Luft je W/m2 (NOCT-Naeherung: 800 W/m2 -> +24 K)
 TAGE = 8
+SCHNEE_VOR_TAGE = 5   # PV_SCHNEE_V1: so viele vergangene Tage holt die App mit (Schneefall und Tauen seit dem letzten Lauf; mit TAGE unter 14 Tagen zaehlt es bei Open-Meteo als eine Abfrage)
 OM = 'https://api.open-meteo.com/v1/forecast'
 
 
@@ -85,10 +86,17 @@ def kappen(je, kennwerte):
     return out
 
 
-def url(lat, lon, dach):
-    """die Abfrage an Open-Meteo fuer ein Dach (eine Zeichenkette, dann formatiert -- Lehre OM_URL_V1)."""
+def url(lat, lon, dach, schnee=False):
+    """die Abfrage an Open-Meteo fuer ein Dach (eine Zeichenkette, dann formatiert -- Lehre OM_URL_V1). schnee (PV_SCHNEE_V1): mit Neuschnee, Schneehoehe und den letzten Tagen."""
     return ('%s?latitude=%.2f&longitude=%.2f&hourly=global_tilted_irradiance,temperature_2m&tilt=%.1f&azimuth=%.1f'
-            '&timezone=GMT&timeformat=unixtime&forecast_days=%d' % (OM, float(lat), float(lon), dach['neigung'], dach['azimut'], TAGE))
+            '&timezone=GMT&timeformat=unixtime&forecast_days=%d' % (OM, float(lat), float(lon), dach['neigung'], dach['azimut'], TAGE)
+            ).replace('temperature_2m', 'temperature_2m,snowfall,snow_depth' if schnee else 'temperature_2m') + ('&past_days=%d' % SCHNEE_VOR_TAGE if schnee else '')
+
+
+def ohne_vortage(antwort):
+    """PV_SCHNEE_V1, rein: dieselbe Antwort ohne die vergangenen Tage (url mit schnee) -- fuer die Prognose, die davon nichts wissen soll."""
+    h = (antwort or {}).get('hourly') if isinstance(antwort, dict) else None
+    return dict(antwort, hourly={k: v[24 * SCHNEE_VOR_TAGE:] if isinstance(v, list) else v for k, v in h.items()}) if isinstance(h, dict) else antwort
 
 
 def dach_wh(antwort, dach, verlust_pct=VERLUST_VORGABE_PCT):
@@ -209,6 +217,10 @@ def selbsttest():
     D, B = daecher(K2)
     ck(D[1]['azimut'] == -90.0 and D[0]['azimut'] == 0.0, 'Kompass -> Open-Meteo: Ost -90, Sued 0')
     ck('azimuth=-90.0' in url(50.0, 10.0, D[1]) and 'tilt=90.0' in url(50.0, 10.0, D[1]) and 'forecast_days=8' in url(50.0, 10.0, D[1]), 'url je Dach')
+    us, ov = url(50.0, 10.0, D[1], True), om()
+    ck('snowfall,snow_depth&tilt' in us and us.endswith('&past_days=5') and us.replace(',snowfall,snow_depth', '').replace('&past_days=5', '') == url(50.0, 10.0, D[1]), 'PV_SCHNEE_V1: url mit Schnee und Vortagen, sonst gleich')
+    v5 = {'hourly': {k: ([v[0] - 3600.0 * i for i in range(120, 0, -1)] if k == 'time' else [7.0] * 120) + v for k, v in ov['hourly'].items()}}
+    ck(ohne_vortage(v5) == ov and ohne_vortage(None) is None and ohne_vortage({'error': True}) == {'error': True}, 'PV_SCHNEE_V1: ohne die Vortage dieselbe Antwort')
     z3 = zustand({1: om(ende_null=5)}, K, jetzt, tz)
     ck(len(z3['attributes']['wh_period']) == n - 5, 'null am Ende -> Stunde fehlt, nie 0')
     vo = vorschau({1: om()}, K, jetzt, tz)

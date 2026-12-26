@@ -654,6 +654,8 @@ class EchtTeil(object):
         aktiv, bereit, lage = tg.fernstart_lage(g, W, self.gemessen_w(g, 'fernstart'), tg.FS_WACH_W)   # dieselbe Frage wie nach dem Start: was jetzt schon laeuft, wuerde sonst als Anlauf gelten
         if aktiv:
             raise KeinTest('laeuft (%s)' % lage, 'Das Ger\u00e4t l\u00e4uft gerade. Der Test geht, sobald es fertig ist')
+        if str(st) == tg.FS_SMART:   # SMARTSTART_V1
+            raise KeinTest('Status %s' % st, 'Am Ger\u00e4t ist schon ein sp\u00e4terer Start eingestellt. Der Test geht wieder, wenn es fertig ist oder du ihn dort abbrichst')
         bekannt = [str(x) for k, v in (('bereit', tg.FS_BEREIT), ('laeuft', tg.FS_LAEUFT), ('schlaf', tg.FS_SCHLAF)) for x in (S.get(k) or v)] + list(tg.FS_WACH) + list(tg.FS_ENDE) + list(tg.FS_AUS)
         if str(st) not in bekannt:
             raise KeinTest('Status %s ist keiner der eingetragenen Werte' % st, 'Der eingetragene Zustand meldet \u201e%s\u201c. Das passt zu keinem Zustand dieses Ger\u00e4ts, vielleicht ist der falsche '

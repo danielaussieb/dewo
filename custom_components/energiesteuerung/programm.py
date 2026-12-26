@@ -33,7 +33,8 @@ MARKEN = {   # Integration -> die Teile: (Domain, translation_key oder None, dev
     'electrolux': {'fern': ('sensor', 'remote_control', None), 'fern_wert': 'enabled'},
 }
 MELDET = {   # GERAET_MELDET_V1 (26.12.2026): Integration -> Feld: translation_key des Sensors, der schon vor dem Start sagt, was gewaehlt ist und wie lange es dauert (HA-Core miele/sensor.py)
-    'miele': {'programm': 'program_id', 'restzeit': 'remaining_time', 'temperatur': 'target_temperature', 'schleudern': 'spin_speed', 'trocken': 'drying_step', 'prognose': 'energy_forecast'},
+    'miele': {'programm': 'program_id', 'restzeit': 'remaining_time', 'temperatur': 'target_temperature', 'schleudern': 'spin_speed', 'trocken': 'drying_step', 'prognose': 'energy_forecast',
+              'smartgrid': 'smart_grid', 'start': 'start', 'ende': 'finish'},   # SMARTSTART_V1: wartet es auf das Signal von aussen (binary_sensor), und bis wann
 }
 DOM_START = ['select', 'sensor'] if hasattr(_anlage, 'FS_START_NAMEN') else []   # MARKEN_V1: Samsung und LG starten ueber eine Auswahl, Bosch und Siemens ueber den Dienst (gewaehlt wird ihr Status)
 # nur: set_program schickt allein die Nummer. Temperatur, Schleudern und Trockenstufe, am Geraet eingestellt, gingen verloren (HA-Core miele/services.py) -- bei Waesche ein Schaden.
@@ -75,7 +76,7 @@ def meldet(hass, entities):
         return {}
     r = {}
     for f, tk in MELDET[K[0].platform].items():
-        L = [e.entity_id for e in er.async_entries_for_device(R, K[0].device_id) if e.platform == K[0].platform and e.domain == 'sensor' and e.translation_key == tk]   # abgeschaltete fehlen
+        L = [e.entity_id for e in er.async_entries_for_device(R, K[0].device_id) if e.platform == K[0].platform and e.domain == ('binary_sensor' if f == 'smartgrid' else 'sensor') and e.translation_key == tk]   # abgeschaltete fehlen
         if len(L) == 1:   # zwei gleiche: nicht raten
             r[f] = L[0]
     return r

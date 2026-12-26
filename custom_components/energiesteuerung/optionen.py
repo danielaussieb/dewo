@@ -1852,6 +1852,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             self._pv = self._dach_kw = st['kennwerte']['pv']
             self._dach_benannt, self._dach_ok = True, set()
             self._dach, self._wr, self._dach_alt = _kern.dach_lesen(KAT, self._pv), _kern.wr_lesen(KAT, self._pv), _kern.dach_zahl(KAT, self._pv)
+            self._dach_mess = _cf.dach_mess_wahl(_cf.app_kann(st), KAT, self._an['Z'], self._an['G'], self._an['S']['wahl'])   # PV_SCHNEE_V1
+            self._schnee = _kern.schnee_flaechen(st.get('pv_schnee'), self._pv, KAT)
         D, W = self._dach, self._wr
         O = [('f%d' % (i + 1), '%s \u2013 %s%s' % (_kern.dach_heisst(d, i + 1), _kern.dach_text(d), ', ' + _kern.wr_heisst(W, d['wr']) if d.get('wr') else '')) for i, d in enumerate(D)]
         O += ([('neu', 'Fl\u00e4che hinzuf\u00fcgen')] if len(D) < _kern.dach_max(KAT) else []) + [('w%d' % n, '%s \u2013 %s' % (_kern.wr_heisst(W, n), _kern.wr_text(W, D, n))) for n in W]
@@ -1874,7 +1876,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             if user_input.get(N['weg']) and i < len(D):
                 self._dach = D[:i] + D[i + 1:]
                 return await self._pv_senden()
-            neu, j, _f, fehler = _cf.dach_weiter(KAT, D, i, user_input, self._dach_ok, True, self._wr)
+            neu, j, _f, fehler = _cf.dach_weiter(KAT, D, i, user_input, self._dach_ok, True, self._wr, self._an['Z'] if self._dach_mess else None)
             fehler = {n: 'zahl' if t == 'bereich' else t for n, t in fehler.items()}
             if not fehler:
                 if j < i:   # nichts eingetragen: eine Flaeche faellt nur ueber "entfernen" weg, eine neue braucht ihre Zahlen
@@ -1884,8 +1886,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                     self._wr_nr = _cf.wr_offen(self._dach, self._wr)
                     return await self.async_step_anlage_wr() if self._wr_nr else await self._pv_senden()
         d = D[i] if i < len(D) else {}
-        return self.async_show_form(step_id='anlage_flaeche', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, D, i, True, self._wr, True)), fehler, user_input), errors=fehler,
-                                    description_placeholders={'name': _kern.dach_heisst(d, i + 1), 'gemessen': ' '.join(x for x in (self._wr_jetzt(d.get('wr'), i), '%s versorgt nur diese Fl\u00e4che. H\u00e4ngst du sie an einen anderen, f\u00e4llt er weg.' % _kern.wr_heisst(self._wr, d['wr']) if d.get('wr') in self._wr and [x.get('wr') for x in D].count(d['wr']) == 1 else '') if x)})
+        return self.async_show_form(step_id='anlage_flaeche', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, D, i, True, self._wr, True, self._dach_mess)), fehler, user_input), errors=fehler,
+                                    description_placeholders={'name': _kern.dach_heisst(d, i + 1), 'messwert': _cf.DACH_MESS_HILFE if self._dach_mess else '', 'gemessen': ' '.join(x for x in (self._schnee.get(i, ''), self._wr_jetzt(d.get('wr'), i), '%s versorgt nur diese Fl\u00e4che. H\u00e4ngst du sie an einen anderen, f\u00e4llt er weg.' % _kern.wr_heisst(self._wr, d['wr']) if d.get('wr') in self._wr and [x.get('wr') for x in D].count(d['wr']) == 1 else '') if x)})
 
     def _wr_jetzt(self, nr, ohne=None):
         """PV_WR_V1: der Messwert eines Wechselrichters in einem Satz, '' ohne einen. Er gilt fuer alles, was an ihm haengt."""
@@ -1936,8 +1938,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             q = 'Die Solar-Prognose kommt aus dem Energie-Dashboard.'
         else:
             q = _kern.DACH_LUECKE if not L else 'Die App rechnet in wenigen Minuten damit.'
-        if L and all(k.endswith(('_name', '_mess')) for k in neu):   # daran rechnet nichts
-            q = ''
+        if L and all(k.endswith(('_name', '_mess')) for k in neu):   # an der Prognose aendert das nichts
+            L_ = [w for k, w in neu.items() if re.match(r'dach\d+_mess\Z', k) and w]
+            tot = [e for w in L_ for e in _kern.dach_mess(w) if getattr(self.hass.states.get(e), 'state', None) in (None, 'unavailable', 'unknown')]
+            q = ('%s gerade nichts: %s. Nachts ist das bei manchen Wechselrichtern normal. Solange nichts kommt, rechnet die App nach Schnee mit dem Wetter.' % ('Dieser Messwert liefert' if len(tot) == 1 else 'Diese Messwerte liefern', ', '.join(tot))) if tot else 'Nach Schnee merkt die App jetzt am Messwert, wann eine Fl\u00e4che wieder frei ist. Daf\u00fcr schaut sie ihn zuerst eine Nacht lang an.' if L_ else ''   # PV_SCHNEE_V1
         return self._fertig('\u2705 Gespeichert.\n' + '\n'.join(Z + [q] if q else Z))
 
     def _antworten_jetzt(self, S, KW, st):

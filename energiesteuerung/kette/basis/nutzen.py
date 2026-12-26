@@ -306,10 +306,11 @@ def ohne_akku(z, K):
     return n
 
 
-def _tag(Z, G, K, s, v, loch, W):
+def _tag(Z, G, K, s, v, loch, W, weg=None):
     """Ein Tag ohne Steuerung aus seinen messbaren Viertelstunden G (Menge der Stellen in Z) -> (EUR, Ladestand am Ende in Prozent, was WR daran ausmacht, endet der Tag in
     einer Luecke). s: sein Ladestand am Anfang, v: der des echten, loch: davor fehlte die Messung. W: {Stelle: kWh der Waermepumpe} statt der
-    gemessenen, oder None. K None: kein Hausakku."""
+    gemessenen, oder None. K None: kein Hausakku. weg(Stelle, kWh ohne Akku, Ladestand) ->
+    (Bezug, Einspeisung, kWh in den Akku, davon aus dem Netz, kWh heraus, Ladestand danach): der Akku nach Auftraegen (basis/mitapp.py) statt wie von Werk aus; None: von Werk aus."""
     eur, um = 0.0, 0.0
     mit = lambda s, d: max(min(s, K['min_pct']), min(100.0, s + d))   # ungemessen hat sich der echte Akku um d bewegt: der gedachte geht mit
     for i, z in enumerate(Z):
@@ -325,7 +326,10 @@ def _tag(Z, G, K, s, v, loch, W):
             v, loch = z['soc'], False
         n = ohne_akku(z, K) + (W[i] - z['wp'] if W else 0.0)
         b, e = max(0.0, n), max(0.0, -n)
-        if K:   # l: kWh in den Akku (negativ: heraus). Folgt er, bleibt am Zaehler sein Regelfehler; an der Leistungsgrenze, voll oder leer bleibt der ganze Rest
+        if K and weg is not None:   # MIT_APP_V1
+            b, e, l, netz, ab, s = weg(i, n, s)
+            um += ((ab + netz) * z['preis_ct'] - (l - netz) * z['verg_ct']) / 100.0
+        elif K:   # l: kWh in den Akku (negativ: heraus). Folgt er, bleibt am Zaehler sein Regelfehler; an der Leistungsgrenze, voll oder leer bleibt der ganze Rest
             f = K['folgt'][1 if n < 0 else 0]
             l = (f[0] - f[1] - n) / WR
             kann = min(K['lade'], max(0.0, 100.0 - s) * K['rein']) if n < 0 else min(K['entlade'], max(0.0, s - K['min_pct']) * K['raus'])

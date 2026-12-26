@@ -119,7 +119,7 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n\n{leer}\n\n{bisher}"
+        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n{messwert}\n{leer}\n\n{bisher}"
       },
       "dach_wr": {
         "title": "\u2600\ufe0f Wechselrichter",
@@ -246,6 +246,8 @@
       "griff_null": "Diese Einstellung l\u00e4sst 0 nicht zu (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
+      "dach_mess": "Das ist keine Leistung. W\u00e4hle einen Messwert in Watt oder Kilowatt.",
+      "dach_mess_viel": "Das sind zu viele Messwerte f\u00fcr eine Fl\u00e4che. W\u00e4hle nur die Eing\u00e4nge, an denen diese Module h\u00e4ngen.",
       "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
@@ -747,7 +749,7 @@
       },
       "anlage_flaeche": {
         "title": "\u2600\ufe0f {name}",
-        "description": "- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n- **Wechselrichter:** Fl\u00e4chen am selben Ger\u00e4t bringen zusammen h\u00f6chstens so viel, wie es kann.\n\n{gemessen}"
+        "description": "- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n- **Wechselrichter:** Fl\u00e4chen am selben Ger\u00e4t bringen zusammen h\u00f6chstens so viel, wie es kann.\n{messwert}\n{gemessen}"
       },
       "anlage_wr": {
         "title": "\u2600\ufe0f {name}",
@@ -884,6 +886,8 @@
       "nur_eines": "Bitte nur eine der beiden Angaben zum Verbrauch eintragen.",
       "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
+      "dach_mess": "Das ist keine Leistung. W\u00e4hle einen Messwert in Watt oder Kilowatt.",
+      "dach_mess_viel": "Das sind zu viele Messwerte f\u00fcr eine Fl\u00e4che. W\u00e4hle nur die Eing\u00e4nge, an denen diese Module h\u00e4ngen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
       "wr_ohne": "H\u00e4ngt keine Fl\u00e4che an ihm, entfernt die App diesen Wechselrichter. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",

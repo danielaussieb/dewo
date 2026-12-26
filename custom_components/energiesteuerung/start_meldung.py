@@ -233,7 +233,7 @@ def meldungen(L: dict[str, dict[str, Any]], merk: dict[str, Any], jetzt: float, 
         o = (e.get('einmal') or {}).get('ohne_lauf') if e.get('scharf') is True and isinstance(e.get('anmeldung'), dict) else None
         if o and (neu.get(i) or {}).get('ohne') != o:   # OHNE_LAUF_V1, auch wenn er selbst angemeldet hat
             a.append({'art': 'ohne_lauf', 'id': i, 'titel': '%s ist nicht angelaufen' % _name(e, i), 'text': 'Der Strom ist an, die Maschine l\u00e4uft aber nicht. Bitte am Ger\u00e4t starten, die App h\u00e4lt sie dann nicht an.'
-                      if stecker(e) else 'Der Start ist gesendet, das Ger\u00e4t l\u00e4uft aber nicht. Bitte am Ger\u00e4t nachsehen.'})
+                      if stecker(e) else 'Der Start ist gesendet, das Ger\u00e4t l\u00e4uft aber nicht. %s' % (selbst_text(e, jetzt, tz) or 'Bitte am Ger\u00e4t nachsehen.')})
             m = neu[i] = dict(neu.get(i) or {}, ohne=o, ohne_da=True)
         elif not o and (neu.get(i) or {}).get('ohne_da') and (e.get('einmal') or {}).get('phase') == 'laeuft':   # sie laeuft doch
             a.append({'art': 'weg', 'id': i})
@@ -246,8 +246,18 @@ def meldungen(L: dict[str, dict[str, Any]], merk: dict[str, Any], jetzt: float, 
     return a, neu
 
 
+def selbst_text(e: dict[str, Any], jetzt: float, tz: Any = None) -> str | None:
+    """SMARTSTART_V1: wartet es mit SmartStart, startet es am Ende seiner Zeit auch ohne die App"""
+    s = _ts((e.get('einmal') or {}).get('selbst'))
+    if s is None and (e.get('anmeldung') or {}).get('smart'):
+        return 'Es startet am Ende seiner Zeit selbst.'
+    return 'Es startet sp\u00e4testens %s selbst.' % zeit_text(s, jetzt, tz) if s and s > jetzt else None
+
+
 def _unbereit_text(e: dict[str, Any], jetzt: float, tz: Any = None) -> str:
     g = _ts((e.get('einmal') or {}).get('geplant'))
+    if (e.get('anmeldung') or {}).get('smart'):   # SMARTSTART_V1
+        return 'Es wartet nicht mehr auf SmartStart. Bitte am Ger\u00e4t noch einmal SmartStart w\u00e4hlen und Start dr\u00fccken oder es gleich selbst starten.'
     return ('Vielleicht hat es sich ausgeschaltet, dann kann die App es nicht starten. Bitte %s noch einmal Programm und Fernstart einschalten und die T\u00fcr schlie\u00dfen '
             'oder es gleich selbst starten.' % ('kurz vor %s' % zeit_text(g, jetzt, tz) if g and g > jetzt + 1800 else 'jetzt'))
 
@@ -446,6 +456,7 @@ class StartMelder:
                            + '. Die neue Startzeit folgt.', seit, leise=True)
 
     async def _abmelden(self, i: str, seit: str) -> None:
+        from homeassistant.util import dt as dt_util
         from .gesicht import PFAD_ANMELDUNG, motor_befehl
         e = self._liste().get(i)
         if e is None:   # noch kein Stand (Home Assistant startet gerade)
@@ -454,6 +465,7 @@ class StartMelder:
         if _vorbei(e, seit):
             await self._senden(i, _name(e or {}, i), 'Zu sp\u00e4t oder schon erledigt: Dieser Start wartet nicht mehr. Bitte am Ger\u00e4t nachsehen.')
             return
+        sb = selbst_text(e, _jetzt(), dt_util.get_default_time_zone())
         try:
             r = await motor_befehl(self.hass, PFAD_ANMELDUNG, {'stellweg': e['stellweg'], 'an': False, 'von': 'Handy'})
             ok, gr = r.get('ok') is not False, r.get('grund') or r.get('fehler')
@@ -463,9 +475,10 @@ class StartMelder:
             self.merk = dict(self.merk, **{i: {'seit': seit, 'offen': False, 'ab': _jetzt()}})
             await self.store.async_save(self.merk)
             await self._notiz_weg(i)
-            await self._senden(i, _name(e, i), 'Strom ist an. L\u00e4uft sie nicht, bitte am Ger\u00e4t noch einmal starten.' if stecker(e) else 'Startet nicht mehr von allein.')
+            await self._senden(i, _name(e, i), 'Strom ist an. L\u00e4uft sie nicht, bitte am Ger\u00e4t noch einmal starten.' if stecker(e)
+                               else 'Die App startet es nicht mehr. %s Soll es gar nicht laufen, bitte am Ger\u00e4t abbrechen.' % sb if sb else 'Startet nicht mehr von allein.')
         else:
-            await self._senden(i, _name(e, i), 'Das hat nicht geklappt (%s). Bitte noch einmal dr\u00fccken %s.' % (gr or 'keine Antwort', 'oder unter Ger\u00e4te auf \u201eabmelden\u201c tippen' if stecker(e) else 'oder die T\u00fcr \u00f6ffnen, dann startet es nicht'), seit)
+            await self._senden(i, _name(e, i), 'Das hat nicht geklappt (%s). Bitte noch einmal dr\u00fccken %s.' % (gr or 'keine Antwort', 'oder unter Ger\u00e4te auf \u201eabmelden\u201c tippen' if stecker(e) else 'oder am Ger\u00e4t abbrechen' if sb else 'oder die T\u00fcr \u00f6ffnen, dann startet es nicht'), seit)
 
 
 def _prot(t: str) -> None:

@@ -4832,7 +4832,7 @@ def lese_eingaenge(ha):
         except Exception:
             E['wf_haus_anteil'] = None
         E['wf_bezug_c'] = wf_bezug(b)   # URLAUB_WUNSCH_V1
-    schnee_anwenden(E, _wpl if _da('puffer') else schnee_ohne_puffer(ha, _da('pv'), now_tz()), now_tz())   # SCHNEE_UEBERALL_V1; WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
+    schnee_anwenden(E, _wpl if _da('puffer') else schnee_ohne_puffer(ha, _da('pv'), now_tz()), now_tz(), pv_schnee_lesen(ha, _da('pv'), now_tz()))   # PV_SCHNEE_V1: je Modulflaeche, wo die App sie kennt; SCHNEE_UEBERALL_V1; WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
     tp = preis_sicher(ha, E, now_tz())   # PREIS_OHNE_V1 (V162); TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
     E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf'); E['tib_zonen'] = tp.get('zonen')   # DST_PREIS_V1; ZONEN_V1

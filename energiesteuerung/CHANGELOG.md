@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.61.0
+
+- **Schnee je Modulfl&auml;che:** Die App rechnet jetzt f&uuml;r jede Fl&auml;che einzeln, wie lange der Schnee liegt. Steile Fl&auml;chen sind fr&uuml;her frei als flache.
+- **Messwert je Fl&auml;che:** Gibst du bei einer Fl&auml;che an, welcher Sensor die Leistung nur dieser Module misst (zum Beispiel der MPPT-Eingang am Wechselrichter), merkt die App selbst, wann sie wieder frei ist. Das ist freiwillig.
+- **Was die App gespart h&auml;tte:** Solange die App Hausakku und W&auml;rmepumpe noch nicht steuert, steht unter &bdquo;Was der Strom gekostet hat&ldquo;, was sie gespart h&auml;tte, auch wenn es teurer geworden w&auml;re. Hausakku, Warmwasser und Autos z&auml;hlen, soweit die App sie steuern kann.
+- **Miele SmartStart:** Ist dein Waschger&auml;t in der App zum Starten &uuml;ber Home Assistant eingerichtet, geht jetzt auch SmartStart: SmartGrid am Ger&auml;t einschalten, Programm und SmartStart w&auml;hlen, Start dr&uuml;cken. Die App startet es zur g&uuml;nstigsten Zeit, sp&auml;testens startet es selbst.
+- **Einrichtung am Handy:** Sie passt jetzt genau auf den Bildschirm; die Kopfzeile rutscht nicht mehr unter die Statusleiste.
+
 ## 0.60.0
 
 - **PV-Fl&auml;chen und Wechselrichter:** Je Fl&auml;che steht jetzt alles auf einer Seite: Name, Leistung, Neigung, Himmelsrichtung und ihr Wechselrichter. Solar-Prognose und Messwerte der ganzen Anlage stehen einmal darunter.

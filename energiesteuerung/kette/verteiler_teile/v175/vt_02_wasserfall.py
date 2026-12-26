@@ -3736,6 +3736,27 @@ def gedaechtnis(E, basis):
 # der Status steht in opt.mitschnitt.
 MITSCHNITT_TAGE = 45   # PV_LIVE_V1 (V108): 45 statt 14 Tage (~80 MB) -- Lerner und Optimierer-Nachrechnung brauchen mehr als zwei Wochen
 
+def mitschnitt_namenlos(E):
+    """FAHRTEN_BLEIBEN_V1: Autos und Ladepunkte heissen im Mitschnitt N1, N2, ... (derselbe Name ueberall gleich): er geht ins Protokoll zum Weitergeben, und gerechnet wird mit keinem Namen."""
+    import re
+    n, F, S = {}, ('titel', 'fahrzeug', 'fzg_titel', 'lp_titel'), E.get('speicher') if isinstance(E.get('speicher'), list) else []
+    def sammeln(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k in F and isinstance(x, str) and x: n.setdefault(x, 'N%d' % (len(n) + 1))
+                else: sammeln(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v: sammeln(x)
+    def um(v):
+        if isinstance(v, dict): return {k: n.get(x, x) if k in F and isinstance(x, str) else um(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)): return type(v)(um(x) for x in v)
+        return re.sub(r'(?<!\w)(?:%s)(?!\w)' % '|'.join(re.escape(x) for x in sorted(L, key=len, reverse=True)), lambda m: n[m.group(0)], v) if L and isinstance(v, str) and ' ' in v else v   # und wo er in einem Satz steht
+    for v in [E.get(k) for k in ('auto_ladung', 'ladepunkte', '_gem_auto')] + [x.get('ladung') for x in S if isinstance(x, dict)]: sammeln(v)
+    L = [x for x in n if len(x) > 2]   # ein Auto namens 'OK' soll keinen Status verderben
+    E = dict(E, **{k: um(E[k]) for k in ('auto_ladung', 'ladepunkte', '_gem_auto', 'z5_in') if k in E})
+    if S: E['speicher'] = [dict(x, ladung=um(x['ladung'])) if isinstance(x, dict) and 'ladung' in x else x for x in S]
+    return E
+
 def mitschnitt(E, jetzt, out, ordner=None):
     """EINGANG_MITSCHNITT_V1 -> Statustext. ~/verteiler/eingang/E_<stempel>.pkl.gz (atomar), Dateien aelter als MITSCHNITT_TAGE weg."""
     try:
@@ -3743,8 +3764,8 @@ def mitschnitt(E, jetzt, out, ordner=None):
         ordner = ordner or os.path.join(OUTDIR, 'eingang')
         os.makedirs(ordner, exist_ok=True)
         weg = []; E2 = {}
-        for k, v in E.items():
-            if k in ('_ga_fahrten', '_ga_vor', '_auto_vorschau', 'evcc_autos', 'spaet_autos'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
+        for k, v in mitschnitt_namenlos(E).items():
+            if k in ('_ga_fahrten', '_ga_vor', '_auto_vorschau', 'evcc_autos', 'spaet_autos', '_evcc_j'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
             try:
                 pickle.dumps(v); E2[k] = v
             except Exception:
@@ -3757,6 +3778,7 @@ def mitschnitt(E, jetzt, out, ordner=None):
         with gzip.open(tmp, 'wb', compresslevel=6) as fh:
             pickle.dump(snap, fh, protocol=4)
         os.replace(tmp, ziel)
+        mitschnitt_auto(E, jetzt, ordner)
         grenze = 'E_%s' % (jetzt - dt.timedelta(days=MITSCHNITT_TAGE)).strftime('%Y%m%d_%H%M%S'); n_weg = 0
         for x in os.listdir(ordner):
             if x.startswith('E_') and x.endswith('.pkl.gz') and x < grenze:
@@ -3764,6 +3786,22 @@ def mitschnitt(E, jetzt, out, ordner=None):
         return ('OK %d kB%s%s' % (os.path.getsize(ziel) // 1024, (' . ohne ' + ','.join(weg)) if weg else '', (' . %d alte weg' % n_weg) if n_weg else ''))[:100]
     except Exception as e:
         return ('FEHLER: %s' % e)[:100]
+
+def mitschnitt_auto(E, jetzt, ordner):
+    """MIT_APP_V1: evccs Antwort und die gelernten Fahrten zu diesem Plan, fuer basis/mitapp.py. Eigener Ordner eingang/auto: er bleibt am Haus, der Protokoll-Export nimmt ihn nicht (FAHRTEN_BLEIBEN_V1).
+    Nur mit angestecktem Auto und wo die App den Rahmen fuer evcc stellt; mensch: die Preisgrenze, die ohne unsere gilt. Wirft nie."""
+    try:
+        import pickle, gzip
+        ziel = os.path.join(ordner, 'auto'); alt = 'A_%s' % (jetzt - dt.timedelta(days=MITSCHNITT_TAGE)).strftime('%Y%m%d_%H%M%S')
+        if os.path.isdir(ziel):
+            for x in os.listdir(ziel):
+                if x.startswith('A_') and x < alt: os.remove(os.path.join(ziel, x))
+        if not E.get('_evcc_j'): return
+        os.makedirs(ziel, mode=0o700, exist_ok=True)
+        pf = os.path.join(ziel, 'A_%s.pkl.gz' % jetzt.strftime('%Y%m%d_%H%M%S'))
+        with gzip.open(pf + '.tmp', 'wb', compresslevel=6) as fh: pickle.dump({'evcc': E['_evcc_j'], 'fahrten': E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten()), 'mensch': {str(l['nr']): _ga_grenze(l) for l in E.get('evcc_autos') or ()}}, fh, protocol=4)
+        os.replace(pf + '.tmp', pf)
+    except Exception: pass
 
 # ---------------- PLAN_SCHNELL_V1: jeden Wunsch nur einmal rechnen, Versuche auf mehrere Kerne ----------------
 # Die Kandidaten zweier Schritte ueberschneiden sich stark (ein 'neu 4' weit hinten ist in jedem Schritt derselbe Wunsch): je

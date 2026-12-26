@@ -358,14 +358,16 @@ export function absaetze(t) {
 }
 
 // ---------------------------------------------------------------- Aussehen
+// RAND_V1 (26.12.2026, Nutzer: am Handy immer ein Stueck scrollbar, der Kopf rutscht unter die Statusleiste): neuere Home Assistant legen selbst einen Rand fuer Status- und Gestenleiste um die Seite ([rand]), dann ist sie um ihn niedriger; aeltere nicht, dann haelt sie ihn selbst ein (--io, --iu)
 const STIL = `
-:host{display:block;height:100vh;height:100dvh;--gru:#2e7d32;--ora:#c84a00;--pri:var(--primary-color,#03a9f4);--ink:var(--primary-text-color,#1b2226);--mut:var(--secondary-text-color,#55636b);--card:var(--card-background-color,#fff);
+:host{display:block;height:100vh;height:100dvh;--io:var(--safe-area-inset-top,0px);--iu:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));--gru:#2e7d32;--ora:#c84a00;--pri:var(--primary-color,#03a9f4);--ink:var(--primary-text-color,#1b2226);--mut:var(--secondary-text-color,#55636b);--card:var(--card-background-color,#fff);
 --bg:var(--primary-background-color,#eef1f3);--line:var(--divider-color,#d9dfe3);--on:var(--text-primary-color,#fff);--rot:var(--error-color,#c62828);
 --soft:color-mix(in srgb,var(--pri) 12%,var(--card));--vor:color-mix(in srgb,var(--pri) 68%,#000);--ptx:color-mix(in srgb,var(--pri) 56%,var(--ink));--okt:color-mix(in srgb,var(--success-color,#2e7d32) 60%,var(--ink));--okb:color-mix(in srgb,var(--success-color,#2e7d32) 14%,var(--card));
 --wat:color-mix(in srgb,var(--warning-color,#ef6c00) 65%,var(--ink));--wab:color-mix(in srgb,var(--warning-color,#ef6c00) 14%,var(--card))}
+:host([rand]){--io:0px;--iu:0px;height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px))}
 *{box-sizing:border-box;min-width:0}
 .alles{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
-.oben{display:flex;align-items:center;gap:4px;height:56px;padding:0 8px;background:var(--app-header-background-color,var(--pri));color:var(--app-header-text-color,#fff);flex:none}
+.oben{display:flex;align-items:center;gap:4px;box-sizing:content-box;height:56px;padding:var(--io) 8px 0;background:var(--app-header-background-color,var(--pri));color:var(--app-header-text-color,#fff);flex:none}
 .oben h1{font-size:20px;font-weight:400;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
@@ -412,7 +414,7 @@ input[type=time]{font-size:24px;font-weight:500;border:2px solid var(--pri);min-
 .f.rot .k,.f.rot input{border-color:var(--rot)}.rott{color:var(--rot);font-size:14px;margin-top:6px}
 .nein{background:color-mix(in srgb,var(--rot) 10%,var(--card));border:1px solid var(--rot);border-radius:14px;padding:12px 16px;margin-bottom:18px}.nein p:last-child{margin:0}.nein,.gut,.ein,.hilfe{overflow-wrap:anywhere}
 .gut{background:var(--okb);border-radius:14px;padding:12px 16px;margin-bottom:18px;color:var(--okt)}.gut p{margin:0}
-.fuss:empty{display:none}.fuss{display:flex;gap:12px;padding:12px 28px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);flex:none}
+.fuss:empty{display:none}.fuss{display:flex;gap:12px;padding:12px 28px calc(12px + var(--iu));background:var(--card);border-top:1px solid var(--line);flex:none}
 .fuss button{min-height:50px;border-radius:99px;padding:0 24px;font-weight:500;text-align:center;border:1px solid var(--mut)}
 .vor{background:var(--vor);color:var(--on);border-radius:99px;padding:0 24px;min-height:48px;font-weight:500;text-align:center;margin-top:12px}.fuss .vor{margin-top:0;border-color:var(--vor);margin-left:auto;min-width:150px}.fuss button:disabled{opacity:.45;cursor:default}
 .tab{margin-bottom:14px}.tabz{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.tabz span:last-child{flex:1}
@@ -441,7 +443,7 @@ nav h2.gr0{font-size:20px;color:var(--ink);margin:14px 10px 4px}.tz{width:100%;d
 .schalt{width:52px;height:44px;flex:none;display:grid;place-items:center;border-radius:12px}.schalt i{width:44px;height:24px;border-radius:24px;background:var(--mut);position:relative;transition:background .15s}.schalt i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--card);transition:left .15s}.schalt[aria-checked=true] i{background:var(--gru)}.schalt[aria-checked=true] i::after{left:23px}.schalt:disabled{opacity:.5}
 .balken{display:flex;gap:5px;padding:4px 0 6px}.balken i{flex:1;height:5px;border-radius:3px;background:var(--line)}.balken i.an{background:var(--pri)}
 .fn .frei{display:inline;margin-left:8px;font-weight:400}.fn .m{margin-left:8px;vertical-align:2px}.dreh{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--pri);animation:d 1s linear infinite;margin:8px 0 18px}@keyframes d{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.dreh{animation-duration:4s}}
-@media(max-width:760px){.teile{grid-template-columns:minmax(0,1fr)}.teile.auf nav{display:none}.teile:not(.auf) main{display:none}nav{border:0}.kopf{padding:4px 16px 8px}.blatt{padding:20px 16px}.fuss{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+@media(max-width:760px){.teile{grid-template-columns:minmax(0,1fr)}.teile.auf nav{display:none}.teile:not(.auf) main{display:none}nav{border:0}.kopf{padding:4px 16px 8px}.blatt{padding:20px 16px}.fuss{padding:10px 16px calc(10px + var(--iu))}
 .fuss button{flex:1;padding:0 12px}.fuss .vor{min-width:0;margin:0}h3{font-size:23px}ol button,ol span{font-size:13px}}
 /* PC_SCHRIFT_V1 (26.12.2026): am PC mit Maus die in Home Assistant uebliche Groesse; Handy und Tablet (Finger) bleiben gross */
 @media(min-width:761px) and (pointer:fine){.alles{font-size:14px;line-height:1.45}.oben{height:48px}.oben h1{font-size:18px}.rund{width:40px;height:40px}
@@ -450,7 +452,7 @@ nav .stand button{min-height:34px}nav .stand button.vor{min-height:36px;margin-t
 .kopf{padding:4px 24px}.kopf>div{min-height:36px}.kopf>div.balken{min-height:0;padding:4px 0 2px}.kopf strong{font-size:16px}.wo{padding:2px 0 4px}.weg{margin:2px 0 6px}.weg li{font-size:12px;line-height:1.2}.weg i{width:22px;height:22px;font-size:12px;margin-bottom:2px}.weg li+li::before{top:10px;height:2px}ol button,ol span{font-size:12.5px;min-height:34px;padding-top:5px;border-top-width:4px}
 .blatt{padding:18px 24px}h3{font-size:20px;margin-bottom:6px}h3 .link{font-size:14px}h4{font-size:13px;margin:14px 0 6px}.namefeld input{font-size:18px}p{margin-bottom:8px}.ein{margin-bottom:14px}.k{padding:10px 14px;margin-bottom:8px;border-radius:12px}button.k{min-height:42px;gap:12px}button.k.an{padding:9px 13px}.r{width:18px;height:18px}.an .r{border-width:6px}.an .r.eck::after{left:4px;top:0;width:4px;height:9px;border-width:0 2px 2px 0}
 .f{margin-bottom:16px}.f>.fn{margin-bottom:5px}.wert{font-size:15px}.sz .wert{font-size:14px}.link{min-height:34px}.hilfe .link{margin:-8px 0}input,.zahl select{min-height:40px;border-radius:10px;padding:0 12px}input[type=time]{font-size:18px;min-height:42px;max-width:160px}.regel input[type=time]{font-size:16px}.liste button{min-height:38px}.vl{min-height:34px}summary{min-height:34px}summary::before{width:20px;font-size:17px}
-.fuss{padding:8px 24px}.fuss button,.vor{min-height:38px;padding:0 20px}.fuss .vor{min-width:120px}.stand{padding:10px 14px;margin-bottom:8px;border-radius:12px}.stand>b{font-size:14.5px}.nein,.gut{padding:9px 14px;margin-bottom:14px;border-radius:12px}.weich{font-size:13.5px;padding:8px 12px}.kurz{gap:5px 14px}.kurz dt{font-size:13px}.karte{max-width:340px}.sch{padding:7px 0}.sch i{width:20px;height:20px;font-size:12px}.leg{padding:3px 0}.schalt{height:34px}}
+.fuss{padding:8px 24px calc(8px + var(--iu))}.fuss button,.vor{min-height:38px;padding:0 20px}.fuss .vor{min-width:120px}.stand{padding:10px 14px;margin-bottom:8px;border-radius:12px}.stand>b{font-size:14.5px}.nein,.gut{padding:9px 14px;margin-bottom:14px;border-radius:12px}.weich{font-size:13.5px;padding:8px 12px}.kurz{gap:5px 14px}.kurz dt{font-size:13px}.karte{max-width:340px}.sch{padding:7px 0}.sch i{width:20px;height:20px;font-size:12px}.leg{padding:3px 0}.schalt{height:34px}}
 `;
 const WINKEL = "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z";
 const PFEIL = "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z";
@@ -498,6 +500,7 @@ class Einrichtung extends HTMLElement {
 
   connectedCallback() {
     karteAn = false;
+    this.toggleAttribute("rand", !!(this.parentElement && this.parentElement.style.paddingTop));   // RAND_V1: ha-panel-custom setzt seinen Rand, bevor es die Seite einhaengt
     this._pfad = location.pathname; this._soll = stufe(); this._geht = false;
     if (this._ort && this._ort.art !== "gang" && !stufe()) { this._ort = null; if (this._u) { this._leer(); this._uebersicht(); } }   // neu geoeffnet: vorn beginnen
     window.addEventListener("popstate", this._pop);
@@ -839,7 +842,12 @@ class Einrichtung extends HTMLElement {
     if (!m) return;
     const los = (id) => () => this._gang({ schluessel: "pv|" + id, name: "PV-Anlage", art: "opt", pfad: [...m.pfad, { was: id }] });
     I.append(el("h4", "", "Deine Fl\u00e4chen"));
-    if (p.flaechen.length) I.append(el("div", "k liste1", ...p.flaechen.map((f) => this._reihe(f.name, f.text + (f.wr ? " \u00b7 " + f.wr : ""), null, "", los(f.id)))));
+    if (p.flaechen.length) I.append(el("div", "k liste1", ...p.flaechen.map((f) => {
+      const z = this._reihe(f.name, f.text + (f.wr ? " \u00b7 " + f.wr : ""), null, "", los(f.id));
+      if (f.schnee) z.querySelector(".txt").append(el("small", "", f.schnee));   // PV_SCHNEE_V1
+      if ((f.mess || []).length === 1) { const v = el("span", "wert"); v.dataset.e = f.mess[0]; z.querySelector(".winkel").before(v); }
+      return z;
+    })));
     if (p.mehr) I.append(knopf("k", los("neu"), el("span", "txt", el("b", "", "Fl\u00e4che hinzuf\u00fcgen"), p.flaechen.length ? null : el("small", "", "Leistung, Neigung und Richtung deiner Module. Daraus rechnet die App die Solar-Prognose"))));
     else if (p.flaechen.length) I.append(el("p", "hilfe", "Mehr als " + p.hoechstens + " Fl\u00e4chen kennt die App nicht. Fass Module mit gleicher Richtung und Neigung zu einer zusammen."));
     if (p.wr.length) I.append(el("h4", "", p.wr.length > 1 ? "Deine Wechselrichter" : "Dein Wechselrichter"), el("div", "k liste1", ...p.wr.map((w) => {

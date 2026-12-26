@@ -509,7 +509,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         L = ww.geraete(_VT_ANLAGE)
         if not L:
             return
-        E['wasser'] = {}; heim = heim or HOME
+        E['wasser'] = {}; heim = heim or HOME; E.pop('wasser_ein', None)
         Z = {}
         for e_ in sorted(set(x_ for d_ in L for x_ in d_['messung'] + d_['kontakte'] + [d_['fuehler'], d_['hoch'].get('entity') if isinstance(d_['hoch'], dict) else None] if x_)):
             try:
@@ -533,7 +533,8 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import anschluss as _an
             from basis import stromheizung as _sh
             S = _sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
-        A, M = ww.rechnen(L, Z, ww.merker_lesen(heim), jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen())
+        m_ = ww.merker_lesen(heim); E['wasser_ein'] = dict(ww.eingaenge(L, Z, m_, E.get('zusatz_last')), zeigt=_gt_nur_zeigen())   # MIT_APP_V1: was die Rechnung hier wusste, fuer basis/mitapp.py
+        A, M = ww.rechnen(L, Z, m_, jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen())
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_.get('last') or []):

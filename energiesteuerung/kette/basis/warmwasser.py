@@ -196,6 +196,8 @@ def gelernt(d, m):
 
 def verbrauch(d, m, aus=False):
     """-> ([kWh je Stunde], Text)"""
+    if isinstance((m or {}).get('zapf_fest'), list):   # eingaenge(): was damals galt
+        return list(m['zapf_fest']), 'von damals'
     g = None if aus else gelernt(d, m or {})
     return (g[0], 'gemessen an %d Tagen' % g[1]) if g else (schaetzung(d), 'gesch\u00e4tzt f\u00fcr %g Personen' % d['personen'])
 
@@ -710,6 +712,21 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
                              'nicht_erreicht': zu_lang, 'ueberfaellig': jetzt > frist}
         A[d['id']] = a_
     return A, M
+
+
+def eingaenge(L, Z, m, zusatz):
+    """MIT_APP_V1: was rechnen() jetzt weiss, damit basis/mitapp.py dieselbe Rechnung spaeter mit einem anderen Speicher wiederholen kann -> {'Z' {Entity: Zustand}, 'm' {Geraet: Merker,
+    statt der gelernten Tage nur der Verbrauch je Stunde}, 'zusatz' (die Last der anderen Geraete)}. Aendert nichts. Wirft nie."""
+    je = {}
+    for d in L:
+        a = (m.get('dinge') or {}).get(str(d['id'])); a = a if isinstance(a, dict) else {}
+        try:
+            je[str(d['id'])] = dict({k: v for k, v in a.items() if k != 'tage'}, zapf_fest=verbrauch(d, a, bool(m.get('lernen_aus')))[0])
+        except (KeyError, ValueError, TypeError, IndexError):   # rechnen() meldet das Geraet als Fehler
+            continue
+    zu = lambda z: {k: z.get(k) for k in ('state', 'last_reported', 'last_updated') if z.get(k) is not None}
+    return {'Z': {e: dict(zu(z), attributes={'unit_of_measurement': (z.get('attributes') or {}).get('unit_of_measurement')}) for e, z in Z.items() if isinstance(z, dict)}, 'm': je,
+            'zusatz': dict(zusatz or {})}
 
 
 def abzug(anlage, Z, schon=()):

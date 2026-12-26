@@ -615,7 +615,7 @@ class _Paket:
 
 
 ANGESTECKT = re.compile(rb'"angesteckt": ?(?:true|false)')   # STECKER_GESAGT_V1: die Plaene sagen je Viertelstunde, ob ein Auto steckt, und gerade "false" verraet, wann es fort ist. In einem Haus ohne Auto steht das Feld nicht. Der Mitschnitt daneben ist gepackt und kommt nie ohne Plaene. Ohne das laesst sich ein Plan nicht nachrechnen, darum bleibt es drin und die UEBERSICHT sagt es
-PRIVAT_DATEI = re.compile(r'(^|/)fahrten\.json')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst
+PRIVAT_DATEI = re.compile(r'(^|/)(fahrten|mitapp_stand)\.json|(^|/)geraete\.csv')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst; MIT_APP_V1: auch der Rechenstand und der Strom je Ladepunkt nicht, dort stehen Autos und Ladepunkte mit Namen
 
 
 def _dateien(basis, von, ausser_ordner=()):
