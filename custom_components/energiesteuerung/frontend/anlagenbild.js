@@ -135,6 +135,9 @@ const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
 const AENDERN_SEITE = "/config/integrations/integration/energiesteuerung?config_entry=";   // AENDERN_V1: dort "Neu konfigurieren"
 const EINRICHTEN_PFAD = "energiesteuerung-einrichtung";   // BLAETTERN_V1: gibt es die Seite Einrichtung, geht es dort gleich zu diesem Wert
+// ZAHNRAD_ZIEL_V1 (26.12.2026): das Zahnrad im Fenster einer Kachel fuehrt in der Einrichtung genau dorthin, wo dieser Teil steht. Fenster ohne eigenen Teil: hier ihr Bereich;
+// was hier fehlt (Zisterne, Trinkwasser), kann man nicht einstellen und hat darum kein Zahnrad. Ohne die Seite Einrichtung zeigt das Zahnrad wie frueher die Quellen.
+const EINST_BEREICH = { "#haus": "geraete", "+einschalten": "geraete", "+planung": "*regeln", "+waechter": "*zugang" };
 const AENDERN_WORT = "\u00c4ndern \u2026";
 const RASTER_PX = 8;               // Kacheln rasten beim Loslassen auf dieses Raster ein
 const ABSTAND_MIN_PX = 4;          // naeher als so darf eine Kachel einer anderen nicht kommen (sonst rueckt die andere nach, NACHRUECKEN_V1)
@@ -3520,7 +3523,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.setAttribute("data-fenster", x.id);
     const kopf = el("div", "d-kopf");
     kopf.appendChild(el("span", "d-titel", x.art === "geraet" ? this._dingName(x.ding) : x.def.name));
-    if (x.art !== "gruppe" && this._istAdmin()) {   // QUELLEN_V1: Zahnrad = Rolle, Entity und ob sie liefert (nur lesen)
+    if (this._einstSeite()) {   // ZAHNRAD_ZIEL_V1
+      const rad = this._einstRad(x);
+      if (rad) kopf.appendChild(rad);
+    } else if (x.art !== "gruppe" && this._istAdmin()) {   // QUELLEN_V1: Zahnrad = Rolle, Entity und ob sie liefert (nur lesen)
       const q = el("button", "d-quellen", "\u2699");
       q.type = "button";
       q.setAttribute("data-rolle", "quellen");
@@ -3596,7 +3602,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.art !== "gruppe" && x.art !== "haus" && !x.ding._zusatz && !this._dlgZeilen.length) {   // OHNE_MESSWERT_V1: sagen, warum nichts dasteht
       rumpf.lastChild.remove();
       const g = x.ding.art === "gezeigt";
-      rumpf.appendChild(el("div", "d-satz", g ? "Dieses Ger\u00e4t geh\u00f6rt zum Haus, die App plant und steuert es nicht" + (x.ding.grund ? ": " + x.ding.grund : "") + "." : OHNE_MESSWERT_SATZ));
+      rumpf.appendChild(el("div", "d-satz", g ? "Dieses Ger\u00e4t geh\u00f6rt zum Haus, die App plant und steuert es nicht" + (x.ding.grund ? ": " + x.ding.grund : "") + "." : this._einstSeite() ? "F\u00fcr dieses Ger\u00e4t ist kein Messwert zugeordnet. Zuordnen kannst du ihn \u00fcber das Zahnrad oben." : OHNE_MESSWERT_SATZ));
     }
     dlg.appendChild(kopf);
     dlg.appendChild(rumpf);
@@ -3734,7 +3740,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     b.appendChild(q);
     liste.appendChild(b);
     const rs = !istGlied && d && d.rollen && d.rollen[f] ? d.rollen[f].schluessel : null;
-    if (rs && typeof rs === "string" && !ABLEITUNG_ZU[rs] && this._istAdmin()) {   // AENDERN_V1: je Rolle ein Knopf, nur Admin, sichtbar nur mit dem Zahnrad
+    if (rs && typeof rs === "string" && !ABLEITUNG_ZU[rs] && this._istAdmin() && !this._einstSeite()) {   // AENDERN_V1: je Rolle ein Knopf, nur Admin, sichtbar nur mit dem Zahnrad
       const k = el("button", "d-aendern", AENDERN_WORT);
       k.type = "button";
       k.setAttribute("data-rolle", "aendern");
@@ -3749,20 +3755,40 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }));
     return { d: d, f: f, glied: glied, n: n, w: w, a: a, q: q, eid: eid, istGlied: istGlied };
   }
+  // ---- ZAHNRAD_ZIEL_V1 ----
+  _einstSeite() { return this._istAdmin() && !!(this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]); }
+  _einstZiel(x) {   // wohin das Zahnrad dieses Fensters fuehrt; null: hier gibt es nichts einzustellen
+    if (x.art === "gruppe") return "?teil=*";   // mehrere Teile: die Uebersicht zeigt sie alle, das Fenster jedes Teils fuehrt genau zu ihm
+    if (EINST_BEREICH[x.id]) return "?teil=" + encodeURIComponent(EINST_BEREICH[x.id]);
+    const d = x.ding, zusatz = d._zusatz && x.id.slice(1);
+    if (zusatz) return (this._anzeige.dinge || []).some((q) => q && q.id === zusatz) ? "?geraet=" + encodeURIComponent(zusatz) : null;
+    if (d.art === "gezeigt" && /^(haus$|dusche$|gezeigt_)/.test(d.id)) return null;   // Heizkreis ohne Messwert, den die App nicht plant: die Einrichtung hat dafuer keinen Teil
+    return d.klasse === "verbraucher" && d.art !== "gezeigt" ? "?geraet=" + encodeURIComponent(d.id) : "?platz=" + encodeURIComponent(d.platz || d.id);
+  }
+  _einstRad(x) {
+    const ziel = this._einstSeite() ? this._einstZiel(x) : null;
+    if (ziel === null) return null;
+    const q = el("button", "d-quellen", "\u2699"), name = x.art === "geraet" ? this._dingName(x.ding) : x.def.name;
+    q.type = "button";
+    q.setAttribute("data-rolle", "einstellen");
+    q.setAttribute("aria-label", "Einstellungen: " + name);
+    q.title = "Einstellungen: " + name;
+    q.addEventListener("click", () => this._sicher(() => this._hin("/" + EINRICHTEN_PFAD + ziel, { einrichtungVon: 1 })));
+    return q;
+  }
+  _hin(ziel, z) {
+    this._dialogZu();
+    window.history.pushState(z || null, "", ziel);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
   _aendern(schluessel, knopf) {   // AENDERN_V1 (REKONF_V1): Rolle vormerken (nur Admin), dann zur Seite der Integration -- dort "Neu konfigurieren"
     if (!this._istAdmin() || !this._hass || typeof this._hass.callWS !== "function" || knopf.disabled) return;
-    const hin = (ziel, z) => {
-      this._dialogZu();
-      window.history.pushState(z || null, "", ziel);
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-    };
-    if (this._hass.panels && this._hass.panels[EINRICHTEN_PFAD]) { hin("/" + EINRICHTEN_PFAD + "?rolle=" + encodeURIComponent(schluessel), { einrichtungVon: 1 }); return; }
     knopf.disabled = true;
     setzeText(knopf, "\u00d6ffnet \u2026");
     const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Das ging nicht. " + String(t || KEINE_ANTWORT).slice(0, 120)); };
     this._hass.callWS({ type: AENDERN_TYP, rolle: schluessel }).then((r) => this._sicher(() => {
       if (!r || r.ok !== true || typeof r.eintrag !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(r.eintrag)) { nein(r && r.grund); return; }
-      hin(AENDERN_SEITE + encodeURIComponent(r.eintrag));
+      this._hin(AENDERN_SEITE + encodeURIComponent(r.eintrag));
     }), (e) => this._sicher(() => nein(fehlerWort(e))));
   }
   _dialogWerte() {
@@ -3786,10 +3812,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         setzeText(z.q, quelleText(null, t.id, t.st));
       } else {
         setzeText(z.w, fEinheit(w));
-        setzeText(z.a, w.st === "fehlt" ? "nicht gefunden" : alterT(w.lc));
+        setzeText(z.a, w.st === "fehlt" ? "nicht gefunden" : alterT(w.lc) + (w.abzug_w !== undefined ? ABZUG_WORT : ""));   // PV_OHNE_ZUSATZAKKU_V1, ZAHNRAD_ZIEL_V1: der Hinweis stand nur hinter dem Zahnrad
         const r = z.d.rollen[z.f] || {};
-        setzeText(z.q, (Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st))
-          + (w.abzug_w !== undefined ? ABZUG_WORT : ""));   // PV_OHNE_ZUSATZAKKU_V1
+        setzeText(z.q, (Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st)));
       }
     }
   }

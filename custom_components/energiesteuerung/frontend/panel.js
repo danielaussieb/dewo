@@ -57,7 +57,7 @@ const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_
   hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
   guetegrad: "W\u00e4rmepumpe: G\u00fctegrad", ng_kreis_kwh_h: "Nebengeb\u00e4ude-Kreis nachts", puffer_morgen: "Puffer am Morgen",
   haus_kw_k: "Haus: W\u00e4rme je Grad", raum_tau_h: "Haus: Zeitkonstante", last_nachlauf: "Nachlauf hoher Last", buchung: "Buchungen hoher Last",
-  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten", wp_strom: "W\u00e4rmepumpe: Strom im Betrieb" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
+  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten", wp_strom: "W\u00e4rmepumpe: Strom im Betrieb", ladeziel: "Auto: Ladeziel" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
 function lernText(l) {
   const n = Number.isInteger(l.n) ? l.n : null, m = Number.isInteger(l.n_min) ? l.n_min : null;
   if (l.status === "OK") return "gelernt" + (n !== null ? " (" + n + (n === 1 ? " Fall)" : " F\u00e4lle)") : "");
@@ -944,19 +944,21 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._pZeile.style.display = "none";
     const text = (r) => {
       const s = Math.round((Date.now() - t0) / 1000);
-      this._pText.textContent = (r && r.schritt === "packen" ? "wird gepackt \u2026 " : r && r.schritt === "wartet" ? "ein anderes Protokoll ist noch in Arbeit, danach kommt dieses \u2026 " : "die App stellt das Protokoll zusammen \u2026 ") + (s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60) + " s";
+      this._pText.textContent = (r && r.schritt === "packen" ? "wird gepackt \u2026 " : r && r.schritt === "wartet" ? "ein anderes Protokoll ist noch in Arbeit, danach kommt dieses \u2026 " : "die App stellt das Protokoll zusammen, das kann ein paar Minuten dauern \u2026 ") + (s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60) + " s";
     };
     let stand = null, fehl = 0;
     text(stand);
     const uhr = window.setInterval(() => text(stand), 1000);
-    const fragen = (neu) => this._hass.callWS({ type: this._domain() + "/protokoll_link", tage: tage, warten: true, neu: neu }).then((r) => {
+    // PROTOKOLL_FLINK_V1: nach Bildschirm aus oder WLAN-Wechsel kommt auf eine Frage manchmal nie eine Antwort -- dann nach 20 s neu fragen, sonst laeuft die Uhr ewig
+    const frist = (p) => { let u = 0; return Promise.race([p, new Promise((_ok, nein) => { u = window.setTimeout(() => nein({ code: "timeout", message: "Home Assistant antwortet nicht" }), 20000); })]).finally(() => window.clearTimeout(u)); };
+    const fragen = (neu) => frist(this._hass.callWS({ type: this._domain() + "/protokoll_link", tage: tage, warten: true, neu: neu })).then((r) => {
       fehl = 0;
       if (!r.laeuft) return r;
       stand = r;
       return new Promise((ok) => window.setTimeout(ok, 1500)).then(() => fragen(false));
     }, (e) => {   // kurz getrennt (Handy gesperrt, WLAN gewechselt): der Auftrag laeuft in Home Assistant weiter
       if ((e && e.code && e.code !== 3 && e.code !== "timeout") || Date.now() - t0 > 900000 || (fehl += 1) > 20) throw e;
-      return new Promise((ok) => window.setTimeout(ok, 3000)).then(() => fragen(false));
+      return new Promise((ok) => window.setTimeout(ok, 3000)).then(() => fragen(neu));   // kam die erste Frage nicht an, gilt der Klick noch
     });
     fragen(true).then((r) => {
       if (!inAndroidApp()) return r;

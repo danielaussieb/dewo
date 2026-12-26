@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.58.0
+
+- **Zahnrad an jeder Kachel:** Es f&uuml;hrt jetzt gleich zu den Einstellungen genau dieses Teils: vom Puffer zum Puffer, von der Solaranlage zur Solaranlage, vom Ger&auml;t zum Ger&auml;t. Gibt es dort nichts einzustellen, steht kein Zahnrad da.
+- **Solarmodule am Handy:** Die Himmelsrichtung verstellt sich beim Scrollen nicht mehr, und den Namen einer Fl&auml;che &auml;nderst du direkt in der &Uuml;berschrift.
+- **Protokoll schneller:** Es ist fr&uuml;her fertig. Bekommt die Seite keine Antwort, fragt sie nach 20 Sekunden neu statt endlos zu warten.
+
 ## 0.57.0
 
 - **Warmwasser mit Weitblick:** Eine Warmwasser-W&auml;rmepumpe mit eigenem Speicher und ein Elektroboiler werden jetzt mehrere Tage vorausgeplant: zuerst mit deinem Solarstrom, sonst in den billigsten Stunden, und nie k&auml;lter als mit ihrem eigenen Regler. Die App lernt, wann ihr warmes Wasser braucht; feste Zeiten, Netzstrom und die Gr&ouml;&szlig;e des Speichers stellst du bei Bedarf selbst ein. Auf Wunsch macht sie das Wasser gegen Legionellen regelm&auml;&szlig;ig einmal hei&szlig;, sp&auml;testens nach der Frist, die du nennst, und l&auml;sst den Lauf aus, wenn es nachweislich schon hei&szlig; genug war.

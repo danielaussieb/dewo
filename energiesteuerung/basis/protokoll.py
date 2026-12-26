@@ -19,6 +19,7 @@ Zwei Teile, eine Wahrheit fuer das Format:
 Nur Standardbibliothek. Kein Leser rechnet mit dem Protokoll; es steuert nichts.
 """
 import calendar
+import functools
 import gzip
 import shutil
 import hashlib
@@ -367,6 +368,21 @@ def _wert_rahmen(kw, v):
     return rest, q, q + v[len(rest):]
 
 
+# PROTOKOLL_FLINK_V1 (26.12.2026): GEHEIM_RX, BEARER und JWT brauchen eins dieser Woerter; der lange Ausdruck laeuft nur, wo eins steht ('Engpass' ist keins).
+_GEHEIM_WO = ('token', 'passwor', 'passwd', 'pwd', 'pw', 'secret', 'geheimnis', 'kennwort', 'key', 'schluessel', 'auth', 'bearer', 'eyj',
+              '\u017f', '\u0131', 'i\u0307')   # die letzten drei: Sonderformen von s und i, die re.I gleichsetzt, lower() aber nicht
+
+
+def _geheim_moeglich(t):
+    k = t.lower()
+    return any(x in k for x in _GEHEIM_WO) or 'pass' in k.replace('engpass', '')
+
+
+@functools.lru_cache(maxsize=20000)
+def _meint_geheimnis(k):
+    return GEHEIM_RX.search('%s: xxxxxx' % k) is not None
+
+
 class _Geheim:
     def __init__(self, werte):
         self.werte = sorted({w for w in werte if isinstance(w, str) and len(w) >= WERT_MIN}, key=len, reverse=True)
@@ -381,6 +397,10 @@ class _Geheim:
             if w in text:
                 self.n += text.count(w)
                 text = text.replace(w, GESCHWAERZT)
+        if not _geheim_moeglich(text):
+            if len(vorher) <= 200 and text == vorher and len(self._sauber) < 200000:
+                self._sauber.add(vorher)
+            return text, self.n - n0
         text, k = JWT.subn(GESCHWAERZT, text)
         self.n += k
         text, k = BEARER.subn(r'\1' + GESCHWAERZT, text)
@@ -442,7 +462,7 @@ def _json_schwaerzen(g, t):
 def _werte_schwaerzen(g, x):
     """x (dict, list, Text, Zahl) mit geschwaerzten Texten, Wert fuer Wert: so bleibt eine JSON-Zeile eine JSON-Zeile, auch wenn ein Text auf 'key:' endet."""
     if isinstance(x, dict):
-        return {g.schwaerzen(str(k))[0]: _unter_schluessel(g, v) if GEHEIM_RX.search('%s: xxxxxx' % k) else _werte_schwaerzen(g, v) for k, v in x.items()}
+        return {g.schwaerzen(str(k))[0]: _unter_schluessel(g, v) if _meint_geheimnis(k) else _werte_schwaerzen(g, v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
         return [_werte_schwaerzen(g, v) for v in x]
     return g.schwaerzen(x)[0] if isinstance(x, str) else x

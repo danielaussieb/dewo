@@ -117,6 +117,16 @@ WORT |= set('''ablage absicht absturz abw abweichung anlage anmeldung anzeige au
  zeitstrahl zeuge zeugnis zugang zugriff zulieferer zustand'''.split())
 # STRASSE_V1: eine Strasse mit Hausnummer, in Texten und Kennungen (sensor.electricity_price_lange_strasse_5), auch wenn niemand sie genannt hat: der Name der
 # Wohnung in Tibber kann geaendert sein, die Kennung traegt noch den alten
+# PROTOKOLL_FLINK_V1 (26.12.2026): was in den kleingeschriebenen Text schnell gesucht wird, damit die langen Ausdruecke nur laufen, wo etwas stehen kann.
+# Sie muessen alles zulassen, was der lange Ausdruck findet.
+_STRASSE_WO = tuple(a + b for a in ('sse', 'ssee', '\u00dfe', '\\u00dfe', 'allee', 'str') for b in ('_', ' ', '%20')) + ('str.',)
+_SCHL_WO = re.compile(r'l(?:at(?:itude)?|on(?:gitude)?|ng)\\?["\']?\s*(?:[:=]|%3d)')   # und '...engrad'
+def _klein(t):
+    """klein geschrieben, auch die Sonderformen von s und i, die re.I gleichsetzt, lower() aber nicht"""
+    k = t.lower()
+    return k if k.isascii() else k.replace('\u017f', 's').replace('\u0131', 'i').replace('i\u0307', 'i')
+
+
 # Anfang eines Wortes: davor kein Buchstabe und keine Ziffer -- oder ein Escape aus JSON bzw. einer Adresse (\n, \u201e, %20), das wie einer aussieht
 _ESC = r'(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})'
 _VORN = r'(?:(?<![^\W_])|' + _ESC + r')'
@@ -124,7 +134,7 @@ _BU = r'(?:[a-z\u00e4\u00f6\u00fc\u00df]|\\u00[a-f0-9]{2})'
 _STR = r'(?:stra(?:ss|\u00df|\\u00df)e|allee|gasse|chaussee|(?<=[a-z\u00e4\u00f6\u00fc\u00df]{3})str|str\.)'
 _STRASSE = re.compile(r'(?:(?<![^\W_])(?<!\\)|' + _ESC + r')((?:' + _BU + r'{2,}(?:[_ -]|%20)){0,3})(' + _BU + r'*?)' + _STR
                       + r'(?:[_ ]{1,2}|%20|(?<=\.))\d{1,4}(?:[_ ]?[a-h](?![^\W_]))?(?:-\d{1,4}[a-h]?)?(?![^\W_]|[-.:]\d|,\d{1,2}(?!\d)| ?(?:[kM]?Wh?|ct|%(?!20)|\u00b0C?|Grad|Euro?)(?![^\W_]))(?:, ?\d{5}(?![^\W_]|[.:]\d|, ?\d| ?(?:[kM]?Wh?|ct|%)(?![^\W_]))(?: ' + _BU + r'{3,})?)?', re.I)
-_STRASSE_KURZ = re.compile(r'(?:sse|\u00dfe|\\u00dfe|allee|gasse|chaussee|str\.?)(?:[_ ]|%20)?\d', re.I)
+_STRASSE_KURZ = re.compile(r'(?:sse|\u00dfe|\\u00dfe|allee|gasse|chaussee|str\.?)(?:[_ ]{1,2}|%20)?\d', re.I)
 _ZAHL = r'[-+]?\d{1,3}\.\d+'
 _SCHL = re.compile(r'((?<![A-Za-z])(?:latitude|longitude|lat|lon|lng|breitengrad|laengengrad)\\?["\']?\s*(?:[:=]|%3D)\s*\\?["\']?)(' + _ZAHL + r')', re.I)
 _WORTE = re.compile(r'((?:Koordinaten|Standort aus HA:)\s*\(?)(' + _ZAHL + r')(\s*[,/; ]\s*)(' + _ZAHL + r')')
@@ -397,12 +407,15 @@ class Weitergabe:
                     if t == vorher:
                         break
                 t = self._ort_mail(t)    # ein Name kann eine Zahl oder Adresse verdeckt haben (Name-52.12, -Name@web.de)
-        if _STRASSE_KURZ.search(t):   # erst nach den Namen: eine bekannte Adresse geht als Ganzes weg
+        k = _klein(t)
+        if any(x in k for x in _STRASSE_WO) and _STRASSE_KURZ.search(t):   # erst nach den Namen: eine bekannte Adresse geht als Ganzes weg
             t = _STRASSE.sub(self._strasse, t)
         return t
 
     def _ort_mail(self, t):
-        t = _SCHL.sub(lambda m: m.group(1) + self._rund(m.group(2)), t)
+        k = _klein(t)
+        if 'engrad' in k or _SCHL_WO.search(k):
+            t = _SCHL.sub(lambda m: m.group(1) + self._rund(m.group(2)), t)
         t = _WORTE.sub(lambda m: m.group(1) + self._rund(m.group(2)) + m.group(3) + self._rund(m.group(4)), t)
         if self.orte:
             self._ganz = {str(abs(int(w)) + d) for o in self.orte for w in o for d in (0, 1)}
@@ -450,6 +463,8 @@ class Weitergabe:
 
     def nummern(self, b):
         """PROTOKOLL_ZUEGIG_V1: die Nummern (name_7), die im fertigen Teil der App schon stehen, vergibt der andere Teil nicht noch einmal."""
+        if b'person.' not in b and b'device_tracker.' not in b and b'mobile_app_' not in b:   # PROTOKOLL_FLINK_V1
+            return
         for m in _ENT_FERTIG.finditer(b):
             self.entity_n = max(self.entity_n, int(m.group(1)))
 

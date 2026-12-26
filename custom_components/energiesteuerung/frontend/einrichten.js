@@ -100,24 +100,34 @@ export function kachelOrt(lat, lon, z) {   // Grad -> Ort in Kacheln (Web-Mercat
   return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(b) + 1 / Math.cos(b)) / Math.PI) / 2) * n };
 }
 let karteAn = false;   // KARTE_TIPP_V1: die Kartenbilder verraten OpenStreetMap den Standort -- erst nach "Karte zeigen", und nur, solange die Seite offen ist
-function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Module: ein Pfeil auf der Karte am eigenen Haus; ohne Karte bleibt der Kompass
+function karte(hass, lies, setze, kopfId, was, start) {   // die Himmelsrichtung der Module: ein Pfeil auf der Karte am eigenen Haus; ohne Karte bleibt der Kompass
   const c = hass.config || {}, lat = c.latitude, lon = c.longitude, ort = typeof lat === "number" && typeof lon === "number" && (lat || lon) ? kachelOrt(lat, lon, KARTE_ZOOM) : null;
-  let grad = lies() === "" || lies() === undefined || lies() === null ? null : Number(lies()), dx = 0, dy = 0;
+  const num = (w) => { const z = leer(w) ? NaN : Number(String(w).trim().replace(",", ".")); return isFinite(z) ? z : null; }, war = num(start);   // start: was gespeichert ist, nicht was seither eingestellt wurde
+  let grad = num(lies()), dx = 0, dy = 0;
   const feld = el("div", "karte"), bild = el("div", "kacheln"), pfeil = el("div", "pfeil"), griff = el("div", "griff");
   pfeil.append(griff); feld.append(bild);
   for (const [t, k] of [["N", "n"], ["O", "o"], ["S", "s"], ["W", "w"]]) feld.append(el("b", "wind " + k, t));
   feld.append(pfeil);
   const text = el("output", "grad"), quelle = el("small", "quelle", "Karte: \u00a9 OpenStreetMap");
   const schieb = el("span", "", " Liegt dein Haus nicht in der Mitte, verschieb die Karte."), passt = knopf("link", () => stell(180), "S\u00fcden stimmt");
-  griff.tabIndex = 0; griff.setAttribute("role", "slider"); griff.setAttribute("aria-valuemin", "0"); griff.setAttribute("aria-valuemax", "359"); griff.setAttribute("aria-labelledby", kopfId);
+  griff.setAttribute("role", "slider"); griff.setAttribute("aria-valuemin", "0"); griff.setAttribute("aria-valuemax", "359"); griff.setAttribute("aria-labelledby", kopfId);
+  // RICHTUNG_FEST_V1 (26.12.2026, Nutzer: beim Scrollen ins Bild getippt, schon war die Himmelsrichtung verstellt): gedreht wird erst nach "Richtung aendern"; davor scrollt der Finger ueber das Bild hinweg.
+  // Darunter steht, was vorher galt, mit dem Weg zurueck
+  let auf = false;
+  const wort = (g) => windName(g) + " \u00b7 " + Math.round(g) + "\u00b0", satz = el("span"), vorher = el("div", "hilfe"), dreh = knopf("k dreher", () => offen(!auf));
+  const offen = (an) => { auf = an; feld.classList.toggle("auf", an); griff.tabIndex = an ? 0 : -1; mal(); if (an) { feld.scrollIntoView({ block: "nearest" }); griff.focus({ preventScroll: true }); } };
   const mal = () => {
+    satz.textContent = auf ? "Zieh den Pfeil dorthin, wohin die " + (was || "Module") + " zeigen." : "Der Pfeil zeigt dorthin, wohin die " + (was || "Module") + " zeigen."; schieb.hidden = !auf || !mit;
+    dreh.textContent = auf ? "Fertig" : grad === null ? "Richtung einstellen" : "Richtung \u00e4ndern"; griff.setAttribute("aria-disabled", String(!auf));
+    vorher.hidden = war === null || grad === war; vorher.replaceChildren(...(vorher.hidden ? [] : ["Ge\u00e4ndert, vorher " + wort(war) + ". ", knopf("link", () => { grad = war; setze(String(start)); mal(); gemeldet(); dreh.focus({ preventScroll: true }); }, "Zur\u00fccksetzen")]));
     const g = grad === null ? 180 : grad;
     pfeil.style.transform = "rotate(" + g + "deg)"; pfeil.classList.toggle("offen", grad === null);
     passt.hidden = grad !== null;
-    text.textContent = grad === null ? "Noch keine Richtung gew\u00e4hlt" : windName(g) + " \u00b7 " + Math.round(g) + "\u00b0";
+    text.textContent = grad === null ? "Noch keine Richtung gew\u00e4hlt" : wort(g);
     griff.setAttribute("aria-valuenow", String(Math.round(g))); griff.setAttribute("aria-valuetext", text.textContent);
   };
-  const stell = (g) => { grad = ((Math.round(g) % 360) + 360) % 360; setze(String(grad)); mal(); feld.dispatchEvent(new Event("input", { bubbles: true })); };
+  const gemeldet = () => feld.dispatchEvent(new Event("input", { bubbles: true }));
+  const stell = (g) => { grad = ((Math.round(g) % 360) + 360) % 360; setze(String(grad)); mal(); gemeldet(); };
   const zeig = knopf("link", () => { karteAn = true; kacheln(); }, "Karte zeigen"), frage = el("div", "kfrage", zeig, el("small", "quelle", "OpenStreetMap sieht dabei, wo dein Haus steht."));
   let mit = false, lauf = 0, stumm = false;   // die Kacheln holt Home Assistant selbst bei OpenStreetMap, dieser Browser fragt dort nie an
   const kacheln = async () => {
@@ -135,15 +145,16 @@ function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Mo
       i.alt = ""; i.draggable = false; i.referrerPolicy = "no-referrer";
       i.src = hass.hassUrl ? hass.hassUrl(u) : u;
       i.style.left = x * KACHEL - x0 + "px"; i.style.top = y * KACHEL - y0 + "px";
-      i.addEventListener("load", () => { if (nr !== lauf || mit) return; mit = true; feld.style.maxWidth = ""; quelle.hidden = schieb.hidden = false; });   // breit wird es erst, wenn ein Bild da ist
+      i.addEventListener("load", () => { if (nr !== lauf || mit) return; mit = true; feld.style.maxWidth = ""; quelle.hidden = false; mal(); });   // breit wird es erst, wenn ein Bild da ist
       i.addEventListener("error", () => { i.remove(); if (nr === lauf && !bild.children.length) { stumm = true; ohne(); } });
       B.push(i);
     }
     bild.style.transform = ""; bild.replaceChildren(...B);
   };
-  const ohne = () => { mit = false; feld.style.maxWidth = "300px"; bild.replaceChildren(); quelle.hidden = schieb.hidden = true; };
+  const ohne = () => { mit = false; feld.style.maxWidth = "300px"; bild.replaceChildren(); quelle.hidden = true; mal(); };
   let zug = null;
   feld.addEventListener("pointerdown", (e) => {   // am Pfeil drehen, daneben die Karte schieben
+    if (!auf || !e.isPrimary) return;
     const r = feld.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
     zug = { dreht: !mit || e.composedPath().includes(griff), x: e.clientX, y: e.clientY, dx, dy, weit: false, px: x, py: y };
     feld.setPointerCapture(e.pointerId); e.preventDefault(); griff.focus({ preventScroll: true });
@@ -157,11 +168,11 @@ function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Mo
   });
   const los = () => { if (!zug) return; const z = zug; zug = null; if (z.dreht || !z.weit) { if (!z.weit) stell((Math.atan2(z.px, -z.py) * 180) / Math.PI); } else kacheln(); };
   feld.addEventListener("pointerup", los); feld.addEventListener("pointercancel", () => { zug = null; if (mit) kacheln(); });
-  griff.addEventListener("keydown", (e) => { const d = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key]; if (d) { e.preventDefault(); stell((grad === null ? 180 : grad) + d); } });
-  ohne();
+  griff.addEventListener("keydown", (e) => { if (!auf) return; const d = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key]; if (d) { e.preventDefault(); stell((grad === null ? 180 : grad) + d); } });
+  new IntersectionObserver((L) => { if (auf && !L[L.length - 1].isIntersecting) offen(false); }).observe(feld);   // weitergescrollt: beim naechsten Vorbeikommen ist es wieder fest
+  offen(false); ohne();
   if (ort) new ResizeObserver(kacheln).observe(feld); else frage.hidden = true;
-  mal();
-  return el("div", "", el("p", "hilfe", "Zieh den Pfeil dorthin, wohin die " + (was || "Module") + " zeigen.", schieb), feld, el("div", "unter", el("span", "", text, passt), quelle), frage);
+  return el("div", "", el("p", "hilfe", satz, schieb), feld, el("div", "unter", el("span", "", text, passt), quelle), vorher, dreh, frage);
 }
 
 export function wege(t) { return WEGE.reduce((x, [a, b]) => x.replace(a, b), t); }
@@ -338,7 +349,7 @@ ol button.war,ol span.war{border-color:var(--pri);color:var(--ink)}ol button.da,
 ol.mit span{min-height:0}ol.mit span.da{border-image:linear-gradient(to right,var(--pri) var(--teil),var(--line) var(--teil)) 1}.wo{font-size:14px;color:var(--mut);padding:4px 0 6px}
 ol.klein{margin:0;gap:10px}ol.klein li{flex:0 1 auto}ol.klein button{border:0;font-size:13px;padding:0}nav .vor{justify-content:center}
 .blatt{flex:1;overflow:auto;padding:26px 28px}.blatt>div{max-width:660px;margin:auto}
-h3{font-size:26px;font-weight:500;line-height:1.2;margin:0 0 8px;text-wrap:balance}h3:focus{outline:none}
+h3{font-size:26px;font-weight:500;line-height:1.2;margin:0 0 8px;text-wrap:balance}h3:focus{outline:none}h3 .link{font-size:16px;margin-left:4px}.namefeld input{font-size:22px;font-weight:500}
 .ein,.ein p{color:var(--mut)}p{margin:0 0 12px}.ein{margin-bottom:18px}.ein b{color:var(--ink);font-weight:500}ul{margin:0 0 12px;padding-left:20px}
 .k{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
 button.k{display:flex;gap:14px;align-items:flex-start;min-height:52px}button.k:hover{border-color:var(--pri)}button.k.an{border:2px solid var(--pri);padding:13px 15px;background:var(--soft)}
@@ -368,11 +379,11 @@ input[type=time]{font-size:24px;font-weight:500;border:2px solid var(--pri);min-
 details{margin-bottom:22px}.k details{margin:6px 0 0}.k details .k{background:var(--bg)}.k .f:last-child{margin-bottom:4px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ptx);font-weight:500}summary::before{content:"+";width:24px;font-size:20px}details[open] summary::before{content:"\\2013"}
 .nacht .bild{filter:invert(.88) hue-rotate(180deg)}.bild{display:block;width:100%;max-width:440px;margin:0 auto 18px;border-radius:14px}
 .kurz{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 12px}.kurz dt{color:var(--secondary-text-color);font-size:15px}.kurz dd{margin:0;font-weight:500}
-.karte{position:relative;width:100%;max-width:420px;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--divider-color,#e0e0e0);touch-action:none;user-select:none;margin:8px 0;cursor:grab}
+.karte{position:relative;width:100%;max-width:420px;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--divider-color,#e0e0e0);user-select:none;margin:8px 0}.karte.auf{touch-action:none;cursor:grab;outline:3px solid var(--pri)}.dreher{margin-top:8px;font-weight:500;color:var(--ptx)}
 .kacheln{position:absolute;inset:0}.kacheln img{position:absolute;width:256px;height:256px;pointer-events:none}
 .wind{position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;color:#333;font-size:14px;line-height:26px;text-align:center;pointer-events:none}.wind.n{top:6px;left:calc(50% - 13px)}.wind.s{bottom:6px;left:calc(50% - 13px)}.wind.w{left:6px;top:calc(50% - 13px)}.wind.o{right:6px;top:calc(50% - 13px)}
 .pfeil{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}.pfeil::before{content:"";position:absolute;left:-4px;bottom:0;width:8px;height:88px;background:#d84315;border-radius:4px;box-shadow:0 0 0 2px #fff}.pfeil::after{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#d84315;box-shadow:0 0 0 2px #fff}
-.griff{position:absolute;left:-28px;top:-132px;width:56px;height:56px;pointer-events:auto;cursor:grab;display:grid;place-items:center;border-radius:50%;z-index:1}.griff::before{content:"";border:18px solid transparent;border-top:0;border-bottom:32px solid #d84315;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff)}.griff:focus-visible{outline:3px solid var(--primary-color)}.pfeil.offen{opacity:.55}
+.griff{position:absolute;left:-28px;top:-132px;width:56px;height:56px;display:grid;place-items:center;border-radius:50%;z-index:1}.karte.auf .griff{pointer-events:auto;cursor:grab}.griff::before{content:"";border:18px solid transparent;border-top:0;border-bottom:32px solid #d84315;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff)}.griff:focus-visible{outline:3px solid var(--primary-color)}.pfeil.offen{opacity:.55}
 .kfrage{display:flex;align-items:center;gap:0 8px;flex-wrap:wrap}.kfrage[hidden]{display:none}.kfrage .link{padding-left:0}
 .unter{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}.grad{font-weight:600}.quelle{color:var(--secondary-text-color);font-size:12px}
 .weich{background:var(--wab);border-radius:12px;padding:10px 14px;margin-top:8px;font-size:15px}.vorb{margin:0 0 18px}.vorb p:last-child{margin:0}.weich:empty,.rott:empty{display:none}
@@ -443,7 +454,8 @@ class Einrichtung extends HTMLElement {
     window.addEventListener("popstate", this._pop);
     window.addEventListener("pagehide", this._weg);
     document.addEventListener("visibilitychange", this._weg);
-    if (this._u && RUHT.jetzt) this._weitermachen(RUHT.jetzt);   // Home Assistant haengt dieselbe Seite nach einer Pause wieder ein
+    if (this._abgehaengt) { this._abgehaengt = false; this._holen(); }
+    else if (this._u && RUHT.jetzt) this._weitermachen(RUHT.jetzt);   // Home Assistant haengt dieselbe Seite nach einer Pause wieder ein
   }
   disconnectedCallback() {
     window.removeEventListener("popstate", this._pop);
@@ -573,24 +585,38 @@ class Einrichtung extends HTMLElement {
   async _holen() {
     let teil = null;
     try { if (!this._u || this._u.fehler) { if (stufe()) teil = sessionStorage.getItem(TEIL); } } catch (x) { /* dann vorn */ }
-    try {
-      const u = await this._ruf("uebersicht");
+    let u = null;
+    try { u = await this._ruf("uebersicht"); } catch (x) { /* unten */ }
+    if (!this.isConnected) { this._abgehaengt = true; return; }   // ZAHNRAD_ZIEL_V1: schon woanders -- Adresse und angefangener Weg gehoeren der Seite, die jetzt offen ist
+    if (u) {
       this._u = u.weg ? { haus: [], geraete: [], mehr: [], fehler: "Die DEWO Energiesteuerung ist gerade nicht geladen." } : u;
-    } catch (x) {
+    } else {
       this._u = this._u || { haus: [], geraete: [], mehr: [], fehler: "Home Assistant antwortet gerade nicht." };
     }
     this._uebersicht();
-    const such = new URLSearchParams(location.search), rolle = !this._ort && such.get("rolle"), ziel = !this._ort && such.get("teil");   // aus dem Schema: gleich zu diesem Wert
+    const suchT = location.search || this._ziel || "", such = new URLSearchParams(suchT), rolle = !this._ort && such.get("rolle"), ziel = !this._ort && such.get("teil");   // aus dem Schema: gleich zu diesem Wert
     const j = rolle ? this._u.haus.findIndex((h) => h.werte.some((w) => w.rolle === rolle)) : -1;
-    if (rolle || ziel) history.replaceState(history.state, "", location.pathname);
-    if (j >= 0 && RUHT.jetzt) { const h = RUHT.jetzt; RUHT.jetzt = null; RUHT.spaeter = [h, ...RUHT.spaeter.filter((x) => x.ort.schluessel !== h.ort.schluessel)].slice(0, 12); this._fachSchreiben(); }   // was sonst noch angefangen ist, liegt dann oben in der Uebersicht
+    const kachel = !this._ort && (such.get("platz") || such.get("geraet")), bereit = !this._u.neu && !this._u.fehler;   // ZAHNRAD_ZIEL_V1: aus dem Fenster einer Kachel
+    if (rolle || ziel || kachel) history.replaceState(history.state, "", location.pathname);
+    this._ziel = this._u.fehler && (rolle || ziel || kachel) ? suchT : null;   // noch keine Antwort: beim naechsten Versuch dorthin
+    if ((j >= 0 || (ziel || kachel) && bereit) && RUHT.jetzt) { const h = RUHT.jetzt; RUHT.jetzt = null; RUHT.spaeter = [h, ...RUHT.spaeter.filter((x) => x.ort.schluessel !== h.ort.schluessel)].slice(0, 12); this._fachSchreiben(); this._uebersicht(); }   // was sonst noch angefangen ist, liegt dann oben in der Uebersicht
     if (j >= 0) { this._haus(j); this._wertAendern(j, this._u.haus[j].werte.find((w) => w.rolle === rolle)); return; }
-    if (ziel && !this._u.neu && !this._u.fehler) { this._teil(ziel === "automatiken" ? "*autos" : ziel); if (this._ort) return; }   // von "Strom + Waerme": gleich zu allen Automatiken
+    if (kachel && bereit && this._zuKachel(such.get("platz"), such.get("geraet"))) return;
+    if (ziel && ziel !== "*" && bereit && (ziel[0] === "*" || ziel === "automatiken" || (this._u.teile || []).some((x) => x.id === ziel))) { this._teil(ziel === "automatiken" ? "*autos" : ziel); if (this._ort) return; }   // von "Strom + Waerme": gleich zu allen Automatiken
     if (!this._ort && RUHT.jetzt && await this._weitermachen(RUHT.jetzt)) return;
     if (!this._ort) {   // TEIL_BLEIBT_V1: nach dem Neuladen derselbe Teil des Hauses
       const n = teil && teil[0] === "=" ? this._u.haus.findIndex((h) => "=" + h.platz === teil) : -1;
       if (n >= 0) this._haus(n); else if (teil && !this._u.neu && !this._u.fehler) this._teil(teil); else this._leer();
     }
+  }
+
+  _zuKachel(platz, geraet) {   // ZAHNRAD_ZIEL_V1 -> true, wenn der Teil (oder das Geraet) dieser Kachel offen ist; gibt es ihn hier nicht, bleibt es bei der Uebersicht
+    const U = this._u, T = U.teile || [], da = platz && (T.find((x) => x.haus.some((i) => (U.haus[i] || {}).platz === platz)) || T.find((x) => x.id === platz));
+    const id = geraet || platz, g = !da && U.geraete.find((x) => x.ding === id || x.id === id), t = da || T.find((x) => (g ? x.geraete.includes(g.id) : geraet && x.id === "geraete"));
+    if (!t) return false;
+    this._teil(t.id);
+    if (g) this._geraet(g);
+    return true;
   }
 
   // TEILE_V1: was als Naechstes zu tun ist, das Wichtigste zuerst; oben steht genau ein Knopf
@@ -953,6 +979,7 @@ class Einrichtung extends HTMLElement {
   }
 
   _zurUebersicht() {
+    this._ziel = null;   // wer selbst weitergegangen ist, springt nicht mehr zur Kachel
     clearTimeout(this._uhr);
     this._ende();
     this._ort = null; this._lebt();
@@ -1389,6 +1416,19 @@ class Einrichtung extends HTMLElement {
   }
 
   // ---------------------------------------------------------------- die Arten von Seiten
+  _nameOben(fehler) {   // NAME_OBEN_V1 (26.12.2026, Nutzer: "direkt in der Ueberschrift umbenennen, nicht extra ein Feld"): der Name der Modulflaeche steht in der Ueberschrift und wird dort geaendert
+    const x = this._felder.find((y) => /^Fl\u00e4che \d+: Name/.test(y.f.titel)), h = this._inhalt.querySelector("h3"), m = x && /^(.*: )(.+)$/.exec(h.textContent);
+    if (!m) return;
+    const i = x.ort.querySelector("input"), kopf = x.ort.querySelector(".fn");
+    let vor = i.value;
+    kopf.remove(); i.removeAttribute("aria-labelledby"); i.setAttribute("aria-label", "Name der Fl\u00e4che"); i.placeholder = "zum Beispiel S\u00fcddach"; i.maxLength = 30; i.enterKeyHint = "done"; x.ort.classList.add("namefeld"); h.after(x.ort);
+    const zeig = (an) => { x.ort.hidden = !an; h.hidden = an; h.replaceChildren(m[1] + (i.value.trim() || m[2]) + " ", knopf("link", auf, "Umbenennen")); };
+    const auf = (e) => { e.stopPropagation(); vor = i.value; zeig(true); i.focus(); i.select(); };
+    h.addEventListener("click", auf);
+    i.addEventListener("blur", () => { if (h.isConnected && !x.ort.querySelector(".rott").textContent) zeig(false); });   // solange dort ein Fehler steht, bleibt es offen
+    i.addEventListener("keydown", (e) => { if (e.key === "Escape") i.value = vor; if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); i.blur(); const b = h.querySelector("button"); if (b && !h.hidden) b.focus(); } });
+    zeig(!!fehler[x.f.name]);
+  }
   _form(r) {
     const o = this._ort, I = this._inhalt;
     let F = r.felder, hinten = null;
@@ -1471,6 +1511,7 @@ class Einrichtung extends HTMLElement {
     const dabei = (f) => zuerst && f.type !== "expandable" && !muss(f) && !leer(vorgabe(f)) && !(Array.isArray(vorgabe(f)) && !vorgabe(f).length) && !(r.fehler || {})[f.name];
     if (zuerst) F = [...F.filter(muss), ...F.filter((f) => !muss(f))];
     for (const f of F) if (!gem(f) && !einmal(f) && !neben(f) && !regler(f) && !selten(f) && !teile(f) && !dabei(f)) bauen(f, I, null);
+    if (/(^|_)dach$/.test(r.schritt)) this._nameOben((r.fehler || {}));
     zu(dabei, "Schon gefunden: " + F.filter(dabei).map((f) => feldName(f.titel).name).join(", "));
     if (fort) I.append(knopf("link", () => this._weiter({ [fort.name]: true }), "Fortgeschrittene Einstellungen"));
     zu(selten, "Weitere Grenzen");
@@ -1631,7 +1672,7 @@ class Einrichtung extends HTMLElement {
   }
 
   _nachsehen() { this._frisch(); setTimeout(() => this._frisch(), 6000); }   // die Liste links zeigt, was die App jetzt meldet: gleich, und noch einmal, wenn sie nachgezogen hat
-  _frisch(still) { if (this.isConnected) this._ruf("uebersicht").then((u) => { if (u.weg) this._nachziehen(); else if (this.isConnected) { const alt = STAND(this._u); this._u = u; if (still && alt === STAND(u)) { this._nachziehen(); return; } this._gesagt = this._gesagt && this._gesagt.nein ? this._gesagt : null; if (this._ort && this._ort.art === "teil" && !this._schaltet) this._teil(this._ort.id, null, true); else this._uebersicht(); } }).catch(() => this._nachziehen()); }
+  _frisch(still) { if (this.isConnected) this._ruf("uebersicht").then((u) => { if (u.weg) this._nachziehen(); else if (this.isConnected) { const alt = STAND(this._u); this._u = u; if (this._ziel && !this._ort && !u.fehler) { this._holen(); return; } if (still && alt === STAND(u)) { this._nachziehen(); return; } this._gesagt = this._gesagt && this._gesagt.nein ? this._gesagt : null; if (this._ort && this._ort.art === "teil" && !this._schaltet) this._teil(this._ort.id, null, true); else this._uebersicht(); } }).catch(() => this._nachziehen()); }
   _nachziehen() {   // laeuft ein Schalt-Test, soll sein Ende in der Uebersicht stehen, ohne dass man neu laedt; ein verpasster Abruf beendet das nicht
     clearTimeout(this._testUhr);
     if (this.isConnected && ((this._u || {}).geraete || []).some((g) => g.test === "laeuft")) this._testUhr = setTimeout(() => this._frisch(), 15000);
@@ -1734,7 +1775,7 @@ class Einrichtung extends HTMLElement {
       };
       }
       if (/Himmelsrichtung/.test(f.titel)) {   // dieselbe Karte wie bei den Solarmodulen
-        i.hidden = true; ort.append(i, karte(this._hass, () => i.value, (w) => { i.value = w; }, kopfId, /Kollektor|Solarthermie/.test(f.titel + this._ort.r.titel) ? "Kollektoren" : ""));
+        i.hidden = true; ort.append(i, karte(this._hass, () => i.value, (w) => { i.value = w.replace(".", ","); }, kopfId, /Kollektor|Solarthermie/.test(f.titel + this._ort.r.titel) ? "Kollektoren" : "", vorgabe(f)));
         ort.append(rot); x.fehler(fehler); return x;
       }
       const e = { min: "Minuten", h: "Stunden", L: "Liter", m2: "m\u00b2", "kWh/kWh": "", "kW/K": "kW je Grad", "Grad C": "\u00b0C" }[c.unit_of_measurement];
@@ -1766,7 +1807,7 @@ class Einrichtung extends HTMLElement {
       if (!O.length && !c.custom_value && art === "select") return null;   // es gibt hier nichts zu waehlen
       const sensor = art === "entity" || (O.length > 0 && O.filter((o) => ENTITY.test(o.value) && (o.label.includes("(" + o.value + ")") || this._zu(o.value))).length > O.length / 2);
       const setze = (w) => { v = w; if (!leer(w)) for (const h of ort.querySelectorAll(".hilfe .weich")) h.remove(); };   // gewaehlt: der Hinweis auf eine fehlende oder unsichere Vorwahl ist erledigt
-      if (/Himmelsrichtung/.test(f.titel)) { setze(leer(v) ? "" : String(v)); ort.append(karte(this._hass, () => v, setze, kopfId)); }
+      if (/Himmelsrichtung/.test(f.titel)) { setze(leer(v) ? "" : String(v)); ort.append(karte(this._hass, () => v, setze, kopfId, "", vorgabe(f))); }
       else if (sensor || c.custom_value) this._sensorwahl(ort, O, c, () => v, setze, kopfId, f.required, f.hilfe, f.titel, f.kurven);
       else this._karten(ort, O, c, () => v, setze, kopfId, n.name, f.erklaert || {});
     } else ort.append(el("p", "hilfe", "Diese Frage geht nur im Dialog von Home Assistant."));

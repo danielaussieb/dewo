@@ -489,7 +489,7 @@ def auftrag(hass, user, tage: str) -> dict:
     for x in ([a] if a is not None else []) + fertige[:-1]:   # der Speicher gehoert Home Assistant: hoechstens ein fertiges neben dem neuen
         _auftrag_weg(alle, x)
     vor = [x['aufgabe'] for x in alle.values() if laeuft(x)]
-    a = {'tage': tage, 'seit': time.time(), 'schritt': 'wartet' if vor else 'app', 'fertig': None, 'fehler': None}
+    a = {'tage': tage, 'nutzer': getattr(user, 'id', None), 'seit': time.time(), 'schritt': 'wartet' if vor else 'app', 'fertig': None, 'fehler': None}
     alle[tage] = a
 
     async def weg():
@@ -503,6 +503,7 @@ def auftrag(hass, user, tage: str) -> dict:
                 await asyncio.wait(vor)
             a['schritt'] = 'app'
             a['fertig'] = await antwort_bauen(hass, user, tage, a)
+            a['seit_fertig'] = time.time()
         except Exception as x:   # noqa: BLE001 -- die Seite nennt es
             logging.getLogger(__name__).exception('Protokoll nicht gebaut')
             a['fehler'] = 'nicht gebaut (%s)' % type(x).__name__
@@ -518,6 +519,12 @@ def auftrag(hass, user, tage: str) -> dict:
 
 def laeuft(a: dict) -> bool:
     return a['fertig'] is None and a['fehler'] is None
+
+
+def wartet_noch(a: dict, nutzer: str | None) -> bool:
+    """PROTOKOLL_FLINK_V1: fertig, aber noch von niemandem abgeholt (die Seite war zu, das Handy gesperrt): wer noch einmal
+    tippt, bekommt es sofort. Nur derselbe Nutzer: sein Name steht darin."""
+    return a['fertig'] is not None and not a.get('geholt') and a.get('nutzer') == nutzer and time.time() - a.get('seit_fertig', 0) < FERTIG_S / 2
 
 
 def _auftrag_weg(alle: dict, a: dict) -> None:
@@ -590,6 +597,7 @@ class ProtokollView(_View):
         if a['fertig'] is None:
             return web.Response(status=500, text='Protokoll %s' % a['fehler'])
         b, name = a['fertig']
+        a['geholt'] = True
         return web.Response(body=b, headers={'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="%s"' % name,
                                              'Cache-Control': 'no-store'})
 
@@ -611,7 +619,7 @@ def _ws():
         fertig = ''
         if msg.get('warten'):   # PROTOKOLL_FERTIG_V1: erst bauen; die Seite fragt alle paar Sekunden wieder (neu: der Klick, danach nur noch nachfragen)
             a = hass.data.get(AUFTRAG_KEY, {}).get(tage)
-            if a is None or (msg.get('neu') and not laeuft(a)):
+            if a is None or (msg.get('neu') and not laeuft(a) and not wartet_noch(a, getattr(connection.user, 'id', None))):
                 a = auftrag(hass, connection.user, tage)
             if a['fehler'] is not None:
                 connection.send_error(msg['id'], 'failed', a['fehler'])
