@@ -448,7 +448,6 @@
         "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
         "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
         "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen.",
-        "ruhe_aus": "Darin heizt das Ger\u00e4t gar nicht, und das Wasser k\u00f6nnte kalt werden. W\u00e4hle die Betriebsart, in der es sein Wasser selbst warm h\u00e4lt.",
         "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
         "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
         "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."
@@ -899,7 +898,6 @@
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
       "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten.",
       "evcc_schon_da": "Home Assistant kennt evcc schon. Diese Werte gelten, eine zweite Verbindung braucht es nicht.",
-      "ruhe_aus": "Darin heizt das Ger\u00e4t gar nicht, und das Wasser k\u00f6nnte kalt werden. W\u00e4hle die Betriebsart, in der es sein Wasser selbst warm h\u00e4lt.",
       "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
       "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
       "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."

@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V21'   # V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V22'   # V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -240,6 +240,8 @@ def _wasser_satz(g, z, werte, N):   # SATZ_V20 WARMWASSER_PLAN_V1: Warmwasser mi
     if _d(g.get('schalten')).get('normal') == 'an':   # Elektroboiler: gesperrt wird nur mit Temperatur
         s = '%s heizt %s' % (N, womit) + ('' if h is None else ', h%schstens bis %s' % (OE, _mit(h, GRAD_C)))
         s += '. F%sllt das Wasser auf %s, heizt er sofort. Ohne Plan bleibt er an' % (AE, _mit(e - (k if k is not None else 5.0), GRAD_C))
+    elif ruhe_aus(g) and not _l(z.get('fuehler')):   # RUHE_AUSFALL_V1: ohne Temperatur gibt es hier nichts zu planen
+        s = '%s heizt das Wasser so weit, wie es am Ger%st eingestellt ist' % (N, AE)
     else:
         s = '%s h%slt %s %s. Auf Vorrat heizt sie %s' % (N, AE, 'das Wasser mit der App bei' if ruhe_aus(g) else 'selbst', _mit(e, GRAD_C), womit) + ('' if h is None else ', bis %s' % _mit(h, GRAD_C))
     L = [x for x in _l(w.get('warm')) if isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)]
@@ -313,7 +315,7 @@ def erwartung(g):
         w = 'wenn %s unter %s liegt und %s %s w%srmer ist' % (kalt, _mit(hn, GRAD_C) if hn is not None else 'der eingestellten Temperatur', warm, 'mindestens %s Grad' % zahl_text(gf) if gf is not None else 'genug', AE)
         womit = [x for x in ('mit genug ' + UEBERSCHUSS if ut else None, f) if x]
         if not immer and not womit:
-            return 'L%suft so nie: Es wartet auf den Plan, der f%sr diese Ger%steart keine Zeiten vorgibt. Unter \u201eWenn n%stig, auch ohne Plan laufen\u201c l%ssst es sich freigeben.' % (AE, UE, AE, OE, AE)
+            return 'L%suft so nie: Es wartet auf den Plan, der f%sr diese Ger%steart keine Zeiten vorgibt. Unter \u201eWenn n%stig, auch ohne Plan laufen\u201c l%sst es sich freigeben.' % (AE, UE, AE, OE, AE)
         bis = ' Bis %s %s.' % (_mit(hg, GRAD_C) if hg is not None else 'zur h%sheren Grenze' % OE, ' oder '.join(womit)) if womit and (hg is None or hn is None or hg > hn) else ''
         return 'L%suft, %s%s.%s' % (AE, w, '' if immer else ', ' + ' oder '.join(womit), bis)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
@@ -585,8 +587,12 @@ def _ruhe_satz(g, werte):
     if not ruhe_aus(g):
         return ''
     z = _d(g.get('ziel')); u = ruhe_grenzen(g.get('wasser'), wert(z.get('soll'), werte), wert(z.get('hysterese_k'), werte))[0]
-    return 'In \u201e%s\u201c heizt sie gar nicht%s. F%sllt die App aus, bleibt das Wasser kalt. Sicherer ist eine Betriebsart, in der sie ihr Wasser selbst warm h%slt.' % (
-        _text(_d(g.get('schalten')).get('normal')), '' if u is None or not _l(z.get('fuehler')) else '; unter %s heizt darum die App, auch ohne Sonne' % _mit(u, GRAD_C), AE, AE)
+    S = _l(_d(g.get('schalten')).get('stufen')); an = _text(_d(S[0] if S else None).get('wert')) or 'Laden'; n = _text(_d(g.get('schalten')).get('normal'))
+    if u is None or not _l(z.get('fuehler')):   # so rechnet es der Treiber: ohne Temperatur bleibt die erste Stufe an
+        s = 'In \u201e%s\u201c heizt sie nicht. Ohne Temperatur-F%shler im Speicher l%ssst die App sie darum immer auf \u201e%s\u201c; mit einem F%shler plant sie voraus.' % (n, UE, AE, an, UE)
+    else:
+        s = 'In \u201e%s\u201c heizt sie nicht. Unter %s heizt darum die App, auch ohne Sonne.' % (n, _mit(u, GRAD_C))
+    return s + ' F%sllt die App aus, stellt Home Assistant sie auf \u201e%s\u201c; dann heizt sie bis zu der Temperatur, die am Ger%st eingestellt ist. Ohne Automatik bleibt sie auf \u201e%s\u201c.' % (AE, an, AE, n)   # RUHE_AUSFALL_V1
 
 
 def _betriebsart_satz(g):   # BETRIEBSART_V1 (SATZ_V4): welche Betriebsart gilt wann
@@ -653,6 +659,7 @@ GRUENDE = [
     (r'bleibt an', 'bleibt an'),
     (r'heizt gegen Legionellen bis ' + GRUND_N + ' Grad', 'heizt gegen Legionellen bis {1} ' + GRAD_C),
     (r'Wasser ' + GRUND_N + r' Grad -- heizt bis ' + GRUND_N + ' Grad', 'das Wasser hat nur noch {1} ' + GRAD_C + ' ' + STRICH + ' heizt bis {2} ' + GRAD_C),
+    (r'Fuehler liefert keine Temperatur -- wartet', 'bleibt aus: der F' + UE + 'hler meldet gerade keine Temperatur, nach zehn Minuten heizt sie trotzdem'),
     (r'Fuehler liefert keine Temperatur -- bleibt an', 'bleibt an: der F' + UE + 'hler meldet keine Temperatur'),
     (r'Fuehler liefert keine Temperatur -- heizt nicht hoeher', 'heizt nicht h\u00f6her: der F' + UE + 'hler meldet keine Temperatur'),
     (r'heizt auf ' + GRUND_N + ' Grad', 'heizt auf {1} ' + GRAD_C),
@@ -1168,7 +1175,8 @@ def selbsttest():
     ww_ = {'name': 'Warmwasser', 'schalten': {'art': 'schalter', 'normal': 'aus'}, 'ziel': {'art': 'temperatur_halten', 'soll': 55}, 'wasser': {'eigen_c': 48, 'netz': False, 'warm': [['06:00', '08:00']], 'warm_c': 45, 'hygiene': {'c': 60, 'halten_min': 60, 'alle_tage': 7}}}
     pr(satz(ww_) == 'Warmwasser h\u00e4lt selbst 48 \u00b0C. Auf Vorrat heizt sie nur mit Sonne, bis 55 \u00b0C. Warm mit 45 \u00b0C von 06:00 bis 08:00 Uhr. Gegen Legionellen sp\u00e4testens alle 7 Tage 60 Minuten auf 60 \u00b0C.', 'SATZ_V20 Waermepumpe: ' + satz(ww_))
     for roh, soll in (('laedt nach Plan', 'L\u00e4dt nach Plan'), ('heizt gegen Legionellen bis 61.5 Grad', 'Heizt gegen Legionellen bis 61,5 \u00b0C'), ('bleibt an', 'Bleibt an'),
-                      ('Wasser 49.8 Grad -- heizt bis 55 Grad', 'Das Wasser hat nur noch 49,8 \u00b0C \u2013 heizt bis 55 \u00b0C'), ('Fuehler liefert keine Temperatur -- heizt nicht hoeher', 'Heizt nicht h\u00f6her: der F\u00fchler meldet keine Temperatur'), ('Fuehler liefert keine Temperatur -- bleibt an', 'Bleibt an: der F\u00fchler meldet keine Temperatur')):
+                      ('Wasser 49.8 Grad -- heizt bis 55 Grad', 'Das Wasser hat nur noch 49,8 \u00b0C \u2013 heizt bis 55 \u00b0C'), ('Fuehler liefert keine Temperatur -- heizt nicht hoeher', 'Heizt nicht h\u00f6her: der F\u00fchler meldet keine Temperatur'), ('Fuehler liefert keine Temperatur -- bleibt an', 'Bleibt an: der F\u00fchler meldet keine Temperatur'),
+                      ('Fuehler liefert keine Temperatur -- wartet', 'Bleibt aus: der F\u00fchler meldet gerade keine Temperatur, nach zehn Minuten heizt sie trotzdem')):
         pr(grund_klartext(roh) == soll, 'SATZ_V20 Grund %s -> %s' % (roh, grund_klartext(roh)))
     sr_ = {'name': 'Bad', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'temperatur_halten', 'soll': {'entity': 'input_number.t', 'vorgabe': 20}}, 'waerme': {'bauart': 'raum', 'plus_k': 2}}
     pr(satz(sr_, {'input_number.t': '22'}) == 'Bad h\u00e4lt 22 \u00b0C im Raum. In g\u00fcnstigen Stunden heizt sie bis 24 \u00b0C vor.', 'Raum mit Soll aus Home Assistant: ' + satz(sr_, {'input_number.t': '22'}))
@@ -1324,8 +1332,9 @@ def selbsttest():
     ra_ = lambda n_, **k: dict({'name': 'W', 'vorlage': 'ww_waermepumpe', 'schalten': {'art': 'betriebsart', 'normal': n_, 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}]}, 'leistung': {'w': [600]}, 'woraus': {'gern': {'absicht': True}},
         'ziel': {'art': 'temperatur_halten', 'fuehler': [{'id': 'w', 'entities': ['sensor.t']}], 'soll': 55, 'hysterese_k': 12}}, **k)
     r_ = [satz(x_) for x_ in (ra_('off'), ra_('off', wasser={'eigen_c': 50, 'eigen_k': 5}), ra_('off', wasser={'eigen_c': 50}, ziel={'art': 'absicht'}), ra_('eco'), ra_('off', vorlage='x'))]
-    pr('In \u201eoff\u201c heizt sie gar nicht; unter 45 \u00b0C heizt darum die App, auch ohne Sonne. F' + AE + 'llt die App aus' in r_[0] and 'unter 45' in r_[1] and 'selbst 50' not in r_[1] and 'gar nicht. F' in r_[2]
-       and not [x_ for x_ in r_[3:] if 'gar nicht' in x_], 'RUHE_AUS_V1 der Satz sagt, dass das Geraet in dieser Betriebsart nicht heizt (%s)' % r_[:3])
+    pr('In \u201eoff\u201c heizt sie nicht. Unter 45 \u00b0C heizt darum die App, auch ohne Sonne. F' + AE + 'llt die App aus, stellt Home Assistant sie auf \u201eheat_pump\u201c;' in r_[0] and 'Unter 45' in r_[1] and 'selbst 50' not in r_[1]
+       and 'l' + AE + 'sst die App sie darum immer auf \u201eheat_pump\u201c; mit einem F' in r_[2] and 'Auf Vorrat' not in r_[2] and 'Auf Vorrat' in r_[1] and 'auch ohne Sonne' not in r_[2] and all(x_.endswith('Ohne Automatik bleibt sie auf \u201eoff\u201c.') for x_ in r_[:3]) and not [x_ for x_ in r_[3:] if 'heizt sie nicht' in x_],
+       'RUHE_AUS_V1, RUHE_AUSFALL_V1 der Satz sagt, wer das Wasser warm h' + AE + 'lt, mit der App und ohne sie (%s)' % r_[:3])
     pr([ruhe_grenzen(None, 55, h_) for h_ in (12, 5, 0, None)] == [(45, 55), (50, 55), (54, 55), (50, 55)] and ruhe_grenzen({'eigen_c': 48, 'eigen_k': 4}, 60, 9) == (44, 48) and ruhe_grenzen(None, None, 5) == (None, None), 'RUHE_AUS_V1 Grenzen')
     # PUMPE_ERWARTET_V1 (A9): was der Zeitplan ueber ein Geraet sagt, das der Temperatur folgt
     up_ = lambda **k: {'vorlage': k.pop('vorlage', 'umwaelzpumpe'), 'name': 'U', 'ziel': dict({'art': 'waerme_verschieben', 'quelle': {'id': 'quelle'}, 'ziel': {'id': 'ziel'}, 'gefaelle_min_k': 5,

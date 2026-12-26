@@ -1847,6 +1847,9 @@ def geraete_veraltet(d: Any, erledigt: Any) -> tuple[list[str], set[str]]:
     neu: set[str] = set()
     for i, e in L.items():
         a = e.get('alter_s')
+        af_ = e.get('ausfall_s')   # RUHE_AUSFALL_V1: so lange fuehrt die lebende App das Geraet nicht mehr (sie hat sich selbst gesperrt)
+        if isinstance(a, (int, float)) and isinstance(af_, (int, float)) and not isinstance(af_, bool):
+            a = max(a, af_)
         if isinstance(a, bool) or not isinstance(a, (int, float)) or not a > (WARTET_ALT_SCHUTZ_S if geraete_wartet(e) else GERAET_ALT_SCHUTZ_S):
             continue   # frisch (oder kein Alter): wieder scharf
         if i in alt_e:

@@ -154,7 +154,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V23'   # V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V24'   # V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -901,6 +901,8 @@ def _boiler(g, werte, wort, az, zn, ids, t, teile):
     return [], 'Plan: aus%s' % (' (%s)' % az.get('grund') if az.get('grund') else '')
 
 
+RUHE_AUSFALL = True   # RUHE_AUSFALL_V1 (Paket 60): faellt die App aus, stellt Home Assistant eine solche Waermepumpe auf ihre erste Stufe (Laden) statt auf "off". Rueckweg: sed -i 's/^RUHE_AUSFALL = True/RUHE_AUSFALL = False/' basis/treiber_geraet.py
+RUHE_AUSFALL_S = 540.0   # RUHE_AUSFALL_V1: Home Assistant greift fruehestens nach 600 s ein (Integration GERAET_ALT_SCHUTZ_S); eine Minute Takt weniger
 RUHE_SONNE_K = 3.0   # RUHE_AUS_V1: so weit unter der Wunschtemperatur nimmt sie Ueberschuss; mit ihrem eigenen Abstand kaeme ihr das Warmhalten immer zuvor
 
 
@@ -911,9 +913,9 @@ def gs_ruhe_aus(g):
     return gs.ruhe_aus(g, g.get('_betriebsart'))
 
 
-def _ruhe_aus(g, werte, az, zn, ids, t, P):
+def _ruhe_aus(g, werte, az, zn, ids, t, P, an):
     """RUHE_AUS_V1: eine Warmwasser-Waermepumpe, die in ihrer gewohnten Betriebsart gar nicht heizt (\u201eoff\u201c). Niemand ausser der App haelt dann das Wasser warm: unter der Grenze heizt die erste Stufe,
-    auch wenn Plan und Sonne nichts hergeben; ohne Temperatur bleibt sie an, dort regelt das Geraet selbst. -> (Kontakte an, Grund) | None (warm genug: weiter wie jedes Geraet). Aendert zn."""
+    auch wenn Plan und Sonne nichts hergeben; ohne Temperatur bleibt sie an, dort regelt das Geraet selbst (steht sie aus, erst nach RUHE_AUSFALL_S). -> (Kontakte an, Grund) | None (warm genug: weiter wie jedes Geraet). Aendert zn."""
     from basis import geraet_satz as gs
     if not (RUHE_AUS and gs_ruhe_aus(g)):
         return None
@@ -926,7 +928,11 @@ def _ruhe_aus(g, werte, az, zn, ids, t, P):
         unten, oben = ww.WEG_C, ww.WEG_C + 5.0
     if T is None or unten is None:
         zn['g_ruhe_heizt'] = False
+        zn['g_ruhe_ohne'] = _zahl(zn.get('g_ruhe_ohne')) or t
+        if not any(an.values()) and t - zn['g_ruhe_ohne'] < RUHE_AUSFALL_S:   # RUHE_AUSFALL_V1: ein Fuehler, der ab und zu eine Minute fehlt, startet sie nicht
+            return [], 'Fuehler liefert keine Temperatur -- wartet'
         return ids[:1], 'Fuehler liefert keine Temperatur -- bleibt an'
+    zn['g_ruhe_ohne'] = None
     if T <= unten or zn.get('g_ruhe_heizt') and T < oben:
         zn['g_ruhe_heizt'] = True
         return ids[:1], 'Wasser %.1f Grad -- heizt bis %g Grad' % (T, oben)
@@ -1033,7 +1039,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'gesperrt: %s' % tx)
     # Absicht
     wort = az.get('wort') if isinstance(az, dict) else None
-    ruhe[0] = _ruhe_aus(g, werte, az, zn, ids, t, P)   # RUHE_AUS_V1
+    ruhe[0] = _ruhe_aus(g, werte, az, zn, ids, t, P, an)   # RUHE_AUS_V1
     if wort in (None, 'normal'):
         if (wo.get('noetig') or {}).get('ohne_plan'):
             wort = 'frei'
@@ -3318,7 +3324,18 @@ class GeraetTeil(object):
                 zustand['g_sperr_zeile'] = self._zeile
         elif self._zeile is not None and self._zeile == zustand.get('g_sperr_zeile') and _weicht_ab(self.g, E):
             grund = 'die Zeile ab %s hat der Ablauf schon beendet -- kein neuer Wert aus derselben Zeile' % self._zeile
-        if grund and _weicht_ab(self.g, E):   # NORMAL_AN_V1: nur zum Normalzustand hin (bisher: stufe > 0)
+        fehl_ = bool(E.get('fehler')) and 'probe' not in (E.get('teile') or {}) and self._laedt_ohne_app()
+        if not fehl_:
+            zustand.pop('g_ruhe_fehl', None)
+        if fehl_:   # RUHE_AUSFALL_V1: die Regel rechnet nicht -- erst bleibt, was steht (ein Fuehler fehlt oft nur eine Minute), dann laedt sie
+            jz_ = self._jetzt or self.uhr()
+            E['stufe'] = 1 if jz_ - zustand.setdefault('g_ruhe_fehl', jz_) >= RUHE_AUSFALL_S or _state(self._werte, self._entity()) != self.ha.sch.get('normal') else 0
+            for i_, k in enumerate(self.kontakte()):
+                E['soll'][k['id']] = 'on' if i_ < E['stufe'] else 'off'
+        elif grund and self._laedt_ohne_app():   # RUHE_AUSFALL_V1: ihr Normalzustand heizt nicht -- ohne App laedt sie, nur hoehere Stufen gehen zurueck
+            ids = [k['id'] for k in self.kontakte()]
+            E['soll'], E['stufe'] = dict((x, E['soll'].get(x) if x == ids[0] else 'off') for x in ids), min(E['stufe'], 1)
+        elif grund and _weicht_ab(self.g, E):   # NORMAL_AN_V1: nur zum Normalzustand hin (bisher: stufe > 0)
             N = _normal_ergebnis(self.g, grund, E['zustand'], E['teile'])
             if self.art() == 'zahl':
                 N['soll'] = {'wert': _zahl((zustand.get('g_zahl') or {}).get('basis'))}
@@ -3483,6 +3500,18 @@ class GeraetTeil(object):
                     r.append((k['entity'], no, k['id']))
         return r
 
+    def _laedt_ohne_app(self):   # RUHE_AUSFALL_V1: nur ein Geraet mit Betriebsarten kann so sein
+        return False
+
+    def _ohne_app(self, liste):
+        """RUHE_AUSFALL_V1: liste aus _unsere_nicht_normal -> was beim Ausfall zurueckgeht; ihre erste Stufe bleibt stehen, wenn sie sonst gar nicht heizt"""
+        return [x for x in liste if x[2] != self.kontakte()[0]['id']] if self._laedt_ohne_app() else liste
+
+    def _nur_technisch(self, erg, z):
+        """RUHE_AUSFALL_V1: die App fuehrte dieses Geraet zuletzt (g_ruhe_t), darf gerade nicht stellen, und kein Mensch wollte das -- das zaehlt wie ihr Ausfall"""
+        return bool(self._laedt_ohne_app() and erg.get('betrieb') != 'scharf' and _zahl(z.get('g_ruhe_t')) is not None and z.get('g_ruhe_e') == self._entity() and (erg.get('sperre') or {}).get('steller_passt')
+                    and not getattr(self, 'mensch_aus', True))
+
     def _normal_stellen(self, zustand, liste, grund):
         gesendet, ok = [], True
         for eid, ziel, kid in liste:
@@ -3527,6 +3556,10 @@ class GeraetTeil(object):
         elif _zahl(z0.get('g_darf_nicht_seit')) is None:
             z0['g_darf_nicht_seit'] = self._jetzt or self.uhr()
             rahmen.atomar(zp0, z0)
+        if self._nur_technisch(erg, z0):   # RUHE_AUSFALL_V1: "off" hiesse kaltes Wasser -- was laedt, laedt weiter; steht sie auf "off", stellt Home Assistant sie nach zehn Minuten
+            return erg
+        if not darf and z0.pop('g_ruhe_t', None) is not None:   # ein Mensch hat sie ausgeschaltet: ab hier gilt seine Betriebsart
+            rahmen.atomar(zp0, z0)
         if darf:
             if st_.startswith('OK'):
                 return erg
@@ -3561,6 +3594,8 @@ class GeraetTeil(object):
             z, _g = rahmen.json_lesen(zp)
             z = z if isinstance(z, dict) else {}
             L = self._unsere_nicht_normal(z)
+            if fall == 'SCHUTZ':   # RUHE_AUSFALL_V1
+                L = self._ohne_app(L)
             if not L:
                 return erg
             self.zeitgrenze(rahmen.LAUF_MAX_S)
@@ -3852,6 +3887,7 @@ class BetriebsartTeil(GeraetTeil):
         """wie der Schalter; dazu: steht eine andere Betriebsart als die zuletzt von uns bestaetigte (g_ba_wert) und nicht die normale, ist das Hand
         am ganzen Geraet -- auch eine kleinere Stufe (am Schalter waere ein fremdes Aus keine Hand)."""
         KZ = zustand.setdefault('g_kontakte', {})
+        self._ruhe_zurueck(zustand, t, hin)
         r = super(BetriebsartTeil, self)._lesen_schalter(zustand, t, hin)
         if r is False or self._fremd:
             return r
@@ -3878,6 +3914,43 @@ class BetriebsartTeil(GeraetTeil):
             self._abgelaufen = [x for x in self._abgelaufen if x not in self._pausiert]
             hin.append('Betriebsart %s von Hand -- das Geraet ruht' % st)
         return r
+
+    def _laedt_ohne_app(self):
+        return bool(RUHE_AUS and RUHE_AUSFALL and gs_ruhe_aus(self.g))
+
+    def _ruhe_zurueck(self, zustand, t, hin):
+        """RUHE_AUSFALL_V1: war die App weg und steht das Geraet seitdem auf der ersten Stufe, hat Home Assistant sie gestellt -- keine Hand, die App uebernimmt sie.
+        g_ruhe_t: der letzte Lauf, in dem die App das Geraet fuehrte (Motor lebt, sie darf stellen)."""
+        if not self._laedt_ohne_app() or self._fremd or self._motor:
+            return
+        z = self._werte.get(self._entity()) or {}
+        st, vor, lc = _state(self._werte, self._entity()), _zahl(zustand.get('g_ruhe_t')), _t(z.get('last_changed'))
+        s_ = ba_stufe(self.ha.sch, st)
+        if s_ is None:   # nicht erreichbar, die App lebt: was danach dort steht, kommt nicht von Home Assistant
+            if self.uebernahme and vor is not None:
+                zustand['g_ruhe_t'] = t
+            return
+        KZ = [zustand.setdefault('g_kontakte', {}).setdefault(k['id'], {}) for k in self.kontakte()]
+        hand = [_zahl(kz['hand_seit']) or 0.0 for kz in KZ if kz.get('hand_seit')]
+        # auch in der Selbstsperre: sonst zaehlte das Laden als Hand, und das Aus eines Menschen kaeme danach nicht mehr am Geraet an
+        fuehrt = self.uebernahme or (getattr(self, 'automatik_aus', False) and not getattr(self, 'mensch_aus', True) and zustand.get('g_ruhe_e') == self._entity())
+        if (s_ == 1 and fuehrt and zustand.get('g_ba_wert') != st and vor is not None and lc is not None and lc - vor >= RUHE_AUSFALL_S
+                and all(h - vor >= RUHE_AUSFALL_S for h in hand)):   # eine Hand von vor dem Ausfall gilt weiter
+            for kz in KZ:
+                for x in ('hand_seit', 'hand'):
+                    kz.pop(x, None)
+            self._ba_gehoert(zustand, st)
+            hin.append('%s hat Home Assistant gestellt, solange die App weg war -- uebernommen' % st)
+        if self.uebernahme:
+            zustand['g_ruhe_t'], zustand['g_ruhe_e'] = t, self._entity()
+
+    def ausfall(self, zustand):
+        """RUHE_AUSFALL_V1: was Home Assistant stellen soll, wenn die App ausfaellt -> {entity, normal, soll, seit: zuletzt gefuehrt (s)} | None (anderes Geraet, oder ein Mensch
+        hat gestellt)"""
+        S = ba_stufen(self.ha.sch)
+        if not self._laedt_ohne_app() or self._fremd or not S or not isinstance(S[0], str) or any(kz.get('hand_seit') for kz in (zustand.get('g_kontakte') or {}).values()):
+            return None
+        return {'entity': self._entity(), 'normal': self.ha.sch.get('normal'), 'soll': S[0], 'seit': _zahl(zustand.get('g_ruhe_t'))}
 
     def _ba_gehoert(self, zustand, wert):
         """die Betriebsart wert gehoert ganz uns: g_ba_wert, jeder gedachte Kontakt traegt sie (auch einer, der schon so stand)"""
@@ -3985,7 +4058,7 @@ class BetriebsartTeil(GeraetTeil):
         try:
             self._reset()
             self._werte = self.werte_lesen()
-            L = self._unsere_nicht_normal(zustand)
+            L = self._ohne_app(self._unsere_nicht_normal(zustand))   # RUHE_AUSFALL_V1
             if not L:
                 return {'ok': True, 'gesendet': [], 'text': 'nichts von uns gestellt'}
             gesendet = []
@@ -6030,6 +6103,22 @@ def motor_sofort(name, wp=False):   # RUECKZUG_KARENZ_V1: Not-Aus oder scharf.js
         return True
 
 
+def mensch_aus(name):   # RUHE_AUSFALL_V1
+    """-> False nur, wenn die App bloss technisch nicht darf (nach Abstuerzen selbst gesperrt, scharf-Datei unlesbar, Test abgelaufen, Schluessel weg ...); True: ein Mensch hat die
+    Automatik aus (oder nie an), Not-Aus oder Nur zeigen -- im Zweifel ja. Wirft nie."""
+    try:
+        sp = rahmen.sperre_lesen()
+        if sp.get('not_aus') is not None:
+            return True
+        if sp.get('alle_aus'):
+            return False
+        if name in (sp.get('aus') or {}):
+            return ((sp.get('eintraege') or {}).get(name) or {}).get('von') != 'Motor'
+        return motor_scharf_grund(name) is not None   # kein Eintrag: nie eingeschaltet
+    except Exception:
+        return True
+
+
 def _darf_vorab(name, scharf, sw, d, anlage_mod, gereicht):
     return bool(scharf) and os.path.exists(os.path.join(d, rahmen.MARKER)) and sw.get('steller') == STELLER \
         and rahmen.nicht_scharf_holen(name, gereicht, anlage_mod) is None
@@ -6090,6 +6179,7 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     motor_aus = motor_scharf_grund(name, ist_wp(g))   # SPERRE_V1 + GERAETE_SCHARF_V1; WP_NOT_AUS_V1
     dev.automatik_aus = str(motor_aus).startswith((OHNE_EINTRAG, 'aus seit '))   # ERSTER_LAUF_V1: der Nutzer hat die Automatik aus (oder noch nie an)
     dev.motor_sofort = motor_sofort(name, ist_wp(g))   # RUECKZUG_KARENZ_V1: Not-Aus und Eintrag false wirken sofort
+    dev.mensch_aus = mensch_aus(name) if dev._laedt_ohne_app() else True   # RUHE_AUSFALL_V1
     if motor_aus:
         sw['nicht_scharf'] = 'Motor: %s' % motor_aus
     a, _ga = rahmen.absicht_lesen(ap, t)
@@ -6212,6 +6302,9 @@ def kanal_fertig(dev, d, erg, zl=None):
         if isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Entity, ihr Normalwert (Rueckweg des HA-Schutzes) und die Betriebsart jetzt
             erg['betriebsart'] = {'entity': dev._entity(), 'normal': dev.ha.sch.get('normal'), 'ist': _state(dev._werte, dev._entity()) if dev._werte else None,
                                   'soll': ((E or {}).get('teile') or {}).get('betriebsart')}
+            a_ = dev.ausfall(z) if erg.get('betrieb') == 'scharf' or dev._nur_technisch(erg, z) else None
+            if a_:   # RUHE_AUSFALL_V1: sonst fehlt das Feld
+                erg['ausfall'] = a_
         if 'ABGELEHNT: ' in str(erg.get('status')):   # ABGELEHNT_SICHTBAR_V1 (P1-B36): sonst stuende im Fenster das Gewollte ('laedt nach Plan'), waehrend nichts geschrieben wird
             erg['wort'], erg['grund'] = 'Fehler', 'Plan abgelehnt -- die App stellt nichts'
         elif waerme_bauart(dev.g) and dev.uebernahme and dev.art() == 'schalter' and dev._werte and erg.get('stufe') and dev._pausiert and not any(_state(dev._werte, k_['entity']) == 'on' for k_ in dev.kontakte()):
@@ -6247,7 +6340,7 @@ def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5)
            'meldungen': [], 'soll': None, 'ist': None, 'geschrieben': False, 'wuerde_schreiben': False}
     if alt.get('betrieb'):
         erg['betrieb_echt'] = alt.get('betrieb_echt', alt['betrieb'])   # RUHT_V1: ist seine Automatik aus oder nur dieser Lauf ausgefallen?
-    for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund', 'knopf', 'folgt', 'am_geraet_aus', 'geraet_aus_merk'):   # knopf, folgt: ohne sie drueckt die Integration beim Ausfall den Knopf nicht und haelt die Leistung fuer eine Hand
+    for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund', 'knopf', 'folgt', 'am_geraet_aus', 'geraet_aus_merk', 'ausfall'):   # knopf, folgt: ohne sie drueckt die Integration beim Ausfall den Knopf nicht und haelt die Leistung fuer eine Hand
         if k in alt:
             erg[k] = alt[k]
     if UEBERSPRUNGEN_FELDER:   # UEBERSPRUNGEN_FELDER_V1 (Paket 10): die Auskunft des letzten echten Laufs bleibt stehen (sonst stand formel null)
@@ -9590,6 +9683,120 @@ def _selbsttest_betriebsart(chk, tmp, mo):   # BETRIEBSART_V1
     e, t10 = lauf(G10, h10, o10, teil=t10)
     chk('BA22 Kontakt 1 in der Pause, Kontakt 2 nicht -> kein Dienst, bleibt off (%s; %s)' % (e.get('grund'), [x[3] for x in h10.log]),
         n10 == 3 and len(h10.log) == 3 and h10.zustand(E_)['state'] == 'off')
+    # RUHE_AUSFALL_V1: gewohnt "off" -- was beim Ausfall der App gilt und was danach
+    GA = _ba_testgeraet(vorlage='ww_waermepumpe', ha_regel=[], ha_regel_ids=[])
+    AF = {'entity': E_, 'normal': 'off', 'soll': 'heat_pump'}
+
+    def af(o_):   # seit = der letzte Lauf, in dem die App fuehrte
+        a_ = dict(kan(o_).get('ausfall') or {}); return a_ if a_.pop('seit', 0) else 'ohne seit' if a_ else None
+
+    def modi(h_):
+        return [x[2].get('operation_mode') for x in dn(h_)]
+    ha_, oa_ = welt(GA, t_ww=61.0)
+    e, ta_ = lauf(GA, ha_, oa_, 'aus')
+    r_ = [modi(ha_), af(oa_), kan(oa_).get('stellt_hier')]
+    kanal_uebersprungen(oa_, 'ding_ww', 'UEBERSPRUNGEN: x')
+    r_ += [af(oa_), [x_ for x_ in (G, dict(GA, schalten=dict(GA['schalten'], normal='eco'))) for h_, o_ in [welt(x_, t_ww=61.0)] if lauf(x_, h_, o_, 'aus') and 'ausfall' in kan(o_)]]
+    h_, o_ = welt(GA, t_ww=61.0); lauf(GA, h_, o_, 'aus', scharf=False); r_.append('ausfall' in kan(o_))
+    chk('BA25 RUHE_AUSFALL_V1: der Kanal nennt fuer den Ausfall die erste Stufe, auch wenn sie gerade aus ist; ohne Automatik und an anderen Geraeten fehlt das Feld (%s)' % r_, r_ == [[], AF, {}, AF, [], False])
+    ha_.schlaf(1200); ha_.setze(E_, 'heat_pump'); ha_.schlaf(600)   # die App ist weg, Home Assistant stellt
+    e, _ = lauf(GA, ha_, oa_, 'aus', teil=ta_); r_ = [modi(ha_), 'Hand' in str(e.get('grund')), af(oa_)]
+    chk('BA26 RUHE_AUSFALL_V1: die App ist zurueck -- was Home Assistant gestellt hat, ist keine Hand, sie fuehrt weiter (%s, %s)' % (r_, e.get('grund')), r_ == [['off'], False, AF])
+    r_ = []
+    for vor_, warte_, nach_ in ((None, 0, 60), (None, 300, 60), ('hand', 1200, 600), (None, 1200, 600)):   # gleich danach, zu frueh fuer Home Assistant, eine Hand von vor dem Ausfall, eine andere Betriebsart
+        h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus')
+        if vor_:
+            h_.setze(E_, 'electric'); h_.schlaf(60); lauf(GA, h_, o_, 'aus', teil=t_)
+        h_.schlaf(warte_ or 1); h_.setze(E_, 'high_demand' if warte_ == 1200 and not vor_ else 'heat_pump'); h_.schlaf(nach_)
+        e, _ = lauf(GA, h_, o_, 'aus', teil=t_); r_.append((modi(h_), 'Hand ruht' in str(e.get('grund')), 'ausfall' in kan(o_)))
+    chk('BA27 RUHE_AUSFALL_V1: Hand bleibt Hand (%s)' % r_, r_ == [([], True, False)] * 4)
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus'); h_.schlaf(1200); h_.setze(E_, 'heat_pump'); h_.schlaf(600); lauf(GA, h_, o_, 'aus', teil=t_, anl=Anl('eigen'), rueckzug=True)
+    chk('BA28 RUHE_AUSFALL_V1: ohne Automatik uebernimmt sie nichts und nimmt nichts zurueck (%s)' % modi(h_), modi(h_) == [])
+    r_ = []
+    for netz_ in (-1000.0, -2500.0):   # Stufe 1 bzw. Stufe 2 steht, dann war die App 40 min weg
+        h_, o_ = welt(GA, netz=netz_); h_.schlaf(700); _e, t_ = lauf(GA, h_, o_); h_.schlaf(2400); lauf(GA, h_, o_, teil=t_); r_.append(modi(h_))
+        h_, o_ = welt(GA, netz=netz_); h_.schlaf(700); _e, t_ = lauf(GA, h_, o_); z_, _g = rahmen.json_lesen(os.path.join(o_, 'ding_ww', 'zustand.json')); t_.beenden(z_); r_.append(modi(h_))
+    chk('BA29 RUHE_AUSFALL_V1: nach einer Luecke und beim Beenden geht sie auf die erste Stufe, nie auf off (%s)' % r_, r_ == [['heat_pump'], ['heat_pump'], ['electric', 'heat_pump'], ['electric', 'heat_pump']])
+    h_, o_ = welt(GA); h_.schlaf(700); _e, t_ = lauf(GA, h_, o_); h_.schlaf(60); lauf(GA, h_, o_, teil=t_, anl=Anl('eigen'), rueckzug=True)
+    chk('BA30 RUHE_AUSFALL_V1: schaltet der Mensch die Automatik aus, gilt seine gewohnte Betriebsart (%s, %s)' % (modi(h_), kan(o_).get('ausfall')), modi(h_) == ['electric', 'off'] and 'ausfall' not in kan(o_))
+    r_ = []
+    for g_ in (GA, G):
+        h_, o_ = welt(g_, t_ww=61.0); _e, t_ = lauf(g_, h_, o_, 'anheben'); r_.append(modi(h_))
+        for _i in range(10):
+            h_.schlaf(60); lauf(g_, h_, o_, 'anheben', teil=t_)
+        r_.append(modi(h_))
+    h_, o_ = welt(GA, netz=-1000.0); h_.schlaf(700); _e, t_ = lauf(GA, h_, o_); h_.schlaf(60); lauf(GA, h_, o_, 'anheben', teil=t_); r_.append(modi(h_))
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'anheben')
+    for i_ in range(12):   # ein Fuehler, der ab und zu eine Minute fehlt
+        h_.schlaf(60); lauf(GA, h_, o_, 'anheben' if i_ in (5, 11) else 'aus', teil=t_)
+    r_.append(modi(h_))
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus')
+    for i_ in range(36):   # dasselbe am Fuehler im Speicher; dann bleibt er weg
+        h_.schlaf(60); h_.setze('sensor.test_ww_t', 'unavailable' if i_ in (5, 6, 12) or i_ > 25 else 61.0); lauf(GA, h_, o_, 'aus', teil=t_)
+        if i_ in (25, 33):
+            r_.append(modi(h_))
+    r_.append(modi(h_))
+    chk('BA31 RUHE_AUSFALL_V1: kann die Regel nicht rechnen, bleibt erst, was steht; dauert es, laedt sie, statt kalt zu werden (%s)' % r_, r_ == [[], ['heat_pump'], [], [], ['heat_pump'], [], [], [], ['heat_pump']])
+
+    def eintrag(**k):
+        rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_ww': dict({'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}, **k)}})
+    r_ = []
+    for fall_ in ('Motor', 'Marker', 'Datei', 'Mensch', 'Not-Aus', 'nie', 'Motor, Not-Aus', 'Motor, Tausch'):   # Automatik weg, waehrend sie laedt: nur ein Mensch bringt sie auf "off"
+        h_, o_ = welt(GA, netz=-1000.0); h_.schlaf(700); _e, t_ = lauf(GA, h_, o_)
+        na_, sj_ = os.path.join(mo, 'not_aus.json'), os.path.join(mo, 'scharf.json')
+        if fall_ == 'Marker':
+            os.remove(os.path.join(o_, 'ding_ww', rahmen.MARKER))
+        elif fall_ == 'Datei':
+            open(sj_, 'w').write('{')
+        elif fall_ == 'Motor, Tausch':   # ein anderes Geraet am selben Platz hat nie jemand eingeschaltet
+            zt_ = os.path.join(o_, 'ding_ww', 'zustand.json'); z_ = rahmen.json_lesen(zt_)[0]; rahmen.atomar(zt_, dict(z_, g_ruhe_e='water_heater.anders')); eintrag(von='Motor')
+        elif 'Not-Aus' in fall_:
+            if fall_ != 'Not-Aus':
+                eintrag(von='Motor')
+            rahmen.atomar(na_, {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+        elif fall_ == 'nie':
+            rahmen.atomar(sj_, {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {}})
+        else:
+            eintrag(von=fall_)
+        s0_ = (kan(o_).get('ausfall') or {}).get('seit')
+        for _i in range(12):
+            h_.schlaf(60); lauf(GA, h_, o_, teil=t_, rueckzug=True)
+        r_.append((fall_, modi(h_), af(o_), (kan(o_).get('ausfall') or {}).get('seit') in (s0_, None)))
+        if fall_ == 'Motor':   # dann schaltet ein Mensch sie aus, und danach geht die Datei kaputt (der Motor schreibt sie neu)
+            for v_ in ('T', 'Motor'):
+                eintrag(von=v_); h_.schlaf(60); lauf(GA, h_, o_, teil=t_, rueckzug=True); r_.append((modi(h_), af(o_)))
+        if os.path.exists(na_):
+            os.remove(na_)
+    HP, OF = ['heat_pump'], ['heat_pump', 'off']
+    chk('BA32 RUHE_AUSFALL_V1: sperrt sich die App selbst, laedt sie weiter und nennt, seit wann sie nicht mehr fuehrt; ein Mensch, der ausschaltet, bekommt "off" (%s)' % r_,
+        r_ == [('Motor', HP, AF, True), (OF, None), (OF, None), ('Marker', HP, AF, True), ('Datei', HP, AF, True), ('Mensch', OF, None, True), ('Not-Aus', OF, None, True), ('nie', OF, None, True), ('Motor, Not-Aus', OF, None, True), ('Motor, Tausch', OF, None, True)])
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus'); eintrag(von='Motor')
+    for _i in range(11):
+        h_.schlaf(60); lauf(GA, h_, o_, 'aus', teil=t_, rueckzug=True)
+    r_ = [modi(h_), af(o_)]; h_.setze(E_, 'heat_pump'); h_.schlaf(120); lauf(GA, h_, o_, 'aus', teil=t_, rueckzug=True); r_.append(modi(h_)); scharf_an(); h_.schlaf(60)
+    e, _ = lauf(GA, h_, o_, 'aus', teil=t_); r_ += [modi(h_), 'Hand' in str(e.get('grund'))]
+    chk('BA33 RUHE_AUSFALL_V1: gesperrt und "off": Home Assistant stellt, danach fuehrt die App wieder, das ist keine Hand (%s)' % r_, r_ == [[], AF, [], ['off'], False])
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus'); eintrag(von='Motor'); r_ = []
+    for i_ in range(90):   # Home Assistant stellt in der Selbstsperre; die Zeit laeuft weiter, und das Aus eines Menschen kommt danach noch an
+        h_.schlaf(60); lauf(GA, h_, o_, 'aus', teil=t_, rueckzug=True)
+        if i_ == 11:
+            h_.setze(E_, 'heat_pump')
+        if i_ in (13, 80):
+            r_.append(af(o_))
+        if i_ == 80:
+            r_.append(modi(h_)); eintrag(von='T')
+    r_ += [modi(h_), af(o_)]; scharf_an()
+    chk('BA36 RUHE_AUSFALL_V1: hat Home Assistant in der Selbstsperre gestellt, stellt erst das Aus eines Menschen sie wieder auf "off" (%s)' % r_, r_ == [AF, AF, [], ['off'], None])
+    h_, o_ = welt(GA, t_ww=61.0); _e, t_ = lauf(GA, h_, o_, 'aus'); h_.setze(E_, 'unavailable')
+    for _i in range(15):
+        h_.schlaf(60); lauf(GA, h_, o_, 'aus', teil=t_)
+    h_.setze(E_, 'heat_pump'); h_.schlaf(30); e, _ = lauf(GA, h_, o_, 'aus', teil=t_)
+    chk('BA34 RUHE_AUSFALL_V1: war nur das Geraet weg, ist das Laden danach eine Hand (%s, %s)' % (modi(h_), e.get('grund')), modi(h_) == [] and 'Hand ruht' in str(e.get('grund')))
+    h_, o_ = welt(GA, t_ww=61.0)
+    for _i in range(3):
+        lauf(GA, h_, o_, 'aus', scharf=False, teil=t_); h_.schlaf(60)
+    chk('BA35 RUHE_AUSFALL_V1: hat die App es nie gefuehrt, ist nichts ausgefallen (%s)' % kan(o_).get('ausfall'), 'ausfall' not in kan(o_))
+    scharf_an()
     # ein gedachter Kontakt wird nie einzeln geschaltet
     try:
         _BaHa(h8).dienst('water_heater', 'turn_on', {'entity_id': 'x#1'})
@@ -12281,12 +12488,39 @@ MUTANTEN = [
     ("        if wort == 'vorladen' and T is not None and e is not None and T < e:", "        if False:", 'WARMWASSER_PLAN_V1: angefangenes Laden bricht ab'),
     ("    if T <= unten or zn.get('g_ruhe_heizt') and T < oben:", "    if False:", 'RUHE_AUS_V1: Untergrenze'),
     ("zn.get('g_ruhe_heizt') and T < oben", "False", 'RUHE_AUS_V1: heizt fertig'),
-    ("    if T is None or unten is None:\n        zn['g_ruhe_heizt'] = False\n        return ids[:1]", "    if T is None or unten is None:\n        zn['g_ruhe_heizt'] = False\n        return []", 'RUHE_AUS_V1: ohne Temperatur aus'),
+    ("            return [], 'Fuehler liefert keine Temperatur -- wartet'\n        return ids[:1]", "            return [], 'Fuehler liefert keine Temperatur -- wartet'\n        return []", 'RUHE_AUS_V1: ohne Temperatur aus'),
     ("        zn['g_boiler_heizt'] = False\n        if wort", "        zn.pop('g_boiler_heizt', None)\n        if wort", 'WARMWASSER_PLAN_V1: der Merker bleibt stehen'),
     ("    zn['g_ruhe_heizt'] = False\n    return None", "    zn.pop('g_ruhe_heizt', None)\n    return None", 'RUHE_AUS_V1: der Merker bleibt stehen'),
     ("-min(h, RUHE_SONNE_K) if", "-h if", 'RUHE_AUS_V1: nimmt die Sonne nie'),
     ("{'schutz.starts_tag': None, ", "{", 'RUHE_AUS_V1: zu viele Starts, das Wasser bleibt kalt'),
     ("        if ruhe[0] is not None and not on_ids:", "        if ruhe[0] is not None:", 'RUHE_AUS_V1: nimmt die zweite Stufe weg'),
+    ("dev.ausfall(z) if erg.get('betrieb') == 'scharf' or dev._nur_technisch(erg, z) else None", "None", 'RUHE_AUSFALL_V1: der Kanal sagt nichts'),
+    ("dev.ausfall(z) if erg.get('betrieb') == 'scharf' or dev._nur_technisch(erg, z) else None", "dev.ausfall(z)", 'RUHE_AUSFALL_V1: auch ohne Automatik'),
+    (" or any(kz.get('hand_seit') for kz in (zustand.get('g_kontakte') or {}).values()):", ":", 'RUHE_AUSFALL_V1: ueberstimmt eine Hand'),
+    ("        self._ruhe_zurueck(zustand, t, hin)\n", "", 'RUHE_AUSFALL_V1: haelt Home Assistant fuer eine Hand'),
+    ("lc - vor >= RUHE_AUSFALL_S\n", "True\n", 'RUHE_AUSFALL_V1: nimmt jede Hand als Ausfall'),
+    ("                and all(h - vor >= RUHE_AUSFALL_S for h in hand)):", "                ):", 'RUHE_AUSFALL_V1: vergisst eine Hand von vor dem Ausfall'),
+    ("if (s_ == 1 and fuehrt and zustand", "if (s_ == 1 and zustand", 'RUHE_AUSFALL_V1: uebernimmt ohne Automatik'),
+    ("        elif grund and self._laedt_ohne_app():", "        elif False:", 'RUHE_AUSFALL_V1: nach einer Luecke off'),
+    ("L = self._ohne_app(self._unsere_nicht_normal(zustand))", "L = self._unsere_nicht_normal(zustand)", 'RUHE_AUSFALL_V1: beim Beenden off'),
+    ("            if fall == 'SCHUTZ':   # RUHE_AUSFALL_V1", "            if True:   # RUHE_AUSFALL_V1", 'RUHE_AUSFALL_V1: Automatik aus laesst sie laufen'),
+    ("not in (E.get('teile') or {}) and self._laedt_ohne_app()\n", "not in (E.get('teile') or {}) and False\n", 'RUHE_AUSFALL_V1: Fehler der Regel, das Wasser wird kalt'),
+    ("setdefault('g_ruhe_fehl', jz_) >= RUHE_AUSFALL_S", "setdefault('g_ruhe_fehl', jz_) >= 0", 'RUHE_AUSFALL_V1: jeder Aussetzer eines Fuehlers startet sie'),
+    ("(getattr(self, 'automatik_aus', False) and not getattr(self, 'mensch_aus', True) and", "(False and", 'RUHE_AUSFALL_V1: in der Selbstsperre zaehlt das Laden als Hand'),
+    ("t - zn['g_ruhe_ohne'] < RUHE_AUSFALL_S", "False", 'RUHE_AUSFALL_V1: jeder Aussetzer des Fuehlers im Speicher startet sie'),
+    ("    zn['g_ruhe_ohne'] = None\n", "", 'RUHE_AUSFALL_V1: Aussetzer des Fuehlers zaehlen zusammen'),
+    ("z.get('g_ruhe_e') == self._entity() and ", "", 'RUHE_AUSFALL_V1: ein ausgetauschtes Geraet gilt als gefuehrt'),
+    ("            zustand.pop('g_ruhe_fehl', None)\n", "            pass\n", 'RUHE_AUSFALL_V1: Aussetzer zaehlen zusammen'),
+    ("                    and not getattr(self, 'mensch_aus', True))", "                    )", 'RUHE_AUSFALL_V1: wer sie ausschaltet, bekommt sie nicht aus'),
+    (".get(name) or {}).get('von') != 'Motor'\n        return motor_scharf_grund", ".get(name) or {}) is not None\n        return motor_scharf_grund", 'RUHE_AUSFALL_V1: die eigene Sperre gilt als Mensch, das Wasser wird kalt'),
+    ("        if sp.get('alle_aus'):\n            return False\n", "", 'RUHE_AUSFALL_V1: kaputte scharf-Datei gilt als Mensch'),
+    ("        if sp.get('not_aus') is not None:\n            return True\n        if sp.get('alle_aus')", "        if sp.get('alle_aus')", 'RUHE_AUSFALL_V1: Not-Aus zaehlt nicht als Mensch'),
+    ("        return motor_scharf_grund(name) is not None   # kein", "        return False   # kein", 'RUHE_AUSFALL_V1: ohne Eintrag'),
+    ("        if self._nur_technisch(erg, z0):", "        if False:", 'RUHE_AUSFALL_V1: die eigene Sperre stellt sie auf off'),
+    ("        if not darf and z0.pop('g_ruhe_t', None) is not None:", "        if False:", 'RUHE_AUSFALL_V1: das Aus eines Menschen wird vergessen'),
+    ("            if self.uebernahme and vor is not None:\n                zustand['g_ruhe_t'] = t", "            if False:\n                zustand['g_ruhe_t'] = t", 'RUHE_AUSFALL_V1: war nur das Geraet weg, gilt eine Hand als Home Assistant'),
+    ("        if self.uebernahme:\n            zustand['g_ruhe_t'], z", "        if True:\n            zustand['g_ruhe_t'], z", 'RUHE_AUSFALL_V1: auch wer nur zusieht, fuehrt'),
+    ("'geraet_aus_merk', 'ausfall'):", "'geraet_aus_merk'):", 'RUHE_AUSFALL_V1: ein uebersprungener Lauf vergisst es'),
     ("    if zu.get('urlaub') is True:\n        from basis", "    if False:\n        from basis", 'RUHE_AUS_V1: Urlaub'),
     ("    if T is None or e is None:\n        zn['g_boiler", "    if e is None:\n        zn['g_boiler", 'WARMWASSER_PLAN_V1: ohne Temperatur an'),
     ("T, e = ww.temperatur(werte, w.get('fuehler'), t)", "T, e = ww.temperatur(werte, w.get('fuehler'))", 'WARMWASSER_PLAN_V1: Fuehler schweigt'),

@@ -944,6 +944,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._pZeile.style.display = "none";
     const text = (r) => {
       const s = Math.round((Date.now() - t0) / 1000);
+      if (r && r.schritt === "laden") {
+        const mb = (x) => x.toFixed(1).replace(".", ",");
+        this._pText.textContent = "fertig gepackt, die Datei kommt aufs Handy \u2026 " + mb(r.mb) + (r.von ? " von " + mb(r.von) : "") + " MB";
+        return;
+      }
       this._pText.textContent = (r && r.schritt === "packen" ? "wird gepackt \u2026 " : r && r.schritt === "wartet" ? "ein anderes Protokoll ist noch in Arbeit, danach kommt dieses \u2026 " : "die App stellt das Protokoll zusammen, das kann ein paar Minuten dauern \u2026 ") + (s >= 60 ? Math.floor(s / 60) + " min " : "") + (s % 60) + " s";
     };
     let stand = null, fehl = 0;
@@ -964,12 +969,38 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (!inAndroidApp()) return r;
       // PROTOKOLL_BLOB_V1: die Android-App gibt eine Adresse an den Download-Dienst von Android, und der holt sie selbst noch einmal ("Unbekannter Fehler",
       // Echtfall 25.12.). Deshalb laedt die Seite die Datei selbst und bietet sie als Blob an; geht das nicht, bleibt der Link
-      const ende = new Promise((ok) => window.setTimeout(() => ok(r), 90000));   // haengt das Netz, bleibt der Link
-      const holen = fetch(r.pfad).then((x) => { if (!x.ok) throw new Error("HTTP " + x.status); return x.blob(); }).then((b) => Object.assign({ blob: b }, r), () => r);
-      return Promise.race([holen, ende]);
+      // Echtfall 26.12.: gepackt nach knapp 2 min, dann liefen 16 MB ueber eine langsame Leitung, und die Seite sagte weiter "stellt zusammen"
+      stand = { schritt: "laden", mb: 0, von: 0 };
+      text(stand);
+      const fertigUm = Date.now(), ab = new AbortController();
+      let ruhe = 0, wache = 0;   // Sekunden ohne Byte, gezaehlt: bei dunklem Bildschirm steht auch die Zaehlung
+      const holen = fetch(r.pfad, { signal: ab.signal }).then((x) => {
+        if (!x.ok) throw new Error("HTTP " + x.status);
+        ruhe = 0;
+        if (!x.body || !x.body.getReader) return x.blob();
+        const leser = x.body.getReader(), teile = [];
+        const von = x.headers.get("Content-Encoding") ? 0 : Number(x.headers.get("Content-Length")) || 0;   // packt ein Proxy, passt die Laenge nicht
+        let n = 0;
+        const weiter = () => leser.read().then((t) => {
+          if (t.done) {
+            if (von && n !== von) throw new Error("unvollstaendig");
+            return new Blob(teile).slice(0, n, "application/gzip");   // die Art gibt der App die Endung .gz
+          }
+          teile.push(t.value);
+          n += t.value.length;
+          ruhe = 0;
+          stand = { schritt: "laden", mb: n / 1e6, von: von / 1e6 };
+          return weiter();
+        });
+        return weiter();
+      }).then((b) => Object.assign({ blob: b }, r));
+      const still = new Promise((_ok, nein) => {   // 45 s lang kein Byte: dann bleibt der Link
+        wache = window.setInterval(() => { if ((ruhe += 1) > 45) nein(new Error("still")); }, 1000);
+      });
+      return Promise.race([holen, still]).catch(() => { ab.abort(); return r; }).then((e) => Object.assign({ um: fertigUm }, e)).finally(() => window.clearInterval(wache));
     }).then((r) => {
       const um = uhrzeit(new Date().toISOString());
-      this._pSeit = Date.now();
+      this._pSeit = r.um || Date.now();   // der Link gilt ab dem Packen, nicht ab dem Ende der Uebertragung
       this._pPfad = r.pfad;
       this._pDatei.href = r.pfad;
       this._pDatei.target = "_blank";
@@ -985,7 +1016,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       this._pFeld.hidden = true;
       this._pZeile.style.display = "";
       if (inApp()) {
-        this._pText.textContent = "Fertig gepackt " + um + " \u2013 jetzt auf \u201eDatei speichern\u201c tippen" + (r.blob ? ". Sie liegt danach unter \u201eDownloads\u201c, oft mit einem langen Zahlennamen: die neueste nehmen" : "");
+        this._pText.textContent = "Fertig gepackt " + um + " \u2013 jetzt auf \u201eDatei speichern\u201c tippen" + (inAndroidApp() && !r.blob ? ". Die \u00dcbertragung aufs Handy brach ab: klappt es nicht, den Link in Chrome \u00f6ffnen" : "") + (r.blob ? ". Sie liegt danach unter \u201eDownloads\u201c, oft mit einem langen Zahlennamen: die neueste nehmen" : "");
         return;
       }
       const a = document.createElement("a");

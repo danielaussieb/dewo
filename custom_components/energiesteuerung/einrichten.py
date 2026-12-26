@@ -602,7 +602,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         s_ = ((((k.data or {}).get('schutz') or {}).get('stellwege') or {}).get(x['stellweg'])) or {}
         G.append({'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': _op.umschalten(k.data, x), 'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
                   'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
-                  'steht': x.get('steht') is True, 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
     if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
         T = (await _op.schalt_test_holen(hass)).get('tests')
         for g in G:

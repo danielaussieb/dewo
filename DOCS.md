@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.58.0 (App) mit der Integration 1.55.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.59.0 (App) mit der Integration 1.56.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -255,8 +255,10 @@ viel warmes Wasser braucht. Du richtest das Ger&auml;t unter &bdquo;Ger&auml;t h
 
 - **Warmwasser-W&auml;rmepumpe:** Die App braucht den PV- oder SG-Eingang (ein Schalter in Home Assistant) oder die Betriebsart des Ger&auml;ts. Sie kann nur fr&uuml;her und w&auml;rmer laden. Dazwischen regelt sich das Ger&auml;t selbst, darum wird das Wasser nie
   k&auml;lter als ohne die App. Ein Temperatur-F&uuml;hler im Speicher ist gut, muss aber nicht sein. Meldet sich ein eingetragener F&uuml;hler drei Stunden nicht, l&auml;dt die App nicht vor.
-  Stell als gewohnte Betriebsart eine ein, in der das Ger&auml;t sein Wasser selbst warm h&auml;lt, nicht &bdquo;aus&ldquo;. Steht dort schon &bdquo;aus&ldquo;, schaltet die App es ein, sobald das Wasser zu k&uuml;hl wird, auch ohne Sonne; f&auml;llt die App aus,
-  bleibt es dann aber kalt.
+  Als gewohnte Betriebsart w&auml;hlst du die, in der es ohne Steuerung laufen w&uuml;rde. Hat das Ger&auml;t nur eine eingestellte Temperatur f&uuml;r alle Betriebsarten, zum Beispiel 70 Grad, ist das &bdquo;off&ldquo;: Die App schaltet es ein, sobald das Wasser
+  zu k&uuml;hl wird, auch ohne Sonne. F&auml;llt die App aus oder sperrt sie sich nach mehreren Abst&uuml;rzen selbst, stellt Home Assistant nach 10 bis 20 Minuten auf die Betriebsart zum Laden. Dann heizt das Ger&auml;t bis zu der Temperatur, die an ihm eingestellt ist, auch im Urlaub.
+  F&auml;llt Home Assistant oder der ganze Rechner aus, stellt niemand etwas: Das Ger&auml;t bleibt, wie es gerade steht. Schaltest du die Automatik des Ger&auml;ts selbst aus, geht es auf &bdquo;off&ldquo; und macht kein warmes Wasser. Hat sich die App selbst
+  gesperrt, geht das genauso: &bdquo;Automatik ausschalten&ldquo; beim Ger&auml;t. L&auml;uft die App gar nicht, stellt Home Assistant es einmal an; schaltest du es danach am Ger&auml;t aus, bleibt es aus.
 - **Elektroboiler:** Die App braucht einen Schalter davor, der seinen Strom aush&auml;lt, und einen Temperatur-F&uuml;hler im Speicher. Lass den Schalter bei einem fest angeschlossenen Boiler von einer Elektrofachkraft einbauen. Stell den Regler am
   Boiler etwas h&ouml;her als bisher, zum Beispiel 10 Grad. Die App sperrt den Boiler, solange das Wasser warm genug ist, und gibt ihn frei, sobald es unter die gewohnte Temperatur f&auml;llt. F&auml;llt die App oder der F&uuml;hler aus, bleibt der Boiler an.
 - **Verbrauch:** Wie viel ihr wann verbraucht, lernt die App aus dem Strom des Ger&auml;ts und der Temperatur. Bis dahin rechnet sie mit den Personen im Haushalt.

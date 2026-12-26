@@ -94,13 +94,13 @@ DOM_ZAHL = ['number', 'input_number']
 # aus der Liste, die Home Assistant fuer sie nennt (select/input_select: options, water_heater: operation_list). Rueckweg: sed -i 's/^BETRIEBSART = True/BETRIEBSART = False/' geraet_flow.py
 BETRIEBSART = True
 DOM_BETRIEBSART = ['select', 'input_select', 'water_heater']
-BA_WEG = ('vacation', 'away', 'holiday', 'urlaub', 'abwesend', 'ferien')   # RUHE_AUS_V1: auch darin haelt es das Wasser nicht warm
 BA_OPTIONEN_MAX = 30
 BA_ENTITY = 'Betriebsart in Home Assistant (Auswahl oder Warmwasserbereiter)'
 GEWAEHLT = 'Vorgew\u00e4hlt: %s. Passt das nicht? Tippen durchsucht alles.'   # GEWAEHLT_V1: das Feld selbst zeigt nur die Kennung
 WAHL_LEER = 'Gibt es passende Vorschl\u00e4ge, stehen sie oben. Tippen durchsucht alles.'
 BA_HINWEIS = ' Dr\u00fcck danach auf OK: Dann stehen seine Betriebsarten zur Wahl.'
-BA_NORMAL = 'Gewohnte Betriebsart (gilt ohne die App)'
+BA_NORMAL = 'Gewohnte Betriebsart (gilt, wenn die App nichts schaltet)'
+BA_KEINE = '-'   # RUHE_AUSFALL_V1: eine freiwillige Stufe laesst sich wieder abwaehlen
 BA_STUFE = {'wp': 'Betriebsart bei \u00dcberschuss (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart bei viel \u00dcberschuss (mit Heizstab)'}
 # LEISTUNG_V1 (21.12.2026, Katalog Vorlage heizstab_stufenlos): schalten.art leistung -- eine Zahl traegt die Leistung (W, kW oder %). Gefragt wird die
 # Einheit nur, wenn die gewaehlte Zahl in Home Assistant keine davon nennt. BEZUG_V1: rechnet ein Geraet seinen eigenen Verbrauch heraus (ueberschuss
@@ -210,6 +210,7 @@ WA_GRENZEN = {'liter': (30, 2000), 'personen': (1, 20), 'eigen_c': (35, 70), 'ho
 WA_LITER = 'Gr\u00f6\u00dfe des Speichers (Liter)'
 WA_PERSONEN = 'Personen im Haushalt'
 WA_EIGEN = {'heben': 'So warm h\u00e4lt das Ger\u00e4t das Wasser von selbst (\u00b0C)', 'sperren': 'So warm stand der Regler am Boiler bisher (\u00b0C)'}
+WA_EIGEN_RUHE = 'So warm macht die App das Wasser auch ohne Sonne (\u00b0C)'   # RUHE_AUSFALL_V1: gewohnt "off", das Ger\u00e4t heizt nie von selbst
 WA_HOCH = {'heben': 'Mit Sonne oder billigem Strom heizen bis (\u00b0C)', 'sperren': 'So warm steht der Regler am Boiler jetzt (\u00b0C)'}
 WA_FUEHLER = 'Temperatur-F\u00fchler im Speicher'
 WA_NETZ = 'Auch billigen Netzstrom nehmen'
@@ -222,6 +223,8 @@ WA_WIE = {'heben': 'Damit plant die App mehrere Tage voraus; die Zahlen sind nur
                    'Ob es dabei auch einen Heizstab einschaltet, steht in seiner Anleitung; dann lass den Netzstrom besser aus.',
           'sperren': 'Stell den Regler am Boiler etwas h\u00f6her als bisher, zum Beispiel 10 Grad. Dann kann die App bei Sonne oder billigem Strom auf Vorrat laden. Sonst h\u00e4lt sie den Boiler nur so warm, wie du es gewohnt warst: '
                      'K\u00e4lter wird es nicht. Wie viel ihr verbraucht, lernt sie selbst; die Personen z\u00e4hlen nur f\u00fcr die ersten Tage. F\u00e4llt die App aus, bleibt der Boiler an.'}
+WA_WIE_RUHE = ('Damit plant die App mehrere Tage voraus; die Zahlen sind nur ein Vorschlag. Wie viel ihr verbraucht, lernt sie selbst; die Personen z\u00e4hlen nur f\u00fcr die ersten Tage. '
+               'In \u201e%s\u201c heizt das Ger\u00e4t nicht. Darum h\u00e4lt die App das Wasser warm, auch ohne Sonne. F\u00e4llt die App aus, stellt Home Assistant das Ger\u00e4t auf \u201e%s\u201c.')
 WA_STUFE = {'wp': 'Betriebsart zum Laden (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart mit Heizstab (nur gegen Legionellen)'}
 WA_MODUS = {'eingang': 'Die App schlie\u00dft den Eingang in den Stunden, die sie zum Laden aussucht. Dazwischen regelt die W\u00e4rmepumpe ihr Warmwasser selbst.',
             'betriebsart': 'Zum Laden stellt die App die Betriebsart um, danach wieder zur\u00fcck auf die gewohnte. Stellst du sie von Hand um, l\u00e4sst die App sie eine Zeit lang in Ruhe.'}
@@ -1138,7 +1141,7 @@ def felder_schalten(g, V):
             vst = _l(_d(vs['schalten']).get('stufen'))
             for i, x in enumerate(vst):
                 w_ = ist.get(_d(x).get('id'))
-                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst), _wasser_neu(g, V)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O],
+                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst), _wasser_neu(g, V)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O] + ([] if i == 0 else [(BA_KEINE, 'Keine')]),
                           'vor': w_ if w_ in O else None, 'pflicht': i == 0})
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1
         K0 = (_l(sch.get('kontakte')) or [None])[0]
@@ -1164,7 +1167,7 @@ def felder_schalten(g, V):
         w = _l(le.get('w')) if isinstance(le.get('w'), list) else [le['w']] if _zahl(le.get('w')) is not None else []
         wv = _l(lv.get('w'))
         for i in range(max(len(vk), 1)):
-            L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
+            L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else 'Leistung des Heizstabs dazu (W)' + OPT if _wasser_neu(g, V) and i == 1 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
                              pflicht=(i == 0), lo=lo if i == 0 else 0, hi=100000, einheit='W'))
     elif lv.get('art') == 'fest':
         mehrere = len(_l(_d(vs['schalten']).get('kontakte'))) > 1
@@ -1451,7 +1454,7 @@ def felder_ww_speicher(g, V):   # WARMWASSER_PLAN_V1
         w['eigen_c'] = min(w['eigen_c'], _wert_vor(soll)[0])
     hoch = soll if _wert_vor(soll)[0] is not None or _wert_vor(soll)[1] else w.get('hoch_c')
     L = [_f_zahl('wa_liter', WA_LITER, w['liter'], lo=WA_GRENZEN['liter'][0], hi=WA_GRENZEN['liter'][1], einheit='l'), _f_zahl('wa_personen', WA_PERSONEN, w['personen'], lo=WA_GRENZEN['personen'][0], hi=WA_GRENZEN['personen'][1], ganz=True),
-         _f_zahl('wa_eigen', WA_EIGEN[art], w['eigen_c'], lo=WA_GRENZEN['eigen_c'][0], hi=WA_GRENZEN['eigen_c'][1], einheit='\u00b0C')]
+         _f_zahl('wa_eigen', WA_EIGEN_RUHE if _satz.ruhe_aus(g) else WA_EIGEN[art], w['eigen_c'], lo=WA_GRENZEN['eigen_c'][0], hi=WA_GRENZEN['eigen_c'][1], einheit='\u00b0C')]
     L += _f_wert('wa_hoch', WA_HOCH[art], hoch, hoch if ist_verweis(hoch) and hoch.get('entity') else 0, *WA_GRENZEN['hoch_c'], '\u00b0C')
     L.append(_f_ent('wa_fuehler', WA_FUEHLER + ('' if art == 'sperren' else OPT), w.get('fuehler') or f0, DOM_FUEHLER, pflicht=art == 'sperren'))
     if not _d(V.get(g.get('vorlage'))).get(OHNE_PV_HAUS):   # ohne PV bliebe sonst nichts
@@ -1512,7 +1515,7 @@ def _pruefe_feld(f, w, lies, F):
     if f['art'] == 'wahl':
         if w not in [o[0] for o in f['optionen']]:
             F[f['id']] = 'pflicht'; return None
-        return w
+        return None if w == BA_KEINE and f['id'].startswith('ba_stufe_') and not f['pflicht'] else w
     if f['art'] == 'bool':
         return w is True
     return str(w).strip() or None
@@ -1595,8 +1598,6 @@ def nimm_schalten(g, V, W, F):
                 gesehen.add(w_)
                 S.append({'id': _d(x).get('id'), 'wert': w_})
             sch['stufen'] = S
-            if _satz.ruhe_aus(g) and len([o for o in _l(_d(_d(V.get(g.get('vorlage'))).get('_ba_optionen')).get('optionen')) if str(o).strip().lower() not in _satz.AUS_WORTE + BA_WEG]) > 1:   # RUHE_AUS_V1
-                F.setdefault('ba_normal', 'ruhe_aus')
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1: der Knopf als einziger Kontakt 'start', der Status mit den Zustaenden des Katalogs
         vk = _l(_d(vs['schalten']).get('kontakte')) or [{'id': 'start', 'entity': None, 'ziel': None}]
         sch['kontakte'] = [dict(_kopie(_d(vk[0])), entity=W.get('fs_knopf'))] if W.get('fs_knopf') else []
@@ -2458,6 +2459,8 @@ class AssistentMixin:
                     if modi_:
                         _waerme(g, _vs(g, self._V))['cop'] = 3 if {'cool', 'heat_cool'} & set(map(str, modi_)) else 1
                     self._nochmal = {'ziel'}   # die Art der Heizung sieht der Mensch, auch wenn er die Seite schon hatte
+                if sid == 'ww_speicher' and self._aendern and not _wasser_neu(self._g, self._V):   # wer hier erst zu planen anfaengt, bekommt auch die Fragen danach
+                    self._nochmal = {'ww_zeiten', 'ww_legio'}
                 self._g = g
                 if sid == 'schalten' and _d(g.get('schalten')).get('art') == 'fernstart':   # PROGRAMM_FRAGE_V1
                     self._g = dict(g, schalten=_prog.ergaenzen(g['schalten'], self._fs()))
@@ -2563,10 +2566,16 @@ class AssistentMixin:
             return self._g, nimm_aendern(sid, self._g, self._V, L, E, W, F, self._lies, self._urs)[1]
         return NIMM[sid](self._g, self._V, W, F)
 
+    def _ww_wie(self):
+        if _satz.ruhe_aus(self._g):   # RUHE_AUSFALL_V1
+            s_ = self._g['schalten']
+            return WA_WIE_RUHE % (s_['normal'], _d((_l(s_.get('stufen')) or [None])[0]).get('wert') or 'Laden')
+        return WA_WIE[wasser_vorlage(self._g.get('vorlage')) or 'heben']
+
     def _platz(self, sid, L, eingabe):
         """die Platzhalter im Text ueber den Feldern."""
         if sid == 'ww_speicher':
-            return {'wie': WA_WIE[wasser_vorlage(self._g.get('vorlage')) or 'heben']}
+            return {'wie': self._ww_wie()}
         if sid not in ('schalten', 'ziel'):
             return {}
         from . import config_flow as _cf

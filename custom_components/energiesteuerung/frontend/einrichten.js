@@ -783,7 +783,7 @@ class Einrichtung extends HTMLElement {
     if (g.test === "laeuft") return ["fehlt", "Test l\u00e4uft", "Danach geht es weiter"];
     if (g.steht) return ["fehlt", "schaltet nicht", g.stand];
     if (g.art === "an") return ["fertig", "an", this._u.nur_zeigen ? "Geplant, schaltet noch nicht" : w ? "Eingeschaltet. Bis die App \u00fcbernimmt, vergehen wenige Minuten" : g.fehlt ? "Schaltet nach Plan. Das Programm kannst du noch w\u00e4hlen" : "Schaltet nach Plan"];
-    if (g.art === "aus") return ["aus", this._u.nur_zeigen ? "zeigt nur an" : g.hand ? "ausgeschaltet" : "aus", this._u.nur_zeigen ? "Schaltet erst nach \u201eAb jetzt stellen\u201c" : "L\u00e4uft nach der eigenen Regelung, die App plant nur"];
+    if (g.art === "aus") return ["aus", this._u.nur_zeigen ? "zeigt nur an" : g.hand ? "ausgeschaltet" : "aus", this._u.nur_zeigen ? "Schaltet erst nach \u201eAb jetzt stellen\u201c" : g.ruht ? "Steht auf \u201e" + g.ruht + "\u201c und macht kein warmes Wasser, bis du sie einschaltest" : "L\u00e4uft nach der eigenen Regelung, die App plant nur"];
     return ["fertig", g.art === "rat" ? "Tipp" : "gemessen", g.art === "rat" ? "Die App nennt nur die beste Zeit" : g.ding ? "Antippen, um es steuern zu lassen" : "Wird nur gemessen"];
   }
   _automatik(I, g, name) {   // AUTOMATIKEN_V1: Test und Schalter eines Geraets an einer Stelle

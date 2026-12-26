@@ -74,6 +74,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
+from .basis import geraet_satz as _satz   # RUHE_AUSFALL_V1
 from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
 from . import uebernommen as ue   # UEBERNOMMEN_V1
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
@@ -411,6 +412,7 @@ def geraete_wahl(zustand, standort, jetzt=None):
     """zustand (GET zustand) + standort (GET standort) -> [{stellweg, id, name, quelle, scharf, steller, profil, zahl, test, block}] in der Reihenfolge
     des Zustands. quelle: das Feld des Motors, sonst app, wenn die id im Overlay steht, sonst basis. block: der Block GERAET aus dem Overlay (nur app)."""
     O = {_d(x).get('id'): _d(x) for x in _l(_d(_d(standort).get('overlay')).get('dinge_dazu'))}
+    S = _d(_d(_d(zustand).get('schutz')).get('stellwege'))
     out = []
     for sw, e in _d(_d(zustand).get('geraete')).items():
         e = _d(e)
@@ -422,6 +424,8 @@ def geraete_wahl(zustand, standort, jetzt=None):
                     'scharf': e.get('scharf') is True, 'steller': e.get('steller'), 'profil': bool(e.get('profil')),
                     'zahl': _zahl(e.get('basis')) is not None, 'test': _d(e.get('test')).get('phase'),
                     'block': _kopie(_d(O.get(i)).get('geraet')) if q == 'app' and isinstance(_d(O.get(i)).get('geraet'), dict) else None})
+        if out[-1]['block'] and not out[-1]['scharf'] and (_zahl(e.get('ausfall_s')) is not None or _d(S.get(sw)).get('von') == 'Motor' and ruht_auf(out[-1]['block'])):   # RUHE_AUSFALL_V1: die App hat sich selbst gesperrt und laesst sie laden
+            out[-1]['laedt'] = True
         pr_ = _d(e.get('probe'))
         if PROBE_ANZEIGE and _d(pr_.get('kanal')).get('phase') in PROBE_PHASEN_ANZEIGE and isinstance(pr_.get('klartext'), str) and pr_['klartext'].strip():
             out[-1]['probe'] = pr_['klartext'].strip()[:120]   # PROBE_ANZEIGE_V1
@@ -480,11 +484,18 @@ def geraete_liste(zustand, standort):
     return L + waisen
 
 
+def ruht_auf(block):
+    """RUHE_AUSFALL_V1: die gewohnte Betriebsart einer Warmwasser-Waermepumpe, die darin gar nicht heizt, sonst None. Rein."""
+    return str(_d(_d(block).get('schalten')).get('normal')) if _satz.ruhe_aus(_d(block)) else None
+
+
 def laeuft_nach(x):
     """LAEUFT_NACH_V1 (P1-C28): was die App eingeschaltet hat, schaltet sie nach dem Ausschalten der Automatik noch selbst aus, aber erst nach der Mindestlaufzeit
     (treiber_geraet.py nachsorge B). Der Satz dazu, sonst ''. Rein."""
     b = _d(x.get('block'))
     s = _d(b.get('schalten'))
+    if ruht_auf(b):   # RUHE_AUSFALL_V1
+        return ' Das Ger\u00e4t geht auf \u201e%s\u201c und macht dann kein warmes Wasser, bis du es selbst umstellst oder die Automatik wieder einschaltest.' % ruht_auf(b)
     if s.get('art') != 'schalter' or s.get('normal') != 'aus' or not (_zahl(_d(b.get('schutz')).get('min_lauf_min')) or 0) > 0:
         return ''
     return ' L\u00e4uft es gerade, weil die App es eingeschaltet hat, schaltet sie es nach seiner Mindestlaufzeit noch aus.'
@@ -530,6 +541,8 @@ def aktionen(x):
     if x.get('ansehen'):   # SCHALT_TEST_ANZEIGE_V1: es gibt einen Test zum Ansehen
         A.append('test_ansehen')
     A.append('scharf_aus' if x['scharf'] else 'scharf_an')
+    if x.get('laedt'):   # RUHE_AUSFALL_V1: erst ein Mensch schaltet sie ganz aus
+        A.append('scharf_aus')
     if x['quelle'] == 'app' and not x['scharf']:
         A.append('zuruecksetzen' if x.get('basis') else 'entfernen')
     if x.get('block') is not None and not x['scharf']:

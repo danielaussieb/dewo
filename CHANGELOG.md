@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.56.0 (Integration) und 0.59.0 (App)
+
+- **Warmwasser-W&auml;rmepumpe mit &bdquo;off&ldquo;:** Als gewohnte Betriebsart geht jetzt auch &bdquo;off&ldquo;. Das passt, wenn am Ger&auml;t nur eine Temperatur f&uuml;r alle Betriebsarten eingestellt ist. Die App h&auml;lt das Wasser dann selbst warm, auch ohne Sonne. F&auml;llt die App aus, stellt Home Assistant das Ger&auml;t auf die Betriebsart zum Laden, damit das Wasser nicht kalt wird.
+- **Warmwasser einrichten:** Die Betriebsart mit Heizstab l&auml;sst sich wieder abw&auml;hlen. Wer ein &auml;lteres Ger&auml;t erstmals vorausplanen l&auml;sst, wird jetzt auch nach den Zeiten und dem Schutz gegen Legionellen gefragt.
+- **Protokoll am Handy:** Beim &Uuml;bertragen siehst du, wie viel schon da ist. Kommt 45 Sekunden lang nichts, bricht es ab und sagt es.
+
 ## 1.55.0 (Integration) und 0.58.0 (App)
 
 - **Zahnrad an jeder Kachel:** Es f&uuml;hrt jetzt gleich zu den Einstellungen genau dieses Teils: vom Puffer zum Puffer, von der Solaranlage zur Solaranlage, vom Ger&auml;t zum Ger&auml;t. Gibt es dort nichts einzustellen, steht kein Zahnrad da.

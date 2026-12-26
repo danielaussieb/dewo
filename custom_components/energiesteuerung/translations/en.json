@@ -448,7 +448,6 @@
         "braucht_messung": "Without a power reading the app cannot tell when the device has finished. If your plug does not measure: close this window, start again and pick \u201cNur empfehlen\u201d (recommend only).",
         "watt": "That would be very little. Please enter watts, for example 3500 instead of 3.5.",
         "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty.",
-        "ruhe_aus": "The device does not heat at all in this mode, so the water would get cold. Choose the one in which it keeps its water warm by itself.",
         "wa_unter": "This must be at least as warm as what the device keeps by itself.",
         "wa_ueber": "It cannot be warmer than the highest temperature of the tank.",
         "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before."
@@ -899,7 +898,6 @@
       "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
       "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more.",
       "evcc_schon_da": "Home Assistant already knows evcc. Those values are used, a second connection is not needed.",
-      "ruhe_aus": "The device does not heat at all in this mode, so the water would get cold. Choose the one in which it keeps its water warm by itself.",
       "wa_unter": "This must be at least as warm as what the device keeps by itself.",
       "wa_ueber": "It cannot be warmer than the highest temperature of the tank.",
       "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before."
