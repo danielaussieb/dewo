@@ -31,6 +31,8 @@ from homeassistant.helpers.data_entry_flow import _BaseFlowManagerView
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
+from .basis import geraet_satz as _satz
+
 LOGGER = logging.getLogger(__name__)
 
 DOMAIN = 'energiesteuerung'
@@ -47,7 +49,7 @@ EVCC_PLATZ, EVCC_FRIST_S = {'auto': 'auto', 'hausakku': 'hausakku', 'sg_ready': 
 LAEDT_S = 20                        # LAEDT_NEU_V1: so lange wartet die Seite, wenn sich die Integration gerade neu laedt
 VOR_S = 240                         # SUCHE_MERKEN_V1: etwas kuerzer, als die Suche gilt (basis/anlage.py SUCHE_S)
 FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
-SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
+SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis', 'umstellen_lauf')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
 ABGELEHNT = ('abgelehnt', 'rechenfehler', 'schreibfehler', 'app_antwortet_nicht')   # nichts gespeichert: die Eingaben bleiben stehen
 NACH_SCHREIBEN = ('aus', 'wieder')   # hier hat die App schon etwas geaendert: ein Nein beendet den Weg wie im Dialog, der Text nennt, was aus ist
 ANDERE_SEITE = ('nr', 'rolle', 'titel', 'gruppe', 'teil')   # derselbe Schritt, aber eine andere Seite (Flaeche 2, der naechste Sensor)
@@ -379,6 +381,7 @@ def _preisbild_dazu(flow):
 
 async def _seite_json(hass, s, r, sprache, abgelehnt=None):
     """eine Seite mit fertigen Texten. Texte kommen aus denselben Uebersetzungen wie im Dialog."""
+    from . import kern as _kern
     kat = {'neu': 'config_subentries', 'haus': 'config'}.get(s.art, 'options')
     T = await async_get_translations(hass, sprache, kat, [DOMAIN])
     vor = 'component.%s.%s.' % (DOMAIN, kat) + (TYP + '.' if s.art == 'neu' else '')
@@ -420,6 +423,8 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
                 f['pflicht'] = True
             if f['name'] in (getattr(s.flow, '_wichtig', None) or ()) or f['name'] in (getattr(s.flow, '_an_wichtig', None) or ()):   # PFLICHT_EHRLICH_V1: "Pflicht" steht nur, wo es ohne Antwort nicht weitergeht
                 f['wichtig'] = True
+            if sid != 'regeln' and f['name'].startswith(tuple(w_[0] for w_ in _kern.ANGABEN_WAHL.values())):   # FELD_LEER_V1: eine Auswahl, die auch ohne Antwort weitergeht -- die Seite zeigt den Weg zurueck auf "nichts gewaehlt"
+                f['leerbar'] = True
             if f['name'] in (getattr(s.flow, '_an_angenommen', None) or ()):   # ANGABE_FEHLT_V1: am Feld, nicht nur unter "Mehr dazu"
                 f['angenommen'] = True
         aus['felder'] = F
@@ -432,10 +437,14 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         if getattr(s.flow, '_evcc_z', None):   # EVCC_DIREKT_V1: in Home Assistant gibt es diese Werte erst nach dem Uebernehmen
             aus['dazu'] = {e: {k: v for k, v in z.items() if k in ('entity_id', 'state', 'attributes')} for e, z in s.flow._evcc_z.items()}   # noqa: SLF001
         gr = getattr(s.flow, 'grenzen', None) or {}
+        t_ = getattr(s.flow, 'titel', None)
+        if sid == 'ziel' and t_:   # ELEKTROHEIZUNG_V1
+            aus['titel'], aus['text'] = t_
         if sid == 'uebernehmen':
             aus['plan'] = getattr(s.flow, 'plan', None)   # UEBERNOMMEN_V1: was sich aendert und was dabei geschieht, fuer die Karten
         if sid == 'satz':
             aus['kurz'] = getattr(s.flow, 'kurz', None) or []
+            aus['heizt'] = _satz.ist_elektroheizung(getattr(s.flow, '_g', None))   # ELEKTROHEIZUNG_V1
         aus['regeln'] = bool(getattr(s.flow, 'regeln', False))   # FRIST_REGEL_V1: nimmt das Feld mehrere Zeiten?
         aus['still'] = list(getattr(s.flow, 'still', None) or [])   # STILL_V1: belegt und f\u00fcr diese Wahl ohne Wirkung -- die Seite zeigt es nicht
         for f in F:
@@ -521,7 +530,7 @@ def pv_block(_kern, KAT, KW, wahl, Z, sicht=None):
     D, W, q = _kern.dach_lesen(KAT, KW), _kern.wr_lesen(KAT, KW), next((w for w in ((wahl or {}).get(k) for k in _kern.DACH_PROGNOSE) if w), None)
     q = q[0] if isinstance(q, list) and q else q
     return {'flaechen': [{'id': 'f%d' % (i + 1), 'name': _kern.dach_heisst(d, i + 1), 'text': flaeche_kurz(_kern._zahl_text, d), 'wr': _kern.wr_heisst(W, d['wr']) if d.get('wr') else None, 'mess': [e for e in _kern.dach_mess(d.get('mess')) if e in (Z or {})], 'schnee': SF.get(i)} for i, d in enumerate(D)],
-            'wr': [{'id': 'w%d' % n, 'name': _kern.wr_heisst(W, n), 'text': _kern.wr_text(W, D, n), 'mess': w['mess'] if w['mess'] in (Z or {}) else None} for n, w in W.items()], 'mehr': len(D) < _kern.dach_max(KAT), 'hoechstens': _kern.dach_max(KAT),
+            'wr': [{'id': 'w%d' % n, 'name': _kern.wr_heisst(W, n), 'text': _kern.wr_text(W, D, n), 'mess': w['mess'] if w['mess'] in (Z or {}) and w.get('akku') != 1 else None} for n, w in W.items()], 'mehr': len(D) < _kern.dach_max(KAT), 'hoechstens': _kern.dach_max(KAT),
             'alle': _kern._zahl_text(KW['pv_wr_kw']) if isinstance(KW.get('pv_wr_kw'), (int, float)) and 0 < KW['pv_wr_kw'] < 1000 and not _kern.wr_genau(KAT, KW) else None,
             'quelle': {_kern.PROGNOSE_APP: 'app', _kern.PROGNOSE_EVCC: 'evcc'}.get(q) or str((((Z or {}).get(q) or {}).get('attributes') or {}).get('friendly_name') or q) if q else None}
 
@@ -697,14 +706,15 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         return {'state': z.state, 'attributes': dict(z.attributes)} if z is not None else None
     steht = angehalten(k.data)
     halt = {sw for sw, p in ((await _ue.lesen(hass)).get('pause') or {}).items() if p.get('grund')}   # hier nur der gemerkte Grund: die Sperre nach einem Absturz verlangt keinen Test
-    G = []
+    G, bloecke = [], {}
     for x in _op.geraete_liste(k.data, st if st.get('ok') else {}):
+        bloecke[x['stellweg']] = x.get('block')
         sch = (x.get('block') or {}).get('schalten')
         K = (sch.get('kontakte') or [None])[0] if isinstance(sch, dict) and sch.get('art') == 'fernstart' else None
         s_ = ((((k.data or {}).get('schutz') or {}).get('stellwege') or {}).get(x['stellweg'])) or {}
         G.append({'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': _op.umschalten(k.data, x), 'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
-                  'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
-                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
+                  'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'gruppe': _teile.geraet_gruppe(x.get('block')), 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
+                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else [], 'heizt': _satz.ist_elektroheizung(x.get('block'))})
     if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
         T = (await _op.schalt_test_holen(hass)).get('tests')
         for g in G:
@@ -780,6 +790,9 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')
     if 'kabel' in strom and 'wallbox' not in strom:   # ohne Wallbox heisst der Teil, wie er ist
         haus = [dict(x, name=x['name'].replace('Auto an der Wallbox', 'Auto am Ladekabel')) for x in haus]
+    wp_an = any(g['id'] == 'sg_ready' and g['art'] == 'an' for g in G)   # nur dann haelt der Plan Sonne fuer sie frei
+    for g in G:
+        g['was'] = _teile.was_automatik(g['id'], bloecke.get(g['id']), {x['platz'] for x in haus} - (set() if wp_an else {'waermepumpe'}))   # WAS_V1
     # TEILE_V1, UEBERNOMMEN_V1: je Teil ein Zustand; was angehalten ist und was zuletzt uebernommen wurde
     u = await _ue.lesen(hass)
     sws = ((k.data or {}).get('schutz') or {}).get('stellwege') or {}

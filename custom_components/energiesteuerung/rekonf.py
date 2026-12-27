@@ -406,6 +406,20 @@ def kennwerte_geaendert(S, stand, antworten, leer=()):
     return S
 
 
+LEER_ROLLEN = 'leer.rollen'   # FELD_LEER_V1: Antwort im Entwurf: die Rollen, die der Mensch geleert hat, mit Komma
+
+
+def leer_gespeichert(Q, st, wahl, KAT):
+    """FELD_LEER_V1 (26.12.2026), rein: was der Mensch geleert hat -> {Rolle}: in der Einrichtung (Q = Entwurf oder GET standort: Antwort leer.rollen) oder unter Konfigurieren (Overlay
+    der App: Rolle null). Was heute wieder einen Wert hat (wahl), zaehlt nicht."""
+    A = (Q or {}).get('antworten') if isinstance(Q, dict) else None
+    L = set(str((A if isinstance(A, dict) else {}).get(LEER_ROLLEN) or '').split(','))
+    ov = (st or {}).get('overlay') if isinstance(st, dict) else None
+    R = ov.get('rollen') if isinstance(ov, dict) else None
+    L |= {k for k, w in (R if isinstance(R, dict) else {}).items() if w is None}
+    return {k for k in L if k in KAT['eintraege'] and not (wahl or {}).get(k)}
+
+
 def fehlt_gespeichert(Q, KAT):
     """FEHLT_HIER_V1: fehlt_hier (Entwurf oder GET standort) -> set der Rollen des Katalogs, sonst leer."""
     L = (Q or {}).get('fehlt_hier') if isinstance(Q, dict) else None

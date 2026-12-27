@@ -49,6 +49,64 @@ def _vt_absicht_fehler_schreiben(grund, version=None, anlage=None):   # ABSICHT_
     return ' . '.join(teile)
 
 
+NEUSTART_ABSICHT = True   # NEUSTART_ABSICHT_V1 (26.12.2026): Rueckweg sed -i 's/^NEUSTART_ABSICHT = True/NEUSTART_ABSICHT = False/' ~/verteiler.py -- jeder Lauf ohne Plan ueberschreibt die Absicht
+NEUSTART_ABSICHT_S = 600.0       # so lange nach dem Start von Home Assistant fehlen noch Werte
+NEUSTART_ABSICHT_MIN = 30.0      # aelter gilt sie auch den Treibern nicht mehr (basis/treiber.py FRISCH_MIN): bleibt Home Assistant weg, geht alles in die Grundstellung wie bisher
+
+
+def absicht_bleibt(pfad, ha, jetzt_s, seit=None):
+    """NEUSTART_ABSICHT_V1: faellt ein Neustart von Home Assistant in den Lauf, gibt es keinen Plan -- die FEHLER-Absicht stellte dann alle Geraete fuer 1 bis 3 Minuten in die
+    Grundstellung und gleich wieder zurueck (Waermepumpe aus und an). In diesem einen Fall bleibt die letzte gute Absicht liegen, mit ihrem alten Zeitstempel. -> Grund oder
+    None (ueberschreiben wie bisher). seit: seit wann HA verbunden ist (Unix-Sekunden, von der App; auch nach einem Neustart nur der App). Nie die Absicht einer Anlage, die sich
+    seither geaendert hat. Stellwege, deren Zeilen frueher enden, gehen frueher als nach 30 min in die Grundstellung. Wirft nie."""
+    try:
+        with open(pfad, encoding='utf-8') as fh:
+            a = json.load(fh)
+        t_ = dt.datetime.fromisoformat(str(a['stand']))
+        gut = all(str(a.get(k_)) == 'OK' or str(a.get(k_)).startswith('OK ') for k_ in ('status', 'plan_status')) and t_.tzinfo is not None
+        if not NEUSTART_ABSICHT or not gut or not -300.0 <= jetzt_s - t_.timestamp() <= NEUSTART_ABSICHT_MIN * 60:
+            return None
+        if os.path.getmtime(os.path.join(_VT_ANLAGE.ordner(), 'anlage.json')) >= t_.timestamp():
+            return None
+        if getattr(ha, 'weg', False) is True:
+            return 'Home Assistant antwortet nicht'
+        try:
+            if 0 <= jetzt_s - float(seit) < NEUSTART_ABSICHT_S:
+                return 'Home Assistant ist gerade erst gestartet'
+        except (TypeError, ValueError):
+            pass
+        try:
+            x = ha.r.get(ha.url + '/api/config', headers=ha.h, timeout=5)
+            if x.status_code >= 500:
+                return 'Home Assistant antwortet nicht'
+            return 'Home Assistant startet gerade' if x.status_code == 200 and str(x.json().get('state') or 'RUNNING') != 'RUNNING' else None
+        except ha.r.exceptions.RequestException:
+            return 'Home Assistant antwortet nicht'
+    except Exception:
+        return None
+
+
+def absicht_blind(pfad, neu, ha, jetzt_s, seit=None):
+    """NEUSTART_ABSICHT_V1: gleich nach dem Start von Home Assistant antwortet es schon, Geraete fehlen aber noch. Der Plan daraus steht auf OK und stellte sie doch um (Akku halten ->
+    frei, Waermepumpe gesperrt). Fehlt in der neuen Absicht etwas, das in der letzten guten noch da war, bleibt die alte liegen, und der Lauf endet mit rc 2: die Kette laeuft bald noch einmal.
+    -> was fehlt, oder None. Was schon vorher fehlte, aendert nichts. Wirft nie."""
+    try:
+        if not absicht_bleibt(pfad, ha, jetzt_s, seit):
+            return None
+        with open(pfad, encoding='utf-8') as fh:
+            alt = json.load(fh)
+        ok_ = lambda x: isinstance(x, dict) and str(x.get('status')).startswith('OK')
+        def fehlt_(a):   # die Teile des Status, die einen Ausfall nennen, ohne Zahlen
+            t_ = ''.join(c_ for c_ in str(a.get('plan_status')) if not c_.isdigit()).replace(' . ', ' \u00b7 ').replace('; ', ' \u00b7 AUSFALL: ').replace('unknown', 'unavailable')
+            return [x.strip() for x in t_.split(' \u00b7 ') if 'AUSFALL' in x or x.strip().startswith('Der Ladestand ')]
+        if not ok_(neu):
+            return 'Plan nicht OK'
+        weg_ = [n_ for n_, s_ in (alt.get('stellwege') or {}).items() if ok_(s_) and not ok_((neu.get('stellwege') or {}).get(n_))]
+        return (', '.join(weg_ + [x for x in fehlt_(neu) if x not in fehlt_(alt)]))[:160] or None
+    except Exception:
+        return None
+
+
 _VT_HEIM = os.path.dirname(os.path.realpath(globals().get('__file__') or os.path.join(os.path.expanduser('~'), 'verteiler.py')))
 _VT_ANLAGE_PY = next((p_ for p_ in (os.path.join(_VT_HEIM, 'basis', 'anlage.py'), os.path.join(os.path.expanduser('~'), 'basis', 'anlage.py')) if os.path.isfile(p_)), None)
 try:   # ABSICHT_FEHLER_V1 (V129): ohne basis/anlage.py endet der scharfe Lauf ohne Plan -- die Absicht sagt FEHLER (nur die Datei: ohne Katalog keine Entity)
@@ -74,7 +132,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V175'   # V175 (26.12.2026, Paket 62, auf V174): Schnee je Modulflaeche mit Messwert je Flaeche (PV_SCHNEE), Angaben fuer den Vergleich ohne App
+VERSION = 'VERTEILER_V176'   # V176 (27.12.2026, Paket 63, auf V175): Elektroheizung nur, wenn es draussen kalt ist (DRAUSSEN_V1); ein Neustart von Home Assistant stellt nichts mehr um (NEUSTART_ABSICHT_V1)
+# V175 (26.12.2026, Paket 62, auf V174): Schnee je Modulflaeche mit Messwert je Flaeche (PV_SCHNEE), Angaben fuer den Vergleich ohne App
 # V174 (26.12.2026, Paket 61, auf V173): Haushaltsgeraete rechnen mit der gemeldeten Dauer und der gewaehlten Frist (MELDET, FRIST_WAHL), Wechselrichter je Modulflaeche (PV_WR_V1), Akku schonen in drei Stufen, Schnee ohne Puffer
 # V173 (25.12.2026, Paket 57, auf V172): Hausakku im Sommer mittig, Ladeziel 50 und 60 bei zwei sicheren Sonnentagen (AKKU_MITTE_V1); die Holz-Zeit folgt dem gemessenen Fall oben im Puffer (HOLZ_FAELLT_V1)
 # V172 (25.12.2026, Paket 55, auf V171): Waermepumpe wartet auf die Sonne (LAUF_NIMMT_V1), Holz rechtzeitig vor zu kaltem Duschwasser (HOLZ_FRUEH_V1), Schatten je Stunde (PV_SCHATTEN_V1), Rechenzeit auf kleinen Rechnern (RECHENKERN_SCHNELL_V1, PLAN_FRIST_V1)
@@ -121,7 +180,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v175')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v176')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -290,6 +349,8 @@ def main():
         a['text_leck'] = teil('texte', lambda: text_leck(a), '')   # KLARTEXT_VOLL_V1: '' = sauber; der Waechter liest es (Hinweis)
         globals()['_FR_SCHREIBEN'] = bool(args.apply) and not args.probe; globals()['_FR_HA'] = ha   # FRIST_V1 (V147): frist.json nur im echten Lauf, Bestaetigung aus der HA-Geschichte
         ab_ = absicht_bilden(E, out, a)   # ABSICHT_V1 (V124): die Absicht je Stellweg aus dem fertigen Plan (nach schoen_attrs: die Texte, die nach HA gehen), wirft nie
+        _fe = absicht_blind(os.path.join(OUTDIR, 'absicht.json'), ab_, ha, time.time(), os.environ.get('ES_HA_SEIT')) if args.apply and not args.probe else None   # NEUSTART_ABSICHT_V1
+        if _fe: print('Absicht bleibt: Home Assistant ist gerade erst gestartet, es fehlt noch: %s' % _fe, file=sys.stderr)   # der Plan geht trotzdem nach HA: den Lauf der Waermepumpe haelt er
         if not args.cron: print(absicht_kurz(ab_))
         lo_ = teil('legio_offen', lambda: legio_offen(E, jetzt))   # LEGIO_MELDEN_V1: nur wenn einer aussteht
         if lo_: a['legionellen_offen'] = lo_
@@ -345,23 +406,24 @@ def main():
                 if not args.cron: print('GESCHRIEBEN %s HTTP %s . %d B . %s' % (WOCHE_EID, rw, attr_bytes(a_wo), a_wo.get('woche_status')))
             except Exception as ew:
                 print('FEHLER %s: %s' % (WOCHE_EID, ew), file=sys.stderr)
-            _abs = absicht_ausgeben(ha, ab_, OUTDIR)   # ABSICHT_V1 (V124): ~/verteiler/absicht.json und der eigene Sensor, nur ein scharfer Lauf, wirft nie
+            _abs = absicht_ausgeben(ha, ab_, OUTDIR) if not _fe else 'bleibt'   # ABSICHT_V1 (V124): ~/verteiler/absicht.json und der eigene Sensor, nur ein scharfer Lauf, wirft nie
             if 'FEHLER' in _abs: print('FEHLER Absicht: %s' % _abs, file=sys.stderr)
             elif not args.cron: print('GESCHRIEBEN Absicht %s' % _abs)
             teile_fehl_spaet(gesagt_, jetzt, OUTDIR)   # TEIL_FEHLT_V1
         elif not args.cron:
             print('DRY-RUN -- nichts nach HA geschrieben . Plan-Datei %s' % pf)
-        sys.exit(0 if status.startswith('OK') else 2)
+        sys.exit(0 if status.startswith('OK') and not _fe else 2)   # NEUSTART_ABSICHT_V1: rc 2, die App rechnet gleich noch einmal
     except Exception as e:
         msg = 'FEHLER: %s' % grund_klar(e)   # GRUND_KLAR_V1 (V162)
         print(msg, file=sys.stderr)
-        if args.apply and ha is not None:
+        _bl = absicht_bleibt(os.path.join(OUTDIR, 'absicht.json'), ha, time.time(), os.environ.get('ES_HA_SEIT')) if args.apply else None   # NEUSTART_ABSICHT_V1: ein Neustart von HA fiel in den Lauf
+        if args.apply and ha is not None and not _bl:
             try:
                 ha.post_state(ent('aus.verteiler'), 'unavailable', {'version': VERSION, 'stand': iso(now_tz()), 'status': msg[:200], 'friendly_name': 'Verteiler', 'icon': 'mdi:call-split'})
             except Exception as e2:
                 print('FEHLER beim Melden: %s' % e2, file=sys.stderr)
         if args.apply:   # ABSICHT_FEHLER_V1 (V129): ein scharfer Lauf ohne Plan ueberschreibt die Absicht mit FEHLER (echter Zeitstempel) -- nie bleibt eine alte OK-Absicht liegen
-            print('Absicht FEHLER: %s' % absicht_ausgeben(ha, _vt_absicht_fehler(e, VERSION), OUTDIR), file=sys.stderr)
+            print('Absicht bleibt: %s' % _bl if _bl else 'Absicht FEHLER: %s' % absicht_ausgeben(ha, _vt_absicht_fehler(e, VERSION), OUTDIR), file=sys.stderr)
         sys.exit(1)
 
 def main_ladefehler(e):   # ENTWURF_STATUS_V1 (V123)

@@ -32,6 +32,7 @@ const TAKT = 6;                        // ... dann verbindet nur eine kurze Paus
 const LEISE_W = 100;                   // was arbeitet (heizt, schleudert, saugt), zieht im Lauf mehr
 const TAGESLANG = 144;                 // erst nach so vielen Messwerten (12 h) gilt "nie in Ruhe": vorher ist es vielleicht nur mitten im Lauf
 const GENAU = { hausakku: 1, zusatzakku: 1, auto: 1, waermepumpe: 1, heizstab: 1, holzkessel: 1, solarthermie: 1, haus: 1, nebengebaeude: 1 };   // hier zaehlt die Pause selbst
+const WARTE_NEU_MS = 5 * 60000;             // NEUSTART_STILL_V1: so lange darf die App nach einem Neustart schweigen, ohne dass die Seite etwas meldet
 const ALT_MS = 10 * 60000;            // aelter: die App nennt nichts mehr, also auch keine gruenen Haken
 const ZEICHEN = { unklar: "?", ok: "\u2713", hinsehen: "!", fehler: "\u2715", hand: "\u2013", zeigt: "" };
 const ZWORT = { unklar: "gerade unbekannt", ok: "in Ordnung", hinsehen: "bitte hinsehen", fehler: "reagiert nicht", hand: "von Hand angehalten", zeigt: "wird nur angezeigt" };
@@ -285,7 +286,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     this._holt = true;
     try {
       const d = await h.callWS({ type: "energiesteuerung/baender" }).catch((e) => ({ ok: false, grund: fehlerText(e), alt: !!(e && e.code === "unknown_command") }));
-      if (d && d.ok) { this._d = d; this._nutzt = null; this._fehler = ""; this._fehlt = 0; EnergiesteuerungBaender.zeigt = true; } else { this._fehlt = (this._fehlt || 0) + 1; this._fehler = (d && d.grund) || "unbekannt"; this._alt = !!(d && d.alt); }
+      if (d && d.ok) { this._d = d; this._nutzt = null; this._fehler = ""; this._fehlt = 0; this._gutUm = Date.now(); EnergiesteuerungBaender.zeigt = true; } else { this._fehlt = (this._fehlt || 0) + 1; this._gutUm = this._gutUm || Date.now(); this._fehler = (d && d.grund) || "unbekannt"; this._alt = !!(d && d.alt); }
       this.style.display = this._alt && !this._d ? "none" : "";   // eine aeltere App kennt die Baender nicht
       this._zeichnen();
       if (this._d) await this._verlauf();
@@ -366,7 +367,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
       return { z, war, t, plan, voll };   // PLAN_VOLL_V1: aufgeklappt steht alles Eingeplante, auch was am Handy rechts neben dem Bild liegt
     }) : [];
-    const w0 = this._eigen("schweigt", "binary_sensor."), unklar = !!(w0 && w0.state === "on") || !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || (this._fehlt || 0) >= 2;
+    const w0 = this._eigen("schweigt", "binary_sensor."), unklar = !!(w0 && w0.state === "on") || !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || ((this._fehlt || 0) >= 2 && Date.now() - this._gutUm > WARTE_NEU_MS);   // NEUSTART_STILL_V1: ein Neustart der App dauert keine f\u00fcnf Minuten
     this._unklar = unklar;
     if (unklar) for (const x of Z) { x.plan = x.voll = []; if (x.z.zustand === "ok") x.z = Object.assign({}, x.z, { zustand: "unklar" }); }
     for (const x of Z) if (x.z.zustand === "ok" && x.z.mess && x.t === null) x.z = Object.assign({}, x.z, { zustand: "unklar" });   // kein Messwert: kein gruener Haken
@@ -455,6 +456,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     const r = { ok: 0, hand: 1, hinsehen: 2, fehler: 3 };
     let l = d ? d.lage : null;
     if (sc && (!l || r[sc.art] > r[l.art] || !d)) l = sc;
+    if (!l && this._fehler && Date.now() - this._gutUm <= WARTE_NEU_MS) l = { art: "zeigt", text: "Warte auf die App", folge: "Nach einem Neustart dauert das ein paar Minuten." };   // NEUSTART_STILL_V1
     if (!l) l = { art: this._fehler ? "hinsehen" : "zeigt", text: this._fehler ? "Die App nennt gerade keinen Stand" : "l\u00e4dt \u2026", folge: this._fehler };
     const k = el("div", "b-kopf z-" + l.art), t = el("div", "b-ktext"), alt = d && d.stand ? Date.now() - d.stand * 1000 : 0;
     k.setAttribute("data-rolle", "lage"); k.setAttribute("data-art", l.art);

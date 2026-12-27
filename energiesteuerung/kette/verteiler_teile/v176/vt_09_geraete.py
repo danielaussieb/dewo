@@ -199,7 +199,9 @@ def _gt_heizkoerper(E, out, a, g):
     if isinstance(st, bool) or not isinstance(st, int):
         raise ValueError('waerme_signal.stufe %r im Plan (%s)' % (st, a.get('plan_spiegel_status')))
     gr = str(ws.get('text') or 'waerme_signal %d' % st)
-    if st <= 0 and 'puffer' in (E.get('dinge_null') or ()):   # HEIZKOERPER_FREMD_V1: ohne Puffer kennt der Plan keine Heizung und keinen Winter, das Wetter schon
+    if _gt_draussen_grenze(g) is not None:   # DRAUSSEN_V1: die eigene Grenze entscheidet, nicht die Heizgrenze des Hauses (zu warm: _gt_draussen)
+        gr = gr if st > 0 else 'Heizsaison \u2013 nur Komfort'; st = max(1, st)
+    elif st <= 0 and 'puffer' in (E.get('dinge_null') or ()):   # HEIZKOERPER_FREMD_V1: ohne Puffer kennt der Plan keine Heizung und keinen Winter, das Wetter schon
         if E.get('heizkoerper_c') is None:
             raise ValueError(E.get('heizkoerper_status') or 'kein frisches Wetter')
         from basis import stromheizung as sh
@@ -209,11 +211,34 @@ def _gt_heizkoerper(E, out, a, g):
     return _gt_zeile(out, 'gern' if st == 1 else 'vorladen', gr)
 
 
+def _gt_draussen_grenze(g):
+    """DRAUSSEN_V1: woraus.draussen_unter_c als Zahl oder None (keine Grenze). Rein."""
+    w_ = g.get('woraus') if isinstance(g.get('woraus'), dict) else {}
+    x_ = w_.get('draussen_unter_c')
+    return float(x_) if isinstance(x_, (int, float)) and not isinstance(x_, bool) else None
+
+
+def _gt_draussen(E, g, zeilen):
+    """DRAUSSEN_V1: "nur heizen, wenn es draussen kaelter ist als": liegt das Mittel der naechsten 24 h darueber, heisst jede Zeile aus. Ohne Wetter wirft es
+    (Stellweg FEHLER): ein Zusatz am Ueberschuss bleibt dann aus, eine Raumheizung regelt weiter wie ohne Plan -- nie kaelter als ohne App."""
+    lim = _gt_draussen_grenze(g)
+    if lim is None:
+        return zeilen
+    c = E.get('heizkoerper_c')
+    if c is None:
+        raise ValueError(E.get('heizkoerper_status') or 'kein frisches Wetter')
+    if c < lim:
+        return zeilen
+    gr = ('drau\u00dfen im Mittel %.1f \u00b0C, geheizt wird unter %g \u00b0C' % (c, lim)).replace('.', ',')
+    return [dict(z_, wort='aus', grund=gr, zusatz=dict(z_.get('zusatz') or {}, **({'grund': gr} if 'grund' in (z_.get('zusatz') or {}) else {}))) for z_ in zeilen]
+
+
 def heizkoerper_wetter(ha, E, jetzt):
     """HEIZKOERPER_FREMD_V1: E['heizkoerper_c'] = mittlere Aussentemperatur der naechsten 24 h aus dem Waermeplan, E['heizkoerper_status']. Nur in einem Haus ohne Puffer
-    mit einem elektrischen Heizkoerper, sonst bleibt E unveraendert. Wirft nie."""
+    mit einem elektrischen Heizkoerper oder mit einer Heizung, die eine Grenze fuer draussen hat (DRAUSSEN_V1), sonst bleibt E unveraendert. Wirft nie."""
     try:
-        if 'puffer' not in (E.get('dinge_null') or ()) or not any(g.get('vorlage') == 'heizkoerper_elektrisch' for _i, _p, g, _f in _gt_geraete()):
+        L_ = [g for _i, _p, g, _f in _gt_geraete() if isinstance(g, dict)]
+        if not ('puffer' in (E.get('dinge_null') or ()) and any(g.get('vorlage') == 'heizkoerper_elektrisch' for g in L_)) and all(_gt_draussen_grenze(g) is None for g in L_):
             return
         E['heizkoerper_c'] = None; E['heizkoerper_status'] = 'kein frisches Wetter'
         wf_ = ha.state(ent('aus.waermeplan_48h')); w_ = wf_.get('attributes') or {}; st_ = parse_iso(w_['publiziert_um'])
@@ -221,7 +246,7 @@ def heizkoerper_wetter(ha, E, jetzt):
             return
         t_ = [float(x_) for z_, x_ in zip(w_['zeiten'], w_['t_aussen']) if -3600 < (parse_iso(z_) - jetzt).total_seconds() < 23 * 3600]
         if len(t_) >= 12:
-            E['heizkoerper_c'] = sum(t_) / len(t_); E['heizkoerper_status'] = 'OK: %.1f Grad im Mittel der naechsten 24 h' % E['heizkoerper_c']
+            E['heizkoerper_c'] = round(sum(t_) / len(t_), 6); E['heizkoerper_status'] = 'OK: %.1f Grad im Mittel der naechsten 24 h' % E['heizkoerper_c']
     except Exception as e_:
         E['heizkoerper_status'] = ('kein frisches Wetter: %s: %s' % (type(e_).__name__, e_))[:160]
 
@@ -1433,7 +1458,7 @@ def geraet_absicht(E, out, a, sw):
                 s['zeilen'].append(_gt_ueberschuss(E, out, a, g))
             else:
                 z_ = _GT_REGEL.get(_gt_regel(g), _gt_frei)(E, out, a, g)
-                s['zeilen'].extend(z_ if isinstance(z_, list) else [z_])   # STROMHEIZUNG_PLAN_V1: eine Regel darf zwei Zeilen nennen
+                s['zeilen'].extend(_gt_draussen(E, g, z_ if isinstance(z_, list) else [z_]))   # STROMHEIZUNG_PLAN_V1: eine Regel darf zwei Zeilen nennen
         except Exception as e_:
             s['status'] = _gt_fehler(e_); s['zeilen'] = []
         _gt_urlaub(E, out, g, s, weg, name)

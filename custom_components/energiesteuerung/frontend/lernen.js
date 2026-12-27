@@ -3,7 +3,7 @@
 // Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin}). holen() -> Antwort von energiesteuerung/lernen,
 // senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "LERNKARTE_V4";   // V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
+export const VERSION = "LERNKARTE_V5";   // V5 (26.12.2026): scheitert ein Lerner, steht es hier; die Liste "Lernen" unter "Fuer Fachleute" ist weg (LERNEN_GESCHEITERT_V1). V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
 const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
 const NS = "http://www.w3.org/2000/svg";
@@ -11,6 +11,10 @@ const NAME = { zeugnis: "Plan und Messung", netz: "Netzbezug", netz_ohne_auto: "
 const EINHEIT = { sonne: "\u00a0%", akku: "\u00a0kWh", wp: "\u00a0kWh W\u00e4rme", puffer: "\u00a0kWh", heizbedarf: "\u00a0kWh im Jahr", haus: "\u00a0\u00b0C" };
 const STELLEN = { sonne: 0, akku: 1, wp: 1, puffer: 0, haus: 1 };
 const WOTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+const LERNER = { entlade_faktor: "Hausakku", satt_ruecklauf_c: "Puffer", satt_unten_c: "Puffer", satt_puffer_kwh: "Puffer", platz_faktor: "Puffer", puffer_morgen: "Puffer", k_steh_kwh_h_k: "Heizkreis",
+  hk_haus_nacht_kwh_h: "Heizkreis", ng_kreis_kwh_h: "Heizkreis", haushalt: "Haushaltsger\u00e4te", profile: "Haushaltsger\u00e4te", haushalt_abw_kwh: "Hausverbrauch", last_nachlauf: "Hausverbrauch", buchung: "Hausverbrauch",
+  guetegrad: "W\u00e4rmepumpe", wp_strom: "W\u00e4rmepumpe", haus_kw_k: "Haus", raum_tau_h: "Haus", urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten", ladeziel: "Auto" };
 
 function el(tag, klasse, text) {
   const e = document.createElement(tag);
@@ -118,13 +122,20 @@ export function schadet(karten) {   // der gelernte Sonnenwert lag zuletzt weite
 // ebenso die W\u00e4rmepumpe, die viel mehr oder weniger Strom zieht (WP_GEGENPROBE_V1)
 export function angabeFalsch(k) { return (k.id === "akku" || k.id === "wp") && !!k.angabe && !k.aus; }
 
+// LERNEN_GESCHEITERT_V1: was beim letzten Lernen wirklich schiefging, als ein Satz; "" = nichts. Noch zu wenig gemessen, angehalten oder am neuen Haus ohne Datei ist kein Fehler
+export function gescheitert(d) {
+  const N = [...new Set((Array.isArray(d.lerner) ? d.lerner : []).filter((l) => l && l.status === "FEHLER").map((l) => LERNER[l.name] || "ein weiterer Wert"))];
+  if (N.length) return "Beim letzten Lernen hat etwas nicht geklappt: " + N.join(", ") + ". Die App versucht es jeden Tag von selbst wieder, geplant wird weiter.";
+  return /nicht lesbar/.test(String(d.grund || "")) ? "Die App kann das Gelernte gerade nicht lesen. Sie lernt jeden Tag von selbst neu, geplant wird weiter." : "";
+}
+
 export class Gelerntes {
   constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; o.ort.replaceChildren(); }
 
   laden() {
     return this._o.holen().then((d) => {
       this._d = d;
-      const da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length || this._alles()));
+      const da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length || this._alles() || gescheitert(d)));
       if (d && d.ok) this._o.huelle.style.display = da ? "" : "none";   // eine App ohne die Karte: der Abschnitt fehlt; kurz keine Antwort: der letzte Stand bleibt
       if (da) this._zeichnen(false);
     }).catch(() => {});
@@ -158,13 +169,14 @@ export class Gelerntes {
 
   _zeichnen(immer) {
     if (!this._d || !this._d.ok) return;
-    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, this._o.admin(), new Date(jetzt).getDate()]);
+    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, gescheitert(this._d), this._o.admin(), new Date(jetzt).getDate()]);
     if (!immer && sig === this._sig) return;
     this._sig = sig;
-    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
-    this._o.unter.textContent = H.length || V || S || A.length ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(A, S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : alles ? "Lernen angehalten" : "und womit sie rechnet";
-    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V || S || A.length > 0);
+    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), G = gescheitert(this._d), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
+    this._o.unter.textContent = H.length || V || S || A.length ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(A, S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : G ? "zuletzt hat etwas nicht geklappt" : alles ? "Lernen angehalten" : "und womit sie rechnet";
+    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V || S || A.length > 0 || !!G);
     box.appendChild(stil());
+    if (G) { const z = el("div", "lk-aus lk-hin", G); z.setAttribute("data-rolle", "lernen-gescheitert"); box.appendChild(z); }
     for (const k of this._d.karten) box.appendChild(this._zeile(k, H, jetzt));
     const aus = this._ausgenommen();
     if (aus.length) {

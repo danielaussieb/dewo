@@ -8,7 +8,8 @@ die Tage: bedeckt durch Neuschnee, frei nach genug Waerme und Sonne auf IHRER Eb
 Messwert (Kennwert dach<n>_mess, ein oder mehrere Eingaenge des Wechselrichters; sonst der Messwert ihres Wechselrichters), entscheidet die Messung: liefert sie wieder, ist sie frei,
 die anderen bleiben bedeckt; liefert sie nichts, obwohl die Rechnung sie frei nennt und Schnee lag, bleibt sie bedeckt. An einem gemeinsamen Eingang wird eine
 bedeckte Flaeche erst frei, wenn mehr ankommt, als die schon freien allein bringen. Ein Messwert zaehlt erst nach einer stillen Nacht: bringt oder nimmt er auch im Dunkeln etwas,
-steckt ein Akku darin; der Messwert eines ganzen Wechselrichters zaehlt in einem Haus mit Hausakku nie. Jeder Lauf rechnet die letzten zwei Tage mit dem Wetter von jetzt neu, die Urteile
+steckt ein Akku darin; der Messwert eines ganzen Wechselrichters zaehlt in einem Haus mit Hausakku nur, wenn jemand gesagt hat, ob der Akku darin steckt (Kennwert wr<k>_akku,
+HYBRID_PV_V1): steckt er darin, rechnet module_w ihn heraus, und es zaehlen nur Messungen, bei denen er gerade nichts abgibt. Jeder Lauf rechnet die letzten zwei Tage mit dem Wetter von jetzt neu, die Urteile
 der Messung zu ihrer Stunde: so zaehlt auch Schnee, den die Vorhersage erst nachtraeglich nennt. Ein 'frei' der Messung ist kein Freibrief: kommt danach nichts mehr und laege nach dem
 Wetter allein noch Schnee, ist die Flaeche wieder bedeckt (auch an einem Nebeltag; zwei sonnige Stunden machen sie wieder frei).
 
@@ -28,7 +29,9 @@ import sys
 
 try:
     from basis import pv_ersatz as _pe
+    from basis import norm as _no
 except ImportError:
+    import norm as _no
     import pv_ersatz as _pe
 
 FASSUNG = 'PV_SCHNEE_V1'
@@ -66,6 +69,7 @@ NACHT_TAGE, AKKU_TAGE = 7, 60   # so lange gilt eine stille Nacht; so lange die 
 HALTEN_H = 48
 RUECK_H = 48            # so weit rechnet jeder Lauf mit dem Wetter von jetzt neu: eine Vorhersage, die den Schnee zu spaet oder zur falschen Stunde nannte, wird so berichtigt
 ANTEIL_MAX = 3.0        # misst der Messwert ein Vielfaches des Erwarteten, gehoert er nicht zu dieser Flaeche (falsche Einheit, ganze Anlage)
+HYBRID_JA, HYBRID_NEIN = 1, 2   # HYBRID_PV_V1: Kennwert wr<k>_akku: der Messwert traegt den Hausakku mit; er zeigt nur die Module; 0 = weiss niemand
 ANTEIL_MIN = 0.1        # was eine Flaeche am gemeinsamen Messwert ausmachen muss, damit er etwas ueber sie sagt
 
 
@@ -120,13 +124,19 @@ def laufen(z, R, stunden, neigung):
     return z, L
 
 
-def gruppen(kennwerte, D):
+def gruppen(kennwerte, D, akku=False):
     """-> [{'flaechen': [nr], 'sensoren': [entity], 'art': 'flaeche' | 'wr'}]: was zusammen gemessen wird. Flaechen mit einem gemeinsamen Messwert gehoeren zusammen; der Messwert eines
-    Wechselrichters gilt nur, wenn keine seiner Flaechen einen eigenen hat."""
+    Wechselrichters gilt nur, wenn keine seiner Flaechen einen eigenen hat. akku: False = kein Hausakku, (Laden, Entladen) = seine zwei Leistungen, True = er ist da, sie fehlen.
+    HYBRID_PV_V1: 'grund' = warum der Messwert hier nichts sagt, 'akku' = die zwei Leistungen, die aus dem Ausgang herauszurechnen sind."""
     k = kennwerte if isinstance(kennwerte, dict) else {}
     G = []
+    hyb = {w: int(_zahl(k.get('wr%d_akku' % w)) or 0) if akku else HYBRID_NEIN for w in {int(_zahl(k.get('dach%d_wr' % d['nr'])) or 0) for d in D} if w > 0}
+    aus = {x.strip(): w for w, a in hyb.items() if akku and a == HYBRID_JA for x in str(k.get('wr%d_mess' % w) or '').split(',') if x.strip()}   # HYBRID_PV_V1: diese Ausgaenge tragen den Akku mit
     for d in D:
         S = [e for e in (x.strip() for x in str(k.get('dach%d_mess' % d['nr']) or '').split(',')) if e]
+        w = int(_zahl(k.get('dach%d_wr' % d['nr'])) or 0)
+        if S and all(aus.get(e) == w for e in S) and not [1 for x in D if int(_zahl(k.get('dach%d_wr' % x['nr'])) or 0) == w for e in str(k.get('dach%d_mess' % x['nr']) or '').split(',') if e.strip() and aus.get(e.strip()) != w]:   # derselbe Ausgang wie an ihrem Wechselrichter: dort ist der Akku herausgerechnet
+            continue
         if S:
             g = {'flaechen': [d['nr']], 'sensoren': S, 'art': 'flaeche'}
             for a in [a for a in G if set(a['sensoren']) & set(S)]:
@@ -137,16 +147,32 @@ def gruppen(kennwerte, D):
     W = {}
     for d in D:
         W.setdefault(int(_zahl(k.get('dach%d_wr' % d['nr'])) or 0), []).append(d['nr'])
+    for g in G:   # der Ausgang steht an einer Flaeche: dort rechnet den Akku niemand heraus
+        if set(aus) & set(g['sensoren']):
+            g['grund'] = 'in diesem Messwert steckt der Hausakku'
     for w, L in sorted(W.items()):
-        e = str(k.get('wr%d_mess' % w) or '').strip() if w > 0 else ''
-        if e and e not in benutzt and not eigen & set(L):
-            G.append({'flaechen': L, 'sensoren': [e], 'art': 'wr'})
-            benutzt.add(e)
+        S = sorted({e for e in (x.strip() for x in str(k.get('wr%d_mess' % w) or '').split(',')) if e}) if w > 0 else []
+        if S and not benutzt & set(S) and not eigen & set(L):
+            g = {'flaechen': L, 'sensoren': S, 'art': 'wr'}
+            if hyb[w] == HYBRID_JA and list(hyb.values()).count(HYBRID_JA) > 1:
+                g['grund'] = 'der Hausakku haengt nur an einem Wechselrichter'
+            elif hyb[w] == HYBRID_JA and not isinstance(akku, (list, tuple)):
+                g['grund'] = 'Laden und Entladen des Hausakkus misst niemand'
+            elif hyb[w] == HYBRID_JA:
+                g['akku'] = list(akku)
+            elif set(aus) & set(S):
+                g['grund'] = 'in diesem Messwert steckt der Hausakku'
+            elif hyb[w] != HYBRID_NEIN:
+                g['grund'] = 'Wechselrichter in einem Haus mit Akku'
+            G.append(g)
+            benutzt |= set(S)
+        elif benutzt & set(S) & set(aus) and not eigen & set(L):
+            G.append({'flaechen': L, 'sensoren': S, 'art': 'wr', 'grund': 'in diesem Messwert steckt der Hausakku'})
     return G
 
 
 def _name(g):
-    return '+'.join(g['sensoren'])
+    return '+'.join(g['sensoren'] + g.get('akku', []))   # mit dem Akku ist es ein anderer Messwert: was ohne ihn gemessen wurde, zaehlt nicht mehr
 
 
 def _watt(z):
@@ -161,17 +187,26 @@ def messen(stand, G, hole, jetzt):
     M = stand.setdefault('mess', {})
     if not isinstance(M, dict):
         M = stand['mess'] = {}
-    for k in [k for k, m in M.items() if not isinstance(m, dict) or not isinstance(m.get('h', {}), dict) or any(m.get(x) is not None and _zahl(m[x]) is None for x in ('akku', 'still')) or not all(isinstance(x, list) and len(x) == 5 for x in m.get('h', {}).values())]:
+    for k in [k for k, m in M.items() if not isinstance(m, dict) or not isinstance(m.get('h', {}), dict) or any(m.get(x) is not None and _zahl(m[x]) is None for x in ('akku', 'still')) or not isinstance(m.get('lud', {}), dict) or any(_zahl(x) is None for x in m.get('lud', {})) or not all(isinstance(x, list) and len(x) == 5 for x in m.get('h', {}).values())]:
         del M[k]   # beschaedigt gespeichert: von vorn
     h = str(int(jetzt.timestamp() // 3600 * 3600))
     for g in G:
+        if g.get('grund'):
+            continue
         W = []
-        for e in g['sensoren']:
+        for e in g['sensoren'] + g.get('akku', []):
             try:
                 W.append(_watt(hole(e)))
             except Exception:   # noqa: BLE001   eine tote Quelle ist keine Messung
                 W.append(None)
         S = M.setdefault(_name(g), {}).setdefault('h', {})
+        if g.get('akku') and None not in W[:-2]:   # HYBRID_PV_V1: der Ausgang ohne den Akku. Gibt er gerade etwas ab oder fehlt sein Wert, ist es keine Messung (auch keine stille Nacht)
+            t = (sum(W[:-2]), W[-2], W[-1])
+            if None not in t and t[1] > _no.HYBRID_RUHE_W and t[0] >= -_no.HYBRID_RUHE_W:   # der Akku laedt, und aus dem Haus kommt es nicht sichtbar: wohl von den Modulen
+                M[_name(g)].setdefault('lud', {})[h] = 1
+            if not _no.module_klar(*t):
+                continue
+            W = [_no.module_w(*t)]
         x = S.setdefault(h, [0, 0.0, None, None, 0])
         if None in W:
             x[4] += 1
@@ -183,6 +218,8 @@ def messen(stand, G, hole, jetzt):
     for m in M.values():
         for k in [k for k in m['h'] if float(k) < jetzt.timestamp() - HALTEN_H * 3600]:
             del m['h'][k]
+        for k in [k for k in m.get('lud') or {} if float(k) < jetzt.timestamp() - HALTEN_H * 3600]:
+            del m['lud'][k]
 
 
 def _steht(x):
@@ -190,17 +227,29 @@ def _steht(x):
     return x[0] > 0 and x[2] == x[3] != 0.0
 
 
-def _nachts(m, erw, kwp, jetzt_h):
-    """fuehrt in m, wann der Messwert zuletzt nachts etwas ('akku') oder nichts ('still') brachte; ein schlafender Wechselrichter ohne Wert bringt nichts, ein stehender Wert sagt nichts"""
+def _nachts(m, erw, kwp, jetzt_h, hybrid=False):
+    """fuehrt in m, wann der Messwert zuletzt nachts etwas ('akku') oder nichts ('still') brachte; ein schlafender Wechselrichter ohne Wert bringt nichts, ein stehender Wert sagt nichts.
+    hybrid (HYBRID_PV_V1): der Akku ist herausgerechnet. Schaltet nachts etwas ein oder laedt der Akku aus dem Netz, passen Ausgang und Akku einen Augenblick lang nicht zusammen: dass
+    der Akku noch darin steckt, sagt nur eine Stunde, in der jeder Wert zu gross ist; sonst fiele die Messung danach zwei Monate aus."""
     for k, x in m['h'].items():
         h = float(k)
         if h < jetzt_h and all(erw.get(h + 3600.0 * i) == 0.0 for i in (-1, 0, 1)) and x[0] + x[4] >= PROBEN_MIN:
-            f = 'akku' if x[0] and abs(x[1]) / x[0] > max(NACHT_W, NACHT_W_JE_KWP * kwp) else 'still'
+            g = max(NACHT_W, NACHT_W_JE_KWP * kwp)
+            f = 'akku' if x[0] and abs(x[1]) / x[0] > g else 'still'
+            if hybrid and f == 'akku' and x[2] <= g:   # einzelne Ausreisser: hoechstens einer, dann war es still, sonst sagt die Stunde nichts
+                if (x[1] - x[3]) / max(1, x[0] - 1) > g:
+                    continue
+                f = 'still'
             if f == 'still' or not _steht(x):
                 m[f] = max(h, m.get(f) or 0.0)
 
 
-def urteil(m, erw, kwp, jetzt_h, ab, stunden=URTEIL_H):
+def _mittel(x, hybrid=False):
+    """W im Mittel einer Stunde; hybrid: ohne den groessten Wert (ein Augenblick, in dem Ausgang und Akku nicht zusammenpassen, spricht nichts frei)"""
+    return max(0.0, x[1] - x[3]) / (x[0] - 1) if hybrid and x[0] > 1 else max(0.0, x[1]) / x[0]
+
+
+def urteil(m, erw, kwp, jetzt_h, ab, stunden=URTEIL_H, hybrid=False):
     """-> (Anteil gemessen / schneefrei erwartet, [Stunden, juengste zuerst]) aus den juengsten vollen Stunden nach der Stunde ab; reicht es nicht, ist der Anteil None"""
     s = e = 0.0
     L = []
@@ -210,7 +259,7 @@ def urteil(m, erw, kwp, jetzt_h, ab, stunden=URTEIL_H):
             continue
         if h <= ab or h < jetzt_h - URTEIL_ALT_H * 3600.0:
             break
-        s, e = s + max(0.0, x[1]) / x[0], e + erw[h]
+        s, e = s + _mittel(x, hybrid), e + erw[h]
         L.append(h)
         if len(L) >= stunden and e >= SONNE_WH_JE_KWP * kwp:
             return s / e, L
@@ -302,10 +351,9 @@ def _gemeinsam(g, F, N, je, kennwerte, kurz, lang, stunde):
     return ja, zu
 
 
-def nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku=False):
+def nachziehen(stand, D, R, je, G, kennwerte, jetzt):
     """fuehrt den Stand bis zur laufenden Stunde. R = {nr: reihen()}, je = {nr: {Stunde: Wh schneefrei}}. Vom Anker (RUECK_H zurueck) an rechnet jeder Lauf neu: das Wetter Stunde fuer Stunde,
-    so wie es jetzt bekannt ist, und darin die Urteile der Messung ('urteile') zu ihrer Stunde; danach das Urteil von jetzt. akku: im Haus ist ein Hausakku -- der Wechselstrom eines
-    Wechselrichters kann dann null sein, obwohl die Module liefern (er laedt), oder da sein, obwohl sie nichts liefern: er sagt nichts. Aendert stand."""
+    so wie es jetzt bekannt ist, und darin die Urteile der Messung ('urteile') zu ihrer Stunde; danach das Urteil von jetzt. Aendert stand."""
     H = jetzt.timestamp() // 3600 * 3600.0
     a0 = min(h for x in R.values() for h in x)
     N = {d['nr']: d['neigung'] for d in D}
@@ -319,14 +367,11 @@ def nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku=False):
         m = (stand.get('mess') or {}).get(_name(g))
         b = {'flaechen': g['flaechen'], 'art': g['art'], 'anteil': None, 'grund': None}
         B.append(b)
-        if not m:
-            b['grund'] = 'noch keine Messung'
-            continue
-        if g['art'] == 'wr' and akku:
-            b['grund'] = 'Wechselrichter in einem Haus mit Akku'
+        if g.get('grund') or not m:
+            b['grund'] = g.get('grund') or 'noch keine Messung'
             continue
         e = _pe.kappen({n: je[n] for n in g['flaechen']}, kennwerte)
-        _nachts(m, e, sum(kwp[n] for n in g['flaechen']), H)
+        _nachts(m, e, sum(kwp[n] for n in g['flaechen']), H, bool(g.get('akku')))
         if (m.get('akku') or 0.0) > H - AKKU_TAGE * 86400.0:
             b['grund'] = 'liefert auch nachts'
         elif (m.get('still') or 0.0) <= H - NACHT_TAGE * 86400.0:
@@ -334,6 +379,10 @@ def nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku=False):
         else:
             taugt[_name(g)] = (g, m, e, b)
     U = [u for u in stand['urteile'] if u['g'] in taugt and u['h'] <= H]   # ein Messwert, der nicht mehr taugt, nimmt seine Urteile mit
+    for i, u in enumerate(U):   # HYBRID_PV_V1: danach lud der Akku von den Modulen: 'bedeckt' ist widerlegt
+        g, m, e, _b = taugt[u['g']]
+        if u['zu'] and g.get('akku') and any(float(x) >= u['ab'] and (e.get(float(x)) or 0.0) > 0.0 for x in m.get('lud') or {}):
+            U[i] = dict(u, zu=[])
     geteilt = {str(n) for g in G if len({schwelle(N[n]) for n in g['flaechen']}) > 1 for n in g['flaechen']}
     # --- vom Anker bis jetzt
     F = {k: dict(z) for k, z in stand['anker']['fl'].items()}
@@ -364,7 +413,8 @@ def nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku=False):
         leicht = {n: _leicht(R[n], H) for n in g['flaechen']}
         a = max([F[str(n)]['neu'] or 0.0 for n in g['flaechen']] + list(leicht.values()))
         p = sum(kwp[n] for n in g['flaechen'])
-        w, L = urteil(m, e, p, H, a)
+        hy = bool(g.get('akku'))
+        w, L = urteil(m, e, p, H, a, hybrid=hy)
         if w is None:
             b['grund'] = 'zu wenig Sonne' if len(L) < URTEIL_H else 'zu wenig Ertrag erwartet'
             continue
@@ -373,15 +423,19 @@ def nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku=False):
             b['grund'] = 'Messwert passt nicht zur Flaeche'
             continue
         if m.get('u') == [L[0], a]:   # dieses Urteil ist schon verrechnet; danach zaehlt wieder das Wetter (eine warme Nacht). Nennt es nachtraeglich Schnee, wird neu geurteilt
+            b['grund'] = m.get('ug')
             continue
-        m['u'] = [L[0], a]
-        lang = urteil(m, e, p, H, a, URTEIL_SICHER_H)
-        stunde = {h: max(0.0, m['h'][str(int(h))][1]) / m['h'][str(int(h))][0] / e[h] for h in L + lang[1]}
+        m['u'], m['ug'] = [L[0], a], None
+        lang = urteil(m, e, p, H, a, URTEIL_SICHER_H, hy)
+        stunde = {h: _mittel(m['h'][str(int(h))], hy) / e[h] for h in L + lang[1]}
         frei, zu = _gemeinsam(g, F, N, je, kennwerte, (w, L), lang, stunde)
         if stunde[L[0]] < FREI_AB * w:   # die juengste Stunde faellt schon wieder ab: die davor sprechen nicht mehr frei
             frei = []
         if w <= BEDECKT_BIS:   # nur, wo Schnee in der Naehe ist (sonst Nebel, abgeschaltet), und nicht, wenn sie schon wieder lieferte und seitdem nichts fiel
             zu = zu + [n for n in g['flaechen'] if n not in zu and N[n] < STEIL_GRAD and spur[n] > H - SPUR_TAGE * 86400.0 and (F[str(n)]['b'] or (F[str(n)]['ab'] or 0.0) <= leicht[n])]
+        if hy and zu and any(max(a, H - 86400.0) < float(x) and (e.get(float(x)) or 0.0) > 0.0 for x in m.get('lud') or {}):   # HYBRID_PV_V1: der Akku wurde geladen, vielleicht von diesen Modulen; ist er jetzt voll und regelt der Wechselrichter ab, sieht das aus wie Schnee
+            zu, b['grund'] = [], 'der Hausakku wurde geladen, was fehlt, kann auch abgeregelt sein'
+            m['ug'] = b['grund']
         u = {'h': H, 'g': k, 'ab': L[0] + 3600.0, 'frei': [n for n in frei if n not in zu], 'zu': zu}
         if u['frei'] or u['zu']:
             U.append(u)
@@ -398,7 +452,8 @@ def faktoren(je, f, kennwerte, D):
 
 
 def zustand(stand, antworten, kennwerte, jetzt, tz, akku=False):
-    """-> {'state', 'attributes'} fuer EID; fuehrt den Stand fort (aendert ihn). Ohne Wetter oder Flaechen unavailable mit grund. Wirft nie."""
+    """-> {'state', 'attributes'} fuer EID; fuehrt den Stand fort (aendert ihn). akku wie gruppen: im Haus ist ein Hausakku -- der Wechselstrom eines Wechselrichters kann dann null
+    sein, obwohl die Module liefern (er laedt), oder da sein, obwohl sie nichts liefern. Ohne Wetter oder Flaechen unavailable mit grund. Wirft nie."""
     def tot(g):
         return {'state': 'unavailable', 'attributes': {'grund': str(g)[:200], 'fassung': FASSUNG}}
     try:
@@ -408,13 +463,13 @@ def zustand(stand, antworten, kennwerte, jetzt, tz, akku=False):
         vl = _zahl(kennwerte.get('pv_verlust_pct'))
         R = {d['nr']: reihen((antworten or {}).get(d['nr'])) for d in D}
         je = {d['nr']: _pe.dach_wh(antworten[d['nr']], d, _pe.VERLUST_VORGABE_PCT if vl is None else vl) for d in D}
-        G = gruppen(kennwerte, D)
+        G = gruppen(kennwerte, D, akku)
         try:
-            gem = nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku)
+            gem = nachziehen(stand, D, R, je, G, kennwerte, jetzt)
         except (KeyError, TypeError, ValueError, AttributeError):   # der gespeicherte Stand passt nicht: von vorn, mit demselben Wetter
             for k in ('module', 'anker', 'urteile'):
                 stand.pop(k, None)
-            gem = nachziehen(stand, D, R, je, G, kennwerte, jetzt, akku)
+            gem = nachziehen(stand, D, R, je, G, kennwerte, jetzt)
         H, F = stand['bis'], stand['fl']
         heute = jetzt.astimezone(tz).date()
         a0 = _dt.datetime.combine(heute, _dt.time(0), tzinfo=tz).timestamp()
@@ -488,7 +543,7 @@ def selbsttest():
         """von std Stunden vorher bis ende, alle 10 min eine Messung; werte(entity, zeit) -> Zustand"""
         st = {} if st is None else st
         D = _pe.daecher(k)[0]
-        G = gruppen(k, D)
+        G = gruppen(k, D, akku)
         A = {d['nr']: wetter for d in D}
         z = None
         for i in range(-6 * std, 1):
@@ -566,6 +621,58 @@ def selbsttest():
     ck(zust(wr) == {1: 'frei', 2: 'bedeckt', 3: 'frei'}, 'Messwert des Wechselrichters, nachts stumm (%s)' % wr['attributes'])
     wa, _ = lauf(sn, KW, fw, akku=True)
     ck(zust(wa) == {1: 'bedeckt', 2: 'frei', 3: 'frei'} and wa['attributes']['gemessen'][0]['grund'] == 'Wechselrichter in einem Haus mit Akku', 'mit Hausakku sagt der Wechselstrom nichts: er kann aus dem Akku kommen oder hineingehen')
+    # --- HYBRID_PV_V1: am Wechselrichter haengt der Hausakku, sein Ausgang traegt ihn mit
+    KH, AK = dict(K, dach1_wr=1, wr1_mess='sensor.w', wr1_akku=1), ('sensor.lade', 'sensor.entlade')
+
+    def haus(module, last):   # Module (W) und Last des Hauses hinter dem Wechselrichter: der Akku laedt mit dem Rest und gibt ab, was fehlt; abends voll, um 2 Uhr leer
+        def werte(e, t):
+            p, l = module(t), last(t) + t.minute / 10.0
+            en = max(0.0, l / 0.96 - p) if not 2 <= t.hour < 8 else 0.0
+            la = max(0.0, p - l / 0.96)
+            return w({'sensor.w': min(l, (p + en) * 0.96) if p + en > 0 else -21.0, 'sensor.lade': la, 'sensor.entlade': en}[e])
+        return werte
+    voll = lambda t: 1290.0 + t.minute if tags(t) else 0.0
+    he = lambda k, akku, m, l: lauf(sn, k, haus(m, l), akku=akku)[0]
+    h1_, h2_, h3_ = he(KH, AK, voll, lambda t: 300.0), he(KH, AK, lambda t: 15.0 if tags(t) else 0.0, lambda t: 900.0), he(KH, AK, lambda t: 0.0, lambda t: 0.0)
+    ck(zust(h1_)[1] == 'frei' and 0.9 < h1_['attributes']['gemessen'][0]['anteil'] < 1.2, 'Hybrid: 1300 W Module, davon 300 ins Haus und der Rest in den Akku: sie liefert (%s)' % h1_['attributes']['gemessen'])
+    ck(zust(h2_)[1] == 'bedeckt' and h2_['attributes']['gemessen'][0]['anteil'] is None, 'Hybrid: das Haus lebt aus dem Akku, die Module sind bedeckt: der Ausgang spricht sie nicht frei (%s)' % h2_['attributes']['gemessen'])
+    ck(zust(h3_)[1] == 'bedeckt' and h3_['attributes']['gemessen'][0]['anteil'] == 0.0, 'Hybrid: es kommt nichts und der Akku ruht: gemessen bedeckt (%s)' % h3_['attributes']['gemessen'])
+    gr = lambda k, akku, m=voll: he(k, akku, m, lambda t: 300.0)['attributes']['gemessen'][0]
+    ck([gr(k, a)['grund'] for k, a in ((KH, True), (dict(KH, wr1_akku=0), AK), (dict(KH, dach2_wr=2, wr2_akku=1), AK))] == ['Laden und Entladen des Hausakkus misst niemand', 'Wechselrichter in einem Haus mit Akku', 'der Hausakku haengt nur an einem Wechselrichter'],
+       'Hybrid: ohne die Leistung des Akkus, ohne Antwort oder mit zweien sagt der Ausgang nichts')
+    ck(he(dict(KH, dach1_mess='sensor.w'), AK, lambda t: 0.0, lambda t: 0.0)['attributes']['gemessen'][0]['anteil'] == 0.0, 'Hybrid: derselbe Ausgang an der Flaeche und an ihrem Wechselrichter zaehlt dort, ohne den Akku')
+    ck([gruppen(dict(KH, dach2_mess='sensor.w'), _pe.daecher(KH)[0], AK)[0].get('grund'), gruppen(dict(KH, dach2_wr=2, wr2_mess='sensor.w', wr2_akku=2), _pe.daecher(KH)[0], AK)[-1].get('grund'), gruppen(dict(KH, dach1_mess='sensor.w', dach2_wr=1, dach2_mess='sensor.m2'), _pe.daecher(KH)[0], AK)[0].get('grund')] == ['in diesem Messwert steckt der Hausakku'] * 3,
+       'Hybrid: der Ausgang an einer fremden Flaeche oder ein zweites Mal misst nichts')
+    ck(zust(he(dict(KH, dach1_mess='sensor.w'), AK, voll, lambda t: 300.0))[1] == 'frei', 'Hybrid: derselbe Ausgang doppelt eingetragen misst weiter')
+    ck(zust(he(dict(KH, dach1_mess='sensor.w'), AK, lambda t: 15.0 if tags(t) else 0.0, lambda t: 900.0))[1] == 'bedeckt', 'Hybrid: doppelt eingetragen spricht der Akku nichts frei')
+    # Nulleinspeisung: der Akku ist ab 10 Uhr voll, der Wechselrichter regelt auf 30 W Last ab. Vorher hat er von den Modulen geladen: das ist kein Schnee
+    K2_ = dict(K, dach2_wr=1, wr1_mess='sensor.w', wr1_akku=1)
+    ab_ = lambda von, last=30.0, bis=600: lauf(sn, K2_, lambda e, t: w({'sensor.w': last + t.minute / 60.0 if tags(t) else -3.0, 'sensor.entlade': 0.0, 'sensor.lade': 900.0 if von * 60 <= t.hour * 60 + t.minute < bis else 0.0}[e]), akku=AK, std=30)[0]
+    ck(zust(ab_(8))[2] == 'frei' and zust(ab_(10))[2] == 'bedeckt', 'Hybrid: voller Akku, abgeregelt auf die Last, ist kein Schnee; ohne Laden zaehlt die Messung (%s)' % ab_(8)['attributes']['gemessen'])
+    ck([(zust(z_)[2], bool(z_['attributes']['gemessen'][0]['grund'])) for z_ in (ab_(8, 60.0, 500), ab_(8, 100.0, 500), ab_(8, 100.0, 480))] == [('frei', True), ('frei', True), ('bedeckt', False)],
+       'Hybrid: dasselbe bei mehr Last und nach 20 Minuten voll; ohne Laden bedeckt')
+    gl_ = lambda e, t: w({'sensor.w': (30.0 if t.date() < j0.date() else 1.0) + t.minute / 60.0 if tags(t) else -3.0, 'sensor.entlade': 0.0, 'sensor.lade': 900.0 if t.date() < j0.date() and tags(t) else 0.0}[e])   # noqa: E731
+    ck(zust(lauf(om(neu={(-1, 18): 0.3}), K2_, gl_, akku=AK, std=30)[0])[2] == 'bedeckt', 'Hybrid: Laden vor dem letzten Schnee entschuldigt heute nichts')
+    rs_ = lambda la: zust(lauf(sn, K2_, lambda e, t: w({'sensor.w': (30.0 if t.hour >= 10 and t.date() == j0.date() else 1.0) + t.minute / 60.0 if tags(t) else -3.0, 'sensor.entlade': 0.0,   # noqa: E731
+                                                                     'sensor.lade': la if t.hour == 10 and t.date() == j0.date() else 0.0}[e]), akku=AK, std=32, ende=j0 + _dt.timedelta(hours=2))[0])[2]
+    ck((rs_(0.0), rs_(900.0)) == ('bedeckt', 'frei'), 'Hybrid: laedt der Akku nach einem gemessenen bedeckt, ist es widerlegt (%s)' % [rs_(0.0), rs_(900.0)])
+    z_, st_ = lauf(sn, K2_, lambda e, t: w({'sensor.w': 30.0 + t.minute / 60.0 if tags(t) else -3.0, 'sensor.entlade': 0.0, 'sensor.lade': 900.0 if t.hour in (8, 9) else 0.0}[e]), akku=AK)
+    ck(z_['attributes']['gemessen'][0]['grund'] and zustand(st_, {n: sn for n in (1, 2, 3)}, K2_, j0, tz, AK)['attributes']['gemessen'] == z_['attributes']['gemessen'], 'der Grund steht auch beim naechsten Lauf derselben Stunde da')
+    # Laden aus dem Netz mit 3 kW, die Module sind verschneit. mittags zeigt der Ausgang 0 statt minus; nachts ist der Akkuwert eine Messung lang aelter als der Ausgang
+    nl = lambda von, bis, aus, nach=0: (lambda e, t: w({'sensor.w': (aus + t.minute / 10.0) if von <= t.hour < bis else 2.0 + t.minute / 10.0, 'sensor.entlade': 0.0,   # noqa: E731
+                                                       'sensor.lade': 3000.0 + t.minute if von * 60 + nach <= t.hour * 60 + t.minute < bis * 60 + nach else 0.0}[e]))
+    n1_, n2_ = lauf(sn, KH, nl(9, 13, 0.0), akku=AK)[0], lauf(sn, KH, nl(1, 3, -3100.0, 10), akku=AK)[0]
+    ck(zust(n1_)[1] == 'bedeckt', 'Hybrid: Laden aus dem Netz am Tag spricht verschneite Module nicht frei (%s)' % n1_['attributes']['gemessen'])
+    ck(n2_['attributes']['gemessen'][0]['grund'] is None and n2_['attributes']['gemessen'][0]['anteil'] is not None, 'Hybrid: Laden aus dem Netz in der Nacht laesst die Messung weiter gelten (%s)' % n2_['attributes']['gemessen'])
+    m_ = {'h': {'0': [12, 3000.0, 0.0, 3000.0, 0]}}
+    _nachts(m_, {-3600.0: 0.0, 0.0: 0.0, 3600.0: 0.0}, 10.0, 7200.0, True); m2_ = {'h': {'0': [12, 3000.0, 0.0, 3000.0, 0]}}
+    _nachts(m2_, {-3600.0: 0.0, 0.0: 0.0, 3600.0: 0.0}, 10.0, 7200.0)
+    m3_ = {'h': {'0': [12, 9000.0, 700.0, 800.0, 0]}}
+    _nachts(m3_, {-3600.0: 0.0, 0.0: 0.0, 3600.0: 0.0}, 10.0, 7200.0, True)
+    ck('still' in m_ and 'akku' in m2_ and 'akku' in m3_, 'Hybrid: ein einzelner Ausreisser der Nacht ist kein Akku, eine ganze Stunde schon')
+    fz = lambda e, t: fw('sensor.w', t) if e in ('sensor.w', 'sensor.w2') else None
+    ck([zust(lauf(sn, dict(KW, **x), f, akku=a)[0])[1] for x, f, a in (({'wr1_akku': 2}, fw, AK), ({'wr1_akku': 2}, fw, True), ({'wr1_akku': 1}, fw, False), ({'wr1_akku': 2, 'wr1_mess': 'sensor.w,sensor.w2'}, fz, AK))] == ['frei'] * 4,
+       'ohne Akku im Messwert (Eingaenge der Module, anderer Wechselrichter, kein Hausakku) zaehlt er wie sonst; mehrere zaehlen zusammen')
     wn, _ = lauf(sn, KW, fw, std=3)
     ck(wn['attributes']['gemessen'][0]['grund'] == 'erst nach der ersten Nacht' and zust(wn)[1] == 'bedeckt', 'ein Messwert zaehlt erst nach einer stillen Nacht')
     # --- zwei Flaechen an einem Messwert (Zweitpruefer 26.12.2026)

@@ -89,6 +89,7 @@ def lesen(id_, g):
     norm = _zahl(w.get('norm_c')); norm = NORM_C if norm is None else norm
     sch = g.get('schalten') or {}
     d = {'id': id_, 'name': g.get('name') or str(id_), 'stellweg': g.get('stellweg') or 'ding_%s' % id_, 'rang': g.get('rang') if isinstance(g.get('rang'), int) else 50,
+         'grenze': min(GRENZE_C, GRENZE_C if _zahl((g.get('woraus') or {}).get('draussen_unter_c')) is None else float(g['woraus']['draussen_unter_c'])),   # DRAUSSEN_V1
          'bauart': art, 'kw': kw, 'cop': cop, 'plus_k': float(w.get('plus_k') or 1.5), 'voll_h': float(w.get('voll_h') or 8.0), 'laden': w.get('laden') or None,
          'kontakte': [k.get('entity') for k in sch.get('kontakte') or [] if isinstance(k, dict) and k.get('entity')], 'normal_an': sch.get('normal') == 'an',
          'thermostat': sch.get('entity') if sch.get('art') == 'thermostat' else None}
@@ -109,6 +110,14 @@ def lesen(id_, g):
         d['verlust_h'] = 1.0 / TAU_RAUM_H
     d['je_k_quelle'] = 'aus der Leistung geschaetzt'; d['sicher'] = SICHER_UNBEKANNT if art == 'speicher' else 1.0
     return d
+
+
+def fuehler_c(d, Z):
+    """der Raumfuehler -> Grad oder None; ein Thermostat nennt sie nur als Zusatzangabe (FUEHLER_KLIMA_V1, wie treiber_geraet._fuehler_roh)"""
+    e = d.get('fuehler'); z = Z.get(e) or {} if e else {}
+    if z.get('state') in TOT:
+        return None
+    return _zahl((z.get('attributes') or {}).get('current_temperature') if e.split('.', 1)[0] in ('climate', 'water_heater') else z.get('state'))
 
 
 def soll_c(d, Z):
@@ -157,8 +166,8 @@ def erkennbar(d, Z):
 
 # ---------------- Bedarf ----------------
 def bedarf_kw(d, t_aussen, tag_c=None):
-    """Waermebedarf in kW bei dieser Aussentemperatur; an Tagen ab GRENZE_C im Mittel keiner."""
-    if tag_c is not None and tag_c >= GRENZE_C:
+    """Waermebedarf in kW bei dieser Aussentemperatur; an Tagen ab GRENZE_C (oder der eigenen Grenze, DRAUSSEN_V1) im Mittel keiner."""
+    if tag_c is not None and tag_c >= d.get('grenze', GRENZE_C):
         return 0.0
     return d['je_k'] * max(0.0, GRENZE_C - t_aussen) * d['sicher']
 
@@ -245,7 +254,7 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None, weg=False):
             if s_ is not None and alt.get('wort') == 'vorladen':
                 s_ -= d['plus_k']   # wir haben angehoben
         elif d['fuehler']:
-            t_, s_ = _zahl((Z.get(d['fuehler']) or {}).get('state')), soll_c(d, Z)
+            t_, s_ = fuehler_c(d, Z), soll_c(d, Z)
         if t_ is not None and s_ is not None:
             x = (t_ - s_) / d['plus_k'] * d['voll_kwh']
     x = max(0.0, min(d['voll_kwh'], x))
@@ -464,7 +473,7 @@ def raum_stand(d, Z, alt, fort, stunde):
     """-> (Raumtemperatur | None, {Stunde: Soll} der letzten 24 Stunden mit Angabe). Das Soll der Bewohner ist das hoechste davon: Wer waehrend der Nachtabsenkung abreist, will es trotzdem warm.
     fort: Ein Thermostat steht dann auf der Notgrenze. Weder die noch der erste Lauf danach (der Treiber hat es noch nicht zurueckgestellt) sagt, was die Bewohner wollen."""
     a = (Z.get(d['thermostat']) or {}).get('attributes') or {} if d['thermostat'] else {}
-    t = _zahl(a.get('current_temperature')) if d['thermostat'] else _zahl((Z.get(d['fuehler']) or {}).get('state')) if d['fuehler'] else None
+    t = _zahl(a.get('current_temperature')) if d['thermostat'] else fuehler_c(d, Z)
     s = _zahl(a.get('temperature')) if d['thermostat'] else soll_c(d, Z)
     if d['thermostat'] and (fort or alt.get('fort') or ruht(d, Z)):
         s = None
@@ -734,6 +743,9 @@ def selbsttest():
     vg = [dict(s, verg=0.0 if s['ab'].hour < 12 else 0.30) for s in viel]; hv = lambda R_: sum(e for e, s in zip(R_['pv_kwh'], viel) if s['ab'].hour < 12) / sum(R_['pv_kwh'])
     ck('Verguetung je Schritt: laedt mit der Sonne, die sonst nichts braechte', hv(planen(sp, vg, 12.0, False, 0.08)) > hv(rv) + 0.1, (hv(planen(sp, vg, 12.0, False, 0.08)), hv(rv)))
     ck('Verguetung je Schritt gleich der einen: gleiche Rechnung', planen(sp, [dict(s, verg=0.08) for s in viel], 12.0, False, 0.5)['kwh'] == rv['kwh'])
+    gd_ = dict(_block('raum'), woraus={'draussen_unter_c': 10}); gd_ = lesen('d', gd_); gw_ = lesen('w', dict(_block('raum'), woraus={'draussen_unter_c': 22}))   # DRAUSSEN_V1
+    ck('eigene Grenze draussen: darueber kein Bedarf, darunter wie sonst; eine hoehere als die Heizgrenze macht keinen Bedarf dazu', [bedarf_kw(gd_, 5.0, t_) > 0 for t_ in (9.9, 10.0)] == [True, False] and bedarf_kw(gd_, 5.0, 9.0) == bedarf_kw(ra, 5.0, 9.0) and bedarf_kw(gw_, 5.0, 16.0) == 0.0)
+    ck('Raumfuehler: Sensor, Thermostat ohne Sensor, tot', [fuehler_c({'fuehler': e_}, {e_: z_}) for e_, z_ in (('sensor.t', zd('20.5')), ('climate.t', dict(zd('heat'), attributes={'current_temperature': 19.5, 'temperature': 22})), ('climate.t', dict(zd('unavailable'), attributes={})), ('climate.t', zd('off')), (None, {}))] == [20.5, 19.5, None, None, None])
     ck('Bilanz: Strom = Bedarf + Verlust + Zuwachs', abs(sum(r['kwh']) - sum(bedarf_kw(sp, s['t'], s['tag_c']) * s['h'] for s in S)) < 0.35 * sum(r['kwh']) and max(r['inhalt']) <= 24.0 + 1e-9 and min(r['inhalt']) >= 0)
     ck('Speicher: der Vorrat fuer 8 h bleibt drin', min(planen(sp, achse(sonne=0.0, ct=lambda h: 30.0), 12.0, False, 0.08)['inhalt'][8:]) > 0.8 * 8 * bedarf_kw(sp, 0.0))
     ck('Strom fuer 1,20 EUR: es wird trotzdem warm', planen(sp, achse(sonne=0.0, ct=lambda h: 120.0), 2.0, False, 0.08)['fehlt_kwh'] < 0.05)
@@ -1012,6 +1024,7 @@ def selbsttest():
 
 
 MUTANTEN = (
+    ('DRAUSSEN_V1: die eigene Grenze egal', "tag_c >= d.get('grenze', GRENZE_C)", 'tag_c >= GRENZE_C'), ('FUEHLER_KLIMA_V1: der Zustand statt der Messung', "if e.split('.', 1)[0] in ('climate', 'water_heater') else z.get('state')", "if False else z.get('state')"),
     ('Zeitplan: Satz nur zum ersten Lauf', "k, j = L[0] if L[0][0] == 0 else next((x for x in L if x[1]), L[0])", 'k, j = L[0]'),
     ('Zeitplan: voll zaehlt als laden', "if d['bauart'] != 'speicher' or r['kwh'][i] >= 0.5 * d['kw'] * S[i]['h']", 'if True'), ('Zeitplan: Satz bis zum Ende der Freigabe', "            L.append((V[0], V[-1] + 1))", "            L.append((V[0], j if S[0]['h'] > 1 else V[-1] + 2))"),
     ('Zeitplan: ausgleichen als laden', "        elif any(e > 1e-6 for e in r['kwh'][k:j]):\n            L.append((k, None))", "        elif any(e > 1e-6 for e in r['kwh'][k:j]):\n            L.append((k, j))"),

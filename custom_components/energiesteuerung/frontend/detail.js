@@ -38,6 +38,8 @@ function stilWert(p, s) {
   if (p === "text-align") return ["left", "right", "center", "start", "end"].indexOf(s) >= 0 ? s : null;
   return s;
 }
+// FENSTER_THEMA_V1: die zwei fast schwarzen Farben des alten Dashboards folgen der Schrift des Themas (auf dunklem Grund sonst unsichtbar)
+function tinte(f) { return /^#(2b3440|212529)$/i.test(String(f || "")) ? "var(--primary-text-color," + f + ")" : f; }
 const BIN_WORT = { on: "an", off: "aus", unavailable: "nicht verf\u00fcgbar", unknown: "unbekannt" };
 
 function el(tag, klasse, text) {
@@ -79,6 +81,40 @@ function zustandText(o, attribut) {
     if (isFinite(d)) return d.toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
   return BIN_WORT[s] || s;
+}
+// FENSTER_KLAR_V1: was die Zeile bedeutet, statt des rohen Zustands; null = wie bisher. plan: Entity des Geraets -- hat die App den Start uebernommen, steht er da.
+// worte: {on, off}. vorbei: das Ende des Zeitraums ist vergangen, die Angabe gilt nicht mehr
+function klarText(z, o, st) {
+  const p = z.plan ? st[z.plan] : null;
+  if (z.plan && (!p || p.state === "unavailable" || p.state === "unknown")) return BIN_WORT.unavailable;
+  if (p) {   // dieselbe Reihenfolge wie im Fenster "Geraete einschalten": erst was nicht geht, dann der Plan
+    const a = p.attributes || {}, g = String(a.grund || ""), e = a.einmal && typeof a.einmal === "object" ? a.einmal : {};
+    const not = st["binary_sensor.energiesteuerung_motor_not_aus"];
+    if (not && not.state === "on") return "zeigt nur, schaltet nichts";
+    if (p.state === "Fehler") return "St\u00f6rung, bitte nachsehen";
+    if (p.state === "gesperrt" || g.indexOf("gesperrt") === 0) return "gesperrt";
+    if (g.indexOf("aus von Hand") === 0 || ((e.phase === "wartet" || e.phase === "laeuft" || (o && o.state === "on")) && !a.scharf)) return "Automatik aus";
+    if ((e.phase === "wartet" || e.phase === "laeuft") && g.indexOf("Hand ruht") >= 0) return "von Hand geschaltet";   // solange stellt die App den Kontakt nicht
+    if ((e.phase === "laeuft" || p.state === "l\u00e4uft") && e.ohne_lauf) return "nicht angelaufen, bitte nachsehen";
+    if (e.phase === "laeuft") return "l\u00e4uft";   // der Zustand allein heisst am Stecker nur: Strom ist an
+    if (e.phase === "wartet") {
+      const d = new Date(e.geplant || NaN), j = new Date(), t = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+      if (e.unbereit) return "nicht startbereit";
+      if (!isFinite(d) || j - d > 900000) return "wartet auf den Start";
+      if (d <= j) return "startet gleich";
+      const n = Math.round((t(d) - t(j)) / 86400000);
+      return "startet " + (n === 0 ? "" : n === 1 ? "morgen " : d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) + " ") + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    }
+  }
+  if (z.vorbei) {   // nur ein lesbares, vergangenes Datum heisst "nicht gesetzt"; ein Ausfall bleibt ein Ausfall
+    const zeit = (eid) => { const b = eid ? st[eid] : null, x = b && b.attributes ? b.attributes.timestamp : null; return typeof x === "number" ? x * 1000 : NaN; };
+    const ab = zeit(z.vorbei.a), bis = zeit(z.vorbei.b), jetzt = Date.now();
+    if (bis <= jetzt) {
+      if (z.entity === z.vorbei.b) return ab > jetzt ? "fehlt noch" : "nicht gesetzt";
+      if (ab <= jetzt) return "nicht gesetzt";
+    }
+  }
+  return z.worte && o && Object.prototype.hasOwnProperty.call(z.worte, String(o.state)) ? z.worte[String(o.state)] : null;
 }
 // SVG_UND_V1 (21.12.2026, Echtfall Nebengebaeude): als data:-URL ist eine Grafik strenges XML -- ein nacktes "&" in einem Text der Vorlage
 // ("ZIELBAND & BEDARF") machte das ganze Bild leer (weisse Flaeche); button-card hatte es geschluckt. Jedes "&", das keine XML-Referenz
@@ -275,6 +311,12 @@ export class DetailAnsicht {
       if (b.art === "werte") this._werte(ziel, b);
       else if (b.art === "abschnitt") ziel.appendChild(el("div", "dd-abschnitt", b.text || ""));
       else if (b.art === "text") this._text(ziel, b);
+      else if (b.art === "klappe") {   // FENSTER_KLAR_V1: selten Gebrauchtes, zugeklappt
+        const k = el("details", "dd-klappe");
+        k.appendChild(el("summary", null, b.titel || ""));
+        this._bloecke(k, b.bloecke || []);
+        ziel.appendChild(k);
+      }
       else if (b.art === "wenn") {
         const k = el("div", "dd-wenn");
         this._bloecke(k, b.bloecke || []);
@@ -299,7 +341,7 @@ export class DetailAnsicht {
       if (z.abschnitt !== undefined) { box.appendChild(el("div", "dd-abschnitt", z.abschnitt)); continue; }
       if (z.wenn) {
         const k = el("div", "dd-wenn");
-        this._zeile(k, z.zeile, b.liste);
+        if (z.zeile && z.zeile.zeitfenster) this._zeitfenster(k, z.zeile.zeitfenster); else this._zeile(k, z.zeile, b.liste);   // FENSTER_KLAR_V1: vorher stand dort nur ein Strich
         this.wenns.push({ k: k, b: z.wenn });
         box.appendChild(k);
         continue;
@@ -310,9 +352,10 @@ export class DetailAnsicht {
     ziel.appendChild(box);
   }
   _zeitfenster(box, zf) {
-    for (const [eid, wort] of [[zf.a, "ab"], [zf.b, "bis"]]) {
+    const w = zf.titel ? ["ab", "bis"] : zf.art === "geraet" ? ["fr\u00fchestens ab", "fertig bis"] : ["von", "bis"];
+    for (const [eid, wort] of [[zf.a, w[0]], [zf.b, w[1]]]) {
       if (!eid) continue;
-      this._zeile(box, { entity: eid, name: (zf.titel ? zf.titel + " " : "") + wort, zustand: true, tippen: { art: "mehr", entity: eid } }, true);
+      this._zeile(box, { entity: eid, name: (zf.titel ? zf.titel + " " : "") + wort, zustand: true, vorbei: zf.art === "urlaub" || zf.art === "holz" ? zf : null, tippen: { art: "mehr", entity: eid } }, true);
     }
   }
   _zeile(box, z, liste) {
@@ -358,7 +401,7 @@ export class DetailAnsicht {
         const name = wert(z.name, o && o.attributes ? (o.attributes.friendly_name || z.entity) : (z.entity || ""));
         setze(n, (z.vor || "") + (name === null || name === undefined ? "" : String(name)));
         if (z.zustand || liste || z.attribut) {
-          const roh = z.attribut ? zustandText(o, z.attribut) + (z.nach || "") : zustandText(o);
+          const roh = klarText(z, o, h.states || {}) || (z.attribut ? zustandText(o, z.attribut) + (z.nach || "") : zustandText(o));
           ausgabeSetzen(w, z.text !== undefined && z.text !== null ? wert(z.text, roh) : roh);
           if (!liste) { const ganz = w._svg || w._html ? "" : w.textContent; if (w.title !== ganz) w.title = ganz; }   // MASS_V1: abgeschnitten -> ganz im title
         }
@@ -373,7 +416,8 @@ export class DetailAnsicht {
               if (STIL_ERLAUBT.indexOf(p) < 0) continue;
               const v = wert(stil[t][p], "");
               const s = v === null || v === undefined ? "" : String(v);
-              const gut = /^[#a-zA-Z0-9(),.%\s-]{0,80}$/.test(s) ? stilWert(p, s.trim()) : null;
+              let gut = /^[#a-zA-Z0-9(),.%\s-]{0,80}$/.test(s) ? stilWert(p, s.trim()) : null;
+              if (p === "color" && gut && !(stil.card && (stil.card.background || stil.card["background-color"]))) gut = tinte(gut);   // FENSTER_THEMA_V1
               const q = p === "height" ? "min-height" : p;   // MASS_V1: Hoehe nie als Deckel
               if (gut !== null) ziel.style.setProperty(q, gut); else ziel.style.removeProperty(q);
             }
@@ -410,7 +454,7 @@ export class DetailAnsicht {
   _text(ziel, b) {
     const k = el("div", "dd-text");
     if (b.titel) k.appendChild(el("div", "dd-abschnitt", b.titel));
-    const inhalt = el("div", "dd-tinhalt");
+    const inhalt = el("div", b.form === "zeilen" ? "dd-tinhalt dd-tzeilen" : "dd-tinhalt");
     k.appendChild(inhalt);
     ziel.appendChild(k);
     if (b.jinja && b.id) { inhalt.appendChild(el("div", "dd-satz", "\u2026")); this.texte.push({ id: b.id, k: inhalt }); }
@@ -481,7 +525,7 @@ export class DetailAnsicht {
     const roh = [], mitAttr = [], stat = [];
     const reihen = (b.reihen || []).map((s0, i) => {
       const s = Object.assign({}, alle, s0);
-      return { s: s, i: i, name: s.name || s.entity || "", farbe: s.color || FARBEN[i % FARBEN.length], typ: s.type || "line",
+      return { s: s, i: i, name: s.name || s.entity || "", farbe: tinte(s.color) || FARBEN[i % FARBEN.length], typ: s.type || "line",
         kurve: s.curve || "smooth", achse: s.yaxis_id || null, breite: Number(s.stroke_width) || 2, deckkraft: s.opacity,
         sichtbar: !(s.show && s.show.in_chart === false), einheit: s.unit || "", punkte: [] };
     });
@@ -588,18 +632,27 @@ function textSetzen(k, roh) {
       if (/^\s*\|[\s:|-]+\|\s*$/.test(z)) continue;   // Trennzeile
       if (!tab) { tab = el("div", "dd-tab"); out.push(tab); }
       const r = el("div", "dd-tr");
-      for (const zelle of z.trim().replace(/^\||\|$/g, "").split("|")) r.appendChild(fett(el("span", "dd-td"), zelle.trim()));
+      for (const zelle of z.trim().replace(/^\||\|$/g, "").split("|")) r.appendChild(fett(punkt(el("span", "dd-td"), zelle.trim()), zelle.trim().replace(PUNKT, "")));
       tab.appendChild(r);
       continue;
     }
     tab = null;
     if (!z.trim()) { out.push(el("div", "dd-leer")); continue; }
     const m = /^(#{1,4})\s+(.*)$/.exec(z);
-    if (m) { out.push(fett(el("div", "dd-th"), m[2])); continue; }
+    if (m) { out.push(fett(punkt(el("div", "dd-th"), m[2]), m[2].replace(PUNKT, ""))); continue; }
+    const kl = /^\s*([*_])(?![*_\s])(.*[^*_\s])\1$/.exec(z);   // FENSTER_THEMA_V1: eine ganze Zeile in *...* oder _..._ ist ein Nebensatz, keine Sternchen
+    if (kl && kl[2].indexOf(kl[1]) < 0) { out.push(fett(el("div", "dd-satz"), kl[2])); continue; }
     const s = /^\s*[-*]\s+(.*)$/.exec(z);
-    out.push(fett(el("div", s ? "dd-tp" : "dd-tz"), s ? "\u2022 " + s[1] : z));
+    out.push(s ? fett(el("div", "dd-tp"), "\u2022 " + s[1]) : fett(punkt(el("div", "dd-tz"), z), z.replace(PUNKT, "")));
   }
   k.replaceChildren.apply(k, out);
+}
+// FENSTER_KLAR_V1: ein Farbpunkt am Anfang einer Ueberschrift oder Zelle wird der Punkt der Seite, nicht das Emoji des Geraets
+const PUNKT = /^(\ud83d\udfe2|\ud83d\udfe1|\ud83d\udd34)\s*/;
+function punkt(k, t) {
+  const m = PUNKT.exec(t);
+  if (m) { const p = el("i", "dd-punkt " + (m[1] === "\ud83d\udfe2" ? "gut" : m[1] === "\ud83d\udd34" ? "rot" : "gelb")); p.setAttribute("role", "img"); p.setAttribute("aria-label", m[1] === "\ud83d\udfe2" ? "in Ordnung" : m[1] === "\ud83d\udd34" ? "St\u00f6rung" : "Hinweis"); k.appendChild(p); k.classList.add("mit-punkt"); }
+  return k;
 }
 function fett(k, t) {
   const teile = String(t).replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").split("**");
@@ -785,7 +838,7 @@ export const STIL = `
 .dd-lz .dd-kl{grid-column:1/3}
 .dd-feld{font-size:13px;white-space:pre-line}
 .dd-feld:empty{display:none}
-.dd-grafik{width:100%;height:auto;display:block;margin:0 auto}
+.dd-grafik{width:100%;height:auto;display:block;margin:0 auto;background:#fff;border-radius:8px}   /* FENSTER_THEMA_V1: die Grafiken sind fuer hellen Grund gezeichnet */
 .dd-html{display:block;min-width:0}
 .dd-abschnitt{font-size:13px;font-weight:600;color:var(--secondary-text-color,#6b7280);margin-top:6px}
 .dd-diagramm{border:1px solid var(--divider-color,#e0e0e0);border-radius:10px;padding:8px}
@@ -798,6 +851,18 @@ export const STIL = `
 .dd-lp{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .dd-text{font-size:14px}
 .dd-th{font-weight:700;margin-top:4px}
+.dd-th.mit-punkt{font-size:18px;margin:4px 0 2px}
+.dd-punkt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px;vertical-align:middle;background:#e8820c}
+.dd-punkt.gut{background:var(--success-color,#2f9e44)}
+.dd-punkt.rot{background:var(--error-color,#e03131)}
+.dd-tinhalt{overflow-wrap:anywhere}
+.dd-tzeilen .dd-tab{display:flex;flex-direction:column}
+.dd-tzeilen .dd-tr{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;border-bottom:1px solid var(--divider-color,#eee);font-size:14px}
+.dd-tzeilen .dd-td{border:0;padding:0}
+.dd-tzeilen .dd-td:last-child{font-weight:500;text-align:right}
+.dd-liste>.dd-wenn:not([hidden]){display:flex;flex-direction:column;padding-left:14px}
+.dd-klappe{margin-top:10px;border-top:1px solid var(--divider-color,#eee)}
+.dd-klappe>summary{cursor:pointer;padding:12px 2px;font-size:14px;font-weight:600;color:var(--secondary-text-color,#6b7280)}
 .dd-leer{height:6px}
 .dd-tab{display:table;border-collapse:collapse;font-size:13px}
 .dd-tr{display:table-row}

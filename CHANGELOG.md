@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.59.0 (Integration) und 0.62.0 (App)
+
+- **Einrichtung in Gruppen:** Die Startseite der Einrichtung ist in aufklappbare Gruppen geordnet. Zugeklappt siehst du, wo etwas fehlt, neu oder aus ist. &bdquo;Rahmen f&uuml;rs Autoladen&ldquo; hei&szlig;t jetzt &bdquo;Autoladen abstimmen&ldquo;.
+- **Elektroheizung:** Jede elektrische Heizung l&auml;sst sich einrichten, am Schalter oder Thermostat, nach dem Raum, nur wenn es drau&szlig;en kalt ist, oder beides. Zwei Heizk&ouml;rper an einem Eintrag lassen sich aufteilen. Hat der Plan nichts mehr vor, geht sie jetzt schon bei der Wunschtemperatur aus.
+- **Hybrid-Wechselrichter:** H&auml;ngt der Hausakku am Wechselrichter, kannst du das jetzt angeben. Die Seite erkl&auml;rt auch, dass jeder MPPT-Eingang eine eigene Fl&auml;che ist und mehrere Fl&auml;chen an einem Wechselrichter h&auml;ngen d&uuml;rfen.
+- **Felder leeren:** Freiwillige Angaben lassen sich wieder entfernen, nicht nur &auml;ndern.
+- **Neustart von Home Assistant:** F&auml;llt ein Neustart in die Planrechnung, schaltet die App nicht mehr alles kurz aus und wieder an. Unn&ouml;tige Meldungen bleiben aus. Was danach wirklich fehlt, meldet die App nach einer halben Stunde, bei mehreren Neustarts nach h&ouml;chstens zwei Stunden.
+- **Was der Strom gekostet hat:** Haushaltsger&auml;te, die die App gestartet hat, und das Laden der Autos z&auml;hlen mit.
+- **Anzeige:** Alle Fenster sind auch im dunklen Design lesbar. W&auml;chter und Planung sagen in Klartext, was los ist.
+
 ## 1.58.0 (Integration) und 0.61.0 (App)
 
 - **Schnee je Modulfl&auml;che:** Die App rechnet jetzt f&uuml;r jede Fl&auml;che einzeln, wie lange der Schnee liegt. Steile Fl&auml;chen sind fr&uuml;her frei als flache.

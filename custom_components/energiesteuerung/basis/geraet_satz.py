@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V24'   # V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V25'   # V25 (Paket 63, 27.12.2026): Elektroheizung. V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -286,6 +286,14 @@ def _bis(x):
     return ('bis ' + _mit(x, GRAD_C)) if x is not None else 'bis zur einstellbaren Grenze'
 
 
+ELEKTROHEIZUNG = ('heizkoerper_elektrisch', 'stromheizung_raum', 'stromheizung_thermostat', 'nachtspeicher')   # ELEKTROHEIZUNG_V1: diese Vorlagen heizen einen Raum mit Strom
+
+
+def ist_elektroheizung(g):
+    """ELEKTROHEIZUNG_V1: ist dieses Geraet eine elektrische Raumheizung? Nach der Vorlage, nie nach dem Namen. Rein."""
+    return _d(g).get('vorlage') in ELEKTROHEIZUNG
+
+
 OHNE_PLANSIGNAL = ('umwaelzpumpe',)   # PUMPE_ERWARTET_V1: fuer diese Vorlagen hat der Verteiler keine Regel (vt_09 _GT_REGEL), er sagt immer 'frei'; geraete_kette.py haelt die Liste gegen ihn
 
 
@@ -530,6 +538,9 @@ def _grenzen(g, werte):
     if st:
         t.append('h' + OE + 'chstens %s Starts am Tag' % zahl_text(st))
     zf = [x for x in _l(sz.get('zeitfenster')) if isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)]
+    dr = wert(_d(g.get('woraus')).get('draussen_unter_c'), werte)
+    if dr is not None:   # DRAUSSEN_V1
+        t.append('heizt nur, wenn es drau' + SZ + 'en im Tagesmittel k' + AE + 'lter ist als %s' % _mit(dr, GRAD_C))
     if zf:
         t.append('nur ' + ' und '.join('von %s bis %s Uhr' % (a, b) for a, b in zf))
     bud = _d(g.get('woraus')).get('budget')
@@ -696,8 +707,10 @@ GRUENDE = [
     (r'aus: Einheit von \S+ fehlt', 'Aus: die Leistung hat in Home Assistant gerade keine Einheit (W, kW oder %)'),
     (r'wartet auf Sonne \(Ueberschuss None W\)', 'wartet auf ' + UEBERSCHUSS),
     (r'wartet auf Sonne \(Ueberschuss ' + GRUND_N + r' W\)', 'wartet auf ' + UEBERSCHUSS + ' (jetzt {1} W)'),
+    (r'Plan: aus \(drau' + SZ + r'en im Mittel (-?[\d,]+) ' + GRAD_C + r', geheizt wird unter (-?[\d,]+) ' + GRAD_C + r'\)', 'bleibt aus: drau' + SZ + 'en im Mittel {1} ' + GRAD_C + ', geheizt wird unter {2} ' + GRAD_C),   # DRAUSSEN_V1, vor der allgemeinen Zeile
     (r'Plan: aus(?: \(.*\))?', 'der Plan braucht es gerade nicht'),
     (r'keine Freigabe der Stufe gern', 'der Plan braucht es gerade nicht'),
+    (r'keine frische Absicht -- Aussentemperatur unbekannt', 'kein aktueller Plan ' + STRICH + ' heizt nicht, weil die Au' + SZ + 'entemperatur fehlt'),   # DRAUSSEN_V1
     (r'keine frische Absicht -- Normalzustand', 'kein aktueller Plan ' + STRICH + ' Grundzustand'),
     (r'warm genug oder ohne Temperatur-Bezug', 'warm genug'),
     (r'kein Bedarf: Ziel ' + GRUND_N + r' \(.*\)', 'kein Bedarf (Ziel {1} ' + GRAD_C + ')'),
@@ -1187,6 +1200,10 @@ def selbsttest():
                       ('Wasser 49.8 Grad -- heizt bis 55 Grad', 'Das Wasser hat nur noch 49,8 \u00b0C \u2013 heizt bis 55 \u00b0C'), ('Fuehler liefert keine Temperatur -- heizt nicht hoeher', 'Heizt nicht h\u00f6her: der F\u00fchler meldet keine Temperatur'), ('Fuehler liefert keine Temperatur -- bleibt an', 'Bleibt an: der F\u00fchler meldet keine Temperatur'),
                       ('Fuehler liefert keine Temperatur -- wartet', 'Bleibt aus: der F\u00fchler meldet gerade keine Temperatur, nach zehn Minuten heizt sie trotzdem')):
         pr(grund_klartext(roh) == soll, 'SATZ_V20 Grund %s -> %s' % (roh, grund_klartext(roh)))
+    pr(grund_klartext('Plan: aus (drau\u00dfen im Mittel 17,4 \u00b0C, geheizt wird unter 15 \u00b0C)') == 'Bleibt aus: drau\u00dfen im Mittel 17,4 \u00b0C, geheizt wird unter 15 \u00b0C' and grund_klartext('keine frische Absicht -- Aussentemperatur unbekannt') == 'Kein aktueller Plan \u2013 heizt nicht, weil die Au\u00dfentemperatur fehlt', 'DRAUSSEN_V1 Gruende')
+    da_ = {'name': 'Bad', 'ziel': {'art': 'ueberschuss'}, 'schalten': {'art': 'schalter'}, 'woraus': {'draussen_unter_c': 16.9}}
+    pr(satz(da_).endswith('Heizt nur, wenn es drau\u00dfen im Tagesmittel k\u00e4lter ist als 16,9 \u00b0C.') and 'drau' not in satz(dict(da_, woraus={'draussen_unter_c': None})), 'DRAUSSEN_V1 Satz: ' + satz(da_))
+    pr([ist_elektroheizung(x_) for x_ in ({'vorlage': 'heizkoerper_elektrisch'}, {'vorlage': 'stromheizung_thermostat'}, {'vorlage': 'heizstab_ww'}, {'name': 'Heizung'}, None)] == [True, True, False, False, False], 'ELEKTROHEIZUNG_V1')
     sr_ = {'name': 'Bad', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'temperatur_halten', 'soll': {'entity': 'input_number.t', 'vorgabe': 20}}, 'waerme': {'bauart': 'raum', 'plus_k': 2}}
     pr(satz(sr_, {'input_number.t': '22'}) == 'Bad h\u00e4lt 22 \u00b0C im Raum. In g\u00fcnstigen Stunden heizt sie bis 24 \u00b0C vor.', 'Raum mit Soll aus Home Assistant: ' + satz(sr_, {'input_number.t': '22'}))
     s_ = satz({'name': 'S', 'ziel': {'art': 'absicht'}, 'waerme': {'bauart': 'speicher', 'laden': [['22:00', '06:00'], ['13:00', '15:00']]}})
@@ -1412,6 +1429,8 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("    if dr is not None:   # DRAUSSEN_V1", '    if False:', 'DRAUSSEN_V1: die Grenze fehlt im Satz'),
+    ("_d(g).get('vorlage') in ELEKTROHEIZUNG", "'heiz' in str(g).lower()", 'ELEKTROHEIZUNG_V1: nach dem Namen'),
     ("(r'FEHLER: Geraet nicht lesbar.*',", "(r'FEHLER: Geraet nie lesbar.*',", 'NICHTS_GESTELLT_V1: nicht erreichbar heisst Grundzustand'),
     (' or _wasser_satz(g, z, werte, N) or fn(', ' or fn(', 'SATZ_V20: Warmwasser wie ein Schalter'),
     ("    y = _d(w.get('hygiene'))\n", "    y = {}\n", 'SATZ_V20: Legionellen fehlen im Satz'),

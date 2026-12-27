@@ -249,9 +249,11 @@ function altZeilen(texte, regionen) {
   }
   return out;
 }
+// ZAHL_GANZ_V1: auch in den kleinen Zeilen bleiben Zahl und Einheit beisammen ("Untergrenze 0 %"); umgebrochen wird davor
+function einheitFest(t) { return typeof t === "string" ? t.replace(/(\d) (?=(?:kWh|kW|Wh|W|%|\u00b0C|l|m\u00b3|\u20ac|ct|Uhr|min|h)(?![\w\u00e4\u00f6\u00fc]))/g, "$1\u00a0") : t; }
 function altNorm(t) { return String(t || "").replace(/[\s\u00a0]+/g, " ").trim().toLowerCase(); }
 function altSpan(e) {
-  const sp = el("span", "a-e" + (e.s >= 17 ? " gross" : "") + (e.w >= 700 ? " fett" : ""), e.t);
+  const sp = el("span", "a-e" + (e.s >= 17 ? " gross" : "") + (e.w >= 700 ? " fett" : ""), einheitFest(e.t));
   const f = altFarbe(e.f);
   if (f) sp.style.color = f;
   // ALTMASS_V1: Schriftgroesse und -staerke wie im alten Bild (quer Massstab 1; Grenzen gegen kaputte Attribute)
@@ -1040,8 +1042,9 @@ const STIL = `
 :host { display: block; position: relative; color: ${GESTALT.tinte}; font-family: ${GESTALT.schrift};
   background: ${GESTALT.seite}; border-radius: 12px; padding: 8px 0 12px; }   /* GESTALT_V1: die Flaeche des alten Bildes */
 * { box-sizing: border-box; }
-.bild { position: relative; max-width: 1180px; margin: 0 auto; padding: 2px 18px 10px;
-  --primary-text-color: ${GESTALT.tinte}; --secondary-text-color: #6b7785; --disabled-text-color: #9aa5b1; }   /* KOPF_OBEN_V1: das Bild ist immer hell, auch im dunklen Thema */
+.bild { position: relative; max-width: 1180px; margin: 0 auto; padding: 2px 18px 10px; }
+/* KOPF_OBEN_V1: das Bild ist immer hell, auch im dunklen Thema. FENSTER_THEMA_V1: die Fenster liegen im Bild, haben aber den Grund des Themas -- sie behalten auch dessen Schrift */
+.bild > :not(dialog) { --primary-text-color: ${GESTALT.tinte}; --secondary-text-color: #6b7785; --disabled-text-color: #9aa5b1; }
 .bild.hoch { max-width: 600px; padding: 6px 12px 10px; }
 .fehler { padding: 10px 12px; border-left: 6px solid var(--error-color, #c62828); background: ${GESTALT.karte}; color: ${GESTALT.tinte};
   border-radius: 8px; font-size: 14px; margin: 4px 0; }
@@ -1138,8 +1141,10 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
   background: var(--es-streifen, ${GESTALT.blass}); }
 .k-kopf { display: flex; align-items: flex-start; gap: 4px; min-height: 20px; }
 .k-name { flex: 1 1 auto; min-width: 0; font-size: ${GESTALT.titel_px}px; font-weight: ${GESTALT.titel_gewicht}; letter-spacing: ${GESTALT.titel_sperrung_px}px;
-  line-height: 18px; color: ${GESTALT.grau}; overflow-wrap: break-word; hyphens: auto; }   /* zu schmal: Trennung an der Silbe statt mitten im Wort */
+  line-height: 18px; color: ${GESTALT.grau}; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 14 5 5; }   /* zu schmal: Trennung an der Silbe statt mitten im Wort; kurze Namen bleiben ganz (ZAHL_GANZ_V1) */
+.quer .k-kopf .k-name { font-size: min(${GESTALT.titel_px}px, max(10px, calc((100cqi - 28px) / var(--es-nb, 5)))); }
 .hoch .k-name { font-size: ${GESTALT.hoch_titel_px - 1}px; letter-spacing: .3px; text-transform: uppercase; overflow-wrap: break-word; hyphens: auto; }
+.hoch .k-kopf .k-name { font-size: min(${GESTALT.hoch_titel_px - 1}px, max(10px, calc((100cqi - 28px) / (var(--es-nb, 5) * 1.2)))); }   /* Grossbuchstaben sind breiter */
 .hoch .kachel { padding-left: 14px; padding-right: 12px; }   /* Handy: altes Bild x+16 bei 420 Einheiten; zwei Spalten brauchen die Breite */
 .k-bild { flex: 0 0 auto; width: 19px; height: 19px; margin-top: 2px; color: var(--es-streifen, #9aa5b1); }
 .k-bild path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -1155,10 +1160,15 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .k-pegel i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--es-streifen, #4dabf7); }
 .k-pegel.ohne { opacity: .4; }   /* ZUSATZ_PEGEL_V1: wie die Balken des alten Bildes (8 px, Radius 4, Grund 18 %) */
 .k-zahl { min-height: 36px; margin-top: 2px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
-.k-zahl .z { font-size: ${GESTALT.zahl_px}px; font-weight: ${GESTALT.zahl_gewicht}; line-height: 36px; white-space: normal; color: var(--es-zf, inherit); }   /* zu schmal: Einheit in die naechste Zeile statt abgeschnitten (Nutzer 27.11. 17:22) */
+.k-zahl .z { font-size: ${GESTALT.zahl_px}px; font-weight: ${GESTALT.zahl_gewicht}; line-height: 36px; white-space: normal; color: var(--es-zf, inherit); }
 .hoch .k-zahl { min-height: 26px; }
 .hoch .k-zahl .z { font-size: ${GESTALT.hoch_zahl_px}px; line-height: 26px; }
-.k-zahl .z.leer { font-size: 15px; font-weight: 600; color: ${GESTALT.grau}; }
+.k-zahl { container-type: inline-size; }   /* ZAHL_GANZ_V1: zu schmal -> kleinere Schrift; die Einheit bleibt bei der Zahl, abgeschnitten wird nichts */
+.bild:not(.frei).hoch .strom .k-zahl, .messen .k-zahl { container-type: normal; }   /* dort richtet sich die Spalte bzw. die Messung nach dem Inhalt */
+.k-zahl .z.ganz { white-space: nowrap; }
+.quer .k-zahl .z { font-size: min(${GESTALT.zahl_px}px, max(12px, calc(100cqi / var(--es-zb, 3)))); }
+.hoch .k-zahl .z { font-size: min(${GESTALT.hoch_zahl_px}px, max(12px, calc(100cqi / var(--es-zb, 3)))); }
+.bild .k-zahl .z.leer { font-size: 15px; font-weight: 600; color: ${GESTALT.grau}; }
 .k-zahl .was { font-size: ${GESTALT.zeile_px}px; color: ${GESTALT.grau}; overflow-wrap: anywhere; }
 .k-wort { min-height: 20px; font-size: ${GESTALT.wort_px}px; font-weight: ${GESTALT.wort_gewicht}; line-height: 20px; overflow-wrap: anywhere; }
 .hoch .k-wort { font-size: ${GESTALT.hoch_wort_px}px; }
@@ -1313,6 +1323,25 @@ function setzeText(e, t) {
   const s = leer ? "\u00a0" : String(t);
   if (e.textContent !== s) e.textContent = s;
   if (e.classList.contains("ohne") !== leer) { e.classList.toggle("ohne", leer); raffAnstoss = true; }   // KOMPAKT_V1: eine leere Unterzeile traegt in der Anordnung keine Hoehe (Zweitpruefer e2512c: eigene Klasse, "leer" hat .z schon)
+}
+// ZAHL_GANZ_V1 (26.12.2026, Nutzer: "hier skaliert einiges nicht gut"): in einer schmalen Kachel wird die Schrift kleiner, statt "623" und "W" auf zwei Zeilen zu
+// legen; ebenso der Name statt "Zusatz-/akku". Hier die geschaetzte Breite in em, den Rest rechnet CSS aus der Breite der Kachel.
+function breiteEm(s) {
+  let b = 0;
+  for (const c of String(s)) b += /[.,:;'|!]/.test(c) ? 0.34 : /[\s\u00a0]/.test(c) ? 0.3 : /[WMm%\u2013\u2014]/.test(c) ? 0.99 : 0.67;
+  return b;
+}
+function setzeZahl(e, t) {
+  setzeText(e, t);
+  const s = e.textContent, ganz = /^\S+[\s\u00a0]\S{1,5}$/.test(s) && /\d/.test(s);   // Zahl mit Einheit
+  if (e.classList.contains("ganz") !== ganz) e.classList.toggle("ganz", ganz);
+  const b = String(r1(Math.max(1, ...(ganz ? [s] : s.split(/\s+/)).map(breiteEm))));
+  if (e.style.getPropertyValue("--es-zb") !== b) e.style.setProperty("--es-zb", b);
+}
+function nameEl(name) {
+  const e = el("span", "k-name", trennbar(name));
+  e.style.setProperty("--es-nb", String(r1(Math.max(1, ...e.textContent.split(/[\s\u200b\u00ad-]+/).map((w) => breiteEm(w))))));
+  return e;
 }
 function setzeAttr(e, k, w) { if (e.getAttribute(k) !== w) e.setAttribute(k, w); }
 function r1(x) { return Math.round(x * 10) / 10; }
@@ -2006,7 +2035,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.def.streifen && x.def.streifen !== "temp") k.style.setProperty("--es-streifen", x.def.streifen);
     if (x.def.zf) k.style.setProperty("--es-zf", x.def.zf);
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", trennbar(x.def.name)));
+    kopf.appendChild(nameEl(x.def.name));
     const sb = this._sinnbild(x.def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
@@ -2155,7 +2184,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const m = /^(.*?\S): (.+)$/.exec(rest[0] || "");
     const hoch = x.knoten.offsetHeight;
     const kopf = (m ? m[1] : rest[0] || "\u00f6ffnen \u203a").replace(/^\u2717 /, "").replace(/^Netz (?=\d)/, "Nur mit Netz \u00b7 ").replace(/^Netz(?= \u00b7|$)/, "Nur mit Netz").split(" \u00b7 ");
-    setzeText(x.el.z, kopf[0]);
+    setzeZahl(x.el.z, kopf[0]);
     x.el.z.classList.toggle("netz", /^\u2717/.test(rest[0] || ""));
     x.el.unter1.textContent = kopf.slice(1).concat(m ? [m[2]] : [], rest.slice(1)).join(" \u00b7 ");
     x.el.unter2.textContent = frei;
@@ -2167,7 +2196,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     k.style.setProperty("--es-streifen", x.def.streifen);
     k.style.setProperty("--es-zf", x.def.zf);
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", trennbar(x.def.name)));
+    kopf.appendChild(nameEl(x.def.name));
     const sb = this._sinnbild(x.def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
@@ -2360,7 +2389,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     k.setAttribute("data-gruppe", gl.map((m) => m.id).join(","));
     const streifen = el("div", "streifen");
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", trennbar(def.name)));
+    kopf.appendChild(nameEl(def.name));
     const sb = this._sinnbild(def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
@@ -3060,7 +3089,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.bereich === "kennzahl") return;   // KOPF_OBEN_V1: ihre Texte setzt _einschaltenZeigen
     const s = this._stand(x);
     x.lc = s.lc;
-    setzeText(x.el.z, s.zahl);
+    setzeZahl(x.el.z, s.zahl);
     const leer = s.st !== "ok";
     if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
     setzeText(x.el.alter, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
@@ -3089,7 +3118,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       setzeAttr(x.el.pegel, "title", ok ? "F\u00fcllstand " + zk(p, 0) + " %" : "F\u00fcllstand " + (WORT[st] || "ohne Wert"));
     }
     const un = def.unter || [];
-    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], un[i] ? un[i](v) : null);
+    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], un[i] ? einheitFest(un[i](v)) : null);
     if (s.ton !== x.tonAlt) {
       if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
       if (s.ton) x.knoten.classList.add("ton-" + s.ton);
@@ -3112,13 +3141,13 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   _zeichneGruppe(x) {
     const s = this._stand(x);
     x.lc = s.lc;
-    setzeText(x.el.z, s.zahl);
+    setzeZahl(x.el.z, s.zahl);
     const leer = s.st !== "ok";
     if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
     setzeText(x.el.was, s.was);
     setzeText(x.el.wort, s.wort);
     setzeText(x.el.alter, s.fehlt ? "nicht gefunden" : alterT(s.lc));
-    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], s.unter[i] || null);
+    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], einheitFest(s.unter[i] || null));
     if (s.ton !== x.tonAlt) {
       if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
       if (s.ton) x.knoten.classList.add("ton-" + s.ton);
@@ -3850,6 +3879,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (liste2) ids.forEach((id, i) => this._dlgZeilen.push(this._dlgZeile(rumpf, null, id, d, f, i, true)));
       }
     }
+    if (x.ding && x.ding._zusatz && !this._dlgZeilen.length) rumpf.lastChild.remove();   // FENSTER_KLAR_V1: keine Ueberschrift ohne Inhalt
     if (x.art !== "gruppe" && x.art !== "haus" && !x.ding._zusatz && !this._dlgZeilen.length) {   // OHNE_MESSWERT_V1: sagen, warum nichts dasteht
       rumpf.lastChild.remove();
       const g = x.ding.art === "gezeigt";

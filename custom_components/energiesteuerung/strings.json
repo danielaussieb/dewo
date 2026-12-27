@@ -119,11 +119,11 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n{messwert}\n{leer}\n\n{bisher}"
+        "description": "From power, tilt and direction the app calculates the solar forecast from the weather. Enter one area for each roof direction (at most {max}). Usually that is one input (MPPT) on the inverter. Several areas may share one inverter, we ask about that right away.\n\n- **Power:** see your bill, for example 9.8 kWp. For a balcony system the panels count: 2 panels of 440 watts each are 0.88 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face. Compass degrees are more precise, for example 200 (90 = east, 180 = south, 270 = west).\n{messwert}\n{leer}\n\n{bisher}"
       },
       "dach_wr": {
         "title": "\u2600\ufe0f Inverter",
-        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know."
+        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know.{messwert}"
       },
       "verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
@@ -252,6 +252,7 @@
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
       "wr_ohne": "If no roof area is connected to it, the app removes this inverter. If that is right, press the button below once more.",
+      "wr_akku_zwei": "Another inverter already says this. The app can only take the battery out of one reading. Choose the panel inputs (MPPT) here and answer No.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
@@ -379,6 +380,10 @@
           "title": "What is it?",
           "description": "You can still adjust every value afterwards."
         },
+        "heizart": {
+          "title": "How should it heat?",
+          "description": "A few short questions first. After that the app only asks what fits your heater."
+        },
         "geraet_wahl": {
           "title": "Which device?",
           "description": "The app already knows these devices. If yours is one of them, choose it: name and measurement are then already filled in, and it stays one device."
@@ -426,6 +431,13 @@
         "satz": {
           "title": "Is that right?",
           "description": "**{satz}**\n\n{hinweis}"
+        },
+        "umstellen": {
+          "title": "The switching changes",
+          "description": "With this change the app switches \u201c{name}\u201d differently than before. The automation goes off for that. Afterwards a short switching test checks the new way, then you turn it on again."
+        },
+        "umstellen_lauf": {
+          "title": "One moment"
         }
       },
       "error": {
@@ -459,7 +471,10 @@
         "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty.",
         "wa_unter": "This must be at least as warm as what the device keeps by itself.",
         "wa_ueber": "It cannot be warmer than the highest temperature of the tank.",
-        "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before."
+        "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before.",
+        "heizart_pv": "A thermostat of its own can only keep the room warm all the time. For PV surplus only, choose a plug or relay.",
+        "heizen_wann": "Choose at least one of the two: by room temperature or only when it is cold outside.",
+        "draussen_menge": "Without a sensor in the room, no thermometer switches it off. Enter a daily limit here, for example 3 kWh, otherwise it heats around the clock from the grid or the battery when it is cold."
       },
       "abort": {
         "geraet_entwurf": "Draft \u201c{name}\u201d saved ({datei}). Nothing is switched; the draft is taken over later in a separate step.",
@@ -467,9 +482,13 @@
         "keine_vorlagen": "There are no device suggestions: {fehler}",
         "geraet_gleich": "Nothing changed: \u201c{name}\u201d is already set up this way.",
         "geraet_test_gilt": "\u201c{name}\u201d has been changed. Its switching test still counts: you can turn it on again right away under Configure \u2192 Devices.",
+        "geraet_geaendert": "\u201c{name}\u201d has been changed. The automation carries on with the new values right away.",
         "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
         "ohne_vorschlag": "There is no suggestion for \u201c{name}\u201d any more. Remove it and add it again.",
         "geraet_empfehlung": "\u201c{name}\u201d has been added. With the next plan the app shows you the best time to start it. It switches nothing."
+      },
+      "progress": {
+        "umstellen": "**{name}**\n\nThe automation is turning off. The app resets the old switch and then takes over the new settings. This takes one to two minutes."
       }
     }
   },
@@ -516,7 +535,8 @@
           "entfernen": "Remove",
           "aendern": "Change values",
           "zuruecksetzen": "Reset",
-          "steuern": "Set up control"
+          "steuern": "Set up control",
+          "teilen": "Split into two radiators"
         },
         "menu_option_descriptions": {
           "stellweg_test": "Checks whether the device follows the control",
@@ -524,7 +544,8 @@
           "scharf_an": "The control switches it from now on",
           "scharf_aus": "The control no longer switches it",
           "zuruecksetzen": "Back to the values from the setup",
-          "steuern": "Name and measurement stay, how it is switched is added"
+          "steuern": "Name and measurement stay, how it is switched is added",
+          "teilen": "Each gets its own switch and its own values"
         }
       },
       "stellweg_test": {
@@ -742,18 +763,18 @@
       },
       "anlage_pv": {
         "title": "\u2600\ufe0f PV system",
-        "description": "Choose an area or an inverter.",
+        "description": "There is one area for each roof direction, usually one input (MPPT) on the inverter. Several areas may share one inverter; its maximum power then applies to all of them together.\n\nChoose an area or an inverter.",
         "data": {
           "was": "What do you want to change?"
         }
       },
       "anlage_flaeche": {
         "title": "\u2600\ufe0f {name}",
-        "description": "- **Power:** see your bill, for example 9.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n- **Inverter:** areas on the same device together deliver at most what it can handle.\n{messwert}\n{gemessen}"
+        "description": "- **Power:** see your bill, for example 9.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat roof usually 10 to 15, lying flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n- **Inverter:** several areas may share one, for example east and west. Together they deliver at most what it can handle.\n{messwert}\n{gemessen}"
       },
       "anlage_wr": {
         "title": "\u2600\ufe0f {name}",
-        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know."
+        "description": "{pruefen}All areas on one inverter together deliver at most what it can handle. This makes the app's forecast more accurate.\n\n- **Maximum power:** see the type plate and often the name, for example 10 kW. Leave it empty if you do not know.{messwert}{jetzt}"
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Heating consumption",
@@ -824,6 +845,21 @@
         "title": "What is it?",
         "description": "You can still adjust every value afterwards."
       },
+      "heizart": {
+        "title": "How should it heat?",
+        "description": "A few short questions first. After that the app only asks what fits your heater."
+      },
+      "umstellen": {
+        "title": "The switching changes",
+        "description": "With this change the app switches \u201c{name}\u201d differently than before. The automation goes off for that. Afterwards a short switching test checks the new way, then you turn it on again."
+      },
+      "teilen": {
+        "title": "Split into two radiators",
+        "description": "{hinweis}\u201c{name}\u201d becomes two single radiators that you set up separately. Afterwards the automation is off until you have run the short switching test for each and turned it on.\n\nEnter how many watts each one draws on its own; it is on the type plate. The app uses it to decide from how much PV surplus it switches on.\n\nThis is what each one gets:\n\n{teile}"
+      },
+      "umstellen_lauf": {
+        "title": "One moment"
+      },
       "modus": {
         "title": "How should it be started?",
         "description": "The next page only asks what is needed for that."
@@ -864,7 +900,8 @@
       }
     },
     "progress": {
-      "schalt_test": "**{name}**\n\n{stand}"
+      "schalt_test": "**{name}**\n\n{stand}",
+      "umstellen": "**{name}**\n\nThe automation is turning off. The app resets the old switch and then takes over the new settings. This takes one to two minutes."
     },
     "error": {
       "pflicht": "Please fill in.",
@@ -891,6 +928,7 @@
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
       "wr_ohne": "If no roof area is connected to it, the app removes this inverter. If that is right, press the button below once more.",
+      "wr_akku_zwei": "Another inverter already says this. The app can only take the battery out of one reading. Choose the panel inputs (MPPT) here and answer No.",
       "dach_grad": "Please enter the direction in degrees, 0 to 360. South is 180.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
@@ -930,7 +968,11 @@
       "evcc_schon_da": "Home Assistant already knows evcc. Those values are used, a second connection is not needed.",
       "wa_unter": "This must be at least as warm as what the device keeps by itself.",
       "wa_ueber": "It cannot be warmer than the highest temperature of the tank.",
-      "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before."
+      "legio_regler": "The thermostat on the boiler is set too low for this: it must be at least 2 degrees higher, otherwise it switches off before.",
+      "heizart_pv": "A thermostat of its own can only keep the room warm all the time. For PV surplus only, choose a plug or relay.",
+      "heizen_wann": "Choose at least one of the two: by room temperature or only when it is cold outside.",
+      "name_doppelt": "Please enter two different names.",
+      "draussen_menge": "Without a sensor in the room, no thermometer switches it off. Enter a daily limit here, for example 3 kWh, otherwise it heats around the clock from the grid or the battery when it is cold."
     },
     "abort": {
       "erledigt": "{text}",
@@ -944,9 +986,12 @@
       "schreibfehler": "The draft could not be saved: {fehler}",
       "geraet_gleich": "Nothing changed: \u201c{name}\u201d is already set up this way.",
       "geraet_test_gilt": "\u201c{name}\u201d has been changed. Its switching test still counts: you can turn it on again right away under Configure \u2192 Devices.",
+      "geraet_geaendert": "\u201c{name}\u201d has been changed. The automation carries on with the new values right away.",
       "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
       "ohne_vorschlag": "There is no suggestion for \u201c{name}\u201d any more. Remove it and add it again.",
-      "geraet_empfehlung": "\u201c{name}\u201d has been added. With the next plan the app shows you the best time to start it. It switches nothing."
+      "geraet_empfehlung": "\u201c{name}\u201d has been added. With the next plan the app shows you the best time to start it. It switches nothing.",
+      "geraet_geteilt": "Done: {namen} are now two separate devices. They do not switch yet. Start the switching test for each and turn it on afterwards.",
+      "geraet_teil_fehlt": "\u201c{name}\u201d is taken over, but {fehlt} is still missing: {grund} Add it via \u201cAdd device\u201d \u2192 \u201cElectric heating\u201d. Until then the app does not switch it."
     }
   }
 }

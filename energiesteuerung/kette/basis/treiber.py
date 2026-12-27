@@ -530,9 +530,30 @@ class Sperre(object):
 
 
 # ---------------- Lauf ----------------
+UNLESBAR = 'FEHLER: Geraet nicht lesbar'
+
+
+def _unlesbar_merken(d, erg):
+    """UNLESBAR_SEIT_V1: seit wann antwortet das Geraet ohne Unterbrechung nicht, und was tat es davor? Nach einem Neustart von Home Assistant fehlen seine Werte ein paar Minuten; die
+    Anzeige braucht beides, um das von einem Ausfall zu unterscheiden. Lief dazwischen WEG_AB_MIN lang keiner, zaehlt es neu. Wirft nie."""
+    if not str(erg.get('status')).startswith(UNLESBAR):
+        return
+    seit, vor = erg.get('stand'), None
+    try:
+        k, _g = json_lesen(os.path.join(d, 'kanal.json'))
+        if (parse_iso(erg['stand']) - parse_iso(k['stand'])).total_seconds() < WEG_AB_MIN * 60:
+            vor = k.get('vorher') if 'unlesbar_seit' in k else {x: k.get(x) for x in ('wort', 'stufe', 'grund')} if not str(k.get('status')).startswith('FEHLER') else None
+            if parse_iso(k['unlesbar_seit']) <= parse_iso(erg['stand']):
+                seit = k['unlesbar_seit']
+    except Exception:   # noqa: BLE001 -- vorher lesbar, kein Kanal oder von einer aelteren Fassung: es beginnt jetzt
+        pass
+    erg.update(unlesbar_seit=seit, vorher=vor)
+
+
 def _kanal(d, erg):
     """Fehlerkanal: unabhaengig vom Betriebsmodus, echter Zeitstempel, Feld sensor fuer einen spaeteren Sensor. Veraltet nie still:
     scheitert das Schreiben, wird ein Minimal-Kanal nachgeschoben."""
+    _unlesbar_merken(d, erg)
     erg['sensor'] = {'state': str(erg.get('status'))[:250],
                      'attributes': {'stellweg': erg.get('stellweg'), 'treiber': erg.get('treiber'), 'betrieb': erg.get('betrieb'),
                                     'stand': erg.get('stand'), 'soll': (erg.get('soll') or {}).get('wort'),
@@ -1119,6 +1140,24 @@ def selbsttest():
         g9 = _Attrappe(); g9.lesefehler = True; o9, s9 = neu()
         e = lauf('hausakku', g9, True, s9, None, o9, ap, t0)
         chk('Lesefehler -> FEHLER im Kanal, kein Absturz', e['status'].startswith('FEHLER: Geraet nicht lesbar') and g9.schreib == 0)
+        s_ = lambda m: lauf('hausakku', g9, True, s9, None, o9, ap, t0 + _dt.timedelta(minutes=m)).get('unlesbar_seit')
+        chk('UNLESBAR_SEIT_V1 der Beginn bleibt stehen, solange das Geraet schweigt', e.get('unlesbar_seit') == iso(t0) and s_(1) == iso(t0) and s_(5) == iso(t0))
+        chk('UNLESBAR_SEIT_V1 lief lange keiner, zaehlt es neu', s_(5 + WEG_AB_MIN) == iso(t0 + _dt.timedelta(minutes=5 + WEG_AB_MIN)))
+        g9.lesefehler = False
+        chk('UNLESBAR_SEIT_V1 lesbar: kein Beginn', s_(16) is None)
+        k9 = os.path.join(o9, 'hausakku', 'kanal.json')
+        atomar(k9, dict(json_lesen(k9)[0], status='OK: x', wort='laeuft', stufe=2, grund='g'))
+        g9.lesefehler = True
+        v_ = [lauf('hausakku', g9, True, s9, None, o9, ap, t0 + _dt.timedelta(minutes=16)).get('vorher') for _i in range(2)]
+        chk('UNLESBAR_SEIT_V1 was es davor tat, bleibt stehen', v_ == [{'wort': 'laeuft', 'stufe': 2, 'grund': 'g'}] * 2)
+        chk('UNLESBAR_SEIT_V1 nach langem Stillstand gilt auch das Vorher nicht mehr', lauf('hausakku', g9, True, s9, None, o9, ap, t0 + _dt.timedelta(minutes=60)).get('vorher') is None)
+        atomar(k9, dict(json_lesen(k9)[0], status='PAUSE: Handvorrang', stand=iso(t0 + _dt.timedelta(minutes=61)), wort='aus', stufe=0, grund='h', unlesbar_seit=None))
+        k_ = json_lesen(k9)[0]; k_.pop('unlesbar_seit'); atomar(k9, k_)
+        chk('UNLESBAR_SEIT_V1 auch nach einer Pause', (lauf('hausakku', g9, True, s9, None, o9, ap, t0 + _dt.timedelta(minutes=62)).get('vorher') or {}).get('grund') == 'h')
+        g9.lesefehler = False
+        s_(16)
+        g9.lesefehler = True
+        chk('UNLESBAR_SEIT_V1 danach beginnt es neu', s_(17) == iso(t0 + _dt.timedelta(minutes=17)))
         g9 = _Attrappe(); g9.schreibfehler = True; o9, s9 = neu()
         e = lauf('hausakku', g9, True, s9, None, o9, ap, t0)
         chk('Schreibfehler -> FEHLER, kein Absturz', e['status'].startswith('FEHLER: Schreiben'))

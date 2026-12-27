@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V29'   # V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V30'   # V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -2360,6 +2360,14 @@ def _eingang_schlaeft(L, T, name=EINGANG_PV):
     return EINGANG_PV in T and abs(T[name]['seit'] - T[EINGANG_PV]['seit']) <= EINGANG_ZUSAMMEN_S and _eingang_schlaeft(L, T)
 
 
+def _preise_fehlen(L, a):
+    """PREIS_FEHLT_V1: der Plan rechnet ohne echte Preise -- er nennt den festen Ersatzpreis, oder die Reihe ist zu Ende (die Quelle lebt, liefert aber nichts Neues)"""
+    if js(a.get('preis_quelle')).startswith('FALLBACK'):
+        return True
+    bis = ts(a.get('preis_bis'), 0)
+    return bool(bis) and bis + 3600 <= ts(a.get('publiziert_um'), 0)
+
+
 def eingang_stand(L):
     """der Merker dieses Takts (einmal gerechnet): tot {Name: Beginn ...}, gruppen [gemeldete Ausfaelle, je Ursache einer], evcc, prognose, fluss, gleich, plan"""
     if 'eingang' in L._c:
@@ -2442,6 +2450,9 @@ def eingang_stand(L):
     prog = _eingang_zahl(alt.get('prognose')) if p is None or p.state in TOT else None   # nach einem Neustart fehlt der Plan kurz: keine Entwarnung
     if isinstance(pe, dict) and pe.get('art') in ('ausfall', 'keine'):
         prog = min([t for t in (_eingang_zahl(alt.get('prognose')), _eingang_zahl(ts(pe.get('seit'), 0)), L.jetzt) if t])
+    preis = _eingang_zahl(alt.get('preis')) if p is None or p.state in TOT else None
+    if p is not None and p.state not in TOT and L.n_opt('preis.tibber') is not None and _preise_fehlen(L, p.attributes):
+        preis = min(_eingang_zahl(alt.get('preis')) or L.jetzt, L.jetzt)
     # seit wann ein Wert gleich ist: die juengste Aenderung seiner Quellen; ist es gemeldet, gilt der Beginn ueber einen Neustart hinweg
     steht = {k: any(isinstance(t, str) and t.startswith(x) for t in L.vorher_liste('befunde')) for k, x in (('pv.w', 'Die PV-Leistung steht'), ('akku.soc', 'Der Ladestand des Hausakkus steht'))}
     halten, gleich, va = [], {}, alt.get('gleich') if isinstance(alt.get('gleich'), dict) else {}
@@ -2463,7 +2474,7 @@ def eingang_stand(L):
     fluss = (_eingang_zahl(alt.get('fluss')) or L.jetzt) if w > EINGANG_SOC_ANTEIL_H * 1000 * _eingang_kap(L) else None
     krit = [x for x in T if x in EINGANG_OHNE_PLAN]
     plan = L.jetzt if krit else _eingang_zahl(alt.get('plan'))   # wann zuletzt ein Wert fehlte, ohne den es keinen Plan gibt
-    L._c['eingang'] = {'tot': alle, 'gruppen': G, 'evcc': evcc, 'evcc_tot': evcc_tot, 'prognose': prog, 'gleich': gleich, 'fluss': fluss, 'plan': plan,
+    L._c['eingang'] = {'tot': alle, 'gruppen': G, 'evcc': evcc, 'evcc_tot': evcc_tot, 'prognose': prog, 'preis': preis, 'gleich': gleich, 'fluss': fluss, 'plan': plan,
                        'pv_letzt': L._c['pv_letzt'], 'schlief': schlief, 'wach': wach, 'gewohnt': gewohnt, 'sonne': L.sonne_merker, 'um': L.jetzt}
     L._c['halten'] = halten
     return L._c['eingang']
@@ -2506,7 +2517,7 @@ def _eingang_mit_evcc(L, g, evcc_tot):
     return any(t and EINGANG_EVCC_S[0] <= g['seit'] - t <= EINGANG_EVCC_S[1] for t in ab)
 
 
-@regel('eingang_tot', r'^Keine Werte seit ', r'^(Die PV-Leistung|Der Ladestand des Hausakkus) steht', r'^Keine PV-Prognose', r'^evcc antwortet nicht')
+@regel('eingang_tot', r'^Keine Werte seit ', r'^(Die PV-Leistung|Der Ladestand des Hausakkus) steht', r'^Keine PV-Prognose', r'^Keine Strompreise', r'^evcc antwortet nicht')
 def r_eingang_tot(L):   # EINGANG_TOT_V1
     """Haus ohne Rechner: ein Wert, aus dem der Plan rechnet, ist laenger als ausfall_max_min tot oder steht nachweislich. Eine Ursache, ein Text."""
     if not _eingang_an(L):
@@ -2558,6 +2569,8 @@ def r_eingang_tot(L):   # EINGANG_TOT_V1
         pe = L.a(L.n('aus.zeitreihe_plan_48h'), 'pv_ersatz')
         keine = isinstance(pe, dict) and pe.get('art') == 'keine'
         out.append('Keine PV-Prognose seit ' + _eingang_uhr(st['prognose']) + ' -- der Plan ' + ('rechnet ohne Sonne' if keine else 'rechnet mit einem Ersatzwert') + ', bitte die Quelle der Prognose pruefen')
+    if st['preis'] and (L.jetzt - st['preis']) / 60 > S['ausfall_max_min'] and EINGANG_PREIS not in da and (not ohne_plan or any(isinstance(t, str) and t.startswith('Keine Strompreise') for t in L.vorher_liste('befunde'))):
+        out.append('Keine Strompreise seit ' + _eingang_uhr(st['preis']) + ' -- der Plan rechnet mit einem festen Ersatzpreis, bitte die Quelle der Preise pruefen')   # PREIS_FEHLT_V1
     if EINGANG_WALLBOX in ja and not stumm:
         out.append('evcc antwortet nicht seit ' + _eingang_uhr(st['evcc_tot']) + ' -- das Auto fehlt im Plan, bitte evcc pruefen')
     return out
@@ -3772,8 +3785,8 @@ GERAET_FUEHLER_MIN = 180   # FUEHLER_FEHLT_V1: so lange ohne lesbare Temperatur,
 GERAET_FUEHLER_MERKER = 'geraet_fuehler_seit'   # FUEHLER_FEHLT_V1: Feld des Stands {id: iso} -- nur, solange ein Fuehler fehlt
 GERAET_NIEMAND_MERKER = 'geraet_niemand_seit'   # NIEMAND_STELLT_V1: Feld des Stands {id: iso} -- nur mit Geraeten im Stand
 YAML_ABBAU = True          # YAML_ABBAU_V1 (WAECHTER_V12). Rueckweg: sed -i 's/^YAML_ABBAU = True/YAML_ABBAU = False/' motor/waechter.py
-ABGEBAUT = ('wp_automationen', 'heartbeat', 'luefter_politik', 'luefter_kreisfolge', 'luefter_ueberschuss', 'luefter_folge',
-            'h_luefter_kreisfolge', 'h_luefter_ueberschuss')   # YAML_ABBAU_V1: Pruefungen der alten HA-Logik -- still
+ABGEBAUT = ('wp_automationen', 'heartbeat', 'preisregel', 'luefter_politik', 'luefter_kreisfolge', 'luefter_ueberschuss', 'luefter_folge',
+            'h_luefter_kreisfolge', 'h_luefter_ueberschuss')   # YAML_ABBAU_V1: Pruefungen der alten HA-Logik -- still; preisregel (26.12.2026): den Rang las nur die alte Automation, fehlende Preise meldet eingang_tot (PREIS_FEHLT_V1)
 UMSCHALT_STAND = True      # UMSCHALT_STAND_V1 (WAECHTER_V8). Rueckweg: sed -i 's/^UMSCHALT_STAND = True/UMSCHALT_STAND = False/' motor/waechter.py
 SCHARF_DATEI = 'scharf.json'   # UMSCHALT_STAND_V1: <home>/motor/scharf.json wie motor.py
 GERAET_FOLGE = True        # GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1 (WAECHTER_V7). Rueckweg: sed -i 's/^GERAET_FOLGE = True/GERAET_FOLGE = False/' motor/waechter.py
@@ -7188,6 +7201,13 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
     er_ = {'aus.zeitreihe_plan_48h': {'a': {'pv_ersatz': {'art': 'ausfall', 'seit': tsc(j - 12000, '%Y-%m-%dT%H:%M:%S+01:00')}}}}
     t_ = [nt_('FEHLER: x', pg_), nt_('OK', pg_), nt_('FEHLER: x', er_), nt_('OK', er_), nt_('FEHLER: x', er_, ['Keine PV-Prognose seit x']), nt_('FEHLER: x', dict(pg_, **{'netz.w': tot}))]
     ck([len(x_) for x_ in t_] == [0, 1, 0, 1, 1, 1] and 'Solar-Prognose, Strompreis' in t_[1][0] and t_[3][0].startswith('Keine PV-Prognose'), 'AUSFALL_KLAR_V1 Preis und Prognose: ohne Plan still, mit Plan gemeldet, der Netzzaehler immer (%s)' % t_)
+    def pf_(rolle=True, st='OK', befunde=()):
+        L_ = fall_lage(_et(dict(_PQ('FALLBACK 0.30'), **{'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': st}}}), eingang={'preis': j - 20000}, befunde=list(befunde)), TAB_TEST, kat, j)
+        n_ = L_.n_opt
+        L_.n_opt = lambda k_: n_(k_) if rolle or k_ != 'preis.tibber' else None
+        return r_eingang_tot(L_)
+    t_ = [pf_(), pf_(False), pf_(st='FEHLER: x'), pf_(st='FEHLER: x', befunde=['Keine Strompreise seit x'])]
+    ck([len(x_) for x_ in t_] == [1, 0, 0, 1], 'PREIS_FEHLT_V1 Ersatzpreis: gemeldet; ohne Preisquelle im Haus und ohne Plan still, Gemeldetes bleibt (%s)' % t_)
     wp_ = lambda pub, mods=None, wer='integration': r_waermeplan(fall_lage(_et(dict({'aus.verteiler': {'a': {'auto_ladung': 'OK', 'status': 'OK'}}, 'aus.waermeplan_48h': {'a': {'publiziert_um': pub}}}, **(mods or {})), wer=wer), TAB_TEST, kat, j))   # noqa: E731
     fr_ = dict(tot, lc=2700)
     t_ = [wp_(DEL), wp_('{T-3660}'), wp_('{T-3600}'), wp_(DEL, {'puffer.oben_c': fr_}), wp_('{T-3660}', {'aussen.kessel_c': fr_}), wp_(DEL, {'anlauf': {'lc': 900}}), wp_(DEL, {'puffer.oben_c': fr_, '_vorher': {'befunde': ['Der Waermebedarf fehlt gerade -- x']}}),
@@ -8368,6 +8388,11 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("return [] if art == 'start' else", "return", 'PLAN_LAGE_V1: Alarm gleich nach dem Start'),
     ("st['tot'][x]['e']])]   # AUSFALL_KLAR_V1", "st['tot'][x]['e']]) + js(L.a(L.n('aus.verteiler'), 'status'))]   # AUSFALL_KLAR_V1", 'AUSFALL_KLAR_V1: Programmtext hinter dem fehlenden Fuehler'),
     ("('' if art != 'offen' else ' Meldung des Planers: ' + js(L.a(L.n('aus.verteiler'), 'status'))[:80])", "''", 'AUSFALL_KLAR_V1: die offene Ursache ohne Meldung des Planers'),
+    ("startswith('FALLBACK'):\n        return True", "startswith('FALLBACK'):\n        return False", 'PREIS_FEHLT_V1: Ersatzpreis bleibt unbemerkt'),
+    ("return bool(bis) and bis + 3600 <=", "return False and bis + 3600 <=", 'PREIS_FEHLT_V1: eine abgelaufene Reihe bleibt unbemerkt'),
+    ("> S['ausfall_max_min'] and EINGANG_PREIS not in da and", "> S['ausfall_max_min'] and", 'PREIS_FEHLT_V1: zwei Meldungen'),
+    ("and L.n_opt('preis.tibber') is not None and _preise_fehlen(", "and _preise_fehlen(", 'PREIS_FEHLT_V1: meldet am Haus ohne Preisquelle'),
+    ("if st['preis'] and (L.jetzt - st['preis']) / 60 > S['ausfall_max_min'] and", "if st['preis'] and", 'PREIS_FEHLT_V1: ein Neustart meldet sich'),
     ("if set(N) <= {EINGANG_PREIS, EINGANG_PROGNOSE} and ohne_plan and", "if False and", 'AUSFALL_KLAR_V1: ohne Internet zwei Meldungen'),
     ("if set(N) <= {EINGANG_PREIS, EINGANG_PROGNOSE} and ohne_plan and", "if set(N) <= {EINGANG_PREIS, EINGANG_PROGNOSE} and", 'AUSFALL_KLAR_V1: Strompreis auch mit Plan still'),
     ("if set(N) <= {EINGANG_PREIS, EINGANG_PROGNOSE} and ohne_plan and not any(netz(n) for n in N):", "if set(N) <= {EINGANG_PREIS, EINGANG_PROGNOSE} and ohne_plan:", 'AUSFALL_KLAR_V1: Gemeldetes verschwindet'),
@@ -9442,6 +9467,7 @@ _EV = {'aus.verteiler': {'a': {'auto_ladung': EVCC_TOT + ' (x)'}}}
 _PV = 'sensor' + '.k_pv_w'
 _NT = {'netz_takt': {'ab': '{E-200000}', 'sendet': {'neu': '{E-660}', 'pausen': {'99999': 200}}, 'wert': {'neu': None, 'pausen': {}}}}
 _PE = lambda art, seit: {'aus.zeitreihe_plan_48h': {'a': {'pv_ersatz': {'art': art, 'seit': seit}}}}
+_PQ = lambda q, bis=None: {'aus.zeitreihe_plan_48h': {'a': {'preis_quelle': q, 'preis_bis': bis, 'publiziert_um': '{T-60}'}}}
 _DA = {'evcc': '{E-60}'}
 _ST = lambda **k: {'steht': dict({'quellen': {}, 'gruppen': [], 'akku': ['20', 0.0], 'um': '{E-300}'}, **k)}
 _HA = lambda s_, stand=30: {'_extra': {'geraete': [{'id': 'wp', 'name': 'Waermepumpe', 'kanal': {'stand': '{T-%d}' % stand, 'am_geraet_aus': '{T-%d}' % s_}}]}}
@@ -9549,6 +9575,14 @@ FAELLE += [   # EINGANG_TOT_V1 (WAECHTER_V16)
     ('eingang_tot', 'Akku arbeitet, Ladestand 6 h alt', _et({'akku.soc': {'s': '50', 'lc': 21600}, 'akku.lade_w': {'s': '2.1', 'a': _KW}}, eingang={'fluss': '{E-3600}'}), []),
     ('eingang_tot', 'Prognose kurz', _et(_PE('kurz', '{T-99999}')), []),
     ('eingang_tot', 'Prognose 180 min weg', _et(_PE('ausfall', '{T-10800}')), []),
+    ('eingang_tot', 'PREIS_FEHLT_V1 Ersatzpreis seit 121 min', _et(_PQ('FALLBACK 0.30 (x)'), eingang={'preis': '{E-7260}'}), ['Keine Strompreise seit 10.11. 09:34 -- der Plan rechnet mit einem festen Ersatzpreis']),
+    ('eingang_tot', 'PREIS_FEHLT_V1 Ersatzpreis seit 119 min', _et(_PQ('FALLBACK 0.30 (x)'), eingang={'preis': '{E-7140}'}), []),
+    ('eingang_tot', 'PREIS_FEHLT_V1 eben erst (Neustart)', _et(_PQ('FALLBACK 0.30 (x)')), []),
+    ('eingang_tot', 'PREIS_FEHLT_V1 die Quelle lebt, ihre Reihe ist zu Ende', _et(_PQ('tibber-api (24 Slots)', '{T-7200}'), eingang={'preis': '{E-7260}'}), ['Keine Strompreise seit 10.11. 09:34']),
+    ('eingang_tot', 'PREIS_FEHLT_V1 die letzte Stunde laeuft noch', _et(_PQ('tibber-api (24 Slots)', '{T-3000}'), eingang={'preis': '{E-7260}'}), []),
+    ('eingang_tot', 'PREIS_FEHLT_V1 Preise wieder da', _et(_PQ('tibber-api (24 Slots)', '{T+36000}'), eingang={'preis': '{E-7260}'}), []),
+    ('eingang_tot', 'PREIS_FEHLT_V1 der Sensor selbst ist tot: eine Meldung', _et(dict(_PQ('FALLBACK 0.30 (x)'), **{'preis.tibber': _U}), eingang={'preis': '{E-7260}'}), [_S + 'Strompreis']),
+    ('eingang_tot', 'PREIS_FEHLT_V1 gemeldet, der Plan ist nach dem Neustart kurz weg', _et({'aus.zeitreihe_plan_48h': {'s': 'unavailable'}}, befunde=['Keine Strompreise seit x'], eingang={'preis': '{E-20000}'}), ['Keine Strompreise seit 10']),
     ('eingang_tot', 'Prognose 181 min weg', _et(_PE('ausfall', '{T-10860}')), ['Keine PV-Prognose seit 10.11. 08:34 -- der Plan rechnet mit einem Ersatzwert']),
     ('eingang_tot', 'gar keine Prognose, eben erst', _et(_PE('keine', None)), []),
     ('eingang_tot', 'gar keine Prognose', _et(_PE('keine', None), eingang={'prognose': '{E-10860}'}), ['Keine PV-Prognose seit 10.11. 08:34 -- der Plan rechnet ohne Sonne']),

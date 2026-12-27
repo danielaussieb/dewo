@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V48'   # V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V49'   # V49 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos (GESTELLT). V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -2520,19 +2520,25 @@ def ko_tage(pf, T, heute):
                 alt[d] = x
     except (OSError, ValueError):   # dann eben ohne sie
         pass
-    D = nutzen.dauer(alt, nutzen.rechnen(T, nutzen.angaben(basis_anlage.kennwert, os.path.dirname(os.path.dirname(pf)))), heute)
+    D = nutzen.dauer(alt, nutzen.rechnen_mit(T, nutzen.angaben(basis_anlage.kennwert, os.path.dirname(os.path.dirname(pf))), os.path.dirname(pf))[0], heute)
     if D:
         nutzen.tage_schreiben(pt, D)
     return len(D)
 
 
-def ko_geraete(m, tage, heute, frist, dirpfad=None, schreiben=True, L=None, A=None):
+def ko_geraete(m, tage, heute, frist, dirpfad=None, schreiben=True, L=None, A=None, H=None):
     """MIT_APP_V1: Strom und Temperatur der Warmwassergeraete je Viertelstunde dieser Tage -> ~/modell/geraete.csv (basis/mitapp.py GERAETE_REL), jeder Tag je Geraet einmal, so lange wie kosten.csv.
     Nur Geraete mit eigener Leistungsmessung und Temperatur, und der Strom je Ladepunkt an evcc, wo die App dort den Rahmen stellen kann ('auto:<Titel>', der des Standorts 'auto:').
-    L: warmwasser.lesen, sonst die des Standorts, A: mitapp.ladepunkte, sonst die des Standorts. -> (neue Tage, Zahl der Geraete). Wirft wie zg_tag."""
-    from basis import mitapp, warmwasser
+    L: warmwasser.lesen, sonst die des Standorts, A: mitapp.ladepunkte, sonst die des Standorts.
+    H: gestellt.einmal, sonst die des Standorts: der Strom der Haushaltsgeraete ('lauf:<Geraet>') nur an Tagen, an denen die App sie gestartet hat, und am Tag danach. -> (neue Tage, Zahl der Geraete). Wirft wie zg_tag."""
+    from basis import gestellt, mitapp, warmwasser
     L = [{'id': d['id'], 'messung': d['messung'], 'fuehler': d['fuehler']} for d in (warmwasser.geraete(basis_anlage) if L is None else L) if d['messung'] and d['fuehler']]
     L += [{'id': i, 'messung': [e], 'fuehler': None} for i, e in ((mitapp.ladepunkte(basis_anlage)[0] if A is None else A) or {}).items()]
+    starts = app_starts(os.environ.get('ES_APP_STARTS'), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)
+    for d in gestellt.einmal(basis_anlage) if H is None else H:
+        S = {(t.astimezone(TZ) + dt.timedelta(days=i)).date() for e in d['messung'] for t in starts.get(e, ()) for i in (0, 1)}
+        if S and d['messung']:
+            L.append({'id': 'lauf:' + d['id'], 'messung': d['messung'][:1], 'fuehler': None, 'tage': S})
     if not L:
         return 0, 0
     pf = os.path.join(dirpfad or DIR, os.path.basename(mitapp.GERAETE_REL))
@@ -2545,17 +2551,17 @@ def ko_geraete(m, tage, heute, frist, dirpfad=None, schreiben=True, L=None, A=No
     try:
         for tag in tage:
             for d in L:
-                if (tag.isoformat(), str(d['id'])) in da:
+                if (tag.isoformat(), str(d['id'])) in da or tag not in d.get('tage', (tag,)):
                     continue
                 a, b = wand(tag, 0), wand(tag + dt.timedelta(days=1), 0)
-                H = ZgHoler(m, a, b, frist, KO['schritt_s'])
-                kwh = H.summe([{'e': e, 'art': 'plus', 'steht': False} for e in d['messung']])
-                T = H.zahlen(d['fuehler']) if d['fuehler'] else {}
+                h = ZgHoler(m, a, b, frist, KO['schritt_s'])
+                kwh = h.summe([{'e': e, 'art': 'plus', 'steht': False} for e in d['messung']])
+                T = h.zahlen(d['fuehler']) if d['fuehler'] else {}
                 grad = (lambda v: None if v is None else (v - 32.0) / 1.8) if d['fuehler'] and ko_einheit(m, d['fuehler']) in ('\u00b0F', 'F') else lambda v: v
                 if (tag == heute - dt.timedelta(days=1)) and (all(x is None for x in kwh) or d['fuehler'] and not T):
                     continue   # vielleicht kommt es noch
                 n += 1
-                for i in range(H.n):
+                for i in range(h.n):
                     t = a.astimezone(UTC) + dt.timedelta(seconds=KO['schritt_s'] * i)
                     neu.append({'viertel': t.astimezone(TZ).isoformat(timespec='minutes'), 'ding': str(d['id']), 'kwh': _r(kwh[i], 4), 't_c': _r(grad(wert_an(T, t + dt.timedelta(seconds=KO['schritt_s']))), 1) if d['fuehler'] else None})
     except ZgSpaet as e:
@@ -5692,6 +5698,17 @@ def _selftest_kern():
         try: ko_geraete(_M44(), [za4.date()], dt.date(2026, 10, 13), time.monotonic() - 1.0, tw_, True, [dict(lw_[0], id='vier')]); w5 = None
         except ZgSpaet: w5 = len(lese_csv(os.path.join(tw_, 'geraete.csv')))
         check('geraete.csv: HA zu langsam -> ZgSpaet, die Datei bleibt', w5 == 192, w5)
+        E4['hg_w'] = ('W', [(h_, '1200' if h_ == 3 else '0') for h_ in range(24)]); tg_ = os.path.join(td44, 'hg'); os.makedirs(tg_)   # GESTELLT_V1
+        hg_ = [{'id': 'spueler', 'name': 'Spueler', 'sw': 'ding_spueler', 'messung': ['hg_w', 'hg_x']}, {'id': 'nie', 'name': 'Nie', 'sw': 'x', 'messung': ['hg_y']}]
+        gh_ = lambda t_, heute_: ko_geraete(_M44(), [za4.date() + dt.timedelta(days=t_)], heute_, None, tg_, True, [], {}, hg_)
+        alt_ = os.environ.get('ES_APP_STARTS')
+        try:
+            os.environ['ES_APP_STARTS'] = '{"hg_w": ["2026-10-11T03:00:05+02:00"], "hg_x": ["2026-10-11T03:00:05+02:00"]}'
+            w5 = (gh_(-1, dt.date(2026, 10, 12)), gh_(0, dt.date(2026, 10, 12))); wz_ = lese_csv(os.path.join(tg_, 'geraete.csv'))
+            os.environ.pop('ES_APP_STARTS'); w6 = gh_(0, dt.date(2026, 10, 12))
+        finally:
+            os.environ.pop('ES_APP_STARTS', None) if alt_ is None else os.environ.update(ES_APP_STARTS=alt_)
+        check('geraete.csv: ein Haushaltsgeraet nur, wo die App es gestartet hat, je Start einmal, und der Start bleibt gemerkt', w5 == ((0, 1), (1, 1)) and w6 == (0, 1) and {z_['ding'] for z_ in wz_} == {'lauf:spueler'} and len(wz_) == 96 and wz_[12]['kwh'] == '0.3' and wz_[16]['kwh'] == '0.0', (w5, w6, wz_[12:13]))
         g5 = nutzen.rechnen(nutzen.ordnen(L5)); i5 = 12 * (0.801 * 0.30 - 0.3 * 0.10) - 0.20025 * 0.10
         check('kosten: gemessen, was der Tag gekostet hat; der Akku ist zu wenig bewegt fuer einen Vergleich', len(g5) == 1 and abs(g5[0]['ist'] - i5) < 0.002 and g5[0]['ohne'] is None, (g5, i5))
         # V45 KOSTEN_JAHR_V1: der gerechnete Tag bleibt

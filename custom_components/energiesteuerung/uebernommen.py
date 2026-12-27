@@ -74,15 +74,19 @@ async def _aendern(hass, tun):
         return d
 
 
-async def anhalten(hass, namen, warten_s=WARTET_S):
-    """VOR dem Ausschalten: {Stellweg: Name} merken. Faellt danach etwas aus, geht es nach warten_s von selbst wieder an."""
+async def anhalten(hass, namen, warten_s=WARTET_S, einzeln=False):
+    """VOR dem Ausschalten: {Stellweg: Name} merken. Faellt danach etwas aus, geht es nach warten_s von selbst wieder an. einzeln: die Frist gilt nur fuer diese Stellwege (ein Geraet
+    wird umgestellt), eine andere Aenderung daneben hebt sie nicht auf."""
     jetzt = dt_util.utcnow()
 
     def tun(d):
         P = d.setdefault('pause', {})
         for sw, n in namen.items():
             P[sw] = {'name': str(n or 'ein Ger\u00e4t')[:60], 'grund': None, 'seit': jetzt.isoformat()}
-        d.update(ab=(jetzt + timedelta(seconds=warten_s)).isoformat())
+            if einzeln:
+                P[sw]['ab'] = (jetzt + timedelta(seconds=warten_s)).isoformat()
+        if not einzeln:
+            d.update(ab=(jetzt + timedelta(seconds=warten_s)).isoformat())
     await _aendern(hass, tun)
 
 
@@ -91,6 +95,18 @@ async def weiter(hass, k=None, warten_s=0):
     ab = (dt_util.utcnow() + timedelta(seconds=warten_s)).isoformat() if warten_s else None
     await _aendern(hass, lambda d: d.update(ab=ab) if d.get('pause') else None)
     return await takt(hass, k) if not warten_s else []
+
+
+async def weiter_einzeln(hass, sw, k=None):
+    """wie weiter(), nur fuer einen Stellweg aus anhalten(einzeln=True)."""
+    await _aendern(hass, lambda d: ((d.get('pause') or {}).get(sw) or {}).pop('ab', None))
+    return await takt(hass, k)
+
+
+async def ist_an(hass, sw, k=None):
+    """schaltet die App diesen Stellweg gerade? -> True | False | None (sie antwortet nicht oder kennt ihn nicht)"""
+    s = (await _stellwege(hass, k) or {}).get(sw)
+    return s.get('scharf') is True if isinstance(s, dict) else None
 
 
 async def vergessen(hass, sws):
@@ -129,7 +145,7 @@ async def takt(hass, k=None):
         P = d.get('pause') or {}
         if not P or _zu_frueh(d):
             return []
-        if all(p.get('grund') for p in P.values()):
+        if all(p.get('grund') or _zu_frueh(p) for p in P.values()):
             return []
         neu_fragen()   # hier wird geschaltet: immer der Stand von jetzt
         st = await standort_holen(hass)
@@ -144,7 +160,7 @@ async def takt(hass, k=None):
                 p = (d.get('pause') or {}).get(sw)
                 if _zu_frueh(d):   # inzwischen haelt die naechste Aenderung etwas an
                     break
-                if p is None or p.get('grund'):
+                if p is None or p.get('grund') or _zu_frueh(p):
                     continue
                 try:
                     r = await _wieder_an(hass, sw, p, st, sws)

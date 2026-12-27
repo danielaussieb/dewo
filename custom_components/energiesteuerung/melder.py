@@ -30,6 +30,9 @@ MELDER = True   # Rueckweg: sed -i 's/^MELDER = True/MELDER = False/' melder.py 
 PFAD_WAECHTER = '/api/v1/waechter'
 TAKT_S = 60
 ANLAUF_S = 1800        # 30 min nach dem Start von HA bzw. der App reift nichts Neues zur Meldung
+VORLAUF_S = 600        # NEUSTART_STILL_V1: so lange vor dem Start entstandene Befunde kommen vom Herunterfahren
+STILL_MAX_S = 7200     # NEUSTART_STILL_V1: startet immer wieder etwas neu (jeweils bevor der Anlauf um ist), gilt die Ruhe insgesamt hoechstens so lange
+NEU_FRIST_S = 300      # NEUSTART_STILL_V1: so lange darf der erste Stand nach dem Start fehlen, ohne dass die Seite etwas sagt
 ENTWARNUNG_S = 300     # 5 min ohne Befund nach einer Meldung -> wieder OK
 STAND_MAX_S = 900      # Stand des Waechters aelter als 15 min (3 Takte) = er steht
 TOT_NACH_S = 600       # ... und das 10 min lang -> "Steuerung meldet sich nicht"
@@ -140,6 +143,7 @@ KLAR = (
     (r'^evcc kann den Hausakku mitsteuern.*? -- (.+) -- .*$', 'evcc steuert den Hausakku mit, dann schalten zwei am selben Akku: {0}.', 'Schalte das in evcc ab, oder lass es bewusst so.', None),
     (r'^evcc rechnet mit einem anderen Strompreis als die App, im Mittel (.+?) -- .*$', 'evcc rechnet mit einem anderen Strompreis als die App, im Mittel {0}. Deine Preisgrenze in evcc greift dann anders als im Plan.', 'Pr\u00fcfe in evcc den Stromtarif.', None),
     (r'^(.+?) folgt dem Plan nicht seit (.+?) -- .*?evcc: (.+)$', '{0} folgt seit {1} nicht dem Plan. evcc meldet: {2}.', 'Sieh in evcc nach diesem Ger\u00e4t.', None),
+    (r'^Keine Strompreise seit (.+?) -- .*$', 'Seit {0} kommen keine neuen Strompreise. Der Plan rechnet mit einem festen Ersatzpreis.', 'Sieh nach, ob ihre Quelle in Home Assistant Werte liefert.', None),
     (r'^Keine PV-Prognose seit (.+?) -- der Plan (.+?), bitte.*$', 'Seit {0} kommt keine Solar-Prognose. Der Plan {1}.', 'Sieh nach, ob ihre Quelle in Home Assistant Werte liefert.', None),
     (r'^Open-Meteo-Prognose .*$', 'Die Solar-Prognose f\u00fcr morgen fehlt oder ist alt.', 'Sieh nach, ob Home Assistant ins Internet kommt.', None),
     (r'^Unver(?:\u00e4|ae)ndert seit (.+?): (.+?) -- .*$', 'Seit {0} hat sich nicht ge\u00e4ndert: {1}. Der Plan rechnet wohl mit einem alten Wert.', 'Sieh nach dem Ger\u00e4t und seiner Batterie.', None),
@@ -233,15 +237,18 @@ def lage_aus(d: Any, k_data: Any, start: float) -> dict[str, Any]:
     for k_, t_ in (an.get('merk') or {}).items() if isinstance(an.get('merk'), dict) else ():
         if isinstance(k_, str) and isinstance(t_, str):
             texte[k_] = t_
+    seit = {str(a[0]): _ts(a[1]) for a in (st.get('befund_merk') if isinstance(st.get('befund_merk'), list) else []) if isinstance(a, list) and len(a) == 4}   # NEUSTART_STILL_V1
+    zul = {str(a[0]): _ts(a[2]) or 0.0 for a in (st.get('befund_merk') if isinstance(st.get('befund_merk'), list) else []) if isinstance(a, list) and len(a) == 4}
     ms = _ts((k_data or {}).get('gestartet_um')) if isinstance(k_data, dict) else None
     return {'wer': wer, 'wer_grund': str(m.get('grund') or '')[:300] or None, 'ok': d.get('ok') is True,
             'grund': None if d.get('ok') is True else (str(d.get('grund') or '')[:300] or None),
-            'stand_um': _ts(d.get('gerechnet_um')),
+            'stand_um': _ts(d.get('gerechnet_um')), 'gut_um': _ts(d.get('gerechnet_um')) if d.get('ok') is True else None,
             'befunde': _texte(an.get('befunde')) if isinstance(an.get('befunde'), list) else _texte(st.get('befunde')),
             'hinweise': _texte(an.get('hinweise')) if isinstance(an.get('hinweise'), list) else _texte(st.get('hinweise')),
             'reif': [k for k in _texte(st.get('befund_reif'))],
             'jung': _texte(an.get('jung')),   # UNREIF_GELB_V1
-            'texte': texte, 'start': start, 'anlauf_bis': max(start, ms or 0.0) + ANLAUF_S, 'code': str(d.get('code') or '')[:40] or None}
+            'gehalten': [k for k, t in zul.items() if t != max([z for z in zul.values() if z <= (_ts(d.get('gerechnet_um')) or 0.0) + 60] or [t])],   # im juengsten Lauf nicht mehr da, der Waechter haelt ihn noch
+            'texte': texte, 'seit': seit, 'start': start, 'anlauf_bis': max(start, ms or 0.0) + ANLAUF_S, 'code': str(d.get('code') or '')[:40] or None}
 
 
 def zeigen(lage: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -251,8 +258,44 @@ def zeigen(lage: dict[str, Any]) -> tuple[list[str], list[str]]:
     return [t for t in b if t not in jung], ['Wird beobachtet: ' + t for t in b if t in jung] + h
 
 
+def anlauf_roh(lage: dict[str, Any], jetzt: float) -> bool:
+    return jetzt < (lage.get('anlauf_bis') or 0) <= jetzt + ANLAUF_S + TAKT_S   # weiter weg: die Uhr der App ging vor
+
+
+def still_fort(alt: Any, lage: dict[str, Any], jetzt: float) -> list[float] | None:
+    """NEUSTART_STILL_V1: [Beginn der Reihe, Ende des juengsten Anlaufs]; ein Neustart, waehrend der vorige Anlauf noch lief, setzt die Reihe fort (nach einem langen
+    Stillstand beginnt sie neu). Ausserhalb des Anlaufs None. Rein."""
+    if not anlauf_roh(lage, jetzt):
+        return None
+    bis = float(lage['anlauf_bis'])
+    fort = isinstance(alt, (list, tuple)) and len(alt) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in alt) and bis - ANLAUF_S <= alt[1] and alt[0] <= jetzt
+    return [float(alt[0]) if fort else jetzt, bis]
+
+
+def im_anlauf(lage: dict[str, Any], jetzt: float) -> bool:
+    still = lage.get('still')
+    return anlauf_roh(lage, jetzt) and not (still and jetzt - still[0] >= STILL_MAX_S)
+
+
+def gerade_neu(lage: dict[str, Any], jetzt: float) -> bool:
+    return jetzt < (lage.get('anlauf_bis') or 0) - ANLAUF_S + NEU_FRIST_S or 0 <= jetzt - (lage.get('gut_um') or 0) < 2 * NEU_FRIST_S   # der Waechter rechnet alle 5 min
+
+
+def sicht(lage: dict[str, Any], jetzt: float) -> tuple[list[str], list[str], list[str]]:
+    """NEUSTART_STILL_V1 (Nutzer 26.12.2026: ein Neustart von Home Assistant loest keine Meldung aus) -> (Befunde, Hinweise, zurueckgehalten).
+    Nach dem Start von HA oder der App fehlen Werte fuer ein paar Minuten. Bis anlauf_bis (30 min, wie beim Handy) steht auf der Seite nur, was schon vorher war:
+    neue Befunde und alle Hinweise stehen in 'beobachtet'. Was dann noch da ist, erscheint. Wann ein Befund begann, sagt der Waechter; sagt er es nicht, bleibt er stehen."""
+    b, h = zeigen(lage)
+    if not im_anlauf(lage, jetzt):
+        return b, h, []
+    ab, texte, jung = lage['anlauf_bis'] - ANLAUF_S - VORLAUF_S, lage.get('texte') or {}, lage.get('jung') or []
+    neu = [texte[k] for k, t in (lage.get('seit') or {}).items() if t is not None and t >= ab and texte.get(k)]
+    alt = [t for t in b if not any(t.startswith(x) for x in neu)]
+    return alt, [], [t for t in b if t not in alt] + [t for t in lage.get('befunde') or [] if t in jung] + list(lage.get('hinweise') or [])
+
+
 def merk_leer() -> dict[str, Any]:
-    return {'fassung': MELDER_VERSION, 'wer': None, 'gemeldet': {}, 'flag': False, 'ok_seit': None, 'tot': False, 'notiz': None}
+    return {'fassung': MELDER_VERSION, 'wer': None, 'gemeldet': {}, 'flag': False, 'ok_seit': None, 'tot': False, 'notiz': None, 'still': None}
 
 
 def merk_geladen(x: Any) -> dict[str, Any]:
@@ -267,6 +310,7 @@ def merk_geladen(x: Any) -> dict[str, Any]:
     m['ok_seit'] = x.get('ok_seit') if isinstance(x.get('ok_seit'), (int, float)) and not isinstance(x.get('ok_seit'), bool) else None
     m['tot'] = x.get('tot') is True
     m['notiz'] = x.get('notiz') if isinstance(x.get('notiz'), str) else None
+    m['still'] = x.get('still') if isinstance(x.get('still'), list) else None
     return m
 
 
@@ -276,9 +320,16 @@ def frisch(lage: dict[str, Any], jetzt: float) -> bool:
 
 
 def tot(lage: dict[str, Any], jetzt: float) -> bool:
-    """der Waechter rechnet nicht mehr: sein juengster Stand (sonst der Start) ist laenger als STAND_MAX_S + TOT_NACH_S her"""
-    bezug = max(lage.get('stand_um') or 0.0, lage.get('start') or 0.0)
+    """der Waechter rechnet nicht mehr oder ohne Urteil (er bekommt keine Werte aus Home Assistant): sein juengster guter Stand (sonst der Start) ist laenger als
+    STAND_MAX_S + TOT_NACH_S her"""
+    bezug = max(lage.get('gut_um') or 0.0, lage.get('start') or 0.0, 0.0 if ohne_werte(lage, jetzt) else lage.get('stand_um') or 0.0)
     return not frisch(lage, jetzt) and jetzt - bezug > STAND_MAX_S + TOT_NACH_S
+
+
+def ohne_werte(lage: dict[str, Any], jetzt: float) -> bool:
+    """der Waechter laeuft, hat aber kein Urteil"""
+    s = lage.get('stand_um')
+    return not lage.get('ok') and s is not None and -60 <= jetzt - s <= STAND_MAX_S
 
 
 def _uhr(t: float | None) -> str:
@@ -294,16 +345,20 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
     if m['wer'] != 'integration' or not MELDER:   # nie zwei Melder: dann raeumt die Integration nur ihre eigenen Benachrichtigungen weg, ohne Push
         if m['flag'] or m['tot'] or m['notiz']:
             a += [{'art': 'notiz_weg', 'id': NOTIZ_BEFUND}, {'art': 'notiz_weg', 'id': NOTIZ_TOT}]
-        return a, dict(merk_leer(), wer=m['wer'])
+        return a, dict(merk_leer(), wer=m['wer'], still=still_fort(m['still'], lage, jetzt))
+    m['still'] = still_fort(m['still'], lage, jetzt)
+    lage = dict(lage, still=m['still'])
     fr = frisch(lage, jetzt)
+    frueh = 0 <= jetzt - (lage.get('start') or 0) < NEU_FRIST_S   # gleich nach dem Start von Home Assistant fehlen auch die Handys
     if tot(lage, jetzt) and not m['tot']:
-        t = 'Die App meldet sich nicht mehr (zuletzt %s). Kommt sie in 30 Minuten nicht wieder: in Home Assistant Einstellungen, Apps, DEWO Energiesteuerung \u00f6ffnen und neu starten.' % _uhr(lage.get('stand_um'))
+        t = ('Die App bekommt keine Werte aus Home Assistant (zuletzt %s). Bleibt es so' if ohne_werte(lage, jetzt) else 'Die App meldet sich nicht mehr (zuletzt %s). Kommt sie in 30 Minuten nicht wieder') % _uhr(lage.get('gut_um') or (None if ohne_werte(lage, jetzt) else lage.get('stand_um')))
+        t += ': in Home Assistant Einstellungen, Apps, DEWO Energiesteuerung \u00f6ffnen und neu starten.'
         if lage.get('grund'):
             t += ' Grund: %s' % lage['grund']
         a += [{'art': 'notiz', 'id': NOTIZ_TOT, 'titel': 'App meldet sich nicht', 'text': t[:TEXT_MAX]},
               {'art': 'push', 'titel': 'App meldet sich nicht', 'text': t[:TEXT_MAX], 'tag': NOTIZ_TOT}]
         m['tot'] = True
-    elif fr and m['tot']:
+    elif fr and m['tot'] and not frueh:
         a += [{'art': 'notiz_weg', 'id': NOTIZ_TOT},
               {'art': 'push', 'titel': 'App meldet sich wieder', 'text': 'Die App meldet sich wieder (Stand %s). Du musst nichts tun.' % _uhr(lage.get('stand_um')), 'tag': NOTIZ_TOT}]
         m['tot'] = False
@@ -312,8 +367,10 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
     reif = [k for k in lage.get('reif') or [] if isinstance(k, str)]
     texte = lage.get('texte') or {}
     befunde = list(lage.get('befunde') or [])
-    m['gemeldet'] = {k: v for k, v in m['gemeldet'].items() if k in reif}   # verschwunden (auch aus der Haltezeit): darf wieder gemeldet werden
-    neu = [k for k in reif if k not in m['gemeldet']] if jetzt >= (lage.get('anlauf_bis') or 0) else []
+    ruhe = im_anlauf(lage, jetzt) or frueh
+    if not ruhe:   # NEUSTART_STILL_V1: im Anlauf fehlt ein Befund auch, weil noch nichts gemessen ist
+        m['gemeldet'] = {k: v for k, v in m['gemeldet'].items() if k in reif or k in texte}   # verschwunden (auch aus der Haltezeit): darf wieder gemeldet werden; noch nicht wieder reif ist nicht verschwunden
+    neu = [k for k in reif if k not in m['gemeldet'] and k not in (lage.get('gehalten') or ())] if befunde and not ruhe else []   # ohne Befund haelt der Waechter ihn nur noch
     alle = ' \u00b7 '.join(handy(x) for x in befunde) if befunde else ' \u00b7 '.join(handy(texte.get(k, k)) for k in reif)
     if neu:
         titel = 'Systemcheck: %d neu%s' % (len(neu), (' \u00b7 %d insgesamt' % len(befunde)) if len(befunde) > len(neu) else '')
@@ -323,14 +380,14 @@ def schritt(lage: dict[str, Any], merk: dict[str, Any], jetzt: float) -> tuple[l
         for k in neu:
             m['gemeldet'][k] = texte.get(k, k)[:220]
         m['flag'], m['notiz'] = True, (alle or nt)[:TEXT_MAX]
-    elif m['flag'] and befunde and alle[:TEXT_MAX] != m['notiz']:   # gemeldet, die Liste hat sich geaendert: die Benachrichtigung zeigt den Stand (ohne Push)
+    elif m['flag'] and befunde and not ruhe and alle[:TEXT_MAX] != m['notiz']:   # gemeldet, die Liste hat sich geaendert: die Benachrichtigung zeigt den Stand (ohne Push)
         a.append({'art': 'notiz', 'id': NOTIZ_BEFUND, 'titel': 'Systemcheck: %d Befund%s' % (len(befunde), 'e' if len(befunde) != 1 else ''), 'text': alle[:TEXT_MAX]})
         m['notiz'] = alle[:TEXT_MAX]
-    if befunde or reif:   # ENTWARNUNG_NACH_HALTEN_V1: solange der Waechter den Befund haelt, keine Entwarnung -- sonst gilt derselbe Befund gleich danach als neu
+    if befunde or reif or any(k in texte for k in m['gemeldet']):   # ENTWARNUNG_NACH_HALTEN_V1: solange der Waechter den Befund haelt, keine Entwarnung -- sonst gilt derselbe Befund gleich danach als neu
         m['ok_seit'] = None
     else:
         m['ok_seit'] = m['ok_seit'] if m['ok_seit'] is not None else jetzt
-        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S:
+        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S and not ruhe:   # NEUSTART_STILL_V1: nach dem Start fehlt ein Befund auch, weil noch nichts gemessen ist
             a += [{'art': 'notiz_weg', 'id': NOTIZ_BEFUND},
                   {'art': 'push', 'titel': 'Systemcheck: wieder OK', 'text': 'Kein Befund mehr (Stand %s)' % _uhr(lage.get('stand_um')), 'tag': NOTIZ_BEFUND}]
             m['flag'], m['gemeldet'], m['notiz'] = False, {}, None
@@ -417,6 +474,9 @@ class Melder:
             neu = lage_aus(d, self.k.data if isinstance(getattr(self.k, 'data', None), dict) else None, self.start)
             if d is None and self.lage.get('stand_um'):   # ohne Antwort gilt der zuletzt gesehene Stand (nur fuer die Uhr), nie seine Befunde
                 neu['stand_um'] = self.lage['stand_um']
+            if not neu['gut_um']:   # NEUSTART_STILL_V1: der letzte Stand mit Urteil; ein Waechter, der Home Assistant nicht lesen kann, rechnet weiter und sagt nichts
+                neu['gut_um'] = self.lage.get('gut_um')
+            neu['still'] = still_fort(self.merk.get('still'), neu, _jetzt())   # NEUSTART_STILL_V1
             self.lage = neu
             if _jetzt() < self.wieder_ab:
                 return
@@ -484,6 +544,19 @@ class Melder:
 
     def tot(self) -> bool:
         return tot(self.lage, _jetzt())
+
+    def ohne_werte(self) -> bool:
+        return ohne_werte(self.lage, _jetzt())
+
+    def sicht(self) -> tuple[list[str], list[str], list[str]]:
+        return sicht(self.lage, _jetzt()) if self.frisch() else ([], [], [])
+
+    def im_anlauf(self) -> bool:
+        return im_anlauf(self.lage, _jetzt())
+
+    def gerade_neu(self) -> bool:
+        """NEUSTART_STILL_V1: der erste Stand nach dem Start steht noch aus, oder der letzte gute ist eben erst her (nur die App startet neu)"""
+        return gerade_neu(self.lage, _jetzt())
 
     def alter_min(self) -> int | None:
         s = self.lage.get('stand_um')
@@ -569,6 +642,24 @@ def selbsttest() -> int:
                   'anzeige': {'befunde': ['l\u00e4uft', 'neu'], 'hinweise': ['h'], 'jung': ['neu']}}, None, T0)
     ck(zeigen(L) == (['l\u00e4uft'], ['Wird beobachtet: neu', 'h']) and L['befunde'] == ['l\u00e4uft', 'neu'] and zeigen({}) == ([], [])
        and zeigen({'befunde': ['x']}) == (['x'], []), 'UNREIF_GELB_V1: ein junger Befund steht bei den Hinweisen; nennt die App ihn nicht jung, bleibt er Befund')
+    # NEUSTART_STILL_V1
+    n_ = lambda seit, jung=(), start=T0, befunde=('B neu',): lage_aus({'ok': True, 'stand': {'befund_merk': [['B', dt.datetime.fromtimestamp(seit, dt.timezone.utc).isoformat(), '', 'B neu']]},
+                                                                      'anzeige': {'befunde': list(befunde), 'hinweise': ['h'], 'jung': list(jung), 'merk': {'B': 'B neu'}}}, None, start)
+    ck(sicht(n_(T0 + 120, ['B neu']), T0 + 300) == ([], [], ['B neu', 'h']) and sicht(n_(T0 + 120), T0 + ANLAUF_S - 1) == ([], [], ['B neu', 'h']),
+       'NEUSTART_STILL_V1: nach dem Start entstanden -> steht nicht auf der Seite, auch reif nicht')
+    ck(sicht(n_(T0 + 120), T0 + ANLAUF_S) == (['B neu'], ['h'], []), 'NEUSTART_STILL_V1: 30 min nach dem Start noch da -> erscheint')
+    ck(sicht(n_(T0 - VORLAUF_S - 1), T0 + 60) == (['B neu'], [], ['h']), 'NEUSTART_STILL_V1: was vor dem Neustart schon war, bleibt stehen')
+    ck(sicht(n_(T0 - 60), T0 + 60)[0] == [], 'NEUSTART_STILL_V1: beim Herunterfahren entstanden -> wie neu')
+    ck(sicht(n_(T0 + 120, befunde=['fremd']), T0 + 300)[0] == ['fremd'], 'NEUSTART_STILL_V1: Beginn unbekannt -> bleibt stehen')
+    ck([sicht(dict(n_(T0 + 120, ['B neu']), still=[T0 + 300 - x_, 0]), T0 + 300)[1] for x_ in (STILL_MAX_S - 1, STILL_MAX_S)] == [[], ['Wird beobachtet: B neu', 'h']],
+       'NEUSTART_STILL_V1: startet immer wieder etwas neu, erscheint es nach zwei Stunden trotzdem')
+    l_ = {'anlauf_bis': T0 + ANLAUF_S}
+    ck(still_fort(None, l_, T0 + 9) == [T0 + 9, T0 + ANLAUF_S] and still_fort([T0 - 900, T0 + 60], l_, T0 + 9)[0] == T0 - 900 and still_fort([T0 - 9000, T0 - 7200], l_, T0 + 9)[0] == T0 + 9
+       and still_fort([T0, T0 + ANLAUF_S], l_, T0 + ANLAUF_S) is None and still_fort('x', l_, T0 + 9)[0] == T0 + 9, 'NEUSTART_STILL_V1: die Reihe der Neustarts; ein langer Stillstand beginnt neu')
+    ck(sicht(n_(T0 + 120), T0 - 3600) == (['B neu'], ['h'], []), 'NEUSTART_STILL_V1: ging die Uhr der App vor, bleibt nicht alles still')
+    g_ = lambda **k: gerade_neu(dict({'anlauf_bis': T0 + ANLAUF_S}, **k), T0 + 7200)
+    ck(gerade_neu({'anlauf_bis': T0 + ANLAUF_S}, T0 + NEU_FRIST_S - 1) and not gerade_neu({'anlauf_bis': T0 + ANLAUF_S}, T0 + NEU_FRIST_S) and g_(gut_um=T0 + 7200 - 360)
+       and not g_(gut_um=T0 + 7200 - 600) and not g_(gut_um=None), 'NEUSTART_STILL_V1: startet nur die App neu, wartet die Seite; 10 min ohne Stand nicht mehr')
     # 2 im Anlauf nichts, danach das noch Reife
     out, m = lauf([(T0 + 60, w(T0 + 30, ['k1'])), (T0 + ANLAUF_S - 1, w(T0 + ANLAUF_S - 30, ['k1'])), (nach, w(nach - 30, ['k1']))])
     ck(out[0] == [] and out[1] == [] and arten(out[2])[1] == ('push', NOTIZ_BEFUND), 'Anlauf: nichts neu, danach der noch reife Befund')
@@ -578,7 +669,58 @@ def selbsttest() -> int:
     ck(out == [[]], 'Anlauf zaehlt ab dem Neustart der App (gestartet_um des Motors)')
     # ENTWARNUNG_NACH_HALTEN_V1: der Waechter haelt den Befund noch 10 min, der Melder laeuft jede Minute: eine Meldung, eine Entwarnung
     out, m = lauf([(nach + 60 * n, w(nach + 300 * (n // 5) - 5, ['k1'] if n < 20 else [], befunde=None if n < 10 else [])) for n in range(40)])
-    ck([x['titel'] for a in out for x in a if x['art'] == 'push'] == ['Systemcheck: 1 neu', 'Systemcheck: wieder OK'], 'gehaltener Befund: eine Meldung, eine Entwarnung')
+    ck([x['titel'] for a in out for x in a if x['art'] == 'push'] == ['Systemcheck: 1 neu', 'Systemcheck: wieder OK']
+       and [n for n, a in enumerate(out) if any(x['art'] == 'push' for x in a)][1] >= 25, 'gehaltener Befund: eine Meldung, eine Entwarnung, erst nach der Haltezeit')
+    r_, x_, m_ = [], None, merk_leer()   # alle 24 min ein Neustart (auch genau nach zwei Stunden), der Befund ist immer reif und uralt
+    for n__ in range(200):
+        t_ = T0 + n__ * 60
+        x_, m_ = schritt(dict(n_(T0 - 9000, start=t_ - (t_ - T0) % 1440), reif=['B'], ok=True, stand_um=t_, gut_um=t_, wer='integration'), m_, t_)
+        r_ += [n__] if x_ else []
+    ck(r_ == [(STILL_MAX_S + NEU_FRIST_S) // 60], 'NEUSTART_STILL_V1: staendige Neustarts: das Handy bekommt ihn nach zwei Stunden, einmal, nie in den ersten Minuten nach einem Start (%s)' % r_)
+    x_ = schritt(dict(n_(T0 - 9000), reif=['B'], ok=True, stand_um=T0 + 60, gut_um=T0 + 60, wer='integration'), dict(merk_leer(), still=[T0 - 12000, T0 - 10800]), T0 + 60)
+    ck(x_[0] == [] and x_[1]['still'][0] == T0 + 60, 'NEUSTART_STILL_V1: nach langem Stillstand bringt ein alter Befund keine Meldung gleich nach dem Start')
+    r_, m_ = [], merk_leer()   # nur die App startet alle 4 min neu
+    for n__ in range(200):
+        t_ = T0 + n__ * 60
+        L_ = dict(n_(T0 - 9000, start=T0 - 9000), reif=['B'], ok=True, stand_um=t_, gut_um=t_, wer='integration', anlauf_bis=t_ - (t_ - T0) % 240 + ANLAUF_S)
+        x_, m_ = schritt(L_, m_, t_)
+        r_ += [n__] if x_ else []
+    ck(r_ == [STILL_MAX_S // 60], 'NEUSTART_STILL_V1: startet die App alle paar Minuten neu, meldet das Handy es nach zwei Stunden (%s)' % r_)
+    b_ = dict(n_(T0 + 60), ok=True, wer='integration')
+    x_, m_ = schritt(dict(b_, reif=[], befunde=[], texte={}, stand_um=T0 + 600), dict(merk_leer(), flag=True, gemeldet={'B': 'x'}, notiz='x'), T0 + 600)
+    y_ = schritt(dict(b_, reif=['B'], stand_um=T0 + ANLAUF_S + 5), m_, T0 + ANLAUF_S + 5)[0]
+    ck([x['art'] for x in y_ if x['art'] == 'push'] == [], 'NEUSTART_STILL_V1: ein bekannter Befund, den der Waechter nach dem Start erst wieder messen muss, kommt nicht als neu')
+    ck([len(schritt(dict(b_, reif=['B'], befunde=['B neu', 'Y'], stand_um=T0 + s_), dict(merk_leer(), flag=True, gemeldet={'B': 'x'}, notiz='B neu'), T0 + s_)[0]) for s_ in (600, ANLAUF_S)] == [0, 1],
+       'NEUSTART_STILL_V1: eine stehende Meldung nimmt nichts auf, was nur vom Neustart kommt; danach schon')
+    ck(schritt(dict(b_, reif=['B'], befunde=[], stand_um=T0 + ANLAUF_S + 5), merk_leer(), T0 + ANLAUF_S + 5)[0] == [], 'NEUSTART_STILL_V1: was nur noch gehalten wird, ist nicht neu')
+    x_, m_ = schritt(dict(b_, reif=[], befunde=['B neu'], stand_um=T0 + ANLAUF_S), dict(merk_leer(), flag=True, gemeldet={'B': 'x'}, notiz='x'), T0 + ANLAUF_S)
+    y_ = schritt(dict(b_, reif=['B'], stand_um=T0 + ANLAUF_S + 300), m_, T0 + ANLAUF_S + 300)[0]
+    ck([x['art'] for x in y_ if x['art'] == 'push'] == [], 'NEUSTART_STILL_V1: ein bekannter Befund, der am Ende der Ruhe noch nicht wieder reif ist, kommt nicht als neu')
+    h_ = lambda zx: lage_aus({'ok': True, 'gerechnet_um': iso(nach), 'melder': {'wer': 'integration'}, 'stand': {'befunde': ['Y'], 'befund_reif': ['X', 'Y'],
+                                                                                                        'befund_merk': [['X', iso(T0), iso(zx), 'X da'], ['Y', iso(T0), iso(nach), 'Y da']]}}, None, T0)
+    ck([list(schritt(h_(zx), merk_leer(), nach + 5)[1]['gemeldet']) for zx in (nach, nach - 300)] == [['X', 'Y'], ['Y']], 'NEUSTART_STILL_V1: nur noch gehalten, waehrend ein anderer Befund steht: nicht neu')
+    v_ = lage_aus({'ok': True, 'gerechnet_um': iso(nach), 'melder': {'wer': 'integration'}, 'stand': {'befunde': ['Y'], 'befund_reif': ['Y'],
+                                                                                                      'befund_merk': [['X', iso(T0), iso(nach + 10800), 'X da'], ['Y', iso(T0), iso(nach), 'Y da']]}}, None, T0)
+    ck(v_['gehalten'] == ['X'], 'NEUSTART_STILL_V1: ein Zeitstempel aus der Zukunft (Uhrsprung) macht einen echten Befund nicht zum gehaltenen (%s)' % v_['gehalten'])
+    m_, p_ = dict(merk_leer(), flag=True, gemeldet={'B': 'x'}, notiz='x'), []
+    for s_, rf_, bf_, tx_ in ((1500, [], ['B da'], {'B': 'B da'}), (1800, [], [], {'B': 'B da'}), (2100, [], [], {'B': 'B da'}), (2400, ['B'], ['B da'], {'B': 'B da'}), (2700, [], [], {}), (3000, [], [], {})):
+        x_, m_ = schritt(dict(b_, reif=rf_, befunde=bf_, texte=tx_, stand_um=T0 + s_), m_, T0 + s_)
+        p_ += [(s_, x['titel']) for x in x_ if x['art'] == 'push']
+    ck(p_ == [(3000, 'Systemcheck: wieder OK')], 'NEUSTART_STILL_V1: solange der Waechter den bekannten Befund haelt, weder wieder OK noch neu; ist er weg, einmal wieder OK (%s)' % p_)
+    ck([len(schritt(dict(b_, reif=[], befunde=[], stand_um=T0 + s_), dict(merk_leer(), tot=True), T0 + s_)[0]) > 0 for s_ in (60, NEU_FRIST_S)] == [False, True],
+       'NEUSTART_STILL_V1: meldet sich wieder, sobald auch die Handys da sind')
+    f_ = dict(merk_leer(), wer='integration', flag=True, gemeldet={'B': 'B'}, notiz='B')
+    o_ = [(T0 + 60 + 60 * i_, w(T0 + 60 * i_ + 30, [], befunde=[], gestartet=T0)) for i_ in range(35)]
+    y_, l_ = [], f_
+    for t_, d_ in o_:
+        x_, l_ = schritt(d_, l_, t_)
+        y_ += [t_ - T0] if x_ else []
+    ck(len(y_) == 1 and y_[0] >= ANLAUF_S, 'NEUSTART_STILL_V1: wieder OK erst nach dem Anlauf (%s)' % y_)
+    u_ = {'ok': False, 'wer': 'integration', 'start': T0, 'anlauf_bis': T0 + ANLAUF_S, 'grund': 'x'}
+    ck([tot(dict(u_, gut_um=T0 + 3600, stand_um=T0 + 3600 + x_), T0 + 3600 + x_) for x_ in (600, STAND_MAX_S + TOT_NACH_S + 1)] == [False, True]
+       and 'keine Werte aus Home Assistant' in schritt(dict(u_, gut_um=T0 + 3600, stand_um=T0 + 7200), merk_leer(), T0 + 7200)[0][0]['text'], 'NEUSTART_STILL_V1: ein Waechter ohne Urteil wird nach 25 min gemeldet')
+    ck([lage_aus({'ok': o_, 'gerechnet_um': '2026-12-26T21:00:00+01:00'}, None, T0)['gut_um'] is not None for o_ in (True, False)] == [True, False],
+       'NEUSTART_STILL_V1: rechnet der Waechter ohne Urteil, zaehlt das nicht als guter Stand')
     # 3 zweiter Befund kommt dazu: nur der neue im Push, die Benachrichtigung mit allen
     out, m = lauf([(nach, w(nach - 30, ['k1'])), (nach + 300, w(nach + 290, ['k1', 'k2']))])
     ck(arten(out[1]) == [('notiz', NOTIZ_BEFUND), ('push', NOTIZ_BEFUND)] and 'Text k2' in out[1][1]['text'] and 'Text k1' not in out[1][1]['text']
@@ -647,20 +789,41 @@ MUTANTEN = [
     ("    if neu.get('wer') != 'integration' or not MELDER:\n        return []", "    if not MELDER:\n        return []", 'nach Start nur integration'),
     ("    if alt.get('flag') and neu.get('flag') and alt.get('notiz') and NOTIZ_BEFUND not in ids:", "    if alt.get('flag') and alt.get('notiz'):", 'nach Start nicht doppelt'),
     ("    if alt.get('tot') and neu.get('tot') and NOTIZ_TOT not in ids:", "    if False:", 'nach Start auch TOT'),
-    ("    neu = [k for k in reif if k not in m['gemeldet']] if jetzt >= (lage.get('anlauf_bis') or 0) else []", "    neu = [k for k in reif if k not in m['gemeldet']]", 'Anlauf'),
-    ("    m['gemeldet'] = {k: v for k, v in m['gemeldet'].items() if k in reif}", "    pass", 'verschwunden darf wieder'),
-    ("        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S:", "        if m['flag']:", 'Entwarnung erst nach 5 min'),
-    ("        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S:", "        if jetzt - m['ok_seit'] >= ENTWARNUNG_S:", 'Entwarnung nur nach Meldung'),
+    (" and not ruhe else []", " else []", 'Anlauf'),
+    ("t != max([z for z in zul.values() if z <= (_ts(d.get('gerechnet_um')) or 0.0) + 60] or [t])", "t < max(zul.values())", 'NEUSTART_STILL_V1: Uhrsprung verschluckt einen echten Befund'),
+    (" and k not in (lage.get('gehalten') or ())", "", 'NEUSTART_STILL_V1: gehaltener Befund neben einem anderen'),
+    (" or k in texte}", "}", 'NEUSTART_STILL_V1: noch nicht wieder reif gilt als verschwunden'),
+    ("m['flag'] and befunde and not ruhe and", "m['flag'] and befunde and", 'NEUSTART_STILL_V1: die stehende Meldung waechst nach dem Neustart auf dutzende Befunde'),
+    ("] if befunde and not ruhe", "] if not ruhe", 'NEUSTART_STILL_V1: gemeldet wird, was schon weg ist'),
+    ("    if not ruhe:   # NEUSTART", "    if True:   # NEUSTART", 'NEUSTART_STILL_V1: Bekanntes kommt nach dem Neustart noch einmal'),
+    (" and m['tot'] and not frueh:", " and m['tot']:", 'NEUSTART_STILL_V1: meldet sich wieder geht verloren'),
+    ("(lage.get('start') or 0) < NEU_FRIST_S   #", "((lage.get('anlauf_bis') or 0) - ANLAUF_S) < NEU_FRIST_S   #", 'NEUSTART_STILL_V1: App startet alle paar Minuten neu, das Handy schweigt'),
+    (" and not (still and jetzt - still[0] >= STILL_MAX_S)", "", 'NEUSTART_STILL_V1: staendige Neustarts verstecken einen Befund'),
+    ("    ruhe = im_anlauf(lage, jetzt) or frueh", "    ruhe = im_anlauf(lage, jetzt)", 'NEUSTART_STILL_V1: Meldung, bevor die Handys da sind'),
+    (" and bis - ANLAUF_S <= alt[1]", "", 'NEUSTART_STILL_V1: langer Stillstand zaehlt als Reihe'),
+    (" >= ENTWARNUNG_S and not ruhe:", " >= ENTWARNUNG_S:", 'NEUSTART_STILL_V1: falsches wieder OK gleich nach dem Start'),
+    ("0.0 if ohne_werte(lage, jetzt) else lage.get('stand_um')", "lage.get('stand_um')", 'NEUSTART_STILL_V1: ein Waechter ohne Urteil faellt nie auf'),
+    ("if d.get('ok') is True else None,\n", "if True else None,\n", 'NEUSTART_STILL_V1: ein Waechter ohne Urteil wartet ewig'),
+    ("        m['gemeldet'] = {k: v for k, v in m['gemeldet'].items() if k in reif or k in texte}", "        pass", 'verschwunden darf wieder'),
+    ("        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S and not ruhe:", "        if m['flag'] and not ruhe:", 'Entwarnung erst nach 5 min'),
+    ("        if m['flag'] and jetzt - m['ok_seit'] >= ENTWARNUNG_S and not ruhe:", "        if jetzt - m['ok_seit'] >= ENTWARNUNG_S and not ruhe:", 'Entwarnung nur nach Meldung'),
     ("    return not frisch(lage, jetzt) and jetzt - bezug > STAND_MAX_S + TOT_NACH_S", "    return not frisch(lage, jetzt) and jetzt - bezug > STAND_MAX_S", 'TOT erst nach 10 min'),
     ("    if tot(lage, jetzt) and not m['tot']:", "    if tot(lage, jetzt):", 'TOT nur einmal'),
     ("    if m['wer'] != 'integration' or not MELDER:", "    if not MELDER:", 'nie zwei Melder'),
     ("    if lage.get('wer') in WER:\n        m['wer'] = lage['wer']", "    if True:\n        m['wer'] = lage.get('wer')", 'wer vom letzten Stand'),
     ("    m['gemeldet'] = {k: str(v) for k, v in g.items() if isinstance(k, str)} if isinstance(g, dict) else {}", "    m['gemeldet'] = {}", 'Merker ueber den Speicher'),
-    ("    if befunde or reif:   # ENTW", "    if False:   # ENTW", 'Entwarnung beginnt neu'),
-    ("    if befunde or reif:   # ENTW", "    if befunde:   # ENTW", 'gehaltener Befund: keine Entwarnung und keine zweite Meldung'),
+    ("    if befunde or reif or any(k in texte for k in m['gemeldet']):   # ENTW", "    if False:   # ENTW", 'Entwarnung beginnt neu'),
+    (" or reif or any(k in texte for k in m['gemeldet']):", " or reif:", 'NEUSTART_STILL_V1: wieder OK, obwohl der Waechter den bekannten Befund noch haelt'),
+    ("    if befunde or reif or any(k in texte for k in m['gemeldet']):   # ENTW", "    if befunde:   # ENTW", 'gehaltener Befund: keine Entwarnung und keine zweite Meldung'),
     ("    return [t for t in b if t not in jung], ['Wird", "    return b, ['Wird", 'jeder Aussetzer ist rot'),
     ("[t for t in b if t not in jung], ['Wird", "[], ['Wird", 'reife Befunde sind weg'),
     ("            'jung': _texte(an.get('jung')),", "            'jung': _texte(an.get('befunde')),", 'reife Befunde sind nur gelb'),
+    ("    if not im_anlauf(lage, jetzt):\n        return b, h, []", "    if True:\n        return b, h, []", 'NEUSTART_STILL_V1: Neustart loest Meldungen aus'),
+    ("    if not im_anlauf(lage, jetzt):\n        return b, h, []", "    if False:\n        return b, h, []", 'NEUSTART_STILL_V1: es erscheint nie'),
+    ("if t is not None and t >= ab and texte.get(k)]", "if t is not None and texte.get(k)]", 'NEUSTART_STILL_V1: auch Altes verschwindet'),
+    (" or 0 <= jetzt - (lage.get('gut_um') or 0) < 2 * NEU_FRIST_S ", " ", 'NEUSTART_STILL_V1: nur die App neu -> gelb'),
+    (" <= jetzt + ANLAUF_S + TAKT_S ", " ", 'NEUSTART_STILL_V1: Uhr geht vor'),
+    ("- ANLAUF_S - VORLAUF_S, lage", "- ANLAUF_S, lage", 'NEUSTART_STILL_V1: Herunterfahren zaehlt als alt'),
     ("        if not isinstance(n, str) or not n.startswith(ZIEL_FORM)", "        if not isinstance(n, str)", 'nur Handys'),
     ("    return bool(lage.get('ok')) and s is not None and -60 <= jetzt - s <= STAND_MAX_S", "    return s is not None", 'frisch nur mit ok und Alter'),
 ]

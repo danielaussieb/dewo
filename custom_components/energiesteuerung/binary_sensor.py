@@ -124,7 +124,7 @@ class WpAngehalten(SchutzEntity, BinarySensorEntity):
 
 
 # je Stellweg mit Test, der keinen Namen in SCHUTZ_NAMEN hat (das sind nur die, die ein Steller-Motor fuehren darf): nie der Schluessel (P8-C2)
-NACH_PLAN_WORT = {'evcc_rahmen': 'Rahmen f\u00fcrs Autoladen', 'sg_ready': 'W\u00e4rmepumpe', 'heizkurve': 'Heizkurve', 'heizkurve_ng': 'Heizkurve Nebengeb\u00e4ude', 'auto': 'Wallbox'}
+NACH_PLAN_WORT = {'evcc_rahmen': 'Autoladen abstimmen', 'sg_ready': 'W\u00e4rmepumpe', 'heizkurve': 'Heizkurve', 'heizkurve_ng': 'Heizkurve Nebengeb\u00e4ude', 'auto': 'Wallbox'}
 
 
 class NachPlan(SchutzEntity, BinarySensorEntity):
@@ -208,7 +208,7 @@ class SystemcheckProblem(BinarySensorEntity):
     def is_on(self) -> bool | None:
         if self._m.tot():
             return True
-        return bool(_melder.zeigen(self._m.lage)[0]) if self._m.frisch() else None
+        return bool(self._m.sicht()[0]) if self._m.frisch() else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -218,7 +218,7 @@ class SystemcheckProblem(BinarySensorEntity):
         elif not self._m.frisch():
             g = L.get('grund') or self._m.fehler or 'noch kein frischer Stand des W\u00e4chters'
         else:
-            g = ' \u00b7 '.join(_melder.zeigen(L)[0]) or None
+            g = ' \u00b7 '.join(self._m.sicht()[0]) or None
         return {'grund': g, 'wer_meldet': _melder.WER_TEXT.get(self._m.merk.get('wer'))}
 
 

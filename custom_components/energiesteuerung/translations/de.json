@@ -119,11 +119,11 @@
       },
       "dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n{messwert}\n{leer}\n\n{bisher}"
+        "description": "Aus Leistung, Neigung und Himmelsrichtung rechnet die App die Solar-Prognose selbst aus dem Wetter. Trage je Dachrichtung eine eigene Fl\u00e4che ein (h\u00f6chstens {max}). Meist ist das ein Eingang (MPPT) am Wechselrichter. Mehrere Fl\u00e4chen d\u00fcrfen am selben Wechselrichter h\u00e4ngen, danach fragen wir gleich mit.\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Beim Balkonkraftwerk z\u00e4hlen die Module: 2 Module mit je 440 Watt sind 0,88 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen. Genauer geht es in Grad am Kompass, zum Beispiel 200 (90 = Ost, 180 = S\u00fcd, 270 = West).\n{messwert}\n{leer}\n\n{bisher}"
       },
       "dach_wr": {
         "title": "\u2600\ufe0f Wechselrichter",
-        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer."
+        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer.{messwert}"
       },
       "verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
@@ -252,6 +252,7 @@
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
       "wr_ohne": "H\u00e4ngt keine Fl\u00e4che an ihm, entfernt die App diesen Wechselrichter. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "wr_akku_zwei": "Das steht schon bei einem anderen Wechselrichter. Die App kann den Hausakku nur aus einem Messwert herausrechnen. Nimm hier die Eing\u00e4nge der Module (MPPT) und antworte mit Nein.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
@@ -379,6 +380,10 @@
           "title": "Was ist es?",
           "description": "Jeden Wert kannst du danach noch anpassen."
         },
+        "heizart": {
+          "title": "Wie soll sie heizen?",
+          "description": "Zuerst ein paar kurze Fragen. Danach fragt die App nur noch, was zu deiner Heizung passt."
+        },
         "geraet_wahl": {
           "title": "Welches Ger\u00e4t?",
           "description": "Diese Ger\u00e4te kennt die App schon. Ist deins dabei, w\u00e4hle es: Name und Messung sind dann schon eingetragen, und es bleibt ein Ger\u00e4t."
@@ -426,6 +431,13 @@
         "satz": {
           "title": "Passt das so?",
           "description": "**{satz}**\n\n{hinweis}"
+        },
+        "umstellen": {
+          "title": "Das Schalten \u00e4ndert sich",
+          "description": "Mit dieser \u00c4nderung schaltet die App \u201e{name}\u201c anders als bisher. Daf\u00fcr geht die Automatik aus. Danach pr\u00fcft ein kurzer Schalt-Test den neuen Weg, dann schaltest du sie wieder ein."
+        },
+        "umstellen_lauf": {
+          "title": "Einen Moment"
         }
       },
       "error": {
@@ -459,7 +471,10 @@
         "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen.",
         "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
         "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
-        "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."
+        "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab.",
+        "heizart_pv": "Ein eigenes Thermostat kann nur \u201eRaum immer warm halten\u201c. F\u00fcr reinen PV-\u00dcberschuss w\u00e4hle Steckdose oder Relais.",
+        "heizen_wann": "W\u00e4hle mindestens eins von beiden: nach der Raumtemperatur oder nur wenn es drau\u00dfen kalt ist.",
+        "draussen_menge": "Ohne F\u00fchler im Raum schaltet kein Thermometer ab. Trage hier eine Tagesmenge ein, zum Beispiel 3 kWh, sonst heizt sie bei K\u00e4lte rund um die Uhr aus dem Netz oder dem Akku."
       },
       "abort": {
         "geraet_entwurf": "Entwurf \u201e{name}\u201c gespeichert ({datei}). Geschaltet wird nichts; \u00fcbernommen wird der Entwurf sp\u00e4ter in einem eigenen Schritt.",
@@ -467,9 +482,13 @@
         "keine_vorlagen": "Es gibt keine Vorschl\u00e4ge f\u00fcr Ger\u00e4te: {fehler}",
         "geraet_gleich": "Nichts ge\u00e4ndert: \u201e{name}\u201c ist schon so eingestellt.",
         "geraet_test_gilt": "\u201e{name}\u201c ist ge\u00e4ndert. Der bestandene Schalt-Test gilt weiter: Unter Konfigurieren \u2192 Ger\u00e4te kannst du es gleich wieder einschalten.",
+        "geraet_geaendert": "\u201e{name}\u201c ist ge\u00e4ndert. Die Automatik l\u00e4uft gleich mit den neuen Werten weiter.",
         "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
         "ohne_vorschlag": "Zu \u201e{name}\u201c gibt es keinen Vorschlag mehr. Entferne es und f\u00fcge es neu hinzu.",
         "geraet_empfehlung": "\u201e{name}\u201c ist \u00fcbernommen. Mit dem n\u00e4chsten Plan zeigt dir die App die beste Startzeit. Sie schaltet nichts."
+      },
+      "progress": {
+        "umstellen": "**{name}**\n\nDie Automatik geht aus. Die App stellt den alten Schalter zur\u00fcck und \u00fcbernimmt danach die neuen Angaben. Das dauert ein bis zwei Minuten."
       }
     }
   },
@@ -516,7 +535,8 @@
           "entfernen": "Entfernen",
           "aendern": "Werte \u00e4ndern",
           "zuruecksetzen": "Zur\u00fccksetzen",
-          "steuern": "Steuerung einrichten"
+          "steuern": "Steuerung einrichten",
+          "teilen": "In zwei Heizk\u00f6rper aufteilen"
         },
         "menu_option_descriptions": {
           "stellweg_test": "Schaltet das Ger\u00e4t einmal wirklich und pr\u00fcft, ob es folgt",
@@ -524,7 +544,8 @@
           "scharf_an": "Die App schaltet es ab jetzt",
           "scharf_aus": "Die App schaltet es nicht mehr",
           "zuruecksetzen": "Wieder die Werte aus der Einrichtung",
-          "steuern": "Name und Messung bleiben, dazu kommt, wie es geschaltet wird"
+          "steuern": "Name und Messung bleiben, dazu kommt, wie es geschaltet wird",
+          "teilen": "Jeder bekommt seinen eigenen Schalter und eigene Werte"
         }
       },
       "stellweg_test": {
@@ -742,18 +763,18 @@
       },
       "anlage_pv": {
         "title": "\u2600\ufe0f PV-Anlage",
-        "description": "W\u00e4hle eine Fl\u00e4che oder einen Wechselrichter.",
+        "description": "Je Dachrichtung gibt es eine Fl\u00e4che, meist ist das ein Eingang (MPPT) am Wechselrichter. Mehrere Fl\u00e4chen d\u00fcrfen am selben Wechselrichter h\u00e4ngen, seine H\u00f6chstleistung gilt dann f\u00fcr alle zusammen.\n\nW\u00e4hle eine Fl\u00e4che oder einen Wechselrichter.",
         "data": {
           "was": "Was m\u00f6chtest du \u00e4ndern?"
         }
       },
       "anlage_flaeche": {
         "title": "\u2600\ufe0f {name}",
-        "description": "- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n- **Wechselrichter:** Fl\u00e4chen am selben Ger\u00e4t bringen zusammen h\u00f6chstens so viel, wie es kann.\n{messwert}\n{gemessen}"
+        "description": "- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, Flachdach meist 10 bis 15, liegend 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n- **Wechselrichter:** Mehrere Fl\u00e4chen d\u00fcrfen am selben h\u00e4ngen, zum Beispiel Ost und West. Zusammen bringen sie h\u00f6chstens so viel, wie er kann.\n{messwert}\n{gemessen}"
       },
       "anlage_wr": {
         "title": "\u2600\ufe0f {name}",
-        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer."
+        "description": "{pruefen}Alle Fl\u00e4chen an einem Wechselrichter bringen zusammen h\u00f6chstens so viel, wie er kann. Die App rechnet die Prognose damit genauer.\n\n- **H\u00f6chste Leistung:** steht auf dem Typenschild und oft im Namen, zum Beispiel 10 kW. Wei\u00dft du sie nicht, lass das Feld leer.{messwert}{jetzt}"
       },
       "anlage_verbrauch": {
         "title": "\ud83d\udd25 Verbrauch der Heizung",
@@ -824,6 +845,21 @@
         "title": "Was ist es?",
         "description": "Jeden Wert kannst du danach noch anpassen."
       },
+      "heizart": {
+        "title": "Wie soll sie heizen?",
+        "description": "Zuerst ein paar kurze Fragen. Danach fragt die App nur noch, was zu deiner Heizung passt."
+      },
+      "umstellen": {
+        "title": "Das Schalten \u00e4ndert sich",
+        "description": "Mit dieser \u00c4nderung schaltet die App \u201e{name}\u201c anders als bisher. Daf\u00fcr geht die Automatik aus. Danach pr\u00fcft ein kurzer Schalt-Test den neuen Weg, dann schaltest du sie wieder ein."
+      },
+      "teilen": {
+        "title": "In zwei Heizk\u00f6rper aufteilen",
+        "description": "{hinweis}Aus \u201e{name}\u201c werden zwei einzelne Heizk\u00f6rper, die du getrennt einstellst. Danach ist die Automatik aus, bis du f\u00fcr jeden den kurzen Schalt-Test gemacht und ihn eingeschaltet hast.\n\nTrage ein, wie viel Watt jeder f\u00fcr sich zieht; das steht auf dem Typenschild. Danach richtet sich, ab wie viel PV-\u00dcberschuss er angeht.\n\nDas bekommt jeder:\n\n{teile}"
+      },
+      "umstellen_lauf": {
+        "title": "Einen Moment"
+      },
       "modus": {
         "title": "Wie soll es gestartet werden?",
         "description": "Die n\u00e4chste Seite fragt nur, was daf\u00fcr n\u00f6tig ist."
@@ -864,7 +900,8 @@
       }
     },
     "progress": {
-      "schalt_test": "**{name}**\n\n{stand}"
+      "schalt_test": "**{name}**\n\n{stand}",
+      "umstellen": "**{name}**\n\nDie Automatik geht aus. Die App stellt den alten Schalter zur\u00fcck und \u00fcbernimmt danach die neuen Angaben. Das dauert ein bis zwei Minuten."
     },
     "error": {
       "pflicht": "Bitte ausf\u00fcllen.",
@@ -891,6 +928,7 @@
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
       "wr_ohne": "H\u00e4ngt keine Fl\u00e4che an ihm, entfernt die App diesen Wechselrichter. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "wr_akku_zwei": "Das steht schon bei einem anderen Wechselrichter. Die App kann den Hausakku nur aus einem Messwert herausrechnen. Nimm hier die Eing\u00e4nge der Module (MPPT) und antworte mit Nein.",
       "dach_grad": "Bitte die Richtung in Grad als Zahl eingeben, 0 bis 360. S\u00fcden ist 180.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
@@ -930,7 +968,11 @@
       "evcc_schon_da": "Home Assistant kennt evcc schon. Diese Werte gelten, eine zweite Verbindung braucht es nicht.",
       "wa_unter": "So warm muss es mindestens sein wie das, was das Ger\u00e4t von selbst h\u00e4lt.",
       "wa_ueber": "W\u00e4rmer als die h\u00f6chste Temperatur des Speichers geht nicht.",
-      "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab."
+      "legio_regler": "Daf\u00fcr steht der Regler am Boiler zu niedrig: Er muss mindestens 2 Grad dar\u00fcber stehen, sonst schaltet er vorher ab.",
+      "heizart_pv": "Ein eigenes Thermostat kann nur \u201eRaum immer warm halten\u201c. F\u00fcr reinen PV-\u00dcberschuss w\u00e4hle Steckdose oder Relais.",
+      "heizen_wann": "W\u00e4hle mindestens eins von beiden: nach der Raumtemperatur oder nur wenn es drau\u00dfen kalt ist.",
+      "name_doppelt": "Bitte zwei verschiedene Namen eintragen.",
+      "draussen_menge": "Ohne F\u00fchler im Raum schaltet kein Thermometer ab. Trage hier eine Tagesmenge ein, zum Beispiel 3 kWh, sonst heizt sie bei K\u00e4lte rund um die Uhr aus dem Netz oder dem Akku."
     },
     "abort": {
       "erledigt": "{text}",
@@ -944,9 +986,12 @@
       "schreibfehler": "Der Entwurf konnte nicht gespeichert werden: {fehler}",
       "geraet_gleich": "Nichts ge\u00e4ndert: \u201e{name}\u201c ist schon so eingestellt.",
       "geraet_test_gilt": "\u201e{name}\u201c ist ge\u00e4ndert. Der bestandene Schalt-Test gilt weiter: Unter Konfigurieren \u2192 Ger\u00e4te kannst du es gleich wieder einschalten.",
+      "geraet_geaendert": "\u201e{name}\u201c ist ge\u00e4ndert. Die Automatik l\u00e4uft gleich mit den neuen Werten weiter.",
       "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
       "ohne_vorschlag": "Zu \u201e{name}\u201c gibt es keinen Vorschlag mehr. Entferne es und f\u00fcge es neu hinzu.",
-      "geraet_empfehlung": "\u201e{name}\u201c ist \u00fcbernommen. Mit dem n\u00e4chsten Plan zeigt dir die App die beste Startzeit. Sie schaltet nichts."
+      "geraet_empfehlung": "\u201e{name}\u201c ist \u00fcbernommen. Mit dem n\u00e4chsten Plan zeigt dir die App die beste Startzeit. Sie schaltet nichts.",
+      "geraet_geteilt": "Fertig: {namen} sind jetzt zwei eigene Ger\u00e4te. Sie schalten noch nicht. Starte f\u00fcr jeden den Schalt-Test und schalte ihn danach ein.",
+      "geraet_teil_fehlt": "\u201e{name}\u201c ist \u00fcbernommen, aber {fehlt} fehlt noch: {grund} F\u00fcge ihn \u00fcber \u201eGer\u00e4t hinzuf\u00fcgen\u201c \u2192 \u201eElektroheizung\u201c hinzu. Bis dahin schaltet ihn die App nicht."
     }
   }
 }

@@ -579,13 +579,7 @@ def nah(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1]) <= NAH[0] * max(a + b) + NAH[1]
 
 
-def lagern(L, x, ct):
-    """Was die App in Warmwasser oder Auto vorzieht, ist noch nichts Gespartes und nichts Verlorenes: es steht zu dem Preis darin, den es gekostet hat, und erst was es spaeter ersetzt, zaehlt.
-    L: [kWh, EUR] bisher (negativ: es fehlt noch), x: kWh jetzt, ct: was das Vorgezogene gerade kostet (oder das Weggelassene spart) -> [x, EUR]"""
-    kwh, eur = L
-    if kwh * x < 0.0:
-        kwh = eur = 0.0
-    return [x, eur + (x - kwh) * max(0.0, ct) / 100.0 if abs(x) > abs(kwh) else eur * x / kwh if kwh else 0.0]
+lagern = NZ.lagern
 
 
 class Tageslauf:
@@ -1189,6 +1183,8 @@ def main(a):
     ende = time.monotonic() + sek
     try:
         from basis import anlage as AN
+        from basis import gestellt   # was die App wirklich gestellt hat: eine eigene Rechnung, sie braucht keine Plaene
+        print(gestellt.main(heim, dt.date.today(), AN, time.monotonic() + sek / 2))
         akku = NZ.angaben(AN.kennwert, heim)
         wasser, autos, stellbar, nicht = was_zaehlt(AN)
         haus = {'namen': {str(x['id']): (x.get('geraet') or {}).get('name') or str(x['id']) for x in AN.dinge() if any(d['id'] == x['id'] for d in wasser)}, 'nicht': [list(x) for x in nicht]}

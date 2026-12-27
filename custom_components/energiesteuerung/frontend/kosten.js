@@ -3,10 +3,11 @@
 // V2 KOSTEN_JAHR_V1: dieselbe Ansicht auch je Monat (d.monate, d.jahr), sobald es zwei Monate gibt; aus Tagen werden Monate, sonst aendert sich nichts.
 // V4 MIT_APP_V1 (26.12.2026): zeigt die App nur, vergleicht der Abschnitt mit dem, was der Strom mit ihr gekostet haette (d.mitapp aus basis/mitapp.py), je Tag mit den Zeiten, zu denen
 // sie den Hausakku anders gefuehrt haette. Steuert sie selbst, gilt wieder der Vergleich mit ohne Steuerung; beides wird nie zusammengezaehlt. kachel(d): die Kachel auf der Startseite.
+// V5 GESTELLT_V1 (26.12.2026): bei "gespart" zaehlen auch Haushaltsgeraete, die die App gestartet hat, und Autos unter ihrer Preisgrenze (d.gestellt, basis/gestellt.py), je Tag mit ihrem Anteil.
 // Ein Teil der Seite (kein eigenes Element): new Stromkosten({ort, unter, huelle, holen}). holen() -> Antwort von energiesteuerung/kosten (basis/nutzen.py anzeige).
 // Liest nur, ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "STROMKOSTEN_V4";
+export const VERSION = "STROMKOSTEN_V5";
 const TAG_MS = 86400000;
 const WOTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const MONAT = ["Januar", "Februar", "M\u00e4rz", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -92,14 +93,30 @@ const liste = (L) => L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " u
 const NICHT = {
   groesse: "Die Gr\u00f6\u00dfe des Warmwasserspeichers fehlt noch. Trag sie in der Einrichtung bei diesem Ger\u00e4t ein.", strom: "Der Stromverbrauch wird dort nicht gemessen.", fuehler: "Die Wassertemperatur wird nicht gemessen.",
   heizung: "Wie warm das Haus mit der App geworden w\u00e4re, l\u00e4sst sich aus den Messwerten noch nicht nachrechnen.", geraet: "Wann der Start mit der App gewesen w\u00e4re, wei\u00df niemand.",
-  messung: "Am letzten Tag fehlten Messwerte.", aufzeichnung: "Die Aufzeichnung daf\u00fcr hat gerade erst begonnen." };
-export function zaehltSaetze(M) {
+  messung: "Am letzten Tag fehlten Messwerte.", aufzeichnung: "Die Aufzeichnung daf\u00fcr hat gerade erst begonnen.",
+  selbst: "Das regelt hier nicht die App." };
+export function zaehltSaetze(M, NICHT_ = NICHT) {
   const n = (x) => (x === "akku" ? "der Hausakku" : x === "auto" ? "das Laden der Autos" : x), Z = (Array.isArray(M.zaehlt) ? M.zaehlt : ["akku"]).map(n), L = liste(Z);
   const je = new Map();
-  for (const [w, g] of Array.isArray(M.nicht) ? M.nicht : []) if (NICHT[g]) je.set(g, [...(je.get(g) || []), w === "auto" ? "das Laden der Autos" : w]);
+  for (const [w, g] of Array.isArray(M.nicht) ? M.nicht : []) if (NICHT_[g]) je.set(NICHT_[g], [...(je.get(NICHT_[g]) || []), w === "auto" ? "das Laden der Autos" : w]);
   const gross = (t) => t[0].toUpperCase() + t.slice(1);
   const N = M.summe && M.summe.m, teils = (Array.isArray(M.teils) ? M.teils : []).filter(([, k]) => k > 0 && k < N).map(([w, k]) => gross(n(w)) + " z\u00e4hlt an " + k + " von " + N + " Tagen mit.");
-  return [Z.length ? (Z.length === 1 ? "Mitgerechnet ist " : "Mitgerechnet sind ") + L + "." : "", ...teils, ...[...je].map(([g, W]) => "Noch nicht mitgerechnet: " + liste(W) + ". " + gross(NICHT[g]))].filter(Boolean);
+  return [Z.length ? (Z.length === 1 ? "Mitgerechnet ist " : "Mitgerechnet sind ") + L + "." : "", ...teils, ...[...je].map(([g, W]) => (g === NICHT_.selbst ? "Nicht" : "Noch nicht") + " mitgerechnet: " + liste(W) + ". " + gross(g))].filter(Boolean);
+}
+
+const OHNE = "Was dort ohne die App gewesen w\u00e4re, l\u00e4sst sich noch nicht nachrechnen.";
+export function mitgezaehlt(d, s) {   // GESTELLT_V1: dieselben Saetze, wo die App steuert
+  const g = d.gestellt || {}, Z = Array.isArray(g.zaehlt) ? g.zaehlt : [], G = Z.filter((x) => x !== "auto"), da = [], spaeter = [], seit = [];
+  if (istZahl(s.akku)) da.push("akku");
+  if (istZahl(s.wp)) da.push("die W\u00e4rmepumpe");
+  (istZahl(s.geraete) ? da : spaeter).push(...G);
+  if (Z.includes("auto")) (istZahl(s.auto) ? da : spaeter).push("auto");
+  const tag = (x) => +x.slice(8, 10) + "." + +x.slice(5, 7) + ".", spaet = (k) => g.seit && g.seit[k] && d.tage.length && d.tage[0].d < g.seit[k];
+  if (istZahl(s.geraete) && spaet("geraete")) seit.push("Haushaltsger\u00e4te z\u00e4hlen seit dem " + tag(g.seit.geraete) + " mit.");
+  if (istZahl(s.auto) && spaet("auto")) seit.push("Das Laden der Autos z\u00e4hlt seit dem " + tag(g.seit.auto) + " mit.");
+  const S = zaehltSaetze({ zaehlt: da, nicht: g.nicht }, { ...NICHT, heizung: OHNE, geraet: OHNE }), n = da.length ? 1 : 0;
+  return [...S.slice(0, n), ...seit, spaeter.length ? "Z\u00e4hlt mit, sobald die App dort zum ersten Mal etwas verschoben hat: " + liste(spaeter.map((x) => (x === "auto" ? "das Laden der Autos" : x))) + "." : "", ...S.slice(n),
+    istZahl(s.auto) ? "L\u00e4dt ein Auto auch unterwegs, kann sein Anteil zu gut aussehen." : ""].filter(Boolean);
 }
 
 export function unterzeile(d) {   // die zugeklappte Zeile
@@ -110,10 +127,23 @@ export function unterzeile(d) {   // die zugeklappte Zeile
   const u = urteil(s);
   return u.art === "gleich" ? s.m + " Tage: " + euro(s.ist_m) : "an " + s.m + " Tagen rund " + rund(u.betrag) + (u.art === "gespart" ? " gespart" : " mehr als ohne Steuerung") + " (gerechnet)";
 }
-export function anteile(s) {   // nur wenn die App beides stellt
-  if (!istZahl(s.akku) || !istZahl(s.wp)) return "";
+const TEILE = [["akku", "den Hausakku", "Hausakku"], ["wp", "die W\u00e4rmepumpe", "W\u00e4rmepumpe"], ["geraete", "die Haushaltsger\u00e4te", "Haushaltsger\u00e4te"], ["auto", "das Laden der Autos", "Laden der Autos"]];
+export function anteile(s) {   // nur wenn mehr als eines mitzaehlt
+  const L = TEILE.filter(([k]) => istZahl(s[k]));
   const t = (v) => (Math.abs(v) < 0.05 ? " fast nichts" : " rund " + rund(Math.abs(v)) + (v < 0 ? " mehr" : " weniger"));
-  return "Gerechnet: durch den Hausakku" + t(s.akku) + ", durch die W\u00e4rmepumpe" + t(s.wp) + ".";
+  return L.length < 2 ? "" : "Gerechnet: " + L.map(([k, wort]) => "durch " + wort + t(s[k])).join(", ") + ".";
+}
+// GESTELLT_V1: ein Tag, an dem die App gesteuert hat, je Geraet -> [[Zeit, was, EUR gespart]]
+export function gebracht(t) {
+  const L = [], T = t.teile || {}, u = (x) => x.slice(11, 16);
+  for (const [k, , wort] of TEILE) {
+    if (!istZahl(T[k])) continue;
+    const Z = k === "geraete" && Array.isArray(t.laeufe) ? t.laeufe : [];
+    if (!Z.length && Math.abs(T[k]) < 0.005) continue;
+    const lief = (x) => x.name + (new Date(x.um) - new Date(x.seit) < 9e5 ? " gleich gestartet" : " um " + u(x.um) + " statt " + (x.seit.slice(0, 10) === x.um.slice(0, 10) ? "" : "am Tag davor ") + "um " + u(x.seit) + "\u00a0Uhr gestartet");
+    L.push([Z.map(lief).join(", ") || wort, T[k]]);
+  }
+  return L;
 }
 
 // gestellt, aber nicht messbar: das sagen, statt ewig herunterzuzaehlen
@@ -153,7 +183,7 @@ export class Stromkosten {
       const da = Array.isArray(d.tage) && (jeMonat(d) || (d.tage.length > 0 && !!d.summe));
       this._o.huelle.style.display = da ? "" : "none";
       if (!da) return;
-      const sig = JSON.stringify([d.tage, d.summe, d.vergleich, d.noch, d.luecken, d.verg_ct, d.verg_ang, d.min_pct, d.fehlt, d.null, d.monate, d.jahr, d.ladeziel, d.mitapp, new Date().toDateString()]);
+      const sig = JSON.stringify([d.tage, d.summe, d.vergleich, d.noch, d.luecken, d.verg_ct, d.verg_ang, d.min_pct, d.fehlt, d.null, d.monate, d.jahr, d.ladeziel, d.mitapp, d.gestellt, new Date().toDateString()]);
       this._d = d;
       if (sig !== this._sig) { this._sig = sig; this._zeichnen(); }
     }).catch(() => {});
@@ -232,7 +262,7 @@ export class Stromkosten {
       this._wahl = n;
       for (const b of S.children) b.classList.toggle("ko-an", b.getAttribute("data-tag") === n);
       const t = je.get(n);
-      this._taten(taten, this._mit.get(n));
+      if (!h_ && !mo && d.vergleich && istZahl(t.ohne)) this._gebracht(taten, t); else this._taten(taten, this._mit.get(n));
       satz.textContent = heisst(n) + (mo ? teilmonat(t) : "") + ": " + euro(t.ist) + " bezahlt" + dazu(t) + ". " + kwh(t.bezug) + " gekauft" + (t.einsp >= 0.05 ? ", " + kwh(t.einsp) + " eingespeist." : ".");
     };
     for (const [n, t] of A) {
@@ -268,9 +298,24 @@ export class Stromkosten {
     const g = L.reduce((a, z) => a + Math.round(z[1] * 100), 0) / 100;
     if (!L.some(([z]) => z[0]) && Math.abs(g) < 0.1) { ort.append(el("div", "ko-wie", "An diesem Tag h\u00e4tte die App kaum etwas anders gemacht.")); return; }
     ort.append(el("div", "ko-taten-titel", "Das h\u00e4tte die App anders gemacht (gerechnet)"));
-    const zeile = (zeit, was, betrag, k) => { const z = el("div", "ko-tat" + (k || "")), t = el("div", "ko-tat-was"); if (zeit) t.append(el("span", "ko-tat-zeit", zeit)); t.append(el("span", "", was)); z.append(t, el("div", "ko-tat-eur", betrag)); ort.append(z); };
-    for (const [z] of L) zeile(...z);
-    zeile("", "Unterm Strich", g === 0 ? "gleich viel" : euro(Math.abs(g)) + (g > 0 ? " mehr" : " weniger"), " ko-tat-summe");
+    for (const [z] of L) this._tat(ort, ...z);
+    this._tat(ort, "", "Unterm Strich", g === 0 ? "gleich viel" : euro(Math.abs(g)) + (g > 0 ? " mehr" : " weniger"), " ko-tat-summe");
+  }
+
+  _tat(ort, zeit, was, betrag, k) {
+    const z = el("div", "ko-tat" + (k || "")), t = el("div", "ko-tat-was");
+    if (zeit) t.append(el("span", "ko-tat-zeit", zeit));
+    t.append(el("span", "", was)); z.append(t, el("div", "ko-tat-eur", betrag)); ort.append(z);
+  }
+  // GESTELLT_V1: was das Steuern an diesem Tag gebracht hat, je Geraet
+  _gebracht(ort, t) {
+    ort.replaceChildren();
+    ort.setAttribute("data-rolle", "kosten-taten");
+    const L = gebracht(t), c = (v) => Math.round(v * 100) / 100, wort = (v) => (c(v) === 0 ? "gleich viel" : euro(Math.abs(c(v))) + (v > 0 ? " gespart" : " mehr bezahlt"));
+    if (!L.length) return;
+    ort.append(el("div", "ko-taten-titel", "Das hat die App an diesem Tag gebracht (gerechnet)"));
+    for (const [was, v] of L) this._tat(ort, "", was, wort(v));
+    if (L.length > 1) this._tat(ort, "", "Unterm Strich", wort(L.reduce((a, z) => a + c(z[1]), 0)), " ko-tat-summe");
   }
 
   _ladeziel(d) {
@@ -298,10 +343,11 @@ export class Stromkosten {
       zaehltSaetze(h).forEach(p);
     } else if (d.vergleich) {
       p(urteil(s).art === "gleich" ? "" : anteile(s));   // ein Unterschied, der keiner ist, wird nicht aufgeteilt
+      if (d.gestellt) mitgezaehlt(d, s).forEach(p);
       if (d.null) p("Seit deine Anlage Sonnenstrom abregelt, kommt kein Vergleich mehr dazu: Wie viel ein Haus ohne Steuerung davon genutzt h\u00e4tte, zeigt kein Z\u00e4hler.");
     } else if (d.null) p("Deine Anlage darf nicht oder kaum einspeisen und regelt Sonnenstrom ab. Wie viel ein Haus ohne Steuerung davon genutzt h\u00e4tte, zeigt kein Z\u00e4hler. Deshalb gibt es hier keinen Vergleich.");
     else if (istZahl(d.noch) && d.noch > 0) p("Noch " + d.noch + (d.noch === 1 ? " Tag" : " Tage") + ", dann vergleicht die App mit demselben Haus ohne Steuerung.");
-    else if (d.noch === null && !FEHLT.some(([k]) => fehlt(d, k))) p("Den Vergleich mit einem Haus ohne Steuerung gibt es, sobald die App den Hausakku oder die W\u00e4rmepumpe steuert.");
+    else if (d.noch === null && !FEHLT.some(([k]) => fehlt(d, k))) p("Den Vergleich mit einem Haus ohne Steuerung gibt es, sobald die App den Hausakku, die W\u00e4rmepumpe, Haushaltsger\u00e4te oder das Laden der Autos steuert.");
     if (h && d.vergleich && s) p(hatSatz(s));
     if (!h && !mo && M && M.vergleich) p(sonstSatz(M, d.vergleich));
     const zeitweise = !h && d.vergleich && istZahl(s.wp_fehlt) && s.wp_fehlt < s.m;   // die Waermepumpe ist im Vergleich, wenigstens an einem Teil der Tage
@@ -327,7 +373,10 @@ export class Stromkosten {
       if (!d.vergleich || s.akku !== null) li("Der Hausakku speichert dann nur \u00fcbrigen Sonnenstrom und gibt ihn ab, sobald das Haus Strom braucht. Er l\u00e4dt nie aus dem Netz"
         + (istZahl(d.min_pct) && !mo ? " und leert sich bis auf " + d.min_pct + "\u00a0%" : "") + ".");
       if (!d.vergleich || s.wp !== null) li("Die W\u00e4rmepumpe verbraucht am Tag gleich viel Strom, aber gleichm\u00e4\u00dfig \u00fcber den Tag verteilt, als g\u00e4be es keine Zeitschaltung.");
-      li("Autos und Ger\u00e4te bleiben, wie sie gelaufen sind. Was die App dort spart, z\u00e4hlt hier nicht mit.");
+      const Z = (d.gestellt && d.gestellt.zaehlt) || [];
+      if (Z.some((x) => x !== "auto")) li("Haushaltsger\u00e4te, die die App gestartet hat, w\u00e4ren sofort gelaufen, sobald sie bereit waren.");
+      if (Z.includes("auto")) li("Autos h\u00e4tten so geladen, wie evcc (deine Ladesteuerung) es ohne die Preisgrenze der App getan h\u00e4tte. Was ein Auto fr\u00fcher als sonst l\u00e4dt, gilt erst als gespart, wenn es sp\u00e4ter teureren Strom ersetzt hat.");
+      li("Alles andere bleibt, wie es gelaufen ist.");
       li("Was abends mehr oder weniger im Akku ist, ist eingerechnet.");
     }
     w.append(ul); f.append(w);

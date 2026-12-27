@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import re
 
+from .basis import geraet_satz as _satz
+
 FERTIG, FEHLT, NEU, AUS = 'fertig', 'fehlt', 'neu', 'aus'
 GERAETE, UMFELD = 'geraete', 'umfeld'
 NAMEN = {'netz': 'Strom und Tarif', 'pv': 'PV-Anlage', 'zusatzakku': 'Zusatzakku', 'haus': 'Wohnhaus', 'nebengebaeude': 'Nebengeb\u00e4ude', 'warmwasser': 'Warmwasser',
-         GERAETE: 'Ger\u00e4te im Haushalt', UMFELD: 'Weitere Messwerte'}   # kuerzer als im Katalog; ein Teil ohne Eintrag heisst wie dort
+         GERAETE: 'Ger\u00e4te', UMFELD: 'Weitere Messwerte'}   # kuerzer als im Katalog; ein Teil ohne Eintrag heisst wie dort
 WW_WP_MACHT = 'um ihn k\u00fcmmert sich'   # der Grund aus basis/hausbild.py
 EINRICHTEN = ('noch einrichten', 'Die App schaltet sie erst, wenn du sie als Ger\u00e4t eingerichtet hast')   # BWWP_DA_V1
 WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   # ohne eigene Zeile, wenn es das Ziel gibt
@@ -17,12 +19,82 @@ GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'la
 MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_pv': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
            'einst|Holz': ('holzkessel',), 'einst|Puffer': ('puffer',), 'einst|Akku': ('hausakku', 'zusatzakku'), 'einst|Netz': ('netz',), 'einst|Haushalt': (GERAETE,)}   # der erste, den es gibt
 REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'solarthermie')
+# GRUPPEN_V1 (26.12.2026, vom Nutzer am Bild bestaetigt): die Uebersicht zeigt die Teile in aufklappbaren Gruppen. Was hier fehlt, steht unter GERAETE, nie nirgends
+GRUPPE = {**dict.fromkeys(('netz', 'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku'), 'strom'), 'auto': 'auto', UMFELD: 'ganz', GERAETE: GERAETE,
+          **dict.fromkeys(('waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'eboiler', 'heizstab', 'holzkessel', 'solarthermie', 'andere'), 'waerme')}
+GRUPPE_VORLAGE = {**dict.fromkeys(('heizstab_ww', 'heizstab_stufenlos', 'ww_waermepumpe', 'umwaelzpumpe', 'elektroboiler', 'ww_legionellen'), 'waerme'), 'ladeschalter_speicher': 'strom'}
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
 WERT_VORN = {'netz': ('preis.jetzt_eur_kwh',), 'pv': ('pv.w',), 'puffer': ('puffer.oben_c',), 'warmwasser': ('ww.oben_c',)}
 FEHLT_WORT = {'test': ('Test fehlt', 'Einmal testen, dann einschalten'), 'an': ('noch aus', 'Test bestanden, nur noch einschalten'), 'programm': ('fehlt noch', 'Programm w\u00e4hlen')}
 EVCC_WORT = {'adresse': ('fehlt noch', 'Die App kennt die Adresse von evcc nicht. Trag sie unter \u201eZug\u00e4nge der App\u201c ein'),
              'stumm': ('evcc antwortet nicht', 'L\u00e4uft evcc? Sonst pr\u00fcfe seine Adresse unter \u201eZug\u00e4nge der App\u201c')}   # EVCC_WEG_V1
 TOT = (None, 'unavailable', 'unknown', '')
+
+
+# WAS_V1 (27.12.2026): was eine Automatik tut, in Alltagswoertern. Eine neue Vorlage oder ein neuer Stellweg gehoert hier hinein (test_was_automatik)
+WAS = {'hausakku': 'Hebt den Strom im Akku f\u00fcr teurere Stunden auf. Aus dem Netz l\u00e4dt die App ihn nur, wenn du das erlaubst und es sich lohnt.',
+       'ladeziel': 'Legt fest, bis zu welchem Stand der Hausakku l\u00e4dt. Das schont ihn.',
+       'd2': 'Bestimmt, wann der Zusatzakku Strom ans Haus abgibt und wann er ihn f\u00fcr teurere Stunden aufhebt.',
+       'auto': 'Startet das Laden zu den Zeiten aus dem Plan. Sonst gilt der Lademodus, den du gew\u00e4hlt hast.',
+       'sg_ready': 'L\u00e4sst die W\u00e4rmepumpe m\u00f6glichst dann laufen, wenn Sonnenstrom \u00fcbrig oder Strom g\u00fcnstig ist. Ob sie Netzstrom nehmen darf, legst du fest.',
+       'heizkurve': 'Stellt die Heizung etwas w\u00e4rmer, solange g\u00fcnstige W\u00e4rme da ist, und danach wieder zur\u00fcck.',
+       'heizkurve_ng': 'Die Heizkurve im Nebengeb\u00e4ude. Der Plan \u00e4ndert sie noch nicht.'}
+WAS_VORLAGE = {'luefter_abwaerme': 'Bringt W\u00e4rme aus einem warmen Raum in einen kalten.',
+               'heizkoerper_elektrisch': 'Heizt, %s.',
+               'heizstab_ww': 'Heizt das Wasser, %s.',
+               'heizstab_stufenlos': 'Heizt das Wasser, %s.',
+               'pool_entfeuchter': 'L\u00e4uft, %s.',
+               'eigener_schalter': 'L\u00e4uft, %s.',
+               'ww_waermepumpe': 'Macht warmes Wasser auf Vorrat, %s.',
+               'elektroboiler': 'Heizt das Wasser auf Vorrat, %s. Wird es zu kalt, heizt er sofort.',
+               'umwaelzpumpe': 'Bringt W\u00e4rme aus dem w\u00e4rmeren Speicher in den k\u00e4lteren, bis es dort warm genug ist.',
+               'haushaltsgeraet_stecker': 'Startet das Ger\u00e4t zur g\u00fcnstigsten Zeit, rechtzeitig vor der Uhrzeit, zu der es fertig sein soll.',
+               'aufgabe_frist': 'L\u00e4uft alle paar Tage einmal, m\u00f6glichst wenn viel Sonne scheint.',
+               'ww_legionellen': 'Macht das Warmwasser alle paar Tage einmal richtig hei\u00df, gegen Legionellen. M\u00f6glichst wenn viel Sonne scheint.',
+               'ladeschalter_speicher': 'L\u00e4dt den Zusatzakku aus dem Netz nach, bevor er zu leer wird.',
+               'nachtspeicher': 'L\u00e4dt die Heizung in den g\u00fcnstigen Stunden.',
+               'stromheizung_raum': 'H\u00e4lt die eingestellte Temperatur und heizt in g\u00fcnstigen Stunden etwas vor.',
+               'stromheizung_thermostat': 'H\u00e4lt die eingestellte Temperatur und heizt in g\u00fcnstigen Stunden etwas vor.',
+               'heizkurve': WAS['heizkurve'], 'hausakku_ha': WAS['hausakku'], 'waermepumpe_speicher': WAS['sg_ready'], 'waermepumpe_integration': WAS['sg_ready']}
+WAS_PLAN = 'wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt'   # wie die Antwort, die dort gewaehlt ist (geraet_flow.py QUELLE)
+WAS_SONNE, WAS_GUENSTIG, WAS_BILLIG = 'wenn genug Sonnenstrom \u00fcbrig ist', 'wenn Sonnenstrom \u00fcbrig oder Strom g\u00fcnstig ist', 'wenn der Strom billig genug ist'
+WAS_SONST = 'L\u00e4uft zu den Zeiten, die der Plan vorsieht.'
+
+
+def _wann(g):
+    """WAS_V1: womit ein Geraet laufen darf, so wie es eingestellt ist (woraus.gern; beim Warmwasser auf Vorrat wasser.netz)"""
+    d = lambda x: x if isinstance(x, dict) else {}
+    ge, w = d(d(g.get('woraus')).get('gern')), g.get('wasser')
+    if isinstance(w, dict):
+        return WAS_GUENSTIG if w.get('netz') is True else WAS_SONNE
+    billig = ge.get('absicht') is False and ge.get('netz_bis_ct') is not None and not isinstance(ge.get('ueberschuss'), dict)
+    dazu = [t for k, t in (('akku_bis_pct', 'dem Akku'), ('netz_bis_ct', 'dem Netz')) if ge.get(k) is not None and not (billig and k == 'netz_bis_ct')]
+    return (WAS_BILLIG if billig else WAS_SONNE if isinstance(ge.get('ueberschuss'), dict) else WAS_PLAN) + (', in deinen Grenzen auch mit Strom aus ' + ' und '.join(dazu) if dazu else '')
+
+
+def was_automatik(sw, block, da):
+    """WAS_V1: der Satz zu einer Automatik. sw: Stellweg, block: der Block GERAET oder None, da: die Teile im Haus, die Waermepumpe nur, wenn die App sie schaltet."""
+    if sw != 'evcc_rahmen':
+        b = block if isinstance(block, dict) else {}
+        v, z = b.get('vorlage') if isinstance(b.get('vorlage'), str) else None, b.get('ziel') if isinstance(b.get('ziel'), dict) else {}
+        if v == 'haushaltsgeraet_stecker' and isinstance(b.get('schalten'), dict) and b['schalten'].get('art') == 'empfehlung':
+            return 'Nennt dir die beste Zeit zum Starten.'
+        if v == 'haushaltsgeraet_stecker' and z.get('modus') not in ('start_planen', 'fernstart'):
+            return 'Schaltet das Ger\u00e4t ein, %s, und sonst aus.' % _wann(b)
+        t = WAS_VORLAGE.get(v) or WAS.get(sw, WAS_SONST)
+        t = t % _wann(b) if '%s' in t else t
+        dr = (b.get('woraus') if isinstance(b.get('woraus'), dict) else {}).get('draussen_unter_c')
+        if dr is not None:   # DRAUSSEN_V1: an warmen Tagen haelt sie die Temperatur nicht
+            t += ' Nur, wenn es drau\u00dfen kalt genug ist.'
+        return t + ' Wird es zu kalt, heizt sie sofort.' if v == 'ww_waermepumpe' and _satz.ruhe_aus(b) else t
+    L = (['h\u00e4lt Sonnenstrom f\u00fcr den Start der W\u00e4rmepumpe frei'] if 'waermepumpe' in da else []) + (['l\u00e4dt den Hausakku bis zu einem Mindeststand zuerst'] if 'hausakku' in da else [])
+    return 'evcc l\u00e4dt deine Autos wie eingestellt. Die App ' + ', '.join(L) + (' und ' if L else '') + 'l\u00e4sst evcc g\u00fcnstigen Netzstrom vorladen, wenn sich das lohnt.'
+
+
+def geraet_gruppe(block):
+    """GRUPPEN_V1: in welcher Gruppe ein Geraet steht -- aus seiner Vorlage, nie aus dem Namen."""
+    b = block if isinstance(block, dict) else {}
+    return 'elektro' if _satz.ist_elektroheizung(b) else GRUPPE_VORLAGE.get(str(b.get('vorlage')), GERAETE)
 
 
 def _platz_von(KAT, g):
@@ -100,7 +172,7 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
     for p, t in T.items():
         t['angabe_fehlt'] = next((x for x in ('leer', 'offen') if any(haus[i].get(x) for i in t['haus'])), None)   # ANGABE_FEHLT_V1: dieselbe Lage in der Zeile "Angaben"
         t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt)))
-        t['neu'] = len(t['neu'])
+        t['neu'], t['gruppe'] = len(t['neu']), GRUPPE.get(p, GERAETE)
         t.pop('evcc', None)
     L = sorted(T.values(), key=lambda t: (t['id'] in (GERAETE, UMFELD), t['id'] == UMFELD, REIHE.index(t['id']) if t['id'] in REIHE else len(REIHE), t['name'].lower()))
     return L, rest, sum(1 for x in fremd if not x['platz'])   # ein neuer Teil hat noch keine Zeile; dass er wartet, steht oben auf der Karte
@@ -148,7 +220,7 @@ def _zustand(t, Z, H, lebt):
     if H and all(not h['werte'] and str(h.get('grund') or '').startswith(WW_WP_MACHT) for h in H):   # WARMWASSER_PLAN_V1
         return FERTIG, 'fertig', 'Macht die Warmwasser-W\u00e4rmepumpe'
     if any(h.get('als_geraet') for h in H):
-        return FERTIG, 'fertig', 'Eingerichtet unter \u201eGer\u00e4te im Haushalt\u201c'
+        return FERTIG, 'fertig', 'Als Ger\u00e4t eingerichtet'
     if not W:
         return FERTIG, 'fertig', 'Steht nur im Bild' if not any(h['werte'] for h in H) else 'Kein Messwert angegeben'
     vorn = next((w for r in WERT_VORN.get(t['id'], ()) for w in W if w['rolle'] == r and w.get('wert')), None)

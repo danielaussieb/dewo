@@ -80,7 +80,7 @@ def _kennwerte(k):
         w = int(z('dach%s_wr' % i))
         if w > 0 and z('wr%d_kw' % w) > 0:
             G.setdefault(w, []).append(i)
-    R = {n: w for n, w in k.items() if not str(n).endswith(('_name', '_mess')) and not re.match(r'dach\d+_wr\Z|wr\d+_kw\Z', str(n))}
+    R = {n: w for n, w in k.items() if not str(n).endswith(('_name', '_mess')) and not re.match(r'dach\d+_wr\Z|wr\d+_(kw|akku)\Z', str(n))}
     if sum(len(L) for L in G.values()) == len(D) and G:   # wie basis/pv_ersatz.kappen: dann gilt "alle zusammen" nicht; haengen alle an einem, ist seine Grenze genau diese
         R.pop('pv_wr_kw', None)
         if len(G) == 1:
@@ -376,7 +376,7 @@ def selbsttest():
     S4 = json.loads(json.dumps(S)); S4['dinge'][0]['kennwerte'].update(dach1_name='Garage', wr1_name='Haus', wr1_mess='sensor.x')
     _w = lambda **k: schluessel({'dinge': [{'platz': 'pv', 'kennwerte': dict({'dach1_kwp': 9, 'dach2_kwp': 4}, **k)}]})
     ck(_w(pv_wr_kw=8) == _w(dach1_wr=1, dach2_wr=1, wr1_kw=8) == _w(dach1_wr=1, dach2_wr=1, wr1_kw=8, pv_wr_kw=5) == _w(dach1_wr=1.0, dach2_wr=1, wr1_kw=8) and _w(dach1_wr=1, wr1_kw=8, pv_wr_kw=5) != _w(dach1_wr=1, wr1_kw=8, pv_wr_kw=6), 'PV_WR_V1: die Grenze fuer alle zaehlt nur, solange sie gilt')
-    ck(_w() == _w(dach1_wr=1) == _w(dach1_wr=0, wr1_kw=0) == _w(dach1_wr=1, wr1_mess='sensor.a') and _w(dach1_wr=1, wr1_kw=8) == _w(dach1_wr=2, wr2_kw=8) and len({_w(), _w(dach1_wr=1, wr1_kw=8), _w(dach1_wr=1, wr1_kw=9), _w(dach2_wr=1, wr1_kw=8), _w(dach1_wr=1, dach2_wr=1, wr1_kw=8)}) == 5, 'PV_WR_V1: nur ein Wechselrichter, der die Rechnung aendert, verwirft das Gelernte')
+    ck(_w() == _w(dach1_wr=1) == _w(dach1_wr=0, wr1_kw=0) == _w(dach1_wr=1, wr1_mess='sensor.a') == _w(dach1_wr=1, wr1_mess='sensor.a', wr1_akku=1) and _w(dach1_wr=1, wr1_kw=8) == _w(dach1_wr=2, wr2_kw=8) and len({_w(), _w(dach1_wr=1, wr1_kw=8), _w(dach1_wr=1, wr1_kw=9), _w(dach2_wr=1, wr1_kw=8), _w(dach1_wr=1, dach2_wr=1, wr1_kw=8)}) == 5, 'PV_WR_V1: nur ein Wechselrichter, der die Rechnung aendert, verwirft das Gelernte')
     ck(schluessel(S4) == schluessel(S), 'DACH_NAME_V1: ein Name verwirft das Gelernte nicht')
     # PV_ABGEREGELT_V1: Haus mit 20 kWh Prognose je Tag, die Sonne liefert genau das, der Wechselrichter begrenzt
     W_ = lambda v, e='W': {'state': str(v), 'attributes': {'unit_of_measurement': e}}   # noqa: E731

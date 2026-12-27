@@ -33,6 +33,7 @@ except ImportError:   # direkt aufgerufen
 FASSUNG = 'BAENDER_V1'
 VIERTEL = 900
 KANAL_ALT_S = 45 * 60        # so alt darf die letzte Rueckmeldung eines Treibers sein (wie zeitstrahl.py PA_KANAL_MAX_S)
+UNLESBAR_S = 600             # UNLESBAR_SEIT_V1: so lange darf Home Assistant nach einem Neustart fuer die Werte eines Geraets brauchen; ein Ausfall steht danach da
 FOLGT_NICHT_S = 2 * 3600     # so lange steht ein nicht uebernommener Befehl als Hinweis da
 LETZTE = 4                   # so viele Handlungen der App stehen je Geraet dabei
 VORPLAN_S = 3600             # "geplant war" = was der Plan eine Stunde vorher vorsah
@@ -139,7 +140,10 @@ def _kanal(s, g, jetzt):
     if st.startswith('OK'):
         return 'ok', None
     if st.startswith('RUECKFALL') or st.startswith('RUECKZUG'):
-        return 'hinsehen', 'Die App hat es vorsorglich in den Grundzustand gestellt'
+        return 'hinsehen', RUECKFALL_SATZ
+    seit = sek(k.get('unlesbar_seit'))
+    if seit is not None and 0 <= t - seit and jetzt - seit < UNLESBAR_S:
+        return 'ok', UNLESBAR_SATZ
     if st.startswith('FEHLER') and 'nicht lesbar' in st or 'STOPP' in st:
         return 'fehler', 'Home Assistant bekommt gerade keine Werte von diesem Ger\u00e4t' if 'nicht lesbar' in st else 'Ein anderes Programm verstellt dieses Ger\u00e4t'
     return ('fehler', 'Die letzte Einstellung ist nicht angekommen') if st.startswith('FEHLER') else ('hinsehen', None)
@@ -165,6 +169,8 @@ TUN = {'fehler': 'Ist das Ger\u00e4t eingeschaltet und in Home Assistant erreich
 
 
 ANLAUF_SATZ = 'Die App ist gerade neu gestartet und \u00fcbernimmt in wenigen Minuten wieder'   # ANLAUF_BAND_V1
+RUECKFALL_SATZ = 'Die App hat es vorsorglich in den Grundzustand gestellt'
+UNLESBAR_SATZ = 'Gerade kommen keine Werte von diesem Ger\u00e4t, die App liest es gleich wieder'   # UNLESBAR_SEIT_V1
 WP_HALT_FRIST_S = 600   # WP_STEHT_V1: der Treiber laeuft jede Minute, eine Hersteller-Cloud braucht laenger
 
 
@@ -212,11 +218,13 @@ def lage_sw(sw, schutz, geraete, jetzt):
             return dict(z, zustand='hinsehen', wort='Automatik aus', grund='Die App hat die Automatik selbst ausgeschaltet', tun=TUN['selbst_aus'])
         return dict(z, zustand='hand', wort='Automatik aus', grund='Von Hand ausgeschaltet') if S.get('seit') or S.get('von') else z
     zu, gr = _kanal(S, g, jetzt)
-    if schutz.get('anlauf') and gr and gr.startswith('Seit '):   # ANLAUF_ALT_V1: stand die App laenger still (Stromausfall), ist jede letzte Rueckmeldung alt -- das sagt noch nichts ueber die Geraete
+    if schutz.get('anlauf') and gr and (gr.startswith('Seit ') or gr == RUECKFALL_SATZ):   # nach laengerem Stillstand ist auch der letzte Plan alt: bis zum naechsten gilt der Grundzustand; ANLAUF_ALT_V1: stand die App laenger still (Stromausfall), ist jede letzte Rueckmeldung alt -- das sagt noch nichts ueber die Geraete
         return dict(z, zustand='ok', grund=ANLAUF_SATZ)
     if zu in ('fehler', 'hinsehen'):
         t = 'fremd' if gr and gr.startswith('Ein anderes') else 'stumm' if gr and gr.startswith('Noch keine') else 'grundzustand' if zu == 'hinsehen' else 'fehler'
         return dict(z, zustand=zu, grund=gr, tun=TUN[t])
+    if gr == UNLESBAR_SATZ:
+        return dict(z, zustand='ok', grund=gr)
     roh, kl = str((g or {}).get('grund') or ''), (g or {}).get('grund_klartext')
     if roh.startswith('aus von Hand'):
         return dict(z, zustand='hand', wort='von Hand aus', grund=kl or 'Von Hand ausgeschaltet')
@@ -480,6 +488,11 @@ def selbsttest():
     st = lambda n, **k: dict(S, stellwege=dict(S['stellwege'], **{n: sw(**k)}))
     x = [{y['id']: y for y in B(schutz=dict(st('d2', kanal=k_), anlauf=True))['zeilen']}['d2'] for k_ in (kan(a=3600), kan('FEHLER: x'))]
     ck([(y['zustand'], y['grund'] == ANLAUF_SATZ) for y in x] == [('ok', True), ('fehler', False)], 'ANLAUF_ALT_V1 nach langem Stillstand rot nur, was seit dem Start wirklich scheitert %s' % [(y['zustand'], y['grund']) for y in x])
+    x = [{y['id']: y for y in B(schutz=st('d2', kanal=dict(kan('FEHLER: Geraet nicht lesbar: x'), **({'unlesbar_seit': dt.datetime.fromtimestamp(J - s_).astimezone().isoformat()} if s_ else {}))))['zeilen']}['d2']
+         for s_ in (120, UNLESBAR_S, None)]
+    ck([(y['zustand'], y['grund'] == UNLESBAR_SATZ) for y in x] == [('ok', True), ('fehler', False), ('fehler', False)], 'UNLESBAR_SEIT_V1 nach einem Neustart kurz ohne Werte: kein Fehler; laenger oder ohne Beginn schon %s' % x)
+    x = [{y['id']: y for y in B(schutz=dict(st('d2', kanal=kan('RUECKFALL: Absicht alt')), anlauf=a_))['zeilen']}['d2'] for a_ in (True, False)]
+    ck([(y['zustand'], y['grund'] == ANLAUF_SATZ) for y in x] == [('ok', True), ('hinsehen', False)], 'ANLAUF_ALT_V1 nach einem Stromausfall ist der letzte Plan alt: kein Hinweis, bis der naechste da ist %s' % x)
     x = B(schutz=st('d2', kanal=kan(a=3600)))
     ck(x['lage']['art'] == 'fehler' and x['lage']['text'] == 'Zusatzakku reagiert nicht' and x['lage']['tun'], 'alte Rueckmeldung: Fehler mit Abhilfe')
     x = B(schutz=st('ladeziel', kanal=kan('FEHLER: kaputt')))

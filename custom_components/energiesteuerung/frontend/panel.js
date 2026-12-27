@@ -9,7 +9,7 @@
 // weicht ein Steller-Motor vom Hauptmotor ab, sagt es die Sonderfall-Zeile, solange es gilt; PANEL_V10 03.12.2026 e3412c WP_ANHALTEN_V1: im Block "Steuerung" direkt unter der Akku-Steuerung die Waermepumpe --
 // Knopf "Waermepumpe anhalten" (jeder, mit Rueckfrage) und angehalten die rote Zeile mit Admin "Waermepumpe wieder nach Plan", ueber dieselben zwei Kommandos
 // energiesteuerung/not_aus | not_aus_aufheben mit bereich "wp"; nichts davon im Kopf (Nutzer 01.12.); PANEL_V9 01.12.2026 e3212c: rote Zeile "Motor antwortet nicht seit ..." aus binary_sensor Motor schweigt,
-// Abschnitt "Lernen" ueber energiesteuerung/lernen, Grundzustand nach einem Update; PANEL_V8 01.12.2026 e3212a SCHUTZ_V1, e3212b ANHALTEN_V1: angezeigt heisst der Not-Aus "Akku-Steuerung
+// Grundzustand nach einem Update; PANEL_V8 01.12.2026 e3212a SCHUTZ_V1, e3212b ANHALTEN_V1: angezeigt heisst der Not-Aus "Akku-Steuerung
 // anhalten", der Normalzustand "Grundzustand" (Nutzer 01.12. 12:39; WS-Typen und Entity-IDs unveraendert); Zeile Schutz unter der Statuszeile -- Not-Aus fuer alle, aufheben und
 // "nach Plan" an/aus nur Admin, ueber die drei Kommandos energiesteuerung/not_aus | not_aus_aufheben | scharf_setzen; die Schutz-Entities sind keine
 // Kacheln; PANEL_V7 27.11.2026 e2712f NEUE_FASSUNG_V1: neue Teile -> die Browser-Seite laedt sich einmal neu; PANEL_V6, 26.11.2026 e2612a: als Karte (data-karte, karte.js) kein eigenes Menue-Symbol;
@@ -59,23 +59,10 @@ const OHNE_KACHEL = ["scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_extra", 
 const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
 const SCHUTZ_PLATZ = { hausakku: "hausakku", ladeziel: "hausakku", d2: "zusatzakku", evcc_rahmen: "auto" };   // DASHBOARD_SCHEMA_V1: das Ding hinter "... nach Plan"
 const NUR_AKKU = /^(Hausakku|Ladeziel|Zusatzakku)$/;   // die Woerter der App (haelt_an) fuer alles, was zum Akku gehoert
-const WEG_WORT = { evcc_rahmen: "Rahmen f\u00fcrs Autoladen" };   // Sensor ohne eigenen Namen ("evcc_rahmen nach Plan")
+const WEG_WORT = { evcc_rahmen: "Autoladen abstimmen" };   // Sensor ohne eigenen Namen ("evcc_rahmen nach Plan")
 const OHNE_NOT_AUS = { auto: "Wallbox", sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
 const SCHUTZ_FEHLER_MS = 120000;
 function istSchutz(s) { return s === "not_aus" || s === "not_aus_knopf" || s === "schweigt" || s === "wp_angehalten" || s === "wp_anhalten_knopf" || s.indexOf("nach_plan_") === 0; }   // e3212c: schweigt; e3412c: die Waermepumpe
-const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_c: "Puffer satt: R\u00fccklauf", satt_unten_c: "Puffer satt: unten",
-  satt_puffer_kwh: "Puffer satt: Inhalt", platz_faktor: "Platz im Puffer", k_steh_kwh_h_k: "Hauskreis: Verlust im Stillstand",
-  hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
-  guetegrad: "W\u00e4rmepumpe: G\u00fctegrad", ng_kreis_kwh_h: "Nebengeb\u00e4ude-Kreis nachts", puffer_morgen: "Puffer am Morgen",
-  haus_kw_k: "Haus: W\u00e4rme je Grad", raum_tau_h: "Haus: Zeitkonstante", last_nachlauf: "Nachlauf hoher Last", buchung: "Buchungen hoher Last",
-  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten", wp_strom: "W\u00e4rmepumpe: Strom im Betrieb", ladeziel: "Auto: Ladeziel" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
-function lernText(l) {
-  const n = Number.isInteger(l.n) ? l.n : null, m = Number.isInteger(l.n_min) ? l.n_min : null;
-  if (l.status === "OK") return "gelernt" + (n !== null ? " (" + n + (n === 1 ? " Fall)" : " F\u00e4lle)") : "");
-  if (l.status === "LERNT") return "lernt noch" + (n !== null && m !== null ? ": " + n + " von " + m + " F\u00e4llen" : "");
-  if (l.status === "AUS") return "aus";
-  return "Fehler" + (l.text ? ": " + String(l.text).substring(0, 80) : "");
-}
 // ---- NORM_SEITE_V1 (22.12.2026): umgerechnete Werte (PV in kW, Netz mit anderem Vorzeichen, "laeuft" aus einer Drehzahl). Die App rechnet sie beim Lesen aus
 // (basis/norm.py); in Home Assistant gibt es ihre Entity es_norm_* nicht, darum stand auf der Seite "Wert fehlt". Das Modell nennt je Entity die Form
 // (anzeige.normierung), hier rechnet die Seite dieselbe Regel: aus dem Zustand der Quelle und aus ihrem Verlauf. Alle Teile bekommen nur das fertige hass.
@@ -478,19 +465,13 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fLern = this._klapp("gelernt", "Was die App gelernt hat", " ", this._lernOrt);
     this._fLern.style.display = "none";
     const fach = this._el("div", "fach");
-    this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Lernen, Protokoll", fach);
+    this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Protokoll", fach);
     seite.append(this._fWas, this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
     motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
     motor.appendChild(this._raster);
     fach.appendChild(motor);
-    const lern = this._el("section", "teil lernteil");   // LERNZUSTAND_V1 (e3212c)
-    lern.setAttribute("data-rolle", "lernen");
-    lern.appendChild(this._el("h2", "", "Lernen"));
-    this._lernListe = this._el("div", "lernliste", "l\u00e4dt \u2026");
-    lern.appendChild(this._lernListe);
-    fach.appendChild(lern);
     fach.appendChild(this._protokollBauen());   // PROTOKOLL_KNOPF_V1 (PANEL_V12)
     fach.appendChild(this._stand);
     this._seite = seite;
@@ -554,13 +535,13 @@ class EnergiesteuerungPanel extends HTMLElement {
       }).catch((e) => { this._stand.title = "Stromkosten nicht geladen: " + fehlerText(e); });
     }
     const lv = teile["lernen.js"];
-    if (lv) {   // LERNKARTE_V1: fehlt oder scheitert der Teil, bleibt die Liste unter "Fuer Fachleute"
+    if (lv) {   // LERNKARTE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
       import(basis + "/lernen.js?v=" + lv).then((m) => {
         this._lernt = new m.Gelerntes({ ort: this._lernOrt, unter: this._fLern.querySelector(".k-unter"), huelle: this._fLern, holen: () => this._lernenFrage(),
           senden: (art, name, an, wert) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an, ...(wert ? { wert } : {}) }),
           admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin) });
         this._lernt.laden();
-      }).catch((e) => { this._lernListe.title = "Karte nicht geladen: " + fehlerText(e); });
+      }).catch((e) => { this._stand.title = "Gelerntes nicht geladen: " + fehlerText(e); });
     }
     this._planHolen();
   }
@@ -734,6 +715,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     return { was: glatt(roh), tun: "", roh: roh };
   }
+  // NEUSTART_STILL_V1: was die Integration nach einem Neustart noch zurueckhaelt (Sensor Systemcheck: anlauf, beobachtet), sagt auch das alte Bild nicht
+  _nochStill(t) {
+    const s = this._eigene().find((x) => x.schluessel === "systemcheck"), a = (s && s.st.attributes) || {}, v = t.replace(/\u2026$/, "").trim(), glatt = (x) => String(x).replace(/^Wird beobachtet: /, "");
+    return a.anlauf === true && (/^W\u00e4chter(:| ausgefallen)/.test(t) || (!!v && Array.isArray(a.beobachtet) && a.beobachtet.some((x) => glatt(x).indexOf(v) === 0)));
+  }
   // Ein Zustand aus App, Waechter und altem Bild. Gruen nur, wenn alle es sagen; keine Meldung verdraengt eine andere: weg bleibt nur, was der Satz der Baender schon traegt.
   _kopfStand(appGut) {
     const L = this._lage(), alt = this._altKopf.status, M = [];
@@ -743,7 +729,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     const aktion = (alt && alt.aktion && alt.aktion.text) || "", S = alt ? alt.e.filter((x) => x.t && x.t !== aktion) : [];
     const T = S.map((x) => x.t).join(" \u00b7 ").split(" \u00b7 ").filter((t) => t && !/^Stand \d/.test(t));
-    if (T.length && !/^(alles )?in Ordnung/i.test(T[0])) {
+    if (T.length && !/^(alles )?in Ordnung/i.test(T[0]) && !this._nochStill(T[0])) {
       const k = this._altSatz(T[0]), rot = S.some((x) => /^#(e03131|c62828)$/i.test(x.f || "")), gleich = (x) => x === k.was || x === k.roh, n = T.slice(1).map((t) => /^\+(\d+) weitere/.exec(t)).find(Boolean);
       if (M.length && gleich(L.folge)) M[0].knopf = aktion;
       else if (!M.length || aktion || !(L.traegt || L.mehr).some(gleich)) M[rot ? "unshift" : "push"]({ art: rot ? "fehler" : "hinsehen", was: k.was, tun: k.tun || T.slice(1).filter((t) => !/^\+\d/.test(t) && !k.was.includes(t)).join(" \u00b7 "), mehr: n ? Number(n[1]) : 0, knopf: aktion });
@@ -885,7 +871,6 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._modellNachziehen();
     if (!this._hass || !this._hass.callWS) return;
     this._planFragen(0);
-    this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
     if (this._stellt) this._stellt.laden();   // STELLJOURNAL_V1
     if (this._lernt) this._lernt.laden();   // LERNKARTE_V1
     if (this._kost) this._kost.laden();   // KOSTEN_V1
@@ -914,36 +899,10 @@ class EnergiesteuerungPanel extends HTMLElement {
       });
   }
 
-  // ---- LERNZUSTAND_V1 (e3212c, B6): ein Abschnitt "Lernen" unter dem Motor -- je Lerner eine Zeile, Klartext-Namen aus LERNER_NAME ----------------
   _lernenFrage() {
     if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
     return this._hass.callWS({ type: this._domain() + "/lernen" }).catch((e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + fehlerText(e) + ")" }));
   }
-  _lernenHolen() {
-    if (!this._hass || !this._hass.callWS || !this._lernListe) return;
-    this._lernenFrage().then((p) => this._lernenZeichnen(p));
-  }
-
-  _lernenZeichnen(p) {
-    const zeilen = [];
-    if (!p || !p.ok) {
-      const z = this._el("div", "lern-zeile lern-fehler", "Lernzustand: " + ((p && p.grund) || "unbekannt"));
-      z.setAttribute("data-rolle", "lernen-fehler");
-      zeilen.push(z);
-    } else {
-      for (const l of p.lerner || []) {
-        const z = this._el("div", "lern-zeile");
-        z.setAttribute("data-lerner", String(l.name || ""));
-        z.setAttribute("data-lstatus", String(l.status || ""));   // nicht data-status: das traegt die Statuszeile
-        z.append(this._el("span", "lern-name", LERNER_NAME[l.name] || String(l.name || "?")), this._el("span", "lern-wert", lernText(l)));
-        if (l.text) z.title = String(l.text);
-        zeilen.push(z);
-      }
-      if (p.status && p.status !== "OK" && p.grund) zeilen.push(this._el("div", "lern-zeile lern-fehler", "Hinweis: " + p.grund));
-    }
-    this._lernListe.replaceChildren(...zeilen);
-  }
-
   // NICHTS_DA_V1: noch keine Anlage -- statt des Dateinamens der eine Schritt, der weiterhilft; Verlauf, Plan und "kein Stand" haben dann nichts zu zeigen
   _appDa() { const st = this._eigene().find((x) => x.schluessel === "status"); return !!st && st.st.state !== "unavailable"; }
   _leerZeigen() {
@@ -1689,12 +1648,6 @@ class EnergiesteuerungPanel extends HTMLElement {
       .kachel .zahl { font-size: 22px; font-weight: 500; }
       .kachel .wortname { font-size: 14px; margin-top: 4px; }
       .kachel .alter { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
-      .lernliste { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 18px; background: var(--card-background-color, #fff);
-        border-radius: 12px; padding: 8px 12px; border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
-      .lern-zeile { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; }
-      .lern-zeile[data-lstatus="LERNT"] .lern-wert { color: var(--warning-color, #ef6c00); }
-      .lern-zeile[data-lstatus="FEHLER"] .lern-wert, .lern-fehler { color: var(--error-color, #c62828); }
-      .lern-wert { color: var(--secondary-text-color); white-space: nowrap; }
       .schutz[data-zustand="abweichung"], .schutz[data-zustand="fehler"] { background: var(--card-background-color, #fff); border-left: 5px solid var(--warning-color, #ef6c00);
         border-radius: 12px; padding: 5px 12px; font-size: 14px; }
       .schutz[data-zustand="abweichung"] .s-text { color: var(--warning-color, #ef6c00); font-weight: 600; }

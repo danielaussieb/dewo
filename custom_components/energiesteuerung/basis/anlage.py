@@ -289,10 +289,11 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V53'   # V53 (Paket 62, 26.12.2026): Messwert je Modulflaeche. V52 (26.12.2026): PV_WR_V1 (Wechselrichter je Modulflaeche). V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V54'   # V54 (Paket 63, 27.12.2026): WR_AKKU, KENNWERT_LEER, DRAUSSEN_V1. V53 (Paket 62, 26.12.2026): Messwert je Modulflaeche. V52 (26.12.2026): PV_WR_V1 (Wechselrichter je Modulflaeche). V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
+WR_AKKU = True   # HYBRID_PV_V1 (26.12.2026): Kennwerte wr<k>_akku am Platz pv (steckt der Hausakku im Messwert des Wechselrichters?) und mehrere Messwerte je Wechselrichter; der Motor sagt es unter kann
 DACH_MESS = True   # PV_SCHNEE_V1 (26.12.2026): Kennwerte dach<n>_mess am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Messwert je Flaeche
 PV_WR = True   # PV_WR_V1 (26.12.2026): Kennwerte dach<n>_wr und wr<k>_{name,kw,mess} am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Wechselrichter je Flaeche
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
@@ -1625,6 +1626,7 @@ WAERME = True   # WAERME_V1 (ANLAGE_V43, STROMHEIZUNG_V1): geraet.waerme beschre
 # Raum am Schalter (Fuehler, ziel temperatur_halten) oder Raum am Thermostat (schalten art thermostat). Rueckweg: sed -i 's/^WAERME = True/WAERME = False/' basis/anlage.py (dann ist waerme ein Befund)
 WAERME_VORLAGEN = {'nachtspeicher': 'speicher', 'stromheizung_raum': 'raum', 'stromheizung_thermostat': 'raum'}   # Vorlage -> bauart; hier ist waerme Pflicht
 _WAERME_ZAHLEN = {'kw': (0.1, 30), 'voll_h': (1, 24), 'cop': (1, 6), 'plus_k': (0.5, 5), 'norm_c': (-25, 5)}
+DRAUSSEN_C = (-10, 30)   # DRAUSSEN_V1: woraus.draussen_unter_c -- geheizt wird nur, wenn das Mittel der naechsten 24 h draussen darunter liegt; fehlt es, gilt die Regel wie bisher
 _WAERME_NUR = {'voll_h': 'speicher', 'laden': 'speicher', 'plus_k': 'raum'}
 WAERME_KONTAKTE_MAX = 3
 WASSER = True   # WARMWASSER_PLAN_V1 (ANLAGE_V51, Paket 58): geraet.wasser beschreibt den Warmwasserspeicher einer Warmwasser-Waermepumpe oder eines Elektroboilers fuer den Plan (basis/warmwasser.py).
@@ -2827,7 +2829,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f += _wert_fehler(zi['kwh'], wo + ': ziel kwh', vl, ab0=True)
             f += _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le)   # ANLAGE_V23 GERAET_V2_V1
         elif za == 'ueberschuss':
-            f += _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
+            f += [] if zi['budget_kwh_tag'] is None else _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
         elif za == 'frist':   # FRIST_V1: spaetestens alle alle_tage Tage ein Lauf von dauer_min mit kwh, faellig bis fertig_bis
             if not FRIST:
                 f.append('%s: ziel frist abgeschaltet (FRIST)' % wo)
@@ -2946,13 +2948,20 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f += _wert_fehler(wr[t_][k_], '%s: woraus %s %s' % (wo, t_, k_), vl, null=True, ab0=(k_ == 'akku_bis_pct'))
                     if k_ == 'akku_bis_pct' and _zahl20(wr[t_][k_]) and wr[t_][k_] > 100:
                         f.append('%s: woraus %s akku_bis_pct %r -- hoechstens 100' % (wo, t_, wr[t_][k_]))
+        if wr.get('draussen_unter_c') is not None:   # DRAUSSEN_V1
+            if not _zahl20(wr['draussen_unter_c']) or not DRAUSSEN_C[0] <= wr['draussen_unter_c'] <= DRAUSSEN_C[1]:
+                f.append('%s: woraus draussen_unter_c %r -- eine Zahl von %g bis %g' % (wo, wr['draussen_unter_c'], DRAUSSEN_C[0], DRAUSSEN_C[1]))
+            if ka != 'schalter' or g.get('wasser') is not None or _d_(zi).get('art') not in ('temperatur_halten', 'ueberschuss', 'absicht'):
+                f.append('%s: woraus draussen_unter_c nur an einer Heizung am Schalter' % wo)
+            elif zi['art'] == 'ueberschuss' and not _budget_wirkt(wr.get('budget')) and _ohne_ende(wr):   # kein Thermometer schaltet sie ab
+                f.append('%s: woraus draussen_unter_c ohne Raumfuehler nur mit ueberschuss (bezug_zaehlt true) oder einer Tagesmenge (budget) -- sonst heizte sie im Winter rund um die Uhr' % wo)
         bu = wr['budget']
         if bu is not None:
             if not isinstance(bu, dict) or sorted(bu) != ['heute_kwh', 'max_kwh', 'max_kwh_vorladen']:
                 f.append('%s: woraus budget -- {heute_kwh, max_kwh, max_kwh_vorladen}' % wo)
             else:
                 for k in ('heute_kwh', 'max_kwh', 'max_kwh_vorladen'):
-                    f += _wert_fehler(bu[k], '%s: woraus budget %s' % (wo, k), vl, ab0=True)
+                    f += _wert_fehler(bu[k], '%s: woraus budget %s' % (wo, k), vl, null=k == 'heute_kwh', ab0=True)   # BUDGET_SELBST_V1: null = der Treiber zaehlt selbst
     # 2.5 schutz
     su = g['schutz']
     fehlt = [k for k in ('min_lauf_min', 'pause_min', 'sperren', 'freigabe', 'hand_min', 'fremd_aus', 'ablauf_s') if not isinstance(su, dict) or k not in su]
@@ -3204,6 +3213,21 @@ def _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le):
         if 'profil' in zi and zi['profil'] is not None and not (isinstance(zi['profil'], str) and 0 < len(zi['profil'].strip()) <= 60):
             f.append('%s: ziel profil %r -- Name des Profils (Text) oder null' % (wo, zi['profil']))
     return f
+
+
+def _budget_wirkt(b):
+    """BUDGET_SELBST_V1: begrenzt woraus.budget wirklich? Nur, wenn der Treiber selbst zaehlt (heute_kwh null) oder ein Zaehler gewaehlt ist; der leere Platz der Vorlage zaehlt immer 0."""
+    h = b.get('heute_kwh') if isinstance(b, dict) else 0
+    return h is None or isinstance(h, dict) and bool(h.get('entity'))
+
+
+def _ohne_ende(wr):
+    """DRAUSSEN_V1: liefe ein Geraet ohne Thermometer und ohne Tagesmenge mit diesem woraus durch? Abschalten kann dann nur der Ueberschuss, und nur, wenn er den eigenen Bezug mitzaehlt."""
+    no, ge = _d_(wr.get('noetig')), _d_(wr.get('gern'))
+    ue = ge.get('ueberschuss')
+    if no.get('immer') is True or ge.get('wenn') or any(x.get(k_) is not None for x in (no, ge) for k_ in WORAUS_V2):
+        return True
+    return ue.get('bezug_zaehlt') is not True if isinstance(ue, dict) else ge.get('absicht') is True
 
 
 def _d_(x):   # V28: dict oder {}
@@ -3714,7 +3738,7 @@ def hilfe_text(KAT, k):
 # ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
 APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
 ANTWORT_MAX = 400   # VERBRAUCH_FRAGE_V1: so lang darf eine Antwort im Overlay sein
-ANTWORT_APP = r'(?:frage\.[a-z_]{1,40}|hb\.(?:boiler_wer|solar))'   # VERKNUEPFT_V1: dazu die beiden Fragen zum Weg der Waerme (hausbild.EINZELN)
+ANTWORT_APP = r'(?:frage\.[a-z_]{1,40}|hb\.(?:boiler_wer|solar)|annahme\.[a-z0-9_]{1,40}\.[a-z0-9_]{1,40})'   # VERKNUEPFT_V1: dazu die beiden Fragen zum Weg der Waerme (hausbild.EINZELN)
 _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen', 'rollen', 'kennwerte', 'normierung', 'antworten')   # VERBRAUCH_FRAGE_V1 (V42): antworten; ROLLEN_NORM_V1 (V35): normierung zu den Rollen des Overlays; V28 ROLLEN_APP_V1: rollen; V34 KENNWERTE_APP_V1: kennwerte
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet', 'an')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz); an: true = haengt sich an das vorhandene Ding (GERAET_AN_V1)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit', 'Haushalt')   # EINSTELLUNG_V1 (BAU2B par. 2)
@@ -3729,6 +3753,7 @@ def overlay_bytes(overlay):
     return (json.dumps(overlay, ensure_ascii=True, indent=1) + '\n').encode('ascii')
 
 
+KENNWERT_LEER = True   # KENNWERT_LEER_V1 (26.12.2026, Nutzer: "ich kann nicht das Feld leer bekommen"): null im Overlay = dieser Kennwert ist hier leer, auch wenn die Basis ihn nennt. False = Befund wie bisher
 ROLLE_LEER = True   # ROLLE_LEER_V1 (ANLAGE_V40): False = eine Rolle ohne Entity im Overlay ist ein Befund (Rueckweg ohne Neubau)
 GERAET_AN = True   # GERAET_AN_V1 (ANLAGE_V39): False = ein Eintrag mit an: true ist ein Befund (Rueckweg ohne Neubau)
 
@@ -3924,6 +3949,10 @@ def merge_app(basis, overlay, kat=None):
                 e = kk.get(n) if isinstance(kk.get(n), dict) else {}
                 b_ = e.get('bereich') if isinstance(e.get('bereich'), list) and len(e.get('bereich')) == 2 else None
                 v = kw[p][n]
+                if v is None and KENNWERT_LEER and e and n != 'speicher' and e.get('zeiten') is not True:   # KENNWERT_LEER_V1: ob er fehlen darf, sagt pruefe()
+                    if isinstance(ziel_[0].get('kennwerte'), dict):
+                        ziel_[0]['kennwerte'].pop(n, None)
+                    continue
                 if VERKNUEPFT and _hausbild is not None and n == 'speicher' and e.get('wort') is True and isinstance(v, str):   # VERKNUEPFT_V1: Plaetze mit Komma, '' = ohne Kennwert
                     J_ = {}
                     for d in M.get('dinge') or []:
@@ -3977,7 +4006,7 @@ def merge_app(basis, overlay, kat=None):
     if 'antworten' in ov:
         aw = ov['antworten']
         if not isinstance(aw, dict) or not all(isinstance(k, str) and re.fullmatch(ANTWORT_APP, k) and isinstance(w, str) and len(w) <= ANTWORT_MAX for k, w in aw.items()):
-            B.append('Overlay: antworten -- {frage.<name> oder hb.boiler_wer, hb.solar: Text bis %d Zeichen}, nicht uebernommen' % ANTWORT_MAX)
+            B.append('Overlay: antworten -- {frage.<name>, annahme.<platz>.<kennwert> oder hb.boiler_wer, hb.solar: Text bis %d Zeichen}, nicht uebernommen' % ANTWORT_MAX)
         elif aw:
             M['antworten'] = dict(M['antworten'] if isinstance(M.get('antworten'), dict) else {}, **aw)
     # einstellungen: nur ids des Katalogs, Zahl im Bereich
@@ -8664,6 +8693,25 @@ def selftest():
                             if not any(txt_ in x_ for x_ in f_):
                                 bad_.append((v_, txt_, f_[:1]))
                         ck(not bad_, 'WAERME_V1: Befunde an %d Lagen %s' % (len(LW_), bad_))
+                        def hk_(**w_):   # DRAUSSEN_V1, BUDGET_SELBST_V1: der Zusatz-Heizkoerper mit einem Schalter
+                            W_ = wa_('heizkoerper_elektrisch')
+                            W_['schalten']['kontakte'], W_['leistung']['w'], W_['ziel']['fuehler'] = W_['schalten']['kontakte'][:1], [1000], [dict(W_['ziel']['fuehler'][0], entities=[{'entity': 'sensor.t', 'soll': 22}])]
+                            W_['ziel']['plus_k'], W_['schutz']['freigabe'] = 3, None
+                            W_['woraus'].update({'budget': None}, **w_)
+                            W_['woraus']['gern']['ueberschuss'].update(ein_w=[1100], aus_w=[1000])
+                            return W_
+                        bud_ = lambda h_, m_=1.5: {'heute_kwh': h_, 'max_kwh': m_, 'max_kwh_vorladen': 4}   # noqa: E731
+                        nur_ = hk_(draussen_unter_c=10); nur_['ziel'] = {'art': 'ueberschuss', 'budget_kwh_tag': None}; nur_['schalten']['kontakte'][0]['ziel'] = None
+                        netz_ = json.loads(json.dumps(nur_)); netz_['woraus']['gern'].update(absicht=True, ueberschuss=None)
+                        ct_ = json.loads(json.dumps(nur_)); ct_['fassung'] = GERAET_FASSUNG_V2; ct_['woraus']['gern']['netz_bis_ct'] = 40; ctb_ = json.loads(json.dumps(ct_)); ctb_['woraus']['budget'] = bud_(None); ct0_ = json.loads(json.dumps(ct_)); ct0_['woraus']['budget'] = bud_(0)
+                        alt_ = json.loads(json.dumps(nur_)); alt_['woraus']['gern']['ueberschuss'].pop('bezug_zaehlt'); imm_ = json.loads(json.dumps(nur_)); imm_['woraus']['noetig']['immer'] = True
+                        wen_ = json.loads(json.dumps(nur_)); wen_['woraus']['gern']['wenn'] = [{'entity': 'sensor.v21_t', 'op': '<', 'wert': 1}]
+                        gut_ = [hk_(), hk_(draussen_unter_c=-10), hk_(draussen_unter_c=30), hk_(draussen_unter_c=None), hk_(budget=bud_(None)), hk_(budget=bud_(0)), nur_, ctb_, wa_(RA_, s_('woraus', 'draussen_unter_c', 16.9))]
+                        ck(not [x_ for W_ in gut_ for x_ in _geraet_block_fehler(W_, 'G')], 'DRAUSSEN_V1/BUDGET_SELBST_V1: gueltig an neun Lagen %s' % [x_ for W_ in gut_ for x_ in _geraet_block_fehler(W_, 'G')][:2])
+                        LD_ = [(hk_(draussen_unter_c=-10.1), 'eine Zahl von -10 bis 30'), (hk_(draussen_unter_c=30.1), 'eine Zahl von -10 bis 30'), (hk_(draussen_unter_c=True), 'eine Zahl von -10 bis 30'), (hk_(draussen_unter_c='15'), 'eine Zahl von -10 bis 30'),
+                               (wa_(TH_, s_('woraus', 'draussen_unter_c', 15)), 'nur an einer Heizung am Schalter'), (hk_(budget=bud_(0, None)), 'budget max_kwh'), (hk_(budget=dict(bud_(None), max_kwh_vorladen=None)), 'budget max_kwh_vorladen'), (netz_, 'rund um die Uhr'), (ct_, 'rund um die Uhr'), (ct0_, 'rund um die Uhr'), (alt_, 'rund um die Uhr'), (imm_, 'rund um die Uhr'), (wen_, 'rund um die Uhr')]
+                        bad_ = [(t_, _geraet_block_fehler(W_, 'G')[:1]) for W_, t_ in LD_ if not any(t_ in x_ for x_ in _geraet_block_fehler(W_, 'G'))]
+                        ck(not bad_, 'DRAUSSEN_V1/BUDGET_SELBST_V1: Befunde an %d Lagen %s' % (len(LD_), bad_))
                         if WASSER and set(WASSER_VORLAGEN) <= set(KK['geraete_vorlagen']):   # WARMWASSER_PLAN_V1
                             EB_, WP_ = 'elektroboiler', 'ww_waermepumpe'; WW_ = {'liter': 300, 'personen': 4, 'cop': 3, 'eigen_c': 50, 'hoch_c': 60, 'netz': True, 'warm': None, 'warm_c': None, 'fuehler': None, 'hygiene': None}
                             HY_ = {'c': 60, 'halten_min': 60, 'alle_tage': 7}; F_ = 'sensor.t_boiler'
@@ -9247,6 +9295,12 @@ def selftest():
                         dk_ = next(d_ for d_ in Mk_['dinge'] if d_.get('platz') == pk_)
                         ck(bk2_ == [] and dk_['kennwerte'][nk_] == bk_[1] and [d_ for d_ in Mk_['dinge'] if d_.get('platz') != pk_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != pk_]
                            and json.dumps(S0) == S0_roh, 'V34: KENNWERTE_APP_V1 -- der Kennwert am Ding seines Platzes %s' % bk2_[:2])
+                        Sl_ = json.loads(json.dumps(Mk_)); Sl_.pop('app_overlay', None); OL2_ = {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {nk_: None}}}   # KENNWERT_LEER_V1
+                        Ml_, bl_ = merge_app(Sl_, OL2_, KE)
+                        ck(bl_ == [] and nk_ not in next(d_ for d_ in Ml_['dinge'] if d_.get('platz') == pk_)['kennwerte'] and [d_ for d_ in Ml_['dinge'] if d_.get('platz') != pk_] == [d_ for d_ in Sl_['dinge'] if d_.get('platz') != pk_],
+                           'KENNWERT_LEER_V1: null nimmt genau diesen Wert der Basis weg %s' % bl_[:2])
+                        ck(len(sch23('KENNWERT_LEER', False, lambda: merge_app(Sl_, OL2_, KE))[1]) == 1 and len(merge_app(Sl_, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {'gibt_es_nicht': None}}}, KE)[1]) == 1,
+                           'KENNWERT_LEER_V1: Schalter aus oder unbekannter Kennwert -> Befund')
                     fp_ = next(((k_, e_) for k_, e_ in KE['eintraege'].items() if e_.get('ersatz_kennwert') == 'bezug_ct_kwh'), None)   # PREIS_ZEITEN_V1: ein Preis, eine Zahl
                     if fp_ and any(d_.get('platz') == fp_[1]['platz'] for d_ in S0['dinge']):
                         Sf_ = json.loads(S0_roh); Sf_['normierung'] = dict(Sf_.get('normierung') or {}, **{fp_[0]: {'reihe': 'preis', 'quelle': 'sensor.es_festpreis', 'fest_ct': 30, 'zonen': [{'von': '22:00', 'bis': '06:00', 'ct': -5}]}})
@@ -9266,7 +9320,8 @@ def selftest():
                         # VERBRAUCH_FRAGE_V1 (V42): die Antwort des Menschen neben dem Kennwert
                         Mq_, bq_ = merge_app(dict(S0, antworten={'pv': 'ja', 'frage.a': 'alt'}), {'fassung': 'ANLAGE_APP_V1', 'antworten': {'frage.a': 'neu', 'frage.b': ''}}, KE)
                         ck(bq_ == [] and Mq_['antworten'] == {'pv': 'ja', 'frage.a': 'neu', 'frage.b': ''}, 'V42: Antworten aus dem Overlay gehen vor, die uebrigen bleiben %s %s' % (bq_, Mq_.get('antworten')))
-                        for v_ in ([1], {'pv': 'nein'}, {'frage.a': 1}, {'frage.a': 'x' * (ANTWORT_MAX + 1)}, {'frage.A b': 'x'}):
+                        ck(merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'antworten': {'annahme.puffer.volumen_l': '500'}}, KE)[1] == [], 'FELD_LEER_V1: eine Annahme nach dem Leeren')
+                        for v_ in ([1], {'annahme.puffer': '5'}, {'pv': 'nein'}, {'frage.a': 1}, {'frage.a': 'x' * (ANTWORT_MAX + 1)}, {'frage.A b': 'x'}):
                             Mr_, br_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'antworten': v_}, KE)
                             ck(len(br_) == 1 and 'nicht uebernommen' in br_[0] and 'antworten' not in Mr_, 'V42: antworten %r -> Befund, nichts gesetzt %s' % (str(v_)[:40], br_))
                         for v_, gut_ in (({'hb.boiler_wer': 'wp,holz', 'hb.solar': 'boiler'}, True), ({'hb.heizung': 'wp'}, False), ({'hb.boiler_wer2': 'wp'}, False)):   # VERKNUEPFT_V1
@@ -9758,6 +9813,16 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("                if 'fuehler' not in zi:\n", "                if False:\n", 'LEGIO_NACHWEIS_V1: Haltezeit ohne Fuehler'),
     ("not 1 <= x_ <= 240:", "False:", 'LEGIO_NACHWEIS_V1: jede Haltezeit'),
     ('    _waerme_ableiten(g, roh)   # WAERME_V1\n', '', 'WAERME_V1: die Zahlen folgen nicht'),
+    ("            if not _zahl20(wr['draussen_unter_c']) or not", "            if not", 'DRAUSSEN_V1: Text statt Zahl'),
+    ("not DRAUSSEN_C[0] <= wr['draussen_unter_c'] <= DRAUSSEN_C[1]:", "False:", 'DRAUSSEN_V1: Grenzen egal'),
+    ("            if ka != 'schalter' or g.get('wasser') is not None or _d_(zi)", "            if g.get('wasser') is not None or _d_(zi)", 'DRAUSSEN_V1: auch am Thermostat'),
+    ("            elif zi['art'] == 'ueberschuss' and not _budget_wirkt(wr.get('budget')) and _ohne_ende(wr):", "            elif False:", 'DRAUSSEN_V1: ohne Raumfuehler rund um die Uhr'),
+    ("    return ue.get('bezug_zaehlt') is not True if isinstance(ue, dict) else ge.get('absicht') is True", "    return False if isinstance(ue, dict) else ge.get('absicht') is True", 'DRAUSSEN_V1: haelt sich mit dem eigenen Strom selbst an'),
+    ("    if no.get('immer') is True or ge.get('wenn') or any(", "    if any(", 'DRAUSSEN_V1: immer oder nach einer Bedingung, ohne Ende'),
+    ("    return h is None or isinstance(h, dict) and bool(h.get('entity'))", "    return b is not None", 'BUDGET_SELBST_V1: der leere Platz gilt als Grenze'),
+    (" or any(x.get(k_) is not None for x in (no, ge) for k_ in WORAUS_V2):\n        return True", ":\n        return True", 'DRAUSSEN_V1: nur nach draussen, aus dem Netz ohne Tagesmenge'),
+    ("null=k == 'heute_kwh', ab0", "ab0", 'BUDGET_SELBST_V1: ohne Zaehler ein Befund'),
+    ("[] if zi['budget_kwh_tag'] is None else _wert", "_wert", 'nur draussen: ohne Tagesmenge ein Befund'),
     ("        le['w'] = round(rwa['kw'] * 1000)", '        pass', 'WAERME_V1: Leistung folgt kw nicht'),
     ("            wa['kw'] = round(sum(w) / 1000.0, 3)", '            pass', 'WAERME_V1: kw folgt der Leistung nicht'),
     ("            zi['plus_k'] = rwa['plus_k']", '            pass', 'WAERME_V1: plus_k der Regel folgt nicht'),
@@ -9783,7 +9848,7 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("            M['antworten'] = dict(M['antworten'] if isinstance(M.get('antworten'), dict) else {}, **aw)", "            M['antworten'] = dict(aw)", 'VERBRAUCH_FRAGE_V1: die uebrigen Antworten gehen verloren'),
     (" and isinstance(w, str) and len(w) <= ANTWORT_MAX for k, w in aw.items())", " and isinstance(w, str) for k, w in aw.items())", 'VERBRAUCH_FRAGE_V1: beliebig lange Antwort'),
     ("isinstance(k, str) and re.fullmatch(ANTWORT_APP, k) and", "isinstance(k, str) and", 'VERBRAUCH_FRAGE_V1: jede Antwort ueberschreibbar'),
-    ("|hb\\.(?:boiler_wer|solar))'", "|hb\\.[a-z_]+)'", 'VERKNUEPFT_V1: jede Antwort zum Haus ueberschreibbar'),
+    ("|hb\\.(?:boiler_wer|solar)|annahme", "|hb\\.[a-z_]+|annahme", 'VERKNUEPFT_V1: jede Antwort zum Haus ueberschreibbar'),
     ("                    if fe:\n                        B.append('Overlay: Kennwert %s.speicher", "                    if False:\n                        B.append('Overlay: Kennwert %s.speicher", 'VERKNUEPFT_V1: jeder Weg gilt'),
     ("','.join(J_[x][0] for x in v.split(','))", "v", 'VERKNUEPFT_V1: Platz statt Kennung'),
     ("                        ziel_[0]['kennwerte'].pop('speicher', None)\n", "                        pass\n", 'VERKNUEPFT_V1: abgewaehlt bleibt stehen'),

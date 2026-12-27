@@ -415,6 +415,26 @@ def tag_wert(w, b):
     return None, None, 'Zaehler sprang zurueck (%s -> %s) -- weder Zittern noch Neustart' % (_rund(b), _rund(w))
 
 
+HYBRID_WR = 0.96         # HYBRID_PV_V1: so viel kommt vom Gleichstrom am Ausgang eines Hybrid-Wechselrichters an (und umgekehrt), wie basis/nutzen.WR. Eine Annahme, nicht gemessen
+HYBRID_RUHE_W = 50.0     # so viel darf der Akku abgeben (oder der Wechselrichter fuers Laden aus dem Haus ziehen), und der Rest ist noch reine PV
+
+
+def module_w(ausgang, laden, entladen):
+    """HYBRID_PV_V1 (26.12.2026, Nutzer: "tagsueber ein Teil PV und ein Teil aus der Batterie, stimmt dieser Wert nicht"), rein: der Ausgang eines Hybrid-Wechselrichters traegt den
+    Hausakku mit. Was seine Module bringen (W, am Gleichstrom) = Ausgang (mit den Verlusten des Wechselrichters) + was in den Akku geht - was er abgibt. ausgang < 0: er zieht aus dem
+    Haus. Fehlt ein Wert: None. Nie unter 0: der Wechselrichter braucht auch nachts etwas."""
+    if any(_zahl(x) is None for x in (ausgang, laden, entladen)):
+        return None
+    return max(0.0, (ausgang / HYBRID_WR if ausgang > 0 else ausgang * HYBRID_WR) + max(0.0, laden) - max(0.0, entladen))
+
+
+def module_klar(ausgang, laden, entladen):
+    """HYBRID_PV_V1, rein: ist module_w genau genug, um zu sagen, ob die Module etwas bringen? Nur, wenn gerade nichts aus dem Akku durch den Wechselrichter geht und er ihn nicht aus dem
+    Haus laedt: sonst entscheiden die Verluste, die niemand kennt. Laedt der Akku, muss zugleich etwas ins Haus gehen: ein Ausgang, der beim Laden aus dem Netz 0 zeigt statt minus
+    (oder die Eingaenge der Module, faelschlich als Ausgang angegeben), spraeche sonst verschneite Module frei (Zweitpruefer 26.12.2026)."""
+    return all(_zahl(x) is not None for x in (ausgang, laden, entladen)) and min(laden, entladen) >= -HYBRID_RUHE_W and entladen <= HYBRID_RUHE_W and (laden <= HYBRID_RUHE_W or ausgang > HYBRID_RUHE_W)
+
+
 def zustand(schluessel, form, eintrag, zustaende, basis=None, anzeige=None, jetzt=None, tz=None, kennwerte=None):
     """Rolle -> Zustand der Norm-Entity in der Form von HA (entity_id, state, attributes, last_changed, last_updated, last_reported).
     zustaende: {eid: HA-Zustand} (mindestens die Quellen). basis: fuer zaehler tag {eid: Stand um 00:00 Ortszeit (in Einheit der Quelle) | None}.
@@ -768,6 +788,12 @@ def selbsttest():
         n[0] += 1
         if not b:
             fehl.append(txt)
+    # HYBRID_PV_V1: 5000 W Module, davon 3000 W in den Akku; 1500 W Module und 1000 W aus dem Akku; nachts nur der Akku; leer und wach; Netzladen
+    w_ = HYBRID_WR
+    ck([round(module_w(*t)) for t in ((2000 * w_, 3000, 0), (2500 * w_, 0, 1000), (800 * w_, 0, 800), (-21, 0, 1), (-3000, 3000 * w_, 0), (4000 * w_, 0, 0), (4000 * w_, -5, -5))] == [5000, 1500, 0, 0, 0, 4000, 4000],
+       'HYBRID_PV_V1: Ausgang + Laden - Entladen sind die Module')
+    ck([module_w(*t) for t in ((None, 0, 0), (100, None, 0), (100, 0, None), (100, 0, float('nan')))] == [None] * 4, 'HYBRID_PV_V1: fehlt ein Wert, gibt es keinen')
+    ck([module_klar(*t) for t in ((1900, 3000, 0), (0, 0, 0), (-21, 0, 1), (900, 0, 1000), (-3000, 2900, 0), (100, 0, None), (0, 3000, 0), (700, 0, -800))] == [True, True, True, False, False, False, False, False], 'HYBRID_PV_V1: genau nur ohne Akku im Ausgang')
     W = {'gruppe': 'rolle', 'einheit': 'W', 'text': 'Netz'}
     KWH = {'gruppe': 'rolle', 'einheit': 'kWh', 'text': 'PV heute'}
     CT = {'gruppe': 'rolle', 'einheit': 'ct/kWh', 'text': 'Preis'}

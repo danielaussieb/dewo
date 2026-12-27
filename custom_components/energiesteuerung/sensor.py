@@ -198,26 +198,27 @@ class Systemcheck(SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        return len(_melder.zeigen(self._m.lage)[0]) if self._m.frisch() else None
+        return len(self._m.sicht()[0]) if self._m.frisch() else None
 
     @property
     def icon(self) -> str:
-        b, h = _melder.zeigen(self._m.lage)
+        b, h, _still = self._m.sicht()
         return 'mdi:shield-alert' if b or self._m.tot() else ('mdi:shield-half-full' if h else 'mdi:shield-check')
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         L, m = self._m.lage, self._m.merk
         fr = self._m.frisch()
-        b, h = _melder.zeigen(L) if fr else ([], [])
+        b, h, still = self._m.sicht()   # NEUSTART_STILL_V1
         nb, nh = len(b), len(h)
         if not fr:
-            text = 'Die App meldet sich nicht' if self._m.tot() else 'Die App hat sich noch nicht gemeldet. Nach einem Neustart dauert das bis zu zwei Minuten'
+            text = ('Die App bekommt keine Werte aus Home Assistant' if self._m.ohne_werte() else 'Die App meldet sich nicht') if self._m.tot() else 'Die App hat sich noch nicht gemeldet. Nach einem Neustart dauert das bis zu zwei Minuten'
         else:
             text = 'OK' if nb == 0 and nh == 0 else ' \u00b7 '.join(x for x in (('%d Befund%s' % (nb, 'e' if nb != 1 else '')) if nb else '',
                                                                               ('%d Hinweis%s' % (nh, 'e' if nh != 1 else '')) if nh else '') if x)
         su = L.get('stand_um')
-        return {'befunde': b, 'hinweise': h, 'ampel': 'rot' if nb or self._m.tot() else ('gelb' if nh or not fr else 'gruen'), 'text': text,
+        return {'befunde': b, 'hinweise': h, 'ampel': 'rot' if nb or self._m.tot() else 'wartet' if not fr and self._m.gerade_neu() else ('gelb' if nh or not fr else 'gruen'), 'text': text,
+                'anlauf': self._m.im_anlauf(), 'beobachtet': still,
                 'stand': datetime.fromtimestamp(su).astimezone().isoformat(timespec='seconds') if su else None, 'alter_min': self._m.alter_min(),
                 'grund': None if fr else (L.get('grund') or self._m.fehler), 'wer_meldet': _melder.WER_TEXT.get(m.get('wer')),
                 'gemeldet': sorted((m.get('gemeldet') or {}).values()), 'melder': _melder.MELDER_VERSION, 'klar': [_melder.klar(x) for x in b + h]}   # MELDUNG_KLAR_V1

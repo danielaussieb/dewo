@@ -46,6 +46,7 @@ Der Block zwischen den Marken "rein" ist ohne HA und ohne Datei (das Gate fuehrt
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import json
@@ -63,7 +64,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import kern as _kern, programm as _prog
 from .basis import anlage as _anlage, geraet_satz as _satz
 from .entwurf import INTEGRATION_VERSION, ziel_ordner
-from .gesicht import ANZEIGE_DATEI, DOMAIN, PFAD_STANDORT, anzeige_lesen, motor_befehl, nutzer_name, standort_holen
+from .gesicht import ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, VON_MAX, anzeige_lesen, motor_befehl, nutzer_name, schutz_befehl, standort_holen
 
 SUBENTRY_TYP = 'geraet'
 GERAETE_ORDNER = 'geraete_entwurf'   # unter /config/energiesteuerung -- der einzige Ort, an den dieser Assistent schreibt
@@ -73,8 +74,8 @@ GERAETE_ORDNER = 'geraete_entwurf'   # unter /config/energiesteuerung -- der ein
 MARKE = 'GERAET_ASSISTENT_V1'
 ENTWURF_FASSUNG = 'GERAET_ENTWURF_V1'
 GERAET_FASSUNG = 'GERAET_V1'
-SCHRITTE = ('user', 'modus', 'schalten', 'ziel', 'ww_speicher', 'ww_zeiten', 'ww_legio', 'woraus', 'schutz')
-FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'programm': 'Programm am Ger\u00e4t', 'ziel': 'Was soll es erreichen?',
+SCHRITTE = ('user', 'heizart', 'modus', 'schalten', 'ziel', 'ww_speicher', 'ww_zeiten', 'ww_legio', 'woraus', 'schutz')
+FRAGE = {'user': 'Was ist es?', 'heizart': 'Wie soll sie heizen?', 'modus': 'Wie soll es geschaltet werden?', 'schalten': 'Womit wird es geschaltet?', 'programm': 'Programm am Ger\u00e4t', 'ziel': 'Was soll es erreichen?',
          'ww_speicher': 'Dein Warmwasserspeicher', 'ww_zeiten': 'Wann ihr viel warmes Wasser braucht', 'ww_legio': 'Schutz gegen Legionellen', 'woraus': 'Woraus darf es laufen?',
          'schutz': 'Feineinstellungen'}
 # GERAET_KURZ_V1 (22.12.2026, Klickprobe am Handy: sechs Seiten fuer eine Spuelmaschine): gefragt wird, was die App nicht wissen kann. Fuer diese beiden Seiten hat die Vorlage
@@ -82,6 +83,25 @@ FRAGE = {'user': 'Was ist es?', 'modus': 'Wie soll es geschaltet werden?', 'scha
 # Rueckweg: sed -i 's/^KURZ = True/KURZ = False/' geraet_flow.py (dann kommen wieder alle Seiten nacheinander)
 KURZ = True
 FEIN = ('woraus', 'schutz')
+# ELEKTROHEIZUNG_V1 (27.12.2026, Ansage des Nutzers: eine Standardfunktion fuer jedes Haus, mit oder ohne Strommessung): ein Eintrag "Elektroheizung", drei Fragen, dahinter eine der drei Vorlagen
+ELEKTRO = 'elektroheizung'
+ELEKTRO_TEXT = 'Elektroheizung \u2013 Heizk\u00f6rper, Infrarot, Heizl\u00fcfter, Konvektor'
+ELEKTRO_VORLAGE = {('raum', 'schalter'): 'stromheizung_raum', ('raum', 'thermostat'): 'stromheizung_thermostat', ('pv', 'schalter'): 'heizkoerper_elektrisch'}
+H_WIE = 'Wie soll sie heizen?'
+H_WIE_O = (('raum', 'Raum immer warm halten \u2013 wie ein Thermostat, heizt vor, wenn der Strom g\u00fcnstig ist'), ('pv', 'Nur mit PV-\u00dcberschuss \u2013 als Zusatz zu einer anderen Heizung, nach Raumtemperatur, Au\u00dfentemperatur oder beidem'))
+H_WOMIT = 'Womit wird sie geschaltet?'
+H_WOMIT_O = (('schalter', 'Steckdose oder Relais \u2013 zum Beispiel ein Shelly'), ('thermostat', 'Eigenes Thermostat in Home Assistant \u2013 die App gibt ihm die Temperatur vor'))
+H_MISST = 'Wird ihr Strom gemessen?'
+H_MISST_O = (('ja', 'Ja, es gibt einen Messwert'), ('nein', 'Nein, Leistung eintragen \u2013 die App rechnet mit Watt mal Laufzeit'))
+H_FRAGE = 'Wann soll sie heizen?'
+H_UNTER, H_UNTER_IMMER = 'Raum, Au\u00dfentemperatur oder beides.', 'Sie heizt wie ein Thermostat: an, wenn es zu kalt ist, und aus bei der Wunschtemperatur.'
+H_NACH_RAUM = 'Nach der Raumtemperatur'
+H_FUEHLER = 'F\u00fchler im Raum'
+H_HYST = 'Schaltet wieder ein, wenn es so viel k\u00e4lter ist (Grad)'
+H_DRAUSSEN = 'Nur wenn es drau\u00dfen kalt ist'
+H_DRAUSSEN_C = 'Tagesmittel drau\u00dfen unter (\u00b0C)'
+H_GRENZEN = {'draussen': (-10, 30), 'hyst': (0.1, 5)}   # draussen wie basis/anlage.py DRAUSSEN_C
+H_HAUS = '_heizgrenze'   # die Heizgrenze des Hauses als Vorschlag, Marke an der Vorlage
 NAME_MAX = 60
 ID_MAX = 40
 # NUR_SWITCH_V1 (Bau 3, 16.12.2026, Befund Chronik 58 par. 6): die Geraete der App schalten nur switch.* (GERAET_V1 par. 2.1, geraete_tabelle
@@ -112,6 +132,7 @@ LS_MAX = 'H\u00f6chste Leistung (W)'
 LS_MIN = 'Kleinste Leistung, die es kann (W)'
 DOM_REGLER = ['input_number', 'number', 'sensor']
 DOM_FUEHLER = ['sensor']
+DOM_THERMO = ['sensor', 'climate', 'water_heater']   # FUEHLER_KLIMA_V1: Raumthermostate, die ihre Messung nur als Zusatzangabe nennen
 DOM_FREIGABE = ['input_boolean', 'switch']
 _EID = re.compile(r'^[a-z][a-z0-9_]*\.[a-z0-9_]+\Z')
 _ID = re.compile(r'^[a-z0-9_]{1,48}\Z')
@@ -160,7 +181,13 @@ HINWEIS_UEBERNEHMEN = ('\u00dcbernehmen nimmt das Ger\u00e4t in die App auf \u20
 HINWEIS_EMPFEHLUNG = '\u00dcbernehmen nimmt das Ger\u00e4t in die App auf. Sie zeigt dir die beste Startzeit und schaltet nichts.'
 HINWEIS_AN = ' \u201e%s\u201c gibt es schon: Es bleibt ein Ger\u00e4t, dazu kommt nur, wie es geschaltet wird.'
 HINWEIS_AN_NIE = ' \u201e%s\u201c gibt es schon: Es bleibt ein Ger\u00e4t, dazu kommt nur die beste Startzeit.'
-HINWEIS_AENDERN = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts \u2013 das geht nur, solange es nicht eingeschaltet ist.'
+HINWEIS_AENDERN = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts.'
+HINWEIS_IM_BETRIEB = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts. Die Automatik l\u00e4uft dabei weiter. \u00c4nderst du etwas am Schalten (zum Beispiel den Schalter oder die Leistung), geht sie aus und braucht einen neuen Schalt-Test.'
+TEIL_NAME = 'Name Heizk\u00f6rper %d'   # AUFTEILEN_V1
+TEIL_WATT = 'Leistung Heizk\u00f6rper %d (W)'
+UMSTELLEN_JA = 'Ja, jetzt umstellen (die Automatik geht aus, danach kommt der Schalt-Test)'   # UMSTELLEN_V1
+UMST_NOTIZ = 'energiesteuerung_umstellen_%s'
+UMSTELLEN_TAKT_S, UMSTELLEN_S = 5, 240   # der Treiber zieht sich nach dem Ausschalten beim naechsten Takt zurueck
 # LADESCHALTER_V1 (17.12.2026, Bau 3 Nacht Teil B, Verteiler V141 NACHLADEN_V1, Katalog V38 Vorlage ladeschalter_speicher): traegt der Vorschlag einer Vorlage
 # ziel.speicher, fragt der Schritt ziel, welchen Speicher der Ladeschalter nachlaedt -- zur Wahl stehen die Stromspeicher mit Lieferplan des Standorts (das Ding
 # am Platz zusatzakku und jeder Speicher ohne Platz mit Kennwert fuehrung lieferplan); gibt es genau einen, ist er vorbelegt. Der Schritt woraus fragt dann nur
@@ -247,7 +274,7 @@ GLEICHE_WORTE = (('geschirrspuler', 'spulmaschine', 'dishwasher'), ('waschtrockn
                  ('warmepumpe', 'heat pump'), ('heizkorper', 'radiator'))   # geglaettet (_glatt)
 OHNE_SINN = ('gerat', 'haushaltsgerat', 'eigener', 'schalter', 'steckdose', 'stecker', 'mit', 'und', 'der', 'die', 'das', 'den', 'dem', 'vom', 'von', 'fur', 'aus', 'bei', 'elektrischer', 'stufenlos', 'home', 'assistant')
 MELDER_ART = ('smoke', 'gas', 'carbon_monoxide', 'moisture', 'motion', 'door', 'window', 'tamper')
-KEIN_SCHALTER = {'herzschlag', 'heartbeat', 'kindersicherung', 'statusanzeige', 'indicator', 'alarm', 'sirene', 'siren', 'summer', 'buzzer', 'led'}   # geglaettet
+KEIN_SCHALTER = {'evu', 'sperre', 'sperrzeit', 'herzschlag', 'heartbeat', 'kindersicherung', 'statusanzeige', 'indicator', 'alarm', 'sirene', 'siren', 'summer', 'buzzer', 'led'}   # geglaettet
 NICHT_GEMEINT = {'licht', 'lampe', 'led', 'light'}   # GERAET_GENAU_V1: "Boiler Raum Licht" ist nicht der Boiler
 ORT_WORTE = {'eg', 'og', 'ug', 'dg', 'kg'}
 FS_BEREIT = ('programmed', 'ready', 'ready_to_start')   # FERNSTART_STATUS_V1: so melden die Hersteller 'ein Programm steht bereit' (Miele: programmed, Home Connect: ready) und 'es l\u00e4uft oder ist schon gestartet'
@@ -261,7 +288,7 @@ START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'program
 _REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
 
 
-APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True, 'wasser': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True, 'wasser': True, 'elektroheizung': True, 'im_betrieb': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
 
 
 def app_kann_lesen(st):
@@ -269,6 +296,11 @@ def app_kann_lesen(st):
         k = st.get('kann')
         for n in APP_KANN:
             APP_KANN[n] = isinstance(k, list) and n in k
+
+
+def _dom_thermo():
+    """FUEHLER_KLIMA_V1: eine aeltere App liest die Raumtemperatur eines Thermostats nicht -- dann steht es nicht zur Wahl, sonst heizte sie nie."""
+    return DOM_THERMO if APP_KANN['elektroheizung'] else DOM_FUEHLER
 
 
 MESS_WATT = {'W': 1.0, 'kW': 1000.0, 'MW': 1000000.0}   # MESSUNG_KW_V1 (24.12.2026): so darf ein Geraet messen; Treiber, Plan, Lernen und Anzeige rechnen nach W um
@@ -367,7 +399,7 @@ GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, T
               ('elektroboiler', 'Elektroboiler \u2013 l\u00e4dt voraus, wenn Sonne da oder Strom billig ist'),
               ('nachtspeicher', 'Nachtspeicherheizung \u2013 l\u00e4dt, wenn Strom g\u00fcnstig ist'),
               ('stromheizung_raum', 'Infrarot- oder Elektroheizung am Schalter \u2013 heizt g\u00fcnstig vor'),
-              ('stromheizung_thermostat', 'Klimager\u00e4t, Heizung mit Thermostat \u2013 heizt g\u00fcnstig vor'),
+              ('stromheizung_thermostat', 'Klimager\u00e4t \u2013 heizt g\u00fcnstig vor'),
               ('heizkoerper_elektrisch', 'Elektrischer Heizk\u00f6rper \u2013 heizt mit Solar-\u00dcberschuss'),
               ('pool_entfeuchter', 'Entfeuchter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
               ('eigener_schalter', 'Anderes Ger\u00e4t an einem Schalter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
@@ -424,6 +456,14 @@ def _ww_soll(st):
     return (s if s is not None else WW_AM_PUFFER_C), da
 
 
+def heizgrenze_vorgabe(V, st):
+    """DRAUSSEN_V1: ab wann das Haus keine Heizung braucht, hat der Mensch vielleicht schon gesagt -- dann ist das der Vorschlag fuer die Elektroheizung."""
+    c = _zahl(_d(_d(_d(st).get('kennwerte')).get('haus')).get('heizgrenze_c'))
+    for vid, v in V.items():
+        if c is not None and vid in _satz.ELEKTROHEIZUNG and isinstance(v, dict):
+            v[H_HAUS] = _ganz(c)
+
+
 def ladepumpe_vorgabe(V, st):
     """LADEPUMPE_V1: laedt bis dahin, womit der Plan rechnet -- sonst haelt er den Boiler fuer waermer, als die Pumpe ihn je macht (gemessen: bis 7 Grad)."""
     s, da = _ww_soll(st)
@@ -464,6 +504,9 @@ def art_wahl(V, ist=None):
     OHNE_PV_V1: was nur von Ueberschuss lebt, gibt es ohne PV nicht; mit wechselndem Preis laeuft es stattdessen, wenn Strom billig ist. ist: diese Vorlage bleibt immer."""
     A = dict(GERAET_ART, **({'ww_waermepumpe': 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt voraus, wenn Sonne da oder Strom billig ist'} if wasser_vorlage('ww_waermepumpe') else {}))
     O = [vid for vid, _t in GERAET_ART if vid in V] + [vid for vid in V if vid not in A]
+    E = ELEKTRO if 'stromheizung_raum' in V else None   # ELEKTROHEIZUNG_V1: ein Eintrag statt zweier Namen fuer denselben Heizkoerper; was schon so eingerichtet ist, behaelt seine Zeile
+    O = [E if vid == 'stromheizung_raum' and vid != ist else vid for vid in O if not E or vid != 'heizkoerper_elektrisch' or vid == ist]
+    V, A = dict(V, **({E: V['stromheizung_raum']} if E else {})), dict(A, **{ELEKTRO: ELEKTRO_TEXT})
     O = [vid for vid in O if vid == ist or not V[vid].get(OHNE_PV) or V[vid][OHNE_PV] == 'preis' and vid not in NUR_SONNE + (('heizkoerper_elektrisch',) if wasser_vorlage('ww_waermepumpe') else ('ww_waermepumpe', 'heizkoerper_elektrisch'))]   # die gibt der Plan nur mit Einspeisung oder geheiztem Puffer frei
     return [(vid, SONNE_ZEILE.sub(' \u2013 l\u00e4uft, wenn Strom billig ist', A.get(vid) or anzeige(V[vid], vid)) if V[vid].get(OHNE_PV) else A.get(vid) or anzeige(V[vid], vid))
             for vid in O if (vid != 'elektroboiler' or vid == ist or wasser_vorlage(vid) and V[vid].get(OHNE_PV_PREIS) != 'fest') and (vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []) and (vid not in OHNE_REGEL or vid == ist)]
@@ -705,7 +748,9 @@ def passt(f, e, Z, R, vs):
         return (2 if an else 1) if e.startswith('input_boolean.') else 2 if an and not misst_leistung(e, Z, R) else 0
     if i == 'budget_zaehler':
         return 2 if u == 'kWh' else 0
-    if f.get('dom') == DOM_FUEHLER:   # die uebrigen Sensoren sind Temperaturen
+    if e.split('.', 1)[0] in DOM_THERMO[1:] and f.get('dom') == DOM_THERMO:   # FUEHLER_KLIMA_V1
+        return 2 if _zahl(a.get('current_temperature')) is not None else 0
+    if f.get('dom') in (DOM_FUEHLER, DOM_THERMO):   # die uebrigen Sensoren sind Temperaturen
         return 2 if u in ('\u00b0C', '\u00b0F') else 0
     return 2
 
@@ -730,7 +775,7 @@ def angebot(f, Z, R, name, nah, vs):
         n = _name_von(e, Z, R)
         n_ = sum(any((' ' + x) in (' ' + n) or (len(x) > 5 and x in n) for x in g) for g in W)
         dose = _d(R.get(e)).get('geraet') in dosen or _d(_d(Z.get(e)).get('attributes')).get('device_class') == 'outlet'   # misst es Leistung oder ist es eine Steckdose, haengt eher ein Geraet daran als an "Einbruchalarm"
-        L.append(((-passt(f, e, Z, R, vs), 0 if _d(R.get(e)).get('geraet') in nah else 1, -n_, 0 if dose or not dosen else 1, n, e)))
+        L.append(((-passt(f, e, Z, R, vs), 0 if (_d(R.get(e)).get('geraet') in nah) is not (f.get('raum') is True) else 1, -n_, 0 if dose or not dosen else 1, n, e)))
     L = [x[:3] + x[4:] for x in sorted(L)]
     P = [x for x in L if x[0] == -2] if f['id'] in SICHER else []
     so = {x[4]: heisst_so(name, x[3]) for x in P}
@@ -766,8 +811,8 @@ def vorhandene(standort, zustand, klar=str):
 
 
 def wahl_pruefen(x, F):
-    """ein eingeschaltetes Geraet aendert der Assistent nie (der Motor lehnt es ohnehin ab): erst ausschalten."""
-    if x['scharf']:
+    """WERTE_IM_BETRIEB_V1: die Werte eines eingeschalteten Geraets aendert der Assistent, wenn die App das kann; sonst erst ausschalten."""
+    if x['scharf'] and not (APP_KANN['im_betrieb'] and x['block'] is not None):
         F[WAHL_FRAGE] = 'eingeschaltet'
     return F
 
@@ -1010,6 +1055,7 @@ GRUND_KLAR = ((r'nacheinander|inzwischen', 'das Ger\u00e4t wurde inzwischen an a
               (r'Stellweg-Test', 'der Schalt-Test des Ger\u00e4ts l\u00e4uft gerade. Bitte danach noch einmal.'),
               (r'R\u00fcckzug', 'das Ger\u00e4t wird gerade ausgeschaltet. Bitte in ein paar Minuten noch einmal.'),
               (r'schalten status --|unbekannt.*Schl', 'das kann erst eine neuere Fassung der App. Bitte zuerst die App aktualisieren.'),
+              (r'rund um die Uhr', 'ohne F\u00fchler im Raum braucht sie eine Tagesmenge, sonst heizt sie bei K\u00e4lte den ganzen Tag. Bitte unter \u201eWoraus darf es laufen?\u201c eintragen.'),
               (r'zwei Schreiber', 'das schaltet schon etwas anderes in der App. Bitte unter \u201eWomit wird es geschaltet?\u201c etwas anderes w\u00e4hlen.'))
 
 
@@ -1044,9 +1090,60 @@ def regel_text(g, lies):
 
 
 
+def _raum_jetzt(s):
+    """die Raumtemperatur, die ein Fuehler oder ein Raumthermostat gerade misst; ein Regler fuer die Wunschtemperatur misst nichts."""
+    a = _d(_d(s).get('attributes'))
+    x = _zahl(a.get('current_temperature'))
+    return x if x is not None else _zahl(_d(s).get('state')) if a.get('device_class') == 'temperature' and a.get('unit_of_measurement') == '\u00b0C' and 'min' not in a else None
+
+
+def kurz_heizung(g, lies):
+    """ELEKTROHEIZUNG_V1: was an einer Elektroheizung gilt, als Zeilen [[Wort, Wert]]. Kann eine Zeile nicht gebildet werden, fehlt nur sie."""
+    Z = {e: s for e, s in ((e, lies(e)) for e in entities(g)) if s is not None}
+    w, c = lambda v: _satz.wert(v, Z), lambda v: _satz._mit(v, '\u00b0C')
+    z, sch, wo, wa, zusatz = _d(g.get('ziel')), _d(g.get('schalten')), _d(g.get('woraus')), _d(g.get('waerme')), g.get('vorlage') == 'heizkoerper_elektrisch'
+    frei = _d(_d(g.get('schutz')).get('freigabe'))
+    L, plus = [], w(z.get('plus_k')) if 'plus_k' in z else w(wa.get('plus_k'))
+    if frei.get('entity') and str(_d(lies(frei['entity'])).get('state')) != str(frei.get('wert', 'on')):   # zuerst: solange der Sperrschalter aus ist, gilt der Rest nicht
+        L.append(['Gerade', 'heizt nicht, der Sperrschalter \u201e%s\u201c steht auf Aus' % (_d(_d(lies(frei['entity'])).get('attributes')).get('friendly_name') or frei['entity'])])
+    if z.get('art') == 'temperatur_halten':
+        G, h = [x for x in _l(z.get('fuehler')) if isinstance(x, dict)], w(z.get('hysterese_k')) or 0
+        S = [(gr, w(_d((_l(gr.get('entities')) or [None])[0]).get('soll', z.get('soll')))) for gr in G]
+        S = S[:1] if len({s for _g, s in S}) == 1 else S
+        for gr, s in S:
+            n = _gruppe_name(gr, len(S))
+            t = next((x for x in (_raum_jetzt(lies(e)) for e in entities(gr.get('entities'))) if x is not None), None)
+            L.append(['Raum' + n, ('jetzt %s, ' % c(round(t, 1)) if t is not None else '') + 'an unter %s, aus ab %s' % (c(s - h), c(s)) if s is not None else 'nach dem eingestellten Wert'])
+            if s is not None and plus:
+                L.append([('Mit viel PV-Strom' if zusatz else 'Mit g\u00fcnstigem Strom') + n, 'bis %s' % c(s + plus)])
+    elif sch.get('art') == 'thermostat':
+        L += [['Raum', 'regelt das eigene Thermostat']] + ([['Mit g\u00fcnstigem Strom', 'bis %s Grad w\u00e4rmer' % _satz.zahl_text(plus)]] if plus else [])
+    if w(wo.get('draussen_unter_c')) is not None:
+        L.append(['Drau\u00dfen', 'nur unter %s im Tagesmittel' % c(w(wo['draussen_unter_c']))])
+    ge = _d(wo.get('gern'))
+    akku, ct = w(ge.get('akku_bis_pct')), w(ge.get('netz_bis_ct'))
+    dazu = (['Akku bis %s %%' % _satz.zahl_text(akku)] if akku is not None else []) + (['Netz bis %s ct' % _satz.zahl_text(ct)] if ct is not None else [])
+    if _d(wo.get('noetig')).get('immer') is True:
+        L.append(['Strom', 'auch aus dem Netz, heizt vor, wenn er g\u00fcnstig ist'])
+    elif zusatz:
+        L.append(['Strom', ('nur PV-\u00dcberschuss' + (', dazu ' + ' und '.join(dazu) if dazu else '')) if ge.get('ueberschuss') else ('nur, wenn die kWh h\u00f6chstens %s ct kostet' % _satz.zahl_text(ct) if ct is not None and ge.get('absicht') is False else 'wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt')])
+    elif wa.get('bauart') == 'speicher':
+        L.append(['Strom', 'l\u00e4dt, wenn er g\u00fcnstig ist'])
+    b = _budget_gilt(g)
+    if w(b.get('max_kwh')) is not None:
+        mv = w(b.get('max_kwh_vorladen'))
+        L.append(['H\u00f6chstens', '%s kWh am Tag' % _satz.zahl_text(w(b['max_kwh'])) + (', mit viel PV-Strom %s kWh' % _satz.zahl_text(mv) if mv is not None and mv != w(b['max_kwh']) else '')])
+    zf = _l(_d(g.get('schutz')).get('zeitfenster'))
+    if zf:
+        L.append(['Zeiten', ', '.join('%s bis %s Uhr' % tuple(p) for p in zf)])
+    return L
+
+
 def kurz(g, lies):
     """BLAETTERN_V1: die Regel eines Haushaltsgeraets als kurze Zeilen [[Wort, Wert]] fuer die Seite; alles andere [] (dann steht der Satz da)."""
     z, sch = _d(g.get('ziel')), _d(g.get('schalten'))
+    if _satz.ist_elektroheizung(g):
+        return kurz_heizung(g, lies)
     if z.get('art') != 'einmal':
         return []
     fb, R_ = z.get('fertig_bis'), _l(z.get('fertig_regeln'))
@@ -1114,6 +1211,25 @@ def felder_user(g, V, an=None):
 WASCHT = re.compile(r'wasch|trockner|sp\u00fcl|spuel', re.I)   # solche Geraete darf niemand mitten im Lauf ausschalten
 
 
+def felder_heizart(g, V, wahl):
+    """ELEKTROHEIZUNG_V1: drei Fragen, aus denen die Vorlage folgt. wahl: {'wie', 'womit', 'misst'}, was schon gesagt ist. Ohne PV gibt es keinen Zusatz aus Ueberschuss."""
+    pv = 'heizkoerper_elektrisch' in V and not V['heizkoerper_elektrisch'].get(OHNE_PV)
+    return ([{'id': 'h_wie', 'k': H_WIE, 'art': 'wahl', 'optionen': list(H_WIE_O), 'vor': wahl.get('wie') or 'raum', 'pflicht': True}] if pv else []) \
+        + [{'id': 'h_womit', 'k': H_WOMIT, 'art': 'wahl', 'optionen': list(H_WOMIT_O), 'vor': wahl.get('womit') or 'schalter', 'pflicht': True},
+           {'id': 'h_misst', 'k': H_MISST, 'art': 'wahl', 'optionen': list(H_MISST_O), 'vor': wahl.get('misst'), 'pflicht': True}]
+
+
+def nimm_heizart(g, V, W, F):
+    """-> (Block der passenden Vorlage, Befunde). Der Name bleibt, wenn er ein eigener ist."""
+    vid = ELEKTRO_VORLAGE.get((W.get('h_wie') or 'raum', W.get('h_womit')))
+    if not F and vid is None:
+        F['h_womit'] = 'heizart_pv'
+    if F:
+        return g, F
+    n = g.get('name')
+    return nimm_user(g, V, {'vorlage': vid, 'name': None if n == anzeige(_d(V.get(g.get('vorlage'))), g.get('vorlage')) else n}, F)
+
+
 def felder_modus(g, V):
     M, ist = modi(V.get(g.get('vorlage'))), modus_ist(g, V)   # GERAET_UEBERNEHMEN_V1: nur, wenn die Vorlage welche traegt
     n = g.get('name') or ''
@@ -1131,8 +1247,9 @@ def felder_schalten(g, V):
     if art == 'schalter':
         vk = _l(_d(vs['schalten']).get('kontakte'))
         ist = {k.get('id'): k.get('entity') for k in _l(sch.get('kontakte')) if isinstance(k, dict)}
-        for i, k in enumerate(vk):
-            n = ('Schalter' if i == 0 else 'Schalter der %d. Heizung' % (i + 1) + OPT) if _d(vs.get('waerme')) else 'Schalter' if len(vk) == 1 else ('Schalter Stufe %d' % (i + 1) + ('' if i == 0 else OPT))
+        eins = _ein_heizkoerper(g)
+        for i, k in enumerate(vk[:1] if eins else vk):
+            n = ('Schalter' if i == 0 else 'Schalter der %d. Heizung' % (i + 1) + OPT) if _d(vs.get('waerme')) else 'Schalter' if len(vk) == 1 or eins else ('Schalter Stufe %d' % (i + 1) + ('' if i == 0 else OPT))
             L.append(_f_ent('kontakt_%d' % i, n, ist.get(_d(k).get('id')), DOM_SCHALTER, pflicht=(i == 0)))
     elif art == 'thermostat':   # STROMHEIZUNG_FRAGEN_V1
         L.append(_f_ent('thermostat', W_THERMOSTAT, sch.get('entity'), DOM_THERMOSTAT, pflicht=True))
@@ -1171,8 +1288,8 @@ def felder_schalten(g, V):
         vk = _l(_d(vs['schalten']).get('stufen' if art == 'betriebsart' else 'kontakte'))   # BETRIEBSART_V1: je Betriebsart eine Stufe
         w = _l(le.get('w')) if isinstance(le.get('w'), list) else [le['w']] if _zahl(le.get('w')) is not None else []
         wv = _l(lv.get('w'))
-        for i in range(max(len(vk), 1)):
-            L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else 'Leistung des Heizstabs dazu (W)' + OPT if _wasser_neu(g, V) and i == 1 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
+        for i in range(1 if _ein_heizkoerper(g) else max(len(vk), 1)):
+            L.append(_f_zahl('leistung_%d' % i, 'Leistung (W)' if _ein_heizkoerper(g) else ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else 'Leistung des Heizstabs dazu (W)' + OPT if _wasser_neu(g, V) and i == 1 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
                              pflicht=(i == 0), lo=lo if i == 0 else 0, hi=100000, einheit='W'))
     elif lv.get('art') == 'fest':
         mehrere = len(_l(_d(vs['schalten']).get('kontakte'))) > 1
@@ -1182,6 +1299,146 @@ def felder_schalten(g, V):
     alle = ' (optional, nur wenn sie alle zusammen misst)' if _d(vs.get('waerme')) and len(_l(_d(vs['schalten']).get('kontakte'))) > 1 else OPT
     L.append(_f_ent('messung', 'Leistungsmessung' + ('' if pm else alle), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
     return L
+
+
+def _ein_heizkoerper(g):
+    """ELEKTROHEIZUNG_V1: jeder Heizkoerper ist ein eigenes Geraet mit eigenem Schalter; nur wer schon zwei an einem Geraet hat, sieht beide."""
+    return g.get('vorlage') == 'heizkoerper_elektrisch' and sum(1 for k in _l(_d(g.get('schalten')).get('kontakte')) if _d(k).get('entity')) < 2
+
+
+def teilbar(g):
+    """AUFTEILEN_V1 (27.12.2026): ein Geraet mit zwei Heizkoerpern, die jeder ihren eigenen Schalter haben -- daraus lassen sich zwei einzelne machen."""
+    s = _d(_d(g).get('schalten'))
+    return APP_KANN['elektroheizung'] and _d(g).get('vorlage') == 'heizkoerper_elektrisch' and s.get('art') == 'schalter' and _d(g.get('ziel')).get('art') in ('temperatur_halten', 'ueberschuss') \
+        and len(_l(s.get('kontakte'))) > 1 and all(_d(k).get('entity') for k in s['kontakte'])
+
+
+def eigene_messung(e, Z, R):
+    """die Leistung, die genau zu diesem Schalter gehoert: sensor.<name>_... neben switch.<name>, sonst die einzige am selben Geraet; sonst None."""
+    watt = [x for x in sorted(Z) if x.startswith('sensor.') and _d(_d(Z.get(x)).get('attributes')).get('unit_of_measurement') in ('W', 'kW')]
+    g = _d(R.get(e)).get('geraet')
+    for L in ([x for x in watt if x.startswith('sensor.' + e.split('.', 1)[-1] + '_')], [x for x in watt if g is not None and _d(R.get(x)).get('geraet') == g]):
+        if len(L) == 1:
+            return L[0]
+    return None
+
+
+def _teil_watt(g):
+    """was jeder Heizkoerper zieht, soweit es feststeht -> [W oder None]. Eine steigende Liste (1000, 2000) kann je Heizkoerper oder aufsummiert gemeint sein: dann fragt die Seite."""
+    n, le = len(g['schalten']['kontakte']), _d(g.get('leistung'))
+    w = le.get('w')
+    if not isinstance(w, list):
+        x = _wert_vor(w)[0]
+        return [_ganz(round(x / n)) if x else None] * n
+    w = [_zahl(x) for x in w]
+    return [_ganz(x) for x in w] if len(w) == n and all(w) and not all(b > a for a, b in zip(w, w[1:])) else [None] * n
+
+
+def teilen(g, V, Z, R, watt=None):
+    """AUFTEILEN_V1: aus einem Geraet mit n Heizkoerpern n einzelne -> [Block]. Jeder behaelt seinen Schalter, seinen Fuehler mit Wunschtemperatur und alles, was fuer beide galt; die
+    Tagesmenge wird aufgeteilt (die App zaehlt sie je Heizkoerper selbst), die Schwellen richten sich nach der eigenen Leistung (watt: was der Mensch eingetragen hat)."""
+    vk, K, L = _d(_l(_d(_vs(g, V).get('schalten')).get('kontakte'))[0]), g['schalten']['kontakte'], []
+    watt = watt or _teil_watt(g)
+    for i, k in enumerate(K):
+        b = _kopie(g)
+        b['name'] = ('%s %s' % (_satz.name_klar(g.get('name') or ''), k.get('id') or i + 1)).strip()[:NAME_MAX]
+        b['rang'] = min(999, int(_zahl(g.get('rang')) or 0) + i)
+        b['schalten']['kontakte'] = [dict(k, id=vk.get('id'), ziel=vk.get('ziel') if k.get('ziel') is not None else None)]
+        b['leistung'] = {'art': 'fest', 'w': watt[i], 'messung': eigene_messung(k['entity'], Z, R)}
+        if b['ziel'].get('fuehler'):
+            G = [gr for gr in b['ziel']['fuehler'] if _d(gr).get('id') == k.get('ziel')] or b['ziel']['fuehler'][:1]
+            b['ziel']['fuehler'] = [dict(G[0], id=vk.get('ziel'))]
+        u = _d(_d(_d(b.get('woraus')).get('gern')).get('ueberschuss'))
+        if u and watt[i]:   # eine eigene Schwelle ueber dem Vorschlag bleibt so weit darueber
+            mehr = max(0, (_zahl((_l(u.get('ein_w')) or [0])[0]) or 0) - _schwellen_vorschlag(g)[0][0]) if u.get('bezug_zaehlt') is True else 0
+            ein, aus = _schwellen_vorschlag(b)
+            u.update(bezug_zaehlt=True, ein_w=[_ganz(ein[0] + mehr)], aus_w=[_ganz(aus[0] + mehr)])
+        bu = _budget_gilt(g)
+        if bu:
+            je = {f: next((x for x in (_zahl(_d(Z.get(_wert_vor(bu[f])[1])).get('state')), _wert_vor(bu[f])[0]) if x is not None), None) for f in ('max_kwh', 'max_kwh_vorladen') if bu.get(f) is not None}   # der Regler gilt vor seiner Rueckfallzahl
+            b['woraus']['budget'] = dict(_kopie(bu), heute_kwh=None, **{f: _ganz(round(x / len(K), 2)) if x is not None else None for f, x in je.items()})
+        elif 'budget' in _d(b.get('woraus')):
+            b['woraus']['budget'] = None
+        L.append(b)
+    return L
+
+
+def teil_satz(b, lies):
+    """AUFTEILEN_V1: was der einzelne Heizkoerper bekommt, in einer Zeile."""
+    n = lambda e: str(_d(_d(lies(e)).get('attributes')).get('friendly_name') or e)
+    m = b['leistung'].get('messung')
+    T = ['schaltet \u201e%s\u201c' % n(b['schalten']['kontakte'][0]['entity']), 'gemessen mit \u201e%s\u201c' % n(m) if m else 'ohne eigene Strommessung']
+    t = kurz_heizung(b, lies)
+    return '; '.join(T + ['%s: %s' % (a, w) for a, w in t if a in ('Raum', 'H\u00f6chstens')])
+
+
+def _name_glatt(x):
+    return ' '.join(str(x or '').split())[:NAME_MAX]
+
+
+def _heizt_raum(g, vs):
+    """ELEKTROHEIZUNG_V1: eine Elektroheizung am Schalter mit eigenem Raumfuehler -- fuer sie gilt die Seite "Wann soll sie heizen?"."""
+    return _satz.ist_elektroheizung(g) and _d(vs.get('schalten')).get('art') == 'schalter' and _d(vs.get('ziel')).get('art') == 'temperatur_halten'
+
+
+def _felder_heizen(g, V):
+    """ELEKTROHEIZUNG_V1: Raum, Aussentemperatur oder beides. Wer immer warm haelt, braucht den Raumfuehler; ein Zusatz mit PV-Ueberschuss darf auch allein nach draussen gehen."""
+    vs = _vs(g, V)
+    z, zv, zusatz = _d(g.get('ziel')), _d(vs.get('ziel')), not _d(vs.get('waerme'))
+    nach_raum = z.get('art') != 'ueberschuss'
+    z = z if nach_raum else dict(_kopie(zv), fuehler=_l(zv.get('fuehler'))[:1])
+    L = [{'id': 'nach_raum', 'k': H_NACH_RAUM, 'art': 'bool', 'vor': nach_raum, 'pflicht': False}] if zusatz and APP_KANN['elektroheizung'] else []
+    G, GV = _l(z.get('fuehler')), {gr.get('id'): gr for gr in _l(zv.get('fuehler')) if isinstance(gr, dict)}
+    for gr in G:
+        gid, n = gr.get('id'), _gruppe_name(gr, len(G))
+        ents = [x.get('entity') if isinstance(x, dict) else x for x in _l(gr.get('entities'))]
+        L.append(dict(_f_ent('fuehler_%s' % gid, H_FUEHLER + n, [x for x in ents if x] or None, _dom_thermo(), pflicht=True, viele=True), raum=True))
+        v0 = (_l(_d(GV.get(gid)).get('entities')) or [None])[0]
+        if isinstance(v0, dict) and 'soll' in v0:
+            L += _f_wert('soll_%s' % gid, 'Wunschtemperatur' + n + ' (\u00b0C)', _d((_l(gr.get('entities')) or [None])[0]).get('soll', v0['soll']), v0['soll'], *W_GRENZEN['soll'], '\u00b0C')
+    if 'soll' in zv:
+        L += _f_wert('soll', 'Wunschtemperatur (\u00b0C)', z.get('soll', zv['soll']), zv['soll'], *W_GRENZEN['soll'], '\u00b0C')
+    L.append(_f_zahl('hysterese', H_HYST, z.get('hysterese_k'), lo=H_GRENZEN['hyst'][0], hi=H_GRENZEN['hyst'][1]))
+    if 'plus_k' in zv and not (zusatz and _d(V.get(g.get('vorlage'))).get(OHNE_PV)):
+        L += _f_wert('plus', 'Bei viel PV-Strom w\u00e4rmer heizen um (Grad)' if zusatz else W_PLUS, z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 5 if not zusatz else 10, None)
+    if APP_KANN['elektroheizung']:
+        c = _d(g.get('woraus')).get('draussen_unter_c')
+        L.append({'id': 'draussen', 'k': H_DRAUSSEN, 'art': 'bool', 'vor': c is not None, 'pflicht': False})
+        L.append(_f_zahl('draussen_c', H_DRAUSSEN_C, c if c is not None else _d(V.get(g.get('vorlage'))).get(H_HAUS, 15), lo=H_GRENZEN['draussen'][0], hi=H_GRENZEN['draussen'][1], einheit='\u00b0C'))
+    return L
+
+
+def _vor_heizen(g, vs, W, F):
+    """ELEKTROHEIZUNG_V1: vor nimm_ziel: was ohne sein Haekchen dasteht, zaehlt nicht. Setzt die Grenze fuer draussen und wechselt die Art des Ziels. -> True: die Temperaturen gelten."""
+    raum, aussen = W.get('nach_raum', True) is True, W.get('draussen') is True
+    if 'draussen' in W:
+        if aussen and W.get('draussen_c') is None:
+            F.setdefault('draussen_c', 'pflicht')
+        if not aussen:
+            F.pop('draussen_c', None)
+            g['woraus'].pop('draussen_unter_c', None)
+        else:
+            g['woraus']['draussen_unter_c'] = W['draussen_c']
+    K, vk = _l(_d(g.get('schalten')).get('kontakte')), {k.get('id'): k.get('ziel') for k in _l(_d(vs.get('schalten')).get('kontakte')) if isinstance(k, dict)}
+    if not raum:
+        for k in [k for k in F if k.startswith(('fuehler_', 'soll', 'hysterese', 'plus'))]:
+            F.pop(k)
+        if not aussen:   # ganz ohne Temperatur heizte sie auch im Sommer
+            F['nach_raum'] = 'heizen_wann'
+        g['ziel'] = {'art': 'ueberschuss', 'budget_kwh_tag': None}
+        for k in K:
+            k['ziel'] = None
+        _schwellen_folgen(g, g, True)   # von vor BEZUG_V1: ohne Thermometer hielte sie sich mit dem eigenen Strom selbst an
+        if _modus(g) == 'plan':   # bis eben schaltete das Thermometer ab
+            ein, aus = _schwellen_vorschlag(g)
+            g['woraus']['gern'].update(ueberschuss=dict(_kopie(_d(_d(_d(vs.get('woraus')).get('gern')).get('ueberschuss'))), ein_w=ein, aus_w=aus, bezug_zaehlt=True))
+    elif _d(g.get('ziel')).get('art') == 'ueberschuss':
+        z = _kopie(vs['ziel'])
+        for k in K:
+            k['ziel'] = vk.get(k.get('id'))
+        z['fuehler'] = [gr for gr in _l(z.get('fuehler')) if gr.get('id') in [k.get('ziel') for k in K]] or _l(z.get('fuehler'))[:1]
+        g['ziel'] = z
+    return raum
 
 
 def _gruppe_name(gr, n):
@@ -1203,19 +1460,27 @@ def speicher_wahl(anzeige_dinge, standort_dinge):
     return L
 
 
+def _raum(g, vs):
+    """FUEHLER_KLIMA_V1: misst der Fuehler einen Raum (Elektroheizung, Luefter)? Dann ist die Temperatur am Schaltgeraet dessen Gehaeuse und steht in der Auswahl hinten."""
+    return _satz.ist_elektroheizung(g) or g.get('vorlage') == 'luefter_abwaerme'
+
+
 def felder_ziel(g, V):
     vs = _vs(g, V)
     z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
     art, L = zv.get('art'), []
     if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1: das fragt die Seite des Speichers
         return []
+    if _heizt_raum(g, vs):   # ELEKTROHEIZUNG_V1
+        return _felder_heizen(g, V)
     if art == 'temperatur_halten':
         G = _l(z.get('fuehler'))
         GV = {gr.get('id'): gr for gr in _l(zv.get('fuehler')) if isinstance(gr, dict)}
         for gr in G:
             gid = gr.get('id')
             ents = [x.get('entity') if isinstance(x, dict) else x for x in _l(gr.get('entities'))]
-            L.append(_f_ent('fuehler_%s' % gid, 'Temperatur-F\u00fchler' + _gruppe_name(gr, len(G)), [x for x in ents if x] or None, DOM_FUEHLER, pflicht=True, viele=True))
+            L.append(_f_ent('fuehler_%s' % gid, 'Temperatur-F\u00fchler' + _gruppe_name(gr, len(G)), [x for x in ents if x] or None, _dom_thermo(), pflicht=True, viele=True))
+            L[-1]['raum'] = _raum(g, vs)
             e0 = (_l(gr.get('entities')) or [None])[0]
             v0 = (_l(_d(GV.get(gid)).get('entities')) or [None])[0]
             if isinstance(v0, dict) and 'soll' in v0:
@@ -1228,7 +1493,8 @@ def felder_ziel(g, V):
             L += [] if _d(V.get(g.get('vorlage'))).get(OHNE_PV) and not _d(vs.get('waerme')) else _f_wert('plus', W_PLUS if _d(vs.get('waerme')) else 'Bei viel PV-Strom w\u00e4rmer heizen um (Grad)', z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 50, 'K')
     elif art == 'waerme_verschieben':
         for t, n in (('quelle', 'F\u00fchler der warmen Seite'), ('ziel', 'F\u00fchler der kalten Seite')):
-            L.append(_f_ent(t, n, [x for x in _l(_d(z.get(t)).get('entities')) if isinstance(x, str)] or None, DOM_FUEHLER, pflicht=True, viele=True))
+            L.append(_f_ent(t, n, [x for x in _l(_d(z.get(t)).get('entities')) if isinstance(x, str)] or None, _dom_thermo(), pflicht=True, viele=True))
+            L[-1]['raum'] = _raum(g, vs)
         L += _f_wert('gefaelle', 'Warme Seite mindestens w\u00e4rmer um (Grad)', z.get('gefaelle_min_k'), zv.get('gefaelle_min_k'), 0, 50, 'K')
         h, hv = _d(z.get('hoechstens')), _d(zv.get('hoechstens'))
         kurz_ = _nur_fuehler(g, V)   # LADEPUMPE_V1
@@ -1307,6 +1573,11 @@ def _modus(g):
     return 'preis' if ge.get('absicht') is False and ge.get('netz_bis_ct') is not None else 'plan'
 
 
+def _nur_draussen(g):
+    """DRAUSSEN_V1: ein Heizkoerper ohne Raumfuehler. Kein Thermometer schaltet ihn ab, also laeuft er nur mit PV-Ueberschuss: "wenn die App es fuer guenstig haelt" hiesse im Winter rund um die Uhr."""
+    return g.get('vorlage') == 'heizkoerper_elektrisch' and _d(g.get('ziel')).get('art') == 'ueberschuss'
+
+
 def _w_stufen(g):
     """Leistung je Stufe (kumuliert) fuer den Vorschlag der Ueberschuss-Schwellen."""
     le = _d(g.get('leistung'))
@@ -1360,6 +1631,12 @@ def _nur_preis(g, V):
     return _d(V.get(g.get('vorlage'))).get(OHNE_PV) == 'preis' and _modus(g) != 'plan' and _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart')
 
 
+def _budget_gilt(g):
+    """BUDGET_SELBST_V1: der Block budget, wenn er wirkt (die App zaehlt selbst oder ein Zaehler ist gewaehlt), sonst {} -- der leere Platz der Vorlage ist keine Grenze."""
+    b = _d(_d(g.get('woraus')).get('budget'))
+    return b if b and (b.get('heute_kwh') is None or _wert_vor(b['heute_kwh'])[1]) else {}
+
+
 def felder_woraus(g, V):
     vs = _vs(g, V)
     L = []
@@ -1373,8 +1650,8 @@ def felder_woraus(g, V):
     if geplant or _d(vs.get('waerme')) or _wasser_neu(g, V):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
         return []
     if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant and not preis:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
-        nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
-        L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'vor': _modus(g), 'pflicht': True,
+        nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE or _nur_draussen(g)   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
+        L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'vor': 'plan_ueberschuss' if _nur_draussen(g) and _modus(g) == 'plan' else _modus(g), 'pflicht': True,
                   'optionen': [o for o in QUELLE if o[0] != 'plan' or not nur_sonne] + ([QUELLE_PREIS] if _modus(g) == 'preis' else [])})
         ein, aus = _schwellen(g, V)
         n = len(ein)
@@ -1390,10 +1667,10 @@ def felder_woraus(g, V):
         L.append(_f_ent('wenn_%d' % i, 'Auch laufen, %s \u2013 woran erkennbar%s' % (_satz.bedingung_wenn(_d(b).get('text')), OPT), ist.get(_d(b).get('text')), None))
     bv = wv.get('budget')
     if isinstance(bv, dict):
-        b = _d(_d(g.get('woraus')).get('budget'))
-        L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)', b.get('max_kwh', bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh')
-        L += [] if preis else _f_wert('budget_vorladen', 'Bei viel PV-Strom h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
-        L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (nur mit ihm wirkt die Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
+        b, selbst = _budget_gilt(g), APP_KANN['elektroheizung']   # BUDGET_SELBST_V1: ohne Zaehler zaehlt die App mit; leer heisst ohne Grenze
+        L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)' + (OPT if selbst else ''), b.get('max_kwh', None if selbst else bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh', pflicht=not selbst)
+        L += [] if preis else _f_wert('budget_vorladen', 'Bei viel PV-Strom h\u00f6chstens am Tag (kWh)' + (OPT if selbst else ''), b.get('max_kwh_vorladen', None if selbst else bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh', pflicht=not selbst)
+        L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (%s)' % ('ohne ihn z\u00e4hlt die App selbst' if selbst else 'nur mit ihm wirkt die Tagesgrenze') + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
     if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl', 'betriebsart') and not lade and not geplant:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
         ge, gv = _d(_d(g.get('woraus')).get('gern')), _d(wv.get('gern'))
         L += [] if preis and _d(V.get(g.get('vorlage'))).get(OHNE_PV_HAUS) != 'akku' else _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
@@ -1414,8 +1691,7 @@ def felder_schutz(g, V):
             + ([] if _d(vs.get('schalten')).get('art') == 'empfehlung' else _felder_sperren(s, sv, True))   # empfohlen: geschaltet wird nie
     if _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1: Zeiten und Schwellen rechnet der Plan
         kann = _d(vs.get('schalten')).get('art') == 'schalter'
-        return ([_f_zahl('hysterese', 'Schaltabstand (Grad)', _d(g.get('ziel')).get('hysterese_k'), lo=0.1, hi=3)] if 'hysterese_k' in _d(vs.get('ziel')) else []) \
-            + (_f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 240, 'min')
+        return (_f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 240, 'min')
                + [_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=240, einheit='min')] if kann else []) \
             + [_f_zahl('w_norm', 'K\u00e4ltester Tag, f\u00fcr den die Heizung ausgelegt ist (\u00b0C)', _d(g.get('waerme')).get('norm_c'), lo=W_GRENZEN['norm'][0], hi=W_GRENZEN['norm'][1], einheit='\u00b0C'), _f_rang(g)] \
             + _felder_sperren(s, sv, True)
@@ -1484,7 +1760,7 @@ def felder_ww_legio(g, V):
             _f_zahl('wa_htage', WA_TAGE, v['alle_tage'], pflicht=False, lo=WA_GRENZEN['alle_tage'][0], hi=WA_GRENZEN['alle_tage'][1], einheit='Tage', ganz=True)]
 
 
-FELDER = {'user': felder_user, 'modus': felder_modus, 'schalten': felder_schalten, 'ziel': felder_ziel, 'ww_speicher': felder_ww_speicher, 'ww_zeiten': felder_ww_zeiten, 'ww_legio': felder_ww_legio, 'woraus': felder_woraus, 'schutz': felder_schutz}
+FELDER = {'user': felder_user, 'heizart': lambda g, V: [], 'modus': felder_modus, 'schalten': felder_schalten, 'ziel': felder_ziel, 'ww_speicher': felder_ww_speicher, 'ww_zeiten': felder_ww_zeiten, 'ww_legio': felder_ww_legio, 'woraus': felder_woraus, 'schutz': felder_schutz}
 
 
 # ---- Eingaben pruefen und in den Block uebernehmen: (Block, {id: Fehler}) -- rein; lies(eid) -> {state, attributes} | None
@@ -1578,7 +1854,10 @@ def nimm_schalten(g, V, W, F):
         sch['kontakte'] = K
         refs_v = {k.get('ziel') for k in vk if k.get('ziel')}
         refs = {k.get('ziel') for k in K if k.get('ziel')}
-        if _d(vs.get('ziel')).get('art') == 'temperatur_halten':   # je Kontakt seine Fuehler-Gruppe (Vorlage), was schon gewaehlt ist, bleibt
+        if _heizt_raum(g, vs) and _d(g.get('ziel')).get('art') == 'ueberschuss':   # ELEKTROHEIZUNG_V1: ohne Raumfuehler gehoert kein Kontakt zu einer Gruppe
+            for k in K:
+                k['ziel'] = None
+        elif _d(vs.get('ziel')).get('art') == 'temperatur_halten':   # je Kontakt seine Fuehler-Gruppe (Vorlage), was schon gewaehlt ist, bleibt
             ist = {gr.get('id'): gr for gr in _l(g['ziel'].get('fuehler')) if isinstance(gr, dict)}
             g['ziel']['fuehler'] = [ist.get(gr.get('id'), _kopie(gr)) for gr in _l(vs['ziel'].get('fuehler')) if isinstance(gr, dict)
                                     and (gr.get('id') in refs or gr.get('id') not in refs_v)]
@@ -1687,6 +1966,8 @@ def nimm_ziel(g, V, W, F):
     if _wasser_neu(g, V):   # das fragt ww_speicher
         return g, F
     vs = _vs(g, V)
+    if _heizt_raum(g, vs) and not _vor_heizen(g, vs, W, F):   # ELEKTROHEIZUNG_V1
+        return g, F
     z, zv = g['ziel'], _d(vs.get('ziel'))
     art = zv.get('art')
     if art == 'temperatur_halten':
@@ -1891,10 +2172,11 @@ def nimm_woraus(g, V, W, F):
         wr['noetig'] = {'immer': W['noetig'] is True, 'ohne_plan': W['noetig'] is True}   # gekoppelt: noetig ohne Plan heisst auch immer
     ge['wenn'] = [dict(_kopie(b), entity=W['wenn_%d' % i]) for i, b in enumerate(_l(_d(wv.get('gern')).get('wenn'))) if W.get('wenn_%d' % i)]
     if isinstance(wv.get('budget'), dict):
-        mx = _wert_pflicht(W, F, 'budget_max')
-        mv = _wert_bau(_wert_vor(_d(_d(g['woraus']).get('budget')).get('max_kwh_vorladen', wv['budget'].get('max_kwh_vorladen')))[0], None) if preis and 'budget_vorladen' not in W else _wert_pflicht(W, F, 'budget_vorladen')
+        frei, alt = APP_KANN['elektroheizung'], _budget_gilt(g)   # BUDGET_SELBST_V1
+        mx = _wert_pflicht(W, F, 'budget_max', pflicht=not frei or any(W.get(x) is not None for x in ('budget_vorladen', 'budget_vorladen_e', 'budget_zaehler')))
+        mv = (_wert_pflicht(W, F, 'budget_vorladen', pflicht=False) if 'budget_vorladen' in W else _kopie(alt.get('max_kwh_vorladen'))) if frei else _wert_bau(_wert_vor(_d(_d(g['woraus']).get('budget')).get('max_kwh_vorladen', wv['budget'].get('max_kwh_vorladen')))[0], None) if preis and 'budget_vorladen' not in W else _wert_pflicht(W, F, 'budget_vorladen')
         e = W.get('budget_zaehler')
-        wr['budget'] = {'heute_kwh': {'entity': e, 'attribut': None, 'vorgabe': 0}, 'max_kwh': mx, 'max_kwh_vorladen': mv} if e else None
+        wr['budget'] = {'heute_kwh': {'entity': e, 'attribut': None, 'vorgabe': 0} if e else None, 'max_kwh': mx, 'max_kwh_vorladen': mv if mv is not None else _kopie(mx)} if e or frei and mx is not None else None
     for k, f in (('akku_bis_pct', 'akku_bis'), ('netz_bis_ct', 'netz_bis')):   # GERAET_V2: nur, wenn das Feld gezeigt wurde
         if f in W or f + '_e' in W:
             w = _wert_pflicht(W, F, f, pflicht=f == 'netz_bis' and preis)
@@ -1903,6 +2185,8 @@ def nimm_woraus(g, V, W, F):
             else:
                 ge[k] = w
                 g['fassung'] = GERAET_FASSUNG_V2
+    if _nur_draussen(g) and any(ge.get(k) is not None for k in ('akku_bis_pct', 'netz_bis_ct')) and not _budget_gilt(g):   # kein Thermometer schaltet ab: dann begrenzt die Tagesmenge
+        F.setdefault('budget_max', 'draussen_menge')
     g['rang'] = W.get('rang')
     return g, F
 
@@ -1980,7 +2264,7 @@ def nimm_schutz(g, V, W, F):
     return g, F
 
 
-NIMM = {'user': nimm_user, 'modus': lambda g, V, W, F: (g, F), 'schalten': nimm_schalten, 'ziel': nimm_ziel, 'ww_speicher': nimm_ww_speicher, 'ww_zeiten': nimm_ww_zeiten, 'ww_legio': nimm_ww_legio, 'woraus': nimm_woraus, 'schutz': nimm_schutz}
+NIMM = {'user': nimm_user, 'heizart': nimm_heizart, 'modus': lambda g, V, W, F: (g, F), 'schalten': nimm_schalten, 'ziel': nimm_ziel, 'ww_speicher': nimm_ww_speicher, 'ww_zeiten': nimm_ww_zeiten, 'ww_legio': nimm_ww_legio, 'woraus': nimm_woraus, 'schutz': nimm_schutz}
 
 
 def _behalten(o, a, b):
@@ -2189,6 +2473,9 @@ class AssistentMixin:
     _bestaetigt = frozenset()   # MESSUNG_HAUS_V1: Sensoren, die nach der Nachfrage noch einmal kamen
     _nochmal = frozenset()   # Seiten, die noch einmal gezeigt werden, weil eine fruehere Antwort sie aendert
     _dran = None      # GERAET_KURZ_V1: die Seiten, die der Mensch schon hatte
+    _umst = None   # UMSTELLEN_V1
+    _teil = None   # AUFTEILEN_V1
+    _elektro = None   # ELEKTROHEIZUNG_V1: {'wie', 'womit', 'misst'}, solange eine Elektroheizung angelegt wird
     _umgestellt = False   # GERAET_KURZ_V1: ein anderer Weg (Modus) ist gewaehlt, dessen Fragen er noch nicht kennt
     _an = None        # GERAET_AN_V1: das vorhandene Geraet, das die Steuerung bekommt
     _reg = None       # GERAET_WAHL_V1: die Registry, einmal je Flow gelesen
@@ -2216,6 +2503,7 @@ class AssistentMixin:
             if st.get('ok'):
                 ohne_pv_marke(self._V0, st.get('antworten'))
                 ladepumpe_vorgabe(self._V0, st)
+                heizgrenze_vorgabe(self._V0, st)
                 legio_marke(self._V0, st)
             self._V = _kopie(self._V0)
         return None
@@ -2254,7 +2542,7 @@ class AssistentMixin:
                 self._an = x
                 return await self.async_step_user()
             elif not wahl_pruefen(x, fehler):
-                return await self._aendern_ab(x['id'], x['name'], x['block'], x['an'])
+                return await self._aendern_ab(x['id'], x['name'], x['block'], x['an'], x['scharf'])
         O = [(x['id'], (WAHL_EMPFIEHLT if _d(_d(x['block']).get('schalten')).get('art') == 'empfehlung' else WAHL_STEUERT) % x['name'] if x['block'] is not None else WAHL_MISST % (x['name'], self._wert(x['w']))) for x in self._da] + [(WAHL_NEU, WAHL_NEU_TEXT)]
         S = vol.Schema({vol.Optional(WAHL_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=w, label=t) for w, t in O], mode=selector.SelectSelectorMode.LIST))})   # nichts vorgewaehlt: der Mensch sagt, welches er meint
@@ -2266,7 +2554,7 @@ class AssistentMixin:
         f = MESS_WATT.get(s['attributes'].get('unit_of_measurement')) if z is not None else None
         return ' (%.0f W)' % (z * f) if f else ''
 
-    async def _aendern_ab(self, gid, name, block, an):
+    async def _aendern_ab(self, gid, name, block, an, scharf=False):
         """Werte aendern: der Assistent mit dem Block belegt, die Art des Geraets bleibt; uebernommen wird unter derselben id."""
         g = _kopie(block)
         vid = g.get('vorlage')
@@ -2278,9 +2566,12 @@ class AssistentMixin:
         m = modus_von(g, self._V0)
         self._V = modus_setzen(self._V0, vid, m) if m else _kopie(self._V0)
         self._g = g
-        self._aendern = {'id': gid, 'name': name, 'an': an}
+        self._aendern = {'id': gid, 'name': name, 'an': an, 'scharf': scharf}
         self._urs, self._je_modus, self._vorher = (_kopie(g), self._V), {}, block
         return await self._weiter('user')
+
+    async def async_step_heizart(self, user_input=None):   # ELEKTROHEIZUNG_V1
+        return await self._schritt('heizart', user_input)
 
     async def async_step_modus(self, user_input=None):
         return await self._schritt('modus', user_input)
@@ -2353,8 +2644,14 @@ class AssistentMixin:
 
     def _felder(self, sid):
         if sid == 'user':
-            return felder_user(self._g, self._V, self._an)
-        return FELDER[sid](self._g, self._V)
+            L = felder_user(self._g, self._V, self._an)
+            return [dict(f, vor=ELEKTRO) if f['id'] == 'vorlage' and self._elektro and ELEKTRO in dict(f['optionen']) else f for f in L]
+        if sid == 'heizart':
+            return felder_heizart(self._g, self._V0, self._elektro) if self._elektro else []
+        L = FELDER[sid](self._g, self._V)
+        if sid == 'schalten' and self._elektro and self._elektro.get('misst'):
+            return [dict(f, k=f['k'].replace(OPT, ''), pflicht=True) if f['id'] == 'messung' else f for f in L if f['id'] != 'messung' or self._elektro['misst'] == 'ja']
+        return L
 
     def _schritte(self):
         """die Schritte mit Feldern; beim Aendern ohne user (die Art des Geraets bleibt)."""
@@ -2367,6 +2664,8 @@ class AssistentMixin:
         if sid == 'ziel' and self._aendern is None and 'ziel' not in (self._dran or ()) and regeln_koennen(_d(self._g).get('ziel')) and not _d(_d(self._g).get('ziel')).get('fertig_regeln'):   # FRIST_VOR_V1
             v_ = _d(_vs(self._g, self._V).get('ziel')).get('fertig_bis')
             L = [dict(f, vor=FRIST_VOR) if f['id'] == 'fertig_bis' and f.get('vor') == (v_.get('vorgabe') if isinstance(v_, dict) else v_) else f for f in L]
+        heizt = sid == 'ziel' and _heizt_raum(self._g, _vs(self._g, self._V))
+        self.titel = (H_FRAGE, H_UNTER if any(f['id'] == 'nach_raum' for f in L) else H_UNTER_IMMER) if heizt else None   # ELEKTROHEIZUNG_V1: die Seite heisst nach dem, was sie fragt
         self.regeln = sid == 'ziel' and regeln_koennen(_d(self._g).get('ziel'))
         self.still = [f['k'] for f in L if f['id'] == 'leistung' and _zahl(f.get('vor')) and nur_geplant(_vs(self._g, self._V))] if sid == 'schalten' else []   # STILL_V1
         fehler, was = {f['k']: befund[f['id']] for f in L if f['id'] in (befund or {})}, ''
@@ -2416,6 +2715,11 @@ class AssistentMixin:
             if sid == 'schalten' and W.get('fs_status') and (self._urs is None or W['fs_status'] != _d(_d(_d(self._urs[0]).get('schalten')).get('status')).get('entity')):
                 W['_fs_zustaende'] = fs_zustaende(self._lies(W['fs_status']), _d(self._reg).get(W['fs_status']))   # FERNSTART_STATUS_V1
             vorher_vid = (self._g or {}).get('vorlage')
+            if sid == 'user' and 'vorlage' not in F:   # ELEKTROHEIZUNG_V1: hinter dem einen Eintrag steht die Vorlage, die zu den drei Antworten passt
+                self._elektro = (self._elektro or {}) if W.get('vorlage') != ELEKTRO else dict(self._elektro or {}, an=True)
+                self._elektro = self._elektro if self._elektro.get('an') and W.get('vorlage') == ELEKTRO else None
+                if self._elektro:
+                    W['vorlage'] = ELEKTRO_VORLAGE.get((self._elektro.get('wie') or 'raum', self._elektro.get('womit') or 'schalter'), 'stromheizung_raum')
             e_ = W.get('anmelde_schalter')
             if RANG and isinstance(e_, str) and 'anmelde_schalter' not in F and e_ != _d(_d(self._g.get('ziel')).get('anmeldung_helfer')).get('entity'):   # GERAET_WAHL_V2
                 from . import config_flow as _cf
@@ -2443,18 +2747,20 @@ class AssistentMixin:
                 g, F = nimm_aendern(sid, self._g, self._V, L, {f['id']: user_input.get(f['k']) for f in L}, W, F, self._lies, self._urs)
             else:
                 g0 = self._g
-                g, F = NIMM[sid](g0, self._V, W, F)
+                g, F = NIMM[sid](g0, self._V if sid != 'heizart' else self._V0, W, F)
+                if sid == 'heizart' and not F:
+                    self._elektro.update(wie=W.get('h_wie') or 'raum', womit=W['h_womit'], misst=W['h_misst'])
                 if sid == 'schalten' and not F:   # STUFEN_V1 auch beim Anlegen: eine Stufe mehr oder weniger bekommt ihre Schwelle
                     _stufen_angleichen(g0, g, self._V)
             if not F:
-                if sid == 'user' and g.get('vorlage') != vorher_vid:   # MODI: die Vorgabe der Vorlage gilt ab der Wahl
+                if sid in ('user', 'heizart') and g.get('vorlage') != vorher_vid:   # MODI: die Vorgabe der Vorlage gilt ab der Wahl
                     m, V_alt = modus_vorgabe(self._V0.get(g['vorlage'])), self._V
                     self._V = modus_setzen(self._V0, g['vorlage'], m) if m else _kopie(self._V0)
                     if m:
                         g = modus_block(g, self._V0, g['vorlage'], m)
                     if self._g is not None:   # ART_BLEIBT_V1
                         g = art_gewechselt(g, self._g, V_alt, self._V)
-                    self._gezeigt, self._je_modus, self._dran = set(), {}, set()
+                    self._gezeigt, self._je_modus, self._dran = set(), {}, {'user'} if sid == 'heizart' else set()
                 if sid == 'user' and self._an is None:
                     self._name = None   # NAME_FREI_V1: umbenannt gilt der neue Name
                 if sid == 'user' and self._an is not None and self._an['w'] and not _d(g.get('leistung')).get('messung') and leistung_geht(_d(_d(self._lies(self._an['w'])).get('attributes')).get('unit_of_measurement')):
@@ -2499,6 +2805,17 @@ class AssistentMixin:
                     return n.strip()[:NAME_MAX]
         return self._name
 
+    def _registry(self):
+        from . import config_flow as _cf   # erst hier: config_flow bindet diesen Assistenten ein
+        if self._reg is None:
+            ER, DR = _cf.registry(self.hass)
+            G, tk_ = {d['id']: d for d in DR}, _prog.kennungen(self.hass)
+            self._reg = {}
+            for e in ER:
+                d = G.get(e['device_id']) or {}
+                self._reg[e['entity_id']] = {'platt': e.get('platform'), 'eigen': _prog.eigene(self.hass, e['entity_id']), 'tk': tk_.get(e['entity_id']), 'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
+        return self._reg
+
     def _mit_angebot(self, sid, L):
         """GERAET_WAHL_V1: an jedes Feld mit einer Entity (ausser den Reglern neben einer Zahl und den freien Gruenden) die Auswahl mit Wert jetzt; beim ersten Zeigen
         des Schritts vorbelegt, was allein in Frage kommt."""
@@ -2507,13 +2824,7 @@ class AssistentMixin:
             return L
         from . import config_flow as _cf   # erst hier: config_flow bindet diesen Assistenten ein
         Z = _cf.zustaende(self.hass)
-        if self._reg is None:
-            ER, DR = _cf.registry(self.hass)
-            G, tk_ = {d['id']: d for d in DR}, _prog.kennungen(self.hass)
-            self._reg = {}
-            for e in ER:
-                d = G.get(e['device_id']) or {}
-                self._reg[e['entity_id']] = {'platt': e.get('platform'), 'eigen': _prog.eigene(self.hass, e['entity_id']), 'tk': tk_.get(e['entity_id']), 'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
+        self._registry()
         R = self._reg
         neu_da = {f['id'] for f in F} - set(self._gezeigt or ())
         self._gezeigt = set(self._gezeigt or ()) | {f['id'] for f in F}
@@ -2536,7 +2847,9 @@ class AssistentMixin:
                 nah |= {_d(R.get(sicher)).get('geraet')} - {None}
             hat = [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x]
             lab = lambda e: _cf._wahl_label(Z, e) + (' \u00b7 ' + str(R[e]['marke']) if _d(R.get(e)).get('marke') else '')
-            aus[f['id']] = dict(f, vor=v, angebot=[(e, lab(e)) for e in hat + [x for x in A if x not in hat]])
+            wer = {e: schaltet_schon((self._da or []) + self._griffe, {'x': e}, (self._aendern or self._an or {}).get('id')) for e in A} if f['id'].startswith('kontakt_') else {}   # was schon etwas anderes schaltet, steht hinten und sagt es
+            A = sorted((x for x in A if x not in hat), key=lambda e: bool(wer.get(e)))
+            aus[f['id']] = dict(f, vor=v, angebot=[(e, lab(e) + (' \u00b7 schaltet schon \u201e%s\u201c' % _satz.name_klar(wer[e]) if wer.get(e) else '')) for e in hat + A])
         return [aus.get(f['id'], f) for f in L]
 
     async def _weiter(self, sid):
@@ -2550,7 +2863,7 @@ class AssistentMixin:
         for s in SCHRITTE if KURZ else SCHRITTE[SCHRITTE.index(sid) + 1:]:
             if s == sid or self._aendern and s == 'user' or not self._felder(s):
                 continue
-            if KURZ and s in self._dran and s in ('user', 'modus', 'schalten'):   # haengen von keiner spaeteren Seite ab
+            if KURZ and s in self._dran and s in ('user', 'heizart', 'modus', 'schalten'):   # haengen von keiner spaeteren Seite ab
                 continue
             if KURZ and s not in self._nochmal and (s in FEIN or s in self._dran or self._aendern and not self._umgestellt):
                 g, F = self._still(s)
@@ -2570,6 +2883,9 @@ class AssistentMixin:
         if self._aendern:   # WERTE_BLEIBEN_V1: die Seite prueft nur -- eine Umstellung (BEZUG_V1) kommt erst, wenn der Mensch sie sieht und bestaetigt
             return self._g, nimm_aendern(sid, self._g, self._V, L, E, W, F, self._lies, self._urs)[1]
         return NIMM[sid](self._g, self._V, W, F)
+
+    def _frage(self, s):
+        return H_FRAGE if s == 'ziel' and _heizt_raum(self._g, _vs(self._g, self._V)) else FRAGE[s]
 
     def _ww_wie(self):
         if _satz.ruhe_aus(self._g):   # RUHE_AUSFALL_V1
@@ -2664,7 +2980,7 @@ class AssistentMixin:
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
         ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if ueb and g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None   # LADEPUMPE_V1: wird mit uebernommen, also vorher gesagt
         wege = ([(UEBERNEHMEN_WEG, UEBERNEHMEN_TEXT_NIE if nie else UEBERNEHMEN_TEXT)] if ueb else []) + ([] if self._aendern or ueb else [(SPEICHERN, SPEICHERN_TEXT)]) \
-            + [(ZURUECK + s, WA_VORAUS if s == 'ww_speicher' and not _wasser_neu(g, self._V) else ZURUECK_TEXT + (START_WEG if s == 'schutz' and start_zeiten_koennen(g.get('ziel')) else FRAGE[s])) for s in self._schritte()]
+            + [(ZURUECK + s, WA_VORAUS if s == 'ww_speicher' and not _wasser_neu(g, self._V) else ZURUECK_TEXT + (START_WEG if s == 'schutz' and start_zeiten_koennen(g.get('ziel')) else self._frage(s))) for s in self._schritte()]
         if user_input is not None:
             w = user_input.get(WIE_WEITER)
             if isinstance(w, str) and w.startswith(ZURUECK) and w[len(ZURUECK):] in self._schritte():
@@ -2683,7 +2999,7 @@ class AssistentMixin:
         vor = UEBERNEHMEN_WEG if ueb else SPEICHERN if not self._aendern else wege[0][0]
         S = vol.Schema({vol.Required(WIE_WEITER, default=vor): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=w, label=t) for w, t in wege], mode=selector.SelectSelectorMode.LIST))})
-        hinweis = ('**Noch nicht \u00fcbernommen:** %s\n\n' % nein if nein else '') + (HINWEIS_AENDERN if self._aendern else ((HINWEIS_EMPFEHLUNG if nie else HINWEIS_UEBERNEHMEN) + ((HINWEIS_AN_NIE if nie else HINWEIS_AN) % self._an['name'] if self._an else '') if ueb else HINWEIS_ENTWURF))
+        hinweis = ('**Noch nicht \u00fcbernommen:** %s\n\n' % nein if nein else '') + ((HINWEIS_IM_BETRIEB if self._aendern.get('scharf') else HINWEIS_AENDERN) if self._aendern else ((HINWEIS_EMPFEHLUNG if nie else HINWEIS_UEBERNEHMEN) + ((HINWEIS_AN_NIE if nie else HINWEIS_AN) % self._an['name'] if self._an else '') if ueb else HINWEIS_ENTWURF))
         return self.async_show_form(step_id='satz', data_schema=S, description_placeholders={'satz': satz + (LADEPUMPE_PLAN % ww_ if ww_ is not None else ''), 'name': str(g.get('name') or ''), 'hinweis': (womit + '\n\n' if womit else '') + hinweis})
 
     async def _uebernehmen(self, g):
@@ -2708,7 +3024,7 @@ class AssistentMixin:
                     return await self.async_step_satz()
             gid = geraet_id(g.get('name'), set(self._belegt) | belegt_aus(st, getattr(k, 'data', None)))
         if self._aendern and block_md5(fassung_bilden(g)) == block_md5(self._vorher):   # NICHTS_NEU_V1 (22.12.2026): ohne Aenderung kein Auftrag an die App
-            return self.async_abort(reason='geraet_gleich', description_placeholders={'name': str(g.get('name') or '')})
+            return self.async_abort(reason='geraet_gleich', description_placeholders={'name': _satz.name_klar(g.get('name') or '')})
         uid, gilt = (self.context or {}).get('user_id'), ''
         try:
             ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None
@@ -2721,8 +3037,165 @@ class AssistentMixin:
         except HomeAssistantError as x:   # was eingetragen ist, bleibt; der Grund steht ueber dem Satz
             return await self.async_step_satz(None, grund_klar(x).rstrip('.' if gilt else '') + gilt)
         if res.get('ok') is False:
+            if self._aendern and 'ist scharf' in str(res.get('grund')):   # UMSTELLEN_V1: ein anderer Schaltweg gilt nie im laufenden Betrieb
+                self._umst = {'gid': gid, 'g': g, 'an': an, 'task': None, 'aus': None}
+                return await self.async_step_umstellen()
             return await self.async_step_satz(None, grund_klar(res.get('grund')).rstrip('.' if gilt else '') + gilt)
-        return self.async_abort(reason='geraet_empfehlung' if _d(g.get('schalten')).get('art') == 'empfehlung' else 'geraet_test_gilt' if res.get('test_gilt') is True else 'geraet_uebernommen', description_placeholders={'name': str(g.get('name') or '')})
+        return self.async_abort(reason='geraet_empfehlung' if _d(g.get('schalten')).get('art') == 'empfehlung' else 'geraet_geaendert' if res.get('im_betrieb') is True else 'geraet_test_gilt' if res.get('test_gilt') is True else 'geraet_uebernommen', description_placeholders={'name': _satz.name_klar(g.get('name') or '')})
+
+    async def async_step_umstellen(self, user_input=None):
+        """UMSTELLEN_V1 (27.12.2026): das Geraet ist eingeschaltet und soll ueber etwas anderes schalten. Einmal fragen, dann ausschalten, den Rueckzug abwarten und uebernehmen."""
+        if self._umst is None:
+            return await self.async_step_satz()
+        if user_input is not None:
+            return await self.async_step_umstellen_lauf() if user_input.get(UMSTELLEN_JA) is True else await self.async_step_satz()
+        return self.async_show_form(step_id='umstellen', data_schema=vol.Schema({vol.Required(UMSTELLEN_JA, default=False): selector.BooleanSelector()}), description_placeholders={'name': _satz.name_klar(self._umst['g'].get('name') or '')})
+
+    async def _umstellen(self, t):
+        """-> traegt t['aus'] ein: {'ok': True, ...} oder {'grund': Text}. Wirft nie. Was dafuer ausgeht, merkt sich vorher uebernommen.py: Faellt etwas aus (Seite zu, App oder Home Assistant
+        startet neu), schaltet es takt() mit den Werten, die dann gelten, von selbst wieder ein -- oder sagt, dass ein neuer Schalter zuerst seinen Schalt-Test braucht."""
+        from . import uebernommen as _ue   # erst hier: uebernommen bindet gesicht ein
+        sw, an = 'ding_' + t['gid'], t.get('scharf', True)
+        try:
+            von, jetzt = await nutzer_name(self.hass, (self.context or {}).get('user_id')), await _ue.ist_an(self.hass, sw)
+            an = an if jetzt is None else jetzt   # seit die Seite offen ist, kann sie jemand anderswo geschaltet haben: was aus war, bleibt aus
+            if an:
+                await _ue.anhalten(self.hass, {sw: _satz.name_klar(t.get('name') or t['g'].get('name') or '')}, UMSTELLEN_S + _ue.WARTET_S, einzeln=True)
+                res = await schutz_befehl(self.hass, PFAD_SCHARF, {'stellweg': sw, 'scharf': False, 'von': str(von or 'Assistent')[:VON_MAX]})
+                if res.get('ok') is False:   # sie laeuft weiter
+                    await _ue.vergessen(self.hass, [sw])
+                    t['aus'], an = {'grund': grund_klar(res.get('grund'))}, False
+                    return
+            t['aus'] = await self._geraet_senden(t['gid'], t['g'], von, t['an'], self._vorher, UMSTELLEN_S)
+            for gid, g in (t.get('weitere') or ()) if t['aus'].get('ok') is True else ():   # AUFTEILEN_V1: der erste gilt schon und hat den anderen Schalter freigegeben
+                a = await self._geraet_senden(gid, g, von)
+                if a.get('ok') is not True:   # bis der Mensch ihn hinzufuegt, schaltet ihn niemand
+                    t['aus'].setdefault('offen', []).append((g['name'], a['grund']))
+        except HomeAssistantError as x:
+            t['aus'] = t['aus'] or {'grund': grund_klar(x)}
+        except Exception as x:   # noqa: BLE001 -- ohne Ergebnis hinge die Seite
+            LOGGER.exception('Umstellen: %s', sw)
+            t['aus'] = t['aus'] or {'grund': grund_klar('%s: %s' % (type(x).__name__, x))}
+        finally:
+            if an:
+                await self._umst_wieder_an(t, sw, _ue)
+            await self._umst_nachricht(t)
+
+    async def _geraet_senden(self, gid, g, von, an=False, vorher=None, warten_s=0):
+        """ein Geraet uebernehmen; solange die App den alten Schaltweg noch zuruecknimmt, noch einmal -> Antwort mit ok True oder {'grund': Text}. Blieb die Antwort aus, zaehlt, was jetzt dort steht."""
+        bis, ohne = self.hass.loop.time() + warten_s, 0
+        while True:
+            try:
+                res = await motor_befehl(self.hass, PFAD_STANDORT, uebernehmen_body(gid, g, von, an, vorher))
+                if res.get('ok') is not False:
+                    return dict(res, ok=True)
+                nein, stumm = str(res.get('grund')), False
+            except HomeAssistantError as x:
+                nein, stumm = str(x), getattr(x, 'ohne_antwort', False) is True
+                ohne += stumm
+            if ohne and await self._steht_dort(gid, g):   # auch wenn erst der naechste Versuch "inzwischen geaendert" sagt: geaendert haben wir es
+                return {'ok': True}
+            warten = 'R\u00fcckzug' in nein or 'ist scharf' in nein
+            if not (warten and self.hass.loop.time() < bis or stumm and ohne < 3):
+                return {'grund': grund_klar(nein)}
+            await asyncio.sleep(UMSTELLEN_TAKT_S)
+
+    async def _steht_dort(self, gid, g):
+        """steht genau dieser Block schon im Standort der App?"""
+        st = await standort_holen(self.hass)
+        ist = next((_d(x).get('geraet') for x in _l(_d(st.get('overlay')).get('dinge_dazu')) if _d(x).get('id') == gid), None)
+        return ist is not None and block_md5(ist) == block_md5(fassung_bilden(g))
+
+    async def _umst_wieder_an(self, t, sw, ue):
+        """die Aenderung ist durch oder gescheitert: jetzt darf wieder an, was dafuer ausging. Der Grund nennt, was wirklich gilt."""
+        try:
+            an = await ue.weiter_einzeln(self.hass, sw)
+            p = _d((await ue.lesen(self.hass)).get('pause')).get(sw)
+            an = True if _satz.name_klar(t.get('name') or t['g'].get('name') or '') in an else False if p is not None else await ue.ist_an(self.hass, sw)   # nicht mehr gemerkt: sie ist wieder an, oder ein Mensch hat inzwischen selbst geschaltet
+        except Exception:   # noqa: BLE001 -- es bleibt gemerkt
+            LOGGER.exception('Umstellen: %s', sw)
+            an, p = None, None
+        if _d(t['aus']).get('ok') is not True:
+            t['aus'] = {'grund': str(_d(t['aus']).get('grund') or 'Das hat nicht geklappt').rstrip('.') + '. ' + (
+                'Die Automatik l\u00e4uft mit den alten Werten weiter.' if an else 'Ob die Automatik l\u00e4uft, steht in der \u00dcbersicht.' if p is None and an is None
+                else 'Die Automatik ist aus. Schalte sie ein, wenn sie wieder laufen soll.' if p is None or not ue.WIEDER_AN else 'Die Automatik ist noch aus: %s.' % p['grund'].rstrip('.') if p.get('grund')
+                else 'Die Automatik ist noch aus und geht von selbst wieder an, sobald die App bereit ist.')}
+
+    async def _umst_nachricht(self, t):
+        """was nicht geklappt hat, steht auch in den Benachrichtigungen von Home Assistant: vielleicht ist die Seite laengst zu. Zeigt sie es doch, verschwindet die Nachricht wieder (umstellen_fertig)."""
+        a, name = _d(t['aus']), _satz.name_klar(t.get('name') or t['g'].get('name') or '')
+        text = str(a.get('grund') or '') if a.get('ok') is not True else ' '.join('\u201e%s\u201c fehlt noch: %s F\u00fcge ihn \u00fcber \u201eGer\u00e4t hinzuf\u00fcgen\u201c \u2192 \u201eElektroheizung\u201c hinzu.' % (n, x.rstrip('.') + '.') for n, x in _l(a.get('offen')))
+        if not text:   # eine von vorhin gilt nicht mehr
+            await self._umst_notiz(t, 'dismiss')
+        else:
+            await self._umst_notiz(t, 'create', title='\u201e%s\u201c wurde nicht ganz ge\u00e4ndert' % name, message=text)
+
+    async def _umst_notiz(self, t, dienst, **daten):
+        try:
+            await self.hass.services.async_call('persistent_notification', dienst, dict(daten, notification_id=UMST_NOTIZ % t['gid']), blocking=True)
+        except Exception:   # noqa: BLE001 -- die Nachricht haelt nichts auf
+            LOGGER.exception('Umstellen: Nachricht')
+
+    async def _umst_warten(self, t):
+        """UMSTELLEN_V1: nur dieses Warten endet, wenn jemand die Seite schliesst; die Arbeit laeuft zu Ende."""
+        await asyncio.shield(t['arbeit'])
+
+    async def async_step_teilen(self, user_input=None, nein=None):
+        """AUFTEILEN_V1 (27.12.2026): aus einem Geraet mit zwei Heizkoerpern zwei einzelne. self._teil: {'x': Eintrag, 'B': [Block]}, gesetzt vom Menue des Geraets."""
+        B, F = self._teil['B'], {}
+        k, kw = [TEIL_NAME % (i + 1) for i in range(len(B))], [TEIL_WATT % (i + 1) for i in range(len(B))]
+        if user_input is not None:
+            N = [_name_glatt(user_input.get(x)) for x in k]
+            F = {x: 'pflicht' for x, n in zip(k, N) if not n} or {x: 'name_doppelt' for i, (x, n) in enumerate(zip(k, N)) if n.lower() in [y.lower() for y in N[:i]]}
+            WA = [_zahl(user_input.get(x)) for x in kw]
+            F.update({x: 'pflicht' if user_input.get(x) in (None, '') else 'zahl' for x, w in zip(kw, WA) if w is None or not 1 <= w <= 20000})
+            if not F:
+                st = await standort_holen(self.hass)
+                if not st.get('ok'):
+                    nein = grund_klar(st.get('grund'))
+                else:
+                    kern, x, W = (self.hass.data.get(DOMAIN) or {}).get(self._eintrag_id()), self._teil['x'], []
+                    B = [dict(b, name=n) for b, n in zip(teilen(x['block'], self._V0, self._teil['Z'], self._teil['R'], [_ganz(w) for w in WA]), N)]
+                    belegt = set(self._belegt) | belegt_aus(st, getattr(kern, 'data', None)) | {x['id']}
+                    for b in B[1:]:
+                        W.append((geraet_id(b['name'], belegt), b))
+                        belegt.add(W[-1][0])
+                    self._vorher, self._teil['B'] = x['block'], B
+                    self._umst = {'gid': x['id'], 'g': B[0], 'an': x.get('an') is True, 'task': None, 'aus': None, 'scharf': x.get('scharf') is True, 'weitere': W, 'name': x['name']}
+                    return await self.async_step_umstellen_lauf()
+        S, self._an_pflicht = {}, set(k) | set(kw)   # FELD_LEER_V1: Name und Leistung braucht jeder Heizkoerper, die Seite sagt es am Feld
+        for x, y, b in zip(k, kw, B):
+            S[vol.Required(x, default=b['name'])] = selector.TextSelector()
+            S[vol.Optional(y, description={'suggested_value': b['leistung']['w']} if b['leistung']['w'] else None)] = selector.NumberSelector(selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step=1, unit_of_measurement='W'))
+        S = vol.Schema(S)
+        return self.async_show_form(step_id='teilen', data_schema=mit_eingabe(S, F, user_input), errors=F, description_placeholders={
+            'name': _satz.name_klar(self._teil['x']['name']), 'hinweis': '**Das hat nicht geklappt:** %s\n\n' % nein if nein else '', 'teile': '\n'.join('%d. %s' % (i + 1, teil_satz(b, self._lies)) for i, b in enumerate(B))})
+
+    async def async_step_umstellen_lauf(self, user_input=None):
+        t = self._umst
+        if t is None:
+            return await self.async_step_satz()
+        if t['task'] is None:
+            t['arbeit'] = self.hass.async_create_task(self._umstellen(t), 'energiesteuerung umstellen')
+            t['task'] = self.hass.async_create_task(self._umst_warten(t), 'energiesteuerung umstellen warten')
+        if t['task'].done():
+            return self.async_show_progress_done(next_step_id='umstellen_fertig')
+        return self.async_show_progress(step_id='umstellen_lauf', progress_action='umstellen', progress_task=t['task'], description_placeholders={'name': _satz.name_klar(t.get('name') or t['g'].get('name') or '')})
+
+    async def async_step_umstellen_fertig(self, user_input=None):
+        t, self._umst = self._umst, None
+        a = _d(_d(t).get('aus'))
+        if a and (a.get('ok') is not True or a.get('offen')):
+            await self._umst_notiz(t, 'dismiss')   # die Seite sagt es selbst
+        geteilt = 'weitere' in _d(t)
+        if a.get('ok') is not True:
+            return await (self.async_step_teilen if geteilt else self.async_step_satz)(None, a.get('grund') or 'Das hat nicht geklappt. Bitte noch einmal versuchen.')
+        if geteilt:
+            offen = _l(a.get('offen'))
+            return self.async_abort(reason='geraet_teil_fehlt' if offen else 'geraet_geteilt', description_placeholders={
+                'name': str(t['g']['name']), 'namen': ' und '.join('\u201e%s\u201c' % n for n in [t['g']['name']] + [g['name'] for _i, g in t['weitere']]),
+                'fehlt': ' und '.join('\u201e%s\u201c' % n for n, _g in offen), 'grund': ' '.join(dict.fromkeys(x for _n, x in offen))})
+        return self.async_abort(reason='geraet_test_gilt' if a.get('test_gilt') is True else 'geraet_uebernommen', description_placeholders={'name': _satz.name_klar(t['g'].get('name') or '')})
 
 
 class GeraetFlow(AssistentMixin, ConfigSubentryFlow):
