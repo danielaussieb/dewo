@@ -134,7 +134,7 @@ def strom(d, Z):
         v = [_zahl((Z.get(e) or {}).get('state')) for e in d['messung']]
         if all(x is not None for x in v):
             f = [{'kW': 1000.0, 'MW': 1000000.0}.get(((Z.get(e) or {}).get('attributes') or {}).get('unit_of_measurement'), 1.0) for e in d['messung']]   # MESSUNG_KW_V1: auch MW
-            return max(0.0, sum(x * y for x, y in zip(v, f))) / 1000.0, 'gemessen'
+            return max(0.0, sum((abs(x) if len(v) > 1 else x) * y for x, y in zip(v, f))) / 1000.0, 'gemessen'   # mehrere sind Phasen: der Betrag, wegen der Einbaurichtung (wie wp.el_w)
         return None, None   # die Messung ist gerade tot: keine zweite Wahrheit
     if d['kontakte']:
         s = [(Z.get(e) or {}).get('state') for e in d['kontakte']]
@@ -617,7 +617,7 @@ def _fenster_zuerst(V):
     return sorted(V, key=lambda v: (v['stellt'], v['stellt'] and not v['d']['laden']))
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=None):
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=None, ohne=None):
     """Alle Geraete nacheinander nach Rang; jedes sieht nur die Sonne, die das vorige uebrig laesst.
     -> ({id: {wort, naechstes, grund, inhalt_pct, kwh, last, fehler, ...}}, {id: neuer Merker}). last = kWh je Viertel des Plans oder None (nicht dazurechnen).
     scharf(stellweg) -> bool: stellt die App dieses Geraet? Sonst traegt die Last, was es von selbst tut.
@@ -666,24 +666,26 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=
         wort = ein if r['an'][0] else aus
         neu['wort'] = wort if stellt else aus
         M[str(d['id'])] = neu
-        seit = _zeit(neu['seit']); zaehlt = erkennbar(d, Z) and (jetzt - seit).total_seconds() >= PROFIL_TAGE * 86400
+        zt = (ohne.get(str(d['id'])) or ('0' * 24,) * 2) if isinstance(ohne, dict) else ('01'[(jetzt - _zeit(neu['seit'])).total_seconds() >= PROFIL_TAGE * 86400] * 24,) * 2   # ABZUG_AB_V1: die Zeitreihe weiss je Tagesstunde, ob das Lastprofil (Werktag, Wochenende) den Strom noch enthaelt
+        zaehlt = erkennbar(d, Z) and '1' in zt[0] + zt[1]
         S1, r1 = Sv[1:], {k: x[1:] if isinstance(x, list) else x for k, x in r.items()}   # das naechste Viertel hat seinen eigenen Satz
         ruhe_ = 'das Thermostat heizt gerade nicht, die App stellt nichts' if ruhig else None
         A[d['id']] = {'wort': wort, 'naechstes': ein if len(r['an']) > 1 and r['an'][1] else aus, 'grund': ruhe_ or _grund(d, Sv, r, n_plan) + knapp, 'naechster_grund': ruhe_ or _grund(d, S1, r1, n_plan - 1) + knapp, 'stellweg': d['stellweg'], 'bauart': d['bauart'], 'kw': d['kw'],
                       'inhalt_pct': int(round(100.0 * x0 / d['voll_kwh'])), 'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1),
                       'fehlt_kwh_48h': round(rl['fehlt_kwh'], 1), 'bedarf_quelle': d['je_k_quelle'], 'kw_je_k': round(d['je_k'], 4), 'stellt': stellt, 'gezaehlt': zaehlt,
                       'wieder': w_['wieder'].isoformat() if w_ is not None else None,
-                      'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': _voraus(d, Sv, r, n_plan) if stellt and not ruhig else []}
+                      'last': [x if zt[s['ab'].weekday() >= 5][s['ab'].hour] == '1' else 0.0 for s, x in zip(Sv, rl['kwh'][:n_plan])] if zaehlt else None, 'voraus': _voraus(d, Sv, r, n_plan) if stellt and not ruhig else []}
     return A, M
 
 
 def abzug(anlage, Z, schon=(), heim=None, jetzt=None):
     """fuer die Grundlast: [(Name, W, wie)] je Geraet, dessen Strom getrennt steht. schon = Entities, die dort bereits abgezogen werden. Ein Nachtspeicher ohne
     Messung, der nach der Rechnung voll ist, zieht nichts mehr."""
-    r = []; m = None
+    r = []; m = None; schon = set(schon)
     for d in geraete(anlage):
         if any(e in schon for e in d['messung']):
             continue
+        schon.update(d['messung'])   # zwei Geraete an einem Zaehler: nur einmal
         kw, wie = strom(d, Z)
         if kw is None:
             if d['messung'] or d['kontakte']:
@@ -833,6 +835,7 @@ def selbsttest():
     ck('geraete: nach Rang, ohne Befund und ohne waerme', [d['id'] for d in geraete(an)] == ['b', 'a'] and geraete(An()) == [])
     ck('Grundlast: Schalter mit Nennleistung', [(n, w) for n, w, _ in abzug(an, {'switch.a': zd('on')})] == [('x', 3000.0), ('zwei', 3000.0)])
     ck('Grundlast: Schalter zu, Nachtstrom gesperrt: nichts abziehen', abzug(An(a=_block('speicher', laden=[['22:00', '06:00']])), {'switch.a': zd('on')}, (), None, j)[0][1] == 0.0 and abzug(An(a=_block('speicher', laden=[['22:00', '06:00']])), {'switch.a': zd('on')}, (), None, j.replace(hour=23))[0][1] == 3000.0)
+    ck('Grundlast: zwei Heizungen an einem Zaehler: einmal abgezogen; Phasen zaehlen mit ihrem Betrag', [w for _n, w, _ in abzug(An(a=mess, b=mess), {'sensor.w': zd(2000)})] == [2000.0] and strom(dict(lesen('a', mess), messung=['p', 'q', 'r']), {'p': zd(700), 'q': zd(-700), 'r': zd(600)})[0] == 2.0, abzug(An(a=mess, b=mess), {'sensor.w': zd(2000)}))
     ck('Grundlast: unlesbar ist None, schon Abgezogenes nicht doppelt', abzug(An(a=zwei), {}) == [('zwei', None, 'unlesbar')] and abzug(An(a=mess), {'sensor.w': zd(5)}, ('sensor.w',)) == [])
     # rechnen
     Z = {'switch.a': zd('on'), 'sensor.t': zd(20.0)}
@@ -844,6 +847,11 @@ def selbsttest():
     A2, M2 = rechnen(geraete(an), Z, alt_, j, S, 0.08, 192, lambda s: False)
     ck('nicht gestellt: die Last ist das, was sie von selbst tun', A2['a']['last'][0] > 0 and not A2['a']['stellt'] and M2['a']['wort'] == 'aus' and abs(sum(A2['a']['last']) - sum(A['a']['last'])) > 0)
     Ax, _ = rechnen([kl], {'climate.a': zd('heat', temperature=20, current_temperature=20)}, alt_, j, S, 0.08, 192); ck('ohne erkennbaren Strom keine Last', Ax['k']['last'] is None and not Ax['k']['gezaehlt'])
+    JA_, NE_ = '1' * 24, '0' * 24; fr_ = dt.timedelta(days=(4 - j.weekday()) % 7); Sf_ = [dict(s_, ab=s_['ab'] + fr_) for s_ in S]   # ab einem Freitag
+    vo_, wo_, wt_ = (rechnen(geraete(an), Z, {}, j + fr_, Sf_, 0.08, 192, ohne={'a': o_})[0]['a'] for o_ in ([JA_, JA_], [NE_, JA_], [JA_, NE_])); we_ = [s_['ab'].weekday() >= 5 for s_ in Sf_[:192]]
+    ck('ABZUG_AB_V1: gezaehlt wird, was nicht mehr im Lastprofil steckt, je Werktag und Wochenende', vo_['gezaehlt'] and any(we_) and not all(we_) and wo_['last'] == [x_ if w_ else 0.0 for x_, w_ in zip(vo_['last'], we_)] and wt_['last'] == [0.0 if w_ else x_ for x_, w_ in zip(vo_['last'], we_)] and wo_['last'] != wt_['last'], we_.count(True))
+    ab_ = rechnen(geraete(an), Z, {}, j + fr_, Sf_, 0.08, 192, ohne={'a': ['0' * 12 + '1' * 12] * 2})[0]['a']['last']; ck('... und je Tagesstunde', ab_ == [x_ if s_['ab'].hour >= 12 else 0.0 for x_, s_ in zip(vo_['last'], Sf_)] and ab_ != vo_['last'] and any(ab_))
+    ck('... sonst nicht, auch wenn es lange eingerichtet ist', [rechnen(geraete(an), Z, alt_, j, S, 0.08, 192, ohne=o_)[0]['a']['last'] for o_ in ({'a': [NE_, NE_]}, {})] == [None, None])
     An_, _ = rechnen(geraete(an), Z, {}, j, S, 0.08, 192); ck('frisch eingerichtet: der Strom steckt noch im Lastprofil und kommt nicht dazu', An_['a']['last'] is None and not An_['a']['gezaehlt'] and An_['a']['kwh_48h'] > 5)
     for zu_ in ('off', 'cool'):
         Ao, _ = rechnen([kl], {'climate.a': zd(zu_, temperature=20, current_temperature=20, hvac_action='idle')}, alt_, j, S, 0.08, 192)
@@ -1077,7 +1085,8 @@ MUTANTEN = (
     ('fuellt ausserhalb des Fensters', "offen = wie == 'gemessen' or erlaubt(d['laden'], jetzt)", 'offen = True'),
     ('Kuehlen als Heizen', "and not ruht(d, Z) and not weg:", 'and not weg:'),
     ('Last trotz Thermostat aus', "if v['ruhig'] else mit_urlaub(", 'if False else mit_urlaub('),
-    ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'),
+    ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'), ('was die Zeitreihe weiss, zaehlt nicht', "if isinstance(ohne, dict) else", "if False else"), ('Werktag und Wochenende vertauscht', "x if zt[s['ab'].weekday() >= 5]", "x if zt[s['ab'].weekday() < 5]"), ('nur die Tagesart', "[s['ab'].hour] == '1'", "[0] == '1'"),
+    ('Phasen mit Vorzeichen', '(abs(x) if len(v) > 1 else x)', 'x'), ('ein Zaehler, zwei Abzuege', "        schon.update(d['messung'])", "        pass"),
     ('Wort trotz nicht gestellt', "neu['wort'] = wort if stellt else aus", "neu['wort'] = ein"),
     ('gemessener Bedarf ohne Reserve', "sicher=SICHER if d['bauart']", "sicher=1.0 if d['bauart']"),
     ('Raum-Masse nicht mitskaliert', "voll_kwh=d['voll_kwh'] * (f if", "voll_kwh=d['voll_kwh'] * (1.0 if"),

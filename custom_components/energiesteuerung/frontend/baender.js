@@ -174,6 +174,10 @@ export function gebuendelt(L) {
 class EnergiesteuerungBaender extends HTMLElement {
   static fehler = false;  // die Lage ist rot: die Seite klappt "Anhalten und Automatik" auf
   static lage = null;   // KOPF_OBEN_V1: der Satz oben im Block, die Seite zeigt ihn auch in ihrer Kopfzeile
+  static _da = new Set();
+  static _wasser = null;
+  static get wasser() { return this._wasser; }   // SEITE_KOMPAKT_V1: das Modul wasser.js; kommt es nach dem Plan an, zeichnen die offenen Baender neu
+  static set wasser(m) { if (m === this._wasser) return; this._wasser = m; for (const b of this._da) if (b._d) b._zeichnen(); }
   static zeigt = false;   // true, sobald die App einen Stand geliefert hat: dann braucht die Seite keine eigene Statuszeile mehr
   constructor() {
     super();
@@ -202,9 +206,18 @@ class EnergiesteuerungBaender extends HTMLElement {
   _nutztBilden() {
     const E = this._hass.entities || {}, eigen = Object.keys(E).filter((x) => E[x] && E[x].platform === "energiesteuerung");
     this._schutzId = eigen.find((x) => E[x].translation_key === "not_aus");
-    return Array.from(new Set(eigen.concat(this._d ? this._d.zeilen.flatMap((z) => alle(z.mess).concat(z.schalter || [])) : [])));
+    return Array.from(new Set(eigen.concat(this._d ? this._d.zeilen.flatMap((z) => alle(z.mess).concat(z.schalter || [], this._wwFuehler(z) || [])) : [])));
   }
   get hass() { return this._hass; }
+  // SEITE_KOMPAKT_V1: das Warmwasser im Plan (Feld wasser) -- Worte und Kurve kommen aus wasser.js (static wasser, von der Seite gesetzt)
+  set plan(p) { const neu = p !== this._planP; this._planP = p && typeof p === "object" ? p : null; if (neu && this._d) this._zeichnen(); }
+  _ww(z) { const m = EnergiesteuerungBaender.wasser; return m ? m.ausPlan(this._planP, z.id) : null; }
+  _wwFuehler(z) { const d = ((this.anzeige && this.anzeige.dinge) || []).find((x) => x && x.geraet === z.id), c = d && d.rollen && d.rollen.c; return (c && c.entity_id) || ""; }
+  _wwWort(x, g) {   // "55 Grad, reicht bis 20:30"; was die Zeile zu melden hat (Stoerung, angehalten), geht vor
+    const f = this._wwFuehler(x.z), st = f && (this._hass.states || {})[f], t = st ? zahlAus(st.state) : NaN, w = EnergiesteuerungBaender.wasser.worte(g).wort;
+    const c = isFinite(t) ? Math.round(t) + "\u00a0\u00b0C" : st ? "Messwert fehlt" : typeof g.t_c === "number" ? (g.t_quelle === "gemessen" ? "" : "etwa ") + Math.round(g.t_c) + "\u00a0\u00b0C" : "";
+    return [x.t ? "l\u00e4dt" : x.z.gesperrt ? "gesperrt" : "", c, w].filter(Boolean).join(" \u00b7 ");
+  }
   set achse(a) { this._achse = a && a.breite > 0 && a.T1 > a.T0 ? a : null; this._zeichnen(); }
   get achse() { return this._achse; }
   set zeiger(t) {
@@ -269,12 +282,14 @@ class EnergiesteuerungBaender extends HTMLElement {
   }
   get leer() { return !this._d && !!(this._alt || this._fehler); }   // die App liefert (noch) nichts: der Zeitstrahl behaelt dann seine einfachen Balken
   connectedCallback() {
+    EnergiesteuerungBaender._da.add(this);
     this._uhr = window.setInterval(() => { if (document.visibilityState === "visible") this.laden(); }, NEU_MS);
     document.addEventListener("visibilitychange", this._sicht);
     if (window.ResizeObserver) { this._ro = new ResizeObserver(() => { const b = this.clientWidth; if (b && Math.abs(b - this._breite) > 1 && !this._achse) this._zeichnen(); }); this._ro.observe(this); }
     this.laden();
   }
   disconnectedCallback() {
+    EnergiesteuerungBaender._da.delete(this);
     window.clearInterval(this._uhr);
     document.removeEventListener("visibilitychange", this._sicht);
     if (this._ro) this._ro.disconnect();
@@ -295,7 +310,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (this._nochmal) { this._nochmal = false; this.laden(); }   // was gerade gelesen wurde, ist von vor dem Umschalten
   }
   async _verlauf() {
-    const h = this._hass, E = Array.from(new Set(this._d.zeilen.flatMap((z) => alle(z.mess)))), jetzt = Date.now();
+    const h = this._hass, E = Array.from(new Set(this._d.zeilen.flatMap((z) => alle(z.mess).concat(this._wwFuehler(z) || [])))), jetzt = Date.now();
     if (!E.length || (jetzt - this._verlaufUm < VERLAUF_MS && E.every((e) => e in this._roh) && !(this._ohne || []).some((e) => h.states[e]))) return;   // eine Entity, die hass eben noch nicht trug, wird nachgeholt
     const T0 = Math.floor((jetzt - VOR) / SLOT) * SLOT, n = Math.ceil((jetzt - T0) / SLOT), roh = {}, von = { start_time: new Date(T0).toISOString(), end_time: new Date(jetzt).toISOString() };
     try {
@@ -372,16 +387,23 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (unklar) for (const x of Z) { x.plan = x.voll = []; if (x.z.zustand === "ok") x.z = Object.assign({}, x.z, { zustand: "unklar" }); }
     for (const x of Z) if (x.z.zustand === "ok" && x.z.mess && x.t === null) x.z = Object.assign({}, x.z, { zustand: "unklar" });   // kein Messwert: kein gruener Haken
     for (const x of Z) x.wort = this._wort(x.z, x.t, x.plan[0], g.b < 340);
+    const W = Z.filter((x) => (x.ww = this._ww(x.z)));   // SEITE_KOMPAKT_V1: das Warmwasser steht zuerst, gleich unter der Akkukurve
+    for (const x of W) {
+      if (W.length === 1) x.z = Object.assign({}, x.z, { name: "Warmwasser", geraetename: x.z.name });
+      if ((x.z.zustand === "ok" || x.z.zustand === "zeigt") && !x.z.wort) x.wort = this._wwWort(x, x.ww);
+    }
+    if (W.length) Z.sort((a, b) => (b.ww ? 1 : 0) - (a.ww ? 1 : 0));
     const sc = this._systemcheck() || (unklar ? { art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" } : null);
-    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, this._offen, this._mehr, this._legende]);
+    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, this._offen, this._mehr, this._legende]);
     if (sig === this._sig) return;
     this._sig = sig;
     const wurzel = this.shadowRoot, fk = wurzel.activeElement && wurzel.activeElement.getAttribute("data-k");
     const k = el("div", "b-karte" + (g.schmal ? " schmal" : ""));
     k.style.setProperty("--l", g.l + "px"); k.style.setProperty("--r", g.r + "px");
-    k.appendChild(this._kopf(d, sc));
+    const ko = this._kopf(d, sc), ruhig = /^(ok|zeigt)$/.test(ko.getAttribute("data-art"));   // SEITE_KOMPAKT_V1: ist nichts zu melden, steht der Satz schon in der Zeile ganz oben
+    if (!ruhig || !d || g.eigen) k.appendChild(ko);
     if (d) {
-      const still = (x) => (x.z.zustand === "ok" || x.z.zustand === "zeigt" || x.z.zustand === "unklar") && x.z.platz !== "hausakku" && ((KREIS[x.z.platz] && !x.plan.length) || (!x.war.length && !x.plan.length && (x.z.mess ? x.t === "" : true)));
+      const still = (x) => (x.z.zustand === "ok" || x.z.zustand === "zeigt" || x.z.zustand === "unklar") && !x.ww && (x.z.platz === "hausakku" ? !g.eigen && !x.plan.length : (KREIS[x.z.platz] && !x.plan.length) || (!x.war.length && !x.plan.length && (x.z.mess ? x.t === "" : true)));   // SEITE_KOMPAKT_V1: der Hausakku ohne Band steht bei den weiteren, seine Kurve ist direkt darueber
       const vorn = Z.filter((x) => !still(x)), rest = Z.filter(still), feld = el("div", "b-feld");
       this._feld = feld;
       const sk = g.eigen ? this._skala(g) : this._leiste(g);
@@ -559,6 +581,12 @@ class EnergiesteuerungBaender extends HTMLElement {
       box.appendChild(e);
     };
     box.setAttribute("data-rolle", "detail");
+    const ww = x.ww, WM = EnergiesteuerungBaender.wasser;   // SEITE_KOMPAKT_V1
+    if (ww) {
+      const f = this._wwFuehler(z), R = (f && this._roh[f]) || [], mess = R.map((v, i) => [this._T0 + (i + 0.5) * SLOT, v]);
+      const s = WM.kurve({ g: ww, mess: mess, war: war.filter((w) => w[2] !== "zieht"), plan: plan, T0: g.T0, T1: g.T1, jetzt: j, l: g.l, r: g.r, b: g.b, je: g.schmal ? 12 : 6 });
+      if (s) { const h = el("div", "b-kurve"); h.appendChild(s); box.appendChild(h); }
+    }
     const vp = (z.vorplan || []).map((p) => [p[0] * 1000, p[1] * 1000]), fertig = war.filter((w) => !(t && w === war[war.length - 1] && j - w[1] < 2 * SLOT)), l = fertig[fertig.length - 1], L = z.letzte || [];
     if (l && z.platz !== "hausakku") {
       const nah = vp.filter((p) => p[0] < l[1] + 3 * STUNDE && p[1] > l[0] - 3 * STUNDE), gr = L.find((q) => q.grund && Math.abs(q.um * 1000 - l[1]) < 15 * 60000);
@@ -567,11 +595,19 @@ class EnergiesteuerungBaender extends HTMLElement {
     } else if (vp.length && !war.length && war.gemessen > 0.9) r("Zuletzt", "nichts", "Geplant war " + spanne(vp[0][0], vp[vp.length - 1][1], j) + ". Es kam anders.");
     else if (z.platz === "hausakku" && L.length) r("Zuletzt", tag(L[0].um * 1000, j) + " " + hm(L[0].um * 1000), "Der Akku " + L[0].satz + ".", L[0].grund ? L[0].grund + "." : "");
     const sn = z.schalter && ((((this._hass.states || {})[z.schalter] || {}).attributes || {}).friendly_name || z.schalter);
-    r("Jetzt", (wort || ZWORT[z.zustand]).replace(/^bitte /, "Bitte "), sn ? "Der Schalter \u201e" + sn + "\u201c in Home Assistant ist aus. Einschalten, dann steuert die App es wieder." : z.grund && z.grund.toLowerCase() !== String(wort).toLowerCase() ? z.grund.replace(/\.$/, "") + "." : "", z.folge, z.tun);
+    if (!ww || z.folge || z.tun || sn || z.gesperrt || (z.zustand !== "ok" && z.zustand !== "zeigt")) r("Jetzt", (wort || ZWORT[z.zustand]).replace(/^bitte /, "Bitte "), sn ? "Der Schalter \u201e" + sn + "\u201c in Home Assistant ist aus. Einschalten, dann steuert die App es wieder." : z.grund && z.grund.toLowerCase() !== String(wort).toLowerCase() ? z.grund.replace(/\.$/, "") + "." : "", z.folge, z.tun);
     const dauer = (k) => war.reduce((q, w) => q + (w[2] === k ? w[1] - w[0] : 0), 0);
     if (t === "zieht" || dauer("zieht") > dauer("laeuft")) r("Hinweis", "", "Gemessen wird nur, wie viel Strom das Ger\u00e4t zieht, " + (war.length ? "in den letzten 24 Stunden h\u00f6chstens " : "gerade ") + war.hoch + " W. Ob eine Heizung gerade heizt, ist daran nicht zu erkennen.");   // ZIEHT_STROM_V1
     const p = plan[0], ok = this._d.plan && this._d.plan.ok && !this._unklar;
-    if (z.zustand === "hand") r("Geplant", "", z.wort === "Automatik aus" ? "Nichts, solange die Automatik aus ist." : "Nichts, solange es " + (z.wort || "aus") + " ist."); else
+    if (ww && ok && z.zustand !== "hand") {   // SEITE_KOMPAKT_V1: Satz, Legionellen und Verbrauch in den Worten von wasser.js
+      const n = (Array.isArray(ww.laeufe) ? ww.laeufe : []).find((q) => q && !q.legionellen && Date.parse(q.bis) > j), a = n ? Date.parse(n.ab) : 0;
+      if (n && !ww.fehler) r("Geplant", a <= j ? "jetzt bis " + (tag(Date.parse(n.bis), j) === "heute" ? "" : tag(Date.parse(n.bis), j) + " ") + hm(Date.parse(n.bis)) : spanne(a, Date.parse(n.bis), j), WM.womit(n).replace(/^./, (q) => q.toUpperCase()) + ".", plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + "." : "", WM.warmZeiten(ww));
+      else r("Geplant", "", WM.satz(ww), WM.warmZeiten(ww));
+      const l = WM.legionellen(ww), v = WM.gelernt(ww);
+      if (l) { r("Legionellen", l.frist, l.text); if (l.rot) box.lastChild.classList.add("b-rot"); }
+      if (v) r("Verbrauch", "", v);
+      if (z.geraetename) r("Ger\u00e4t", "", z.geraetename);
+    } else if (z.zustand === "hand") r("Geplant", "", z.wort === "Automatik aus" ? "Nichts, solange die Automatik aus ist." : "Nichts, solange es " + (z.wort || "aus") + " ist."); else
     if (!ok) r("Geplant", "", "Gerade gibt es keinen aktuellen Plan.");
     else if (p && p[2] === "anheizen") {   // das Fenster ist der Abbrand: angeheizt wird an seinem Anfang
       const ab = (t) => (tag(t, j) === "heute" ? "um " : tag(t, j) + " um ") + hm(t);
@@ -667,6 +703,9 @@ class EnergiesteuerungBaender extends HTMLElement {
       .schmal .b-nm { z-index: 1; } .schmal .b-nt, .schmal .b-rest-text { background: var(--card-background-color, #fff); padding-right: 6px; } .schmal .b-rest-text { z-index: 1; line-height: 40px; right: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
       .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: min(240px, 62vw); } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
       .schmal .b-zeile.b-kurz { height: 44px; } .schmal .b-pfeil { line-height: 36px; } .schmal .b-rest .b-pfeil { line-height: 42px; } .schmal .b-rest-text { left: 36px; }
+      .b-kurve { margin: 0 -14px 4px -44px; } .schmal .b-kurve { margin-left: -12px; } .b-kurve svg { display: block; max-width: 100%; } .b-kurve text { font-size: 12px; fill: var(--secondary-text-color, #55616d); } .b-rot b { color: var(--error-color, #c62828); }
+      .ww-gitter { stroke: var(--divider-color, #d5dbe1); } .ww-nun { fill: var(--secondary-background-color, #f1f3f6); opacity: .7; } .ww-war { fill: #1f77b4; opacity: .35; } .ww-wird { fill: #1f77b4; opacity: .16; } .ww-jetzt { stroke: var(--primary-text-color, #1f2933); stroke-width: 2; }
+      .ww-ist, .ww-soll { fill: none; stroke: #e0733c; stroke-width: 2.5; stroke-linejoin: round; } .ww-soll { stroke-dasharray: 5 4; }
       .b-ganz { display: block; padding: 4px 0 6px; font-weight: 600; overflow-wrap: anywhere; }
       .b-det { padding: 2px 14px 14px 44px; } .schmal .b-det { padding-left: 12px; }
       .b-dz { display: grid; grid-template-columns: 90px 1fr; padding: 7px 0; border-top: 1px solid var(--divider-color, #eef1f4); } .b-dz:first-child { border-top: 0; } .b-dz b { font-weight: 600; }

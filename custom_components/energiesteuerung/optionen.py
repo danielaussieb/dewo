@@ -150,7 +150,7 @@ JA_ZURUECK = 'Ja, zur\u00fccksetzen'
 ANGABEN_SEITE = 6   # ANGABEN_THEMA_V1 (23.12.2026): mehr Zahlen auf einmal liest niemand -- dann zuerst das Thema
 THEMA_FRAGE = 'Zu welchem Teil?'
 ANGABEN_THEMA = {'netz': 'Strom', 'pv': 'Photovoltaik (PV)', 'hausakku': 'Hausakku', 'zusatzakku': 'Zusatzakku', 'haus': 'Haus und Heizung', 'waermepumpe': 'W\u00e4rmepumpe', 'puffer': 'Pufferspeicher',
-                 'warmwasser': 'Warmwasser', 'heizstab': 'Heizstab', 'solarthermie': 'Solarthermie', 'holzkessel': 'Holzkessel'}
+                 'warmwasser': 'Warmwasser', 'heizstab': 'Heizstab', 'solarthermie': 'Solarthermie', 'holzkessel': 'Holzkessel', 'heizkessel': 'Heizkessel oder Fernw\u00e4rme'}
 
 
 def angabe_thema(q):
@@ -227,6 +227,8 @@ def evcc_vorschlag(daten):
 # MELDER_ZIELE_V1 (20d, fuer den Melder der Integration): wer bekommt Meldungen aufs Handy -- entry.options['melder_ziele'] = [Dienst der Domaene notify, nur mobile_app_*]
 MELDER = True   # Rueckweg: sed -i 's/^MELDER = True/MELDER = False/' optionen.py -- dann kein Menuepunkt (der Melder meldet nur in Home Assistant)
 MELDER_SCHLUESSEL = 'melder_ziele'
+AUTOS_LADESTAND = True   # AUTOS_V1; Rueckweg: False, dann kein Menuepunkt
+AUTOS_SOC = 'autos_soc'   # entry.options['autos_soc'] = {Kennung des Autos in evcc: Sensor}; Leser: gesicht.autos_dazu
 MELDER_PRAEFIX = 'mobile_app_'
 
 
@@ -1053,6 +1055,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             m_.append('zugaenge')
         if MELDER:   # MELDER_ZIELE_V1
             m_.append('meldungen')
+        if AUTOS_LADESTAND and await self._autos_laden():   # AUTOS_V1: nur, wo evcc Autos kennt
+            m_.append('autos_soc')
         if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
             res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
             um_ = await self.hass.async_add_executor_job(os.path.getmtime, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
@@ -2156,6 +2160,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 self._ang_gemessen = {_kern.GEMESSEN_VOR + k_: v_ for k_, v_ in (await _v.puffer_hoechst(self.hass, S['wahl'].get('puffer.oben_c'), el if isinstance(el, list) else [el] if el else [])).items()}
                 if 'fossil' in str((st.get('antworten') or {}).get(_kern.HEIZ_WAHL_ID)):   # nach dem alten Fragebaum eingerichtet: das Hausbild kennt Gas, Oel oder Pellet daneben nicht
                     self._ang_gemessen.pop(_kern.GEMESSEN_VOR + 'puffer_meist_c', None)
+            if any((q['platz'], q['kennwert']) == ('holzkessel', 'ladung_kwh') for q in Q):   # KESSEL_V1
+                from . import vergangenheit as _v
+                self._ang_gemessen.update({_kern.GEMESSEN_VOR + k_: v_ for k_, v_ in (await _v.fuellung(self.hass, S['wahl'].get('kessel.volllast_h'))).items()})
         Q, KW = self._ang
         if not Q:
             return self._fertig('F\u00fcr deine Anlage fragt die Einrichtung keine Angaben ab.')
@@ -2169,6 +2176,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         fehler, satz = {}, []
         if user_input is None:   # LADEZIEL_GEMESSEN_V1: ohne Angabe gleich sagen, was gemessen ist; was dort steht, wurde beim Eintragen gefragt
             satz = ['- %s: %s.' % (q['text'], t_) for q in Q if (q['platz'], q['kennwert']) == ('waermepumpe', 'ziel_c') and jetzt(q) is None for t_ in [_kern.ladeziel_gemessen(None, dict(alles, **self._ang_gemessen), self._ang_antw)] if t_]
+            satz += ['- %s: %s.' % (q['text'], t_) for q in Q if (q['platz'], q['kennwert']) == ('holzkessel', 'ladung_kwh') and jetzt(q) is None for t_ in [_kern.fuellung_gemessen(None, dict(alles, **self._ang_gemessen))] if t_]   # KESSEL_V1
         if user_input is not None:
             neu, gr, leer, best, weg = {}, {}, [], [], []
             for q in Q:
@@ -2428,6 +2436,46 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_show_form(step_id='meldungen', data_schema=vol.Schema({vol.Optional('handys', default=[x for x in alt if x in dict(W)]): selector.SelectSelector(
             selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=d, label=t) for d, t in W], multiple=True, mode=selector.SelectSelectorMode.LIST))}),
             description_placeholders={'anzahl': str(len(W))})
+
+    # ---------------------------------------------------------------- AUTOS_V1: der Ladestand je Auto
+    async def _autos_laden(self):
+        """-> [{id, name}] der Autos, die evcc der App nennt; [] ohne. Ein Gast ohne Namen zaehlt nicht."""
+        from . import gesicht as _g
+        try:
+            async with asyncio.timeout(3):   # das Menue wartet nie lange auf eine App, die haengt
+                a = _d((await _g.plan_holen(self.hass)).get('autos')).get('autos')
+        except Exception:   # noqa: BLE001 -- das Menue bleibt immer erreichbar, dann ohne diesen Punkt
+            return []
+        return [{'id': x['id'], 'name': str(x.get('name') or x['id'])} for x in a or [] if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id']]
+
+    def _soc_auswahl(self, alt):
+        """jeder Sensor in Prozent, der ein Ladestand sein kann (Klasse battery oder ohne Klasse), nichts von der App selbst; der gewaehlte bleibt waehlbar, auch wenn er gerade fehlt."""
+        from homeassistant.helpers import entity_registry as _er
+        eigen = {e.entity_id for e in _er.async_get(self.hass).entities.values() if e.platform == DOMAIN}
+        return sorted({z.entity_id for z in self.hass.states.async_all('sensor') if z.attributes.get('unit_of_measurement') == '%' and z.attributes.get('device_class') in (None, 'battery') and z.entity_id not in eigen} | ({alt} if alt else set()))
+
+    async def async_step_autos_soc(self, user_input=None):
+        """je Auto eine Seite mit einem freiwilligen Feld; gespeichert wird nach der letzten."""
+        if not AUTOS_LADESTAND:
+            return self._nein('ausgeschaltet')
+        if getattr(self, '_soc', None) is None:
+            L = await self._autos_laden()
+            if not L:
+                return self._nein('Die App kennt gerade kein Auto mit Namen. Lege es im Programm deiner Wallbox an, dann kannst du hier seinen Ladestand w\u00e4hlen.')
+            self._soc = {'autos': L, 'nr': 0, 'neu': {k: v for k, v in _d(self.config_entry.options.get(AUTOS_SOC)).items() if isinstance(v, str)}}
+        S = self._soc
+        if user_input is not None:
+            i, w = S['autos'][S['nr']]['id'], user_input.get('ladestand')
+            S['neu'].pop(i, None)
+            if isinstance(w, str) and w:
+                S['neu'][i] = w
+            S['nr'] += 1
+            if S['nr'] >= len(S['autos']):
+                return self.async_create_entry(title='', data=dict(self.config_entry.options, **{AUTOS_SOC: S['neu']}))
+        a = S['autos'][S['nr']]; alt = S['neu'].get(a['id'])
+        return self.async_show_form(step_id='autos_soc', data_schema=vol.Schema({vol.Optional('ladestand', description={'suggested_value': alt} if alt else None):
+            selector.EntitySelector(selector.EntitySelectorConfig(include_entities=self._soc_auswahl(alt)))}), description_placeholders={'auto': a['name'], 'nr': str(S['nr'] + 1), 'von': str(len(S['autos']))},
+            last_step=S['nr'] + 1 == len(S['autos']))
 
     # ---------------------------------------------------------------- ZUGANG_APP_V1: Zugaenge ohne Datei
     async def async_step_zugaenge(self, user_input=None):

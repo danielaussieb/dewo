@@ -77,7 +77,7 @@
 #   einer: keine Vorgabe-Adresse, FEHLER-Zeile, rc 1); ein gescheitertes Senden ist rc 1 wie die Ablage im Schatten. Preise bleiben SCHATTEN_PREIS_V1.
 #   Ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) zeichengleich (Gleich-Gate ein/claude/melden_gleich.py). Rueckweg: ein --zurueck e5512a.
 
-import os, sys, json, math, csv, glob, datetime as dt
+import os, sys, json, math, csv, glob, hashlib, time, datetime as dt
 import requests
 from basis import anlage as basis_anlage   # ROLLEN_ZR_V1 (nur B)
 def _rolle(schluessel):   # ROLLEN_ZR_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
@@ -266,15 +266,6 @@ def budget_ab_jetzt(reihe, batt, basis_grid, zusatz_w=2000.0, max_kwh=40.0):
         else:
             hi = mitte
     return round(lo, 1)
-
-def geraet_check(reihe, batt, basis_grid, kwh, watt):
-    """EIN Geraet (kwh bei watt, Start JETZT) exakt pruefen: Re-Simulation statt
-    Schwellwert. gratis = die Export-Stunden des Laufs decken es praktisch allein."""
-    n = max(1, int(round(kwh / (watt / 1000.0))))
-    if _resim(reihe, batt, watt, n)['grid_kwh'] > basis_grid + 1e-6:
-        return 'heute nicht - morgen wieder Sonne'
-    exp = sum(r.get('export_kwh', 0.0) for r in reihe[:n])
-    return 'jetzt gratis (Ueberschuss)' if exp >= kwh * 0.9 else 'ok - laeuft ueber die Batterie'
 
 def tage_aus_pv(pv_wh, jetzt, quelle, profil, tage_max=8):
     """SAUNA_WOCHE_V1: -> (tage {'JJJJ-MM-TT': [24 x kW]}, status, profil_kw {'werktag'|'wochenende': [24 x kW]}). Wirft nie.
@@ -467,25 +458,32 @@ def hoch_ab(alt, ungemessen, jetzt):
     ok = isinstance(alt, (int, float)) and not isinstance(alt, bool) and 0 < alt <= jetzt
     return jetzt if ungemessen or not ok else alt
 
-def profil_rechnen(werte):
-    """[(schluessel, W, urlaub: False, True oder 'hand')] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
-    Ohne Urlaubsstunden = LERN_BUCHUNG_V1. Rein."""
+def im_median(werte):
+    """[(schluessel, W, urlaub: False, True oder 'hand')] -> ({schluessel: [Index in werte]}, was profil_rechnen in den Median nimmt, sortiert die Schluessel mit Rueckfall). Rein."""
     alle, ohne = {}, {}
-    for k, w, u in werte:
-        alle.setdefault(k, []).append(w)
+    for i, (k, _w, u) in enumerate(werte):
+        alle.setdefault(k, []).append(i)
         if not u:
-            ohne.setdefault(k, []).append(w)
-    profil = {}; rueck = []
+            ohne.setdefault(k, []).append(i)
+    rueck = []
     for k, vals in alle.items():
         v = ohne.get(k) or []
         if len(v) < URLAUB_MIN_WERTE and len(v) < len(vals):
-            v = [w for q, w, u in werte if q == k and u != 'hand'] or vals; rueck.append(k)   # LERN_AUSNAHME_V1: von Hand Ausgenommenes nur, wenn es sonst nichts gibt
-        v = sorted(v)
+            v = [i for i in vals if werte[i][2] != 'hand'] or vals; rueck.append(k)   # LERN_AUSNAHME_V1: von Hand Ausgenommenes nur, wenn es sonst nichts gibt
+        alle[k] = v
+    return alle, sorted(rueck)
+
+def profil_rechnen(werte):
+    """[(schluessel, W, urlaub: False, True oder 'hand')] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
+    Ohne Urlaubsstunden = LERN_BUCHUNG_V1. Rein."""
+    alle, rueck = im_median(werte); profil = {}
+    for k, N in alle.items():
+        v = sorted(werte[i][1] for i in N)
         m = min(v[len(v) // 2], PROFIL_KAPPE_W)   # Median = robust
         if len(v) >= PROFIL_HOCH_N:   # LAST_HOCH_V1
             m = max(m, min(v[len(v) // 3], PROFIL_MAX_W))
         profil[k] = round(m, 0)
-    return profil, sum(1 for _k, _w, u in werte if u), sorted(rueck)
+    return profil, sum(1 for _k, _w, u in werte if u), rueck
 # --- /URLAUB_LERN_V1 ---
 
 # --- KALTSTART_ZR_V1 (14.11.2026, EW3 par. 3 T3; Kopf oben) ---
@@ -507,8 +505,14 @@ VERLAUF_TEXT = 'Verlauf fehlt'
 PROFIL_ALT_TAGE = 14.0   # so lange nichts Neues gelernt: gesagt wird es auch, wenn einzelne Werte kommen (nach einer neuen Datenbank dauert es vier Tage)
 LUECKE_TAGE = 3.0   # der Cache haelt 26 h, eine neue Datenbank hat nach ein bis zwei Stunden den ersten Wert
 PROFIL_MIN_ZEILEN = 100
+ANGABE_N0 = 12.0   # ANGABE_NACH_V1: so viele gemessene Stunden wiegt die Angabe des Standorts
 STARTPROFIL_N0 = 3.0
 ANGABE_BEREICH = {'grundlast_w': (50.0, 5000.0), 'jahresverbrauch_kwh': (500.0, 50000.0)}
+LAST_MITTEL = None   # ANGABE_NACH_V1: [mittlere Last in W, Stunden], gemessen ab einem vollen Tag; lastprofil() setzt es
+LAST_OHNE = None   # ABZUG_AB_V1: {Geraet: [Werktag, Wochenende]}, je Tagesstunde '1', wenn das benutzte Lastprofil seinen Strom nicht mehr enthaelt (ohne_rechnen); None ohne solches Geraet
+ABZUG_LUECKE_S = 2 * 3600.0
+VOR_SPAETER = False   # VORGESCHICHTE_V1: der Verlauf antwortete nicht, bald noch einmal fragen
+VOR_VERWORFEN = False   # VORGESCHICHTE_V1: die eigenen Stunden widersprechen dem Verlauf
 LAST_QUELLE = 'OK: gemessen'   # das Attribut last_quelle des Plan-Sensors (Status der Lastreihe); kaltstart()/angabe_fuellen() setzen es
 
 def _angabe_gut(v, lo, hi):
@@ -569,6 +573,139 @@ def startprofil_mischen(profil, n_je, angabe_w, n0=STARTPROFIL_N0):
                 out[k] = round(a * m + (1.0 - a) * angabe_w, 0)
     return out
 
+def mittel_tag(werte):
+    """[(schluessel, W, urlaub)] -> [mittlere Last in W, Stunden] je Tagesstunde gemittelt, dann ueber den Tag, ohne Urlaub; None, solange eine Tagesstunde fehlt. Rein."""
+    je = {}
+    for (_we, h), w, u in werte:
+        if not u:
+            je.setdefault(h, []).append(w)
+    if len(je) < 24:
+        return None
+    return [round(sum(sum(x) / len(x) for x in je.values()) / 24.0, 1), sum(len(x) for x in je.values())]
+
+def angabe_nachziehen(angabe_w, mittel):
+    """ANGABE_NACH_V1 (27.12.2026, Echtfall zweites Haus: angegeben 270 W, gemessen im ersten Tag 575 W; der Plan sah den Akku zwei Tage lang viel zu voll): ab einem vollen Tag Messung zieht das
+    gemessene Mittel (mittel_tag) die Angabe nach, Anteil gemessen n / (n + ANGABE_N0). Rein."""
+    if not mittel:
+        return angabe_w
+    a = mittel[1] / (mittel[1] + ANGABE_N0)
+    return a * mittel[0] + (1.0 - a) * angabe_w
+
+def nachgezogen(w, txt):
+    """-> (die Angabe, mit LAST_MITTEL nachgezogen, der Text dazu)."""
+    n = angabe_nachziehen(w, LAST_MITTEL)
+    return (n, '%s, mit dem Gemessenen nachgezogen auf %d W' % (txt, round(n))) if abs(n - w) >= 1.0 else (w, txt)
+
+def _kurz(x):
+    return hashlib.md5(json.dumps(x, sort_keys=True, default=str).encode('utf-8')).hexdigest()[:10]
+
+def _abschnitte(x, ab):
+    """die Abschnitte [[von, bis], ..] eines Merkers, die nach ab enden; was keiner ist (Datei beschaedigt), faellt weg. Rein."""
+    gut = lambda y: isinstance(y, (list, tuple)) and len(y) == 2 and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in y)
+    return [list(y) for y in (x if isinstance(x, list) else ()) if gut(y) and y[1] > ab]
+
+def abzug_merken(alt, G, da, jetzt, bekannt=frozenset):
+    """ABZUG_AB_V1 (27.12.2026): seit wann zieht grundlast.py den Strom eines Geraets vom Hausverbrauch ab? alt {Schluessel: [[von, bis], ..]} (Epoche), G = grundlast.geraete_abgezogen(), da(Entity) -> meldet sie sich?
+    Schweigt der Zaehler laenger als ABZUG_LUECKE_S, steckt der Strom so lange wieder im Hausverbrauch: ein neuer Abschnitt. Der Schluessel traegt die Zaehler (gekuerzt: eine Kennung kann eine Adresse enthalten).
+    Aendern sie sich, entscheidet bekannt() -> {_kurz(Entity)} der Sensoren, die sich melden: misst der alte noch, war es der falsche, und der Strom steckt noch im Lastprofil; schweigt er oder war es ein Schalter, wurde er
+    umbenannt, getauscht oder kam der Zaehler dazu, und es gilt weiter, was war. Rein."""
+    neu = {}
+    for i, E, schon in G:
+        h = [_kurz(e) for e in E]; k = i + '|' + ','.join(h); I = _abschnitte(alt.get(k), jetzt - 22 * 86400)
+        if k not in alt:
+            for a in alt:
+                if a.split('|')[0] == i and not (set(a.split('|')[-1].split(',')) - set(h)) & set(bekannt()):
+                    I = _abschnitte(alt[a], jetzt - 22 * 86400)
+        if schon:
+            I = [[0.0, jetzt]]
+        elif all(da(e) for e in E):
+            if I and jetzt - I[-1][1] <= ABZUG_LUECKE_S:
+                I[-1][1] = jetzt
+            else:
+                I.append([jetzt, jetzt])
+        neu[k] = I
+    return neu
+
+def ohne_rechnen(M, werte, zeiten):
+    """ABZUG_AB_V1 -> {Geraet: [Werktag, Wochenende]}, je 24 Zeichen, eines je Tagesstunde: '1', wenn sein Strom nicht mehr im Lastprofil steckt, der Plan ihn also dazurechnen muss. Das Profil ist der Median je
+    (Wochenende, Stunde): er ist heraus, sobald unter den Stunden, die darin zaehlen (im_median: ohne Urlaub), die mit Abzug in der Mehrzahl sind. werte wie bei profil_rechnen, zeiten [(Epoche, aus dem Verlauf
+    gerechnet)] dazu: dort fehlen diese Geraete von selbst. Fehlt eine Stunde einer Tagesart ganz, gilt die der anderen, sonst ob gerade abgezogen wird. Rein."""
+    A = im_median(werte)[0]; r = {}
+    for k, I in M.items():
+        mit = lambda t, vor: vor or any(a <= t and t + 3600 <= b + 900 for a, b in I)
+        x = {q: '01'[2 * sum(1 for i in N if mit(*zeiten[i])) > len(N)] for q, N in A.items()}
+        r[k.split('|')[0]] = [''.join(x.get((we, h)) or x.get((not we, h)) or '01'[bool(I)] for h in range(24)) for we in (False, True)]
+    return r
+
+def abzug_stand():
+    """ABZUG_AB_V1 -> die Merker aus abzug.json, auf jetzt gebracht und wieder geschrieben; {} ohne solches Geraet. Wirft nie."""
+    try:
+        import grundlast
+        G = grundlast.geraete_abgezogen(grundlast.standort_lesen().get('schon') or ())
+        if not G:
+            return {}
+        try:
+            with open(ABZUG_DATEI, encoding='utf-8') as f:
+                alt = json.load(f)['je']
+        except (OSError, ValueError, KeyError, TypeError):
+            alt = {}
+        M = abzug_merken(alt if isinstance(alt, dict) else {}, G, lambda e: (S.get(e) or {}).get('state') not in (None, 'unavailable', 'unknown'), dt.datetime.now().timestamp(), lambda: {_kurz(e) for e, z in S.items() if e.startswith('sensor.') and z.get('state') not in (None, 'unavailable', 'unknown')})
+        try:
+            with open(ABZUG_DATEI + '.neu', 'w', encoding='utf-8') as f:
+                json.dump({'fassung': 'ABZUG_AB_V1', 'je': M}, f); f.flush(); os.fsync(f.fileno())
+            os.replace(ABZUG_DATEI + '.neu', ABZUG_DATEI)
+        except OSError as x:   # Platte voll oder nur lesbar: dieser Lauf weiss es trotzdem
+            sys.stderr.write('%s HINWEIS ABZUG_AB_V1: Merker nicht geschrieben (%s)\n' % (_uhr(), type(x).__name__))
+        return M
+    except Exception as x:   # noqa: BLE001 -- dann zaehlt der Plan die Geraete wie frueher ab dem elften Tag
+        sys.stderr.write('%s HINWEIS ABZUG_AB_V1: kein Merker (%s)\n' % (_uhr(), type(x).__name__))
+        return {}
+
+def sonne_hoch(ts, lat, lon):
+    """hoechste Sonnenhoehe der Stunde ab ts (Epoche) in Grad, auf etwa ein Grad: der Verlauf von Home Assistant kennt sie nicht. Rein."""
+    h = -90.0
+    for x in (ts, ts + 1800, ts + 3600):
+        u = dt.datetime.fromtimestamp(x, UTC); n = u.timetuple().tm_yday; b = 2 * math.pi * (n - 81) / 364.0
+        zeit_ = u.hour + u.minute / 60.0 + lon / 15.0 + (9.87 * math.sin(2 * b) - 7.53 * math.cos(b) - 1.5 * math.sin(b)) / 60.0
+        de, la, w = math.radians(23.45 * math.sin(b)), math.radians(lat), math.radians(15.0 * (zeit_ - 12.0))
+        h = max(h, math.degrees(math.asin(math.sin(la) * math.sin(de) + math.cos(la) * math.cos(de) * math.cos(w))))
+    return h
+
+VOR_FRIST_S = 20.0    # so lange nach der ersten Frage an die Statistik darf noch einmal gefragt werden
+VOR_MIN_H = 48        # VORGESCHICHTE_V1: erst ab zwei Tagen Vorgeschichte
+VOR_JUNG_S = 3 * 3600.0   # solange die eigenen Stunden zur Gegenprobe fehlen (oder der Verlauf nicht antwortete), gilt das Profil nur so lange
+VOR_FERTIG_TAGE = 14  # so viele eigene Tage im Profil, dann braucht es keine Vorgeschichte mehr; davor holt sie nach, was beim ersten Mal nicht ging
+VOR_PROBE_H = 6       # so viele eigene Stunden pruefen sie, sobald es sie gibt
+def vorgeschichte_rechnen(stat, S_, spec, einheit, erst, eigen, ort_=None, sonne=()):
+    """VORGESCHICHTE_V1: stat {Entity: {Stunde (Epoche): Mittel}} + S_ (grundlast.standort_lesen) -> [{'start': ms, 'mean': W}] vor der ersten eigenen Stunde erst: der Hausverbrauch, wie ihn grundlast.py jede
+    Minute rechnet, aus den Stundenmitteln von Netz, Sonne, Akku und den Geraeten, die er abzieht. Eine Stunde, in der etwas fehlt, faellt weg. eigen {Stunde: W} ist die Gegenprobe: weicht die
+    Rechnung dort ueber die Haelfte der Zeit ab, gilt nichts davon -> None. sonne = [Entity der PV]: ein Wechselrichter schweigt nachts, aber an einem Tag ganz ohne Wert von ihm wurde er noch
+    nicht aufgezeichnet, der Tag faellt weg. Rein."""
+    import grundlast
+    from basis import norm as _norm
+
+    tag = lambda t: ort(dt.datetime.fromtimestamp(t, UTC)).date()
+    hell = [{tag(t) for t, x in (stat.get(e) or {}).items() if x is not None} for e in sonne]
+
+    def stunde(t):
+        if any(tag(t) not in h for h in hell):
+            return None
+        um = dt.datetime.fromtimestamp(t + 1800, UTC).isoformat()
+        Z = {e: {'entity_id': e, 'state': repr(float(x[t])), 'attributes': einheit.get(e) or {}, 'last_updated': um, 'last_reported': um, 'last_changed': um} for e, x in stat.items() if x.get(t) is not None}
+        Z.update({e: z for e, z in _norm.zustaende_dazu(Z, spec).items() if z.get('state') not in ('unavailable', 'unknown', None)})
+        if ort_:
+            g = sonne_hoch(t, *ort_); Z['sun.sun'] = {'state': 'above_horizon' if g > -1.0 else 'below_horizon', 'attributes': {'elevation': g}}
+        r = grundlast.rechne(S_, basis_anlage.umkehren_zustaende(Z), dt.datetime.fromtimestamp(t, UTC)); s = str(r.get('status') or '')
+        return None if r['w'] is None or 'AUSFALL' in s or 'SPITZE' in s else float(r['w'])
+    alle = sorted({t for x in stat.values() for t in x})
+    vor = [(t, w) for t, w in ((t, stunde(t)) for t in alle if t < erst) if w is not None]
+    if len(vor) < VOR_MIN_H:
+        return []
+    ab = sorted(abs(w - eigen[t]) - max(100.0, 0.25 * eigen[t]) for t, w in ((t, stunde(t)) for t in sorted(eigen)[1:]) if w is not None)
+    if len(ab) >= VOR_PROBE_H and ab[len(ab) // 2] > 0:
+        return None
+    return [{'start': t * 1000.0, 'mean': w} for t, w in vor]
+
 def n_im_median(werte):
     """[(schluessel, W, urlaub)] -> {schluessel: Zahl der Stunden, die profil_rechnen in den Median nimmt} (ohne Urlaub, ausser es blieben
     weniger als URLAUB_MIN_WERTE). Rein."""
@@ -608,10 +745,12 @@ def profil_status(vorweg, bis, grund=''):
 
 def profil_weiter(vorweg, letzt, grund):
     """KALT_WEITER_V1: -> (profil, meta) aus dem zuletzt gemessenen Lastprofil oder None (keines da oder kaputt). letzt: juengster Messwert der Statistik oder None."""
+    global LAST_OHNE, LAST_MITTEL
     d = profil_datei(PROFIL_DATEI)
     p = {tuple(json.loads(k)): float(v) for k, v in (d.get('profil') or {}).items() if _angabe_gut(v, 0.0, PROFIL_MAX_W)}
     if not p:
         return None
+    LAST_MITTEL = d.get('mittel'); LAST_OHNE = (d.get('ohne') or {}) if os.path.exists(os.path.join(os.path.dirname(PROFIL_DATEI), 'abzug.json')) else None   # ABZUG_AB_V1: was dieses Profil enthaelt, nicht was die Statistik von jetzt sagt
     bis = _bis(d, PROFIL_DATEI) or 0
     alt_ = dt.datetime.now().timestamp() - bis > PROFIL_ALT_TAGE * 86400
     return p, '%s, KALT_WEITER_V1: %s' % (PROFIL_QUELLE, profil_status(vorweg or luecke_text(max(bis, letzt or 0), sofort=alt_), bis, grund))
@@ -623,10 +762,12 @@ def kaltstart(profil, werte, rows, letzt=None):
     n_zeilen = sum(1 for r in rows if r.get('mean') is not None); vorweg = ''
     if st(PROFIL_QUELLE) is None or rows and not n_zeilen:
         vorweg = '%s (%s) . ' % (QUELLE_TOT_TEXT, PROFIL_QUELLE)
-    w_ = profil_weiter(vorweg, letzt, 'die Langzeitstatistik hat nur %d Stunden (gemessen ab %d)' % (n_zeilen, PROFIL_MIN_ZEILEN))
+    vom_verlauf = bool(VOR_VERWORFEN and profil_datei(PROFIL_DATEI).get('vor_h'))   # das alte Profil stammt aus dem Verlauf, den die eigenen Stunden gerade widerlegt haben: dann lieber die Angabe
+    w, txt = angabe_lesen() if vom_verlauf else (None, '')
+    w_ = profil_weiter(vorweg, letzt, 'die Langzeitstatistik hat nur %d Stunden (gemessen ab %d)' % (n_zeilen, PROFIL_MIN_ZEILEN)) if w is None else None
     if w_:
         return w_
-    w, txt = angabe_lesen()
+    w, txt = (w, txt) if vom_verlauf else angabe_lesen()
     if w is None:
         if txt == 'keine Angabe':
             _kein_profil('weder Historie (%d Stunden Langzeitstatistik, gemessen ab %d) noch Angabe des Standorts (Kennwert grundlast_w oder '
@@ -634,6 +775,7 @@ def kaltstart(profil, werte, rows, letzt=None):
         _kein_profil('zu wenig Historie (%d Stunden Langzeitstatistik, gemessen ab %d) und die Angabe des Standorts gilt nicht: %s' % (
             n_zeilen, PROFIL_MIN_ZEILEN, txt))
     n_je = n_im_median(werte)
+    w, txt = nachgezogen(w, txt)
     p = startprofil_mischen(profil, n_je, w)
     n_gem = sum(1 for k in p if n_je.get(k) and k in profil)
     LAST_QUELLE = ('ZU WENIG: %sStartprofil aus der Angabe des Standorts (%s), %d von 48 Schluesseln teils gemessen (%d Stunden Langzeitstatistik, '
@@ -651,6 +793,7 @@ def angabe_fuellen(profil, meta):
     w, txt = angabe_lesen()
     if w is None:
         return profil, meta
+    w, txt = nachgezogen(w, txt)
     p = dict(profil)
     for k in fehlt:
         p[k] = round(w, 0)
@@ -923,13 +1066,15 @@ def selftest():
             and all(hoch_ab(x_, False, 900.0) == 900.0 for x_ in (None, 'x', True, 0, -5, 901.0, float('nan'), [1])))
         # das echte lastprofil() mit gestellter Statistik: 21 Tage lang jede Stunde 6 kW
         _q = open(os.path.abspath(__file__), encoding='utf-8').read(); _q = _q[_q.index('\ndef lastprofil():'):_q.index('\nPROFIL, PROFIL_META = lastprofil()')]
+        _ab0 = {}   # ABZUG_AB_V1
+        _vor0 = lambda *_r: []   # VORGESCHICHTE_V1
         _jz = dt.datetime.now().timestamp(); _pf = os.path.join(_td, 'lastprofil.json')
         def _lp(ab_, ungem):
             if ab_ is None:
                 if os.path.exists(_pf): os.remove(_pf)
             else:
                 with open(_pf, 'w') as f_: f_.write(ab_ if isinstance(ab_, str) else json.dumps({'hoch_ab': _jz - ab_ * 86400, 'meta': 'm', 'profil': {'[true, 1]': 1.0}}))
-            g_ = dict(globals(), PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: ungem, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''),
+            g_ = dict(globals(), vorgeschichte=_vor0, abzug_stand=lambda: _ab0, rollen_sig=lambda: 'r', PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: ungem, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''),
                       ws_call=lambda m_, z_: {'sensor.q': [{'start': (_jz - h_ * 3600) * 1000, 'mean': 6000.0} for h_ in range(504, 0, -1)]})
             exec(_q, g_)
             return set(g_['lastprofil']()[0].values()), json.load(open(_pf))['hoch_ab']
@@ -946,11 +1091,11 @@ def selftest():
         _gut = json.dumps({'version': PROFIL_VERSION, 'buchung_sig': '//', 'meta': 'm', 'profil': {'[true, 1]': 7.0}})
         chk('Lastprofil: leere, abgerissene oder fremde Datei -> neu gerechnet statt kein Plan', all(_heil(x_) for x_ in ('', '{"meta": "x", "pro', '[]', _gut.replace('[true, 1]', 'x'), _gut.replace('7.0', 'null'), _gut.replace('"m"', '1'))))
         with open(_pf, 'w') as f_: f_.write(_gut)
-        _g = dict(globals(), PROFIL_DATEI=_pf, laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''))
+        _g = dict(globals(), vorgeschichte=_vor0, abzug_stand=lambda: _ab0, rollen_sig=lambda: 'r', PROFIL_DATEI=_pf, laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''), ausnahme_tage=lambda: (set(), ''))
         exec(_q, _g)
         chk('Lastprofil: frische ganze Datei kommt aus dem Cache', _g['lastprofil']() == ({(True, 1): 7.0}, 'm (cache)'))
         # KALT_WEITER_V1: das echte lastprofil() samt kaltstart() und angabe_fuellen(), wenn die Statistik fehlt, die Quelle aussetzt oder der Verlauf nicht antwortet
-        def _kw(n_, tot, alt, mean=300.0, angabe=600.0, wirft=None, seit_h=0, kopf=None, tage=40):
+        def _kw(n_, tot, alt, mean=300.0, angabe=600.0, wirft=None, seit_h=0, kopf=None, tage=40, verw=False):
             def _ws(m_, zeit=30):
                 g_['frist'] = zeit
                 if wirft:
@@ -963,9 +1108,9 @@ def selftest():
                 os.utime(_pf, (_jz - tage * 86400,) * 2)
             _da = lambda: (open(_pf).read(), os.path.getmtime(_pf)) if os.path.exists(_pf) else None
             v_ = _da()
-            g_ = dict(globals(), PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''),
+            g_ = dict(globals(), vorgeschichte=_vor0, abzug_stand=lambda: _ab0, rollen_sig=lambda: 'r', PROFIL_DATEI=_pf, PROFIL_QUELLE='sensor.q', laden_ungemessen=lambda: False, buchung_lesen=lambda: ([], '', ''), urlaub_lesen=lambda: ([], '', ''),
                       ausnahme_tage=lambda: (set(), ''), ws_call=_ws, st=lambda e_, d_=None: d_ if tot else '300', fehler=lambda t_: None,
-                      angabe_lesen=lambda: (angabe, 'grundlast_w' if angabe else 'keine Angabe'), LAST_QUELLE='OK: gemessen')
+                      angabe_lesen=lambda: (angabe, 'grundlast_w' if angabe else 'keine Angabe'), LAST_QUELLE='OK: gemessen', VOR_VERWORFEN=verw)
             exec(_kq, g_)
             try:
                 p_, m_ = g_['angabe_fuellen'](*g_['lastprofil']())
@@ -980,6 +1125,9 @@ def selftest():
             and _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . Startprofil aus der Angabe') and _k[1] in _k[2])
         _k, _k2 = _kw(48, True, None), _kw(48, False, None)
         chk('Kaltstart weiter: Quelle tot nach 48 Stunden -> dieselbe Mischung wie mit lebender Quelle', _k[0] == _k2[0] and len(set(_k[0].values())) > 1 and _k2[1].startswith('ZU WENIG: Startprofil') and _k[1] == _k2[1].replace('ZU WENIG: ', 'ZU WENIG: Verbrauch nicht gemessen (sensor.q) . '))
+        _k = [_kw(12, False, _alt, angabe=a_, kopf={'vor_h': v_}, verw=True, tage=2) for v_, a_ in ((0, 600.0), (0, None), (474, 600.0), (474, None))]
+        chk('Kaltstart weiter: Verlauf verworfen -> ein ganz gemessenes Profil gilt weiter, eines aus dem Verlauf nur ohne Angabe (nie ohne Plan)', _k[0][0] == _k[1][0] == _k[3][0] == _altp and all('gilt weiter' in _k[i_][1] for i_ in (0, 1, 3))
+            and 'Startprofil aus der Angabe' in _k[2][1] and _kw(12, False, None, angabe=None, verw=True)[0] is None)
         _k = _kw(50, False, None, mean=None)
         _k2, _k3 = _kw(400, False, _alt, mean=None), _kw(400, False, _alt, mean=None, tage=2)
         chk('Kaltstart weiter: Zeilen ohne einen Wert -> die Angabe oder das alte Profil, das nie leer ueberschrieben wird', set(_k[0].values()) == {600.0} and 'Verbrauch nicht gemessen' in _k[1]
@@ -989,6 +1137,9 @@ def selftest():
         _k, _k2 = _kw(90, False, _alt, kopf={'bis': _jz - 15 * 86400}), _kw(90, False, _alt, kopf={'bis': _jz + 9e7}, tage=1)
         chk('Kaltstart weiter: seit zwei Wochen nichts gelernt, obwohl Werte kommen -> der Status sagt es; eine Zeit in der Zukunft zaehlt nicht', _k[1].startswith('ZU WENIG: Verlauf fehlt . das Lastprofil vom ')
             and _k2[1].startswith('ZU WENIG: das Lastprofil vom %s gilt weiter' % ort(dt.datetime.fromtimestamp(_jz - 86400, UTC)).strftime('%d.%m.%Y')))
+        _vor0 = lambda *_r: [{'start': (_jz - (h_ + 30) * 3600) * 1000, 'mean': 700.0} for h_ in range(450, 0, -1)]
+        _k = _kw(30, False, None); _kd = json.load(open(_pf)); _vor0 = lambda *_r: []
+        chk('VORGESCHICHTE_V1: mit 450 Stunden davor gilt am zweiten Tag das gemessene Profil statt der Angabe; die Datei nennt sie', set(_k[0].values()) == {700.0} and _k[1] == 'OK: gemessen' and _kd['vor_h'] == 450 and _kd['rollen'] == 'r' and _kd['vor_bald'] is False and _kd['ohne'] is None)
         _k = _kw(0, True, _alt)
         chk('Kaltstart weiter: Quelle tot, Profil schon gemessen -> es gilt weiter', _k[0] == _altp and _k[1].startswith('ZU WENIG: Verbrauch nicht gemessen (sensor.q) . das Lastprofil vom %s gilt weiter . die Langzeit' % _vom))
         _k, _k2, _k3 = _kw(0, False, _alt), _kw(0, False, _alt, tage=2), _kw(0, False, _alt, tage=2, kopf={'bis': _jz - 17 * 86400})
@@ -1061,9 +1212,79 @@ def selftest():
     chk('Kaltstart: 48 Schluessel; n 3 -> halb gemessen (750), ohne Messung die Angabe', len(_m) == 48 and _m[(False, 5)] == 750.0 and _m[(True, 5)] == 600.0)
     chk('Kaltstart: der Anteil gemessen waechst mit n (1 -> 675, 9 -> 825)', startprofil_mischen({(False, 5): 900.0}, {(False, 5): 1}, 600.0)[(False, 5)] == 675.0
         and startprofil_mischen({(False, 5): 900.0}, {(False, 5): 9}, 600.0)[(False, 5)] == 825.0)
+    _tw = lambda h, w, u=False: ((False, h), w, u)
+    _t1 = [_tw(h, 900.0 if 11 <= h < 16 else 500.0) for h in range(24)]; _mw = (5 * 900.0 + 19 * 500.0) / 24.0
+    chk('ANGABE_NACH_V1: ab einem vollen Tag zieht das gemessene Mittel die Angabe nach (24 h -> zwei Drittel), davor nicht', abs(angabe_nachziehen(270.0, mittel_tag(_t1)) - (2 * _mw + 270.0) / 3.0) < 0.1
+        and mittel_tag(_t1[:23]) is None and mittel_tag([]) is None and angabe_nachziehen(270.0, None) == 270.0)
+    chk('ANGABE_NACH_V1: je Tagesstunde gemittelt (die doppelte Nacht wiegt nicht doppelt), Urlaub zaehlt nicht', abs(angabe_nachziehen(270.0, mittel_tag(_t1 + [_tw(h, 500.0) for h in range(8)])) - (32 * _mw + 12 * 270.0) / 44.0) < 0.1
+        and mittel_tag([_tw(h, 100.0, True) for h in range(24)]) is None and mittel_tag(_t1 + [_tw(h, 90.0, True) for h in range(24)]) == mittel_tag(_t1))
     _K5 = (False, 5)
     chk('Kaltstart: n zaehlt die Stunden im Median (3 Alltag + 4 Urlaub -> 3; 2 Alltag + 4 Urlaub -> 6)',
         n_im_median([(_K5, 1.0, False)] * 3 + [(_K5, 1.0, True)] * 4) == {_K5: 3} and n_im_median([(_K5, 1.0, False)] * 2 + [(_K5, 1.0, True)] * 4) == {_K5: 6})
+    import grundlast as _glz
+    import tempfile
+    # ABZUG_AB_V1: _mo ist Montag, der 4. Januar 2027, 0 Uhr UTC
+    _mo = 1799020800.0; _kb = 'b|' + _kurz('sensor.b'); _kc = 'b|' + _kurz('sensor.c'); _GA = [('b', ['sensor.b'], False)]; _A1 = abzug_merken({}, _GA, lambda e: True, _mo); _A2 = abzug_merken(_A1, _GA, lambda e: True, _mo + 3600); _A3 = abzug_merken(_A2, _GA, lambda e: False, _mo + 7200)
+    chk('ABZUG_AB_V1: seit wann abgezogen wird; eine kurze Luecke zaehlt nicht, eine lange beginnt neu, ein berichtigter Zaehler auch, Altes faellt weg', _A1 == {_kb: [[_mo, _mo]]} and _A2 == {_kb: [[_mo, _mo + 3600]]} and _A3 == _A2
+        and abzug_merken(_A2, _GA, lambda e: True, _mo + 90000)[_kb] == [[_mo, _mo + 3600], [_mo + 90000, _mo + 90000]] and abzug_merken(_A2, [('b', ['sensor.c'], False)], lambda e: False, _mo + 3600, lambda: {_kurz('sensor.b')}) == {_kc: []}
+        and abzug_merken(_A2, _GA, lambda e: False, _mo + 23 * 86400) == {_kb: []})
+    chk('ABZUG_AB_V1: was am Platz des Geraets (Heizstab) schon immer abgezogen wird, gilt von Anfang an', abzug_merken({}, [('b', ['sensor.b'], True)], lambda e: False, _mo) == {_kb: [[0.0, _mo]]})
+    _st = lambda a, b: [_mo + 3600.0 * h for h in range(a, b)]; _I = lambda a, b=1000: {_kb: [[_mo + 3600.0 * a, _mo + 3600.0 * b]]}
+    chk('ABZUG_AB_V1: umbenannt oder getauscht (den alten Zaehler gibt es nicht mehr): es gilt weiter; an einem anderen Geraet nicht', abzug_merken(_A2, [('b', ['sensor.c'], False)], lambda e: True, _mo + 4000, lambda: {_kurz('sensor.c')}) == {_kc: [[_mo, _mo + 4000]]}
+        and abzug_merken(_A2, [('c', ['sensor.c'], False)], lambda e: False, _mo + 4000, lambda: set()) == {'c|' + _kurz('sensor.c'): []})
+    _A5 = {'b|' + _kurz('p1') + ',' + _kurz('p2'): [[_mo, _mo + 3600]]}; chk('ABZUG_AB_V1: von drei Phasen gab es zwei schon: kommt eine dazu, ist der alte Zaehler nicht weg und nicht falsch', list(abzug_merken(_A5, [('b', ['p1', 'p2', 'p3'], False)], lambda e: True, _mo + 4000, lambda: {_kurz(e) for e in ('p1', 'p2', 'p3')}).values()) == [[[_mo, _mo + 4000]]])
+    chk('ABZUG_AB_V1: ein beschaedigter Merker heilt', [abzug_merken({_kb: x_}, _GA, lambda e: True, _mo)[_kb] for x_ in ('x', [[None, None]], [['a', 1]], [3], {}, None, [[_mo - 60, _mo - 30], 'y'])] == [[[_mo, _mo]]] * 6 + [[[_mo - 60, _mo]]])
+    def _or(I_, T_, vor=(), url=()):   # je Stunde ein Wert, die Tagesstunden in UTC
+        Q_ = [(t, True) for t in vor] + [(t, False) for t in T_]; U_ = [dt.datetime.fromtimestamp(t, UTC) for t, _v in Q_]
+        return ohne_rechnen(I_, [((u.weekday() >= 5, u.hour), 300.0, t in url) for u, (t, _v) in zip(U_, Q_)], Q_)['b']
+    _ja, _ne = '1' * 24, '0' * 24
+    chk('ABZUG_AB_V1: heraus ist der Strom, sobald in einer Tagesstunde mehr Werte mit als ohne Abzug liegen (Beginn nach einem Tag, eine angefangene Stunde zaehlt nicht)', [_or(_I(24), _st(0, n))[0] for n in (24, 48, 53, 72)] == [_ne, _ne, '1' * 5 + '0' * 19, _ja]
+        and _or(_I(24.5), _st(0, 72))[0] == '0' + '1' * 23 and _or(_I(24, 71.7), _st(0, 72))[0] == _ja[1:] + '0' and _or(_I(24, 71.8), _st(0, 72))[0] == _ja)
+    chk('ABZUG_AB_V1: Werktag und Wochenende je fuer sich (ein Wochenende ohne Abzug darin haelt nur das Wochenende auf)', _or(_I(170), _st(96, 216)) == ['00' + '1' * 22, _ne] and _or(_I(168), _st(96, 504)) == [_ja, _ja] and _or(_I(168), _st(96, 264)) == [_ja, _ne] and _or(_I(48), _st(0, 90)) == [_ne, _ne])
+    chk('ABZUG_AB_V1: ohne eine eigene Stunde zaehlt das Geraet sofort, wenn abgezogen wird; die Vorgeschichte kommt ohne es', _or(_I(0), []) == [_ja, _ja] and _or({_kb: []}, []) == [_ne, _ne] and _or(_I(30), _st(0, 30), _st(-400, 0)) == [_ja, _ja])
+    chk('ABZUG_AB_V1: war der Zaehler die laengere Zeit tot, steckt der Strom wieder darin', _or({_kb: [[_mo, _mo + 36000.0], [_mo + 90 * 3600.0, _mo + 96 * 3600.0]]}, _st(0, 96))[0] == _ne)
+    chk('ABZUG_AB_V1: Urlaub zaehlt nicht mit (vier Tage Alltag mit dem Geraet im Hausverbrauch, dann elf Tage Urlaub mit Abzug): der Strom steckt noch darin', _or(_I(96), _st(0, 360), url=set(_st(96, 360)))[0] == _ne and _or(_I(96), _st(0, 360))[0] == _ja)
+    chk('ABZUG_AB_V1: nach 14 von 21 Tagen ist er zu jeder Wochenstunde heraus, nach drei Tagen zu keiner', all(_or(_I(336 + s_ - 168), _st(s_, s_ + 504)) == [_ja, _ja] and _or(_I(432 + s_), _st(s_, s_ + 504)) == [_ne, _ne] for s_ in range(168)))
+    _az = globals(); _aa = {n_: _az.get(n_) for n_ in ('ABZUG_DATEI', 'S')}; _ga, _sl = _glz.geraete_abgezogen, _glz.standort_lesen
+    try:
+        with tempfile.TemporaryDirectory() as _ad:
+            _az.update(ABZUG_DATEI=os.path.join(_ad, 'abzug.json'), S={'sensor.b': {'state': '5'}}); _glz.standort_lesen = lambda: {}; _glz.geraete_abgezogen = lambda s_: list(_GA); _a1 = abzug_stand(); _a2 = abzug_stand(); _dt = open(_az['ABZUG_DATEI']).read()
+            _az['S'] = {'sensor.c': {'state': '5'}}; _glz.geraete_abgezogen = lambda s_: [('b', ['sensor.c'], False)]; _a3 = abzug_stand(); _az['S'] = {'sensor.b': {'state': '5'}, 'sensor.c': {'state': '5'}}; _glz.geraete_abgezogen = lambda s_: list(_GA); _a4 = abzug_stand()
+            _az['S'] = {'sensor.b': {'state': 'unavailable'}, 'sensor.c': {'state': '5'}}; _glz.geraete_abgezogen = lambda s_: [('b', ['sensor.c'], False)]; _a7 = abzug_stand(); _az['S'] = {'switch.b': {'state': 'on'}, 'sensor.c': {'state': '5'}}
+            open(_az['ABZUG_DATEI'], 'w').write(json.dumps({'je': {'b|' + _kurz('switch.b'): [[_mo, dt.datetime.now().timestamp()]]}})); _a8 = abzug_stand(); _glz.geraete_abgezogen = lambda s_: list(_GA); _az['S'] = {'sensor.b': {'state': '5'}}
+            open(_az['ABZUG_DATEI'], 'w').write('{"je": {"' + _kb + '": "x"}}'); _a5 = abzug_stand(); _az['ABZUG_DATEI'] = os.path.join(_ad, 'fehlt', 'abzug.json'); _a9 = abzug_stand(); _glz.geraete_abgezogen = lambda s_: []; _a6 = abzug_stand()
+        chk('ABZUG_AB_V1: der Merker auf der Platte: bleibt, geht mit einem umbenannten Zaehler mit, auch wenn der alte noch als stumm dasteht oder ein Schalter war, beginnt beim berichtigten neu, heilt, gilt auch, wenn er sich nicht schreiben laesst, nennt keine Entity; ohne solches Geraet keiner',
+            _a2[_kb][0][0] == _a1[_kb][0][0] == _a3[_kc][0][0] < _a4[_kb][0][0] and _a5[_kb][0][0] >= _a4[_kb][0][0] and _a7[_kc][0][0] == _a4[_kb][0][0] and _a8[_kc][0][0] == _mo and len(_a9[_kb]) == 1 and _a6 == {} and 'sensor' not in _dt and json.loads(_dt)['je'] == _a2)
+    finally:
+        _az.update(_aa); _glz.geraete_abgezogen, _glz.standort_lesen = _ga, _sl
+    # VORGESCHICHTE_V1: 21 Tage Stundenmittel, wie Home Assistant sie vor der App aufgezeichnet hat -- Haus 300 W, mittags 1500 W; dazu Sonne, Akku (eine Leistung mit Vorzeichen in kW, normiert),
+    # Auto (kW), Warmwasser-Waermepumpe am eigenen Zaehler; das Netz ist, was uebrig bleibt
+    import grundlast as _gl
+    from basis import warmwasser as _wwv
+    _t0v = 1766700000 // 86400 * 86400 - 21 * 86400; _T = [_t0v + 3600 * i for i in range(504)]; _hv = lambda t: 1500.0 if 11 <= t // 3600 % 24 < 14 else 300.0
+    _pvv = lambda t: 2000.0 if 9 <= t // 3600 % 24 < 14 else 0.0; _akv = lambda t: -0.8 if _pvv(t) else 0.25; _auv = lambda t: 11.0 if t // 3600 % 60 == 20 else 0.0; _wpv = lambda t: 500.0 if t // 3600 % 24 in (12, 13, 14) else 8.0
+    _nzv = lambda t: _hv(t) + _wpv(t) + 1000.0 * (_auv(t) - _akv(t)) - _pvv(t)
+    _stv = {n: {t: f(t) for t in _T} for n, f in (('sensor.nz', _nzv), ('sensor.pv', _pvv), ('sensor.ak', _akv), ('sensor.au', _auv), ('sensor.wp', _wpv))}
+    _ehv = {n: {'unit_of_measurement': u} for n, u in (('sensor.nz', 'W'), ('sensor.pv', 'W'), ('sensor.ak', 'kW'), ('sensor.au', 'kW'), ('sensor.wp', 'W'))}
+    _kv = basis_anlage.katalog()['eintraege']; _spv = {'sensor.es_norm_akku_%s_w' % x: ('akku.%s_w' % x, {'quelle': 'sensor.ak', 'nur': n}, _kv['akku.%s_w' % x]) for x, n in (('lade', 'minus'), ('entlade', 'plus'))}
+    _Sv = {'netz': 'sensor.nz', 'ac': None, 'pv': 'sensor.pv', 'akku_aus': 'sensor.es_norm_akku_entlade_w', 'akku_ein': 'sensor.es_norm_akku_lade_w', 'akku_netto': None, 'sonne': 'sun.sun', 'abzug': [('auto.w', 'sensor.au', 1000.0)]}
+    _wg = _wwv.geraete; _wwv.geraete = lambda a: [{'id': 'w', 'name': 'w', 'messung': ['sensor.wp'], 'kontakte': [], 'thermostat': None}]; _um = basis_anlage.umkehren_zustaende; basis_anlage.umkehren_zustaende = lambda Z: Z
+    try:
+        _erst = _T[480]; _vr = lambda st_=None, S_=None, eig=None, ort_=None, sonne_=('sensor.pv',): vorgeschichte_rechnen(st_ or _stv, S_ or _Sv, _spv, _ehv, _erst, eig or {}, ort_, sonne_); _soll = [(t * 1000.0, _hv(t)) for t in _T[:480]]
+        _v = _vr(); chk('VORGESCHICHTE_V1: aus Netz, Sonne, Akku, Auto und Warmwasser wird Stunde fuer Stunde der Hausverbrauch, nur vor der ersten eigenen', [(r['start'], r['mean']) for r in _v] == _soll)
+        _p = profil_rechnen([((False, int(r['start'] // 3600000 % 24)), r['mean'], False) for r in _v])[0]; chk('VORGESCHICHTE_V1: das Lastprofil kennt den Mittag am ersten Tag', _p[(False, 12)] == 1500.0 and _p[(False, 3)] == 300.0)
+        _ohne = lambda n, weg: dict(_stv, **{n: {t: x for t, x in _stv[n].items() if not weg(t)}})
+        chk('VORGESCHICHTE_V1: fehlt in einer Stunde ein Zaehler, faellt sie weg; fehlt er ganz oder sind es keine zwei Tage, gibt es keine', len(_vr(_ohne('sensor.wp', lambda t: t % 86400 == 0))) == 460 and _vr(_ohne('sensor.wp', lambda t: True)) == []
+            and _vr(_ohne('sensor.ak', lambda t: True)) == [] and _vr({n: {t: x for t, x in d.items() if t >= _T[433]} for n, d in _stv.items()}) == [])
+        chk('VORGESCHICHTE_V1: die eigenen Stunden sind die Gegenprobe (steckt das Warmwasser noch darin, gilt sie; ein falsches Vorzeichen am Akku verwirft alles)', len(_vr(eig={t: _hv(t) + _wpv(t) for t in _T[480:]})) == 480
+            and _vr(dict(_stv, **{'sensor.ak': {t: -2 * x for t, x in _stv['sensor.ak'].items()}}), eig={t: _hv(t) for t in _T[480:]}) is None)
+        _still = _ohne('sensor.pv', lambda t: not _pvv(t)); chk('VORGESCHICHTE_V1: meldet der Wechselrichter nachts nichts, zaehlt er dann 0, bei Sonne fehlt die Stunde',
+            [(r['start'], r['mean']) for r in _vr(_still, ort_=(52.0, 13.0))] == [x for x in _soll if _pvv(x[0] / 1000) or sonne_hoch(x[0] / 1000, 52.0, 13.0) < _gl.DAEMMERUNG_GRAD] and len(_vr(_still, ort_=(52.0, 13.0))) > 400 and len(_vr(_still)) == 100)
+        _spaet = _vr(_ohne('sensor.pv', lambda t: not _pvv(t) or t < _T[300]), ort_=(52.0, 13.0))
+        chk('VORGESCHICHTE_V1: wurde der Wechselrichter erst spaeter aufgezeichnet, zaehlt kein Tag davor (sonst 0 W am Mittag)', len(_spaet) > 100 and all(r['start'] / 1000 >= _T[287] for r in _spaet) and _vr(_ohne('sensor.pv', lambda t: True), ort_=(52.0, 13.0)) == [])
+        chk('VORGESCHICHTE_V1: Sonnenhoehe auf zwei Grad (Sommer und Winter mittags, Mitternacht)', all(abs(sonne_hoch(dt.datetime(2026, m_, 21, h_, 40, tzinfo=UTC).timestamp(), 52.0, 13.0) - g_) < 2.0 for m_, h_, g_ in ((6, 10, 61.4), (12, 10, 14.6), (12, 22, -60.8))))
+    finally:
+        _wwv.geraete = _wg; basis_anlage.umkehren_zustaende = _um
     # PREIS_FEST_ZR_V1
     _e0, _k0 = basis_anlage.ent, getattr(basis_anlage, 'kennwert', None)
     def _rf(s_):
@@ -1533,21 +1754,80 @@ def preis_vtl(t, th):
 # Last(h) - Stundenprofil aus Langzeitstatistik (Cache 1 Tag)
 # ============================================================================
 PROFIL_DATEI = os.path.join(DIR, 'lastprofil.json')
+ABZUG_DATEI = os.path.join(DIR, 'abzug.json')   # ABZUG_AB_V1
 PROFIL_QUELLE = _rolle('haus.grundlast_kw')   # _stabil ab ~14 Tagen Historie umstellen
 
+def rollen_sig():
+    """VORGESCHICHTE_V1: woraus der Hausverbrauch gerechnet wird, als Text: aendert sich eine Rolle, gilt die alte Vorgeschichte nicht mehr. Wirft nie."""
+    try:
+        import grundlast
+        from basis import norm as _norm
+        S_ = grundlast.standort_lesen()
+        return _kurz([S_.get(k) for k in ('netz', 'pv', 'akku_aus', 'akku_ein', 'akku_netto', 'ac', 'abzug')] + [grundlast.geraete_lesen(True), [w['entity'] for w in grundlast.ladepunkte_gemerkt()], sorted(basis_anlage.umkehr_eids()),
+                      {e: (k, f) for e, (k, f, _x) in _norm.spec_aus(basis_anlage.standort(), basis_anlage.katalog()).items()}])   # auch Einheit, Vorzeichen und ein neuer Ladepunkt
+    except Exception:   # noqa: BLE001
+        return ''
+
+def vorgeschichte(rows, t0_=None):
+    """VORGESCHICHTE_V1 (27.12.2026, Echtfall zweites Haus: am zweiten Tag kannte die App nur Abend und Nacht, plante mit 6 statt 14 kWh und sah den Akku bei 49 %, er kam auf 11 %): Home Assistant hat
+    Netz, Sonne und Akku meist schon Wochen vor der App aufgezeichnet. Fehlen dem Lastprofil Tage, rechnet sie den Hausverbrauch davor aus dieser Statistik. Nur mit allen noetigen Zaehlern;
+    eine Waermepumpe ohne Stromzaehler oder ein Heizgeraet, das nur am Schalter zu erkennen ist, kann niemand herausrechnen. t0_ = seit wann (monotonic) auf die Statistik gewartet wird.
+    -> Zeilen wie die Statistik oder []. Wirft nie."""
+    global VOR_VERWORFEN, VOR_SPAETER
+    try:
+        import grundlast
+        from basis import norm as _norm
+        std_ = lambda r: int(r['start'] / 1000 if isinstance(r['start'], (int, float)) else dt.datetime.fromisoformat(str(r['start']).replace('Z', '+00:00')).timestamp()) // 3600 * 3600
+        eigen = {std_(r): float(r['mean']) for r in rows if r.get('mean') is not None}
+        jetzt = int(dt.datetime.now(UTC).timestamp()) // 3600 * 3600; ab_ = jetzt - 21 * 86400; erst = min(eigen) if eigen else jetzt
+        d_ = profil_datei(PROFIL_DATEI)
+        if erst - ab_ < 86400 or d_.get('profil') and not d_.get('vor_h') and len(d_.get('tage') or ()) >= VOR_FERTIG_TAGE:   # voll, oder es gibt schon ein ganz gemessenes Profil aus zwei Wochen: eine spaetere Luecke fuellt niemand mit Gerechnetem
+            return []
+        S_ = grundlast.standort_lesen(); W = [w['entity'] for w in grundlast.ladepunkte_gemerkt()] if S_.get('auto_evcc') else []
+        if S_.get('wp_schaetz') or not all(W) or set(grundlast.geraete_lesen()) - set(grundlast.geraete_lesen(True)):
+            return []
+        if S_.get('auto_evcc') and len(eigen) < VOR_PROBE_H and not any(os.path.exists(p) for p in (grundlast.autos_datei(), grundlast.ladepunkte_datei())):
+            raise LookupError('evcc hat noch nicht geantwortet')   # evcc hat noch nie geantwortet: ein zweiter Ladepunkt zaehlte als Haushalt; nach ein paar Stunden zieht ihn auch die Grundlast nicht ab
+        S_ = dict(S_, sonne='sun.sun', abzug=list(S_['abzug']) + [('weitere', e, 1.0) for e in W])
+        E_ = [e for e in [S_[k] for k in ('netz', 'pv', 'akku_aus', 'akku_ein', 'akku_netto')] + list(S_['ac'] or []) + [x for _n, e, _f in S_['abzug'] for x in (e if isinstance(e, list) else [e])] + grundlast.geraete_lesen(True) if e]
+        spec = _norm.spec_aus(basis_anlage.standort(), basis_anlage.katalog()); roh, _n = _norm.verlauf_eids(E_, spec)
+        rest = VOR_FRIST_S - (time.monotonic() - t0_ if t0_ is not None else 0.0)   # der Plan hat 40 s: antwortet Home Assistant langsam, geht es ohne
+        if rest < 3.0:
+            raise TimeoutError
+        res = ws_call({'type': 'recorder/statistics_during_period', 'start_time': dt.datetime.fromtimestamp(ab_, UTC).isoformat(), 'period': 'hour', 'statistic_ids': roh, 'types': ['mean']}, min(10.0, rest)) or {}
+        stat = {e: {std_(r): r['mean'] for r in res.get(e) or [] if r.get('mean') is not None} for e in roh}
+        einheit = {e: (S.get(e) or {}).get('attributes') or {} for e in roh}
+        genannt = {q for _k, f, _x in spec.values() if isinstance(f, dict) and f.get('einheit') for q in _norm.quellen(f)}   # die Einrichtung nennt die Einheit selbst
+        if any(stat[e] and e not in genannt and not einheit[e].get('unit_of_measurement') for e in roh):
+            raise LookupError('die Einheit eines Zaehlers fehlt noch')   # kurz nach einem Neustart: ohne sie gaelten kW als W
+        z = (S.get('zone.home') or {}).get('attributes') or {}; ort_ = (float(z['latitude']), float(z['longitude'])) if 'latitude' in z and 'longitude' in z else None
+        V = vorgeschichte_rechnen(stat, S_, spec, einheit, erst, eigen, ort_, _norm.verlauf_eids([e for e in [S_['pv']] + list(S_['ac'] or []) if e], spec)[0])
+        if V is None:
+            VOR_VERWORFEN = True; V = []; sys.stderr.write('%s HINWEIS VORGESCHICHTE_V1: verworfen, der Verlauf passt nicht zu den eigenen Stunden\n' % _uhr())
+        if V:
+            sys.stderr.write('%s HINWEIS VORGESCHICHTE_V1: %d Stunden Hausverbrauch aus dem Verlauf von Home Assistant gerechnet\n' % (_uhr(), len(V)))
+        return V
+    except Exception as x:   # noqa: BLE001 -- ohne Vorgeschichte gilt, was gemessen ist
+        VOR_SPAETER = True
+        sys.stderr.write('%s HINWEIS VORGESCHICHTE_V1: keine (%s)\n' % (_uhr(), x if type(x) is LookupError else type(x).__name__))
+        return []
+
 def lastprofil():
+    global LAST_OHNE, LAST_MITTEL
     fenster, b_sig, b_hinweis = buchung_lesen()   # LERN_BUCHUNG_V1: eine neue Buchung rechnet das Profil im naechsten Lauf neu
     u_fenster, u_sig, u_hinweis = urlaub_lesen()   # URLAUB_LERN_V1: ein neues Urlaubsfenster ebenso
     a_tage, a_sig = ausnahme_tage()   # LERN_AUSNAHME_V1
-    b_sig = '%s/%s/%s' % (b_sig, u_sig, a_sig)
+    M_ = abzug_stand()
+    b_sig = '%s/%s/%s%s' % (b_sig, u_sig, a_sig, '/' + ';'.join(sorted(M_)) if M_ else '')   # ABZUG_AB_V1: ein neues Geraet oder ein anderer Zaehler rechnet das Profil neu
     d = profil_datei(PROFIL_DATEI)
     ab = hoch_ab(d.get('hoch_ab'), laden_ungemessen(), dt.datetime.now().timestamp())   # LAST_HOCH_V1
     if '--profil-neu' not in sys.argv and os.path.exists(PROFIL_DATEI):
         alter = (dt.datetime.now() - dt.datetime.fromtimestamp(os.path.getmtime(PROFIL_DATEI))).total_seconds()
-        if alter < 26 * 3600:
+        if alter < (VOR_JUNG_S if d.get('vor_bald') else 26 * 3600) and (not d.get('vor_h') or d.get('rollen') == rollen_sig()):   # VORGESCHICHTE_V1: bis die eigenen Stunden sie pruefen, und nach einer berichtigten Rolle, bald neu
             if d.get('version') == PROFIL_VERSION and d.get('buchung_sig') == b_sig and not luecke_text(_bis(d, PROFIL_DATEI)):   # KALT_WEITER_V1: in einer Luecke jedes Mal nachsehen
+                LAST_MITTEL = d.get('mittel'); LAST_OHNE = (d.get('ohne') or {}) if M_ else None
                 return {tuple(json.loads(k)): v for k, v in d['profil'].items()}, d['meta'] + ' (cache)'
-    start = (dt.datetime.now(UTC) - dt.timedelta(days=21)).isoformat()
+    start = (dt.datetime.now(UTC) - dt.timedelta(days=21)).isoformat(); t0_ = time.monotonic()
     try:
         res = ws_call({'type': 'recorder/statistics_during_period', 'start_time': start,
                        'period': 'hour', 'statistic_ids': [PROFIL_QUELLE]}, 15 if d else 30)   # KALT_WEITER_V1: liegt ein Profil da, bleibt nach dem Warten Zeit fuer den Plan (Grenze 40 s)
@@ -1557,8 +1837,9 @@ def lastprofil():
             raise
         return w_
     rows = (res or {}).get(PROFIL_QUELLE, [])
-    werte = []; n_gebucht = 0; roh_ = []; n_aus = 0; letzt = 0.0
-    for r in rows:
+    V_ = vorgeschichte(rows, t0_); n_vor = len(V_); rows = V_ + rows; n_eigen = 0
+    werte = []; zeiten_ = []; n_gebucht = 0; roh_ = []; n_aus = 0; letzt = 0.0
+    for i_, r in enumerate(rows):
         ts = r.get('start')
         t = ort(dt.datetime.fromtimestamp(ts / 1000, UTC) if isinstance(ts, (int, float))
                 else dt.datetime.fromisoformat(str(ts).replace('Z', '+00:00')))   # M12_UTC_V1: Profil nach der Ortsstunde jeder Zeile
@@ -1566,6 +1847,8 @@ def lastprofil():
         if m is None:
             continue
         letzt = max(letzt, t.timestamp())   # KALT_WEITER_V1
+        if i_ >= n_vor:
+            n_eigen += 1
         tag_ = t.date().isoformat(); geb_ = bool(fenster) and stunde_gebucht(t.timestamp(), fenster); url_ = bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)
         roh_.append((tag_, float(m), geb_ or url_))   # LERN_AUSNAHME_V1: je Tag fuer die Anzeige
         if geb_:   # LERN_BUCHUNG_V1
@@ -1573,8 +1856,9 @@ def lastprofil():
             continue
         aus_ = tag_ in a_tage; n_aus += 1 if aus_ and not url_ else 0
         m = max(float(m) if t.timestamp() >= ab else min(float(m), PROFIL_KAPPE_W), 80.0)   # LAST_HOCH_V1: den Rest kappt profil_rechnen
-        werte.append(((t.weekday() >= 5, t.hour), m, 'hand' if aus_ else url_))   # URLAUB_LERN_V1, LERN_AUSNAHME_V1
-    profil, n_urlaub, rueck = profil_rechnen(werte)
+        werte.append(((t.weekday() >= 5, t.hour), m, 'hand' if aus_ else url_)); zeiten_.append((t.timestamp(), i_ < n_vor))   # URLAUB_LERN_V1, LERN_AUSNAHME_V1; ABZUG_AB_V1
+    profil, n_urlaub, rueck = profil_rechnen(werte); LAST_MITTEL = mittel_tag(werte)
+    LAST_OHNE = ohne_rechnen(M_, werte, zeiten_) if M_ else None   # ABZUG_AB_V1
     if len(roh_) < PROFIL_MIN_ZEILEN:   # KALTSTART_ZR_V1: kein Cache (n waechst je Lauf); gezaehlt werden Stunden mit einem Wert
         return kaltstart(profil, werte, rows, letzt)
     luecke_ = luecke_text(letzt)   # KALT_WEITER_V1
@@ -1591,7 +1875,7 @@ def lastprofil():
                                              (' (%s)' % u_hinweis) if u_hinweis else '')
     with open(PROFIL_DATEI + '.neu', 'w') as f:   # PROFIL_HEIL_V1
         json.dump({'meta': meta, 'version': PROFIL_VERSION, 'buchung_sig': b_sig, 'profil': {json.dumps(list(k)): v for k, v in profil.items()},
-                   'tage': tage_summe(roh_), 'hoch_ab': ab, 'bis': letzt}, f)   # LAST_HOCH_V1: hoch_ab; KALT_WEITER_V1: bis
+                   'tage': tage_summe(roh_), 'hoch_ab': ab, 'bis': letzt, 'mittel': LAST_MITTEL, 'ohne': LAST_OHNE, 'vor_h': n_vor, 'vor_bald': VOR_SPAETER or 0 < n_vor and n_eigen <= VOR_PROBE_H + 1, 'rollen': rollen_sig() if n_vor else None}, f)   # LAST_HOCH_V1: hoch_ab; KALT_WEITER_V1: bis
         f.flush(); os.fsync(f.fileno())
     os.replace(PROFIL_DATEI + '.neu', PROFIL_DATEI)
     if luecke_:
@@ -1734,8 +2018,6 @@ if JETZT_FREI_W > SCHWELLE_W:
         if r['pv_w'] - r['last_w'] - r['wp_w'] < SCHWELLE_W:
             FREI_BIS = r['t']; break
 
-GERAETE = {'Kochen': (0.8, 2000.0), 'Spueler': (0.9, 1800.0), 'Waschgang': (1.0, 2000.0),
-           'Kuchen': (1.2, 2500.0), 'Trockner': (2.0, 2500.0), 'Sauna': (8.0, 7000.0)}
 # BUDGET v2: Re-Simulation ab jetzt (s. Helfer oben). Alte Kennzahl bleibt als
 # engpass_min_kwh sichtbar (tiefster Punkt der 48h-Kurve, nur noch Anzeige).
 K['engpass_min_kwh'] = K['budget_kwh']
@@ -1776,8 +2058,6 @@ except Exception as _kex:
     K['kennlinie_status'] = 'AUSFALL: %s' % _kex
     fehler('KENNLINIE_V1 ausgefallen (Plan laeuft unveraendert weiter): %s' % _kex)
 K['budget_kwh'] = budget_ab_jetzt(REIHE, BATT, K['grid_kwh'])
-ger = {n: geraet_check(REIHE, BATT, K['grid_kwh'], kwh, watt)
-       for n, (kwh, watt) in GERAETE.items()}
 
 # ============================================================================
 # Ausgabe + Logging (Plan-vs-Ist ab Tag 1)
@@ -1791,7 +2071,6 @@ say('Pool-Faktor: %.3f (%s)' % (BATT['faktor'], BATT['faktor_quelle']))   # KERN
 say('JETZT frei: %.0f W%s' % (JETZT_FREI_W, (' (bis ~%s)' % fmt(FREI_BIS)) if FREI_BIS else ''))
 say('Verschiebe-Budget: %.1f kWh (Engpass %s) | Netz 48h: %.1f kWh ~ %.2f EUR | voll um %s'
     % (K['budget_kwh'], fmt(K['engpass']), K['grid_kwh'], K['kosten_eur'], fmt(K['voll_um'])))
-say('Geraete: ' + ' | '.join('%s: %s' % (n, v) for n, v in ger.items()))
 say(); say('  %-9s %6s %6s %6s %6s %7s %7s' % ('Stunde', 'PV W', 'Last W', 'Preis', 'Pool', 'Netz', 'Export'))
 for r in REIHE[:14]:
     say('  %-9s %6.0f %6.0f %6.3f %6.2f %7.2f %7.2f'
@@ -1973,8 +2252,8 @@ if (E.get('MQTT_USER') or _SCHATTEN) and '--no-mqtt' not in sys.argv:   # SCHATT
                 'netz_90': _kz.get('netz_90'), 'netz_100': _kz.get('netz_100'),
                 'kennlinie_status': _kz.get('kennlinie_status'),
                 'budget_kwh': _kz.get('budget_kwh'), 'pool_max': _kz.get('pool_max'),
-                'frei_bis': _pl.get('frei_bis'), 'geraete': ger,
-                'tage': _tage, 'tage_status': _tage_status, 'profil_kw': _profil_kw,   # SAUNA_WOCHE_V1
+                'frei_bis': _pl.get('frei_bis'),
+                'tage': _tage, 'tage_status': _tage_status, 'profil_kw': _profil_kw, **({} if LAST_OHNE is None else {'last_ohne': LAST_OHNE}),   # SAUNA_WOCHE_V1; ABZUG_AB_V1
                 'last_quelle': LAST_QUELLE,   # KALTSTART_ZR_V1: Status der Lastreihe, woraus sie stammt (guete bleibt die PV-Guete)
                 **({'ohne_vorlage': _pl['ohne_vorlage']} if _pl.get('ohne_vorlage') else {}),   # OHNE_VORLAGE_ZR_V1: nur mit Ersatz
                 **({'pv_ersatz': _pl['pv_ersatz']} if _pl.get('pv_ersatz') else {}),   # PV_LETZTE_V1

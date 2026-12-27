@@ -109,11 +109,6 @@ SOLL_DOMAINS = ('climate', 'water_heater')   # GRIFF_SOLL_V1 (WP_HA_V1): Soll-Te
 # fuer Griffe der Waermepumpe (basis/wp_ha.py); griffe() des Akkus kennt sie nicht (DOMAINS), lesen und schreiben koennen sie hier fuer beide.
 
 
-def ist_akku(g):
-    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
-    return sch.get('art') == ART
-
-
 def _zahl(v):
     if isinstance(v, bool) or v is None:
         return None

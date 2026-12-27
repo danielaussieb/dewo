@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.60.0 (Integration) und 0.63.0 (App)
+
+- **Seite kompakter:** Das Warmwasser steht im Bild und gleich unter der Akkukurve. Autos zeigen Name und Ladestand. Was die App nicht steuert und nicht misst, steht in einer Zeile. Urlaub tr&auml;gst du im Men&uuml; mit den drei Punkten ein.
+- **Ladestand der Autos:** Meldet Home Assistant ihn auch unterwegs, kannst du den Sensor in der Einrichtung w&auml;hlen. Das ist freiwillig. Erkennt evcc ein angestecktes Auto nicht, behauptet die Seite bei den anderen nicht mehr, sie seien nicht angesteckt.
+- **Holzkessel vollst&auml;ndig einrichten:** Du kannst jetzt auch den Zustand, die Kesseltemperatur, die Volllaststunden und die Leistung angeben. Ohne Abgasf&uuml;hler erkennt die App das Feuer am Zustand. Aus Volllaststunden und Leistung schl&auml;gt sie vor, wie viel W&auml;rme eine F&uuml;llung bringt. Sind die Volllaststunden zugeordnet, stehen W&auml;rme heute und im Monat im Fenster des Kessels.
+- **Gas, &Ouml;l, Pellets, Fernw&auml;rme:** Dieselben Angaben, dazu Z&auml;hler und Preis. Das Fenster zeigt Verbrauch und Kosten f&uuml;r heute und den Monat. In bestehenden H&auml;usern erscheint das nach &bdquo;Alles noch einmal durchgehen&ldquo; und &bdquo;&Uuml;bernehmen&ldquo;.
+- **Laufende Haushaltsger&auml;te:** Dauert ein Lauf l&auml;nger als gedacht, bleibt das Ger&auml;t bis zum Schluss im Zeitplan sichtbar. Meldet es seine Restzeit, gilt die. Startet ein Ger&auml;t, obwohl Home Assistant einen Fehler meldet, z&auml;hlt der Lauf jetzt als Start der App.
+- **Seite nach einem Update:** Sie l&auml;dt sich von selbst neu. Du musst die Home-Assistant-App daf&uuml;r nicht mehr schlie&szlig;en. Bricht die Verbindung kurz ab, bleibt der letzte Stand stehen.
+- **Messwerte je PV-Fl&auml;che wirken jetzt:** Die App erkennt daran, ob eine Fl&auml;che nach Schnee wieder liefert. Bisher wurden sie gespeichert, aber nicht gelesen.
+- **Geschirrsp&uuml;ler &uuml;ber SmartStart:** Stell am Ger&auml;t Programm und SmartStart ein, die App startet ihn zur g&uuml;nstigsten Zeit. H&ouml;rt er nicht auf das Startsignal, versucht die App es einmal auf dem bisherigen Weg. Sonst startet er am Ende der eingestellten Zeit selbst. Die T&uuml;r darfst du zwischendurch &ouml;ffnen und nachlegen.
+- **Heiz- und Warmwasserger&auml;te mit eigenem Stromz&auml;hler:** Ihr Strom steckt nicht mehr im Hausverbrauch und steht genau einmal im Plan. Der Preis eines Warmwasserlaufs stimmt, und &bdquo;Auto: Ladeziel&ldquo; meldet keinen Fehler mehr, wenn nichts fehlt.
+- **Verbrauch vom ersten Tag an:** Ein neu eingerichtetes Haus rechnet seinen &uuml;blichen Verbrauch aus den letzten drei Wochen, die Home Assistant schon aufgezeichnet hat.
+- **PV-Kachel mit deinen Fl&auml;chen:** Die Kachel, ihr Fenster und die Kurve zeigen die Fl&auml;chen, die du eingerichtet hast, mit deinen Namen und Messwerten. Passt ihre Summe nicht zur Leistung der ganzen Anlage, sagt die App das.
+- **Anlagenbild:** Solarthermie, Holz, W&auml;rmepumpe und Heizkessel zeigen nur noch den Speicher, den sie gerade laden, nach den eingerichteten Temperaturen.
+- **Aufger&auml;umt:** Ungenutzter Code aus der ersten Fassung ist entfernt.
+
 ## 1.59.0 (Integration) und 0.62.0 (App)
 
 - **Einrichtung in Gruppen:** Die Startseite der Einrichtung ist in aufklappbare Gruppen geordnet. Zugeklappt siehst du, wo etwas fehlt, neu oder aus ist. &bdquo;Rahmen f&uuml;rs Autoladen&ldquo; hei&szlig;t jetzt &bdquo;Autoladen abstimmen&ldquo;.

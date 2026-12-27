@@ -16,14 +16,14 @@ const WASSER = ["ww_speicher", "ww_zeiten", "ww_legio"];
 const LEISTE = ["user", "modus", "schalten", "ziel", "satz"];       // die Schrittleiste eines Geraets; "woraus" und "schutz" kommen dazu, wenn es sie gibt
 const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite, die hier fehlt, zaehlt zur Etappe davor
   ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["evcc", "stufe2", "zweiter"]],
-  ["Messwerte", ["strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "helfer"]],
+  ["Messwerte", ["strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_heizkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "helfer"]],
   ["Prognose und Preise", ["richtung", "prognose", "dach", "dach_wr", "planung", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "zeiten", "netzentgelt", "griffe", "griffe_rezept", "griffe_wert"]], ["Pr\u00fcfen", ["regeln", "abschluss"]],
 ];
 // EIN_ABSCHLUSS_V1 (24.12.2026, Ansage des Nutzers "man hat dreimal einen Abschluss"): ein Geraet ist EIN Weg mit drei Etappen, oben immer zu sehen; fertig ist er erst, wenn die Automatik an ist
 // TEILE_V1 (25.12.2026, Ansage des Nutzers "das ganze Menue braucht klarere Strukturen und Status"): vorn steht jeder Teil der Anlage mit genau einem Zustand (teile.py), darunter, was fuers ganze Haus gilt.
 // Ein Punkt, der hier fehlt, steht unter "Regeln und Ziele"
 const WERT_SEITEN = [...ETAPPEN[2][1], "tarif"];
-const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "uebernehmen"]]];
+const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "uebernehmen"]]];
 const ganzVon = (id) => (GANZ.find((b) => b[2].includes(id.split("|")[0])) || GANZ[0])[0];
 const ZEICHEN = { fertig: ["ok", "\u2713"], fehlt: ["w", "!"], neu: ["neu", "\u25cf"], aus: ["leer", "\u2013"] };
 const NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u || null);
@@ -32,7 +32,7 @@ const WEG4 = ["Angaben", "\u00dcbernehmen", "Testen", "L\u00e4uft"];   // EIN_AB
 const plural = (n, eins, viele) => (n === 1 ? eins : n + " " + viele);
 const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " und " + L[L.length - 1]);
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
-  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen" };
+  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist" };
 
 const WW_WP = (h) => (h.grund || "").startsWith("um ihn k\u00fcmmert sich");   // der Warmwasserspeicher geh\u00f6rt zur Warmwasser-W\u00e4rmepumpe
 const FRAGE = "Welches Ger\u00e4t?";
@@ -61,7 +61,7 @@ const NEBENBEI = [
 ];
 const TITEL_FRAGT = ["modus", "anlage_teil", "anlage_schalten", "geraet_wahl", "user"];   // hier fragt die Ueberschrift selbst
 const WAEHLT = ["anlage_teil", "anlage_schalten", "anlage_wert", "anlage_angaben_wahl", "einstellungen", "tests"];   // hier wird nur ausgesucht: keine Eingabe, die verloren gehen koennte
-const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
+const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
 
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
@@ -2277,3 +2277,8 @@ class Einrichtung extends HTMLElement {
   }
 }
 if (!customElements.get("energiesteuerung-einrichtung")) customElements.define("energiesteuerung-einrichtung", Einrichtung);
+else {   // SEITE_NEU_V1 (wie panel.js): HA hat eine neue Fassung geladen, gezeigt wird noch die alte -- einmal je Fassung neu laden
+  try {
+    if (window.sessionStorage.getItem("energiesteuerung_einrichtung") !== import.meta.url) { window.sessionStorage.setItem("energiesteuerung_einrichtung", import.meta.url); (window.__energiesteuerungNeuLaden || (() => window.location.reload()))(import.meta.url); }
+  } catch (e) { /* ohne Speicher kein Neuladen: keine Schleife */ }
+}

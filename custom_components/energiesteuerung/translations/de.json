@@ -81,6 +81,10 @@
         "title": "\ud83d\udd25 W\u00e4rme: Holzkessel",
         "description": "**Schritt {nr} von {n}** {punkte}\n\nHolzkessel. {sicher} Was wir gefunden haben, ist schon gew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
+      "waerme_heizkessel": {
+        "title": "\ud83d\udd25 W\u00e4rme: Heizkessel oder Fernw\u00e4rme",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkessel oder Fernw\u00e4rme. {sicher} Was wir gefunden haben, ist schon gew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+      },
       "waerme_solarthermie": {
         "title": "\ud83d\udd25 W\u00e4rme: Solarthermie",
         "description": "**Schritt {nr} von {n}** {punkte}\n\nSolarthermie. {sicher} Was wir gefunden haben, ist schon gew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
@@ -506,6 +510,7 @@
           "uebernehmen": "\ud83d\udce5 Entwurf der Einrichtung \u00fcbernehmen",
           "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
+          "autos_soc": "\ud83d\ude97 Ladestand der Autos",
           "anlage": "\ud83c\udfe0 Anlage \u00e4ndern"
         },
         "menu_option_descriptions": {
@@ -517,6 +522,7 @@
           "uebernehmen": "Erst damit rechnet die App mit deinen Angaben",
           "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
           "meldungen": "Welche Handys Meldungen bekommen",
+          "autos_soc": "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist",
           "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen"
         }
       },
@@ -687,6 +693,13 @@
         "description": "Die gew\u00e4hlten Handys bekommen eine Nachricht, wenn die App einen Fehler findet, wenn er behoben ist, wenn sie sich nicht mehr meldet und wenn sie den Start eines Haushaltsger\u00e4ts \u00fcbernimmt (dort mit dem Knopf \u201eNicht starten\u201c). Ohne Auswahl steht das nur in Home Assistant.\n\nHandys mit der Home-Assistant-App: {anzahl}",
         "data": {
           "handys": "Handys"
+        }
+      },
+      "autos_soc": {
+        "title": "Ladestand: {auto}",
+        "description": "Auto {nr} von {von}. Die App kennt den Ladestand nur, solange das Auto angesteckt ist. Meldet Home Assistant ihn auch unterwegs, zum Beispiel \u00fcber die Integration des Herstellers, w\u00e4hle hier den Sensor in Prozent. Du kannst das Feld leer lassen, dann zeigt die Seite den letzten bekannten Stand mit Uhrzeit. Geplant und geladen wird damit nichts anders.",
+        "data": {
+          "ladestand": "Ladestand in Prozent (freiwillig)"
         }
       },
       "anlage": {

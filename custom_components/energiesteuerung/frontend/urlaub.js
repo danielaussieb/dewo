@@ -75,7 +75,8 @@ export class Urlaub {
 
   laden() {
     return this._o.holen().then((d) => {
-      this._o.huelle.style.display = d && d.ok ? "" : "none";
+      this.kann = !!(d && d.ok);   // SEITE_KOMPAKT_V1: eingetragen wird ueber das Menue; der Abschnitt steht nur da, wenn etwas eingetragen oder er gerade offen ist
+      this._o.huelle.style.display = this.kann && (d.da || this._o.huelle.open) ? "" : "none";
       if (!d || !d.ok) return;
       const neu = !this._d || this._d.ab !== d.ab || this._d.bis !== d.bis;
       if (neu) this._seit = Date.now();

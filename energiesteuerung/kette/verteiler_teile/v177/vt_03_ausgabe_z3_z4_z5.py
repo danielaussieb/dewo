@@ -951,9 +951,9 @@ def lese_z5(ha, E):
         if not hat('d2'):
             raise _OhneBaustein('AUS: kein Zusatzakku an diesem Standort (Baustein d2)')
         _zd = lieferplan_platz_ding()   # SPEICHER_FUEHRUNG_V1 (V113): am Standort gefragt, keine Frage an HA
-        d2 = {'soc': f(ha.state(ent('d2.soc'))['state'], 'meins_main_battery_level'),
-              'min': f(ha.state(ent('d2.min_pct'))['state'], 'ostfassade_min_discharge_level'),
-              'p_w': f(ha.state(ent('d2.last_w'))['state'], 'ostfassade_custom_load_power_settings'),
+        d2 = {'soc': f(ha.state(ent('d2.soc'))['state'], 'zusatzakku_soc'),
+              'min': f(ha.state(ent('d2.min_pct'))['state'], 'zusatzakku_entladegrenze'),
+              'p_w': f(ha.state(ent('d2.last_w'))['state'], 'zusatzakku_leistung'),
               'p_max': lese_d2_pmax(ha),   # V59 D2_DAEMPF_V1: die Grenze, nicht der gerade gestellte Wert
               'leistung_scharf': os.path.exists(Z5_D2_LEISTUNG_OK),   # V59: erst mit der Marke des Managers
               'modus': ha.state(ent('d2.modus'))['state'],
@@ -2639,7 +2639,7 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
             a['lieferplan_schutz'] = ' . '.join(sf_)[:200]
         am_ = [x_ for x_ in lp_ if x_[0].get('platz') == 'zusatzakku']
         if not am_ or (am_[0][1] is None and not str(am_[0][3]).startswith('FEHLER')):   # kein Ding am Platz oder es ist tot (AUSFALL steht in delta2_status)
-            g['delta2'] = 'kein Zusatzakku' if str(z.get('delta2_status', '')).startswith('AUS:') else 'Delta 2 nicht lesbar \u2013 kein Auftrag'
+            g['delta2'] = 'kein Zusatzakku' if str(z.get('delta2_status', '')).startswith('AUS:') else 'Zusatzakku nicht lesbar \u2013 kein Auftrag'
         elif am_[0][1] is None:   # Rechenfehler in seinem Lieferplan
             a['delta2_status'] = am_[0][3]; g['delta2'] = 'Rechenfehler \u2013 siehe delta2_status'
         else:

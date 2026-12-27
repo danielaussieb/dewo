@@ -133,7 +133,7 @@
 
 const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const fehlerWort = (e) => { console.warn("DEWO Energiesteuerung", e); return e && e.code === "unauthorized" ? "Das darf nur ein Administrator." : KEINE_ANTWORT; };
-const VERSION = "ANLAGENBILD_V17";   // V17 KOPF_OBEN_V1. V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V18";   // V18 SEITE_KOMPAKT_V1. V17 KOPF_OBEN_V1. V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -209,6 +209,7 @@ function altRe(q) {
   return ALT_RE.get(q);
 }
 // Texte -> {ziel: [Zeile, ...]}, Zeile = [{t, s, w, f}, ...] links nach rechts (gleiche Hoehe +-4)
+const ALT_WEG = /^(\u2192 (WW|Warmwasser|Puffer)\b|\u27f3 l\u00e4dt)/;   // LADEWEG_V1: wohin die Waerme geht, sagt nur noch die Seite selbst; das alte Bild rechnete es mit einer eigenen Schwelle (64 statt der eingetragenen 52 Grad)
 function altZeilen(texte, regionen) {
   const roh = {};
   const namen = Object.keys(regionen || {});
@@ -218,6 +219,7 @@ function altZeilen(texte, regionen) {
       const r = g && Array.isArray(g.r) ? g.r : null;
       if (!r || t.x < r[0] - 2 || t.x > r[0] + r[2] + 2 || t.y < r[1] - 2 || t.y > r[1] + r[3] + 2) continue;
       if (g.label && t.t.toLowerCase() === String(g.label).toLowerCase()) break;
+      if (ALT_WEG.test(t.t)) break;
       if ((g.ohne || []).some((q) => { const re = altRe(q); return re && re.test(t.t); })) break;
       const z = typeof g.zu === "string" ? g.zu : "";
       if (z) (roh[z] = roh[z] || []).push(t);
@@ -267,7 +269,39 @@ function altZeileEl(z) {
   return d;
 }
 
-function holzBrennt(v) { return v.hat("brennt") ? v.s("brennt") === "on" : v.n("abgas_c") >= ABGAS_BRENNT_C; }
+// KESSEL_V1: dieselbe Reihenfolge wie der Plan -- die Vorlage des Standorts, sonst die Abgastemperatur, erst ohne sie der Zustand, den der Kessel meldet
+function holzBrennt(v) {
+  const vorlage = v.hat("brennt") && v.ding && v.ding.rollen.brennt.ableitung;
+  return v.hat("brennt") && (vorlage || v.st("abgas_c") !== "ok") ? v.s("brennt") === "on" : v.n("abgas_c") >= ABGAS_BRENNT_C;
+}
+// KESSEL_V1: Stundenwerte eines Zaehlers [{start, max, min}] und sein Stand jetzt -> der Zuwachs heute und im Monat und wie viele Abbraende heute begannen. Ein
+// zurueckgestellter Zaehler zaehlt nicht. Zwei Stunden ohne Zuwachs trennen zwei Abbraende (wie abbraende() in vergangenheit.py). null = keine Aufzeichnung.
+const kesselZahl = (v) => (/_c$/.test(v.hf) ? fC(v.n(v.hf)) : (isFinite(v.n(v.hf)) ? zk(Math.round(v.n(v.hf)), 0) : "\u2013") + " " + (v.w(v.hf).einheit || ""));   // ohne Temperatur der Zaehlerstand
+const KESSEL_ZAEHLER = ["verbrauch_kwh", "verbrauch_m3", "volllast_h"];   // der erste, den es gibt, sagt die kWh; die Stunden stehen daneben
+const KWH_JE_M3 = 10;   // ohne Angabe von der Gasrechnung
+export function kesselSummen(liste, standJetzt, jetzt) {
+  const L = (Array.isArray(liste) ? liste : []).map((e) => ({ t: typeof e.start === "number" ? (e.start < 1e11 ? e.start * 1000 : e.start) : Date.parse(e.start), v: Number(e.state !== null && e.state !== undefined ? e.state : e.max), min: e.min === null || e.min === undefined ? NaN : Number(e.min) }))
+    .filter((e) => isFinite(e.t) && isFinite(e.v)).sort((a, b) => a.t - b.t);
+  if (!L.length) return null;
+  if (isFinite(standJetzt)) L.push({ t: Math.floor(jetzt / 3600000) * 3600000, v: standJetzt, min: NaN });   // die laufende Stunde, wie die anderen mit ihrem Anfang
+  const d = new Date(jetzt), tag = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), monat = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const aus = { heute: 0, monat: 0, abbraende: 0, ab: Math.max(monat, L[0].t) };
+  // ein Aussetzer, kein neuer Zaehler: der alte Stand ist binnen sechs Stunden wieder da, unter 1000 schon in der naechsten (so viel verbraucht kein Kessel in einer Stunde). Unter 50 kann er auch jeden Tag neu beginnen
+  const gross = (i, v) => L.slice(i + 1, i + 7).some((x, n) => x.v >= Math.max(v, 50) && (n === 0 || x.v >= 1000));
+  while (L.length > 1 && L[0].v < 1 && gross(0, 0)) L.shift();
+  let vor = isFinite(L[0].min) && (L[0].min >= L[0].v / 2 || L[0].v < 50) ? L[0].min : L[0].v, letzt = -Infinity;
+  for (const [i, e] of L.entries()) {
+    if (vor >= 50 && e.v < vor / 2 && gross(i, vor)) continue;
+    const z = e.v - vor;
+    vor = e.v;
+    if (!(z > 0)) continue;
+    if (e.t >= monat) aus.monat += z;
+    if (e.t >= tag) aus.heute += z;
+    if (e.t >= tag && e.t - letzt > 2.5 * 3600000) aus.abbraende++;
+    letzt = e.t;
+  }
+  return aus;
+}
 const FLUSS_REF_W = 10000;         // Leistung fuer die schnellste Animation
 const KURVE_H = 24;                // Verlauf im Fenster: Stunden zurueck
 // SATZ_ANZEIGE_V1: der Sensor je Geraet (GESICHT_V16/V19) wird ueber die Registry der Seite gefunden (hass.entities wie panel.js _eigene):
@@ -306,7 +340,7 @@ const BEREICHE = ["kopf", "strom", "quellen", "speicher", "mitte", "gebaeude"];
 const PLATZ_QUELLE = [
   ["kopf", "aussen"], ["kopf", "heizraum"],
   ["strom", "netz"], ["strom", "pv"], ["strom", "pv_zusatzakku"], ["strom", "hausakku"], ["strom", "zusatzakku"], ["strom", "auto"], ["strom", "#haus"],
-  ["quellen", "holzkessel"], ["quellen", "waermepumpe"], ["quellen", "solarthermie"],
+  ["quellen", "holzkessel"], ["quellen", "heizkessel"], ["quellen", "waermepumpe"], ["quellen", "solarthermie"],
   ["speicher", "puffer"],
   ["mitte", "heizstab"], ["mitte", "warmwasser"],
   ["gebaeude", "haus"], ["gebaeude", "nebengebaeude"],
@@ -341,7 +375,7 @@ function tabelle(ansichten) {
 }
 
 // ---- KOPF_OBEN_V1 ----
-const UMGEBUNG_ZU = ["holzkessel", "puffer", "waermepumpe", "warmwasser"];   // ein Raumfuehler der Heizung steht im Fenster des ersten Teils, das es gibt
+const UMGEBUNG_ZU = ["holzkessel", "heizkessel", "puffer", "waermepumpe", "warmwasser"];   // ein Raumfuehler der Heizung steht im Fenster des ersten Teils, das es gibt
 const EINSCHALTEN = "+einschalten";
 const KPI_FENSTER = { 0: "holzkessel", 1: "+waerme_sonne", 2: "netz", 4: "hausakku" };   // jede Kennzahl oeffnet das Fenster des Teils, von dem sie spricht
 // KENNZAHLEN_V1: dieselbe Reihe in jedem Haus. Hat der Standort eigene Kennzahlen (detail.json, bild: kpi:<n>), bleiben sie, und nur die Ersparnis kommt dazu; sonst
@@ -364,6 +398,20 @@ function anordnungOhneMarken(d, weg) {
     for (const i of Object.keys(N)) N[i][1] = Math.max(0, N[i][1] - hoch);
     if (!Object.keys(N).length) { out[art] = null; continue; }
     out[art] = Object.assign({}, d[art], { kacheln: N });
+  }
+  return out;
+}
+
+// SEITE_KOMPAKT_V1: gespeicherte Anordnung ohne die Kaesten, die jetzt in der Zeile stehen. Der Rest bleibt, wo ihn der Mensch hingelegt hat.
+function anordnungOhne(d, weg) {
+  if (!d || !weg.size) return d;
+  const out = Object.assign({}, d);
+  for (const art of ["quer", "hoch"]) {
+    const K = d[art] && d[art].kacheln;
+    if (!K || !Object.keys(K).some((i) => weg.has(i))) continue;
+    const N = {};
+    for (const i of Object.keys(K)) if (!weg.has(i)) N[i] = K[i];
+    out[art] = Object.keys(N).length ? Object.assign({}, d[art], { kacheln: N }) : null;
   }
   return out;
 }
@@ -624,7 +672,8 @@ function r4(x) { return Math.round(x * 10000) / 10000; }
 function zk(x, n) { return x.toFixed(n).replace(".", ",").replace("-", "\u2212"); }
 // LISTE_EINHEIT_V1: mehrere Sensoren einer Rolle (Ausgaenge der Wechselrichter) rechnet niemand vorher um, und der eine nennt W, der andere kW. Faktor von der
 // Einheit des Sensors zur Einheit der Rolle; 1, wo es nichts umzurechnen gibt oder die Einheit unbekannt ist (dann bleibt es bei "uneinheitlich").
-const EINHEIT_FAKTOR = { W: ["w", 1], kW: ["w", 1000], MW: ["w", 1000000], Wh: ["wh", 1], kWh: ["wh", 1000], MWh: ["wh", 1000000] };
+const EINHEIT_FAKTOR = { W: ["w", 1], kW: ["w", 1000], MW: ["w", 1000000], Wh: ["wh", 1], kWh: ["wh", 1000], MWh: ["wh", 1000000],
+  s: ["zeit", 1], min: ["zeit", 60], h: ["zeit", 3600], d: ["zeit", 86400], L: ["l", 1], "m\u00b3": ["l", 1000] };   // KESSEL_EINHEIT_V1: ein Kessel (ETA) zaehlt seine Volllaststunden in Sekunden
 export function aufEinheit(von, nach) {
   const a = EINHEIT_FAKTOR[von], b = EINHEIT_FAKTOR[nach];
   return a && b && a[0] === b[0] ? a[1] / b[1] : 1;
@@ -760,9 +809,9 @@ const KACHEL = {
     ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "" : "rot") : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
     unter: [(v) => v.t("preis_jetzt", (w) => "Preis " + fCt(w.n, w.einheit), "Preis") || (v.ding && v.ding.festpreis_ct > 0 ? "Preis fest " + fCt(v.ding.festpreis_ct, "ct/kWh") : null)] },   // FESTPREIS_V1
   pv: { kurz: "PV", haupt: "w", ersatz: "ac_w", streifen: "#eab308", bild: "pv", kurve: ["#haupt"],
-    zahl: (v) => fW(v.n(v.hf)),
-    wort: (v) => (Math.round(v.n(v.hf) / 10) === 0 ? "aus" : "liefert"),
-    ton: (v) => (Math.round(v.n(v.hf) / 10) === 0 ? "" : "gelb"),
+    zahl: (v) => fW(pvPlus(v.n(v.hf))),
+    wort: (v) => PV_WORT(v.n(v.hf)),
+    ton: (v) => (v.n(v.hf) < 5 ? "" : "gelb"),
     unter: [(v) => v.t("heute_kwh", (w) => kwhT(w.n) + " kWh erzeugt", "heute"),
             (v) => v.t("prognose_rest_kwh", (w) => "noch ~" + kwhT(w.n) + " kWh", "noch"),
             (v) => v.t("prognose_morgen_kwh", (w) => "morgen ~" + zk(Math.round(w.n), 0) + " kWh", "morgen")] },
@@ -799,8 +848,8 @@ const KACHEL = {
     },
     ton: (v) => (autoLaedt(v) ? "violett" : ""),
     unter: [(v) => (v.s("betriebsart") === null ? v.t("betriebsart", () => "", "Modus") : "Lademodus " + (AUTO_MODUS[v.s("betriebsart")] || v.s("betriebsart"))),
-            (v) => (v.s("verbunden") === "on" ? v.t("rest_kwh", (w) => "noch " + kwhT(w.n) + " kWh", "Rest") : null),
-            (v) => (v.s("verbunden") === "on" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
+            (v) => (v.s("verbunden") === "on" && v.st("rest_kwh") !== "unknown" ? v.t("rest_kwh", (w) => "noch " + kwhT(w.n) + " kWh", "Rest") : null),
+            (v) => (v.s("verbunden") === "on" && v.st("rest_dauer") !== "unknown" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
   waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#e8820c", bild: "wp", kurve: ["#haupt"],
     zahl: (v) => fW(v.n(v.hf)),
     wort: (v) => (!wpLaeuft(v) ? "steht" : v.s("kuehlt") === "on" ? "k\u00fchlt" : "l\u00e4uft"),   // KUEHLT_WORT_V1
@@ -814,17 +863,23 @@ const KACHEL = {
     wort: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "heizt" : "aus"),
     ton: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "orange" : ""),
     unter: [] },
-  holzkessel: { kurz: "Holzkessel", haupt: "abgas_c", was: "Abgas", streifen: "#e8820c", bild: "flamme", kurve: ["abgas_c"],
-    zahl: (v) => fC(v.n("abgas_c")),
-    wort: (v) => (holzBrennt(v) ? "brennt" : "aus"),
+  holzkessel: { kurz: "Holzkessel", haupt: "abgas_c", ersatz: ["kessel_c", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Volllast" }[hf] || "Abgas"), streifen: "#e8820c", bild: "flamme", kurve: ["abgas_c", "kessel_c"],
+    zahl: (v) => kesselZahl(v),
+    wort: (v) => (holzBrennt(v) ? ["brennt", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus"),
     ton: (v) => (holzBrennt(v) ? "orange" : ""),
-    ohne: (v) => (v.st("brennt") === "ok" ? (holzBrennt(v) ? "brennt" : "aus") : ""),
+    ohne: (v) => (v.st("brennt") === "ok" ? (holzBrennt(v) ? ["brennt", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus") : ""),
+    unter: [(v) => (v.hf === "kessel_c" ? null : v.t("kessel_c", (w) => "Kessel " + fC(w.n), "Kessel"))] },   // KESSEL_V1
+  heizkessel: { kurz: "Heizkessel", haupt: "kessel_c", ersatz: ["verbrauch_kwh", "verbrauch_m3", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Laufzeit" }[hf] || "Z\u00e4hler"), streifen: "#e8820c", bild: "flamme", kurve: ["kessel_c"],   // KESSEL_V1: Gas, Oel, Pellets, Fernwaerme
+    zahl: (v) => kesselZahl(v),
+    wort: (v) => (v.hat("brennt") ? v.t("brennt", (w) => (w.s === "on" ? "l\u00e4uft" : "aus"), "") : ""),
+    ton: (v) => (v.s("brennt") === "on" ? "orange" : ""),
+    ohne: (v) => (v.st("brennt") === "ok" ? (v.s("brennt") === "on" ? "l\u00e4uft" : "aus") : v.ding && Object.keys(v.ding.rollen).length ? "" : NUR_GEZEIGT_WORT),
     unter: [] },
   solarthermie: { kurz: "Solarthermie", haupt: "kollektor_c", was: "Kollektor", streifen: "#e8820c", bild: "solar", kurve: ["kollektor_c"],
     zahl: (v) => fC(v.n("kollektor_c")),
-    wort: (v) => (!v.hat("pumpe") ? "" : solarPumpe(v) ? "Pumpe l\u00e4uft" : v.t("pumpe", () => "Pumpe aus", "Pumpe")),
+    wort: (v) => (!v.hat("pumpe") ? "" : solarPumpe(v) ? v.laedt() || "Pumpe l\u00e4uft" : v.t("pumpe", () => "Pumpe aus", "Pumpe")),
     ton: (v) => (solarPumpe(v) ? "gruen" : ""),
-    ohne: (v) => (v.st("pumpe") === "ok" ? (solarPumpe(v) ? "Pumpe l\u00e4uft" : "Pumpe aus") : ""),
+    ohne: (v) => (v.st("pumpe") === "ok" ? (solarPumpe(v) ? v.laedt() || "Pumpe l\u00e4uft" : "Pumpe aus") : ""),
     unter: [] },
   puffer: { kurz: "Puffer", haupt: "inhalt_kwh", ersatz: ["oben_c", "mitte_c", "unten_c"], streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c"],
     fuehler: [["oben_c", "oben"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],
@@ -883,6 +938,62 @@ function wwReicht(v) {
   const tz = (x) => ["fr\u00fch", "morgens", "mittags", "nachmittags", "abends"][x < 5 ? 0 : x < 11 ? 1 : x < 14 ? 2 : x < 18 ? 3 : 4];
   return { wort: (h > WW_KNAPP_H ? "reicht wohl bis " + wt(d).slice(0, 2) + " " + tz(d.getHours()) : "reicht bis " + wt(d)) + etwa + holz, ton: h <= WW_KNAPP_H ? "orange" : "" };
 }
+// ---- SEITE_KOMPAKT_V1 (27.12.2026, Rueckmeldung aus dem zweiten Haus: "kompakt und sinnvoll strukturiert") ----
+// Das Warmwasser, das ein Geraet der App waermt (Modell: geraet = seine id, Rolle c = sein Fuehler), ist eine Kachel wie jede andere; wie lange es reicht und wann geladen
+// wird, sagt der Plan (Feld wasser) in den Worten von wasser.js. Ohne frischen Plan steht nur die Temperatur da.
+const AUTOS_FRISCH_MS = 15 * 60000, AUTOS_ZEILEN = 4;
+const WT_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+function uhrWort(d) { return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function tageBis(d, j) { return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(j.getFullYear(), j.getMonth(), j.getDate())) / 86400000); }
+function tagKurz(d, j) { const n = tageBis(d, j); return n === 0 ? "" : n === 1 ? "morgen " : n > -7 && n < 7 ? WT_KURZ[d.getDay()] + " " : d.getDate() + "." + (d.getMonth() + 1) + ". "; }
+// Je Auto eine Zeile: Ladestand, Name, was es gerade tut. A = Feld autos des Plans {stand, autos} (grundlast.py AUTOS_V1, jede Minute aus evcc), v = die Rollen der Kachel:
+// fuer das Auto an diesem Ladepunkt gelten sie, sie sind frischer. Ein Ladestand, der nicht von jetzt ist, steht nie ohne seine Uhrzeit da.
+export function autoZeilen(v, A) {
+  if (!A || !Array.isArray(A.autos) || !A.autos.length) return null;
+  const j = new Date(), frisch = j - new Date(A.stand) < AUTOS_FRISCH_MS, Z = [], zahl = (x) => (typeof x === "number" ? x : NaN);
+  const kabel = v.hat("verbunden"), kwOk = v.hat("lade_kw") && v.st("lade_kw") === "ok" && isFinite(v.n("lade_kw")), misst = kabel || v.hat("lade_kw") || v.hat("laedt");
+  const vb = kabel ? v.s("verbunden") : (kwOk && v.n("lade_kw") > 0.05) || (v.hat("laedt") && v.s("laedt") === "on") ? "on" : null;   // ohne Sensor am Kabel zeigt es die Ladung
+  // welches Auto an diesem Ladepunkt haengt, weiss nur eine frische Liste; ein einziges Auto ist es, solange sie es nicht an einem anderen nennt
+  // rolle: true = an diesem, false = an einem anderen, null = niemand weiss, welcher Ladepunkt aus evcc dieser hier ist; dann ist es das einzige angesteckte
+  const dran = frisch ? A.autos.filter((a) => a.angesteckt === true) : [], offen = dran.length === 1 && dran[0].rolle !== false && vb === "on" ? dran[0] : null;
+  const woanders = (a) => dran.includes(a) && (a.rolle === false || vb === "off");
+  const meines = !misst ? null : dran.find((a) => a.rolle === true) || offen || (A.autos.length === 1 && !woanders(A.autos[0]) ? A.autos[0] : null);
+  const eines = !meines && vb === "on" && !dran.some((a) => a.rolle === null);   // hier steckt eines, das die Liste noch nicht nennt
+  const raetsel = eines || dran.some((a) => !a.id && !(a === meines && vb === "off"));   // ein Auto steckt, und niemand weiss, welches: es kann jedes der uebrigen sein, also sagt keines etwas zum Stecker
+  const weg = () => [["lade_kw", "Ladeleistung"], ["laedt", "Ladezustand"], ["betriebsart", "Modus"], ["rest_kwh", "Rest"], ["rest_dauer", "Restdauer"]].filter(([f]) => v.hat(f) && v.st(f) !== "ok" && !(f.startsWith("rest_") && v.st(f) === "unknown"))
+    .slice(0, 1).map(([f, n]) => n + ": " + (WORT[v.st(f)] || v.st(f)));   // ein Ausfall steht da, nie nur "wartet"
+  const zeile = (a, meins) => {   // meins: es haengt an dem Ladepunkt, den die Kachel misst; dann gelten deren Sensoren, die Liste kommt nur alle paar Minuten
+    const steckt = meins && (kabel || vb === "on") ? (vb === "on" ? true : vb === "off" ? false : null) : frisch && !a.nur ? a.angesteckt === true : null, kwDa = meins && kwOk;
+    const sagt = kwDa || (meins && v.s("laedt") !== null) || (frisch && a.angesteckt === true);   // weiss ueberhaupt jemand, ob es laedt?
+    const laedt = steckt === true && (kwDa ? autoLaedt(v) : meins && v.s("laedt") !== null ? v.s("laedt") === "on" : frisch && a.laedt === true);
+    const kw = kwDa ? v.n("lade_kw") : frisch ? zahl(a.w) / 1000 : NaN, rest = meins && v.hat("rest_kwh") ? v.n("rest_kwh") : frisch ? zahl(a.rest_kwh) : NaN, dauer = meins && v.hat("rest_dauer") ? v.n("rest_dauer") : NaN, T = [];
+    let st = new Date(a.stand || NaN), soc = zahl(a.soc);
+    const s = a.soc_eid ? v.aus(a.soc_eid) : null, sn = s && String(s.state).trim() !== "" ? Number(s.state) : NaN, su = s ? new Date(s.last_updated || s.last_changed) : NaN;   // der gewaehlte Sensor in Home Assistant; es gilt, was juenger ist
+    if (sn >= 0 && sn <= 100 && !(isFinite(soc) && (st > su || (steckt === true && j - st < AUTOS_FRISCH_MS)))) { soc = sn; st = su; }   // am Kabel misst evcc selbst; ein Neustart von Home Assistant macht alte Werte scheinbar neu
+    if (meins || steckt === true || !raetsel) T.push(steckt === null ? "gerade nicht lesbar" : !steckt ? "nicht angesteckt" : laedt ? "l\u00e4dt" + (kw >= 0.05 ? " mit " + zk(kw, 1) + "\u00a0kW" : "") : meins && v.s("betriebsart") === "off" ? "angesteckt, Laden aus" : sagt ? "angesteckt, wartet" : "angesteckt");
+    if (steckt && !laedt && kwDa && kw >= 0.05) T.push("nimmt " + zk(kw, 1) + "\u00a0kW");   // die Sensoren widersprechen sich: beides steht da
+    if (steckt && rest >= 0.1) T.push("noch " + kwhT(rest) + "\u00a0kWh");
+    if (laedt && dauer > 0) T.push("fertig in " + fDauer(dauer));
+    if (meins && (steckt || !kabel)) T.push(...weg());
+    if (isFinite(soc) && isFinite(st.getTime()) && (!steckt || j - st > AUTOS_FRISCH_MS)) T.push("Stand " + tagKurz(st, j) + uhrWort(st));
+    if (!T.length) T.push("Ladestand nicht bekannt");
+    return { soc: a.nur ? "" : fPct(soc), name: String(a.name || "Auto"), text: T.join(" \u00b7 "), fern: !steckt, laedt: laedt };
+  };
+  if (misst && !meines && (eines || (vb === null && (kabel || weg().length)))) Z.push(zeile({ nur: true, name: vb === "on" ? "Auto an der Wallbox" : "Wallbox" }, true));   // gerade angesteckt, und noch sagt niemand, welches es ist; oder die Wallbox meldet nichts
+  for (const a of A.autos) if (a.id || a === meines || frisch) Z.push(zeile(a, a === meines));   // ein unerkanntes Auto aus einer alten Liste gibt es vielleicht nicht mehr
+  if (!Z.length) return null;
+  return Z.length > AUTOS_ZEILEN ? Z.slice(0, AUTOS_ZEILEN - 1).concat({ soc: "", name: "+" + (Z.length - AUTOS_ZEILEN + 1) + " weitere", text: "", fern: true, laedt: false }) : Z;
+}
+// Was der Haushalt hat, die App aber weder misst noch plant, steht als eine Zeile unter dem Bild statt als je ein Kasten "ohne Messwert, steuert die App nicht". Im Bild
+// bleibt, was etwas Sichtbares waermt: sonst hinge dessen Linie in der Luft. -> Set der ids, die in die Zeile gehen
+export function nurZeile(dinge, kanten, hatWert) {
+  const da = new Set(dinge.map((d) => d.id)), weg = new Set(dinge.filter((d) => d.art === "gezeigt" && !d.wort && !d.geraet && !hatWert(d)).map((d) => d.id));
+  for (let neu = true; neu;) {
+    neu = false;
+    for (const k of kanten || []) if (k && k.seite === "waerme" && weg.has(k.nach) && !weg.has(k.von) && da.has(k.von)) { weg.delete(k.nach); neu = true; }
+  }
+  return weg;
+}
 // KENNZAHLEN_V1: Zeitpunkt des Plans in Worten; weit voraus nur die Tageszeit (KLAR_WORT_V1)
 function wannWort(iso) {
   const d = new Date(iso), j = new Date();
@@ -924,8 +1035,54 @@ function planKennzahlen(a) {
   return aus;
 }
 const HAUPT_VORRANG = ["w", "soc", "el_w", "el_phasen_w", "c", "oben_c", "raum_c", "unten_c", "kollektor_c", "abgas_c", "vorlauf_c", "lade_kw"];
-const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8"];
+const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8", "#d6336c", "#0c8599", "#868e96"];
 
+// PV_FLAECHEN_ZEIGEN_V1 (27.12.2026): je eingerichteter Flaeche Name und Leistung. F = Feld flaechen des Dings pv (basis/anzeige.py pv_flaechen), lies(ids) = {st, n, lc}
+// einer Liste von Entities in Watt. -> [{name, n, st, lc, kwp, eid, wort, hinweis}]; ohne Messwert ist n NaN, nie 0.
+const PV_PASST_W = 150, PV_PASST_ANTEIL = 0.2, PV_NACHTS_W = 100;   // so weit duerfen Summe und Gesamtleistung auseinanderliegen (Umwandlung, Messzeitpunkte)
+const PV_PASST_NACH_MS = 120000, PV_PASST_STUMM_MS = 600000, PV_LUECKE_MS = 300000;   // (zehn, solange einer der beteiligten Sensoren seither nichts Neues gemeldet hat: mancher Sensor kommt nur alle paar Minuten) eine Wolke zieht durch, bevor alle Sensoren sie melden: erst nach zwei Minuten ein Widerspruch; nach einer Luecke (Seite im Hintergrund) neu zaehlen
+const PV_WORT = (n) => (n >= 5 ? "liefert" : n <= -PV_NACHTS_W ? "zieht Strom" : "aus");
+const pvPlus = (n) => (n < 0 && n > -PV_NACHTS_W ? 0 : n);   // nachts zieht ein Wechselrichter ein paar Watt: 0 W. Mehr ist keins von beidem und bleibt sichtbar (falsches Vorzeichen, Akku aus dem Netz geladen)
+export function pvFlaechen(F, lies) {
+  return (Array.isArray(F) ? F : []).filter((f) => f && Array.isArray(f.nr) && f.nr.length).map((f) => {
+    const nm = f.namen || {}, wr = Object.keys(nm).find((k) => k.indexOf("wr") === 0);
+    const teile = f.nr.map((nr) => nm["dach" + nr + "_name"] || "Fl\u00e4che " + nr);
+    const ids = Array.isArray(f.ids) ? f.ids : [], z = { name: f.nr.length > 1 && wr ? nm[wr] : teile.join(" + "), teile: teile, kwp: f.kwp, eid: ids[0] || null, n: NaN, st: "fehlt", lc: null, wort: "", hinweis: "" };
+    if (!ids.length) return Object.assign(z, { wort: "kein Messwert" });
+    if (f.grund) return Object.assign(z, { wort: "nicht nutzbar", hinweis: f.grund });
+    const w = lies(ids);
+    if (w.fremd) return Object.assign(z, { fremd: true, wort: "nicht nutzbar", hinweis: "Der Messwert nennt keine Leistung in W oder kW." });
+    Object.assign(z, { st: w.st, n: w.st === "ok" ? w.n : NaN, lc: w.lc, wort: w.st === "ok" ? "" : WORT[w.st] || w.st });
+    if (Array.isArray(f.akku) && z.st === "ok") {   // Ausgang eines Hybrid-Wechselrichters: was der Akku laedt, kam von den Modulen, was er abgibt, nicht
+      const l = lies([f.akku[0]]), e = lies([f.akku[1]]);
+      if (l.st !== "ok" || e.st !== "ok" || l.fremd || e.fremd || !isFinite(l.n) || !isFinite(e.n)) return Object.assign(z, { n: NaN, st: "fehlt", fremd: !!(l.fremd || e.fremd), wort: "Akkuleistung fehlt" });
+      z.n = Math.max(0, z.n + Math.max(0, l.n) - Math.max(0, e.n));
+    }
+    if (f.offen) z.hinweis = "Ob in diesem Wert der Hausakku steckt, ist noch nicht angegeben. Beantworte die Frage am Wechselrichter in der Einrichtung.";
+    z.n = pvPlus(z.n);
+    return z;
+  });
+}
+// Summe der Flaechen gegen die Gesamtleistung -> null ohne beide Zahlen, sonst {summe, gesamt, alle, passt, samt, unklar, streit}. Genau eins davon gilt:
+// passt = nah genug (fehlt eine Flaeche, ist eine zu kleine Summe kein Widerspruch). klein = nur, weil der Zusatzakku den Unterschied macht. samt = der Hausakku macht ihn, er
+// steckt in der Gesamtleistung. unklar = eine Akkuleistung, die ihn erklaeren koennte, fehlt gerade. streit = nichts erklaert ihn.
+// um = {akku: null = steckt sicher nicht in der Gesamtleistung, sonst [Laden, Entladen] in W, NaN = fehlt gerade; auf, ab: um so viel W darf die Summe wegen des Zusatzakkus
+// groesser oder kleiner sein; aufMax, abMax: dasselbe, wenn seine Leistung gerade fehlt, hoechstens}. Umwandeln kostet: der Spielraum waechst auch mit der Leistung des Hausakkus.
+export function pvSumme(Z, gesamt, um) {
+  const da = Z.filter((z) => isFinite(z.n)), alle = da.length === Z.length;
+  if (!da.length || !isFinite(gesamt)) return null;
+  const s = da.reduce((a, z) => a + z.n, 0), u = Object.assign({ akku: null, auf: 0, ab: 0, aufMax: 0, abMax: 0 }, um), ak = u.akku, kennt = !!ak && isFinite(ak[0]) && isFinite(ak[1]);
+  const nah = (g, auf, ab) => {
+    const spiel = Math.max(PV_PASST_W, PV_PASST_ANTEIL * Math.max(Math.abs(s), Math.abs(g), kennt ? Math.max(ak[0], ak[1]) : 0)), d = s - g;
+    return d > 0 ? d <= auf + spiel : !alle || -d <= ab + spiel;
+  };
+  const o = { summe: s, gesamt: gesamt, alle: alle, passt: nah(gesamt, u.auf, u.ab), klein: false, samt: false, unklar: false, streit: false }, g2 = kennt ? gesamt + ak[0] - ak[1] : gesamt;
+  if (o.passt) { o.klein = !nah(gesamt, 0, 0); return o; }
+  o.samt = kennt && nah(g2, u.auf, u.ab);
+  if (!o.samt) o.unklar = (!!ak && !kennt) || nah(gesamt, u.aufMax, u.abMax) || nah(g2, u.aufMax, u.abMax);
+  o.streit = !o.samt && !o.unklar;
+  return o;
+}
 // AUTO_LEISTUNG_V1: "Auto laedt" entscheidet; ohne diesen Sensor (oder solange er nichts sagt) die Leistung allein.
 function autoLaedt(v) { return v.n("lade_kw") > 0.05 && (v.s("laedt") === null || v.s("laedt") === "on"); }
 function akkuWort(p) {   // p > 0 laedt
@@ -960,10 +1117,12 @@ const FLUSS_ZUM_NETZ = {
 // Waerme: aktiv nach Quelle (bzw. beim Gebaeude nach seinem Heizkreis, wie das alte Bild: Mischer-Soll > 0,5)
 // HAUS_STICH_V1: Plaetze mit eigenem Strom-Stich, die Haus gesamt (Rolle w des Hauses) enthalten kann
 const HAUS_DOPPELT_PLATZ = new Set(["waermepumpe", "heizstab", "auto"]);
+const LADE_WORT = { warmwasser: "Warmwasser", puffer: "Puffer", haus: "das Haus" };   // LADEWEG_V1
 const FLUSS_WAERME = {
   waermepumpe: (q) => wpLaeuft(q),
   heizstab: (q) => q.n("el_w") > SCHWELLE_WORT_GERAET_W,
   holzkessel: (q) => holzBrennt(q),
+  heizkessel: (q) => q.s("brennt") === "on",
   solarthermie: (q) => solarPumpe(q),
 };
 // ---- GRUPPE_V1: Arten des Katalogs, die sich zu einer Kachel zusammenlegen lassen. leistung(v) -> {n: W zum Hausnetz (> 0 gibt ab), lc}
@@ -986,9 +1145,9 @@ const GRUPPE_ART = {
   },
   quelle: {
     raffen: true,   // GRUPPE_RAFFEN_V1: Teile in einer Zeile, darunter die Summen der Erzeugung und der Prognose
-    leistung: (v) => (v.hat("w") ? { n: v.n("w"), lc: v.w("w").lc } : null),
-    wort: (p) => (Math.round(p / 10) === 0 ? "aus" : "liefert"),
-    ton: (p) => (Math.round(p / 10) === 0 ? "" : "gelb"),
+    leistung: (v) => (v.hat("w") ? { n: pvPlus(v.n("w")), lc: v.w("w").lc } : null),
+    wort: (p) => PV_WORT(p),
+    ton: (p) => (p < 5 ? "" : "gelb"),
   },
 };
 // GRUPPE_RAFFEN_V1: [{name, zahl, unter}] -> drei Zeilen: die Teile kurz (Name + Zahl), dann je Teil seine eigenen Zeilen in einer Zeile
@@ -1129,6 +1288,40 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .hoch .strom .k-alt .a-e:only-child { text-align: right; }
 .hoch .strom .kachel.messen:not(.tank) { grid-template-columns: auto auto; }   /* Groesse an Inhalt / Griff: die schmalste Breite ist die beider
   Spalten ohne Umbruch (Zweitpruefer e2912a: mit minmax(0, ..) waere sie 42 px, Zeilen braechen buchstabenweise) */
+.hoch .strom .kachel.alter-rechts:not(.tank):not(.mit-alt) > .k-alter { grid-row: 3; grid-column: 2; text-align: right; align-self: center; margin: 0; padding: 0; }   /* SEITE_KOMPAKT_V1: das Alter neben dem Zustand statt in einer eigenen Zeile */
+.au-liste { display: none; }
+.k-flaechen { display: flex; flex-direction: column; gap: 1px; margin-top: 5px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; min-width: 0; flex-shrink: 0; }   /* PV_FLAECHEN_ZEIGEN_V1: am PC je Flaeche eine Zeile, am Handy nebeneinander */
+.fl { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.fl-n { color: ${GESTALT.grau}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fl-w { font-weight: 600; white-space: nowrap; }
+.fl.aus .fl-w { color: ${GESTALT.grau}; font-weight: 400; }
+.k-flaechen[hidden] { display: none; }
+.fl-summe { color: #b35900; overflow-wrap: anywhere; }
+.fl-summe.ruhig { color: ${GESTALT.grau}; }
+.hoch .strom .kachel:not(.tank) > .k-flaechen { grid-row: 6; grid-column: 1 / -1; flex-flow: row wrap; gap: 4px 12px; font-size: ${GESTALT.hoch_zeile_px}px; }
+.hoch .strom .fl { flex: 1 1 auto; flex-direction: column; gap: 0; max-width: 100%; }
+.hoch .strom .fl-n { max-width: 11em; }
+.hoch .strom .fl-summe { flex: 1 0 100%; }
+.kachel.mit-autos > :not(.streifen):not(.k-kopf):not(.au-liste) { display: none; }
+.kachel.mit-autos > .au-liste { display: block; }
+.hoch .strom .kachel.mit-autos:not(.tank) { display: flex; }
+.au { display: grid; grid-template-columns: minmax(48px, auto) minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 4px 0; }
+.au + .au { border-top: 1px solid ${GESTALT.rahmen}; margin-top: 3px; padding-top: 7px; }
+.au b { font-size: 20px; line-height: 24px; font-weight: ${GESTALT.zahl_gewicht}; white-space: nowrap; }
+.au.laedt b { color: #7048e8; }
+.au.fern b { color: ${GESTALT.grau}; }
+.au span { font-size: 13px; font-weight: 600; line-height: 17px; overflow-wrap: anywhere; }
+.au small { display: block; font-size: 11.5px; font-weight: 400; line-height: 15px; color: ${GESTALT.grau}; }
+.hoch .au span { font-size: 14px; }
+.hoch .au small { font-size: 13px; line-height: 17px; }
+.auch { margin: 0 24px 16px; border-radius: ${GESTALT.radius_px}px; border: ${GESTALT.rahmen_px}px solid ${GESTALT.rahmen}; background: ${GESTALT.karte}; color: ${GESTALT.grau}; font-size: 13px; line-height: 18px; }
+.bild.hoch ~ .auch { margin: 0 12px 12px; }
+.auch summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 26px; padding: 9px 14px; cursor: pointer; list-style: none; }
+.auch summary::-webkit-details-marker { display: none; }
+.auch summary i { width: 8px; height: 8px; margin-right: 3px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); flex: 0 0 auto; }
+.auch[open] summary i { transform: rotate(135deg); }
+.auch b { color: ${GESTALT.tinte}; font-weight: 600; }
+.auch div { padding: 0 14px 8px; overflow-wrap: anywhere; }
 .kachel { position: relative; overflow: hidden; cursor: pointer;   /* KOMPAKT_RASTER_V1: keine Mindesthoehe -- so hoch wie der Inhalt */
   padding: ${GESTALT.innen_oben_px}px ${GESTALT.innen_rechts_px}px ${GESTALT.innen_unten_px}px ${GESTALT.innen_links_px}px;
   background: ${GESTALT.karte}; color: ${GESTALT.tinte}; border-radius: ${GESTALT.radius_px}px;
@@ -1282,6 +1475,10 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
   border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-bottom: 1px solid var(--divider-color, #eef1f5); }
 .d-zeile:hover { background: var(--secondary-background-color, #f4f6f8); }
 .d-zeile.glied { padding-left: 30px; }
+.d-zeile.fest { cursor: default; box-sizing: border-box; }
+.d-zeile.fest:hover { background: none; }
+.d-kessel .d-satz, .d-flaechen .d-satz { padding: 6px 14px 10px; }
+.d-flaechen .d-satz.ohne { display: none; }
 .d-name { font-size: 13px; }
 .d-wert { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
 .d-alter { grid-column: 1 / 3; font-size: 11px; color: var(--secondary-text-color, #9aa5b1); }
@@ -1598,6 +1795,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const g = a === null || a === undefined ? "" : anordnungPruefen(a);
       this._anordnungRoh = a && !g ? a : null;
       this._anordnung = this._kopfZiel && this._weg ? anordnungOhneMarken(this._anordnungRoh, this._weg) : this._anordnungRoh;   // KOPF_OBEN_V1
+      if (this._zeileIds) this._anordnung = anordnungOhne(this._anordnung, this._zeileIds);   // SEITE_KOMPAKT_V1
       this._anordnungGrund = g;
       if (this._modell && !this._bearbeiten) this._anordnungAnwenden();
     });
@@ -1610,6 +1808,24 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   anordnen() { this._sicher(() => this._knopf("anordnen")); }
   // KENNZAHLEN_V1: {autark, geld}, je {titel, wert, unter, art} oder null, ohneAkku (Laden und Entladen sind in der Autarkie nicht gemessen: falsch, wo es einen Hausakku gibt) und geldAuf() beim Antippen der Ersparnis
   set kennzahlen(k) { this._sicher(() => { this._kennz = k || null; if (this._modell) this._hausKpis(); }); }
+  // SEITE_KOMPAKT_V1: der Plan der Seite, wie ihn auch der Zeitstrahl bekommt -- fuer Warmwasser (Feld wasser) und Autos (Feld autos)
+  set plan(p) {
+    this._sicher(() => {
+      this._planP = p && typeof p === "object" ? p : null;
+      this._socVerfolgen();
+      if (!this._modell || !this._hass) return;
+      for (const x of this._modell.ansichten) if (x.ding && (x.ding.geraet || x.ding.platz === "auto") && x.knoten) this._zeichneAnsicht(x);
+      if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); }
+    });
+  }
+  get plan() { return this._planP || null; }
+  _socVerfolgen() {   // aendert sich der gewaehlte Sensor eines Autos, aendert sich die Kachel
+    const x = this._modell && this._modell.ansichten.find((y) => y.ding && y.ding.platz === "auto"), A = this._planP && this._planP.autos;
+    if (!x || !A || !Array.isArray(A.autos)) return;
+    for (const a of A.autos) if (typeof a.soc_eid === "string") this._eidZu.set(a.soc_eid, (this._eidZu.get(a.soc_eid) || new Set()).add(x.id));
+  }
+  set wasser(m) { this._ww = m || null; }   // das Modul wasser.js, von der Seite geladen
+  _wwWorte(d) { return this._ww ? this._ww.worte(this._ww.ausPlan(this._planP, d.geraet)) : { wort: "", unter: "" }; }
   hatFenster(id) { return !!(this._verborgen && this._verborgen.has(id)); }
   fensterAuf(id) { this._sicher(() => { const x = this._verborgen && this._verborgen.get(id); if (x && !this._bearbeiten) this._dialog(x); }); }
   // gemessene Aussentemperatur fuer den Kopf, wo es kein Wetter gibt: {text, eid} oder null
@@ -1738,7 +1954,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const umgebung = [];
     this._weg = new Set(this._kopfZiel ? dinge.filter((d) => d.id !== EINSCHALTEN && (d._zusatz ? d.klasse === "umgebung" : bereichFuer(d) === "kopf")).map((d) => d.id) : []);
     if (this._kopfZiel) this._anordnung = anordnungOhneMarken(this._anordnungRoh || null, this._weg);
+    const zeile = nurZeile(dinge, a.kanten, (d) => Object.keys(d.rollen).some((f) => this._ids(d.rollen[f]).length));   // SEITE_KOMPAKT_V1
+    this._zeileIds = zeile;
+    this._anordnung = anordnungOhne(this._anordnung, zeile);
     for (const d of dinge) {
+      if (zeile.has(d.id)) continue;
       const felder = Object.keys(d.rollen).filter((f) => this._ids(d.rollen[f]).length);
       if (!felder.length && !d._zusatz && (d.klasse === "umgebung" || (d.klasse === "verbraucher" && d.art !== "gezeigt"))) continue;   // OHNE_MESSWERT_V1: nur ein Fuehler oder Geraet ohne Wert erscheint nicht
       if (d.klasse === "verbraucher" && d.art !== "gezeigt") { if (d.rollen.w && this._ids(d.rollen.w).length) geraete.push(d); continue; }
@@ -1776,7 +1996,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (nach === "#haus" || von === "#haus") { gk.geraete.push(von === "#haus" ? k.von : k.nach); netzNoetig = true; continue; }
       if (von === "hausnetz" || nach === "hausnetz") netzNoetig = true;
       this._kanten.push({ von: von, nach: nach, seite: k.seite === "waerme" ? "waerme" : "strom", feld: typeof k.feld === "string" ? k.feld : null,
-        beide: !!k.beide_richtungen, rohVon: k.von, rohNach: k.nach });
+        beide: !!k.beide_richtungen, rohVon: k.von, rohNach: k.nach, bisC: typeof k.bis_c === "number" ? k.bis_c : NaN, abC: typeof k.ab_c === "number" ? k.ab_c : NaN, ohneWw: k.ohne_ww === true });
     }
     if (hat.has("#haus") && (gk.geraete.length || (hausRolle && netzNoetig))) { this._kanten.push(Object.assign(gk, { feld: "w", beide: false })); netzNoetig = true; }
     // GRUPPE_V1: wer an einer Strom-Kante in beide Richtungen haengt (Netzanschluss), legt sich als Quelle mit keiner Erzeugung zusammen
@@ -1872,6 +2092,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     bild.appendChild(this._altKpi);   // KPI_STUECK_V1: die KPI-Kacheln sind Stuecke des Bildes
     if (this._kopfZiel) bild.classList.add("oben-leer");
     root.replaceChildren(stil, oben, bild);
+    const auch = this._auchBauen(dinge.filter((d) => zeile.has(d.id)));
+    if (auch) root.appendChild(auch);
     // verfolgte Entities
     for (const x of ansichten) {
       const ds = (x.art === "haus" ? [x.ding].concat(x.geraete) : [x.ding]).concat(x.umgebung || []);
@@ -1885,7 +2107,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (!this._eidZu.has(ab.eid)) this._eidZu.set(ab.eid, new Set());
         this._eidZu.get(ab.eid).add(x.id);
       }
+      for (const d of ds) for (const id of this._pvEids(d)) this._eidZu.set(id, (this._eidZu.get(id) || new Set()).add(x.id));   // PV_FLAECHEN_ZEIGEN_V1
     }
+    this._socVerfolgen();
     this._querAb = Math.max(HOCH_UNTER_PX, nStrom * QUER_JE_STROM_PX);
     const b = this.getBoundingClientRect ? this.getBoundingClientRect().width : 0;
     this._ausrichten(b > 0 ? (b < this._querAb ? "hoch" : "quer") : (this._narrow ? "hoch" : "quer"));
@@ -1894,6 +2118,20 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._werkzeugZeichnen();
     if (this._anordnungGrund) setzeText(fehler, "Gespeicherte Anordnung nicht verwendet: " + this._anordnungGrund + " \u2013 das Bild steht im Standard.");
     else if (this._detailGrund) setzeText(fehler, "Fenster-Daten nicht verwendet: " + this._detailGrund + " \u2013 die Fenster zeigen nur die Werte.");
+  }
+
+  // SEITE_KOMPAKT_V1: die Zeile unter dem Bild; angetippt steht je Teil da, warum die App es nicht steuert
+  _auchBauen(L) {
+    const N = L.filter((d) => !/^(haus$|dusche$|gezeigt_)/.test(d.id)), Z = N.length ? N : L;   // "Heizung im Haus" ist kein eigenes Teil, solange da steht, was es waermt
+    if (!Z.length) return null;
+    const k = el("details", "auch"), s = el("summary"), t = el("span", null, "Auch im Haus, ohne Steuerung: "), name = (d) => String(d.name || d.text || d.id);
+    k.setAttribute("data-rolle", "auch");
+    k.setAttribute("data-dinge", L.map((d) => d.id).join(" "));
+    t.appendChild(el("b", null, Z.map(name).join(", ")));
+    s.append(t, el("i"));
+    k.appendChild(s);
+    for (const d of Z) { const z = el("div"); z.append(el("b", null, name(d)), ": " + (d.grund || "die App plant und steuert es nicht")); k.appendChild(z); }
+    return k;
   }
 
   _ids(r) {
@@ -1908,10 +2146,13 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       bild: typeof d._zusatz.bild === "string" && Object.prototype.hasOwnProperty.call(SINNBILD, d._zusatz.bild) ? d._zusatz.bild : "",   // ZUSATZ_BILD_V1
       pegel: !!(d.rollen.pegel),   // ZUSATZ_PEGEL_V1: Balken fuer einen Fuellstand in % (0..100)
       zahl: (v) => this._zusatzZahl(d, v), wort: () => "", unter: [] };
-    const k = KACHEL[d.platz];
+    if (d.geraet && d.art === "gezeigt") return { kurz: "Warmwasser", name: "Warmwasser", hf: "c", haupt: "c", streifen: "#e0733c", bild: "tropfen", kurve: ["c"], wasser: true,   // SEITE_KOMPAKT_V1
+      zahl: (v) => fC(v.n("c")), wort: () => this._wwWorte(d).wort, unter: [() => this._wwWorte(d).unter] };
+    let k = KACHEL[d.platz];
     const hat = (f) => !!(d.rollen[f] && this._ids(d.rollen[f]).length);
     if (k) {
       const hf = hat(k.haupt) ? k.haupt : ([].concat(k.ersatz || []).find(hat) || k.haupt);
+      if (d.platz === "heizkessel" && d.text) k = Object.assign({}, k, { kurz: d.name || d.text });   // KESSEL_V1: "Fernw\u00e4rme", "Pelletkessel" -- wie die Einrichtung ihn nennt
       return Object.assign({}, k, { hf: hf, name: k.kurz, was: !hat(hf) ? "" : typeof k.was === "function" ? k.was(hf) : k.was });   // OHNE_MESSWERT_V1: ohne Zahl auch kein Wort an der Zahl
     }
     const felder = Object.keys(d.rollen).filter(hat);
@@ -1930,7 +2171,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!d || !d.rollen || typeof d.rollen !== "object") continue;
       for (const f of Object.keys(d.rollen)) if (d.rollen[f] && d.rollen[f].schluessel === k) return d.name || String(d.text || "").replace(/\s*\(.*$/, "") || "weiteres Ger\u00e4t";   // ohne den Zusatz in Klammern ("Heizstab oder Elektro-Boiler (im ...")
     }
-    return "weiteres Ger\u00e4t";
+    return k.indexOf(".") < 0 ? k : "weiteres Ger\u00e4t";   // GERAET_LESEN_V1: Warmwasser- und Heizgeraete nennt der Rechner mit ihrem Namen, die Rollen haben einen Punkt
   }
   // PV_OHNE_ZUSATZAKKU_V1: {ding, feld} der Rolle d2.batterie_w, wenn (d, feld) die Rolle pv.w ist und der Standort ein Ding am Platz
   // pv_zusatzakku hat (dann speist der Zusatzakku ueber den Wechselrichter seiner PV, und pv.w enthaelt seine Abgabe) -- sonst null.
@@ -1997,6 +2238,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       hat: (f) => !!(d.rollen[f] && self._ids(d.rollen[f]).length),
       aus: (eid) => ((self._hass && self._hass.states) || {})[eid] || null,   // WW_REICHT_V1: eine feste eigene Ausgabe (Katalog eigen), z. B. der Plan
       eigen: () => self._eigenW(),   // NETZ_WENIG_V1
+      laedt: () => self._ladeWort(d.id),   // LADEWEG_V1
       w: w,
       st: (f) => w(f).st,
       n: (f) => { const x = w(f); return x.st === "ok" ? x.n : NaN; },
@@ -2059,6 +2301,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     k.appendChild(alt);
     k.appendChild(alter);
     x.el = { streifen: streifen, z: z, wasE: wasE, wort: wort, unter: unter, alter: alter, alt: alt, pegel: pegel };
+    if (x.ding.platz === "auto") { const l = el("div", "au-liste"); l.setAttribute("data-rolle", "autos"); k.appendChild(l); x.autos = { ort: l, sig: "", name: kopf.querySelector(".k-name") }; }   // SEITE_KOMPAKT_V1
+    if (!klein && this._pvZeigen(x.ding)) { const l = el("div", "k-flaechen"); l.setAttribute("data-rolle", "flaechen"); k.appendChild(l); x.flaechen = { ort: l, sig: "" }; }   // PV_FLAECHEN_ZEIGEN_V1
     x.tonAlt = "";
     this._antippbar(k, x);
     return k;
@@ -2989,6 +3233,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       }
     }
     if (alle) for (const x of this._modell.ansichten) betroffen.add(x.id);   // DETAIL_V1: auch Ansichten ohne Entity (Zusatzkachel ohne Hauptwert)
+    for (const k of this._kanten) if (isFinite(k.bisC)) for (const z of this._kanten) if (z.seite === "waerme" && z.von === k.von && betroffen.has(z.nach)) betroffen.add(k.von);   // LADEWEG_V1: der Weg haengt an der Temperatur im Speicher
     const gNeu = this._dlg ? this._geraetNeu() : false;   // SATZ_ANZEIGE_V1: die Sensoren je Geraet stehen nicht in _eidZu
     if (!betroffen.size) { if (gNeu) this._dialogWerte(); this._altTakt(false); return; }
     for (const x of this._modell.ansichten) {
@@ -3041,6 +3286,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }
     if (x.ding && x.ding._zusatz && !x.ding._zusatz.haupt) return { st: "ok", zahl: "\u00f6ffnen \u203a", wort: "", lc: null, v: null, ton: "", ohneAlter: true };
     const def = x.def, v = this._v(x.ding, def);
+    if (def.wasser && !v.hat("c")) {   // SEITE_KOMPAKT_V1: ohne Fuehler, was der Plan annimmt -- und das steht dabei
+      const g = this._ww ? this._ww.ausPlan(this._planP, x.ding.geraet) : null, t = g && !g.fehler && typeof g.t_c === "number" ? g.t_c : NaN;
+      return { st: isFinite(t) ? "ok" : "ohne", was: isFinite(t) ? "gerechnet" : "", zahl: isFinite(t) ? "etwa " + fC(t) : WORT.ohne, wort: def.wort(v), lc: null, v: v, ton: "", ohneAlter: true };
+    }
     if (!v.hat(def.hf)) return this._ohneMesswert(x, def, v);
     const hw = v.w(def.hf);
     const ok = hw.st === "ok", aus = ok && def.aus ? def.aus(v) : "";
@@ -3119,6 +3368,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }
     const un = def.unter || [];
     for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], un[i] ? einheitFest(un[i](v)) : null);
+    if (x.art === "kachel" && !def.form && x.el.unter.length) {   // SEITE_KOMPAKT_V1
+      const rechts = x.el.unter.filter((u) => !u.classList.contains("ohne")).length < 2;
+      if (x.knoten.classList.contains("alter-rechts") !== rechts) x.knoten.classList.toggle("alter-rechts", rechts);
+    }
+    if (x.autos) this._autosZeichnen(x, v);
+    if (x.flaechen) this._flaechenZeichnen(x, v);
     if (s.ton !== x.tonAlt) {
       if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
       if (s.ton) x.knoten.classList.add("ton-" + s.ton);
@@ -3137,6 +3392,96 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const f = tempFarbe(v.n(def.hf));
       if (x.knoten.style.getPropertyValue("--es-streifen") !== f) x.knoten.style.setProperty("--es-streifen", f);
     }
+  }
+  _autosZeichnen(x, v) {   // SEITE_KOMPAKT_V1: ohne Auskunft der App bleibt die Kachel, wie sie war
+    const Z = v ? autoZeilen(v, this._planP && this._planP.autos) : null, sig = JSON.stringify(Z);
+    if (sig === x.autos.sig) return;
+    x.autos.sig = sig;
+    x.knoten.classList.toggle("mit-autos", !!Z);
+    if (x.autos.name) x.autos.name.textContent = Z && Z.length > 1 ? "Autos" : x.def.name;
+    x.autos.ort.replaceChildren(...(Z || []).map((a) => {
+      const z = el("div", "au" + (a.fern ? " fern" : "") + (a.laedt ? " laedt" : "")), t = el("span", null, a.name);
+      if (a.text) t.appendChild(el("small", null, a.text));
+      z.append(el("b", null, a.soc), t);
+      return z;
+    }));
+    raffAnstoss = true;
+  }
+  // PV_FLAECHEN_ZEIGEN_V1: sobald eine Flaeche gemessen wird. Bei einer einzigen Zeile zeigt die Kachel nur den Widerspruch, ihre Leistung steht ja schon oben
+  _pvZeigen(d) { return !!d && d.platz === "pv" && Array.isArray(d.flaechen) && d.flaechen.some((f) => f && Array.isArray(f.ids) && f.ids.length); }
+  _pvEids(d, hf) {
+    if (!this._pvZeigen(d)) return [];
+    const u = this._pvUm(d, hf), ids = [].concat(...d.flaechen.map((f) => (f && Array.isArray(f.ids) ? f.ids : [])));   // Laden und Entladen des Hausakkus stehen in u
+    return ids.concat(u.eids).filter((e) => typeof e === "string" && e);
+  }
+  _pvLies(ids) {   // Summe der Entities in W; fremd = eine davon nennt keine Leistung
+    const w = this._wertRoh({ rollen: { w: { entity_ids: ids, einheit: "W" } } }, "w"), st = (this._hass && this._hass.states) || {};
+    return Object.assign(w, { fremd: ids.some((id) => { const u = ((st[id] || {}).attributes || {}).unit_of_measurement; return u ? !/^(W|kW|MW)$/.test(u) : w.st === "ok"; }) });
+  }
+  _pvZeilen(d) { return pvFlaechen(d.flaechen, (ids) => this._pvLies(ids)); }
+  // was den Unterschied zwischen Summe und Gesamtleistung erklaeren kann (pvSumme um), dazu die Entities dafuer. Der Hausakku kann nur in der Gesamtleistung stecken, wenn sie der
+  // Ausgang ist oder die Einrichtung ihn an einem Wechselrichter nennt (auch ueber einen Summen-Sensor, dessen Teile hier niemand kennt).
+  _pvUm(d, hf) {
+    const dinge = ((this._anzeige && this._anzeige.dinge) || []).filter((q) => q && q.rollen && typeof q.rollen === "object"), eids = [];
+    const lies = (q, f) => { const ids = q && q.rollen[f] ? this._ids(q.rollen[f]) : []; eids.push(...ids); if (!ids.length) return NaN; const w = this._pvLies(ids); return w.st === "ok" && !w.fremd ? w.n : NaN; };
+    const u = { akku: null, fehlt: false, auf: 0, ab: 0, aufMax: 0, abMax: 0, eids: eids };
+    const h = dinge.find((q) => q.platz === "hausakku");
+    if (h && (hf === "ac_w" || hf === undefined || d.flaechen.some((f) => f && (f.akku || f.offen || f.grund)))) {
+      const l = lies(h, "lade_w"), e = lies(h, "entlade_w"), n = lies(h, "netto_w"), hat = (f) => !!h.rollen[f] && this._ids(h.rollen[f]).length > 0;   // netto_w > 0 gibt ab
+      u.akku = isFinite(l) && isFinite(e) ? [Math.max(0, l), Math.max(0, e)] : [Math.max(0, -n), Math.max(0, n)];
+      u.fehlt = !hat("netto_w") && !(hat("lade_w") && hat("entlade_w"));
+    }
+    for (const q of dinge) for (const f of Object.keys(q.rollen)) if ((q.rollen[f] || {}).schluessel === ABZUG_SCHLUESSEL) {
+      const n = lies(q, f), pv = lies(dinge.find((p) => p.platz === "pv_zusatzakku"), "w"), hoch = isFinite(pv) ? Math.max(0, pv) : Infinity;   // was er aus der Steckdose laedt, kommt nicht von den Flaechen
+      if (n < 0) u.auf += Math.min(-n, hoch);
+      else if (n > 0 && !this._pvAbzug(d, hf)) u.ab += n;   // sonst ist seine Abgabe schon aus der Gesamtleistung heraus
+      else if (!isFinite(n)) { u.aufMax += hoch; u.abMax = Infinity; }
+    }
+    const bal = dinge.find((p) => p.platz === "pv_zusatzakku"), bi = bal && bal.rollen.w ? this._ids(bal.rollen.w) : [], roh = JSON.stringify(bi.map((id) => ((this._anzeige || {}).normierung || {})[id] || null));   // roh: ein umgerechneter Sensor nennt seine Quellen
+    if (bi.length && !d.flaechen.some((f) => f && Array.isArray(f.ids) && f.ids.some((id) => bi.includes(id) || roh.includes(JSON.stringify(id))))) {   // die Module am Zusatzakku sind hier keine Flaeche, liefern aber mit
+      const n = lies(bal, "w");
+      if (isFinite(n)) u.ab += Math.max(0, n); else u.abMax = Infinity;
+    }
+    u.aufMax += u.auf; u.abMax += u.ab;
+    return u;
+  }
+  // die Summe gegen die grosse Zahl der Kachel; warnt = der Widerspruch haelt seit zwei Minuten an. Der Beginn haengt am Bild, nicht an der Kachel: Kachel und Fenster teilen ihn.
+  _pvVergleich(x, v, Z) {
+    const d = x.ding, hf = x.def.hf, r = d.rollen[hf] || {}, w = v ? v.w(hf) : { st: "fehlt", n: NaN }, um = this._pvUm(d, hf), jetzt = Date.now();
+    const s = pvSumme(Z, w.st === "ok" ? pvPlus(w.n * aufEinheit(r.einheit || w.einheit, "W")) : NaN, um), P = this._pvStreit || { ab: 0, zuletzt: 0 }, st = (this._hass && this._hass.states) || {};
+    const wann = this._pvEids(d, hf).concat(this._ids(r)).map((id) => Date.parse((st[id] || {}).last_changed)).filter(isFinite);
+    // seit wann etwas gilt: seit dem juengsten Messwert hat sich nichts geaendert, also mindestens so lange. Neu gezaehlt wird nach einer Luecke und mit einer neuen Einrichtung.
+    const neu = jetzt - P.zuletzt > PV_LUECKE_MS || P.anzeige !== this._anzeige, seit = (an, ab) => (!an ? 0 : ab && !neu ? ab : Math.min(jetzt, wann.length ? Math.max(...wann) : jetzt));
+    const reif = (ab) => !!ab && jetzt - ab >= (Math.min(...wann) > ab ? PV_PASST_NACH_MS : PV_PASST_STUMM_MS);
+    P.ab = seit(!!s && s.streit, P.ab);
+    P.samtAb = seit(!!s && s.samt, P.samtAb);
+    if (reif(P.samtAb) || (s && s.samt && hf === "ac_w" && d.flaechen.some((f) => f && f.akku))) P.samtBis = jetzt + PV_PASST_STUMM_MS;   // nennt die Einrichtung den Akku an diesem Ausgang, steckt er sicher darin; sonst (eigenes Akkugeraet?) sagen es nur die Zahlen, und die muessen halten. Der Hinweis auf den Hausakku bleibt danach zehn Minuten, sonst springt die Kachel, wenn der Unterschied um die Grenze pendelt
+    else if (neu) P.samtBis = 0;
+    P.zuletzt = jetzt;
+    P.anzeige = this._anzeige;
+    this._pvStreit = P;
+    if (s) {
+      s.warnt = reif(P.ab);
+      s.fehlt = um.fehlt;
+      s.hinweis = (s.samt || s.passt) && jetzt < (P.samtBis || 0);
+    }
+    return s;
+  }
+  _flaechenZeichnen(x, v) {
+    const Z = this._pvZeilen(x.ding), s = this._pvVergleich(x, v, Z);
+    const T = Z.map((z) => [z.name, isFinite(z.n) ? fWs(z.n) : "\u2013", z.wort || z.hinweis || "", isFinite(z.n) && z.n >= 5]);
+    const h = s && s.warnt ? (Z.length > 1 ? "Fl\u00e4chen zusammen " : "An der Fl\u00e4che gemessen: ") + fWs(s.summe) + ", das passt nicht zur Zahl oben" : s && s.hinweis ? "Die Zahl oben enth\u00e4lt den Hausakku" : "";
+    const sig = JSON.stringify([T, h, !!(s && s.warnt)]);
+    if (sig === x.flaechen.sig) return;
+    if (!x.flaechen.sig || !!x.flaechen.ort.querySelector(".fl-summe") !== !!h) raffAnstoss = true;   // eine Zeile mehr oder weniger
+    x.flaechen.sig = sig;
+    x.flaechen.ort.hidden = T.length < 2 && !h;
+    x.flaechen.ort.replaceChildren(...(T.length < 2 ? [] : T).map((t) => {
+      const c = el("div", "fl" + (t[3] ? "" : " aus"));
+      c.append(el("span", "fl-n", t[0]), el("span", "fl-w", t[1]));
+      c.title = t[0] + (t[2] ? ": " + t[2] : "");
+      return c;
+    }), ...(h ? [el("div", "fl-summe" + (s.warnt ? "" : " ruhig"), h)] : []));
   }
   _zeichneGruppe(x) {
     const s = this._stand(x);
@@ -3161,6 +3506,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!x.el || !x.el.alter) continue;
       const s = this._stand(x);
       setzeText(x.el.alter, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
+      if (x.flaechen) this._flaechenZeichnen(x, s.v);   // PV_FLAECHEN_ZEIGEN_V1: ein Widerspruch wird auch ohne neuen Messwert zwei Minuten alt
     }
     if (this._dlg) this._dialogWerte();
     this._hausKpis();   // KENNZAHLEN_V1: "heute" und "Plan 2 h alt" wandern mit der Uhr
@@ -3445,7 +3791,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!q || !z || !q.ding || !z.ding) return { p: NaN, farbe: "orange" };
       const vq = this._v(q.ding, q.def), vz = this._v(z.ding, z.def);
       let aktiv = null;
-      if (FLUSS_WAERME[q.ding.platz]) aktiv = FLUSS_WAERME[q.ding.platz](vq);
+      if (FLUSS_WAERME[q.ding.platz]) {
+        aktiv = FLUSS_WAERME[q.ding.platz](vq);
+        if (!aktiv && this._ladeMerk) delete this._ladeMerk[k.von];
+        const zu = aktiv ? this._ladeZiel(k.von) : null;
+        if (zu !== null) aktiv = zu === k.nach;
+      }
       else if (z.ding.klasse === "gebaeude") aktiv = waermeZiel(vz);
       let strich = null;   // zum Gebaeude: Farbe nach der Vorlauftemperatur (wie das alte Bild)
       if (z.ding.klasse === "gebaeude") { const tv = isFinite(vz.n("vorlauf_c")) ? vz.n("vorlauf_c") : vz.n("vorlauf_soll_c"); if (isFinite(tv)) strich = tempFarbe(tv); }
@@ -3466,6 +3817,38 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     else if (platz === "hausakku" || platz === "zusatzakku") farbe = "gruen";
     else if (platz === "auto") farbe = "violett";
     return { p: p, farbe: farbe, netz: platz === "netz", akku: platz === "hausakku" || platz === "zusatzakku" };
+  }
+  // LADEWEG_V1 (27.12.2026, Nutzer: "Er zeigt an, dass er gleichzeitig in den grossen und in den Warmwasserspeicher fuellt"): wohin die Waerme eines Erzeugers geht,
+  // der das Warmwasser und noch ein zweites Ziel hat -> id des Ziels, null = nur ein Ziel. Die Grenze kommt aus der Einrichtung (bis_c an der Kante) und ist die,
+  // nach der der Plan rechnet: ist das Warmwasser so warm, geht die Waerme weiter. Gemessen wird wie im Plan (unten, sonst oben). Holz und Sonne: ohne Messwert gilt, was
+  // der Plan dann annimmt (ohne_ww). Waermepumpe und Heizkessel laden nach Solltemperatur: unter ab_c das Warmwasser, ab bis_c das andere Ziel; dazwischen und ohne
+  // Messwert zaehlt, womit sie angefangen haben, sonst der Heizkreis (steht er, bleibt nur das Warmwasser), sonst "" = unbekannt, dann leuchtet keine Linie.
+  // Ein Erzeuger, der kaelter ist als das Warmwasser, waermt es nicht.
+  _ladeZiel(von) {
+    const K = this._kanten.filter((k) => k.seite === "waerme" && k.von === von);
+    const ww = K.find((k) => isFinite(k.bisC)), sonst = K.find((k) => k !== ww);
+    if (!ww || !sonst) return null;
+    const grad = (id, F) => { const x = this._ansicht(id); if (!x || !x.ding) return NaN; const v = this._v(x.ding, x.def), f = F.find((g) => v.hat(g)); return f ? v.n(f) : NaN; };
+    const mess = grad(ww.nach, ["unten_c", "oben_c", "c"]), solltemp = isFinite(ww.abC);
+    const kreis = () => {   // heizt der Erzeuger das Haus direkt: laeuft dessen Heizkreis? null = unbekannt
+      const x = this._ansicht(sonst.nach);
+      if (!x || !x.ding || x.ding.klasse !== "gebaeude") return null;
+      const v = this._v(x.ding, x.def);
+      return ["vorlauf_soll_c", "pumpe"].some((f) => v.hat(f) && v.s(f) === null) ? null : waermeZiel(v);   // stumm ist nicht aus
+    };
+    const h = solltemp ? kreis() : null;
+    const M = this._ladeMerk || (this._ladeMerk = {}), offen = h === true ? sonst.nach : "";
+    if (h === false) return (M[von] = ww.nach);
+    if (!isFinite(mess)) return solltemp ? offen : ww.ohneWw ? ww.nach : sonst.nach;
+    const q = grad(von, ["kollektor_c", "kessel_c"]), p = grad(sonst.nach, ["unten_c"]);
+    if (mess >= ww.bisC) return (M[von] = sonst.nach);
+    if (q <= mess && !(q <= p)) return sonst.nach;   // kein Merker: beim Anheizen ist jeder Kessel kaelter
+    if (mess > ww.abC) return M[von] || offen;
+    return (M[von] = ww.nach);
+  }
+  _ladeWort(von) {
+    const id = this._ladeZiel(von), x = id ? this._ansicht(id) : null;
+    return x && x.ding ? "l\u00e4dt " + (LADE_WORT[x.ding.platz] || x.def.name) : "";
   }
   // HAUS_STICH_V1 (21.12.2026, Nutzer: "die Stromflussgrafik passt nicht"; gemessen: Haus gesamt 3,9 kW enthaelt die WP 2,0 kW, die ihren eigenen
   // Stich hat -> die WP stand zweimal auf der Schiene, der Ausgleich unten stauchte alles, PV schien allein die WP zu speisen): Leistung (W), die
@@ -3820,7 +4203,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     kopf.appendChild(zu);
     const rumpf = el("div", "d-rumpf");
     // SATZ_ANZEIGE_V1: im Fenster eines Geraets ganz oben die Regel als ein Satz, darunter Wort + Alter und der Grund
-    const geid = x.art !== "gruppe" && x.art !== "haus" ? this._geraetEid(x.ding) : null;
+    const geid = x.art !== "gruppe" && x.art !== "haus" ? this._geraetEid(x.ding.geraet ? { id: x.ding.geraet } : x.ding) : null;
     const gk = geid ? this._geraetKasten(rumpf, geid) : null;
     const stand = el("div", "d-stand");
     const sz = el("span", "z", "\u2013"), sw = el("span", "w", ""), sa = el("span", "a", "");
@@ -3834,6 +4217,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const st_ = this._stellt.fenster(ids);
       if (st_) rumpf.appendChild(st_);
     }
+    const fl = x.ding && x.ding.platz === "pv" && Array.isArray(x.ding.flaechen) && x.ding.flaechen.length ? this._flaechenKasten(rumpf, x) : null;   // PV_FLAECHEN_ZEIGEN_V1
     // DETAIL_V1: der Inhalt des alten Popups zuerst
     const fd = this._detailQ ? this._detailQ.detail.fenster[x.id] : null;
     let detailOrt = null;
@@ -3852,6 +4236,13 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       kurve.setAttribute("data-rolle", "kurve");
       kurve.appendChild(el("div", "d-satz", "Verlauf l\u00e4dt \u2026"));
       rumpf.appendChild(kurve);
+    }
+    // KESSEL_V1: was der Kessel gebracht oder verbraucht hat, aus seinen Zaehlern. Auch neben einem eigenen Fenster des Standorts: so stehen beide Rechnungen nebeneinander, bis das eigene entfaellt.
+    let kessel = null;
+    if (x.ding && x.ding.rollen && KESSEL_ZAEHLER.some((f) => this._ids(x.ding.rollen[f]).length)) {
+      kessel = el("div", "d-kessel");
+      kessel.setAttribute("data-rolle", "kessel");
+      rumpf.appendChild(kessel);
     }
     // Werte
     const dinge = (x.art === "gruppe" ? [] : x.art === "haus" ? [x.ding].concat(x.geraete) : [x.ding]).concat(x.umgebung || []);   // KOPF_OBEN_V1: der Heizraum steht hier
@@ -3882,7 +4273,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.ding && x.ding._zusatz && !this._dlgZeilen.length) rumpf.lastChild.remove();   // FENSTER_KLAR_V1: keine Ueberschrift ohne Inhalt
     if (x.art !== "gruppe" && x.art !== "haus" && !x.ding._zusatz && !this._dlgZeilen.length) {   // OHNE_MESSWERT_V1: sagen, warum nichts dasteht
       rumpf.lastChild.remove();
-      const g = x.ding.art === "gezeigt";
+      const g = x.ding.art === "gezeigt" && !x.ding.geraet;
       rumpf.appendChild(el("div", "d-satz", g ? "Dieses Ger\u00e4t geh\u00f6rt zum Haus, die App plant und steuert es nicht" + (x.ding.grund ? ": " + x.ding.grund : "") + "." : this._einstSeite() ? "F\u00fcr dieses Ger\u00e4t ist kein Messwert zugeordnet. Zuordnen kannst du ihn \u00fcber das Zahnrad oben." : OHNE_MESSWERT_SATZ));
     }
     dlg.appendChild(kopf);
@@ -3892,11 +4283,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.addEventListener("close", () => this._sicher(() => { dlg.remove(); if (this._dlg === dlg) { this._dlg = null; this._dlgZeilen = []; this._dlgStand = null; this._dlgGeraet = null; if (this._dlgDetail) this._dlgDetail.zu = true; this._dlgDetail = null; } }));
     this._bild.appendChild(dlg);
     this._dlg = dlg;
-    this._dlgStand = { x: x, z: sz, w: sw, a: sa };
+    this._dlgStand = { x: x, z: sz, w: sw, a: sa, fl: fl };
     this._dlgGeraet = { kasten: gk, zeilen: gz, letzt: new Map() };   // SATZ_ANZEIGE_V1
     this._dialogWerte();
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     if (kurve) this._kurveLaden(dlg, kurve, reihen);
+    if (kessel) this._kesselLaden(dlg, kessel, x.ding);
     if (detailOrt) this._detailZeigen(dlg, detailOrt, x.id, fd);
   }
   _dialogZu() {   // schliessen und sofort entfernen (das close-Ereignis kommt spaeter und findet nichts mehr)
@@ -4042,6 +4434,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.art === "gruppe") return "?teil=*";   // mehrere Teile: die Uebersicht zeigt sie alle, das Fenster jedes Teils fuehrt genau zu ihm
     if (EINST_BEREICH[x.id]) return "?teil=" + encodeURIComponent(EINST_BEREICH[x.id]);
     const d = x.ding, zusatz = d._zusatz && x.id.slice(1);
+    if (d.geraet) return "?geraet=" + encodeURIComponent(d.geraet);   // SEITE_KOMPAKT_V1
     if (zusatz) return (this._anzeige.dinge || []).some((q) => q && q.id === zusatz) ? "?geraet=" + encodeURIComponent(zusatz) : null;
     if (d.art === "gezeigt" && /^(haus$|dusche$|gezeigt_)/.test(d.id)) return null;   // Heizkreis ohne Messwert, den die App nicht plant: die Einrichtung hat dafuer keinen Teil
     return d.klasse === "verbraucher" && d.art !== "gezeigt" ? "?geraet=" + encodeURIComponent(d.id) : "?platz=" + encodeURIComponent(d.platz || d.id);
@@ -4080,6 +4473,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       setzeText(ds.z, s.zahl);
       setzeText(ds.w, s.wort);
       setzeText(ds.a, s.st === "fehlt" ? "nicht gefunden" : s.ohneAlter ? "" : alterT(s.lc));
+      if (ds.fl) this._flaechenWerte(ds.x, ds.fl, s.v);
     }
     for (const z of this._dlgZeilen || []) {
       if (z.teil) { const s = this._stand(z.teil); setzeText(z.w, s.zahl + (s.wort ? " \u00b7 " + s.wort : "")); setzeText(z.a, s.st === "fehlt" ? "nicht gefunden" : alterT(s.lc)); continue; }
@@ -4113,9 +4507,90 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!ids.length) continue;
       const fu = (x.def.fuehler || []).find((p) => p[0] === f);
       const ab = this._pvAbzug(x.ding, f);   // PV_OHNE_ZUSATZAKKU_V1: die Abgabe je Abschnitt abziehen
-      out.push({ abzug: ab ? ab.eid : null, feld: f, ids: ids, betrag: f === "el_phasen_w", einheit: (r && r.einheit) || this._wert(x.ding, f).einheit || "", name: fu ? fu[1] : (felder.length > 1 ? (r.anzeige || f) : "") });
+      out.push({ abzug: ab ? ab.eid : null, feld: f, ids: ids, betrag: f === "el_phasen_w", einheit: (r && r.einheit) || this._wert(x.ding, f).einheit || "", name: fu ? fu[1] : (felder.filter((g) => this._ids(x.ding.rollen[g]).length).length > 1 ? (r.anzeige || f) : "") });
+    }
+    if (x.ding && x.ding.platz === "pv" && Array.isArray(x.ding.flaechen) && x.ding.flaechen.length > 1) {   // PV_FLAECHEN_ZEIGEN_V1: je gemessener Flaeche eine Linie
+      const Z = this._pvZeilen(x.ding), vor = out.length;
+      x.ding.flaechen.forEach((f, i) => {
+        if (Z[i] && f.ids.length && !Z[i].fremd && !f.grund) out.push({ feld: "flaeche" + f.nr[0], ids: f.ids, akku: Array.isArray(f.akku) ? f.akku : null, nurPlus: true, einheit: "W", name: Z[i].name });
+      });
+      if (vor === 1 && out.length > 1 && out[0].einheit === "W") out[0].name = "gesamt";
+      else if (vor && out.length > vor) out.length = vor;   // andere Einheit: zwei Masse an einer Achse gehen nicht
     }
     return out;
+  }
+  // PV_FLAECHEN_ZEIGEN_V1: die eingerichteten Flaechen im Fenster, antippen = ihr Messwert; darunter Summe gegen Gesamtleistung
+  _flaechenKasten(rumpf, x) {
+    const o = el("div", "d-flaechen");
+    o.setAttribute("data-rolle", "d-flaechen");
+    o.appendChild(el("div", "d-abschnitt", "Je Fl\u00e4che"));
+    const Z = this._pvZeilen(x.ding).map((z) => {
+      const b = el(z.eid ? "button" : "div", "d-zeile" + (z.eid ? "" : " fest"));
+      const n = el("span", "d-name", z.name + (z.kwp > 0 ? " \u00b7 " + zk(z.kwp, z.kwp % 1 ? (Math.round(z.kwp * 100) % 10 ? 2 : 1) : 0) + " kWp" : "")), w = el("span", "d-wert", "\u2013"), a = el("span", "d-alter", "\u00a0");
+      b.append(n, w, a);
+      if (z.eid) { b.type = "button"; b.setAttribute("data-entity", z.eid); b.addEventListener("click", () => this._sicher(() => { this._dialogZu(); this._mehrInfo(z.eid); })); }
+      o.appendChild(b);
+      if (z.teile.length > 1) o.appendChild(el("div", "d-satz", "Zusammen gemessen: " + z.teile.join(", ") + "."));
+      if (z.hinweis) o.appendChild(el("div", "d-satz", z.hinweis));
+      return { w: w, a: a };
+    });
+    const summe = el("div", "d-satz", "");
+    summe.setAttribute("data-rolle", "flaechen-summe");
+    o.appendChild(summe);
+    rumpf.appendChild(o);
+    return { zeilen: Z, summe: summe };
+  }
+  _flaechenWerte(x, fl, v) {
+    const Z = this._pvZeilen(x.ding), s = this._pvVergleich(x, v, Z);
+    Z.forEach((z, i) => {
+      const q = fl.zeilen[i];
+      if (!q) return;
+      setzeText(q.w, isFinite(z.n) ? fWs(z.n) : z.wort || "\u2013");
+      setzeText(q.a, z.lc && isFinite(z.n) ? alterT(z.lc) : "");
+    });
+    const satz = !Z.some((z) => z.eid) ? "Welche Fl\u00e4che gerade wie viel liefert, steht hier, sobald in der Einrichtung an der Fl\u00e4che oder ihrem Wechselrichter ein Messwert eingetragen ist."
+      : !s ? "" : Z.length === 1 && s.passt && !s.klein ? "" : (Z.length > 1 ? "Zusammen " : "An der Fl\u00e4che gemessen: ") + fWs(s.summe) + (s.alle ? "" : " (ohne die Fl\u00e4chen, f\u00fcr die ein Messwert fehlt)") + (s.samt ? ". Die gro\u00dfe Zahl oben ist die Leistung am Ausgang, darin steckt auch der Hausakku. Darum gehen die beiden auseinander." : ", die ganze Anlage " + (s.gesamt < 0 ? "zieht " : "liefert ") + fW(s.gesamt) + ".")
+        + (s.unklar ? (s.fehlt ? " Ob das zusammenpasst, l\u00e4sst sich nicht sagen: In der Einrichtung fehlt, wie viel der Hausakku l\u00e4dt oder abgibt." : " Ob das zusammenpasst, l\u00e4sst sich gerade nicht sagen, weil ein Messwert am Akku fehlt.")
+        : s.klein ? " Der Unterschied kann vom Zusatzakku und seinen Modulen kommen." : !s.warnt ? "" : (" Das passt nicht zusammen. Pr\u00fcf in der Einrichtung, ob " + (s.summe < s.gesamt ? "eine Fl\u00e4che fehlt und ob an jeder Fl\u00e4che der richtige Messwert steht." : "an jeder Fl\u00e4che der richtige Messwert steht und keiner doppelt z\u00e4hlt oder einen Akku enth\u00e4lt.")));
+    setzeText(fl.summe, satz);
+  }
+  // KESSEL_V1: Holz: Volllaststunden mal Leistung ist die Waerme, die der Kessel gebracht hat. Gas, Oel, Pellets, Fernwaerme: der Verbrauch aus dem Zaehler, sonst aus
+  // Betriebsstunden mal Leistung; mit dem Preis auch die Kosten. Je heute und diesen Monat.
+  async _kesselLaden(dlg, ort, ding) {
+    const zeile = (n, w) => { const z = el("div", "d-zeile fest"); z.appendChild(el("span", "d-name", n)); z.appendChild(el("span", "d-wert", w)); return z; };
+    const holz = ding.platz === "holzkessel", titel = el("div", "d-abschnitt", holz ? "W\u00e4rme aus Holz" : "Verbrauch");
+    const satz = (t) => ort.replaceChildren(titel, el("div", "d-satz", t));
+    const zahl = (n) => zk(n, n % 1 ? (Math.round(n * 100) % 10 ? 2 : 1) : 0);
+    try {
+      const jetzt = Date.now(), d = new Date(jetzt), kw = ding.leistung_kw;
+      const id = {}, S = {};
+      for (const f of KESSEL_ZAEHLER) { const i = this._ids(ding.rollen[f])[0]; if (i) id[f] = i; }
+      const start = new Date(d.getFullYear(), d.getMonth(), 1, -3).toISOString();
+      const stat = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start, end_time: d.toISOString(), statistic_ids: Object.values(id), period: "hour", types: ["state", "max", "min"], units: {} }) || {};
+      if (this._dlg !== dlg) return;
+      for (const f of Object.keys(id)) {   // KESSEL_EINHEIT_V1: die Aufzeichnung steht in der Einheit des Sensors, gerechnet wird in der Einheit der Rolle
+        const mal = aufEinheit((((this._hass.states || {})[id[f]] || {}).attributes || {}).unit_of_measurement, ding.rollen[f].einheit), n = (v) => (v === null || v === undefined ? v : Number(v) * mal);
+        S[f] = kesselSummen((stat[id[f]] || []).map((e) => Object.assign({}, e, { state: n(e.state), max: n(e.max), min: n(e.min) })), this._wert(ding, f).n, jetzt);
+      }
+      const f = KESSEL_ZAEHLER.find((x) => S[x]), s = f && S[f], h = S.volllast_h;
+      const ohneArt = Object.values(id).filter((i) => { const z = this._hass.states && this._hass.states[i]; return z && !(z.attributes || {}).state_class; });
+      if (!s && ohneArt.length && ohneArt.length === Object.keys(id).length) { satz("Home Assistant zeichnet den Z\u00e4hler des Kessels nicht auf, dem Sensor fehlt die Angabe \u201estate_class\u201c. Darum gibt es hier keine Summen."); return; }
+      if (!s) { satz("Noch keine Aufzeichnung " + (holz ? "der Volllaststunden" : "vom Kessel") + ". Home Assistant sammelt sie ab der ersten vollen Stunde."); return; }
+      const m3 = ding.kwh_je_m3 > 0 ? ding.kwh_je_m3 : KWH_JE_M3, je = f === "verbrauch_kwh" ? 1 : f === "verbrauch_m3" ? m3 : kw > 0 ? kw : 0, ct = ding.preis_ct_kwh;
+      const w = (n) => (je ? kwhT(n * je) + " kWh" + (!holz && ct > 0 ? " \u00b7 " + zk(n * je * ct / 100, 2) + " \u20ac" : "") : zk(n, 1) + " h" + (holz ? " Volllast" : ""));
+      const erst = new Date(s.ab), monat = erst.getDate() === 1 ? "Diesen Monat" : "Seit " + erst.getDate() + "." + (erst.getMonth() + 1) + ".";
+      ort.replaceChildren(titel, zeile("Heute", w(s.heute)), zeile(monat, w(s.monat)));
+      if (holz) ort.appendChild(zeile("Abbr\u00e4nde heute", String(s.abbraende)));
+      else if (h && je) ort.appendChild(zeile("Betriebsstunden heute", zk(h.heute, 1) + " h"));
+      ort.appendChild(el("div", "d-satz", holz ? (je ? "Gerechnet aus den Volllaststunden und " + zahl(kw) + " kW Leistung." : "Trag in der Einrichtung bei den Angaben die Leistung des Kessels ein, dann steht hier die W\u00e4rme in kWh.")
+        : f === "verbrauch_kwh" ? "Vom Z\u00e4hler gemessen."
+        : f === "verbrauch_m3" ? "Vom Gasz\u00e4hler gemessen, gerechnet mit " + zahl(m3) + " kWh je Kubikmeter" + (ding.kwh_je_m3 > 0 ? "." : " (\u00fcblicher Wert; der genaue steht auf der Gasrechnung).")
+        : je ? "Gerechnet aus den Betriebsstunden und " + zahl(kw) + " kW Leistung. Regelt der Kessel herunter, ist es weniger."
+        : "Trag in der Einrichtung bei den Angaben die Leistung des Kessels ein, dann steht hier der Verbrauch in kWh."));
+      if (!holz && je && !(ct > 0)) ort.appendChild(el("div", "d-satz", "Mit dem Preis je kWh in den Angaben stehen hier auch die Kosten."));
+    } catch (e) {
+      if (this._dlg === dlg) satz("Nicht lesbar (" + fehlerText(e) + ").");
+    }
   }
   async _kurveLaden(dlg, kasten, reihen) {
     const nr = ++this._kurveNr;
@@ -4126,7 +4601,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const jetzt = Date.now();
       const T0 = Math.floor((jetzt - KURVE_H * 3600000) / KURVE_SLOT_MS) * KURVE_SLOT_MS;
       const n = Math.max(1, Math.ceil((jetzt - T0) / KURVE_SLOT_MS));
-      const ids = Array.from(new Set([].concat.apply([], reihen.map((r) => r.ids.concat(r.abzug ? [r.abzug] : [])))));   // PV_OHNE_ZUSATZAKKU_V1
+      const ids = Array.from(new Set([].concat.apply([], reihen.map((r) => r.ids.concat(r.abzug ? [r.abzug] : [], r.akku || [])))));   // PV_OHNE_ZUSATZAKKU_V1
       const start = new Date(T0).toISOString(), ende = new Date(jetzt).toISOString();
       const roh = {};
       const mitStat = ids.filter((id) => id.indexOf("sensor.") === 0);
@@ -4174,12 +4649,14 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (nr !== this._kurveNr || this._dlg !== dlg) return;   // Fenster ist inzwischen zu oder ein anderes
       const linien = [];
       for (const r of reihen) {
-        if (r.ids.some((id) => !roh[id])) continue;
+        if (r.ids.concat(r.akku || []).some((id) => !roh[id])) continue;
         const a = new Float64Array(n).fill(NaN), mal = {};
-        for (const id of r.ids) mal[id] = aufEinheit((((hass.states || {})[id] || {}).attributes || {}).unit_of_measurement, r.einheit);   // LISTE_EINHEIT_V1: der Verlauf traegt dieselbe Einheit wie der Wert
+        for (const id of r.ids.concat(r.akku || [])) mal[id] = aufEinheit((((hass.states || {})[id] || {}).attributes || {}).unit_of_measurement, r.einheit);   // LISTE_EINHEIT_V1: der Verlauf traegt dieselbe Einheit wie der Wert
         for (let i = 0; i < n; i++) {
           let s = 0;
           for (const id of r.ids) { const v = roh[id][i] * mal[id]; s += r.betrag ? Math.abs(v) : v; }
+          if (r.akku) s += Math.max(0, roh[r.akku[0]][i] * mal[r.akku[0]]) - Math.max(0, roh[r.akku[1]][i] * mal[r.akku[1]]);   // PV_FLAECHEN_ZEIGEN_V1: Hybrid
+          if (r.nurPlus) s = r.akku ? Math.max(0, s) : pvPlus(s);
           const ab = r.abzug && roh[r.abzug] ? roh[r.abzug][i] : NaN;   // PV_OHNE_ZUSATZAKKU_V1: tot oder ohne Verlauf -> roh
           a[i] = isFinite(s) && isFinite(ab) && ab > 0 ? Math.max(0, s - ab) : s;
         }

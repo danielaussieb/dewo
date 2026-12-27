@@ -116,7 +116,8 @@ def _messung(d, G=None):
             return {'art': 'akku', 'laedt': r('lade_w'), 'gibt': r('entlade_w'), 'soc': r('soc')}
         return None
     if p == 'holzkessel':
-        return {'art': 'an', 'e': r('brennt')} if r('brennt') else {'art': 'grad', 'e': r('abgas_c'), 'ab': ABGAS_C} if r('abgas_c') else None
+        vorlage = r('brennt') and (R['brennt'].get('ableitung') or not r('abgas_c'))   # KESSEL_V1: wie der Plan -- die Vorlage des Standorts, sonst die Abgastemperatur, sonst der Zustand, den der Kessel meldet
+        return {'art': 'an', 'e': r('brennt')} if vorlage else {'art': 'grad', 'e': r('abgas_c'), 'ab': ABGAS_C} if r('abgas_c') else None
     for k in ('laeuft', 'laedt', 'pumpe_an', 'pumpe'):
         if r(k):
             return {'art': 'an', 'e': r(k)}
@@ -580,6 +581,10 @@ def selbsttest():
     M3 = {'dinge': [y for y in M['dinge'] if y['id'] != 'holz']}
     x = {y['id']: y for y in B(modell=M3)['zeilen']}
     ck(x['plan_holzkessel']['name'] == 'Holz' and x['plan_holzkessel']['plan'][0][2] == 'anheizen' and 'plan_geschirrspueler' not in x, 'GEPLANT_V1: geplantes Holz ohne Messung am Kessel bekommt eine Zeile')
+    hk_ = lambda **R_: messung({'platz': 'holzkessel', 'rollen': {k_: w_ if isinstance(w_, dict) else {'entity_id': w_} for k_, w_ in R_.items()}})   # KESSEL_V1
+    ck(hk_(abgas_c='sensor.a', brennt='binary_sensor.b')['art'] == 'grad' and hk_(brennt='binary_sensor.b') == {'art': 'an', 'e': ['binary_sensor.b']}
+       and hk_(abgas_c='sensor.a', brennt={'entity_id': 'binary_sensor.v', 'ableitung': True})['e'] == ['binary_sensor.v'] and hk_(kessel_c='sensor.k') is None,
+       'KESSEL_V1: die Vorlage des Standorts, sonst die Abgastemperatur, sonst der Zustand, den der Kessel meldet')
     M4 = {'dinge': M['dinge'] + [ding('bwwp', 'warmwasser')]}
     x = {y['id']: y for y in B(modell=M4, absicht=ab_(ding_bwwp=[zl(4, 8, 'gern')]), geraete=dict(G, ding_bwwp=dict(gn, id='bwwp')))['zeilen']}
     ck(x['bwwp']['plan'] == [[q + 3600, q + 7200, 'laeuft']], 'GEPLANT_V1: ein gestelltes Geraet am Warmwasser hat eine Zeile')

@@ -1417,9 +1417,9 @@ def selftest():
     #      aus der eigenen Datei (ast) und laesst sie mit Attrappen laufen (fragt nichts ab)
     import ast as _ast
     _q = open(os.path.abspath(__file__), encoding='utf-8').read()
-    _fn = {n.name: n for n in _ast.parse(_q).body if isinstance(n, _ast.FunctionDef) and n.name in ('om_get', '_fs_abbrand_rest_h', 'abbrand_uhr')}
-    chk('b1510c/b0111e: om_get, _fs_abbrand_rest_h, abbrand_uhr in der Datei', len(_fn) == 3)
-    if len(_fn) == 3:
+    _fn = {n.name: n for n in _ast.parse(_q).body if isinstance(n, _ast.FunctionDef) and n.name in ('om_get', '_fs_abbrand_rest_h', 'abbrand_uhr', 'zahl', 'holz_brennt')}
+    chk('b1510c/b0111e: om_get, _fs_abbrand_rest_h, abbrand_uhr, zahl, holz_brennt in der Datei', len(_fn) == 5)
+    if len(_fn) == 5:
         class _R:
             def __init__(s, c): s.status_code, s.text = c, 'x'
         for _arg, _soll in ((['--publish', '--kette'], ((3, 5), 3)), (['--publish'], (60, 60))):
@@ -1471,6 +1471,42 @@ def selftest():
             exec(compile(_ast.Module(body=[_fn['_fs_abbrand_rest_h']], type_ignores=[]), 'abbrand', 'exec'), _ns2)
             _r2 = _ns2['_fs_abbrand_rest_h']()
             chk('ABBRAND_UHR_V1: %s (%.3f)' % (_nm, _r2), abs(_r2 - _soll) < 0.01)
+        # KESSEL_V1: ohne Abgastemperatur sagt der Zustand des Kessels, ob es brennt; mit ihr zaehlt nur sie
+        class _RF(Exception):
+            pass
+
+        def _kfall(abgas, melder, seit=2.0, reihe=None):
+            def _ha3(pfad):
+                _j = dt.datetime.now(dt.timezone.utc)
+                x = 'gas' if 'sensor.abgas' in pfad else 'melder' if 'binary_sensor.brennt' in pfad else None
+                w = abgas if x == 'gas' else melder
+                if w is None:
+                    raise RuntimeError('HTTP 404')
+                if '/history/' not in pfad:
+                    return {'state': str(w)}
+                if reihe:
+                    return [[{'state': s_, 'last_changed': (_j - dt.timedelta(hours=h_)).isoformat()} for h_, s_ in reihe]]
+                kalt = '20' if x == 'gas' else 'off'
+                return [[{'state': kalt, 'last_changed': (_j - dt.timedelta(hours=seit)).isoformat()}, {'state': str(w), 'last_changed': (_j - dt.timedelta(hours=seit - 0.1)).isoformat()}]]
+
+            def _ent(k):
+                if melder is None:
+                    raise _RF(k)
+                return 'binary_sensor.brennt'
+            _n = dict(_ns, ha=_ha3, print=lambda *a: None, basis_anlage=type('B', (), {'ent': staticmethod(_ent)}))
+            exec(compile(_ast.Module(body=[_fn[f_] for f_ in ('zahl', '_fs_abbrand_rest_h', 'holz_brennt')], type_ignores=[]), 'kessel', 'exec'), _n)
+            b, r = _n['holz_brennt'](4.0)
+            return b, round(r, 1)
+        for _was, _a, _soll in (('Abgas 150 brennt', (150, None), (True, 2.0)), ('Abgas 30 brennt nicht, auch wenn der Zustand an sagt', (30, 'on'), (False, 0.0)), ('ohne Abgas, Zustand an', (None, 'on'), (True, 2.1)),
+                                ('ohne Abgas, Zustand aus', (None, 'off'), (False, 0.0)), ('Abgas nicht verfuegbar, Zustand an', ('unavailable', 'on'), (True, 2.1)),
+                                ('beides unbekannt', ('unknown', 'unavailable'), (False, 0.0)), ('beides fehlt', (None, None), (False, 0.0))):
+            _ist = _kfall(*_a)
+            chk('KESSEL_V1: %s (%s)' % (_was, _ist), _ist == _soll)
+        for _was, _r3, _soll in (('abends angeheizt, vorher lange aus', [(8, 'off'), (1, 'on')], 3.0), ('Tuer kurz auf', [(8, 'off'), (3, 'on'), (0.1, 'off'), (0.05, 'on')], 1.0),
+                                 ('nach einer Stunde Pause ein neuer Abbrand', [(8, 'off'), (3, 'on'), (2, 'off'), (1, 'on')], 3.0), ('ein Aussetzer zaehlt nicht', [(8, 'off'), (2, 'on'), (1.5, 'unavailable'), (0.5, 'on')], 2.0),
+                                 ('aus, Aussetzer, an', [(8, 'off'), (2, 'unavailable'), (1, 'on')], 3.0), ('brennt laenger als das Fenster', [(8, 'on')], ABBRAND_REST_MIN_H), ('eben erst an', [(8, 'off')], 4.0), ('eben wieder an, Tuer war kurz auf', [(8, 'off'), (3, 'on'), (0.1, 'off')], 1.0), ('kein Verlauf', [(1, 'unknown')], ABBRAND_REST_MIN_H)):
+            _ist = _kfall(None, 'on', reihe=_r3)
+            chk('KESSEL_V1: Zustand, %s (%s)' % (_was, _ist), _ist == (True, round(_soll, 1)))
         _nsu = {'dt': dt, '__builtins__': __builtins__, 'ABBRAND_UHR': True}
         exec(compile(_ast.Module(body=[_fn['abbrand_uhr']], type_ignores=[]), 'abbrand_uhr', 'exec'), _nsu)
         _au = _nsu['abbrand_uhr']
@@ -2627,10 +2663,12 @@ def _fs_iso(t):
     return t.isoformat(timespec='minutes') if t is not None else None
 
 
-def _fs_abbrand_rest_h(dauer_h=None):
+def _fs_abbrand_rest_h(dauer_h=None, melder=None):
     """Wie lange brennt der Kessel schon? Aus der History, nicht geraten.
     Nur der LAUFENDE Abbrand wird fortgeschrieben, und nie laenger als die
-    Median-Dauer. REST-History immer MIT end_time (L38)."""
+    Median-Dauer. REST-History immer MIT end_time (L38).
+    melder (KESSEL_V1): der an/aus-Zustand des Kessels statt der Abgastemperatur. Er schreibt nur bei einem Wechsel, darum zaehlt der Beginn von 'on', nicht das
+    letzte 'off'; kurz aus (Tuer auf zum Nachlegen, unter einer halben Stunde) ist derselbe Abbrand."""
     jetzt = dt.datetime.now(dt.timezone.utc)
     dauer_h = FS.ABBRAND_DAUER_H if dauer_h is None else dauer_h   # WF_ANGABE_V1: Kennwert brenn_h des Kessels
     start = jetzt - dt.timedelta(hours=dauer_h * 2.0)
@@ -2639,10 +2677,20 @@ def _fs_abbrand_rest_h(dauer_h=None):
     #   bis hierher war der Abbrand im Plan deshalb immer 0.
     import urllib.parse as _upa
     reihe = ha('/api/history/period/%s?filter_entity_id=%s&end_time=%s'
-               % (_upa.quote(start.isoformat()), FS_ABGAS, _upa.quote(jetzt.isoformat())))
+               % (_upa.quote(start.isoformat()), melder or FS_ABGAS, _upa.quote(jetzt.isoformat())))
     pkte = reihe[0] if reihe else []
-    letzte_kalt = None
+    letzte_kalt = aus_ = None
+    zeit = lambda s: dt.datetime.fromisoformat(str(s).replace('Z', '+00:00'))
     for p_ in pkte:
+        if melder:
+            t_ = p_.get('last_changed') or p_.get('last_updated')
+            if p_.get('state') == 'off':
+                aus_ = aus_ or t_
+            elif p_.get('state') == 'on' and t_:
+                if letzte_kalt is None or aus_ and (zeit(t_) - zeit(aus_)).total_seconds() >= 1800.0:
+                    letzte_kalt = t_
+                aus_ = None
+            continue
         try:
             v = float(p_['state'])
         except (KeyError, TypeError, ValueError):
@@ -2650,11 +2698,32 @@ def _fs_abbrand_rest_h(dauer_h=None):
         if v < FS.ABGAS_AN_C:
             letzte_kalt = p_.get('last_changed') or p_.get('last_updated')
     boden = ABBRAND_REST_MIN_H if ABBRAND_UHR else 0.0   # ABBRAND_UHR_V1: brennt er laenger als die Median-Dauer, bleibt ein Viertel
+    if melder and aus_ and (letzte_kalt is None or (jetzt - zeit(aus_)).total_seconds() >= 1800.0):
+        return dauer_h      # eben angegangen, der Verlauf weiss es noch nicht
     if not letzte_kalt:
         return boden        # brennt laenger als das Fenster
-    kalt = dt.datetime.fromisoformat(str(letzte_kalt).replace('Z', '+00:00'))
+    kalt = zeit(letzte_kalt)
     gelaufen = (jetzt - kalt).total_seconds() / 3600.0
     return max(boden, dauer_h - gelaufen)
+
+
+def holz_brennt(dauer):
+    """KESSEL_V1: -> (brennt, Rest in Stunden). Die Abgastemperatur geht vor; ohne sie (keine Rolle, nicht lesbar) sagt es der Zustand des Kessels
+    (Rolle kessel.brennt). Weiss es keiner: kein Abbrand, gemeldet. Wirft nie."""
+    try:
+        brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
+        return brennt, _fs_abbrand_rest_h(dauer) if brennt else 0.0
+    except (Exception, SystemExit) as ex:
+        grund = str(ex)[:120]
+    try:
+        melder = basis_anlage.ent('kessel.brennt')
+        z = ha('/api/states/' + melder)['state']
+        if z not in ('on', 'off'):
+            raise ValueError('%s steht auf "%s"' % (melder, z))
+        return z == 'on', _fs_abbrand_rest_h(dauer, melder) if z == 'on' else 0.0
+    except (Exception, SystemExit) as ex:
+        print('Abgas nicht lesbar, Abbrand = 0. %s; Zustand des Kessels: %s' % (grund, str(ex)[:120]))
+        return False, 0.0
 
 
 def abbrand_uhr(kern, brennt, rest_h, achse, kwh_h, jetzt=None):
@@ -2840,11 +2909,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
         rate = max(0.25 * ladung / dauer, ladung / dauer - sum(bedarf[:24]) / 24.0)
     brennt, rest = False, 0.0
     if not _ohne('holzkessel'):
-        try:
-            brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
-            rest = _fs_abbrand_rest_h(dauer) if brennt else 0.0
-        except (Exception, SystemExit) as ex:
-            print('Abgas nicht lesbar, Abbrand = 0. %s' % str(ex)[:120])
+        brennt, rest = holz_brennt(dauer)   # KESSEL_V1
     zeiten = [naiv(x) for x in achse]
     g = [x / 1000.0 for x in gti] if (sol and gti) else None
     ab = basis_anlage.angabe('solarthermie', 'ww_abschlag_kwh_tag', FS.SOLAR_ABSCHLAG_KWH_TAG)

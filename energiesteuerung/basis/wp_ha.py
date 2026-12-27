@@ -106,11 +106,6 @@ TOL = 1e-6
 WP_GRENZE = True   # WP_GRENZE_V1 (22.12.2026): plus geht hoechstens bis an die Grenze des Geraets. Rueckweg: sed -i 's/^WP_GRENZE = True/WP_GRENZE = False/' basis/wp_ha.py -> ragt es darueber, wird abgelehnt
 
 
-def ist_wp_ha(g):
-    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
-    return sch.get('art') == ART
-
-
 _zahl, _state, _attr, _gleich = ak._zahl, ak._state, ak._attr, ak._gleich
 
 

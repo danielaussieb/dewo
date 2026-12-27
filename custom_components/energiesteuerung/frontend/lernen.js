@@ -134,6 +134,7 @@ export class Gelerntes {
 
   laden() {
     return this._o.holen().then((d) => {
+      if (!(d && d.ok) && this._d && this._d.ok) return;   // STAND_BLEIBT_V1: keine Antwort -- der letzte Stand bleibt, auch fuer die Knoepfe
       this._d = d;
       const da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length || this._alles() || gescheitert(d)));
       if (d && d.ok) this._o.huelle.style.display = da ? "" : "none";   // eine App ohne die Karte: der Abschnitt fehlt; kurz keine Antwort: der letzte Stand bleibt

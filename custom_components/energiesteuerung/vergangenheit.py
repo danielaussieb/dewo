@@ -14,6 +14,7 @@ TAGE = 400          # ein Jahr und etwas: mit den Sommertagen trennt die Rechnun
 ZEIT_S = 20
 LIEF_W, LIEF_TAGE = 100.0, 14   # waermepumpe_lief: 2,4 kWh am Tag, zwei Wochen lang -- der Probelauf einer neuen zaehlt nicht
 
+ABBRAND_TAGE, ABBRAND_LETZTE, ABBRAND_MIND, ABBRAND_MIND_H = 60, 10, 4, 0.2   # fuellung (KESSEL_V1): so weit zurueck, hoechstens so viele, mindestens so viele; weniger Volllast ist nur ein Anheizen
 PUFFER_TAGE, PUFFER_MIND, PUFFER_WARM_C, PUFFER_ZEIT_S = 14, 5, 30.0, 3   # puffer_hoechst: kuehler steht er im Sommer nur herum; auf diese Antwort wartet eine Seite
 
 
@@ -67,6 +68,50 @@ async def puffer_hoechst(hass, oben, strom: list[str]) -> dict:
         return {'puffer_hoch_c': round(W[-2]), 'puffer_meist_c': round(W[(len(W) - 1) // 2])} if len(W) >= PUFFER_MIND else {}
     except Exception as x:   # noqa: BLE001 -- dann fragt die Seite nicht
         logging.getLogger(__name__).info('Angaben zum Haus: Temperatur des Pufferspeichers nicht lesbar (%s)', type(x).__name__)
+        return {}
+
+
+def abbraende(R: list, je_h: float = 1.0) -> list[float]:
+    """KESSEL_V1, rein: Stundenwerte [(Beginn in Sekunden, Zaehlerstand)] des Volllastzaehlers -> die Volllaststunden je Abbrand, der aelteste zuerst. Eine Stunde ohne Zuwachs beendet
+    keinen Abbrand (der Zaehler geht in Schritten), zwei schon. Der laufende und der am Anfang angeschnittene zaehlen nicht, ein zurueckgestellter Zaehler auch nicht."""
+    L, jetzt, seit, still = [], 0.0, None, 0
+    offen = True   # vor der ersten Pause ist der Anfang unbekannt
+    for (_a, x), (t, y) in zip(R, R[1:]):
+        d = (y - x) * je_h
+        if d > 0:
+            jetzt, still = jetzt + d, 0
+            continue
+        still = 0 if d < 0 else still + 1
+        if d < 0:
+            jetzt, offen = 0.0, True
+        elif still >= 2:
+            if jetzt >= ABBRAND_MIND_H and not offen:
+                L.append(jetzt)
+            jetzt, offen = 0.0, False
+    return L
+
+
+async def fuellung(hass, zaehler) -> dict:
+    """KESSEL_V1: wie viele Volllaststunden brachte ein Abbrand in den letzten Wochen? -> {'fuellung_h': die Mitte, 'fuellung_n': wie viele} oder {} (kein Zaehler, keine Aufzeichnung,
+    zu wenige Abbraende). Nie eine Ausnahme."""
+    try:
+        st = hass.states.get(zaehler) if isinstance(zaehler, str) else None
+        if st is None or 'recorder' not in hass.config.components:
+            return {}
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+        from homeassistant.util import dt as dt_util
+        from .basis import norm
+        je_h = norm.umrechnen(1.0, norm.einheit(st.attributes.get('unit_of_measurement')), 'h')
+        ende = dt_util.utcnow()
+        async with asyncio.timeout(PUFFER_ZEIT_S):
+            S = await get_instance(hass).async_add_executor_job(
+                lambda: statistics_during_period(hass, ende - timedelta(days=ABBRAND_TAGE), ende, {zaehler}, 'hour', None, {'max', 'state'}))
+        W = [(r['start'], r['state'] if r.get('state') is not None else r.get('max')) for r in S.get(zaehler) or []]
+        L = abbraende([(t, w) for t, w in W if w is not None], je_h)[-ABBRAND_LETZTE:]
+        return {'fuellung_h': round(sorted(L)[(len(L) - 1) // 2], 2), 'fuellung_n': len(L)} if len(L) >= ABBRAND_MIND else {}
+    except Exception as x:   # noqa: BLE001 -- dann schlaegt die Seite nichts vor
+        logging.getLogger(__name__).info('Angaben zum Haus: Volllaststunden des Holzkessels nicht lesbar (%s)', type(x).__name__)
         return {}
 
 

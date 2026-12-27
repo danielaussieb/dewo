@@ -88,7 +88,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V6'   # EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
+FASSUNG = 'TREIBER_EVCC_V7'   # V7 (Paket 64, 27.12.2026): ungenutzte Funktionen entfernt, stellt wie V6. EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
 
 
 def evcc_kennung(url):
@@ -3651,34 +3651,6 @@ def evcc_soll_pruefen(state, hausakku_steller, wp_steller=None):
     return out
 
 
-def evcc_soll_setzen(url, felder, http=None):
-    """setzt die setzbaren, nicht passenden Felder aus evcc_soll_pruefen und liest zurueck -> {'ok', 'schritte'}. Wirft nie."""
-    g = EvccRahmen(url, http=http)
-    schritte, ok = [], True
-    for f in felder or []:
-        if f.get('ok') or not f.get('setzbar'):
-            continue
-        try:
-            if f['feld'] == 'batteryDischargeControl':
-                c, txt = g.http('POST', g.url + '/api/batterydischargecontrol/false', HTTP_TIMEOUT_S)
-            elif f['feld'] == 'batteryGridChargeLimit':
-                c, txt = g.http('DELETE', g.url + '/api/batterygridchargelimit', HTTP_TIMEOUT_S)
-            else:
-                continue
-            schritte.append('%s gesetzt: HTTP %s' % (f['feld'], c))
-            ok = ok and c == 200
-        except Exception as e:
-            schritte.append('%s: %s' % (f['feld'], rahmen.fehler_text(e, 80))); ok = False
-    try:
-        neu = evcc_soll_pruefen(g._state(), 'eigen')
-        rest = [x['feld'] for x in neu if x['setzbar'] and not x['ok']]
-        if rest:
-            ok = False; schritte.append('steht danach noch falsch: %s' % ', '.join(rest))
-    except Exception as e:
-        ok = False; schritte.append('zuruecklesen: %s' % rahmen.fehler_text(e, 80))
-    return {'ok': ok, 'schritte': schritte}
-
-
 # ---------------- Attrappe (Antwortformen aufgezeichnet an evcc 0.319.0 --demo, 14.11.2026) ----------------
 class EvccAttrappe(object):
     """Bildet nach (gemessen an 0.319.0, Demo und Gegner E1-E7): /api/state (batteryModeExternal fehlt nach dem Start, nach DELETE/Ablauf
@@ -5162,16 +5134,13 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     f = _RahmenAttrappe()
     r = rahmen_stellweg_test('http://127.0.0.1:7070', False, http=f.http, schlaf=f.schlaf)
     chk('R12b Test ohne ausfuehren -> nur gelesen', r.get('ok') is None and f.post == [])
-    # R13 Pflichten: App fuehrt den Akku -> Entladesperre und Netzladen muessen aus; setzen und zuruecklesen; Optimierer nur Hinweis
+    # R13 Pflichten: App fuehrt den Akku -> Entladesperre und Netzladen muessen aus; Optimierer nur Hinweis
     f = _RahmenAttrappe()
     P = evcc_soll_pruefen(f.st, 'eigen', 'app')
     d = {x['feld']: x for x in P}
     chk('R13 Pruefung: Sperre/Netzladen/Waerme-Ladepunkt nicht ok, Optimierer ok (%s)' % sorted((k, v['ok']) for k, v in d.items()),
         not d['batteryDischargeControl']['ok'] and not d['batteryGridChargeLimit']['ok'] and d['optimizer']['ok'] and not d['waerme_ladepunkt']['ok']
         and d['optimizer']['setzbar'] is False and d['waerme_ladepunkt']['setzbar'] is False)
-    r = evcc_soll_setzen('http://127.0.0.1:7070', P, http=f.http)
-    chk('R13b Setzen -> nur die zwei setzbaren, danach ok (%s)' % r, r.get('ok') is True and sorted(k for k, _v in f.post) == ['batterydischargecontrol', 'batterygridchargelimit']
-        and f.st['batteryDischargeControl'] is False and f.st['batteryGridChargeLimit'] is None)
     chk('R13c Hausakku-Steller niemand -> keine Akku-Pflicht', [x['feld'] for x in evcc_soll_pruefen(f.st, 'niemand')] == ['optimizer'])
     chk('R13e Hausakku ueber evcc (unser Treiber) -> Akku-Pflicht gilt', [x['feld'] for x in evcc_soll_pruefen(f.st, 'evcc')] == ['batteryDischargeControl', 'batteryGridChargeLimit', 'optimizer'])
     chk('R13d Optimierer an -> nicht ok', not [x for x in evcc_soll_pruefen(dict(f.st, optimizerAutomatic='on'), 'niemand') if x['feld'] == 'optimizer'][0]['ok'])

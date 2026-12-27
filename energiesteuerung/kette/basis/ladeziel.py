@@ -142,12 +142,12 @@ def nacht(alt, T, K, autos, akku, heute, loese, frist=math.inf):
     gerechnet und bleibt. frist (time.monotonic): danach wartet der Monat auf die naechste Nacht."""
     neu = {'fassung': FASSUNG, 'stand': heute.isoformat(), 'status': 'OK', 'letzte': {}, 'monate': dict(alt.get('monate') or {}), 'noch': None}
     autos = {kuerzel(k): v for k, v in autos.items()}
-    if not any(z[1] for v in autos.values() for z in (v.get('ziele') or {}).values()): return dict(neu, status='kein taegliches Ladeziel in evcc')
+    if not any(z[1] for v in autos.values() for z in (v.get('ziele') or {}).values()): return dict(neu, status='AUS: kein taegliches Ladeziel in evcc')   # LADEZIEL_AUS_V1: ohne Vorsatz galt es als gescheitert (motor.py lernen_lesen)
     reihe = lambda a, n: [(a + dt.timedelta(days=i)).isoformat() for i in range(n)]
     kennt = min((dt.datetime.fromisoformat(v['seit']).date() for v in autos.values()), default=heute) + dt.timedelta(days=1)   # der erste volle Tag
     ziele = min((dt.datetime.fromisoformat(t).date() for v in autos.values() for t, z in (v.get('ziele') or {}).items() if z[1]), default=heute)   # vorher wusste niemand, ob es ein Ziel gab
     ab = max(kennt, ziele, heute - dt.timedelta(days=TAGE)); n = (heute - ab).days
-    if n < AB_TAGE: neu.update(status='zu wenig Tage', noch=AB_TAGE - n)
+    if n < AB_TAGE: neu.update(status='ZU WENIG: %d Tage (mindestens %d)' % (max(0, n), AB_TAGE), noch=AB_TAGE - n)
     else: neu['letzte'] = rechnen(T, K, autos, akku, reihe(ab, n), loese)
     m1 = heute.replace(day=1); m0 = (m1 - dt.timedelta(days=1)).replace(day=1); k = m0.strftime('%Y-%m')
     if k not in neu['monate'] and max(kennt, ziele) <= m0 and (heute - m0).days <= 41 and time.monotonic() < frist:
@@ -234,7 +234,8 @@ def selbsttest():
     T5, K5 = welt(33); g = wagen(33); d = nacht(d, T5, K5, {'a': g}, None, dt.date(2026, 11, 3), loese); ck(list(d['monate']) == ['2026-10'] and d['monate']['2026-10'][a_]['tage'] == 31, 'nach dem Monatsende: der volle Monat', d['monate'])
     d2 = nacht(dict(d, monate={'2026-10': {a_: dict(d['monate']['2026-10'][a_], eur=7.0)}}), T5, K5, {'a': g}, None, dt.date(2026, 11, 3), loese); ck(d2['monate']['2026-10'][a_]['eur'] == 7.0, 'ein Monat wird einmal gerechnet und bleibt')
     ck(nacht({}, T5, K5, {'a': g}, None, dt.date(2026, 11, 3), loese, 0.0)['monate'] == {}, 'keine Zeit mehr: der Monat wartet')
-    d3 = nacht({}, T, K, {'a': dict(wagen(30), seit=iso(t0 + dt.timedelta(days=20)))}, None, heute, loese); ck(d3['noch'] == 5 and d3['letzte'] == {}, 'erst nach genug Tagen', d3)
+    d3 = nacht({}, T, K, {'a': dict(wagen(30), seit=iso(t0 + dt.timedelta(days=20)))}, None, heute, loese); ck(d3['noch'] == 5 and d3['letzte'] == {} and d3['status'].startswith('ZU WENIG: '), 'erst nach genug Tagen', d3)
+    d4 = nacht({}, T, K, {'a': wagen(30, taeglich_=0)}, None, heute, loese); d5 = nacht({}, T, K, {'a': wagen(30, pct=None)}, None, heute, loese); ck([x['status'] for x in (d4, d5)] == ['AUS: kein taegliches Ladeziel in evcc'] * 2 and not d4['letzte'], 'ohne taegliches Ziel ist es aus, nicht gescheitert', (d4, d5))
     h = wagen(30); h['ziele'] = {k: z for k, z in h['ziele'].items() if k >= iso(t0 + dt.timedelta(days=21))}; ck(nacht({}, T, K, {'a': h}, None, heute, loese)['letzte'] == {}, 'das Ziel ist erst seit neun Tagen bekannt: warten')
     import tempfile
     with tempfile.TemporaryDirectory() as td:

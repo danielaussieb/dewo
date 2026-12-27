@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V49'   # V49 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos (GESTELLT). V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V50'   # V50 (Paket 64, 27.12.2026): START_OHNE_ANTWORT_V1 (ein Startbefehl ohne Bestaetigung zaehlt, wenn das Geraet lief), KESSEL_V1. V49 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos (GESTELLT). V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -2001,6 +2001,8 @@ def hb_tag(m, tag, q, E):
             z.update({'puffer_von_c': _r(sum(r[0][1] for r in F) / n, 2), 'puffer_bis_c': _r(sum(r[-1][1] for r in F) / n, 2), 'puffer_mittel_c': _r(sum(mi) / n, 2)})
     if da('holzkessel'):
         e = hb_da('kessel.abgas_c'); r = hb_mit(zahl_(e), a, b) if e else None
+        if r is None and hb_da('kessel.brennt'):   # KESSEL_V1: ohne lesbare Abgastemperatur sagt es der Zustand des Kessels
+            r = hb_mit([(t, {'on': HB['abgas_c'], 'off': 0.0}.get(x)) for t, x in reihe(m.ha, hb_da('kessel.brennt'), a, b)], a, b)
         z['holz'] = '' if r is None else int(max(x for x, _h in r) >= HB['abgas_c'])
     if da('solarthermie'):
         e = hb_da('solar.pumpe'); r = hb_mit(zahl_(e), a, b) if e else None
@@ -2534,7 +2536,7 @@ def ko_geraete(m, tage, heute, frist, dirpfad=None, schreiben=True, L=None, A=No
     from basis import gestellt, mitapp, warmwasser
     L = [{'id': d['id'], 'messung': d['messung'], 'fuehler': d['fuehler']} for d in (warmwasser.geraete(basis_anlage) if L is None else L) if d['messung'] and d['fuehler']]
     L += [{'id': i, 'messung': [e], 'fuehler': None} for i, e in ((mitapp.ladepunkte(basis_anlage)[0] if A is None else A) or {}).items()]
-    starts = app_starts(os.environ.get('ES_APP_STARTS'), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)
+    starts = app_starts(starts_belegt(os.environ.get('ES_APP_STARTS'), os.environ.get('ES_APP_STARTS_OFFEN'), None), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)
     for d in gestellt.einmal(basis_anlage) if H is None else H:
         S = {(t.astimezone(TZ) + dt.timedelta(days=i)).date() for e in d['messung'] for t in starts.get(e, ()) for i in (0, 1)}
         if S and d['messung']:
@@ -2816,7 +2818,7 @@ def pausen_raus(ab, pri=()):
 # Ohne Variable und Datei rechnet alles wie vorher. Rueckweg: sed -i 's/^APP_START_LERN = True/APP_START_LERN = False/' ~/modell.py
 APP_START_LERN = True
 # Grenze: meldet jemand waehrend des Wartens ab, schaltet die App den Stecker wieder ein; ein Lauf gleich danach zaehlt als ihrer.
-APP_START = {'vor_min': 15, 'nach_min': 1}   # so weit darf der Lauf hinter dem Stellbefehl beginnen (das Programm zieht nicht sofort Strom) bzw. davor (nur
+APP_START = {'vor_min': 15, 'nach_min': 1, 'beleg_s': 180, 'antwort_s': 15}   # so weit darf der Lauf hinter dem Stellbefehl beginnen (das Programm zieht nicht sofort Strom) bzw. davor (nur
                                              # Rundung: begann er frueher, hat ihn jemand am Geraet gestartet, und die App hat ihn nur kurz angehalten)
 KOPF_APP_START = ['start', 'quelle']
 
@@ -2859,6 +2861,31 @@ def app_starts(roh, pfad, schreiben):
         if gut(t):
             out.setdefault(q, []).append(_zeit(t))
     return out
+
+
+def starts_belegt(roh, offen, gelernt_pfad):
+    """START_OHNE_ANTWORT_V1 (Echtfall 27.12.2026: Home Assistant beendete den Startbefehl mit HTTP 500, das Geraet lief trotzdem an): offen = Text aus ES_APP_STARTS_OFFEN,
+    {Messung: [ISO]} der Startbefehle ohne Bestaetigung. Einer zaehlt nur, wenn der Lauf laut Messung (auf die Minute) mit ihm oder bis beleg_s danach begann: spaeter hat ihn
+    jemand am Geraet gestartet. Das Journal nennt die Zeit der Antwort, der Befehl ging bis antwort_s (FRIST_HA des Schreibtors) frueher hinaus. Grenze: nur Geraete, deren Laeufe
+    param_profile lernt (Name und Messung am Ding); bei anderen fehlt ein solcher Start.
+    beleg_s = FS_WIEDER_S des Treibers: erst so lange nach dem letzten Druck sagt die App, dass jemand am Geraet starten soll, und ein Geschirrspueler zieht nach dem Start nicht
+    gleich mehr als an_w (27.12.2026: nach 91 s 13 W). Weil der Beginn abgerundet ist, sind es bis zu 59 s mehr. -> roh (Text aus ES_APP_STARTS), um die belegten ergaenzt. Wirft nie."""
+    if not offen:
+        return roh
+    try:
+        with open(gelernt_pfad or HAUS['gelernt_pfad'], encoding='utf-8') as fh:
+            G = json.load(fh)['geraete'].values()
+        d = json.loads(roh) if roh else {}
+        for q, L in json.loads(offen).items():
+            B = [_zeit(x[0]) for v in G if v.get('quelle') == q for pr in (v.get('programme') or {}).values() for x in pr.get('laeufe') or []]
+            for t in L:
+                s = _zeit(t); ab = (s - dt.timedelta(seconds=APP_START['antwort_s'])).replace(second=0, microsecond=0)
+                if any(b is not None and ab <= b <= s + dt.timedelta(seconds=APP_START['beleg_s']) for b in B):
+                    d.setdefault(q, []).append(t)
+        return json.dumps(d) if d else roh
+    except Exception as e:
+        print('app_starts: ohne Beleg (%s)' % type(e).__name__, file=sys.stderr)
+        return roh
 
 
 def von_app(t, starts, p=APP_START):
@@ -3026,7 +3053,7 @@ def param_haushalt(m, jetzt, schreiben, still, gelernt_pfad=None, dirpfad=None, 
     zeilen = alt + saat + neu
     sev = sorted((_zeit(z['start']), float(z.get('kwh_2h') or 0.0), 1) for z in zeilen
                  if str(z.get('gueltig')) == '1' and _zeit(z.get('start')) is not None)
-    ger = {}; apps = app_starts(os.environ.get('ES_APP_STARTS'), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)   # APP_START_LERN_V1
+    ger = {}; apps = app_starts(starts_belegt(os.environ.get('ES_APP_STARTS'), os.environ.get('ES_APP_STARTS_OFFEN'), gelernt_pfad), os.path.join(dirpfad or DIR, 'app_starts.csv'), schreiben)   # APP_START_LERN_V1
     for g in sorted(laeufe):
         ap_ = apps.get(plugs.get(g)) or (); eig = [x for x in laeufe[g] if not von_app(x[0], ap_)]
         n_app = len(laeufe[g]) - len(eig)
@@ -3956,7 +3983,7 @@ def lauf(schreiben, still):
     except Exception as e:
         wst = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Strom der Waermepumpe nicht gemessen'}
     try:   # V23 RAUM_TAU_V1 -- Leser Verteiler (lese_raum_tau) ab OK
-        rtau = (_aus('raum_tau_h') or param_raum_tau(m, jetzt, schreiben, still)) if RAUM_TAU else {'wert': None, 'status': 'aus (RAUM_TAU = False)', 'n': 0, 'text': 'aus (RAUM_TAU = False)'}
+        rtau = (_aus('raum_tau_h') or param_raum_tau(m, jetzt, schreiben, still)) if RAUM_TAU else {'wert': None, 'status': 'AUS: RAUM_TAU = False', 'n': 0, 'text': 'AUS'}
     except Exception as e:
         rtau = {'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': 'Haus-Zeitkonstante nicht gerechnet'}
     try:   # V8 PROFILE_V1 -- vorher profil_lerner.py; Leser: der Verteiler und die Haushalt-Zeile darunter
@@ -4819,6 +4846,20 @@ def _selftest_kern():
             del os.environ['ES_APP_STARTS']
         check('APP_START_LERN_V1: der Haushalt nimmt die Starts seiner Messung; ein eigener Lauf am selben Tag zaehlt mit seiner Uhrzeit (10 Uhr)', _hz.get('von_app') == 3
               and _hz['stunden_w'][3] < 0.1 and _hz['stunden_w'][10] > 1 and _hz['ereignisse'] == 6, str(_hz))
+        _sb = lambda off_, roh_=None, pf_=_gz: starts_belegt(roh_, json.dumps({'sensor.wm_w': off_, 'sensor.fremd': [x_[0].isoformat() for x_ in _ae]}), pf_)
+        _se = [(_ae[3][0] + dt.timedelta(seconds=s_)).isoformat() for s_ in (-600, -181, -180, 0, 74, 75, 300)]   # so viele Sekunden nach dem Beginn des Laufs kam der Befehl
+        _r = [json.loads(_sb([t_]) or '{}').get('sensor.wm_w') for t_ in _se]
+        check('START_OHNE_ANTWORT_V1: ein Startbefehl ohne Bestaetigung zaehlt nur, wenn der Lauf mit ihm oder bis 3 min danach begann; davor und viel spaeter nicht',
+              _r == [None, None, [_se[2]], [_se[3]], [_se[4]], None, None], str(_r))
+        _r = (_sb(_se[3:4], json.dumps({'sensor.wm_w': ['a']})), _sb(_se[:1], 'roh'), _sb(['x'], 'roh'), _sb(_se[3:4], 'roh', os.path.join(_tds, 'nie.json')), starts_belegt('roh', None, _gz))
+        check('START_OHNE_ANTWORT_V1: er kommt zu den bestaetigten; nichts belegt, kaputt oder ohne gelernte Laeufe -> wie ohne ihn', json.loads(_r[0]) == {'sensor.wm_w': ['a', _se[3]]} and _r[2:] == ('roh',) * 3
+              and _r[1] == 'roh', str(_r))
+        os.environ['ES_APP_STARTS_OFFEN'] = json.dumps({'sensor.wm_w': [_se[3], _se[0]]})
+        try:
+            _ho = param_haushalt(None, D(11, 20, 10), False, True, _gz, os.path.join(_tds, 'neu6'))['geraete']['WM']
+        finally:
+            del os.environ['ES_APP_STARTS_OFFEN']
+        check('START_OHNE_ANTWORT_V1: der Haushalt rechnet mit ihm', _ho.get('von_app') == 1, str(_ho.get('von_app')))
         check('APP_START_LERN_V1: ohne Starts der App kein neues Feld', 'von_app' not in param_haushalt(None, D(11, 20, 10), False, True, _gz, os.path.join(_tds, 'neu5'))['geraete']['WM'])
         _dg, _pg = basis_anlage.dinge, basis_anlage.pruefe
         try:   # SAUNA_DING_V1
@@ -5461,7 +5502,7 @@ def _selftest_kern():
     check('heiz: ein Nebenfuehler darf kurz schweigen, nicht lange', [hb_mit(n_((0, 1.0), (3, None), (4, 2.0)), za_, zb_), hb_mit(n_((0, 1.0), (3, None), (6, 2.0)), za_, zb_), hb_mit([], za_, zb_), hb_mit(n_((5, 1.0)), za_, zb_)] == [[(1.0, 3.0), (2.0, 20.0)], None, None, None])
     class _HA43:
         ein_ = {'zaehler': ('MWh', [(0, '1'), (20, '1.02')]), 'w': ('kW', [(0, '1')]), 'oben': (None, [(0, '50'), (12, '40')]), 'unten': (None, [(0, '30')]), 'gas': (None, [(0, '30'), (8, '140'), (9, '35')]),
-                'pumpe': ('%', [(0, '0'), (12, '60'), (14, '0')]), 'stab': ('W', [(0, '500')]), 'fremd': ('bar', [(0, '1')]), 'tot': ('kWh', [])}
+                'pumpe': ('%', [(0, '0'), (12, '60'), (14, '0')]), 'stab': ('W', [(0, '500')]), 'an': (None, [(0, 'off'), (9, 'on'), (13, 'off')]), 'aus': (None, [(0, 'off')]), 'fremd': ('bar', [(0, '1')]), 'tot': ('kWh', [])}
         def get(self, p_):
             e_ = p_.split('filter_entity_id=')[1].split('&')[0] if 'history' in p_ else p_.rsplit('/', 1)[1]
             if e_ == 'weg' and 'history' not in p_:
@@ -5480,6 +5521,10 @@ def _selftest_kern():
         check('heiz: was es nicht gibt, bleibt leer', [z43[k_] for k_ in ('menge_kwh', 'puffer_von_c', 'holz', 'solar_min', 'heizstab_kwh')] == [''] * 5, z43)
         G_['_ohne_platz'] = lambda p_: p_ != 'haus' and p_ != 'waermepumpe'
         check('heiz: fremde Einheit ist keine Leistung, kW schon', hb_tag(_M43(), za_.date(), 'leistung', ['fremd'])['menge_kwh'] == '' and hb_tag(_M43(), za_.date(), 'leistung', ['w', 'w'])['menge_kwh'] == 48.0)
+        G_['_ohne_platz'] = lambda p_: False; h43 = []   # KESSEL_V1
+        for r_ in ({'kessel.brennt': 'an'}, {'kessel.brennt': 'aus'}, {'kessel.brennt': 'weg'}, {'kessel.brennt': 'aus', 'kessel.abgas_c': 'gas'}, {'kessel.brennt': 'an', 'kessel.abgas_c': 'weg'}):
+            R43.clear(); R43.update(r_); h43.append(hb_tag(_M43(), za_.date(), 'strom', ['zaehler'])['holz'])
+        check('heiz: Holz aus dem Zustand des Kessels, wo die Abgastemperatur fehlt; sonst zaehlt sie', h43 == [1, 0, '', 1, 1], h43); R43.clear()
         R43['heizstab.w'] = 'weg'; G_['_ohne_platz'] = lambda p_: False; z43 = hb_tag(_M43(), za_.date(), 'strom', ['zaehler'])
         check('heiz: eine geloeschte Entity (404) laesst nur ihr Feld leer', z43['heizstab_kwh'] == '' and z43['menge_kwh'] == 20.0, z43)
         R43.clear(); G_['_ohne_platz'] = lambda p_: p_ != 'haus' and p_ != 'waermepumpe'
@@ -5987,6 +6032,7 @@ def _selftest_kern():
             check('Verbraucher: ein fehlerhafter Standort wirft im Block profile (lauf -> FEHLER), nie still ohne Geraete', 'Ding x kaputt' in str(x_), str(x_))
     finally:
         basis_anlage.dinge = _d0
+    selftest_status_wort(check)
     selftest_u7(check)   # LERNER_DING_V1
     selftest_decke_zensiert(check)   # DECKE_ZENSIERT_V1
     print('SELBSTTEST %s: %d ok / %d FEHL' % (VERSION, ok, fehl))
@@ -6351,6 +6397,41 @@ def selftest_nachlauf_rolle(check, ser, rn, t0n):
     finally:
         basis_anlage.ent, g_['pl_influx_cfg'], g_['nl_serie'] = _ent0, _cfg0, _nl0
         _br.QUELLE = _q0
+
+
+def status_ohne_wort(quelle):
+    """STATUS_WORT_V1 (27.12.2026, Echtfall zweites Haus: 'kein taegliches Ladeziel in evcc' stand auf der Seite als gescheitertes Lernen): motor.lernen_lesen haelt jeden Status fuer einen Fehler, der nicht
+    mit einem der fuenf Woerter beginnt. -> [(Zeile, Text)] der Texte, die als Status eines Lerners dastehen und ohne ein Wort beginnen; geht durch den Quelltext, damit auch der Fall auffaellt, den kein Test trifft."""
+    import ast
+    aus = []
+
+    def texte(n, B, tief=0):
+        if isinstance(n, ast.Constant):
+            return [n.value] if isinstance(n.value, str) else []
+        T = [n.left] if isinstance(n, ast.BinOp) else [n.body, n.orelse] if isinstance(n, ast.IfExp) else n.values if isinstance(n, ast.BoolOp) else n.values[:1] if isinstance(n, ast.JoinedStr) else \
+            B.get(n.id, []) if isinstance(n, ast.Name) and tief < 6 else n.elts if isinstance(n, ast.Tuple) else []
+        return [x for t in T for x in texte(t, B, tief + 1)]
+    for f in ast.walk(ast.parse(quelle)):
+        if not isinstance(f, ast.FunctionDef) or 'test' in f.name:
+            continue
+        B = {}
+        for a in ast.walk(f):
+            if isinstance(a, ast.Assign) and isinstance(a.targets[0], ast.Name):
+                B.setdefault(a.targets[0].id, []).append(a.value)
+        for a in ast.walk(f):
+            V = [v for k, v in zip(a.keys, a.values) if isinstance(k, ast.Constant) and k.value == 'status'] if isinstance(a, ast.Dict) else \
+                [a.value] if isinstance(a, ast.Assign) and isinstance(a.targets[0], ast.Subscript) and isinstance(a.targets[0].slice, ast.Constant) and a.targets[0].slice.value == 'status' else \
+                [k.value for k in a.keywords if k.arg == 'status'] if isinstance(a, ast.Call) else \
+                [a.value] if isinstance(a, ast.Return) and f.name in ('hb_aus', 'wk_plan', 'nl_objekt') and a.value is not None else []
+            aus += [(a.lineno, x) for v in V for x in texte(v, B) if not x.startswith(('OK', 'PRUEFEN', 'ZU WENIG', 'AUS', 'FEHLER', '%s . ohne Vorlage'))]
+    return aus
+
+
+def selftest_status_wort(check):
+    q = lambda n: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), n), encoding='utf-8').read()
+    for n in ('modell.py', os.path.join('basis', 'ladeziel.py')):
+        check('STATUS_WORT_V1: jeder Status in %s beginnt mit einem Wort, das die Seite kennt' % n, status_ohne_wort(q(n)) == [], status_ohne_wort(q(n)))
+    check('STATUS_WORT_V1: die Pruefung sieht einen nackten Status, direkt, bedingt und ueber einen Namen', [x for _z, x in status_ohne_wort("def f(a):\n    s = 'kein Ziel' if a else 'OK'\n    return {'status': s, 'x': dict(status='noch %d' % a)}\n")] == ['kein Ziel', 'noch %d'])
 
 
 def selftest_u7(check):

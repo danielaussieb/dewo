@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V30'   # V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V31'   # V31 (Paket 64, 27.12.2026): ungenutzter Vergleich der Reife entfernt, prueft wie V30. V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -5498,8 +5498,8 @@ def _eintrag(k, gruppe, r, ya, lesbar, vr, z):
     return {'gruppe': gruppe, 'befund': bef, 'grund': r['np'], 'texte': py, 'yaml': ya, 'vergleich': vg, 'anders_folge': af}
 
 
-def vergleich(erg, yaml_texte, L, vorher=None, herb=None, yaml_hin=None, reife_v=None):
-    """-> Ergebnis-Dict (ohne Kopf): je Regel und je Hinweis befund/texte/yaml/vergleich/anders_folge, die Reife als Eintrag 'reife',
+def vergleich(erg, yaml_texte, L, vorher=None, herb=None, yaml_hin=None):
+    """-> Ergebnis-Dict (ohne Kopf): je Regel und je Hinweis befund/texte/yaml/vergleich/anders_folge,
     YAML-Texte ohne Regel als Eintrag 'ohne_regel' (anders, solange es welche gibt), Zahlen"""
     lesbar = yaml_texte is not None
     zu, ohne, mehr = zuordnen(yaml_texte or [], L)
@@ -5515,13 +5515,6 @@ def vergleich(erg, yaml_texte, L, vorher=None, herb=None, yaml_hin=None, reife_v
         zh, ohne_h, mehr_h = zuordnen_h(yaml_hin or [], L)
         for k, _, _ in HINWEISE:
             regeln[k] = _eintrag(k, 'H', herb[k], zh.get(k, []), lesbar_h, vr, z)
-    if reife_v is not None:
-        alt = vr.get('reife') if isinstance(vr.get('reife'), dict) else {}
-        af = (ii(alt.get('anders_folge'), 0) + 1) if reife_v['vergleich'] == 'anders' else 0
-        regeln['reife'] = dict(reife_v, anders_folge=max(af, 2) if reife_v['vergleich'] == 'anders' else 0)   # eine verpasste/zusaetzliche Meldung steht immer
-        z[reife_v['vergleich']] += 1
-        if reife_v['vergleich'] == 'anders':
-            z['anders_stehend'] += 1
     if herb is not None:   # WAECHTER_V3: ein YAML-Text ohne Regel ist eine Luecke -- anders, ab dem zweiten Lauf in Folge stehend
         oo = ohne + ohne_h
         vg = ('anders' if oo else 'gleich') if (lesbar and yaml_hin is not None) else 'offen'
@@ -5541,77 +5534,7 @@ def vergleich(erg, yaml_texte, L, vorher=None, herb=None, yaml_hin=None, reife_v
     return {'regeln': regeln, 'nicht_portiert': np_, 'yaml_ohne_regel': ohne + ohne_h, 'yaml_mehrdeutig': mehr + mehr_h, 'zahlen': zahlen}
 
 
-REIFE_FENSTER_S = 720    # eine neu gereifte Meldung hat ihr Gegenstueck binnen 12 min (Takte 5 min, eine Minute versetzt, Reife je Takt)
-REIFE_URTEIL_S = 1200    # ohne Gegenstueck nach 20 min: anders (eine Meldung zu viel oder zu wenig)
-REIFE_HALTE_S = 3600     # so lange bleiben Meldungen im Protokoll
-
-
-def reife_vergleich(L, neu, yaml_neu, yaml_stand, vorher):
-    """WAECHTER_V3: die Meldungen (befund_neu) des Motors gegen die des YAML-Sensors. Protokoll im Feld reife_log der Datei.
-    -> (Eintrag fuer regeln['reife'], neues Protokoll)"""
-    j = L.jetzt
-    a = (vorher or {}).get('reife_log') if isinstance(vorher, dict) else None
-    log = {'motor': [], 'yaml': [], 'yaml_stand': None}
-    if isinstance(a, dict):
-        for k in ('motor', 'yaml'):
-            log[k] = [[fl(x[0], 0), js(x[1]), bool(x[2]), bool(x[3])] for x in (a.get(k) if ist_liste(a.get(k)) else [])
-                      if ist_liste(x) and len(x) == 4 and j - fl(x[0], 0) <= REIFE_HALTE_S]
-        log['yaml_stand'] = a.get('yaml_stand')
-    for t in neu:
-        log['motor'].append([j, norm(worte(t)), False, False])
-    if yaml_neu is not None and yaml_stand != log['yaml_stand']:
-        for t in yaml_neu:
-            log['yaml'].append([ts(yaml_stand, j), norm(js(t)), False, False])
-        log['yaml_stand'] = yaml_stand
-    for m in log['motor']:
-        if m[2]:
-            continue
-        for y in log['yaml']:
-            if not y[2] and y[1] == m[1] and abs(fl(y[0], 0) - fl(m[0], 0)) <= REIFE_FENSTER_S:
-                m[2] = y[2] = True
-                break
-    ohne = []
-    for x in log['motor'] + log['yaml']:
-        if not x[2] and not x[3] and j - fl(x[0], 0) > REIFE_URTEIL_S:
-            x[3] = True
-            ohne.append(('Motor: ' if x in log['motor'] else 'YAML: ') + x[1])
-    steht = [x for x in log['motor'] + log['yaml'] if x[3] and not x[2]]   # geurteilt ohne Gegenstueck: anders, solange es im Protokoll steht
-    vg = 'anders' if (ohne or steht) else ('offen' if yaml_neu is None else 'gleich')
-    e = {'gruppe': 'R', 'befund': 'ja' if neu else 'nein', 'grund': None, 'texte': [worte(t) for t in neu], 'yaml': list(yaml_neu or []),
-         'vergleich': vg, 'ohne_gegenstueck': ohne}
-    return e, log
-
-
-def yaml_lesen(L):
-    """-> (Texte oder None, Kopf) aus dem Systemcheck-Sensor (Name aus der Tabelle); None = nicht vergleichbar (fehlt, alt, kein Attribut)"""
-    e = L.n_opt('systemcheck')
-    o = L.z(e)
-    if o is None:
-        return None, {'lesbar': False, 'grund': 'sensor nicht da' if e else 'nicht in der Standort-Tabelle'}
-    b = o.attributes.get('befunde')
-    st = ts(o.attributes.get('stand'), 0)
-    k = {'lesbar': False, 'version': o.attributes.get('version'), 'stand': o.attributes.get('stand'), 'alter_s': int(L.jetzt - st) if st > 0 else None}
-    if not ist_liste(b):
-        k['grund'] = 'kein Attribut befunde'
-        return None, k
-    if st <= 0 or L.jetzt - st > YAML_ALTER_MAX_S:
-        k['grund'] = 'YAML-Waechter steht (stand alt oder fehlt)'
-        return None, k
-    k['lesbar'] = True
-    k['grund'] = None
-    return [js(x) for x in b], k
-
-
 YAML_STAND_FELDER = ('befunde', 'befund_merk', 'befund_reif', 'luefter_soll_seit', 'netz_ok_zuletzt')
-
-
-def yaml_attr(L):
-    """WAECHTER_V3: die Attribute des YAML-Sensors, die V3 braucht -> dict (leer, wenn der Sensor fehlt). Texte unveraendert (Wortliste)."""
-    o = L.z(L.n_opt('systemcheck'))
-    if o is None:
-        return {}
-    a = o.attributes
-    return {k: a.get(k) for k in ('befunde', 'hinweise', 'befund_neu', 'befund_merk', 'befund_reif', 'luefter_soll_seit', 'netz_ok_zuletzt', 'letzter_start', 'stand')}
 
 
 def code_nr(c):
@@ -5915,7 +5838,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     except Exception as e:
         d = dict(kopf, ok=False, grund='HA nicht lesbar (%s)' % type(e).__name__, hinweise=fehl, dauer_s=round(time.time() - t0, 2))
         if isinstance(vorher, dict) and code_nr(vorher.get('code')) >= 3:   # WAECHTER_V3: Stand und Protokoll bleiben (sonst Saat, Merker neu)
-            for k in ('stand', 'reife_log', 'regeln'):
+            for k in ('stand', 'regeln'):
                 if k in vorher:
                     d[k] = vorher[k]
         schreibe_atomar(pfad, d)
@@ -5989,7 +5912,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     herb = rechne_hinweise(L, liste_befunde(erg))
     stand = stand_rechnen(L, erg, herb)
     jung_ = junge_befunde(stand)   # UNREIF_GELB_V1: vor dem Schreiben -- MELDUNG_NACH_V1 nimmt die Reife zurueck, wenn HA den Sensor nicht annimmt
-    v = vergleich(erg, None, L, vorher, herb, None, None)   # V4: kein YAML mehr zum Vergleich (der Sensor ist der eigene)
+    v = vergleich(erg, None, L, vorher, herb, None)   # V4: kein YAML mehr zum Vergleich (der Sensor ist der eigene)
     pub = {'ok': False, 'grund': None}
     try:
         if not (meldet_frei() if frei is None else frei):   # REIF_OHNE_NAME_V1: erst die Freigabe, dann der Name -- ohne Standort-Tabelle (App ohne Rechner) warf der Name, und nichts wurde je reif
@@ -10684,18 +10607,6 @@ def selbsttest():
         ck(m_[0][1] == _wert('{T-900}', j) and ts(m_[0][2]) == j and n_ == [BYR_T], 'Reife: seit bleibt, zuletzt jetzt, gemeldet wird der Text wie gerade gesehen')
         ck(liste_befunde({'motor_schweigt': {'texte': ['M']}, **{k: {'texte': ['x'] if k == 'platte' else []} for k, _, _ in REGELN if k != 'motor_schweigt'}}) == ['M', 'x'],
            'Liste der Befunde: der Text des stummen Motors vorn')
-        # 4c Reife-Vergleich mit dem YAML (Meldungen)
-        Lq = Lage({}, j, TAB_TEST, None)
-        e1, g1 = reife_vergleich(Lq, ['A 1'], None, None, None)
-        e2, g2 = reife_vergleich(Lage({}, j + 300, TAB_TEST, None), [], ['A 2'], '2026-11-10T11:39:00+01:00', {'reife_log': g1})
-        e3, g3 = reife_vergleich(Lage({}, j + 1500, TAB_TEST, None), [], [], '2026-11-10T11:59:00+01:00', {'reife_log': g2})
-        ck(e1['vergleich'] == 'offen' and e2['vergleich'] == 'gleich' and e3['vergleich'] == 'gleich' and g2['motor'][0][2] and g2['yaml'][0][2], 'Reife-Vergleich: Meldung im Motor, 4 min spaeter im YAML -> gepaart, gleich')
-        f1, h1 = reife_vergleich(Lq, ['B 1'], [], '2026-11-10T11:35:00+01:00', None)
-        f2, h2 = reife_vergleich(Lage({}, j + 1260, TAB_TEST, None), [], [], '2026-11-10T11:55:00+01:00', {'reife_log': h1})
-        f3, h3 = reife_vergleich(Lage({}, j + 1560, TAB_TEST, None), [], [], '2026-11-10T12:00:00+01:00', {'reife_log': h2})
-        f4, h4 = reife_vergleich(Lage({}, j + 3660, TAB_TEST, None), [], [], '2026-11-10T12:35:00+01:00', {'reife_log': h3})
-        ck(f2['vergleich'] == 'anders' and f2['ohne_gegenstueck'] == ['Motor: B #'] and f3['vergleich'] == 'anders' and f3['ohne_gegenstueck'] == []
-           and f4['vergleich'] == 'gleich', 'Reife-Vergleich: Meldung nur im Motor -> nach 20 min anders, steht bis 60 min im Protokoll, dann gleich')
         Lr2 = fall_lage(_mit(BYR, {'_vorher': {'befunde': []}}), TAB_TEST, Katalog(KatAttrappe()), j)
         Lr2.riegel = {'befunde': ['BYD-Manager im R' + _UE + 'ckfall: q'], 'befund_reif': []}
         Lr2.Z = baue_zustaende(fall_spec(_mit(BYR, {'aus.verteiler': {'lu': 1260}}), TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
@@ -10703,12 +10614,6 @@ def selbsttest():
         ck(rechne(Lr2)['byd_rueckfall']['texte'] and code_nr('WAECHTER_V10') == 10 and code_nr('x') == 0 and vortakt({}, {'befunde': ['a']}, False) == {'saat': 'leer'}
            and vortakt({'code': 'WAECHTER_V3', 'saat': 'leer', 'stand': {'befunde': []}}, {'befunde': ['a']}, True)['saat'] is True,
            'Riegel aus dem YAML-Vortakt (Parallelphase); Fassung als Zahl; keine Saat aus einem alten YAML-Sensor')
-        k1, l1 = reife_vergleich(Lq, [], ['C 1'], '2026-11-10T11:35:00+01:00', None)
-        k2, l2 = reife_vergleich(Lage({}, j + 300, TAB_TEST, None), [], ['C 1'], '2026-11-10T11:35:00+01:00', {'reife_log': l1})
-        k3, l3 = reife_vergleich(Lage({}, j + 600, TAB_TEST, None), ['C 9'], [], '2026-11-10T11:44:00+01:00', {'reife_log': l2})
-        ck(len(l2['yaml']) == 1 and k3['vergleich'] == 'gleich' and l3['motor'][0][2], 'Reife-Vergleich: derselbe YAML-Stand zaehlt einmal; Motor 10 min spaeter -> gepaart')
-        k4, l4 = reife_vergleich(Lage({}, j + 900, TAB_TEST, None), ['D 1'], [], '2026-11-10T11:49:00+01:00', {'reife_log': {'motor': [[j - 4000, 'X', False, False], 'kaputt'], 'yaml': 7}})
-        ck(len(l4['motor']) == 1 and l4['yaml'] == [], 'Reife-Vergleich: altes und kaputtes Protokoll faellt weg')
         # 4d Vortakt: eigener Stand ab V3, sonst Saat aus dem YAML; letzter_start aus dem YAML
         ya = {'befunde': ['BYD-Manager im R' + _UE + 'ckfall: x'], 'befund_merk': [['k', 'a', 'b', 'c']], 'befund_reif': ['k'], 'luefter_soll_seit': '-',
               'netz_ok_zuletzt': '', 'letzter_start': '2026-11-10T08:00:00+01:00'}
@@ -10756,15 +10661,8 @@ def selbsttest():
             if ohne or any(zu[k] for k in zu if k != regel_):
                 falsch.append((regel_, name))
         ck(not mehr and not falsch, 'Muster: jeder Befund-Text aller Faelle trifft genau seine Regel (mehrdeutig %s, falsch %s)' % (mehr[:5], falsch[:5]))
-        # 6 YAML lesen
+        # 6 der eigene Sensor
         sy = TAB_TEST['namen']['systemcheck']
-        Z = {sy: {'state': '1', 'attributes': {'befunde': ['a'], 'stand': dt.datetime.fromtimestamp(j - 400).astimezone().isoformat(), 'version': 'SYSTEMCHECK_V71'}}}
-        t, k = yaml_lesen(Lage(Z, j, TAB_TEST, None))
-        ck(t == ['a'] and k['lesbar'] and k['alter_s'] == 400, 'YAML lesen: Texte und Alter')
-        Z[sy]['attributes']['stand'] = dt.datetime.fromtimestamp(j - 901).astimezone().isoformat()
-        ck(yaml_lesen(Lage(Z, j, TAB_TEST, None))[0] is None, 'YAML aelter als 15 min -> nicht vergleichbar')
-        Z[sy]['attributes']['befunde'] = 'kaputt'
-        ck(yaml_lesen(Lage(Z, j, TAB_TEST, None))[0] is None and yaml_lesen(Lage({}, j, TAB_TEST, None))[1]['grund'] == 'sensor nicht da', 'YAML ohne Liste bzw. ohne Sensor -> nicht vergleichbar')
         # 7 (WAECHTER_V4) ein Lauf mit HA-Attrappe: der Motor schreibt den Sensor; nie neben einem lebenden YAML-Sensor; HA-Start; Meldung einmal
         home = os.path.join(tmp, 'home')
         Zh = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))

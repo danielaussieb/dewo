@@ -81,6 +81,10 @@
         "title": "\ud83d\udd25 Heat: Wood boiler",
         "description": "**Step {nr} of {n}** {punkte}\n\nWood boiler. {sicher} What we found is already selected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
+      "waerme_heizkessel": {
+        "title": "\ud83d\udd25 Heat: Boiler or district heating",
+        "description": "**Step {nr} of {n}** {punkte}\n\nBoiler or district heating. {sicher} What we found is already selected \u2013 please check. Type in the field to search.\n\n{pruefen}"
+      },
       "waerme_solarthermie": {
         "title": "\ud83d\udd25 Heat: Solar thermal",
         "description": "**Step {nr} of {n}** {punkte}\n\nSolar thermal. {sicher} What we found is already selected \u2013 please check. Type in the field to search.\n\n{pruefen}"
@@ -506,6 +510,7 @@
           "uebernehmen": "\ud83d\udce5 Apply the setup draft",
           "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Who gets notifications?",
+          "autos_soc": "\ud83d\ude97 Charge level of the cars",
           "anlage": "\ud83c\udfe0 Change system"
         },
         "menu_option_descriptions": {
@@ -517,6 +522,7 @@
           "uebernehmen": "Only then does the app work with your details",
           "zugaenge": "Addresses and keys of the data sources",
           "meldungen": "Which phones get notifications",
+          "autos_soc": "So the page also shows how full a car is that is not plugged in",
           "anlage": "Swap a sensor or add something"
         }
       },
@@ -687,6 +693,13 @@
         "description": "Gets a message on the phone when the system check finds something new, when everything is fine again, when the control stops reporting and when it takes over the start of a household appliance (with the button \"Nicht starten\"). Without a choice only the notification in Home Assistant.\n\nPhones with the Home Assistant app: {anzahl}",
         "data": {
           "handys": "Phones"
+        }
+      },
+      "autos_soc": {
+        "title": "Charge level: {auto}",
+        "description": "Car {nr} of {von}. The app knows the charge level only while the car is plugged in. If Home Assistant also reports it on the road, for example through the integration of the manufacturer, choose the sensor in percent here. You can leave the field empty, then the page shows the last known value with its time. This changes nothing about planning or charging.",
+        "data": {
+          "ladestand": "Charge level in percent (optional)"
         }
       },
       "anlage": {

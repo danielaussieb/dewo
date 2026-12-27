@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V27'   # V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V28'   # V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -260,6 +260,7 @@ FS_BEDENK_S = 60.0                         # BEDENKZEIT_V1 (Gegenleser Paket 48,
 FS_SOFORT_S = 900.0                       # FS_PROGRAMM_V1: so lange wartet 'jetzt starten' mindestens auf ein startbereites Geraet
 FS_NACH_S = 3 * 3600.0                    # FS_PROGRAMM_V1: so lange gilt nach einem Lauf das gezeigte Programm nicht als neue Wahl (sonst, bis es schlief)
 FS_DAUERN, FS_DAUER_PROGRAMME = 5, 30   # LAUF_DAUER_V1: so viele Laeufe je Programm, so viele Programme
+ENDE_RAND_S = 300.0   # ENDE_ECHT_V1: so weit rueckt das Ende mit, wenn ein Lauf laenger dauert als gedacht
 FS_DAUER_LUECKE_S, FS_DAUER_MIN = 300.0, (10.0, 720.0)   # LAUF_DAUER_V1: Anfang und Ende gelten nur, wenn der Treiber kurz davor hinsah; was kuerzer oder laenger ist, war kein Lauf
 FS_DAUER_ANTEIL = 0.4                      # LAUF_DAUER_V1: auch mit gemeldetem Ende (manche melden es nach einem Abbruch) mindestens dieser Teil des Erwarteten
 FS_PAUSE = ('pause', 'rinse_hold')
@@ -269,6 +270,9 @@ MELDET_FELDER = ('programm', 'restzeit', 'temperatur', 'schleudern', 'trocken', 
 SMARTSTART = True   # SMARTSTART_V1 (26.12.2026): Miele SmartStart -- am Geraet sind SmartGrid an, Programm und Zeit gewaehlt und Start gedrueckt; es wartet verriegelt auf das Signal von aussen und startet am Ende seiner Zeit
 #   selbst. Dann ist es startbereit, auch ohne Fernstart (MobileStart), sobald sein Start-Knopf frei ist. Rueckweg: sed -i 's/^SMARTSTART = True/SMARTSTART = False/' basis/treiber_geraet.py (die App laesst es, wie jede Startvorwahl)
 SMART_RAND_S, SMART_NEU_S = 600.0, 300.0   # wie motor.py: die Frist liegt so weit vor dem Ende am Geraet; erst so viel Unterschied ist ein anderes Ende
+SMART_PROGRAMM = True   # SMART_PROGRAMM_V1 (27.12.2026, Geschirrspueler): auch ein Geraet, das die App sonst weckt und mit einem Programm startet -- wartet es auf SmartStart, gilt sein Start-Knopf; hoert es darauf nicht, einmal die Aktion mit dem gewaehlten Programm
+SMART_WEG_S = 180.0   # SMART_PROGRAMM_V1: so lange steht es statt dessen zum Fernstart bereit, dann hat der Mensch sich umentschieden
+SMART_WIEDER_S = 480.0       # SMART_PROGRAMM_V1: so lange nach dem Knopf wartet die Reserve (27.12.2026 gemessen: es lief sofort, Home Assistant meldete den Lauf erst 130 s nach dem Druck); unter FS_ANLAUF_S, danach folgt nie mehr ein Befehl
 FS_SMART = 'waiting_to_start'              # SMARTSTART_V1: so heisst der Status, solange es wartet
 MELDET_ALT_S = 24 * 3600.0                 # so lange gilt, was es vor dem Ausschalten meldete
 LAUF_KWH, LAUF_LUECKE_S, LAUF_MERK = (0.02, 12.0), 600.0, 40   # LAUF_MERKEN_V1: glaubhafter Verbrauch eines Laufs, laengste Luecke, so viele Laeufe
@@ -1532,6 +1536,38 @@ def fs_smart(g, werte, E):   # SMARTSTART_V1 (rein): wartet das Geraet auf das S
     return {'start': a if a is not None or e is None or r is None else e - r * 60.0, 'ende': e if e is not None or a is None or r is None else a + r * 60.0}
 
 
+def fs_smart_sicht(g, werte, E, zn, anm, M, t):   # SMART_PROGRAMM_V1: das Geraet, wie die Regel es gerade sieht -- auf SmartStart ohne 'programm' und 'wecken' (dann gilt alles wie an einem Geraet, das nur sein Knopf startet), sonst g selbst
+    # Merker g_smart: der Weg bleibt bis zum Ende dieser Anmeldung, auch im Lauf, unlesbar oder ausgeschaltet (sonst weckte und startete die App es). Zurueck nur, wenn es wartet und der Mensch es statt dessen zum Fernstart bereitstellt.
+    if not SMART_PROGRAMM or not fs_programm(g):
+        return g
+    S = g['schalten'].get('status') or {}
+    g2 = dict(g, schalten=dict({k: v for k, v in g['schalten'].items() if k not in ('programm', 'wecken')}, status=dict(S, bereit=['-'])))   # bereit ist es hier nur auf SmartStart: 'programmed' kann auch das blosse Standardprogramm sein
+    S_ = zn.get('g_start') if isinstance(zn.get('g_start'), dict) else {}
+    if fs_smart(g2, werte, E) is not None and (zn.get('g_smart') or S_.get('lief') or not 0 <= t - (_zahl(S_.get('um')) or -math.inf) < FS_ANLAUF_S):   # eben selbst gestartet: erst sehen, ob es anlaeuft
+        zn['g_smart'], zn['g_start'] = True, None
+        if M is not None:
+            M['fern_ab'] = None
+        G_, v_ = {k: v for k, v in (zn.get('g_programm') or {}).items() if k not in ('wert', 'wahl', 'std')}, _state(werte, fs_programm(g)['entity'])   # die Wahl gilt SmartStart: bricht der Mensch es ab, startet dasselbe Programm nicht auf dem anderen Weg
+        if v_ is not None and str(v_).lower() not in TOT and str(v_).lower() not in FS_KEIN_PROGRAMM:
+            G_['gesehen'] = str(v_)
+        zn['g_programm'] = G_
+        return g2
+    F_ = zn.get('g_fernstart') if isinstance(zn.get('g_fernstart'), dict) else {}
+    dr_ = M is not None and F_.get('seit') == M.get('seit') and bool(F_.get('druecke'))
+    bleibt = zn.get('g_smart') and anm is not None and (M is None or M.get('seit') == anm.get('seit') or (dr_ and not M.get('ueber')))   # M None: eben erst erkannt. dr_: gesendet, der Lauf kann ungesehen sein, auch wenn inzwischen neu angemeldet ist
+    if bleibt and M is not None and M.get('phase') == 'wartet' and not dr_:
+        if not (S.get('nur_wenn') and str(_state(werte, S.get('entity'))) in [str(x) for x in (S.get('bereit') or FS_BEREIT)] and fs_nebenbei(g, werte) is None):
+            M['fern_ab'] = None
+        elif _zahl(M.get('fern_ab')) is None:
+            M['fern_ab'] = t
+        elif t - M['fern_ab'] >= SMART_WEG_S:   # nicht nur beim Neueinstellen: diese Anmeldung ist zu Ende, ein anderes Programm ist eine neue
+            M.update(phase='fertig', fertig_t=t)
+            bleibt = False
+    if not bleibt and zn.get('g_smart'):
+        zn['g_smart'] = None   # nicht entfernen: der Treiber uebernimmt nur, was dasteht
+    return g2 if bleibt else g
+
+
 def _fs_tuer(werte, b):   # ist diese Bedingung die Tuer?
     return ((_z(werte, b.get('entity')) or {}).get('attributes') or {}).get('device_class') == 'door' or b.get('text') == FS_TUER_TEXT
 
@@ -1589,7 +1625,7 @@ def fs_dauer_lernen(g, werte, zn, t, aktiv, sst):   # LAUF_DAUER_V1: wie lange j
         zn['g_lauf'] = dict(L, um=t, prog=v)
         return
     S_ = (g.get('schalten') or {}).get('status') or {}
-    zn['g_ruht'] = t if sst in FS_ENDE + FS_AUS + FS_WACH or sst in [str(x) for x in list(S_.get('bereit') or FS_BEREIT) + list(S_.get('schlaf') or FS_SCHLAF)] else None   # unterbrochen, Fehler: was danach laeuft, ist nur der Rest
+    zn['g_ruht'] = t if sst in FS_ENDE + FS_AUS + FS_WACH + (FS_SMART,) or sst in [str(x) for x in list(S_.get('bereit') or FS_BEREIT) + list(S_.get('schlaf') or FS_SCHLAF)] else None   # unterbrochen, Fehler: was danach laeuft, ist nur der Rest
     if L is None:
         return
     zn['g_lauf'] = None
@@ -2039,7 +2075,10 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     fw = verweis(z.get('fertig_w', EINMAL_FERTIG_W), werte, t, fm, wo='ziel.fertig_w')
     fmin = verweis(z.get('fertig_min', EINMAL_FERTIG_MIN), werte, t, fm, wo='ziel.fertig_min')
     bereit, fs_text, smart = False, None, None
+    g0 = g
     if fs:
+        g = fs_smart_sicht(g, werte, (umfeld or {}).get('meldet'), zn, anm, M, t)   # SMART_PROGRAMM_V1
+        sch = g['schalten']
         smart = fs_smart(g, werte, (umfeld or {}).get('meldet'))   # SMARTSTART_V1
         dl_ = max([x for x in (zn.get('g_fernstart') or {}).get('druecke') or [] if isinstance(x, (int, float))] or [-math.inf])
         aktiv, bereit, fs_text = fernstart_lage(g, werte, w, fw, smart is not None, smart is not None and not (M or {}).get('ueber') and not 0 <= t - dl_ <= FS_ANLAUF_S)
@@ -2050,6 +2089,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         ruhe_ = knopf_geraet and not aktiv and fs_ruhe(g, werte, smart_da)
         if knopf_geraet and (aktiv or ruhe_):   # NACH_LAUF_V2: nach jedem gesehenen oder gesendeten Start zaehlt 'bereit' erst wieder, wenn es einmal lesbar nicht bereit war
             zn['g_nachlauf'] = True if aktiv else None
+        elif zn.get('g_nachlauf') and not aktiv and fs_ruhe(g, werte, smart_da):   # SMART_PROGRAMM_V1: der letzte Lauf kam ueber SmartStart
+            zn['g_nachlauf'] = None
         if bereit and fehlt:
             bereit, fs_text = False, fehlt
         schlaeft = fs_schlaeft(g, werte)
@@ -2057,10 +2098,10 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         geweckt = bool(anm is not None and F_.get('seit') == anm.get('seit') and F_.get('geweckt'))
         sst = str(_state(werte, (sch.get('status') or {}).get('entity')))
         wach = not aktiv and not schlaeft and (sst in FS_WACH or sst in [str(x) for x in ((sch.get('status') or {}).get('bereit') or FS_BEREIT)])
-        ende_ = bool(fs_programm(g)) and sst in FS_ENDE
+        ende_ = bool(fs_programm(g0)) and sst in FS_ENDE
         ende_neu = ende_ and not (zn.get('g_programm') or {}).get('endet')
-        prog = fs_merken(g, werte, zn, t, aktiv or ende_, wach, schlaeft, anm)
-        fs_dauer_lernen(g, werte, zn, t, aktiv, sst)
+        prog = fs_merken(g0, werte, zn, t, aktiv or ende_, wach, fs_schlaeft(g0, werte), anm)   # schlaeft zaehlt hier auch nach SmartStart: ausgeschaltet und spaeter dasselbe Programm ist eine neue Wahl
+        fs_dauer_lernen(g0, werte, zn, t, aktiv, sst)
         if ende_:
             zn['g_programm']['endet'] = True
         elif wach or schlaeft or aktiv:
@@ -2078,6 +2119,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         teile['fernstart'] = {'aktiv': aktiv, 'bereit': bereit, 'lage': fs_text}
         if smart:   # SMARTSTART_V1: Leser Motor (Frist der Anmeldung)
             teile['fernstart']['smart'] = dict((k, _iso_lokal(v)) for k, v in smart.items())
+        if g is not g0:   # SMART_PROGRAMM_V1: Leser FernstartTeil (zweiter Befehl)
+            teile['fernstart'].update(smart_weg=True, nummer=fs_nummer(g0, str(_state(werte, fs_programm(g0)['entity']))) if smart else None)
         if fs_programm(g):
             teile['fernstart'].update(programm=prog, nummer=fs_nummer(g, prog), schlaeft=schlaeft, dauer_min=fs_dauer(g, zn, prog))
         if MELDET:   # GERAET_MELDET_V1, LAUF_MERKEN_V1
@@ -2107,7 +2150,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                                                       'fertig_bis': _iso_lokal(_zahl(M.get('fertig_bis')))}
             if M is not None:   # START_MELDUNG_V1: was die Nachricht aufs Handy braucht
                 pg_ = bool(fs_programm(g))
-                if pg_ and M.get('phase') == 'fertig':
+                if fs_programm(g0) and M.get('phase') == 'fertig':
                     zn['g_programm']['frei'] = True   # gleich ist die Anmeldung weg, ohne dass jemand abgemeldet haette
                 gp_ = _t(((az or {}).get('zusatz') or {}).get('start')) if isinstance(az, dict) and az.get('wort') == 'aus' else None
                 if pg_ and M.get('phase') == 'laeuft' and not M.get('ueber') and not zn.get('g_start'):   # nur geweckt oder gleich dran: noch laesst es sich aufhalten
@@ -2128,8 +2171,15 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 en_, da_ = None, max(_zahl(M.get('dauer_plan')) or _zahl((anm or {}).get('dauer_min')) or 0.0, _zahl(M.get('dauer_gemessen')) or 0.0) or None   # BAND_EINMAL_V1: bis wann der geplante oder laufende Lauf dauert (fuer das Zeitband der Seite)
                 if teile['einmal']['phase'] == 'wartet' and gp_ is not None:
                     en_ = (_t((az.get('zusatz') or {}).get('ende')) if gp_ != t and isinstance(az, dict) else None) or (gp_ + da_ * 60.0 if da_ else None)
-                elif teile['einmal']['phase'] == 'laeuft' and da_ and _zahl(M.get('start')) is not None:
-                    en_ = _zahl(M['start']) + da_ * 60.0
+                elif teile['einmal']['phase'] == 'laeuft' and _zahl(M.get('start')) is not None:   # ENDE_ECHT_V1 (27.12.2026, erster Lauf des Waschtrockners: 117 statt 99 min, die letzten 18 stand nichts im Zeitband)
+                    mr_ = None
+                    if any(an.values()) if fs else w is not None and w > fw:   # gesehen, dass es laeuft: das Ende liegt nie in der Vergangenheit
+                        M['ende_nie_vor'] = t + ENDE_RAND_S
+                        mr_ = meldet_werte((umfeld or {}).get('meldet'), werte).get('restzeit') if fs else None
+                    if mr_ is not None:   # im Lauf weiss es das Geraet selbst am besten; unter zehn Minuten Rest gilt sein letztes Wort
+                        M['ende_echt'] = t + mr_ * 60.0
+                    en_ = _zahl(M.get('ende_echt')) or (_zahl(M['start']) + da_ * 60.0 if da_ else None)
+                    en_ = max(en_, _zahl(M.get('ende_nie_vor')) or en_) if en_ is not None else None
                 teile['einmal'].update(geplant_ende=_iso_lokal(en_), programm=(teile.get('fernstart') or {}).get('programm'), geplant=_iso_lokal(gp_) if teile['einmal']['phase'] == 'wartet' else None,
                                        ohne_lauf=_iso_lokal(ol_),
                                        unbereit=_iso_lokal(ub_) if ub_ is not None and t - ub_ >= FS_UNBEREIT_S else None)
@@ -2160,7 +2210,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         zn.pop('g_einmal', None)
         M = None
         if fs or erk:
-            return _ohne_anmeldung_erkennen(fs, erk, z, werte, t, fm, w, fw, fmin, an, bereit, war, zn, ende, ids, ruhe_ if fs and knopf_geraet else None,
+            return _ohne_anmeldung_erkennen(fs, erk, z, werte, t, fm, w, fw, fmin, an, bereit, war, zn, ende, ids, ruhe_ if fs and knopf_geraet else False if fs and smart_da and (sst in (FS_SMART, 'None') or sst.lower() in TOT) else None,   # SMART_PROGRAMM_V1: wartend oder unlesbar ist keine Ruhe, sonst gaelte 'Nicht starten' nach einem Aussetzer nicht mehr
                                             nur_std=bool(fs and (fs_text or '').startswith('kein Programm gewaehlt (es zeigt nur')),
                                             knopf_zu=bool(fs and fs_knopf_zu(g, werte, aktiv, bereit)), smart_geht=bool(fs and smart_da))
         return ende(ids, 'keine Anmeldung -- Normalzustand (an)')
@@ -2184,7 +2234,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         popup_k = M.get('popup_k')
     PG = fs and fs_programm(g)
     dr_ = [x for x in F_.get('druecke') or [] if isinstance(x, (int, float))] if fs and F_.get('seit') == M.get('seit') else []   # schon gesendete Starts dieser Anmeldung
-    if dr_ and not F_.get('test') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:   # FS_ECHT_V1: selbst gesendet, und es lief
+    if dr_ and g is g0 and not F_.get('test') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:   # FS_ECHT_V1: selbst gesendet, und es lief
         zn['g_echt'] = {'um': dr_[-1], 'marke': fs_echt_marke(g)}
     if PG:   # FS_PROGRAMM_V1: g_start {um, seit, lief} = der letzte Start, unabhaengig von der Anmeldung (sie kann ausfallen oder sich aendern)
         S_ = dict(zn['g_start']) if isinstance(zn.get('g_start'), dict) else None
@@ -2919,64 +2969,6 @@ def entities_des_geraets(g, umfeld=None):
     if z:
         E.update(z[0])
     return sorted(E)
-
-
-# ---------------- Profil-Ausfuehrer (Schrittfolge; Bau 1 nur im Selbsttest) ----------------
-def profil_ausfuehren(ha, schritte, schlaf, uhr, vor_dienst=None, grund=None, tiefe=0):
-    """GERAET_V1 par. 4 Profil, Schrittform des Katalogs (geraete_profile.*.schritt): {dienst|null, entity (Text oder Liste), wert?, warte_s?,
-    warte_vor_s?, bestaetige {entity, wert, frist_s}?, ohne_bestaetigung [Schritt]?, nur_wenn {alle|eine: [Bedingung]}?, entity_je_grund?,
-    bei_fehler, title?/message?} -> (ok, protokoll). vor_dienst() vor jedem Dienst (FREMD-Pruefung; wirft -> Abbruch). Bau 1: nur im Selbsttest."""
-    prot = []
-    for i, s in enumerate(schritte or []):
-        nr = '%s%d' % ('  ' * tiefe, i + 1)
-        try:
-            nw = s.get('nur_wenn')
-            if isinstance(nw, dict):
-                B = nw.get('alle') or nw.get('eine') or []
-                W = dict((b['entity'], ha.zustand(b['entity'])) for b in B if isinstance(b, dict) and b.get('entity'))
-                W = dict((k, v) for k, v in W.items() if isinstance(v, dict))
-                r = [bedingung(b, W, uhr())[0] for b in B]
-                if not (all(r) if 'alle' in nw else any(r)):
-                    prot.append({'nr': nr, 'ok': True, 'text': 'uebersprungen (nur_wenn)'})
-                    continue
-            if s.get('warte_vor_s'):
-                schlaf(float(s['warte_vor_s']))
-            ent = (s.get('entity_je_grund') or {}).get(grund) if s.get('entity_je_grund') else s.get('entity')
-            ok, txt = True, '%s %s' % (s.get('dienst') or 'warten', ent)
-            if s.get('dienst'):
-                dom, dn = s['dienst'].split('.', 1)
-                for e in (ent if isinstance(ent, list) else [ent] if ent else [None]):
-                    daten = {} if e is None else {'entity_id': e}
-                    if 'wert' in s:
-                        daten['option' if dn == 'select_option' else 'value'] = s['wert']
-                    for k in ('title', 'message'):
-                        if k in s:
-                            daten[k] = s[k]
-                    if vor_dienst:
-                        vor_dienst()
-                    ha.dienst(dom, dn, daten)
-            b = s.get('bestaetige')
-            if b:
-                t0 = uhr()
-                while True:
-                    v = (ha.zustand(b['entity']) or {}).get('state')
-                    if v is not None and (_gleich_text(v, b['wert']) or (_zahl(v) is not None and _zahl(v) == _zahl(b['wert']))):
-                        break
-                    if uhr() - t0 >= float(b.get('frist_s', 60)):
-                        ok, txt = False, '%s: %s steht auf %s statt %s nach %.0f s' % (s.get('dienst') or 'warten', b['entity'], v, b['wert'], uhr() - t0)
-                        break
-                    schlaf(1.0)
-                if not ok and s.get('ohne_bestaetigung'):
-                    _ok2, p2 = profil_ausfuehren(ha, s['ohne_bestaetigung'], schlaf, uhr, vor_dienst, grund, tiefe + 1)
-                    prot.extend(p2)
-            if ok and s.get('warte_s'):
-                schlaf(float(s['warte_s']))
-        except Exception as e:
-            ok, txt = False, 'Schritt %s: %s' % (nr, rahmen.fehler_text(e, 100))
-        prot.append({'nr': nr, 'ok': ok, 'text': txt})
-        if not ok and s.get('bei_fehler', 'abbrechen') != 'weiter':
-            return False, prot
-    return all(p['ok'] for p in prot), prot
 
 
 # ---------------- Geraeteteil fuer den Rahmen ----------------
@@ -4793,11 +4785,11 @@ class FernstartTeil(GeraetTeil):
             return False
         seit = (zustand.get('g_einmal') or {}).get('seit')
         F = zustand.get('g_fernstart') if isinstance(zustand.get('g_fernstart'), dict) else {}
-        if F.get('seit') != seit:
-            F = {'seit': seit, 'druecke': []}
+        t = self._jetzt or self.uhr()
+        if F.get('seit') != seit:   # SMART_PROGRAMM_V1: ein Druck von eben gilt auch nach neuer Anmeldung ('Jetzt starten'): vielleicht laeuft es schon, und der Lauf ist nur noch nicht gemeldet
+            F = {'seit': seit, 'druecke': [x for x in F.get('druecke') or [] if isinstance(x, (int, float)) and 0 <= t - x < FS_ANLAUF_S] if L.get('smart_weg') else []}
         zustand['g_fernstart'] = F
         dr = [x for x in F.get('druecke') or [] if isinstance(x, (int, float))]
-        t = self._jetzt or self.uhr()
         wk = [x for x in F.get('geweckt') or [] if isinstance(x, (int, float))]
         if L.get('schlaeft'):   # FS_PROGRAMM_V1: erst wecken, im naechsten Lauf starten
             if wk and t - wk[-1] < FS_WIEDER_S:
@@ -4809,9 +4801,12 @@ class FernstartTeil(GeraetTeil):
                 return False
             self._diff = [((self.g.get('schalten') or {})['wecken']['entity'], 'druck', 'wecken')]
             return True
-        einmal = bool(F.get('test') or fs_programm(self.g) or fs_aktion(self.g)) or str(self._knopf()).split('.', 1)[0] not in ('button', 'input_button')   # eine traege Cloud liefe sonst zweimal
-        if dr and t - dr[-1] < (FS_ANLAUF_S if einmal else FS_WIEDER_S):
+        einmal = bool(F.get('test') or (fs_programm(self.g) and not L.get('smart_weg')) or fs_aktion(self.g)) or str(self._knopf()).split('.', 1)[0] not in ('button', 'input_button')   # eine traege Cloud liefe sonst zweimal
+        if dr and t - dr[-1] < (FS_ANLAUF_S if einmal else SMART_WIEDER_S if L.get('smart_weg') else FS_WIEDER_S):
             E['grund'] = '%s; gedrueckt um %s -- wartet auf den Anlauf' % (E['grund'], _hhmm(dr[-1]))
+            return False
+        if dr and L.get('smart_weg') and t >= (_t((L.get('smart') or {}).get('start')) or math.inf):   # SMART_PROGRAMM_V1: seine eigene Startzeit ist da, keine Reserve mehr
+            E['grund'] = '%s; gedrueckt um %s -- es startet gerade selbst' % (E['grund'], _hhmm(dr[-1]))
             return False
         if len(dr) >= (1 if einmal else FS_DRUECKE):
             E['grund'] = 'Fernstart %d-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten' % len(dr)
@@ -4826,7 +4821,11 @@ class FernstartTeil(GeraetTeil):
         if not dn:
             return {'ok': False, 'fehler': f_, 'gesendet': gesendet}
         L = ((self._E or {}).get('teile') or {}).get('fernstart') or {}
-        P = fs_programm(self.g)
+        g_, P = self.g, fs_programm(self.g)
+        if P and L.get('smart_weg'):   # SMART_PROGRAMM_V1: zuerst sein Start-Knopf; steht es danach immer noch da, einmal die Aktion mit dem Programm, das es zeigt
+            P, F_ = None, zustand.get('g_fernstart') or {}
+            if not F_.get('druecke') or L.get('nummer') is None:
+                g_ = dict(self.g, schalten={k: v for k, v in self.g['schalten'].items() if k != 'programm'})
         if L.get('schlaeft'):   # FS_PROGRAMM_V1: nur einschalten, nie ausschalten
             w = self.g['schalten']['wecken']['entity']
             self._frist()
@@ -4842,7 +4841,7 @@ class FernstartTeil(GeraetTeil):
                     raise
                 a = 'ohne Bestaetigung: %s' % str(x)[:40]
             return {'ok': True, 'gesendet': [{'dienst': '%s.turn_on' % w.split('.', 1)[0], 'daten': {'entity_id': w}, 'antwort': str(a or '')[:60]}]}
-        dom, dn, daten, f_ = fs_befehl(self.g, L.get('nummer'))
+        dom, dn, daten, f_ = fs_befehl(g_, L.get('nummer'))
         if f_:
             return {'ok': False, 'fehler': f_, 'gesendet': gesendet}
         self._frist()
@@ -7586,32 +7585,6 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     ap12 = absicht(h12, o12, {'heizkurve': ('normal', {}, None)})
     e, _ = lauf(H, h12, o12, ap12, teil=tl12)
     chk('H4 Lauf: normal -> Hand-Wert 50 bleibt, nichts gesendet', len(h12.log) == n12 and h12.z['input_number.test_h_wunsch']['state'] == '50.0')
-    # Profil-Ausfuehrer
-    hp = HaAttrappe(T0.timestamp())
-    hp.setze('switch.sg', 'off')
-    hp.setze('input_number.k', 1, min=0, max=10)
-    hp.setze('sensor.isg', '1')
-    hp.nach_dienst = lambda eid, neu: hp.setze('sensor.isg', '4') if eid == 'switch.sg' and neu == 'on' else None
-    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg', 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 120}, 'bei_fehler': 'abbrechen'},
-                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 3, 'warte_s': 5}], hp.schlaf, hp.uhr)
-    chk('Profil: Schritte mit Bestaetigung und warte_s', okp and len(prot) == 2 and hp.z['input_number.k']['state'] == '3.0')
-    hp.nach_dienst = None
-    hp.setze('switch.sg', 'off')
-    hp.setze('sensor.isg', '1')
-    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg', 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 10}, 'bei_fehler': 'abbrechen'},
-                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 7}], hp.schlaf, hp.uhr)
-    chk('Profil: Bestaetigung bleibt aus -> abbrechen, zweiter Schritt nicht', not okp and len(prot) == 1 and hp.z['input_number.k']['state'] == '3.0')
-    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg'}], hp.schlaf, hp.uhr, vor_dienst=lambda: (_ for _ in ()).throw(IOError('FREMD')))
-    chk('Profil: FREMD vor dem Dienst -> Abbruch', not okp)
-    hp.setze('switch.a', 'on')
-    hp.setze('switch.b', 'on')
-    hp.setze('sensor.isg', '1')
-    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_off', 'entity': ['switch.a', 'switch.b'], 'bei_fehler': 'weiter'},
-                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 9, 'nur_wenn': {'alle': [{'entity': 'sensor.isg', 'op': '==', 'wert': '4', 'unlesbar': 'falsch'}]}},
-                                       {'dienst': None, 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 5}, 'bei_fehler': 'weiter',
-                                        'ohne_bestaetigung': [{'dienst': 'switch.turn_on', 'entity': 'switch.a'}]}], hp.schlaf, hp.uhr)
-    chk('Profil: Entity-Liste, nur_wenn falsch -> uebersprungen, ohne_bestaetigung laeuft', hp.z['switch.b']['state'] == 'off' and hp.z['switch.a']['state'] == 'on'
-        and hp.z['input_number.k']['state'] == '3.0' and not okp)
     # hand_min null bei einem Schalter: Hand ruht bis zum Normalwert
     Ln = copy.deepcopy(L)
     Ln['schutz']['hand_min'] = None
@@ -11221,18 +11194,39 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     gp_ = copy.deepcopy(gs_)
     gp_['schalten']['programm'] = {'entity': SM_['programm'], 'nummern': {'minimum_iron': 1}}
     r_ = [fs_smart(gp_, sm_welt(), SM_), fs_smart(dict(gs_, schalten=dict(gs_['schalten'], status=dict(gs_['schalten']['status'], laeuft=['waiting_to_start']))), sm_welt(), SM_), fs_smart(gs_, sm_welt(), None)]
-    chk('SM2 SMARTSTART_V1 Geraete mit Programm bleiben auf ihrem Weg; steht der Status als laeuft eingetragen, zaehlt das (%s)' % r_, r_ == [None] * 3 and fs_programm(gp_) is not None)
+    chk('SM2 SMARTSTART_V1 am Weg mit Programm gibt es kein SmartStart (dafuer SMART_PROGRAMM_V1); steht der Status als laeuft eingetragen, zaehlt das (%s)' % r_, r_ == [None] * 3 and fs_programm(gp_) is not None)
     m_ = lambda x_: None if x_ is None else round((x_ - t0) / 60)   # noqa: E731
     r_ = [tuple(m_(fs_smart(gs_, sm_welt(**x_), SM_)[y_]) for y_ in ('start', 'ende')) for x_ in ({}, {'ab': None}, {'ende': None}, {'ab': None, 'ende': None}, {'ab': None, 'rest': 'unknown'})]
     e_ = sm_(sm_welt())['teile']['fernstart']
     chk('SM3 SMARTSTART_V1 bis wann es wartet, notfalls aus der Restzeit; der Kanal nennt es dem Motor, dazu die Dauer (%s %s)' % (r_, e_), r_ == [(120, 240), (141, 240), (120, 219), (None, None), (None, 240)]
         and _t(e_['smart']['ende']) == t0 + 240 * 60 and e_['dauer_min'] == 99.0 and e_['programm'] == 'minimum_iron')
+    def ee_(schritte, dauer=99.0, me_=SM_, st_='in_use'):   # ENDE_ECHT_V1: ein Lauf nach dem echten vom 27.12. (99 min gemeldet, 117 gelaufen), [(Minute, Restzeit am Geraet)] -> Ende in Minuten nach dem Start
+        an_, r_ = dict(ANM, von='x', dauer_min=dauer, fertig_bis=rahmen.iso(T0 + dt.timedelta(hours=9))), []
+        zn_ = entscheide(gs_, sm_welt(), _zeile('gern', {'start': rahmen.iso(T0)}), {}, T0, {'anmeldung': an_, 'meldet': me_})['zustand']
+        zn_['g_fernstart'] = {'seit': an_['seit'], 'druecke': [t0]}   # der Befehl ging hinaus
+        for m0_, rs_ in schritte:
+            e_ = entscheide(gs_, sm_welt(st_, knopf='unavailable', w=300.0 if st_ == 'in_use' else 1.0, rest=rs_), _zeile('aus'), zn_, T0 + dt.timedelta(minutes=m0_), {'anmeldung': an_, 'meldet': me_})
+            zn_, x_ = e_['zustand'], e_['teile']['einmal']
+            r_.append((x_['phase'], x_['geplant_ende'] and round((_t(x_['geplant_ende']) - t0) / 60)))
+        return r_
+    lz_, ohne_ = ((1, '99'), (60, '45'), (100, '17'), (110, '9'), (116, '3')), dict((k_, x_) for k_, x_ in SM_.items() if k_ != 'restzeit')
+    r_ = [[y_ for _p, y_ in x_] for x_ in (ee_(lz_), ee_(lz_, me_=ohne_), ee_(((1, '99'), (30, '40'))), ee_(((1, '99'),), dauer=None), ee_(((8, '99'), (200, '99')), st_='waiting_to_start'))]
+    chk('EE1 ENDE_ECHT_V1 im Lauf gilt die Restzeit des Geraets (auch kuerzer, auch ohne bekannte Dauer), ohne sie die gerechnete Dauer, nie ein Ende in der Vergangenheit; ohne gesehenen Lauf rueckt nichts mit (%s)' % r_,
+        r_ == [[100, 105, 117, 117, 121], [99, 99, 105, 115, 121], [100, 70], [100], [99, 99]])
     r_ = [sm_(sm_welt('programmed', knopf='unavailable'), me_=x_)['grund'] for x_ in (SM_, {})]
     chk('SM4 SMARTSTART_V1 Programm gewaehlt, aber noch nicht auf SmartStart: der Grund sagt es (%s)' % r_, 'wartet noch nicht auf SmartStart' in r_[0] and 'Start-Knopf ist gesperrt' in r_[1])
 
-    def sm_lauf(bis=700, plan=60, hoert=True, sg='on', knopf_ab=2, selbst=300, dauer=99, luecke=(), weg=(), ab=None, nach='program_ended', wort=True, neu=None, um=None, selbst2=900, plan2=700, spitze=(), folgt=True, klebt=0, sprung=0, marke='smart'):   # Minute fuer Minute mit dem echten FernstartTeil; es wartet ab Minute 5 -> (Minuten der Befehle, Minute des Anlaufs, Verlauf)
+    def sm_lauf(bis=700, plan=60, hoert=True, sg='on', knopf_ab=2, selbst=300, dauer=99, luecke=(), weg=(), ab=None, nach='program_ended', wort=True, neu=None, um=None, selbst2=900, plan2=700, spitze=(), folgt=True, klebt=0, sprung=0, marke='smart', g_=None, aktion=True, welt=None, befehle=None, zu=None, antwort=None, hand=None):   # Minute fuer Minute mit dem echten FernstartTeil; es wartet ab Minute 5 -> (Minuten der Befehle, Minute des Anlaufs, Verlauf)
         hn_ = HaAttrappe(t0)
-        dn_, zn_, anm_, los_, L_, S_, n_, seit_ = teil_neu(hn_, gs_, 'ding_fs', uhr=hn_.uhr, schlaf=hn_.schlaf, mono=hn_.uhr), {}, None, [], [], [], 0, 5
+        spaet_ = []
+        dn_, zn_, anm_, los_, L_, S_, n_, seit_ = teil_neu(hn_, g_ or gs_, 'ding_fs', uhr=hn_.uhr, schlaf=hn_.schlaf, mono=hn_.uhr), {}, None, [], [], [], 0, 5
+        if antwort is not None:   # der Befehl kommt an, Home Assistant antwortet trotzdem mit einem Fehler
+            di_ = hn_.dienst
+
+            def ohne_(d_, x_, y_):
+                di_(d_, x_, y_)
+                raise antwort
+            hn_.dienst = ohne_
         for m_ in range(bis):
             hn_.t, t_ = t0 + 60 * m_, T0 + dt.timedelta(minutes=m_)
             if neu is not None and m_ == neu:   # wieder beladen und neu eingestellt
@@ -11250,32 +11244,52 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
             sp_ = sprung * (m_ // 8)
             for e_, z_ in sm_welt(st_, sg, 'unknown' if wartet_ and m_ >= seit_ + knopf_ab else 'unavailable', ab=seit_ + selbst + sp_, ende=seit_ + selbst + sp_ + dauer, w=900.0 if laeuft_ or m_ in spitze else 5.5).items():
                 hn_.setze(e_, 'unavailable' if m_ in weg else z_['state'], **(z_.get('attributes') or {}))
+            x_ = welt(m_, laeuft_) if welt else None
+            for e_, z_ in (x_ or {}).items():   # SMART_PROGRAMM_V1: der Mensch tut etwas anderes am Geraet
+                hn_.setze(e_, z_)
+            if m_ == hand and anm_:   # am Handy neu angemeldet
+                anm_ = dict(anm_, seit=rahmen.iso(t_), von='hand')
             if m_ in luecke:
                 continue
             dn_.umfeld = {'anmeldung': anmeldung_eintrag({'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'ding_fs': anm_}}, 'ding_fs')[0], 'meldet': SM_}   # wie im Betrieb, nur was anmeldung_eintrag durchlaesst
             pl_ = anm_ is not None and wort
+            if anm_ and len(spaet_) == 1 and m_ >= spaet_[0] + 3:
+                spaet_.append(anm_.get('frist_ab'))
             pn_ = plan2 if um is not None and m_ >= um + 3 else plan   # der neue Plan ist drei Minuten spaeter da
             so_ = {'quelle': 'Absicht', 'wort': ('gern' if m_ >= pn_ else 'aus') if pl_ else 'frei', 'ab': rahmen.iso(t_), 'bis': rahmen.iso(t_ + dt.timedelta(minutes=5)),
-                   'zusatz': {'start': rahmen.iso(T0 + dt.timedelta(minutes=pn_)), 'ende': rahmen.iso(T0 + dt.timedelta(minutes=pn_ + dauer)), 'frist_ab': anm_.get('frist_ab') if pn_ != plan else None} if pl_ else {}}
+                   'zusatz': {'start': rahmen.iso(T0 + dt.timedelta(minutes=pn_)), 'ende': rahmen.iso(T0 + dt.timedelta(minutes=pn_ + dauer)), 'frist_ab': anm_.get('frist_ab') if pn_ != plan else (spaet_ + [None, None])[1]} if pl_ else {}}
             dn_.lesen(zn_)
             dn_._motor = None
             if dn_.abweichung(so_, None, zn_):
-                dn_.schreiben(so_, None, zn_)
+                try:
+                    dn_.schreiben(so_, None, zn_)
+                except OSError:
+                    if antwort is None:
+                        raise
+            if folgt and anm_ and marke not in anm_ and (dn_._E['teile'].get('fernstart') or {}).get('smart'):   # erst zum Fernstart angemeldet, dann auf SmartStart gestellt
+                anm_ = dict(anm_, **{marke: rahmen.iso(T0)})
+                spaet_.append(m_)
             b2_ = _t(((dn_._E['teile'].get('fernstart') or {}).get('smart') or {}).get('ende'))
-            if anm_ and b2_ and abs(b2_ - 600 - _t(anm_[marke])) >= 300 and folgt:   # der Motor zieht nach dem Treiber nach
+            if anm_ and b2_ and abs(b2_ - 600 - _t(anm_.get(marke) or rahmen.iso(T0))) >= 300 and folgt:   # der Motor zieht nach dem Treiber nach
                 anm_ = dict(anm_, frist=_iso_lokal(b2_ - 600), frist_ab=rahmen.iso(t_), **{marke: _iso_lokal(b2_ - 600)})
             if len(hn_.log) > n_:
                 n_ = len(hn_.log)
                 S_.append(m_)
-                if hoert and wartet_:
+                b_ = hn_.log[-1][1]
+                if befehle is not None:
+                    befehle.append((b_, hn_.log[-1][-1]))
+                if (hoert if b_ == 'button' else b_ == 'miele' and aktion) and (wartet_ or welt):
                     los_.append(m_ + 1)
             x_ = dn_._E['teile'].get('einmal') or {}
             L_.append((m_, x_.get('phase'), bool(x_.get('ohne_lauf')), dn_._E['grund'], x_.get('selbst')))
             if x_.get('phase') == 'erkannt' and anm_ is None:
-                b_ = _t(dn_._E['teile']['fernstart']['smart']['ende']) - 600   # wie motor.py _smart_frist
-                anm_ = {'seit': rahmen.iso(t_), 'fertig_bis': None, 'von': 'erkannt', 'frist': _iso_lokal(b_), 'frist_wahl': True, 'dauer_min': float(dauer), 'dauer_von': 'geraet', marke: _iso_lokal(b_)}
+                b_ = _t(((dn_._E['teile']['fernstart'].get('smart')) or {}).get('ende'))   # wie motor.py _smart_frist
+                b_ = None if b_ is None else b_ - 600
+                anm_ = {'seit': rahmen.iso(t_), 'fertig_bis': None, 'von': 'erkannt', 'dauer_min': float(dauer), 'dauer_von': 'geraet'} if b_ is None else {'seit': rahmen.iso(t_), 'fertig_bis': None, 'von': 'erkannt', 'frist': _iso_lokal(b_), 'frist_wahl': True, 'dauer_min': float(dauer), 'dauer_von': 'geraet', marke: _iso_lokal(b_)}
             elif x_.get('phase') == 'fertig' or m_ == ab:
                 anm_ = None
+        if zu is not None:
+            zu.update(zn_)
         return S_, los_, L_
     gs_['ziel'] = dict(gs_['ziel'], fertig_regeln=[{'ab': '06:00', 'bis': '15:00'}, {'ab': '15:00', 'bis': '06:00'}])
     s1_ = sm_lauf()
@@ -11305,6 +11319,116 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     chk('SM14 SMARTSTART_V1 fehlt die Startzeit kurz, gilt die vorige (%s)' % e_['teile']['einmal'], m_(_t(e_['teile']['einmal'].get('selbst'))) == 120)
     s9_ = sm_lauf(bis=900, neu=400, plan=60)
     chk('SM9 SMARTSTART_V1 die naechste Waesche mit SmartStart ist wieder eine (%s %s)' % s9_[:2], len(s9_[0]) == 2 and s9_[0][0] == 60 and 407 <= s9_[0][1] <= 410 and s9_[1] == [61, s9_[0][1] + 1])
+    # SMART_PROGRAMM_V1: dasselbe an einem Geraet, das die App sonst weckt und mit einem Programm startet (Geschirrspueler)
+    gw_ = copy.deepcopy(gs_)
+    gw_['schalten'].update(wecken={'entity': 'switch.test_strom'}, programm={'entity': SM_['programm'], 'standard': 'eco', 'aktion': {'dienst': 'miele.set_program', 'geraet': 'dev'}, 'nummern': {'eco': 200, 'minimum_iron': 7}})
+    gw_['schalten']['status']['schlaf'] = ['off']
+    FA_ = [{'bis': 1400}, {'sg': 'off'}, {'ab': 20}, {'luecke': range(30, 600)}, {'plan': 600}, {'wort': False}, {'weg': range(55, 75)}, {'weg': range(61, 64)}, {'knopf_ab': 400}, {'bis': 900, 'neu': 400}, {'nach': 'off'}, {'klebt': 40}, {'spitze': (30, 31)},
+           {'bis': 900, 'um': 60}, {'bis': 600, 'um': 60, 'selbst2': 290, 'plan2': 60, 'folgt': False}, {'bis': 900, 'um': 60, 'marke': 'smart_war'}, {'luecke': range(61, 200)}, {'weg': range(58, 240)}]
+    bf_ = []
+    r_ = [(x_, sm_lauf(g_=gw_, befehle=bf_, **x_), sm_lauf(**x_)) for x_ in FA_]
+    a_ = [(x_, y_[:2], z_[:2]) for x_, y_, z_ in r_ if y_[:2] != z_[:2] or [k_[1] for k_ in y_[2]] != [k_[1] for k_ in z_[2]]]
+    chk('SP1 SMART_PROGRAMM_V1 auf SmartStart verhaelt es sich in jedem Fall wie ein Geraet, das nur sein Knopf startet, und der Befehl ist der Knopf (%s %s)' % (a_, sorted(set(x_[0] for x_ in bf_))),
+        not a_ and r_[0][1][:2] == ([60], [61]) and set(x_[0] for x_ in bf_) == {'button'} and (gw_['schalten'].get('programm') or {}).get('nummern'))
+    r_ = []
+    for ho_, ak_, na_ in ((False, True, 'off'), (False, False, 'program_ended')):
+        bf_ = []
+        y_ = sm_lauf(bis=1400, hoert=ho_, aktion=ak_, nach=na_, g_=gw_, befehle=bf_)
+        r_.append((y_[0], y_[1], [x_[0] for x_ in bf_], '"program_id": 7' in str(bf_[-1][1]), sum(1 for x_ in y_[2] if x_[1] == 'erkannt')))
+    chk('SP2 SMART_PROGRAMM_V1 hoert es nicht auf seinen Knopf, folgt einmal die Aktion mit dem gezeigten Programm; hilft auch das nicht, startet es selbst, nie ein dritter Befehl (%s)' % r_,
+        [x_[1:] for x_ in r_] == [([r_[0][0][1] + 1], ['button', 'miele'], True, 1), ([305], ['button', 'miele'], True, 1)] and all(x_[0][0] == 60 and 68 <= x_[0][1] <= 70 for x_ in r_))
+    gw2_ = copy.deepcopy(gw_)
+    gw2_['schalten']['programm']['nummern']['power_wash'] = 9
+    aus_ = {'sensor.test_fs_status': 'off', 'button.test_fs_start': 'unavailable', 'binary_sensor.test_fs_mobil': 'on', SM_['programm']: 'no_program', SM_['start']: 'unknown', SM_['ende']: 'unknown'}
+    r_ = [sm_lauf(bis=1400, g_=gw_, welt=lambda m_, l_, ab_=ab_: aus_ if m_ >= ab_ else None)[0] for ab_ in (6, 30, 59)]
+    chk('SP3 SMART_PROGRAMM_V1 beim Warten ganz ausgeschaltet: die App weckt und startet es nicht (%s)' % r_, r_ == [[]] * 3)
+    fern_ = dict(aus_, **{'sensor.test_fs_status': 'programmed', SM_['programm']: 'minimum_iron'})
+    r_ = []
+    for pr_2 in ('minimum_iron', 'eco'):   # umentschieden: SmartStart abgebrochen, Fernstart ist an (steht am echten Geraet immer an); eco ist nur sein Standardprogramm
+        for st_2 in ('programmed', 'off'):   # spaeter schlaeft es ein
+            bf_, m0_ = [], []
+            def we_(m_, l_, st_2=st_2, bf_=bf_, m0_=m0_, pr_2=pr_2):
+                if m_ < 28:
+                    return dict({'binary_sensor.test_fs_mobil': 'on'}, **({SM_['programm']: 'power_wash'} if m_ >= 2 else {}))
+                if l_:
+                    m0_.append(m_)
+                    return dict(fern_, **{'sensor.test_fs_status': 'in_use'})
+                return dict(aus_, **{'sensor.test_fs_status': 'program_ended' if m_ < m0_[-1] + 9 else 'off'}) if m0_ else dict(fern_, **{SM_['programm']: pr_2 if m_ < 50 or st_2 != 'off' or bf_ else 'no_program', 'sensor.test_fs_status': 'on' if bf_ else 'programmed' if m_ < 50 else st_2})
+            y_ = sm_lauf(bis=600, g_=gw2_, welt=we_, befehle=bf_, plan=70, selbst=2000, hoert=False)
+            r_.append((pr_2, [x_[0] for x_ in bf_], '"program_id": 7' in str(bf_[-1:]), len(y_[1])))
+    chk('SP4 SMART_PROGRAMM_V1 SmartStart abgebrochen und ein anderes Programm zum Fernstart gewaehlt: neue Anmeldung, wieder der bisherige Weg mit genau diesem Programm; steht nur sein Standard da: nichts (%s)' % r_,
+        r_ == [('minimum_iron', ['miele'], True, 1), ('minimum_iron', ['switch', 'miele'], True, 1), ('eco', [], False, 0), ('eco', [], False, 0)])
+    zs_ = {'g_start': {'um': t0 - 120, 'seit': 'x', 'lief': False}}
+    r_ = [(fs_smart_sicht(gw_, sm_welt(), SM_, z_, None, None, t0) is not gw_, z_.get('g_start') is None) for z_ in (zs_, {'g_start': {'um': t0 - 900, 'seit': 'x', 'lief': False}}, {'g_start': {'um': t0 - 120, 'seit': 'x', 'lief': True}}, {})]
+    chk('SP5 SMART_PROGRAMM_V1 eben erst mit der Aktion gestartet: erst sehen, ob es laeuft (%s)' % r_, r_ == [(False, False), (True, True), (True, True), (True, True)])
+    z_ = {'g_nachlauf': True}
+    z1_ = [entscheide(gw_, sm_welt(x_, mobil=y_), _zeile('aus'), dict(z_), T0, {'anmeldung': None, 'meldet': SM_})['zustand'].get('g_nachlauf') for x_, y_ in (('program_ended', 'on'), ('off', 'on'), ('programmed', 'off'))]
+    chk('SP6 SMART_PROGRAMM_V1 nach dem Lauf zaehlt SmartStart erst wieder, wenn es einmal ruhte (%s)' % z1_, z1_ == [True, None, None])
+    mob_ = lambda m_, l_: {'binary_sensor.test_fs_mobil': 'on'}   # noqa: E731 -- gemessen am 27.12.: der Fernstart steht auch beim Warten auf SmartStart an
+    r_ = [(x_, sm_lauf(g_=gw_, welt=mob_, **x_)[:2], sm_lauf(**x_)[:2]) for x_ in FA_ if not set(x_) & {'neu', 'ab', 'folgt'}]
+    a_ = [x_ for x_ in r_ if x_[1] != x_[2]]
+    chk('SP7 SMART_PROGRAMM_V1 bleibt der Fernstart an, meldet es sich schon beim Waehlen an; der Wechsel auf SmartStart aendert nichts am Ergebnis (%s)' % a_, not a_)
+    r_ = []
+    for a1_, a2_ in ((30, 55), (55, 75), (61, 62), (30, 500)):   # Tuer auf und nachgelegt: es wartet weiter
+        bf_ = []
+        y_ = sm_lauf(bis=900, g_=gw_, selbst=700, befehle=bf_, welt=lambda m_, l_, a1_=a1_, a2_=a2_: {'binary_sensor.test_fs_mobil': 'on', 'binary_sensor.test_fs_tuer': 'on' if a1_ <= m_ < a2_ and not l_ else 'off'})
+        r_.append((y_[0], [x_[0] for x_ in bf_]))
+    chk('SP8 SMART_PROGRAMM_V1 zwischendurch Tuer auf und nachgelegt: nie ein Start bei offener Tuer, danach geht es weiter, genau einer (%s)' % r_, [x_[0] for x_ in r_[:3]] == [[60], [76], [60]] and len(r_[3][0]) == 1 and r_[3][0][0] >= 500 and all(x_[1] == ['button'] for x_ in r_))
+    r_ = []
+    for was_ in (('sensor.test_fs_status',), (SM_['smartgrid'],), ('sensor.test_fs_status', SM_['smartgrid'], 'button.test_fs_start')):   # 'Nicht starten', dann ein Aussetzer
+        for um_ in (20, 24):
+            r_.append(sm_lauf(ab=20, g_=gw_, welt=lambda m_, l_, was_=was_, um_=um_: dict({'binary_sensor.test_fs_mobil': 'on'}, **(dict((k_, 'unavailable') for k_ in was_) if um_ <= m_ < um_ + 2 else {})))[:2])
+    chk('SP9 SMART_PROGRAMM_V1 Nicht starten gilt auch nach einem Aussetzer (%s)' % r_, r_ == [([], [305])] * 6)
+    zu_ = {}
+    sm_lauf(g_=gw_, welt=mob_, zu=zu_)
+    r_ = sm_lauf(bis=900, g_=gw_, nach='programmed', welt=mob_)[:2]
+    chk('SP11 SMART_PROGRAMM_V1 nach dem Lauf steht es wieder da wie gewaehlt: keine neue Waesche; die Laufzeit ist gelernt, der Weg mit Programm gilt dadurch nicht als erprobt (%s %s)' % (r_, zu_.get('g_dauern')),
+        r_ == ([60], [61]) and list(zu_.get('g_dauern') or {}) == ['minimum_iron'] and not zu_.get('g_echt'))
+    bf_ = []
+    r_ = sm_lauf(bis=600, g_=gw_, befehle=bf_, welt=lambda m_, l_: dict({'binary_sensor.test_fs_mobil': 'on'}, **({'sensor.test_fs_status': 'programmed', SM_['programm']: 'eco', 'button.test_fs_start': 'unknown'} if 58 <= m_ < 61 else {})))[0]
+    chk('SP12 SMART_PROGRAMM_V1 beim Neueinstellen zur Startzeit steht kurz nur das Standardprogramm da: kein Start damit, erst wieder auf SmartStart (%s %s)' % (r_, bf_), len(r_) == 1 and r_[0] >= 61 and bf_[0][0] == 'button')
+    def ab_lauf(ab_, aus2_, sieht=False, tuer=(), an2=(), **x_):   # SmartStart ab Minute ab_ abgebrochen, dasselbe Programm bleibt stehen, ab aus2_ ausgeschaltet; an2: wieder auf SmartStart
+        bf_ = []
+        def we_(m_, l_):
+            if m_ < 5:
+                return dict({'binary_sensor.test_fs_mobil': 'on'}, **({} if sieht else {SM_['programm']: 'no_program', 'sensor.test_fs_status': 'off'}))
+            if m_ < ab_ or m_ in an2:
+                return mob_(m_, l_)
+            return dict(fern_ if m_ < aus2_ else aus_, **{'binary_sensor.test_fs_tuer': 'on' if m_ in tuer else 'off'})
+        return sm_lauf(bis=900, g_=gw_, welt=we_, befehle=bf_, selbst=2000, **x_)[0]
+    r_ = [ab_lauf(50, 58, w_, plan=p_) for w_ in (False, True) for p_ in (52, 60, 80)] + [ab_lauf(50, 900, w_, plan=p_) for w_ in (False, True) for p_ in (52, 80)]
+    chk('SP13 SMART_PROGRAMM_V1 SmartStart abgebrochen, dasselbe Programm bleibt stehen oder es geht aus: nicht geweckt, nicht gestartet (%s)' % r_, r_ == [[]] * 10)
+    r_ = [ab_lauf(30, z_, w_, tuer=range(35, 38), ab=20, plan=80) for w_ in (False, True) for z_ in (45, 900)]
+    chk('SP14 SMART_PROGRAMM_V1 Nicht starten, dann abgebrochen, Tuer auf und zu: bleibt dabei (%s)' % r_, r_ == [[]] * 4)
+    r_ = ab_lauf(50, 900, True, an2=range(52, 57), plan=58)
+    chk('SP15 SMART_PROGRAMM_V1 zweimal nacheinander neu eingestellt: kein Start auf dem anderen Weg (%s)' % r_, r_ == [])
+    ms_2 = {'seit': 'x', 'phase': 'wartet', 'fern_ab': t0 - 3600}
+    zs_ = {'g_programm': {'wert': 'power_wash', 'wahl': True, 'nach': 5}, 'g_einmal': ms_2}
+    r_ = [fs_smart_sicht(gw_, sm_welt(), SM_, zs_, {'seit': 'x'}, ms_2, t0) is gw_, dict(zs_['g_programm']), ms_2['fern_ab']]
+    ms_2['fern_ab'] = t0 - SMART_WEG_S
+    r_ += [fs_smart_sicht(gw_, sm_welt('programmed', mobil='on'), SM_, zs_, {'seit': 'x'}, ms_2, t0) is gw_, ms_2['phase']]
+    chk('SP16 SMART_PROGRAMM_V1 auf SmartStart gilt die gemerkte Wahl nicht mehr fuer den anderen Weg; umentschieden endet die alte Anmeldung (%s)' % r_, r_ == [False, {'nach': 5, 'gesehen': 'minimum_iron'}, None, True, 'fertig'])
+    def spaet_lauf(k_, los_ab=60, **x_):   # der Lauf wird k_ Minuten spaet gemeldet: bis dahin steht alles da wie beim Warten
+        bf_ = []
+        y_ = sm_lauf(bis=900, g_=gw_, befehle=bf_, klebt=k_, welt=lambda m_, l_: {'button.test_fs_start': 'unknown', KW_: '5.5'} if l_ and m_ < los_ab + 1 + k_ else None, **x_)
+        return y_[0], y_[1][:1], [b_[0] for b_ in bf_], [n_ for n_ in ('laeuft', 'fertig') if any(l_[1] == n_ for l_ in y_[2])], any(l_[2] for l_ in y_[2]), y_[2][-1][1]
+    KW_ = gw_['leistung']['messung']
+    r_ = [spaet_lauf(k_, antwort=x_) for x_ in (OSError('HTTP 500'), TimeoutError('x'), None) for k_ in (0, 2, 4, 7)]   # am Geschirrspueler gesehen: Fehlermeldung, er laeuft trotzdem, der Lauf wird erst nach zwei Minuten gemeldet
+    chk('SP17 SMART_PROGRAMM_V1 Fehlermeldung beim Druecken und der Lauf spaet gemeldet: genau ein Befehl, der Lauf zaehlt, danach Ruhe (%s)' % r_, r_ == [([60], [61], ['button'], ['laeuft', 'fertig'], False, None)] * 12)
+    r_ = [spaet_lauf(3, hand=h_)[:3] for h_ in (61, 62, 63)]
+    chk('SP19 SMART_PROGRAMM_V1 gleich nach dem Druck neu angemeldet: kein zweiter Befehl (%s)' % r_, r_ == [([60], [61], ['button'])] * 3)
+    r_ = [spaet_lauf(k_, los_ab=304, plan=600, knopf_ab=292, hoert=False)[1:3] for k_ in (0, 3, 6)]
+    chk('SP20 SMART_PROGRAMM_V1 erst kurz vor seiner Startzeit bereit: ist sie da, folgt keine Reserve (%s)' % r_, r_ == [([305], ['button'])] * 3)
+    r_ = []
+    for x_ in ('minimum_iron', 'power_wash'):   # SmartStart mit X, ausgeschaltet, spaeter wieder zum Fernstart gewaehlt
+        bf_ = []
+        y_ = sm_lauf(bis=700, plan=130, g_=gw2_, befehle=bf_, selbst=2000, welt=lambda m_, l_, x_=x_: None if m_ < 60 else aus_ if m_ < 90 else dict(fern_, **{SM_['programm']: x_, 'binary_sensor.test_fs_mobil': 'on'}) if not l_ else None)
+        r_.append(([b_[0] for b_ in bf_], '"program_id": %d' % gw2_['schalten']['programm']['nummern'][x_] in str(bf_[-1:])))
+    chk('SP18 SMART_PROGRAMM_V1 ausgeschaltet und spaeter dasselbe oder ein anderes Programm zum Fernstart gewaehlt: eine neue Wahl, sie startet einmal (%s)' % r_, r_ == [(['miele'], True)] * 2)
+    r_ = [sm_lauf(bis=900, g_=gw_, welt=lambda m_, l_, ab_=ab_: aus_ if m_ >= ab_ else None)[0] for ab_ in (8, 9)]
+    zs_ = {'g_smart': True}
+    r_.append((fs_smart_sicht(gw_, sm_welt('off'), SM_, zs_, {'seit': 'x'}, None, t0) is gw_, zs_['g_smart']))
+    chk('SP10 SMART_PROGRAMM_V1 eben erkannt und gleich ausgeschaltet: nicht geweckt, nicht gestartet (%s)' % r_, r_ == [[], [], (False, True)])
     FE_ = lambda h_: dt.datetime(2026, 12, 12, h_, 0).astimezone(T0.tzinfo)
     fr_ = int((FE_(18) - T0).total_seconds() // 60)   # Minute der Uhrzeit-Frist 18:00
     nl20 = nl_(lambda m_: ('on', 'on' if m_ < fr_ + 5 else 'off', True), 2000, plan=1700, luecke=range(1, fr_ - 13), anm_={'seit': rahmen.iso(T0 + dt.timedelta(minutes=fr_ - 13)), 'fertig_bis': None, 'von': 'App'})
@@ -12972,13 +13096,13 @@ MUTANTEN = [
     (">= NACHLADEN_NACH * T:\n", ">= 9 * T:\n", 'NACHLADEN_V1: laedt rechtzeitig nach'),
     ("if vor is not None and gleich_(lief, vor):", "if vor is not None:", 'NACHLADEN_V1: nur gleich lange Laeufe zaehlen'),
     ("            zustand['g_start'] = {'um': um, 'seit': seit, 'lief': lief}\n", "            pass\n", 'TEST_START_V1: der Start des Tests zaehlt nicht als gesendet'),
-    ("        einmal = bool(F.get('test') or fs_programm", "        einmal = bool(fs_programm", 'TEST_START_V1: der Knopf wird nach dem Test noch einmal gedrueckt'),
-    ("    if dr_ and not F_.get('test') and any(", "    if dr_ and any(", 'TEST_START_V1: der Start des Tests zaehlt als Start der Automatik'),
+    ("        einmal = bool(F.get('test') or (fs_programm", "        einmal = bool((fs_programm", 'TEST_START_V1: der Knopf wird nach dem Test noch einmal gedrueckt'),
+    ("    if dr_ and g is g0 and not F_.get('test') and any(", "    if dr_ and g is g0 and any(", 'TEST_START_V1: der Start des Tests zaehlt als Start der Automatik'),
     (", _zahl(S_.get('nein')) or math.inf)", ")", 'TEST_START_V1: nach dem gescheiterten Test zaehlt keine neue Wahl'),
     ("        lief = um is not None and fs_test_start(self.ablage, 'lief') is not None", "        lief = False", 'TEST_LIEF_V1: nach einem bestandenen Test startet die naechste Waesche drei Stunden lang nicht'),
     ("        if um is None or um <= (_zahl(zustand.get('g_test_um')) or 0.0) or", "        if um is None or", 'TEST_START_V1: jede Minute neu, eine neue Wahl startet nie'),
     ("        zn['g_echt'] = {'um': dr_[-1], 'marke': fs_echt_marke(g)}\n", "        pass\n", 'FS_ECHT_V1: gelungener Start nicht gemerkt'),
-    ("    if dr_ and not F_.get('test') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:", "    if fs and any(an.values()):\n        dr_ = dr_ or [t]", 'FS_ECHT_V1: auch ein fremder Start zaehlt'),
+    ("    if dr_ and g is g0 and not F_.get('test') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:", "    if fs and any(an.values()):\n        dr_ = dr_ or [t]", 'FS_ECHT_V1: auch ein fremder Start zaehlt'),
     (" and m.get('marke') == fs_echt_marke(g)", "", 'FS_ECHT_V1: gilt auch nach dem Tausch des Geraets'),
     ('return f(name) if callable(f) else ha', 'return ha', 'ABSENDER_V1: der Treiber nennt sich nicht'),
     (' and wert not in FS_NIE else None', ' else None', 'START_NIE_V1: Pflege-Programm nie, auch wenn es in der Liste steht'),
@@ -13160,7 +13284,7 @@ MUTANTEN = [
     ("isinstance(getattr(x, 'reason', None), ConnectionRefusedError)", "isinstance(getattr(x, 'reason', None), OSError)", 'NICHT_GESENDET_V1: abgerissene Verbindung zaehlt als nicht gesendet'),
     ("                if fs_nicht_gesendet(x):\n                    raise\n", "", 'NICHT_GESENDET_V1: abgewiesenes Aufwecken sieht aus wie geweckt'),
     ("            except OSError as x:   # WECK_ANTWORT_V1", "            except ZeroDivisionError as x:   # WECK_ANTWORT_V1", 'WECK_ANTWORT_V1: ein Fehler beim Aufwecken bricht ab'),
-    ("        fs_dauer_lernen(g, werte, zn, t, aktiv, sst)\n", '', 'LAUF_DAUER_V1: lernt nichts'),
+    ("        fs_dauer_lernen(g0, werte, zn, t, aktiv, sst)\n", '', 'LAUF_DAUER_V1: lernt nichts'),
     ("'ganz': r_ is not None and 0 <= t - r_ <= FS_DAUER_LUECKE_S}", "'ganz': True}", 'LAUF_DAUER_V1: Anfang nicht gesehen zaehlt'),
     ("(FS_DAUER_ANTEIL if sst in FS_ENDE else 1.0)", "FS_DAUER_ANTEIL", 'LAUF_DAUER_V1: abgebrochen zaehlt'),
     ("(FS_DAUER_ANTEIL if sst in FS_ENDE else 1.0)", "(0.0 if sst in FS_ENDE else 1.0)", 'LAUF_DAUER_V1: abgebrochen mit gemeldetem Ende zaehlt'),
@@ -13190,6 +13314,30 @@ MUTANTEN = [
     ("(jetzt_fb is None or abs(x - jetzt_fb) >= 60)", "True", 'FRIST_WAHL_V1: die Frist, die schon gilt'),
     (" and (not S or start_spaet(z, x - dauer_min * 60.0, t) is not None))", ")", 'FRIST_WAHL_V1: ohne die erlaubten Startzeiten'),
     ("                    teile['einmal']['fristen'] = fr_[:4]", "                    pass", 'FRIST_WAHL_V1: der Kanal gibt es nicht weiter'),
+    ('    if not SMART_PROGRAMM or not fs_programm(g):', '    if True:', 'SMART_PROGRAMM_V1: wartet es auf SmartStart, uebernimmt die App es nicht'),
+    ("if k not in ('programm', 'wecken')}", "if k not in ('wecken',)}", 'SMART_PROGRAMM_V1: SmartStart am Weg mit Programm wird nicht erkannt'),
+    ("        zn['g_smart'], zn['g_start'] = True, None", "        zn['g_start'] = None", 'SMART_PROGRAMM_V1: ausgeschaltet oder im Lauf gilt wieder der Weg mit Programm: die App weckt es'),
+    ("            bleibt = False\n    if not bleibt and", "            bleibt = True\n    if not bleibt and", 'SMART_PROGRAMM_V1: auf Fernstart umentschieden bleibt es beim Knopf'),
+    ("            M.update(phase='fertig', fertig_t=t)\n            bleibt = False", "            bleibt = False", 'SMART_PROGRAMM_V1: umentschieden laeuft die alte Anmeldung weiter'),
+    ("0 <= t - x < FS_ANLAUF_S] if L.get('smart_weg') else []}", 'False]}', 'SMART_PROGRAMM_V1: neu angemeldet, zweiter Druck auf die laufende Maschine'),
+    ("        if dr and L.get('smart_weg') and t >= (", '        if False and (', 'SMART_PROGRAMM_V1: Reserve trotz eigener Startzeit'),
+    ("SMART_WIEDER_S if L.get('smart_weg') else FS_WIEDER_S", 'FS_WIEDER_S', 'SMART_PROGRAMM_V1: die Reserve kommt, waehrend er schon laeuft'),
+    ('fs_schlaeft(g0, werte), anm)', 'schlaeft, anm)', 'SMART_PROGRAMM_V1: nach SmartStart zaehlt dasselbe Programm nie wieder als Wahl'),
+    ("if k not in ('wert', 'wahl', 'std')}", "if k}", 'SMART_PROGRAMM_V1: abgebrochen weckt und startet die App es doch'),
+    ("            G_['gesehen'] = str(v_)", "            pass", 'SMART_PROGRAMM_V1: abgebrochen gilt das Programm als neue Wahl'),
+    ("            M['fern_ab'] = None\n        G_", "            pass\n        G_", 'SMART_PROGRAMM_V1: beim zweiten Neueinstellen fehlt die Bedenkzeit'),
+    ("status=dict(S, bereit=['-'])", "status=dict(S)", 'SMART_PROGRAMM_V1: der Knopf startet auch, was nur dasteht'),
+    ("else False if fs and smart_da and (sst in", "else False if False and (sst in", 'SMART_PROGRAMM_V1: Nicht starten ist nach einem Aussetzer vergessen'),
+    ("anm is not None and (M is None or M.get('seit')", "anm is not None and M is not None and (M.get('seit')", 'SMART_PROGRAMM_V1: eben erkannt und ausgeschaltet weckt es die App'),
+    ("        zn['g_smart'] = None   # nicht", "        zn.pop('g_smart')   # nicht", 'SMART_PROGRAMM_V1: der Merker faellt nie weg'),
+    ("or not 0 <= t - (_zahl(S_.get('um')) or -math.inf) < FS_ANLAUF_S)", 'or True)', 'SMART_PROGRAMM_V1: gleich nach der eigenen Aktion noch ein Befehl'),
+    ("        elif zn.get('g_nachlauf') and not aktiv and fs_ruhe(", '        elif False and fs_ruhe(', 'SMART_PROGRAMM_V1: die Waesche nach einem SmartStart-Lauf wird nicht mehr erkannt'),
+    ("(fs_programm(self.g) and not L.get('smart_weg'))", 'fs_programm(self.g)', 'SMART_PROGRAMM_V1: hoert es nicht auf den Knopf, folgt keine Reserve'),
+    ("        if P and L.get('smart_weg'):", '        if False:', 'SMART_PROGRAMM_V1: zuerst die Aktion statt des Knopfs'),
+    ("            if not F_.get('druecke') or L.get('nummer') is None:", '            if True:', 'SMART_PROGRAMM_V1: auch der zweite Befehl ist nur der Knopf'),
+    ('    if dr_ and g is g0 and not F_', '    if dr_ and not F_', 'SMART_PROGRAMM_V1: ein Lauf ueber den Knopf bestaetigt den Weg mit Programm'),
+    ('prog = fs_merken(g0, werte', 'prog = fs_merken(g, werte', 'SMART_PROGRAMM_V1: nach dem Lauf gilt das gezeigte Programm als neue Wahl'),
+    ('        fs_dauer_lernen(g0, ', '        fs_dauer_lernen(g, ', 'SMART_PROGRAMM_V1: die Laufzeit geht verloren'),
     ("not E.get('smartgrid') or str(_state(werte, E['smartgrid'])).lower() != 'on'", "False", 'SMARTSTART_V1: die eigene Startvorwahl wird gestartet'),
     ("        if smart and not _fs_tuer(werte, b):", "        if False:", 'SMARTSTART_V1: ohne MobileStart nie bereit'),
     ("        if smart and not _fs_tuer(werte, b):", "        if smart:", 'SMARTSTART_V1: startet bei offener Tuer'),
@@ -13206,6 +13354,10 @@ MUTANTEN = [
     ("w > fw and not ruht ", "w > fw ", 'SMARTSTART_V1: eine Leistungsspitze gilt als Lauf'),
     ("if smart['start'] is not None else M.get('selbst')", "if True else 0", 'SMARTSTART_V1: der eigene Start geht verloren'),
     ("                M['smart_ab'] = t   #", "                pass   #", 'SMARTSTART_V1: neu eingestellt ohne Bedenkzeit'),
+    ("M['ende_nie_vor'] = t + ENDE_RAND_S", "pass", 'ENDE_ECHT_V1: ein laengerer Lauf endet in der Vergangenheit'),
+    ("M['ende_echt'] = t + mr_ * 60.0", "pass", 'ENDE_ECHT_V1: die Restzeit des Geraets zaehlt nicht'),
+    ("M['ende_echt'] = t + mr_ * 60.0", "M['ende_echt'] = max(t + mr_ * 60.0, _zahl(M.get('ende_echt')) or 0.0)", 'ENDE_ECHT_V1: das Ende rueckt nie vor'),
+    ("if any(an.values()) if fs else w is not None and w > fw:   # gesehen", "if True:   # gesehen", 'ENDE_ECHT_V1: ohne gesehenen Lauf wandert das Ende mit'),
     ("    if smart_da and str(st) == FS_SMART:", "    if str(st) == FS_SMART:", 'SMARTSTART_V1: auch ohne SmartGrid-Sensor keine Ruhe'),
     ("            steht_ = smart is not None or sst in", "            steht_ = sst in", 'SMARTSTART_V1: die gemeldete Dauer geht verloren'),
     ("('binary_sensor' if k == 'smartgrid' else 'sensor')", "'sensor'", 'SMARTSTART_V1: SmartGrid wird nicht gelesen'),

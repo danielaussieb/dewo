@@ -1,18 +1,12 @@
-// Energiesteuerung -- Karte "Warmwasser" (WW_KARTE_V1, Paket 58, 25.12.2026; Nutzer 25.12.: das Warmwasser mit Weitblick planen, auch zu wann es warm sein soll, und Legionellen mit Frist).
-// Je Geraet: wie warm, wie lange es reicht, wann geladen wird und womit, der naechste Lauf gegen Legionellen, was die App gelernt hat. Alles aus dem Plan (Feld wasser), nichts gerechnet.
-// Ein Teil der Seite (kein eigenes Element): new Warmwasser({ort, unter, huelle}); plan(p) nimmt den Plan der Seite entgegen. Ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
+// Energiesteuerung -- was die Seite zum Warmwasser sagt (WW_KARTE_V1, Paket 58, 25.12.2026; Nutzer 25.12.: das Warmwasser mit Weitblick planen, auch zu wann es warm sein soll, und
+// Legionellen mit Frist). SEITE_KOMPAKT_V1 (Paket 64, 27.12.2026): kein eigener Abschnitt mehr. Die Kachel im Bild (anlagenbild.js) und die Zeile unter der Akkukurve (baender.js) nehmen
+// von hier die Worte, die aufgeklappte Zeile die Kurve. Alles aus dem Plan (Feld wasser), nichts gerechnet. Ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "WARMWASSER_V1";
+export const VERSION = "WARMWASSER_V2";
 const WOTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const NS = "http://www.w3.org/2000/svg";
 const istZahl = (v) => typeof v === "number" && isFinite(v);
 
-function el(tag, klasse, text) {
-  const e = document.createElement(tag);
-  if (klasse) e.className = klasse;
-  if (text !== undefined && text !== null) e.textContent = String(text);
-  return e;
-}
 function svg(tag, a, text) {
   const e = document.createElementNS(NS, tag);
   for (const k of Object.keys(a || {})) e.setAttribute(k, a[k]);
@@ -30,7 +24,7 @@ export function tagWort(t, ab) {
   const a = teile(t), b = teile(ab), n = a && b ? a.tag - b.tag : null;
   return n === null ? "" : n === 0 ? "heute" : n === 1 ? "morgen" : n === -1 ? "gestern" : n < -1 && n > -7 ? "letzten " + WOTAG[a.wo] : n > 1 && n < 7 ? WOTAG[a.wo] : WOTAG[a.wo] + ", " + a.d + "." + a.m + ".";
 }
-const womit = (x) => (x.sonne >= 0.9 ? "mit Sonne" : (x.sonne >= 0.1 ? "teils mit Sonne, sonst" : "mit") + (istZahl(x.ct) ? " Strom zu " + Math.round(x.ct) + "\u00a0ct" : " Netzstrom"));
+export const womit = (x) => (x.sonne >= 0.9 ? "mit Sonne" : (x.sonne >= 0.1 ? "teils mit Sonne, sonst" : "mit") + (istZahl(x.ct) ? " Strom zu " + Math.round(x.ct) + "\u00a0ct" : " Netzstrom"));
 
 // -> der Satz unter dem Namen
 export function satz(g) {
@@ -75,94 +69,47 @@ export function gelernt(g) {
 }
 export function warmZeiten(g) { return Array.isArray(g.warm) && g.warm.length && istZahl(g.warm_c) ? "Dein Wunsch: " + g.warm.map((p) => p[0] + " bis " + p[1]).join(" und ") + " mindestens " + grad(g.warm_c) + "." : ""; }
 
-export class Warmwasser {
-  constructor(o) {
-    this._o = o; this._L = null; this._breite = 0;
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { const b = o.ort.clientWidth; if (b && Math.abs(b - this._breite) > 4) this._zeigen(); }).observe(o.ort);
-  }
-
-  plan(p) {
-    this._L = p && p.ok !== false && Array.isArray(p.wasser) ? p.wasser.filter((g) => g && typeof g === "object") : null;
-    this._zeigen();
-  }
-
-  _zeigen() {
-    const L = this._L, da = !!(L && L.length);
-    this._o.huelle.style.display = da ? "" : "none";
-    if (!da) return;
-    const g0 = L[0];
-    this._o.unter.textContent = L.length === 1 && istZahl(g0.t_c) ? grad(g0.t_c) + (g0.t_quelle === "gemessen" ? "" : " (gerechnet)") : L.length > 1 ? L.length + " Ger\u00e4te" : "";
-    this._breite = this._o.ort.clientWidth;
-    const h = el("div", "ww");
-    h.append(this._stil());
-    for (const g of L) h.append(this._karte(g));
-    this._o.ort.replaceChildren(h);
-  }
-
-  _karte(g) {
-    const k = el("section", "ww-geraet"), kopf = el("div", "ww-kopf");
-    k.setAttribute("data-ding", String(g.ding || ""));
-    kopf.append(el("b", "", g.name || "Warmwasser"));
-    if (istZahl(g.t_c)) { const t = el("span", "ww-t", grad(g.t_c)); if (g.t_quelle !== "gemessen") t.append(el("small", "", " gerechnet")); kopf.append(t); }
-    k.append(kopf, el("p", "ww-satz", satz(g)));
-    const b = this._bild(g);
-    if (b) k.append(b);
-    const l = legionellen(g);
-    if (l) {
-      const x = el("div", "ww-legio" + (l.rot ? " ww-rot" : "")), z = el("div", "ww-legio-kopf");
-      z.append(el("b", "", "Lauf gegen Legionellen"), el("span", "ww-frist", l.frist));
-      x.append(z, el("div", "", l.text));
-      k.append(x);
-    }
-    for (const t of [warmZeiten(g), gelernt(g)]) if (t) k.append(el("p", "ww-klein", t));
-    return k;
-  }
-
-  // die Temperatur der naechsten 48 Stunden, dahinter die Zeiten, in denen geladen wird
-  _bild(g) {
-    const V = Array.isArray(g.verlauf) ? g.verlauf : [], t0 = Date.parse(g.ab);
-    if (V.length < 8 || !isFinite(t0)) return null;
-    const W = Math.max(260, Math.min(this._breite || 640, 1400)), H = 158, li = 34, re = W - 8, ob = 22, un = 118, bis = t0 + V.length * 900000;
-    const c = V.concat(istZahl(g.warm_c) ? [g.warm_c] : [], istZahl(g.unter_c) ? [g.unter_c] : []), lo = Math.floor((Math.min(...c) - 1) / 5) * 5, hi = Math.ceil((Math.max(...c) + 1) / 5) * 5;
-    const x = (t) => li + (re - li) * (t - t0) / (bis - t0), y = (v) => un - (un - ob) * (v - lo) / (hi - lo), s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img" });
-    s.append(svg("title", {}, "Voraussichtliche Temperatur in den n\u00e4chsten zwei Tagen. " + satz(g)));
-    const Lf = Array.isArray(g.laeufe) ? g.laeufe : [];
-    let frei = -1e9;
-    for (const f of Lf) {
-      const a = Math.max(li, x(Date.parse(f.ab))), b = Math.min(re, x(Date.parse(f.bis)));
-      if (!(b > a)) continue;
-      const art = f.legionellen ? "legio" : f.sonne >= 0.5 ? "sonne" : "netz", wort = { legio: "Legionellen", sonne: "Sonne", netz: f.sonne >= 0.1 ? "teils Sonne" : istZahl(f.ct) ? "Strom " + Math.round(f.ct) + "\u00a0ct" : "Netzstrom" }[art], m = (a + b) / 2, br = wort.length * 6.2;
-      s.append(svg("rect", { x: a.toFixed(1), y: ob, width: Math.max(2, b - a).toFixed(1), height: un - ob, class: "ww-b-" + art }));
-      const mx = Math.min(Math.max(m, li + br / 2), re - br / 2);
-      if (mx - br / 2 > frei) { s.append(svg("text", { x: mx.toFixed(1), y: ob - 7, "text-anchor": "middle" }, wort)); frei = mx + br / 2 + 4; }
-    }
-    for (let v = lo; v <= hi; v += hi - lo > 20 ? 10 : 5) s.append(svg("line", { x1: li, x2: re, y1: y(v), y2: y(v), class: "ww-gitter" }), svg("text", { x: li - 5, y: y(v) + 4, "text-anchor": "end" }, v + "\u00b0"));
-    const jedes = (re - li) / 48 * 6 < 24 ? 12 : 6;
-    for (let k = 0; k <= V.length; k++) {
-      const t = t0 + k * 900000, d = new Date(t);
-      if (d.getMinutes() !== 0 || d.getHours() % jedes) continue;
-      if (x(t) > re - 6) continue;
-      s.append(svg("text", { x: x(t).toFixed(1), y: un + 15, "text-anchor": "middle" }, d.getHours()));
-      if (d.getHours() === 0) s.append(svg("line", { x1: x(t).toFixed(1), x2: x(t).toFixed(1), y1: ob, y2: un, class: "ww-tag" }));
-      if (d.getHours() === 12) s.append(svg("text", { x: x(t).toFixed(1), y: un + 32, "text-anchor": "middle" }, tagWort(iso(d), g.ab)));
-    }
-    s.append(svg("path", { d: V.map((v, k) => (k ? "L" : "M") + x(t0 + k * 900000).toFixed(1) + " " + y(v).toFixed(1)).join(""), class: "ww-linie" }));
-    const h = el("div", "ww-bild");
-    h.append(s);
-    return h;
-  }
-
-  _stil() {
-    const s = document.createElement("style");
-    s.textContent = `
-.ww { font-size: 14px; } .ww p { margin: 0 0 8px; } .ww-geraet + .ww-geraet { border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); padding-top: 12px; margin-top: 12px; }
-.ww-kopf, .ww-legio-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; } .ww-kopf b { font-size: 16px; } .ww-t { font-size: 20px; font-weight: 600; } .ww-t small { font-size: 12px; font-weight: 400; }
-.ww-bild svg { display: block; max-width: 100%; } .ww-bild text { font-size: 12px; fill: var(--secondary-text-color, #727272); } .ww-gitter { stroke: var(--divider-color, rgba(0,0,0,.12)); } .ww-tag { stroke: var(--divider-color, rgba(0,0,0,.2)); stroke-dasharray: 3 3; }
-.ww-linie { fill: none; stroke: #d9622b; stroke-width: 2.5; stroke-linejoin: round; } .ww-b-sonne { fill: #f2b233; opacity: .32; } .ww-b-netz { fill: #4a90c2; opacity: .28; } .ww-b-legio { fill: #b03a2e; opacity: .25; }
-.ww-legio { border: 1px solid var(--divider-color, rgba(0,0,0,.12)); border-radius: 10px; padding: 8px 12px; margin: 4px 0 10px; } .ww-frist { font-size: 13px; color: var(--secondary-text-color, #727272); } .ww-rot { border-color: var(--error-color, #b3261e); } .ww-rot .ww-frist { color: var(--error-color, #b3261e); font-weight: 600; }
-.ww .ww-klein { font-size: 13px; color: var(--secondary-text-color, #727272); }
-`;
-    return s;
-  }
+// ---- SEITE_KOMPAKT_V1 ----
+const PLAN_FRISCH_MS = 45 * 60000, KNAPP_H = 12, WT_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const uhr = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+const tageBis = (d, j) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(j.getFullYear(), j.getMonth(), j.getDate())) / 86400000);
+const tagKurz = (d, j) => { const n = tageBis(d, j); return n === 0 ? "" : n === 1 ? "morgen " : WT_KURZ[d.getDay()] + " "; };
+// der Eintrag eines Geraets im Plan der Seite, nur solange der Plan frisch ist; sonst null
+export function ausPlan(p, id) {
+  if (!p || p.ok !== true || !Array.isArray(p.wasser) || !(Date.now() - Date.parse(p.geschrieben || p.um) < PLAN_FRISCH_MS)) return null;
+  return p.wasser.find((g) => g && typeof g === "object" && g.ding === id) || null;
 }
-function iso(d) { const z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); }
+// -> {wort, unter}, kurz fuer Kachel und Zeile: bis wann es reicht und die naechste Ladung
+export function worte(g) {
+  if (!g) return { wort: "", unter: "" };
+  if (g.fehler) return { wort: "regelt sich selbst", unter: "" };
+  const j = new Date(), r = new Date(g.reicht_bis || NaN), h = (r - j) / 36e5;
+  const wort = !g.reicht_bis ? "reicht \u00fcber 2 Tage" : !isFinite(h) ? "" : h <= 0.25 ? "wird knapp" : h <= KNAPP_H ? "reicht bis " + tagKurz(r, j) + uhr(r)
+    : "reicht bis " + (tageBis(r, j) === 0 ? "" : WT_KURZ[r.getDay()] + " ") + r.getHours() + "\u00a0Uhr";   // weit voraus nur die Stunde, wie im Satz darunter
+  const l = (Array.isArray(g.laeufe) ? g.laeufe : []).find((x) => x && Date.parse(x.bis) > j.getTime());
+  if (!l) return { wort: wort, unter: "" };
+  const a = new Date(l.ab), b = new Date(l.bis);
+  if (a <= j) return { wort: wort, unter: (g.stellt === false ? "geplant bis " : "l\u00e4dt bis ") + tagKurz(b, j) + uhr(b) };
+  return { wort: wort, unter: "geplant " + tagKurz(a, j) + uhr(a) + " bis " + (tageBis(b, j) !== tageBis(a, j) ? tagKurz(b, j) : "") + uhr(b) };
+}
+// Die Kurve in der aufgeklappten Zeile, auf der Zeitachse der Baender: gemessen durchgezogen, geplant gestrichelt, dahinter die Zeiten, in denen geladen wurde oder wird.
+// o: {g, mess: [[ms, Grad]], war: [[ab, bis]], plan: [[ab, bis]], T0, T1, jetzt, l, r, b, je}; -> svg oder null
+export function kurve(o) {
+  const V = Array.isArray(o.g.verlauf) ? o.g.verlauf : [], t0 = Date.parse(o.g.ab), M = o.mess.filter((p) => p[0] >= o.T0 && p[0] <= o.jetzt && isFinite(p[1]));
+  const P = isFinite(t0) ? V.map((v, k) => [t0 + k * 900000, v]).filter((p) => istZahl(p[1]) && p[0] > o.jetzt && p[0] <= o.T1) : [];
+  if (P.length < 4 && M.length < 4) return null;
+  if (M.length && P.length) P.unshift(o.jetzt - M[M.length - 1][0] < 1800000 ? [o.jetzt, M[M.length - 1][1]] : P[0]);
+  const w = M.concat(P).map((p) => p[1]).concat(istZahl(o.g.unter_c) ? [o.g.unter_c] : []), lo = Math.floor((Math.min(...w) - 1) / 10) * 10, hi = Math.max(lo + 20, Math.ceil((Math.max(...w) + 1) / 10) * 10);
+  const H = 128, ob = 8, un = 104, re = o.b - o.r, x = (t) => o.l + (Math.max(o.T0, Math.min(o.T1, t)) - o.T0) / (o.T1 - o.T0) * (re - o.l), y = (v) => un - (un - ob) * (v - lo) / (hi - lo);
+  const s = svg("svg", { width: o.b, height: H, role: "img", class: "ww-kurve" });
+  s.append(svg("title", {}, "Temperatur des Warmwassers: bis jetzt gemessen, danach geplant"), svg("rect", { x: x(o.jetzt), y: ob, width: Math.max(0, re - x(o.jetzt)), height: un - ob, class: "ww-nun" }));
+  for (const [L, k] of [[o.war, "ww-war"], [o.plan, "ww-wird"]]) for (const f of L) { const a = x(f[0]), b = x(f[1]); if (b > a) s.append(svg("rect", { x: a.toFixed(1), y: ob, width: Math.max(2, b - a).toFixed(1), height: un - ob, class: k })); }
+  for (let v = lo; v <= hi; v += hi - lo > 40 ? 20 : 10) s.append(svg("line", { x1: o.l, x2: re, y1: y(v), y2: y(v), class: "ww-gitter" }), svg("text", { x: o.l - 5, y: y(v) + 4, "text-anchor": "end" }, v + "\u00b0"));
+  const d = new Date(o.T0);
+  d.setMinutes(0, 0, 0);
+  for (d.setHours(d.getHours() + 1); d.getTime() < o.T1; d.setHours(d.getHours() + 1)) if (d.getHours() % o.je === 0 && d.getTime() - o.T0 > 3600000 && o.T1 - d.getTime() > 3600000) s.append(svg("text", { x: x(d.getTime()).toFixed(1), y: un + 16, "text-anchor": "middle" }, d.getHours() || WT_KURZ[d.getDay()]));
+  const pfad = (L, k) => { let z = "", vor = 0; for (const p of L) { z += (vor && p[0] - vor < 5400000 ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); vor = p[0]; } if (z) s.append(svg("path", { d: z, class: k })); };
+  pfad(M, "ww-ist"); pfad(P, "ww-soll");
+  s.append(svg("line", { x1: x(o.jetzt), x2: x(o.jetzt), y1: ob - 4, y2: un, class: "ww-jetzt" }));
+  return s;
+}

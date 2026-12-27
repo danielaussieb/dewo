@@ -160,7 +160,7 @@ def strom(d, Z):
     if any(x is None for x in v):
         return None, None
     f = [{'kW': 1000.0, 'MW': 1000000.0}.get(((Z.get(e) or {}).get('attributes') or {}).get('unit_of_measurement'), 1.0) for e in d['messung']]
-    return max(0.0, sum(x * y for x, y in zip(v, f))) / 1000.0, 'gemessen'
+    return max(0.0, sum((abs(x) if len(v) > 1 else x) * y for x, y in zip(v, f))) / 1000.0, 'gemessen'   # mehrere sind Phasen: der Betrag, wegen der Einbaurichtung (wie wp.el_w)
 
 
 def cop_bei(d, T):
@@ -599,6 +599,36 @@ def schritte(q, preis, pv, weit, ortszeit):
     return S
 
 
+def mengen_dazu(S, preis, bezug, einspeisung, verguetung, verlust=0.1):
+    """AKKU_MENGE_V1 (27.12.2026, Echtfall zweites Haus: ein Lauf mit 1,6 kWh stand mit 9 ct da, eingespeist wuerden in dieser Zeit nur 0,7 kWh): grenzpreise() sagt, was die ERSTE kWh aus dem Akku kostet.
+    Hier kommt an jedes Viertel, in dem der Akku den Bedarf deckt und vor dem naechsten Bezug noch einspeist, wie viel es dafuer hoechstens gibt: 'akku' = {kwh, billig (ct), sonst (ct, der Bezug danach),
+    strecke}. Nur fuer den Preis in Satz und Karte (ct_lauf), der Plan rechnet weiter mit grenzpreise(): im Kreis war er mit der Menge beim Elektroboiler teurer. Aendert S und gibt es zurueck."""
+    nach = sorted(preis)[len(preis) // 2]; uebrig = 0.0; strecke = 0
+    for k in range(len(preis) - 1, -1, -1):
+        if bezug[k] > 1e-4:
+            nach = preis[k]; uebrig = 0.0; strecke += 1
+        elif einspeisung[k] > 1e-4:
+            uebrig += einspeisung[k]
+        elif uebrig > 0.0:
+            S[k]['akku'] = {'kwh': uebrig * (1.0 - verlust), 'billig': min(verguetung * 100.0 / (1.0 - verlust), preis[k]), 'sonst': min(nach, preis[k]), 'strecke': strecke}
+    return S
+
+
+def ct_viertel(S, r, weg=None):
+    """AKKU_MENGE_V1: was der Netz- und Akkustrom je Viertel dieses Plans kostet (ct). weg {strecke: kWh}: was hier und bei den Geraeten davor schon aus dem Akku kam, zaehlt weiter: das Billige gibt es nur einmal."""
+    weg = {} if weg is None else weg; erst = {}; c = []
+    for s, e, x in zip(S, r['kwh'], r['pv_kwh']):
+        a = s.get('akku'); n = e - x
+        if a is None:
+            c.append(s['ct']); continue
+        i = a['strecke']; erst.setdefault(i, a['kwh'])   # der Akku fuellt sich mit dem ersten Ueberschuss wieder auf: spaetere Viertel haben hoechstens, was danach noch kommt
+        if n <= 1e-9:
+            c.append(a['billig']); continue
+        b = max(0.0, min(n, a['kwh'], erst[i] - weg.get(i, 0.0))); weg[i] = weg.get(i, 0.0) + n
+        c.append((b * a['billig'] + (n - b) * a['sonst']) / n)
+    return c
+
+
 def _uhr(t):
     return t.strftime('%H:%M')
 
@@ -623,12 +653,17 @@ def laeufe(r, S, n):
     return L
 
 
+def _ct(S, r, k, j):
+    """was eine kWh aus Netz und Akku in diesem Lauf kostet (ct); r['ct'] rechnet mit, wie viel es davon billig gibt"""
+    c = r.get('ct') or [s['ct'] for s in S]; n = [x - y for x, y in zip(r['kwh'][k:j], r['pv_kwh'][k:j])]
+    return sum(x * y for x, y in zip(n, c[k:j])) / sum(n)
+
+
 def laeufe_liste(r, S, n):
     """WW_KARTE_V1: dieselben Laeufe fuer die Karte der Seite: [{ab, bis, kwh, sonne 0..1, ct (Netzstrom dieses Laufs) | None, legionellen}]"""
     L = []
     for k, j in laeufe(r, S, n):
-        e, so = sum(r['kwh'][k:j]), sum(r['pv_kwh'][k:j]); netz = e - so
-        ct = sum((x - y) * s['ct'] for x, y, s in zip(r['kwh'][k:j], r['pv_kwh'][k:j], S[k:j])) / netz if netz > 1e-3 else None
+        e, so = sum(r['kwh'][k:j]), sum(r['pv_kwh'][k:j]); netz = e - so; ct = _ct(S, r, k, j) if netz > 1e-3 else None
         L.append({'ab': _iso(S[k]['ab']), 'bis': _iso(S[j - 1]['ab'] + dt.timedelta(minutes=15)), 'kwh': round(e, 2), 'sonne': round(so / e, 2), 'ct': None if ct is None else round(ct, 1), 'legionellen': 2 in r['u'][k:j]})
     return L
 
@@ -639,7 +674,7 @@ def _satz(d, S, r, n):
     if not L:
         return 'l\u00e4dt in den n\u00e4chsten zwei Tagen nicht auf Vorrat'
     k, j = L[0]; e = sum(r['kwh'][k:j]); so = sum(r['pv_kwh'][k:j]); netz = e - so
-    ct = sum((x - y) * s['ct'] for x, y, s in zip(r['kwh'][k:j], r['pv_kwh'][k:j], S[k:j])) / netz if netz > 1e-6 else 0.0
+    ct = _ct(S, r, k, j) if netz > 1e-6 else 0.0
     bis = S[j - 1]['ab'] + dt.timedelta(minutes=15)
     woher = 'mit Sonne' if so >= 0.9 * e else '%d %% Sonne, sonst %.0f ct' % (round(100 * so / e), ct) if so >= 0.1 * e else 'Strom %.0f ct' % ct
     was = 'macht das Wasser einmal hei\u00df gegen Legionellen, ' if 2 in r['u'][k:j] and r['erledigt'] is not None and S[k]['ab'] <= r['erledigt'] <= bis else 'l\u00e4dt '
@@ -656,13 +691,13 @@ def reicht_bis(d, S, r, zapf):
     return None
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschichte=None, zeigen=False):
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschichte=None, zeigen=False, ohne=None):
     """alle Geraete nach Rang; jedes sieht nur die Sonne und den Platz am Hausanschluss, die das vorige uebrig laesst.
     -> ({id: Auskunft}, {id: neuer Merker}). Auskunft: wort, naechstes, grund, last (kWh je Viertel oder None), voraus, t_c, hygiene ...
     zeigen: die App zeigt gerade nur an (NUR_ZEIGEN_V1), dann stehen Ladezeiten und Temperaturverlauf auch fuer ein Geraet da, das noch nicht eingeschaltet ist (WUERDE_LADEN_V1).
     scharf(stellweg) -> bool; weg = {'von', 'wieder', 'bis'} der Abwesenheit oder None; geschichte(entity, ab) -> [(Zeit, C | None)] oder None.
     Woerter: vorladen (mehr heizen bzw. freigeben, unabhaengig vom gemessenen Ueberschuss) \u00b7 frei (das Geraet regelt sich selbst) \u00b7 aus (gesperrt bis zur Untergrenze)."""
-    A, M = {}, {}; S = [dict(s) for s in S]; da = S[0]['ab']
+    A, M = {}, {}; S = [dict(s) for s in S]; da = S[0]['ab']; akku_weg = {}
     for d in L:
         i_ = str(d['id']); alt = (m.get('dinge') or {}).get(i_); alt = alt if isinstance(alt, dict) else {}
         try:
@@ -689,6 +724,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
             if alt:
                 M[i_] = alt
             continue
+        r = dict(r, ct=ct_viertel(S, r, dict(akku_weg))); rl = dict(rl, ct=ct_viertel(S, rl, akku_weg))   # AKKU_MENGE_V1, vor dem Abzug der Sonne
         for s, e, x in zip(S, rl['pv_kwh'], rl['kwh']):
             s['pv'] = max(0.0, s['pv'] - e)
             if 'frei' in s:
@@ -697,7 +733,8 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
         neu['u'], neu['u2'] = r['u'][:2] if stellt else ((0, 0) if d['weg'] == 'heben' else (1, 1)); neu['hyg'] = dict(hyg, faellig=fr is not None) if d['hygiene'] else None
         M[i_] = {k: v for k, v in neu.items() if v is not None}
         wuerde = zeigen and not stellt and darf_sperren(d); rz = r if stellt or wuerde else rl   # WUERDE_LADEN_V1 (26.12.2026, Echtfall zweites Haus): sonst sah niemand vor dem Einschalten, was die App vorhat
-        zaehlt = bool(d['messung']) and (jetzt - _zeit(neu['seit'])).total_seconds() >= PROFIL_TAGE * 86400
+        zt = (ohne.get(str(d['id'])) or ('0' * 24,) * 2) if isinstance(ohne, dict) else ('01'[(jetzt - _zeit(neu['seit'])).total_seconds() >= PROFIL_TAGE * 86400] * 24,) * 2   # ABZUG_AB_V1: die Zeitreihe weiss je Tagesstunde, ob das Lastprofil (Werktag, Wochenende) den Strom noch enthaelt
+        zaehlt = bool(d['messung']) and '1' in zt[0] + zt[1]
         rb = reicht_bis(d, S, r, zapf); voraus = [False] * n_plan
         for k, j in laeufe(r, S, n_plan):
             voraus[k:j] = [True] * (j - k)
@@ -705,7 +742,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
         a_ = {'stellweg': d['stellweg'], 'name': d['name'], 'weg': d['weg'], 'wort': w(0), 'naechstes': w(1), 'grund': nur or _satz(d, S, r, n_plan), 'naechster_grund': nur or _satz(d, S[1:], {k: v[1:] if isinstance(v, list) else v for k, v in r.items()}, n_plan - 1),
               'ziel_c': [d['hygiene']['c'] + HYG_UEBER_K if x == 2 else None for x in r['u'][:2]], 't_c': neu['t_c'], 't_quelle': 'gemessen' if neu['t_mess'] is not None else 'gerechnet', 'reicht_bis': None if rb is None else _iso(rb), 'kw': d['kw'],
               'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1), 'verbrauch_kwh_tag': round(sum(zapf), 1), 'verbrauch_quelle': quelle, 'stellt': stellt, 'gezaehlt': zaehlt,
-              'last': rl['kwh'][:n_plan] if zaehlt else None, 'voraus': voraus if stellt or wuerde else [], 'verlauf': [round(x, 1) for x in rz['t'][:n_plan]],
+              'last': [x if zt[s['ab'].weekday() >= 5][s['ab'].hour] == '1' else 0.0 for s, x in zip(S, rl['kwh'][:n_plan])] if zaehlt else None, 'voraus': voraus if stellt or wuerde else [], 'verlauf': [round(x, 1) for x in rz['t'][:n_plan]],
               'ab': _iso(S[0]['ab']), 'laeufe': laeufe_liste(rz, S, n_plan) if stellt or wuerde else [], 'profil': [round(x, 2) for x in zapf], 'hoch_c': d['hoch_c'], 'unter_c': untergrenze(d['eigen_c'], d['eigen_k']), 'warm': d['warm'], 'warm_c': d['warm_c']}
         if d['hygiene']:
             a_['hygiene'] = {'frist': _iso(frist), 'geplant': None if r['erledigt'] is None else _iso(r['erledigt']), 'zuletzt': hyg.get('zuletzt'), 'wie': hyg.get('wie'), 'minuten': hyg.get('minuten'), 'c': d['hygiene']['c'], 'alle_tage': d['hygiene']['alle_tage'],
@@ -731,10 +768,11 @@ def eingaenge(L, Z, m, zusatz):
 
 def abzug(anlage, Z, schon=()):
     """fuer die Grundlast: [(Name, W, wie)] je Geraet mit eigener Messung; schon = Entities, die dort bereits abgezogen werden"""
-    r = []
+    r = []; schon = set(schon)
     for d in geraete(anlage):
         if not d['messung'] or any(e in schon for e in d['messung']):
             continue
+        schon.update(d['messung'])   # zwei Geraete an einem Zaehler: nur einmal
         kw, wie = strom(d, Z)
         r.append((d['name'], None if kw is None else kw * 1000.0, wie or 'unlesbar'))
     return r
@@ -834,6 +872,26 @@ def selbsttest():
     # alles zusammen
     d = welt('sperren', messung='sensor.strom'); Z = zu(probe=52, strom=0); A, M_ = rechnen([d], Z, {}, q0, S, 0.08, 96); a = A['probe']
     ok('Auskunft vollstaendig', a['stellt'] and a['wort'] in ('aus', 'vorladen') and a['t_c'] == 52.0 and a['grund'] and len(a['voraus']) == 96 and M_['probe']['stand'] == _iso(q0), a)
+    # ABZUG_AB_V1: q0 ist ein Montag
+    JA_, NE_ = '1' * 24, '0' * 24; dm = welt(messung='sensor.strom'); fa = q0 + dt.timedelta(days=4); Sf = schritte([fa + dt.timedelta(minutes=15 * i) for i in range(96)], [30.0] * 96, [0.0] * 96, None, tz); l_ = lambda o_: rechnen([dm], zu(strom=0), {}, fa, Sf, 0.08, 96, ohne=o_)[0]['probe']
+    voll_, we_, wt_ = l_({'probe': [JA_, JA_]}), l_({'probe': [NE_, JA_]}), l_({'probe': [JA_, NE_]})
+    ok('ABZUG_AB_V1: gezaehlt wird, was nicht mehr im Lastprofil steckt, je Werktag und Wochenende (Freitag 18 Uhr: 24 Viertel bis Mitternacht)', voll_['gezaehlt'] and we_['last'] == [0.0] * 24 + voll_['last'][24:] and wt_['last'] == voll_['last'][:24] + [0.0] * 72 and sum(voll_['last'][24:]) > 0, (we_['last'], wt_['last']))
+    h_ = max(s_['ab'].hour for x_, s_ in zip(voll_['last'], Sf) if x_ > 0); ab_ = l_({'probe': ['0' * h_ + '1' + '0' * (23 - h_)] * 2})['last']; ok('... und je Tagesstunde', h_ > 0 and sum(ab_) > 0 and ab_ == [x_ if s_['ab'].hour == h_ else 0.0 for x_, s_ in zip(voll_['last'], Sf)], ab_)
+    ok('... sonst nicht; weiss die Zeitreihe nichts, nach 11 Tagen', [l_(o_)['gezaehlt'] for o_ in ({'probe': [NE_, NE_]}, {}, None)] == [False] * 3 and l_({})['last'] is None and rechnen([dm], zu(strom=0), {'dinge': {'probe': {'seit': _iso(fa - dt.timedelta(days=12))}}}, fa, Sf, 0.08, 96)[0]['probe']['gezaehlt'])
+    ph_ = dict(dm, messung=['sensor.p1', 'sensor.p2', 'sensor.p3']); ok('drei Phasen zaehlen mit ihrem Betrag, ein einzelner Zaehler mit seinem Vorzeichen', strom(ph_, {'sensor.p1': {'state': '700'}, 'sensor.p2': {'state': '-700'}, 'sensor.p3': {'state': '600'}})[0] == 2.0 and strom(dm, {'sensor.strom': {'state': '-5'}})[0] == 0.0)
+    g_ = globals(); al_ = g_['geraete']; g_['geraete'] = lambda a_: [dm, dict(dm, id='zwei')]
+    try:
+        ok('zwei Geraete an einem Zaehler: einmal abgezogen', [x[1] for x in abzug(None, zu(strom=600))] == [600.0] and abzug(None, zu(strom=600), ['sensor.strom']) == [], abzug(None, zu(strom=600)))
+    finally:
+        g_['geraete'] = al_
+    # AKKU_MENGE_V1: 8 ct Verguetung, 10 % Verlust: 8,9 ct, aber nur fuer die 0,7 kWh (0,63 am Verbraucher), die bis zum naechsten Bezug (30 ct) eingespeist wuerden
+    qa = [q0 + dt.timedelta(minutes=15 * i) for i in range(12)]; pa = [28.0] * 12; pa[8] = 30.0; bz = [0.0] * 12; bz[8] = 1.0; ei = [0.0] * 12; ei[5] = 0.7
+    Sa = mengen_dazu(schritte(qa, grenzpreise(pa, bz, ei, 0.08), ei, None, tz), pa, bz, ei, 0.08); ra = lambda **e: (lambda K: {'u': [0] * 12, 'kwh': K, 'pv_kwh': [0.0] * 12, 'erledigt': None})([e.get('k%d' % i, 0.0) for i in range(12)])
+    vg, x = 8.0 / 0.9, ct_viertel(Sa, ra(k0=0.4, k1=0.4, k2=0.4))
+    ok('AKKU_MENGE_V1: das Billige reicht nur fuer 0,63 kWh, danach kostet der Lauf den naechsten Bezug, nie mehr als der Netzstrom von jetzt', [round(y, 3) for y in x[:3]] == [round(vg, 3), round((0.23 * vg + 0.17 * 28.0) / 0.4, 3), 28.0], x)
+    ok('... passt der Lauf ganz hinein, kostet er die Verguetung', abs(ct_viertel(Sa, ra(k0=0.3, k1=0.3))[1] - vg) < 1e-9)
+    ok('... was ein Geraet davor schon nahm, ist weg; hinter der Einspeisung und im Bezug gilt der Preis wie bisher', ct_viertel(Sa, ra(k0=0.4), {Sa[0]['akku']['strecke']: 0.63})[0] == 28.0 and all('akku' not in s for s in Sa[5:]) and ct_viertel(Sa, ra())[8] == 30.0)
+    r_ = dict(ra(k0=0.4, k1=0.4, k2=0.4), u=[1, 1, 1] + [0] * 9); r_['ct'] = ct_viertel(Sa, r_); ok('... und so steht es auf der Karte und im Satz', laeufe_liste(r_, Sa, 12)[0]['ct'] == round(sum(r_['ct'][:3]) / 3, 1) > 17.0 and 'Strom 18 ct' in _satz(H, Sa, r_, 12), (laeufe_liste(r_, Sa, 12), _satz(H, Sa, r_, 12)))
     A, _m = rechnen([dict(d, fuehler=None)], Z, {}, q0, S, 0.08, 96); ok('Boiler ohne Fuehler wird nie gesperrt', not A['probe']['stellt'] and A['probe']['wort'] == A['probe']['naechstes'] == 'frei', A)
     A, _m = rechnen([d], Z, {}, q0, S, 0.08, 96, lambda w: False); ok('nicht scharf: stellt nicht, zaehlt nicht als Vorhaben', not A['probe']['stellt'] and not any(A['probe']['voraus']))
     B_, mz_ = rechnen([d], Z, {}, q0, S, 0.08, 96, lambda w: False, zeigen=True); C_, _m2 = rechnen([d], Z, {}, q0, S, 0.08, 96); x_, y_ = B_['probe'], C_['probe']
@@ -907,6 +965,9 @@ MUTANTEN = (
     ('steht und gilt als kalt', "T1 = oben if heizt else max(T1, unten + 0.5)", "pass"),
     ('Messung in kW verkannt', "{'kW': 1000.0, 'MW'", "{'kWx': 1000.0, 'MW'"),
     ('Fahrenheit verkannt', "v = (v - 32.0) / 1.8", "pass"),
+    ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'), ('was die Zeitreihe weiss, zaehlt nicht', "if isinstance(ohne, dict) else", "if False else"), ('Werktag und Wochenende vertauscht', "x if zt[s['ab'].weekday() >= 5]", "x if zt[s['ab'].weekday() < 5]"), ('nur die Tagesart', "[s['ab'].hour] == '1'", "[0] == '1'"), ('Phasen mit Vorzeichen', '(abs(x) if len(v) > 1 else x)', 'x'), ('ein Zaehler, zwei Abzuege', "        schon.update(d['messung'])", "        pass"),
+    ('das Billige reicht fuer alles', "b = max(0.0, min(n, a['kwh'], erst[i] - weg.get(i, 0.0)))", 'b = n'), ('das Billige gibt es jedes Viertel neu', 'erst[i] - weg.get(i, 0.0)', 'erst[i]'),
+    ('die Karte kennt die Menge nicht', "c = r.get('ct') or [", 'c = ['),
     ('ohne Zaehler lernt sie nichts beim Heizen', "q = d['kw'] * std * cop_bei(d, T) if a1 else 0.0", "q = 0.0"),
 )
 

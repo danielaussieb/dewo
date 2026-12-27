@@ -2535,7 +2535,7 @@ def f(x, name):
 
 # GRUND_KLAR_V1 (V162, PRUEFBERICHT_GESAMT C4): Gruende, die ein Mensch liest, ohne die rohen Woerter aus Home Assistant und Python ("could not convert string to float: 'unavailable'").
 _EINGANG_WORT = {'byd_ladezustand': 'Ladestand des Hausakkus', 'ohmpilot_temperatur': 'Temperatur des Warmwassers', 'isg_unten': 'F\u00fchler der W\u00e4rmepumpe am Puffer', 'puffer_waermeinhalt': 'W\u00e4rmeinhalt des Puffers',
-                 'meins_main_battery_level': 'Ladestand des Zusatzakkus', 'ostfassade_min_discharge_level': 'Entladegrenze des Zusatzakkus', 'ostfassade_custom_load_power_settings': 'Leistung des Zusatzakkus'}
+                 'zusatzakku_soc': 'Ladestand des Zusatzakkus', 'zusatzakku_entladegrenze': 'Entladegrenze des Zusatzakkus', 'zusatzakku_leistung': 'Leistung des Zusatzakkus'}
 _TOT_STATE = ('unavailable', 'unknown', 'None', '')
 
 
@@ -3882,6 +3882,7 @@ WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
 WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'ruhe': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'aufnahme_min_kw': 'plan', 'ziel_c': 'plan', 'ww_abschlag_kwh_tag': 'reihe', 'ww_bis_c': 'reihe',
                              'flaeche_m2': 'reihe', 'neigung_grad': 'reihe', 'richtung_grad': 'reihe', 'ladung_kwh': 'hand', 'brenn_h': 'hand',
+                             'leistung_kw': 'hand',   # KESSEL_V1: Leistung des Holzkessels, liest nur die Anzeige; der Plan nimmt den Kennwert an und rechnet nicht damit
                              'evcc_name': None}   # evcc_name (EVCC_WELCHER_V1, P1-B41): liest nur der Treiber; ohne ihn hier stand jedes Haus mit der Waermepumpe an evcc ganz ohne Plan   # WF_ANGABE_V1 (V156): Solarflaeche und Holzladung des Standorts   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
 WAERME_KERN_PAAR = {'waermepumpe': 'puffer', 'heizstab': 'warmwasser', 'holzkessel': 'puffer', 'solarthermie': 'puffer'}   # Erzeuger-Platz -> Speicher-Platz im Kern
 # WW_SPEICHER_V1 (V149, 20.12.2026, BAU_2026-12-69 Stufe 1): ein Erzeuger traegt im Kennwert speicher eine Liste von Speicher-ids mit Vorrang (Text,
@@ -4770,7 +4771,7 @@ def lese_eingaenge(ha):
         E['guete'] = None   # ZR_DING_V1
     E['plan_tage'] = a.get('tage') if isinstance(a.get('tage'), dict) else None   # V33 SAUNA_WOCHE_V1: optional, fehlt -> woche AUS
     E['plan_profil_kw'] = a.get('profil_kw') if isinstance(a.get('profil_kw'), dict) else None
-    E['plan_tage_status'] = a.get('tage_status')
+    E['plan_tage_status'] = a.get('tage_status'); E['last_ohne'] = a.get('last_ohne')   # ABZUG_AB_V1: {Geraet: [Werktag, Wochenende]}, je Tagesstunde '1', wenn das Lastprofil seinen Strom nicht mehr enthaelt
     E['plan_stand'] = parse_iso(a.get('publiziert_um'))
     for _p in _fehlt:   # DINGE_NULL_V1: nach der 48-h-Reihe (der Platz puffer nimmt ihre Zeiten)
         dinge_null(E, _p)

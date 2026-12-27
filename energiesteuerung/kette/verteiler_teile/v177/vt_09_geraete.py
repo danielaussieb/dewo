@@ -509,7 +509,7 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import anschluss as _an
             r_ = o_['R']; S = sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
             pause_ = lambda n_: _an.last_pausiert(os.path.join(heim, 'treiber'), n_, jetzt.timestamp())   # LAEUFT_WIRKLICH_V1
-        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), pause_)
+        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), pause_, E.get('last_ohne'))
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_['last'] or []):
@@ -548,6 +548,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         E0 = dict(E, auto_frei_kwh=0.0, **({'wf_weit_tage': wf_.get('weit_tage')} if frisch else {}))
         o_ = plane(E0, jetzt); r_ = o_['R']; ev_ = float(P.get('einspeisung_eur') or 0.0)
         S = ww.schritte(o_['q'], ww.grenzpreise(o_['preis'], r_['netz'], r_['export'], ev_), r_['export'], weitblick(E0, o_, jetzt).get('tage'), TZ)
+        ww.mengen_dazu(S, o_['preis'], r_['netz'], r_['export'], ev_)   # AKKU_MENGE_V1: der Preis, den der Mensch liest
         if o_.get('einsp') is not None:   # EINSPEISE_WERT_V1, wie stromheizung_einplanen
             kwh_ = sum(d_['kw'] for d_ in L) * 0.25
             for k_, x_ in enumerate(r_['export']):
@@ -559,7 +560,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import stromheizung as _sh
             S = _sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
         m_ = ww.merker_lesen(heim); E['wasser_ein'] = dict(ww.eingaenge(L, Z, m_, E.get('zusatz_last')), zeigt=_gt_nur_zeigen())   # MIT_APP_V1: was die Rechnung hier wusste, fuer basis/mitapp.py
-        A, M = ww.rechnen(L, Z, m_, jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen())
+        A, M = ww.rechnen(L, Z, m_, jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen(), ohne=E.get('last_ohne'))
         zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
         for a_ in A.values():
             for t_, x_ in zip(qe, a_.get('last') or []):

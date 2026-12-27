@@ -615,7 +615,7 @@ class _Paket:
 
 
 ANGESTECKT = re.compile(rb'"angesteckt": ?(?:true|false)')   # STECKER_GESAGT_V1: die Plaene sagen je Viertelstunde, ob ein Auto steckt, und gerade "false" verraet, wann es fort ist. In einem Haus ohne Auto steht das Feld nicht. Der Mitschnitt daneben ist gepackt und kommt nie ohne Plaene. Ohne das laesst sich ein Plan nicht nachrechnen, darum bleibt es drin und die UEBERSICHT sagt es
-PRIVAT_DATEI = re.compile(r'(^|/)(fahrten|mitapp_stand|gestellt)\.json|(^|/)geraete\.csv')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst; MIT_APP_V1, GESTELLT_V1: auch der Rechenstand und der Strom je Ladepunkt nicht, dort stehen Autos und Ladepunkte mit Namen
+PRIVAT_DATEI = re.compile(r'(^|/)(fahrten|autos|mitapp_stand|gestellt)\.json|(^|/)geraete\.csv')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst; MIT_APP_V1, GESTELLT_V1: auch der Rechenstand und der Strom je Ladepunkt nicht, dort stehen Autos und Ladepunkte mit Namen
 
 
 def _dateien(basis, von, ausser_ordner=()):
@@ -715,6 +715,8 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
         pk.dazu('daten/' + rel, roh, 'daten', rel.split('/')[0], mtime)
     if any(os.path.isfile(os.path.join(home, *x, 'verteiler', 'fahrten.json')) for x in ((), ('kette',))):
         pk.fehlt.append('daten/verteiler/fahrten.json: mit Absicht nicht dabei (die gelernten Fahrten der Autos)')
+    if any(os.path.isfile(os.path.join(home, *x, 'grundlast', 'autos.json')) for x in ((), ('kern',))):   # AUTOS_V1
+        pk.fehlt.append('daten/grundlast/autos.json: mit Absicht nicht dabei (Name und Ladestand der Autos)')
     # 4 Mitschnitte des Planers (die juengsten Tage)
     if mt != 0:
         mvon = 0.0 if mt is None else jetzt - mt * 86400

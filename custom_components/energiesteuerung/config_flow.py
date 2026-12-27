@@ -1313,7 +1313,7 @@ def _worum(gid, plaetze):
 
 ETAPPEN = (   # FORTSCHRITT_V1: die fuenf Etappen der Einrichtung, wie sie oben auf der Seite stehen (frontend/einrichten.js ETAPPEN)
     ('haus', 'stufe1', 'bild', 'bild_falsch', 'bild_fehlt'), ('evcc', 'stufe2', 'zweiter'),
-    ('strom', 'speicher', 'auto', 'waerme_waermepumpe', 'waerme_puffer', 'waerme_warmwasser', 'waerme_heizstab', 'waerme_holzkessel', 'waerme_solarthermie', 'waerme_haus', 'waerme_nebengebaeude',
+    ('strom', 'speicher', 'auto', 'waerme_waermepumpe', 'waerme_puffer', 'waerme_warmwasser', 'waerme_heizstab', 'waerme_holzkessel', 'waerme_heizkessel', 'waerme_solarthermie', 'waerme_haus', 'waerme_nebengebaeude',
      'geraete', 'stellen', 'umgebung', 'steuerung', 'helfer'),
     ('richtung', 'prognose', 'dach', 'dach_wr', 'planung', 'verbrauch', 'verbrauch_stimmt', 'tarif', 'preis', 'preis_app', 'zeiten', 'netzentgelt', 'griffe', 'griffe_rezept', 'griffe_wert'), ('regeln', 'abschluss'))
 
@@ -1647,6 +1647,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._schreibt = _kern.geraet_schreibt(st_)   # GERAET_SCHREIBT_V1
             self._gibt_nicht = {k for k in _rekonf.fehlt_gespeichert(Q_, self._KAT) if not S['wahl'].get(k) and K_[k].get('adapter') not in aus_}
             self._leer_gewollt = _rekonf.leer_gespeichert(Q_, st_, S['wahl'], self._KAT)   # FELD_LEER_V1
+            for k in [k for k in self._wahl if self._leer_still(k)]:   # sicher erkannt stand er schon da
+                self._wahl.pop(k)
             vor_ = _rekonf.wahl_vor(S, self._Z); hat_ = {x for w_ in vor_.values() for x in _rekonf.liste(w_)}
             self._weg_vor = {k_: w_ for k_, w_ in _rekonf.weg_werte(Q_, self._KAT, self._Z).items() if not S['wahl'].get(k_) and not hat_ & set(_rekonf.liste(w_))}   # WEG_SONST_V1
             self._wahl.update(self._weg_vor)
@@ -2522,7 +2524,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_show_form(step_id='stufe2', data_schema=self._baum_schema(L, 0), errors=fehler, description_placeholders={'offen': 'alle beantwortet'})
             self._E = E1   # STELLER_OHNE_FRAGE_V1 (22.12.2026, Zufallsprobe: ohne Ende zurueck auf dieselbe Seite): das Geraet gibt es nicht mehr, darum fragt keine Seite danach -- es gilt, was der Kern sagt
             self._antw.update({i: E1['antworten'].get(i) for i in geht_nicht})
-        self._wahl = {o['rolle']: o['entity'] for o in self._E['ohne_frage'] if not set(_rekonf.liste(o['entity'])) & set(self._griff_belegt(o['rolle']))}   # ZWEI_SCHREIBER_V1
+        self._wahl = {o['rolle']: o['entity'] for o in self._E['ohne_frage'] if not self._leer_still(o['rolle']) and not set(_rekonf.liste(o['entity'])) & set(self._griff_belegt(o['rolle']))}   # ZWEI_SCHREIBER_V1
         self._seiten = _kern.werte_seiten(self._E, self._KAT, self._antw)
         if _kern.PROGNOSE_WAHL:   # PROGNOSE_WAHL_V1: statt der sechs Felder eine Frage, woher sie kommt (Seite prognose)
             self._seiten = [(g, [k for k in R if k not in _kern.DACH_PROGNOSE], n) for g, R, n in self._seiten]
@@ -2801,6 +2803,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_waerme_holzkessel(self, user_input=None) -> ConfigFlowResult:   # V6: Waerme als Zweige
         return await self._werte('waerme_holzkessel', user_input)
+
+    async def async_step_waerme_heizkessel(self, user_input=None) -> ConfigFlowResult:   # KESSEL_V1: Gas, \u00d6l, Pellets, Fernw\u00e4rme
+        return await self._werte('waerme_heizkessel', user_input)
 
     async def async_step_waerme_solarthermie(self, user_input=None) -> ConfigFlowResult:   # V6: Waerme als Zweige
         return await self._werte('waerme_solarthermie', user_input)
@@ -3342,6 +3347,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         """FELD_LEER_V1 (26.12.2026, Nutzer: "ich kann nicht das Feld leer bekommen"): diesen freiwilligen Wert hat der Mensch geleert. Was nur noch nie gefunden wurde, zaehlt nicht dazu."""
         return k in self._leer_gewollt and not _pflicht_sichtbar(self._KAT['eintraege'][k]) and k not in self._gebraucht
 
+    def _leer_still(self, k):
+        """FELD_LEER_V1: auch ein sicher erkannter Wert kommt nicht still zurueck, wenn der Mensch ihn geleert hat; die Solar-Prognose hat ihre eigene Seite."""
+        return k not in _kern.DACH_PROGNOSE and self._heute_leer(k)
+
     def _leer_merken(self, S):
         """FELD_LEER_V1: der Entwurf S nennt, was der Mensch geleert hat (Antwort leer.rollen), solange es seinen Teil gibt."""
         if not isinstance(S.get('antworten'), dict):
@@ -3593,7 +3602,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         K, AD = self._KAT['eintraege'], self._KAT.get('adapter') or {}
         gpl = next((p for g, p in _kern.WERTE if g == gid), ())
         if gid == 'umgebung':
-            gpl = tuple(p for p, x in self._KAT['plaetze'].items() if x.get('art') == 'umgebung')
+            gpl = _kern.umgebung_plaetze(self._KAT['plaetze'])
         weg = _kern.stellweg_aus(self._KAT, self._antw)
         L = []
         for o in self._E['ohne_frage']:

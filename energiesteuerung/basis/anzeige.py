@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis/anzeige.py -- ANZEIGE_MODELL_V2 (22.12.2026, DASHBOARD_SCHEMA_V1): das Anzeige-Modell ANZEIGE_V1 aus dem Standort, fuer jeden Standort.
+"""basis/anzeige.py -- ANZEIGE_MODELL_V4 (27.12.2026, LADEWEG_V1): das Anzeige-Modell ANZEIGE_V1 aus dem Standort, fuer jeden Standort.
 
 V2 DASHBOARD_SCHEMA_V1: die Seite zeigt dasselbe Energieschema, das die Einrichtung versteht. Dazu nennt das Modell (1) NUR_GEZEIGT_V1: die Kaesten, die der
 Plan nicht rechnet (Schluessel nur_gezeigt des Standorts: Therme, Kaminofen, Auto am Ladekabel ...), mit ihren Kanten; (2) AKKU_LEISTUNG_V1: hat der Hausakku
@@ -21,6 +21,8 @@ hausnetz -> waermeerzeuger mit Strom (waermepumpe, heizstab), hausnetz -> verbra
 auf seine Speicher in der Reihenfolge des Plans (Kennwert speicher; ohne ihn das Paar des Verteilers: heizstab -> warmwasser, sonst -> puffer; die
 Waermepumpe ohne Puffer -> haus und warmwasser), der Puffer auf haus, nebengebaeude und, wenn sein Kennwert speicher sie nennt, auf weitere Speicher.
 Eine Kante entsteht nur, wenn beide Enden am Standort ein Ding haben.
+LADEWEG_V1: kann ein Erzeuger das Warmwasser und noch etwas anderes waermen, traegt seine Kante zum Warmwasser die Grenze aus der Einrichtung (bis_c). Danach
+geht seine Waerme in das andere Ziel -- dieselbe Regel, nach der der Plan rechnet. Vorher leuchteten beide Linien, sobald der Erzeuger lief.
 """
 import hashlib, os
 
@@ -29,16 +31,20 @@ try:
 except ImportError:   # ohne Paket geladen (Pruefstand)
     import norm
 
-VERSION = 'ANZEIGE_MODELL_V2'
+VERSION = 'ANZEIGE_MODELL_V4'
 EIGEN_ANZEIGE = ('haus.grundlast_kw', 'aus.verteiler', 'aus.waermeplan_48h')   # eigene Ausgaben, die eine Kachel braucht: Grundlast (grosse Zahl der Kachel Verbrauch), der Plan (Attribut warmwasser), das Wetter (Attribut wetter, KOPF_OBEN_V1)
 KLASSE = {'quelle': ('quelle', 'strom'), 'stromspeicher': ('speicher', 'strom'), 'verbraucher': ('verbraucher', 'strom'),
           'umgebung': ('umgebung', 'beide')}
 WAERME_PLATZ = {'puffer': ('speicher', 'waerme'), 'warmwasser': ('speicher', 'waerme'), 'haus': ('gebaeude', 'waerme'),
                 'nebengebaeude': ('gebaeude', 'waerme'), 'waermepumpe': ('wandler', 'beide'), 'heizstab': ('wandler', 'beide'),
                 'holzkessel': ('wandler', 'waerme'), 'solarthermie': ('quelle', 'waerme')}
+STROM_DIREKT = 'Strom direkt'   # wie hausbild.ANDERE
+KESSEL_PLATZ, KESSEL_KASTEN = 'heizkessel', 'andere'   # KESSEL_V1: der Platz fuer Gas, Oel, Pellets, Fernwaerme und sein Kasten im Hausbild
 WAERME_PAAR = (('waermepumpe', 'puffer'), ('heizstab', 'warmwasser'), ('holzkessel', 'puffer'), ('solarthermie', 'puffer'))   # wie WAERME_KERN_PAAR des Verteilers
 AB_PUFFER = ('haus', 'nebengebaeude')
+WW_VOLL_C, WW_SOLAR_C, WW_HOLZ_C, WW_ABSTAND_K, PUFFER_MAX_C, WW_MIN_C, WW_LUECKE_K, WW_DUSCH_C = 52.0, 60.0, 70.0, 5.0, 80.0, 45.0, 5.0, 40.0   # LADEWEG_V1: die Vorgaben des Plans, wo die Einrichtung nichts sagt; energiewege_gate vergleicht sie mit ihm
 BWWP_WORT, BWWP_OFFEN = 'noch einrichten', 'Die App schaltet sie erst, wenn sie in der Einrichtung als Ger\u00e4t angelegt ist'   # BWWP_DA_V1
+WW_VORLAGEN = ('ww_waermepumpe', 'elektroboiler')   # WW_KACHEL_V1: Geraete, deren Warmwasser die App plant
 GEZEIGT_KLASSE = ('quelle', 'wandler', 'speicher', 'verbraucher')
 GEZEIGT_ZIEL = {'haus': 'Wohnhaus', 'warmwasser': 'Warmwasser', 'puffer': 'Pufferspeicher', 'nebengebaeude': 'Nebengeb\u00e4ude'}
 AKKU_LEISTUNG = 'akku.w_evcc'   # AKKU_LEISTUNG_V1
@@ -81,6 +87,32 @@ def waerme_kanten(D):
     return out
 
 
+def ladewege(D, dinge, kanten):
+    """LADEWEG_V1: jede Kante zum Warmwasser, deren Erzeuger noch ein zweites Ziel hat, bekommt bis_c (so warm macht er es hoechstens). Holz und Sonne: dazu ohne_ww: ob
+    es nach der Annahme des Plans auch ohne Messwert ins Warmwasser geht. Wer nach Solltemperatur laedt: dazu ab_c (erst darunter laedt er nach). Die Werte stehen nur in der Einrichtung; ohne Angabe
+    gilt die Vorgabe des Plans (ww_kern und ww_direkt_an des Verteilers). Aendert kanten."""
+    zahl = lambda x: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+    kw = {d.get('id'): d.get('kennwerte') or {} for d in D}
+    ist = {x['id']: x['platz'] or x['id'].replace('gezeigt_', '') for x in dinge}   # ein nur gezeigter Kasten hat keinen Platz, seine id nennt ihn
+    W = [k for k in kanten if k['seite'] == 'waerme' and ist.get(k['nach']) == 'warmwasser' and ist.get(k['von']) != 'puffer']
+    for k in W:
+        if not any(x['von'] == k['von'] and x['seite'] == 'waerme' and x['nach'] != k['nach'] for x in kanten):
+            continue
+        p, w = ist.get(k['von']), kw.get(k['nach'], {})
+        if p in ('solarthermie', 'holzkessel'):
+            eigen, bis = zahl(w.get('max_c')), zahl(kw.get(k['von'], {}).get('ww_bis_c')) if p == 'solarthermie' else None
+            pu = next((zahl(x.get('max_c')) for i, x in kw.items() if ist.get(i) == 'puffer'), None)
+            holz = max(WW_VOLL_C, min(WW_HOLZ_C, (PUFFER_MAX_C if pu is None else pu) - WW_ABSTAND_K)) if any(ist.get(x['von']) == 'holzkessel' for x in W) else WW_VOLL_C
+            ohne = holz if eigen is None else eigen   # solange niemand misst
+            mit = max(ohne, WW_SOLAR_C) if p == 'solarthermie' and eigen is None else ohne
+            ohne, mit = (x if bis is None else min(x, bis) for x in (ohne, mit))
+            k.update(bis_c=mit, ohne_ww=WW_VOLL_C < ohne)
+        else:
+            soll, mi = zahl(w.get('soll_c')), zahl(w.get('min_c'))
+            soll = WW_VOLL_C if soll is None else soll
+            k.update(bis_c=soll, ab_c=min(WW_MIN_C if mi is None else mi, max(soll - WW_LUECKE_K, min(WW_DUSCH_C + 1.0, soll - 4.0))))
+
+
 def gezeigt(A, ids, je_platz=None):
     """NUR_GEZEIGT_V1: die Kaesten ohne Plan -> (dinge, kanten). Jeder Eintrag {id, name, nach, grund, haelt, klasse, strom}; ohne klasse und strom gilt: wer
     etwas heizt, ist ein Wandler, wer nichts heizt, ein Verbraucher am Hausnetz. Heizt etwas ein Ziel, das der Standort nicht plant (die Therme das Haus),
@@ -101,6 +133,7 @@ def gezeigt(A, ids, je_platz=None):
     if je.get('heizstab') and je['heizstab'] in ids:   # WARMWASSER_PLAN_V1: den Elektroboiler schaltet die App als eigenes Geraet; der Kasten aus der Einrichtung stuende sonst doppelt da und hiesse "steuert die App nicht"
         w_ = next((x for x in L if x['id'] == 'heizstab' and x.get('nach') in (['warmwasser'], ('warmwasser',))), None)
         L = [dict(x, von=['heizstab'], grund=None) if w_ and x['id'] == 'warmwasser' else x for x in L if x is not w_]
+    kessel = je.get(KESSEL_PLATZ)   # KESSEL_V1: der Heizkessel steht als Teil des Hauses da -- der Kasten aus der Einrichtung gibt ihm nur Namen und Linien
     alle = set(ids) | {x['id'] for x in L}
     ziel = lambda z: z if z in alle else je.get(z) or (GEZEIGT_ZIEL.get(z) and 'gezeigt_' + z)
     for z in GEZEIGT_ZIEL:
@@ -109,6 +142,11 @@ def gezeigt(A, ids, je_platz=None):
                           'rollen': {}, 'grund': None})
     for x in L:
         i = x['id']
+        if i == KESSEL_KASTEN and kessel:
+            kanten += [{'von': kessel, 'nach': z, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False} for z in (ziel(z) for z in x.get('nach') or () if isinstance(z, str)) if z]
+            if STROM_DIREKT not in str(x.get('name')).split(' + '):
+                continue
+            x = dict(x, name=STROM_DIREKT, nach=['haus'])   # Infrarot, Nachtspeicher: kein Teil des Kessels
         if i in ids or any(d['id'] == i for d in dinge):
             continue
         nach = [ziel(z) for z in (x.get('nach') or []) if isinstance(z, str) and z != i and ziel(z)] if isinstance(x.get('nach'), (list, tuple)) else []
@@ -127,6 +165,44 @@ def gezeigt(A, ids, je_platz=None):
             if v and v != i:
                 kanten.append({'von': v, 'nach': i, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False}); umweg |= {(v, z) for z in nach}
     return dinge, kanten, umweg
+
+
+def ww_eigen(D, dinge, kanten):
+    """WW_KACHEL_V1 (27.12.2026): das Warmwasser, das ein Geraet der App waermt (Warmwasser-Waermepumpe, Elektroboiler), stand als "steuert die App nicht" da. Sein Kasten
+    bekommt den Fuehler des Geraets als Rolle c und unter geraet dessen id (die Seite holt sich daran den Plan). Waermt es sonst niemand, steht er beim Strom und traegt die
+    Leistung des Geraets; sonst bleibt er bei der Waerme. Aendert dinge und kanten."""
+    x = next((x for x in dinge if x['art'] == 'gezeigt' and x['id'] in ('warmwasser', 'gezeigt_warmwasser')), None)
+    G = {d.get('id'): d for d in D if isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') in WW_VORLAGEN}
+    zu = [k['von'] for k in kanten if x and k['seite'] == 'waerme' and k['nach'] == x['id']]
+    L = [G[v] for v in zu if v in G]
+    if not L:
+        return
+
+    def fuehler(d):
+        zi, wa = (d['geraet'].get(k) if isinstance(d['geraet'].get(k), dict) else {} for k in ('ziel', 'wasser'))
+        fu = [e for f in (zi.get('fuehler') if isinstance(zi.get('fuehler'), list) else ()) if isinstance(f, dict) for e in (f.get('entities') if isinstance(f.get('entities'), list) else ())]
+        fu = [e.get('entity') if isinstance(e, dict) else e for e in fu + [wa.get('fuehler')]]
+        return next((e for e in fu if isinstance(e, str) and e), None)
+    d = next((d for d in L if fuehler(d)), L[0])   # zwei Geraete an einem Speicher: die Temperatur nennt das mit Fuehler, die Leistung ist ihre Summe
+    c, W = fuehler(d), [(x_.get('rollen') or {}).get('w') for x_ in L]
+    x['geraet'] = d['id']
+    if c:
+        x['rollen'] = dict(x['rollen'], c={'schluessel': None, 'anzeige': 'Temperatur', 'einheit': '\u00b0C', 'entity_id': c})
+    if all(v in G for v in zu):
+        x.update(klasse='verbraucher', seite='strom')
+        if all(isinstance(w, str) and w for w in W):
+            x['rollen'] = dict(x['rollen'], w=dict({'schluessel': None, 'anzeige': 'Leistung', 'einheit': 'W'}, **({'entity_id': W[0]} if len(set(W)) == 1 else {'entity_ids': sorted(set(W))})))
+        kanten.append({'von': 'hausnetz', 'nach': x['id'], 'seite': 'strom', 'feld': 'w' if 'w' in x['rollen'] else None, 'beide_richtungen': False})
+
+
+def kasten_name(A):
+    """KESSEL_V1: wie die Einrichtung den Heizkessel nennt, oder None."""
+    try:
+        L = A.nur_gezeigt()
+    except Exception:   # noqa: BLE001 -- wie gezeigt(): ohne die Liste gilt der Name aus dem Katalog
+        return None
+    n = next((x.get('name') for x in L or () if isinstance(x, dict) and x.get('id') == KESSEL_KASTEN), None)
+    return ' + '.join(t for t in n.split(' + ') if t != STROM_DIREKT) or None if isinstance(n, str) and n.strip() else None
 
 
 def normformen(A, E, dinge, ableitungen):
@@ -148,6 +224,49 @@ def normformen(A, E, dinge, ableitungen):
     return out
 
 
+PV_AKKU_UNKLAR = 'Wechselrichter in einem Haus mit Akku'   # wie basis/pv_schnee.gruppen: die Frage nach dem Hausakku ist noch offen
+PV_GRUND = {'in diesem Messwert steckt der Hausakku': 'Im Messwert steckt der Hausakku. Trag f\u00fcr diese Fl\u00e4che die Leistung der Moduleing\u00e4nge ein.',
+            'der Hausakku haengt nur an einem Wechselrichter': 'Der Hausakku ist bei mehreren Wechselrichtern angegeben. Er h\u00e4ngt nur an einem.',
+            'Laden und Entladen des Hausakkus misst niemand': 'Im Messwert steckt der Hausakku, und f\u00fcr Laden und Entladen des Akkus fehlt der Messwert.'}
+
+
+def pv_flaechen(D, kw):
+    """PV_FLAECHEN_ZEIGEN_V1 (27.12.2026): die eingerichteten Modulflaechen fuer Kachel und Fenster, in der Reihenfolge der Einrichtung. Was zusammen gemessen wird, steht als
+    eine Zeile da (dieselbe Regel wie beim Schnee: basis/pv_schnee.gruppen). -> [{'nr': [1], 'namen': {'dach1_name': ...}, 'kwp', 'ids': [Entity], dazu 'akku': [Laden, Entladen]
+    = aus dem Ausgang eines Hybrid-Wechselrichters herauszurechnen, 'grund' = warum der Messwert hier nichts sagt, 'offen': True = ob der Hausakku mitgemessen wird, ist nicht
+    angegeben}]. Die Namen heissen wie die Kennwerte: so macht sie auch hier das Protokoll unkenntlich (basis/weitergabe.py). Ohne Flaechen: []."""
+    try:
+        from . import pv_ersatz, pv_schnee
+    except ImportError:
+        import pv_ersatz, pv_schnee
+    kw = kw if isinstance(kw, dict) else {}
+    kwp = {n: pv_ersatz._zahl(kw.get('dach%d_kwp' % n)) for n in range(1, pv_ersatz.DAECHER + 1)}
+    kwp = {n: v for n, v in kwp.items() if v and 0 < v <= 1000}   # auch ohne Neigung oder Richtung: gemessen wird sie trotzdem
+    F = [{'nr': n} for n in kwp]
+    ak = next((d for d in D if d.get('platz') == 'hausakku'), None)
+    zwei = [(ak.get('rollen') or {}).get(f) for f in ('lade_w', 'entlade_w')] if ak else []
+    akku = False if ak is None else tuple(zwei) if all(isinstance(x, str) and x for x in zwei) else True
+    G = pv_schnee.gruppen(kw, F, akku)
+    da = {n for g in G for n in g['flaechen']}
+    G = G + [{'flaechen': [n], 'sensoren': [], 'art': 'flaeche'} for n in kwp if n not in da]
+    out = []
+    for g in sorted(G, key=lambda g: min(g['flaechen'])):
+        nr = sorted(g['flaechen'])
+        namen = {'dach%d_name' % n: kw.get('dach%d_name' % n) for n in nr}
+        if g['art'] == 'wr':
+            w = kw.get('dach%d_wr' % nr[0])
+            namen['wr%d_name' % int(w)] = kw.get('wr%d_name' % int(w))
+        z = {'nr': nr, 'namen': {k: ' '.join(v.split()) for k, v in namen.items() if isinstance(v, str) and v.strip()}, 'kwp': round(sum(kwp[n] for n in nr), 3), 'ids': list(g['sensoren'])}
+        if g.get('grund') == PV_AKKU_UNKLAR:
+            z['offen'] = True
+        elif g.get('grund'):
+            z['grund'] = PV_GRUND.get(g['grund'], 'Der Messwert passt nicht zu dieser Fl\u00e4che.')
+        elif g.get('akku'):
+            z['akku'] = list(g['akku'])
+        out.append(z)
+    return out
+
+
 def bilden(A):
     """basis.anlage (der heutige Standort) -> das Modell ANZEIGE_V1."""
     K = A.katalog()
@@ -163,7 +282,7 @@ def bilden(A):
         if art in ('waermeerzeuger', 'waermespeicher'):
             kl, seite = WAERME_PLATZ.get(platz, ('speicher' if art == 'waermespeicher' else 'wandler', 'waerme'))
         else:
-            kl, seite = KLASSE.get(art, ('verbraucher', 'strom'))
+            kl, seite = ('wandler', 'waerme') if platz == KESSEL_PLATZ else KLASSE.get(art, ('verbraucher', 'strom'))
         rollen = {}
         for feld, wert in sorted((d.get('rollen') or {}).items()):
             k = je_feld.get((art, platz, feld))
@@ -179,6 +298,12 @@ def bilden(A):
         kw = d.get('kennwerte') or {}
         dinge.append({'id': d.get('id'), 'art': art, 'platz': platz, 'text': (K.get('plaetze') or {}).get(platz, {}).get('text') or kw.get('name') or d.get('text') or d.get('id'),   # NAME_TEXT_V1
                       'name': kw.get('name'), 'klasse': kl, 'seite': seite, 'rollen': rollen})
+    for x, d in zip(dinge, D):   # KESSEL_V1: mit den Volllaststunden rechnet das Fenster daraus die Waerme
+        kw = (d.get('kennwerte') or {}).get('leistung_kw')
+        if isinstance(kw, (int, float)) and not isinstance(kw, bool) and kw > 0:
+            x['leistung_kw'] = kw
+        if x['platz'] == KESSEL_PLATZ:
+            x.update({k: w for k, w in (d.get('kennwerte') or {}).items() if k in ('kwh_je_m3', 'preis_ct_kwh') and isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0})
     akku = next((x for x in dinge if x['platz'] == 'hausakku'), None)   # AKKU_LEISTUNG_V1
     if akku and 'netto_w' not in akku['rollen'] and not {'lade_w', 'entlade_w'} <= set(akku['rollen']):   # nur eine Richtung gemessen: die andere fehlte
         r = next((r for x in dinge for r in x['rollen'].values() if r.get('schluessel') == AKKU_LEISTUNG and r.get('entity_id')), None)
@@ -189,6 +314,14 @@ def bilden(A):
             ct = (d.get('kennwerte') or {}).get('bezug_ct_kwh')
             if isinstance(ct, (int, float)) and not isinstance(ct, bool) and ct > 0:
                 x['festpreis_ct'] = ct
+    for x, d in zip(dinge, D):   # PV_FLAECHEN_ZEIGEN_V1
+        if x['platz'] == 'pv':
+            try:
+                fl = pv_flaechen(D, d.get('kennwerte'))
+            except Exception:   # noqa: BLE001 -- eine unbrauchbare Angabe nimmt die Flaechen weg, nie das Bild
+                fl = []
+            if fl:
+                x['flaechen'] = fl
     kanten = []
     for x in dinge:
         if not x['platz']:
@@ -207,7 +340,12 @@ def bilden(A):
     je.update({'bwwp': d.get('id') for d in D if 'bwwp' not in je and isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') == 'ww_waermepumpe'})   # sie ist ein Geraet und traegt den Namen, den der Mensch ihr gab
     je.update({'heizstab': d.get('id') for d in D if 'heizstab' not in je and isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') == 'elektroboiler'})
     gd, gk, um = gezeigt(A, {x['id'] for x in dinge}, je)   # NUR_GEZEIGT_V1
+    for x in dinge:   # KESSEL_V1: 'Gas- oder Oelheizung' statt 'Heizkessel oder Fernwaerme', wie die Einrichtung ihn nennt
+        if x['platz'] == KESSEL_PLATZ and not x['name']:
+            x['text'] = kasten_name(A) or x['text']
     dinge, kanten = dinge + gd, [k for k in kanten if k['seite'] != 'waerme' or (k['von'], k['nach']) not in um] + gk
+    ww_eigen(D, dinge, kanten)   # WW_KACHEL_V1
+    ladewege(D, dinge, kanten)   # LADEWEG_V1
     try:
         ohne = set(A.ohne_vorlage() or ())
     except Exception:   # noqa: BLE001 -- ohne die Angabe gelten alle Vorlagen
@@ -219,8 +357,9 @@ def bilden(A):
         if isinstance(e, dict) and isinstance(e.get('eid'), str):
             ableitungen[k] = {'schluessel': k, 'entity_id': e['eid'], 'anzeige': e.get('anzeige') or e.get('text'), 'einheit': e.get('einheit'), 'eigen': True}
     for x in dinge:   # eine Ableitung, die einem Ding seinen Zustand gibt, haengt zusaetzlich am Ding (Holz brennt: HA-Vorlage statt Schwelle)
-        if x['platz'] == 'holzkessel' and 'holz.brennt' in ableitungen and 'brennt' not in x['rollen']:
-            x['rollen']['brennt'] = dict(ableitungen['holz.brennt'], ableitung=True)
+        if x['platz'] == 'holzkessel' and 'holz.brennt' in ableitungen:   # die Vorlage geht auch vor einem Zustand, den der Kessel meldet (KESSEL_V1): eine Wahrheit
+            r_ = x['rollen'].get('brennt') or {}
+            x['rollen']['brennt'] = dict(ableitungen['holz.brennt'], ableitung=True, **({'zugeordnet': r_} if r_ else {}))   # zugeordnet: was der Mensch gewaehlt hat, sonst verloere es "Neu konfigurieren"
     o = A.ordner()
     nf = normformen(A, E, dinge, ableitungen)
     return {**({'normierung': nf} if nf else {}), 'version': 'ANZEIGE_V1', 'erzeugt': VERSION, 'standort_md5': _md5(os.path.join(o, 'anlage.json')), 'katalog_md5': _md5(os.path.join(o, 'katalog.json')),

@@ -62,7 +62,8 @@ const NACH_MS = 48 * 3600000;
 const VOR_SCHMAL_MS = 24 * 3600000;  // ABLESE_LEISTE_V1: am Handy kuerzen statt quetschen -- 48 h: die letzte Nacht (gemessen) und die naechste (Plan)
 const NACH_SCHMAL_MS = 24 * 3600000;
 const ABRUF_ALLE = 300000;           // Verlauf alle 5 min neu
-const NEU_NACH_FEHLER = 60000;       // nach einem Fehler schon nach 1 min wieder versuchen
+const NEU_NACH_FEHLER = [5000, 15000, 45000, 60000];   // nach einem Fehler gleich wieder versuchen, dann jede Minute
+const VERLAUF_GILT = 1800000;        // STAND_BLEIBT_V1: so lange ist ein stehen gebliebener Verlauf nur ein Hinweis, danach ein Fehler
 const LUECKE = 20 * 60000;           // Messluecke > 20 min: Linie bricht ab
 const LIVE_MAX = 120;
 const PLAN_NULL = "kein Plan geliefert";
@@ -99,7 +100,7 @@ const REIHEN = [
   { name: "wp_laeuft", titel: "W\u00e4rmepumpe l\u00e4uft", spur: "band", art: "band", zeile: "wp", platz: "waermepumpe", rollen: [["wp.verdichter"]] },
   { name: "wp_frei", titel: "W\u00e4rmepumpe darf laufen", spur: "band", art: "band", zeile: "wp", hell: true, platz: "waermepumpe", rollen: [["wp.sg4"]] },
   { name: "solar", titel: "Solar liefert", spur: "band", art: "band", zeile: "solar", platz: "solarthermie", rollen: [["solar.pumpe_an"], ["solar.pumpe"]] },
-  { name: "holz", titel: "Holz brennt", spur: "band", art: "band", zeile: "holz", platz: "holzkessel", ab: ABGAS_BRENNT_C, rollen: [["holz.brennt"], ["kessel.abgas_c"]] },
+  { name: "holz", titel: "Holz brennt", spur: "band", art: "band", zeile: "holz", platz: "holzkessel", ab: ABGAS_BRENNT_C, rollen: [["holz.brennt"], ["kessel.abgas_c"], ["kessel.brennt"]] },
   { name: "hk_haus", titel: "Heizkreis Haus an", spur: "band", art: "band", zeile: "hk_haus", rollen: [["hk.pumpe"]] },
   { name: "hk_ng", titel: "Heizkreis Nebengeb\u00e4ude an", spur: "band", art: "band", zeile: "hk_ng", rollen: [["ng.pumpe"]] },
   { name: "aussen", titel: "Au\u00dfen", spur: null, art: "linie", ziel: null, rollen: [["aussen.kessel_c"]] },
@@ -483,7 +484,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const kopf = document.createElement("div");
     kopf.className = "kopf";
     const h2 = document.createElement("h2");
-    h2.textContent = "Zeitstrahl";
+    h2.textContent = "Verlauf und Plan";   // SEITE_KOMPAKT_V1: eine Ueberschrift, die der Seite faellt weg
     this._elStand = document.createElement("span");
     this._elStand.className = "stand";
     this._elStand.setAttribute("data-rolle", "verlauf-stand");
@@ -853,22 +854,37 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._quelleId = quelle;
       this._T0 = T0;
       this._jetzt = jetzt;
-      this._standMs = jetzt;
       this._fehler = null;
       for (const r of this._reihen) r.live = [];
       this._spitze = null;   // LIVE_SPITZE_V1: regulaeres Neuzeichnen -- die Skala folgt wieder den Daten
       this._naechster = jetzt + ABRUF_ALLE;
       this._neueIds();   // das Modell kann sich waehrend des Abrufs geaendert haben
       this._rechnen();
+      this._standMs = jetzt;   // erst jetzt: scheitert das Rechnen, ist das ein Fehler und kein frischer Stand
+      this._fehltMal = 0;
     } catch (e) {
       const g = fehlerText(e);
+      this._fehltMal = (this._fehltMal || 0) + 1;
       this._fehler = { grund: String(g), um: Date.now() };
-      this._naechster = Date.now() + NEU_NACH_FEHLER;
+      this._naechster = Date.now() + NEU_NACH_FEHLER[Math.min(this._fehltMal, NEU_NACH_FEHLER.length) - 1];
     } finally {
       this._holt = false;
     }
     this._zeichnen();
     if (!this._fehler) { this._alt = {}; this._live(); }   // der Abruf leert die Live-Werte: den heutigen Zustand gleich wieder anhaengen
+  }
+
+  // STAND_BLEIBT_V1: Home Assistant baut die Seite nach fuenf Minuten im Hintergrund neu; der letzte Verlauf geht so an das naechste Element weiter
+  get stand() { return isFinite(this._standMs) ? { roh: this._roh, quelle: this._quelleId, T0: this._T0, jetzt: this._jetzt, um: this._standMs } : null; }
+  uebernehmen(s) {
+    if (!s || isFinite(this._standMs) || !(Date.now() - s.um < VERLAUF_GILT)) return;
+    this._roh = s.roh; this._quelleId = s.quelle; this._T0 = s.T0; this._jetzt = s.jetzt; this._standMs = s.um;   // vor dem Modell gesetzt: _aufloesen rechnet damit, der Abruf laeuft trotzdem sofort
+  }
+
+  // STAND_BLEIBT_V1: der letzte Verlauf steht noch da, nur kein neuer kommt an -> ein ruhiger Satz; sonst ""
+  _verlaufSteht() {
+    if (!this._fehler || !this._standMs || Date.now() - this._standMs > VERLAUF_GILT) return "";
+    return "Gerade kommt kein neuer Verlauf an, zu sehen ist der bis " + hm(this._standMs) + ".";
   }
 
   // Zustandswechsel -> zeitgewichtetes Mittel je Slot (an/aus wird zum Anteil 0..1)
@@ -1272,8 +1288,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     } else {
       this._elPlanStand.textContent = "Plan: " + this._planGrund();
     }
-    this._elFehler.classList.toggle("hinweis", !this._fehler);
-    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" + (this._planHinweis() ? ". " + this._planHinweis() : "") : this._planHinweis();   // AKKU_BLIND_ANZEIGE_V1: was dem Plan fehlt, in einem Satz
+    const ruhig = this._verlaufSteht();
+    this._elFehler.classList.toggle("hinweis", !this._fehler || !!ruhig);
+    this._elFehler.textContent = ruhig ? [ruhig, this._planHinweis()].filter(Boolean).join(" ") : this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" + (this._planHinweis() ? ". " + this._planHinweis() : "") : this._planHinweis();   // AKKU_BLIND_ANZEIGE_V1: was dem Plan fehlt, in einem Satz
   }
 
   // was der Plan einschraenkt, in ruhigen Saetzen: AKKU_BLIND_ANZEIGE_V1 und GEMEINSAM_TEXT_V1 (Rueckfall der gemeinsamen Rechnung, mit seinem Alter)
@@ -1724,7 +1741,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const r = da(n);
       if (r && (immer.indexOf(n) >= 0 || fliesst(r))) out.push(n);
     }
-    const lp = sicht.filter((r) => r.def.spur === "strom" && lpFarbe(r.def.name)).map((r) => r.def.name);   // LADEPUNKTE_V1
+    const lp = sicht.filter((r) => r.def.spur === "strom" && lpFarbe(r.def.name) && fliesst(r)).map((r) => r.def.name);   // LADEPUNKTE_V1; SEITE_KOMPAKT_V1: wie das Auto nur, wenn im Fenster etwas fliesst
     const k = out.filter((n) => VERBRAUCH.indexOf(n) >= 0).length;
     out.splice(k, 0, ...lp);
     return out;

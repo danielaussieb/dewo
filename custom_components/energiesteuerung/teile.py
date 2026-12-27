@@ -18,10 +18,10 @@ WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   
 GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'ladeziel': 'hausakku'}
 MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_pv': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
            'einst|Holz': ('holzkessel',), 'einst|Puffer': ('puffer',), 'einst|Akku': ('hausakku', 'zusatzakku'), 'einst|Netz': ('netz',), 'einst|Haushalt': (GERAETE,)}   # der erste, den es gibt
-REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'solarthermie')
+REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'heizkessel', 'solarthermie')
 # GRUPPEN_V1 (26.12.2026, vom Nutzer am Bild bestaetigt): die Uebersicht zeigt die Teile in aufklappbaren Gruppen. Was hier fehlt, steht unter GERAETE, nie nirgends
 GRUPPE = {**dict.fromkeys(('netz', 'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku'), 'strom'), 'auto': 'auto', UMFELD: 'ganz', GERAETE: GERAETE,
-          **dict.fromkeys(('waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'eboiler', 'heizstab', 'holzkessel', 'solarthermie', 'andere'), 'waerme')}
+          **dict.fromkeys(('waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'eboiler', 'heizstab', 'holzkessel', 'heizkessel', 'solarthermie', 'andere'), 'waerme')}
 GRUPPE_VORLAGE = {**dict.fromkeys(('heizstab_ww', 'heizstab_stufenlos', 'ww_waermepumpe', 'umwaelzpumpe', 'elektroboiler', 'ww_legionellen'), 'waerme'), 'ladeschalter_speicher': 'strom'}
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
 WERT_VORN = {'netz': ('preis.jetzt_eur_kwh',), 'pv': ('pv.w',), 'puffer': ('puffer.oben_c',), 'warmwasser': ('ww.oben_c',)}

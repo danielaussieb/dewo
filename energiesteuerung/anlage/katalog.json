@@ -1,5 +1,5 @@
 {
- "version": "ANLAGE_KATALOG_V69",
+ "version": "ANLAGE_KATALOG_V70",
  "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser App, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die App am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag . V36 (12.12.2026, Bau 1 Geraetekern, GERAET_V1): geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} = Vorlagen fuer den Block geraet eines Dings (vorschlag = ein vollstaendiger Block mit Vorschlagswerten, Entities null; das Ding nennt vorlage und gewinnt beim tiefen Mischen); geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} = Schrittfolgen beim Einschalten, Ausschalten und Halten (stiebel_wpm_sg4 woertlich aus der WP-Automation des Referenzstandorts, geschuetzte Mechanik); stellwege.heizkurve.test um ha_profil (der Stellweg-Test des Geraete-Treibers); Profile nennen keine Entity, sondern Platzhalter ($kontakt, $fremd_aus, $rolle:<schluessel>), dazu die Rollen wp.heizkurve_steigung, wp.komfort_hk_c, wp.komfort_ww_c, wp.eco_ww_c, wp.betriebsart (Felder der Art waermeerzeuger; die Stopp-Zaehler sind die eigenen zaehler.wp_stopp_*). basis.anlage ANLAGE_V21 . V37 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1): ziele.optimierung (Worauf optimieren: kosten = Vorgabe = wie bisher, netz = wenig Netzstrom; je Wert werte_anzeige und werte_hinweis); geraete_vorlagen.haushaltsgeraet_stecker.modi (empfehlung = Vorgabe = der Vorschlag wie bisher, start_planen = der Stecker schaltet zur geplanten Startzeit, GERAET_V2, ueberschuss = die Regel eigener Schalter); einstellungen [] (Liste {id, gruppe, text, hinweis, einheit, bereich, schritt, vorgabe, rolle, fortgeschritten, leser}; den Inhalt liefert Strang F). basis.anlage ANLAGE_V23 . V38 (17.12.2026, Verteiler V141 SPEICHER_SCHUTZ_V1/NACHLADEN_V1): Einstellungen schutz_pct (Schutzgrenze jedes Speichers mit Lieferplan, Vorgabe 20) und netzladen_max_ct (Bereichsende 100 = ohne Grenze), je Ding als Kennwert; Feld ac_in_w der Art stromspeicher (Rolle d2.ac_in_w: Leistung am AC-Eingang, Fehlerkanal des Nachladens); Kennwert-Liste am Platz zusatzakku (ruheverlust_w = Saat des gelernten Ruheverlusts, schutz_pct, netzladen_max_ct, lade_wirkungsgrad, ladeleistung_w); Vorlage ladeschalter_speicher (ziel.speicher = id des Speichers) . HILFE_V1 (19.12.2026, Rollenhilfe fuer Laien): jede Rolle traegt hilfe {art, beispiel[, nicht][, ausweg]}; art aus hilfe_arten (Wort fuer die Oberflaeche); der Dialog zeigt sie an jedem Feld . RANKING_V1 (19.12.2026): hilfe_regeln {art: {gegen, muss}} und je Rolle gegen_woerter -- Begriffe, die eine Entity fuer die Rolle unpassend machen (gegen) bzw. die sie tragen muss (muss); so eine Entity steht hinten im Angebot und wird nie vorbelegt; vorbelegt wird nur, was mindestens ein Wort der Rolle traegt; muss_woerter je Rolle wie muss; summe_von = die Liste je Dach, deren Summe die Rolle ist (im Vorschlag schlaegt die Summe die Liste; ersatz_eintrag wirkt ebenso) EVCC_ZUERST_V1 (19.12.2026): evcc an einer Rolle = die festen Schluessel der evcc-Integration (evcc_intg); eine solche Entity steht vorn und gilt als Namenstreffer. PROGNOSE_QUELLEN_V1 (19.12.2026): bekannt an einer Rolle = feste Entity-Schluessel verbreiteter Prognose-Integrationen (Forecast.Solar, Open-Meteo Solar Forecast: energy_production_*; Solcast: forecast_*), auch mit _2, _3 je Dach; ein Treffer gilt als Prognose. KURZ_V1 (19.12.2026, Betreiber 22:52 knapp und eindeutig): frage = kurzer Feldname im Dialog (hoechstens 45 Zeichen, eindeutig); Hilfe als eine kurze Zeile. WW_SPEICHER_V1 (V44, 20.12.2026, BAU_2026-12-69): plaetze.warmwasser + volumen_l, max_c, min_c, zapf_kwh_tag, zapf_profil; plaetze.puffer.kennwerte (decke_kwh, zapf_* fuer den Kombispeicher, fuehrung); solarthermie, holzkessel, heizstab je speicher (Wort: ids mit Komma in Vorrang-Reihenfolge) und ihre Kennwerte (ww_abschlag_kwh_tag, ladung_max, p_kw, fuehrung); Leser Verteiler V149. . WP_WW_V1 (V45, 20.12.2026): Kennwert soll_c am Warmwasser; die Waermepumpe darf speicher = warmwasser,puffer tragen (Vorrang Warmwasser). . PREIS_PV_V1 (V46, 20.12.2026, BAU_2026-12-70_PREIS_PV): Rolle pv.prognose_kurve (Kurve ueber mehrere Tage, basis/pv_quelle.py; zeitreihe.py Stufe 1b); plaetze.pv.kennwerte dach1..3 (kWp, Neigung, Richtung als Kompass), pv_verlust_pct, pv_wr_kw fuer die eigene PV-Prognose (basis/pv_ersatz.py, App PV_ERSATZ_APP_V1). . HAUSHALT_START_V1 (Haushaltsgeraete-Paket, als V46 gebaut, zusammengefuehrt in V47): Modus fernstart (Start-Knopf in Home Assistant), Start erkennen (ziel.start_erkennen), ziel.fertig_min. BAUSTEIN_OHNE_V1 (V53, 22.12.2026): baustein_ohne an einer Rolle eines Bausteins = sein Stellweg rechnet auch ohne sie (Restdauer und Restenergie der Wallbox: byd_manager nimmt die uebliche Haltezeit); jede andere Rolle eines Bausteins, der an ist, braucht er weiter. V54 (22.12.2026, Messung an zehn neuen fremden Haeusern): auswahl_braucht an einer Rolle mit select = eine ihrer Optionen nennt eines dieser Woerter; sonst_aus an einer an/aus-Rolle = die Leistungs-Rolle, aus der sie folgt, wenn kein Wert sie selbst nennt; dazu Woerter gegen Stoermelder, moegliche statt aktueller Leistung, Wallboxen und Autos als Messgeraet des Hauses. V55 (22.12.2026): Waermepumpe, Stromaufnahme: gerechnete Werte (Modell, theoretisch) und Teile (Ueberschuss, Netzbezug) sind nicht die Aufnahme. V56 (22.12.2026): Kennwert vorlauf_frost_c am Haus (Vorlauf bei -10 Grad, VORLAUF_FREMD_V1, Verteiler V157). V57 (22.12.2026): Text der Heizwaerme im Jahr ohne Umrechnung (die Seite Verbrauch der Heizung rechnet um, VERBRAUCH_FRAGE_V1); Ziel preis_prognose (PREIS_PROGNOSE_V1). V58 (22.12.2026, STROMHEIZUNG_V1): Vorlagen nachtspeicher, stromheizung_raum und stromheizung_thermostat (Heizen mit Strom) mit dem Block waerme.",
  "eintraege": {
   "akku.deckel_effektiv": {
@@ -1469,6 +1469,319 @@
     ]
    }
   },
+  "heizkessel.brennt": {
+   "gruppe": "rolle",
+   "domain": [
+    "binary_sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Heizkessel l\u00e4uft gerade (Brenner an)",
+   "woerter": [
+    "gas|\u00f6l|oil|pellet|brenner|burner|therme|gastherme|gasheizung|\u00f6lheizung|heizkessel|kessel|brennwert|boiler|fernw\u00e4rme|fernwaerme|district heating",
+    "brennt|brenner|flamme|feuer|modulation|burner|flame|burning|kesselzustand|kessel zustand|kesselstatus|kessel status"
+   ],
+   "teil": "heizkessel",
+   "art": "umgebung",
+   "platz": "heizkessel",
+   "feld": "brennt",
+   "hilfe": {
+    "art": "zustand",
+    "beispiel": "an, solange der Brenner l\u00e4uft; auch ein Text wie \u201eHeizen\u201c und \u201eBereit\u201c oder seine Leistung in %",
+    "nicht": "Leistung in W (das ist nur der Strom der Pumpe), St\u00f6rmeldung"
+   },
+   "frage": "Heizkessel: Zustand (l\u00e4uft gerade)",
+   "zustand_text": {
+    "an": [
+     "heizen",
+     "heizt",
+     "heating",
+     "heat",
+     "brennt",
+     "burning",
+     "abbrand",
+     "glutabbrand",
+     "ausbrand",
+     "anheizen",
+     "anheizphase",
+     "z\u00fcnden",
+     "z\u00fcndung",
+     "ignition",
+     "igniting",
+     "volllast",
+     "teillast",
+     "full load",
+     "part load",
+     "nachlauf glut",
+     "running",
+     "l\u00e4uft",
+     "on",
+     "an",
+     "ein",
+     "active",
+     "aktiv",
+     "betrieb",
+     "heizbetrieb",
+     "warmwasser",
+     "warmwasserbereitung",
+     "brauchwasser",
+     "hot water",
+     "dhw"
+    ],
+    "aus": [
+     "off",
+     "aus",
+     "bereit",
+     "ready",
+     "betriebsbereit",
+     "bereitschaft",
+     "standby",
+     "stand by",
+     "idle",
+     "ausgebrannt",
+     "feuer aus",
+     "kessel aus",
+     "kalt",
+     "cold",
+     "ausgeschaltet",
+     "abgeschaltet",
+     "abgestellt",
+     "abstellen",
+     "gestoppt",
+     "stopped",
+     "stop",
+     "st\u00f6rung",
+     "fehler",
+     "fault",
+     "error",
+     "alarm",
+     "gesperrt",
+     "inaktiv",
+     "inactive",
+     "warten",
+     "waiting",
+     "none",
+     "beendet"
+    ],
+    "offen": [
+     "feuererhaltung",
+     "gluterhaltung",
+     "t\u00fcr offen",
+     "t\u00fcre offen",
+     "door open",
+     "vorbereitung",
+     "vorw\u00e4rmen",
+     "vorbel\u00fcften",
+     "sp\u00fclen",
+     "reinigung",
+     "cleaning",
+     "anforderung",
+     "request"
+    ],
+    "bekannt": [
+     "heizen",
+     "heizt",
+     "heating",
+     "heat",
+     "brennt",
+     "burning",
+     "anheizen",
+     "glutabbrand",
+     "ausbrand",
+     "abbrand",
+     "z\u00fcnden",
+     "volllast",
+     "teillast",
+     "bereit",
+     "ready",
+     "betriebsbereit",
+     "standby",
+     "idle",
+     "aus",
+     "off",
+     "an",
+     "ein",
+     "on",
+     "ausgebrannt",
+     "feuer aus",
+     "kessel aus",
+     "ausgeschaltet",
+     "abgestellt",
+     "l\u00e4uft",
+     "running",
+     "betrieb",
+     "warmwasser",
+     "warmwasserbereitung",
+     "brauchwasser",
+     "hot water",
+     "dhw"
+    ]
+   },
+   "zustand_aus": {
+    "%": 5
+   },
+   "gegen_groesse": [
+    "stunden|hours|laufzeit|runtime|dauer|starts|anzahl|count|counter|temperatur|temperature|max|min|limit|grenze|soll|target|set",
+    "alarm|st\u00f6rung|stoerung|fehler|fault|error|warn|schutz|protection|sperre|block|pumpe|pump|ventil|valve|t\u00fcr|door"
+   ],
+   "gegen_woerter": [
+    "holz|scheit|pellet ofen|kaminofen|wood|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|kwk|chp|brennstoffzelle|fuel cell|puffer|buffer|kamera|camera|smoke|rauchmelder|rauchgas|solar|kollektor",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor"
+   ]
+  },
+  "heizkessel.kessel_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizkessel, Temperatur im Kessel (Vorlauf)",
+   "bereich": [
+    -20,
+    130
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "gas|\u00f6l|oil|pellet|brenner|burner|therme|gastherme|gasheizung|\u00f6lheizung|heizkessel|kessel|brennwert|boiler|fernw\u00e4rme|fernwaerme|district heating",
+    "kesseltemperatur|kessel temperatur|kesseltemp|kessel temp|kesselwasser|vorlauf|flow|boiler temperature"
+   ],
+   "teil": "heizkessel",
+   "art": "umgebung",
+   "platz": "heizkessel",
+   "feld": "kessel_c",
+   "hilfe": {
+    "art": "jetzt",
+    "beispiel": "58 \u00b0C, wenn er heizt; bei Fernw\u00e4rme der Vorlauf",
+    "nicht": "Abgastemperatur, Solltemperatur, Temperatur im Pufferspeicher"
+   },
+   "frage": "Heizkessel: Kesseltemperatur",
+   "gegen_woerter": [
+    "abgas|flue|exhaust|r\u00fccklauf|ruecklauf|return|heizkreis|heating circuit|mischer|collector|raum|room|aussen|au\u00dfen|outdoor|warmwasser|hot water|dhw|soll|target|setpoint|=set",
+    "holz|scheit|pellet ofen|kaminofen|wood|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|kwk|chp|brennstoffzelle|fuel cell|puffer|buffer|kamera|camera|smoke|rauchmelder|rauchgas|solar|kollektor",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor"
+   ]
+  },
+  "heizkessel.volllast_h": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "h",
+   "pflicht": false,
+   "text": "Heizkessel, Betriebsstunden (Z\u00e4hler)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "duration"
+   },
+   "woerter": [
+    "gas|\u00f6l|oil|pellet|brenner|burner|therme|gastherme|gasheizung|\u00f6lheizung|heizkessel|kessel|brennwert|boiler|fernw\u00e4rme|fernwaerme|district heating",
+    "betriebsstunden|brennerstunden|brennerlaufzeit|laufzeit|volllast|vollast|operating hours|burner hours|full load|runtime"
+   ],
+   "teil": "heizkessel",
+   "art": "umgebung",
+   "platz": "heizkessel",
+   "feld": "volllast_h",
+   "hilfe": {
+    "art": "zaehler",
+    "beispiel": "9300 Stunden; meldet er Volllaststunden, nimm die",
+    "nicht": "Anzahl der Starts",
+    "ausweg": "Kennt die App den Verbrauch, braucht sie die Stunden nicht."
+   },
+   "frage": "Heizkessel: Betriebsstunden",
+   "gegen_groesse": [
+    "monat|month|jahr|year|woche|week|gestern|yesterday|heute|today|daily|tag|day|taeglich|t\u00e4glich"
+   ],
+   "gegen_woerter": [
+    "holz|scheit|pellet ofen|kaminofen|wood|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|kwk|chp|brennstoffzelle|fuel cell|puffer|buffer|kamera|camera|smoke|rauchmelder|rauchgas|solar|kollektor",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor",
+    "warmwasser|hot water|dhw|pumpe|pump|wartung|service"
+   ]
+  },
+  "heizkessel.verbrauch_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "Heizkessel, Verbrauch (Z\u00e4hler in kWh)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "gas|\u00f6l|oil|pellet|brennstoff|fuel|fernw\u00e4rme|fernwaerme|district heating|gasz\u00e4hler|gaszaehler|gasverbrauch|gasmeter|\u00f6lverbrauch|oelverbrauch|pelletverbrauch|brennstoffverbrauch|fernw\u00e4rmez\u00e4hler|fernwaermezaehler|fernw\u00e4rmeverbrauch|fernwaermeverbrauch",
+    "verbrauch|consum|z\u00e4hler|zaehler|meter|energie|energy|used|gesamt|total|gasz\u00e4hler|gaszaehler|gasverbrauch|gasmeter|\u00f6lverbrauch|oelverbrauch|pelletverbrauch|brennstoffverbrauch|fernw\u00e4rmez\u00e4hler|fernwaermezaehler|fernw\u00e4rmeverbrauch|fernwaermeverbrauch"
+   ],
+   "teil": "heizkessel",
+   "art": "umgebung",
+   "platz": "heizkessel",
+   "feld": "verbrauch_kwh",
+   "hilfe": {
+    "art": "zaehler",
+    "beispiel": "31050 kWh Gas, \u00d6l, Pellets oder Fernw\u00e4rme",
+    "nicht": "Stromverbrauch der Heizung, Leistung in W"
+   },
+   "frage": "Heizkessel: Verbrauch in kWh",
+   "gegen_groesse": [
+    "monat|month|jahr|year|woche|week|gestern|yesterday|heute|today|daily|tag|day|taeglich|t\u00e4glich"
+   ],
+   "gegen_woerter": [
+    "holz|scheit|pellet ofen|kaminofen|wood|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|kwk|chp|brennstoffzelle|fuel cell|puffer|buffer|kamera|camera|smoke|rauchmelder|rauchgas|solar|kollektor",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor",
+    "strom|electric|kosten|cost|preis|price|tarif|warmwasser|hot water|dhw"
+   ]
+  },
+  "heizkessel.verbrauch_m3": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "m\u00b3",
+   "pflicht": false,
+   "text": "Heizkessel, Gasz\u00e4hler (m\u00b3)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "gas",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "gas|erdgas|gasz\u00e4hler|gaszaehler|gasverbrauch|gasmeter",
+    "verbrauch|consum|z\u00e4hler|zaehler|meter|used|gesamt|total|volumen|volume|gasz\u00e4hler|gaszaehler|gasverbrauch|gasmeter"
+   ],
+   "teil": "heizkessel",
+   "art": "umgebung",
+   "platz": "heizkessel",
+   "feld": "verbrauch_m3",
+   "hilfe": {
+    "art": "zaehler",
+    "beispiel": "4821 m\u00b3",
+    "nicht": "Wasserz\u00e4hler",
+    "ausweg": "Misst dein Z\u00e4hler in kWh, nimm das Feld \u201eVerbrauch in kWh\u201c."
+   },
+   "frage": "Heizkessel: Gasz\u00e4hler in m\u00b3",
+   "gegen_groesse": [
+    "monat|month|jahr|year|woche|week|gestern|yesterday|heute|today|daily|tag|day|taeglich|t\u00e4glich"
+   ],
+   "gegen_woerter": [
+    "holz|scheit|pellet ofen|kaminofen|wood|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|kwk|chp|brennstoffzelle|fuel cell|puffer|buffer|kamera|camera|smoke|rauchmelder|solar|kollektor",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor",
+    "wasser|water|kosten|cost|preis|price|tarif|durchfluss|flow rate"
+   ]
+  },
   "heizraum.c": {
    "gruppe": "rolle",
    "domain": [
@@ -1816,11 +2129,232 @@
    },
    "frage": "Holzkessel: Abgastemperatur",
    "gegen_woerter": [
-    "luft|air|verdichter|kompressor|compressor|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|wp|gas boiler|gastherme|auspuff|bhkw|chp",
+    "luft|air|verdichter|kompressor|compressor|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|wp|gas boiler|gastherme|vitodens|vitocrossal|vitopend|vitoladens|vitorondens|cerapur|ceraclass|logamax|ecotec|atmotec|ecocompact|geminox|vitola|vitogas|cerastar|br\u00f6tje|broetje|gb172|gb192|gb182|gb182i|cgb|wtc|auspuff|bhkw|chp",
     "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor"
    ],
    "geraet_nie": [
     "verdichter|kompressor|compressor"
+   ]
+  },
+  "kessel.brennt": {
+   "gruppe": "rolle",
+   "domain": [
+    "binary_sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Holzkessel brennt gerade",
+   "woerter": [
+    "holz|scheit|kessel|vergaser|wood|log boiler",
+    "brennt|feuer|flamme|abbrand|burning|flame|kesselzustand|kessel zustand|kesselstatus|kessel status"
+   ],
+   "teil": "holzkessel",
+   "art": "waermeerzeuger",
+   "platz": "holzkessel",
+   "feld": "brennt",
+   "hilfe": {
+    "art": "zustand",
+    "beispiel": "an, solange ein Feuer brennt; auch ein Text wie \u201eHeizen\u201c und \u201eBereit\u201c oder seine Leistung (kW, %)",
+    "nicht": "Pumpe des Kessels, St\u00f6rmeldung"
+   },
+   "frage": "Holzkessel: Zustand (brennt gerade)",
+   "zustand_text": {
+    "an": [
+     "heizen",
+     "heizt",
+     "heating",
+     "heat",
+     "brennt",
+     "burning",
+     "abbrand",
+     "glutabbrand",
+     "ausbrand",
+     "anheizen",
+     "anheizphase",
+     "z\u00fcnden",
+     "z\u00fcndung",
+     "ignition",
+     "igniting",
+     "volllast",
+     "teillast",
+     "full load",
+     "part load",
+     "nachlauf glut",
+     "running",
+     "l\u00e4uft",
+     "on",
+     "an",
+     "ein",
+     "active",
+     "aktiv",
+     "betrieb",
+     "heizbetrieb"
+    ],
+    "aus": [
+     "off",
+     "aus",
+     "bereit",
+     "ready",
+     "betriebsbereit",
+     "bereitschaft",
+     "standby",
+     "stand by",
+     "idle",
+     "ausgebrannt",
+     "feuer aus",
+     "kessel aus",
+     "kalt",
+     "cold",
+     "ausgeschaltet",
+     "abgeschaltet",
+     "abgestellt",
+     "abstellen",
+     "gestoppt",
+     "stopped",
+     "stop",
+     "st\u00f6rung",
+     "fehler",
+     "fault",
+     "error",
+     "alarm",
+     "gesperrt",
+     "inaktiv",
+     "inactive",
+     "warten",
+     "waiting",
+     "none",
+     "beendet"
+    ],
+    "offen": [
+     "feuererhaltung",
+     "gluterhaltung",
+     "t\u00fcr offen",
+     "t\u00fcre offen",
+     "door open",
+     "vorbereitung",
+     "vorw\u00e4rmen",
+     "vorbel\u00fcften",
+     "sp\u00fclen",
+     "reinigung",
+     "cleaning",
+     "anforderung",
+     "request"
+    ],
+    "bekannt": [
+     "heizen",
+     "heizt",
+     "heating",
+     "heat",
+     "brennt",
+     "burning",
+     "anheizen",
+     "glutabbrand",
+     "ausbrand",
+     "abbrand",
+     "z\u00fcnden",
+     "volllast",
+     "teillast",
+     "bereit",
+     "ready",
+     "betriebsbereit",
+     "standby",
+     "idle",
+     "aus",
+     "off",
+     "an",
+     "ein",
+     "on",
+     "ausgebrannt",
+     "feuer aus",
+     "kessel aus",
+     "ausgeschaltet",
+     "abgestellt",
+     "l\u00e4uft",
+     "running",
+     "betrieb"
+    ]
+   },
+   "zustand_aus": {
+    "W": 1000,
+    "%": 5
+   },
+   "gegen_groesse": [
+    "stunden|hours|laufzeit|runtime|dauer|starts|anzahl|count|counter|temperatur|temperature|max|min|limit|grenze|soll|target|set",
+    "alarm|st\u00f6rung|stoerung|fehler|fault|error|warn|schutz|protection|sperre|block|pumpe|pump|ventil|valve|t\u00fcr|door"
+   ],
+   "gegen_woerter": [
+    "gas boiler|gastherme|therme|gas|\u00f6l|oil|brenner|pellet|vitodens|vitocrossal|vitopend|vitoladens|vitorondens|cerapur|ceraclass|logamax|ecotec|atmotec|ecocompact|geminox|vitola|vitogas|cerastar|br\u00f6tje|broetje|gb172|gb192|gb182|gb182i|cgb|wtc|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|chp|warmwasser|hot water|dhw|kamera|camera|smoke|rauchmelder"
+   ]
+  },
+  "kessel.kessel_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Holzkessel, Temperatur im Kessel (Vorlauf)",
+   "bereich": [
+    -20,
+    130
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "holz|scheit|kessel|vergaser|wood|log boiler",
+    "kesseltemperatur|kessel temperatur|kesseltemp|kessel temp|kesselwasser|vorlauf|flow|boiler temperature"
+   ],
+   "teil": "holzkessel",
+   "art": "waermeerzeuger",
+   "platz": "holzkessel",
+   "feld": "kessel_c",
+   "hilfe": {
+    "art": "jetzt",
+    "beispiel": "72 \u00b0C beim Abbrand",
+    "nicht": "Abgastemperatur, Solltemperatur, Temperatur im Pufferspeicher"
+   },
+   "frage": "Holzkessel: Kesseltemperatur",
+   "gegen_woerter": [
+    "abgas|rauchgas|flue|exhaust|puffer|buffer|r\u00fccklauf|ruecklauf|return|heizkreis|heating circuit|mischer|kollektor|collector|raum|room|aussen|au\u00dfen|outdoor",
+    "gas boiler|gastherme|therme|gas|\u00f6l|oil|brenner|pellet|vitodens|vitocrossal|vitopend|vitoladens|vitorondens|cerapur|ceraclass|logamax|ecotec|atmotec|ecocompact|geminox|vitola|vitogas|cerastar|br\u00f6tje|broetje|gb172|gb192|gb182|gb182i|cgb|wtc|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|chp|warmwasser|hot water|dhw|kamera|camera|smoke|rauchmelder",
+    "dect|steckdose|smart plug|=plug|socket|cpu|prozessor|processor"
+   ]
+  },
+  "kessel.volllast_h": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "h",
+   "pflicht": false,
+   "text": "Holzkessel, Volllaststunden (Z\u00e4hler)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "duration"
+   },
+   "woerter": [
+    "volllast|vollast|full load|fullload"
+   ],
+   "teil": "holzkessel",
+   "art": "waermeerzeuger",
+   "platz": "holzkessel",
+   "feld": "volllast_h",
+   "hilfe": {
+    "art": "zaehler",
+    "beispiel": "9300 Stunden",
+    "nicht": "Anzahl der Starts",
+    "ausweg": "Dein Kessel meldet nur Betriebsstunden? Die gehen auch, dann rechnet die App etwas zu viel W\u00e4rme."
+   },
+   "frage": "Holzkessel: Volllaststunden",
+   "gegen_groesse": [
+    "monat|month|jahr|year|woche|week|gestern|yesterday|heute|today|daily|tag|day|taeglich|t\u00e4glich"
+   ],
+   "gegen_woerter": [
+    "gas boiler|gastherme|therme|gas|\u00f6l|oil|brenner|pellet|vitodens|vitocrossal|vitopend|vitoladens|vitorondens|cerapur|ceraclass|logamax|ecotec|atmotec|ecocompact|geminox|vitola|vitogas|cerastar|br\u00f6tje|broetje|gb172|gb192|gb182|gb182i|cgb|wtc|w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|bhkw|chp|warmwasser|hot water|dhw|kamera|camera|smoke|rauchmelder"
    ]
   },
   "netz.w": {
@@ -4542,6 +5076,9 @@
   "heizkreis_ng": {
    "text": "Heizkreis Nebengeb\u00e4ude am Heizungsregler"
   },
+  "heizkessel": {
+   "text": "Heizkessel oder Fernw\u00e4rme (Brenner, Temperatur, Verbrauch)"
+  },
   "holzkessel": {
    "text": "Holzkessel mit seinen F\u00fchlern (Abgas, Au\u00dfen, Warmwasser)"
   },
@@ -4774,6 +5311,18 @@
      "einheit": "W",
      "text": "elektrische Leistung"
     },
+    "brennt": {
+     "einheit": null,
+     "text": "brennt gerade (an/aus)"
+    },
+    "kessel_c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur im Kessel"
+    },
+    "volllast_h": {
+     "einheit": "h",
+     "text": "Volllaststunden (Z\u00e4hler)"
+    },
     "abgas_c": {
      "einheit": "\u00b0C",
      "text": "Abgastemperatur"
@@ -4876,6 +5425,26 @@
     "c": {
      "einheit": "\u00b0C",
      "text": "Temperatur"
+    },
+    "brennt": {
+     "einheit": null,
+     "text": "der Brenner l\u00e4uft"
+    },
+    "kessel_c": {
+     "einheit": "\u00b0C",
+     "text": "Kesseltemperatur"
+    },
+    "volllast_h": {
+     "einheit": "h",
+     "text": "Betriebsstunden (Z\u00e4hler)"
+    },
+    "verbrauch_kwh": {
+     "einheit": "kWh",
+     "text": "Verbrauch (Z\u00e4hler)"
+    },
+    "verbrauch_m3": {
+     "einheit": "m\u00b3",
+     "text": "Gasz\u00e4hler"
     }
    }
   }
@@ -5924,6 +6493,15 @@
      "text": "hoechstens so viele Holzladungen plant der Plan im Horizont (0 = keine)",
      "anzeige": "H\u00f6chstens so viele Holzladungen in 48 Stunden"
     },
+    "leistung_kw": {
+     "einheit": "kW",
+     "bereich": [
+      3,
+      200
+     ],
+     "text": "Leistung des Holzkessels laut Typenschild (Nennwaermeleistung); damit rechnet die Anzeige aus den Volllaststunden die Waerme und schlaegt die Waerme einer Fuellung vor; der Plan liest sie nicht",
+     "anzeige": "Leistung des Kessels (kW, steht auf dem Typenschild)"
+    },
     "fuehrung": {
      "einheit": "Wort",
      "wort": true,
@@ -6022,6 +6600,39 @@
   "aussen": {
    "art": "umgebung",
    "text": "Au\u00dfenluft"
+  },
+  "heizkessel": {
+   "art": "umgebung",
+   "text": "Heizkessel oder Fernw\u00e4rme",
+   "kennwerte": {
+    "leistung_kw": {
+     "einheit": "kW",
+     "bereich": [
+      2,
+      1000
+     ],
+     "text": "Leistung des Heizkessels laut Typenschild; ohne Zaehler rechnet die Anzeige aus den Betriebsstunden den Verbrauch; der Plan liest sie nicht",
+     "anzeige": "Leistung des Kessels (kW, steht auf dem Typenschild)"
+    },
+    "kwh_je_m3": {
+     "einheit": "kWh",
+     "bereich": [
+      5,
+      15
+     ],
+     "text": "Brennwert mal Zustandszahl laut Gasrechnung; ohne Angabe 10; der Plan liest sie nicht",
+     "anzeige": "Energie je Kubikmeter Gas (kWh, steht auf der Gasrechnung)"
+    },
+    "preis_ct_kwh": {
+     "einheit": "ct/kWh",
+     "bereich": [
+      1,
+      60
+     ],
+     "text": "Preis fuer Gas, Oel, Pellets oder Fernwaerme je kWh; nur fuer die Kosten im Fenster; der Plan liest ihn nicht",
+     "anzeige": "Preis f\u00fcr Gas, \u00d6l, Pellets oder Fernw\u00e4rme (Cent je kWh)"
+    }
+   }
   },
   "heizraum": {
    "art": "umgebung",

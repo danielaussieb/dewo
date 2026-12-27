@@ -74,6 +74,7 @@ def standort_aus_anzeige(anz, KAT):
         for f, r in sorted(R.items()):
             if not isinstance(r, dict):
                 continue
+            r = r['zugeordnet'] if isinstance(r.get('zugeordnet'), dict) else r   # KESSEL_V1: davor steht nur in der Anzeige die Vorlage
             w = r.get('entity_ids') if isinstance(r.get('entity_ids'), list) else r.get('entity_id')
             ws = [x for x in (w if isinstance(w, list) else [w]) if isinstance(x, str) and x]
             if not ws:
@@ -471,13 +472,13 @@ def seite_der_rolle(KAT, rolle, antworten):
     if art == 'verbraucher':   # die gemessenen Geraete haengen am Knoten geraete, nie an einem Platz des Baums
         return (_kern.GERAETE_KNOTEN, '') if antworten.get(_kern.GERAETE_KNOTEN) == 'ja' else (None, 'keine Geraete im Baum')
     pl_baum = _kern.baum(antworten)[0]
-    if not (p in _kern.IMMER or p in pl_baum or art == 'umgebung'):
+    if not (p in _kern.IMMER or p in pl_baum or (_kern.kessel_da(antworten) if p == _kern.KESSEL_PLATZ else art == 'umgebung')):
         return None, 'Platz nicht im Baum'
     if rolle in _kern.stellweg_aus(KAT, antworten):
         return None, 'wird hier nicht gesteuert'
     if e.get('adapter') in (KAT.get('adapter') or {}):
         return _kern.STEUERUNG, ''
-    if art == 'umgebung':
+    if p in _kern.umgebung_plaetze(PL):
         return 'umgebung', ''
     for gid, gpl in _kern.WERTE:
         if p in gpl:
@@ -544,12 +545,22 @@ def aenderungen(KAT, einzeln, name_von):
     def steller(sw, w):
         return _kern.STELLER_TEXT.get(w) or _kern.GRIFF_STELLER_TEXT.get(sw) or _kern.STELLEN_STELLER_TEXT
     A, mehr = [], 0
+    from .basis.hausbild import ANDERE
+    direkt = dict(ANDERE)['strom']   # KESSEL_V1: Strom direkt ist kein Teil des Kessels
+    T_ = {x[1]: x for x in E.get('anders') or [] if isinstance(x, list) and len(x) == 4 and x[0] == 'teil'}
+    dopp = 'andere' in T_ and _kern.KESSEL_PLATZ in T_ and (T_['andere'][3] is None) == (T_[_kern.KESSEL_PLATZ][3] is None)   # KESSEL_V1: derselbe Kessel als Kasten im Bild und mit Messwerten -- eine Zeile
+    if dopp:
+        N_ = str(T_['andere'][3] or T_['andere'][2]).split(' + ')
+        teil(_kern.KESSEL_PLATZ, ' + '.join(n for n in N_ if n != direkt))
+        dopp = direkt not in N_ or 'direkt'
     for x in E.get('anders') or []:
-        if not (isinstance(x, list) and len(x) == 4):
+        if not (isinstance(x, list) and len(x) == 4) or dopp is True and x[:2] == ['teil', 'andere']:
             continue
         art, k, alt, neu = x
+        if dopp == 'direkt' and x[:2] == ['teil', 'andere']:
+            alt, neu = alt and direkt, neu and direkt
         if art == 'teil':
-            z = {'platz': k, 'teil': teil(k, neu or alt), 'was': None, 'alt': None if alt is None else 'vorhanden', 'neu': None if neu is None else 'vorhanden'}
+            z = {'platz': k, 'teil': teil(k, None if dopp and k == _kern.KESSEL_PLATZ else neu or alt), 'was': None, 'alt': None if alt is None else 'vorhanden', 'neu': None if neu is None else 'vorhanden'}
         elif art in ('wert', 'richtung') and (k in K or '/' in k):
             p = (K.get(k) or {}).get('platz') or k.split('/')[0]
             was = _kern.anzeige(KAT, k) if k in K else 'Leistung'

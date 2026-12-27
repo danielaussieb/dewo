@@ -44,7 +44,17 @@ function fehlerText(e) {
   if (f && typeof f === "object") return typeof f.message === "string" && f.message ? f.message : typeof f.code === "string" || typeof f.code === "number" ? "Fehler " + f.code : "unbekannter Fehler";
   return String(f);
 }
+function keineLeitung(e) { return e === 3 || (e && (e.code === 3 || (e.error && e.error.code === 3))) || false; }
 const WORT = { unavailable: "nicht verf\u00fcgbar", unknown: "unbekannt", an: "an", aus: "aus" };
+// OHNE_WERT_V1 (27.12.2026, fremdes Haus: Kacheln "unbekannt" an Urlaub und Strompreis): "unbekannt" heisst hier meist, dass es dazu nichts gibt (kein Urlaub eingetragen,
+// eine Preisquelle, die dieses Haus nicht nutzt); dann steht keine Kachel da. Sichtbar bleibt es, wo die App den Wert braucht: ihre Lebenszeichen, die Geraete, was das Modell
+// des Hauses nennt, und alles, solange das Modell nicht lesbar ist. "Nicht verfuegbar" steht immer da. x: {id, schluessel, st}, modell: das Anzeige-Modell oder null
+export function nieEingetragen(x, modell) {
+  if (x.st.state !== "unknown") return false;
+  if (/^datetime\.\w*urlaub_(ab|bis)(_\d+)?$/.test(x.id)) return true;
+  if (!modell || ["heartbeat", "systemcheck", "geraet"].includes(x.schluessel)) return false;
+  return !JSON.stringify(modell).includes('"' + x.id + '"');
+}
 const FARBE = {
   OK: "var(--success-color, #2e7d32)",
   WARNUNG: "var(--warning-color, #ef6c00)",
@@ -235,6 +245,10 @@ function alterText(sekunden) {
 // meldet HA danach andere Teile (Integration neu geladen oder HA neu gestartet -- HA reicht die Seiten-Info nach, auch an die Karte), laedt sich
 // die Browser-Seite einmal neu. Je Fassung hoechstens einmal (sessionStorage); ohne Speicher gar nicht (keine Schleife).
 const FASSUNG_SCHLUESSEL = "energiesteuerung_fassung";
+// SEITE_NEU_V1 (27.12.2026, fremdes Haus: das Handy zeigte Tage nach dem Update noch die alte Seite): aendert sich die Seiten-Info, setzt HA in der Seitenleiste ein
+// NEUES Element derselben alten Klasse ein, der Setter panel sieht dort nie einen Wechsel. Darum merkt sich das Modul die Fassung, nicht das Element.
+let GELADEN;
+let LETZTES = null;   // STAND_BLEIBT_V1: Plan, Modell und Verlauf des vorigen Elements; HA baut die Seite nach fuenf Minuten im Hintergrund neu
 function fassungSig(panel) {
   const c = (panel && panel.config) || {};
   const t = c.teile || {};
@@ -336,8 +350,8 @@ class EnergiesteuerungPanel extends HTMLElement {
   set panel(wert) {
     this._panel = wert;
     const sig = fassungSig(wert);   // NEUE_FASSUNG_V1
-    if (this._fassung === undefined) this._fassung = sig;
-    else if (sig !== this._fassung) {
+    if (GELADEN === undefined) GELADEN = sig;
+    else if (sig !== GELADEN) {
       this._fassungOffen = sig;   // nie mitten im Anordnen (der Entwurf ginge verloren; Zweitpruefer e2712f): nachgeholt alle 10 s
       if (this._fassungNachholen()) return;
     }
@@ -362,9 +376,12 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._zeichnen();
   }
   disconnectedCallback() {
+    if (this._anzeige && this._anzeige.ok) LETZTES = { modell: Object.assign({}, this._anzeige, this._teile.bild ? { anordnung: this._teile.bild._anordnungRoh || this._anzeige.anordnung || null } : {}), plan: this._plan && this._plan.ok === true ? this._plan : null, zeit: this._teile.zeit ? this._teile.zeit.stand || null : null };   // STAND_BLEIBT_V1
     window.clearInterval(this._uhr);
     window.clearInterval(this._planUhr);
     window.clearTimeout(this._planNochmal);
+    window.clearTimeout(this._modellNochmal);
+    this._modellNochmal = 0;
     if (this._stellt) this._stellt.ruhe();   // STELLJOURNAL_V1
     document.removeEventListener("visibilitychange", this._aufSicht);
     this._uhr = null;
@@ -383,6 +400,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       const satz = this._el("div", "satz", "Teil gestoppt: " + fehlerText(e));
       satz.setAttribute("data-rolle", "satz-" + name);
       if (el.parentNode) el.replaceWith(satz);
+      this._platz[name].box.classList.remove("da");
       this._platz[name].satz = satz;
     }
   }
@@ -452,9 +470,6 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fTage = this._klapp("tage", "Fr\u00fchere Tage", "was die App geregelt hat", this._stelltOrt);
     this._fTage.style.display = "none";
     this._fSteuer = this._klapp("steuerung", "Steuerung", " ", this._steuer);   // PANEL_V9: der Block Steuerung
-    this._wasOrt = this._el("div", "");   // WW_KARTE_V1: zu sehen, sobald der Plan ein Warmwassergeraet nennt (wasser.js)
-    this._fWas = this._klapp("wasser", "Warmwasser", " ", this._wasOrt);
-    this._fWas.style.display = "none";
     this._urlOrt = this._el("div", "");   // URLAUB_ALLE_V1: zu sehen, sobald Home Assistant die zwei Zeiten kennt (urlaub.js)
     this._fUrl = this._klapp("urlaub", "Urlaub", " ", this._urlOrt);
     this._fUrl.style.display = "none";
@@ -466,7 +481,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fLern.style.display = "none";
     const fach = this._el("div", "fach");
     this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Protokoll", fach);
-    seite.append(this._fWas, this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
+    seite.append(this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
     motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
@@ -483,6 +498,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _laden() {
     if (this._geladen || !this._hass || !this._hass.callWS || !this._panel || !this._gebaut) return;
     this._geladen = true;
+    if (!this._plan && LETZTES && LETZTES.plan && Date.now() - Date.parse(LETZTES.plan.um) < PLAN_GILT_MS) this._plan = LETZTES.plan;   // STAND_BLEIBT_V1
     const cfg = this._cfg();
     const teile = cfg.teile || {};
     const basis = cfg.static || "/energiesteuerung_static";
@@ -512,8 +528,8 @@ class EnergiesteuerungPanel extends HTMLElement {
     const wv = teile["wasser.js"];
     if (wv) {   // WW_KARTE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
       import(basis + "/wasser.js?v=" + wv).then((m) => {
-        this._was = new m.Warmwasser({ ort: this._wasOrt, unter: this._fWas.querySelector(".k-unter"), huelle: this._fWas });
-        if (this._plan) this._was.plan(this._plan);
+        this._ww = m;   // SEITE_KOMPAKT_V1: Worte und Kurve fuer die Kachel im Bild und die Zeile unter der Akkukurve
+        this._wasserSetzen();
       }).catch((e) => { this._stand.title = "Warmwasser nicht geladen: " + fehlerText(e); });
     }
     const uv = teile["urlaub.js"];
@@ -617,7 +633,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _menuePunkte() {
     const b = this._teile.bild, h = this._hass || {}, P = [], { L, M, gut } = this._kopfStand(this._appGut);
     if (b && b.hatFenster && b.hatFenster("+planung")) P.push(["planung", "Abwesend und Planung", MENUE_BILD.planung, () => b.fensterAuf("+planung")]);
-    else if (this._fUrl.style.display !== "none") P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
+    else if (this._url && this._url.kann) P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.style.display = ""; this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
     if (L || M.length || (b && b.hatFenster && b.hatFenster("+waechter"))) P.push(["waechter", "W\u00e4chter", MENUE_BILD.waechter, () => this._zustandAuf(), M.length ? String(M.reduce((n, m) => n + 1 + m.mehr, 0)) : gut ? "in Ordnung" : "", M.length ? M[0].art : "ok"]);
     if (b && b.darfAnordnen && b.darfAnordnen()) P.push(["anordnen", "Kacheln anordnen", MENUE_BILD.anordnen, () => b.anordnen()]);
     if (h.user && h.user.is_admin && h.panels && h.panels[EINRICHTEN_PFAD]) P.push(["einrichtung", "Einrichtung", MENUE_BILD.einrichtung, () => this._einrichten("")]);
@@ -751,6 +767,8 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bHuelle.appendChild(el);
     this._bHuelle.style.display = "";
     this._teile.baender = el;
+    el.anzeige = this._teile.bild && this._teile.bild.anzeige;
+    this._wasserSetzen();
     this._teilSetzen("baender", "hass", this._hassTeile());
   }
   _einrichten(wohin) {
@@ -798,15 +816,16 @@ class EnergiesteuerungPanel extends HTMLElement {
 
   _anzeigeHolen() {
     return this._hass.callWS({ type: this._domain() + "/anzeige" })
-      .catch((e) => ({ ok: false, grund: "Anzeige-Modell nicht lesbar (" + fehlerText(e) + ")" }));
+      .catch((e) => (!this._anzeige && keineLeitung(e) && LETZTES && LETZTES.modell && Object.assign({}, LETZTES.modell, { vorrat: true })) || ({ ok: false, weg: keineLeitung(e), grund: "Anzeige-Modell nicht lesbar (" + fehlerText(e) + ")" }));
   }
 
   _teilEinsetzen(name, element, a) {
     if (this._teile[name]) return;
-    if (!a || !a.ok) { this._leer = !!(a && a.fehlt); this._leerDa = this._appDa(); this._leerUm = Date.now(); if (!this._leer) this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._leerZeigen(); this._wartet = true; return; }
+    if (!a || !a.ok) { this._leer = !!(a && a.fehlt); this._leerDa = this._appDa(); this._leerUm = Date.now(); if (!this._leer) this._satz(name, a && a.weg ? "Home Assistant antwortet gerade nicht. Die Seite versucht es von selbst noch einmal." : "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._leerZeigen(); this._wartet = true; if (a && a.weg) this._baldNachholen(); return; }
     if (this._leer) { this._leer = false; this._leerZeigen(); }
     this._modellGilt(a);
     this._modellSig = modellSig(a);
+    if (a.vorrat) this._baldNachholen();   // das Modell des vorigen Elements: gleich nach dem heutigen fragen
     const klasse = customElements.get(element);
     let el = null;
     try {
@@ -823,8 +842,10 @@ class EnergiesteuerungPanel extends HTMLElement {
         el.detailQuelle = { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static",
           js: (cfg.teile || {})["detail.js"] || null };
       }
+      if (name === "zeit" && LETZTES && typeof el.uebernehmen === "function") el.uebernehmen(LETZTES.zeit);
       el.anzeige = a.anzeige;
-      if (name === "zeit") el.plan = this._plan;
+      if (name === "bild") el.wasser = this._ww || null;
+      el.plan = this._plan;
       if (name === "bild" && this._stellt) el.stellt = this._stellt;   // STELLJOURNAL_V1: "Zuletzt gestellt" im Fenster
       el.hass = this._hassTeile();
     } catch (e) {
@@ -833,9 +854,16 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     this._teile[name] = el;
     this._platz[name].satz.replaceWith(el);
+    this._platz[name].box.classList.add("da");   // SEITE_KOMPAKT_V1: das Teil traegt seine Ueberschrift selbst
+    this._wasserSetzen();
     this._zeichnen();
   }
 
+  _baldNachholen() {   // STAND_BLEIBT_V1: das Modell kam nicht an -- nach 5, 15, 45 s noch einmal, nicht erst mit dem Takt
+    if (this._modellNochmal || !((this._modellMal || 0) < PLAN_NOCHMAL_MS.length)) return;
+    this._modellNochmal = window.setTimeout(() => { this._modellNochmal = 0; if (this.isConnected && document.visibilityState === "visible") { if (this._wartet) this._nachholen(); else this._modellNachziehen(); } }, PLAN_NOCHMAL_MS[this._modellMal || 0]);
+    this._modellMal = (this._modellMal || 0) + 1;
+  }
   // Ein voruebergehender Fehler beim Anzeige-Modell (Eintrag laedt neu, Verbindung weg) heilt beim naechsten Takt (Zweitpruefer Nr. 4).
   _nachholen() {
     if (!this._wartet || !this._hass || !this._hass.callWS) return;
@@ -853,6 +881,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (!this._geladen || this._modellSig === undefined || this._modellLaeuft || !this._hass || !this._hass.callWS) return;
     this._modellLaeuft = true;
     this._anzeigeHolen().then((a) => {
+      if (a && a.weg && this._anzeige && this._anzeige.vorrat) this._baldNachholen();   // STAND_BLEIBT_V1: noch keine Leitung
       const sig = a && a.ok ? modellSig(a) : this._modellSig, bild = this._teile.bild;
       if (sig === this._modellSig || (bild && bild._bearbeiten)) return;
       this._modellSig = sig;
@@ -867,6 +896,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   }
 
   _planHolen() {
+    this._modellMal = 0;
     this._nachholen();
     this._modellNachziehen();
     if (!this._hass || !this._hass.callWS) return;
@@ -892,11 +922,19 @@ class EnergiesteuerungPanel extends HTMLElement {
           if (Date.now() - um < PLAN_GILT_MS) p = Object.assign({}, alt, { stumm: p.grund });
           if (versuch < PLAN_NOCHMAL_MS.length && this.isConnected) this._planNochmal = window.setTimeout(() => { if (this._hass && document.visibilityState === "visible") this._planFragen(versuch + 1); }, PLAN_NOCHMAL_MS[versuch]);
         }
+        if (versuch && !r.weg) for (const t of [this._stellt, this._lernt, this._kost]) if (t) t.laden();   // STAND_BLEIBT_V1: die Verbindung ist wieder da, auch der Rest wird nachgeholt
         this._plan = p;
-        this._teilSetzen("zeit", "plan", p);
-        if (this._was) this._was.plan(p);   // WW_KARTE_V1
+        for (const n of ["zeit", "bild", "baender"]) this._teilSetzen(n, "plan", p);
         if (this._url) { this._url.plan(p); if (!versuch) this._url.laden(); }   // URLAUB_ALLE_V1
       });
+  }
+
+  _wasserSetzen() {
+    const B = customElements.get("energiesteuerung-baender");
+    if (!this._ww) return;
+    if (B) B.wasser = this._ww;
+    this._teilSetzen("bild", "wasser", this._ww);
+    if (this._plan) for (const n of ["zeit", "bild", "baender"]) this._teilSetzen(n, "plan", n === "zeit" ? this._plan : Object.assign({}, this._plan));
   }
 
   _lernenFrage() {
@@ -1020,7 +1058,7 @@ class EnergiesteuerungPanel extends HTMLElement {
         " (Standort " + String((this._anzeige.anzeige || {}).standort_md5 || "?").substring(0, 8) + ")");
     }
 
-    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel) && OHNE_KACHEL.indexOf(x.schluessel) < 0 && x.id.indexOf("button.") !== 0).sort((a, b) => {
+    const kacheln = eigene.filter((x) => !nieEingetragen(x, this._anzeige && this._anzeige.ok ? this._anzeige.anzeige : null) && x.schluessel !== "status" && !istSchutz(x.schluessel) && OHNE_KACHEL.indexOf(x.schluessel) < 0 && x.id.indexOf("button.") !== 0).sort((a, b) => {
       const ia = REIHE.indexOf(a.schluessel), ib = REIHE.indexOf(b.schluessel);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
@@ -1634,6 +1672,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .klapp { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(0,0,0,.12)); border-radius: 12px; margin-bottom: 8px; }
       .klapp > summary { cursor: pointer; padding: 12px 14px; font-size: 15px; } .klapp > summary b { font-weight: 600; } .klapp > :not(summary) { margin: 0; padding: 0 14px 14px; }
       .k-unter { margin-left: 8px; font-size: 13px; color: var(--secondary-text-color); } .klapp .sj-karte { border: 0; padding: 0; } .fach .teil { margin: 0 0 14px; }
+      .teil-zeit.da > h2 { display: none; }
       .teil h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; color: var(--secondary-text-color); }
       .satz { padding: 12px 16px; background: var(--card-background-color, #fff); border-radius: 12px;
         border: 1px dashed var(--divider-color, rgba(0,0,0,.2)); font-size: 15px; }
@@ -1694,4 +1733,4 @@ class EnergiesteuerungPanel extends HTMLElement {
 
 if (!customElements.get("energiesteuerung-panel")) {
   customElements.define("energiesteuerung-panel", EnergiesteuerungPanel);
-}
+} else fassungNeuLaden(import.meta.url);   // SEITE_NEU_V1: HA hat eine neue panel.js geladen, gezeigt wird noch die alte Klasse -- so kommt auch eine Seite nach, die SEITE_NEU_V1 selbst noch nicht kennt

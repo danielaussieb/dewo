@@ -599,6 +599,13 @@ async def _haus(hass, dazu=None):
         H['pv']['pv']['heute'] = await _pv_heute(hass, st['kennwerte']['pv']) if H['pv']['pv']['quelle'] == 'app' else None
     from .basis import hausbild as _hb
     for x in st.get('nur_gezeigt') or () if st.get('ok') else ():   # Pelletkessel, Solarthermie ...: ohne Messwert, aber angegeben -- sie fehlen sonst, als waeren sie verlorengegangen
+        if isinstance(x, dict) and x.get('id') == 'andere' and 'heizkessel' in H:   # KESSEL_V1: derselbe Kessel, jetzt mit Messwerten -- eine Zeile
+            T = [t for t in _hb.heutig(str(x.get('name') or '')).split(' + ') if t]
+            K_ = ' + '.join(t for t in T if t != 'Strom direkt')
+            H['heizkessel'].update({'name': K_} if K_ else {}, grund=_hb.heutig(x.get('grund')))
+            if 'Strom direkt' not in T:
+                continue
+            x = dict(x, name='Strom direkt')
         if isinstance(x, dict) and x.get('id') not in H and x.get('id') not in ('haus', 'dusche') and x.get('name'):
             H[x['id']] = {'platz': x['id'], 'name': _hb.heutig(x['name']), 'werte': [], 'grund': _hb.heutig(x.get('grund'))}
     if st.get('ok') and _bwwp_offen(st):
