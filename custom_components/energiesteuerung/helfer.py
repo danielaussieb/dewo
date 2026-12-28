@@ -101,20 +101,21 @@ def _quelle_pruefen(hass, quelle, einheiten, art):
     return s
 
 
-async def tageszaehler(hass, quelle, name, schon_taeglich=False):
+async def tageszaehler(hass, quelle, name, schon_taeglich=False, ohne_null=False):
     """Gesamtzaehler -> taeglicher Zaehler in kWh. Eine Quelle in Wh bekommt zuerst einen Template-Sensor in kWh (Wert / 1000), der Tageszaehler
     zaehlt dann ihn (utility_meter uebernimmt die Einheit der Quelle; pv.heute_kwh verlangt kWh). Ergebnis {'entity', 'neu'}.
     HELFER_V2 schon_taeglich=True: die Quelle ist schon ein Tageszaehler (setzt sich um Mitternacht selbst zurueck, z. B. Fronius energy_day,
-    OpenDTU YieldDay), nur in Wh -- dann nur der Template-Sensor in kWh, kein utility_meter. Eine solche Quelle in kWh braucht keinen Helfer (Fehler)."""
+    OpenDTU YieldDay), nur in Wh -- dann nur der Template-Sensor in kWh, kein utility_meter. Eine solche Quelle in kWh braucht keinen Helfer (Fehler).
+    GESAMT_TAG_V1 ohne_null=True: mancher Zaehler meldet nach einem Neustart kurz 0; ohne den Template-Sensor davor zaehlte danach sein ganzer Stand als Ertrag von heute."""
     if not HELFER:
         raise HelferFehler('aus')
     async with _SPERRE:
-        s = _quelle_pruefen(hass, quelle, ('Wh',) if schon_taeglich else ('kWh', 'Wh'), 'Tageszaehler')
+        s = _quelle_pruefen(hass, quelle, ('Wh',) if schon_taeglich else ('kWh', 'Wh', 'MWh'), 'Tageszaehler')
         angelegt = []
         try:
             q = quelle
-            if s.attributes.get('unit_of_measurement') == 'Wh':
-                v = _vorlage_kwh(quelle)
+            if ohne_null or s.attributes.get('unit_of_measurement') != 'kWh':
+                v = _vorlage_kwh(quelle, s.attributes.get('unit_of_measurement'), ohne_null)
                 q = _gleich(hass, TEMPLATE, lambda o: o.get('template_type') == 'sensor' and o.get('state') == v)
                 if not q:
                     e = await _anlegen(hass, TEMPLATE, [{'next_step_id': 'sensor'},
@@ -150,10 +151,10 @@ def _merken(hass, quelle, ids, entity):
         hass.data.setdefault(EBEN, []).append({'quelle': quelle, 'ids': list(ids), 'entity': entity, 'um': time.monotonic()})
 
 
-async def wegraeumen(hass, quellen=(), entwurf=None):
+async def wegraeumen(hass, quellen=(), entwurf=None, wahl=None):
     """HELFER_WEG_V1: die Tageszaehler, die diese Einrichtung eben angelegt hat und die nun niemand braucht, gehen wieder -> [entity]. Es bleiben die aus quellen (die Wahl des
-    Menschen) und alles, was es vorher gab. entwurf: die Einrichtung ist fertig -- was darin steht, bleibt fuer immer, der Rest geht. Ein Fehler haelt die Einrichtung nie an."""
-    weg, text = [], json.dumps(entwurf) if entwurf is not None else ''
+    Menschen), die schon in wahl stehen, und alles, was es vorher gab. entwurf: die Einrichtung ist fertig -- was darin steht, bleibt fuer immer, der Rest geht. Ein Fehler haelt die Einrichtung nie an."""
+    weg, text = [], json.dumps(entwurf if entwurf is not None else wahl)
     async with _SPERRE:
         L = hass.data.get(EBEN) or []
         for g in list(L):
@@ -172,8 +173,8 @@ async def wegraeumen(hass, quellen=(), entwurf=None):
     return weg
 
 
-def _vorlage_kwh(quelle):
-    return "{%% set v = states('%s') %%}{{ (v | float / 1000) if is_number(v) else none }}" % quelle
+def _vorlage_kwh(quelle, einheit='Wh', ohne_null=False):
+    return "{%% set v = states('%s') %%}{{ (v | float%s) if is_number(v)%s else none }}" % (quelle, {'MWh': ' * 1000', 'kWh': ''}.get(einheit, ' / 1000'), ' and v | float > 0' if ohne_null else '')
 
 
 def _vorlage(quelle, faktor):

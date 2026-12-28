@@ -247,6 +247,8 @@ async def weiter(hass, s, werte):
     r = await s.verwalter.async_configure(s.flow_id, werte)
     if r['type'] is FlowResultType.CREATE_ENTRY and getattr(flow, 'handys', None) is not None:
         r = dict(r, handys=flow.handys)   # danach gibt es den Flow nicht mehr
+    if r['type'] is FlowResultType.CREATE_ENTRY and getattr(flow, 'gespeichert', None):
+        r = dict(r, gespeichert=flow.gespeichert)
     if r['type'] is FlowResultType.ABORT and r.get('reason') in ABGELEHNT and seite['step_id'] not in NACH_SCHREIBEN:
         # der Verwalter hat den Flow beendet: derselbe Flow, mit dem Stand von eben, geht wieder an seinen Platz
         stand_legen(flow, stand, seite)
@@ -393,6 +395,8 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         return _fuellen(t, ph)
     art = r['type'].value
     aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'tiefe': len(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
+    if sid == 'kachel':   # EIGENE_KACHEL_V1: um welche Kachel es geht; die Seite merkt sich Eingaben je Kachel
+        aus['fuer'] = getattr(s.flow, '_fuer', '') or 'neu'
     if r['type'] in SEITE and hasattr(s.flow, 'fortschritt'):   # FORTSCHRITT_V1
         try:
             aus['seite'] = s.flow.fortschritt(sid, [x[1].get('step_id') for x in s.vorher])
@@ -460,7 +464,7 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         aus.update(grund=r.get('reason'), titel='', text=text('abort.%s' % r.get('reason')) or r.get('reason'), ende=True, name=(ph or {}).get('name'))
     elif r['type'] is FlowResultType.CREATE_ENTRY:
         h = r.get('handys')   # ohne H\u00e4kchen gespeichert: sagen, was das heisst
-        aus.update(ende=True, titel='', text='Gespeichert.' if h is None else 'Gespeichert. Nachrichten gehen an: %s.' % _handys(h) if h else 'Gespeichert, ohne Handy. Nachrichten der App stehen dann nur in Home Assistant.')
+        aus.update(ende=True, titel='', text=r.get('gespeichert') or 'Gespeichert.' if h is None else 'Gespeichert. Nachrichten gehen an: %s.' % _handys(h) if h else 'Gespeichert, ohne Handy. Nachrichten der App stehen dann nur in Home Assistant.')
     return aus
 
 
@@ -566,7 +570,7 @@ async def _haus(hass, dazu=None):
     st = await _op.standort_holen(hass)
     S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True, KAT=KAT)
     f = _op.OptionenFlow()
-    f._an = {'KAT': KAT, 'S': S}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
+    f._an = {'KAT': KAT, 'S': S, 'ww_kessel': f._ww_kessel(S, st)}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
     R, teil = f._an_rollen()       # noqa: SLF001
     Z, H = _cf.zustaende(hass), {}
     for k in R:
@@ -721,7 +725,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         s_ = ((((k.data or {}).get('schutz') or {}).get('stellwege') or {}).get(x['stellweg'])) or {}
         G.append({'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': _op.umschalten(k.data, x), 'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
                   'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'gruppe': _teile.geraet_gruppe(x.get('block')), 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
-                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else [], 'heizt': _satz.ist_elektroheizung(x.get('block'))})
+                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies, _prog.smart(hass, x['block'].get('schalten'))) if isinstance(x.get('block'), dict) else [], 'heizt': _satz.ist_elektroheizung(x.get('block'))})
     if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
         T = (await _op.schalt_test_holen(hass)).get('tests')
         for g in G:

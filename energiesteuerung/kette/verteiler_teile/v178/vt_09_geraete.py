@@ -907,6 +907,16 @@ def _gt_popup_zeilen(out, g, e, belegt):
     return L
 
 
+def _gt_export_ohne(E, out):
+    """APP_ERWARTUNG_V1 -> der Ueberschuss je Viertel ohne die Laeufe der angemeldeten Geraete, die schon im Plan stehen (vt_06 _app_fest): sonst naehme sich ein Lauf die eigene Sonne weg und
+    spraenge von Plan zu Plan. Alle, nicht nur dieses: was die anderen nehmen, traegt _gt_einmal_alle selbst in belegt ein. Aus dem Netz oder dem Akku kam, was die Sonne nicht deckte. Rein."""
+    R = out['R']; ex = [float(x) for x in R['export']]; L = [d for d in (E.get('_app_fest') or {}).values() if d]
+    for k, t in enumerate(out['q'] if L else ()):
+        x = sum(d.get(int(t.timestamp()), 0.0) for d in L)
+        if x > 0: ex[k] += x if ex[k] > 0 else max(0.0, x - float(R['netz'][k]) - float(R['akku_aus'][k]))
+    return ex
+
+
 def _gt_einmal(E, out, a, g, anm, belegt=None):
     """EINMAL_PLAN_V1: die Zeilen eines Geraets start_planen mit Anmeldung anm -> [Zeile, ...]. Rein (bis auf die Uhr des Plans).
     TEILEN_V1 (V151): belegt (Liste je Viertel, kWh) -- die PV, die schon ein anderes angemeldetes Geraet nimmt; der gewaehlte Lauf traegt sich ein.
@@ -929,34 +939,41 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
     if not dauer > 0 or kwh < 0:
         raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
     lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))
-    e_q = kwh / lq
+    eig = (E.get('_app_fest') or {}).get(g.get('stellweg')) or {}   # APP_ERWARTUNG_V1: steht der Lauf schon im Plan, rechnet auch die Wahl mit seiner Form
+    form = [x for _t, x in sorted(eig.items())] if len(eig) == lq and sum(eig.values()) > 0 else [1.0] * lq
+    e_q = [x * kwh / sum(form) for x in form]
     frist = echt_plus(fb, -dauer)
     opt = _gt_optimierung()
     ev = float(P.get('einspeisung_eur') or 0.0)
-    best = None
+    best = None; je = {}; ueb = _gt_export_ohne(E, out)
     for j in _gt_fenster_wahl(g, [j for j in range(n - lq + 1) if j == 0 or q[j] <= frist], q, lq):   # FENSTER_WAHL_V1
         kosten = netz = 0.0
         for k in range(j, j + lq):
-            ex_ = max(0.0, float(R['export'][k]) - (belegt[k] if belegt is not None else 0.0)); pv = min(e_q, ex_)
-            rest = e_q - pv
+            ex_ = max(0.0, ueb[k] - (belegt[k] if belegt is not None else 0.0)); pv = min(e_q[k - j], ex_)
+            rest = e_q[k - j] - pv
             kosten += (pv * ev if out.get('einsp') is None else einsp_entgang(out['einsp'], k, ex_, pv)) +   \
                 rest * float(pr[k]) / 100.0
             netz += rest
         m = (round(netz, 6), round(kosten, 6)) if opt == 'netz' else (round(kosten, 6),)
+        je[j] = (m, j, kosten)
         if best is None or m < best[0]:
-            best = (m, j, kosten)
+            best = je[j]
+    if eig and belegt is not None and best is not None:   # der angesagte Start bleibt, solange ein anderer nicht deutlich besser ist (wie in der gemeinsamen Rechnung)
+        t_ = _gem_ansage(g.get('stellweg'), jetzt, anm.get('seit'), anm.get('frist_ab')); alt_ = None if t_ is None else je.get(int((t_ - q0.timestamp()) // 900))
+        if alt_ is not None and alt_[0][0] <= best[0][0] + (0.1 * kwh if opt == 'netz' else GER_MIN_GEWINN_EUR):
+            best = alt_
     zus = lambda st_, en_, ko_: {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': None if ko_ is None else round(ko_, 2)}   # noqa: E731
     if best is None or frist < q0:   # die Frist ist schon vorbei (oder kein Viertel passt): ab jetzt
         en = max(fb, echt_plus(q0, 15))
         if belegt is not None:   # TEILEN_V1 (Zweitpruefer 20.12.): auch der Lauf ab jetzt nimmt seine PV aus dem Ueberschuss
             for k in range(0, min(n, lq)):
-                belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
+                belegt[k] += min(e_q[k], max(0.0, ueb[k] - belegt[k]))
         return [{'ab': iso(q0), 'bis': iso(en), 'wort': 'gern', 'zusatz': zus(q0, echt_plus(q0, dauer), None),
                  'grund': 'Frist: Start jetzt, fertig bis %s' % fb.strftime('%H:%M')}]
     _m, j, ko = best
     if belegt is not None:   # TEILEN_V1: dieser Lauf nimmt seine PV aus dem Ueberschuss
         for k in range(j, min(n, j + lq)):
-            belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
+            belegt[k] += min(e_q[k - j], max(0.0, ueb[k] - belegt[k]))
     st_ = q[j]
     en_ = echt_plus(st_, dauer)
     Z = zus(st_, en_, ko)

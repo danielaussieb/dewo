@@ -23,7 +23,7 @@ const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite
 // TEILE_V1 (25.12.2026, Ansage des Nutzers "das ganze Menue braucht klarere Strukturen und Status"): vorn steht jeder Teil der Anlage mit genau einem Zustand (teile.py), darunter, was fuers ganze Haus gilt.
 // Ein Punkt, der hier fehlt, steht unter "Regeln und Ziele"
 const WERT_SEITEN = [...ETAPPEN[2][1], "tarif"];
-const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "uebernehmen"]]];
+const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "kacheln", "kacheln_namen", "uebernehmen"]]];
 const ganzVon = (id) => (GANZ.find((b) => b[2].includes(id.split("|")[0])) || GANZ[0])[0];
 const ZEICHEN = { fertig: ["ok", "\u2713"], fehlt: ["w", "!"], neu: ["neu", "\u25cf"], aus: ["leer", "\u2013"] };
 const NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u || null);
@@ -32,7 +32,7 @@ const WEG4 = ["Angaben", "\u00dcbernehmen", "Testen", "L\u00e4uft"];   // EIN_AB
 const plural = (n, eins, viele) => (n === 1 ? eins : n + " " + viele);
 const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " und " + L[L.length - 1]);
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
-  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist" };
+  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist", kacheln: "Zisterne, R\u00e4ume und was dein Haus sonst noch hat", kacheln_namen: "Zum Beispiel \u201eBalkon\u201c statt \u201eZusatz-PV\u201c" };
 
 const WW_WP = (h) => (h.grund || "").startsWith("um ihn k\u00fcmmert sich");   // der Warmwasserspeicher geh\u00f6rt zur Warmwasser-W\u00e4rmepumpe
 const FRAGE = "Welches Ger\u00e4t?";
@@ -60,8 +60,8 @@ const NEBENBEI = [
   [/^H\u00f6chstens am Tag/, "Mehr Strom gibt ihm die App an einem Tag nicht, auch wenn die Sonne scheint."],
 ];
 const TITEL_FRAGT = ["modus", "anlage_teil", "anlage_schalten", "geraet_wahl", "user"];   // hier fragt die Ueberschrift selbst
-const WAEHLT = ["anlage_teil", "anlage_schalten", "anlage_wert", "anlage_angaben_wahl", "einstellungen", "tests"];   // hier wird nur ausgesucht: keine Eingabe, die verloren gehen koennte
-const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
+const WAEHLT = ["kacheln", "anlage_teil", "anlage_schalten", "anlage_wert", "anlage_angaben_wahl", "einstellungen", "tests"];   // hier wird nur ausgesucht: keine Eingabe, die verloren gehen koennte
+const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc", "kachel", "kacheln_namen"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
 
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
@@ -69,7 +69,7 @@ const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege ander
   [/Separate several periods with a comma: [\d:, -]+\. Quarter hours only\./g, "Quarter hours only."],
   [/Ab jetzt rechnet die App mit deinem Haus\./g, "Nach dem \u201e\u00dcbernehmen\u201c rechnet die App mit deinem Haus."],
   [/ Genauer geht es in Grad am Kompass[^.]*\./g, ""], [/ \(Ziel \u201enach Preis\u201c\)/g, ""],
-  [/, nichts vorgew\u00e4hlt\./g, "."], [/ \(bis 1000\)/g, ""], [/: Temperatur am Kesself\u00fchler/g, ": Temperatur"],
+  [/, nichts vorgew\u00e4hlt\./g, "."], [/ \(bis 1000\)/g, ""], [/Au\u00dfen(luft)?: Temperatur am Kesself\u00fchler/g, "Au\u00dfentemperatur"], [/: Temperatur am Kesself\u00fchler/g, ": Temperatur laut Heizkessel"],   // wie das Feld (ANDERS), sonst findet der Hinweis sein Feld nicht
   [/\bauf OK\b/g, "auf \u201eWeiter\u201c"],
   [/Noch leer\. Zum \u00dcberspringen noch einmal auf den Knopf unten tippen\./g, "Noch leer. Zum \u00dcberspringen " + NOCHMAL + "."],   // der Knopf heisst dann so
   [/dr\u00fccke (?:unten )?noch einmal auf den Knopf(?: unten)?/g, NOCHMAL], [/(: |, |und )noch einmal auf den Knopf unten/g, "$1" + NOCHMAL],
@@ -77,6 +77,7 @@ const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege ander
   [/Konfigurieren \u2192 Anlage \u00e4ndern \u2192 \u201e?([^\u201e\u201c.\u2192\n]+?)\u201c?\./g, "in der \u00dcbersicht unter \u201e$1\u201c."],
   [/\u201e?Konfigurieren\u201c? \u2192 \u201e?Entwurf der Einrichtung \u00fcbernehmen\u201c?/g, "in der \u00dcbersicht \u201e\u00dcbernehmen\u201c"],
   [/(unter )?\u201e?(?:Konfigurieren|Anlage \u00e4ndern)\u201c? \u2192 \u201e?(Ger\u00e4te|Zug\u00e4nge der App|Anlage \u00e4ndern|Angaben zum Haus|Solar-Prognose|Ziele des Hauses)\u201c?/g, "in der \u00dcbersicht unter \u201e$2\u201c"],
+  [/unter \u201eAnlage \u00e4ndern\u201c bei \u201eevcc direkt verbinden\u201c/g, "in der \u00dcbersicht unter \u201eMeldungen und Zug\u00e4nge \u2192 evcc direkt verbinden\u201c"],   // AUTO_EVCC_V1
   [/Unter in der \u00dcbersicht unter/g, "In der \u00dcbersicht unter"], [/\u201eAnlage \u00e4ndern\u201c/g, "\u201eDein Haus\u201c"],
   [/ unter Konfigurieren\b/g, " in der \u00dcbersicht"], [/ \(siehe oben\)/g, ""], [/In Klammern steht, was m\u00f6glich ist\.[ \t]*/g, ""],
   [/unter \u201eSensor austauschen\u201c( beim Strompreis)?/g, "unter \u201eDein Haus\u201c beim jeweiligen Teil"], [/Jetzt kannst du das Ger\u00e4t einschalten\./g, "Jetzt kannst du die Automatik einschalten."], [/Vorgaben an evcc/g, "Autoladen abstimmen"],
@@ -307,7 +308,7 @@ export function verteilen(text, felder) {   // "- **Antwort**: Erklaerung" an di
   const O = {}, N = {}, rest = [];
   let pruefen = false;
   for (const f of felder || []) {
-    N[einfach(teilen(f.titel || "")[0])] = N[einfach(f.titel || "")] = f;
+    N[einfach(teilen(f.titel || "")[0])] = N[einfach(f.titel || "")] = N[einfach(wege(f.titel || ""))] = f;   // der Text ging schon durch wege()
     if (f.selector && f.selector.select) for (const o of opt(f)) (O[einfach(o.label)] = O[einfach(o.label)] || []).push([f, o.value]);
   }
   for (const z of String(text || "").split("\n")) {
@@ -323,7 +324,8 @@ export function verteilen(text, felder) {   // "- **Antwort**: Erklaerung" an di
   }
   return rest.join("\n").split(/\n\s*\n/).filter((x) => !/^(Noch ohne Angabe:|Als Zahl eintragen:|\u201e\(Pflicht\)\u201c muss gef\u00fcllt sein.*)\s*$/.test(x.trim())).join("\n\n");
 }
-const blatt = (r) => r.schritt + "|" + (r.felder || []).map((f) => f.name).join("|");   // eine Seite: derselbe Schritt kann mehrere haben (Dein Haus)
+const schrittVon = (r) => r.schritt + (r.fuer ? "#" + r.fuer : "");   // derselbe Schritt fuer ein anderes Ding (eine andere eigene Kachel) ist eine andere Frage
+const blatt = (r) => schrittVon(r) + "|" + (r.felder || []).map((f) => f.name).join("|");   // eine Seite: derselbe Schritt kann mehrere haben (Dein Haus)
 const LEISTUNG = /^Leistung( aller zusammen| Stufe 1)? \(W\)$/;
 const leer = (v) => v === "" || v === null || v === undefined || (Array.isArray(v) && !v.length);
 // FELD_LEER_V1 (26.12.2026, Nutzer: "ich kann nur eine andere nehmen, aber nicht das Feld leer bekommen"): ein freiwilliges Feld laesst sich sichtbar wieder leeren. Mit "default" gilt leer als die Vorgabe
@@ -340,7 +342,9 @@ const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Text mit **fett**, Listen und Tabellen -> Knoten (nie HTML aus der Fremde)
 export function absaetze(t) {
   const F = document.createDocumentFragment();
-  const zeile = (e, s) => { s.split(/\*\*(.+?)\*\*/).forEach((x, i) => { if (x) e.append(i % 2 ? el("b", "", x) : x.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`/g, "")); }); return e; };
+  const link = (w, u) => { const a = el("a", "", w); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };   // AUTO_EVCC_V1: nur https, alles andere bleibt Text
+  const worte = (x) => x.split(/(\[[^\]]+\]\([^)]*\))/).filter((t) => t).map((t) => { const m = /^\[([^\]]+)\]\(([^)]*)\)$/.exec(t); return !m ? t.replace(/`/g, "") : /^https:\/\/[^\s"'<>]+$/.test(m[2]) ? link(m[1], m[2]) : m[1]; });
+  const zeile = (e, s) => { s.split(/\*\*(.+?)\*\*/).forEach((x, i) => { if (x) e.append(...(i % 2 ? [el("b", "", x)] : worte(x))); }); return e; };
   for (const block of String(t || "").split(/\n\s*\n/)) {
     let liste = null, tab = null, p = null;
     const warn = /^\s*<ha-alert[^>]*>([\s\S]*?)<\/ha-alert>\s*$/.exec(block);
@@ -405,7 +409,7 @@ ol.mit span{min-height:0}ol.mit span.da{border-image:linear-gradient(to right,va
 ol.klein{margin:0;gap:10px}ol.klein li{flex:0 1 auto}ol.klein button{border:0;font-size:13px;padding:0}nav .vor{justify-content:center}
 .blatt{flex:1;overflow:auto;padding:26px 28px}.blatt>div{max-width:660px;margin:auto}
 h3{font-size:26px;font-weight:500;line-height:1.2;margin:0 0 8px;text-wrap:balance}h3:focus{outline:none}h3 .link{font-size:16px;margin-left:4px}.namefeld input{font-size:22px;font-weight:500}
-.ein,.ein p{color:var(--mut)}p{margin:0 0 12px}.ein{margin-bottom:18px}.ein b{color:var(--ink);font-weight:500}ul{margin:0 0 12px;padding-left:20px}
+.ein,.ein p{color:var(--mut)}p{margin:0 0 12px}.ein{margin-bottom:18px}.ein b{color:var(--ink);font-weight:500}.ein a,.weich a,.gut a,.nein a,.hilfe a{color:var(--ptx);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}ul{margin:0 0 12px;padding-left:20px}
 .k{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
 button.k{display:flex;gap:14px;align-items:flex-start;min-height:52px}button.k:hover{border-color:var(--pri)}button.k.an{border:2px solid var(--pri);padding:13px 15px;background:var(--soft)}
 .r{width:22px;height:22px;border-radius:50%;border:2px solid var(--mut);flex:none;margin-top:1px}.an .r{border:7px solid var(--pri)}
@@ -671,10 +675,12 @@ class Einrichtung extends HTMLElement {
     const suchT = location.search || this._ziel || "", such = new URLSearchParams(suchT), rolle = !this._ort && such.get("rolle"), ziel = !this._ort && such.get("teil");   // aus dem Schema: gleich zu diesem Wert
     const j = rolle ? this._u.haus.findIndex((h) => h.werte.some((w) => w.rolle === rolle)) : -1;
     const kachel = !this._ort && (such.get("platz") || such.get("geraet")), bereit = !this._u.neu && !this._u.fehler;   // ZAHNRAD_ZIEL_V1: aus dem Fenster einer Kachel
-    if (rolle || ziel || kachel) history.replaceState(history.state, "", location.pathname);
+    const punkt = !this._ort && bereit && (this._u.mehr || []).find((m) => m.id === such.get("punkt"));   // EIGENE_KACHEL_V1: aus dem Fenster einer eigenen Kachel
+    if (rolle || ziel || kachel || punkt) history.replaceState(history.state, "", location.pathname);
     this._ziel = this._u.fehler && (rolle || ziel || kachel) ? suchT : null;   // noch keine Antwort: beim naechsten Versuch dorthin
     if ((j >= 0 || (ziel || kachel) && bereit) && RUHT.jetzt) { const h = RUHT.jetzt; RUHT.jetzt = null; RUHT.spaeter = [h, ...RUHT.spaeter.filter((x) => x.ort.schluessel !== h.ort.schluessel)].slice(0, 12); this._fachSchreiben(); this._uebersicht(); }   // was sonst noch angefangen ist, liegt dann oben in der Uebersicht
     if (j >= 0) { this._haus(j); this._wertAendern(j, this._u.haus[j].werte.find((w) => w.rolle === rolle)); return; }
+    if (punkt) { this._punktZeile(punkt).tun(); return; }
     if (kachel && bereit && this._zuKachel(such.get("platz"), such.get("geraet"), such.get("voraus"))) return;
     if (ziel && ziel !== "*" && bereit && (ziel[0] === "*" || ziel === "automatiken" || (this._u.teile || []).some((x) => x.id === ziel))) { this._teil(ziel === "automatiken" ? "*autos" : ziel); if (this._ort) return; }   // von "Strom + Waerme": gleich zu allen Automatiken
     if (!this._ort && RUHT.jetzt && await this._weitermachen(RUHT.jetzt)) return;
@@ -907,7 +913,7 @@ class Einrichtung extends HTMLElement {
     if (p.flaechen.length) I.append(el("div", "k liste1", ...p.flaechen.map((f) => {
       const z = this._reihe(f.name, f.text + (f.wr ? " \u00b7 " + f.wr : ""), null, "", los(f.id));
       if (f.schnee) z.querySelector(".txt").append(el("small", "", f.schnee));   // PV_SCHNEE_V1
-      if ((f.mess || []).length === 1) { const v = el("span", "wert"); v.dataset.e = f.mess[0]; z.querySelector(".winkel").before(v); }
+      if ((f.mess || []).length) { const v = el("span", "wert"); v.dataset[f.mess.length > 1 ? "summe" : "e"] = f.mess.join(" "); z.querySelector(".winkel").before(v); }
       return z;
     })));
     if (p.mehr) I.append(knopf("k", los("neu"), el("span", "txt", el("b", "", "Fl\u00e4che hinzuf\u00fcgen"), p.flaechen.length ? null : el("small", "", "Leistung, Neigung und Richtung deiner Module. Daraus rechnet die App die Solar-Prognose"))));
@@ -1281,7 +1287,7 @@ class Einrichtung extends HTMLElement {
     const ez = [...ein.children].find((p) => p.textContent.trim() === "Einzelheiten");
     if (ez) { const d = el("details", "", el("summary", "", "Einzelheiten")); while (ez.nextSibling) d.append(ez.nextSibling); ez.replaceWith(d); }
     const ps = [...ein.children];
-    if (r.art === "form" && !["satz", "bild", "abschluss", "stellweg_test"].includes(r.schritt) && (r.schritt !== "uebernehmen" || o.erst) && !Object.keys(r.fehler || {}).length && ein.textContent.length > 230) {   // der Anfang reicht meist
+    if (r.art === "form" && !["satz", "bild", "abschluss", "stellweg_test", "evcc"].includes(r.schritt) && (r.schritt !== "uebernehmen" || o.erst) && !Object.keys(r.fehler || {}).length && ein.textContent.length > 230) {   // der Anfang reicht meist
       const p1 = ps[0], j = p1.tagName === "P" && p1.children.length === 0 ? p1.textContent.search(/[.!?] (?=[A-Z\u00c4\u00d6\u00dc\u201e])/) : -1, rest = el("div");
       if (j > 0 && p1.textContent.length > 230) { rest.append(el("p", "", p1.textContent.slice(j + 2))); p1.textContent = p1.textContent.slice(0, j + 1); }
       rest.append(...ps.slice(r.schritt === "preis_app" || /:$/.test(p1.textContent.trim()) ? 2 : 1)); rest.hidden = true;   // dort sagt erst der zweite Absatz, was einzutragen ist. LISTE_DAZU_V1: nach einem Doppelpunkt ("Das \u00e4ndert sich:") bleibt die Liste stehen
@@ -1472,7 +1478,7 @@ class Einrichtung extends HTMLElement {
   }
   _gemerkt(f) {   // -> Wert | undefined; nur, wenn die Seite dieselbe Frage mit derselben Vorgabe stellt
     if (this._ort.r.schritt === "bild") return undefined;   // nach einer Aenderung am Bild gilt die Frage neu
-    const s = f.selector && f.selector.select, vorn = this._ort.schluessel + "|" + this._ort.r.schritt + "|";
+    const s = f.selector && f.selector.select, vorn = this._ort.schluessel + "|" + schrittVon(this._ort.r) + "|";
     if (WAEHLT.includes(this._ort.r.schritt)) return undefined;   // hier wird nur ausgesucht, worum es geht
     let M = this._merk.get(this._ort.schluessel + "|" + blatt(this._ort.r));
     if (!(M && f.name in M) && (s || (f.selector || {}).entity)) M = [...this._merk].reverse().filter(([k, x]) => k.startsWith(vorn) && f.name in x).map((x) => x[1])[0];   // dieselbe Frage stand schon da, nur mit anderen daneben (eine Antwort davor wurde geaendert)
@@ -1639,7 +1645,7 @@ class Einrichtung extends HTMLElement {
     const still = (f) => (r.still || []).includes(f.name) && !(r.fehler || {})[f.name] && !leer(vorgabe(f));
     for (const f of F.filter(still)) this._felder.push({ f, anfang: vorgabe(f), wert: () => vorgabe(f), roh: () => vorgabe(f), pruefen: () => "", fehler: () => {} });   // belegt und hier ohne Wirkung: geht mit, wird nicht gefragt
     F = F.filter((f) => !still(f));
-    const weg = r.schritt === "anlage_flaeche" ? F.find((f) => (f.selector || {}).boolean) : null; F = F.filter((f) => f !== weg);
+    const weg = r.schritt === "anlage_flaeche" || r.schritt === "kachel" ? F.find((f) => (f.selector || {}).boolean && (r.schritt !== "kachel" || f.name === "entfernen")) : null; F = F.filter((f) => f !== weg);
     const fort = F.find((f) => /^Danach die fortgeschrittenen/.test(f.titel)); F = F.filter((f) => f !== fort);   // kein Haken, der den Knopf umdeutet: ein eigener Weg
     const bauen = (f, ort, drin) => {
       if (f.type === "expandable") {
@@ -1682,7 +1688,7 @@ class Einrichtung extends HTMLElement {
     }
     for (const f of F) if (!gem(f) && !einmal(f) && !neben(f) && !regler(f) && !selten(f) && !teile(f) && !dabei(f)) bauen(f, I, null);
     if (/^(anlage_)?dach(_wr)?$|^anlage_(flaeche|wr)$/.test(r.schritt)) this._nameOben((r.fehler || {}));
-    if (weg) I.append(this._zweimal(() => this._weiter(Object.assign(this._vorwerte(r.felder), { [weg.name]: true })), "Fl\u00e4che entfernen", "Wirklich entfernen?"));   // PV_JE_FLAECHE_V1
+    if (weg) I.append(this._zweimal(() => this._weiter(Object.assign(this._vorwerte(r.felder), { [weg.name]: true })), r.schritt === "kachel" ? "Kachel entfernen" : "Fl\u00e4che entfernen", "Wirklich entfernen?"));   // PV_JE_FLAECHE_V1
     zu(dabei, "Schon gefunden: " + F.filter(dabei).map((f) => feldName(f.titel).name).join(", "));
     if (fort) I.append(knopf("link", () => this._weiter({ [fort.name]: true }), "Fortgeschrittene Einstellungen"));
     zu(selten, "Weitere Grenzen");
@@ -2161,8 +2167,8 @@ class Einrichtung extends HTMLElement {
 
   _entities(c) {   // Auswahl ueber alle Entities, wie der Waehler von HA
     const D = [].concat(c.domain || [], ...(c.filter ? [].concat(c.filter).map((x) => x.domain || []) : []));
-    const S = this._hass.states;
-    return Object.keys(S).filter((e) => !D.length || D.includes(e.split(".")[0])).sort().map((e) => ({ value: e, label: ((S[e].attributes || {}).friendly_name || e) + " \u00b7 " + this._stand(e) + " (" + e + ")" }));
+    const S = this._hass.states, nur = Array.isArray(c.include_entities) ? c.include_entities : null;   // eine feste Liste gilt auch hier, sonst lehnt der Server die Wahl erst hinterher ab
+    return (nur || Object.keys(S)).filter((e) => S[e] && (!D.length || D.includes(e.split(".")[0]))).sort().map((e) => ({ value: e, label: ((S[e].attributes || {}).friendly_name || e) + " \u00b7 " + this._stand(e) + " (" + e + ")" }));
   }
 
   _zu(e) { return this._hass.states[e] || (this._dazu || {})[e]; }   // evcc ueber seine Adresse: die Werte gibt es in Home Assistant erst nach dem Uebernehmen, die Seite bringt sie mit
@@ -2177,11 +2183,22 @@ class Einrichtung extends HTMLElement {
     if (d) return d[3] + "." + d[2] + ". " + d[4] + " Uhr";
     const eur = (s.attributes || {}).unit_of_measurement === "EUR/kWh" || (s.attributes || {}).unit_of_measurement === "\u20ac/kWh";   // Preise ueberall in Cent
     if (eur && s.state !== "" && isFinite(+s.state)) return (+s.state * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + "\u00a0ct/kWh";
-    const n = Number(s.state), u = (s.attributes || {}).unit_of_measurement, st = u === "W" || u === "Wh" ? (Math.abs(n) >= 100 ? 0 : 1) : 2, fest = () => n.toLocaleString("de-DE", { maximumFractionDigits: st }) + (u ? "\u00a0" + u : "");
+    if ((s.attributes || {}).unit_of_measurement === "s" && s.state !== "" && Math.abs(+s.state) >= 36000) return Math.round(+s.state / 3600).toLocaleString("de-DE") + "\u00a0h";   // ein Z\u00e4hler f\u00fcr Betriebsstunden in Sekunden: 33520500 s sagt niemandem etwas
+    const n = Number(s.state), u = (s.attributes || {}).unit_of_measurement, st = u === "W" || u === "Wh" ? (Math.abs(n) >= 100 ? 0 : 1) : 2, fest = () => (Number(n.toFixed(st)) || 0).toLocaleString("de-DE", { maximumFractionDigits: st }) + (u ? "\u00a0" + u : "");
     if (s.state !== "" && isFinite(n) && (String(s.state).split(".")[1] || "").length > st) return fest();   // mehr Stellen, als ein Mensch braucht
     try { if (this._hass.formatEntityState) return this._hass.formatEntityState(s); } catch (x) { /* dann von Hand */ }
     if (s.state !== "" && isFinite(n)) return fest();
     return { on: "an", off: "aus" }[s.state] || s.state;
+  }
+
+  _summe(E) {   // FLAECHE_SUMME_V1 (27.12.2026): eine Fl\u00e4che mit mehreren Messwerten zeigt ihre Summe; fehlt einer, sagt sie das
+    let s = 0;
+    for (const e of E) {
+      const z = this._zu(e), n = z && z.state !== "" ? Number(z.state) * ({ W: 1, kW: 1000, MW: 1e6 }[(z.attributes || {}).unit_of_measurement] || NaN) : NaN;
+      if (!isFinite(n)) return isFinite(z ? z.state : NaN) ? "" : this._stand(e);
+      s += n;
+    }
+    return (Math.round(s) || 0).toLocaleString("de-DE") + "\u00a0W";
   }
 
   _verlauf(e) {   // VERLAUF_V1: das Fenster von Home Assistant mit dem Verlauf; eine Entity, die es dort (noch) nicht gibt, hat keins
@@ -2213,13 +2230,18 @@ class Einrichtung extends HTMLElement {
       const t = sensorTeile(o ? o.label : ((this._zu(w) || {}).attributes || {}).friendly_name || w, w);
       return { name: t.name, wert: this._stand(w), von: t.von || w };
     };
+    let namen = null;   // GLEICHE_NAMEN_V1: hei\u00dfen zwei Sensoren gleich, steht ihre Kennung dabei
+    const genau = (w, t) => {
+      if (!namen) { namen = {}; for (const o of O) if (ENTITY.test(o.value)) { const x = sensorTeile(o.label, o.value), k = x.name + "|" + x.von; if (x.von) namen[k] = (namen[k] || 0) + 1; } }
+      return namen[t.name + "|" + t.von] > 1 ? Object.assign(t, { von: t.von + " \u00b7 " + w }) : t;
+    };
     ort.oeffnen = () => auf(true);
     const auf = (an) => { liste.hidden = !an; if (an) { such.value = ""; suche(); if (!this._schmalJetzt()) such.focus(); } mal(); };
     const mal = () => {
       const L = viele ? lies() || [] : leer(lies()) ? [] : [lies()];
       da.replaceChildren();
       for (const w of L) {
-        const t = info(w), wt = el("span", "wert", t.wert), z = el("div", "z", ENTITY.test(w) && this._hass.states[w] ? knopf("txt vl", () => this._verlauf(w), el("b", "", t.name), el("small", "", t.von), el("small", "vlt", "Verlauf ansehen")) : el("span", "txt", el("b", "", t.name), el("small", "", t.von)), el("span", "rechts", wt));
+        const t = genau(w, info(w)), wt = el("span", "wert", t.wert), z = el("div", "z", ENTITY.test(w) && this._hass.states[w] ? knopf("txt vl", () => this._verlauf(w), el("b", "", t.name), el("small", "", t.von), el("small", "vlt", "Verlauf ansehen")) : el("span", "txt", el("b", "", t.name), el("small", "", t.von)), el("span", "rechts", wt));
         if (ENTITY.test(w)) wt.dataset.e = w;
         if (viele) z.lastChild.append(knopf("link", () => { setze(lies().filter((x) => x !== w)); mal(); }, "Entfernen"));
         else z.lastChild.append(knopf("link", () => auf(liste.hidden), liste.hidden ? "\u00c4ndern" : "Zuklappen"));
@@ -2252,7 +2274,7 @@ class Einrichtung extends HTMLElement {
       wahl.replaceChildren();
       if (!viele && !pflicht && !leer(lies())) wahl.append(O.some((x) => x.value === NICHT_DA) ? knopf("", () => nimm(NICHT_DA), el("span", "txt", "Gibt es bei mir nicht")) : knopf("", () => { setze(""); auf(false); }, el("span", "txt", "Nichts davon")));
       for (const [w] of T.slice(0, LISTE_MAX)) {
-        const t = info(w);
+        const t = genau(w, info(w));
         wahl.append(knopf(lies() === w ? "an" : "", () => nimm(w), el("span", "txt", el("b", "", t.name), el("small", "", t.von || w)), el("span", "w", t.wert)));
       }
       if (!T.length) wahl.append(el("p", "hilfe", "Nichts gefunden."));
@@ -2270,6 +2292,10 @@ class Einrichtung extends HTMLElement {
   // die Werte von jetzt laufen mit, ohne die Seite neu zu bauen
   _jetztWerte() {
     if (!this._inhalt || !this._hass || !this._hass.states) return;
+    for (const w of this._inhalt.querySelectorAll("[data-summe]")) {
+      const t = this._summe(w.dataset.summe.split(" "));
+      if (w.textContent !== t) w.textContent = t;
+    }
     for (const w of this._inhalt.querySelectorAll("[data-e]")) {
       const t = this._stand(w.dataset.e) + (w.dataset.mit || "");
       if (w.textContent !== t) w.textContent = t;

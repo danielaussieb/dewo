@@ -206,7 +206,7 @@ def _gem_erwartung(E, out):
     """-> {Schluessel in erw_je: {Viertelanfang epoch: kWh}}: was der Plan als Erwartung (vt_06) schon fuer dieselben Laeufe traegt. Nach gem_geraete()."""
     G = E.get('_gem_geraete') or {}; q0 = out['q'][0].timestamp(); r = {}; je = E.get('erw_je') or {}; hg = (E.get('haushalt') or {}).get('geraete') or {}
     for o in G.get('liste') or []:
-        name = _gem_schluessel(o); alle = je.get(name) or {}
+        name = _gem_schluessel(o, E); alle = je.get(name) or {}
         if o['popup']:   # im Popup ist die ganze Reihe dieser Lauf
             if (hg.get(name) or {}).get('fest'): r[name] = dict(alle)
             continue
@@ -215,7 +215,9 @@ def _gem_erwartung(E, out):
     return r
 
 
-def _gem_schluessel(o):
+def _gem_schluessel(o, E):
+    n = (E.get('_app_name') or {}).get(o['stellweg'])   # APP_ERWARTUNG_V1: dasselbe Geraet am selben Zaehler, auch unter anderem Namen
+    if n is not None and not o['popup']: return n
     z = (o['g'] or {}).get('ziel') or {}
     return o['name'] if o['popup'] else (z.get('profil') or (o['g'] or {}).get('name') or o['name'])
 
@@ -271,7 +273,7 @@ def gem_geraete_planen(E, out):
         if isinstance(neu, dict): E.update(neu)
         elif neu: E['_gem_geraete_status'] = neu
         return out
-    E.update(neu, _gem_vor={k: E.get(k) for k in ('erwartet_last', 'erw_je', 'haushalt')})
+    E.update(neu, _gem_vor={k: E.get(k) for k in ('erwartet_last', 'erw_je', 'haushalt', '_app_fest')})
     return plan
 
 
@@ -323,7 +325,7 @@ def _gem_planen(E, out, intent, anm):
     if not res: return 'RUECKFALL: kein brauchbarer Start', None
     je = dict(E.get('erw_je') or {}); hh = dict(E.get('haushalt') or {}); hg = dict(hh.get('geraete') or {}); zeilen = list(hh.get('reserve') or [])
     for o in E['_gem_geraete']['liste']:
-        name = _gem_schluessel(o); fort = weg.get(name) or {}; e_ = sum(fort.values()); f = e_ / sum(o['kwh']) if o['popup'] and e_ > 0 and sum(o['kwh']) > 0 else 1.0   # im Popup die uebliche Menge des Plans (vt_06)
+        name = _gem_schluessel(o, E); fort = weg.get(name) or {}; e_ = sum(fort.values()); f = e_ / sum(o['kwh']) if o['popup'] and e_ > 0 and sum(o['kwh']) > 0 else 1.0   # im Popup die uebliche Menge des Plans (vt_06)
         d = {int(q0) + 900 * (o['start'] + i): x * f for i, x in enumerate(o['kwh']) if o['start'] + i < len(out['q'])}
         neu = {t: x for t, x in (je.get(name) or {}).items() if t not in fort}
         for t, x in d.items(): neu[t] = neu.get(t, 0.0) + x; erw[t] = erw.get(t, 0.0) + x
@@ -331,7 +333,7 @@ def _gem_planen(E, out, intent, anm):
         zeilen = [z for z in zeilen if not (z[0] == name and int(parse_iso(z[1]).timestamp()) in fort)] + [[name, st, round(sum(d.values()), 2), 100]]
         if o['popup'] and name in hg: hg[name] = dict(hg[name], fest=st, fest_kwh=round(sum(d.values()), 2), fest_quelle='Empfehlung')
     hh.update(geraete=hg, reserve=sorted(zeilen, key=lambda z: z[1])); hh['reserve_kwh'] = round(sum(z[2] for z in hh['reserve']), 2)
-    n = dict(erwartet_last=erw, erw_je=je, haushalt=hh); E1 = dict(E, **n); plan = optimiere(E1, jetzt)
+    n = dict(erwartet_last=erw, erw_je=je, haushalt=hh, _app_fest={k: v for k, v in (E.get('_app_fest') or {}).items() if k not in [o['stellweg'] for o in E['_gem_geraete']['liste']]}); E1 = dict(E, **n); plan = optimiere(E1, jetzt)
     if len(pruefe(E1, plan) + pruefe_zeiten(E1, plan)) > len(pruefe(E, out) + pruefe_zeiten(E, out)): return 'RUECKFALL: der Plan haette eine Hausregel verletzt', None
     n.update(_gem_geraete=E['_gem_geraete'], _gem_fehler=E['_gem_fehler'], _gem_res=res, _gem_geraete_status='OK: %d zusammen gerechnet' % len(res) + ''.join('; ohne %s: %s' % x for x in sorted(E['_gem_fehler'].items()))[:150])
     return n, plan

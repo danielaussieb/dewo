@@ -334,7 +334,7 @@ def pv_ganze_tage(agg, letzt):
 # der Grund steht in PROFIL_META. Nicht Angemeldetes bleibt drin (Median je Stunde).
 # LERN_BUCHUNG_V1 fest seit SCHALTER_FEST_ZR_V1 (06.12.2026, Aufraeumen 3; Rueckweg ein --zurueck)
 BUCHUNG_DATEI = os.path.join(HOME, 'modell', 'buchung.csv')
-PROFIL_VERSION = 'LERN_AUSNAHME_V1'   # vorher URLAUB_LERN_V1, LERN_BUCHUNG_V1
+PROFIL_VERSION = 'TAG_STUNDEN_V1'   # vorher LERN_AUSNAHME_V1, URLAUB_LERN_V1, LERN_BUCHUNG_V1
 BUCHUNG_MIN_S = 900   # eine Stunde faellt weg, wenn sie mindestens 15 min mit einem Fenster ueberlappt
 
 def buchung_lesen(pfad=None):
@@ -411,12 +411,14 @@ def ausnahme_tage(pfad=None):
     return t, (','.join(sorted(t)) or 'keine')
 
 def tage_summe(roh):
-    """[(Tag, W, ohne)] -> [{d, kwh, h, ohne_h}] je Tag: der gemessene Verbrauch ungekuerzt, h gemessene Stunden, ohne_h davon hohe Last oder Urlaub. Rein."""
+    """[(Tag, W, ohne, Stunde)] -> [{d, kwh, h, ohne_h, w}] je Tag: der gemessene Verbrauch ungekuerzt, h gemessene Stunden, ohne_h davon hohe Last oder Urlaub.
+    TAG_STUNDEN_V1 (27.12.2026): w je Ortsstunde die Wh (null = nicht gemessen), fuer den angetippten Tag der Karte; die doppelte Stunde der Zeitumstellung zaehlt zusammen. Rein."""
     d = {}
-    for tag, w, ohne in roh:
-        x = d.setdefault(tag, [0.0, 0, 0])
+    for tag, w, ohne, std in roh:
+        x = d.setdefault(tag, [0.0, 0, 0, [None] * 24])
         x[0] += w / 1000.0; x[1] += 1; x[2] += 1 if ohne else 0
-    return [{'d': k, 'kwh': round(x[0], 2), 'h': x[1], 'ohne_h': x[2]} for k, x in sorted(d.items())]
+        x[3][std] = int(round(w)) + (x[3][std] or 0)
+    return [{'d': k, 'kwh': round(x[0], 2), 'h': x[1], 'ohne_h': x[2], 'w': x[3]} for k, x in sorted(d.items())]
 # --- /LERN_AUSNAHME_V1 ---
 
 # LAST_HOCH_V1 (23.12.2026, Gegenprobe zu BAU_2026-12-84): bis hier war jede Stunde bei 2500 W gekappt (Schutz vor Ausreissern). Ein Haus mit Durchlauferhitzer oder Stromheizung
@@ -696,6 +698,8 @@ def vorgeschichte_rechnen(stat, S_, spec, einheit, erst, eigen, ort_=None, sonne
         if ort_:
             g = sonne_hoch(t, *ort_); Z['sun.sun'] = {'state': 'above_horizon' if g > -1.0 else 'below_horizon', 'attributes': {'elevation': g}}
         r = grundlast.rechne(S_, basis_anlage.umkehren_zustaende(Z), dt.datetime.fromtimestamp(t, UTC)); s = str(r.get('status') or '')
+        if r['w'] is not None and r['w'] < grundlast.BILANZ_LEER_W and not S_.get('zusatzakku') and (grundlast.akku_w(S_, Z) or 0) >= grundlast.ORT_AB_W:
+            return None   # BILANZ_V1: der Akku speist, und im Haus bliebe nichts -- die Stunde sagt nichts ueber den Verbrauch
         return None if r['w'] is None or 'AUSFALL' in s or 'SPITZE' in s else float(r['w'])
     alle = sorted({t for x in stat.values() for t in x})
     vor = [(t, w) for t, w in ((t, stunde(t)) for t in alle if t < erst) if w is not None]
@@ -1039,7 +1043,8 @@ def selftest():
         _w = [('a', 500.0, False), ('a', 700.0, False), ('a', 2300.0, 'hand'), ('b', 900.0, 'hand'), ('c', 1.0, True), ('c', 2.0, 'hand')]
         chk('Ausnahme: wirkt auch bei wenigen Werten, nur ohne jeden anderen zaehlt sie mit', profil_rechnen(_w)[0] == {'a': 700.0, 'b': 900.0, 'c': 1.0})
         chk('Ausnahme: Tage und Signatur', ausnahme_tage(_pa) == ({'2026-12-01', '2026-12-02'}, '2026-12-01,2026-12-02'))
-        chk('Ausnahme: Verbrauch je Tag', tage_summe([('b', 500.0, True), ('a', 1000.0, False), ('b', 3000.0, False)]) == [{'d': 'a', 'kwh': 1.0, 'h': 1, 'ohne_h': 0}, {'d': 'b', 'kwh': 3.5, 'h': 2, 'ohne_h': 1}])
+        chk('Ausnahme: Verbrauch je Tag', [{k: v for k, v in x.items() if k != 'w'} for x in tage_summe([('b', 500.0, True, 0), ('a', 1000.0, False, 7), ('b', 3000.0, False, 1)])] == [{'d': 'a', 'kwh': 1.0, 'h': 1, 'ohne_h': 0}, {'d': 'b', 'kwh': 3.5, 'h': 2, 'ohne_h': 1}])
+        chk('Tag-Stunden: je Ortsstunde, nicht gemessen ist null, die doppelte Stunde zaehlt zusammen', tage_summe([('a', 100.4, False, 2), ('a', 200.0, False, 2), ('a', 0.0, False, 3)])[0]['w'] == [None, None, 300, 0] + [None] * 20)
         _pu = os.path.join(_td, 'urlaub.csv')
         with open(_pu, 'w', newline='') as fh:
             fh.write('bis,an,ende,quelle,stand\r\n2026-10-24T12:00:00+01:00,2026-10-17T04:00:00+02:00,2026-10-24T12:00:00+01:00,Saat,x\r\n'
@@ -1763,7 +1768,7 @@ def rollen_sig():
         import grundlast
         from basis import norm as _norm
         S_ = grundlast.standort_lesen()
-        return _kurz([S_.get(k) for k in ('netz', 'pv', 'akku_aus', 'akku_ein', 'akku_netto', 'ac', 'abzug')] + [grundlast.geraete_lesen(True), [w['entity'] for w in grundlast.ladepunkte_gemerkt()], sorted(basis_anlage.umkehr_eids()),
+        return _kurz([S_.get(k) for k in ('netz', 'pv', 'akku_aus', 'akku_ein', 'akku_netto', 'ac', 'abzug')] + (['akku_draussen'] if S_.get('akku_draussen') else []) + [grundlast.geraete_lesen(True), [w['entity'] for w in grundlast.ladepunkte_gemerkt()], sorted(basis_anlage.umkehr_eids()),
                       {e: (k, f) for e, (k, f, _x) in _norm.spec_aus(basis_anlage.standort(), basis_anlage.katalog()).items()}])   # auch Einheit, Vorzeichen und ein neuer Ladepunkt
     except Exception:   # noqa: BLE001
         return ''
@@ -1850,7 +1855,7 @@ def lastprofil():
         if i_ >= n_vor:
             n_eigen += 1
         tag_ = t.date().isoformat(); geb_ = bool(fenster) and stunde_gebucht(t.timestamp(), fenster); url_ = bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)
-        roh_.append((tag_, float(m), geb_ or url_))   # LERN_AUSNAHME_V1: je Tag fuer die Anzeige
+        roh_.append((tag_, float(m), geb_ or url_, t.hour))   # LERN_AUSNAHME_V1: je Tag fuer die Anzeige
         if geb_:   # LERN_BUCHUNG_V1
             n_gebucht += 1
             continue

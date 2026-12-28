@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.61.0 (Integration) und 0.64.0 (App)
+
+- **Ein Update gen&uuml;gt:** Installierst du die App oder die Integration, holt sich Home Assistant das andere dazu und startet, wenn n&ouml;tig, ohne R&uuml;ckfrage neu. Das gilt, wenn die Integration &uuml;ber den Marketplace installiert ist. Bei diesem Update installierst du noch einmal beide selbst und startest Home Assistant danach neu.
+- **Tageswerte auf jeder Kachel:** Die Kacheln im Anlagenbild zeigen, was heute bezogen, eingespeist, erzeugt und verbraucht wurde, wie lange die W&auml;rmepumpe lief und was der Plan noch erwartet. Das gilt in jedem Haus und kommt allein aus den Messwerten, die du eingerichtet hast.
+- **Eigene Kacheln:** Unter &bdquo;Eigene Kacheln&ldquo; legst du Kacheln f&uuml;r alles an, was die App nicht kennt, zum Beispiel Zisterne oder Zimmer. Wasser-, Rauch- und Gasmelder darauf melden sich oben auf der Seite.
+- **Kacheln umbenennen und zusammenlegen:** Unter &bdquo;Namen der Kacheln&ldquo; gibst du jeder Kachel deinen eigenen Namen, zum Beispiel &bdquo;Balkon&ldquo; statt &bdquo;Zusatz-PV&ldquo;. Zusammengelegte Kacheln zeigen alle Angaben ihrer Teile. Die Autokachel ist auch schmal gut lesbar, und du ziehst sie wieder an der Ecke gr&ouml;&szlig;er.
+- **Fenster mit Verlauf:** Tippst du eine Kachel an, siehst du die letzten sieben Tage und den Verlauf &uuml;ber 24 Stunden oder 3 Tage. Beim Hausakku stehen Laden und Entladen darunter.
+- **Woher ein Wert kommt:** Im Fenster einer Kachel steht jetzt bei jedem Wert, woher er kommt, zum Beispiel &bdquo;direkt aus evcc&ldquo; oder &bdquo;aus evcc, &uuml;ber Home Assistant&ldquo;.
+- **Autos und evcc:** Gibst du eine Wallbox an, sagt dir die Einrichtung jetzt, dass evcc das Laden &uuml;bernimmt, und wie du es verbindest. Ohne evcc plant die App dein Auto nicht mit.
+- **Heizung, die auch das Warmwasser heizt:** Meldet deine Gas-, &Ouml;l- oder Pelletheizung, wohin sie gerade heizt, kannst du den Messwert zuordnen. Das Anlagenbild zeigt dann die Linie dorthin. Das ist freiwillig.
+- **Einrichtung klarer:** Am Schluss steht alles, was noch fehlt, und womit die App bis dahin rechnet. Zeigt die W&auml;rmepumpe ihren Strom als Minus, fragt die App verst&auml;ndlich und nur einmal nach.
+- **Sensoren leichter finden:** Hei&szlig;en zwei Sensoren gleich, steht ihre Kennung dabei. Lange Laufzeiten stehen in Stunden statt in Sekunden da. Eine PV-Fl&auml;che mit mehreren Messwerten zeigt deren Summe.
+- **Geschirrsp&uuml;ler:** Kennt das Ger&auml;t SmartStart, nennt die Einrichtung ihn auch so.
+- **W&auml;rmepumpe oder Ger&auml;t entfernt:** Nimmst du ein Teil aus deiner Anlage heraus, verschwindet auch seine Automatik.
+- **Was die App gelernt hat:** Tippst du beim Hausverbrauch einen Tag an, siehst du seine Stunden und den Strom je Ger&auml;t. Ein Fragezeichen erkl&auml;rt die Farben.
+- **Haushaltsger&auml;te im Plan:** Ger&auml;te, die die App selbst startet, blockieren im Plan keine gewohnte Uhrzeit mehr. Sie z&auml;hlen nach Wahrscheinlichkeit und in der g&uuml;nstigsten Zeit bis zur Frist.
+- **Hausverbrauch:** Passen Netz, PV und Akku nicht zusammen, sagt die App das, statt 0 W zu zeigen, und rechnet den Hausakku von selbst richtig ein. In &bdquo;PV: Erzeugung heute&ldquo; geht jetzt auch ein Gesamtz&auml;hler. Ein Ger&auml;t, das in evcc und als Verbraucher eingetragen ist, z&auml;hlt nur einmal.
+- **Solar-Prognose aus evcc:** Die App versteht auch die kommende Form der Solar-Prognose von evcc und sagt klar Bescheid, wenn sie eine neuere nicht lesen kann.
+- **Aufger&auml;umt:** Vier alte Helfer f&uuml;r den Strompreis werden nicht mehr beschrieben.
+
 ## 1.60.0 (Integration) und 0.63.0 (App)
 
 - **Seite kompakter:** Das Warmwasser steht im Bild und gleich unter der Akkukurve. Autos zeigen Name und Ladestand. Was die App nicht steuert und nicht misst, steht in einer Zeile. Urlaub tr&auml;gst du im Men&uuml; mit den drei Punkten ein.

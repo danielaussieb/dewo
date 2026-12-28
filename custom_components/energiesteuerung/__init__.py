@@ -57,6 +57,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _uebernommen.starten(hass, entry)
     except Exception:   # noqa: BLE001
         _gesicht.LOGGER.exception('Uebernommen: nicht gestartet')
+    try:   # MITZIEHEN_V1
+        from . import mitziehen as _mitziehen
+        await _mitziehen.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Mitziehen: nicht gestartet')
     if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
         try:
             from . import einrichten as _einrichten
@@ -91,3 +96,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _umbenannt.entfernen(hass)   # UMBENANNT_V1
     from . import uebernommen as _uebernommen
     await _uebernommen.entfernen(hass)   # UEBERNOMMEN_V1
+    from . import mitziehen as _mitziehen
+    await _mitziehen.entfernen(hass)   # MITZIEHEN_V1

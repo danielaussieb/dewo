@@ -3029,7 +3029,7 @@ _TEILE = {   # Name -> (Stellwege, die dann im Normalzustand sind; was der Mensc
     'direkt_anhebung': (('sg_ready',), 'die Anhebung der Waermepumpe'), 'z4_deckel': (('ladeziel',), 'das Ladeziel des Hausakkus'), 'z4b_felder': (('hausakku',), 'die Vorgabe fuer den Hausakku'),
     'z5_felder': (('d2', 'auto', 'evcc_rahmen'), 'die Vorgabe fuer Auto und Zusatzakku'), 'basis_auto': ((), 'den Vorschlag fuer die Heizkurve'),
     'hausakku': (('hausakku',), 'die Vorgabe fuer den Hausakku'), 'ladeziel': (('ladeziel',), 'das Ladeziel des Hausakkus'), 'd2': (('d2',), 'die Vorgabe fuer den Zusatzakku'),
-    'sg_ready': (('sg_ready',), 'die Vorgabe fuer die Waermepumpe'), 'heizkurve': (('heizkurve',), 'die Vorgabe fuer die Heizkurve'), 'auto': (('auto',), 'die Vorgabe fuer das Auto'),
+    'sg_ready': (('sg_ready',), 'die Vorgabe fuer die Waermepumpe'), 'heizkurve': (('heizkurve',), 'die Vorgabe fuer die Heizkurve'),
     'evcc_rahmen': (('evcc_rahmen',), 'den Rahmen fuer evcc'), 'geraete_vorgabe': ((), 'die Vorgaben fuer die Geraete'),
     'haus_anzeige': ((), 'die bereinigte Anzeige'), 'abweichung': ((), 'den Vergleich mit dem vorigen Plan'), 'geraete': ((), 'die Hinweise zu den Haushaltsgeraeten'), 'sterne': ((), 'die Sterne der Geraete'),
     'weitblick': ((), 'den Blick auf die Woche'), 'texte': ((), 'einen Teil der Anzeige'), 'geplant': ((), 'die Geraete im Zeitplan'), 'mitschnitt': ((), 'den Mitschnitt'), 'merken': ((), 'die gemerkten Werte'),

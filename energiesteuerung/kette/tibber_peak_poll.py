@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""tibber_peak_poll.py v4 — Stundenpreise (heute + MORGEN) von der Tibber-API.
+"""tibber_peak_poll.py v5 — Stundenpreise (heute + MORGEN) von der Tibber-API.
 
 Schreibt in HA:
-  input_number.tibber_rest_max_ct / _stunde   = MAX der nächsten 12 h (rollierend,
-                                                nutzt ab ~13 Uhr die Morgen-Preise)
-  input_number.tibber_min12_ct / _stunde      = MIN der nächsten 12 h ("warten lohnt")
   Preis-Sensor (Rolle preis.tibber, POST)     = aktuelle ct + volle Stundenkurve
-                                                heute/morgen als Attribute
-                                                (Fundament für die Kurven-Grafik)
+                                                heute/morgen und die Viertel als Attribute
 
-Nutzung: --setup (Helfer anlegen, idempotent) · Dry-Run · --apply · --selftest
+Nutzung: Dry-Run · --apply · --selftest
+V5 TIBBER_HELFER_WEG_V1 (27.12.2026): die vier Helfer input_number.tibber_* (Max und Min der naechsten 12 h) schreibt niemand mehr. Gelesen hat sie nur das
+alte Bild; dieselben Werte stehen je Viertel im Preis-Sensor (rest_max_viertel, min12_viertel).
 Env: TIBBER_TOKEN, HASS_URL, HASS_TOKEN. Fehler => nichts schreiben.
 Cron:  7 * * * *  . $HOME/.wp_env && $HOME/wp/bin/python $HOME/tibber_peak_poll.py --apply
-V4 (17.10.2026, Umbau S2b, Buendel b1710e): Rechnung als reine Funktionen (slots_aus, fenster_werte, viertel_aus) mit Selbsttest --
+V4 (17.10.2026, Umbau S2b, Buendel b1710e): Rechnung als reine Funktionen (slots_aus, viertel_aus) mit Selbsttest --
 Normaltag, Zeitumstellung 25.10. (100 Viertel, 02:xx zweimal) und 29.03. (92), ohne Morgen-Preise, Luecke, Fehler; ein Abruf
 (abfrage) fuer beide Tibber-Anfragen; main(argv). Ausgabe, Dienst-Aufrufe und der Preis-Sensor unveraendert (Pruefstand
 alt gegen neu), bis auf die Kennung poller_version TPP_V4 (Leser: keiner).
@@ -23,7 +21,7 @@ sys.path.append(os.path.expanduser('~'))
 from basis import ha, zugang
 # ROLLE_PREISE_V1 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47 A1; Rueckweg ein --zurueck e5412a): der Zustand mit der Preiskurve geht an die
 #   Entity der Rolle preis.tibber aus ~/anlage statt an einen festen Namen (am Referenzstandort dieselbe Entity wie bisher: Verhalten gleich);
-#   fehlt die Rolle am Standort, an eine Entity, die es nicht gibt. Die vier Helfer input_number.tibber_* legt --setup selbst an: feste Namen.
+#   fehlt die Rolle am Standort, an eine Entity, die es nicht gibt.
 from basis import anlage as basis_anlage   # ROLLE_PREISE_V1
 def _rolle(schluessel):   # ROLLE_PREISE_V1: Schluessel -> entity_id aus ~/anlage
     try:   # ROLLE_PREISE_V1
@@ -38,50 +36,12 @@ try:
 except Exception:
     BERLIN = None
 
-VERSION = "TPP_V4"
+VERSION = "TPP_V5"
 TIBBER_URL = "https://api.tibber.com/v1-beta/gql"
 Q_STUNDE = ("{viewer{homes{currentSubscription{priceInfo{"
             "current{total startsAt} today{total startsAt} tomorrow{total startsAt}}}}}}")
 Q_VIERTEL = ("{viewer{homes{currentSubscription{priceInfo(resolution: QUARTER_HOURLY){"
              "today{total startsAt} tomorrow{total startsAt}}}}}}")
-
-HELPERS = [
-    {"name": "Tibber Rest Max ct",      "min": -1, "max": 200, "step": 0.1},
-    {"name": "Tibber Rest Max Stunde",  "min": -1, "max": 23,  "step": 1},
-    {"name": "Tibber Min12 ct",         "min": -1, "max": 200, "step": 0.1},
-    {"name": "Tibber Min12 Stunde",     "min": -1, "max": 23,  "step": 1},
-]
-
-
-def setup_helpers():
-    import websocket
-    hass_url = os.environ.get("HASS_URL", "").rstrip("/")
-    ws = websocket.create_connection(hass_url.replace("http", "ws", 1) + "/api/websocket", timeout=15)
-    json.loads(ws.recv())
-    ws.send(json.dumps({"type": "auth", "access_token": os.environ.get("HASS_TOKEN", "")}))
-    if json.loads(ws.recv()).get("type") != "auth_ok":
-        sys.exit("ABBRUCH: HA-Auth fehlgeschlagen.")
-    mid = 0
-    def call(p):
-        nonlocal mid
-        mid += 1; p["id"] = mid
-        ws.send(json.dumps(p))
-        while True:
-            m = json.loads(ws.recv())
-            if m.get("id") == mid:
-                if not m.get("success"):
-                    sys.exit(f"ABBRUCH WS: {m.get('error')}")
-                return m.get("result")
-    have = {i.get("name") for i in call({"type": "input_number/list"})}
-    for h in HELPERS:
-        if h["name"] in have:
-            print(f"  ok: {h['name']} existiert")
-        else:
-            call({"type": "input_number/create", "name": h["name"],
-                  "min": h["min"], "max": h["max"], "step": h["step"], "mode": "box"})
-            print(f"  ANGELEGT: {h['name']}")
-    ws.close()
-
 
 def abfrage(q, token, post=None):
     """Ein Tibber-Abruf -> priceInfo des ersten Homes mit Preisen heute. post(url, headers, json, timeout) -> Antwort mit
@@ -124,30 +84,6 @@ def slots_aus(pi, heute_l):
     return slots
 
 
-def slot_dauer(slots):
-    """Slot-Dauer NICHT raten: aus dem tatsaechlichen Abstand der ersten zwei (5 min .. 1 h), sonst 1 h. Rein.
-    Tibber lieferte am 13.07.2026 Stundenpreise (24 Slots). Stellt Tibber auf Viertelstunden um (96 Slots), passt sich das
-    Fenster automatisch an -- und die Warnung sagt, dass _stunde/_zeit dann unscharf wird (nur volle Stunden speicherbar)."""
-    dauer = datetime.timedelta(hours=1)
-    if len(slots) > 1:
-        d = slots[1]["start"] - slots[0]["start"]
-        if datetime.timedelta(minutes=5) <= d <= datetime.timedelta(hours=1):
-            dauer = d
-    return dauer
-
-
-def fenster_werte(slots, now, dauer):
-    """-> (fenster, (rm, rh, mn, mh)): Max und Min der Slots, die in den naechsten 12 h liegen (-1 ohne Slot). Rein."""
-    fenster = [s for s in slots
-               if s["start"] + dauer > now
-               and s["start"] < now + datetime.timedelta(hours=12)]
-    if not fenster:
-        return fenster, (-1, -1, -1, -1)
-    smax = max(fenster, key=lambda s: s["ct"])
-    smin = min(fenster, key=lambda s: s["ct"])
-    return fenster, (round(smax["ct"], 1), smax["h"], round(smin["ct"], 1), smin["h"])
-
-
 def viertel_aus(pi, heute_l, now):
     """V3 (Div. 216): Viertelpreise aus priceInfo(QUARTER_HOURLY) -> die Felder fuer den Preis-Sensor (Rolle preis.tibber, ohne viertel_abruf).
     Status OK nur bei 15-min-Abstaenden und 92/96/100 Vierteln heute. Wirft bei kaputten Eintraegen (der Aufrufer faengt). Rein."""
@@ -176,7 +112,7 @@ def viertel_aus(pi, heute_l, now):
 
 
 def viertel_kurve(heute_l, now, token, post=None):
-    """V3 (Div. 216): Viertelpreise als ZUSATZ -- heute/morgen (Stunden) und die vier Helfer bleiben unberuehrt. Eigener Abruf mit
+    """V3 (Div. 216): Viertelpreise als ZUSATZ -- heute/morgen (Stunden) bleiben unberuehrt. Eigener Abruf mit
     resolution QUARTER_HOURLY, eigener Fehlerkanal: jeder Fehler -> leere Listen + viertel_status FEHLER, nie ein Abbruch."""
     out = {"heute_viertel": [], "morgen_viertel": [], "rest_max_viertel": None,
            "min12_viertel": None, "viertel_status": "", "viertel_abruf": "",
@@ -201,18 +137,10 @@ def ha_client():
     return _HA[0]
 
 
-def set_num(obj, val):
-    ha_client().anfrage("/api/services/input_number/set_value", {"entity_id": f"input_number.{obj}", "value": val})
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if "--selftest" in argv:
         return selftest()
-    if "--setup" in argv:
-        print("=== Setup: Helfer sicherstellen ===")
-        setup_helpers()
-        return
     # Klammern hier und in der naechsten Zeile: sonst haelt der Geheimnis-Filter von ein die Datei aus Git und Spiegel (Div. 347)
     token = (os.environ.get("TIBBER_TOKEN", ""))
     if not (token):
@@ -221,18 +149,10 @@ def main(argv=None):
     now = datetime.datetime.now(datetime.timezone.utc)
     heute_l = lokal(now).date()
     slots = slots_aus(pi, heute_l)
-    dauer = slot_dauer(slots)
-    if dauer != datetime.timedelta(hours=1):
-        print(f"WARNUNG: Tibber liefert {int(dauer.total_seconds()/60)}-min-Slots "
-              f"({len(slots)} heute+morgen). Die _stunde-Helfer koennen nur volle Stunden -> "
-              f"Uhrzeit wird unscharf. Poller auf Minuten umbauen (Cron */15).")
-    fenster, (rm, rh, mn, mh) = fenster_werte(slots, now, dauer)
     cur_ct = pi["current"]["total"] * 100.0
 
     morgen_da = any(s["tag"] == "morgen" for s in slots)
-    print(f"aktuell {cur_ct:.1f} ct · 12h-Fenster: Max {rm} ct um {rh} Uhr · "
-          f"Min {mn} ct um {mh} Uhr · {len(fenster)} Slots · Morgen-Daten: "
-          + ("ja" if morgen_da else "nein (kommen ~13 Uhr)"))
+    print("aktuell %.1f ct . %d Stunden-Slots . Morgen-Daten: %s" % (cur_ct, len(slots), "ja" if morgen_da else "nein (kommen ~13 Uhr)"))
 
     vq = viertel_kurve(heute_l, now, token)
     print("Viertel: %s . heute %d . morgen %d . 12h-Max %s . 12h-Min %s" % (
@@ -243,11 +163,6 @@ def main(argv=None):
         print("DRY-RUN. Mit --apply schreiben.")
         return
 
-    set_num("tibber_rest_max_ct", rm)
-    set_num("tibber_rest_max_stunde", rh)
-    set_num("tibber_min12_ct", mn)
-    set_num("tibber_min12_stunde", mh)
-
     kurve = {"heute": [{"h": s["h"], "ct": round(s["ct"], 1)} for s in slots if s["tag"] == "heute"],
              "morgen": [{"h": s["h"], "ct": round(s["ct"], 1)} for s in slots if s["tag"] == "morgen"]}
     body = {"state": round(cur_ct, 1),
@@ -256,7 +171,7 @@ def main(argv=None):
                            "icon": "mdi:chart-line",
                            **kurve, **vq}}
     ha_client().anfrage("/api/states/" + E_PREISE, body)   # ROLLE_PREISE_V1
-    print("GESCHRIEBEN (4 Helfer + %s)." % E_PREISE)   # ROLLE_PREISE_V1 (A7): der Name der Rolle statt eines festen Namens (am Referenzstandort gleich)
+    print("GESCHRIEBEN (%s)." % E_PREISE)   # ROLLE_PREISE_V1 (A7): der Name der Rolle statt eines festen Namens (am Referenzstandort gleich)
 
 
 # ---------------- Selbsttest (feste Uhr, gestellte Tibber-Antworten; kein Netz, kein HA)
@@ -292,15 +207,6 @@ def selftest():
     pi = {"current": {"total": 0.25}, "today": _tag(d(2026, 10, 16), 60), "tomorrow": []}
     s = slots_aus(pi, lokal(now).date())
     p.gleich((len(s), s[9]["h"], s[0]["tag"]), (24, 9, "heute"), "Normaltag: 24 Stunden-Slots, Slot 9 = 09 Uhr, heute")
-    p.gleich(slot_dauer(s), datetime.timedelta(hours=1), "Normaltag: Dauer 1 h")
-    f, w = fenster_werte(s, now, slot_dauer(s))
-    p.gleich((len(f), w), (13, (27.0, 15, 20.0, 16)), "Normaltag 09:07: 13 Slots 09-21 Uhr, Max 27 ct um 15, Min 20 ct um 16")
-    # Morgen da (13:07): das Fenster reicht in den naechsten Tag
-    now13 = datetime.datetime(2026, 10, 16, 11, 7, tzinfo=utc)
-    pi2 = dict(pi, tomorrow=_tag(d(2026, 10, 17), 60, lambda k: 0.40 if k == 0 else 0.30))
-    s2 = slots_aus(pi2, lokal(now13).date())
-    f2, w2 = fenster_werte(s2, now13, slot_dauer(s2))
-    p.gleich((len(f2), w2[:2], sum(1 for x in s2 if x["tag"] == "morgen")), (13, (40.0, 0), 24), "13:07 mit Morgen: 13 Slots bis 00 Uhr, Max 40 ct um 0 Uhr")
     # Viertel: Normaltag 96, Zeitumstellung 25.10. 100 (02:xx zweimal), 29.03. 92
     for datum, n_soll in ((d(2026, 10, 16), 96), (d(2026, 10, 25), 100), (d(2027, 3, 28), 92)):
         nw = datetime.datetime.combine(datum, datetime.time(12, 7), tzinfo=BERLIN).astimezone(utc)
@@ -324,9 +230,6 @@ def selftest():
     p.ok(v["viertel_status"].startswith("WARNUNG: Abstaende [15, 30]"), "Luecke: WARNUNG mit den Abstaenden (%s)" % v["viertel_status"])
     v = viertel_aus({"today": _tag(d(2026, 10, 16), 15)[:90], "tomorrow": []}, d(2026, 10, 16), datetime.datetime(2026, 10, 16, 7, 7, tzinfo=utc))
     p.gleich(v["viertel_status"], "WARNUNG: 90 Viertel heute", "90 Viertel: WARNUNG")
-    # leeres Fenster -> -1
-    p.gleich(fenster_werte(s, datetime.datetime(2026, 10, 17, 3, 0, tzinfo=utc), datetime.timedelta(hours=1))[1], (-1, -1, -1, -1),
-             "kein Slot in 12 h: alle vier -1")
     # Abruf: Fehler und Fehlerkanal
     def post_mit(status, daten):
         return lambda url, headers, json, timeout: _Antwort(status, daten)

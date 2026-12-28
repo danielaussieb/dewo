@@ -132,7 +132,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V177'   # V177 (27.12.2026, Paket 64, auf V176): Leistung des Holzkessels (KESSEL_V1), Heiz- und Warmwassergeraete zaehlen je Tagesstunde, sobald sie aus dem Lastprofil heraus sind (ABZUG_AB_V1)
+VERSION = 'VERTEILER_V178'   # V178 (28.12.2026, Paket 65, auf V177): kein Weg mehr, den Lademodus eines Autos vorzugeben (AUTO_FUEHRT_EVCC_V1)
+# V177 (27.12.2026, Paket 64, auf V176): Leistung des Holzkessels (KESSEL_V1), Heiz- und Warmwassergeraete zaehlen je Tagesstunde, sobald sie aus dem Lastprofil heraus sind (ABZUG_AB_V1)
 # V176 (27.12.2026, Paket 63, auf V175): Elektroheizung nur, wenn es draussen kalt ist (DRAUSSEN_V1); ein Neustart von Home Assistant stellt nichts mehr um (NEUSTART_ABSICHT_V1)
 # V175 (26.12.2026, Paket 62, auf V174): Schnee je Modulflaeche mit Messwert je Flaeche (PV_SCHNEE), Angaben fuer den Vergleich ohne App
 # V174 (26.12.2026, Paket 61, auf V173): Haushaltsgeraete rechnen mit der gemeldeten Dauer und der gewaehlten Frist (MELDET, FRIST_WAHL), Wechselrichter je Modulflaeche (PV_WR_V1), Akku schonen in drei Stufen, Schnee ohne Puffer
@@ -181,7 +182,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v177')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v178')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -267,6 +268,7 @@ def main():
         buchungen(ha, E, jetzt)   # V19 SAUNA_A_V1: angemeldete Sauna in den Plan, wirft nie
         hohe_last(ha, E, jetzt)   # HOHE_LAST_V1: des Betreibers Schalter 'Hohe Last' in den Plan, wirft nie
         if not args.cron: print('BUCHUNG %s . Haushalt bis %s' % (E.get('buchung_status'), E.get('haus_floor_quelle')))
+        globals()['_FR_HA'] = ha   # APP_ERWARTUNG_V1: die Frist aus HA gilt schon im Plan, nicht erst in der Absicht
         haushalt(ha, E, jetzt)   # V26 HAUSHALT_V1: erwartete Geraete als Reserve in den Plan, wirft nie
         lese_last_live(ha, E, jetzt); live_zuschlag(E, jetzt)   # LAST_LIVE_V1: die gemessene Last als Startwert, einmal je Lauf, wirft nie
         if not args.cron: print('LAST   %s . gemessen %s kW . Nachlauf %s' % (E.get('live_status'), None if E.get('live_kw') is None else round(E['live_kw'], 2), E.get('nachlauf_quelle')))

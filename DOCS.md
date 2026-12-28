@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.63.0 (App) mit der Integration 1.60.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.64.0 (App) mit der Integration 1.61.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -13,7 +13,7 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
 - Ein Konto mit Administrator-Rechten f&uuml;r Installation und Einrichtung. Die Seite &bdquo;Strom + W&auml;rme&ldquo;, &bdquo;Anhalten&ldquo; und
   &bdquo;Protokoll herunterladen&ldquo; gehen auch ohne Admin-Rechte.
 - F&uuml;r die Integration &uuml;ber den Marketplace: ein GitHub-Konto (kostenlos). Ohne GitHub-Konto geht es von Hand (Schritt 3b).
-- evcc ist nicht n&ouml;tig. Wer evcc betreibt, kann es sp&auml;ter der App bekannt machen.
+- evcc brauchst du nur, wenn ein Auto mit deiner Sonne oder billigem Strom laden soll: Das Laden &uuml;bernimmt immer evcc. F&uuml;r alles andere ist es nicht n&ouml;tig. Du kannst es auch sp&auml;ter bekannt machen.
   Die evcc-Integration f&uuml;r Home Assistant brauchst Du daf&uuml;r nicht: Fehlt sie, fragt die Einrichtung nach der Adresse von evcc und liest Auto,
   Hausakku, Netz und PV dort selbst. Ist sie da, gelten ihre Werte.
 - Ein MQTT-Broker ist nicht n&ouml;tig. Kennt Home Assistant beim ersten Start schon einen, meldet die App ihre Werte dar&uuml;ber, sonst
@@ -169,6 +169,11 @@ noch ein gesendeter Entwurf auf das &Uuml;bernehmen, sagt es die erste Seite.
 **Warmwasser:** die Kachel Warmwasser auf der Seite &bdquo;Strom + W&auml;rme&ldquo; sagt, bis wann das Warmwasser laut Plan reicht (&bdquo;reicht bis Mo
 19:34&ldquo;), ob es schon zu kalt ist, und &bdquo;Holz n&ouml;tig&ldquo;, wenn nur der Holzkessel es rechtzeitig wieder warm bekommt. Gibt es einen Holzkessel,
 der zuerst das Warmwasser l&auml;dt, plant die Steuerung Holz auch f&uuml;r das Warmwasser.
+
+**Tageswerte und Verlauf:** Die Kacheln im Anlagenbild zeigen, was heute bezogen, eingespeist, erzeugt und verbraucht wurde, wie lange die W&auml;rmepumpe lief und was der Plan noch
+erwartet. Eine Kachel antippen zeigt die letzten sieben Tage und den Verlauf &uuml;ber 24 Stunden oder 3 Tage. Alles kommt aus den Messwerten, die du eingerichtet hast. Fehlen an einem Tag Werte, steht ein Stern an der Zahl.
+
+**Heizkessel f&uuml;r Heizung und Warmwasser:** Meldet deine Gas-, &Ouml;l- oder Pelletheizung, ob sie gerade das Warmwasser heizt, kannst du diesen Messwert bei ihr zuordnen (freiwillig). Das Anlagenbild zeigt dann, wohin sie heizt. Das Feld gibt es, wenn das Warmwasser einen eigenen Speicher hat; eine Kombitherme ohne Speicher braucht es nicht.
 
 **Beide Akkus in einer Rechnung:** Die App plant Hausakku und Zusatzakku zusammen, bis zu sieben Tage voraus: wann sie Strom f&uuml;r teurere Stunden aufheben,
 wann sie g&uuml;nstig laden und wann sie das Haus versorgen. Aufgehoben wird nur, wenn es wenigstens etwa 1 Cent je kWh bringt. Warum ein Akku gerade wartet,
@@ -371,6 +376,9 @@ Tippst du einen Tag an, siehst du, was sie wann anders gemacht h&auml;tte und wa
 Dieser Abschnitt auf der Seite zeigt, was die App &uuml;ber dein Haus gelernt hat: Verbrauch, Haushaltsger&auml;te, Sonnenstrom, Akku, W&auml;rmepumpe, Puffer
 und Haus. Tippst du eine Zeile an, siehst du den gelernten Wert, die Messungen dahinter und was der Plan daraus macht.
 
+- **Warum war ein Tag so hoch?** Beim Hausverbrauch einen Balken antippen: Oben stehen dann die Stunden dieses Tages, gestrichelt der &uuml;bliche Verlauf, und unter
+  den Balken der Strom je Ger&auml;t. Einzeln erscheint jedes Ger&auml;t mit eigenem Leistungsmesser, alles andere steht unter &bdquo;nicht einzeln gemessen&ldquo;. Auto an der
+  Wallbox, W&auml;rmepumpe und Heizstab z&auml;hlen nicht zum Hausverbrauch und stehen darum extra. Das Fragezeichen erkl&auml;rt die Farben.
 - **Ein Tag passt nicht?** Antippen, dann &bdquo;Diesen Tag nicht mitlernen&ldquo;. Die Messung bleibt erhalten, sie z&auml;hlt nur nicht mehr mit.
   Beim Sonnenstrom gibt es den Knopf nicht: Dort z&auml;hlen immer die letzten sieben Tage.
 - **Ein Ger&auml;t gibt es nicht mehr?** Antippen, dann &bdquo;Nicht mehr einplanen&ldquo;.
@@ -510,6 +518,18 @@ Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Ladestand der Autos&ldquo;** &ndash; freiwillig, und nur zu sehen, wenn evcc deine Autos kennt. Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; steht je Auto der Name und wie voll es ist. evcc nennt den Ladestand nur, solange das Auto angesteckt ist. Danach zeigt die Seite den letzten bekannten Stand mit Uhrzeit.
 Meldet Home Assistant den Ladestand auch unterwegs, zum Beispiel &uuml;ber die Integration des Herstellers, w&auml;hlst du hier je Auto den Sensor in Prozent. L&auml;sst du das Feld leer, bleibt es beim letzten bekannten Stand. Am Planen und Laden &auml;ndert sich dadurch nichts.
 
+## Eigene Kacheln
+
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Eigene Kacheln&ldquo;** &ndash; freiwillig. Hier zeigst du auf der Seite &bdquo;Strom + W&auml;rme&ldquo;, was dein Haus sonst noch hat, zum Beispiel eine Zisterne, eine Gartenpumpe oder die R&auml;ume. Du w&auml;hlst einen Namen, einen gro&szlig;en Wert, weitere Werte f&uuml;rs Fenster, dazu auf Wunsch einen F&uuml;llstand in Prozent und ein Bild. Statt einer eigenen Kachel k&ouml;nnen die Werte auch im Fenster einer anderen Kachel stehen. Geplant und geschaltet wird damit nichts.
+
+Liegt auf einer eigenen Kachel ein Wasser-, Rauch- oder Gasmelder, steht sein Alarm ganz oben auf der Seite, ebenso eine St&ouml;rung, eine leere Batterie oder ein Melder, der ausf&auml;llt. Ist es nur ein Regensensor, schaltest du das an der Kachel ab. Entfernst du eine Kachel, bleibt in Home Assistant alles, wie es ist.
+
+## Namen der Kacheln
+
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Namen der Kacheln&ldquo;** &ndash; freiwillig. Hier gibst du den Kacheln der Seite &bdquo;Strom + W&auml;rme&ldquo; eigene Namen, zum Beispiel &bdquo;Balkon&ldquo; statt &bdquo;Zusatz-PV&ldquo;. Schneller geht es &uuml;ber den Stift im Fenster einer Kachel. Der Name gilt auf der Kachel und in ihrem Fenster, geplant und geschaltet wird wie vorher. Ein leeres Feld bringt den Namen der App zur&uuml;ck.
+
+Zwei Kacheln gleicher Art, zum Beispiel PV und Zusatz-PV oder beide Akkus, kannst du zusammenlegen: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann die eine mitten auf die andere ziehen und speichern. Oben steht die Leistung zusammen, darunter je Teil alles, was vorher auf seiner eigenen Kachel stand. &bdquo;trennen&ldquo; l&ouml;st sie wieder. Auch die gemeinsame Kachel kann einen eigenen Namen haben.
+
 ## Wer bekommt Meldungen?
 
 Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; **&bdquo;Wer bekommt Meldungen?&ldquo;** &ndash; die Handys (Home-Assistant-App), die eine Meldung bekommen, wenn etwas faul ist.
@@ -584,16 +604,24 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 ## Update
 
 - **Kein Auto-Update.** Schalte das automatische Aktualisieren der App nicht ein. Ein Update ist immer ein bewusster Schritt.
+  Sonst kommt auch die Integration von selbst mit, und Home Assistant startet neu, ohne dass du etwas getan hast.
 - **Vor jedem Update ein Teil-Backup der App** anlegen (Einstellungen &rarr; System &rarr; Sicherungen &rarr; Sicherung erstellen &rarr; Teilsicherung &rarr;
   nur &bdquo;DEWO Energiesteuerung&ldquo;). Home Assistant bietet das beim Update auch selbst an &ndash; Haken setzen.
-- App und Integration geh&ouml;ren zusammen: beide auf denselben Stand dieses Repositorys bringen (die App im App-Store, die Integration im
-  Marketplace unter Einstellungen &rarr; Updates bzw. von Hand) und Home Assistant danach neu starten.
+- **App und Integration kommen zusammen.** Unter Einstellungen &rarr; Updates stehen zwei Eintr&auml;ge. Installiere einen davon, das andere holt sich Home
+  Assistant dazu. Ist danach ein Neustart n&ouml;tig, **startet Home Assistant ohne R&uuml;ckfrage neu**. Passt schon alles zusammen, gibt es keinen Neustart.
+  Eine Benachrichtigung sagt, wann es fertig ist oder was nicht geklappt hat.
+- Wird die App dabei mit aktualisiert, legt Home Assistant vorher eine Sicherung von ihr an.
+- Das gilt, wenn die Integration &uuml;ber den Marketplace installiert ist. Hast du sie von Hand kopiert, bring beide selbst auf denselben Stand und starte Home
+  Assistant danach neu.
 
 ## R&uuml;ckweg und Deinstallation
 
 - **Zur&uuml;ck auf die vorige Fassung:** die Daten der App wandern mit jeder Fassung vorw&auml;rts; der einzige R&uuml;ckweg ist das **Teil-Backup vor
   dem Update** (Einstellungen &rarr; System &rarr; Sicherungen &rarr; die Sicherung w&auml;hlen &rarr; wiederherstellen). Die Integration danach auf den
   passenden Stand zur&uuml;ck (den Ordner aus dem Stand des Repositorys der vorigen Fassung, von Hand) und Home Assistant neu starten.
+  Spielst du Home Assistant selbst aus einer Sicherung zur&uuml;ck, stell auch die App aus derselben Sicherung wieder her. Sonst holt sich Home Assistant die
+  Integration, die zur neueren App geh&ouml;rt, noch einmal.
+  Eine Fassung, von der du zur&uuml;ckgegangen bist, kommt nicht von selbst wieder. Willst du sie sp&auml;ter doch, installiere App und Integration beide selbst.
 - **Ganz entfernen:** Zuerst auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ger&auml;te&ldquo; jedes Ger&auml;t antippen, das auf &bdquo;an&ldquo; steht, und
   &bdquo;Ausschalten&ldquo; w&auml;hlen. Danach zwei Minuten warten. Dann l&auml;uft alles wieder von selbst, so wie ohne die App. Sonst bleibt stehen,
   was die App zuletzt gestellt hat, zum Beispiel ein gesperrter Akku oder eine ausgeschaltete W&auml;rmepumpe. Vergisst du es, holt das L&ouml;schen der

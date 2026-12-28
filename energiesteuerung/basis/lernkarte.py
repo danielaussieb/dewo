@@ -5,7 +5,8 @@ Geraet vom Lernen ausnehmen und das zuruecknehmen).
 
 karten(heim, jetzt) -> [{id, ...}] fuer die Karte "Was die App gelernt hat". Nur Zahlen und Namen, die Saetze baut die Seite (frontend/lernen.js).
 Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist, fehlt in der Liste.
-  verbrauch  zeitreihe/lastprofil.json      werktag, wochenende (kWh je Tag), je 24 W-Werte, tage [{d, kwh, wochenende, aus, hoch}], plan_24h
+  verbrauch  zeitreihe/lastprofil.json      werktag, wochenende (kWh je Tag), je 24 W-Werte, tage [{d, kwh, wochenende, aus, hoch, w}], plan_24h; w: 24 Wh je Ortsstunde (TAG_STUNDEN_V1),
+                                            fehlt bei einer Datei von vorher
   geraete    modell/parameter.json haushalt [{name, alle_tage, kwh, letztes, n, zustand laeuft|pause|aus|lernt, plan_kwh}]
   sonne      der juengste Plan, zeitreihe/log.csv   anteil, faelle (7 Tage)
   akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json; akku dazu angabe zu_gross|zu_klein und gemessen (kWh), wenn die angegebene Groesse
@@ -29,13 +30,17 @@ import statistics
 import sys
 
 try:
-    from basis import heizlerner, lernregel, zeugnis   # HEIZ_LERNER_V1, ZEUGNIS_V1
+    from basis import heizlerner, lernregel, stromheizung, warmwasser, zeugnis   # HEIZ_LERNER_V1, ZEUGNIS_V1, TAG_STUNDEN_V1
+    from basis.geraet_satz import name_klar
 except ImportError:
     import heizlerner
     import lernregel
+    import stromheizung
+    import warmwasser
     import zeugnis
+    from geraet_satz import name_klar
 
-FASSUNG = 'LERNKARTE_V5'   # V5: WP_GEGENPROBE_V1. V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
+FASSUNG = 'LERNKARTE_V6'   # V6: Stunden je Tag und Geraete dazu (TAG_STUNDEN_V1). V5: WP_GEGENPROBE_V1. V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
 WERTE_JA = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja oder Nein sagt; anhalten kann er alle aus lernregel.ANHALTEN
@@ -182,6 +187,47 @@ def plan_juengster(heim, jetzt):
     return {}
 
 
+def _stunden(w):
+    return isinstance(w, list) and len(w) == 24 and all(v is None or _zahl(v) is not None for v in w)
+
+
+def tag_quellen(anlage, heim):
+    """TAG_STUNDEN_V1 (27.12.2026, Wunsch aus dem zweiten Haus: sehen, warum ein Tag so war): womit die Seite einen Tag auf die Geraete aufteilt. Den Verlauf holt sie selbst aus HA.
+    -> {'geraete': [{name, e}], 'dazu': [{name, e}]}: geraete stecken im Hausverbrauch, dazu zieht grundlast.py vorher ab (dieselbe Regel wie dort standort_lesen und
+    geraete_abgezogen). e = Leistungssensoren, ihre Betraege zaehlen zusammen. Ein Sensor steht nur einmal, abgezogen geht vor. Wirft nie."""
+    aus, da = {'geraete': [], 'dazu': []}, set()
+
+    def dazu(wo, name, E):
+        E = [e for e in E if isinstance(e, str) and e not in da]
+        if E:
+            da.update(E)
+            aus[wo].append({'name': name_klar(name), 'e': E})
+
+    def rolle(k, viele=False):
+        try:
+            return (anlage.liste(k) or []) if viele else [anlage.ent(k)]
+        except Exception:   # noqa: BLE001 -- die Rolle gibt es hier nicht
+            return []
+    try:
+        dazu('dazu', 'W\u00e4rmepumpe', rolle('wp.el_w', True))
+        dazu('dazu', 'Heizstab', rolle('heizstab.w'))
+        L = [d for d in (_json(os.path.join(heim, *o, 'grundlast', 'ladepunkte.json')) for o in (('kern',), ())) if isinstance(d, dict)] if rolle('auto.w') else []
+        d = L[0] if L else None   # WEITERE_LADEPUNKTE_V1: jeder weitere Ladepunkt an evcc; in der App rechnet die Grundlast im Ordner kern, am Rechner direkt im Heim
+        w = d.get('weitere') if isinstance(d, dict) else None
+        dazu('dazu', 'Auto', rolle('auto.w') + [x.get('entity') for x in w if isinstance(x, dict)] if isinstance(w, list) else rolle('auto.w'))
+        for g in stromheizung.geraete(anlage) + warmwasser.geraete(anlage):
+            dazu('dazu', g['name'], g['messung'])
+        V = [(d['kennwerte'].get('name') or d.get('text') or d['id'], d['rollen'].get('w'), d['kennwerte']) for d in anlage.dinge('verbraucher')]
+        for n, e, k in V:
+            if k.get('ausser_grundlast') is True or k.get('steuerbar') is True:
+                dazu('dazu', n, [e])
+        for n, e, _k in V:
+            dazu('geraete', n, [e])
+    except Exception:   # noqa: BLE001 -- ohne die Liste zeigt die Seite den Tag ohne Geraete
+        return {'geraete': [], 'dazu': []}
+    return aus
+
+
 def _verbrauch(heim, attr, aus):
     d = _json(os.path.join(heim, 'zeitreihe', 'lastprofil.json'))
     if not isinstance(d, dict) or not isinstance(d.get('profil'), dict):
@@ -199,7 +245,8 @@ def _verbrauch(heim, attr, aus):
     for x in d.get('tage') or []:
         if isinstance(x, dict) and tag_gut(x.get('d')) and _zahl(x.get('kwh')) is not None and (_zahl(x.get('h')) or 0) >= STUNDEN_VOLL:
             tage.append({'d': x['d'], 'kwh': round(float(x['kwh']), 1), 'wochenende': tag_gut(x['d']).weekday() >= 5,
-                         'aus': 'hand' if x['d'] in aus['tage'] else ('bekannt' if (_zahl(x.get('ohne_h')) or 0) > 0 else None), 'hoch': False})
+                         'aus': 'hand' if x['d'] in aus['tage'] else ('bekannt' if (_zahl(x.get('ohne_h')) or 0) > 0 else None), 'hoch': False,
+                         **({'w': x['w']} if _stunden(x.get('w')) else {})})
     for we in (False, True):
         w = [x['kwh'] for x in tage if x['wochenende'] is we and not x['aus']]
         m = statistics.median(w) if len(w) >= 4 else None
@@ -253,7 +300,7 @@ def _sonne(heim, attr, jetzt):
         pass
     ab = (jetzt.date() - dt.timedelta(days=7)).isoformat()
     f = [{'d': k, 'w': round(i / p, 3), 'ist': round(i, 1), 'soll': round(p, 1)} for k, (i, p) in sorted(tage.items()) if ab <= k < jetzt.date().isoformat() and p >= 0.5
-         and math.isfinite(i) and math.isfinite(p)]
+         and math.isfinite(i) and math.isfinite(p) and i <= 1000.0]   # GESAMT_TAG_V1: mehr ist ein Gesamtzaehler, kein Tag
     if len(f) < SONNE_TAGE and w >= 0.995:   # der Faktor der App steht in den ersten Tagen auf 1: gelernt ist da noch nichts
         return None
     k = {'id': 'sonne', 'anteil': round(w, 3), 'faelle': f}
@@ -401,6 +448,7 @@ def selbsttest(verteiler=None):
                                                                                            'grundlast_plan': {'h24_kwh': 15.7}}})
         w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {'2026-12-12': {'um': 'x', 'von': 'y'}, '12.12.': {}}, 'geraete': {'Ofen': {}}})
         tage = [{'d': '2026-12-%02d' % i, 'kwh': 12.0 + (i % 3) * 0.2, 'h': 24, 'ohne_h': 0} for i in range(1, 22)]
+        tage[13]['w'], tage[14]['w'] = [100] * 23 + [None], [100] * 23
         tage[13]['kwh'], tage[11]['kwh'], tage[3]['ohne_h'], tage[20]['h'] = 25.0, 40.0, 5, 9   # 14.12. (Montag) hoch, 12.12. ausgenommen, 04.12. hohe Last, 21.12. halb
         w('zeitreihe/lastprofil.json', {'profil': {json.dumps([we, h]): 1000.0 if we else 500.0 for we in (False, True) for h in range(24)}, 'tage': tage})
         w('zeitreihe/log.csv', 'ts,pv_ist_tag_kwh,pv_prog_heute_kwh\n2026-12-21T10:00:00+01:00,1,9\n2026-12-21T23:00:00+01:00,8,10\n2026-12-20T23:00:00+01:00,x,10\n2026-12-01T23:00:00+01:00,8,10\n')
@@ -412,6 +460,22 @@ def selbsttest(verteiler=None):
         w('zeitreihe/log.csv', 'ts,pv_ist_tag_kwh,pv_prog_heute_kwh\n' + ''.join('2026-12-%02dT23:00:00+01:00,10,10\n' % i for i in (18, 19, 20)))
         ck((so(0.85), eins, so(1.0)) == (0.85, None, 1.0), 'Sonne: steht der Faktor nur auf 1, weil noch nichts gelernt ist, gibt es keine Karte; ab drei vollen Tagen schon')
         v = K['verbrauch']
+        ck({x['d'][8:]: x['w'][22:] for x in v['tage'] if 'w' in x} == {'14': [100, None]}, 'Stunden je Tag: nur ganze Listen, eine aeltere Datei ohne')
+
+        class A_:   # Anlage: Waermepumpe mit drei Phasen, Auto, zwei Geraete, eines davon steuerbar, eines ohne Zaehler, eines am Zaehler der Waermepumpe
+            liste = staticmethod(lambda k: {'wp.el_w': ['sensor.a', 'sensor.b']}[k])
+            ent = staticmethod(lambda k: {'auto.w': 'sensor.auto'}[k])
+            dinge = staticmethod(lambda art=None: [{'id': i, 'text': t, 'rollen': r, 'kennwerte': kw_} for i, t, r, kw_ in (
+                ('t', 'Trockner', {'w': 'sensor.t'}, {}), ('b', 'Bad', {'w': 'sensor.bad'}, {'steuerbar': True}), ('s', 'Sauna', {}, {'ausser_grundlast': True}),
+                ('x', 'Pumpe', {'w': 'sensor.a'}, {}), ('g', 'x', {'w': 'sensor.g'}, {'name': 'Geschirrsp\u00fcler'}))])
+        q0 = tag_quellen(A_, H)
+        ck(q0 == {'geraete': [{'name': 'Trockner', 'e': ['sensor.t']}, {'name': 'Geschirrsp\u00fcler', 'e': ['sensor.g']}],
+                  'dazu': [{'name': 'W\u00e4rmepumpe', 'e': ['sensor.a', 'sensor.b']}, {'name': 'Auto', 'e': ['sensor.auto']}, {'name': 'Bad', 'e': ['sensor.bad']}]}, 'Geraete eines Tages: was abgezogen ist, zaehlt nie als Hausverbrauch %s' % q0)
+        os.makedirs(os.path.join(H, 'grundlast')); os.makedirs(os.path.join(H, 'kern', 'grundlast'))
+        w('grundlast/ladepunkte.json', {'weitere': [{'titel': 'alt', 'entity': 'sensor.alt'}]})
+        ck([x['e'] for x in tag_quellen(A_, H)['dazu'] if x['name'] == 'Auto'] == [['sensor.auto', 'sensor.alt']], 'Ladepunkte am Rechner: direkt im Heim')
+        w('kern/grundlast/ladepunkte.json', {'weitere': [{'titel': 'Hof', 'entity': 'sensor.hof'}, {'titel': 'x', 'entity': None}]})
+        ck([x['e'] for x in tag_quellen(A_, H)['dazu'] if x['name'] == 'Auto'] == [['sensor.auto', 'sensor.hof']] and tag_quellen(None, H) == {'geraete': [], 'dazu': []}, 'zweiter Ladepunkt zaehlt zum Auto; ohne Anlage leer')
         T = {x['d']: x for x in v['tage']}
         ck((v['werktag'], v['wochenende'], v['plan_24h'], len(v['w_werktag'])) == (12.0, 24.0, 15.7, 24), 'Verbrauch je Tag und Plan')
         ck([d_ for d_, x in T.items() if x['hoch']] == ['2026-12-14'] and T['2026-12-12']['aus'] == 'hand' and T['2026-12-04']['aus'] == 'bekannt' and '2026-12-21' not in T, 'auff\u00e4lliger Tag, ausgenommener Tag, halber Tag')

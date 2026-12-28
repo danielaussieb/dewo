@@ -293,6 +293,12 @@ def quelle_statt_norm(S, NM, alle=False, KAT=None):
     return dict(S, wahl=W, minus=minus)
 
 
+def umgekehrt(st):
+    """HINWEIS_KLAR_V1, rein: welche Rollen die App heute umkehrt -> {Schluessel}: aus umkehren und, wo der Sensor dazu umgerechnet wird (kW), aus der Umrechnung."""
+    U, N = (st or {}).get('umkehren'), (st or {}).get('normierung')
+    return {k for k in (U if isinstance(U, list) else ()) if isinstance(k, str)} | {k for k, f in (N.items() if isinstance(N, dict) else ()) if isinstance(f, dict) and f.get('umkehren') is True}
+
+
 def heute_rollen(S, NM, KAT=None):
     """HEUTE_BLEIBT_V1 (22.12.2026, dritter Blick des Zweitpruefers), rein: die Entities des Standorts S (standort_aus_*; NM seine Umrechnungen) -> {entity: [rolle]}; Quellen
     statt Norm-Entity, gemessene Geraete mit []."""
@@ -346,7 +352,7 @@ def norm_behalten(S, NM, Z, KAT):
         q = f.get('quelle') if isinstance(f, dict) else None
         d = D.get(e.get('platz'))
         z = ((Z or {}).get(q) or {}) if isinstance(q, str) else {}
-        if k in da and 'zustand_aus' in e and z.get('heute_fehlt') and isinstance(da[k], dict) and da[k].get('quelle') == q:   # ZUSTAND_TEXT_V1: Home Assistant kennt sie gerade nicht -- geraten ist die Einheit, gewusst die Form von heute
+        if k in da and ('zustand_aus' in e or 'zustand_text' in e) and z.get('heute_fehlt') and isinstance(da[k], dict) and da[k].get('quelle') == q:   # ZUSTAND_TEXT_V1: Home Assistant kennt sie gerade nicht -- geraten ist die Einheit, gewusst die Form von heute
             neu[k] = (e['platz'], e['feld'], deepcopy(f)); continue
         if e.get('liste') and k not in da and d is not None and quellen_liste(f) and (d.get('rollen') or {}).get(e.get('feld')) == quellen_liste(f):   # LISTE_NORM_V1: fehlt eine Quelle gerade, fehlt ihre Einheit
             if any(_ohne_wert((Z or {}).get(x)) for x in quellen_liste(f)):
@@ -570,6 +576,9 @@ def aenderungen(KAT, einzeln, name_von):
             p = (K.get(k) or {}).get('platz') or 'netz'
             ct = lambda f: None if _kern.preis_teile(f)[0] is None else _kern._zahl_text(_kern.preis_teile(f)[0]) + ' ct/kWh'   # noqa: SLF001 -- mit Mehrwertsteuer, wie ihn der Mensch eingibt
             z = {'platz': p, 'teil': teil(p), 'was': 'Aufschlag auf den B\u00f6rsenpreis', 'alt': ct(alt), 'neu': ct(neu)}
+        elif art == 'nur_bild':   # NUR_BILD_V1 (27.12.2026, Durchgang ohne Vorwissen: "Puffer faellt weg", er steht aber weiter im Bild)
+            w = lambda nur: 'steht nur im Bild deines Hauses' if nur else 'plant die App mit'
+            z = {'platz': k, 'teil': teil(k), 'was': teil(k), 'alt': w(alt), 'neu': w(neu)}
         elif art == 'baustein':
             z = {'platz': 'hausakku', 'teil': teil('hausakku'), 'was': 'Aus dem Netz laden, wenn der Strom billig ist', 'alt': 'ja' if alt else 'nein', 'neu': 'ja' if neu else 'nein'}
         elif art == 'angabe':

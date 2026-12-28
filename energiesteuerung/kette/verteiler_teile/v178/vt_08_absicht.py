@@ -353,7 +353,7 @@ def _ab_geraete_fehlen(sw):
 
 
 def _ab_eigen_fehlt(sw, name):
-    """TEIL_FEHLT_V1: auto und evcc_rahmen haben nur mit eigenem Steller einen Schluessel; genau dann bekommt er FEHLER. Wirft wie die Bauer, wenn der Standort unlesbar ist."""
+    """TEIL_FEHLT_V1: evcc_rahmen hat nur mit eigenem Steller einen Schluessel; genau dann bekommt er FEHLER. Wirft wie die Bauer, wenn der Standort unlesbar ist."""
     if hat('auto') and _VT_ANLAGE.stellweg(name).get('steller') == 'eigen': sw[name] = _ab_teil_fehlt('auto', name)
 
 
@@ -371,7 +371,6 @@ def absicht_bilden(E, out, a):
             if hat_platz(platz):   # ohne Ding am Platz kein Stellweg
                 sw[name] = teil(name, lambda: _AB_BAUER[name](E, out, a), lambda: _ab_teil_fehlt(platz, name))
         teil('geraete_vorgabe', lambda: geraet_absicht(E, out, a, sw), lambda: _ab_geraete_fehlen(sw))   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
-        teil('auto', lambda: ladepunkte_absicht(E, out, a, sw), lambda: _ab_eigen_fehlt(sw, 'auto'))   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
         teil('evcc_rahmen', lambda: rahmen_absicht(E, out, a, sw), lambda: _ab_eigen_fehlt(sw, 'evcc_rahmen'))   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
         teil('texte', lambda: _ab_gemeinsam(out, a, sw))   # GEMEINSAM_TEXT_V1
         for t_ in list(_TEILE_FEHL):   # TEIL_FEHLT_V1: was an einem gescheiterten Teil haengt, geht in den Normalzustand
@@ -456,39 +455,6 @@ def absicht_ausgeben(ha, ab, outdir):
     except Exception as e_:
         teile.append(('Sensor FEHLER %s: %s' % (type(e_).__name__, e_))[:120])
     return ' . '.join(teile)
-
-
-# ---------------- LADEPUNKTE_V1 (V144): Absicht des Stellwegs auto (aus vt_03 hierher: die Absicht steht nur in vt_08/vt_09) ----------------
-_LP_AB_VIERTEL = 8        # LADEPUNKTE_V1: so viele Viertel traegt die Absicht des Stellwegs auto (2 h; die Frische der Absicht ist 30 min)
-_LP_AB_FEST_KWH = 0.05    # LADEPUNKTE_V1: ab so viel fester Ladung (nicht nur PV-Ueberschuss) im Viertel heisst das Wort laden
-
-
-def ladepunkte_absicht(E, out, a, sw):
-    """LADEPUNKTE_V1: der Stellweg auto in der Absicht -- NUR wenn ihn an diesem Standort der eigene Treiber stellt (Steller eigen; sonst kein Schluessel,
-    die Absicht bleibt wie V143). Je Viertel (die naechsten _LP_AB_VIERTEL) das Wort laden, wo der Plan das Auto fest laedt (nicht nur aus dem
-    PV-Ueberschuss, dem evcc im Modus des Menschen selbst folgt), sonst frei; ab zwei Ladepunkten je Ladepunkt im Zusatz ladepunkte {nr: wort}.
-    Der evcc-Treiber (EVCC_LADEPUNKTE_V1) macht aus laden den evcc-Modus now und aus frei den Modus des Menschen.
-    Wirft nur, wenn der Standort unlesbar ist (absicht_bilden faengt es: Absicht FEHLER)."""
-    if not _LADEPUNKTE or not hat('auto'):
-        return
-    if _VT_ANLAGE.stellweg('auto').get('steller') != 'eigen':
-        return
-    R = out['R']; q = out['q']; n_ = min(_LP_AB_VIERTEL, len(q))
-    T = (out.get('auto_info') or {}).get('ladepunkte') if E.get('ladepunkte') else None
-    zeilen = []
-    for i in range(n_):
-        z = {'ab': iso(q[i]), 'bis': iso(echt_plus(q[i], 15)), 'zusatz': {}}
-        if T:
-            lp = {str(t_['nr']): ('laden' if i < len(t_['fest']) and t_['fest'][i] > _LP_AB_FEST_KWH else 'frei') for t_ in T}   # Zweitpruefer Nr. 13: kurze Reihe wirft nicht
-            z['zusatz'] = {'ladepunkte': lp}; z['wort'] = 'laden' if 'laden' in lp.values() else 'frei'
-            z['grund'] = 'Plan l\u00e4dt fest: ' + (', '.join(t_['titel'] for t_ in T if lp[str(t_['nr'])] == 'laden') or '\u2013')
-        else:
-            fest_ = R['auto_netz'][i] + R['auto_akku'][i]
-            z['wort'] = 'laden' if fest_ > _LP_AB_FEST_KWH else 'frei'
-            z['grund'] = 'Plan l\u00e4dt fest %.2f kWh' % fest_ if z['wort'] == 'laden' else 'evcc folgt dem Modus des Menschen'
-        zeilen.append(z)
-    sw['auto'] = {'platz': 'auto', 'status': str(a.get('auto_status') or 'OK')[:120] if str(a.get('auto_status') or 'OK').startswith('OK') else 'FEHLER: %s' % str(a.get('auto_status'))[:110],
-                  'zeilen': zeilen}
 
 
 # ---------------- EVCC_RAHMEN_V1 (V145, Nutzer 19.12. 15:14 Rahmen-Modell): Absicht des Stellwegs evcc_rahmen ----------------

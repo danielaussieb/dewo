@@ -1139,8 +1139,8 @@ def kurz_heizung(g, lies):
     return L
 
 
-def kurz(g, lies):
-    """BLAETTERN_V1: die Regel eines Haushaltsgeraets als kurze Zeilen [[Wort, Wert]] fuer die Seite; alles andere [] (dann steht der Satz da)."""
+def kurz(g, lies, smart=False):
+    """BLAETTERN_V1 (smart: am Ger\u00e4t gibt es SmartStart, programm.smart): die Regel eines Haushaltsgeraets als kurze Zeilen [[Wort, Wert]] fuer die Seite; alles andere [] (dann steht der Satz da)."""
     z, sch = _d(g.get('ziel')), _d(g.get('schalten'))
     if _satz.ist_elektroheizung(g):
         return kurz_heizung(g, lies)
@@ -1148,7 +1148,7 @@ def kurz(g, lies):
         return []
     fb, R_ = z.get('fertig_bis'), _l(z.get('fertig_regeln'))
     vor = _wert_vor_text(fb) if isinstance(fb, dict) else fb
-    L = [['Start', 'du startest, die App nennt die beste Zeit' if sch.get('art') == 'empfehlung' else '@von selbst, sobald am Ger\u00e4t der Fernstart an ist' if sch.get('art') == 'fernstart' else '@von selbst zur g\u00fcnstigsten Zeit' + (', nachdem du am Ger\u00e4t Start gedr\u00fcckt hast' if z.get('start_erkennen') is True else ', nachdem du es angemeldet hast' if z.get('modus') == 'start_planen' else '')]]
+    L = [['Start', 'du startest, die App nennt die beste Zeit' if sch.get('art') == 'empfehlung' else '@von selbst, sobald am Ger\u00e4t %s' % ('SmartStart gestartet oder MobileStart (Fernstart) an ist' if smart else 'der Fernstart an ist') if sch.get('art') == 'fernstart' else '@von selbst zur g\u00fcnstigsten Zeit' + (', nachdem du am Ger\u00e4t Start gedr\u00fcckt hast' if z.get('start_erkennen') is True else ', nachdem du es angemeldet hast' if z.get('modus') == 'start_planen' else '')]]
     L += [['Fertig bis', '%s Uhr, wenn ab %s Uhr bereit' % (x['bis'], x['ab'])] for x in R_] if R_ else [['Fertig bis', '%s Uhr' % vor]] if isinstance(vor, str) and vor else []
     for i, x in enumerate(R_):   # zwischen "bis" und der naechsten Zeit bereit: das ist erst morgen dran (Zweitpruefer 11, C3)
         n = R_[(i + 1) % len(R_)]
@@ -2693,6 +2693,10 @@ class AssistentMixin:
             W, F = lesen(L, {f['id']: user_input.get(f['k']) for f in L}, self._lies)
             for i_ in [i for i, w in W.items() if i.startswith(EIGENE_NIE) and _prog.eigene(self.hass, w)]:
                 F[i_] = 'eigene_entity'
+            if isinstance(W.get('budget_zaehler'), str):   # GESAMT_TAG_V1: mit einem Gesamtzaehler waere das Tagesbudget immer verbraucht
+                from . import config_flow as _cf
+                if _cf._gesamt_sicher({W['budget_zaehler']: _d(self._lies(W['budget_zaehler']))}, W['budget_zaehler']):
+                    F['budget_zaehler'] = 'budget_gesamt'
             if sid == 'schalten' and W.get('ls_entity') and 'ls_entity' not in F and (W['ls_entity'] != _d(self._g.get('schalten')).get('entity') or 'ls_einheit' not in W):
                 e_ = W['ls_entity']   # LEISTUNG_V1: nennt die Zahl keine Einheit, wird sie gefragt -- was schon eingetragen ist, bleibt
                 ohne = e_ if _d(_d(self._lies(e_)).get('attributes')).get('unit_of_measurement') not in LS_EINHEITEN else None
@@ -2974,7 +2978,7 @@ class AssistentMixin:
     async def async_step_satz(self, user_input=None, nein=None):
         """Die Regel als EIN SATZ (geraet_satz.satz mit den Werten aus hass.states) -- Uebernehmen (Admin, POST standort), Entwurf speichern oder zurueck."""
         g = fassung_bilden(self._g)
-        self.kurz = kurz(g, self._lies)
+        self.kurz = kurz(g, self._lies, _prog.smart(self.hass, g.get('schalten')))
         satz, womit = regel_text(g, self._lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
         ueb = await self._darf_uebernehmen()
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'

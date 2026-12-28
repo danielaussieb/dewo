@@ -82,6 +82,13 @@ def meldet(hass, entities):
     return r
 
 
+def smart(hass, sch):
+    """SMARTSTART_V1: kennt das Geraet hinter diesem Fernstart SmartStart? Dann nennt die Seite beide Wege, wie sie am Geraet heissen."""
+    s = sch if isinstance(sch, dict) else {}
+    st = s.get('status') if isinstance(s.get('status'), dict) else {}
+    return s.get('art') == 'fernstart' and isinstance(st.get('entity'), str) and 'smartgrid' in meldet(hass, [st['entity']])
+
+
 def eigene(hass, e):
     """EIGENE_NIE_V1: ist die Entity eine der App selbst (Knopf, Anzeige)? Was diese Integration nur weitergibt, ist keine: die umgerechneten Messwerte (es_norm) und die Zahl
     und die Messwerte des direkt verbundenen Ohmpilot (ohmpilot_ha.py), die Messwerte aus evcc (evcc_ha.py); sein Schalter "Leistung stellen" bleibt der App."""

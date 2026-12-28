@@ -1,11 +1,13 @@
 // Energiesteuerung -- "Was die App gelernt hat" (LERNKARTE_V1 22.12.2026; Nutzer 22.12.: sehen, was gelernt wurde, woraus und was es bewirkt, "mit moeglichst
 // wenig Text"; einen Tag oder ein Geraet ausnehmen und das zuruecknehmen). Je Gelerntem eine Zeile mit kleinem Bild; angetippt: Gelernt, Woraus, Wirkung.
-// Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin}). holen() -> Antwort von energiesteuerung/lernen,
-// senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
+// Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin, hass, verlauf}). holen() -> Antwort von energiesteuerung/lernen,
+// senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. verlauf(ids, von, bis) -> Stundenmittel je Sensor, hass() nur fuer Einheiten und Zeitzone. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "LERNKARTE_V5";   // V5 (26.12.2026): scheitert ein Lerner, steht es hier; die Liste "Lernen" unter "Fuer Fachleute" ist weg (LERNEN_GESCHEITERT_V1). V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
+export const VERSION = "LERNKARTE_V6";   // V6 (27.12.2026): ein angetippter Tag zeigt seine Stunden und Geraete, ein Fragezeichen erklaert die Farben (TAG_STUNDEN_V1). V5 (26.12.2026): scheitert ein Lerner, steht es hier; die Liste "Lernen" unter "Fuer Fachleute" ist weg (LERNEN_GESCHEITERT_V1). V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
 const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
+const FARBE = ["#0f9b7a", "#8a74e0", "#d14d86", "#8f8a1a"], WEITERE = "#a9afb6", REST = "#656c74";   // hell und dunkel geprueft (auch Farbsehschwaeche); Blau und Orange sind auf der Karte schon vergeben
+const TAGE_NEU_MS = 3600000, AB_KWH = 0.05;
 const NS = "http://www.w3.org/2000/svg";
 const NAME = { zeugnis: "Plan und Messung", netz: "Netzbezug", netz_ohne_auto: "Netzbezug ohne Auto", verbrauch: "Hausverbrauch", geraete: "Haushaltsger\u00e4te", sonne: "Sonnenstrom", akku: "Hausakku", wp: "W\u00e4rmepumpe", puffer: "Puffer", heizbedarf: "Heizbedarf", haus: "Haus" };
 const EINHEIT = { sonne: "\u00a0%", akku: "\u00a0kWh", wp: "\u00a0kWh W\u00e4rme", puffer: "\u00a0kWh", heizbedarf: "\u00a0kWh im Jahr", haus: "\u00a0\u00b0C" };
@@ -130,7 +132,7 @@ export function gescheitert(d) {
 }
 
 export class Gelerntes {
-  constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; o.ort.replaceChildren(); }
+  constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; this._hilfe = false; this._ger = null; o.ort.replaceChildren(); }
 
   laden() {
     return this._o.holen().then((d) => {
@@ -227,7 +229,8 @@ export class Gelerntes {
   _einzeln(k, jetzt) {
     const o = el("div", "lk-det"), v = k.id === "verbrauch";
     const F = v ? k.tage.map((t) => ({ d: t.d, w: t.kwh, aus: t.aus, hoch: t.hoch, we: t.wochenende })) : k.faelle || [];
-    if (v) this._teil(o, "Gelernt", stunden(k)); else this._teil(o, k.id === "heizbedarf" && !k.angenommen ? "Im Plan" : "Gelernt", el("b", "", satz(k)));
+    const tag = v && k.tage.find((t) => t.d === this._wahl && Array.isArray(t.w)), auf = tag ? this._aufteilung(tag) : null;
+    if (tag) this._teil(o, kurz(tag.d), tagbild(k, tag, auf)); else if (v) this._teil(o, "Gelernt", stunden(k)); else this._teil(o, k.id === "heizbedarf" && !k.angenommen ? "Im Plan" : "Gelernt", el("b", "", satz(k)));
     if (F.length) {
       const w = F.find((x) => this._wahl === x.d), z = el("div", "lk-wahl");
       if (w) {
@@ -235,7 +238,13 @@ export class Gelerntes {
         const n = alter(w.d, jetzt);
         if (this._darf() && k.id !== "sonne" && w.aus !== "hand" && n >= 1 && n <= AUS_TAGE) { const b = this._knopf("Diesen Tag nicht mitlernen", () => this._setzen("tag", w.d, true)); b.setAttribute("data-aus", w.d); z.appendChild(b); }
       } else z.appendChild(el("span", "lk-grau", (v ? F.length + " Tage" : F.length === 1 ? "1 Messung" : F.length + " Messungen") + ", " + kurz(F[0].d) + " bis " + kurz(F[F.length - 1].d) + " Antippen f\u00fcr Einzelheiten."));
-      this._teil(o, "Woraus", this._saeulen(k, F, v), z);
+      this._teil(o, "Woraus", this._saeulen(k, F, v), ...(v && this._hilfe ? [farben()] : []), z, ...(auf ? [liste(auf)] : []));
+      if (v) {
+        const q = el("button", "lk-frage", "?");
+        q.type = "button"; q.title = "Was die Farben bedeuten"; q.setAttribute("aria-label", q.title); q.setAttribute("aria-expanded", String(this._hilfe));
+        q.addEventListener("click", () => { this._hilfe = !this._hilfe; this._zeichnen(true); });
+        o.lastChild.firstChild.appendChild(q);
+      }
     }
     const ruht = !!k.aus && k.id !== "heizbedarf", t = ruht ? "" : wirkung(k);
     if (t) this._teil(o, "Wirkung", el("span", "", t));
@@ -292,10 +301,30 @@ export class Gelerntes {
       b.title = kurz(x.d) + ": " + (v ? zahl(x.w, 1) + " kWh" : wert(k.id, x.w, k)); b.setAttribute("aria-label", b.title);
       if (v) m.style.height = Math.max(2, y(x.w)) + "%"; else m.style.bottom = y(x.w) + "%";
       b.appendChild(m);
-      b.addEventListener("click", () => { this._wahl = this._wahl === x.d ? null : x.d; this._text = ""; this._zeichnen(true); });
+      b.addEventListener("click", () => { this._wahl = this._wahl === x.d ? null : x.d; this._text = ""; if (v && this._wahl) this._geraeteHolen(k); this._zeichnen(true); });
       ort.appendChild(b);
     }
     return ort;
+  }
+  // TAG_STUNDEN_V1: der Verlauf aller Geraete ueber die gezeigten Tage, einmal geholt; danach blaettert man ohne Warten
+  _geraeteHolen(k) {
+    const q = this._d.tag, h = this._o.hass && this._o.hass(), alleG = q && Array.isArray(q.geraete) && Array.isArray(q.dazu) ? q.geraete.concat(q.dazu) : [], sig = JSON.stringify([alleG, k.tage.map((t) => t.d)]);
+    if (!alleG.length || !h || !this._o.verlauf || (this._ger && this._ger.sig === sig && (this._ger.laedt || Date.now() - this._ger.um < TAGE_NEU_MS))) return;
+    const E = [...new Set(alleG.flatMap((g) => g.e))], g = this._ger = { sig, laedt: true, um: Date.now(), T: null }, rand = 14 * 3600000;   // der Tag gilt am Ort des Hauses, das Handy kann anderswo sein
+    this._o.verlauf(E, new Date(datum(k.tage[0].d).getTime() - rand).toISOString(), new Date(datum(k.tage[k.tage.length - 1].d).getTime() + TAG_MS + rand).toISOString())
+      .then((r) => { g.T = jeTag(r || {}, h, E); }).catch(() => { g.um = 0; }).then(() => { g.laedt = false; if (this._ger === g && this._wahl) this._zeichnen(true); });
+  }
+  // ein Tag -> {teile: [{name, farbe, w[24], kwh}], rest, dazu: [{name, kwh}], stand}
+  _aufteilung(t) {
+    const g = this._ger, q = this._d.tag, T = g && g.T;
+    if (!g || !q || !Array.isArray(q.geraete) || !Array.isArray(q.dazu)) return null;
+    if (!T) return { teile: [], dazu: [], stand: g.laedt ? "Ger\u00e4te werden gelesen \u2026" : "Der Verlauf der Ger\u00e4te ist gerade nicht lesbar." };
+    const ganz = (x) => x.e.reduce((s, e) => s + Object.values(T[e] || {}).reduce((a, w) => a + summe(w), 0), 0);
+    const rang = q.geraete.map((x) => [x.name, ganz(x)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map((x) => x[0]);   // die Farbe gilt fuer alle Tage: die groessten Verbraucher zuerst
+    const am = (x, extra) => { const w = new Array(24).fill(0); x.e.forEach((e) => ((T[e] || {})[t.d] || []).forEach((v, i) => { if (extra || t.w[i] !== null) w[i] += v; })); return { name: x.name, w, kwh: summe(w) / 1000 }; };   // fehlt der Hausverbrauch einer Stunde, zaehlen dort auch seine Geraete nicht; was daneben steht (extra), schon
+    const teile = q.geraete.map((x) => am(x)).filter((x) => x.kwh >= AB_KWH).map((x) => Object.assign(x, { farbe: FARBE[rang.indexOf(x.name)] || WEITERE })).sort((a, b) => rang.indexOf(a.name) - rang.indexOf(b.name));
+    const rest = t.w.map((w, i) => Math.max(0, (w || 0) - teile.reduce((a, x) => a + x.w[i], 0)));
+    return { teile, rest: summe(rest) / 1000, dazu: q.dazu.map((x) => am(x, true)).filter((x) => x.kwh >= AB_KWH), stand: "" };
   }
   _geraete(k, jetzt) {
     const o = el("div", "lk-det lk-gtab"), kopf = el("div", "lk-g lk-grau");
@@ -344,14 +373,68 @@ function mini(k) {
   return m;
 }
 function stunden(k) {   // der gelernte Tag, Stunde fuer Stunde
-  const o = el("div", "lk-kurve"), [s, hoch] = kurven(k, 110), x = el("div", "lk-achse"), l = el("div", "lk-legende");
+  const o = el("div", "lk-kurve"), [s, hoch] = kurven(k, 110), x = achse(), l = el("div", "lk-legende");
   s.removeAttribute("aria-hidden"); s.setAttribute("role", "img"); s.setAttribute("aria-label", satz(k));
-  for (const u of ["0 Uhr", "6", "12", "18", "24"]) x.appendChild(el("span", "", u));
   if (k.werktag !== null) l.appendChild(el("span", "lk-kw", "Werktag"));
   if (k.wochenende !== null) l.appendChild(el("span", "lk-ke", "Wochenende"));
   l.appendChild(el("span", "lk-grau", "h\u00f6chste Stunde " + zahl(hoch / 1000, 1) + " kWh"));
   o.append(l, s, x);
   return o;
+}
+function summe(w) { return w.reduce((a, b) => a + (b || 0), 0); }
+// Statistik je Sensor -> {Sensor: {Tag: [24 Wh]}} nach der Uhr am Ort des Hauses
+export function jeTag(r, h, E) {
+  const uhr = new Intl.DateTimeFormat("en-CA", { timeZone: (h.config && h.config.time_zone) || undefined, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }), T = {};
+  for (const e of E) {
+    const u = String((((h.states || {})[e] || {}).attributes || {}).unit_of_measurement || "").trim(), mal = u === "kW" ? 1000 : u === "MW" ? 1e6 : 1, o = T[e] = {};
+    for (const x of Array.isArray(r[e]) ? r[e] : []) {
+      if (typeof x.mean !== "number" || !isFinite(x.mean)) continue;
+      const p = {};
+      uhr.formatToParts(new Date(x.start)).forEach((y) => { p[y.type] = y.value; });
+      const d = p.year + "-" + p.month + "-" + p.day;
+      (o[d] = o[d] || new Array(24).fill(0))[+p.hour] += Math.abs(x.mean) * mal;
+    }
+  }
+  return T;
+}
+// ein Tag Stunde fuer Stunde: unten, was niemand einzeln misst, darauf die Geraete; gestrichelt, wie es sonst an so einem Tag ist
+function tagbild(k, t, auf) {
+  const norm = t.wochenende ? k.w_wochenende : k.w_werktag, G = (auf && auf.teile) || [], H = 105, hoch = Math.max(1, ...t.w.map((w, i) => Math.max(w || 0, G.reduce((a, g) => a + g.w[i], 0))), ...norm.map((w) => w || 0));
+  const o = el("div", "lk-kurve"), s = svg("svg", { viewBox: "0 0 240 110", preserveAspectRatio: "none", role: "img", "aria-label": kurz(t.d) + ": " + zahl(t.kwh, 1) + " kWh" }), l = el("div", "lk-legende");
+  for (let i = 0; i < 24; i++) {
+    let y = 108;
+    [{ farbe: REST, w: t.w.map((w, j) => Math.max(0, (w || 0) - G.reduce((a, g) => a + g.w[j], 0))) }].concat(G).forEach((g) => {
+      const h = (g.w[i] / hoch) * H;
+      if (h >= 0.4) s.appendChild(svg("rect", { x: i * 10 + 0.9, width: 8.2, y: (y - h).toFixed(1), height: Math.max(0.4, h - (y < 108 ? 1 : 0)).toFixed(1), fill: g.farbe }));
+      y -= h;
+    });
+  }
+  if (!norm.includes(null)) {
+    s.appendChild(svg("path", { d: norm.map((w, i) => (i ? "L" : "M") + i * 10 + "," + (108 - (w / hoch) * H).toFixed(1) + "H" + (i * 10 + 10)).join(""), class: "lk-norm", fill: "none", "vector-effect": "non-scaling-stroke" }));
+    l.appendChild(el("span", "lk-kn", "sonst am " + (t.wochenende ? "Wochenende" : "Werktag")));
+  }
+  l.appendChild(el("span", "lk-grau", "h\u00f6chste Stunde " + zahl(Math.max(0, ...t.w.map((w) => w || 0)) / 1000, 1) + " kWh"));
+  o.append(l, s, achse());
+  return o;
+}
+function liste(a) {
+  const o = el("div", "lk-auft"), z = (name, kwh, farbe) => { const e = el("div", farbe ? "" : "lk-grau"), p = el("i", ""); if (farbe) p.style.background = farbe; e.append(p, el("span", "", name), el("b", "", zahl(kwh, 1) + "\u00a0kWh")); o.appendChild(e); };
+  if (a.stand) { o.appendChild(el("span", "lk-grau", a.stand)); return o; }
+  a.teile.forEach((x) => z(x.name, x.kwh, x.farbe));
+  z("nicht einzeln gemessen", a.rest, REST);
+  if (a.dazu.length) o.appendChild(el("span", "lk-grau lk-dazu", "Nicht im Hausverbrauch"));
+  a.dazu.forEach((x) => z(x.name, x.kwh, ""));
+  return o;
+}
+function farben() {
+  const o = el("div", "lk-farben");
+  for (const [c, t] of [["", "Werktag"], [" lk-we", "Wochenende"], [" lk-hoch", "ungew\u00f6hnlich hoch"], [" lk-weg", "nicht oder nur zum Teil mitgelernt"]]) { const e = el("span", ""); e.append(el("i", "lk-balken" + c), t); o.appendChild(e); }
+  return o;
+}
+function achse() {
+  const x = el("div", "lk-achse");
+  for (const u of ["0 Uhr", "6", "12", "18", "24"]) x.appendChild(el("span", "", u));
+  return x;
 }
 function stil() {
   const s = document.createElement("style");
@@ -377,6 +460,11 @@ function stil() {
 .lk-tag .lk-punkt { left: 50%; } .lk-an .lk-punkt { box-shadow: 0 0 0 2px var(--lk-b); }
 .lk-balken { position: absolute; bottom: 0; left: 1px; right: 1px; margin: 0 auto; max-width: 22px; background: var(--lk-a); border-radius: 3px 3px 0 0; box-sizing: border-box; } .lk-we { background: var(--lk-b); }
 .lk-hoch { background: var(--warning-color, #b26a00); } .lk-weg { background: none; border: 1.5px dashed var(--secondary-text-color); border-bottom: 0; }
+.lk .lk-frage { width: 20px; height: 20px; margin-left: 8px; border: 1px solid var(--secondary-text-color); border-radius: 50%; color: var(--secondary-text-color); font-size: 12px; line-height: 18px; text-align: center; position: relative; } .lk .lk-frage::after { content: ""; position: absolute; inset: -10px; }
+.lk-farben { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 5px 18px; padding: 10px 0 2px; font-size: 13px; } .lk-farben span { display: flex; align-items: center; gap: 7px; }
+.lk-farben i, .lk-auft i { position: static; flex: none; width: 12px; height: 12px; margin: 0; border-radius: 3px; } .lk-farben .lk-weg { border-bottom: 1.5px dashed var(--secondary-text-color); }
+.lk-auft div { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; } .lk-auft span { overflow-wrap: anywhere; } .lk-auft b { font-weight: 600; } .lk-dazu { display: block; border-top: 1px solid var(--lk-r); margin-top: 4px; padding-top: 7px; font-size: 13px; }
+.lk-norm { stroke: var(--lk-b); stroke-width: 1.5; stroke-dasharray: 4 3; } .lk-kn::before { content: ""; display: inline-block; width: 16px; border-top: 2px dashed var(--lk-b); margin-right: 6px; vertical-align: middle; }
 .lk-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; min-height: 34px; box-sizing: border-box; }
 .lk .lk-knopf { border: 1px solid var(--primary-color, #0288d1); color: var(--primary-color, #0277bd); border-radius: 16px; padding: 4px 12px; font-size: 13px; } .lk .lk-knopf:disabled { opacity: .5; }
 .lk .lk-gtab > .lk-g { display: grid; grid-template-columns: minmax(110px, 180px) 100px 80px 1fr; gap: 8px; width: 100%; padding: 6px 0; align-items: baseline; } .lk-g b { font-weight: 600; overflow-wrap: anywhere; }

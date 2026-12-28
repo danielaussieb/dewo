@@ -29,7 +29,7 @@
       },
       "evcc": {
         "title": "L\u00e4uft bei dir evcc?",
-        "description": "Steuert evcc deine Wallbox, liest die App dort mit: wann dein Auto l\u00e4dt und wie viel noch fehlt. So steht es im Plan.\n\nOhne evcc lass das Feld leer und geh weiter.",
+        "description": "Das Laden deines Autos \u00fcbernimmt evcc, ein Programm, das neben Home Assistant l\u00e4uft. Die App arbeitet mit ihm zusammen: Sie liest, wann dein Auto l\u00e4dt und wie viel noch fehlt, und plant das Haus danach.\n\n**Noch kein evcc?** Dann steuert die App das Laden nicht und rechnet nur mit dem, was deine Wallbox meldet. [So richtest du evcc ein]({anleitung}). F\u00fcr viele Wallboxen verlangt evcc einen kostenpflichtigen Zugang ([mehr dazu]({zugang})).\n\nDu kannst das Feld leer lassen und evcc sp\u00e4ter nachtragen.",
         "data": {
           "adresse": "Adresse von evcc"
         },
@@ -462,6 +462,7 @@
         "schon_gesteuert": "An dieser Messung h\u00e4ngt schon ein Ger\u00e4t, das die App schaltet. \u00c4ndere es unter Konfigurieren \u2192 Ger\u00e4te.",
         "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
         "leistung_kw": "Dieser Sensor misst in kW, das versteht erst eine neuere Fassung der App. Bitte die App aktualisieren.",
+        "budget_gesamt": "Das ist ein Gesamtz\u00e4hler, gebraucht wird der Wert von heute. Lass das Feld leer, dann z\u00e4hlt die App selbst mit.",
         "eigene_entity": "Das geh\u00f6rt der App selbst. Bitte w\u00e4hle, was vom Ger\u00e4t kommt, zum Beispiel von Miele.",
         "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
         "messung_haus": "Dieser Sensor misst schon: {misst}. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen. Stimmt er trotzdem, dr\u00fccke unten noch einmal auf den Knopf.",
@@ -511,7 +512,9 @@
           "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
           "autos_soc": "\ud83d\ude97 Ladestand der Autos",
-          "anlage": "\ud83c\udfe0 Anlage \u00e4ndern"
+          "anlage": "\ud83c\udfe0 Anlage \u00e4ndern",
+          "kacheln": "\ud83e\udde9 Eigene Kacheln",
+          "kacheln_namen": "\ud83c\udff7\ufe0f Namen der Kacheln"
         },
         "menu_option_descriptions": {
           "geraete": "Pr\u00fcfen, einschalten, ausschalten",
@@ -523,7 +526,9 @@
           "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
           "meldungen": "Welche Handys Meldungen bekommen",
           "autos_soc": "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist",
-          "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen"
+          "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen",
+          "kacheln": "Zisterne, R\u00e4ume und was dein Haus sonst noch hat",
+          "kacheln_namen": "Zum Beispiel \u201eBalkon\u201c statt \u201eZusatz-PV\u201c"
         }
       },
       "geraete": {
@@ -702,6 +707,40 @@
           "ladestand": "Ladestand in Prozent (freiwillig)"
         }
       },
+      "kacheln": {
+        "title": "Eigene Kacheln",
+        "description": "Zeig auf der Seite Strom + W\u00e4rme, was dein Haus sonst noch hat, zum Beispiel Zisterne, Gartenpumpe oder alle R\u00e4ume. W\u00e4hle eine Kachel zum \u00c4ndern, oder leg eine neue an.",
+        "data": {
+          "kachel": "Welche Kachel?"
+        }
+      },
+      "kachel": {
+        "title": "Eigene Kachel",
+        "description": "Hier zeigst du Werte aus Home Assistant auf der Seite Strom + W\u00e4rme. Die App plant und schaltet damit nichts.",
+        "data": {
+          "name": "Name",
+          "bei": "Wo sollen die Werte stehen?",
+          "haupt": "Gro\u00dfer Wert",
+          "werte": "Weitere Werte",
+          "pegel": "F\u00fcllstand in Prozent (freiwillig)",
+          "melden": "Melder oben auf der Seite zeigen",
+          "bild": "Bild",
+          "entfernen": "Diese Kachel entfernen"
+        },
+        "data_description": {
+          "name": "So hei\u00dft sie auf der Seite, zum Beispiel \u201eZisterne\u201c oder \u201eR\u00e4ume\u201c.",
+          "bei": "Als eigene Kachel, oder im Fenster, das sich beim Antippen einer anderen Kachel \u00f6ffnet, zum Beispiel alle R\u00e4ume beim Haus.",
+          "haupt": "Er steht gro\u00df auf der Kachel. Ohne Auswahl gilt der erste der weiteren Werte.",
+          "werte": "Sie stehen im Fenster, Zahlen auch mit Verlauf. Auch Schalter und Zeiten gehen: Antippen \u00f6ffnet sie in Home Assistant.",
+          "pegel": "Nur Sensoren in Prozent. Zeigt einen Balken unter dem gro\u00dfen Wert. Misst deiner in Litern, nimm ihn oben als gro\u00dfen Wert und lass dieses Feld leer.",
+          "melden": "Schl\u00e4gt ein Wasser-, Rauch- oder Gasmelder dieser Kachel an, steht das ganz oben auf der Seite. Auch eine St\u00f6rung, eine leere Batterie oder ein Melder, der ausf\u00e4llt, steht dort. Schalte es aus, wenn es nur ein Regensensor ist.",
+          "entfernen": "Nur die Kachel verschwindet, in Home Assistant bleibt alles, wie es ist."
+        }
+      },
+      "kacheln_namen": {
+        "title": "Namen der Kacheln",
+        "description": "So hei\u00dfen die Kacheln auf der Seite Strom + W\u00e4rme. Trag nur ein, was anders hei\u00dfen soll. Ein leeres Feld hei\u00dft: Der Name der App bleibt."
+      },
       "anlage": {
         "title": "Anlage \u00e4ndern",
         "description": "Was willst du \u00e4ndern?",
@@ -850,6 +889,10 @@
           "plus": "Der Sensor zeigt"
         }
       },
+      "anlage_zaehler": {
+        "title": "\ud83d\udd22 Was z\u00e4hlt der Z\u00e4hler?",
+        "description": "{werte}"
+      },
       "anlage_richtung": {
         "title": "\u2195\ufe0f Richtung der Werte",
         "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
@@ -930,6 +973,7 @@
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
+      "helfer": "Anlegen ging nicht: {fehler}",
       "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
       "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
       "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",
@@ -957,6 +1001,7 @@
       "prognose_nein": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen oder das Feld leeren.",
       "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
       "leistung_kw": "Dieser Sensor misst in kW, das versteht erst eine neuere Fassung der App. Bitte die App aktualisieren.",
+      "budget_gesamt": "Das ist ein Gesamtz\u00e4hler, gebraucht wird der Wert von heute. Lass das Feld leer, dann z\u00e4hlt die App selbst mit.",
       "eigene_entity": "Das geh\u00f6rt der App selbst. Bitte w\u00e4hle, was vom Ger\u00e4t kommt, zum Beispiel von Miele.",
       "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
       "messung_haus": "Dieser Sensor misst schon: {misst}. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen. Stimmt er trotzdem, dr\u00fccke unten noch einmal auf den Knopf.",
@@ -985,7 +1030,15 @@
       "heizart_pv": "Ein eigenes Thermostat kann nur \u201eRaum immer warm halten\u201c. F\u00fcr reinen PV-\u00dcberschuss w\u00e4hle Steckdose oder Relais.",
       "heizen_wann": "W\u00e4hle mindestens eins von beiden: nach der Raumtemperatur oder nur wenn es drau\u00dfen kalt ist.",
       "name_doppelt": "Bitte zwei verschiedene Namen eintragen.",
-      "draussen_menge": "Ohne F\u00fchler im Raum schaltet kein Thermometer ab. Trage hier eine Tagesmenge ein, zum Beispiel 3 kWh, sonst heizt sie bei K\u00e4lte rund um die Uhr aus dem Netz oder dem Akku."
+      "draussen_menge": "Ohne F\u00fchler im Raum schaltet kein Thermometer ab. Trage hier eine Tagesmenge ein, zum Beispiel 3 kWh, sonst heizt sie bei K\u00e4lte rund um die Uhr aus dem Netz oder dem Akku.",
+      "kachel_name": "Bitte einen Namen eintragen.",
+      "kachel_lang": "Der Name darf h\u00f6chstens 40 Zeichen haben.",
+      "kachel_viele": "H\u00f6chstens 30 Werte je Kachel.",
+      "kachel_leer": "W\u00e4hle hier den Wert, den die Kachel zeigen soll, zum Beispiel den Stand der Zisterne.",
+      "kachel_doppelt": "So hei\u00dft schon eine Kachel. Bitte einen anderen Namen w\u00e4hlen.",
+      "kachel_voll": "Es gibt schon 30 Kacheln, mehr passen nicht. Bitte erst eine entfernen.",
+      "kachel_falsch": "So l\u00e4sst sich die Kachel nicht speichern. Bitte die Auswahl pr\u00fcfen.",
+      "kachel_speichern": "Home Assistant konnte die Kachel nicht speichern. Bitte noch einmal versuchen."
     },
     "abort": {
       "erledigt": "{text}",

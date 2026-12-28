@@ -12,7 +12,7 @@ nur die Felder aus FELDER; nichts anderes aus dem State wird gespeichert, gelogg
 
 Entities (EIDS; Einheit und Form wie die Rollen des Katalogs):
   sensor.es_evcc_pv_heute_kwh        pv.prognose_heute_kwh   ganzer Kalendertag (Reihe ab Mitternacht, Trapez wie evcc solarEnergy)
-  sensor.es_evcc_pv_rest_kwh         pv.prognose_rest_kwh    forecast.solar.today.energy (evcc: Rest ab jetzt) / 1000
+  sensor.es_evcc_pv_rest_kwh         pv.prognose_rest_kwh    forecast.solar.today.energy (evcc: Rest ab jetzt) / 1000 (die neueren Formen: solar_teile)
   sensor.es_evcc_pv_morgen_kwh       pv.prognose_morgen_kwh  forecast.solar.tomorrow.energy / 1000 (nur wenn complete)
   sensor.es_evcc_pv_uebermorgen_kwh  (Weitblick)             forecast.solar.dayAfterTomorrow.energy / 1000 (nur wenn complete)
     Attribute je PV-Entity: einheit kWh, quelle evcc, skala (forecast.solar.scale), stand; an heute dazu reihe [[iso, W], ...] (alle Punkte)
@@ -29,10 +29,10 @@ treiber_evcc.py, das prueft ein/claude/evcc_quelle_gate.py), preis_vergleich() u
 import datetime as _dt
 import math
 
-FASSUNG = 'EVCC_QUELLE_V4'   # V4 EVCC_ABGLEICH_V1 (24.12.2026). V3 PV_EVCC_KURVE_V1 (22.12.2026): dazu die ganze Reihe als sensor.es_pv_evcc. V2 EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
+FASSUNG = 'EVCC_QUELLE_V5'   # V5 SOLAR_FORM_V1 (27.12.2026): liest auch die angekuendigten Formen der Solarprognose (solar_teile). V4 EVCC_ABGLEICH_V1 (24.12.2026). V3 PV_EVCC_KURVE_V1 (22.12.2026): dazu die ganze Reihe als sensor.es_pv_evcc. V2 EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
                            # (zeitreihe.py in der App) las Zahlen als 'Eintrag unlesbar' und rechnete mit 30 ct. Rueckweg: ein --zurueck mit dem Buendel.
 FELDER = ('forecast', 'tariffGrid', 'tariffFeedIn', 'currency', 'timezone')   # die EINZIGEN Felder aus /api/state, die hier gelesen werden
-FORECAST_FELDER = ('solar', 'grid', 'feedin')
+FORECAST_FELDER = ('solar', 'solarDetails', 'grid', 'feedin')
 EIDS = {'pv.prognose_heute_kwh': 'sensor.es_evcc_pv_heute_kwh', 'pv.prognose_rest_kwh': 'sensor.es_evcc_pv_rest_kwh',
         'pv.prognose_morgen_kwh': 'sensor.es_evcc_pv_morgen_kwh', 'pv.prognose_uebermorgen_kwh': 'sensor.es_evcc_pv_uebermorgen_kwh',
         'pv.prognose_kurve': 'sensor.es_pv_evcc', 'preis.tibber': 'sensor.es_evcc_preis', 'evcc.abgleich': 'sensor.es_evcc_abgleich'}
@@ -184,7 +184,7 @@ def _reihe(ts):
         return None
     r = []
     for p in ts:
-        if not (isinstance(p, (list, tuple)) and len(p) >= 2 and _zahl(p[0]) is not None and _zahl(p[1]) is not None):
+        if not (isinstance(p, (list, tuple)) and len(p) == 2 and _zahl(p[0]) is not None and _zahl(p[1]) is not None and abs(_zahl(p[0])) < 1e11):   # SOLAR_FORM_V1: [Beginn, Ende, Wert] und Millisekunden sind eine andere Form
             return None
         r.append((float(p[0]), max(0.0, float(p[1]))))
     if any(b[0] <= a[0] for a, b in zip(r, r[1:])):
@@ -196,6 +196,45 @@ def _iso(t, tz):
     return _dt.datetime.fromtimestamp(t, tz).isoformat(timespec='seconds')
 
 
+def solar_teile(f, tz):
+    """SOLAR_FORM_V1: forecast -> (Reihe [[unix, W], ...] roh | None, Skala, {'today': {'energy', 'complete'}, 'tomorrow', 'dayAfterTomorrow'}, bekannt). Drei Formen:
+      bis evcc 0.321        forecast.solar {scale, today, tomorrow, dayAfterTomorrow, timeseries}
+      evcc PR 36875         forecast.solar ist die Reihe, der Rest steht in forecast.solarDetails
+      evcc PR 37050         wie 36875, in solarDetails statt der drei Tage days [{ts, energy, complete}]: ts = Beginn des Tages (unix). Ein Tag ohne Daten fehlt in der Liste, darum zaehlt ts, nie der Platz
+    bekannt False: evcc nennt eine Prognose, aber in keiner dieser Formen. Eine leere Prognose ist bekannt."""
+    so, de = f.get('solar'), f.get('solarDetails')
+    alt = isinstance(so, dict)
+    ts = so.get('timeseries') if alt else so
+    if de in (None, {}) and alt:
+        de = so
+    tage = {}
+    namen = ('today', 'tomorrow', 'dayAfterTomorrow')
+    ok = de in (None, {}) or isinstance(de, dict) and any(k in de for k in namen + ('days',)) or alt and de is so and 'timeseries' in so
+    if isinstance(de, dict):
+        tage = {k: de[k] for k in namen if isinstance(de.get(k), dict)}
+        ok = ok and all(de.get(k) is None or k in tage and _zahl(tage[k].get('energy')) is not None for k in namen)
+        if isinstance(de.get('days'), list):
+            for d in de['days']:
+                t = _zahl(d.get('ts')) if isinstance(d, dict) else None
+                if t is None or not 0 < t < 1e11 or _zahl(d.get('energy')) is None:   # keine Sekunden seit 1970: eine andere Form
+                    ok = False
+                    continue
+                tage[_dt.datetime.fromtimestamp(t + 43200.0, tz).date()] = d   # die Tagesmitte: an den Umstelltagen und bei anderer Zeitzone in evcc derselbe Tag
+        elif de.get('days') is not None:
+            ok = False
+    if ts not in (None, [], {}) and not (isinstance(ts, list) and (len(ts) < 2 or _reihe(ts) is not None)):
+        ok = False
+    return ts, _zahl(de.get('scale')) if isinstance(de, dict) else None, tage, ok
+
+
+def solar_fremd(state, tz=_dt.timezone.utc):
+    """SOLAR_FORM_V1: nennt evcc eine Solarprognose, die diese Fassung nicht lesen kann (neue Schnittstelle)? Wirft nie."""
+    try:
+        return not solar_teile(auszug(state).get('forecast') or {}, tz)[3]
+    except Exception:   # noqa: BLE001
+        return True
+
+
 def zustaende(state, jetzt, tz):
     """/api/state (roh oder auszug) + jetzt (aware datetime) + tz -> {'zustaende': {eid: {state, attributes}}, 'gruende': [str]}. Wirft nie."""
     Z, G = {}, []
@@ -205,13 +244,14 @@ def zustaende(state, jetzt, tz):
         stand = jetzt.isoformat(timespec='seconds')
         heute = jetzt.astimezone(tz).date()
         # PV
-        so = f.get('solar')
-        if not isinstance(so, dict):
+        ts, sk, tage, bekannt = solar_teile(f, tz)   # SOLAR_FORM_V1
+        if not bekannt:
+            G.append('PV-Prognose: evcc nennt sie in einer unbekannten Form (neue evcc-Fassung?)')
+        if ts in (None, [], {}) and not tage:
             G.append('evcc ohne PV-Prognose (forecast.solar)')
         else:
-            sk = _zahl(so.get('scale'))
             basis = {'einheit': 'kWh', 'unit_of_measurement': 'kWh', 'quelle': 'evcc', 'skala': sk, 'stand': stand}
-            r = _reihe(so.get('timeseries'))
+            r = _reihe(ts)
             if r is None:
                 G.append('PV-Prognose: Reihe fehlt oder ist kaputt')
             else:
@@ -226,9 +266,9 @@ def zustaende(state, jetzt, tz):
                 else:
                     Z[EIDS['pv.prognose_heute_kwh']] = {'state': '%.3f' % (_trapez_wh(r, a, b) / 1000.0),
                                                         'attributes': dict(basis, reihe=[[_iso(t, tz), round(w, 1)] for t, w in r])}
-            for rolle, k, ganz in (('pv.prognose_rest_kwh', 'today', False), ('pv.prognose_morgen_kwh', 'tomorrow', True),
-                                   ('pv.prognose_uebermorgen_kwh', 'dayAfterTomorrow', True)):
-                d = so.get(k)
+            for n, (rolle, k, ganz) in enumerate((('pv.prognose_rest_kwh', 'today', False), ('pv.prognose_morgen_kwh', 'tomorrow', True),
+                                                  ('pv.prognose_uebermorgen_kwh', 'dayAfterTomorrow', True))):
+                d = tage.get(k, tage.get(heute + _dt.timedelta(days=n)))
                 e = _zahl(d.get('energy')) if isinstance(d, dict) else None
                 if e is None or e < 0:
                     G.append('PV-Prognose %s fehlt' % k)
@@ -282,7 +322,7 @@ def zustaende(state, jetzt, tz):
                 ct.pop()
             m_ = Z.get(EIDS['pv.prognose_morgen_kwh'])
             Z[EIDS['evcc.abgleich']] = {'state': 'UNVOLLSTAENDIG' if unvollstaendig(s) else 'OK',
-                                        'attributes': dict(s, preis_ab=q0, preis_ct=ct, pv_morgen_kwh=_zahl(m_['state']) if m_ else None, quelle='evcc', stand=stand)}
+                                        'attributes': dict(s, preis_ab=q0, preis_ct=ct, pv_morgen_kwh=_zahl(m_['state']) if m_ else None, solar_fremd=not bekannt, quelle='evcc', stand=stand)}
     except Exception as e:   # nie werfen: dann keine Zustaende
         return {'zustaende': {}, 'gruende': ['evcc_quelle: %s' % type(e).__name__]}
     return {'zustaende': Z, 'gruende': G}
@@ -330,6 +370,33 @@ def selbsttest():
     ck('sensor.es_evcc_pv_heute_kwh' not in Zj and 2.5 < float(Zj['sensor.es_pv_evcc']['state']) < 3.0, 'Kurve: beginnt die Reihe erst jetzt, gibt es sie trotzdem (heute gesamt nicht)')
     Se = demo(tag, stunden=13)
     ck('sensor.es_pv_evcc' not in zustaende(Se, jetzt, tz)['zustaende'], 'Kurve: eine Reihe von gestern bis jetzt ist keine Prognose')
+    # SOLAR_FORM_V1: dieselben Werte aus allen drei Formen
+    F0 = demo(tag)['forecast']['solar']; F0['dayAfterTomorrow']['complete'] = True; ts0 = F0.pop('timeseries')
+    t0 = lambda n: _dt.datetime(2026, 12, 19 + n, tzinfo=tz).timestamp()
+    tg = [{'ts': t0(n), 'energy': e, 'complete': True} for n, e in enumerate((2500.0, 6000.0, 5000.0, 4000.0))]
+    F0['dayAfterTomorrow']['energy'] = 5000.0
+    pv_ = lambda so, **k: {e: z for e, z in zustaende({'loadpoints': [], 'forecast': dict({'solar': so}, **k)}, jetzt, tz)['zustaende'].items() if '_pv_' in e or e.endswith('pv_evcc')}
+    fr_ = lambda so, **k: (solar_fremd({'forecast': dict({'solar': so}, **k)}, tz), zustaende({'loadpoints': [], 'forecast': dict({'solar': so}, **k)}, jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']['attributes']['solar_fremd'])
+    V0 = pv_(dict(F0, timeseries=ts0))
+    ck(len(V0) == 5 and V0['sensor.es_evcc_pv_uebermorgen_kwh']['state'] == '5.000' and pv_(ts0, solarDetails=F0) == V0 and pv_(ts0, solarDetails={'scale': 1.03, 'days': tg}) == V0, 'SOLAR_FORM_V1: die alte und beide neuen Formen geben dieselben Werte')
+    ck([fr_(dict(F0, timeseries=ts0)), fr_(ts0, solarDetails=F0), fr_(ts0, solarDetails={'days': tg}), fr_(None), fr_([]), fr_({}), fr_(dict(F0)), fr_(ts0), fr_(ts0, solarDetails={}), fr_(None, solarDetails={'days': []})] == [(False, False)] * 10, 'SOLAR_FORM_V1: Bekanntes und Leeres ist nicht fremd')
+    L_ = pv_(ts0, solarDetails={'days': tg[:1] + tg[2:]})
+    ck('sensor.es_evcc_pv_morgen_kwh' not in L_ and L_['sensor.es_evcc_pv_uebermorgen_kwh']['state'] == '5.000', 'SOLAR_FORM_V1: fehlt morgen in der Liste, rutscht uebermorgen nicht nach')
+    ck([fr_(x, **k) for x, k in ((ts0, {'solarDetails': {'daily': tg}}), (ts0, {'solarDetails': {'days': [{'date': 'x', 'energy': 1}]}}), (ts0, {'solarDetails': {'days': {'0': tg[0]}}}), ({'rates': ts0}, {}), ([{'t': 1, 'w': 2}] * 3, {}), ('x', {}), (dict(F0, timeseries={'a': 1}), {}))]
+       == [(True, True)] * 7 and len(pv_(ts0, solarDetails={'daily': tg})) == 2, 'SOLAR_FORM_V1: eine unbekannte Form wird genannt, die lesbare Reihe gilt weiter')
+    # so nennt evcc die Preise: [Beginn, Ende, Wert]
+    dr, rm = [[t, t + 900.0, w] for t, w in ts0], [[t * 1000.0, w] for t, w in ts0]
+    gr_ = {'grid': demo(tag)['forecast']['grid']}
+    ck(all(fr_(x, **k) == (True, True) and not [e for e in pv_(x, **k) if e.endswith(('pv_evcc', 'heute_kwh'))] and 'sensor.es_evcc_preis' in zustaende({'forecast': dict(gr_, solar=x, **k)}, jetzt, tz)['zustaende']
+           for x, k in ((dr, {}), (rm, {}), (dict(F0, timeseries=dr), {}), (dict(F0, timeseries=rm), {}), (0, {'solarDetails': 0}))), 'SOLAR_FORM_V1: Dreierpunkte, Millisekunden und Zahlen statt einer Reihe: genannt, nie gelesen, der Preis bleibt')
+    ck([fr_(ts0, solarDetails=x)[0] for x in ({'days': [{'ts': tg[0]['ts'], 'yield': 1.0}]}, {'today': 1.0}, {'today': {'kwh': 1.0}}, {'today': None})] == [True, True, True, False], 'SOLAR_FORM_V1: ein Tag ohne lesbare Menge ist eine unbekannte Form')
+    ck(pv_([[str(int(t)), w] for t, w in ts0], solarDetails=F0) == V0, 'SOLAR_FORM_V1: Zeiten als Zahl-Text wie bisher')
+    ms = {'days': [dict(d, ts=d['ts'] * 1000.0) for d in tg]}
+    ck(fr_(ts0, solarDetails=ms) == (True, True) and len(pv_(ts0, solarDetails=ms)) == 2 and any('unbekannten Form' in g for g in zustaende({'loadpoints': [], 'forecast': {'solar': ts0, 'solarDetails': ms}}, jetzt, tz)['gruende']),
+       'SOLAR_FORM_V1: Zeiten in Millisekunden sind eine unbekannte Form, mit Grund')
+    tm = _dt.datetime(2026, 3, 28, 12, 0, tzinfo=tz)
+    ck([zustaende({'forecast': {'solar': [], 'solarDetails': {'days': [{'ts': _dt.datetime(2026, 3, 28 + n, tzinfo=tz).timestamp(), 'energy': 1000.0 * n, 'complete': True} for n in range(3)]}}}, tm, tz)['zustaende'][e]['state']
+        for e in ('sensor.es_evcc_pv_morgen_kwh', 'sensor.es_evcc_pv_uebermorgen_kwh')] == ['1.000', '2.000'], 'SOLAR_FORM_V1: ueber die Zeitumstellung der richtige Tag')
     P = Z['sensor.es_evcc_preis']
     ck(len(P['attributes']['heute_viertel']) == 96 and len(P['attributes']['morgen_viertel']) == 96, 'Preis 96/96 Viertel')
     ck(P['attributes']['heute_viertel'][1] == {'t': '00:15', 'ct': 21.0} and P['state'] == '20.0000', 'Preis in ct/kWh, jetzt = Viertel 13:00 (%s)' % P['state'])

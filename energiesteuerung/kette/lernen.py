@@ -303,6 +303,7 @@ def csv_schreiben(pfad, kopf, zeilen_):
 # bis 90 min; nachts darf der Wechselrichter schweigen). Steckt die Abgabe eines Zusatzakkus in der Leistung und fehlt seine Reihe, zaehlt der
 # Tag nicht. Mit zugeordnetem Zaehler: kein Aufruf, auch wenn er tot ist.
 IST_RAND_ANTEIL = 0.2
+IST_GESAMT_KWH = 1000.0   # GESAMT_TAG_V1 (27.12.2026): so viel erzeugt keine Anlage an einem Tag (wie config_flow.GESAMT_AB_KWH)
 
 
 def ist_fehlt():
@@ -342,6 +343,16 @@ def tabelle_tag(ab, bis, runner):
     else:
         ist_r, i = reihe(IST, start, stop, runner, ENERGIE); info.append(i)
         ist = tag_max(ist_r)
+        weg = {d for d, v in ist.items() if v > IST_GESAMT_KWH}
+        if weg:   # GESAMT_TAG_V1: ein Gesamtzaehler steht in der Rolle -- diese Tage zaehlt die Leistung
+            ist = {d: v for d, v in ist.items() if d not in weg}
+            info.append("%s: %d Tage ueber %.0f kWh, das ist ein Gesamtzaehler" % (IST, len(weg), IST_GESAMT_KWH))
+            if not PV_LEISTUNG.startswith("rolle_fehlt_"):
+                try:
+                    aus, i = ist_aus_leistung(start, stop, runner); info.append(i)
+                    ist.update({d: v for d, v in aus.items() if d in weg})
+                except RuntimeError as e:
+                    info.append("%s -- ohne Ersatz aus der Leistung" % e)
     zs = []
     for eid in ZAEHLER:
         try:
@@ -1489,6 +1500,15 @@ def _selbsttest_rumpf(verteiler=None):
                 leer_ = lambda text: ""
                 tt_, _ = tabelle_tag(date(2026, 4, 8), date(2026, 4, 9), leer_)
                 ck("IST_AUS_LEISTUNG_V1: die Tagestabelle nimmt die Leistung", sorted(tt_) == ["2026-04-08", "2026-04-09"] and abs(tt_["2026-04-08"]["ist_kwh"] - soll) < 0.05, tt_)
+                g_["IST"] = ist_alt; reihe_alt = g_["reihe"]   # GESAMT_TAG_V1
+                try:
+                    zst_ = {datetime(2026, 4, 7, 12, tzinfo=TZ): 9.5, datetime(2026, 4, 8, 12, tzinfo=TZ): 22489.0, datetime(2026, 4, 9, 12, tzinfo=TZ): 22513.0}
+                    g_["reihe"] = lambda eid, *a_: (dict(zst_), "x") if eid == IST else ({}, "x")
+                    tg_, ig_ = tabelle_tag(date(2026, 4, 7), date(2026, 4, 9), leer_)
+                    ck("GESAMT_TAG_V1: ein Gesamtzaehler als Tageswert zaehlt nie, die Leistung springt ein; echte Tage bleiben", tg_["2026-04-07"]["ist_kwh"] == 9.5 and all(abs(tg_[d_]["ist_kwh"] - soll) < 0.05 for d_ in ("2026-04-08", "2026-04-09"))
+                       and any("Gesamtzaehler" in x for x in ig_), (tg_, ig_))
+                finally:
+                    g_["reihe"] = reihe_alt; g_["IST"] = "rolle_fehlt_pv_heute_kwh"
                 g_["minuten"] = min_alt
                 ck("IST_AUS_LEISTUNG_V1: neues Haus, noch kein Punkt der Leistung -> keine Tage, kein Abbruch", _tag_oder_neu(date(2026, 4, 8), date(2026, 4, 9), leer_, {})[0] == {})
                 ck("IST_AUS_LEISTUNG_V1: ohne Zaehler fuehrt die App keinen Faktor -> roh", faktor_eigen() == "roh")

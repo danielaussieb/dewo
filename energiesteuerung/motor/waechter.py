@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V31'   # V31 (Paket 64, 27.12.2026): ungenutzter Vergleich der Reife entfernt, prueft wie V30. V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V32'   # V32 (Paket 65, 27.12.2026): Solarprognose von evcc in fremder Form, Gesamtzaehler statt Tageswert. V31 (Paket 64, 27.12.2026): ungenutzter Vergleich der Reife entfernt, prueft wie V30. V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -943,6 +943,9 @@ def _pv_wartet(o):
             and o.attributes.get('last_reset') is not None)
 
 
+PV_GESAMT_KWH = 1000.0   # GESAMT_TAG_V1 (27.12.2026, fremdes Haus: 22489 kWh "heute"): so viel zaehlt keine Anlage an einem Tag (wie config_flow.GESAMT_AB_KWH)
+
+
 @regel('pv_wh', r'^<o:pv.heute_kwh>(: | steht auf )')
 def r_pv_wh(L):   # SYSCHECK_V15 Div. 139, V39 Anlauf
     if L.anlauf_min() <= S['anlauf_min']:
@@ -959,7 +962,10 @@ def r_pv_wh(L):   # SYSCHECK_V15 Div. 139, V39 Anlauf
     elif u != 'kWh':
         out.append(obj(e) + ': Einheit ' + js(u) + ' statt kWh (Div. 139)')
     w = fl(L.s(e), -1)
-    if w > S['pv_tag_max_kwh']:
+    if w > PV_GESAMT_KWH and u == 'kWh' and _fremd(L):   # GESAMT_TAG_V1
+        out.append(obj(e) + ' steht auf ' + js(w) + ' kWh -- das zaehlt der Zaehler seit der Inbetriebnahme, nicht heute. Die App rechnet den Tag solange aus der PV-Leistung. '
+                   'Unter Konfigurieren, Sensor austauschen denselben Zaehler noch einmal waehlen: Dann bildet die App daraus den Wert von heute')
+    elif w > S['pv_tag_max_kwh']:
         out.append(obj(e) + ' steht auf ' + js(w) + ' -- ueber ' + js(S['pv_tag_max_kwh']) + ', also Wh statt kWh (Div. 139)')
     return out
 
@@ -2049,6 +2055,20 @@ def _preisgrenze_mensch(a, steller_home):
     return any(str(n) not in unser for n in a['preisgrenze_lp'])
 
 
+def _solar_von_evcc(L, eids, steller_home):
+    """SOLAR_FORM_V1: nimmt der Plan hier die Solarprognose, die die App aus evcc liest? Gewaehlt in der Einrichtung, oder nichts gewaehlt und das Energie-Dashboard nennt keine (Reihenfolge: pv_serie in zeitreihe.py)"""
+    if {L.n_opt(r) for r in eids if r.startswith('pv.')} & {e for r, e in eids.items() if r.startswith('pv.')}:
+        return True
+    if L.n_opt('pv.prognose_kurve') is not None:
+        return False
+    try:
+        o = os.path.join(steller_home, 'zeitreihe')
+        with open(os.path.join(o, max(x for x in os.listdir(o) if re.match(r'plan_[0-9]{8}_[0-9]{4}\.json\Z', x))), encoding='utf-8') as f:
+            return not str(json.load(f).get('pv_quelle')).startswith('energy/')
+    except Exception:   # noqa: BLE001 -- noch kein Plan
+        return True
+
+
 def evcc_abgleich_lesen(L, katalog, home, steller_home):
     """-> {'stand', 'akku': die App stellt den Hausakku ohne evcc, 'auto': evcc laedt die Autos, 'hut': wie evcc_hut in platte.py, 'preisgrenze', 'preis', 'pv': die Vergleiche mit dem juengsten Plan}
     oder None (die App liest hier kein evcc). Wirft nie."""
@@ -2069,7 +2089,8 @@ def evcc_abgleich_lesen(L, katalog, home, steller_home):
                 return None
         out = {'stand': a['stand'], 'akku': wer('hausakku') in ('eigen', 'ha_profil') and scharf_eintrag(home, 'hausakku') and not (NUR_GEWOLLT and not_aus_art(home)), 'auto': wer('auto') == 'evcc', 'preisgrenze': _preisgrenze_mensch(a, steller_home),
                'hut': dict({k: a.get(k) for k in ('steuerbar', 'optimizer', 'automatik', 'netzlade_grenze', 'entladesperre', 'modus_extern', 'netz_entladen', 'netz_entlade_grenze')}, status=js(z.state), stand=a['stand']),
-               'preis': None, 'pv': None}
+               'preis': None, 'pv': None,
+               'solar_fremd': a.get('solar_fremd') is True and _solar_von_evcc(L, EQ.EIDS, steller_home)}   # SOLAR_FORM_V1: nur, wo der Plan die Prognose von evcc nimmt
     except Exception:   # noqa: BLE001
         return None
     try:
@@ -4962,6 +4983,14 @@ def h_evcc_preis(L):   # EVCC_ABGLEICH_V1: nur, wo evcc die Autos laedt
     return []
 
 
+@hinweis('h_evcc_solar', r'^evcc nennt seine Solarprognose ')
+def h_evcc_solar(L):   # SOLAR_FORM_V1 (27.12.2026): sagt sofort die Ursache; dass der Plan einen Ersatzwert nimmt, meldet eingang_tot
+    x = L.extra.get('evcc_abgleich') or {}
+    if not x.get('solar_fremd') or (L.jetzt - ts(x.get('stand'), 0)) / 60 > S['evcc_max_min']:
+        return []
+    return ['evcc nennt seine Solarprognose in einer Form, die die App nicht ganz lesen kann (neue evcc-Fassung?) -- bitte die App aktualisieren oder unter Konfigurieren eine andere Prognose waehlen']
+
+
 @hinweis('h_ecoflow_erreichbar', r'^EcoFlow beim Schreiben nicht erreichbar: ')
 def h_ecoflow_erreichbar(L):   # SYSCHECK_V45 HINWEIS (2)
     e = L.z(L.n('ecoflow_ziel_modus'))
@@ -6659,6 +6688,23 @@ def selbsttest_evcc_abgleich(ck, tmp, j):   # EVCC_ABGLEICH_V1
        and sorted(w_) == ['auto', 'preis', 'preisgrenze', 'pv', 'stand'] and w_['preis']['art'] == 'hoehe', 'evcc_abgleich: der ganze Takt meldet beides und legt den Vergleich ab (%s)' % w_)
     ck('evcc_abgleich' not in lies(ganz=True, spaet=1000), 'evcc_abgleich: liest die App evcc nicht mehr, steht kein alter Vergleich in der Datei')
     x = lies(**an); x[1].jetzt += 1000; ck(texte(r_evcc_hut, x) == [] and texte(h_evcc_preis, x) == [], 'evcc_abgleich: liest die App evcc nicht mehr, wird nichts neu gemeldet')
+    nn = []   # SOLAR_FORM_V1
+    for rolle, so in (('pv.prognose_morgen_kwh', {'rates': [1]}), ('pv.prognose_kurve', {'rates': [1]}), (None, {'rates': [1]}), ('pv.prognose_morgen_kwh', [])):
+        A.ent = lambda a_, k, r_=rolle: EQ.EIDS[k] if k == r_ else KatAttrappe.ent(a_, k)
+        nn.append(len(texte(h_evcc_solar, lies(forecast={'solar': so}))))
+    def ohne(a_, k):   # in der Einrichtung keine Prognose gewaehlt
+        if k.startswith('pv.prognose'):
+            raise a_.RolleFehlt(k)
+        return KatAttrappe.ent(a_, k)
+    A.ent = ohne
+    for q_ in (None, 'evcc/tariff-solar', 'eigene Prognose (Open-Meteo)', 'energy/solar_forecast + Ersatz'):
+        if q_:
+            os.makedirs(os.path.join(h, 'zeitreihe'), exist_ok=True)
+            with open(os.path.join(h, 'zeitreihe', 'plan_20261224_1200.json'), 'w') as f:
+                json.dump({'pv_quelle': q_}, f)
+        nn.append(len(texte(h_evcc_solar, lies(forecast={'solar': {'rates': [1]}}))))
+    del A.ent
+    ck(nn == [1, 1, 0, 0, 1, 1, 1, 0], 'SOLAR_FORM_V1: eine unbekannte Form der Solarprognose steht als Hinweis da, nur wo der Plan sie von evcc nimmt (%s)' % nn)
     ck(lies(kat=False, **an)[0]['akku'] is False and evcc_abgleich_lesen(Lage({}, j, {}, None), None, h, h) is None, 'evcc_abgleich: ohne lesbaren Standort, ohne evcc')
     EVCC_ABGLEICH = False
     try:
@@ -6894,6 +6940,8 @@ def selbsttest_fremd_klar(ck, tmp, j):   # FREMD_KLAR_V1
     ck(n_(['0'] * 7, takt=86400) == [0] * 7 and n_(['0'] * 8, takt=86400)[7] == 1, 'PV_ERSTER_WERT_V1: Schnee auf dem Dach ist kein Befund, eine Woche ohne Wert schon')
     ck('noch keinen Wert' in pv_(['0'] * 8, takt=86400)[0][7][0] and pv_(['0', '0'])[1]['kwh'] == 0 and pv_(['0', '3.2'], unit_of_measurement='kWh') == ([[], []], None),
        'PV_ERSTER_WERT_V1: der Satz stimmt, mit dem ersten Wert geht der Merker')
+    g_ = [(pv_([w_], unit_of_measurement='kWh', last_valid_state=DEL, melder=m_)[0][0] or [''])[0] for w_, m_ in (('22489', 'integration'), ('1000', 'integration'), ('22489', 'rechner'), ('180', 'integration'))]
+    ck('seit der Inbetriebnahme, nicht heute' in g_[0] and all('also Wh statt kWh' in x for x in g_[1:3]) and g_[3] == '', 'GESAMT_TAG_V1: ein Gesamtzaehler heisst so, mit dem Weg zur Abhilfe (%s)' % g_)
     L = fall_lage({'pv.heute_kwh': None}, TAB_TEST, kat, j)
     L.melder = 'integration'
     ck(len(r_pv_wh(L)) == 1 and 'fehlt oder hat keine Einheit' in r_pv_wh(L)[0], 'PV_ERSTER_WERT_V1: fehlt der Zaehler ganz, ist es sofort ein Befund')
@@ -8549,6 +8597,12 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     (" and u.get('absenken_ab') is None", "", 'RAUM_FEHLT_V1: schweigt schon ab dem Eintragen des Urlaubs'),
     (" or _abgesenkt(a):", ":", 'RAUM_FEHLT_V1: meldet im Urlaub'),
     ("if alt.get('wert') == raum else jetzt}", "if False else jetzt}", 'RAUM_FEHLT_V1: merkt nicht, seit wann der Wert steht'),
+    ("a.get('solar_fremd') is True and _solar", "a.get('solar_fremd') is True or _solar", 'SOLAR_FORM_V1: meldet auch, wo der Plan die Prognose anders bekommt'),
+    ("a.get('solar_fremd') is True and _solar", "False and _solar", 'SOLAR_FORM_V1: die unbekannte Form bleibt stumm'),
+    ("    if L.n_opt('pv.prognose_kurve') is not None:\n", "    if False:\n", 'SOLAR_FORM_V1: meldet neben einer anderen gewaehlten Prognose'),
+    (".startswith('energy/')", ".startswith('nie')", 'SOLAR_FORM_V1: meldet, obwohl das Energie-Dashboard die Prognose liefert'),
+    ("    except Exception:   # noqa: BLE001 -- noch kein Plan\n        return True\n", "    except Exception:   # noqa: BLE001 -- noch kein Plan\n        return False\n", 'SOLAR_FORM_V1: ohne Plan stumm'),
+    ("    if not x.get('solar_fremd') or (L.jetzt - ts(x.get('stand'), 0)) / 60 > S['evcc_max_min']:", "    if not x.get('solar_fremd'):", 'SOLAR_FORM_V1: ein alter Stand meldet weiter'),
     ("        ex_['evcc_abgleich'] = ea_ ", "        pass ", 'EVCC_ABGLEICH_V1: der Lauf reicht den Vergleich nicht weiter'),
     (" and x.get('mensch') is None}", "}", 'EVCC_ABGLEICH_V1: deine Preisgrenze zaehlt nicht mehr, sobald die App eine setzt'),
     ("    return any(str(n) not in unser for n in a['preisgrenze_lp'])", "    return True", 'EVCC_ABGLEICH_V1: die Grenze der App gilt als deine'),
@@ -9687,6 +9741,9 @@ FAELLE_H = [
     ('h_evcc_preis', 'andere Hoehe, keine Preisgrenze', _EA({'preisgrenze': False}, art='hoehe'), []),
     ('h_evcc_preis', 'evcc laedt hier nicht', _EA({'auto': False}, art='zeit'), []),
     ('h_evcc_preis', 'passt', _EA(art=None), []),
+    ('h_evcc_solar', 'unbekannte Form', _EA({'solar_fremd': True}, art=None), ['evcc nennt seine Solarprognose in einer Form']),
+    ('h_evcc_solar', 'bekannte Form', _EA({'solar_fremd': False}, art=None), []),
+    ('h_evcc_solar', '16 min alt', _EA({'solar_fremd': True, 'stand': '{T-960}'}, art=None), []),
     ('h_evcc_preis', '16 min alt', _EA({'stand': '{T-960}'}, art='zeit'), []),
     ('h_kosten_zeuge', 'ohne status', {'netz_saldo': {'a': {'status': DEL}}}, ['Kosten-Zeuge: kein status']),
     ('h_kosten_zeuge', 'FEHLER', {'netz_saldo': {'a': {'status': 'FEHLER: Tibber tot'}}}, ['Kosten-Zeuge: FEHLER: Tibber tot']),

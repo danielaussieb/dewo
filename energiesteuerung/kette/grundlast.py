@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V18 (27.12.2026, AUTOS_V1: Name und Ladestand je Auto fuer die Anzeige); V16 (24.12.2026, GERAET_KEIN_AUTO_V1: ein Heizstab an evcc, den die App ueber einen eigenen Zaehler kennt, wird einmal abgezogen); V14 (23.12.2026, WEITERE_LADEPUNKTE_V1: fuehrt evcc mehr als einen Auto-Ladepunkt, zieht die Grundlast jeden ab, nicht nur den mit der Rolle auto.w --
+"""grundlast.py -- GRUNDLAST_V19 (27.12.2026, AKKU_ORT_V1 und BILANZ_V1: Abschnitt BILANZ_V1); V18 (27.12.2026, AUTOS_V1: Name und Ladestand je Auto fuer die Anzeige); V16 (24.12.2026, GERAET_KEIN_AUTO_V1: ein Heizstab an evcc, den die App ueber einen eigenen Zaehler kennt, wird einmal abgezogen); V14 (23.12.2026, WEITERE_LADEPUNKTE_V1: fuehrt evcc mehr als einen Auto-Ladepunkt, zieht die Grundlast jeden ab, nicht nur den mit der Rolle auto.w --
 der Verteiler plant jeden selbst, das Laden am zweiten stand sonst als Verbrauch des Hauses UND als Auto im Plan); V12 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
 in V10); V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
 noch einmal dazu; jetzt zieht die Grundlast genau das ab, was der Plan dazurechnet -- Abschnitt WP_SCHAETZ_V1); V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
@@ -76,7 +76,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V18'   # V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V19'   # V19 (Paket 65, 27.12.2026): AKKU_ORT_V1 (steckt der Hausakku im Wert der Wechselrichter?), BILANZ_V1 (keine 0 W, wenn gemessene Geraete ziehen). V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -217,6 +217,145 @@ def _baustein(b):
         return False
 
 
+def heim():
+    """HEIM_V1 (V19, 27.12.2026): der Ordner, in den die Grundlast schreibt. In der App hat sie ein eigenes Heim (start.py KERN_REL: /data/kette/kern); die Zeitreihe laeuft eine Ebene
+    darueber (/data/kette) und der Motor zwei (/data), und beide lasen die gemerkten Ladepunkte an einer Stelle, an der nie etwas stand."""
+    h = os.path.expanduser('~')
+    return next((p for p in (os.path.join(h, *x, 'grundlast') for x in (('kern',), ('kette', 'kern'))) if os.path.isdir(p)), os.path.join(h, 'grundlast'))
+
+
+# --- BILANZ_V1 (V19, 27.12.2026) ---
+# Gemessen an einem fremden Haus: Netz 0, PV 0, der Hausakku entlaedt mit 390 W, ein gemessenes Geraet zieht 46 W -- und der Verbrauch steht bei 0 W.
+# AKKU_ORT_V1: der Ausgang eines Hybrid-Wechselrichters (pv.ac_w) enthaelt den Akku, darum zaehlt ihn der Weg 'Knoten' nicht dazu. Steht in der Rolle aber die
+#   Leistung der Module oder ein Wechselrichter ohne Akku, fehlt er im Verbrauch. Nachts ist es messbar, ohne Annahme ueber die PV: arbeitet der Akku und die
+#   Wechselrichter melden dasselbe, steckt er darin ('drin'); melden sie fast nichts, waehrend er entlaedt, nicht ('draussen') -- dann zaehlt er dazu. Laedt er aus dem
+#   Netz und der Ausgang meldet 0, sagt das nichts: mancher Ausgang zeigt nur die Abgabe. Ein nachts stiller Wechselrichter gilt wie in rechne() als 0. Ein Urteil gilt erst nach
+#   ORT_MIN Minuten in Folge (ORT_STILL_MIN mit einem stillen) und bleibt ueber den Tag; mit anderen Sensoren beginnt es neu. Ohne Urteil wie V18. Mit einem Zusatzakku (er steckt in keinem der Werte)
+#   prueft niemand.
+# BILANZ_V1: bleibt nach den gemessenen Abzuegen fast nichts uebrig, waehrend gemessene Geraete, die darin stecken muessten, Strom ziehen, stimmt die Zuordnung
+#   nicht. Dann gibt es keine Zahl (Status 'PASST NICHT: ...') statt 0 W: niemand zeigt, plant oder lernt damit. Ebenso, wenn Netz, PV und Akku zusammen dauernd
+#   weniger als nichts ergeben (ein Vorzeichen verkehrt); eine kurze Spitze bleibt eine SPITZE. BILANZ_AN bzw. MINUS_AN von BILANZ_N Minuten schalten es ein, BILANZ_GUT gute
+#   Minuten in Folge wieder aus. Mit einem Zusatzakku rechnet hier niemand: was er abgibt, fehlt zu Recht in der Summe.
+# Rueckweg: _BILANZ = False.
+_BILANZ = True
+ORT_AB_W, ORT_DRAUSSEN, ORT_DRIN, ORT_MIN, ORT_STILL_MIN = 200.0, 0.35, 0.65, 5, 30
+BILANZ_LEER_W, BILANZ_N, BILANZ_AN, MINUS_AN, BILANZ_GUT, BILANZ_FEHLER = 20.0, 10, 3, 8, 3, 0.05
+
+
+def bilanz_datei(ordner=None):
+    return os.path.join(ordner or heim(), 'bilanz.json')
+
+
+def bilanz_gemerkt(ordner=None):
+    """-> {'quellen', 'ort', 'neu', 'n', 'leer', 'minus', 'passt_nicht'} vom letzten Lauf, {} ohne oder mit fremdem Inhalt. Wirft nie."""
+    try:
+        with open(bilanz_datei(ordner), encoding='ascii') as f:
+            d = json.load(f)
+        gut = isinstance(d, dict) and isinstance(d.get('n') or 0, int) and all(isinstance(d.get(k) or [], list) for k in ('leer', 'minus'))
+        return d if gut else {}
+    except Exception:   # noqa: BLE001 -- noch nie geschrieben oder abgerissen: das Urteil bildet sich neu
+        return {}
+
+
+def bilanz_merken(d, ordner=None):
+    """atomar, nur wenn sich etwas aendert. Wirft nie: ohne Datei rechnet der naechste Lauf wie V18."""
+    try:
+        if d == bilanz_gemerkt(ordner):
+            return
+        p = bilanz_datei(ordner)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + '.neu', 'w', encoding='ascii') as f:
+            json.dump(d, f, sort_keys=True)
+        os.replace(p + '.neu', p)
+    except OSError:
+        pass
+
+
+def _akku_quellen(S):
+    return [sorted(S.get('ac') or []), S.get('akku_aus'), S.get('akku_ein'), S.get('akku_netto')]
+
+
+def akku_w(S, Z):
+    """-> Leistung des Hausakkus in W (> 0 entlaedt); None, wenn ein Wert fehlt oder nur eine Richtung gemessen ist."""
+    if S.get('akku_netto'):
+        return _zahl(Z.get(S['akku_netto']))
+    if not (S.get('akku_aus') and S.get('akku_ein')):
+        return None
+    a, e = _zahl(Z.get(S['akku_aus'])), _zahl(Z.get(S['akku_ein']))
+    return None if a is None or e is None else a - e
+
+
+def akku_ort(S, Z):
+    """AKKU_ORT_V1: 'drin', 'draussen' oder None (diese Minute sagt nichts): nur nachts, nur wenn der Akku arbeitet; 'draussen' nur, wenn er entlaedt. Rein."""
+    if not S.get('ort_pruefen') or (Z.get(S.get('sonne')) or {}).get('state') != 'below_horizon':
+        return None
+    a, W = akku_w(S, Z), [_watt(Z.get(e)) or 0.0 for e in S.get('ac') or []]
+    if a is None or abs(a) < ORT_AB_W or not W:
+        return None
+    t = sum(W) / a   # gleiche Richtung -> positiv
+    return ('draussen' if a > 0 else None) if abs(t) <= ORT_DRAUSSEN else 'drin' if t >= ORT_DRIN else None
+
+
+def ort_weiter(alt, S, urteil, still=False):
+    """-> {'quellen', 'ort', 'neu', 'n'}: ein Wechsel erst nach ORT_MIN klaren Minuten in Folge; eine Minute ohne Urteil zaehlt nicht. still: ein Wechselrichter meldet
+    nichts; das bildet nur das erste Urteil (ORT_STILL_MIN) und dreht nie eines um: faellt nachts nur seine Verbindung aus, zaehlte der Akku sonst den ganzen Tag doppelt. Rein."""
+    q = _akku_quellen(S)
+    d = {k: alt.get(k) for k in ('ort', 'neu', 'n')} if alt.get('quellen') == q else {'ort': None, 'neu': None, 'n': 0}
+    if urteil is None or still and d['ort'] is not None:
+        pass
+    elif urteil == d['ort']:
+        d.update(neu=None, n=0)
+    else:
+        d.update(neu=urteil, n=(d['n'] or 0) + 1 if d['neu'] == urteil else 1)
+        if d['n'] >= (ORT_STILL_MIN if still else ORT_MIN):
+            d.update(ort=urteil, neu=None, n=0)
+    return dict(d, quellen=q)
+
+
+def geraete_w(S, Z):
+    """-> Summe der gemessenen Geraete, die im Rest stecken muessten (W); ein Geraet ohne Wert zaehlt nicht. Rein."""
+    return sum(max(0.0, _watt(Z.get(e)) or 0.0) for e in S.get('mess') or [])
+
+
+def bilanz_weiter(alt, r, g, durch=0.0):
+    """BILANZ_V1 -> {'leer', 'minus': [0/1 der letzten Minuten], 'passt_nicht'}. Eine Minute ohne Zahl zaehlt nicht; bleibt wenig uebrig und es laeuft auch nichts Gemessenes, sagt
+    sie weder ja noch nein. durch: die groesste Leistung in der Rechnung (W); ein Widerspruch unter BILANZ_FEHLER davon kann der Messfehler zwischen zwei Zaehlern sein. Rein."""
+    L = {k: [x for x in alt.get(k) or [] if x in (0, 1)] for k in ('leer', 'minus')}
+    an, t = alt.get('passt_nicht') is True, r.get('teile') or {}
+    if r.get('w') is None or not isinstance(t.get('bus_w'), (int, float)):
+        return dict(L, passt_nicht=an)
+    rest, grenze = t['bus_w'] - t.get('abzug_gemessen_w', 0), max(BILANZ_LEER_W, BILANZ_FEHLER * durch)
+    L['minus'] = (L['minus'] + [int(t['bus_w'] < -grenze)])[-BILANZ_N:]
+    if t['bus_w'] >= 0 and (rest >= BILANZ_LEER_W or g >= BILANZ_LEER_W and g - rest >= grenze or rest <= -grenze):
+        L['leer'] = (L['leer'] + [int(rest < BILANZ_LEER_W)])[-BILANZ_N:]
+    if not an:
+        an = sum(L['leer']) >= BILANZ_AN or sum(L['minus']) >= MINUS_AN
+    elif all(len(x) >= BILANZ_GUT and not any(x[-BILANZ_GUT:]) for x in L.values()):
+        an, L = False, {'leer': [], 'minus': []}
+    return dict(L, passt_nicht=an)
+
+
+def bilanz(S, Z, r, ordner=None, merken=False):
+    """-> r, oder r ohne Zahl mit dem Status 'PASST NICHT: ...'."""
+    if not _BILANZ or S.get('zusatzakku'):
+        return r
+    alt, g = bilanz_gemerkt(ordner), geraete_w(S, Z)
+    still = any(_watt(Z.get(e)) is None for e in S.get('ac') or [])
+    ort = ort_weiter(alt, S, akku_ort(S, Z), still) if S.get('ort_pruefen') else {}
+    durch = max([abs(v) for v in [_watt(Z.get(e)) for e in [S.get('netz'), S.get('pv')] + list(S.get('ac') or [])] + [akku_w(S, Z)] if v is not None] + [0.0])
+    neu = dict(ort, **bilanz_weiter(alt, r, g, durch))
+    if merken:   # gilt der Akku ab der naechsten Minute anders, beginnt die Zaehlung neu: die alten Minuten sagen ueber die neue Rechnung nichts
+        bilanz_merken(dict(ort, leer=[], minus=[], passt_nicht=False) if ort.get('ort') != alt.get('ort') else neu, ordner)
+    if not neu['passt_nicht'] or r.get('w') is None:
+        return r
+    t = r['teile']; rest = round(t['bus_w'] - t['abzug_gemessen_w'])
+    return dict(r, w=None, teile=dict(t, geraete_w=int(round(g))), status='PASST NICHT: ' + (
+        'Netz, PV und Akku ergeben zusammen %d W' % t['bus_w'] if t['bus_w'] < 0 else
+        'abgezogen werden %d W, da sind aber nur %d W' % (t['abzug_gemessen_w'], t['bus_w']) if rest <= -BILANZ_LEER_W else
+        'nach allen Abzuegen bleiben %d W, gemessene Geraete ziehen aber %d W' % (rest, round(g)) if rest < BILANZ_LEER_W <= g else 'die Messwerte haben eben noch nicht zusammengepasst'))
+# --- /BILANZ_V1 ---
+
+
 def standort_lesen():
     """-> dict mit den Entities, die die Rechnung braucht (je Rolle: entity_id, Liste oder None = kein Ding), oder wirft (ValueError mit Grund).
     Ein Standort, an dem pruefe() etwas meldet, ist ein Fehler -- nie ein Standort ohne Dinge."""
@@ -244,15 +383,21 @@ def standort_lesen():
     for d in basis_anlage.dinge('verbraucher'):
         if (d['kennwerte'].get('ausser_grundlast') is True or d['kennwerte'].get('steuerbar') is True) and isinstance(d['rollen'].get('w'), str):   # V3: steuerbar
             ab.append(('verbraucher %s' % d['id'], d['rollen']['w'], 1.0))
+    mess = [d['rollen']['w'] for d in basis_anlage.dinge('verbraucher') if isinstance(d['rollen'].get('w'), str) and d['rollen']['w'] not in [y for x in ab for y in (x[1] if isinstance(x[1], list) else [x[1]])]]   # BILANZ_V1
     aus, rein = ein('akku.entlade_w'), ein('akku.lade_w')
     netto = None if aus and rein else ein('akku.w_evcc')   # AKKU_NETTO_V1: nur eine Richtung gemessen -> die andere fehlte; dann gilt die Leistung mit Vorzeichen allein
-    return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
+    S = {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
             'akku_fehlt': None if li('pv.ac_w') or netto or (aus and rein) or platz('hausakku') is not True else 'Entladen' if rein else 'Laden' if aus else 'Leistung',   # AKKU_FEHLT_V1
             'auto_evcc': ein('auto.w') if ein('auto.w') and _baustein('auto') else None,   # WEITERE_LADEPUNKTE_V1
             'schon': [x for _n, e, _f in ab if e for x in (e if isinstance(e, list) else [e])],   # STROMHEIZUNG_PLAN_V1
             'wp_schaetz': None if li('wp.el_w') else wp_schaetz_lesen(),   # WP_SCHAETZ_V1
-            'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
+            'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter'), 'mess': mess,   # V2
+            'zusatzakku': platz('zusatzakku') is True or platz('pv_zusatzakku') is True}   # BILANZ_V1
+    S['ort_pruefen'] = bool(_BILANZ and S['ac'] and (netto or (aus and rein)) and not S['zusatzakku'])   # AKKU_ORT_V1
+    M = bilanz_gemerkt() if S['ort_pruefen'] else {}
+    S['akku_draussen'] = M.get('ort') == 'draussen' and M.get('quellen') == _akku_quellen(S)
+    return S
 
 
 # --- WEITERE_LADEPUNKTE_V1 (V14, 23.12.2026): Haeuser mit mehreren Wallboxen an evcc ---
@@ -266,6 +411,10 @@ _WEITERE_LADEPUNKTE = True
 # auch ein Gast-Auto laedt (Zweitpruefer: Haus 600 W, Grundlast 2900 W). Rueckweg: False.
 _GERAET_KEIN_AUTO = True
 GERAET_AB_W, GERAET_TOL_W, GERAET_TOL, GERAET_VERGISS = 100.0, 50.0, 0.05, 5
+# KLEIN_LADER_V1 (V19, 27.12.2026): ein Maehroboter ist in evcc oft ein Fahrzeug an seinem Ladepunkt und in der App zugleich ein Verbraucher mit eigenem Zaehler (550 W Haus, 150 W Laden
+# -> Grundlast 400 W). Ein Auto laedt mit mindestens 6 A (1,4 kW); darunter gilt auch mit Fahrzeug der Vergleich, darueber ist es sofort ein Auto
+# und bleibt es, solange ein Fahrzeug daran haengt (IST_AUTO je Titel): am Ende einer Ladung liefe es sonst kurz so wenig wie ein Verbraucher und gaelte danach als einer.
+AUTO_AB_W, IST_AUTO = 1000.0, -1
 WEITERE = 'evcc.weitere_ladepunkte'   # Schluessel in den Zustaenden Z, keine Entity
 EVCC_PORT, EVCC_FRIST_S = 7070, 4   # Port wie der Verteiler (AUTO_EVCC_PORT)
 
@@ -298,8 +447,12 @@ def geraete_an_evcc(L, V, alt):
     out, neu, frei, T = [], {}, list(V), [x['titel'] for x in L]
     for x in L if _GERAET_KEIN_AUTO else ():
         t = x['titel']; n = alt.get(t) if T.count(t) == 1 else None
-        if x['fahrzeug']:
+        war = n == IST_AUTO or x['fahrzeug'] and (x['w'] or 0.0) >= AUTO_AB_W
+        if war and T.count(t) == 1:
+            neu[t] = IST_AUTO
+        if war and x['fahrzeug']:
             continue
+        n = None if war else n   # ohne Fahrzeug gilt wieder der Vergleich: evcc kann einem Heizstab kurz ein Fahrzeug zugeordnet haben
         if x['w'] is not None and x['w'] >= GERAET_AB_W:
             v = min(frei, key=lambda y: abs(y - x['w']), default=None)
             if v is not None and abs(v - x['w']) <= max(GERAET_TOL_W, GERAET_TOL * x['w']):
@@ -320,7 +473,7 @@ def _zaehler_namen(rolle_w, sl):
 
 
 def ladepunkte_datei(ordner=None):
-    return os.path.join(ordner or os.path.join(os.path.expanduser('~'), 'grundlast'), 'ladepunkte.json')
+    return os.path.join(ordner or heim(), 'ladepunkte.json')
 
 
 def ladepunkte_gemerkt(ordner=None):
@@ -363,7 +516,7 @@ AUTOS_MAX, AUTO_TITEL_MAX = 12, 40
 
 
 def autos_datei(ordner=None):
-    return os.path.join(ordner or os.path.join(os.path.expanduser('~'), 'grundlast'), 'autos.json')
+    return os.path.join(ordner or heim(), 'autos.json')
 
 
 def autos_lesen(ordner=None):
@@ -543,6 +696,11 @@ def rechne(S, Z, jetzt=None):
             if daemmer:   # DAEMMERUNG_V1: nur mit stillen Wechselrichtern -- am Tag sind die teile wie V3
                 teile['wr_daemmerung_still'] = daemmer
             bus = netz + summe
+            if S.get('akku_draussen'):   # AKKU_ORT_V1
+                a_ = akku_w(S, Z)
+                if a_ is None:
+                    return {'w': None, 'weg': weg, 'status': 'FEHLER: Leistung des Hausakkus unlesbar', 'teile': teile}
+                teile['akku_dazu_w'] = round(a_); bus += a_
         else:
             weg = 'A'; bus = netz
             for k, sg in (('pv', 1.0), ('akku_aus', 1.0), ('akku_ein', -1.0), ('akku_netto', 1.0)):
@@ -570,6 +728,7 @@ def rechne(S, Z, jetzt=None):
                 mehr = max(0.0, g_ - sum(max(0.0, (_zahl(Z.get(e)) or 0.0) * f) for n, e, f in S['abzug'] if n == 'auto.w'))
                 abz += mehr
                 je['auto.w'] = je.get('auto.w', 0) + int(round(mehr))
+        teile['abzug_gemessen_w'] = round(abz)   # BILANZ_V1: ohne die geschaetzten Teile unten
         geschaetzt = None
         if S.get('wp_schaetz'):   # WP_SCHAETZ_V1: nicht in abzug_je -- dort stehen gemessene, laufende Geraete
             g_, geschaetzt = wp_schaetzen(S['wp_schaetz'], Z, jetzt)
@@ -601,6 +760,9 @@ def rechne(S, Z, jetzt=None):
         if S.get('akku_fehlt'):   # AKKU_FEHLT_V1: gerechnet wird wie immer, aber niemand soll die Zahl fuer genau halten
             x = 'Hausakku: %s misst niemand, %s' % (S['akku_fehlt'], 'sein Entladen fehlt im Verbrauch' if S['akku_fehlt'] == 'Entladen' else 'sein Laden zaehlt als Verbrauch')
             st.append(x if st else 'OK: ' + x)
+        if 'akku_dazu_w' in teile:   # AKKU_ORT_V1
+            x = 'Hausakku zaehlt dazu, er steckt nicht im Wert der Wechselrichter'
+            st.append(x if st else 'OK: ' + x)
         st = ' . '.join(st) or 'OK'
         return {'w': w, 'weg': weg, 'status': st, 'teile': teile}
     except Exception as x:
@@ -614,6 +776,8 @@ def rechne_bus(r):
     if not isinstance(t.get('bus_w'), (int, float)):
         return {'w': None, 'status': str(r.get('status') or 'FEHLER')[:160], 'quelle': r.get('weg')}
     st = _still_text(t) or 'OK'   # V4 DAEMMERUNG_V1: NACHT oder DAEMMERUNG wie die Grundlast
+    if str(r.get('status') or '').startswith('PASST NICHT'):   # BILANZ_V1
+        return {'w': None, 'status': r['status'], 'quelle': r.get('weg')}
     if t['bus_w'] < 0:   # Zweitpruefer e2211b: ein negativer Knoten (PV-Rampe, Auszug nicht gleichzeitig) ist nie OK
         st = 'SPITZE: Bus negativ (%d W), als 0' % t['bus_w'] + ('' if st == 'OK' else ' . ' + st)
     return {'w': int(max(0, t['bus_w'])), 'status': st, 'quelle': r.get('weg')}
@@ -642,12 +806,12 @@ def rechne_wp(S, Z):
         return {'w': None, 'status': ('FEHLER: %s: %s' % (type(x).__name__, x))[:160], 'quelle': None}
 
 
-def ergebnis(Z):
-    """Standort lesen und rechnen -> dict mit version und stand; V2 dazu bus und wp."""
+def ergebnis(Z, merken=False, ordner=None):
+    """Standort lesen und rechnen -> dict mit version und stand; V2 dazu bus und wp. merken: BILANZ_V1 schreibt sein Urteil fuer den naechsten Lauf (nur --cron)."""
     try:
         Z = basis_anlage.umkehren_zustaende(Z)   # UMKEHREN_V1 (ANLAGE_V8): umgekehrte Messwandler des Standorts -- hier, wo die Werte hereinkommen
         S = standort_lesen()
-        r = rechne(S, Z)
+        r = bilanz(S, Z, rechne(S, Z), ordner, merken)
         r['bus'] = rechne_bus(r)
         r['wp'] = rechne_wp(S, Z)
     except Exception as x:
@@ -707,7 +871,7 @@ def schatten_ablegen(r, ordner=None):
         d = ordner or os.path.join(os.path.expanduser('~'), 'grundlast')
         os.makedirs(d, exist_ok=True)
         aus = {'fassung': SCHATTEN_FASSUNG, 'version': r.get('version'), 'stand': r.get('stand'), 'w': r.get('w'), 'status': r.get('status'),
-               'weg': r.get('weg'), 'bus': {k: (r.get('bus') or {}).get(k) for k in ('w', 'status')},
+               'weg': r.get('weg'), 'teile': {k: v for k, v in (r.get('teile') or {}).items() if not isinstance(v, dict)}, 'bus': {k: (r.get('bus') or {}).get(k) for k in ('w', 'status')},
                'wp': {k: (r.get('wp') or {}).get(k) for k in ('w', 'status')}}
         tmp = os.path.join(d, 'schatten.json.neu')
         with open(tmp, 'w', encoding='ascii') as f:
@@ -820,6 +984,14 @@ def live_lesen():
     w = weitere_lesen(C, S, Z=Z)   # WEITERE_LADEPUNKTE_V1
     if w:
         Z[WEITERE] = w
+    if _BILANZ and S.get('mess') and not S.get('zusatzakku'):   # BILANZ_V1: die uebrigen Geraete fragt nur, wer sie braucht (kaum Verbrauch, oder die Werte passten eben noch nicht)
+        r = rechne(S, basis_anlage.umkehren_zustaende(Z)); t = r.get('teile') or {}
+        if r.get('w') is not None and t['bus_w'] - t['abzug_gemessen_w'] < BILANZ_LEER_W:
+            for e in S['mess']:
+                try:
+                    Z.setdefault(e, None); Z[e] = Z[e] or C.zustand(e)
+                except Exception:   # noqa: BLE001 -- ein Geraet ohne Wert zaehlt nicht; die Grundlast haengt nicht daran
+                    pass
     return C, Z
 
 
@@ -998,7 +1170,7 @@ def selbsttest():
     ck(r['w'] == 200 and r['status'] == 'NACHT: 1 von 2 Wechselrichtern still, als 0' and 'sonne_grad' not in r['teile'] and 'wr_daemmerung_still' not in r['teile'],
        'V4 Nacht wie V3, auch mit Hoehe %s' % r)
     r = rechne(S, dict(Z, s=so('above_horizon', 2.0)))
-    ck(r['status'] == 'OK' and sorted(r['teile']) == ['abzug_je', 'abzug_w', 'bus_w', 'netz_w', 'wr_n', 'wr_nachts_still', 'wr_w'], 'V4 alle lesbar: teile wie V3 und abzug_je (V8) %s' % sorted(r['teile']))
+    ck(r['status'] == 'OK' and sorted(r['teile']) == ['abzug_gemessen_w', 'abzug_je', 'abzug_w', 'bus_w', 'netz_w', 'wr_n', 'wr_nachts_still', 'wr_w'], 'V4 alle lesbar: teile wie V3 und abzug_je (V8) %s' % sorted(r['teile']))
     r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', 2.0), wp2=st('x')))
     ck(r['w'] == 200 + 1500 and r['status'].startswith('AUSFALL: wp.el_w') and r['status'].endswith('DAEMMERUNG: 1 von 2 Wechselrichtern still bei Sonnenhoehe 2.0 Grad, als 0'),
        'V4 Daemmerung neben AUSFALL %s' % r['status'])
@@ -1015,13 +1187,13 @@ def selbsttest():
     ck(schatten_ablegen(r6, td6) == 0 and sorted(os.listdir(td6)) == ['schatten.json'], 'V6 Schatten: genau eine Datei schatten.json, kein Rest')
     d6 = json.load(open(os.path.join(td6, 'schatten.json')))
     ck(d6 == {'fassung': 'GRUNDLAST_SCHATTEN_V1', 'version': VERSION, 'stand': r6['stand'], 'w': r6['w'], 'status': r6['status'], 'weg': r6.get('weg'),
-              'bus': {'w': 123, 'status': 'OK'}, 'wp': {'w': None, 'status': 'FEHLER: y'}}, 'V6 Schatten: Inhalt = Zahl, Status, Stand, Bus und WP (ohne teile) %s' % d6)
+              'bus': {'w': 123, 'status': 'OK'}, 'wp': {'w': None, 'status': 'FEHLER: y'}, 'teile': {k: v for k, v in r6['teile'].items() if k != 'abzug_je'}}, 'V6 Schatten: Inhalt = Zahl, Status, Stand, Bus und WP, V19 dazu die teile ohne Namen %s' % d6)
     ck(schatten_ablegen(r6, os.path.join(td6, 'schatten.json', 'x')) == 1, 'V6 Schatten: Ordner nicht anlegbar -> rc 1 (nie still)')
     g_ = globals(); alt6 = {k: g_[k] for k in ('live_lesen', 'statuslog', 'ergebnis', 'schatten_ablegen')}; env6 = os.environ.get('ES_SCHATTEN')
     import basis.publish as _pub6
     pub6 = _pub6.mqtt_senden; ruf6 = []
     try:
-        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_, **k_: r6
         g_['schatten_ablegen'] = lambda r: (ruf6.append('datei'), 0)[1]
         _pub6.mqtt_senden = lambda env, n_, warte_s=1.0: ruf6.append('mqtt')
         os.environ['ES_SCHATTEN'] = '1'
@@ -1059,7 +1231,7 @@ def selbsttest():
         return main(['--cron']), list(ruf7)
     m7 = ('mqtt', 'h7', len(nachrichten(r6))); z7 = {'MQTT_HOST': 'h7', 'MQTT_USER': 'u7'}
     try:
-        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_, **k_: r6
         g_['schatten_ablegen'] = lambda r: (ruf7.append('datei'), st7['datei'])[1]
         _pub6.mqtt_senden = _senden7
         ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', **z7) == (0, ['datei', m7]), 'V7 meldet: die Datei UND MQTT an den Broker aus der Umgebung')
@@ -1116,7 +1288,7 @@ def selbsttest():
             os.environ['ZUSTAND_URL'] = u_
             ck(tor_senden(r13, td13, p13()) == 1 and not post13, 'V13 senden: ZUSTAND_URL %r ist nicht das Tor -> rc 1, nichts gesendet' % u_)
         ruf13 = []
-        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_, **k_: r6
         g_['schatten_ablegen'] = lambda r: (ruf13.append('datei'), 0)[1]; g_['tor_senden'] = lambda r: (ruf13.append('tor'), 0)[1]
         os.environ.update(ES_SCHATTEN='1', ES_MELDET='1', ES_MELDEWEG='tor')
         ck(main(['--cron']) == 0 and ruf13 == ['datei', 'tor'], 'V13 --cron ohne Broker: Datei und Schreibtor, kein MQTT %s' % ruf13)
@@ -1222,6 +1394,79 @@ def selbsttest():
         ww_.geraete = lambda a_: 1 / 0; ck(geraete_abgezogen() == [], 'ABZUG_AB_V1 wirft nie'); ck(geraete_lesen() == [], 'GERAET_LESEN_V1 wirft nie')
     finally:
         sh_.geraete, ww_.geraete, g_['standort_lesen'], ha_.HA, zg_.ha_zugang, g_['weitere_lesen'] = alt18
+    # V19 BILANZ_V1 und AKKU_ORT_V1: der gemessene Abend an einem fremden Haus (Netz 0, PV 0, Akku entlaedt 390 W, ein Geraet zieht 46 W)
+    td19 = tempfile.mkdtemp(); alt19 = (g_['bilanz_gemerkt'], g_['standort_lesen'], ha_.HA, zg_.ha_zugang, g_['weitere_lesen'], g_['geraete_lesen'])
+    S19 = {'netz': 'n', 'ac': ['a1'], 'pv': 'p', 'akku_aus': 'ka', 'akku_ein': 'ke', 'abzug': [], 'sonne': 's', 'mess': ['g1', 'g2'], 'ort_pruefen': True, 'akku_draussen': False}
+    Z19 = {'n': st('0'), 'a1': st('0'), 'p': st('0'), 'ka': st('390'), 'ke': st('0'), 'g1': st('46'), 'g2': st('unavailable'), 's': st('below_horizon')}
+
+    def lauf19(S_, *Zs, d_=None):   # wie --cron: jede Minute ein eigener Prozess, das Urteil kommt aus der Datei
+        d_ = d_ or tempfile.mkdtemp(dir=td19); out = []
+        for z_ in Zs:
+            M_ = bilanz_gemerkt(d_); s_ = dict(S_, akku_draussen=M_.get('ort') == 'draussen' and M_.get('quellen') == _akku_quellen(S_))
+            out.append(bilanz(s_, z_, rechne(s_, z_), d_, True))
+        return out
+    try:
+        R_ = lauf19(S19, *[Z19] * 12)
+        ck([x['w'] for x in R_] == [0] * 2 + [None] * 2 + [0] * 0 + [None] + [390] * 7, 'V19 Abend: nach zwei Minuten keine 0 W mehr, nach fuenf zaehlt der Akku dazu %s' % [x['w'] for x in R_])
+        ck(R_[4]['status'] == 'PASST NICHT: nach allen Abzuegen bleiben 0 W, gemessene Geraete ziehen aber 46 W' and rechne_bus(R_[4]) == {'w': None, 'status': R_[4]['status'], 'quelle': 'Knoten'}, 'V19 der Status nennt beide Zahlen, auch der Hausverbrauch hat keine %s' % R_[4])
+        ck(R_[-1]['status'].startswith('OK: Hausakku zaehlt dazu') and R_[-1]['teile']['akku_dazu_w'] == 390 and rechne_bus(R_[-1])['w'] == 390, 'V19 danach steht der Akku im Verbrauch %s' % R_[-1])
+        ck(json.loads(nachrichten(dict(R_[4], stand='x', version='y'))[3][1])['status'].startswith('PASST NICHT') and nachrichten(dict(R_[4], stand='x', version='y'))[2][1] == 'None', 'V19 Meldung: Zustand unbekannt, Grund im Attribut %s' % nachrichten(dict(R_[4], stand='x', version='y'))[2:4])
+        W19 = lambda S_=S19, n_=8, **z_: lauf19(S_, *[dict(Z19, **{k: st(v) for k, v in z_.items()})] * n_)[-1]
+        ck([W19(a1='385')['w'], W19(a1='300', ka='400')['w'], W19(a1='-900', ka='0', ke='1000', n='1300')['w']] == [385, 300, 400], 'V19 ein Hybrid enthaelt den Akku, entladen und nachts laden: nichts kommt dazu')
+        ck([W19(a1='0', ka='0', ke='1000', n='1400')['w'], W19(a1='200', n='100')['w'], W19(ka='150', n='100')['w'], W19(a1='unavailable', n='100')['w'], W19(s='above_horizon', n='100')['w'], W19(dict(S19, ort_pruefen=False), n='100')['w']]
+           == [1400, 300, 100, 100, 100, 100], 'V19 Laden bei stillem Ausgang, halb und halb, wenig Leistung, stiller Wechselrichter, Tag oder Zusatzakku: kein Urteil')
+        ck([W19(n_=n_, a1='unavailable', n='100')['w'] for n_ in (30, 31)] == [100, 490], 'V19 ein nachts stiller Wechselrichter ohne den Akku: nach einer halben Stunde zaehlt der Akku dazu')
+        dh_ = tempfile.mkdtemp(dir=td19); lauf19(S19, *[dict(Z19, a1=st('390'))] * 6 + [dict(Z19, a1=st('unavailable'))] * 40, d_=dh_)
+        ck(bilanz_gemerkt(dh_)['ort'] == 'drin' and lauf19(S19, *[dict(Z19, a1=st('1500'), ka=st('1000'), n=st('0'), s=st('above_horizon'))] * 3, d_=dh_)[-1]['w'] == 1500, 'V19 faellt nachts die Verbindung zum Hybrid aus, bleibt der Akku drin')
+        ck([x['passt_nicht'] for x in (bilanz_weiter({'leer': [1, 1]}, {'w': 0, 'teile': {'bus_w': 10}}, 60.0, d_) for d_ in (0, 900, 1100, 8000))] == [True, True, False, False], 'V19 bei 8 kW Durchsatz sind 50 W kein Widerspruch')
+        dh_ = tempfile.mkdtemp(dir=td19); lauf19(S19, *[dict(Z19, a1=st('390'))] * 6, d_=dh_); lauf19(S19, *[dict(Z19, a1=st('0'), ka=st('0'), ke=st('3000'), n=st('3400'))] * 60, d_=dh_)
+        ck(bilanz_gemerkt(dh_)['ort'] == 'drin', 'V19 ein Hybrid, dessen Ausgang beim Laden aus dem Netz 0 meldet, bleibt drin')
+        N19 = dict(S19, akku_aus=None, akku_ein=None, akku_netto='kn')
+        ck([lauf19(N19, *[dict(Z19, n=st('100'), kn=st(v), a1=st(w))] * 8)[-1]['w'] for v, w in (('390', '0'), ('390', '380'), ('unavailable', '0'))] == [490, 480, 100], 'V19 dasselbe mit der Leistung mit Vorzeichen')
+        d19 = tempfile.mkdtemp(dir=td19); lauf19(S19, *[Z19] * 5, d_=d19); T19 = dict(Z19, s=st('above_horizon'), a1=st('3000'), p=st('3000'), ka=st('0'), ke=st('2000'), n=st('-500'))
+        ck(lauf19(S19, *[T19] * 9, d_=d19)[-1]['w'] == 500, 'V19 das Urteil der Nacht gilt am Tag: 3000 W Module, 2000 W in den Akku, 500 W ins Netz')
+        ck([x['w'] for x in lauf19(S19, *[dict(Z19, a1=st('390'))] * 6, d_=d19)] == [780] * 5 + [390], 'V19 traegt jemand den richtigen Wert ein, dreht das Urteil nach fuenf Minuten')
+        ck(lauf19(dict(S19, ac=['a2']), dict(Z19, a2=st('390')), d_=d19)[0]['w'] == 390 and bilanz_gemerkt(d19)['ort'] is None, 'V19 mit anderen Sensoren gilt das alte Urteil sofort nicht mehr')
+        ck(lauf19(S19, *[dict(Z19, ka=st('unavailable'))] * 2, d_=(lauf19(S19, *[Z19] * 5, d_=d19), d19)[1])[-1]['w'] is None, 'V19 steckt der Akku nicht darin und ist unlesbar: keine Zahl')
+        A19 = dict(S19, ac=None, ort_pruefen=False); leer_ = dict(Z19, ka=st('0')); voll_ = dict(Z19, ka=st('300'))
+        L_ = [x['w'] for x in lauf19(A19, *[leer_] * 5 + [voll_] * 9)]
+        ck(L_ == [0] * 2 + [None] * 5 + [300] * 7, 'V19 ohne Wechselrichter-Liste: nach drei Minuten keine Zahl, zurueck nach drei guten %s' % L_)
+        L_ = [x['w'] for x in lauf19(A19, *[leer_] * 5 + [dict(leer_, g1=st('0'))] * 9)]
+        ck(L_ == [0] * 2 + [None] * 12, 'V19 geht das Geraet aus und es bleibt nichts uebrig, wird daraus nicht wieder eine 0 %s' % L_)
+        ck([x['w'] for x in lauf19(dict(A19, zusatzakku=True), *[leer_] * 12)] == [0] * 12, 'V19 mit einem Zusatzakku rechnet alles wie V18')
+        ck([lauf19(A19, *[dict(leer_, **{k: st(v) for k, v in z_.items()})] * 12)[-1]['w'] for z_ in ({'g1': '0'}, {'g1': '19'}, {'n': '25'}, {'g1': 'unavailable'})] == [0, 0, 25, 0], 'V19 leeres Haus, Standby und Geraete ohne Wert: 0 W bleibt 0 W')
+        B_ = dict(A19, abzug=[('heizstab.w', 'hs', 1.0)])
+        ck([lauf19(B_, *[dict(leer_, n=st('2000'), hs=st(h_), g1=st('150'))] * 12)[-1]['w'] for h_ in ('2000', '1900')] == [None, 100], 'V19 auch ein doppelter Abzug faellt auf')
+        ck([x['w'] for x in lauf19(A19, *[dict(leer_, n=st('-300'))] * 12)] == [0] * 7 + [None] * 5, 'V19 ein dauernd negativer Knoten passt nicht')
+        P_ = lauf19(B_, *[dict(leer_, n=st('2600'), hs=st('4000'), g1=st('0'))] * 9)[-1]
+        ck(P_['status'] == 'PASST NICHT: abgezogen werden 4000 W, da sind aber nur 2600 W', 'V19 mehr abgezogen als da ist, auch ohne ein weiteres Geraet %s' % P_)
+        P_ = lauf19(A19, *[dict(leer_, n=st('-300'))] * 9)[-1]
+        ck(P_['status'] == 'PASST NICHT: Netz, PV und Akku ergeben zusammen -300 W' and rechne_bus(P_)['w'] is None, 'V19 der Status nennt die Summe %s' % P_)
+        ck([x['w'] for x in lauf19(A19, *([dict(leer_, n=st('-300'))] * 5 + [dict(leer_, n=st('500'))] * 5) * 3)] == ([0] * 5 + [500] * 5) * 3, 'V19 kurze Spitzen bleiben SPITZEN')
+        S_g = dict(A19, wp_schaetz={'x': 1}); alt_s = g_['wp_schaetzen']; g_['wp_schaetzen'] = lambda *a_: (500.0, None)
+        ck(lauf19(S_g, *[dict(leer_, n=st('300'))] * 12)[-1]['w'] == 0, 'V19 eine zu hoch geschaetzte Waermepumpe ist kein Widerspruch'); g_['wp_schaetzen'] = alt_s
+        open(bilanz_datei(td19), 'w').write('{"ort": "drau'); ck(bilanz_gemerkt(td19) == {} and [(open(bilanz_datei(td19), 'w').write(x_), bilanz_gemerkt(td19))[1] for x_ in ('{"leer": 5}', '{"n": "x"}', '[]')] == [{}] * 3 and bilanz_merken({'a': 1}, os.path.join(bilanz_datei(td19), 'x')) is None, 'V19 abgerissene Datei und voller Datentraeger halten nichts auf')
+        gel19 = []
+
+        class C19:
+            def __init__(self, *a_, **k_): pass
+
+            def zustand(self, e):
+                gel19.append(e); return dict(Z19, n=st(netz19)).get(e)
+        g_['standort_lesen'] = lambda: dict(A19, akku_netto=None, wp_laeuft=None, wp_phasen=None); ha_.HA = C19; zg_.ha_zugang = lambda **k_: (); g_['weitere_lesen'] = lambda *a_, **k_: None; g_['geraete_lesen'] = lambda rein=False: []
+        netz19 = '800'; live_lesen(); a_ = list(gel19); netz19 = '-385'; live_lesen()
+        ck('g1' not in a_ and 'g1' in gel19, 'V19 die uebrigen Geraete werden nur gefragt, wenn kaum Verbrauch uebrig bleibt %s' % gel19)
+        h19, hd_ = os.environ.get('HOME'), tempfile.mkdtemp(dir=td19); W_ = {'': hd_ + '/grundlast'}
+        try:
+            for x_ in ('data/kette/kern', 'data/kette', 'data'):
+                os.makedirs(hd_ + '/data/kette/kern/grundlast', exist_ok=True); os.environ['HOME'] = os.path.join(hd_, x_); W_[x_] = os.path.dirname(ladepunkte_datei())
+            os.environ['HOME'] = hd_; W_[''] = W_[''] == os.path.dirname(bilanz_datei())
+        finally:
+            os.environ.pop('HOME') if h19 is None else os.environ.update(HOME=h19)
+        ck(W_ == {'': True, **{x_: hd_ + '/data/kette/kern/grundlast' for x_ in ('data/kette/kern', 'data/kette', 'data')}}, 'V19 HEIM_V1 Grundlast, Zeitreihe und Motor lesen denselben Ordner %s' % W_)
+        g_['_BILANZ'] = False; ck(lauf19(S19, *[Z19] * 12)[-1]['w'] == 0, 'V19 Rueckweg: wie V18')
+    finally:
+        g_['_BILANZ'] = True; g_['bilanz_gemerkt'], g_['standort_lesen'], ha_.HA, zg_.ha_zugang, g_['weitere_lesen'], g_['geraete_lesen'] = alt19
     # V16 GERAET_KEIN_AUTO_V1: ein Heizstab an evcc, den die App ueber einen eigenen Zaehler kennt
     R16_ = lambda w_, **k_: lp_('Heizstab', w_, **k_)
     S16_ = {'auto_evcc': e14, 'schon': [e14, 'hs', 'p1', 'p2'], 'abzug': [('wp.el_w', ['p1', 'p2'], 1.0), ('heizstab.w', 'hs', 1.0), ('auto.w', e14, 1000.0)]}
@@ -1237,7 +1482,15 @@ def selbsttest():
     ck(a16(les16([H_, G_, R16_(2010)], Z16_('2000'))) == 11100.0 and [x['titel'] for x in ladepunkte_gemerkt(td14)] == ['Garage 2'], 'V16 die zweite Wallbox daneben zaehlt weiter')
     ck([a16(les16([H_, R16_(5000)], Z16_('2000'))) for _i in range(7)] == [None] * 5 + [5100.0] * 2 and geraete_gemerkt(td14) == {} and a16(les16([H_, R16_(0)], Z16_('0'))) == 100.0, 'V16 zieht er laenger als fuenf Minuten anders als jeder Verbraucher, ist er ein Auto')
     ck([a16(les16([H_, R16_(a_)], Z16_(b_))) for a_, b_ in ((2010, '2000'), (2010, '0'), (0, '0'), (0, '2000'), (2010, '2000'))] == [None] * 5 and geraete_gemerkt(td14) == {'Heizstab': 0}, 'V16 evcc liest eine Minute spaeter als der Zaehler: beim Schalten nicht vergessen')
-    ck(a16(les16([H_, R16_(2000, vehicleName='ev1')], Z16_('2000'))) == 2100.0 and geraete_gemerkt(td14) == {}, 'V16 an einer Wallbox mit Fahrzeug zaehlt die gleiche Leistung nicht')
+    gem_ = lambda: geraete_gemerkt(td14)
+    ck(les16([H_, lp_('Robi', 150, vehicleName='robi')], Z16_('152')) is None and gem_() == {'Robi': 0} and les16([H_, lp_('Robi', 0, vehicleName='robi')], Z16_('0')) is None and gem_() == {'Robi': 0}, 'V19 KLEIN_LADER_V1 Maehroboter mit Fahrzeug und eigenem Zaehler: einmal abgezogen')
+    ck(a16(les16([H_, lp_('Robi', 1400, vehicleName='robi')], Z16_('1400'))) == 1500.0 and gem_() == {'Robi': IST_AUTO}, 'V19 KLEIN_LADER_V1 ab 1000 W ist es sofort ein Auto')
+    ck([a16(les16([H_, lp_('Robi', w_, vehicleName='robi')], Z16_(v_))) for w_, v_ in ((310, '300'), (0, '300'), (7000, '300'))] == [410.0, 100.0, 7100.0], 'V19 KLEIN_LADER_V1 und bleibt es, auch wenn es am Ende so wenig laedt wie ein Verbraucher')
+    ck([a16(les16([H_, lp_('Stab 9', 2010, vehicleName=f_)], Z16_('2000'))) for f_ in ('ev1', None, None)] == [2110.0, None, None], 'V19 KLEIN_LADER_V1 ein Heizstab, dem evcc eine Minute lang ein Fahrzeug zuordnet, wird danach wieder nur einmal abgezogen')
+    S16b_ = dict(S16_, auto_evcc='sensor.wallbox_leistung'); alt16_ = S16_; S16_ = S16b_
+    ck([a16(les16([lp_('Links', a_, vehicleName='a'), lp_('Rechts', b_, vehicleName='b')], Z16_('300'))) for a_, b_ in ((7000, 0), (310, 0), (0, 0), (0, 11000))] == [7000.0, 310.0, 0.0, 11000.0], 'V19 KLEIN_LADER_V1 eigener Zaehler am Auto, zwei Wallboxen: jede Ladung zaehlt'); S16_ = alt16_
+    ck(a16(les16([H_, lp_('Robi 2', 300, vehicleName='robi')], Z16_('0'))) == 400.0, 'V19 KLEIN_LADER_V1 ohne eigenen Zaehler wird er wie bisher abgezogen')
+    ck(a16(les16([H_, lp_('Garage 9', 2000, vehicleName='ev1')], Z16_('2000'))) == 2100.0 and geraete_gemerkt(td14) == {'Garage 9': IST_AUTO}, 'V16 an einer Wallbox mit Fahrzeug zaehlt die gleiche Leistung nicht')
     ck(les16([H_, lp_('Stab 3', 3100)], Z16_('3000')) is None and a16(les16([H_, lp_('Stab 4', 3200)], Z16_('3000'))) == 3300.0 and a16(les16([H_, lp_('Gast', 3000)], Z16_('0', '1500'))) == 3100.0, 'V16 5 % Spiel; zieht ein Gast-Auto soviel wie die Waermepumpe, bleibt es ein Auto')
     ck(a16(les16([H_, R16_(2000), lp_('Garage 2', 2010)], Z16_('2000'))) in (2110.0, 2100.0), 'V16 jeder Verbraucher erklaert einen Ladepunkt, nicht zwei')
     ck(a16(les16([H_, lp_('Garage', 2010), lp_('Garage', 11000)], Z16_('2000'))) == 11100.0 and geraete_gemerkt(td14) == {}, 'V16 zwei gleiche Titel: nur der eine ist der Heizstab, gemerkt wird nichts')
@@ -1248,7 +1501,7 @@ def selbsttest():
     ck(a16(les16([lp_('Einfahrt', 2000), G_], Z16_('2000', au_='2.0'))) == 13000.0, 'V16 der Ladepunkt der Rolle auto.w ist immer ein Auto')
     g_['_GERAET_KEIN_AUTO'] = False; ck(a16(les16([H_, R16_(2010)], Z16_('2000'))) == 2110.0, 'V16 Rueckweg: aus rechnet wie V15'); g_['_GERAET_KEIN_AUTO'] = True
     import shutil
-    for d_ in (td14, td, td3, td4, td6, td13):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
+    for d_ in (td19, td14, td, td3, td4, td6, td13):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
         shutil.rmtree(d_, ignore_errors=True)
     print('SELBSTTEST %s %d ok / %d FEHL' % (VERSION, ok[0], ok[1]))
     return 0 if not ok[1] else 1
@@ -1271,7 +1524,7 @@ def main(a):
         except Exception as x:
             print('%s ABBRUCH: HA nicht lesbar (%s: %s)' % (VERSION, type(x).__name__, str(x)[:120]))
             return 1
-        r = ergebnis(Z)
+        r = ergebnis(Z, merken='--cron' in a)
         if '--dry' in a:
             print(zeile(r))
             print(zeile2(r))

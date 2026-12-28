@@ -76,13 +76,14 @@ from homeassistant.util import dt as dt_util
 
 from .basis import geraet_satz as _satz   # RUHE_AUSFALL_V1
 from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
+from . import kacheln   # EIGENE_KACHEL_V1
 from . import uebernommen as ue   # UEBERNOMMEN_V1
 from . import geraet_flow as _gf
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
 from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, grund_klar, mit_eingabe, vorhandene
 from .evcc_ha import EvccOptionen, kennt_ha as _kennt_evcc, url_aus as _evcc_url   # EVCC_DIREKT_V1
 from .ohmpilot_ha import OhmpilotOptionen   # OHMPILOT_V1
-from .gesicht import (ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
+from .gesicht import (ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, ANORDNUNG_DATEI, anordnung_lesen, anzeige_lesen, katalog_lesen, motor_befehl,
                       evcc_da, evcc_schalter, evcc_waerme, nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen, SCHUTZ_NAMEN)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
@@ -229,6 +230,8 @@ MELDER = True   # Rueckweg: sed -i 's/^MELDER = True/MELDER = False/' optionen.p
 MELDER_SCHLUESSEL = 'melder_ziele'
 AUTOS_LADESTAND = True   # AUTOS_V1; Rueckweg: False, dann kein Menuepunkt
 AUTOS_SOC = 'autos_soc'   # entry.options['autos_soc'] = {Kennung des Autos in evcc: Sensor}; Leser: gesicht.autos_dazu
+KACHELN = True   # EIGENE_KACHEL_V1 (kacheln.py); Rueckweg: False, dann kein Menuepunkt (gespeicherte Kacheln stehen weiter auf der Seite)
+KACHEL_NEU, KACHEL_ALLEIN = '*neu', 'ohne'   # Wahl im Schritt kacheln; im Feld bei: eine eigene Kachel
 MELDER_PRAEFIX = 'mobile_app_'
 
 
@@ -915,6 +918,7 @@ def ziel_vorgabe(K, z, standort):
     w = zst.get(z, zz.get('vorgabe'))
     return w if w in [x for x, _t in ziel_werte(K, z)] else None
 # ---- OPTIONEN_V1 Ende rein
+_KACHEL_SPERRE = asyncio.Lock()   # EIGENE_KACHEL_V1
 
 
 async def entwurf_plan(hass, von):
@@ -1005,6 +1009,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         self._an = None   # ANLAGE_AENDERN_V1: {'Z', 'V', 'KAT', 'S'} -- Zustaende, Vorschlag, Katalog, heutiger Standort (aus anzeige.json)
         self._an_rolle = None
         self._an_weich = self._an_nur = None
+        self._an_tag = set()   # GESAMT_TAG_V1: diese Zaehler beginnen jede Nacht bei 0 (gesagt oder eben angelegt)
         self._einst_neu = {}
         self._einst_felder = {}
         self._rollen_alt = {}
@@ -1057,6 +1062,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             m_.append('meldungen')
         if AUTOS_LADESTAND and await self._autos_laden():   # AUTOS_V1: nur, wo evcc Autos kennt
             m_.append('autos_soc')
+        if KACHELN:   # EIGENE_KACHEL_V1
+            m_ += ['kacheln', 'kacheln_namen']   # KACHEL_NAME_V1
         if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
             res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
             um_ = await self.hass.async_add_executor_job(os.path.getmtime, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
@@ -1395,8 +1402,18 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         st = await standort_holen(self.hass)   # ROLLEN_NORM_V1: hinter einem umgerechneten Wert steht seine Quelle, nie die interne Entity
         NM = st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None
         S = _rk.quelle_statt_norm(S, NM, alle=True, KAT=KAT)
-        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'E': _E or {}, 'G': _G, 'S': S, 'norm': NM is not None, 'rolle_leer': st.get('ok') is True and st.get('rolle_leer') is True, 'formen': NM or {}, 'belegt': lambda k: _kern.griff_belegt(KAT, k, {p: _d(_d(_d(st.get('griffe')).get(p)).get('schalten')).get('griffe') for a, p in _kern.GRIFF_PLATZ.items() if _d(st.get('steller')).get(a) == 'ha_profil'}, _kern.geraet_schreibt(st)), 'kann': _cf.app_kann(st), 'zeiten': bool(st.get('ok')) and 'preis_zeiten' in _cf.app_kann(st), 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or ()}
+        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'E': _E or {}, 'G': _G, 'S': S, 'norm': NM is not None, 'rolle_leer': st.get('ok') is True and st.get('rolle_leer') is True, 'formen': NM or {}, 'belegt': lambda k: _kern.griff_belegt(KAT, k, {p: _d(_d(_d(st.get('griffe')).get(p)).get('schalten')).get('griffe') for a, p in _kern.GRIFF_PLATZ.items() if _d(st.get('steller')).get(a) == 'ha_profil'}, _kern.geraet_schreibt(st)), 'kann': _cf.app_kann(st), 'zeiten': bool(st.get('ok')) and 'preis_zeiten' in _cf.app_kann(st), 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or (),
+                    'ww_kessel': self._ww_kessel(S, st)}
         return None
+
+    def _ww_kessel(self, S, st):
+        """LADEWEG_V2: laedt der Heizkessel hier einen Warmwasserspeicher, und kennt die App den Wert dafuer? Ohne Auskunft der App: ja. Wirft nie: bei einem Standort mit einem
+        Schreibfehler fehlt nur dieser eine Wert in der Liste."""
+        from . import config_flow as _cf, kern as _kern
+        try:
+            return st.get('ok') is not True or 'kessel_ww' in _cf.app_kann(st) and _kern.feld_passt('heizkessel.ww_laedt', self._antworten_jetzt(S, _d(st.get('kennwerte')), st))
+        except Exception:   # noqa: BLE001
+            return False
 
     def _an_rollen(self):
         """Die Rollen, die heute ein Teil der Anlage traegt (Platz im Standort), nach Teil und Name; ohne entfallene."""
@@ -1408,6 +1425,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         R = [k for k, e in K.items() if isinstance(e, dict) and e.get('gruppe') == 'rolle' and e.get('platz') in S['plaetze'] and not e.get('entfaellt')
              and not (k == _kern.PREIS_ROLLE and S['wahl'].get(k) == _kern.preis_fest_eid())   # PREIS_ZEITEN_V1: fester Preis mit Uhrzeiten hat keinen Sensor, er steht unter Stromvertrag
              and not (_kern.PROGNOSE_WAHL and k in _kern.DACH_PROGNOSE)   # PROGNOSE_WAHL_V1: die wechselt als Ganzes, unter "Solar-Prognose"
+             and (k != 'heizkessel.ww_laedt' or self._an.get('ww_kessel') or S['wahl'].get(k))   # LADEWEG_V2: nur, wo der Kessel einen Warmwasserspeicher l\u00e4dt
              and (e.get('adapter') is None or e['adapter'] in belegt)]
         teil = lambda k: str((PL.get(K[k]['platz']) or {}).get('text') or K[k]['platz'])
         return sorted(R, key=lambda k: (teil(k).lower(), _kern.anzeige(KAT, k).lower())), teil
@@ -1512,6 +1530,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                     self._an_weich = (k, json.dumps(w))
                     fehler['base'], befund = 'anlage_weich', '\n'.join('- ' + _kern.klartext(KAT, t) for t in weich[:6])
             if not fehler:
+                L = _cf.zaehler_fragen(KAT, Z, k, el, [x for x in (alt if isinstance(alt, list) else [alt]) if _cf.zaehler_lage(Z, x) == 'offen'], self._an_tag)   # GESAMT_TAG_V1: wie in der Einrichtung
+                if L:
+                    self._an_zaehler = (w, L)
+                    return await self.async_step_anlage_zaehler()
                 if k == _kern.PREIS_ROLLE and _kern.BOERSE_FRAGE and form is not None and _kern.preis_lage(Z, ent) is not None:   # BOERSE_V1: dieselbe Frage wie in der Einrichtung, auch bei gleichem Sensor
                     self._an_preis = (w, ent, form, set())
                     return await self.async_step_anlage_preis()
@@ -1554,6 +1576,33 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_show_form(step_id='anlage_entity', data_schema=vol.Schema(S_), errors=fehler, description_placeholders={
             'rolle': _kern.anzeige(KAT, k), 'erwartet': erwartet_text(e.get('einheit'), h.get('beispiel')), 'befund': befund})
 
+
+    async def async_step_anlage_zaehler(self, user_input=None):
+        """GESAMT_TAG_V1 (27.12.2026): ein Gesamtzaehler, wo der Wert von heute gebraucht wird -- wie in der Einrichtung bildet ein Helfer den Tageswert."""
+        from . import config_flow as _cf, helfer as _helfer, kern as _kern
+        k, KAT, Z = self._an_rolle, self._an['KAT'], self._an['Z']
+        w, L = self._an_zaehler
+        fehler, ph = {}, {'fehler': ''}
+        if user_input is not None:
+            fehler = {n: 'waehlen' for n in (_cf.zaehler_feld(Z, L, x) for x, _l in L) if user_input.get(n) not in ('gesamt', 'tag')}
+            if not fehler:
+                try:
+                    N = await _cf.zaehler_bilden(self.hass, Z, k, L, user_input)
+                except _helfer.HelferFehler as x:
+                    fehler['base'] = 'helfer'; ph['fehler'] = str(x)[:200]
+                else:
+                    self._an_tag |= {x for x, _l in L if x not in N} | set(N.values())
+                    self._an_weich = None
+                    w = [N.get(x, x) for x in w] if isinstance(w, list) else N.get(w, w)
+                    self._an['Z'] = _cf.zustaende(self.hass) or Z
+                    ent, form, fe = _kern.rollen_form(KAT, self._an['Z'], k, w, None)
+                    if not fe:
+                        if w == self._an['S']['wahl'].get(k):
+                            return self._fertig('Nichts ge\u00e4ndert: %s ist schon so.' % _kern.anzeige(KAT, k))
+                        return await self._rollen_senden(k, w, ent, form)
+                    fehler['base'] = 'helfer'; ph['fehler'] = str(fe[0])[:200]
+        return self.async_show_form(step_id='anlage_zaehler', data_schema=mit_eingabe(vol.Schema(_cf.zaehler_schema(Z, L)), fehler, user_input), errors=fehler,
+                                    description_placeholders=dict(ph, werte=_cf.zaehler_text(KAT, Z, k, L)))
 
     async def async_step_anlage_preis(self, user_input=None):
         """BOERSE_V1 (22.12.2026): Endpreis oder nur Boerse, und was je kWh dazukommt -- wie in der Einrichtung, belegt mit dem, was heute gilt."""
@@ -2476,6 +2525,152 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_show_form(step_id='autos_soc', data_schema=vol.Schema({vol.Optional('ladestand', description={'suggested_value': alt} if alt else None):
             selector.EntitySelector(selector.EntitySelectorConfig(include_entities=self._soc_auswahl(alt)))}), description_placeholders={'auto': a['name'], 'nr': str(S['nr'] + 1), 'von': str(len(S['autos']))},
             last_step=S['nr'] + 1 == len(S['autos']))
+
+    # ---------------------------------------------------------------- EIGENE_KACHEL_V1: was das Haus sonst noch auf der Seite sehen will
+    async def _kachel_teile(self, eigen=True):   # eigen: mit den Namen, die der Mensch vergeben hat (KACHEL_NAME_V1)
+        """-> {Kennung: Name} der Teile, in deren Fenster eigene Werte stehen koennen, nur solche mit Fenster im Anlagenbild (dort nurZeile und hausDa)."""
+        res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
+        D = _d(res.get('anzeige')).get('dinge') if res.get('ok') else None
+        hat = lambda r: bool([e for e in _d(r).get('entity_ids') or [_d(r).get('entity_id')] if isinstance(e, str) and e])   # wie _ids im Bild
+        da = {d['id'] for d in D or [] if isinstance(d, dict) and isinstance(d.get('id'), str)}
+        T = {d['id']: kacheln.NAMEN.get(d.get('platz') if d.get('platz') != 'heizkessel' or not (d.get('name') or d.get('text')) else None) or re.sub(r'\s*\(.*$', '', str(d.get('name') or d.get('text') or d['id'])) for d in D or [] if isinstance(d, dict) and isinstance(d.get('id'), str) and d.get('klasse') not in ('umgebung', 'verbraucher')}
+        weg = {d['id'] for d in D or [] if isinstance(d, dict) and d.get('id') in T and d.get('art') == 'gezeigt' and not d.get('wort') and not d.get('geraet') and not any(hat(r) for r in _d(d.get('rollen')).values())}
+        K = _d(res.get('anzeige')).get('kanten') if res.get('ok') else None
+        vor = None
+        while vor != weg:   # wie nurZeile: ein Teil ohne Messwert steht nur in der Zeile unter dem Bild, ausser es waermt etwas Sichtbares
+            vor = set(weg)
+            for k in K or []:
+                if isinstance(k, dict) and k.get('seite') == 'waerme' and k.get('nach') in weg and k.get('von') in da and k.get('von') not in weg:
+                    weg.discard(k['nach'])
+        T = {i: n for i, n in T.items() if i not in weg}
+        A = _d(_d(res.get('anzeige')).get('ableitungen')) if res.get('ok') else {}
+        if any(hat(A.get(a)) for a in ('haus.ac_bus_w', 'haus.grundlast_kw')):
+            T['#haus'] = 'Verbrauch'
+        elif any(isinstance(d, dict) and d.get('klasse') == 'verbraucher' and d.get('art') != 'gezeigt' and hat(_d(d.get('rollen')).get('w')) for d in D or []):
+            T['#haus'] = 'Ger\u00e4te'
+        if not eigen:
+            return T
+        N = (await self.hass.async_add_executor_job(kacheln.alles, self.hass.config.path(*kacheln.DATEI)))[1]
+        return {i: N.get(i) or n for i, n in T.items()}
+
+    async def async_step_kacheln(self, user_input=None):
+        """eine vorhandene Kachel oder eine neue; ohne vorhandene geht es gleich zur neuen"""
+        if not KACHELN:
+            return self._nein('ausgeschaltet')
+        pfad = self.hass.config.path(*kacheln.DATEI)
+        L, grund = await self.hass.async_add_executor_job(kacheln.lesen, pfad)
+        if grund:   # nie ueber etwas schreiben, das niemand lesen kann
+            return self._nein(grund + '. Die Datei %s lies bitte aus einer Sicherung zur\u00fcck oder l\u00f6sche sie.' % '/'.join(kacheln.DATEI))
+        wahl = _d(user_input).get('kachel')
+        if not L or wahl:
+            self._kachel = next((k for k in L if k['id'] == wahl), None)
+            self._fuer = self._kachel['id'] if self._kachel else ''   # jede Kachel ist ihre eigene Frage: Eingaben der einen gelten nicht fuer die naechste
+            return await self.async_step_kachel()
+        T = await self._kachel_teile()
+        O = [selector.SelectOptionDict(value=k['id'], label='%s \u00b7 %s' % (k['name'], 'im Fenster \u201e%s\u201c' % T[k['bei']] if k.get('bei') in T else 'eigene Kachel')) for k in L]
+        if len(L) < kacheln.MAX_KACHELN:
+            O.append(selector.SelectOptionDict(value=KACHEL_NEU, label='Neue Kachel'))
+        return self.async_show_form(step_id='kacheln', data_schema=vol.Schema({vol.Optional('kachel'): selector.SelectSelector(selector.SelectSelectorConfig(options=O, mode=selector.SelectSelectorMode.LIST))}),
+                                    errors={} if user_input is None else {'kachel': 'waehlen'}, last_step=False)
+
+    async def async_step_kachel(self, user_input=None):
+        alt, fehler = getattr(self, '_kachel', None), {}
+        T = await self._kachel_teile()
+        if user_input is not None:
+            async with _KACHEL_SPERRE:   # zwei Fenster zugleich: jedes liest den Stand, den das andere geschrieben hat
+                pfad = self.hass.config.path(*kacheln.DATEI)
+                L, grund = await self.hass.async_add_executor_job(kacheln.lesen, pfad)
+                if grund:
+                    return self._nein(grund)
+                da = alt is not None and any(k['id'] == alt['id'] for k in L)
+                if alt is not None and user_input.get('entfernen') is True:
+                    k, neu = None, [x for x in L if x['id'] != alt['id']]
+                else:
+                    k, fehler = kacheln.bauen(user_input, alt['id'] if alt is not None else kacheln.kennung(L))
+                    if not da and not fehler and len(L) >= kacheln.MAX_KACHELN:   # ein zweites Fenster hat inzwischen die letzte angelegt
+                        fehler = {'base': 'kachel_voll'}
+                    if k and not fehler and (alt is None or k['name'] != alt['name']) and any(x['id'] != k['id'] and x['name'].casefold() == k['name'].casefold() for x in L):
+                        fehler = {'name': 'kachel_doppelt'}
+                    neu = [k if x['id'] == k['id'] else x for x in L] if da and k else L + [k]
+                if not fehler:
+                    if await self._kacheln_sichern(pfad, neu):
+                        self.gespeichert = '\u201e%s\u201c ist entfernt. Die Werte bleiben in Home Assistant.' % alt['name'] if k is None else (
+                            '\u201e%s\u201c ist gespeichert und steht %s auf der Seite Strom + W\u00e4rme. Ist sie gerade offen, dauert es dort ein paar Minuten.' % (k['name'], 'im Fenster \u201e%s\u201c' % T[k['bei']] if k.get('bei') in T else 'als eigene Kachel'))
+                        return self._kacheln_fertig()
+                    fehler = {'base': 'kachel_speichern'}
+        w = dict(alt or {}, **(user_input or {})) if user_input is None or alt is None else user_input
+        def feld(name, sel, pflicht=False, sonst=None):
+            v = w.get(name, sonst)
+            return {(vol.Required if pflicht else vol.Optional)(name, **({'description': {'suggested_value': v}} if v not in (None, '', []) else {})): sel}
+        wahl = lambda O: selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=a, label=b) for a, b in O], mode=selector.SelectSelectorMode.DROPDOWN))
+        orte = [(KACHEL_ALLEIN, 'Als eigene Kachel')] + [(i, 'Im Fenster \u201e%s\u201c' % n) for i, n in T.items()]
+        if w.get('bei') and w['bei'] not in dict(orte):   # das Teil fehlt gerade: bis es wieder da ist, steht die Kachel fuer sich; der Ort bleibt eingetragen, bis der Mensch ihn aendert
+            orte.append((w['bei'], 'Im Fenster einer Kachel, die gerade fehlt'))
+        proz = sorted(z.entity_id for z in self.hass.states.async_all(('sensor', 'number', 'input_number')) if z.attributes.get('unit_of_measurement') == '%')
+        proz += [w['pegel']] if w.get('pegel') and w['pegel'] not in proz else []
+        S = {**feld('name', selector.TextSelector(), True), **feld('bei', wahl(orte), True, KACHEL_ALLEIN),
+             **feld('haupt', selector.EntitySelector(selector.EntitySelectorConfig(domain=list(kacheln.ARTEN)))),
+             **feld('werte', selector.EntitySelector(selector.EntitySelectorConfig(domain=list(kacheln.ARTEN), multiple=True))),
+             **(feld('pegel', selector.EntitySelector(selector.EntitySelectorConfig(include_entities=proz))) if proz else {}),
+             vol.Optional('melden', default=not (alt or {}).get('still') if user_input is None else user_input.get('melden', True)): selector.BooleanSelector(),
+             **feld('bild', wahl([('ohne', 'Ohne Bild')] + list(kacheln.BILDER.items())), False, 'ohne')}
+        if alt is not None:
+            S[vol.Optional('entfernen', default=False)] = selector.BooleanSelector()
+        self._an_pflicht = {'name'}   # FELD_LEER_V1: ohne Namen keine Kachel, die Seite sagt es am Feld
+        return self.async_show_form(step_id='kachel', data_schema=vol.Schema(S), errors=fehler or None, last_step=True)
+
+    async def async_step_kacheln_namen(self, user_input=None):
+        """KACHEL_NAME_V1: ein Feld je Kachel, die die App selbst zeigt, auch je zusammengelegte; leer = der Name der App. Eigene Kacheln tragen ihren Namen selbst."""
+        if not KACHELN:
+            return self._nein('ausgeschaltet')
+        pfad = self.hass.config.path(*kacheln.DATEI)
+        T, fehler = await self._kachel_teile(False), {}
+        async with _KACHEL_SPERRE:
+            L, N, grund = await self.hass.async_add_executor_job(kacheln.alles, pfad)
+            if grund:   # nie ueber etwas schreiben, das niemand lesen kann
+                return self._nein(grund + '. Die Datei %s lies bitte aus einer Sicherung zur\u00fcck oder l\u00f6sche sie.' % '/'.join(kacheln.DATEI))
+            A, _g = await self.hass.async_add_executor_job(anordnung_lesen, self.hass.config.path(*ANORDNUNG_DATEI))
+            for art in ('quer', 'hoch'):
+                for g in _l(_d(_d(A).get(art)).get('gruppen')):
+                    da = [i for i in _l(g) if i in T]   # wie im Bild: fehlt ein Teil gerade, zaehlen die uebrigen
+                    if len(da) > 1:
+                        T.setdefault(kacheln.gruppe(da), ' + '.join(T[i] for i in da))
+            if not T:
+                return self._nein('Die App zeigt noch keine Kacheln. Richte zuerst dein Haus ein.')
+            if user_input is None:
+                self._namen_felder = {}   # Feld -> (Kennung, Name der App, Name beim Oeffnen); das Feld heisst wie die Kachel bei der App
+                for i, n in T.items():
+                    f = n + (' (zusammengelegt)' if i[0] == '@' else '')
+                    self._namen_felder[f if f not in self._namen_felder else '%s (%d)' % (f, len(self._namen_felder) + 1)] = (i, n, N.get(i, ''))
+            F = self._namen_felder
+            if user_input is not None:
+                neu = {f: ' '.join(str(user_input.get(f) or '').split()) for f in F}
+                neu = {f: w if any(z.isprintable() for z in w) else '' for f, w in neu.items()}   # nur Unsichtbares ist kein Name
+                neu = {f: '' if w == F[f][1] else w for f, w in neu.items() if w != F[f][2]}   # nur was hier geaendert wurde: ein zweites Fenster behaelt, was es gespeichert hat
+                M = {i: w for i, w in dict(N, **{F[f][0]: w for f, w in neu.items()}).items() if w}
+                heisst = [k['name'].casefold() for k in L] + [(M.get(i) or n).casefold() for i, n in T.items()]
+                app = [n.casefold() for n in T.values()]   # heissen zwei schon bei der App gleich, darf man dahin zurueck
+                doppelt = lambda f, w: heisst.count((w or F[f][1]).casefold()) > (1 if w else max(1, app.count(F[f][1].casefold())))
+                fehler = {f: 'kachel_lang' if len(w) > kacheln.MAX_NAME else 'kachel_doppelt' for f, w in neu.items() if len(w) > kacheln.MAX_NAME or doppelt(f, w)}
+                if not fehler:
+                    if await self._kacheln_sichern(pfad, L, M):
+                        self.gespeichert = 'Die Namen sind gespeichert und stehen auf der Seite Strom + W\u00e4rme. Ist sie gerade offen, dauert es dort ein paar Minuten.'
+                        return self._kacheln_fertig()
+                    fehler = {'base': 'kachel_speichern'}
+        w = {f: user_input.get(f) for f in F} if user_input is not None else {f: x[2] for f, x in F.items()}
+        return self.async_show_form(step_id='kacheln_namen', data_schema=vol.Schema({vol.Optional(f, description={'suggested_value': w[f]} if w[f] else None): selector.TextSelector() for f in F}),
+                                    errors=fehler or None, last_step=True)
+
+    async def _kacheln_sichern(self, pfad, L, namen=None):   # nur unter _KACHEL_SPERRE
+        try:
+            await self.hass.async_add_executor_job(kacheln.schreiben, pfad, L, namen)
+            return True
+        except (OSError, ValueError) as x:
+            LOGGER.error('Kacheln: nicht gespeichert -- %s', type(x).__name__)
+            return False
+
+    def _kacheln_fertig(self):
+        return self.async_create_entry(title='', data=dict(self.config_entry.options))
 
     # ---------------------------------------------------------------- ZUGANG_APP_V1: Zugaenge ohne Datei
     async def async_step_zugaenge(self, user_input=None):

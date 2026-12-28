@@ -171,6 +171,55 @@ export function gebuendelt(L) {
   return [...G.values()].map((g) => ({ was: (g.n.length ? g.n.join(", ") + ": " : "") + (g.n.length > 1 ? g.satz.replace("zu diesem Ger\u00e4t", "zu diesen Ger\u00e4ten") : g.satz), tun: g.tun }));
 }
 
+// KEIN_BEFUND_WEG_V1 (27.12.2026): alles, was gerade zu melden ist, steht in einem Satz -- das Wichtigste vorn, der Rest zum Aufklappen. Frueher galt bei gleichem Rang nur einer, der andere fehlte ganz.
+const rang = (l) => (l.melder && l.art === "fehler" ? 4 : RANG[l.art] || 0);   // Rauch, Gas und Wasser stehen vor jeder Stoerung der App
+const RANG = { zeigt: 0, ok: 0, hand: 1, hinsehen: 2, fehler: 3 };
+export function satz(l) {   // das Geraet steht nur in der Ueberschrift: "Boiler: bitte hinsehen"
+  const wer = /^(.+?): bitte hinsehen$/i.exec(l.text), allg = /^(Bitte hinsehen|Etwas stimmt nicht|Zur Info)$/.test(l.text), tun = l.tun || "";
+  return !l.folge ? { was: l.text, tun } : wer ? { was: wer[1] + ": " + l.folge, tun } : allg ? { was: l.folge, tun } : { was: l.text, tun: (l.folge + " " + tun).trim() };
+}
+export function zusammen(L) {   // [Lage oder null] -> eine Lage; bei gleichem Rang gilt die Reihenfolge
+  const S = L.filter(Boolean).sort((a, b) => rang(b) - rang(a));
+  if (S.length < 2) return S[0] || null;
+  const sig = (x) => x.was + "|" + (x.tun || ""), da = new Set([sig(satz(S[0]))]), mehr = (S[0].mehr || []).slice();
+  for (const x of mehr) da.add(sig(x));
+  for (const l of S.slice(1)) for (const x of (RANG[l.art] ? [satz(l)] : []).concat(l.mehr || [])) if (!da.has(sig(x))) { da.add(sig(x)); mehr.push(x); }
+  return Object.assign({}, S[0], { mehr });
+}
+// MELDER_V1: ein Melder, den jemand auf eine eigene Kachel gelegt hat, meldet auch oben auf der Seite; neben "Alles in Ordnung" darf kein Wasser im Keller stehen
+const MELDER = { moisture: ["fehler", "Wasser gemeldet"], smoke: ["fehler", "Rauch gemeldet"], carbon_monoxide: ["fehler", "Kohlenmonoxid gemeldet"], gas: ["fehler", "Gas gemeldet"], safety: ["fehler", "Gefahr gemeldet"], heat: ["fehler", "Hitze gemeldet"], problem: ["hinsehen", "St\u00f6rung gemeldet"] };
+const BATTERIE_LEER = 20;   // Prozent
+const MELDER_WEG_MS = 10 * 60000;   // so lange darf ein Melder nach einem Neustart fehlen
+const kachelIds = (k) => [k.haupt, k.pegel].concat(k.werte || []).filter((e) => typeof e === "string" && e);
+export function melder(hass, kacheln) {
+  const S = (hass && hass.states) || {}, aus = [], schon = new Set();
+  for (const k of kacheln || []) {
+    if (k.still) continue;   // in der Einrichtung abgewaehlt, zum Beispiel ein Regensensor im Garten
+    const E = kachelIds(k).filter((e) => S[e]), art = (e) => (S[e].attributes || {}).device_class, wo = (e) => ": " + k.name + ", " + ((S[e].attributes || {}).friendly_name || e);
+    const M = E.filter((e) => e.startsWith("binary_sensor.") && MELDER[art(e)]);
+    for (const e of M) if (S[e].state === "on" && !schon.has(e)) { schon.add(e); const [a, t] = MELDER[art(e)]; aus.push({ melder: true, art: a, text: t + wo(e), tun: a === "fehler" ? "Bitte sofort nachsehen." : "Bitte nachsehen." }); }
+    for (const e of M) if (S[e].state === "unavailable" && art(e) !== "problem" && !schon.has(e) && Date.now() - Date.parse(S[e].last_changed) > MELDER_WEG_MS) { schon.add(e); aus.push({ melder: true, art: "hinsehen", text: "Melder nicht erreichbar" + wo(e), tun: "Er kann gerade nichts melden. Bitte Strom, Batterie und Funk pr\u00fcfen." }); }
+    if (M.some((e) => art(e) !== "problem")) for (const e of E) if (art(e) === "battery" && !schon.has(e) && (S[e].state === "on" || (e.startsWith("sensor.") && S[e].state !== "" && +S[e].state < BATTERIE_LEER))) { schon.add(e); aus.push({ melder: true, art: "hinsehen", text: "Batterie fast leer" + wo(e), tun: "Ohne Batterie meldet der Melder nichts mehr. Bitte wechseln." }); }   // eine Stoerung meldet auch ein Speicher, dessen Ladestand kein Fall fuer neue Batterien ist
+  }
+  return aus;
+}
+function eigeneLage(hass, k, vor) {
+  const E = hass.entities || {}, i = Object.keys(E).find((x) => E[x] && E[x].platform === "energiesteuerung" && E[x].translation_key === k && x.startsWith(vor));
+  return i ? (hass.states || {})[i] || null : null;
+}
+// die eigene Pruefung der Integration (Sensor Systemcheck) gehoert in denselben Satz: es gibt nur ein "alles in Ordnung"
+export function systemcheck(hass) {   // -> [Lage]
+  const w = eigeneLage(hass, "schweigt", "binary_sensor."), s = eigeneLage(hass, "systemcheck", "sensor."), a = (s && s.attributes) || {};
+  const stumm = w && w.state === "on" ? [{ stumm: true, art: "fehler", text: "Die App antwortet nicht", folge: String((w.attributes || {}).text || "Die Ger\u00e4te gehen von selbst in den Grundzustand."), tun: "In Home Assistant unter Einstellungen, Apps nachsehen, ob die App l\u00e4uft, und sie neu starten." }] : [];
+  if (!s || (a.ampel !== "rot" && a.ampel !== "gelb")) return stumm;
+  const b = [...new Set([].concat(a.befunde || [], a.hinweise || []))].map((x) => (typeof x === "string" ? x : (x && (x.text || x.klartext)) || "")).filter(Boolean);
+  const K = b.map((x) => (Array.isArray(a.klar) ? a.klar : []).find((y) => y && y.roh === x) || null), n = Math.max(0, K.findIndex((x) => !x || !x.ruhig)), k = K[n];   // MELDUNG_KLAR_V1: was los ist, was zu tun ist, welcher Knopf; voran, was etwas verlangt
+  const ruhig = b.length > 0 && K.every((x) => x && x.ruhig) && (Array.isArray(a.hinweise) ? a.hinweise : []).every((x) => (a.klar || []).some((y) => y && y.roh === x && y.ruhig));   // bei keinem etwas zu tun: kein Rot
+  if (stumm.length && !b.length) return stumm;   // mehr als "antwortet nicht" weiss der Systemcheck dann auch nicht
+  return stumm.concat({ art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: (k && k.tun) || "", knopf: k && k.knopf,
+    mehr: gebuendelt(b.map((x, i) => (i === n ? null : { was: (K[i] && K[i].was) || x, tun: (K[i] && K[i].tun) || "" })).filter(Boolean)) });   // HINWEISE_ALLE_V1: hier zum Aufklappen; unter "Fuer Fachleute" standen sie nur im Fenster einer Kachel
+}
+
 class EnergiesteuerungBaender extends HTMLElement {
   static fehler = false;  // die Lage ist rot: die Seite klappt "Anhalten und Automatik" auf
   static lage = null;   // KOPF_OBEN_V1: der Satz oben im Block, die Seite zeigt ihn auch in ihrer Kopfzeile
@@ -178,6 +227,11 @@ class EnergiesteuerungBaender extends HTMLElement {
   static _wasser = null;
   static get wasser() { return this._wasser; }   // SEITE_KOMPAKT_V1: das Modul wasser.js; kommt es nach dem Plan an, zeichnen die offenen Baender neu
   static set wasser(m) { if (m === this._wasser) return; this._wasser = m; for (const b of this._da) if (b._d) b._zeichnen(); }
+  static _kacheln = [];
+  static get kacheln() { return this._kacheln; }   // MELDER_V1: die eigenen Kacheln, von der Seite gesetzt
+  static set kacheln(L) { if (JSON.stringify(L) === JSON.stringify(this._kacheln)) return; this._kacheln = L; for (const b of this._da) if (b._hass) { b._nutzt = b._nutztBilden(); b._zeichnen(); } }
+  static satz = satz;
+  static befund(hass) { return zusammen(systemcheck(hass).concat(melder(hass, this._kacheln))); }   // KEIN_BEFUND_WEG_V1: auch ohne diesen Block, wenn sein Verlauf gerade nicht zu lesen ist
   static zeigt = false;   // true, sobald die App einen Stand geliefert hat: dann braucht die Seite keine eigene Statuszeile mehr
   constructor() {
     super();
@@ -206,7 +260,7 @@ class EnergiesteuerungBaender extends HTMLElement {
   _nutztBilden() {
     const E = this._hass.entities || {}, eigen = Object.keys(E).filter((x) => E[x] && E[x].platform === "energiesteuerung");
     this._schutzId = eigen.find((x) => E[x].translation_key === "not_aus");
-    return Array.from(new Set(eigen.concat(this._d ? this._d.zeilen.flatMap((z) => alle(z.mess).concat(z.schalter || [], this._wwFuehler(z) || [])) : [])));
+    return Array.from(new Set(eigen.concat(this._d ? this._d.zeilen.flatMap((z) => alle(z.mess).concat(z.schalter || [], this._wwFuehler(z) || [])) : [], EnergiesteuerungBaender._kacheln.flatMap(kachelIds))));
   }
   get hass() { return this._hass; }
   // SEITE_KOMPAKT_V1: das Warmwasser im Plan (Feld wasser) -- Worte und Kurve kommen aus wasser.js (static wasser, von der Seite gesetzt)
@@ -382,7 +436,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
       return { z, war, t, plan, voll };   // PLAN_VOLL_V1: aufgeklappt steht alles Eingeplante, auch was am Handy rechts neben dem Bild liegt
     }) : [];
-    const w0 = this._eigen("schweigt", "binary_sensor."), unklar = !!(w0 && w0.state === "on") || !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || ((this._fehlt || 0) >= 2 && Date.now() - this._gutUm > WARTE_NEU_MS);   // NEUSTART_STILL_V1: ein Neustart der App dauert keine f\u00fcnf Minuten
+    const w0 = this._eigen("schweigt", "binary_sensor."), stumm = !!(w0 && w0.state === "on"), veraltet = !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || ((this._fehlt || 0) >= 2 && Date.now() - this._gutUm > WARTE_NEU_MS), unklar = stumm || veraltet;   // NEUSTART_STILL_V1: ein Neustart der App dauert keine f\u00fcnf Minuten
     this._unklar = unklar;
     if (unklar) for (const x of Z) { x.plan = x.voll = []; if (x.z.zustand === "ok") x.z = Object.assign({}, x.z, { zustand: "unklar" }); }
     for (const x of Z) if (x.z.zustand === "ok" && x.z.mess && x.t === null) x.z = Object.assign({}, x.z, { zustand: "unklar" });   // kein Messwert: kein gruener Haken
@@ -393,14 +447,15 @@ class EnergiesteuerungBaender extends HTMLElement {
       if ((x.z.zustand === "ok" || x.z.zustand === "zeigt") && !x.z.wort) x.wort = this._wwWort(x, x.ww);
     }
     if (W.length) Z.sort((a, b) => (b.ww ? 1 : 0) - (a.ww ? 1 : 0));
-    const sc = this._systemcheck() || (unklar ? { art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" } : null);
-    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, this._offen, this._mehr, this._legende]);
+    const sc = systemcheck(this._hass), mel = melder(this._hass, EnergiesteuerungBaender._kacheln);
+    if (unklar && !stumm) sc.unshift({ art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" });
+    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, mel, veraltet, this._offen, this._mehr, this._legende]);
     if (sig === this._sig) return;
     this._sig = sig;
     const wurzel = this.shadowRoot, fk = wurzel.activeElement && wurzel.activeElement.getAttribute("data-k");
     const k = el("div", "b-karte" + (g.schmal ? " schmal" : ""));
     k.style.setProperty("--l", g.l + "px"); k.style.setProperty("--r", g.r + "px");
-    const ko = this._kopf(d, sc), ruhig = /^(ok|zeigt)$/.test(ko.getAttribute("data-art"));   // SEITE_KOMPAKT_V1: ist nichts zu melden, steht der Satz schon in der Zeile ganz oben
+    const ko = this._kopf(d, sc.concat(mel), veraltet), ruhig = /^(ok|zeigt)$/.test(ko.getAttribute("data-art"));   // SEITE_KOMPAKT_V1: ist nichts zu melden, steht der Satz schon in der Zeile ganz oben
     if (!ruhig || !d || g.eigen) k.appendChild(ko);
     if (d) {
       const still = (x) => (x.z.zustand === "ok" || x.z.zustand === "zeigt" || x.z.zustand === "unklar") && !x.ww && (x.z.platz === "hausakku" ? !g.eigen && !x.plan.length : (KREIS[x.z.platz] && !x.plan.length) || (!x.war.length && !x.plan.length && (x.z.mess ? x.t === "" : true)));   // SEITE_KOMPAKT_V1: der Hausakku ohne Band steht bei den weiteren, seine Kurve ist direkt darueber
@@ -459,25 +514,11 @@ class EnergiesteuerungBaender extends HTMLElement {
     const h = this._ub.offsetWidth / 2;   // die Uhrzeit bleibt ganz im Bild
     this._ub.style.left = Math.max(h + 4, Math.min(g.b - h - 4, x)) + "px";
   }
-  // die eigene Pruefung der Integration (Sensor Systemcheck) gehoert in denselben Satz: es gibt nur ein "alles in Ordnung"
-  _eigen(k, vor) {
-    const E = this._hass.entities || {}, i = Object.keys(E).find((x) => E[x] && E[x].platform === "energiesteuerung" && E[x].translation_key === k && x.startsWith(vor));
-    return i ? (this._hass.states || {})[i] || null : null;
-  }
-  _systemcheck() {
-    const w = this._eigen("schweigt", "binary_sensor."), s = this._eigen("systemcheck", "sensor."), a = (s && s.attributes) || {};
-    if (w && w.state === "on") return { art: "fehler", text: "Die App antwortet nicht", folge: String((w.attributes || {}).text || "Die Ger\u00e4te gehen von selbst in den Grundzustand."), tun: "In Home Assistant unter Einstellungen, Apps nachsehen, ob die App l\u00e4uft, und sie neu starten." };
-    if (!s || (a.ampel !== "rot" && a.ampel !== "gelb")) return null;
-    const b = (Array.isArray(a.befunde) && a.befunde.length ? a.befunde : a.hinweise || []).map((x) => (typeof x === "string" ? x : (x && (x.text || x.klartext)) || "")).filter(Boolean);
-    const K = b.map((x) => (Array.isArray(a.klar) ? a.klar : []).find((y) => y && y.roh === x) || null), n = Math.max(0, K.findIndex((x) => !x || !x.ruhig)), k = K[n];   // MELDUNG_KLAR_V1: was los ist, was zu tun ist, welcher Knopf; voran, was etwas verlangt
-    const ruhig = b.length > 0 && K.every((x) => x && x.ruhig) && (Array.isArray(a.hinweise) ? a.hinweise : []).every((x) => (a.klar || []).some((y) => y && y.roh === x && y.ruhig));   // bei keinem etwas zu tun: kein Rot
-    return { traegt: b.map((x, i) => (K[i] && K[i].was) || x), art: a.ampel === "rot" && !ruhig ? "fehler" : "hinsehen", text: ruhig ? "Zur Info" : a.ampel === "rot" ? "Etwas stimmt nicht" : "Bitte hinsehen", folge: (k && k.was) || b[n] || a.text || "", tun: (k && k.tun) || "", knopf: k && k.knopf,
-      mehr: gebuendelt(b.map((x, i) => (i === n ? null : { was: (K[i] && K[i].was) || x, tun: (K[i] && K[i].tun) || "" })).filter(Boolean)) };   // HINWEISE_ALLE_V1: hier zum Aufklappen; unter "Fuer Fachleute" standen sie nur im Fenster einer Kachel
-  }
-  _kopf(d, sc) {
-    const r = { ok: 0, hand: 1, hinsehen: 2, fehler: 3 };
-    let l = d ? d.lage : null;
-    if (sc && (!l || r[sc.art] > r[l.art] || !d)) l = sc;
+  _eigen(k, vor) { return eigeneLage(this._hass, k, vor); }
+  _kopf(d, sc, alt_) {
+    const war = alt_ && d && d.lage && RANG[d.lage.art] ? [satz(d.lage)].concat(d.lage.mehr || []).map((x) => ({ was: "Zuletzt gemeldet: " + x.was, tun: x.tun || "" })) : [];   // ein alter Stand steht nie vorn und nie als heutiger
+    let l = zusammen(sc.filter((x) => x.stumm).concat(d && !(alt_ && sc.length) ? d.lage : null, sc.filter((x) => !x.stumm)));
+    if (l && war.length && sc.length) l = Object.assign({}, l, { mehr: (l.mehr || []).concat(war) });
     if (!l && this._fehler && Date.now() - this._gutUm <= WARTE_NEU_MS) l = { art: "zeigt", text: "Warte auf die App", folge: "Nach einem Neustart dauert das ein paar Minuten." };   // NEUSTART_STILL_V1
     if (!l) l = { art: this._fehler ? "hinsehen" : "zeigt", text: this._fehler ? "Die App nennt gerade keinen Stand" : "l\u00e4dt \u2026", folge: this._fehler };
     const k = el("div", "b-kopf z-" + l.art), t = el("div", "b-ktext"), alt = d && d.stand ? Date.now() - d.stand * 1000 : 0;
@@ -499,8 +540,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       kn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("energiesteuerung-baender", { detail: { was: l.knopf }, bubbles: true, composed: true })));
       t.appendChild(kn);
     }
-    EnergiesteuerungBaender.fehler = l.art === "fehler";
-    EnergiesteuerungBaender.lage = { art: l.art, text: l.text || "", folge: l.folge || "", tun: l.tun || "", mehr: (l.mehr || []).map((x) => x.was), traegt: l.traegt || null, stand: d && d.stand ? d.stand * 1000 : 0 };   // KOPF_OBEN_V1: derselbe Zustand oben auf der Seite
+    EnergiesteuerungBaender.fehler = [alt_ || !d ? null : d.lage].concat(sc, l).some((x) => x && x.art === "fehler" && !x.melder);   // Wasser im Keller ist kein Anlass, die Automatik anzuhalten
+    EnergiesteuerungBaender.lage = { art: l.art, text: l.text || "", folge: l.folge || "", tun: l.tun || "", mehr: (l.mehr || []).map((x) => x.was), stand: d && d.stand ? d.stand * 1000 : 0 };   // KOPF_OBEN_V1: derselbe Zustand oben auf der Seite
     this.dispatchEvent(new CustomEvent("energiesteuerung-baender", { detail: { was: "lage" }, bubbles: true, composed: true }));
     k.append(this._punkt(l.art, true), t, el("span", "b-stand" + (alt > 5 * NEU_MS ? " alt" : ""), d && d.stand ? "Stand " + hm(d.stand * 1000) : ""));
     return k;

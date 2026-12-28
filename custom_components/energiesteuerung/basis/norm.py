@@ -599,12 +599,14 @@ def _text_fein(text):
 
 def text_art(x, T):
     """ZUSTAND_TEXT_V1, rein: 'an', 'aus' oder None (kennt die App nicht) fuer den Text x nach den Worten T des Katalogs; T sonst = aus: ein fremder Text heisst nur, dass diese Rolle nicht gilt.
-    T ohne: Worte, die nur das Geraet nennen ("heat pump cooling" heizt nicht)."""
+    T ohne: Worte, die nur das Geraet nennen ("heat pump cooling" heizt nicht). T ganz: Worte fuer an, die nur als ganzer Text gelten ("an" ja, "Heizbetrieb: Brenner an" sagt nichts ueber das Warmwasser)."""
     y = _text_fein(str(x))
     for w in T.get('ohne') or ():
         y = y.replace(_text_fein(str(w)), ' ')
     if any(w in y for w in _TEXT_NICHT):
         return 'aus'
+    if any(_text_fein(str(w)) == y for w in T.get('ganz') or ()):   # TEXT_GANZ_V1 (27.12.2026)
+        return 'an'
     n = next((n for n in ('aus', 'offen', 'an') if any(_text_fein(str(w)) in y for w in T.get(n) or ())), T.get('sonst'))
     return n if n != 'offen' else None
 

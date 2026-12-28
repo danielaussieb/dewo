@@ -385,6 +385,86 @@ def fest_angemeldet_um(ha, f_):
     return None
 
 
+APP_ERWARTUNG = True   # APP_ERWARTUNG_V1 (Paket 65, 27.12.2026, Wunsch des Nutzers): ein Geraet, das die App selbst startet, steht nicht mehr zur gelernten Uhrzeit im Plan, sondern zu seinem Anteil in der guenstigen
+# Zeit bis zu seiner Frist; angemeldet: ganz, zum angesagten Start. Wen der Mensch startet (auch: Automatik aus, 'Nur zeigen', noch nie von der App gestartet), der bleibt gelernt.
+# Rueckweg: sed -i 's/^APP_ERWARTUNG = True/APP_ERWARTUNG = False/' in diesem Teil
+
+
+def app_geraete(H, namen):
+    """APP_ERWARTUNG_V1 -> {Name im Kern: {'g', 'sw', 'startet'}} der Geraete, die die App am Stellweg selbst starten darf (Automatik an, nicht 'Nur zeigen'). startet: sie hat es schon einmal getan
+    (Kern von_app). Dasselbe Geraet ist, wer denselben Zaehler hat, sonst derselbe Name. Wirft nie: dann {} (alles gelernt)."""
+    r = {}
+    try:
+        if not APP_ERWARTUNG or _gt_nur_zeigen():
+            return {}
+        kurz = lambda x: x.split('.')[-1] if isinstance(x, str) and x else None
+        plug = {}
+        for n, m in H['geraete'].items():
+            if kurz(m.get('plug')):
+                plug.setdefault(kurz(m['plug']), []).append(n)
+        w = {d.get('id'): (d.get('rollen') or {}).get('w') for d in _VT_ANLAGE.dinge() if isinstance(d.get('geraet'), dict)}
+        for gid, _platz, g, fehler in _gt_geraete():
+            z = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+            if fehler is not None or z.get('art') != 'einmal' or z.get('modus') not in _GT_EINMAL_MODI:
+                continue
+            sw = g.get('stellweg') or (_GT_DING_VOR + str(gid))
+            heisst = [k for k in (z.get('profil'), g.get('name')) if isinstance(k, str) and k]
+            da = next((plug[k] for k in (kurz((g.get('leistung') or {}).get('messung')), kurz(w.get(gid))) if k in plug), [])
+            n = da[0] if len(da) == 1 else next((k for k in heisst if k in (da or namen)), (heisst or [str(gid)])[0])   # zwei am selben Zaehler: der Name entscheidet; unbekannt: angemeldet zaehlt es trotzdem
+            if n in r:   # schon ein anderes Geraet: dieses zaehlt fuer sich, sobald es angemeldet ist
+                n = '%s (%s)' % ((heisst or [str(gid)])[0], gid)
+            if n in GER_AUSSER_GRUNDLAST or not _sw_an(sw):
+                continue
+            r[n] = {'g': g, 'sw': sw, 'startet': ((H['geraete'].get(n) or {}).get('von_app') or 0) >= 1}
+    except Exception:
+        return {}
+    return r
+
+
+def app_preise(E, q):
+    """APP_ERWARTUNG_V1 -> (Preis ct je Viertel, Ueberschuss kWh je Viertel, einsp): der Preis des Plans, die Sonne, die der Haushalt laut Prognose uebrig laesst. Wirft wie der Plan."""
+    pr, _pq = tibber_viertel(q, E['tib_heute'], E['tib_morgen'], E['tib_status'], E.get('tib_abruf'), {}, E.get('preis_prognose'), E.get('tib_zonen'))
+    pv, _f = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_pv_w']], q, 'pv_w', teilen=4.0)
+    la, _f = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_last_w']], q, 'last_w', teilen=4.0)
+    zus = E.get('zusatz_last') or {}
+    return pr, [max(0.0, a - b - zus.get(int(t.timestamp()), 0.0)) for a, b, t in zip(pv, la, q)], einsp_plan(E, q)
+
+
+def app_lauf(ap, A, v, q, jetzt, preise):
+    """APP_ERWARTUNG_V1: der angemeldete Lauf am Stellweg -> ({Viertelanfang epoch: kWh}, Startviertel, ab wann der naechste Einsatz zaehlt) | None (schon fertig). Menge, Dauer und Form wie in der
+    gemeinsamen Rechnung (vt_14 am_stellweg); laeuft er laut Treiber, der Rest. v: das Profil oder None. Wirft bei falschen Angaben."""
+    g = ap['g']; z = g['ziel']; seit = _gem_laeuft(ap['sw'], jetzt)
+    if seit == 'fertig':
+        return None
+    v = v if v and v.get('kwh') and not v.get('fehler') else None
+    dauer = float(v['dauer_min']) if v else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min'); d_ = A.get('dauer_min') if _GT_LAUF_DAUER and _gt_dauer_gilt(g, A) else None
+    if isinstance(d_, (int, float)) and not isinstance(d_, bool) and 0 < d_ <= 1440:
+        dauer = float(d_)
+    px = _gem_strecken([float(x) for x in v['kwh']], v['dauer_min'], dauer) if v else _gem_strecken([_gt_wert(z.get('kwh'), 'ziel.kwh')], 15.0, dauer); k_l = _gt_lauf_kwh(A)
+    if k_l:
+        px = [x * k_l / sum(px) for x in px] if sum(px) > 0 else _gem_strecken([k_l], 15.0, dauer)
+    fb = _gt_fertig_bis(z, A, jetzt); t = _gem_ansage(ap['sw'], jetzt, A.get('seit'), A.get('frist_ab')); j = None if t is None else int((t - q[0].timestamp()) // 900)
+    if seit is not None:
+        j = 0; px = px[max(0, int((q[0] - seit).total_seconds() // 900)):]
+    elif j is None or not 0 <= j < len(q) or q[j] > fb:
+        j = app_start(g, px, dauer, 0, fb, q, preise) or 0
+    return {int(q[j + k].timestamp()): x for k, x in enumerate(px) if j + k < len(q)}, j, max(fb, q[0]) + dt.timedelta(hours=GEM_ERWARTET_H)
+
+
+def app_start(g, prof, dauer, ab, fb, q, preise):
+    """APP_ERWARTUNG_V1 -> das guenstigste Startviertel ab Viertel ab, fertig bis fb, in den erlaubten Zeiten des Geraets (wie _gt_einmal) | None: keines passt. Rein."""
+    pr, ueb, ei = preise; lq = len(prof); frist = echt_plus(fb, -dauer); best = None
+    J = [j for j in range(ab, len(q) - lq + 1) if q[j] <= frist]
+    for j in _gt_fenster_wahl(g, J, q, lq) if J else ():
+        ko = netz = 0.0
+        for k, x in enumerate(prof, j):
+            s_ = min(x, ueb[k]); ko += einsp_entgang(ei, k, ueb[k], s_) + (x - s_) * float(pr[k]) / 100.0; netz += x - s_
+        m = (round(netz, 6), round(ko, 6)) if _gt_optimierung() == 'netz' else (round(ko, 6),)
+        if best is None or m < best[0]:
+            best = (m, j)
+    return None if best is None else best[1]
+
+
 def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=None):
     """-> E['erwartet_last'] (Summe, {Viertelanfang epoch: kWh}), E['erw_je'] (je Geraet), E['haushalt'] (Anzeige),
     E['haushalt_status']. H/live/intent != None ueberspringen die Abfragen (Selbsttest). Wirft nie: Fehler -> leer + Status."""
@@ -413,11 +493,33 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
         namen = set(H['geraete'])
         if ANGEMELDET_FEST:   # B6: ein angemeldetes Geraet mit Profil zaehlt auch ohne Kern-Eintrag
             namen |= set(g for g in (intent or {}) if g in pr and g not in GER_AUSSER_GRUNDLAST)
-        E['_fest'] = []
+        E['_fest'] = []; E['_app_name'] = {}; E['_app_fest'] = {}
+        app = app_geraete(H, namen); app_anm = _gt_anmeldungen() if app else {}; app_pr = None
+        if app:
+            E['_app_name'] = {v['sw']: n for n, v in app.items()}   # vt_14 nimmt die Erwartung desselben Geraets heraus, auch wenn es dort anders heisst
+            try:
+                app_pr = app_preise(E, q)
+            except Exception:   # ohne Preis keine guenstige Zeit: wie gelernt
+                app = {}
+        namen |= set(n for n, v in app.items() if v['sw'] in app_anm)   # auch ein Geraet, das der Kern noch nicht kennt: angemeldet laeuft es
         for g in sorted(namen):
             m = H['geraete'].get(g) or {}
             f_ = (intent or {}).get(g)
             fest = bool(ANGEMELDET_FEST and f_ and g not in geb and g not in GER_AUSSER_GRUNDLAST)   # ANGEMELDET_FEST_V1
+            ap = app.get(g); A = app_anm.get(ap['sw']) if ap else None; lf_ = None
+            if A is not None and not f_ and g not in geb and (live.get(g) or {}).get('laeuft_seit') is None:   # APP_ERWARTUNG_V1: angemeldet, die App startet -- der ganze Lauf (die gemeinsame Rechnung legt ihn dann neu)
+                try:
+                    lf_ = app_lauf(ap, A, pr.get(g), q, jetzt, app_pr)
+                except Exception as x_:   # eine unlesbare Angabe: wie gelernt
+                    fehler_a.append('%s: %s' % (g, str(x_)[:40]))
+            if lf_ is not None:
+                E['_app_fest'][ap['sw']] = lf_[0]; z_l = [iso(q[lf_[1]]), round(sum(lf_[0].values()), 2), 100]
+                if not str(m.get('status')).startswith('OK') or len(m.get('stichprobe_tage') or []) < 2 or g not in pr or pr[g].get('fehler'):   # noch nichts gelernt: nur dieser Lauf
+                    E['erw_je'][g] = dict(lf_[0]); res_ += [[g] + z_l] if lf_[0] else []
+                    for k_, v in lf_[0].items():
+                        E['erwartet_last'][k_] = E['erwartet_last'].get(k_, 0.0) + v
+                    info[g] = {'p': [], 'plan': [z_l] if lf_[0] else [], 'letztes': m.get('letztes'), 'alle_tage': m.get('alle_tage'), 'quelle': haus_kurz_quelle(m), 'laeuft': False}
+                    continue
             if not fest and (not str(m.get('status')).startswith('OK') or len(m.get('stichprobe_tage') or []) < 2):
                 continue
             if g in geb or (f_ and not fest):
@@ -518,6 +620,11 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
                 for k_, v in d_.items():
                     lst[k_] = lst.get(k_, 0.0) + v
                 plan.append([iso(max(seit, q[0])), round(sum(d_.values()), 2), 100])
+            dauer = float(pr[g].get('dauer_min') or 0.0) or 15.0 * len(pr[g]['kwh'])
+            if lf_ is not None:
+                for k_, v in lf_[0].items():
+                    lst[k_] = lst.get(k_, 0.0) + v
+                plan += [z_l] if lf_[0] else []; tage = [x for x in tage if q[x[2]] >= lf_[2]]   # dieser Lauf ist der naechste Einsatz
             ue = sauna_ueblich(m, tag_zeiten(E)[0]) if g in GER_AUSSER_GRUNDLAST else None   # die Sauna zur ueblichen Zeit (dieselbe wie ihre Abende)
             for d, pt, j in tage:
                 if pt >= HAUS_SCHWELLE:
@@ -525,8 +632,19 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
                         tu = dt.datetime(d.year, d.month, d.day, ue[0], ue[1], tzinfo=TZ)
                         if q[0] <= tu <= q[-1]:
                             j = int(round((tu - q[0]).total_seconds() / 900.0))
+                    app_j = None
+                    if ap and ap['startet']:   # APP_ERWARTUNG_V1: bereit zur ueblichen Zeit, die App startet guenstig bis zur Frist
+                        try:
+                            fb = _gt_fertig_bis(ap['g']['ziel'], {'seit': iso(q[j])}, q[j]); app_j = app_start(ap['g'], prof, dauer, j, fb, q, app_pr)
+                            for _n in range(3):   # der Lauf passt nicht mehr vor diese Frist: der Treiber nimmt die naechste
+                                if app_j is None:
+                                    fb = _gt_fertig_bis(ap['g']['ziel'], {'seit': iso(fb)}, fb); app_j = app_start(ap['g'], prof, dauer, j, fb, q, app_pr)
+                            app_j = j if app_j is None else app_j   # auch am Ende des Horizonts zaehlt nur sein Anteil
+                        except Exception:
+                            app_j = None
+                        j = j if app_j is None else app_j
                     d_ = setze(q[j].timestamp())
-                    if g in GER_AUSSER_GRUNDLAST:   # SAUNA_ANTEIL_V1 (fest seit V143): die Erwartung, nicht der volle Abend
+                    if g in GER_AUSSER_GRUNDLAST or app_j is not None:   # SAUNA_ANTEIL_V1 (fest seit V143): die Erwartung, nicht der volle Abend
                         d_ = {k_: v * min(1.0, max(0.0, pt)) for k_, v in d_.items()}
                     for k_, v in d_.items():
                         lst[k_] = lst.get(k_, 0.0) + v

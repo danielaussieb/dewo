@@ -157,7 +157,7 @@ import urllib.parse
 import urllib.request
 
 ABSENDER = True   # ABSENDER_V1. Rueckweg: sed -i 's/^ABSENDER = True/ABSENDER = False/' basis/schreibtor.py
-VERSION = 'SCHREIBTOR_V15'   # V15 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Erneuern der Laufzeit steht nicht im Protokoll). V14 (Paket 46): MELDEWEG_V1 (melden ohne MQTT-Broker), WORT_UMLAUT_V1 (Optionen mit Umlaut), der gemerkte Grundwert uebersteht Uhrsprung, gescheiterten Rueckweg und den Umstieg von einer alten Fassung; ABSENDER_V1 (nennt der Treiber im Kopf X-Stellweg, wer stellt, steht der Eintrag im Journal unter diesem Geraet; durchlassen oder sperren entscheidet das Tor wie bisher); V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V16'   # V16 (27.12.2026): TIBBER_HELFER_WEG_V1 (die vier Helfer von tibber_peak_poll.py schreibt niemand mehr). V15 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Erneuern der Laufzeit steht nicht im Protokoll). V14 (Paket 46): MELDEWEG_V1 (melden ohne MQTT-Broker), WORT_UMLAUT_V1 (Optionen mit Umlaut), der gemerkte Grundwert uebersteht Uhrsprung, gescheiterten Rueckweg und den Umstieg von einer alten Fassung; ABSENDER_V1 (nennt der Treiber im Kopf X-Stellweg, wer stellt, steht der Eintrag im Journal unter diesem Geraet; durchlassen oder sperren entscheidet das Tor wie bisher); V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -234,11 +234,7 @@ VERFALL_DATEI, VERFALL_TAKT_S = 'verfall.json', 10.0
 VERFALL_BLEIBT = ('state_class', 'unit_of_measurement', 'device_class', 'icon', 'friendly_name')   # was HA an einem abgelaufenen Sensor stehen laesst
 _VERFALL = re.compile(r'[1-9][0-9]{0,6}')
 # ZUSTAND_V1 Regel D: Schreiber -> ((art, schluessel, domain, dienst, wertfeld|None), ...); Koerper genau entity_id (+ wertfeld)
-LESER_DIENSTE = {'tibber': (('eid', 'input_number.tibber_rest_max_ct', 'input_number', 'set_value', 'value'),
-                            ('eid', 'input_number.tibber_rest_max_stunde', 'input_number', 'set_value', 'value'),
-                            ('eid', 'input_number.tibber_min12_ct', 'input_number', 'set_value', 'value'),
-                            ('eid', 'input_number.tibber_min12_stunde', 'input_number', 'set_value', 'value')),
-                 'poll_guard': (('rolle', 'puffer.oben_c', 'homeassistant', 'reload_config_entry', None),)}
+LESER_DIENSTE = {'poll_guard': (('rolle', 'puffer.oben_c', 'homeassistant', 'reload_config_entry', None),)}
 ZUSTAND_MAX = 1 << 20                     # ZUSTAND_V1: Koerper eines Zustands hoechstens 1 MiB
 ZUSTAND_DOMAIN = 'sensor'                 # ZUSTAND_SENSOR_V1 (Zweitpruefer e5412a SOLL 1): ein Zustands-Ziel ist immer ein sensor.* -- eine Rolle der
                                           # Tabelle, die (verbogener Katalog) auf ein Stellglied oder einen Helfer zeigt, sperrt nur ihr Ziel
@@ -2631,6 +2627,8 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         e.update(k)
         json.dump({'fassung': 1, 'schreiber': dict((n_, dict(e)) for n_ in namen)}, open(wf, 'w'))
     schreiber()
+    ck('TIBBER_HELFER_WEG_V1: kein Leser stellt einen Helfer, nur das Neuladen des poll_guard steht in der Tabelle', sorted(LESER_DIENSTE) == ['poll_guard'], sorted(LESER_DIENSTE))
+    LESER_DIENSTE['tibber'] = tuple(('eid', 'input_number.test_' + x, 'input_number', 'set_value', 'value') for x in ('rest_max_ct', 'rest_max_stunde', 'min12_ct', 'min12_stunde'))   # Regel D mit Wertfeld an Probenamen
     t0 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_z0'), 0)                       # ohne --schreiber-datei
     t1 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_z1'), 0, schreiber_datei=wf)
     tore = [t0, t1]
@@ -2660,7 +2658,7 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/states/sensor.p_kaelte', roh_b=b'{}', cl=ZUSTAND_MAX + 1))
         ck('zustand: ohne --schreiber-datei auch ein zu grosser Koerper -> 403 nicht eingerichtet (erste Wand vor dem Lesen)', _status(a) == 403 and not lg
            and b'nicht eingerichtet' in a, a[:160])
-        a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 3}))
+        a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.test_rest_max_ct', 'value': 3}))
         ck('leser: ohne --schreiber-datei Dienst wie V2 (kein Stellglied) -> 403, nie bei HA', _status(a) == 403 and not lg and b'kein Stellglied' in a, a[:160])
         ck('Auskunft ohne Schreiber-Datei: alle Schreiber aus, Grund nicht eingerichtet', all(v['an'] is False and v['grund'] == 'Schreiber nicht eingerichtet'
            for v in koerper(roh(t0, 'GET', '/schreibtor/zustand'))['schreiber'].values()))
@@ -2764,20 +2762,20 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         ck('zustand: HA weg -> 502, fehler je Schreiber gezaehlt', _status(a) == 502 and t1.s_zaehler['kaelte_voraus']['fehler'] == f0 + 1, a[:160])
         # Regel D: Dienste der Leser
         schreiber('tibber')
-        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 31.7}))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.test_rest_max_ct', 'value': 31.7}))
         ck('leser tibber: set_value an rest_max_ct -> durch, Koerper genau entity_id und value', _status(a) == 200 and len(lg) == 1 and lg[0]['pfad'] == '/api/services/input_number/set_value'
-           and json.loads(lg[0]['koerper']) == {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 31.7} and lg[0]['auth'] == 'Bearer ' + zug, (a[:160], lg))
+           and json.loads(lg[0]['koerper']) == {'entity_id': 'input_number.test_rest_max_ct', 'value': 31.7} and lg[0]['auth'] == 'Bearer ' + zug, (a[:160], lg))
         st_ = [_status(roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': e_, 'value': v_})) for e_, v_ in (
-            ('input_number.tibber_rest_max_stunde', 17), ('input_number.tibber_min12_ct', -1), ('input_number.tibber_min12_stunde', 10000))]
+            ('input_number.test_rest_max_stunde', 17), ('input_number.test_min12_ct', -1), ('input_number.test_min12_stunde', 10000))]
         ck('leser tibber: die drei anderen Helfer, Grenzen -1 und 10000 -> durch', st_ == [200] * 3, st_)
-        for name, d in (('value -1.5', {'entity_id': 'input_number.tibber_min12_ct', 'value': -1.5}), ('value 10001', {'entity_id': 'input_number.tibber_min12_ct', 'value': 10001}),
-                        ('value bool', {'entity_id': 'input_number.tibber_min12_ct', 'value': True}), ('value Text', {'entity_id': 'input_number.tibber_min12_ct', 'value': '3'}),
-                        ('value Riesenzahl', {'entity_id': 'input_number.tibber_min12_ct', 'value': 10 ** 400}),
-                        ('value fehlt', {'entity_id': 'input_number.tibber_min12_ct'}), ('Zusatzfeld', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1, 'x': 1}),
-                        ('fremder Helfer', {'entity_id': 'input_number.tibber_andere', 'value': 1}), ('Liste', {'entity_id': ['input_number.tibber_min12_ct'], 'value': 1})):
+        for name, d in (('value -1.5', {'entity_id': 'input_number.test_min12_ct', 'value': -1.5}), ('value 10001', {'entity_id': 'input_number.test_min12_ct', 'value': 10001}),
+                        ('value bool', {'entity_id': 'input_number.test_min12_ct', 'value': True}), ('value Text', {'entity_id': 'input_number.test_min12_ct', 'value': '3'}),
+                        ('value Riesenzahl', {'entity_id': 'input_number.test_min12_ct', 'value': 10 ** 400}),
+                        ('value fehlt', {'entity_id': 'input_number.test_min12_ct'}), ('Zusatzfeld', {'entity_id': 'input_number.test_min12_ct', 'value': 1, 'x': 1}),
+                        ('fremder Helfer', {'entity_id': 'input_number.test_andere', 'value': 1}), ('Liste', {'entity_id': ['input_number.test_min12_ct'], 'value': 1})):
             a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', d))
             ck('leser tibber: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
-        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/increment', {'entity_id': 'input_number.tibber_min12_ct'}))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/increment', {'entity_id': 'input_number.test_min12_ct'}))
         ck('leser tibber: anderer Dienst (increment) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
         a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben'}))
         ck('leser poll_guard: Neuladen ohne poll_guard an (nur tibber) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
@@ -2789,7 +2787,7 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
                               ('andere Entity', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_kaelte'}),
                               ('mit entry_id', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben', 'entry_id': 'x'}),
                               ('anderer Dienst', '/api/services/homeassistant/restart', {'entity_id': 'sensor.p_puffer_oben'}),
-                              ('tibber-Helfer bei poll_guard an', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1})):
+                              ('tibber-Helfer bei poll_guard an', '/api/services/input_number/set_value', {'entity_id': 'input_number.test_min12_ct', 'value': 1})):
             a, lg = bei_ha(lambda: roh(t1, 'POST', pfad, d))
             ck('leser poll_guard: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
         # Tabelle: Rolle fehlt, doppelte eid, neu gelesen
@@ -2808,13 +2806,13 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
            and 'kaelte_voraus, zeitstrahl' in zs['kaelte_voraus']['grund'] and 'kaelte_voraus, zeitstrahl' in zs['zeitstrahl']['grund'], (a[:160], zs.get('kaelte_voraus')))
         ck('Tabelle: andere Schreiber bleiben offen, wenn zwei gesperrt sind', _status(roh(t1, 'POST', '/api/states/sensor.p_lauf', gut)) == 200
            and _status(roh(t1, 'POST', '/api/states/sensor.p_tibber', gut)) == 200)
-        katalog(**{'aus.wp_letzter_lauf': 'input_number.tibber_min12_ct'})
-        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1}))
+        katalog(**{'aus.wp_letzter_lauf': 'input_number.test_min12_ct'})
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.test_min12_ct', 'value': 1}))
         zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))['schreiber']
         ck('ZUSTAND_SENSOR_V1: Zustands-Rolle auf einen Helfer gebogen -> nur ihr Ziel gesperrt (Grund Domain), der Leser-Dienst und tibber bleiben offen',
            _status(a) == 200 and len(lg) == 1 and 'Domain sensor' in (zs['wp_laeufe']['ziele'][0].get('grund') or '') and 'entity_id' not in zs['wp_laeufe']['ziele'][0]
            and _status(roh(t1, 'POST', '/api/states/sensor.p_tibber', gut)) == 200, (a[:160], zs.get('wp_laeufe')))
-        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/input_number.tibber_min12_ct', gut))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/input_number.test_min12_ct', gut))
         ck('ZUSTAND_SENSOR_V1: POST /api/states an den Helfer selbst (wp_laeufe an) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
         katalog(**{'aus.wp_letzter_lauf': 'select.p_modus'})
         a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/select.p_modus', gut))
@@ -2824,9 +2822,9 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         g0 = t1.glieder
         try:
             t1.glieder = dict(g0, **{sorted(STELLGLIEDER)[0]: [{'rolle': 'probe.helfer', 'domain': 'input_number', 'dienst': 'set_value', 'feld': 'value',
-                                                               'entity_id': 'input_number.tibber_min12_ct', 'grund': None}]})
+                                                               'entity_id': 'input_number.test_min12_ct', 'grund': None}]})
             schreiber('tibber')
-            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1}))
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.test_min12_ct', 'value': 1}))
             ck('STELLGLIED_VOR_LESER_V1: Leser-eid zugleich Stellglied eines nicht scharfen Stellwegs -> 403 (scharf-Pruefung), nie bei HA',
                _status(a) == 403 and not lg and b'scharf' in a, a[:200])
         finally:
@@ -2889,6 +2887,7 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         ha_art[0] = 'ok'
         ck('zustand: Zugang nie in einer Antwort (auch HA 500)', zug.encode() not in a and zug.encode() not in roh(t1, 'POST', '/api/states/sensor.fremd', gut))
     finally:
+        del LESER_DIENSTE['tibber']
         for t in tore:
             t.server.shutdown()
             t.server.server_close()

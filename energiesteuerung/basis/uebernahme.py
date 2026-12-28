@@ -261,12 +261,16 @@ def uebernehmen(S0, SE, KAT):
         AD = KAT.get('adapter') if isinstance(KAT.get('adapter'), dict) else {}
         KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
         gefragt = {a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None and a in KS} if isinstance(SE.get('bausteine'), dict) else set()
+        pl0, pl = ({d.get('platz') for d in x if isinstance(d, dict)} for x in (S0.get('dinge') or [], S.get('dinge') or []))
+        fort = {a for a, x in KS.items() if isinstance(x, dict) and x.get('platz') in pl0 - pl}   # TEIL_WEG_V1 (27.12.2026, Durchgang ohne Vorwissen): faellt das Teil weg, stellt dort niemand mehr
+        id0, id1 = ({d.get('id') for d in x if isinstance(d, dict)} for x in (S0.get('dinge') or [], S.get('dinge') or []))
+        fort |= {STELLEN_VOR + i for i in id0 - id1 if isinstance(i, str)}   # auch das Geraet mit eigenem Stellweg: sonst lehnt pruefe() die ganze Uebernahme ab
         sw = dict(sw0 or {})
         for a in sorted(set(sw0 or {}) | set(swe or {})):
             if a in (swe or {}):
                 if a not in sw or sw[a] != swe[a]:
                     U.append(('Stellweg dazu' if a not in sw else 'Stellweg anders', a)); sw[a] = copy.deepcopy(swe[a])
-            elif a in gefragt:
+            elif a in gefragt or a in fort:
                 U.append(('Stellweg weg', a)); sw.pop(a)
         if sw != (sw0 or {}):
             if sw:
@@ -484,11 +488,13 @@ def einzeln(KAT, vor, nach, sw_vor, sw_nach):
             elif isinstance(x, list):
                 offen += x
         return sorted(set(L))
+    bild = lambda S: {x.get('id') for x in S.get('nur_gezeigt') or () if isinstance(x, dict)}
+    ba, bb = bild(vor), bild(nach)
     U, gleich = [], []
     for p in list(A) + [p for p in B if p not in A]:
         a, b = A.get(p), B.get(p)
         if a is None or b is None:
-            U.append(['teil', p, None if a is None else name(a), None if b is None else name(b)])
+            U.append(['nur_bild', p, a is None, b is None] if p in (ba if a is None else bb) else ['teil', p, None if a is None else name(a), None if b is None else name(b)])
             continue
         n = len(U)
         ra, rb = a.get('rollen') or {}, b.get('rollen') or {}
@@ -624,6 +630,12 @@ def selftest(kat_pfad=None):
     w9 = lambda S_: [d_['kennwerte'].get('evcc_name') for d_ in S_['dinge'] if d_.get('platz') == 'waermepumpe']
     ge_ = lambda ents: {('sg_ready', 'evcc')}
     S9h, S9i, S9j = (uebernehmen_app(S9g, x_, KAT, stv, ge_)[0] for x_ in (e9e('Heizung'), e9e('Warmwasser'), e9(None, 'evcc')))
+    S9k, U9k = uebernehmen_app(an9, dict(e9(None, None), dinge=[netz('haus'), dose]), KAT, stv, lambda ents: sg9)
+    ck(an9['stellwege'].get('sg_ready') == 'ha_profil' and S9k['stellwege'] == {'ding_dose': 'ha_profil'} and stv(S9k)['sg_ready'] == 'niemand' and ('Stellweg weg', 'sg_ready') in U9k,
+       '9 TEIL_WEG_V1: faellt die Waermepumpe weg, stellt dort niemand mehr %s' % [S9k['stellwege'], U9k])
+    wm9 = dict(json.loads(json.dumps(dose)), id='waschmaschine', platz='waschmaschine')
+    S9m, U9m = uebernehmen_app(dict(an9, dinge=an9['dinge'] + [wm9], stellwege=dict(an9['stellwege'], ding_waschmaschine='ha_profil')), dict(e9(None, None), dinge=[netz('haus'), dose, wp9(None)]), KAT, stv, lambda ents: sg9)
+    ck('ding_waschmaschine' not in S9m['stellwege'] and ('Stellweg weg', 'ding_waschmaschine') in U9m and S9m['stellwege'].get('ding_dose') == 'ha_profil', '9 TEIL_WEG_V1: ein Geraet am Platz faellt mit seinem Stellweg %s' % [S9m['stellwege'], U9m])
     ck([w9(x_) for x_ in (S9g, S9h, S9i, S9j)] == [['Heizung'], ['Heizung'], ['Warmwasser'], ['Heizung']] and ['sg_ready' in (x_.get('nicht_scharf') or {}) for x_ in (S9h, S9i, S9j)] == [False, True, False],
        '9 EVCC_WELCHER_V1: die Wahl kommt an, eine andere ist ungeprueft, eine ungenannte bleibt %s' % [x_.get('nicht_scharf') for x_ in (S9h, S9i, S9j)])
     # 6 Ablehnungen aendern nichts
@@ -645,7 +657,8 @@ def selftest(kat_pfad=None):
     e10 = lambda a_, b_: einzeln(KAT, a_, b_, {}, {})['anders']
     ck(e10(z10(('pellet', 'x')), z10(('pellet', 'y'), ('solarthermie', 'x'))) == [['teil', 'solarthermie', None, 'Solarthermie']] and e10(z10(('pellet', 'x')), {'dinge': []}) == [['teil', 'pellet', 'Pellet', None]],
        '10 was die App nur zeigt, ist neu oder weg; ein anderer Grund ist keine Aenderung')
-    ck([x_[1:] for x_ in e10(z10(('solarthermie', 'x')), {'dinge': [{'id': 'st', 'platz': 'solarthermie', 'text': 'Solarthermie'}]})] == [['solarthermie', None, 'Solarthermie']], '10 plant die App es jetzt, steht es einmal da')
+    ck([x_[1:] for x_ in e10(z10(('solarthermie', 'x')), {'dinge': [{'id': 'st', 'platz': 'solarthermie', 'text': 'Solarthermie'}]})] == [['solarthermie', True, False]] and e10({'dinge': [{'id': 'st', 'platz': 'solarthermie', 'text': 'Solarthermie'}]}, z10(('solarthermie', 'x'))) == [['nur_bild', 'solarthermie', False, True]],
+       '10 NUR_BILD_V1: plant die App es jetzt oder nicht mehr, steht es einmal da, und es faellt nicht weg')
     # 11 VON_VORN_V1: leer begonnen -- vom Haus bleibt nur, was der Entwurf sagt; Geraete im Haushalt und ihr Stellweg bleiben, scharf ist nur, was vorher mit demselben Steller scharf war
     pu = {'id': 'puffer', 'art': 'waermespeicher', 'platz': 'puffer', 'text': 'Puffer', 'kennwerte': {'liter': 800}, 'rollen': {'oben': 'sensor.alt_oben'}}
     gs = {'id': 'geschirrspueler', 'art': 'verbraucher', 'platz': 'geschirrspueler', 'text': 'Geschirrspueler', 'rollen': {'w': 'sensor.gs_w'}}

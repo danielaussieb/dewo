@@ -29,7 +29,7 @@
       },
       "evcc": {
         "title": "Do you use evcc?",
-        "description": "If evcc controls your wallbox, the app reads along there: when your car charges and how much is still missing. That puts it into the plan.\n\nWithout evcc, leave the field empty and continue.",
+        "description": "evcc takes care of charging your car. It is a program that runs alongside Home Assistant. The app works together with it: it reads when your car charges and how much is still missing, and plans the house around that.\n\n**No evcc yet?** Then the app does not control the charging and only uses what your wallbox reports. [How to set up evcc]({anleitung}). For many wallboxes evcc requires a paid sponsorship ([details]({zugang})).\n\nYou can leave the field empty and add evcc later.",
         "data": {
           "adresse": "Address of evcc"
         },
@@ -462,6 +462,7 @@
         "schon_gesteuert": "A device that the control switches already uses this measurement. Change it under Configure \u2192 Devices.",
         "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
         "leistung_kw": "This sensor measures in kW, which only a newer version of the app understands. Please update the app.",
+        "budget_gesamt": "This meter counts everything since installation, the value of today is needed. Leave the field empty and the app counts itself.",
         "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
         "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
         "messung_haus": "This sensor already measures: {misst}. Please choose the sensor of this device. If it is right anyway, press the button below once more.",
@@ -511,7 +512,9 @@
           "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Who gets notifications?",
           "autos_soc": "\ud83d\ude97 Charge level of the cars",
-          "anlage": "\ud83c\udfe0 Change system"
+          "anlage": "\ud83c\udfe0 Change system",
+          "kacheln": "\ud83e\udde9 Own tiles",
+          "kacheln_namen": "\ud83c\udff7\ufe0f Tile names"
         },
         "menu_option_descriptions": {
           "geraete": "Check, switch on, switch off",
@@ -523,7 +526,9 @@
           "zugaenge": "Addresses and keys of the data sources",
           "meldungen": "Which phones get notifications",
           "autos_soc": "So the page also shows how full a car is that is not plugged in",
-          "anlage": "Swap a sensor or add something"
+          "anlage": "Swap a sensor or add something",
+          "kacheln": "Cistern, rooms and whatever else your house has",
+          "kacheln_namen": "For example \u201cBalcony\u201d instead of \u201cZusatz-PV\u201d"
         }
       },
       "geraete": {
@@ -702,6 +707,40 @@
           "ladestand": "Charge level in percent (optional)"
         }
       },
+      "kacheln": {
+        "title": "Own tiles",
+        "description": "Show on the page Strom + W\u00e4rme what else your house has, for example a cistern, a garden pump or all rooms. Choose a tile to change it, or add a new one.",
+        "data": {
+          "kachel": "Which tile?"
+        }
+      },
+      "kachel": {
+        "title": "Own tile",
+        "description": "Here you show values from Home Assistant on the page Strom + W\u00e4rme. The app plans and switches nothing with them.",
+        "data": {
+          "name": "Name",
+          "bei": "Where should the values appear?",
+          "haupt": "Large value",
+          "werte": "More values",
+          "pegel": "Fill level in percent (optional)",
+          "melden": "Show detectors at the top of the page",
+          "bild": "Picture",
+          "entfernen": "Remove this tile"
+        },
+        "data_description": {
+          "name": "Its name on the page, for example \u201cCistern\u201d or \u201cRooms\u201d.",
+          "bei": "As its own tile, or in the window that opens when another tile is tapped, for example all rooms with the house.",
+          "haupt": "It is shown large on the tile. Without a choice the first of the other values is used.",
+          "werte": "They are listed in the window, numbers also with their history. Switches and times work too: tapping opens them in Home Assistant.",
+          "pegel": "Only sensors in percent. Shows a bar below the large value. If yours measures in litres, choose it above as the large value and leave this field empty.",
+          "melden": "If a water, smoke or gas detector of this tile goes off, it is shown at the very top of the page. A fault, an empty battery or a detector that drops out is shown there too. Switch it off if it is only a rain sensor.",
+          "entfernen": "Only the tile disappears, everything in Home Assistant stays as it is."
+        }
+      },
+      "kacheln_namen": {
+        "title": "Tile names",
+        "description": "These are the names of the tiles on the page Strom + W\u00e4rme. Only enter what should have a different name. An empty field keeps the name the app uses."
+      },
       "anlage": {
         "title": "Change system",
         "description": "What do you want to change?",
@@ -850,6 +889,10 @@
           "plus": "The sensor shows"
         }
       },
+      "anlage_zaehler": {
+        "title": "\ud83d\udd22 What does the meter count?",
+        "description": "{werte}"
+      },
       "anlage_richtung": {
         "title": "\u2195\ufe0f Direction of the values",
         "description": "Some meters count the other way round. Without a correction the app would take surplus for consumption.\n\n{werte}"
@@ -930,6 +973,7 @@
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
+      "helfer": "Could not create it: {fehler}",
       "anlage_leer": "Please pick a sensor.",
       "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
       "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",
@@ -957,6 +1001,7 @@
       "prognose_nein": "This sensor does not fit (see above). Please choose another one or clear the field.",
       "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
       "leistung_kw": "This sensor measures in kW, which only a newer version of the app understands. Please update the app.",
+      "budget_gesamt": "This meter counts everything since installation, the value of today is needed. Leave the field empty and the app counts itself.",
       "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
       "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
       "messung_haus": "This sensor already measures: {misst}. Please choose the sensor of this device. If it is right anyway, press the button below once more.",
@@ -985,7 +1030,15 @@
       "heizart_pv": "A thermostat of its own can only keep the room warm all the time. For PV surplus only, choose a plug or relay.",
       "heizen_wann": "Choose at least one of the two: by room temperature or only when it is cold outside.",
       "name_doppelt": "Please enter two different names.",
-      "draussen_menge": "Without a sensor in the room, no thermometer switches it off. Enter a daily limit here, for example 3 kWh, otherwise it heats around the clock from the grid or the battery when it is cold."
+      "draussen_menge": "Without a sensor in the room, no thermometer switches it off. Enter a daily limit here, for example 3 kWh, otherwise it heats around the clock from the grid or the battery when it is cold.",
+      "kachel_name": "Please enter a name.",
+      "kachel_lang": "The name can have at most 40 characters.",
+      "kachel_viele": "At most 30 values per tile.",
+      "kachel_leer": "Choose the value the tile should show here, for example the level of the cistern.",
+      "kachel_doppelt": "A tile already has this name. Please choose another one.",
+      "kachel_voll": "There are already 30 tiles, more do not fit. Please remove one first.",
+      "kachel_falsch": "The tile cannot be saved like this. Please check your choice.",
+      "kachel_speichern": "Home Assistant could not save the tile. Please try again."
     },
     "abort": {
       "erledigt": "{text}",

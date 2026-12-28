@@ -16,7 +16,6 @@
 // V5 e2512c; V4 e2412a; V3 e2212a; V2 e1912b S6/S7 lesend; V1 GESICHT_V1 e1712a)
 // V5 KOMPAKT_V1 (Nutzer 26.11. 16:55: "oben verlieren wir viel zu viel mit ok usw"): die Motor-Zeile steht klein neben dem Titel; ihr Grund
 // nur, wenn der Motor nicht OK sagt (sonst als title); keine Ueberschrift "Anlage" mehr.
-// V4 DETAIL_V1: das Anlagenbild bekommt die Standort-Daten der Fenster (a.detail) und den Ort von detail.js vor dem Modell.
 // V3 ANORDNUNG_V1: das Anlagenbild bekommt die gespeicherte Anordnung aus energiesteuerung/anzeige (a.anordnung) vor dem Modell.
 // Rahmen: Statuszeile (Motor), Anlagenbild (anlagenbild.js), Zeitstrahl mit Absicht (zeitstrahl.js), unten die Motor-Kacheln.
 // Baut sein DOM EINMAL; danach nur Texte und Attribute (Diff). Liest hass.states/hass.entities und zwei lesende
@@ -267,7 +266,7 @@ function fassungNeuLaden(sig) {
 function sekundenSeit(iso) { return (Date.now() - new Date(iso).getTime()) / 1000; }
 
 function modellSig(a) {   // der Inhalt ohne den Zeitpunkt, zu dem er gebildet wurde
-  try { return JSON.stringify([Object.assign({}, a.anzeige, { erzeugt: null, standort_md5: null, katalog_md5: null }), a.detail || null]); } catch (e) { return ""; }
+  try { return JSON.stringify([Object.assign({}, a.anzeige, { erzeugt: null, standort_md5: null, katalog_md5: null }), a.kacheln || null, a.kachel_namen || null]); } catch (e) { return ""; }
 }
 
 // PROTOKOLL_APP_V1: laeuft die Seite in der Home-Assistant-App (Android, iPhone)? Wie die Oberflaeche von Home Assistant es selbst erkennt
@@ -336,6 +335,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   }
   _modellGilt(a) {   // das Modell und seine Formen gelten immer zusammen
     this._anzeige = a;
+    this._melderSetzen();
     this._norm = normAus(a.anzeige);
     const wr = ((a.anzeige || {}).ableitungen || {})["aus.waermeplan_48h"];
     this._wetterRolle = wr && typeof wr.entity_id === "string" ? wr.entity_id : "";   // KOPF_OBEN_V1
@@ -396,7 +396,6 @@ class EnergiesteuerungPanel extends HTMLElement {
       el[feld] = wert;
     } catch (e) {
       this._teile[name] = null;
-      if (name === "bild") this._altKopf = {};   // KOPF_OBEN_V1: sonst bliebe seine letzte Meldung stehen
       const satz = this._el("div", "satz", "Teil gestoppt: " + fehlerText(e));
       satz.setAttribute("data-rolle", "satz-" + name);
       if (el.parentNode) el.replaceWith(satz);
@@ -505,7 +504,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const plan = [["bild", "anlagenbild.js", "energiesteuerung-anlagenbild"], ["zeit", "zeitstrahl.js", "energiesteuerung-zeitstrahl"]];
     const geholt = this._anzeigeHolen();
     const bv = teile["baender.js"];   // BAENDER_V1: vor dem Zeitstrahl, damit er die Baender unter sein Diagramm haengen kann; fehlt der Teil, bleibt die Seite
-    const baender = bv ? import(basis + "/baender.js?v=" + bv).catch((e) => { this._bHuelle.title = "Zeitb\u00e4nder nicht geladen: " + fehlerText(e); }) : Promise.resolve();
+    const baender = bv ? import(basis + "/baender.js?v=" + bv).catch((e) => { this._bHuelle.title = "Zeitb\u00e4nder nicht geladen: " + fehlerText(e); this._ohneMelder = true; this._zeichnen(); }) : Promise.resolve();
     for (const [name, datei, element] of plan) {
       const v = teile[datei];
       if (!v) { this._satz(name, "Dieser Teil fehlt in dieser Fassung."); continue; }
@@ -555,7 +554,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       import(basis + "/lernen.js?v=" + lv).then((m) => {
         this._lernt = new m.Gelerntes({ ort: this._lernOrt, unter: this._fLern.querySelector(".k-unter"), huelle: this._fLern, holen: () => this._lernenFrage(),
           senden: (art, name, an, wert) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an, ...(wert ? { wert } : {}) }),
-          admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin) });
+          admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin), hass: () => this._hassNorm || this._hass,   // TAG_STUNDEN_V1: mit den umgerechneten Sensoren
+          verlauf: (ids, von, bis) => (this._hassNorm || this._hass).callWS({ type: "recorder/statistics_during_period", start_time: von, end_time: bis, statistic_ids: ids, period: "hour", types: ["mean"], units: {} }) });
         this._lernt.laden();
       }).catch((e) => { this._stand.title = "Gelerntes nicht geladen: " + fehlerText(e); });
     }
@@ -575,9 +575,8 @@ class EnergiesteuerungPanel extends HTMLElement {
   // ---- KOPF_OBEN_V1 (26.12.2026, Nutzer: Auswahl "Bild zuerst"): eine Zeile ueber dem Bild. Links ein Zustand (der Satz ueber den Baendern), rechts Wetter und das
   // Menue. Was Aufmerksamkeit braucht, steht als eigene Zeile darunter und nie nur im Menue.
   _kopfBauen(kopf, seite) {
-    this._altKopf = {};   // {status, wetter} aus dem Bild
     const knopf = (k, los) => { const b = this._el("button", k); b.type = "button"; b.addEventListener("click", los); return b; };
-    this._kZustand = knopf("k-zustand", () => this._zustandAuf());
+    this._kZustand = knopf("k-zustand", () => this._zuBaendern());
     this._kZustand.setAttribute("data-rolle", "kopf-zustand");
     this._kPunkt = this._el("i", "");
     this._kWort = this._el("span", "", "");
@@ -628,13 +627,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     const z = this._teile.baender || (this._teile.zeit && this._teile.zeit.shadowRoot && this._teile.zeit.shadowRoot.querySelector("energiesteuerung-baender"));
     if (z) z.scrollIntoView({ block: "start", behavior: "smooth" });
   }
-  _zustandAuf() { const b = this._teile.bild; if (b && b.hatFenster && b.hatFenster("+waechter")) b.fensterAuf("+waechter"); else this._zuBaendern(); }
   // nur, was es an diesem Haus und fuer diesen Menschen gibt
   _menuePunkte() {
     const b = this._teile.bild, h = this._hass || {}, P = [], { L, M, gut } = this._kopfStand(this._appGut);
-    if (b && b.hatFenster && b.hatFenster("+planung")) P.push(["planung", "Abwesend und Planung", MENUE_BILD.planung, () => b.fensterAuf("+planung")]);
-    else if (this._url && this._url.kann) P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.style.display = ""; this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
-    if (L || M.length || (b && b.hatFenster && b.hatFenster("+waechter"))) P.push(["waechter", "W\u00e4chter", MENUE_BILD.waechter, () => this._zustandAuf(), M.length ? String(M.reduce((n, m) => n + 1 + m.mehr, 0)) : gut ? "in Ordnung" : "", M.length ? M[0].art : "ok"]);
+    if (this._url && this._url.kann) P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.style.display = ""; this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
+    if (L || M.length) P.push(["waechter", "W\u00e4chter", MENUE_BILD.waechter, () => this._zuBaendern(), M.length ? String(M.reduce((n, m) => n + 1 + m.mehr, 0)) : gut ? "in Ordnung" : "", M.length ? M[0].art : "ok"]);
     if (b && b.darfAnordnen && b.darfAnordnen()) P.push(["anordnen", "Kacheln anordnen", MENUE_BILD.anordnen, () => b.anordnen()]);
     if (h.user && h.user.is_admin && h.panels && h.panels[EINRICHTEN_PFAD]) P.push(["einrichtung", "Einrichtung", MENUE_BILD.einrichtung, () => this._einrichten("")]);
     return P;
@@ -657,10 +654,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     }));
     this._mListe.querySelector("button").focus({ preventScroll: true });
   }
-  // Wetter der App (Attribut wetter am Waermeplan, an jedem Haus gleich); solange es fehlt, der Text des alten Bildes. Jetzt: der Aussenfuehler des Hauses vor der
+  // Wetter der App (Attribut wetter am Waermeplan, an jedem Haus gleich). Jetzt: der Aussenfuehler des Hauses vor der
   // Vorhersage. Ohne alles bleibt die Zeile weg.
   _wetterText() {
-    const w = this._altKopf.wetter, b = this._teile.bild, a = b && b.aussen ? b.aussen() : null, tipp = (w && w.tipp) || (a && a.eid) || "";
+    const b = this._teile.bild, a = b && b.aussen ? b.aussen() : null;
     const q = this._wetterRolle, st = q && this._hass && this._hass.states[q], W = st && st.attributes && st.attributes.wetter;
     if (W && Array.isArray(W.tage)) {
       const j = new Date(), um = (n) => { const d = new Date(j.getFullYear(), j.getMonth(), j.getDate() + n), z = (x) => String(x).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); };
@@ -668,13 +665,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       const satz = (t) => [zahl(t.tmin) && zahl(t.tmax) ? (Math.round(t.tmin) + " bis " + Math.round(t.tmax) + "\u00b0").replace(/-/g, "\u2212") : "", zahl(t.regen_mm) ? (t.regen_mm < 0.1 ? "kein Regen" : "Regen " + String(Math.round(t.regen_mm * 10) / 10).replace(".", ",") + " mm") : ""].filter(Boolean).join(" \u00b7 ");
       const heute = satz(tag(0)), morgen = satz(tag(1)), h = typeof W.stand === "string" ? (j - new Date(W.stand)) / 36e5 : NaN;
       const gross = a ? a.text : zahl(W.jetzt_c) && h <= 6 ? (Math.round(W.jetzt_c * 10) / 10 || 0).toFixed(1).replace(".", ",").replace("-", "\u2212") + " \u00b0C" : "";   // eine alte Vorhersage ist kein "jetzt"
-      if (gross || heute || morgen) return { gross: gross, bild: WETTER_BILD[tag(0).zustand] || "", rest: [heute && "heute " + heute, morgen && "morgen " + morgen, h > 6 ? "Vorhersage " + Math.round(h) + " h alt" : ""].filter(Boolean).join(" \u00b7 "), eid: tipp };
-    }
-    if (w && w.e.length) {
-      const T = w.e.map((x) => x.t).filter((t) => t), i = T.findIndex((t) => /^morgen$/i.test(t));
-      const spanne = (t) => t.replace(/^H (-?\d+)\u00b0 \u00b7 T (-?\d+)\u00b0/, "$2 bis $1\u00b0");
-      const heute = T.slice(1, i < 0 ? T.length : i).map(spanne).join(" \u00b7 "), morgen = i < 0 ? "" : T.slice(i + 1).map(spanne).join(" \u00b7 ");
-      return { gross: T[0], rest: [heute && "heute " + heute, morgen && "morgen " + morgen].filter(Boolean).join(" \u00b7 "), eid: tipp };
+      if (gross || heute || morgen) return { gross: gross, bild: WETTER_BILD[tag(0).zustand] || "", rest: [heute && "heute " + heute, morgen && "morgen " + morgen, h > 6 ? "Vorhersage " + Math.round(h) + " h alt" : ""].filter(Boolean).join(" \u00b7 "), eid: (a && a.eid) || "" };
     }
     return a ? { gross: a.text, rest: "drau\u00dfen", eid: a.eid } : null;
   }
@@ -692,6 +683,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     const { L, M, gut } = this._kopfStand(appGut);
     this._kZustand.style.display = L && !M.length && (gut || L.art !== "ok") ? "" : "none";
+    this._kWetter.classList.toggle("allein", this._kZustand.style.display === "none");
     if (L) {
       this._kZustand.setAttribute("data-art", L.art);
       this._setze(this._kWort, L.text);
@@ -707,9 +699,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       z.setAttribute("data-art", m.art);
       t.type = "button";
       t.append(this._el("b", "", m.was), this._el("span", "", m.tun), this._el("span", "k-mehr", m.mehr ? (m.mehr === 1 ? "und ein weiterer Hinweis" : "und " + m.mehr + " weitere Hinweise") : ""));
-      t.addEventListener("click", () => this._zustandAuf());
+      t.addEventListener("click", () => this._zuBaendern());
       z.appendChild(t);
-      if (m.knopf) { const g = this._el("button", "s-knopf", m.knopf); g.type = "button"; g.setAttribute("data-rolle", "kopf-aktion"); g.addEventListener("click", () => { const x = this._altKopf.status && this._altKopf.status.aktion; if (x) x.los(g); }); z.appendChild(g); }
       return z;
     }));
   }
@@ -717,38 +708,16 @@ class EnergiesteuerungPanel extends HTMLElement {
   _lage() {
     const b = this._teile.baender || (this._teile.zeit && this._teile.zeit.shadowRoot && this._teile.zeit.shadowRoot.querySelector("energiesteuerung-baender"));
     const L = b && b.isConnected && b.style.display !== "none" ? (customElements.get("energiesteuerung-baender") || {}).lage : null;
-    return L && L.art === "ok" && !(Date.now() - L.stand < LAGE_GILT_MS) ? null : L || null;
+    if (L && !(L.art === "ok" && !(Date.now() - L.stand < LAGE_GILT_MS))) return L;
+    const K = customElements.get("energiesteuerung-baender"), B = K && K.befund && this._hass ? K.befund(this._hass) : null;   // KEIN_BEFUND_WEG_V1: ohne die Baender sieht die Seite selbst nach
+    if (!K && this._ohneMelder) return { art: "hinsehen", text: "Ein Teil der Seite fehlt", folge: "", tun: "Warnungen stehen hier gerade nicht. Bitte die Seite neu laden.", mehr: [], stand: 0 };
+    return B ? { art: B.art, text: B.text || "", folge: B.folge || "", tun: B.tun || "", mehr: (B.mehr || []).map((x) => x.was), stand: 0 } : null;
   }
-  // Was der Kopf des alten Bildes meldet, in den Worten des Waechters: {was, tun, roh}
-  _altSatz(t) {
-    const v = t.replace(/\u2026$/, "").trim(), glatt = (x) => String(x).replace(/^Wird beobachtet: /, ""), Z = (this._hass && this._hass.states) || {};
-    let roh = t;
-    for (const id of Object.keys(Z)) {
-      const a = id.indexOf("sensor.") === 0 && Z[id] && Z[id].attributes;
-      if (!a || !v) continue;
-      for (const k of Array.isArray(a.klar) ? a.klar : []) if (k && typeof k.was === "string" && (typeof k.roh === "string" && glatt(k.roh).indexOf(v) === 0 || v.indexOf(k.was) === 0)) return { was: k.was, tun: String(k.tun || ""), roh: k.roh };
-      for (const f of ["befunde", "hinweise"]) roh = (Array.isArray(a[f]) && a[f].find((x) => typeof x === "string" && glatt(x).indexOf(v) === 0)) || roh;
-    }
-    return { was: glatt(roh), tun: "", roh: roh };
-  }
-  // NEUSTART_STILL_V1: was die Integration nach einem Neustart noch zurueckhaelt (Sensor Systemcheck: anlauf, beobachtet), sagt auch das alte Bild nicht
-  _nochStill(t) {
-    const s = this._eigene().find((x) => x.schluessel === "systemcheck"), a = (s && s.st.attributes) || {}, v = t.replace(/\u2026$/, "").trim(), glatt = (x) => String(x).replace(/^Wird beobachtet: /, "");
-    return a.anlauf === true && (/^W\u00e4chter(:| ausgefallen)/.test(t) || (!!v && Array.isArray(a.beobachtet) && a.beobachtet.some((x) => glatt(x).indexOf(v) === 0)));
-  }
-  // Ein Zustand aus App, Waechter und altem Bild. Gruen nur, wenn alle es sagen; keine Meldung verdraengt eine andere: weg bleibt nur, was der Satz der Baender schon traegt.
+  // Ein Zustand aus App und Waechter: der Satz der Baender. Gruen nur, wenn er es sagt und die Daten da sind.
   _kopfStand(appGut) {
-    const L = this._lage(), alt = this._altKopf.status, M = [];
+    const L = this._lage(), M = [];
     if (L && (L.art === "fehler" || L.art === "hinsehen")) {
-      const wer = /^(.+?): bitte hinsehen$/i.exec(L.text), allg = /^(Bitte hinsehen|Etwas stimmt nicht|Zur Info)$/.test(L.text);   // das Geraet steht nur in der Ueberschrift
-      M.push(Object.assign({ art: L.art, mehr: L.mehr.length }, !L.folge ? { was: L.text, tun: L.tun } : wer ? { was: wer[1] + ": " + L.folge, tun: L.tun } : allg ? { was: L.folge, tun: L.tun } : { was: L.text, tun: (L.folge + " " + L.tun).trim() }));
-    }
-    const aktion = (alt && alt.aktion && alt.aktion.text) || "", S = alt ? alt.e.filter((x) => x.t && x.t !== aktion) : [];
-    const T = S.map((x) => x.t).join(" \u00b7 ").split(" \u00b7 ").filter((t) => t && !/^Stand \d/.test(t));
-    if (T.length && !/^(alles )?in Ordnung/i.test(T[0]) && !this._nochStill(T[0])) {
-      const k = this._altSatz(T[0]), rot = S.some((x) => /^#(e03131|c62828)$/i.test(x.f || "")), gleich = (x) => x === k.was || x === k.roh, n = T.slice(1).map((t) => /^\+(\d+) weitere/.exec(t)).find(Boolean);
-      if (M.length && gleich(L.folge)) M[0].knopf = aktion;
-      else if (!M.length || aktion || !(L.traegt || L.mehr).some(gleich)) M[rot ? "unshift" : "push"]({ art: rot ? "fehler" : "hinsehen", was: k.was, tun: k.tun || T.slice(1).filter((t) => !/^\+\d/.test(t) && !k.was.includes(t)).join(" \u00b7 "), mehr: n ? Number(n[1]) : 0, knopf: aktion });
+      M.push(Object.assign({ art: L.art, mehr: L.mehr.length }, (customElements.get("energiesteuerung-baender") || { satz: (l) => ({ was: l.text, tun: l.tun }) }).satz(L)));
     }
     return { L: L, M: M, gut: appGut && !M.length && !!L && L.art === "ok" };
   }
@@ -759,7 +728,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     seite.appendChild(this._bHuelle);
     seite.addEventListener("energiesteuerung-baender", (ev) => this._baenderTat(ev.detail || {}));
   }
+  _melderSetzen() { const K = customElements.get("energiesteuerung-baender"); if (K) K.kacheln = (this._anzeige && this._anzeige.kacheln) || []; }   // MELDER_V1
   _baenderSetzen() {
+    this._melderSetzen();
     const k = customElements.get("energiesteuerung-baender"), z = customElements.get("energiesteuerung-zeitstrahl");
     if (!k || this._teile.baender || (this._teile.zeit && z && z.mitBaendern === true)) return;
     const el = document.createElement("energiesteuerung-baender");
@@ -832,15 +803,12 @@ class EnergiesteuerungPanel extends HTMLElement {
       el = document.createElement(element);
       if (!klasse || !(el instanceof klasse)) throw new Error("Element " + element + " nicht bereit");
       el.narrow = this._narrow;
-      if (name === "bild") el.kopfZiel = (z) => { this._altKopf[z.art] = z; this._zeichnen(); };   // KOPF_OBEN_V1: vor dem Modell
+      if (name === "bild") el.kopfZiel = true;   // KOPF_OBEN_V1: vor dem Modell
       if (name === "bild") el.kennzahlen = this._kennz || null;
       if (name === "bild") {   // ANORDNUNG_V1: vor dem Modell, sonst zeichnet das Bild erst im Raster
         el.anordnung = a.anordnung || null;
         if (a.anordnung_grund) el.anordnungGrund = a.anordnung_grund;
-        // DETAIL_V1 (PANEL_V4): Standort-Daten der Fenster und wo detail.js liegt -- vor dem Modell (Zusatzkacheln entstehen beim Bauen)
-        const cfg = this._cfg();
-        el.detailQuelle = { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static",
-          js: (cfg.teile || {})["detail.js"] || null };
+        el.kacheln = { kacheln: a.kacheln || [], namen: a.kachel_namen || {}, grund: a.kacheln_grund || "" };   // EIGENE_KACHEL_V1
       }
       if (name === "zeit" && LETZTES && typeof el.uebernehmen === "function") el.uebernehmen(LETZTES.zeit);
       el.anzeige = a.anzeige;
@@ -886,10 +854,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (sig === this._modellSig || (bild && bild._bearbeiten)) return;
       this._modellSig = sig;
       this._modellGilt(a);
-      const cfg = this._cfg();
       for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", this._hassTeile());   // NORM_SEITE_V1: vor dem Modell, sonst fragt es nach Entities, die hass noch nicht traegt
-      if (!(a.detail && a.detail.bild)) this._altKopf = {};   // KOPF_OBEN_V1
-      this._teilSetzen("bild", "detailQuelle", { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static", js: (cfg.teile || {})["detail.js"] || null });
+      this._teilSetzen("bild", "kacheln", { kacheln: a.kacheln || [], namen: a.kachel_namen || {}, grund: a.kacheln_grund || "" });   // EIGENE_KACHEL_V1
       for (const n of ["bild", "zeit"]) this._teilSetzen(n, "anzeige", a.anzeige);
       this._zeichnen();
     }).finally(() => { this._modellLaeuft = false; });
@@ -1655,7 +1621,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .k-mzeile[data-art="fehler"] { border-color: var(--error-color, #c62828); }
       .k-mtext { flex: 1 1 260px; min-width: 0; font: inherit; font-size: 15px; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; } .k-mtext > * { display: block; } .k-mtext > :empty { display: none; }
       .k-mzeile[data-art="fehler"] b { color: var(--error-color, #c62828); } .k-mehr { font-size: 13px; color: var(--secondary-text-color); }
-      @media (max-width: 700px) { .kopf { gap: 0 8px; padding-right: 0; } .kopf h1 { flex: 1 1 auto; margin-right: 48px; line-height: 40px; } .status { margin-right: 48px; } .k-zustand { order: 2; } .k-wetter { order: 3; margin-left: 0; } .k-zustand { flex: 1 1 auto; } .schutz { order: 4; } }
+      @media (max-width: 700px) { .kopf { gap: 0 8px; padding-right: 0; } .kopf h1 { flex: 1 1 auto; margin-right: 48px; line-height: 40px; } .status { margin-right: 48px; } .k-zustand { order: 2; } .k-wetter { order: 3; margin-left: 0; } .k-wetter.allein { margin-right: 48px; } .k-zustand { flex: 1 1 auto; } .schutz { order: 4; } }
       .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 10px;
         background: var(--card-background-color, #fff); border-radius: 14px;
         border-left: 5px solid; box-shadow: var(--ha-card-box-shadow, none); }
