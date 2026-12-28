@@ -288,7 +288,8 @@ def auto_profil(A, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh
     fest[0] = auto0
     info = {'rest_kwh': 0.0, 'fest_kwh': round(auto0, 3), 'weich_kwh': 0.0, 'offen_kwh': 0.0, 'erstes': None, 'fertig': None}
     A = A or {}
-    rest = float(A.get('rest_kwh') or 0.0); V = A.get('vorschau') or {}
+    V = A.get('vorschau') or {}; A = dict(A, **V['erwartet']) if V.get('erwartet') and not A.get('angesteckt') else A   # ERWARTET_V1 (vt_15): unterwegs, zaehlt ab der ueblichen Rueckkehr
+    rest = float(A.get('rest_kwh') or 0.0)
     if not str(A.get('status', '')).startswith('OK') or not A.get('angesteckt') or rest <= 1e-6 and not V:
         return fest, weich, info
     info['rest_kwh'] = round(rest, 2)
@@ -3765,7 +3766,7 @@ def mitschnitt(E, jetzt, out, ordner=None):
         os.makedirs(ordner, exist_ok=True)
         weg = []; E2 = {}
         for k, v in mitschnitt_namenlos(E).items():
-            if k in ('_ga_fahrten', '_ga_vor', '_auto_vorschau', 'evcc_autos', 'spaet_autos', '_evcc_j'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
+            if k in ('_ga_roh', '_ga_signal', '_ga_anpassen', '_ga_fahrten', '_ga_vor', '_auto_vorschau', 'evcc_autos', 'spaet_autos', '_evcc_j'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
             try:
                 pickle.dumps(v); E2[k] = v
             except Exception:
@@ -4578,6 +4579,8 @@ def estrich_lage(E, out):
 #   sed -i 's/^HOLZ_HAUS = True/HOLZ_HAUS = False/' ~/verteiler_teile/v95/vt_02_wasserfall.py
 HOLZ_HAUS = True
 
+BASIS_HALT_ANHEBUNG = 'Anhebung beginnt'   # der Grund, mit dem verteiler.py einen Lauf mit Anhebung meldet
+
 def basis_entscheid(an, hm24, n, spanne_h, normal, b, seit, jetzt, sperre=None):
     """BASIS_AUTO_V1 -> (soll, text). Rein, wirft nie. soll = None (aus) oder ganze % (= b: halten, sonst der Vorschlag).
     an: Schalter; hm24: Hausmittel der letzten 24 h (None); n, spanne_h: Proben und ihre Spanne; normal: Regler; b: die Basis jetzt;
@@ -4612,10 +4615,130 @@ def basis_entscheid(an, hm24, n, spanne_h, normal, b, seit, jetzt, sperre=None):
     except Exception as e_:
         return None, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
 
+def basis_haus_entscheid(bh, hm24, n, spanne_h, normal, anfang, seit, jetzt):
+    """BASIS_HAUS_V1 -> (soll, text) wie basis_entscheid, in der Einheit und den Schritten der Entity. Rein, wirft nie. bh: {'wert', 'schritt', 'lo', 'hi'}; anfang: der Wert, von dem
+    der Bewohner ausging. Darunter geht sie nie: faellt die App aus oder gibt sie den Stellweg ab, bleibt der letzte Wert stehen, und das Haus wird nie kaelter als ohne sie."""
+    try:
+        b, st = bh['wert'], bh['schritt']
+        if hm24 is None or n < BASIS_MITTEL_MIN_N or spanne_h < BASIS_MITTEL_MIN_H:
+            return b, ('haelt %g: sammelt die Raumtemperatur (%.0f von %.0f h)' % (b, spanne_h, BASIS_MITTEL_MIN_H))[:99]
+        d = round(hm24 - normal, 2); z = 'Mittel 24 h %.1f C, Wunsch %.1f C' % (hm24, normal)
+        if abs(d) <= BASIS_BAND_K:
+            return b, ('haelt %g: %s' % (b, z))[:99]
+        if d > 0 and b <= anfang + st / 2:
+            return b, ('haelt %g (Wert des Bewohners, nie darunter): %s' % (b, z))[:99]
+        if seit is not None and jetzt < seit + dt.timedelta(hours=BASIS_RUHE_H):
+            return b, ('haelt %g bis %s: %s' % (b, (seit + dt.timedelta(hours=BASIS_RUHE_H)).astimezone(TZ).strftime('%d.%m. %H:%M'), z))[:99]
+        neu = round(b + st if d < 0 else max(b - st, anfang, bh['lo']), 4)
+        if not bh['lo'] - 1e-6 <= neu <= bh['hi'] + 1e-6 or d > 0 and neu > b - 1e-6 or d < 0 and neu > anfang + BASIS_HAUS_SCHRITTE * st + 1e-6:
+            return b, ('haelt %g (Grenze): %s' % (b, z))[:99]
+        return neu, ('auf %g (von %g): %s' % (neu, b, z))[:99]
+    except Exception as e_:
+        return None, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
+
+
+def basis_haus(E, jetzt, outdir, schreiben, halt=None):
+    """BASIS_HAUS_V1: basis_auto fuer ein Haus, das das Nachstellen eingeschaltet hat (E['basis_haus']). Dieselbe Auskunft; Merker basis_haus.json. Wirft nie."""
+    pf = os.path.join(outdir, 'basis_haus.json'); U_ = dt.timezone.utc; jetzt = jetzt.astimezone(U_); bh = E['basis_haus']; hinweis = ''
+    nichts = lambda t_: ({'basis': (t_ + hinweis)[:99], 'basis_soll': None, 'basis_von': None}, t_)
+    zeit = lambda t_: parse_iso(t_).astimezone(U_) if t_ else None
+    try:
+        try:
+            st = json.load(open(pf)) if os.path.exists(pf) else {}
+            pr = [(zeit(t), float(v)) for t, v in st.get('proben', [])]
+            b_alt, anfang, vorschlag, seit, anh = st.get('basis'), st.get('anfang'), st.get('vorschlag'), zeit(st.get('seit')), zeit(st.get('anhebung_bis')); fremd, quelle = st.get('fremd'), st.get('quelle'); fremd_ab, wechsel = zeit(st.get('fremd_ab')), zeit(st.get('wechsel')); vorschlag_ab = zeit(st.get('vorschlag_ab'))
+        except Exception as e_:
+            pr, b_alt, anfang, vorschlag, seit, anh, fremd, quelle, fremd_ab, wechsel, vorschlag_ab = [], None, None, None, None, None, None, None, None, None, None; hinweis = ' (Merker neu: %s)' % type(e_).__name__
+        ww = E.get('haus_wunsch') or _VT_ANLAGE.haus_wunsch()
+        normal = E['haus_normal_c'] if E.get('haus_normal_c') is not None else (ww['normal'] if ww['angabe'][0] else None)
+        ist = E['haus_mittel_c'] if E.get('haus_mittel_c') is not None else E.get('raum_c')
+        q_ = 'haus' if E.get('haus_mittel_c') is not None else 'raum'
+        fremder = ist is not None and quelle not in (None, q_)
+        if not fremder:
+            wechsel = None; quelle = q_ if ist is not None else quelle
+        else:   # ein anderer Fuehler: nie zwei in einem Mittel; ein kurzer Aussetzer des gewohnten kostet nur seine Proben
+            wechsel = wechsel or jetzt
+            if (jetzt - wechsel).total_seconds() >= 3600:
+                pr = []; quelle = q_; wechsel = None; fremder = False
+        abgesenkt = 0 in (E.get('_uruhe_q') or ())
+        if abgesenkt:   # die gewollte Absenkung gehoert nicht ins Mittel; danach Ruhe von vorn
+            pr = []; seit = jetzt
+        elif ist is not None and not fremder and (not pr or (jetzt - pr[-1][0]).total_seconds() >= BASIS_PROBE_MIN * 60 - 1):
+            pr.append((jetzt, float(ist)))
+        pr = [(t, v) for t, v in pr if jetzt - dt.timedelta(hours=BASIS_MITTEL_H) <= t <= jetzt + dt.timedelta(minutes=5)]
+        if halt == BASIS_HALT_ANHEBUNG:
+            anh = jetzt + dt.timedelta(minutes=BASIS_HAUS_ANHEBUNG_MIN)
+        angehoben = anh is not None and jetzt < anh
+        if angehoben and vorschlag_ab is not None and (jetzt - vorschlag_ab).total_seconds() < 3600: vorschlag_ab = jetzt   # waehrend einer Anhebung ist der Grundwert nicht zu sehen: diese Zeit zaehlt nicht
+        offen = vorschlag is not None and vorschlag_ab is not None and (jetzt - vorschlag_ab).total_seconds() < 3600
+        b = bh.get('wert') if not abgesenkt and not angehoben else None
+        tol = (bh.get('schritt') or 0.0) / 2.0; neu_da = False   # wie der Treiber: manche Geraete melden den Wert leicht gerundet zurueck
+        if b is not None and b_alt is not None and abs(b - b_alt) < tol:
+            fremd = None
+            if not offen:   # nicht angekommen: stellt der Bewohner spaeter denselben Wert ein, ist es seiner
+                vorschlag = None
+        elif b is not None and anfang is not None and offen and abs(b - vorschlag) < tol:   # der eigene Vorschlag ist angekommen; nach einer laengeren Pause kann es auch eine Hand gewesen sein, dann gilt der Wert als ihrer
+            b_alt, vorschlag, fremd, seit = b, None, None, jetzt
+        elif b is not None and (b_alt is None or anfang is None or fremd is not None and abs(b - fremd) < tol and fremd_ab is not None and (jetzt - fremd_ab).total_seconds() >= BASIS_PROBE_MIN * 60 - 1):   # der Bewohner hat ihn verstellt: neuer Ausgangswert
+            anfang, b_alt, vorschlag, fremd, seit = b, b, None, None, jetzt
+        elif b is not None:   # erst wenn ihn ein spaeterer Plan (ab 10 min) auch sieht; ein einzelner Wert (Geraet startet neu) verschiebt den Ausgangswert nicht
+            if fremd is None or abs(b - fremd) >= tol: fremd, fremd_ab = b, jetzt
+            neu_da = True
+        if seit is None:
+            seit = jetzt
+        bedarf = E.get('wf_bedarf'); soll = None
+        weg = False
+        if bh.get('q'):
+            txt = 'aus: %s' % bh['q']
+        elif neu_da:
+            txt = 'haelt %g: die Heizkurve hat sich gerade geaendert' % b
+        elif bh.get('heim') and (abgesenkt or angehoben):
+            txt = 'haelt: ausgeschaltet, wartet auf das Ende der Absenkung oder Anhebung'
+        elif bh.get('heim'):   # ausgeschaltet: ohne Ruhe zurueck auf den Wert des Bewohners, dann ist der Merker weg
+            ziel = max(bh['lo'], min(bh['hi'], anfang))
+            soll = round(b + max(-bh['schritt'], min(bh['schritt'], ziel - b)), 4) if abs(ziel - b) > tol + 1e-6 and abs(anfang - b) > tol + 1e-6 else b
+            if not bh['lo'] - 1e-6 <= soll <= bh['hi'] + 1e-6: soll = None   # den Schritt nimmt das Geraet nicht an
+            weg = soll == b; txt = 'haelt %g (Grenze): ausgeschaltet' % b if soll is None else 'aus: der Wert des Bewohners steht' if weg else 'auf %g (von %g): ausgeschaltet, zurueck auf %g' % (soll, b, ziel)
+        elif normal is None:
+            txt = 'aus: die Wunschtemperatur des Hauses ist nicht angegeben'
+        elif ist is None:
+            txt = 'aus: Raumtemperatur unlesbar'
+        elif abgesenkt:
+            txt = 'aus: Urlaub abgesenkt'
+        elif angehoben:
+            txt = 'haelt: Anhebung laeuft'
+        elif isinstance(bedarf, list) and bedarf and sum(bedarf[:24]) <= 96 * P['rl_bedarf_min_kwh']:   # im Sommer ist es ohne Heizung warm: das sagt nichts ueber die Heizkurve
+            txt = 'haelt %g: das Haus braucht gerade keine Heizwaerme' % b
+            seit = jetzt
+        else:
+            soll, txt = basis_haus_entscheid(bh, sum(v for _, v in pr) / len(pr) if pr else None, len(pr), (pr[-1][0] - pr[0][0]).total_seconds() / 3600.0 if len(pr) > 1 else 0.0,
+                                             normal, anfang, seit, jetzt)
+        vor = soll is not None and b is not None and abs(soll - b) > 1e-6
+        if vor and halt:
+            vor = False; txt = ('haelt %g: %s' % (b, halt))[:99]
+        if vor:
+            seit, vorschlag, vorschlag_ab = jetzt, soll, jetzt   # kommt der Vorschlag nicht an, folgt der naechste erst nach BASIS_RUHE_H
+        if schreiben and weg:
+            if os.path.exists(pf): os.remove(pf)
+        elif schreiben:
+            tmp = pf + '.tmp%d' % os.getpid()
+            with open(tmp, 'w') as fh:
+                json.dump({'version': 'BASIS_HAUS_V1', 'fremd': fremd, 'fremd_ab': iso(fremd_ab.astimezone(TZ)) if fremd is not None and fremd_ab else None, 'quelle': quelle, 'vorschlag_ab': iso(vorschlag_ab.astimezone(TZ)) if vorschlag is not None and vorschlag_ab else None, 'wechsel': iso(wechsel.astimezone(TZ)) if wechsel else None, 'proben': [[iso(t.astimezone(TZ)), round(v, 2)] for t, v in pr], 'basis': b_alt, 'anfang': anfang, 'vorschlag': vorschlag,
+                           'seit': iso(seit.astimezone(TZ)), 'anhebung_bis': iso(anh.astimezone(TZ)) if anh else None}, fh)
+            os.replace(tmp, pf)
+        return ({'basis': (txt + hinweis)[:99], 'basis_soll': soll, 'basis_von': b}, txt) if vor else nichts(txt)
+    except Exception as e_:
+        return {'basis': ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99], 'basis_soll': None, 'basis_von': None}, 'FEHLER'
+
+
 def basis_auto(E, jetzt, outdir, schreiben, halt=None):
     """BASIS_AUTO_V1 -> ({'basis': text, 'basis_soll': Vorschlag oder None, 'basis_von': Basis des Vorschlags oder None}, kurz). Fuehrt
     ~/verteiler/basis.json (Proben des Hausmittels, letzte Basis und seit wann) nur mit schreiben=True. halt: Grund, in diesem Lauf nichts
     vorzuschlagen (Anhebung beginnt, Plan nicht OK) -- dann auch keine neue Ruhe. Wirft nie; eine kaputte Datei beginnt neu (Grund im Text)."""
+    if isinstance(E.get('basis_haus'), dict):   # BASIS_HAUS_V1
+        return basis_haus(E, jetzt, outdir, schreiben, halt)
+    if not _ab_basis_erlaubt(E):   # der eigene Treiber stellt die Heizkurve, das Ziel ist nicht an: kein Vorschlag, auch nicht in der Anzeige
+        return {'basis': 'aus: das Nachstellen ist nicht eingeschaltet', 'basis_soll': None, 'basis_von': None}, 'aus'
     pf = os.path.join(outdir, 'basis.json'); hinweis = ''
     U_ = dt.timezone.utc; jetzt = jetzt.astimezone(U_)   # Zweitpruefer K8: in UTC (gleiche ZoneInfo rechnet sonst mit der Wanduhr)
     try:

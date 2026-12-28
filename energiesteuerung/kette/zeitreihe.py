@@ -1442,6 +1442,9 @@ def st(e, default=None):
     except KeyError:
         return default
 
+PV_GUETE_VORGABE = 0.83   # GUETE_VORGABE_V1 (28.12.2026): so viel der Prognose kommt an drei von vier Tagen (gemessen, n = 20), wo kein Regler etwas anderes sagt
+
+
 def num(e, default):
     try:
         return float(st(e, default))
@@ -1972,7 +1975,7 @@ try:
                     'wp_w': wp_w(_t), 'preis': preis_vtl(_t, _th),
                     'echt': _p is not None})
     simuliere(_vo, BATT, 0.25)
-    VQ_BAND = num(_rolle('regler.pv_guete_p25'), None)
+    VQ_BAND = num(_rolle('regler.pv_guete_p25'), PV_GUETE_VORGABE)
     _vp = None
     if VQ_BAND is not None and 0.5 <= VQ_BAND <= 1.2:
         _vp = [dict(_x, pv_w=_x['pv_w'] * VQ_BAND) for _x in _vo]
@@ -2004,7 +2007,7 @@ try:
     PF = preisfelder(REIHE, BATT,
                      preis_bis=(max(PREIS).isoformat() if PREIS else None),
                      preis_quelle=PREIS_QUELLE,
-                     guete=num(_rolle('regler.pv_guete_p25'), None))   # GUETE_QUELLE_V1
+                     guete=VQ_BAND)   # GUETE_QUELLE_V1
     for _i, _r in enumerate(REIHE):
         _r['preis_wp'] = PF['preis_wp'][_i]
 except Exception as _pex:

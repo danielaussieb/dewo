@@ -282,6 +282,9 @@ async def lesen(s):
 
 
 # ---------------------------------------------------------------- was die Seite zu sehen bekommt
+JE_AUTO = {'autos_soc': '_soc', 'fahrtag': '_ftg'}   # Schritt -> wo der Ablauf die Autos fuehrt
+
+
 def _fuellen(t, ph):
     for k, v in (ph or {}).items():
         t = t.replace('{%s}' % k, str(v))
@@ -397,6 +400,10 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
     aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'tiefe': len(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
     if sid == 'kachel':   # EIGENE_KACHEL_V1: um welche Kachel es geht; die Seite merkt sich Eingaben je Kachel
         aus['fuer'] = getattr(s.flow, '_fuer', '') or 'neu'
+    if sid in JE_AUTO and art == 'form':   # JE_AUTO_V1: jedes Auto hat dieselbe Seite; ohne das stand die Auswahl des einen beim naechsten
+        S = getattr(s.flow, JE_AUTO[sid], None) or {}
+        aus['fuer'] = str(S['autos'][S['nr']]['id'])
+        aus['noch'] = S['nr'] + 1 < len(S['autos'])   # gespeichert wird erst nach dem letzten
     if r['type'] in SEITE and hasattr(s.flow, 'fortschritt'):   # FORTSCHRITT_V1
         try:
             aus['seite'] = s.flow.fortschritt(sid, [x[1].get('step_id') for x in s.vorher])
@@ -431,6 +438,10 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
                 f['leerbar'] = True
             if f['name'] in (getattr(s.flow, '_an_angenommen', None) or ()):   # ANGABE_FEHLT_V1: am Feld, nicht nur unter "Mehr dazu"
                 f['angenommen'] = True
+            if sid == 'anlage_entity' and f['name'] in (getattr(s.flow, 'frei', None) or ()):   # PV_KLAR_V1: was leer bleiben darf, sagt es am Feld
+                f['frei'] = True
+            if f['name'] in (getattr(s.flow, 'summe', None) or ()):
+                f['summe'] = True
         aus['felder'] = F
         try:
             _kurven_dazu(s.flow, F)
@@ -450,6 +461,7 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
             aus['kurz'] = getattr(s.flow, 'kurz', None) or []
             aus['heizt'] = _satz.ist_elektroheizung(getattr(s.flow, '_g', None))   # ELEKTROHEIZUNG_V1
         aus['regeln'] = bool(getattr(s.flow, 'regeln', False))   # FRIST_REGEL_V1: nimmt das Feld mehrere Zeiten?
+        aus['gleich_ok'] = sid == 'anlage_entity' and bool(getattr(s.flow, 'gleich_ok', False))   # PV_KLAR_V1
         aus['still'] = list(getattr(s.flow, 'still', None) or [])   # STILL_V1: belegt und f\u00fcr diese Wahl ohne Wirkung -- die Seite zeigt es nicht
         for f in F:
             if f['name'] in gr:
@@ -462,6 +474,10 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         aus['text'] = text('progress.%s' % r.get('progress_action')) or aus['text']
     elif r['type'] is FlowResultType.ABORT:
         aus.update(grund=r.get('reason'), titel='', text=text('abort.%s' % r.get('reason')) or r.get('reason'), ende=True, name=(ph or {}).get('name'))
+        if isinstance((ph or {}).get('werte'), str):   # PV_KLAR_V1
+            aus['werte'] = [x for x in ph['werte'].split(',') if x]
+            aus['tag_aus'] = tag_aus(hass, aus['werte'])
+        aus['dazu'] = (ph or {}).get('dazu') or ''   # HELFER_SAGEN_V1: auch ohne werte
     elif r['type'] is FlowResultType.CREATE_ENTRY:
         h = r.get('handys')   # ohne H\u00e4kchen gespeichert: sagen, was das heisst
         aus.update(ende=True, titel='', text=r.get('gespeichert') or 'Gespeichert.' if h is None else 'Gespeichert. Nachrichten gehen an: %s.' % _handys(h) if h else 'Gespeichert, ohne Handy. Nachrichten der App stehen dann nur in Home Assistant.')
@@ -559,6 +575,13 @@ async def _pv_heute(hass, KW):
     return a[2] if a and a[0] == k else None
 
 
+def tag_aus(hass, L):
+    """HELFER_SAGEN_V1: {Entity: {'name', 'satz', 'tag'}}, wo ein Helfer dieser Einrichtung den Wert bildet: wonach er heisst (was der Mensch gewaehlt hat) und was der Helfer tut."""
+    from . import helfer as _helfer
+    G = _helfer.grundlagen(hass) if L else {}
+    return {x: {'name': ' und '.join(_helfer.name(hass, y) for y in G[x]['aus']), 'satz': _helfer.satz(hass, G[x]), 'tag': G[x]['art'] == 'tag', 'aus': G[x]['aus']} for x in L if x in G}
+
+
 async def _haus(hass, dazu=None):
     """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
     from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk
@@ -568,9 +591,11 @@ async def _haus(hass, dazu=None):
     if S is None:
         return []
     st = await _op.standort_holen(hass)
+    roh_ = S['wahl']
     S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True, KAT=KAT)
+    S = _op.gerade_gilt(hass, S, roh_)   # PV_KLAR_V1
     f = _op.OptionenFlow()
-    f._an = {'KAT': KAT, 'S': S, 'ww_kessel': f._ww_kessel(S, st)}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
+    f._an = {'KAT': KAT, 'S': S, 'ww_kessel': f._ww_kessel(S, st), 'pv': (st.get('kennwerte') or {}).get('pv') if st.get('ok') and isinstance(st.get('kennwerte'), dict) else None}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
     R, teil = f._an_rollen()       # noqa: SLF001
     Z, H = _cf.zustaende(hass), {}
     for k in R:
@@ -582,6 +607,8 @@ async def _haus(hass, dazu=None):
         H.setdefault(p, {'platz': p, 'name': teil(k), 'werte': []})['werte'].append({
             'rolle': k, 'name': _kern.anzeige(KAT, k), 'ids': L, 'sensor': ', '.join(str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x) for x in L),
             **({'kurve': preis_kurve(Z, L[0])} if k == _kern.PREIS_ROLLE and L else {}),
+            'tag_aus': tag_aus(hass, L),   # HELFER_SAGEN_V1
+            **({'gesamt': [x for x, _l in _cf.zaehler_fragen(KAT, Z, k, L, L)]} if (KAT['eintraege'][k].get('hilfe') or {}).get('art') == 'zaehler_tag' else {}),   # PV_KLAR_V1
             'wert': ', '.join(_preis(Z, x) if k == 'preis.jetzt_eur_kwh' else str(_cf._wert_jetzt(Z, x) or '') for x in L[:3]), 'da': bool(L)})
     if dazu is not None and st.get('ok') and isinstance(st.get('kennwerte'), dict):   # TEILE_V1: dieselben Fragen wie "Angaben zum Haus"
         KW = st['kennwerte']

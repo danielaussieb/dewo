@@ -404,6 +404,7 @@ def ger_ha_reihen(b):
         if ATTR_SCHLANK:
             for k in HA_OHNE:
                 b.pop(k, None)
+        b.pop('verbrauch_an', None)   # VORHABEN_V1: ebenso
         b.pop('hk_aus', None)   # HK_AUS_ZEIGEN_V1: nur in der Plan-Datei (Leser zeitstrahl.py), immer
         if isinstance(b.get('gemeinsam'), dict):
             w_ = b['gemeinsam'].get('waerme'); b['gemeinsam'] = {k: v for k, v in b['gemeinsam'].items() if k in GEM_NACH_HA and v is not None}

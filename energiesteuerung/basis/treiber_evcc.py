@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis.treiber_evcc -- TREIBER_EVCC_V8 (27.12.2026, AUTO_FUEHRT_EVCC_V1; V6 23.12.2026, EVCC_NETZLADEN_V1: Wort laden = Modus charge, wenn evcc ihn fuer den Akku nennt; Ende am
+"""basis.treiber_evcc -- TREIBER_EVCC_V9 (28.12.2026, FAHRPLAN_V1; V8 27.12.2026, AUTO_FUEHRT_EVCC_V1; V6 23.12.2026, EVCC_NETZLADEN_V1: Wort laden = Modus charge, wenn evcc ihn fuer den Akku nennt; Ende am
 Ladeziel der Zeile; Schutzregeln Waermepumpe, Auto, Ladestand, Hausanschluss; AKKU_TEST_V1: Schalt-Test des Hausakkus). V5 (19.12.2026): Rahmen und
 Waerme-Ladepunkt; den Lademodus der Autos stellt nur evcc (AUTO_FUEHRT_EVCC_V1, 27.12.2026: der nie gestartete Weg EVCC_LADEPUNKTE_V1 ist ausgebaut);
 V4 (01.12.2026, Nacht-Auftrag 8, Buendel e3312f, NICHT_SCHARF_FRISCH_V1); V3 (EW2 par. 2, T2; Sitzung EW1-4,
@@ -71,6 +71,7 @@ Aufruf:
     UND Marker <ordner>/<stellweg>/SCHARF_OK UND Steller evcc am Standort; sonst Schatten ('wuerde schreiben'). rc 0 Ende, 2 Aufruf
     falsch, 3 ein anderer Treiber-Prozess laeuft schon (prozessweite Sperre).
 """
+import copy
 import errno
 import hashlib
 import fcntl
@@ -87,8 +88,9 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
+from basis import fahrplan   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V8'   # V8 (Paket 65, 27.12.2026): der nie gestartete Weg fuer den Lademodus der Autos ist ausgebaut (AUTO_FUEHRT_EVCC_V1), sonst wie V7. (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
+FASSUNG = 'TREIBER_EVCC_V9'   # V9 (Paket 66, 28.12.2026): Ladeplaene nach Fahrtagen (FAHRPLAN_V1). V8 (Paket 65, 27.12.2026): der nie gestartete Weg fuer den Lademodus der Autos ist ausgebaut (AUTO_FUEHRT_EVCC_V1), sonst wie V7. (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
 
 
 def evcc_kennung(url):
@@ -150,10 +152,10 @@ _URL = re.compile(r'^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?\Z')
 _NICHT_GESETZT = (None, '', 'unknown')
 
 
-def http_std(methode, url, timeout):
+def http_std(methode, url, timeout, inhalt=None):
     """-> (HTTP-Code, Text). Netzfehler werfen. timeout ist die GESAMTzeit der Anfrage (die Antwort wird in Stuecken gegen eine Uhr gelesen)."""
     ende = time.monotonic() + timeout
-    req = urllib.request.Request(url, method=methode)
+    req = urllib.request.Request(url, method=methode, data=None if inhalt is None else inhalt.encode('utf-8'), headers={} if inhalt is None else {'Content-Type': 'application/json'})
 
     def lies(r):
         teile = []
@@ -1046,7 +1048,7 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_
         zp = os.path.join(d, 'zustand.json')
         z, _g = rahmen.json_lesen(zp)
         # ZP-Nr. 4: Rahmen und Waerme haben in evcc keine Ablaufzeit -- unser Wert geht auch bei fehlendem Marker zurueck (nur eigene Werte)
-        ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and any(z[k_].get(f_) for f_ in ('wir', 'gesendet', 'preis', 'preis_weg')) for k_ in ('rahmen', 'waerme'))
+        ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and any(z[k_].get(f_) for f_ in ('wir', 'gesendet', 'preis', 'preis_weg', 'plaene')) for k_ in ('rahmen', 'waerme'))
         ohne_ablauf = ohne_ablauf or (isinstance(z, dict) and bool(z.get('evcc_modus')))   # AKKU_EVCC_APP_V1: auch der Akku gleich, nicht erst nach 60 s (Laden aus dem Netz)
         if ohne_ablauf and (sp.get('scharf_aufruf') or rueckzug) and sp.get('steller_passt') and (ns or not sp.get('marker')):
             ns = ns or 'Marker fehlt'
@@ -1115,6 +1117,8 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
             aus('FEHLER: %s' % g)
             return 2
         geraet.takt_s = float(takt)
+    if isinstance(geraet, EvccRahmen):   # FAHRPLAN_V1
+        geraet.auftrag = os.path.join(os.path.dirname(os.path.abspath(absicht or rahmen.absicht_std())), fahrplan.AUFTRAG)
     if isinstance(geraet, EvccWaerme):   # ERNEUERN_EVCC_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
     elif type(geraet) in (EvccRahmen, EvccGeraet):   # RAHMEN_WAECHTER_V1, AKKU_TEST_V1, ANSCHLUSS_LAST_V1
@@ -1165,6 +1169,11 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
             w = wer()
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
+            if type(geraet) is EvccRahmen:   # FAHRPLAN_V1
+                try:
+                    geraet.schatten = not (scharf and os.path.exists(os.path.join(geraet.ablage, rahmen.MARKER))) or rahmen.nicht_scharf_holen(name, w, geraet.anschluss_anlage) is not None
+                except Exception:
+                    geraet.schatten = True
             try:
                 e = rahmen.lauf(name, geraet, scharf, w, _schutzregeln(geraet) if SCHLEIFE_SCHUTZ else None, ordner, absicht, jetzt() if jetzt else None,
                                 {'treiber': 'evcc'})
@@ -1434,6 +1443,10 @@ PREIS_HAND_S = 6 * 3600.0   # aendert jemand die Grenze einer Wallbox von Hand, 
 PREIS_HALTEN_S = 1800.0    # so lange nach der letzten Rechnung bleibt die Grenze stehen, wenn eine ausfaellt: sonst ein neuer Wert hin und einer zurueck
 PREIS_WEG_S = 24 * 3600.0   # so lange wartet unser Eintrag auf einen Ladepunkt, den evcc nicht mehr nennt; danach gilt er als entfernt
 PREIS_NR = re.compile(r'[1-9][0-9]?')
+# FAHRPLAN_V1 (27.12.2026, doku BAU_2026-12-113): Zusatz fahrplaene -- die Ladeplaene der Autos in evcc nach Fahrtagen aussetzen und ergaenzen (Regeln: basis/fahrplan.py). Ohne diesen Zusatz
+# stellt der Treiber alles zurueck; aussetzen darf er nur, wenn der Waechter in Home Assistant es zuruecknehmen kann (plan PLAN_WAECHTER_V1 in waechter.json).
+FAHRPLAN = True   # Rueckweg: sed -i 's/^FAHRPLAN = True/FAHRPLAN = False/' basis/treiber_evcc.py (dann nimmt er nur noch zurueck, was er gestellt hat)
+PLAN_WAECHTER_FASSUNG = 'PLAN_WAECHTER_V1'
 
 
 def _pg_gleich(a, b):
@@ -1638,6 +1651,8 @@ class EvccRahmen(_Hausanschluss):
         self._pflicht_grund = None
         self._preis = ({}, None, {})   # PREISGRENZE_V1
         self._pziel = {}
+        self.schatten = False   # setzt schleife je Lauf: dieser Lauf stellt nichts
+        self._fz, self._fziel, self.auftrag = {}, {}, None   # FAHRPLAN_V1: Autos in evcc, was sich aendern muss, <verteiler>/fahrplan.json (setzt schleife)
         self._vor, self._vor_w = {}, 0.0   # ANSCHLUSS_RAHMEN_V1: {Ladepunkt: volle Ladeleistung}, dazu was schon laedt
 
     def speichern(self):
@@ -1662,8 +1677,8 @@ class EvccRahmen(_Hausanschluss):
         return j.get('result', j) if isinstance(j, dict) else {}
 
     def faehigkeiten(self):
-        return {'woerter': list(RAHMEN_WOERTER), 'zusaetze': ['reserve_w', 'prioritaet_soc', 'preisgrenzen'], 'auskunft': [],
-                'nicht_verfuegbar': ['Lademodus', 'Ladeziel', 'Ladeplan', 'bufferSoc']}
+        return {'woerter': list(RAHMEN_WOERTER), 'zusaetze': ['reserve_w', 'prioritaet_soc', 'preisgrenzen', 'fahrplaene'], 'auskunft': [],
+                'nicht_verfuegbar': ['Lademodus', 'Ladeziel', 'bufferSoc']}
 
     def pruefe(self, wort, zusatz):
         if wort not in RAHMEN_WOERTER:
@@ -1678,6 +1693,8 @@ class EvccRahmen(_Hausanschluss):
             if not isinstance(pg, dict) or not all(PREIS_NR.fullmatch(str(k)) and isinstance(e, dict) and e.get('wort') in ('laden', 'nicht', 'egal')
                                                    and (e['wort'] != 'laden' or _zahl(e.get('eur'))) for k, e in pg.items()):
                 return 'Zusatz preisgrenzen: je Ladepunkt laden (mit eur), nicht oder egal'
+            if not isinstance(z.get('fahrplaene', False), bool):   # FAHRPLAN_V1
+                return 'Zusatz fahrplaene: ja oder nein'
         return None
 
     def lesen(self, zustand):
@@ -1733,6 +1750,9 @@ class EvccRahmen(_Hausanschluss):
         hp_ = preis_abgleich(z, self._preis[0], luecke, self.uhr())
         if hp_:
             hinweise.append('%s: die App laesst diese Wallbox %.0f h in Ruhe' % (hp_, PREIS_HAND_S / 3600.0))
+        self._fz = fahrplan.fahrzeuge(st)   # FAHRPLAN_V1
+        if isinstance(z.get('plaene'), dict) and fahrplan.abgleich(self._fz, z['plaene'], self._jetzt(), fahrplan.ort(), luecke):
+            hinweise.append('Ladeplan in evcc von Hand geaendert: er gilt, bis seine Zeit vorbei ist')
         zweiter = fremd_wiederholt(z, self.uhr, bool(hand))   # FREMD_WIEDERHOLT_V1
         if optimierer_stellt(st):
             zweiter = 'evcc-Optimierer an (optimizer/optimizerAutomatic)'
@@ -1831,16 +1851,75 @@ class EvccRahmen(_Hausanschluss):
                 return {}
         return preis_ziele(z, self._preis[0], self._preis[1], W)
 
+    def _jetzt(self):
+        return rahmen._dt.datetime.fromtimestamp(self.uhr()).astimezone()
+
+    def _plan_ziele(self, soll, zustand):
+        """FAHRPLAN_V1: was an den Ladeplaenen zu tun ist. Ohne Zeile rahmen, ohne Zusatz, ausgeschaltet oder ohne Waechter: alles zurueck. Was ausgesetzt werden soll, wird zuerst angesagt."""
+        z, t = zustand['rahmen'], self._jetzt()
+        z.pop('ohne_plan_waechter', None)
+        W = {}
+        if soll.get('wort') == 'rahmen' and FAHRPLAN and type(self) is EvccRahmen:
+            a_ = fahrplan.lesen(self.auftrag) if dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {})).get('fahrplaene') is True and self.auftrag else {}
+            W = fahrplan.tage(a_, t) if fahrplan.anpassen(a_) else {}
+            if W:   # KEIN_AUTO_V1: spaeter als anderes Geraet angekreuzt -> wie ohne Signal, Ausgesetztes geht zurueck
+                kein = fahrplan.kein_auto(os.path.dirname(self.auftrag))
+                W = {k: x for k, x in W.items() if k not in kein}
+        if not W and not z.get('plaene'):
+            return {}
+        w_t = self.uhr()
+        if W and RAHMEN_WAECHTER_PFLICHT and self.ablage:
+            ok_w, g_ = rahmen_waechter_frisch(os.path.dirname(self.ablage), self.uhr(), plan=True)
+            w_t = waechter_stand(os.path.dirname(self.ablage)) if ok_w else None
+            if not ok_w:
+                W, z['ohne_plan_waechter'] = {}, g_
+        elif W:
+            w_t = float('inf')   # Tests ohne Ablage
+        Z = z.setdefault('plaene', {})
+        D = fahrplan.ziele(self._fz, W, Z, t, fahrplan.ort())
+        if self.schatten:   # ohne Schalten auch nichts ansagen: der Waechter in Home Assistant hielte sonst einen von Hand ausgeschalteten Plan fuer unseren
+            if fahrplan.unangesagt(Z):
+                self.speichern()
+            Z = copy.deepcopy(Z)
+            fahrplan.ansagen(self._fz, D, Z, t, fahrplan.ort())
+            if not z['plaene']:
+                z.pop('plaene')
+            return fahrplan.reif(D, Z, float('inf'))
+        if fahrplan.ansagen(self._fz, D, Z, t, fahrplan.ort()):
+            self.speichern()
+        D = fahrplan.reif(D, Z, w_t)
+        if not Z:
+            z.pop('plaene', None)
+        return D
+
+    def _plaene_schreiben(self, soll, ist, zustand):
+        if self.schatten:   # gerade erst umgeschaltet: nichts davon ist angesagt
+            return {'ok': False, 'gesendet': False, 'text': '', 'fehler': 'Ladeplaene erst im naechsten Lauf'}
+        z = zustand.setdefault('rahmen', {})
+        Z, nr = z.setdefault('plaene', {}), dict((k, i) for i, k in enumerate(sorted(self._fz), 1))
+
+        def http(m, u, b):
+            return self.http(m, u, self._rest()) if b is None else self.http(m, u, self._rest(), b)
+        gut, fehler = [], []
+        for k, feld, vor, wert, f in fahrplan.schreiben(self._fziel, Z, http, self._state, self.speichern, self.url):
+            (fehler if f else gut).append('Ladeplan Auto %d: %s' % (nr[k], f or 'angepasst'))   # nie der Name und nie, ob gefahren wird: das hier landet im Protokoll
+            self.gestellt.append({'ziel': 'Auto %d' % nr[k], 'feld': 'ladeplan', 'vorher': None, 'gesetzt': 'angepasst', 'fehler': f})
+        if not Z:
+            z.pop('plaene', None)
+        self.speichern()
+        return {'ok': not fehler, 'gesendet': bool(gut), 'text': ', '.join(gut), 'fehler': ' . '.join(fehler) or None}
+
     def abweichung(self, soll, ist, zustand):
         self._ziel = self._ziele(soll, ist, zustand)
         self._pziel = self._preis_ziele(soll, zustand)
+        self._fziel = self._plan_ziele(soll, zustand)
         self._roh = dict(ist.get('roh') or {})
-        return bool(self._ziel or self._pziel)
+        return bool(self._ziel or self._pziel or self._fziel)
 
     def schreiben(self, soll, ist, zustand):
-        """erst Reserve und Vorfahrt, dann die Preisgrenzen; jede Haelfte steht fuer sich"""
+        """erst Reserve und Vorfahrt, dann die Preisgrenzen, dann die Ladeplaene; jeder Teil steht fuer sich"""
         self.gestellt = []   # STELLJOURNAL_V1
-        R_ = [f(soll, ist, zustand) for f, z_ in ((self._werte_schreiben, self._ziel), (self._preise_schreiben, self._pziel)) if z_]
+        R_ = [f(soll, ist, zustand) for f, z_ in ((self._werte_schreiben, self._ziel), (self._preise_schreiben, self._pziel), (self._plaene_schreiben, self._fziel)) if z_]
         return {'ok': all(r['ok'] for r in R_), 'gesendet': any(r['gesendet'] for r in R_), 'text': ', '.join(r['text'] for r in R_ if r['text']), 'fehler': ' . '.join(r['fehler'] for r in R_ if r['fehler']) or None}
 
     def _preise_schreiben(self, soll, ist, zustand):
@@ -1886,9 +1965,10 @@ class EvccRahmen(_Hausanschluss):
         self._vor = {}
         z, ist = zustand.get('rahmen') or {}, getattr(self, '_ist', None)
         self._ziel, self._pziel = {}, preis_ziele(z, self._preis[0], self._preis[1], {}) if z.get('preis') else {}
+        self._fziel = self._plan_ziele({'wort': 'frei'}, zustand) if z.get('plaene') else {}   # FAHRPLAN_V1
         if STOPP_ZURUECK and not pause and ist is not None and isinstance(z.get('wir'), dict):
             self._ziel, self._roh = self._ziele({'wort': 'frei'}, {'roh': ist}, zustand), ist
-        return self.schreiben({'wort': 'frei'}, {}, zustand) if self._ziel or self._pziel else None
+        return self.schreiben({'wort': 'frei'}, {}, zustand) if self._ziel or self._pziel or self._fziel else None
 
     def _werte_schreiben(self, soll, ist, zustand):
         z = zustand.setdefault('rahmen', {})
@@ -1931,6 +2011,7 @@ class EvccRahmen(_Hausanschluss):
             ist, L_ = rahmen_lage(st), preis_lage(st)[0]
             falsch = ['%s steht auf %.0f statt %.0f' % (k, ist[k], v) for k, v in sorted(self._ziel.items()) if abs(ist[k] - round(v)) >= 0.5]
             falsch += ['Preisgrenze %s steht auf %s statt %s' % (nr, L_.get(nr), v) for nr, v in sorted(self._pziel.items()) if not _pg_gleich(L_.get(nr), v)]
+            falsch += fahrplan.falsch(fahrplan.fahrzeuge(st), self._fziel)   # FAHRPLAN_V1
             if not falsch:
                 return {'ok': True, 'hinweise': []}
             if self.mono() - t0 >= LP_NACHLAUF_S:
@@ -1957,6 +2038,14 @@ class EvccRahmen(_Hausanschluss):
         return {'vorher': {'residual': float(v_['residual']), 'prio': float(v_['prio'])}} if _rahmen_gleich(ist, t_['gesendet']) else None
 
     def beenden(self, zustand):
+        """der Rueckzug raeumt auch im Lauf ohne Schalten am echten Merkzettel auf, nicht an der Kopie aus _plan_ziele"""
+        alt, self.schatten = self.schatten, False
+        try:
+            return self._beenden(zustand)
+        finally:
+            self.schatten = alt
+
+    def _beenden(self, zustand):
         """geordnetes Ende: haben WIR gestellt, zurueck auf die Werte des Menschen"""
         if RAHMEN_APP and ERNEUERN_EVCC and self.ablage:   # Zweitpruefer 3: waehrend des Stellweg-Tests auch kein Rueckzug -- der Test setzt selbst zurueck
             from basis import treiber_entity as te_
@@ -1968,7 +2057,7 @@ class EvccRahmen(_Hausanschluss):
             # ZP-Nr. 7: Antwort verloren -- erst lesen (erkennt unseren Wert); RAHMEN_TEST_SPUR_V1: ebenso die Spur eines abgebrochenen Tests
             self.lesen(zustand)
             z = zustand.get('rahmen') or {}
-        if (not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict)) and not z.get('preis') and not z.get('preis_weg'):
+        if (not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict)) and not z.get('preis') and not z.get('preis_weg') and not z.get('plaene'):
             return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
         st = self._state()
         ist = {'roh': rahmen_lage(st)}
@@ -1976,15 +2065,25 @@ class EvccRahmen(_Hausanschluss):
         preis_zuordnen(z, self._preis[0], self._preis[2], self.uhr())
         preis_abgleich(z, self._preis[0], False, self.uhr())
         self._pziel = self._preis_ziele({'wort': 'frei'}, zustand)
+        self._fz = fahrplan.fahrzeuge(st)   # FAHRPLAN_V1
+        fahrplan.abgleich(self._fz, z.get('plaene') or {}, self._jetzt(), fahrplan.ort())
+        self._fziel = self._plan_ziele({'wort': 'frei'}, zustand)
         self._ziel = self._ziele({'wort': 'frei'}, ist, zustand)
         self._roh = ist['roh']
-        if not self._ziel and not self._pziel:
+        if not self._ziel and not self._pziel and not self._fziel:
             _wir_setzen(z, None, self.uhr())
             w = {'ok': True, 'gesendet': False, 'text': 'steht schon auf den Werten des Menschen'}
         else:
             w = self.schreiben({'wort': 'frei'}, ist, zustand)
         if w['ok'] and (z.get('preis') or z.get('preis_weg')):   # evcc startet noch und nennt den Ladepunkt nicht: im naechsten Lauf noch einmal
             w = dict(w, ok=False, fehler='evcc nennt Ladepunkt %s nicht, die Preisgrenze ist noch nicht zurueckgenommen' % ', '.join(sorted(dict(z.get('preis') or {}, **(z.get('preis_weg') or {})))))
+        if w['ok'] and z.get('plaene') and fahrplan.offen(z['plaene'], self.uhr()):
+            w = dict(w, ok=False, fehler='evcc nennt ein Auto nicht, sein Ladeplan ist noch nicht wieder eingeschaltet')
+        elif w['ok'] and z.get('plaene') is not None:   # ein einmaliger Plan vergeht von selbst; der ausgesetzte eines Autos, das evcc nicht mehr nennt, bleibt gemerkt
+            z['plaene'] = {k: x for k, x in z['plaene'].items() if fahrplan.offen({k: x})}
+            if not z['plaene']:
+                z.pop('plaene')
+            self.speichern()
         return w
 
 
@@ -2908,9 +3007,9 @@ WAECHTER_FASSUNG = 'WAERME_WAECHTER_V1'
 WAERME_LUECKE_S = 300.0   # WAERME_LUECKE_V1 (Zweitpruefer 8): lief der Treiber so lange nicht, war ein off danach der Waechter, kein Mensch
 
 
-def rahmen_waechter_frisch(ordner, jetzt, preis=False):
+def rahmen_waechter_frisch(ordner, jetzt, preis=False, plan=False):
     """RAHMEN_WAECHTER_V1: -> (frisch, grund). waechter_frisch und dazu rahmen RAHMEN_WAECHTER_V1 in waechter.json (nur eine Integration, deren Waechter
-    auch den Rahmen zuruecknimmt); preis: dazu preis PREIS_WAECHTER_V1 (PREISGRENZE_V1). Wirft nie."""
+    auch den Rahmen zuruecknimmt); preis: dazu preis PREIS_WAECHTER_V1 (PREISGRENZE_V1); plan: dazu plan PLAN_WAECHTER_V1 (FAHRPLAN_V1). Wirft nie."""
     ok, g = waechter_frisch(ordner, jetzt)
     if not ok:
         return False, g
@@ -2921,6 +3020,8 @@ def rahmen_waechter_frisch(ordner, jetzt, preis=False):
             return False, 'der Waechter in Home Assistant nimmt den Rahmen nicht zurueck (Integration zu alt)'
         if preis and d.get('preis') != PREIS_WAECHTER_FASSUNG:
             return False, 'der Waechter in Home Assistant nimmt die Preisgrenze nicht zurueck (Integration zu alt)'
+        if plan and d.get('plan') != PLAN_WAECHTER_FASSUNG:
+            return False, 'der Waechter in Home Assistant schaltet ausgesetzte Ladeplaene nicht wieder ein (Integration zu alt)'
         return True, None
     except Exception as e:   # noqa: BLE001
         return False, 'waechter.json unlesbar (%s)' % type(e).__name__
@@ -5039,6 +5140,118 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     n_ = EvccRahmen('http://127.0.0.1:7070')
     chk('R19c kaputter Zusatz -> abgelehnt', all(n_.pruefe('rahmen', {'reserve_w': 0, 'preisgrenzen': x}) for x in ([], {'0': {'wort': 'nicht'}}, {'1': {'wort': 'x'}}, {'1': {'wort': 'laden', 'eur': None}}, {'1/mode': {'wort': 'nicht'}}, {'1': {'wort': 'laden', 'eur': 'x'}}))
         and n_.pruefe('rahmen', {'reserve_w': 0, 'preisgrenzen': pg(w2='egal')}) is None)
+    # R27 FAHRPLAN_V1: ein Ladeplan in evcc wird an einem freien Tag ausgesetzt und danach wieder eingeschaltet (Regeln: Selbsttest von basis/fahrplan.py)
+    tag_ = lambda n_: rahmen._dt.datetime.fromtimestamp(t.timestamp() + 86400 * n_, fahrplan.ort())
+    zl_ = lambda an_=True: {'weekdays': [(tag_(1).weekday() + 1) % 7], 'time': '07:00', 'soc': 80, 'active': an_}
+
+    def fabsicht(F, wort='rahmen', **kw):
+        rahmen.atomar(os.path.join(tmp, fahrplan.AUFTRAG), dict({'fassung': fahrplan.DATEI_FASSUNG, 'stand': rahmen.iso(t), 'anpassen': True, 'autos': F or {}}, **kw))
+        z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=2)), 'wort': wort, 'zusatz': dict({'reserve_w': 0}, **({'fahrplaene': True} if F is not None else {}))}
+        rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V167', 'stand': rahmen.iso(t), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {'evcc_rahmen': {'platz': 'auto', 'status': 'OK', 'zeilen': [z]}}})
+
+    def fneu(plan=PLAN_WAECHTER_FASSUNG):
+        f, g, o = pneu()
+        g.auftrag = os.path.join(tmp, fahrplan.AUFTRAG)
+        f.t = t.timestamp()   # die Regeln rechnen mit Wochentagen
+        f.st['vehicles'], h_, seit_ = {'auto_x': {'repeatingPlans': [zl_()], 'plan': None}}, f.http, f.t
+
+        def http(m_, u_, t_, b_=None):
+            if m_ == 'POST' and u_.endswith('/api/vehicles/auto_x/plan/repeating'):
+                f.st['vehicles']['auto_x']['repeatingPlans'] = json.loads(b_)
+                f.post.append(('wochenplan', [x['active'] for x in json.loads(b_)]))
+                return 200, b_
+            if m_ == 'POST' and '/api/vehicles/auto_x/plan/soc/' in u_:
+                f.st['vehicles']['auto_x']['plan'] = {'soc': int(u_.split('/')[-2]), 'time': u_.split('/')[-1]}
+                f.post.append(('einmal', int(u_.split('/')[-2])))
+                return 200, json.dumps(f.st['vehicles']['auto_x']['plan'])
+            return h_(m_, u_, t_)
+        f.http = g.http = http
+        wach(f, o, **({'plan': plan} if plan else {}))
+
+        def weiter(s=60.0):   # ein Lauf, danach meldet sich der Waechter
+            e = lauf(g, o, dt_s=f.t - seit_)
+            f.t += s
+            wach(f, o, **({'plan': plan} if plan else {}))
+            return e
+        return f, g, o, weiter
+    frei_, faehrt_ = ({'auto_x': {'tage': {tag_(1).date().isoformat(): b_}}} for b_ in (False, True))
+    f, g, o, weiter = fneu()
+    fabsicht(frei_)
+    weiter()
+    chk('R27 zuerst angesagt, noch nichts geschrieben (%s)' % zst(o).get('plaene'), f.post == [] and zst(o)['plaene']['auto_x']['aus'])
+    e = weiter()
+    chk('R27a danach ausgesetzt, zurueckgelesen (%s, %s)' % (f.post, e.get('status')), f.post == [('wochenplan', [False])] and str(e.get('status')).startswith('OK'))
+    with open(os.path.join(o, 'evcc_rahmen', sj_.DATEI), encoding='utf-8') as fh_:
+        J_ = [x_ for x_ in map(json.loads, fh_) if x_.get('feld') == 'ladeplan']
+    chk('R27b im Tagebuch und im Kanal ohne den Namen des Autos: %s' % sj_.satz(J_), len(J_) == 1 and 'auto_x' not in json.dumps([J_, e]) and 'Ladeplan' in sj_.satz(J_))
+    weiter()
+    chk('R27c steht -> nichts mehr', len(f.post) == 1)
+    fabsicht(None)
+    weiter()
+    chk('R27d ohne den Zusatz wieder an (%s)' % f.post, f.post[1:] == [('wochenplan', [True])] and not zst(o).get('plaene'))
+    f, g, o, weiter = fneu()
+    fabsicht(frei_)
+    weiter()
+    weiter()
+    kp_ = os.path.join(tmp, 'evcc_geraete.json')
+    rahmen.atomar(kp_, {'fassung': 'EVCC_GERAETE_V1', 'geraete': {'auto_x': {'name': 'M\u00e4her', 'um': '', 'von': ''}}})
+    fabsicht(frei_)
+    weiter()
+    weiter()
+    chk('R27k als anderes Geraet angekreuzt: der Ladeplan ist wieder an und bleibt es (%s)' % f.post, f.post == [('wochenplan', [False]), ('wochenplan', [True])] and not zst(o).get('plaene'))
+    os.unlink(kp_)
+    for was_, tu_ in (('frei', lambda: fabsicht(None, 'frei')), ('beenden', None), ('Marker weg', None)):
+        f, g, o, weiter = fneu()
+        fabsicht(frei_)
+        weiter(); weiter()
+        if tu_:
+            tu_(); weiter()
+        elif was_ == 'beenden':
+            rahmen.beenden('evcc_rahmen', g, True, sw, o, t, anlage_mod=_Ohne())
+        else:
+            normal_bei_nicht_scharf('evcc_rahmen', g, o, {'status': 'SCHATTEN', 'sperre': {'scharf_aufruf': True, 'steller_passt': True, 'marker': False}})
+        chk('R27e %s -> wieder an (%s)' % (was_, f.post), f.post == [('wochenplan', [False]), ('wochenplan', [True])])
+    f, g, o, weiter = fneu(plan=None)
+    fabsicht(frei_)
+    weiter(); weiter()
+    chk('R27f ohne Waechter, der es zuruecknimmt, bleibt der Ladeplan (%s)' % zst(o).get('ohne_plan_waechter'), f.post == [] and zst(o).get('ohne_plan_waechter'))
+    f, g, o, weiter = fneu()
+    f.st['vehicles']['auto_x']['repeatingPlans'] = [dict(zl_(), weekdays=[(tag_(3).weekday() + 1) % 7])]
+    fabsicht(faehrt_)
+    e = weiter()
+    chk('R27g faehrt ohne Plan -> ein einmaliger (%s, %s)' % (f.post, e.get('status')), f.post == [('einmal', 80)] and str(e.get('status')).startswith('OK'))
+    f, g, o, weiter = fneu()   # ein Lauf ohne Schalten sagt nichts an
+    fabsicht(frei_)
+    weiter()
+    a_ = bool(zst(o).get('plaene'))
+    g.schatten = True
+    e = [weiter(), weiter()][1]
+    chk('R27l ohne Schalten nichts angesagt, auch die alte Ansage faellt weg, nichts gesendet (%s, %s)' % (zst(o).get('plaene'), f.post), a_ and not zst(o).get('plaene') and f.post == [])
+    g.schatten = False
+    weiter(), weiter()
+    g.schatten = True
+    weiter()
+    s_ = zst(o)['plaene']['auto_x']['aus']
+    fabsicht(None)
+    g.schatten = False
+    weiter()
+    chk('R27m schon ausgesetzt bleibt gemerkt und kommt zurueck (%s)' % f.post, s_ and f.post == [('wochenplan', [False]), ('wochenplan', [True])] and not zst(o).get('plaene'))
+    f, g, o, weiter = fneu()   # evcc nimmt das Aussetzen nicht an, dann ohne Schalten: der Rueckzug raeumt auf, die Hand bleibt
+    fabsicht(frei_)
+    h_n = g.http
+    g.http = lambda m_, u_, t_, b_=None: (500, '') if u_.endswith('/plan/repeating') else h_n(m_, u_, t_, b_)
+    weiter(), weiter()
+    g.http, g.schatten = h_n, True
+    z_ = json.load(open(os.path.join(o, 'evcc_rahmen', 'zustand.json')))
+    v_ = bool(z_['rahmen'].get('plaene'))
+    e = g.beenden(z_)
+    chk('R27n nie angekommen, dann Rueckzug ohne Schalten: Merkzettel leer (%s, %s)' % (e, f.post), v_ and e['ok'] and not z_['rahmen'].get('plaene') and g.schatten is True and f.post == [])
+    chk('R27h kaputter Zusatz -> abgelehnt', all(n_.pruefe('rahmen', {'reserve_w': 0, 'fahrplaene': x}) for x in ([], 1, 'ja')) and n_.pruefe('rahmen', {'reserve_w': 0, 'fahrplaene': True}) is None)
+    for was_, kw_ in (('Schalter aus', {'anpassen': False}), ('Signal zu alt', {'stand': rahmen.iso(t - rahmen._dt.timedelta(hours=2))}), ('fremde Datei', {'fassung': 'x'})):
+        f, g, o, weiter = fneu()
+        fabsicht(frei_, **kw_)
+        weiter(); weiter()
+        chk('R27i %s -> evcc bleibt, wie es ist (%s)' % (was_, f.post), f.post == [])
     # R25 (zweite Runde 24.12.): Marker weg oder nicht_scharf, ohne dass Reserve oder Vorfahrt gestellt waeren
     for was_, sp_ in (('Marker weg', {'marker': False}), ('nicht scharf', {'marker': True, 'nicht_scharf': 'Nur zeigen'})):
         f, g, o = pneu(mensch=0.10)
@@ -5214,6 +5427,7 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
             if an_:
                 chk('R17 einmal im App-Lauf -> Rahmen gesetzt, kein Beenden (%s, %s)' % (f.st['residualPower'], aus_),
                     f.st['residualPower'] == 2800.0 and any('ohne Beenden' in x for x in aus_))
+                chk('R17d mit Marker und scharf sagt der Lauf Ladeplaene an', g.schatten is False)
             else:
                 chk('R17b Schalter aus -> einmal beendet, zurueck auf den Menschen (%s)' % f.st['residualPower'], f.st['residualPower'] == 300.0)
             if an_:   # R17c Rueckzug (--einmal --rueckzug ohne --scharf, Marker weg): unser Rahmen geht zurueck auf den Menschen
@@ -5228,6 +5442,7 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
                     rahmen.lauf = alt_l
                 chk('R17c Rueckzug ohne scharf -> zurueck auf 300 W / 20 %% (%s)' % ((f.st['residualPower'], f.st['prioritySoc']),),
                     f.st['residualPower'] == 300.0 and f.st['prioritySoc'] == 20.0)
+                chk('R17e ohne scharf oder Marker nicht', g.schatten is True)
         finally:
             RAHMEN_APP = alt_ra
     # R18 RAHMEN_APP_V1 Stellweg-Test mit Sperre und Bericht (steller eigen); die Sperre haelt den Treiber an

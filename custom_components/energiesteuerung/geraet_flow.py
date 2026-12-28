@@ -61,7 +61,7 @@ from homeassistant.helpers import selector
 
 from homeassistant.exceptions import HomeAssistantError
 
-from . import kern as _kern, programm as _prog
+from . import kacheln, kern as _kern, programm as _prog
 from .basis import anlage as _anlage, geraet_satz as _satz
 from .entwurf import INTEGRATION_VERSION, ziel_ordner
 from .gesicht import ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, VON_MAX, anzeige_lesen, motor_befehl, nutzer_name, schutz_befehl, standort_holen
@@ -2525,6 +2525,9 @@ class AssistentMixin:
         from . import kern as _kern
         st = await standort_holen(self.hass)
         L, self._griffe = vorhandene(st, getattr(k, 'data', None), _satz.name_klar), stellwege_griffe(st, _kern.griff_teil)
+        for x in (await self.hass.async_add_executor_job(kacheln.lesen, self.hass.config.path(*kacheln.DATEI)))[0]:   # KACHEL_SCHALTER_V1: was der Mensch auf einer Kachel schaltet, stellt nicht zugleich die App
+            if x.get('schalter'):
+                self._griffe.append({'id': 'kachel:' + x['id'], 'name': 'deine Kachel \u201e%s\u201c' % x['name'], 'block': {'schalten': {'entity': x['schalter']}}})
         ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN) and 'elektroboiler' not in dict(art_wahl(self._V0))   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
         return [x for x in L if x['block'] is not None or x['platz'] != 'heizstab' or not ohne]
 

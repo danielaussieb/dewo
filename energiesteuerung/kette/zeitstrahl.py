@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """zeitstrahl.py -- ZEITSTRAHL_V4 (07.10.2026; V1 06.10.2026). Daten fuer die View 'zeitachse' (Blick 2, blick2.py BLICK2_V6).
 
-Betreiber 06.10.: Blick 2 hatte drei Diagramme mit drei Zeitachsen, zehn Linien je Legende, die Einspeisung bestimmte die Skala.
-Neu EINE Achse -24 h .. jetzt .. +48 h. Dieses Skript fuegt Messung (HA-Verlauf, 15-min-Mittel) und Plan (juengste
-~/verteiler/plan_*.json, Viertel) zu einer Reihe je Groesse zusammen und schreibt sie nach sensor.zeitstrahl (POST /api/states).
-Kompakt: kW x 10, % und kWh als ganze Zahlen, Schalter als 0/1-Zeichenkette -- eine Zeichenkette je Reihe, < 15.500 B.
-
-Reihen (Ist bis jetzt, danach Plan): pv, haus (Grundlast), ger (Plug-Geraete; Plan: erwartete Geraete), wp, auto, bez
-(Netzbezug), soc (Akku %), res (Reserve % = Untergrenze der WP), puf (Pufferinhalt kWh); Schalter wp (Verdichter bzw.
-Plan wp_an), sg4 (nur Ist), sol (Solar), holz, peak (Plan: wartet auf Mittag).
-Haus = PV + Netz + Akku-Entladung - WP - Geraete - Auto - Heizstab (nie unter 0) -- die eine Hausbilanz wie im Anlagenbild.
+MESSUNG_WEG_V1 (V20, 28.12.2026, Altlasten): der gemessene Teil (Verlauf von gut zwanzig Entities je Lauf, Reihen i_* und p_* am
+sensor.zeitstrahl) ist weg -- er war fuer das alte Dashboard, das es seit Paket 65 nicht mehr gibt. Die Seite liest den Verlauf selbst; dieses
+Skript schreibt nur noch den Plan der Seite (plan_anzeige.json) und den Sensor mit Stand, Status und Fehler (Leser: Waechter). Was unten zu den
+Fassungen V2 bis V10 ueber i_*, p_* und die Messung steht, ist Geschichte.
 Akku % im Plan = soc_kWh / (nutzbar x entlade_faktor) wie VERTEILER kap_plan.
 
   . ~/.wp_env && ~/wp/bin/python -B ~/zeitstrahl.py            Trockenlauf: rechnen und zeigen
@@ -74,7 +69,7 @@ Rueckfall; quelle = attr.decke_quelle), leer = 0 kWh (der Bezug von puffer.inhal
 (die Seite zeigt dann kWh wie bisher). sensor.zeitstrahl und plan_reihen unveraendert (Byte fuer Byte wie V11).
 Wirft nie im --apply-Lauf: Fehler -> sensor.zeitstrahl Zustand FEHLER mit Grund (die Karte zeigt ihn). rc 0 ok, 1 Fehler.
 """
-import csv, datetime as dt, glob, io, json, os, re, sys, urllib.parse
+import csv, datetime as dt, glob, io, json, os, re, sys
 
 sys.path.append(os.path.expanduser('~'))
 from basis import ha as basis_ha, zugang  # noqa: E402
@@ -90,60 +85,15 @@ def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V19'   # V19 GEPLANT_V1 (23.12.2026): plan_anzeige.json traegt die eine Liste alles Eingeplanten (Feld geplant, basis/geplant.py). V18 ZEITSTRAHL_KLAR_V1 (22.12.2026): plan_anzeige.json traegt zusaetzlich die Plan-Reihen akku_leistung (kW, > 0 gibt ab, < 0 laedt; aus akku_aus - akku_ein) und einspeisung (kW, aus export) sowie preis_geschaetzt_ab (ab da gibt es keinen Boersenpreis, der Plan rechnet mit einer Annahme); sensor.zeitstrahl sonst Byte fuer Byte wie V17. V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V20'   # V20 MESSUNG_WEG_V1 (28.12.2026): ohne den gemessenen Teil des alten Dashboards. V19 GEPLANT_V1 (23.12.2026): plan_anzeige.json traegt die eine Liste alles Eingeplanten (Feld geplant, basis/geplant.py). V18 ZEITSTRAHL_KLAR_V1 (22.12.2026): plan_anzeige.json traegt zusaetzlich die Plan-Reihen akku_leistung (kW, > 0 gibt ab, < 0 laedt; aus akku_aus - akku_ein) und einspeisung (kW, aus export) sowie preis_geschaetzt_ab (ab da gibt es keinen Boersenpreis, der Plan rechnet mit einer Annahme); sensor.zeitstrahl sonst Byte fuer Byte wie V17. V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
-SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
+SCHRITT = 900                 # ein Viertel
 VOR_H = 24
-ATTR_MAX = 15500              # Recorder-Grenze 16384, dieselbe Marge wie der Verteiler
-def _verbraucher():   # VERBRAUCHER_LISTE_V1 (V8): die Geraete mit Leistung = die Dinge der Art verbraucher mit Rolle w, in der Reihenfolge des Standorts
-    """-> (((entity, kurz), ...), fehler | None). kurz = Kennwert kurz (ein Zeichen), sonst der erste Buchstabe der Ding-id. Ein fehlerhafter
-    Standort (dinge wirft) -> keine Geraete und der Fehler (Attribut verbraucher_fehler) -- nie still."""
-    try:
-        r = []
-        for d in basis_anlage.dinge('verbraucher'):
-            w = (d.get('rollen') or {}).get('w')
-            if isinstance(w, str) and w:
-                k = (d.get('kennwerte') or {}).get('kurz')
-                r.append((w, k if isinstance(k, str) and len(k) == 1 else str(d['id'])[:1].upper()))
-        return tuple(r), None
-    except Exception as e:
-        return (), ('FEHLER: Verbraucher nicht lesbar (%s)' % e)[:160]
-_VB, VB_FEHLER = _verbraucher()
-GERAETE = tuple(e for e, _k in _VB)
-E_PV, E_NETZ, E_WP, E_BAT, E_OHM = (_rolle('pv.w'), _rolle('netz.w'), _rolle('wp.leistung_gemessen_w'),
-                                    _rolle('akku.w_evcc'), _rolle('heizstab.w'))
-E_AUTO = _rolle('auto.w')   # kW (evcc), alle anderen W
-E_SOC, E_RES, E_PUF = _rolle('akku.soc'), _rolle('akku.floor_wp'), _rolle('puffer.inhalt_kwh')
-E_SG4, E_VERD, E_SOL, E_HOLZ = _rolle('wp.sg4'), _rolle('wp.verdichter'), _rolle('solar.pumpe_an'), _rolle('holz.brennt')
-E_PREIS = _rolle('preis.jetzt_eur_kwh')   # V3: EUR/kWh (Tibber), wie blick2 V4
-E_HKH, E_HKN = _rolle('hk.pumpe'), _rolle('ng.pumpe')
-E_TA = _rolle('aussen.kessel_c')
 E_WPLAN = _rolle('aus.waermeplan_48h')   # V3: zeiten + t_aussen (Stunde); V4: + solar_brutto_kwh (Stunde)
-def _zusatz_abgabe():   # PV_OHNE_ZUSATZAKKU_V1 (V10)
-    """-> (entity der Rolle d2.batterie_w | None, Grund | None). Nur wenn der Standort die Rolle d2.batterie_w (Zusatzakku, > 0 gibt ab)
-    UND ein Ding am Platz pv_zusatzakku hat: dann speist der Zusatzakku ueber den Wechselrichter seiner PV ins Haus, und pv.w (Summe aller
-    PV) enthaelt seine Abgabe. Sonst keine Korrektur (wie V9). Ein unlesbarer Standort -> keine Korrektur mit Grund (nie still falsch)."""
-    try:
-        if not basis_anlage.hat_platz('pv_zusatzakku'):
-            return None, 'kein Ding am Platz pv_zusatzakku'
-        return basis_anlage.ent('d2.batterie_w'), None
-    except basis_anlage.RolleFehlt:
-        return None, 'keine Rolle d2.batterie_w'
-    except Exception as e:   # noqa: BLE001
-        return None, ('Standort nicht lesbar (%s)' % e)[:120]
-E_D2, D2_GRUND = _zusatz_abgabe()   # PV_OHNE_ZUSATZAKKU_V1
 BM_LOG = os.path.expanduser('~/byd_manager/log.csv')   # V3: ein Lauf je Viertel (2-59/15), was geschrieben wurde
 LOG_TAIL_B = 600000   # V3: nur das Ende der Datei lesen (26 h x 4 Laeufe x ~1 kB)
 AK_FENSTER = re.compile(r'(DISCHARGE_MAX|CHARGE_MAX) P=(\d+)')
 PLAN_MAX_ALTER_S = 7200   # V3 (Pruefer): ein Plan aelter als 2 h -> FEHLER statt einer leeren Zukunft
-ALLE = [E_PV, E_NETZ, E_WP, E_BAT, E_OHM, E_AUTO, E_SOC, E_RES, E_PUF, E_SG4, E_VERD, E_SOL, E_HOLZ] + list(GERAETE) + [E_PREIS, E_HKH, E_HKN, E_TA]
-if E_D2:   # PV_OHNE_ZUSATZAKKU_V1: nur am Standort mit Zusatzakku hinter dem PV-Wechselrichter (sonst liest der Verlauf wie V9)
-    ALLE.append(E_D2)
-KURZ = dict(_VB)   # V2: je Geraet ein Buchstabe; VERBRAUCHER_LISTE_V1 (V8): aus dem Kennwert kurz (Referenzstandort: G T W X R wie V7)
-GRUND = (('Peak', 'P'), ('Reserve in den Akku', 'A'), ('Akku unter Floor', 'A'), ('Akku fuer', 'A'), ('Puffer an der Decke', 'V'),
-         ('Platz bis Ziel', 'V'), ('Puffer ueber', 'V'), ('Startrahmen', 'V'), ('unten ', 'V'), ('Ziel unten', 'V'), ('Pause', 'Z'),
-         ('Auto', 'K'), ('kein Waermebedarf', 'S'), ('Optimierer: nicht jetzt', 'O'), ('kein Ueberschuss', 'U'), ('Ueberschuss ', 'U'),
-         ('Aufnahme nicht', 'U'), ('Tier 2 wartet', 'U'), ('Warmwasser ', 'V'))   # WW_AUS_PUFFER_V1 (V156): die Waermepumpe heizt gerade nur fuers Duschwasser, und das ist warm
 PLAN_GLOB = os.path.expanduser('~/verteiler/plan_*.json')
 
 
@@ -164,74 +114,6 @@ def zahl(s):
         return 1.0 if s in ('on', 'Ein') else (0.0 if s in ('off', 'Aus') else None)   # V3: ETA-Pumpen 'Ein'/'Aus'
 
 
-def raster_mittel(punkte, a, b, schritt):
-    """punkte [(epoch, wert|None)] sortiert -> zeitgewichtete Mittel je Raster [a, b). Luecke ohne Wert -> None."""
-    out = []; j = 0; cur = None
-    for t in range(a, b, schritt):
-        while j < len(punkte) and punkte[j][0] <= t:
-            cur = punkte[j][1]; j += 1
-        s = 0.0; w = 0.0; last_t = t; v = cur; k = j
-        while k < len(punkte) and punkte[k][0] < t + schritt:
-            if v is not None:
-                s += v * (punkte[k][0] - last_t); w += punkte[k][0] - last_t
-            last_t = punkte[k][0]; v = punkte[k][1]; k += 1
-        if v is not None:
-            s += v * (t + schritt - last_t); w += t + schritt - last_t
-        out.append(s / w if w > 0 else None)
-    return out
-
-
-def abgabe_abziehen(pv, bat, d2_w):   # PV_OHNE_ZUSATZAKKU_V1 (V10)
-    """pv, bat in kW, d2_w = Leistung der Batterie des Zusatzakkus in W (> 0 gibt ab) oder None (tot) -> (pv, bat). Abgabe = max(0, d2_w);
-    PV = max(0, pv - Abgabe); was abgezogen wurde, zaehlt zur Akku-Leistung (pv + bat bleibt gleich -> Haus gleich). Tot oder keine Abgabe: unveraendert."""
-    if d2_w is None or d2_w <= 0:
-        return pv, bat
-    neu = max(0.0, pv - d2_w * .001)
-    return neu, bat + (pv - neu)
-
-
-PREIS_EINHEIT = True   # PREIS_EINHEIT_V1 (V16). Rueckweg: sed -i 's/^PREIS_EINHEIT = True/PREIS_EINHEIT = False/' ~/zeitstrahl.py -- dann wie V15 (unter 3 mal 100)
-_PREIS_EINHEIT = [None]   # PREIS_EINHEIT_V1: unit_of_measurement der Preis-Entity, je Lauf einmal gelesen (lauf); None = unbekannt
-
-
-def preis_ct(pr, einheit=None):
-    """PREIS_EINHEIT_V1: Preis der Rolle preis.jetzt_eur_kwh -> ct/kWh. Zuerst nach der Einheit der Entity (ct/Cent: bleibt; EUR/€: mal 100);
-    ohne Einheit die Gegenprobe: zwischen -3 und 3 ist es EUR (mal 100), sonst ct -- wie vt_02 preis_wert (V15 nahm jede Zahl unter 3, auch -10 ct)."""
-    if not PREIS_EINHEIT:
-        return pr * 100.0 if pr < 3.0 else pr
-    u = str(einheit or '').lower().replace(' ', '')
-    if 'ct' in u or 'cent' in u:
-        return pr
-    if 'eur' in u or '\u20ac' in u:
-        return pr * 100.0
-    return pr * 100.0 if -3.0 < pr < 3.0 else pr
-
-
-def messung(hist, a, b, d2='standort'):
-    """hist {entity: [(epoch, wert)]} -> Reihen je SCHRITT von a bis b (Ist). V10 d2: entity der Rolle d2.batterie_w (Vorgabe: die des Standorts, E_D2) oder None."""
-    d2 = E_D2 if d2 == 'standort' else d2   # PV_OHNE_ZUSATZAKKU_V1
-    M = {e: raster_mittel([(t, zahl(v)) for t, v in hist.get(e, [])], a, b, SCHRITT) for e in ALLE + ([d2] if d2 and d2 not in ALLE else [])}
-    n = len(M[E_PV]); R = {k: [] for k in ('pv', 'haus', 'ger', 'wp', 'auto', 'bez', 'soc', 'res', 'puf', 'wp_an', 'sg4', 'sol', 'holz', 'gd',
-                                          'ct', 'hh', 'hn', 'ta')}
-    g = lambda e, i, f=1.0: (M[e][i] or 0.0) * f
-    for i in range(n):
-        pv, netz, bat, wp = g(E_PV, i, .001), g(E_NETZ, i, .001), g(E_BAT, i, .001), g(E_WP, i, .001)
-        pv_h, bat_h = pv, bat   # PV_OHNE_ZUSATZAKKU_V1: Haus aus PV + Akku vor der Korrektur -- dieselbe Summe, Bit fuer Bit wie V9
-        if d2:   # PV_OHNE_ZUSATZAKKU_V1: die Abgabe des Zusatzakkus ist keine PV (pv.w enthaelt sie ueber den Balkon-Wechselrichter); sie zaehlt zur Akku-Leistung
-            pv, bat = abgabe_abziehen(pv, bat, M[d2][i])
-        ger = sum(g(e, i, .001) for e in GERAETE); auto = g(E_AUTO, i); ohm = g(E_OHM, i, .001)
-        haus = max(0.0, max(0.0, pv_h + netz + bat_h) - wp - ger - auto - ohm)
-        R['gd'].append(''.join(c for e, c in KURZ.items() if (M[e][i] or 0.0) > 50.0))
-        pr = M[E_PREIS][i]
-        R['ct'].append(None if pr is None else preis_ct(pr, _PREIS_EINHEIT[0]))   # V3: EUR/kWh -> ct (ct bleibt ct); PREIS_EINHEIT_V1: nach der Einheit der Entity
-        R['hh'].append(M[E_HKH][i]); R['hn'].append(M[E_HKN][i]); R['ta'].append(M[E_TA][i])
-        for k, v in (('pv', pv), ('haus', haus), ('ger', ger), ('wp', wp), ('auto', auto), ('bez', max(0.0, netz)),
-                     ('soc', M[E_SOC][i]), ('res', M[E_RES][i]), ('puf', M[E_PUF][i]),
-                     ('wp_an', M[E_VERD][i]), ('sg4', M[E_SG4][i]), ('sol', M[E_SOL][i]), ('holz', M[E_HOLZ][i])):
-            R[k].append(v)
-    return R
-
-
 def brennt_laut_plan(ab_plan, ab_max, z):
     """V7 ZS_ABBRAND_V1: brennt der laufende Abbrand im Viertel z (iso) laut Waermeplan? In der angebrochenen letzten Stunde nur die Viertel
     vor ihrem Ende (Anteil = kWh der Stunde / ab_max)."""
@@ -243,45 +125,31 @@ def brennt_laut_plan(ab_plan, ab_max, z):
     return (dt.datetime.fromisoformat(z).minute // 15) * 0.25 < a_ / ab_max - 1e-9
 
 
-def plan_reihen(P, kap_nutzbar, ta_plan=None, sol_plan=None, ab_plan=None, ab_max=None):
+def plan_reihen(P, kap_nutzbar, sol_plan=None, ab_plan=None, ab_max=None):
     """V4: sol_plan = Funktion iso-Viertel -> Kollektor brutto kWh der Stunde (None: kein Wert) oder None. V7: ab_plan/ab_max = der laufende
     Abbrand laut Waermeplan (brennt_laut_plan)."""
-    Rp = P['reihen']; A = P.get('attr') or {}; gw = P.get('grund_wp') or []
+    Rp = P['reihen']; A = P.get('attr') or {}
     ct = P.get('preis_ct') or []; ctq = P.get('preis_quelle') or []
-    kap = kap_nutzbar * float(A.get('entlade_faktor') or 1.0)
+    kap = kap_nutzbar * float(A.get('entlade_faktor') or 1.0) if kap_nutzbar else None   # ohne Groesse des Hausakkus keine Akku-Kurve
     if A.get('akku_blind') and not any(Rp['soc']): kap = None   # AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve im Plan (sonst stuende dort 0 %)
-    n = len(P['zeiten']); R = {k: [] for k in ('pv', 'haus', 'ger', 'wp', 'auto', 'bez', 'soc', 'res', 'puf', 'wp_an', 'sol', 'holz', 'peak', 'gr',
-                                               'ct', 'ctq', 'ta', 'solw', 'solq', 'ww')}
+    n = len(P['zeiten']); R = {k: [] for k in ('pv', 'haus', 'ger', 'wp', 'auto', 'bez', 'soc', 'res', 'puf', 'wp_an', 'sol', 'holz', 'ct', 'ctq', 'ww')}
     erw = Rp.get('erwartet') or [0.0] * n
     for i in range(n):
         for k, v in (('pv', Rp['pv'][i] * 4), ('haus', max(0.0, (Rp['haushalt'][i] - erw[i]) * 4)), ('ger', erw[i] * 4),
                      ('wp', Rp['wp_el'][i] * 4), ('auto', (Rp.get('auto') or [0.0] * n)[i] * 4), ('bez', Rp['netz'][i] * 4),
                      ('soc', Rp['soc'][i] / kap * 100.0 if kap else None), ('res', Rp['floor_eff'][i] / kap * 100.0 if kap else None),
                      ('puf', Rp['puffer'][i]), ('wp_an', Rp['wp_an'][i]),
-                     ('holz', 1 if (Rp['holz'][i] > 0.01 or brennt_laut_plan(ab_plan, ab_max, P['zeiten'][i])) else 0),
-                     ('peak', 1 if str(gw[i] if i < len(gw) else '').startswith('Peak') else 0)):
+                     ('holz', 1 if (Rp['holz'][i] > 0.01 or brennt_laut_plan(ab_plan, ab_max, P['zeiten'][i])) else 0)):
             R[k].append(v)
         netto = Rp['solar'][i] > 0.05   # Zufluss in den Puffer laut Plan (kWh im Viertel)
         sb = sol_plan(P['zeiten'][i]) if sol_plan else None   # V4: Kollektor brutto, kWh in der Stunde des Viertels
         sol = netto or (sb is not None and sb / 4.0 > 0.05)
-        R['sol'].append(1 if sol else 0); R['solw'].append(1 if (sol and not netto) else 0); R['solq'].append(0 if sb is None else 1)
-        g_ = str(gw[i] if i < len(gw) else '')
-        R['gr'].append('L' if Rp['wp_an'][i] else next((c for m, c in GRUND if m in g_), '-'))
+        R['sol'].append(1 if sol else 0)
         R['ct'].append(ct[i] if i < len(ct) and isinstance(ct[i], (int, float)) else None)
         _ww = Rp.get('ww_c')   # WW_SPUR_V1 (V15): das Warmwasser im Plan (Grad C), nur wo der Verteiler die Reihe liefert
         R['ww'].append(round(float(_ww[i]), 1) if isinstance(_ww, list) and i < len(_ww) and isinstance(_ww[i], (int, float)) else None)
         R['ctq'].append(1 if (i < len(ctq) and ctq[i] in ('heute', 'morgen', 'spaeter')) else 0)
-        R['ta'].append(ta_plan(P['zeiten'][i]) if ta_plan else None)
     return R, kap
-
-
-def kodiere(werte, f):
-    """Zahlen -> 'a,b,c' (x f, ganzzahlig; None -> leer)."""
-    return ','.join('' if v is None else str(int(round(v * f))) for v in werte)
-
-
-def bits(werte):
-    return ''.join('-' if v is None else ('1' if v > 0.5 else '0') for v in werte)
 
 
 def aus_waermeplan(wpl, feld):
@@ -296,38 +164,6 @@ def aus_waermeplan(wpl, feld):
         except (TypeError, ValueError):
             pass
     return lambda iso: tab.get(int(dt.datetime.fromisoformat(iso).timestamp()) // 3600)
-
-
-def hk_aus_spannen(roh):
-    """V6 ZS_HK_AUS_V1: Plan-Attribut hk_aus [[ab, bis), ...] (iso) -> [(ab, bis)] epoch; kaputte Spannen fallen weg (dort wie V5)."""
-    s = []
-    for x in roh if isinstance(roh, list) else []:
-        try:
-            s.append((dt.datetime.fromisoformat(x[0]).timestamp(), dt.datetime.fromisoformat(x[1]).timestamp()))
-        except (TypeError, ValueError, IndexError, KeyError, AttributeError):
-            pass
-    return s
-
-
-def im_aus(sp, z):
-    """V6: liegt das Viertel z (iso) in einer Spanne [ab, bis)?"""
-    t = dt.datetime.fromisoformat(z).timestamp()
-    return any(a <= t < b for a, b in sp)
-
-
-def ta_aus_waermeplan(wpl):
-    """V3: Aussentemperatur C der Stunde, die das Viertel enthaelt."""
-    return aus_waermeplan(wpl, 't_aussen')
-
-
-def prognose_ist(P_alt, a, n):
-    """V3: die PV-Erwartung (kW) eines aelteren Plans fuer die Messstrecke a .. a + n Viertel; fehlt ein Viertel -> None."""
-    if not P_alt:
-        return [None] * n, None
-    tab = {}
-    for z, v in zip(P_alt['zeiten'], P_alt['reihen']['pv']):
-        tab[int(dt.datetime.fromisoformat(z).timestamp())] = v * 4.0
-    return [tab.get(a + i * SCHRITT) for i in range(n)], P_alt.get('stand')
 
 
 def ak_zeile(betrieb, wuerde, geschrieben):
@@ -403,7 +239,7 @@ def plan_mit_waerme(P, kap_nutzbar, wpl):
         except (TypeError, ValueError):
             pass
     ab_max = max(_abz) if _abz and max(_abz) > 0.05 else None
-    return plan_reihen(P, kap_nutzbar, ta_aus_waermeplan(wpl), sb, ab, ab_max)
+    return plan_reihen(P, kap_nutzbar, sb, ab, ab_max)
 
 
 # ---- V9 PLAN_ANZEIGE_V1: der Plan fuer die Seite Strom + Waerme (Motor /api/v1/plan) ----
@@ -500,11 +336,11 @@ def halten_weit(P, grenze, alt_min):
     return plan, 'z4b_viertel %d + halten.liste %d Viertel' % (len(g4), len(dazu))
 
 
-def akku_halten_feld(ak, att, P):   # AKKU_HALTEN_WEIT_V1 (V11): das Feld akku_halten aus Protokoll, Sensor-Attributen (a, b, grenze, n_ist, plan_alt_min) und Plan-Datei
+def akku_halten_feld(ak, att, P):   # AKKU_HALTEN_WEIT_V1 (V11): das Feld akku_halten aus Protokoll, Sensor-Attributen (a, b, grenze, plan_alt_min) und Plan-Datei
     pw, pq = halten_weit(P, att.get('grenze'), att.get('plan_alt_min'))
     if ak and str(ak[3]).startswith('FEHLT') and not os.path.exists(BM_LOG) and pa_fremd():   # DASHBOARD_SCHEMA_V1: das Protokoll gibt es nur am Referenzstandort
         ak = tuple(ak[:3]) + ('OK: ohne Protokoll an diesem Standort',)
-    return pa_akku_halten(ak, att['a'], att['b'], pw, att['n_ist'], pq)
+    return pa_akku_halten(ak, att['a'], att['b'], pw, None, pq)
 
 
 def pa_zeile(zeilen, t):
@@ -816,6 +652,10 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         roh['urlaub'] = dict(A_['urlaub'], warmwasser=isinstance(A_.get('warmwasser'), dict))
         if isinstance(roh['urlaub'].get('geraete'), list):   # Namen, wie sie ueberall auf der Seite stehen
             roh['urlaub']['geraete'] = [[name_klar(x[0])] + list(x[1:]) for x in roh['urlaub']['geraete'] if isinstance(x, (list, tuple)) and x]
+    if isinstance(A_.get('verbrauch_an'), list):   # VORHABEN_V1: was von "Grosser Verbrauch geplant" im Plan steht
+        roh['verbrauch'] = A_['verbrauch_an']
+    if isinstance(A_.get('wp_netz'), dict) and A_['wp_netz'].get('aktiv'):   # VORHABEN_V1: was der Plan aus "Kein Holz bis" macht
+        roh['holzpause'] = dict({k: A_['wp_netz'].get(k) for k in ('aktiv', 'bis', 'reicht', 'luecke_ab', 'kwh_48h')}, wp=not dinge or any(isinstance(d_, dict) and d_.get('platz') == 'waermepumpe' for d_ in dinge))
     if isinstance(A_.get('warmwasser_karte'), list):   # WW_KARTE_V1 (Paket 58): die Karte Warmwasser zeigt je Geraet Verlauf, Laeufe, Legionellen und den gelernten Verbrauch
         N_ = {str(d_.get('id')): d_.get('name') or d_.get('text') for d_ in dinge or [] if isinstance(d_, dict)}
         roh['wasser'] = [dict(x, name=N_.get(str(x.get('ding'))) or x.get('name') or name_klar(str(x.get('ding')))) for x in A_['warmwasser_karte'] if isinstance(x, dict)]
@@ -851,178 +691,50 @@ def pa_schreiben(d, pfad=None):
     os.replace(tmp, pfad)
 
 
-def bauen(hist, P, kap_nutzbar, jetzt, P_alt=None, wpl=None, ak=None, d2='standort'):
-    """-> Attribute fuer sensor.zeitstrahl. Rein (Selbsttest ohne HA). ak = akku_protokoll(...) fuer [a, b) oder None. V10 d2 wie messung."""
-    b = int(jetzt.timestamp()) // SCHRITT * SCHRITT; a = b - VOR_H * 3600
-    I = messung(hist, a, b, d2)
-    sb = aus_waermeplan(wpl, 'solar_brutto_kwh')   # V4
-    Pl, kap = plan_mit_waerme(P, kap_nutzbar, wpl)   # V9: eine Stelle fuer bauen() und plan_anzeige()
+def bauen(P, jetzt, ak=None):
+    """-> Attribute fuer sensor.zeitstrahl. Rein (Selbsttest ohne HA). ak = akku_protokoll(...) oder None."""
+    b = int(jetzt.timestamp()) // SCHRITT * SCHRITT
     q0 = int(dt.datetime.fromisoformat(P['zeiten'][0]).timestamp())
-    alt_min = None
-    k0 = max(0, (b - q0) // 900)   # Plan ab dem Viertel, das die Messung nicht mehr deckt
-    if b - q0 > PLAN_MAX_ALTER_S:   # Zweitpruefung: nur die Messung zeigen, der Kopf sagt wie alt
-        alt_min = (b - q0) // 60; k0 = len(Pl['pv'])
+    alt_min = (b - q0) // 60 if b - q0 > PLAN_MAX_ALTER_S else None   # aelter: der Sensor sagt wie alt, die Seite zeigt keinen Plan
     A = P.get('attr') or {}
     att = {'version': VERSION, 'stand': jetzt.astimezone().isoformat(timespec='minutes'), 'plan_stand': P.get('stand'),
-           'a': a, 'b': b, 'q': b if alt_min else q0 + k0 * 900, 'schritt': SCHRITT, 'n_ist': len(I['pv']), 'n_plan': len(Pl['pv']) - k0,
-           'plan_alt_min': alt_min,
-           'decke': A.get('decke_kwh'), 'ziel': round(A['deckel_kwh'] / kap * 100.0, 1) if kap and A.get('deckel_kwh') else None,
-           'wp_start': A.get('wp_start_um'),
-           'friendly_name': 'Zeitstrahl', 'icon': 'mdi:chart-timeline-variant-shimmer'}
-    for k, f in (('pv', 10), ('haus', 10), ('ger', 10), ('wp', 10), ('auto', 10), ('bez', 10), ('soc', 1), ('res', 1), ('puf', 1)):
-        att['i_' + k] = kodiere(I[k], f); att['p_' + k] = kodiere(Pl[k][k0:], f)
-    for k in ('wp_an', 'sol', 'holz'):
-        att['i_' + k] = bits(I[k]); att['p_' + k] = bits(Pl[k][k0:])
-    att['i_sg4'] = bits(I['sg4']); att['p_peak'] = bits(Pl['peak'][k0:])
-    att['p_solw'] = bits(Pl['solw'][k0:])   # V4: Kollektor liefert laut Plan, der Puffer bekommt nichts (erst Warmwasser)
-    nq = len(Pl['solq'][k0:])
-    att['sol_quelle'] = ('brutto %d/%d' % (sum(Pl['solq'][k0:]), nq) if sb else
-                         'netto: ' + ('Waermeplan nicht gelesen' if not wpl else 'Waermeplan ohne solar_brutto_kwh'))
-    att['i_gd'] = ','.join(I['gd']); att['p_gr'] = ''.join(Pl['gr'][k0:])   # V2
-    att['i_ct'] = kodiere(I['ct'], 1); att['p_ct'] = kodiere(Pl['ct'][k0:], 1); att['p_ctq'] = bits(Pl['ctq'][k0:])   # V3
-    n_i = len(I['pv']); ak = ak or (['?'] * (n_i + 1), [None] * (n_i + 1), [None] * (n_i + 1), 'FEHLT: nicht gelesen')
-    att['i_ak'] = ''.join(ak[0][:n_i]); att['i_akw'] = kodiere(ak[1][:n_i], 1); att['i_dr'] = kodiere(ak[2][:n_i], 1); att['ak_status'] = ak[3]   # V3
-    att['ak_b'] = [ak[0][n_i], ak[1][n_i]] if len(ak[0]) > n_i else None   # das laufende Viertel b laut Protokoll (Lauf um b+2)
-    if VB_FEHLER:   # VERBRAUCHER_LISTE_V1 (V8): der Fehlerkanal der Verbraucher-Liste (das Attribut gibt es nur dann)
-        att['verbraucher_fehler'] = VB_FEHLER
-    att['grenze'] = []
-    ok_ = grenze_gilt(A, alt_min)   # AKKU_HALTEN_WEIT_V1 (V11): dieselbe Bedingung an einer Stelle (rechnet wie V10)
+           'a': b - VOR_H * 3600, 'b': b, 'schritt': SCHRITT, 'plan_alt_min': alt_min, 'ak_status': ak[3] if ak else 'FEHLT: nicht gelesen',
+           'grenze': [], 'friendly_name': 'Zeitstrahl', 'icon': 'mdi:chart-timeline-variant-shimmer'}
+    ok_ = grenze_gilt(A, alt_min)   # AKKU_HALTEN_WEIT_V1 (V11): dieselbe Bedingung an einer Stelle
     for z in (A.get('z4b_viertel') or [])[:4] if ok_ else []:   # V3: die Entlade-Grenze des Plans, nur wo der Manager sie nehmen wuerde
         try:
             if z.get('grenze_w') is not None:
                 att['grenze'].append([int(dt.datetime.fromisoformat(z['t']).timestamp()), int(round(float(z['grenze_w'])))])
         except (TypeError, ValueError, KeyError):
             pass
-    att['i_hh'] = bits(I['hh']); att['i_hn'] = bits(I['hn'])
-    hp_, np_ = aus_waermeplan(wpl, 'hk_pumpe'), aus_waermeplan(wpl, 'ng_pumpe')   # V5 ZS_PUMPE_V1: Heizkreise laut Waermeplan, '-' ohne Feld
-    zp_ = P['zeiten'][k0:]
-    sp_ = hk_aus_spannen(A.get('hk_aus'))   # V6 ZS_HK_AUS_V1: abgesenkt steht der Hauskreis (Verteiler), sonst der Waermeplan
-    att['p_hh'] = bits([0.0 if sp_ and im_aus(sp_, z) else (hp_(z) if hp_ else None) for z in zp_]); att['p_hn'] = bits([np_(z) if np_ else None for z in zp_])
-    att['i_ta'] = kodiere(I['ta'], 1); att['p_ta'] = kodiere(Pl['ta'][k0:], 1)
-    pvp, pst = prognose_ist(P_alt, a, len(I['pv']))
-    att['i_pvp'] = kodiere(pvp, 10); att['pvp_stand'] = pst
-    att['erw'] = []
-    for r in ((A.get('haushalt') or {}).get('reserve') or [])[:12]:   # V2: [Geraet, Start, kWh, %]
-        try:
-            att['erw'].append([str(r[0])[:20], int(dt.datetime.fromisoformat(r[1]).timestamp()), round(float(r[2]), 2), int(r[3])])
-        except Exception:
-            pass
     return att
 
 
-def solar_ab(att, tz=None):
-    """V4: fuer den Trockenlauf -- ab wann der Plan den Kollektor liefern laesst und ab wann der Puffer etwas bekommt (der Streifen
-    bis V3). Zeit lokal, mit Wochentag, wenn nicht am Tag des Laufs."""
-    ps, pw = str(att.get('p_sol') or ''), str(att.get('p_solw') or '')
-    d0 = dt.datetime.fromtimestamp(att['b'], tz).date()
-
-    def zeit(j):
-        if j is None:
-            return '-'
-        t = dt.datetime.fromtimestamp(att['q'] + j * SCHRITT, tz)
-        return t.strftime('%H:%M') if t.date() == d0 else '%s %s' % (('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[t.weekday()], t.strftime('%H:%M'))
-    j1 = next((j for j, c in enumerate(ps) if c == '1'), None)
-    j2 = next((j for j, c in enumerate(ps) if c == '1' and not (j < len(pw) and pw[j] == '1')), None)
-    return 'Kollektor ab %s, Puffer ab %s' % (zeit(j1), zeit(j2))
-
-
-def groesse(att):
-    return len(json.dumps(att, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
-
-
-VERZICHTBAR = ('p_solw', 'i_dr', 'i_ta', 'p_ta', 'i_pvp', 'erw', 'p_hn', 'p_hh')   # V3: in dieser Reihenfolge (das Unwichtigste zuerst), bevor die Karte auf FEHLER geht; V4 + p_solw
-
-
-def schlank(att, grenze=ATTR_MAX):
-    """V3 (Pruefer): ueber der Grenze erst die verzichtbaren Felder weglassen (sichtbar in 'gekuerzt'), dann FEHLER."""
-    weg = []
-    for k in VERZICHTBAR:
-        if groesse(att) <= grenze:
-            break
-        if k in att:
-            att.pop(k); weg.append(k); att['gekuerzt'] = weg   # zaehlt bei der naechsten Messung schon mit
-    return att
-
-
-def geraet_faktor(e):
-    """MESSUNG_KW_V1 (24.12.2026): Faktor nach W aus der Einheit der Entity; unlesbar -> 1 (wie bisher). Bis dahin fehlte ein Geraet mit einem Sensor in kW im Zeitstrahl."""
-    try:
-        u = ((ha('/api/states/' + e) or {}).get('attributes') or {}).get('unit_of_measurement')
-    except Exception:   # noqa: BLE001
-        return 1.0
-    return {'kW': 1000.0, 'MW': 1000000.0}.get(u.strip(), 1.0) if isinstance(u, str) else 1.0
-
-
-def verlauf(a, b):
-    q = urllib.parse.urlencode({'filter_entity_id': ','.join(ALLE), 'end_time': dt.datetime.fromtimestamp(b, dt.timezone.utc).isoformat(),
-                                'significant_changes_only': '0', 'minimal_response': '1', 'no_attributes': '1'})
-    H = ha('/api/history/period/' + urllib.parse.quote(dt.datetime.fromtimestamp(a, dt.timezone.utc).isoformat()) + '?' + q) or []
-    out = {}
-    for L in H:
-        if not L:
-            continue
-        e = L[0]['entity_id']
-        out[e] = [(dt.datetime.fromisoformat(x['last_changed'].replace('Z', '+00:00')).timestamp(), x['state']) for x in L]   # V3: roh
-    for e in GERAETE:   # MESSUNG_KW_V1: der Verlauf kommt ohne Einheit; ein Geraet darf in kW zaehlen
-        f = geraet_faktor(e) if e in out else 1.0
-        if f != 1.0:
-            out[e] = [(t, s if zahl(s) is None else zahl(s) * f) for t, s in out[e]]
-    return basis_anlage.umkehren_reihen(out)   # UMKEHREN_V1 (ANLAGE_V8): umgekehrte Messwandler des Standorts -- hier, wo die Werte hereinkommen
-
-
-def waehle_plaene(dateien, b):
-    """V3 (Pruefer): [(pfad, mtime)] -> (neuester, alter). Nach mtime statt Dateiname (die doppelte Stunde am 25.10. sortiert
-    nach Namen falsch). Alter = der juengste, der vor dem Anfang der Messstrecke geschrieben wurde, sonst der aelteste."""
-    if not dateien:
-        return None, None
-    nach = sorted(dateien, key=lambda x: x[1])
-    vor = [p for p, m in nach if m <= b - VOR_H * 3600]
-    return nach[-1][0], (vor[-1] if vor else nach[0][0])
+def neuester_plan(dateien):
+    """[(pfad, mtime)] -> der neueste nach mtime statt Dateiname (die doppelte Stunde am 25.10. sortiert nach Namen falsch) oder None."""
+    return max(dateien, key=lambda x: x[1])[0] if dateien else None
 
 
 def lauf(apply):
     jetzt = dt.datetime.now(dt.timezone.utc)
     try:
         b = int(jetzt.timestamp()) // SCHRITT * SCHRITT
-        neu, alt = waehle_plaene([(p, os.path.getmtime(p)) for p in glob.glob(PLAN_GLOB)], b)
+        neu = neuester_plan([(p, os.path.getmtime(p)) for p in glob.glob(PLAN_GLOB)])
         if not neu:
             raise RuntimeError('keine Plan-Datei in ~/verteiler')
         P = json.load(open(neu))
-        kap = basis_anlage.akku_kap(lambda e: zahl((ha('/api/states/' + e) or {}).get('state')), 19.68)   # REGLER_ANGABE_V1: Angabe des Standorts > Regler
-        try:   # PREIS_EINHEIT_V1: die Einheit der Preis-Entity (fehlt sie oder ist sie unlesbar: die Gegenprobe in preis_ct)
-            _PREIS_EINHEIT[0] = ((ha('/api/states/' + E_PREIS) or {}).get('attributes') or {}).get('unit_of_measurement') if E_PREIS else None
-        except Exception:
-            _PREIS_EINHEIT[0] = None
-        hist = verlauf(b - VOR_H * 3600 - 3600, b)   # eine Stunde Vorlauf: der Zustand am Rasteranfang
-        try:
-            P_alt = json.load(open(alt)) if alt and alt != neu else None   # V3: Prognose gegen Ist
-        except Exception:
-            P_alt = None
+        kap = basis_anlage.akku_kap(lambda e: zahl((ha('/api/states/' + e) or {}).get('state')))   # REGLER_ANGABE_V1: Angabe des Standorts > Regler
         try:
             wpl = (ha('/api/states/' + E_WPLAN) or {}).get('attributes')
         except Exception:
             wpl = None
         ak = akku_protokoll(BM_LOG, *ak_fenster(b))   # V3: was der byd_manager je Viertel geschrieben hat, dazu das laufende
-        att = schlank(bauen(hist, P, kap, jetzt, P_alt, wpl, ak))
-        g = groesse(att)
-        if g > ATTR_MAX:
-            raise RuntimeError('Attribute %d B > %d' % (g, ATTR_MAX))
+        att = bauen(P, jetzt, ak)
         st = 'OK'
         if '--cron' not in sys.argv:
-            print('%s . %s . Ist %d, Plan %d Viertel (%s, Prognose %s) . Akku-Protokoll %s (gehalten %d, frei %d, unbekannt %d) . Solar %s, liefert %d, erst WW %d Viertel . %d B%s' % (
-                  VERSION, att['stand'], att['n_ist'], att['n_plan'], os.path.basename(neu) + (' ALT %d min, nur Messung' % att['plan_alt_min'] if att.get('plan_alt_min') else ''),
-                  os.path.basename(alt) if P_alt else '-', att['ak_status'],
-                  sum(c in 'PKH' for c in att['i_ak']), att['i_ak'].count('-'), att['i_ak'].count('?'), att.get('sol_quelle'),
-                  att['p_sol'].count('1'), att.get('p_solw', '').count('1'), g,
-                  (' . gekuerzt: ' + ','.join(att['gekuerzt'])) if att.get('gekuerzt') else ''))
-            print('    Holz laut Plan je Viertel ab jetzt (V7, mit laufendem Abbrand): %s' % att.get('p_holz', '')[:48])
-            print('    PV ohne Abgabe des Zusatzakkus (V10 PV_OHNE_ZUSATZAKKU_V1): %s' % ('an (Rolle d2.batterie_w)' if E_D2 else 'aus: %s' % D2_GRUND))
-            pw_, pq_ = halten_weit(P, att.get('grenze'), att.get('plan_alt_min'))   # AKKU_HALTEN_WEIT_V1 (V11): wirft nie
-            print('    Akku haelt im Plan (V11 AKKU_HALTEN_WEIT_V1): %d Viertel, %s' % (len(pw_), pq_))
-            try:   # nur Anzeige: wirft nie in den Lauf
-                print('    Solar laut Plan: %s' % solar_ab(att))
-            except Exception as e_:
-                print('    Solar laut Plan: nicht lesbar (%s: %s)' % (type(e_).__name__, e_))
+            pw_, pq_ = halten_weit(P, att['grenze'], att['plan_alt_min'])   # wirft nie
+            print('%s . %s . %s%s . Akku-Protokoll %s . Akku haelt im Plan: %d Viertel, %s' % (VERSION, att['stand'], os.path.basename(neu),
+                  ' ALT %d min' % att['plan_alt_min'] if att['plan_alt_min'] else '', att['ak_status'], len(pw_), pq_))
     except Exception as e:
         st, att = 'FEHLER', {'version': VERSION, 'stand': jetzt.astimezone().isoformat(timespec='minutes'),
                              'fehler': ('%s: %s' % (type(e).__name__, e))[:200], 'friendly_name': 'Zeitstrahl'}
@@ -1075,28 +787,6 @@ def selftest():
     jetzt = dt.datetime(2026, 10, 6, 20, 52, tzinfo=TZ)
     b = int(jetzt.timestamp()) // SCHRITT * SCHRITT; a = b - VOR_H * 3600
     iso = lambda t: dt.datetime.fromtimestamp(t, TZ).isoformat(timespec='minutes')
-    sp = lambda txt, j: txt.split(',')[j]
-    # ---- Raster ----
-    m = raster_mittel([(a - 100, 0.0), (a + 450, 10.0)], a, a + 1800, 900)
-    chk('Raster: halbes Viertel 0, halbes 10 -> 5; danach 10', abs(m[0] - 5.0) < 1e-6 and abs(m[1] - 10.0) < 1e-6, m)
-    chk('Raster: kein Wert -> None', raster_mittel([], a, a + 900, 900) == [None])
-    # ---- Messung: je Viertel verschiedene Werte ----
-    Q = range(96)
-    H = {E_PV: [(a - 10, 0.0)] + [(a + i * 900, 1000.0 + 10 * i) for i in Q], E_NETZ: [(a - 10, -2000.0)], E_BAT: [(a - 10, -1000.0)],
-         E_WP: [(a - 10, 1500.0)], GERAETE[0]: [(a - 10, 200.0)], E_AUTO: [(a - 10, 0.0)], E_OHM: [(a - 10, 0.0)], E_SOC: [(a - 10, 55.0)],
-         E_VERD: [(a - 10, 1.0)], E_SG4: [(a - 10, 1.0)], E_PREIS: [(a + i * 900, '%.4f' % (0.20 + 0.001 * i)) for i in Q],
-         E_HKH: [(a + i * 900, 'Ein' if i % 2 == 0 else 'Aus') for i in Q], E_HKN: [(a - 10, 'Aus')], E_TA: [(a + i * 900, str(5.0 + 0.1 * i)) for i in Q]}
-    H[E_PV][1] = (a, 5000.0)
-    I = messung(H, a, a + 900)
-    chk('Haus = PV + Netz + Akku - WP - Geraete = 5 - 2 - 1 - 1,5 - 0,2 = 0,3 kW', abs(I['haus'][0] - 0.3) < 1e-6, I['haus'][0])
-    chk('Netzbezug bei Einspeisung 0; Verdichter an -> 1', I['bez'][0] == 0.0 and I['wp_an'][0] == 1.0)
-    chk('Preis 0,2 EUR/kWh -> 20 ct; Heizkreis Ein -> 1, Aus -> 0', abs(I['ct'][0] - 20.0) < 1e-6 and I['hh'][0] == 1.0 and I['hn'][0] == 0.0, (I['ct'], I['hh'], I['hn']))
-    In = messung({E_PREIS: [(a - 10, '-0.052')], E_HKH: [(a - 10, 'Ein')]}, a, a + 900)
-    chk('negativer Preis -0,052 EUR -> -5,2 ct; ct-Wert (28,5) bleibt ct', abs(In['ct'][0] + 5.2) < 1e-6
-        and abs(messung({E_PREIS: [(a - 10, '28.5')]}, a, a + 900)['ct'][0] - 28.5) < 1e-6, In['ct'])
-    chk('PREIS_EINHEIT_V1: Einheit ct bleibt (1,5 und -2), EUR mal 100 (0,25 und 3,5), ohne Einheit -10 bleibt ct, -0,05 mal 100',
-        preis_ct(1.5, 'ct/kWh') == 1.5 and preis_ct(-2.0, 'Cent/kWh') == -2.0 and abs(preis_ct(0.25, 'EUR/kWh') - 25.0) < 1e-9 and abs(preis_ct(3.5, '\u20ac/kWh') - 350.0) < 1e-9
-        and preis_ct(-10.0) == -10.0 and abs(preis_ct(-0.05) + 5.0) < 1e-9 and preis_ct(28.5, None) == 28.5)
     # ---- Plan: zwei Viertel vor b (k0 = 2), alle Reihen steigend ----
     n = 192; K0 = 2; q0 = b - K0 * 900
     P = {'stand': iso(q0 + 360), 'zeiten': [iso(q0 + 900 * i) for i in range(n)], 'preis_ct': [float(i) for i in range(n)],
@@ -1107,107 +797,48 @@ def selftest():
          'grund_wp': ['Peak: wartet auf die Mittagsspitze ab 11:00 (Lauf ~90 min, spaetestens 12:00)'] * 5 + [''] * (n - 5),
          'attr': {'entlade_faktor': 0.871, 'decke_kwh': 161.0, 'deckel_kwh': 12.0, 'wp_start_um': 'x', 'status': 'OK', 'z4b_viertel_status': 'OK',
                   'z4b_viertel': [{'t': iso(q0 + 900 * k), 'grenze_w': g, 'drossel_w': None} for k, g in enumerate((None, 300.0, 0.0, None))]}}
-    att = bauen(H, P, 19.68, jetzt)
-    chk('Ist 96 Viertel, Plan ab b: k0 = 2 -> q = b, n_plan = 190', att['n_ist'] == 96 and att['q'] == b and att['n_plan'] == n - K0, (att['n_ist'], att['n_plan'], att['q'] - b))
-    chk('Plan-Reihen ab k0: PV 0,05 x 2 x 4 = 0,4 kW -> 4, Puffer 102, Preis 2 ct', sp(att['p_pv'], 0) == '4' and sp(att['p_puf'], 0) == '102'
-        and sp(att['p_ct'], 0) == '2' and sp(att['p_ct'], 10) == '12', (att['p_pv'][:12], att['p_puf'][:12], att['p_ct'][:12]))
-    chk('Plan-Akku % = soc / (nutzbar x Faktor): 8,77 / 17,14 -> 51 %', sp(att['p_soc'], 0) == '51', att['p_soc'][:12])
-    chk('Plan Haus = (haushalt - erwartet) x 4 = (0,22 - 0,05) x 4 = 0,68 -> 7; Geraete 0,2 -> 2', sp(att['p_haus'], 0) == '7' and sp(att['p_ger'], 0) == '2', att['p_haus'][:12])
-    chk('Peak-Bits aus grund_wp ab k0 (Viertel 2..4)', att['p_peak'][:4] == '1110', att['p_peak'][:8])
-    chk('WP-Lauf im Plan ab k0: Viertel 10..17 -> Stelle 8..15', att['p_wp_an'][7:17] == '0' + '1' * 8 + '0', att['p_wp_an'][:20])
-    chk('echte Preise 100 (heute und spaeter), ab k0 noch 98', att['p_ctq'].count('1') == 100 - K0 and att['p_ctq'][:98] == '1' * 98, att['p_ctq'].count('1'))
+    att = bauen(P, jetzt)
+    Pl0, kap0 = plan_mit_waerme(P, 19.68, None)
+    chk('Plan-Reihen: PV 0,05 x 2 x 4 = 0,4 kW, Puffer 102, Preis 2 ct', abs(Pl0['pv'][2] - 0.4) < 1e-9 and Pl0['puf'][2] == 102.0 and Pl0['ct'][2] == 2.0, (Pl0['pv'][2], Pl0['puf'][2], Pl0['ct'][2]))
+    chk('Plan-Akku % = soc / (nutzbar x Faktor): 8,77 / 17,14 -> 51 %', round(Pl0['soc'][2]) == 51 and round(kap0, 2) == 17.14, Pl0['soc'][2])
+    chk('ohne Groesse des Hausakkus: keine Akku-Kurve, keine Untergrenze, wirft nicht', set(plan_mit_waerme(P, None, None)[0]['soc'] + plan_mit_waerme(P, None, None)[0]['res']) == {None})
+    chk('Plan Haus = (haushalt - erwartet) x 4 = (0,22 - 0,05) x 4 = 0,68; Geraete 0,2', abs(Pl0['haus'][2] - 0.68) < 1e-9 and abs(Pl0['ger'][2] - 0.2) < 1e-9, Pl0['haus'][2])
+    chk('WP-Lauf im Plan: Viertel 10..17', Pl0['wp_an'][9:19] == [0] + [1] * 8 + [0], Pl0['wp_an'][:20])
+    chk('echte Preise 100 (heute und spaeter)', Pl0['ctq'] == [1] * 100 + [0] * (n - 100), sum(Pl0['ctq']))
     chk('Protokoll-Fenster: Messstrecke und das laufende Viertel b', ak_fenster(b) == (a, b + 900))
-    chk('Ladeziel 12 / 17,14 = 70 %', att['ziel'] == 70.0, att['ziel'])
-    chk('tage, wp_peak, akku_reicht nicht mehr im Sensor', not any(k in att for k in ('tage', 'wp_peak', 'akku_reicht', 'i_bm', 'i_ah')))
-    chk('Messreihen je Viertel: PV 1,0 + 0,01 i kW, Preis 20 + 0,1 i ct, HK Haus 1010..', sp(att['i_pv'], 50) == '15' and sp(att['i_ct'], 50) == '25'
-        and att['i_hh'][:4] == '1010' and sp(att['i_ta'], 50) == '10', (sp(att['i_pv'], 50), sp(att['i_ct'], 50), att['i_hh'][:4], sp(att['i_ta'], 50)))
-    chk('V2 Geraete-Kuerzel: Spueler 200 W -> G', att['i_gd'].split(',')[0] == 'G', att['i_gd'][:10])
-    chk('V2 WP-Grund ab k0: Peak P, Lauf L, sonst -', att['p_gr'][:3] == 'PPP' and att['p_gr'][8] == 'L' and len(att['p_gr']) == att['n_plan'], att['p_gr'][:20])
     chk('Plan-Grenze nur wo grenze_w gesetzt: 300 W und 0 W', att['grenze'] == [[q0 + 900, 300], [q0 + 1800, 0]], att['grenze'])
     Pg = json.loads(json.dumps(P)); Pg['attr']['z4b_viertel_status'] = 'FEHLER: x'; Ps = json.loads(json.dumps(P)); Ps['attr']['status'] = 'AUSFALL: y'
-    chk('Plan-Grenze nicht, wenn der Manager sie nicht naehme (z4b_viertel_status / status nicht OK)', bauen(H, Pg, 19.68, jetzt)['grenze'] == [] and bauen(H, Ps, 19.68, jetzt)['grenze'] == [])
-    P3 = json.loads(json.dumps(P)); P3['attr']['haushalt'] = {'reserve': [['Geschirrspüler', '2026-10-07T15:45+02:00', 0.83, 43], ['kaputt']]}
-    a3 = bauen(H, P3, 19.68, jetzt)
-    chk('V2 erw: ein gueltiger Eintrag, der kaputte faellt still raus', len(a3['erw']) == 1 and a3['erw'][0][3] == 43, a3['erw'])
-    gm = {'Optimierer: nicht jetzt . erst 1.5 kWh Reserve in den Akku (erwartete Geraete)': 'A', 'Platz bis Ziel 3.2 kWh < 8 (ein Lauf lohnt nicht)': 'V',
-          'Optimierer: nicht jetzt': 'O', 'kein Ueberschuss und Akku am Floor': 'U', 'Tier 2 wartet auf Tier 1 ab 07.10. 09:00 (Puffer reicht bis dahin: 133 kWh)': 'U'}
-    chk('V2 Grund-Klassen (Reserve vor Optimierer)', all(next((c for m_, c in GRUND if m_ in g_), '-') == c for g_, c in gm.items()))
-    # ---- Aussentemperatur: Stunde, die das Viertel enthaelt ----
+    chk('Plan-Grenze nicht, wenn der Manager sie nicht naehme (z4b_viertel_status / status nicht OK)', bauen(Pg, jetzt)['grenze'] == [] and bauen(Ps, jetzt)['grenze'] == [])
     h0 = q0 // 3600 * 3600
-    wpl = {'zeiten': [iso(h0 + 3600 * h) for h in range(48)], 't_aussen': [10.0 + h for h in range(48)]}
-    a5 = bauen(H, P, 19.68, jetzt, None, wpl)
-    pt = a5['p_ta'].split(',')
-    chk('Plan-Aussentemperatur: 20:45 -> Stunde 20 (10), 21:00 und 21:45 -> 21 (11), 22:00 -> 12', pt[0] == '10' and pt[1] == '11' and pt[4] == '11' and pt[5] == '12', pt[:7])
+    wpl = {'zeiten': [iso(h0 + 3600 * h) for h in range(48)]}
+    z_ = lambda P_, k, w=None: ''.join(str(x) for x in plan_mit_waerme(P_, 19.68, w)[0][k][K0:])   # Band der Seite ab jetzt (k0 = 2)
     # ---- V4 Solar: Kollektor brutto (Waermeplan, Stunde) gegen den Puffer-Zufluss netto (Plan, Viertel) ----
     # Viertel i: 20:15 + 15 min x i (k0 = 2 -> Stelle i - 2); Stunde hh ab 20:00: 1 ab i 3, 2 ab i 7, 3 ab i 11, 4 ab i 15, 5 ab i 19
     P4 = json.loads(json.dumps(P)); P4['reihen']['solar'] = [0.3 if (15 <= i <= 18 or i == 20) else 0.0 for i in range(n)]
     br = [0.0, 0.2, 0.24, 2.0, 2.0] + [0.0] * 43   # 0,2 kWh/h = 0,05 je Viertel: nicht darueber; 0,24 -> 0,06
-    a9 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, solar_brutto_kwh=br))
-    chk('V4 Solar brutto: liefert ab Stunde 2 (0,24 kWh), Stunde 1 (0,2) noch nicht, netto ohne brutto zaehlt mit',
-        a9['p_sol'][:20] == '00000111111111111010', a9['p_sol'][:20])
-    chk('V4 erst Warmwasser = brutto an und netto aus (Stunde 2 und 3), nicht wo der Puffer bekommt', a9['p_solw'][:20] == '00000111111110000000'
-        and len(a9['p_solw']) == a9['n_plan'], a9['p_solw'][:20])
-    chk('V4 sol_quelle: 189 von 190 Plan-Vierteln aus brutto (das letzte liegt hinter dem Waermeplan)', a9['sol_quelle'] == 'brutto 189/190', a9['sol_quelle'])
-    a10 = bauen(H, P4, 19.68, jetzt, None, wpl)
-    chk('V4 Waermeplan ohne solar_brutto_kwh: netto wie V3, nichts erst Warmwasser, Grund im Feld', a10['p_sol'][:20] == '00000000000001111010'
-        and set(a10['p_solw']) == {'0'} and a10['sol_quelle'] == 'netto: Waermeplan ohne solar_brutto_kwh', (a10['p_sol'][:20], a10['sol_quelle']))
-    a11 = bauen(H, P4, 19.68, jetzt)
-    chk('V4 ohne Waermeplan: netto, sol_quelle sagt es', a11['p_sol'] == a10['p_sol'] and a11['sol_quelle'] == 'netto: Waermeplan nicht gelesen', a11['sol_quelle'])
-    a12 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, solar_brutto_kwh=br[:3] + [None, 'x'] + br[5:]))
-    chk('V4 Stunden 3 und 4 ohne Zahl (None, Text): diese 8 Viertel netto, der Rest brutto (181/190)', a12['p_sol'][:20] == '00000111100001111010'
-        and a12['p_solw'][:20] == '00000111100000000000' and a12['sol_quelle'] == 'brutto 181/190',
-        (a12['p_sol'][:20], a12['sol_quelle']))
-    chk('V4 Trockenlauf-Zeile: Kollektor ab 22:00 (Stelle 5), Puffer ab 00:00 am Folgetag (Stelle 13)', solar_ab(a9, TZ) == 'Kollektor ab 22:00, Puffer ab Mi 00:00'
-        and solar_ab(dict(a9, p_sol='0' * 190), TZ) == 'Kollektor ab -, Puffer ab -', solar_ab(a9, TZ))
-    chk('V4 leere Liste = kein Feld', bauen(H, P4, 19.68, jetzt, None, dict(wpl, solar_brutto_kwh=[]))['sol_quelle'] == 'netto: Waermeplan ohne solar_brutto_kwh')
-    a13 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, hk_pumpe=[1] * 48, ng_pumpe=[0] * 3 + [1] * 45))
-    chk('V5 Heizkreise laut Waermeplan: Haus an, NG ab Stunde 3 (Stelle 9), hinter dem Horizont -, Laenge = n_plan', a13['p_hh'][:20] == '1' * 20
-        and a13['p_hn'][:12] == '000000000111' and a13['p_hh'][-1] == '-' and len(a13['p_hh']) == a13['n_plan'], (a13['p_hh'][:20], a13['p_hn'][:12], a13['p_hh'][-3:]))
-    chk('V5 ohne Feld / ohne Waermeplan -> nur -', set(a9['p_hh']) == {'-'} and set(a11['p_hn']) == {'-'})
-    k0_ = len(P4['zeiten']) - a13['n_plan']; zz = P4['zeiten']
-    P6 = json.loads(json.dumps(P4)); P6.setdefault('attr', {})['hk_aus'] = [[zz[k0_ + 2], zz[k0_ + 6]], [zz[k0_ + 9], zz[k0_ + 10]]]
-    a14 = bauen(H, P6, 19.68, jetzt, None, dict(wpl, hk_pumpe=[1] * 48, ng_pumpe=[0] * 3 + [1] * 45))
-    chk('V6 hk_aus: Haus aus in [Stelle 2, 6) und [9, 10), sonst der Waermeplan; NG unberuehrt', a14['p_hh'][:12] == '110000111011'
-        and a14['p_hh'][12:] == a13['p_hh'][12:] and a14['p_hn'] == a13['p_hn'], a14['p_hh'][:12])
-    a15 = bauen(H, P6, 19.68, jetzt)
-    chk('V6 ohne Waermeplan: in der Spanne 0, sonst -', a15['p_hh'][:12] == '--0000---0--' and set(a15['p_hh'][12:]) == {'-'}, a15['p_hh'][:12])
-    for roh in ('x', [['kaputt', 'z']], [[1, 2]], [[zz[k0_ + 2]]], None, []):
-        P7 = json.loads(json.dumps(P4)); P7.setdefault('attr', {})['hk_aus'] = roh
-        a16 = bauen(H, P7, 19.68, jetzt, None, dict(wpl, hk_pumpe=[1] * 48, ng_pumpe=[0] * 3 + [1] * 45))
-        chk('V6 hk_aus kaputt/leer (%s) -> wie V5, wirft nicht' % str(roh)[:20], a16['p_hh'] == a13['p_hh'], a16['p_hh'][:12])
+    chk('V4 Solar brutto: liefert ab Stunde 2 (0,24 kWh), Stunde 1 (0,2) noch nicht, netto ohne brutto zaehlt mit', z_(P4, 'sol', dict(wpl, solar_brutto_kwh=br))[:20] == '00000111111111111010', z_(P4, 'sol', dict(wpl, solar_brutto_kwh=br))[:20])
+    chk('V4 Waermeplan ohne solar_brutto_kwh, mit leerer Liste oder gar keiner: netto', {z_(P4, 'sol', w_)[:20] for w_ in (wpl, None, dict(wpl, solar_brutto_kwh=[]))} == {'00000000000001111010'})
+    chk('V4 Stunden 3 und 4 ohne Zahl (None, Text): diese 8 Viertel netto, der Rest brutto', z_(P4, 'sol', dict(wpl, solar_brutto_kwh=br[:3] + [None, 'x'] + br[5:]))[:20] == '00000111100001111010')
     # ---- V7 ZS_ABBRAND_V1: laufender Abbrand laut Waermeplan (Stunde ab 20:00; Plan-Viertel 20:15 + 15 min x i, k0 = 2 -> Stelle 0 = 20:45) ----
-    a17 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[12.7, 12.7, 6.35] + [0.0] * 45))
-    chk('V7 laufender Abbrand: Stunde 20 (20:45) und 21 ganz, Stunde 22 halb (22:00, 22:15), danach aus', a17['p_holz'][:9] == '111111100'
-        and set(a17['p_holz'][9:]) == {'0'} and len(a17['p_holz']) == a17['n_plan'], a17['p_holz'][:12])
+    ab_ = lambda P_, w_: z_(P_, 'holz', dict(wpl, abbrand_kwh=w_))
+    a17 = ab_(P4, [12.7, 12.7, 6.35] + [0.0] * 45)
+    chk('V7 laufender Abbrand: Stunde 20 (20:45) und 21 ganz, Stunde 22 halb (22:00, 22:15), danach aus', a17 == '1' * 7 + '0' * (n - K0 - 7), a17[:12])
     P8 = json.loads(json.dumps(P4)); P8['reihen']['holz'] = [2.0 if 30 <= i < 34 else 0.0 for i in range(n)]
-    a18 = bauen(H, P8, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[12.7, 12.7, 6.35] + [0.0] * 45))
-    chk('V7 laufend und geplant zusammen: der Abbrand vorn, die Ladung an Stelle 28..31', a18['p_holz'][:9] == '111111100' and a18['p_holz'][28:32] == '1111'
-        and a18['p_holz'].count('1') == 7 + 4, a18['p_holz'][:34])
-    a19 = bauen(H, P8, 19.68, jetzt, None, wpl)
-    chk('V7 ohne abbrand_kwh (oder ohne Waermeplan): nur die geplante Ladung wie V6', a19['p_holz'][28:32] == '1111' and a19['p_holz'].count('1') == 4
-        and bauen(H, P8, 19.68, jetzt)['p_holz'] == a19['p_holz'], a19['p_holz'][:34])
-    a20 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[12.7, None, 'x', 3.175] + [0.0] * 44))
-    chk('V7 Stunden ohne Zahl (None, Text) brennen nicht, wirft nicht; 3,175 = ein Viertel', a20['p_holz'][:14] == '1' + '0000' + '0000' + '1000' + '0', a20['p_holz'][:14])
-    chk('V7 Abbrand ueberall 0 -> nichts', set(bauen(H, P4, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[0.0] * 48))['p_holz']) == {'0'})
-    a21 = bauen(H, P4, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[8.0, 8.0, 6.0] + [0.0] * 45))
-    chk('V7 Anteil gegen die groesste Stunde (8 kWh, nicht 12,7): Stunde 22 mit 6 kWh = 3 Viertel', a21['p_holz'][:9] == '111111110', a21['p_holz'][:12])
-    chk('V7 Rest unter 0,05 kWh in einer Stunde zaehlt nicht', set(bauen(H, P4, 19.68, jetzt, None, dict(wpl, abbrand_kwh=[12.7, 12.7, 0.03] + [0.0] * 45))['p_holz'][5:]) == {'0'})
+    a18 = ab_(P8, [12.7, 12.7, 6.35] + [0.0] * 45)
+    chk('V7 laufend und geplant zusammen: der Abbrand vorn, die Ladung an Stelle 28..31', a18[:9] == '111111100' and a18[28:32] == '1111' and a18.count('1') == 7 + 4, a18[:34])
+    a19 = z_(P8, 'holz', wpl)
+    chk('V7 ohne abbrand_kwh (oder ohne Waermeplan): nur die geplante Ladung', a19[28:32] == '1111' and a19.count('1') == 4 and z_(P8, 'holz') == a19, a19[:34])
+    chk('V7 Stunden ohne Zahl (None, Text) brennen nicht, wirft nicht; 3,175 = ein Viertel', ab_(P4, [12.7, None, 'x', 3.175] + [0.0] * 44)[:14] == '1' + '0000' + '0000' + '1000' + '0')
+    chk('V7 Abbrand ueberall 0 -> nichts', set(ab_(P4, [0.0] * 48)) == {'0'})
+    chk('V7 Anteil gegen die groesste Stunde (8 kWh, nicht 12,7): Stunde 22 mit 6 kWh = 3 Viertel', ab_(P4, [8.0, 8.0, 6.0] + [0.0] * 45)[:9] == '111111110')
+    chk('V7 Rest unter 0,05 kWh in einer Stunde zaehlt nicht', set(ab_(P4, [12.7, 12.7, 0.03] + [0.0] * 45)[5:]) == {'0'})
     chk('V7 brennt_laut_plan: ohne Funktion oder ohne Hoechstwert nie', not brennt_laut_plan(None, 12.7, P4['zeiten'][3]) and not brennt_laut_plan(lambda z: 12.7, None, P4['zeiten'][3]))
-    # ---- Prognose gegen Ist: alter Plan beginnt 3 Viertel vor a ----
-    P_alt = json.loads(json.dumps(P)); P_alt['stand'] = 'alt'; P_alt['zeiten'] = [iso(a - 3 * 900 + 900 * i) for i in range(n)]
-    P_alt['reihen']['pv'] = [0.1 * i for i in range(n)]
-    a6 = bauen(H, P, 19.68, jetzt, P_alt)
-    pv_ = a6['i_pvp'].split(',')
-    chk('Prognose je Mess-Viertel j = alter Plan j + 3: 0,1 x (j + 3) x 4 kW -> j 0: 12, j 10: 52', len(pv_) == 96 and pv_[0] == '12' and pv_[10] == '52'
-        and a6['pvp_stand'] == 'alt', pv_[:11])
-    chk('ohne alten Plan und Waermeplan: leere Felder, kein Wurf', att['i_pvp'].strip(',') == '' and att['p_ta'].strip(',') == '')
     # ---- Plan zu alt / kaputt ----
     Pa = json.loads(json.dumps(P)); Pa['zeiten'] = [iso(b - 3 * 3600 + 900 * i) for i in range(n)]
-    aa = bauen(H, Pa, 19.68, jetzt)
-    chk('Plan 3 h alt -> nur Messung (n_plan 0, plan_alt_min 180, keine Grenze), Plan 1 h alt -> normal', aa['n_plan'] == 0 and aa['plan_alt_min'] == 180
-        and aa['p_pv'] == '' and aa['q'] == b and aa['grenze'] == [] and aa['n_ist'] == 96 and att['plan_alt_min'] is None, (aa['n_plan'], aa['plan_alt_min'], aa['q'] - b))
+    aa = bauen(Pa, jetzt)
+    chk('Plan 3 h alt -> plan_alt_min 180, keine Grenze; Plan 1 h alt -> normal', aa['plan_alt_min'] == 180 and aa['grenze'] == [] and att['plan_alt_min'] is None, aa['plan_alt_min'])
     try:
-        bauen(H, {'zeiten': []}, 19.68, jetzt); chk('kaputter Plan wirft (der --apply-Lauf meldet FEHLER)', False)
+        bauen({'zeiten': []}, jetzt); chk('kaputter Plan wirft (der --apply-Lauf meldet FEHLER)', False)
     except Exception as e:
         chk('kaputter Plan wirft (der --apply-Lauf meldet FEHLER)', True, type(e).__name__)
     # ---- Akku-Protokoll (byd_manager log.csv): Texte wie im byd_manager gebaut ----
@@ -1255,8 +886,7 @@ def selftest():
         chk('Protokoll: ein spaeterer Lauf ohne Wirkung (Schatten, FEHLER) loescht das Fenster im selben Viertel nicht', c[40] == 'P' and c[41] == 'P', (c[40], c[41]))
         chk('Protokoll: Zeitstempel mit UTC-Versatz landet im richtigen Viertel; kurze Zeile faellt still raus', c[50] == 'K' and e[50] == 1200 and c[60] == '?', (c[49:52], c[60]))
         c3, e3, _, _ = akku_protokoll(pf, *ak_fenster(b))
-        a8 = bauen(H, P, 19.68, jetzt, ak=(c3, e3, [None] * 97, 'OK: x'))
-        chk('ak_b: das laufende Viertel b laut Protokoll (P, 0 W), i_ak bleibt 96 Zeichen', a8['ak_b'] == ['P', 0] and len(a8['i_ak']) == 96, a8['ak_b'])
+        chk('Protokoll mit dem laufenden Viertel b (P, 0 W): 97 Viertel', len(c3) == 97 and (c3[96], e3[96]) == ('P', 0), c3[90:])
         chk('Protokoll: Leistungen Entladen/Drossel je Viertel', e[10] == 0 and e[17] == 300 and e[18] == 1500 and d[11] == 600 and d[16] == 800 and e[12] is None, (e[10:21], d[10:21]))
         chk('Protokoll: zwei Laeufe im selben Viertel -> der spaetere (frei)', c[30] == '-', c[30])
         gr_ = os.path.getsize(pf)
@@ -1272,66 +902,10 @@ def selftest():
             w.writerow([iso(a + 900 * 6 + 125), 'scharf', 'x', 'y' * 140000, 'TOU geleert (Normalbetrieb/frei)'] + [''] * 18)   # Feld ueber der csv-Grenze
         cg = akku_protokoll(os.path.join(td, 'g.csv'), a, b)
         chk('Protokoll mit kaputter Zeile (csv.Error) -> FEHLER, alles ? (nie halb)', cg[3].startswith('FEHLER: Error') and set(cg[0]) == {'?'}, cg[3][:60])
-        a7 = bauen(H, P, 19.68, jetzt, ak=(c, e, d, st))
-        chk('Sensor: i_ak 96 Zeichen, i_akw/i_dr je Viertel, ak_status', len(a7['i_ak']) == 96 and a7['i_ak'][10:22] == soll and sp(a7['i_akw'], 17) == '300'
-            and sp(a7['i_dr'], 16) == '800' and sp(a7['i_akw'], 12) == '' and a7['ak_status'].startswith('OK'), a7['i_ak'][8:22])
-        chk('Sensor ohne Protokoll: i_ak nur ?, ak_b ?, Status FEHLT', set(att['i_ak']) == {'?'} and att['ak_b'] == ['?', None] and att['ak_status'].startswith('FEHLT'))
+        chk('Sensor: ak_status aus dem Protokoll, ohne eines FEHLT', bauen(P, jetzt, (c, e, d, st))['ak_status'] == st and att['ak_status'].startswith('FEHLT'))
     # ---- Planwahl ----
     dat = [('/v/plan_20261025_0215.json', 1000.0), ('/v/plan_20261025_0200.json', 2000.0), ('/v/plan_20261024_0100.json', 500.0)]
-    chk('Planwahl: neuester nach mtime (nicht Name), alter = juengster vor b - 24 h', waehle_plaene(dat, 1100 + VOR_H * 3600) == ('/v/plan_20261025_0200.json', '/v/plan_20261025_0215.json'))
-    chk('Planwahl: keiner alt genug -> der aelteste; leer -> None', waehle_plaene(dat, 400 + VOR_H * 3600)[1] == '/v/plan_20261024_0100.json' and waehle_plaene([], 0) == (None, None))
-    # ---- Groesse ----
-    s8 = {'version': 'x', 'i_dr': 'd' * 400, 'i_ta': 't' * 400, 'p_ta': 'p' * 400, 'i_pvp': 'v' * 400, 'erw': ['e' * 400]}
-    g8 = schlank(dict(s8), grenze=groesse(s8) - 700)
-    chk('schlank: wirft nur so viel ab wie noetig, in Reihenfolge, sichtbar in gekuerzt', g8.get('gekuerzt') == ['i_dr', 'i_ta'] and 'p_ta' in g8, g8.get('gekuerzt'))
-    chk('schlank: unter der Grenze unveraendert', 'gekuerzt' not in schlank(dict(s8)))
-    xg = groesse({k: v for k, v in s8.items() if k != 'i_dr'}) + 5   # ohne i_dr passt es knapp -- mit dem Feld gekuerzt nicht mehr
-    g9 = schlank(dict(s8), grenze=xg)
-    chk('schlank: das Feld gekuerzt zaehlt mit (Grenzfall: dann faellt noch i_ta)', groesse(g9) <= xg and g9.get('gekuerzt') == ['i_dr', 'i_ta'], (groesse(g9), xg, g9.get('gekuerzt')))
-    H2 = {e_: [(a - 10, 9999.0)] for e_ in ALLE}; H2[E_PREIS] = [(a - 10, '0.9999')]; H2[E_TA] = [(a - 10, '-12.3')]
-    P2 = json.loads(json.dumps(P)); P2['reihen']['pv'] = [2.999] * n; P2['reihen']['haushalt'] = [2.0] * n; P2['reihen']['wp_el'] = [0.7] * n
-    P2['preis_ct'] = [99.99] * n; P2['preis_quelle'] = ['heute'] * n
-    P2['attr']['haushalt'] = {'reserve': [['Waschmaschine-Lang', '2026-10-07T15:45+02:00', 9.99, 100]] * 12}
-    P2['attr']['z4b_viertel'] = [{'t': iso(b + 900 * k), 'grenze_w': 9999.0} for k in range(4)]
-    voll = bauen(H2, P2, 19.68, jetzt, P2, {'zeiten': [iso(h0 + 3600 * h) for h in range(48)], 't_aussen': [-12.3] * 48, 'solar_brutto_kwh': [9.9] * 48, 'hk_pumpe': [1] * 48, 'ng_pumpe': [1] * 48},
-                 (['P'] * 96, [9999] * 96, [9999] * 96, 'OK: 96 Laeufe'))
-    gv = groesse(voll); vs = schlank(dict(voll))
-    chk('Groesse im Vollfall (12 erw, 4 Grenzen, jede Zahl 4-stellig): nach schlank <= %d B, Kern unberuehrt' % ATTR_MAX, groesse(vs) <= ATTR_MAX
-        and all(k in vs for k in ('i_pv', 'p_pv', 'i_ak', 'i_akw', 'grenze', 'p_ct', 'p_sol', 'sol_quelle')), (gv, groesse(vs), vs.get('gekuerzt')))
-    # ---- VERBRAUCHER_LISTE_V1 (V8): die Geraete aus den Dingen ----
-    _d0 = basis_anlage.dinge
-    try:
-        basis_anlage.dinge = lambda art=None: [{'id': 'kuehltruhe', 'rollen': {'w': 'sensor.kt_w'}, 'kennwerte': {}}, {'id': 'spuele', 'rollen': {'w': 'sensor.sp_w'}, 'kennwerte': {'kurz': 'S'}},
-                                               {'id': 'ohne', 'rollen': {}, 'kennwerte': {'kurz': 'O'}}, {'id': 'lang', 'rollen': {'w': 'sensor.l_w'}, 'kennwerte': {'kurz': 'LL'}}]
-        vb, vf = _verbraucher()
-        chk('Verbraucher: je Ding mit Rolle w ein Geraet in der Reihenfolge des Standorts; kurz aus dem Kennwert, sonst der erste Buchstabe der id (auch bei kurz mit zwei Zeichen); ohne w keins',
-            vb == (('sensor.kt_w', 'K'), ('sensor.sp_w', 'S'), ('sensor.l_w', 'L')) and vf is None, (vb, vf))
-        basis_anlage.dinge = lambda art=None: []
-        g_ = globals(); h0_, G0_ = g_['ha'], g_['GERAETE']   # MESSUNG_KW_V1
-        try:
-            g_['GERAETE'] = ('sensor.kt_w', 'sensor.sp_w', 'sensor.l_w')
-            u_ = {'sensor.kt_w': 'kW', 'sensor.sp_w': 'W'}
-            def ha_(pfad, daten=None):
-                if pfad.startswith('/api/history'):
-                    return [[{'entity_id': e_, 'last_changed': '2026-12-24T10:00:00+00:00', 'state': '0.06'}, {'last_changed': '2026-12-24T10:05:00+00:00', 'state': 'unavailable'}] for e_ in g_['GERAETE']]
-                return {'attributes': {'unit_of_measurement': u_[pfad.rsplit('/', 1)[1]]}}   # die dritte Entity wirft: Faktor 1
-            g_['ha'] = ha_
-            v_ = verlauf(0, 1)
-        finally:
-            g_['ha'], g_['GERAETE'] = h0_, G0_
-        chk('MESSUNG_KW_V1: der Verlauf eines Geraets in kW steht in W, die anderen bleiben', [v_[e_][0][1] for e_ in ('sensor.kt_w', 'sensor.sp_w', 'sensor.l_w')] == [60.0, '0.06', '0.06'] and v_['sensor.kt_w'][1][1] == 'unavailable', v_)
-        chk('Verbraucher: ein Standort ohne Verbraucher -> keine Geraete, kein Fehler', _verbraucher() == ((), None))
-        basis_anlage.dinge = lambda art=None: [{'id': 'pumpe', 'rollen': {'w': 'sensor.p_w'}, 'kennwerte': {}}]
-        chk('Verbraucher: ein Verbraucher -> ein Geraet', _verbraucher() == ((('sensor.p_w', 'P'),), None), _verbraucher())
-        basis_anlage.dinge = lambda art=None: [{'id': 'g%d' % i_, 'rollen': {'w': 'sensor.g%d_w' % i_}, 'kennwerte': {'kurz': 'ABCDEFGH'[i_]}} for i_ in range(8)]
-        chk('Verbraucher: acht Verbraucher -> acht Geraete in der Reihenfolge des Standorts, je ihr Buchstabe', _verbraucher()[0] == tuple(('sensor.g%d_w' % i_, 'ABCDEFGH'[i_]) for i_ in range(8)), _verbraucher())
-        def _wirft(art=None): raise ValueError('Ding x: Feld y kennt der Katalog nicht')
-        basis_anlage.dinge = _wirft
-        vb, vf = _verbraucher()
-        chk('Verbraucher: ein fehlerhafter Standort -> keine Geraete und ein Fehler mit dem Grund (nie still)', vb == () and str(vf).startswith('FEHLER: Verbraucher nicht lesbar') and 'Feld y' in vf, vf)
-    finally:
-        basis_anlage.dinge = _d0
-    chk('Verbraucher: an diesem Standort stimmt KURZ mit GERAETE ueberein (je Geraet genau ein Buchstabe)', list(KURZ) == list(GERAETE) and all(len(k) == 1 for k in KURZ.values()), KURZ)
+    chk('Planwahl: der neueste nach mtime (nicht Name); leer -> None', neuester_plan(dat) == '/v/plan_20261025_0200.json' and neuester_plan([]) is None)
     # ---- V9 PLAN_ANZEIGE_V1 ----
     Pz = {'stand': '2026-10-06T20:51+02:00', 'zeiten': [iso(b - 900 + i * 900) for i in range(8)],
           'reihen': {k: [0.25 * i for i in range(8)] for k in ('pv', 'haushalt', 'netz', 'wp_el', 'solar', 'holz', 'floor_eff', 'puffer', 'soc', 'wp_an')},
@@ -1471,47 +1045,6 @@ def selftest():
             roh_ = f_.read()
         chk('PLAN_ANZEIGE: Datei atomar, reines ASCII, JSON gleich', all(c_ < 128 for c_ in roh_) and json.loads(roh_) == json.loads(json.dumps(dict(pa, absicht=al)))
             and not os.path.exists(pf + '.neu'), len(roh_))
-    # ---- V10 PV_OHNE_ZUSATZAKKU_V1 ----
-    chk('V10 Abgabe: PV 1,0 kW, Zusatzakku gibt 500 W ab -> PV 0,5, Akku +0,5', abgabe_abziehen(1.0, 0.2, 500.0) == (0.5, 0.7), abgabe_abziehen(1.0, 0.2, 500.0))
-    chk('V10 Abgabe groesser als PV (nachts): PV 0, abgezogen nur was da war (0,4)', abgabe_abziehen(0.4, -1.0, 500.0) == (0.0, -0.6), abgabe_abziehen(0.4, -1.0, 500.0))
-    chk('V10 tot (None) / laedt (< 0) / 0 -> unveraendert (ein toter Wert ist nie 0, Laden ist keine Abgabe)',
-        abgabe_abziehen(0.4, 0.1, None) == (0.4, 0.1) and abgabe_abziehen(0.4, 0.1, -300.0) == (0.4, 0.1) and abgabe_abziehen(-0.03, 0.1, 0.0) == (-0.03, 0.1))
-    ED = 'sensor.selbsttest_zusatzakku_w'
-    Hd = {E_PV: [(a - 10, 0.0)] + [(a + 900 * i, 450.0 + 100 * (i % 3)) for i in Q], E_NETZ: [(a - 10, 300.0)], E_BAT: [(a - 10, -200.0)],
-          E_WP: [(a - 10, 0.0)], E_SOC: [(a - 10, 80.0)],
-          ED: [(a - 10, 0.0)] + [(a + 900 * i, (500.0, -300.0, 'unavailable', 0.0, 700.0)[i % 5]) for i in Q]}
-    Id, I0 = messung(Hd, a, b, ED), messung(Hd, a, b, None)
-    chk('V10 Messung: Abgabe 500 W von PV 450 W -> 0; Laden -300 -> PV wie V9; tot -> PV wie V9; 700 W von 450 -> 0',
-        Id['pv'][0] == 0.0 and abs(Id['pv'][1] - 0.55) < 1e-9 and abs(Id['pv'][2] - 0.65) < 1e-9 and abs(Id['pv'][3] - 0.45) < 1e-9 and Id['pv'][4] == 0.0
-        and abs(I0['pv'][0] - 0.45) < 1e-9, [round(x, 3) for x in Id['pv'][:6]])
-    chk('V10 Haus bleibt Viertel fuer Viertel gleich (die Abgabe zaehlt zur Akku-Leistung)', all(abs(x - y) < 1e-9 for x, y in zip(Id['haus'], I0['haus'])) and len(Id['haus']) == 96,
-        [(round(x, 3), round(y, 3)) for x, y in zip(Id['haus'][:5], I0['haus'][:5])])
-    chk('V10 Rolle ohne Werte (tot) -> Messung und Sensor gleich wie ohne Rolle', json.dumps(I0) == json.dumps(messung(Hd, a, b, None)) and json.dumps(bauen(H, P, 19.68, jetzt, d2=None)) == json.dumps(bauen(H, P, 19.68, jetzt, d2=ED)))
-    ad = bauen(Hd, P, 19.68, jetzt, d2=ED)
-    chk('V10 Sensor: i_pv ohne Abgabe, i_haus wie ohne Korrektur', sp(ad['i_pv'], 0) == '0' and sp(ad['i_pv'], 1) == '6' and ad['i_haus'] == bauen(Hd, P, 19.68, jetzt, d2=None)['i_haus'], ad['i_pv'][:20])
-    _hp, _en = basis_anlage.hat_platz, basis_anlage.ent
-    try:
-        basis_anlage.hat_platz = lambda p_: p_ == 'pv_zusatzakku'; basis_anlage.ent = lambda s_: 'sensor.z_%s' % s_.replace('.', '_')
-        r1 = _zusatz_abgabe()
-        basis_anlage.hat_platz = lambda p_: False
-        r2 = _zusatz_abgabe()
-        basis_anlage.hat_platz = lambda p_: True
-        def _rf(s_): raise basis_anlage.RolleFehlt('x')
-        basis_anlage.ent = _rf
-        r3 = _zusatz_abgabe()
-        def _wf(p_): raise ValueError('dinge kaputt')
-        basis_anlage.hat_platz = _wf
-        r4 = _zusatz_abgabe()
-    finally:
-        basis_anlage.hat_platz, basis_anlage.ent = _hp, _en
-    chk('V10 Erkennung: Ding am Platz pv_zusatzakku UND Rolle d2.batterie_w -> an; sonst aus mit Grund; kaputter Standort -> aus mit Grund',
-        r1 == ('sensor.z_d2_batterie_w', None) and r2 == (None, 'kein Ding am Platz pv_zusatzakku') and r3 == (None, 'keine Rolle d2.batterie_w')
-        and r4[0] is None and 'dinge kaputt' in r4[1], (r1, r2, r3, r4))
-    try:
-        _soll = basis_anlage.hat_platz('pv_zusatzakku') and bool(_rolle('d2.batterie_w')) and not _rolle('d2.batterie_w').startswith('sensor.rolle_fehlt_')
-    except Exception:   # noqa: BLE001
-        _soll = False
-    chk('V10 an diesem Standort: Korrektur %s, die Entity steht in ALLE (Verlauf liest sie)' % ('an' if E_D2 else 'aus'), bool(E_D2) == bool(_soll) and ((E_D2 in ALLE) if E_D2 else True), (bool(E_D2), D2_GRUND))
     # ---- V10 AKKU_HALTEN_ANZEIGE_V1 ----
     akx = (['?'] * 88 + ['P', 'P', 'K', '-', 'H', '?', 'P', 'P', 'P'], [None] * 88 + [0, 300, 0, None, 0, None, 0, 0, 0], [None] * 97, 'OK: 9 Laeufe')
     ah = pa_akku_halten(akx, a, b, [[b + 900, 0], [b + 1800, 300], ['x']])
@@ -1522,10 +1055,9 @@ def selftest():
     chk('V10 akku_halten: fremdes Zeichen -> ? (nie haelt); ohne Protokoll alles ?, Status FEHLT; ohne Grenze leerer Plan',
         ahx['gemessen'][:2] == '?P' and set(pa_akku_halten(None, a, b, [])['gemessen']) == {'?'} and pa_akku_halten(None, a, b, [])['status'].startswith('FEHLT')
         and ahx['plan'] == [] and len(pa_akku_halten(None, a, b, [])['gemessen']) == 97)
-    a_h = bauen(H, P, 19.68, jetzt, ak=akx)
-    ah2 = pa_akku_halten(akx, a_h['a'], a_h['b'], a_h['grenze'], a_h['n_ist'])
-    chk('V10 akku_halten aus dem Sensor: gemessen = i_ak + ak_b, Plan = grenze (dieselbe Wahrheit wie das alte Bild)',
-        ah2['gemessen'] == a_h['i_ak'] + a_h['ak_b'][0] and ah2['plan'] == a_h['grenze'] == [[q0 + 900, 300], [q0 + 1800, 0]], (ah2['gemessen'][-10:], ah2['plan']))
+    a_h = bauen(P, jetzt, akx)
+    ah2 = pa_akku_halten(akx, a_h['a'], a_h['b'], a_h['grenze'])
+    chk('V10 akku_halten: Plan = grenze des Sensors', ah2['plan'] == a_h['grenze'] == [[q0 + 900, 300], [q0 + 1800, 0]], ah2['plan'])
     pah = plan_anzeige(Pz, Plz, jetzt, [], None, 'plan_x.json', ah2)
     rh_ = {r['name']: r for r in pah['reihen']}
     chk('V10 plan_anzeige: Feld akku_halten, Plan-Reihe untergrenze (% = p_res), Fassung PLAN_ANZEIGE_V1 bleibt (der Motor prueft sie)',
@@ -1544,6 +1076,10 @@ def selftest():
     chk('AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve; mit Ladestand 0 % bleibt sie', all(v is None for v in plan_mit_waerme(Pbl, 19.68, None)[0]['soc']) and plan_mit_waerme(dict(Pbl, attr=Pz.get('attr')), 19.68, None)[0]['soc'][0] == 0.0)
     chk('AKKU_BLIND_ANZEIGE_V1: fehlt der Ladestand, traegt die Plan-Datei den Satz mit Punkt; sonst kein Feld', pbl.get('hinweis') == 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn.' and 'hinweis' not in plan_anzeige(Pz, Plz, jetzt, [], None), pbl.get('hinweis'))
     ul_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, urlaub={'aktiv': True, 'geraete': [['Bad-Heizkoerper', 'aus'], ['Pumpe', 'weiter'], None]})), Plz, jetzt, [], None).get('urlaub')
+    vh_ = [plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, verbrauch_an=[['x', 'y', 4.0, 12.0, 0]], wp_netz={'aktiv': an_, 'bis': 'z', 'reicht': False, 'luecke_ab': '07.10. 04:00', 'grund': 'g'})), Plz, jetzt, [], None, dinge=d_)
+           for an_, d_ in ((True, [{'id': 'k', 'platz': 'holzkessel'}]), (True, [{'id': 'w', 'platz': 'waermepumpe'}]), (False, []))]
+    chk('VORHABEN_V1: grosser Verbrauch und Holzpause fuer die Karten; ohne Waermepumpe steht es dabei; nicht aktiv: kein Feld', [x_['verbrauch'] for x_ in vh_] == [[['x', 'y', 4.0, 12.0, 0]]] * 3
+        and vh_[0]['holzpause'] == {'aktiv': True, 'bis': 'z', 'reicht': False, 'luecke_ab': '07.10. 04:00', 'kwh_48h': None, 'wp': False} and vh_[1]['holzpause']['wp'] is True and 'holzpause' not in vh_[2], vh_[0].get('holzpause'))
     wk_ = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, warmwasser_karte=[{'ding': 'b', 't_c': 50}, {'ding': 'zweiter_boiler', 'name': 'Bad'}])), Plz, jetzt, [], None, dinge=[{'id': 'b', 'name': 'Boiler oben'}]).get('wasser')
     chk('WW_KARTE_V1: die Karte Warmwasser nennt die Geraete, wie sie heissen; ohne solches Geraet kein Feld', [x_['name'] for x_ in wk_] == ['Boiler oben', 'Bad'] and wk_[0]['t_c'] == 50 and 'wasser' not in plan_anzeige(Pz, Plz, jetzt, [], None), wk_)
     chk('URLAUB_ALLE_V1: die Karte nennt die Geraete, wie sie ueberall auf der Seite heissen', ul_ == {'aktiv': True, 'geraete': [['Bad-Heizk\u00f6rper', 'aus'], ['Pumpe', 'weiter']], 'warmwasser': isinstance((Pz.get('attr') or {}).get('warmwasser'), dict)}, ul_)
@@ -1559,7 +1095,7 @@ def selftest():
         pw == [[q0 + 900, 300], [q0 + 1800, 0], [q0 + 3600, 0], [q0 + 4500, 300], [q0 + 90000, 0]] and pq == 'z4b_viertel 2 + halten.liste 3 Viertel', (pw, pq))
     Pn = json.loads(json.dumps(PL)); Pn['attr']['z4b_viertel_status'] = 'FEHLER: x'
     Ps = json.loads(json.dumps(PL)); Ps['attr']['status'] = 'AUSFALL: y'
-    r_n, r_s, r_a = halten_weit(Pn, bauen(H, Pn, 19.68, jetzt)['grenze'], None), halten_weit(Ps, bauen(H, Ps, 19.68, jetzt)['grenze'], None), halten_weit(PL, [], 30)
+    r_n, r_s, r_a = halten_weit(Pn, bauen(Pn, jetzt)['grenze'], None), halten_weit(Ps, bauen(Ps, jetzt)['grenze'], None), halten_weit(PL, [], 30)
     chk('V11 Plan gilt nicht (z4b_viertel_status, status, Plan alt): kein Halten im Plan, Quelle sagt es',
         r_n[0] == [] and r_s[0] == [] and r_a[0] == [] and all(r_[1].startswith('Plan gilt nicht') for r_ in (r_n, r_s, r_a)), (r_n, r_s, r_a))
     Pg = json.loads(json.dumps(PL)); Pg['reihen'] = dict(Pg.get('reihen') or {}, akku_aus=[0.1 if t == iso(q0 + 3600) else 0.075 if t == iso(q0 + 4500) else 0.0 for t in Pg['zeiten']])
@@ -1582,9 +1118,9 @@ def selftest():
     rw = halten_weit(PW, g_, None)
     chk('V11 Halten ueber den ganzen Horizont (188 Viertel hinter z4b_viertel): plan 190 Eintraege bis zum letzten Viertel',
         len(rw[0]) == 190 and rw[0][-1] == [q0 + 900 * (n - 1), 0] and rw[0][:2] == g_, (len(rw[0]), rw[1]))
-    x10_, x11_ = json.dumps(bauen(H, P0, 19.68, jetzt, ak=akx), sort_keys=True), json.dumps(bauen(H, PW, 19.68, jetzt, ak=akx), sort_keys=True)
+    x10_, x11_ = json.dumps(bauen(P0, jetzt, akx), sort_keys=True), json.dumps(bauen(PW, jetzt, akx), sort_keys=True)
     chk('V11 sensor.zeitstrahl unberuehrt: Attribute mit und ohne halten.liste Byte fuer Byte gleich, grenze 4 Viertel wie V10', x10_ == x11_ and json.loads(x11_)['grenze'] == g_)
-    ahw = akku_halten_feld(akx, bauen(H, PW, 19.68, jetzt, ak=akx), PW)
+    ahw = akku_halten_feld(akx, bauen(PW, jetzt, akx), PW)
     pahw = plan_anzeige(Pz, Plz, jetzt, [], None, 'plan_x.json', ahw)
     chk('V11 plan_anzeige: akku_halten.plan lang, Fassung AKKU_HALTEN_ANZEIGE_V1 bleibt (die Seite V2 prueft sie), plan_quelle; ohne Quelle Feld wie V10',
         pahw['akku_halten']['plan'] == rw[0] and pahw['akku_halten']['fassung'] == 'AKKU_HALTEN_ANZEIGE_V1' and pahw['akku_halten']['plan_quelle'] == rw[1]
@@ -1616,8 +1152,6 @@ def selftest():
         chk('V12 puffer_voll: decke_kwh %r -> kein Feld' % (dk_,), 'puffer_voll' not in plan_anzeige(Pd, Pln, jetzt, [], None))
     Pk = json.loads(json.dumps(Pn)); Pk['reihen']['netzladen'] = 'kaputt'
     chk('V12 netzladen kein Liste -> keine Reihe, kein Fehler', 'netzladen' not in {r['name'] for r in plan_anzeige(Pk, Pln, jetzt, [], None)['reihen']})
-    x12_ = json.dumps(bauen(H, Pn, 19.68, jetzt, ak=akx), sort_keys=True)
-    chk('V12 sensor.zeitstrahl unberuehrt von netzladen und decke_kwh-Feld (Attribute gleich bis auf decke)', json.loads(x12_)['p_bez'] == json.loads(json.dumps(bauen(H, Pz, 19.68, jetzt, ak=akx)))['p_bez'])
     json.dumps(pn, ensure_ascii=True).encode('ascii')
     # ---- V14 LADEPUNKTE_ANZEIGE_V1 ----
     chk('V14 ohne Ladepunkte: keine Reihe ladepunkt_* (wie V13)', not any(r['name'].startswith('ladepunkt_') for r in pn['reihen']))

@@ -188,7 +188,7 @@ from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
 from . import kacheln   # EIGENE_KACHEL_V1
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V49'   # V49 (Paket 65, 27.12.2026): eigene Kacheln, altes Bild heraus, Tag antippen. V48 (Paket 64, 27.12.2026): Ladestand je Auto, Seite laedt sich nach einem Update neu, Kesselfelder. V47 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos. V46 (Paket 62, 26.12.2026): Ersparnis der App in den Stromkosten. V45 (Paket 61, 26.12.2026): PV je Flaeche, neue Startseite. V44 (Paket 54, 25.12.2026): TEILE_V1 (Zustand je Teil), GESEHEN_TEST_V1 (bestandener Schalt-Test laesst sich ueberall wegklicken). V43 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), LADEZIEL_KOSTEN_V1 (was das Ladeziel gekostet hat). V42 (Paket 52, 24.12.2026): PREISGRENZE_V1 (faellt die App aus, nimmt die Integration ihre Preisgrenze in evcc zurueck). V41 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (der angesagte Wert gilt als Wert der App). V40 (Paket 50, 24.12.2026): DEWO_NAME_V1 (Regler-Zeichen in der Seitenleiste). V39 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1, Schalt-Test mit Ansage. V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V50'   # V50 (Paket 66, 28.12.2026): Fahrtage und Das ist kein Auto (FAHRTAG_V1, KEIN_AUTO_V1), PLAN_WAECHTER_V1. V49 (Paket 65, 27.12.2026): eigene Kacheln, altes Bild heraus, Tag antippen. V48 (Paket 64, 27.12.2026): Ladestand je Auto, Seite laedt sich nach einem Update neu, Kesselfelder. V47 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos. V46 (Paket 62, 26.12.2026): Ersparnis der App in den Stromkosten. V45 (Paket 61, 26.12.2026): PV je Flaeche, neue Startseite. V44 (Paket 54, 25.12.2026): TEILE_V1 (Zustand je Teil), GESEHEN_TEST_V1 (bestandener Schalt-Test laesst sich ueberall wegklicken). V43 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), LADEZIEL_KOSTEN_V1 (was das Ladeziel gekostet hat). V42 (Paket 52, 24.12.2026): PREISGRENZE_V1 (faellt die App aus, nimmt die Integration ihre Preisgrenze in evcc zurueck). V41 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (der angesagte Wert gilt als Wert der App). V40 (Paket 50, 24.12.2026): DEWO_NAME_V1 (Regler-Zeichen in der Seitenleiste). V39 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1, Schalt-Test mit Ansage. V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -228,7 +228,8 @@ PFAD_BAENDER = '/api/v1/baender'   # BAENDER_V1: GET lesend, ohne Schluessel; ni
 PFAD_KOSTEN = '/api/v1/kosten'   # KOSTEN_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
 PFAD_STELLT = '/api/v1/stellt'   # STELLJOURNAL_V1: GET lesend, ohne Schluessel -- was die App in den letzten Tagen gestellt hat; nie in PFADE_NEU
 PFAD_SCHALT_TEST = '/api/v1/schalt_test'     # SCHALT_TEST_ANZEIGE_V1 (Paket 39): GET lesend, ohne Schluessel -- was ein Schalt-Test gerade tut; nie in PFADE_NEU
-PFADE_NEU = (PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_ANMELDUNG, PFAD_PROBE, PFAD_UEBERNEHMEN, PFAD_ZUGANG, '/api/v1/lernen', '/api/v1/nachsehen')   # GLEICH_V1: nachsehen = der Treiber sieht nach einem Geraet gleich, er entscheidet allein; LERNKARTE_V1: POST = einen Tag oder ein Geraet vom Lernen ausnehmen
+PFAD_FAHRTAG = '/api/v1/fahrtag'            # FAHRTAG_V1: alle fuenf Minuten, an welchen Tagen ein Auto gebraucht wird (fahrtag.py)
+PFADE_NEU = (PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_ANMELDUNG, PFAD_PROBE, PFAD_UEBERNEHMEN, PFAD_ZUGANG, '/api/v1/lernen', '/api/v1/nachsehen', PFAD_FAHRTAG)   # GLEICH_V1: nachsehen = der Treiber sieht nach einem Geraet gleich, er entscheidet allein; LERNKARTE_V1: POST = einen Tag oder ein Geraet vom Lernen ausnehmen
 SCHUTZ_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Zusatzakku'}   # Anzeige je Stellweg (Wortliste REGELN 11.83)
 BEREICHE = ('akku', 'wp', 'nur_zeigen')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Kommandos (Vorgabe akku = wie V10); NUR_ZEIGEN_V1: das ganze Haus samt Waermepumpe
 KATALOG_DATEI = os.path.join(os.path.dirname(__file__), 'anlage', 'katalog.json')
@@ -267,6 +268,7 @@ BAENDER_JS = 'baender.js'   # BAENDER_V1: je Geraet ein Zeitband (Rueckschau, je
 LERNEN_JS = 'lernen.js'   # LERNKARTE_V1: "Was die App gelernt hat"
 WASSER_JS = 'wasser.js'   # WW_KARTE_V1: die Karte Warmwasser
 URLAUB_JS = 'urlaub.js'   # URLAUB_ALLE_V1: die Karte Urlaub
+VORHABEN_JS = 'vorhaben.js'   # VORHABEN_V1: die Karten "Grosser Verbrauch geplant" und "Kein Holz bis"
 KOSTEN_JS = 'kosten.js'   # KOSTEN_V1: "Was der Strom gekostet hat"
 STELLT_JS = 'stellt.js'   # STELLJOURNAL_V1: Liste "Was die App geregelt hat" und "Zuletzt gestellt"
 ANORDNUNG_VERSION = 'ANORDNUNG_V1'
@@ -774,7 +776,8 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
     except aiohttp.ClientError as x:
         _prot('MOTOR POST %s %s -> %s' % (pfad, _body_kurz(body), type(x).__name__))
         raise ohne_antwort('Motor antwortet nicht (%s)' % type(x).__name__) from x
-    _prot('MOTOR POST %s %s -> HTTP %s%s' % (pfad, _body_kurz(body), status, (' ' + str(d.get('grund') or d.get('fehler') or '')[:160]) if isinstance(d, dict) and (d.get('grund') or d.get('fehler')) else ''))   # IPROTOKOLL_V1
+    if pfad != PFAD_FAHRTAG:   # die Meldung alle fuenf Minuten fuehrt fahrtag.py selbst, einmal je Aenderung
+        _prot('MOTOR POST %s %s -> HTTP %s%s' % (pfad, _body_kurz(body), status, (' ' + str(d.get('grund') or d.get('fehler') or '')[:160]) if isinstance(d, dict) and (d.get('grund') or d.get('fehler')) else ''))   # IPROTOKOLL_V1
     if status == 409 and isinstance(d, dict):   # GERAETE_KLAR_V1: die Stellwege, die gerade schalten, fuer den gefuehrten Weg (Konfigurieren)
         sw_ = [x for x in (d.get('stellwege') or []) if isinstance(x, str) and len(x) <= 80][:20] if isinstance(d.get('stellwege'), list) else []
         nm_ = {k: str(v)[:60] for k, v in d.get('namen').items() if k in sw_ and isinstance(v, str)} if isinstance(d.get('namen'), dict) else {}   # Name je Stellweg (Motor V31)
@@ -867,8 +870,8 @@ def neu_fragen() -> None:
 
 
 def _nur_zeigen(pfad: str, body: dict[str, Any]) -> bool:
-    """ein Auftrag, der nichts aendert: die Zugaenge ansehen."""
-    return pfad == PFAD_ZUGANG and body.get('aktion') == 'zeigen'
+    """ein Auftrag, der nichts am Zustand der App aendert: die Zugaenge ansehen, die Fahrtage melden."""
+    return pfad == PFAD_FAHRTAG or (pfad == PFAD_ZUGANG and body.get('aktion') == 'zeigen')
 
 
 async def standort_holen(hass: HomeAssistant) -> dict[str, Any]:
@@ -1279,7 +1282,7 @@ async def _seite(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _teile_md5() -> dict[str, str | None]:
     """md5-8 je Teil der Seite (Cache-Bust); fehlt ein Teil, None -- die Seite zeigt dann an seiner Stelle einen Satz."""
     out: dict[str, str | None] = {}
-    for n in (BILD_DATEI, ZEIT_DATEI, STELLT_JS, BAENDER_JS, LERNEN_JS, KOSTEN_JS, URLAUB_JS, WASSER_JS):
+    for n in (BILD_DATEI, ZEIT_DATEI, STELLT_JS, BAENDER_JS, LERNEN_JS, KOSTEN_JS, URLAUB_JS, VORHABEN_JS, WASSER_JS):
         p = os.path.join(ORDNER_JS, n)
         out[n] = _md5_8(p) if os.path.isfile(p) else None
     return out
@@ -1513,7 +1516,9 @@ def autos_dazu(hass: HomeAssistant, d: dict[str, Any]) -> dict[str, Any]:
     for e in hass.config_entries.async_entries(DOMAIN):
         w = e.options.get(AUTOS_SOC)
         wahl.update({k: v for k, v in w.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(w, dict) else {})
-    return {'autos': dict(a, autos=[dict(x, soc_eid=wahl[x['id']]) if x.get('id') in wahl else x for x in a['autos'] if isinstance(x, dict)])}
+    from .fahrtag import dazu   # FAHRTAG_V1
+    L = [dict(x, soc_eid=wahl[x['id']]) if x.get('id') in wahl else x for x in a['autos'] if isinstance(x, dict)]
+    return {'autos': dict(a, autos=[dict(x, fahrtag=f) if (f := dazu(hass, x.get('id'))) else x for x in L])}
 
 
 async def lernen_holen(hass: HomeAssistant) -> dict[str, Any]:
@@ -2659,13 +2664,15 @@ RAHMEN_WAECHTER = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): schweig
 RAHMEN_N_MIN = 5
 RAHMEN_ALT_S = 300
 RAHMEN_NOCHMAL_S = 60
-RAHMEN_FRAGE = '&rahmen=RAHMEN_WAECHTER_V1&preis=PREIS_WAECHTER_V1'   # PREISGRENZE_V1: erst damit setzt der Treiber eine Preisgrenze
+RAHMEN_FRAGE = '&rahmen=RAHMEN_WAECHTER_V1&preis=PREIS_WAECHTER_V1&plan=PLAN_WAECHTER_V1'   # PREISGRENZE_V1: erst damit setzt der Treiber eine Preisgrenze; FAHRPLAN_V1: und einen Ladeplan aus
 RAHMEN_URL = re.compile(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?')   # dieselbe Regel wie treiber_evcc und der Waerme-Waechter
 RAHMEN_ZEIT_S = 10
 RAHMEN_TOL = 1.0   # der Treiber sendet gerundet (residualPower ganze W, prioritySoc ganze %)
 RAHMEN_PFADE = {'residual': ('residualPower', '/api/residualpower/', -50000.0, 62000.0), 'prio': ('prioritySoc', '/api/prioritysoc/', 0.0, 100.0)}
 PREIS_FELD = re.compile(r'grenze_([1-9][0-9]?)')   # PREISGRENZE_V1: smartCostLimit je Ladepunkt (loadpoints[n-1]); None = keine Grenze
 PREIS_TOL, PREIS_MAX = 5e-5, 2.0
+PLAN_FELD = re.compile(r'fahrplan_([A-Za-z0-9_.:-]{1,64})')   # FAHRPLAN_V1: Kennung des Autos in evcc; Wert: die Zeilen seiner Wochenplaene, die die App ausgesetzt hat (ohne active)
+PLAN_MAX = 20
 RAHMEN_WORT = {'residual': 'Reserve', 'prio': 'Vorfahrt Hausakku'}
 RAHMEN_FERTIG = ('gestellt', 'schon', 'hand', 'ohne')   # ohne: Ziel mit festem Fehler (Adresse fehlt, Werte unbekannt) -- einmal gemeldet, nicht je Minute
 
@@ -2701,6 +2708,19 @@ def preis_feld_ok(k: Any, v: Any) -> bool:
         and all(_rahmen_zahl(x) and not preis_gleich(x, v[1]) for x in [v[0]] + v[2:]) and all(x is None or abs(x) <= PREIS_MAX for x in v)
 
 
+def plan_feld_ok(k: Any, v: Any) -> bool:
+    """FAHRPLAN_V1: Feld fahrplan_<Auto> mit den ausgesetzten Zeilen seiner Wochenplaene? Rein."""
+    return isinstance(k, str) and PLAN_FELD.fullmatch(k) is not None and PLAN_FELD.fullmatch(k).group(1).strip('.') != '' and isinstance(v, list) and 1 <= len(v) <= PLAN_MAX and all(isinstance(x, dict) and x and 'active' not in x for x in v)
+
+
+def plan_an(liste: Any, unsere: list[Any]) -> tuple[list[Any] | None, int]:
+    """FAHRPLAN_V1: die Wochenplaene eines Autos aus evcc -> (dieselbe Liste, nur unsere noch ausgesetzten Zeilen wieder an, wie viele das sind); None: unlesbar. Rein."""
+    if not isinstance(liste, list) or not all(isinstance(z, dict) and isinstance(z.get('active'), bool) for z in liste):
+        return None, 0
+    um = [z['active'] is False and {k: v for k, v in z.items() if k != 'active'} in unsere for z in liste]
+    return [dict(z, active=True) if u else z for z, u in zip(liste, um)], sum(um)
+
+
 def rahmen_ziele(d: Any, nur: Any = None, alt_s: float | None = None) -> list[dict[str, Any]]:
     """RAHMEN_WAECHTER_V1: aus dem Zustand (Feld evcc_rahmen) die Stellwege mit unserem Rahmen in evcc -> [{stellweg, url, felder {k: [unser, mensch]},
     seit, fehler}]; wir None (unbekannt) -> fehler (ohne die Werte des Menschen nie ein Senden); nur/alt_s wie waerme_ziele. Rein."""
@@ -2718,7 +2738,7 @@ def rahmen_ziele(d: Any, nur: Any = None, alt_s: float | None = None) -> list[di
         fl: dict[str, list[Any]] = {}
         if isinstance(w, dict):
             for k, v in w.items():
-                if preis_feld_ok(k, v):
+                if preis_feld_ok(k, v) or plan_feld_ok(k, v):
                     fl[k] = list(v)
                 elif k in RAHMEN_PFADE and isinstance(v, list) and 2 <= len(v) <= 4 and all(_rahmen_zahl(x) for x in v) \
                         and RAHMEN_PFADE[k][2] <= v[1] <= RAHMEN_PFADE[k][3] and all(abs(x - v[1]) > RAHMEN_TOL for x in [v[0]] + v[2:]):
@@ -2766,8 +2786,9 @@ async def rahmen_zurueck(session: aiohttp.ClientSession, url: str, felder: dict[
     """RAHMEN_WAECHTER_V1: die neunte Ausnahme -- genau ein GET url/api/state und je Feld hoechstens ein POST url/api/residualpower/<Wert> bzw.
     url/api/prioritysoc/<Wert> an evcc, nur wenn das Feld dort noch auf unserem Wert steht; gesendet wird nur der Wert des Menschen.
     PREISGRENZE_V1: ebenso je Ladepunkt url/api/loadpoints/<n>/smartcostlimit (POST mit Wert, DELETE ohne).
+    FAHRPLAN_V1: ebenso je Auto ein POST url/api/vehicles/<Auto>/plan/repeating mit seinen Wochenplaenen, nur unsere ausgesetzten Zeilen wieder an.
     -> {ok, wie gestellt|schon|hand|fehler, ist}. Nie ein anderer Pfad, nie ein anderer Wert."""
-    if not (isinstance(url, str) and RAHMEN_URL.fullmatch(url)) or not isinstance(felder, dict) or not felder or not all(k in RAHMEN_PFADE or preis_feld_ok(k, v) for k, v in felder.items()):
+    if not (isinstance(url, str) and RAHMEN_URL.fullmatch(url)) or not isinstance(felder, dict) or not felder or not all(k in RAHMEN_PFADE or preis_feld_ok(k, v) or plan_feld_ok(k, v) for k, v in felder.items()):
         return {'ok': False, 'wie': 'fehler', 'ist': 'Adresse oder Felder ungueltig'}
     try:
         async with asyncio.timeout(RAHMEN_ZEIT_S):
@@ -2780,6 +2801,31 @@ async def rahmen_zurueck(session: aiohttp.ClientSession, url: str, felder: dict[
             return {'ok': False, 'wie': 'fehler', 'ist': 'evcc /api/state ist kein Objekt'}
         gest, hand, fehl = [], [], []
         for k, v_ in sorted(felder.items()):
+            if plan_feld_ok(k, v_):   # FAHRPLAN_V1; das Auto nie im Text
+                auto, V = PLAN_FELD.fullmatch(k).group(1), s.get('vehicles')
+                fz = V.get(auto) if isinstance(V, dict) else next((x for x in V if isinstance(x, dict) and x.get('name') == auto), None) if isinstance(V, list) else None
+                if not isinstance(fz, dict):
+                    fehl.append('Ladeplan unlesbar')
+                    continue
+                neu, n = plan_an(fz.get('repeatingPlans') or [], v_)
+                if neu is None:
+                    fehl.append('Ladeplan unlesbar')
+                    continue
+                if not n:
+                    continue
+                try:
+                    async with asyncio.timeout(RAHMEN_ZEIT_S):
+                        async with session.post('%s/api/vehicles/%s/plan/repeating' % (url, auto), json=neu, allow_redirects=False) as r:
+                            a = await r.json(content_type=None) if r.status == 200 else None
+                except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                    fehl.append('Ladeplan: %s' % type(err).__name__)
+                    continue
+                a = a.get('result', a) if isinstance(a, dict) else a
+                if not isinstance(a, list) or [z.get('active') if isinstance(z, dict) else None for z in a] != [z['active'] for z in neu]:
+                    fehl.append('Ladeplan: evcc best\u00e4tigt nicht')
+                    continue
+                gest.append('Ladeplan wieder an')
+                continue
             if k not in RAHMEN_PFADE:   # PREISGRENZE_V1
                 nr = int(PREIS_FELD.fullmatch(k).group(1))
                 L = s.get('loadpoints')

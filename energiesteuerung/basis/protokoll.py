@@ -615,7 +615,8 @@ class _Paket:
 
 
 ANGESTECKT = re.compile(rb'"angesteckt": ?(?:true|false)')   # STECKER_GESAGT_V1: die Plaene sagen je Viertelstunde, ob ein Auto steckt, und gerade "false" verraet, wann es fort ist. In einem Haus ohne Auto steht das Feld nicht. Der Mitschnitt daneben ist gepackt und kommt nie ohne Plaene. Ohne das laesst sich ein Plan nicht nachrechnen, darum bleibt es drin und die UEBERSICHT sagt es
-PRIVAT_DATEI = re.compile(r'(^|/)(fahrten|autos|mitapp_stand|gestellt)\.json|(^|/)geraete\.csv')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst; MIT_APP_V1, GESTELLT_V1: auch der Rechenstand und der Strom je Ladepunkt nicht, dort stehen Autos und Ladepunkte mit Namen
+RAHMEN_ZUSTAND = re.compile(r'(^|/)treiber/evcc_rahmen/zustand\.json')
+PRIVAT_DATEI = re.compile(r'(^|/)(fahrten|fahrtag|fahrplan|evcc_geraete|autos|mitapp_stand|gestellt)\.json|(^|/)geraete\.csv')   # FAHRTEN_BLEIBEN_V1 (24.12.2026): Abfahrt und Rueckkehr der Autos auf die Minute (vt_15) -- ein Bewegungsprofil, das den Standort nie verlaesst; MIT_APP_V1, GESTELLT_V1: auch der Rechenstand und der Strom je Ladepunkt nicht, dort stehen Autos und Ladepunkte mit Namen
 
 
 def _dateien(basis, von, ausser_ordner=()):
@@ -712,7 +713,20 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
         except OSError:
             pk.fehlt.append('daten/%s: nicht lesbar' % rel)
             continue
+        if RAHMEN_ZUSTAND.search(rel.replace(os.sep, '/')):   # FAHRPLAN_V1: welche Ladeplaene der Autos die App gerade ausgesetzt hat, mit Namen und Uhrzeit
+            try:
+                z_ = json.loads(roh)
+                if z_['rahmen'].pop('plaene', None) is not None:
+                    roh = json.dumps(z_, ensure_ascii=True, sort_keys=True).encode('ascii')
+            except (ValueError, KeyError, TypeError, AttributeError):
+                if b'plaene' in roh:
+                    pk.fehlt.append('daten/%s: nicht lesbar' % rel)
+                    continue
         pk.dazu('daten/' + rel, roh, 'daten', rel.split('/')[0], mtime)
+    if any(os.path.isfile(os.path.join(home, *x)) for x in (('motor', 'fahrtag.json'), ('verteiler', 'fahrplan.json'), ('kette', 'verteiler', 'fahrplan.json'))):
+        pk.fehlt.append('fahrtag.json, fahrplan.json: mit Absicht nicht dabei (an welchen Tagen ein Auto gebraucht wird)')
+    if any(os.path.isfile(os.path.join(home, *x, 'verteiler', 'evcc_geraete.json')) for x in ((), ('kette',))):   # KEIN_AUTO_V1
+        pk.fehlt.append('daten/verteiler/evcc_geraete.json: mit Absicht nicht dabei (Namen von Geraeten in evcc, die kein Auto sind)')
     if any(os.path.isfile(os.path.join(home, *x, 'verteiler', 'fahrten.json')) for x in ((), ('kette',))):
         pk.fehlt.append('daten/verteiler/fahrten.json: mit Absicht nicht dabei (die gelernten Fahrten der Autos)')
     if any(os.path.isfile(os.path.join(home, *x, 'grundlast', 'autos.json')) for x in ((), ('kern',))):   # AUTOS_V1

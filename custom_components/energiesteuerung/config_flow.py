@@ -58,7 +58,7 @@ from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
 from . import evcc_ha as _evcc   # EVCC_DIREKT_V1
 from . import geraete as _geraete
-from . import kern as _kern
+from . import kacheln as _kacheln, kern as _kern
 from . import rekonf as _rekonf   # REKONF_V1
 from . import verbrauch as _verbrauch   # VERBRAUCH_FRAGE_V1
 from . import preis_aktion as _preis_aktion   # PREIS_GLEICH_V1
@@ -708,6 +708,17 @@ def zaehler_feld(Z, L, eid):
     return 'Was z\u00e4hlt \u201e%s\u201c?' % (n if sum(1 for x in {x for x, _l in L} if str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x).strip() == n) < 2 else eid)
 
 
+def ausgang_gleich(KAT, Z, G, wahl, formen, hier):
+    """PV_KLAR_V1 (28.12.2026): steht mit einem Hausakku derselbe Messwert als Leistung der Module und als Ausgang ins Haus da, fehlt in einem von beiden der Akku -> (Entity, Satz) oder None;
+    nur, wenn der Ausgang in hier steht und der Akku sicher am selben Geraet haengt (an einem eigenen Wechselrichter ist derselbe Sensor richtig)."""
+    if not wahl.get('akku.soc') or 'pv.ac_w' not in hier:
+        return None
+    pv = {x for x in _kern.richtung_quellen(wahl.get('pv.w'), (formen or {}).get('pv.w')) if x} if isinstance(wahl.get('pv.w'), str) else set(wahl.get('pv.w') or ())
+    x = next((x for x in _rekonf.liste(wahl.get('pv.ac_w')) if x in pv and _kern.am_akku(G, x, wahl['akku.soc'])), None)
+    return None if x is None else (x, '%s steht bei \u201e%s\u201c und bei \u201e%s\u201c. Am Ausgang kommt auch der Strom aus dem Hausakku an, an den Modulen nicht. Gibt es f\u00fcr den Ausgang keinen eigenen Wert, lass \u201e%s\u201c leer' % (
+        _wert_satz(Z, x), _kern.anzeige(KAT, 'pv.w'), _kern.anzeige(KAT, 'pv.ac_w'), _kern.anzeige(KAT, 'pv.ac_w')))
+
+
 def zaehler_schema(Z, L, alle=None):
     """Je Zaehler eine Frage; vorgewaehlt nur, was sicher ist. Ueber GESAMT_AB_KWH gibt es nur eine Antwort."""
     S = {}
@@ -721,9 +732,15 @@ def zaehler_schema(Z, L, alle=None):
 
 def zaehler_text(KAT, Z, k, L):
     g = any(l == 'gesamt' for _x, l in L)
-    return '**%s:** Hier z\u00e4hlt, was heute dazugekommen ist. %s Aus einem Gesamtz\u00e4hler bildet Home Assistant den Tageswert (ein normaler Helfer, du kannst ihn jederzeit l\u00f6schen). ' \
-           'Er beginnt jetzt bei 0 und stimmt ab morgen f\u00fcr den ganzen Tag.\n%s' % (
-               _kern.anzeige(KAT, k), 'Ein Gesamtz\u00e4hler geht auch.' if g else 'Z\u00e4hlt er nur heute oder alles seit der Inbetriebnahme?', '\n'.join('- ' + _wert_satz(Z, x) for x, _l in L))
+    return '**%s:** Hier z\u00e4hlt, was heute dazugekommen ist. %s Aus einem Gesamtz\u00e4hler bildet die App den Wert von heute. Dein Z\u00e4hler bleibt hier als Grundlage stehen. F\u00fcrs Rechnen legt die Einrichtung in Home Assistant %s an. ' \
+           'Einen Wert zeigt ein neuer Helfer erst, wenn dein Z\u00e4hler weiterz\u00e4hlt, sp\u00e4testens um Mitternacht. Er stimmt ab morgen f\u00fcr den ganzen Tag.\n%s' % (
+               _kern.anzeige(KAT, k), 'Ein Gesamtz\u00e4hler geht auch.' if g else 'Z\u00e4hlt er nur heute oder alles seit der Inbetriebnahme?', 'die Helfer \u201e%s\u201c und \u201e%s kWh\u201c' % ((zaehler_name(Z, k, L, L[0][0]),) * 2) if len(L) == 1 else 'je Z\u00e4hler zwei Helfer', '\n'.join('- ' + _wert_satz(Z, x) for x, _l in L))
+
+
+def zaehler_name(Z, k, L, x):
+    """GESAMT_TAG_V1: so heisst der Helfer, der aus dem Zaehler x den Wert von heute bildet."""
+    n = str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x).strip()
+    return 'PV Erzeugung heute' if k == 'pv.heute_kwh' and len(L) == 1 else '%s heute' % n
 
 
 async def zaehler_bilden(hass, Z, k, L, antwort, alle=None):
@@ -732,8 +749,7 @@ async def zaehler_bilden(hass, Z, k, L, antwort, alle=None):
     out = {}
     for x, _l in L:
         if antwort.get(zaehler_feld(Z, alle or L, x)) == 'gesamt':
-            n = str(((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or x).strip()
-            out[x] = (await _helfer.tageszaehler(hass, x, 'PV Erzeugung heute' if k == 'pv.heute_kwh' and len(L) == 1 else '%s heute' % n, ohne_null=True))['entity']
+            out[x] = (await _helfer.tageszaehler(hass, x, zaehler_name(Z, k, L, x), ohne_null=True))['entity']
     return out
 
 
@@ -745,7 +761,7 @@ def _wahl_label(Z, eid):
 
 def _wert_satz(Z, eid):
     """HILFE_KURZ_V1: Name \u00b7 Wert jetzt, ohne die Kennung (die steht im Feld)."""
-    n = str((((Z.get(eid) or {}).get('attributes') or {}).get('friendly_name')) or eid).strip()
+    n = str((Z.get(eid) or {}).get('heisst') or (((Z.get(eid) or {}).get('attributes') or {}).get('friendly_name')) or eid).strip()   # HELFER_SAGEN_V1
     w = _wert_jetzt(Z, eid)
     return '%s \u00b7 %s' % (n, w) if w else n
 
@@ -764,6 +780,10 @@ def zustaende(hass):
             continue
         Z[s.entity_id] = {'entity_id': s.entity_id, 'state': s.state, 'attributes': dict(s.attributes),
                           'last_updated': s.last_updated.isoformat() if s.last_updated else None}
+    from . import helfer as _helfer
+    for x, g in _helfer.grundlagen(hass).items():   # HELFER_SAGEN_V1: der Wert heisst nach dem, was der Mensch gewaehlt hat
+        if x in Z:
+            Z[x]['heisst'] = _helfer.heisst(hass, g)
     return Z
 
 
@@ -896,7 +916,7 @@ def dach_schema(KAT, D, i, benannt=True, W=None, einzeln=False, mess=None):
     return S
 
 
-def dach_weiter(KAT, D, i, ein, bestaetigt, benannt=True, W=None, Z=None):
+def dach_weiter(KAT, D, i, ein, bestaetigt, benannt=True, W=None, Z=None, hybrid=()):
     """DACH_FRAGE_V1: die Eingabe der Flaeche i -> (Flaechen, naechstes i, fertig, fehler). Eine leere Flaeche: beim ersten Mal nachfragen, dann gibt es sie nicht.
     PV_WR_V1: ein neuer Wechselrichter bekommt die erste freie Nummer; dass seine Seite noch fehlt, sagt wr_offen. Z: die Zustaende, wenn der Messwert der Flaeche gefragt war (PV_SCHNEE_V1), sonst bleibt er."""
     N = dach_namen(KAT, i + 1)
@@ -927,6 +947,9 @@ def dach_weiter(KAT, D, i, ein, bestaetigt, benannt=True, W=None, Z=None):
             B = {t: 'fehlt' for t in _kern.DACH_TEILE}
         if _kern.dach_mess_fehler(Z, mess):
             F[N['mess']] = _kern.dach_mess_fehler(Z, mess)
+        elif set(mess) & set(hybrid) and mess != _kern.dach_mess(D[i].get('mess') if i < len(D) else None) and not ((W or {}).get(wr) or {}).get('akku') == 1 and ('dach_akku', i, ','.join(mess)) not in bestaetigt:   # PV_KLAR_V1: der Ausgang eines Hybrids; gehoert er zu seinem Wechselrichter, rechnet die App den Akku heraus
+            bestaetigt.add(('dach_akku', i, ','.join(mess)))
+            F[N['mess']] = 'dach_mess_akku'
     for t, art in B.items():
         merk = ('dach', i, art, d.get('kwp'))
         if art in ('leer', 'viel'):
@@ -984,7 +1007,8 @@ def wr_mess_wahl(kann, KAT, Z, G, V, wahl, akku):
     steckt} oder None (dann waehlt man wie bisher nur aus den Ausgaengen, die die App schon liest)."""
     if 'wr_akku' not in kann or not _kern.kennwert_katalog(KAT, 'pv', 'wr1_akku'):
         return None
-    return {'angebot': [(e, _wahl_label(Z, e)) for e in _kern.wr_mess_angebot(Z, G, wahl)], 'akku': bool(akku), 'hybrid': _kern.ausgang_mit_akku(V, G, (wahl or {}).get('akku.soc')) if akku else set()}
+    return {'angebot': [(e, _wahl_label(Z, e)) for e in _kern.wr_mess_angebot(Z, G, wahl)], 'akku': bool(akku), 'hybrid': (h_ := _kern.ausgang_mit_akku(V, G, (wahl or {}).get('akku.soc')) if akku else set()),
+            'sicher': _kern.ausgang_sicher(h_, G, (wahl or {}).get('akku.soc'))}   # PV_KLAR_V1: ein zweiter Wechselrichter derselben Marke traegt den Akku nicht
 
 
 def wr_hilfe(M):
@@ -992,7 +1016,7 @@ def wr_hilfe(M):
     if not M or not M['angebot']:
         return ''
     return ('\n- **Messwert:** seine Leistung in Home Assistant. Bei einem Hybrid-Wechselrichter am besten die Eing\u00e4nge der Module (oft \u201eMPPT\u201c oder \u201eDC\u201c), du kannst mehrere w\u00e4hlen.'
-            + ('\n- **Hausakku:** Am Ausgang eines Hybrid-Wechselrichters kommen Module und Akku zusammen an. Sagst du \u201eJa\u201c, rechnet die App den Akku heraus.' if M['akku'] else ''))
+            + ('\n- **Hausakku:** Am Ausgang eines Hybrid-Wechselrichters kommen Module und Akku zusammen an. Sagst du \u201eJa\u201c, rechnet die App den Akku heraus. Steht \u201eMPPT\u201c oder \u201eString\u201c im Namen, erkennt sie die Module selbst.' if M['akku'] else ''))
 
 
 def wr_schema(KAT, Z, W, D, nr, sensoren, alle_kw=None, M=None):
@@ -1025,6 +1049,7 @@ def wr_weiter(KAT, W, D, nr, ein, bestaetigt, namen=None, M=None, Z=None):
     kw, mess, F, T = ein.get(WR_FELD['kw']), ','.join(L), {}, []
     akku = (W.get(nr) or {}).get('akku') if mess == (W.get(nr) or {}).get('mess', '') else None
     if M:
+        M = dict(M, hybrid=M['sicher'])   # PV_KLAR_V1: nur, was sicher feststeht
         if _kern.dach_mess_fehler(Z or {}, L):
             F[WR_FELD['mess']] = _kern.dach_mess_fehler(Z or {}, L)
         akku = {'1': 1, '2': 2}.get(ein.get(WR_FELD['akku'])) if M['akku'] else akku
@@ -1035,10 +1060,14 @@ def wr_weiter(KAT, W, D, nr, ein, bestaetigt, namen=None, M=None, Z=None):
             F[WR_FELD['akku']] = 'wr_akku_zwei'
         elif akku is None and set(L) & set(M['hybrid']) and not andere:   # die App weiss es: der Akku haengt am selben Geraet
             akku = 1
+        elif akku is None and M['akku'] and all(_kern.nennt_module(Z, e, True) for e in L):   # PV_KLAR_V1: der Name sagt es
+            akku = 2
         nur_ = set(L) - set(M['hybrid'])
         t = None if not (mess and M['akku'] and M['hybrid']) else ('mess', 'Der Ausgang und die Eing\u00e4nge zusammen z\u00e4hlen die Module doppelt. Nimm nur eines von beiden') if nur_ and set(L) & set(M['hybrid']) else (
             'akku', 'Nach dem, was Home Assistant zeigt, steckt der Hausakku in diesem Messwert. ' + ('Den hat aber schon ein anderer Wechselrichter. Nimm hier die Eing\u00e4nge der Module (MPPT, DC)' if andere else 'Dann ist \u201eJa\u201c richtig')) if akku == 2 and not nur_ else (
             'akku', 'Nach dem, was Home Assistant zeigt, steckt der Hausakku in einem anderen Messwert, dem Ausgang (AC). F\u00fcr die Eing\u00e4nge der Module ist \u201eNein\u201c richtig') if akku == 1 and nur_ else None
+        if t is None and mess and M['akku'] and akku == 1 and all(_kern.nennt_module(Z, e, True) for e in L):   # PV_KLAR_V1
+            t = ('akku', 'Dem Namen nach misst das nur die Module (MPPT, String). Dann ist \u201eNein\u201c richtig')
         if t and not F and ('wr_akku', nr, mess, akku) not in bestaetigt:   # Zweitpruefer: einmal nachfragen, wenn die App es anders sieht
             bestaetigt.add(('wr_akku', nr, mess, akku))
             F[WR_FELD[t[0]]] = 'plausibel_weich'
@@ -1072,7 +1101,7 @@ NUR_MESSWERT = ' \u2013 ein Messwert dazu ist da. Ankreuzen, wenn du sie wirklic
 DACH_OHNE_BALKON = 'Die Module an deinem Zusatzakku tr\u00e4gst du hier nicht ein, die App f\u00fchrt sie getrennt.'   # DACH_BALKON_V1 (Paket 56, fremd_2 13)
 
 
-DACH_MESS_HILFE = '- **Messwert:** die Leistung nur dieser Module, zum Beispiel der Eingang (MPPT) am Wechselrichter. Daran merkt die App nach Schnee, wann die Fl\u00e4che wieder frei ist. Zwei Fl\u00e4chen am selben Eingang: w\u00e4hle ihn bei beiden.\n'   # PV_SCHNEE_V1
+DACH_MESS_HILFE = '- **Messwert:** die Leistung nur dieser Module, zum Beispiel der Eingang (MPPT) am Wechselrichter. Daran merkt die App nach Schnee, wann die Fl\u00e4che wieder frei ist. Zwei Fl\u00e4chen am selben Eingang: w\u00e4hle ihn bei beiden. Gleichstrom (DC) oder Wechselstrom (AC) ist hier egal, nur der Hausakku darf nicht mit darin stecken.\n'   # PV_SCHNEE_V1
 
 
 def dach_platzhalter(KAT, D, i, evcc=False, balkon=False, W=None, mess=None):
@@ -1544,6 +1573,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._adresse = None   # DISCOVERY_V1: die Adresse aus der Meldung der App
         self._live = {}
         self._app_ger = []     # GERAET_NAME_V1: [{'id', 'messung'}] der Geraete, die die App schaltet
+        self.summe = set()   # PV_KLAR_V1: Felder, deren Sensoren zusammengezaehlt werden
         self._wichtig = set()  # PFLICHT_EHRLICH_V1: Pflicht-Messwerte, die sich ueberspringen lassen (_plausibel: pflicht_leer statt pflicht_hart)
         self._von_vorn = False   # VON_VORN_V1: leer begonnen, obwohl schon ein Haus laeuft -- die App mischt dann nichts von frueher in den Entwurf
         self._erst = False     # ERSTKONTAKT_V1: Neu konfigurieren am Eintrag der App, aber eingerichtet ist noch nichts
@@ -1741,6 +1771,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._bestaetigt.update(('baum', k_) for k_, _t in _kern.baum_rueckfrage(self._antw))   # WW_NUR_HOLZ_V1: so laeuft es heute schon, das fragt niemand noch einmal
             self._ziele_stand = dict(self._ziele)   # HAUSBILD_V1
             self._schreibt = _kern.geraet_schreibt(st_)   # GERAET_SCHREIBT_V1
+            for x_ in (await self.hass.async_add_executor_job(_kacheln.lesen, self.hass.config.path(*_kacheln.DATEI)))[0]:   # KACHEL_SCHALTER_V1: was der Mensch auf einer Kachel schaltet, stellt nicht zugleich die App
+                if x_.get('schalter'):
+                    self._schreibt.setdefault(x_['schalter'], _kern.GERAET_VOR + 'Kachel ' + x_['name'])
             self._gibt_nicht = {k for k in _rekonf.fehlt_gespeichert(Q_, self._KAT) if not S['wahl'].get(k) and K_[k].get('adapter') not in aus_}
             self._leer_gewollt = _rekonf.leer_gespeichert(Q_, st_, S['wahl'], self._KAT)   # FELD_LEER_V1
             for k in [k for k in self._wahl if self._leer_still(k)]:   # sicher erkannt stand er schon da
@@ -2780,6 +2813,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     def _passt(self, k):
         """feld_passt, und die laufende App kennt den Wert (LADEWEG_V2: eine aeltere lehnte den ganzen Entwurf ab)."""
+        if k == 'pv.zaehler_tag' and not _kern.einzeln_zeigen(self._KAT, k, dict({f['rolle']: f.get('vorbelegung') for f in self._E['fragen'] if f.get('rolle') in ('pv.ac_w', 'pv.w', 'pv.heute_kwh')}, **{x: _kern.richtung_quellen(w, self._norm_form.get(x)) if str(x).startswith('pv.') else w for x, w in self._wahl.items() if w}),
+                                                              {x[3:]: w for x, w in self._angabe.items() if x.startswith('pv.wr')}) and not len(self._V.get(k) or ()) > 1:   # PV_KLAR_V1
+            return False
         return _kern.feld_passt(k, self._antw) and (k != 'heizkessel.ww_laedt' or self._kann is None or 'kessel_ww' in self._kann)
 
     def _wallbox_neu(self):
@@ -3101,7 +3137,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._dach_benannt = 'dach_name' in kann_   # DACH_NAME_V1: eine \u00e4ltere App lehnte den ganzen Entwurf ab
         fehler = {}
         if user_input is not None:
-            self._dach, self._dach_i, fertig, fehler = dach_weiter(self._KAT, self._dach, self._dach_i, user_input, self._bestaetigt, self._dach_benannt, self._wr, self._Z if self._dach_mess else None)
+            self._dach, self._dach_i, fertig, fehler = dach_weiter(self._KAT, self._dach, self._dach_i, user_input, self._bestaetigt, self._dach_benannt, self._wr, self._Z if self._dach_mess else None, (self._wr_mess or {}).get('sicher') or ())
             if self._wr is not None and not fehler and wr_offen(self._dach, self._wr):   # PV_WR_V1: erst der neue Wechselrichter, dann die naechste Flaeche
                 self._wr_nr, self._dach_fertig = wr_offen(self._dach, self._wr), fertig
                 return await self.async_step_dach_wr()
@@ -3391,6 +3427,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if name in gesehen:
                 name = '%s [%s]' % (name, k)
             gesehen.add(name)
+            if _kern.NORM_WAHL and k in _kern.NORM_SUMME:
+                self.summe = self.summe | {name}
             if _pflicht_sichtbar(e) and (liste or k in HELFER_ROLLEN):   # PFLICHT_EHRLICH_V1: dieselbe Bedingung wie in _plausibel
                 self._wichtig = self._wichtig | {name}
             L.append((k, name, vb, ang, liste, grund))
@@ -3865,6 +3903,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 self._bestaetigt.add(('doppelt', x))
                 fehler[hier[wo[0]]] = 'plausibel_weich'
                 saetze.append(_kern.AKKU_DOPPELT % _wert_satz(self._Z, x) + ('. Gibt es ihn nicht, lass Laden und Entladen leer.' if set(_kern.AKKU_HALB) & set(hier) else '.'))
+            g_ = ausgang_gleich(self._KAT, self._Z, self._G, w2, self._norm_form, hier)   # PV_KLAR_V1
+            if g_ and ('ausgang', g_[0]) not in self._bestaetigt:
+                self._bestaetigt.add(('ausgang', g_[0]))
+                fehler[hier['pv.ac_w']] = 'plausibel_weich'
+                saetze.append(g_[1] + '.')
             for o, eo, u, eu, satz in reihe_falsch(self._KAT, self._Z, w2, hier):   # FUEHLER_REIHE_V1
                 if ('reihe', eo, eu) not in self._bestaetigt:
                     self._bestaetigt.add(('reihe', eo, eu))
@@ -4077,13 +4120,13 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             S.update(zaehler_schema(self._Z, L_, G_))
         if 'tag' in H:
             T.append('**PV: Erzeugung heute** fehlt. Es gibt einen Gesamtz\u00e4hler. Soll ich daraus einen Tagesz\u00e4hler anlegen? '
-                     'Das ist ein normaler Helfer in Home Assistant, du kannst ihn jederzeit l\u00f6schen.' + welcher('tag'))
+                     'Dein Z\u00e4hler bleibt als Grundlage stehen. F\u00fcrs Rechnen legt die Einrichtung in Home Assistant %s an.' % ('den Helfer \u201ePV Erzeugung heute\u201c' if all(((self._Z.get(x) or {}).get('attributes') or {}).get('unit_of_measurement') == 'kWh' for x in H['tag']) else 'die Helfer \u201ePV Erzeugung heute\u201c und \u201ePV Erzeugung heute kWh\u201c' if all(((self._Z.get(x) or {}).get('attributes') or {}).get('unit_of_measurement') != 'kWh' for x in H['tag']) else 'den Helfer \u201ePV Erzeugung heute\u201c, bei einem Z\u00e4hler in Wh oder MWh dazu \u201ePV Erzeugung heute kWh\u201c') + welcher('tag'))
             S[feld_(H_TAG, 'tag')] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['tag']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
                 mode=selector.SelectSelectorMode.DROPDOWN))
         if 'tag_wh' in H:   # HELFER_V2
             T.append('**PV: Erzeugung heute** fehlt. Es gibt einen Tagesz\u00e4hler in Wh. Soll ich ihn in kWh umrechnen? '
-                     'Das ist ein normaler Helfer in Home Assistant, du kannst ihn jederzeit l\u00f6schen.' + welcher('tag_wh'))
+                     'Dein Z\u00e4hler bleibt als Grundlage stehen. F\u00fcrs Umrechnen legt die Einrichtung in Home Assistant den Helfer \u201ePV Erzeugung heute kWh\u201c an.' + welcher('tag_wh'))
             S[feld_(H_TAG_WH, 'tag_wh')] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['tag_wh']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
                 mode=selector.SelectSelectorMode.DROPDOWN))
@@ -4785,6 +4828,13 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             return HK_GERAET[a]
         return _kern.fehlt_folge(self._KAT, k)
 
+    def _helfer_frei(self):
+        """HELFER_SAGEN_V1: beim Neu konfigurieren faellt ein Wert weg, den ein Helfer dieser Einrichtung bildet: sagen, dass der Helfer stehen bleibt."""
+        from . import helfer as _helfer
+        da = {x for k in self._wahl for x in _kern.richtung_quellen(self._wahl.get(k), self._norm_form.get(k))}
+        t = _helfer.frei_satz(self.hass, [x for k, w in (self._heute_wahl() or {}).items() for x in _kern.richtung_quellen(w, ((self._stand or {}).get('normierung') or {}).get(k))], da)
+        return [t] if t else []
+
     def _abschluss_form(self, fehler):
         S = {}
         for n_, _h in self._hinweise:
@@ -4837,7 +4887,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         hs_ = (self._stand or {}).get('steller')
         gs_ = set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt())) | {a_ for a_ in self._live.get('geraet_heil') or () if a_ not in (E.get('stellwege') or {})}   # was die App \u00fcber ihr eigenes Ger\u00e4t stellt und der Entwurf nicht nennt, bleibt
         hw = bo_ + _kern.steller_weg_text(self._KAT, self._entwurf, hs_, gs_) + _kern.netzladen_text(self._entwurf, self._antw) + _kern.netzladen_evcc_text(self._entwurf, self._antw) + _kern.evcc_vorrang_text(self._KAT, self._entwurf, self._antw) + self._weg_text() + _kern.plaetze_weg_text(
-            self._KAT, self._antw, self._wahl, self._fehlt()) + _kern.baum_luecken(self._antw) + [x for x in [self._preis_satz()] if x not in (None, _kern.PREIS_LUECKE)] + _kern.zeiten_text(self._entwurf) + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), [q for q in self._offen() if q not in leer_], True, wh_)   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: was noch nicht geplant wird
+            self._KAT, self._antw, self._wahl, self._fehlt()) + _kern.baum_luecken(self._antw) + [x for x in [self._preis_satz()] if x not in (None, _kern.PREIS_LUECKE)] + _kern.zeiten_text(self._entwurf) + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._helfer_frei() + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), [q for q in self._offen() if q not in leer_], True, wh_)   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: was noch nicht geplant wird
         if bo_:   # dort steht schon, was dem Schaltweg noch fehlt
             hw = [x for x in hw if x != _kern.NICHTS_SCHALTET]
         faellt = _kern.steller_weg_text(self._KAT, self._entwurf, hs_, gs_) + self._weg_text()

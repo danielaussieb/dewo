@@ -251,6 +251,7 @@
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
       "dach_mess": "Das ist keine Leistung. W\u00e4hle einen Messwert in Watt oder Kilowatt.",
+      "dach_mess_akku": "In diesem Messwert steckt auch der Hausakku (Ausgang, AC). Nimm besser den Eingang der Module (MPPT, DC). Soll er so bleiben, dr\u00fccke noch einmal auf den Knopf unten.",
       "dach_mess_viel": "Das sind zu viele Messwerte f\u00fcr eine Fl\u00e4che. W\u00e4hle nur die Eing\u00e4nge, an denen diese Module h\u00e4ngen.",
       "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
@@ -511,7 +512,8 @@
           "uebernehmen": "\ud83d\udce5 Entwurf der Einrichtung \u00fcbernehmen",
           "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
-          "autos_soc": "\ud83d\ude97 Ladestand der Autos",
+          "autos_soc": "\ud83d\ude97 Autos",
+          "fahrtag": "\ud83d\uddd3\ufe0f Wann die Autos fahren",
           "anlage": "\ud83c\udfe0 Anlage \u00e4ndern",
           "kacheln": "\ud83e\udde9 Eigene Kacheln",
           "kacheln_namen": "\ud83c\udff7\ufe0f Namen der Kacheln"
@@ -525,10 +527,11 @@
           "uebernehmen": "Erst damit rechnet die App mit deinen Angaben",
           "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
           "meldungen": "Welche Handys Meldungen bekommen",
-          "autos_soc": "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist",
+          "autos_soc": "Ladestand unterwegs, und was kein Auto ist",
           "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen",
           "kacheln": "Zisterne, R\u00e4ume und was dein Haus sonst noch hat",
-          "kacheln_namen": "Zum Beispiel \u201eBalkon\u201c statt \u201eZusatz-PV\u201c"
+          "fahrtag": "Damit ein Auto an Tagen ohne Fahrt nicht unn\u00f6tig voll geladen wird",
+          "kacheln_namen": "Zum Beispiel \u201eSolardach\u201c statt \u201ePV\u201c"
         }
       },
       "geraete": {
@@ -701,10 +704,31 @@
         }
       },
       "autos_soc": {
-        "title": "Ladestand: {auto}",
-        "description": "Auto {nr} von {von}. Die App kennt den Ladestand nur, solange das Auto angesteckt ist. Meldet Home Assistant ihn auch unterwegs, zum Beispiel \u00fcber die Integration des Herstellers, w\u00e4hle hier den Sensor in Prozent. Du kannst das Feld leer lassen, dann zeigt die Seite den letzten bekannten Stand mit Uhrzeit. Geplant und geladen wird damit nichts anders.",
+        "title": "{auto}",
+        "description": "{nr} von {von}. Die App kennt den Ladestand nur, solange das Auto angesteckt ist. Meldet Home Assistant ihn auch unterwegs, zum Beispiel \u00fcber die Integration des Herstellers, w\u00e4hle hier den Sensor in Prozent. Du kannst das Feld leer lassen, dann zeigt die Seite den letzten bekannten Stand mit Uhrzeit. Geplant und geladen wird damit nichts anders.",
         "data": {
-          "ladestand": "Ladestand in Prozent (freiwillig)"
+          "ladestand": "Ladestand in Prozent (freiwillig)",
+          "kein_auto": "Das ist kein Auto"
+        },
+        "data_description": {
+          "kein_auto": "Zum Beispiel ein M\u00e4hroboter oder ein Akku, der im Programm deiner Wallbox als Fahrzeug angelegt ist. Die App plant ihn dann nicht mehr als Auto und zeigt ihn bei den Autos nur, solange er angesteckt ist. Geladen wird er weiter wie bisher."
+        }
+      },
+      "fahrtag": {
+        "title": "Fahrtage: {auto}",
+        "description": "Auto {nr} von {von}. Woran erkenne ich, dass morgen gefahren wird?\n\nW\u00e4hle, was das in deinem Haus wei\u00df:\n- **Wecker am Android-Handy:** gestellt hei\u00dft Fahrt, kein Wecker hei\u00dft keine Fahrt.\n- **Kalender:** ein Termin hei\u00dft Fahrt, kein Termin hei\u00dft keine Fahrt. Nimm nur einen Kalender, in dem wirklich jede Fahrt steht, auch der Weg zur Arbeit.\n- **Arbeitstag-Sensor:** Arbeitstag hei\u00dft Fahrt. Urlaub kennt er nicht.\n- **Schalter:** \u201ean\u201c hei\u00dft Fahrt, bis du ihn ausschaltest. \u201eAus\u201c gilt nur f\u00fcr den n\u00e4chsten Tag, danach stellst du ihn neu.\n\nBei mehreren gen\u00fcgt es, wenn einer eine Fahrt meldet. Keine Fahrt gilt nur, wenn alle das sagen. Auf der n\u00e4chsten Seite entscheidest du, ob das Auto dann weniger l\u00e4dt.\n\nDu kannst das Feld leer lassen, dann gilt, was die App aus den bisherigen Fahrten gelernt hat.",
+        "data": {
+          "quellen": "Daran erkenne ich eine Fahrt (freiwillig)"
+        }
+      },
+      "fahrtag_zeigt": {
+        "title": "Das liest die App gerade",
+        "description": "{liste}\n\n\u201eNoch nicht klar\u201c ist kein Fehler: dann l\u00e4dt evcc, wie du es dort eingestellt hast. Ein Handy muss sich erst einmal gemeldet haben, und \u201eaus\u201c am Schalter z\u00e4hlt ab dem n\u00e4chsten Umlegen.\n\nDie App rechnet damit im Plan. Schaltest du unten ein, \u00e4ndert sie dazu die Ladepl\u00e4ne in evcc. Daf\u00fcr muss auch \u201eAutoladen abstimmen\u201c eingeschaltet sein. Ohne Fahrt setzt sie den Plan f\u00fcr diesen Tag aus, dann l\u00e4dt das Auto nur bis zur Mindestladung und mit Sonne, f\u00fcr eine Fahrt ohne Plan legt sie einen an. \u00c4nderst du einen Plan selbst, gilt deiner. Mindestladung, Lademodus und Ladelimit bleiben, wie sie sind.",
+        "data": {
+          "anpassen": "Ladepl\u00e4ne in evcc aussetzen und erg\u00e4nzen"
+        },
+        "data_description": {
+          "anpassen": "Ohne das rechnet die App nur mit den Fahrtagen, am Laden \u00e4ndert sich nichts. Es wirkt, solange \u201eAutoladen abstimmen\u201c eingeschaltet ist."
         }
       },
       "kacheln": {
@@ -716,12 +740,13 @@
       },
       "kachel": {
         "title": "Eigene Kachel",
-        "description": "Hier zeigst du Werte aus Home Assistant auf der Seite Strom + W\u00e4rme. Die App plant und schaltet damit nichts.",
+        "description": "Hier zeigst du Werte aus Home Assistant auf der Seite Strom + W\u00e4rme, auf Wunsch mit einem Schalter f\u00fcr dich. Die App plant und schaltet damit nichts.",
         "data": {
           "name": "Name",
           "bei": "Wo sollen die Werte stehen?",
           "haupt": "Gro\u00dfer Wert",
           "werte": "Weitere Werte",
+          "schalter": "Schalter auf der Kachel (freiwillig)",
           "pegel": "F\u00fcllstand in Prozent (freiwillig)",
           "melden": "Melder oben auf der Seite zeigen",
           "bild": "Bild",
@@ -732,6 +757,7 @@
           "bei": "Als eigene Kachel, oder im Fenster, das sich beim Antippen einer anderen Kachel \u00f6ffnet, zum Beispiel alle R\u00e4ume beim Haus.",
           "haupt": "Er steht gro\u00df auf der Kachel. Ohne Auswahl gilt der erste der weiteren Werte.",
           "werte": "Sie stehen im Fenster, Zahlen auch mit Verlauf. Auch Schalter und Zeiten gehen: Antippen \u00f6ffnet sie in Home Assistant.",
+          "schalter": "Zum Beispiel die Zirkulationspumpe. Du schaltest ihn dann mit einem Knopf direkt auf der Seite ein und aus. Von selbst schaltet die App ihn nicht.",
           "pegel": "Nur Sensoren in Prozent. Zeigt einen Balken unter dem gro\u00dfen Wert. Misst deiner in Litern, nimm ihn oben als gro\u00dfen Wert und lass dieses Feld leer.",
           "melden": "Schl\u00e4gt ein Wasser-, Rauch- oder Gasmelder dieser Kachel an, steht das ganz oben auf der Seite. Auch eine St\u00f6rung, eine leere Batterie oder ein Melder, der ausf\u00e4llt, steht dort. Schalte es aus, wenn es nur ein Regensensor ist.",
           "entfernen": "Nur die Kachel verschwindet, in Home Assistant bleibt alles, wie es ist."
@@ -970,6 +996,8 @@
       "netzbezug": "Darunter k\u00e4me der Rest aus dem Netz: Der Wert muss mindestens so hoch sein wie die Leistung des Ger\u00e4ts.",
       "kein_null": "Diese Zahl l\u00e4sst sich nicht auf 0 stellen (ihr kleinster Wert liegt dar\u00fcber) \u2013 die App k\u00f6nnte das Ger\u00e4t nicht ausschalten.",
       "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
+      "kurve_wunsch": "Daf\u00fcr fehlt die Wunschtemperatur. Trag sie zuerst unter \u201eDas gilt in deinem Haus\u201c ein.",
+      "kurve_raum": "Daf\u00fcr fehlt ein F\u00fchler f\u00fcr die Raumtemperatur. Ordne ihn zuerst unter \u201eAlles noch einmal durchgehen\u201c beim Haus zu.",
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
@@ -981,6 +1009,7 @@
       "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern.",
       "dach_name": "Der Name ist zu lang, h\u00f6chstens 30 Zeichen.",
       "dach_mess": "Das ist keine Leistung. W\u00e4hle einen Messwert in Watt oder Kilowatt.",
+      "dach_mess_akku": "In diesem Messwert steckt auch der Hausakku (Ausgang, AC). Nimm besser den Eingang der Module (MPPT, DC). Soll er so bleiben, dr\u00fccke noch einmal auf den Knopf unten.",
       "dach_mess_viel": "Das sind zu viele Messwerte f\u00fcr eine Fl\u00e4che. W\u00e4hle nur die Eing\u00e4nge, an denen diese Module h\u00e4ngen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "pv_watt": "Das ist zu viel. Hier stehen Kilowatt, nicht Watt: 9800 Watt sind 9,8.",
@@ -1035,6 +1064,7 @@
       "kachel_lang": "Der Name darf h\u00f6chstens 40 Zeichen haben.",
       "kachel_viele": "H\u00f6chstens 30 Werte je Kachel.",
       "kachel_leer": "W\u00e4hle hier den Wert, den die Kachel zeigen soll, zum Beispiel den Stand der Zisterne.",
+      "kachel_steuert": "Das schaltet schon die App selbst. Bitte einen anderen Schalter w\u00e4hlen.",
       "kachel_doppelt": "So hei\u00dft schon eine Kachel. Bitte einen anderen Namen w\u00e4hlen.",
       "kachel_voll": "Es gibt schon 30 Kacheln, mehr passen nicht. Bitte erst eine entfernen.",
       "kachel_falsch": "So l\u00e4sst sich die Kachel nicht speichern. Bitte die Auswahl pr\u00fcfen.",

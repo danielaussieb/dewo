@@ -132,7 +132,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V178'   # V178 (28.12.2026, Paket 65, auf V177): kein Weg mehr, den Lademodus eines Autos vorzugeben (AUTO_FUEHRT_EVCC_V1)
+VERSION = 'VERTEILER_V179'   # V179 (28.12.2026, Paket 66, auf V178): Fahrtage aus Wecker, Kalender, Arbeitstag, Schalter im Plan und als Auftrag an evcc (FAHRTAG_V1), die uebliche naechste Ladung eines Autos unterwegs (ERWARTET_V1), gemessene Ladeleistung (LADE_KW_V1)
+# V178 (28.12.2026, Paket 65, auf V177): kein Weg mehr, den Lademodus eines Autos vorzugeben (AUTO_FUEHRT_EVCC_V1)
 # V177 (27.12.2026, Paket 64, auf V176): Leistung des Holzkessels (KESSEL_V1), Heiz- und Warmwassergeraete zaehlen je Tagesstunde, sobald sie aus dem Lastprofil heraus sind (ABZUG_AB_V1)
 # V176 (27.12.2026, Paket 63, auf V175): Elektroheizung nur, wenn es draussen kalt ist (DRAUSSEN_V1); ein Neustart von Home Assistant stellt nichts mehr um (NEUSTART_ABSICHT_V1)
 # V175 (26.12.2026, Paket 62, auf V174): Schnee je Modulflaeche mit Messwert je Flaeche (PV_SCHNEE), Angaben fuer den Vergleich ohne App
@@ -182,7 +183,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v178')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v179')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -345,7 +346,7 @@ def main():
         z4b, z4b_txt = teil('z4b_felder', lambda: z4b_felder(E, out, jetzt, OUTDIR, args.apply), ({'z4b_status': 'FEHLER: nicht gerechnet', 'z4b': None, 'z4b_viertel': None, 'z4b_viertel_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V17 (Z4 Teil 2): Schatten, wirft nie
         a.update(z4b)
         # BASIS_AUTO_V1 (fest seit V102): Vorschlag fuer die Schieber-Basis, wirft nie (Proben nur mit --apply); kein Vorschlag, wenn dieser Lauf eine Anhebung beginnt oder nicht OK ist
-        _halt = 'Anhebung beginnt' if str(a.get('estrich', '')).startswith('an') else (None if str(status).startswith('OK') else 'Plan nicht OK')
+        _halt = BASIS_HALT_ANHEBUNG if str(a.get('estrich', '')).startswith('an') else (None if str(status).startswith('OK') else 'Plan nicht OK')
         _bas, _bas_txt = teil('basis_auto', lambda: basis_auto(E, jetzt, OUTDIR, args.apply, _halt), ({'basis': 'aus: FEHLER', 'basis_soll': None, 'basis_von': None}, 'FEHLER')); a.update(_bas)
         a = teil('texte', lambda: schoen_attrs(dict(a)), a)   # V13: alle Anzeige-Felder einheitlich, vor Datei und HA
         # KLARTEXT_VOLL_V1 (fest seit V101):

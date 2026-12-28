@@ -88,7 +88,7 @@ def was_automatik(sw, block, da):
             t += ' Nur, wenn es drau\u00dfen kalt genug ist.'
         return t + ' Wird es zu kalt, heizt sie sofort.' if v == 'ww_waermepumpe' and _satz.ruhe_aus(b) else t
     L = (['h\u00e4lt Sonnenstrom f\u00fcr den Start der W\u00e4rmepumpe frei'] if 'waermepumpe' in da else []) + (['l\u00e4dt den Hausakku bis zu einem Mindeststand zuerst'] if 'hausakku' in da else [])
-    return 'evcc l\u00e4dt deine Autos wie eingestellt. Die App ' + ', '.join(L) + (' und ' if L else '') + 'l\u00e4sst evcc g\u00fcnstigen Netzstrom vorladen, wenn sich das lohnt.'
+    return 'evcc l\u00e4dt deine Autos wie eingestellt oder nach deinen Fahrtagen. Die App ' + ', '.join(L) + (' und ' if L else '') + 'l\u00e4sst evcc g\u00fcnstigen Netzstrom vorladen, wenn sich das lohnt.'
 
 
 def geraet_gruppe(block):

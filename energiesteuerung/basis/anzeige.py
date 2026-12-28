@@ -234,7 +234,7 @@ def pv_flaechen(D, kw):
     """PV_FLAECHEN_ZEIGEN_V1 (27.12.2026): die eingerichteten Modulflaechen fuer Kachel und Fenster, in der Reihenfolge der Einrichtung. Was zusammen gemessen wird, steht als
     eine Zeile da (dieselbe Regel wie beim Schnee: basis/pv_schnee.gruppen). -> [{'nr': [1], 'namen': {'dach1_name': ...}, 'kwp', 'ids': [Entity], dazu 'akku': [Laden, Entladen]
     = aus dem Ausgang eines Hybrid-Wechselrichters herauszurechnen, 'grund' = warum der Messwert hier nichts sagt, 'offen': True = ob der Hausakku mitgemessen wird, ist nicht
-    angegeben}]. Die Namen heissen wie die Kennwerte: so macht sie auch hier das Protokoll unkenntlich (basis/weitergabe.py). Ohne Flaechen: []."""
+    angegeben, 'wr' = {'nr', 'wrN_name'} ihr Wechselrichter}]. Die Namen heissen wie die Kennwerte: so macht sie auch hier das Protokoll unkenntlich (basis/weitergabe.py). Ohne Flaechen: []."""
     try:
         from . import pv_ersatz, pv_schnee
     except ImportError:
@@ -257,6 +257,10 @@ def pv_flaechen(D, kw):
             w = kw.get('dach%d_wr' % nr[0])
             namen['wr%d_name' % int(w)] = kw.get('wr%d_name' % int(w))
         z = {'nr': nr, 'namen': {k: ' '.join(v.split()) for k, v in namen.items() if isinstance(v, str) and v.strip()}, 'kwp': round(sum(kwp[n] for n in nr), 3), 'ids': list(g['sensoren'])}
+        wr = {int(pv_ersatz._zahl(kw.get('dach%d_wr' % n)) or 0) for n in nr}
+        if len(wr) == 1 and min(wr) > 0:   # PV_EINE_KACHEL_V1: welcher Wechselrichter, damit er im Anordnen seine eigene Kachel bekommen kann
+            w, name = min(wr), kw.get('wr%d_name' % min(wr))
+            z['wr'] = {'nr': w, **({'wr%d_name' % w: ' '.join(name.split())} if isinstance(name, str) and name.strip() else {})}
         if g.get('grund') == PV_AKKU_UNKLAR:
             z['offen'] = True
         elif g.get('grund'):

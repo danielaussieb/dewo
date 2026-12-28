@@ -54,7 +54,7 @@ _GP_VORAUS = {'wasser': _gp_wasser, 'nachtspeicher': _gp_stromheizung, 'stromhei
 _GP_OHNE = {'heizkoerper_elektrisch': 'folgt der Stufe des Plans fuer jetzt und dem Raumfuehler', 'luefter_abwaerme': 'folgt den Temperaturen, der Plan gibt nur frei'}
 
 
-_GP_KARTE = ('ding', 'name', 'weg', 'stellt', 'ab', 'verlauf', 'laeufe', 't_c', 't_quelle', 'reicht_bis', 'hoch_c', 'unter_c', 'warm', 'warm_c', 'profil', 'verbrauch_kwh_tag', 'verbrauch_quelle', 'hygiene', 'fehler')
+_GP_KARTE = ('ding', 'name', 'weg', 'stellt', 'ab', 'verlauf', 'laeufe', 'nachheizen', 't_c', 't_quelle', 'reicht_bis', 'hoch_c', 'unter_c', 'warm', 'warm_c', 'profil', 'verbrauch_kwh_tag', 'verbrauch_quelle', 'hygiene', 'fehler')
 
 
 def wasser_karte(E):

@@ -19,6 +19,24 @@ HL_KW_MAX = 11.0      # Betreiber 08.10.: "ggf bis 11" (Wallbox 11 kW)
 HL_MAX_H = 72.0       # ein Fenster, das ab jetzt laenger reicht, ist ein Tippfehler (Tag/Monat) -> FEHLER statt Tage voller Reserve
 
 
+# VORHABEN_V1 (28.12.2026, Betreiber: "Ja, fuer jedes Haus"): "Grosser Verbrauch geplant" -- die Liste der Integration (ein Sensor, Attribut eintraege [{ab, bis, kw}] in
+# Sekunden), zusaetzlich zu den Helfern des Referenzstandorts. Den Sensor gibt es erst mit dem ersten Eintrag: 404 = nichts angesagt.
+VORHABEN_EID = ent('regler.grosser_verbrauch')
+VORHABEN_KW_MAX = 22.0; VORHABEN_N = 6   # = LAST_MAX_KW, LAST_MAX_N in vorhaben.py
+
+
+def vorhaben_lesen(ha):
+    """-> [{'an': True, 'kw', 'ab', 'bis'}]. Wirft, wenn der Sensor da ist, aber keine Liste traegt."""
+    try:
+        st = ha.state(VORHABEN_EID)
+    except Exception as e:
+        if 'HTTP 404' in str(e): return []
+        raise
+    L = ((st or {}).get('attributes') or {}).get('eintraege')
+    if not isinstance(L, list): raise RuntimeError('%s ist %s' % (VORHABEN_EID, (st or {}).get('state')))
+    return [dict({k: x.get(k) for k in ('kw', 'ab', 'bis')}, an=True) if isinstance(x, dict) else {'an': True} for x in L[:VORHABEN_N]]
+
+
 def hohe_last_lesen(ha, eid=None):
     """-> {'an': bool, 'kw', 'ab', 'bis' (epoch)}. Wirft mit dem Namen des Helfers, der fehlt oder unlesbar ist."""
     eid = eid or HL_EID
@@ -69,28 +87,36 @@ def hohe_last(ha, E, jetzt, roh=None):
         roh = [roh] + [{'an': False}] * (len(HL_FENSTER) - 1)
     j = jetzt.timestamp(); q = raster(floor_q(jetzt))
     ok_t, fehl_t, reihen = [], [], []
-    for i, (name, eid) in enumerate(HL_FENSTER):
+    vh = []; E['verbrauch_an'] = []   # VORHABEN_V1
+    if roh is None:
         try:
-            r = hohe_last_lesen(ha, eid) if roh is None else roh[i]
+            vh = vorhaben_lesen(ha)
+        except Exception as e:
+            fehl_t.append('FEHLER: Gro\u00dfer Verbrauch: %s -- nicht im Plan' % e)
+    for i, (name, eid) in enumerate(HL_FENSTER + tuple(('Gro\u00dfer Verbrauch' + (' %d' % (n_ + 1) if n_ else ''), None) for n_ in range(len(vh)))):
+        try:
+            r = vh[i - len(HL_FENSTER)] if eid is None else hohe_last_lesen(ha, eid) if roh is None else roh[i]
             if not r.get('an'):
                 continue
-            kw = float(r['kw']); ab = float(r['ab']); bis = float(r['bis'])
-            if not (0.0 < kw <= HL_KW_MAX):
-                raise RuntimeError('Leistung %.1f kW ausserhalb 0..%.0f' % (kw, HL_KW_MAX))
+            kw = float(r['kw']); ab = float(r['ab']); bis = float(r['bis']); kw_max = VORHABEN_KW_MAX if eid is None else HL_KW_MAX
+            if not (0.0 < kw <= kw_max):
+                raise RuntimeError('Leistung %.1f kW ausserhalb 0..%.0f' % (kw, kw_max))
             if bis <= ab:
                 raise RuntimeError('bis liegt nicht nach ab')
             bis_t = _fest(dt.datetime.fromtimestamp(bis, TZ))
             if bis <= j:
+                if eid is None: continue
                 E['hohe_last'][name] = {'status': 'vorbei'}
                 ok_t.append('%s: vorbei (bis %s)' % (name, ger_zeit(bis_t, jetzt)))
                 continue
             if bis - max(ab, j) > HL_MAX_H * 3600.0:
                 raise RuntimeError('Fenster reicht %.0f h ab jetzt (hoechstens %.0f)' % ((bis - max(ab, j)) / 3600.0, HL_MAX_H))
             lst = hohe_last_reihe(kw, ab, bis, q)
+            if eid is None and not lst: continue   # VORHABEN_V1: liegt noch hinter dem Plan
             von_t = _fest(dt.datetime.fromtimestamp(max(ab, j), TZ))
             reihen.append((name, kw, von_t, bis_t, lst))
         except Exception as e:
-            if 'HTTP 404' in str(e) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): ein Standort ohne die Helfer des Referenzstandorts kennt dieses Fenster nicht -- kein Fehler
+            if eid is not None and 'HTTP 404' in str(e) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): ein Standort ohne die Helfer des Referenzstandorts kennt dieses Fenster nicht -- kein Fehler
                 continue
             E['hohe_last'][name] = {'status': ('FEHLER: %s' % e)[:120]}
             fehl_t.append('FEHLER: %s: %s -- dieses Fenster nicht im Plan' % (name, e))
@@ -116,6 +142,7 @@ def hohe_last(ha, E, jetzt, roh=None):
             o_ = sum(min(v, netto.get(k, 0.0) * v / alle[k]) for k, v in lst.items() if alle.get(k))   # Abzug anteilig je Viertel
             E['hohe_last'][name] = {'status': 'OK', 'kw': kw, 'von': iso(von_t), 'bis': iso(bis_t), 'kwh_offen': round(o_, 2),
                                     'auto_abzug_kwh': round(b_ - o_, 2)}
+            if name.startswith('Gro\u00dfer Verbrauch'): E['verbrauch_an'].append([iso(von_t), iso(bis_t), kw, round(o_, 1), int(b_ - o_ > 0.05)])   # die Karte sagt, was im Plan steht
             t_ = '%s: %.1f kW %s-%s %.1f kWh im Plan' % (name, kw, ger_zeit(von_t, jetzt), ger_zeit(bis_t, jetzt), o_)
             if n_ == len(reihen) - 1 and ab_ges > 0.05:
                 t_ += ' (Auto %.1f kWh abgezogen)' % ab_ges

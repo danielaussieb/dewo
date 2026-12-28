@@ -416,6 +416,7 @@ def stopp_grund(S, vt, t_aus, ort, zaehler, an=None, md=None):
     elev = sonnenhoehe(tx, ort[0], ort[1]) if ort else None
     plan_an = False
     decke_plan = False   # DECKE_KLAUSEL_V1
+    v[E_DECKE] = basis_anlage.regler_angabe('regler.wp_puffer_stopp_kwh', v[E_DECKE])   # REGLER_UMZUG_V1: die Angabe des Hauses vor dem Regler
     w = bei(vt, tx)
     if w and w[1]:
         a = w[1]

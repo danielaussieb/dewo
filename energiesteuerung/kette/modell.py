@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V50'   # V50 (Paket 64, 27.12.2026): START_OHNE_ANTWORT_V1 (ein Startbefehl ohne Bestaetigung zaehlt, wenn das Geraet lief), KESSEL_V1. V49 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos (GESTELLT). V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V51'   # V51 (Paket 66, 28.12.2026): Heizkurve nachstellen. V50 (Paket 64, 27.12.2026): START_OHNE_ANTWORT_V1 (ein Startbefehl ohne Bestaetigung zaehlt, wenn das Geraet lief), KESSEL_V1. V49 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos (GESTELLT). V48 (Paket 62, 26.12.2026): Ersparnis der App (MITAPP). V47 WP_GEGENPROBE_V1 (23.12.2026, Paket 48): eingetragene Stromaufnahme der Waermepumpe gegen die Messung. V46 AKKU_GEGENPROBE_V1 (23.12.2026, Paket 47): eingetragene Akkugroesse gegen die Messung. V45 KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -3135,6 +3135,26 @@ def hl_wirksam(an, aus, rab, rbis):
     v, b_ = max(an, ab), min(aus, bis)
     return (v, b_, 'ab/bis') if b_ > v else None
 
+E_VORHABEN = _rolle('regler.grosser_verbrauch')   # VORHABEN_V1 (28.12.2026): "Grosser Verbrauch geplant", ein Sensor der Integration
+
+def vorhaben_fenster(m, a, b):
+    """VORHABEN_V1: -> [(von, bis, schalter, schalter_an, quelle)] wie hl_fenster(mit=True) aus dem Sensor "Grosser Verbrauch geplant": was dort steht oder in den letzten
+    Tagen stand, bis b. Den Sensor gibt es erst mit dem ersten Eintrag (404 = nichts angesagt); ein anderer Fehler wirft."""
+    try:
+        at = (m.ha.get('/api/states/' + E_VORHABEN) or {}).get('attributes') or {}
+    except Exception as e:
+        if getattr(e, 'code', None) == 404 or 'HTTP 404' in str(e): return []
+        raise
+    out = []
+    for x in [y for k in ('vergangen', 'eintraege') for y in (at.get(k) if isinstance(at.get(k), list) else [])]:
+        try:
+            v, w = [fest(dt.datetime.fromtimestamp(float(x[k]), TZ)) for k in ('ab', 'bis')]
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            continue
+        w = min(w, fest(b))
+        if v < w and w > a: out.append((v, w, E_VORHABEN, v, 'ab/bis'))
+    return out
+
 def hl_fenster(m, a, b, mit=False):
     """-> [(von, aus)]: die angemeldeten Fenster 'Hohe Last' in [a, b] (HA-Verlauf; V15: Schalter und ab/bis, hl_wirksam);
     mit=True -> (von, aus, schalter, schalter_an, quelle), fuer ein nie wirksames Fenster (None, None, schalter, schalter_an, ...).
@@ -3216,6 +3236,10 @@ def param_buchung(m, jetzt, schreiben, still, pfad=None, tage=None):
         zeilen = buchung_merken(neu, alt)
     except Exception as e:
         zeilen = alt; hinweis = ('HA-Verlauf unlesbar: %s' % e)[:100]
+    try:   # VORHABEN_V1: fuer sich, die Helfer von oben gibt es nur am Referenzstandort
+        zeilen = buchung_merken(vorhaben_fenster(m, jetzt - dt.timedelta(days=tage or BUCHUNG['tage_korrektur']), jetzt), zeilen)
+    except Exception as e:
+        hinweis = hinweis or ('Gro\u00dfer Verbrauch unlesbar: %s' % e)[:100]
     if schreiben and zeilen != alt:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p + '.tmp', 'w', newline='') as fh:
@@ -5206,6 +5230,7 @@ def _selftest_kern():
     class HAb:
         def __init__(s, st): s.st = st
         def get(s, pf):
+            if pf.startswith('/api/states/'): raise RuntimeError('HTTP 404')   # VORHABEN_V1: den Sensor gibt es hier nicht
             e = up.unquote(pf.split('filter_entity_id=')[1].split('&')[0])
             return [[{'last_changed': t.astimezone(UTC).isoformat(), 'state': v} for t, v in s.st.get(e, [])]] if e in s.st else []
     class Mb:
@@ -5273,6 +5298,22 @@ def _selftest_kern():
             ha = HAx()
         r3 = param_buchung(Mx(), Tb(11, 9, 25), True, True, pfad=pb)
         check('lernbuchung: HA weg -> die Datei allein, Hinweis, kein FEHLER', r3['n'] == 2 and r3['status'].startswith('OK (HA-Verlauf unlesbar') and lese_csv(pb) == z2, r3['status'])
+        class HAv:   # VORHABEN_V1
+            def __init__(s_, at): s_.at = at
+            def get(s_, pf):
+                if pf != '/api/states/' + E_VORHABEN or s_.at is None: raise RuntimeError('HTTP 404')
+                return {'state': '1', 'attributes': s_.at}
+        class Mv:
+            def __init__(s_, at): s_.ha = HAv(at)
+        x_ = lambda a_, b_: {'ab': a_.timestamp(), 'bis': b_.timestamp(), 'kw': 5.0}
+        vf_ = lambda at: vorhaben_fenster(Mv(at), Tb(1, 0), Tb(11, 9, 25))
+        fv_ = vf_({'vergangen': [x_(Tb(8, 12), Tb(8, 14))], 'eintraege': [x_(Tb(11, 8), Tb(11, 12)), x_(Tb(12, 8), Tb(12, 12)), {'ab': 'x'}, None]})
+        check('vorhaben: Vergangenes ganz, Laufendes bis jetzt, Kuenftiges und Kaputtes nicht; ohne Sensor nichts', [(v_[0], v_[1]) for v_ in fv_] == [(Tb(8, 12), Tb(8, 14)), (Tb(11, 8), Tb(11, 9, 25))]
+              and vf_(None) == [] and vf_({}) == [], str(fv_))
+        pv_ = os.path.join(td14, 'v.csv')
+        rv_ = [param_buchung(Mv({'eintraege': [x_(Tb(11, 8), Tb(11, 12))], 'vergangen': []}), t_, True, True, pfad=pv_) for t_ in (Tb(11, 9, 25), Tb(11, 10))]
+        rv_.append(param_buchung(Mv({'eintraege': [], 'vergangen': [x_(Tb(11, 8), Tb(11, 11))]}), Tb(11, 12), True, True, pfad=pv_))
+        check('vorhaben: in der Datei bleibt ein Fenster und folgt dem Ende, auch ohne die Helfer', [z_['n'] for z_ in rv_] == [1, 1, 1] and [z_['fenster'][0][1] for z_ in rv_] == [Tb(11, 9, 25), Tb(11, 10), Tb(11, 11)], str(rv_))
         r4 = param_buchung(mb14, Tb(11, 9, 25), False, True, pfad=os.path.join(td14, 'nie.csv'))
         check('lernbuchung: ohne schreiben keine Datei, die Fenster trotzdem', r4['n'] == 2 and not os.path.exists(os.path.join(td14, 'nie.csv')))
     finally:

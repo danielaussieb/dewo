@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V28'   # V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V29'   # V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -405,6 +405,58 @@ def _fuehler_roh(werte, eid):   # FUEHLER_KLIMA_V1: ein Raumthermostat ohne eige
     return _roh(werte, eid)
 
 
+# NULL_AUSSETZER_V1 (28.12.2026): ein Fuehler, der ausfaellt, meldet oft 0 statt nichts. Beide Bad-Heizkoerper des Referenzstandorts nahmen das fuer ein eiskaltes Bad und haetten geheizt.
+# In Garage, Keller oder draussen sind 0 Grad echt: gekappt wird deshalb nicht der Bereich, erkannt wird der Sprung. Rueckweg: sed -i 's/^NULL_AUSSETZER = True/NULL_AUSSETZER = False/' basis/treiber_geraet.py
+NULL_AUSSETZER = True
+NULL_SPRUNG_K = 3.0      # echte 0 Grad kommen in Schritten: der Wert davor lag hoechstens so weit weg
+NULL_KNAPP_C = 1.0       # wo die App selbst warm haelt (Raum, Wasser), ist nach einem Sprung auch ein Wert knapp neben 0 keiner; -5 Grad sind es
+NULL_TOT_C = -50.0       # kaelter wird es an keinem Ort, nach dem ein Geraet schaltet (-127 ist der Fehlerwert ueblicher Fuehler)
+
+
+def ohne_aussetzer(g, werte, zn):
+    """NULL_AUSSETZER_V1 -> werte, in denen ein Temperaturfuehler dieses Geraets, der gerade auf 0 Grad gesprungen ist, als nicht verfuegbar steht; dann gilt der naechste Fuehler seiner Gruppe oder
+    "ohne Temperatur". Merker zn g_fuehler {entity: letzter guter Wert in Grad C}. Ohne Merker (erster Lauf) gilt eine 0 erst, wenn der Fuehler einmal etwas anderes gemeldet hat;
+    knapp neben 0 genuegt ein zweiter, anderer Wert (Merker g_fuehler_null): ein Raum mit echtem Frost schwankt, ein ausgefallener Fuehler nicht."""
+    z = g.get('ziel') or {}
+    if not NULL_AUSSETZER or z.get('art') not in ('temperatur_halten', 'waerme_verschieben') and not z.get('fuehler'):
+        return werte
+    warm = z.get('art') != 'waerme_verschieben'
+    alt = zn.get('g_fuehler') if isinstance(zn.get('g_fuehler'), dict) else {}
+    knapp = zn.get('g_fuehler_null') if isinstance(zn.get('g_fuehler_null'), dict) else {}
+    neu, weg, null = {}, {}, {}
+    for gr in list(z.get('fuehler') or []) + [z.get('quelle'), z.get('ziel')]:
+        for e in (gr.get('entities') or [] if isinstance(gr, dict) else []):
+            eid = e.get('entity') if isinstance(e, dict) else e
+            if not isinstance(eid, str) or eid in neu or eid in weg:
+                continue
+            m = _zahl(alt.get(eid))
+            if m is not None:
+                neu[eid] = m
+            x = _zahl(_fuehler_roh(werte, eid))
+            if x is None:
+                continue
+            c = (x - 32.0) / 1.8 if _roh(werte, eid, 'unit_of_measurement') in ('\u00b0F', 'F') else x
+            sprung = m is None or m - c > NULL_SPRUNG_K
+            v = _zahl(knapp.get(eid))
+            lebt = v is not None and abs(x) >= 0.05 and abs(c) >= 0.05 and round(c, 2) != v
+            if c < NULL_TOT_C or sprung and not lebt and (abs(x) < 0.05 or abs(c) < (NULL_KNAPP_C if warm else 0.05)):
+                q = dict(_z(werte, eid))
+                if eid.split('.', 1)[0] in ('climate', 'water_heater'):   # nur seine Messung fehlt, die Betriebsart steht weiter da
+                    q['attributes'] = dict(q.get('attributes') or {}, current_temperature=None)
+                else:
+                    q['state'] = 'unavailable'
+                weg[eid] = q
+                if v is not None or abs(x) >= 0.05 and abs(c) >= 0.05 and c >= NULL_TOT_C:
+                    null[eid] = round(c, 2) if v is None else v
+            else:
+                neu[eid] = round(c, 2)
+    if neu != alt:
+        zn['g_fuehler'] = neu
+    if null != knapp:
+        zn['g_fuehler_null'] = null
+    return dict(werte, **weg) if weg else werte
+
+
 def gruppe(g, werte, t, alter_h=None, grad_f=False):   # GERAET_V1 par. 2.3 Fuehler-Gruppe
     """-> {'wert', 'entity', 'eintrag', 'grund'}; wert None = kein gueltiger Fuehler. alter_h: Vorgabe fuer Fuehler ohne max_alter_h; grad_f: einen Fuehler in Fahrenheit umrechnen"""
     b = g.get('bereich') if isinstance(g.get('bereich'), list) and len(g['bereich']) == 2 else [None, None]
@@ -646,6 +698,7 @@ def _reserve_bezug(g2, werte, t, w, laeuft, will, vorladen=False):
     if z.get('art') == 'temperatur_halten' and z.get('fuehler'):   # warm genug ist, wer an keinem Kontakt mehr etwas braucht, der noch aus ist
         try:
             fm = _zahl((g2.get('schutz') or {}).get('frische_min'))
+            werte = ohne_aussetzer(g2, werte, {})   # NULL_AUSSETZER_V1
             soll, h = verweis(z.get('soll'), werte, t, fm), (verweis(z['hysterese_k'], werte, t, fm) if z.get('hysterese_k') is not None else 0.0)
             if soll is not None and vorladen and z.get('plus_k') is not None:
                 soll += verweis(z['plus_k'], werte, t, fm) or 0.0
@@ -1018,6 +1071,7 @@ def entscheide(geraet, werte, absicht_zeile, zustand, jetzt, umfeld=None):   # G
         if ist_empfehlung(geraet):   # EMPFEHLUNG_PLAN_V1
             return _entscheide_empfehlung(geraet, absicht_zeile, zn, teile)
         if art in ('schalter', 'empfehlung'):
+            werte = ohne_aussetzer(geraet, werte, zn)   # NULL_AUSSETZER_V1
             return _entscheide_schalter(geraet, werte, absicht_zeile, zn, t, jetzt, umfeld, teile)
         raise _Fehler('schalten.art %r unbekannt' % (art,))
     except _Fehler as e:
@@ -7182,6 +7236,38 @@ def _selbsttest_regel(chk, D):
     chk('Vergleich: Zahlen numerisch ("45.0" == 45)', vergleich('45.0', '==', 45) is True and vergleich('on', '==', 'on') is True)
     chk('Vergleich: Bool-Text klein ("True" == "true")', vergleich('True', '==', 'true') is True and vergleich('Ein', 'in', ['ein']) is False)
     chk('Fuehler: offener Bereich (-30 ausgeschlossen)', gruppe({'id': 'x', 'entities': ['a'], 'bereich': [-30, 80]}, {'a': _w(-30)}, T0.timestamp())['wert'] is None)
+    # NULL_AUSSETZER_V1: zwei Laeufe, der zweite mit dem Merker des ersten
+    def nach(g_, w1, w2, z_, h=1 / 60.0, um=None):
+        zn_ = dict(entscheide(g_, w1, _zeile(z_), zst(2000), T0, um)['zustand'], **zst(2000)); return entscheide(g_, w2, _zeile(z_, t=T0 + dt.timedelta(hours=h)), zn_, T0 + dt.timedelta(hours=h), um)
+    bw = lambda **k: bad_welt(**dict(dict(to=25.0, tu=25.0, tw=24.0, tc=24.0), **k))
+    r_ = [ab(nach(B, bw(), bw(**k), 'gern')) for k in (dict(to=0.0, tu=0.0), dict(to=0.4, tu=-0.3), dict(to=-127.0, tu=0), dict(to=0, tu=0, tw=0, tc=0), dict(to=20.0), dict(to=0, tu=0, tw=21.0), dict(to=-5.0, tu=-5.0))]
+    chk('NULL1 Bad: 0 Grad, knapp daneben, -127 und alle vier auf 0 schalten nichts; wirklich kalt, ein kalter Ersatzfuehler und Frost heizen (%s)' % r_, r_ == [('off', 'off')] * 4 + [('on', 'off'), ('on', 'on'), ('on', 'on')])
+    chk('NULL2 Bad: vom ersten Lauf an, auch ohne Merker', [ab(be(bw(to=x_, tu=x_), _zeile('gern'), zst(2000))) for x_ in (0.0, 0.6, -127.0, -5.0)] == [('off', 'off')] * 3 + [('on', 'on')])
+    lw = lambda *r, **k: luefter_welt(r3=r[0], r5=r[1], **k)
+    r_ = [(E['teile'].get('ziel'), an(E)) for E in (nach(L, lw(*a_), lw(*b_), 'gern') for a_, b_ in (((13.0, 14.0), (0.0, 14.0)), ((13.0, 14.0), (0.0, 0.0)), ((1.5, 14.0), (0.0, 14.0)), ((10.0, 14.0), (-2.0, 14.0)), ((10.0, 14.0), (0.6, 14.0))))]
+    chk('NULL3 Garage: der Sprung auf 0 zaehlt nicht, der andere Raum gilt; langsam auf 0 gefallen, Frost und knapp ueber 0 sind echt (%s)' % r_, r_ == [(14.0, True), (None, False), (0.0, True), (-2.0, True), (0.6, True)])
+    E = nach(L, lw(10.0, 14.0), lw(10.0, 14.0, h1=0.0), 'gern')
+    chk('NULL4 Quelle auf 0: der Zwilling gilt', E['teile']['quelle'] == 29.0)
+    zn_, r_ = {}, []
+    for i_, x_ in enumerate((10.0, 0.0, 0.0, 0.0, 9.0, 6.5, 3.5, 1.0, 0.0, 0.0)):
+        r_.append(gruppe(L['ziel']['ziel'], ohne_aussetzer(L, lw(x_, 14.0), zn_), 0.0)['wert'])
+    chk('NULL5 der Aussetzer gilt nie, wie lange er auch dauert; danach zaehlt der Fuehler sofort wieder (%s)' % r_, r_ == [10.0, 14.0, 14.0, 14.0, 9.0, 6.5, 3.5, 1.0, 0.0, 0.0])
+    zn_ = {}; r_ = [gruppe(B['ziel']['fuehler'][0], ohne_aussetzer(B, bw(to=x_), zn_), T0.timestamp())['wert'] for x_ in (3.5, 1.5, 0.5, 0.0, -0.4, 22.0, 0.4, 0.0)]
+    chk('NULL6 ein Raum, der langsam auf 0 abkuehlt, zaehlt; danach der Sprung aus dem Warmen wieder nicht (%s)' % r_, r_ == [3.5, 1.5, 0.5, 0.0, -0.4, 22.0, 24.0, 24.0])
+    zn_ = {}; r_ = [gruppe(L['ziel']['ziel'], ohne_aussetzer(L, lw(x_, 14.0), zn_), 0.0)['wert'] for x_ in (1.5, 'unavailable', 0.0)]
+    chk('NULL10 der gute Wert ueberdauert eine Luecke (%s)' % r_, r_ == [1.5, 14.0, 0.0])
+    r_ = []
+    for F_ in ((22.0, 0.4, 0.4, 0.0, 0.4), (22.0, 0.0, 0.0, 0.0), (0.8, 0.6, 0.0, -0.3), (6.0, 0.7, 0.7, 0.6, 0.4)):
+        zn_ = {}; r_.append([gruppe(B['ziel']['fuehler'][0], ohne_aussetzer(B, bw(to=x_), zn_), T0.timestamp())['wert'] for x_ in F_])
+    chk('NULL9 echter Frost knapp um 0 schwankt und zaehlt ab dem zweiten Wert; ein stehender Wert nie (%s)' % r_, r_ == [[22.0] + [24.0] * 4, [22.0] + [24.0] * 3, [24.0, 0.6, 0.0, -0.3], [6.0, 24.0, 24.0, 0.6, 0.4]])
+    B2 = json.loads(json.dumps(B)); B2['woraus']['gern']['ueberschuss']['ein_w'] = [900, 1800]
+    for e_ in [e_ for gr_ in B2['ziel']['fuehler'] for e_ in gr_['entities']]: e_.pop('soll', None)
+    B2['ziel']['soll'] = 23; r_ = [_reserve_bezug(B2, bw(**k), T0.timestamp(), 0.0, False, True)[2] for k in ({}, dict(to=0.0, tu=0.0), dict(to=20.0, tu=20.0))]
+    chk('NULL8 fuer ein warmes Geraet, dessen Fuehler auf 0 springt, bleibt nichts frei (%s)' % r_, r_ == [False, False, True])
+    W_ = {'climate.r': {'state': 'heat', 'attributes': {'current_temperature': 0}}, 's.f': {'state': '0', 'attributes': {'unit_of_measurement': '\u00b0F'}}, 's.h': {'state': '32', 'attributes': {'unit_of_measurement': '\u00b0F'}}, 's.g': {'state': '50', 'attributes': {'unit_of_measurement': '\u00b0F'}}}
+    zn_ = {}; r_ = ohne_aussetzer({'ziel': {'art': 'temperatur_halten', 'fuehler': [{'entities': ['climate.r', {'entity': 's.f'}, 's.h', 's.g', None, 's.weg']}, None]}}, W_, zn_)
+    chk('NULL7 Thermostat: nur seine Messung faellt weg; Fahrenheit: 0 und 32 sind der Aussetzer, 50 nicht; die Eingabe bleibt heil (%s)' % zn_, r_['climate.r']['state'] == 'heat' and r_['climate.r']['attributes']['current_temperature'] is None
+        and r_['s.f']['state'] == r_['s.h']['state'] == 'unavailable' and r_['s.g'] is W_['s.g'] and zn_ == {'g_fuehler': {'s.g': 10.0}} and W_['climate.r']['attributes']['current_temperature'] == 0)
     chk('entscheide wirft nie (kaputter Block)', entscheide({'schalten': {'art': 'x'}}, {}, None, {}, T0)['fehler'] is True)
     chk('entscheide veraendert den zustand nicht', (lambda z_: (entscheide(B, bad_welt(), _zeile('gern'), z_, T0, um_will), z_ == {'g_minuten': []})[1])({'g_minuten': []}))
 
@@ -13166,6 +13252,17 @@ MUTANTEN = [
     ("    if T <= unten or zn.get('g_boiler_heizt') and T < oben:", "    if False:", 'WARMWASSER_PLAN_V1: Untergrenze'),
     ("zn.get('g_boiler_heizt') and T < oben", "False", 'WARMWASSER_PLAN_V1: heizt bis eigen_c'),
     ("        if wort == 'vorladen' and T is not None and e is not None and T < e:", "        if False:", 'WARMWASSER_PLAN_V1: angefangenes Laden bricht ab'),
+    ("            werte = ohne_aussetzer(geraet, werte, zn)", "            pass", 'NULL_AUSSETZER_V1: 0 Grad gilt'),
+    ("            werte = ohne_aussetzer(g2, werte, {})", "            pass", 'NULL_AUSSETZER_V1: haelt fuer einen Aussetzer Strom frei'),
+    ("sprung = m is None or m - c > NULL_SPRUNG_K", "sprung = m is not None and m - c > NULL_SPRUNG_K", 'NULL_AUSSETZER_V1: ohne Merker gilt 0'),
+    ("sprung = m is None or m - c > NULL_SPRUNG_K", "sprung = True", 'NULL_AUSSETZER_V1: echter Frost zaehlt nie'),
+    ("if c < NULL_TOT_C or", "if", 'NULL_AUSSETZER_V1: -127 gilt'),
+    ("(NULL_KNAPP_C if warm else 0.05)", "NULL_KNAPP_C", 'NULL_AUSSETZER_V1: knapp ueber 0 auch in der Garage verworfen'),
+    ("            lebt = v is not None and", "            lebt = False and", 'NULL_AUSSETZER_V1: echter Frost knapp um 0 zaehlt nie'),
+    (" and round(c, 2) != v\n", "\n", 'NULL_AUSSETZER_V1: ein stehender Wert knapp ueber 0 gilt'),
+    ("(NULL_KNAPP_C if warm else 0.05)", "0.05", 'NULL_AUSSETZER_V1: im Raum gilt 0,4'),
+    ("abs(c) < (NULL_KNAPP_C", "c < (NULL_KNAPP_C", 'NULL_AUSSETZER_V1: echter Frost im Raum zaehlt nicht'),
+    ("            if m is not None:\n                neu[eid] = m\n", "", 'NULL_AUSSETZER_V1: der Aussetzer vergisst den guten Wert'),
     ("    if T <= unten or zn.get('g_ruhe_heizt') and T < oben:", "    if False:", 'RUHE_AUS_V1: Untergrenze'),
     ("zn.get('g_ruhe_heizt') and T < oben", "False", 'RUHE_AUS_V1: heizt fertig'),
     ("            return [], 'Fuehler liefert keine Temperatur -- wartet'\n        return ids[:1]", "            return [], 'Fuehler liefert keine Temperatur -- wartet'\n        return []", 'RUHE_AUS_V1: ohne Temperatur aus'),
@@ -13711,7 +13808,7 @@ def mutanten():
         td = tempfile.mkdtemp(prefix='tg_mut_')
         try:
             os.makedirs(os.path.join(td, 'basis'))
-            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_evcc.py', 'anschluss.py', 'wp_ha.py', 'wp_regel.py', 'akku_ha.py', 'warmwasser.py', 'geraet_satz.py'):   # treiber_evcc: waechter.json (GERAET_ANGESAGT_V1); die drei: ANSCHLUSS_LAST_V1
+            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_evcc.py', 'fahrplan.py', 'anschluss.py', 'wp_ha.py', 'wp_regel.py', 'akku_ha.py', 'warmwasser.py', 'geraet_satz.py'):   # treiber_evcc: waechter.json (GERAET_ANGESAGT_V1); die drei: ANSCHLUSS_LAST_V1
                 shutil.copy2(os.path.join(basis, f), os.path.join(td, 'basis', f))
             with open(os.path.join(td, 'basis', 'treiber_geraet.py'), 'w', encoding='ascii') as fh:
                 fh.write(code.replace(alt, neu) + rest)

@@ -286,6 +286,8 @@ const WETTER_BILD = { sunny: "sunny", "clear-night": "night", partlycloudy: "par
 // KOPF_OBEN_V1: Zeichen des Menues (Material Design Icons, wie Home Assistant)
 const MENUE_BILD = {
   planung: "M19 19H5V8h14m-3-7v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1z",
+  verbrauch: "M7 2v11h3v9l7-12h-4l4-8z",
+  holzpause: "M12 23a7.500 7.500 0 0 1-5.140-12.950C8.500 8.500 11.500 6.500 11 1.500c6 4 9 8 3 14 1 0 2.500 0 5-2.470.27.77.5 1.600.5 2.470a7.500 7.500 0 0 1-7.500 7.500z",
   waechter: "M12 1 3 5v6c0 5.5 3.800 10.700 9 12 5.200-1.300 9-6.500 9-12V5zm-2 16-4-4 1.400-1.400L10 14.200l6.600-6.600L18 9z",
   anordnen: "M3 3h8v8H3zm10 0h8v5h-8zM3 13h8v8H3zm10-3h8v11h-8z",
   einrichtung: "M12 15.500A3.500 3.500 0 1 1 12 8.500a3.500 3.500 0 0 1 0 7m7.430-2.530a7.800 7.800 0 0 0 0-1.940l2.110-1.650a.5.5 0 0 0 .12-.64l-2-3.460a.5.5 0 0 0-.61-.22l-2.490 1a7.300 7.300 0 0 0-1.690-.98l-.38-2.650A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.5.42l-.37 2.650c-.61.25-1.170.59-1.690.98l-2.490-1a.5.5 0 0 0-.61.22l-2 3.460a.5.5 0 0 0 .12.640l2.110 1.650a7.800 7.800 0 0 0 0 1.940l-2.110 1.650a.5.5 0 0 0-.12.640l2 3.460c.12.220.39.300.61.220l2.490-1c.52.400 1.080.730 1.690.980l.37 2.650c.04.240.25.420.5.420h4c.25 0 .46-.180.5-.420l.37-2.650c.61-.250 1.170-.580 1.690-.980l2.490 1c.22.080.49 0 .61-.220l2-3.460a.5.5 0 0 0-.12-.640z",
@@ -472,6 +474,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._urlOrt = this._el("div", "");   // URLAUB_ALLE_V1: zu sehen, sobald Home Assistant die zwei Zeiten kennt (urlaub.js)
     this._fUrl = this._klapp("urlaub", "Urlaub", " ", this._urlOrt);
     this._fUrl.style.display = "none";
+    this._vbOrt = this._el("div", ""); this._hpOrt = this._el("div", "");   // VORHABEN_V1: wie der Urlaub, zu sehen ueber das Menue oder solange etwas eingetragen ist (vorhaben.js)
+    this._fVb = this._klapp("verbrauch", "Gro\u00dfer Verbrauch geplant", " ", this._vbOrt);
+    this._fHp = this._klapp("holzpause", "Kein Holz bis", " ", this._hpOrt);
+    this._fVb.style.display = this._fHp.style.display = "none";
     this._kostOrt = this._el("div", "");   // KOSTEN_V1: zu sehen, sobald die App den ersten Tag gemessen hat (kosten.js)
     this._fKost = this._klapp("kosten", "Was der Strom gekostet hat", " ", this._kostOrt);
     this._fKost.style.display = "none";
@@ -480,7 +486,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._fLern.style.display = "none";
     const fach = this._el("div", "fach");
     this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Protokoll", fach);
-    seite.append(this._fUrl, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
+    seite.append(this._fUrl, this._fVb, this._fHp, this._fKost, this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
     motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
@@ -540,6 +546,16 @@ class EnergiesteuerungPanel extends HTMLElement {
         if (this._plan) this._url.plan(this._plan);
         this._url.laden();
       }).catch((e) => { this._stand.title = "Urlaub nicht geladen: " + fehlerText(e); });
+    }
+    const vv = teile["vorhaben.js"];
+    if (vv) {   // VORHABEN_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
+      import(basis + "/vorhaben.js?v=" + vv).then((m) => {
+        const ruf = (typ, d) => this._hass.callWS(Object.assign({ type: this._domain() + "/" + typ }, d)), neu = () => this._vorhabenLaden();
+        this._vb = new m.Verbrauch({ ort: this._vbOrt, unter: this._fVb.querySelector(".k-unter"), huelle: this._fVb, senden: (d) => ruf("verbrauch_setzen", d), neu });
+        this._hp = new m.HolzPause({ ort: this._hpOrt, unter: this._fHp.querySelector(".k-unter"), huelle: this._fHp, senden: (bis) => ruf("holz_setzen", { bis }), neu });
+        if (this._plan) for (const k of [this._vb, this._hp]) k.plan(this._plan);
+        neu();
+      }).catch((e) => { this._stand.title = "Vorhaben nicht geladen: " + fehlerText(e); });
     }
     const kv = teile["kosten.js"];
     if (kv) {   // KOSTEN_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
@@ -630,7 +646,10 @@ class EnergiesteuerungPanel extends HTMLElement {
   // nur, was es an diesem Haus und fuer diesen Menschen gibt
   _menuePunkte() {
     const b = this._teile.bild, h = this._hass || {}, P = [], { L, M, gut } = this._kopfStand(this._appGut);
-    if (this._url && this._url.kann) P.push(["planung", "Urlaub", MENUE_BILD.planung, () => { this._fUrl.style.display = ""; this._fUrl.open = true; this._fUrl.scrollIntoView({ block: "start", behavior: "smooth" }); }]);
+    const auf = (f) => () => { f.style.display = ""; f.open = true; f.scrollIntoView({ block: "start", behavior: "smooth" }); };
+    if (this._url && this._url.kann) P.push(["planung", "Urlaub", MENUE_BILD.planung, auf(this._fUrl)]);
+    if (this._vb && this._vb.kann) P.push(["verbrauch", "Gro\u00dfer Verbrauch geplant", MENUE_BILD.verbrauch, auf(this._fVb)]);
+    if (this._hp && this._hp.kann) P.push(["holzpause", "Kein Holz bis", MENUE_BILD.holzpause, auf(this._fHp)]);
     if (L || M.length) P.push(["waechter", "W\u00e4chter", MENUE_BILD.waechter, () => this._zuBaendern(), M.length ? String(M.reduce((n, m) => n + 1 + m.mehr, 0)) : gut ? "in Ordnung" : "", M.length ? M[0].art : "ok"]);
     if (b && b.darfAnordnen && b.darfAnordnen()) P.push(["anordnen", "Kacheln anordnen", MENUE_BILD.anordnen, () => b.anordnen()]);
     if (h.user && h.user.is_admin && h.panels && h.panels[EINRICHTEN_PFAD]) P.push(["einrichtung", "Einrichtung", MENUE_BILD.einrichtung, () => this._einrichten("")]);
@@ -892,7 +911,16 @@ class EnergiesteuerungPanel extends HTMLElement {
         this._plan = p;
         for (const n of ["zeit", "bild", "baender"]) this._teilSetzen(n, "plan", p);
         if (this._url) { this._url.plan(p); if (!versuch) this._url.laden(); }   // URLAUB_ALLE_V1
+        if (this._vb) { this._vb.plan(p); this._hp.plan(p); if (!versuch) this._vorhabenLaden(); }   // VORHABEN_V1
       });
+  }
+
+  _vorhabenLaden() {   // VORHABEN_V1
+    return this._hass.callWS({ type: this._domain() + "/vorhaben" }).then((d) => {
+      const ok = !!(d && d.ok);
+      this._vb.daten(ok ? d.last : null, ok ? d.jetzt : null);
+      this._hp.daten(ok ? d.holz : null, ok ? d.jetzt : null);
+    }).catch(() => {});
   }
 
   _wasserSetzen() {

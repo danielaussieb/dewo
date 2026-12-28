@@ -295,11 +295,20 @@ def _ab_stufe(e):
     return min(max(n, 0), 60)
 
 
+def _ab_basis_erlaubt(E):
+    """BASIS_HAUS_V1: stellt der eigene Treiber die Heizkurve, geht ein Vorschlag nur mit dem Ziel 'selbst nachstellen' hinaus (oder zurueck, wenn es gerade ausgeschaltet wurde). Der Vorschlag
+    von BASIS_AUTO_V1 gilt dem Schieber, den Home Assistant stellt: sonst stellten ihn zwei. Im Zweifel nein."""
+    try:
+        return isinstance(E.get('basis_haus'), dict) or _VT_ANLAGE.stellweg('heizkurve').get('steller') != 'eigen'
+    except Exception:
+        return False
+
+
 def _ab_heizkurve(E, out, a):
     s = {'platz': 'haus', 'status': 'OK', 'zeilen': []}
     zs = {}
     for k in ('basis_soll', 'basis_von'):
-        if a.get(k) is not None:
+        if a.get(k) is not None and _ab_basis_erlaubt(E):
             zs[k] = a[k]
     u = a.get('urlaub')
     if isinstance(u, dict) and u.get('aktiv') and u.get('heizung') in (None, 'app'):   # URLAUB_ALLE_V1: sonst merkt sich der Treiber ein Vorheizen, das keins ist, und senkt nie mehr ab
@@ -489,6 +498,7 @@ def rahmen_absicht(E, out, a, sw):
         if isinstance(hp, (int, float)) and not isinstance(hp, bool) and 0 <= hp <= 100:
             z['prioritaet_soc'] = int(round(hp))
         if pg: z['preisgrenzen'] = pg
+        if E.get('_ga_anpassen'): z['fahrplaene'] = True   # FAHRTAG_V1: der Auftrag selbst steht in ~/verteiler/fahrplan.json
         zeilen.append({'ab': iso(q[i]), 'bis': iso(echt_plus(q[i], 15)), 'wort': 'rahmen', 'zusatz': z,
                        'grund': ' . '.join(x for x in (('W\u00e4rmepumpe startet: %d W f\u00fcrs Haus frei' % w) if w else '', gem_auto_satz(E)) if x) or 'keine Reserve n\u00f6tig'})
     st_ = str(a.get('status') or 'OK')

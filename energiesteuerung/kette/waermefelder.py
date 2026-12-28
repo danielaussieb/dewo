@@ -1745,9 +1745,9 @@ def selftest_fuehler_tot(chk):
         Z['plan'] = None; del FUEHLER_TOT[:]
         chk('WF_FUEHLER_TOT: leben alle, gelten sie, kein Ausfall', puffer_lesen(['o', 'm', 'u'])[0] == [60.0, 50.0, 40.0] and puffer_lesen(['o', 'm', 'u'])[1]['t'] == [60.0, 50.0, 40.0] and not FUEHLER_TOT)
         erg = []
-        for z in ('unavailable', None, 'Text', '-127'):
+        for z in ('unavailable', None, 'Text', '-127', '0', '0.0'):
             del FUEHLER_TOT[:]; Z['u'] = z; erg.append((puffer_lesen(['o', 'm', 'u'])[0], list(FUEHLER_TOT)))
-        chk('WF_FUEHLER_TOT: unten tot, weg, kein Wert oder -127 Grad -> die Mitte, der Ausfall mit Namen %s' % erg[:1], all(e == ([60.0, 50.0, 50.0], ['Pufferf\u00fchler unten liefert nichts, es gelten die \u00fcbrigen']) for e in erg))
+        chk('WF_FUEHLER_TOT: unten tot, weg, kein Wert, -127 oder 0 Grad -> die Mitte, der Ausfall mit Namen %s' % erg[:1], all(e == ([60.0, 50.0, 50.0], ['Pufferf\u00fchler unten liefert nichts, es gelten die \u00fcbrigen']) for e in erg))
         um = lambda h_: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=h_)).isoformat(timespec='seconds'); erg = []
         for e_ in ({'um': um(0), 't': [62.0, 50.0, 40.0]}, {'um': um(3), 't': [62.0, 50.0, 40.0]}, {'um': um(-2), 't': [62.0, 50.0, 40.0]}, {'um': 'x', 't': [1]}, None):
             Z.update(o='unavailable', u='40', plan={'attributes': {'puffer_echt': e_}}); erg.append(puffer_lesen(['o', 'm', 'u']))
@@ -2416,13 +2416,16 @@ def puffer_echt_lesen():
     return None, None
 
 
+WASSER_AB_C = 1.0   # NULL_AUSSETZER_V1 (28.12.2026): Wasser im Haus hat nie 0 Grad, so meldet sich ein ausgefallener Fuehler
+
+
 def puffer_lesen(eids):
     """WF_FUEHLER_TOT_V1: die drei Pufferfuehler -> (Werte, puffer_echt fuer den Sensor); ein toter wird aus den uebrigen ersetzt und gemeldet, sind alle tot: ABBRUCH (zahl)."""
     w, fehler = [], None
     for e in eids:
         try:
             v = zahl(e)
-            w.append(v if -20.0 < v < 120.0 else None)
+            w.append(v if WASSER_AB_C <= v < 120.0 else None)   # NULL_AUSSETZER_V1
             if w[-1] is None:
                 fehler = fehler or SystemExit('ABBRUCH: %s meldet %.0f Grad C' % (e, v))
         except (SystemExit, ValueError, TypeError) as x:
@@ -3238,7 +3241,7 @@ def main():
             raise ValueError('keine PV an diesem Standort')   # WF_DING_V1
         _g = float(ha('/api/states/' + _rolle('regler.pv_guete_p25'))['state'])
         GUETE_P25 = _g if 0.5 <= _g <= 1.2 else None
-    except Exception:
+    except (Exception, SystemExit):   # GUETE_VORGABE_V1: ein Haus ohne diesen Regler -- ha() bricht mit SystemExit ab, der Wert ist hier nur Anzeige
         GUETE_P25 = None
     print('guete = %s  [input_number.pv_guete_p25]'
           % ('%.3f' % GUETE_P25 if GUETE_P25 is not None else 'NICHT LESBAR'))
@@ -3468,9 +3471,13 @@ def main():
 
     # 6) Startzustand Puffer und WW
     p_t = [zahl(e) for e in ETA_PUFFER]
+    if min(p_t) < WASSER_AB_C:
+        raise SystemExit('ABBRUCH: ein Pufferfuehler meldet %.0f Grad C' % min(p_t))   # NULL_AUSSETZER_V1: wie ein Fuehler, der gar nichts meldet
     best = bestand_kwh(p_t)
     try:
         ww_t = zahl(ETA_WW)
+        if ww_t < WASSER_AB_C:
+            raise SystemExit('%s meldet %.0f Grad C' % (ETA_WW, ww_t))   # NULL_AUSSETZER_V1
     except SystemExit as ex:
         ww_t = None
         print('Hinweis WW: %s' % ex)

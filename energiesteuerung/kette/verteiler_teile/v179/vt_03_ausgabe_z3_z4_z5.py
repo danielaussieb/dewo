@@ -2231,7 +2231,7 @@ def lese_auto_ladung(ha, E):
     if roh_:   # LADEPUNKTE_V1: ab zwei Auto-Ladepunkten rechnet der Plan jeden fuer sich (sonst E wie V143)
         ladepunkte_setzen(E, roh_[0])
         E['auto_mit'] = ga_an() and (not _sw_an('evcc_rahmen') or _gt_nur_zeigen()); E['_evcc_j'] = evcc_auszug(roh_[0]) if ga_an() else None   # MIT_APP_V1: nur fuer den Rechner am Haus (mitschnitt_auto)
-        E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
+        E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}; ga_signal(E, now_tz()); ga_kw(E)   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
     return A
 
 
@@ -2661,7 +2661,7 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
     if schreiben and _LADUNG_GELERNT:   # LADUNG_GELERNT_V1 (V158)
         E['ladungen_status'] = lg_merken(E, jetzt)
     if schreiben and E.get('evcc_autos'):   # GEMEINSAM_AUTO_V1 (vt_15)
-        E['fahrten_status'] = ga_merken(E, jetzt)
+        E['fahrten_status'] = ga_merken(E, jetzt); E['fahrtag_status'] = ga_auftrag(E, jetzt)
     a['_grund'] = g
     kurz = 'Auto %s . Delta 2 %s' % ('laedt' if (z.get('auto') or {}).get('laedt') else '-',
                                      (a['delta2'] or {}).get('auftrag', '-') + ('' if (a['delta2'] or {}).get('gleich', True) else ' (Geraet anders)'))

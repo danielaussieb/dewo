@@ -815,6 +815,7 @@ class Tor:
         self._schreib = threading.Lock()     # ein POST nach dem anderen (last_changed haengt am vorigen Stand)
         self._port_wunsch = (port, port_auskunft, bind_auskunft)
         # EVCC_LESEN_V1: lesender evcc-Weg nur mit --evcc (und Schalter an); die URL steht nie in Auskunft oder Log
+        self.evcc_geraete = None              # KEIN_AUTO_V1: Pfad der Wahl (--evcc-geraete)
         self._evcc_u = evcc_url_pruefen(evcc) if (evcc is not None and EVCC_LESEN) else None
         if not (isinstance(evcc_port, int) and 0 <= evcc_port <= 65535):
             raise ValueError('--evcc-port: 0..65535')
@@ -2000,6 +2001,12 @@ class _EvccHandler(_Handler):
         st, b, grund = tor.evcc_holen()
         if grund is not None:
             return self._antwort(502, {'message': 'Lesetor: evcc nicht erreichbar oder Antwort unbrauchbar (%s)' % grund})
+        if tor.evcc_geraete and st == 200:             # KEIN_AUTO_V1: was der Nutzer in evcc als "kein Auto" kennzeichnet
+            try:
+                import evcc_geraete as eg
+                b = eg.anwenden(b, eg.lesen(tor.evcc_geraete))
+            except Exception as e:   # nie ohne evcc wegen der Wahl
+                tor.log('%s LESETOR WARNUNG: evcc-Geraete: %s' % (jetzt_iso(), type(e).__name__))
         return self._antwort(st, b, 'application/json')
 
 
@@ -2068,7 +2075,7 @@ def dienst(a):
     try:
         tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit, overlay=not a.kein_overlay,
                   evcc=evcc, evcc_port=a.evcc_port, zugang_weg=weg, evcc_quelle=quelle, evcc_grund=e_grund, norm_anlage=a.norm_anlage)
-        tor.evcc_frist = a.evcc_frist
+        tor.evcc_frist, tor.evcc_geraete = a.evcc_frist, a.evcc_geraete
         tor.start()
     except Exception as e:
         print('LESETOR FEHLER: Start: %s' % sauber('%s: %s' % (type(e).__name__, e)), flush=True)
@@ -3427,6 +3434,18 @@ def selbsttest():
                and sum(1 for z in logz if ' FEHLER EVCC GET /api/state ' in z) == 9)
             st, h, b = _anfrage(tor_e.port, 'GET', '/api/state')
             ck('V3 evcc: am Tor-Port bleibt /api/state gesperrt (Regel wie V2)', st == 403)
+            with tempfile.TemporaryDirectory() as tg:   # KEIN_AUTO_V1
+                tor_e.evcc_geraete = os.path.join(tg, 'g.json')
+                b0 = qe('GET', '/api/state')[0][2]
+                with open(tor_e.evcc_geraete, 'w') as f:
+                    f.write('{"geraete": {"db:2": {}}}')
+                alt_, _EvccAttrappe.KOERPER = _EvccAttrappe.KOERPER, b'{"loadpoints": [{"vehicleName": "db:2", "connected": true}], "vehicles": {"db:1": {}, "db:2": {}}}'
+                try:
+                    (st, h, b), L = qe('GET', '/api/state')
+                finally:
+                    _EvccAttrappe.KOERPER, tor_e.evcc_geraete = alt_, None
+                ck('KEIN_AUTO_V1: ohne Wahl unveraendert, mit Wahl steckt dort kein Auto', b0 == alt_ and st == 200
+                   and json.loads(b)['loadpoints'][0]['connected'] is False and json.loads(b)['vehicles'] == {'db:1': {}}, (b0, b))
             ev.modus = 'ok'
             ezu = json.dumps(tor_e.zustand())
             ck('V3 evcc: die URL nie in Auskunft oder Log', (':%d' % ev.port) not in ezu and not any((':%d' % ev.port) in z for z in logz))
@@ -4040,6 +4059,7 @@ def main(argv=None):
     ap.add_argument('--evcc-port', type=int, default=EVCC_PORT)
     ap.add_argument('--evcc-datei', help='Nacharbeit: JSON {"url": "http://host[:port]"} (0600, Eigentuemer = Tor) statt --evcc; unbrauchbar -> ohne evcc')
     ap.add_argument('--evcc-frist', type=float, default=float(EVCC_FRIST_S), help='Gesamtfrist je evcc-Anfrage in s (0.5..60, Vorgabe 10)')
+    ap.add_argument('--evcc-geraete', help='KEIN_AUTO_V1: Datei mit den Geraeten, die in evcc als Fahrzeug stehen und kein Auto sind (basis/evcc_geraete.py)')
     ap.add_argument('--norm-anlage', help='NORM_TOR_V1: Ordner mit anlage.json und katalog.json des Standorts -- Norm-Entities (basis/norm.py)')
     a = ap.parse_args(argv)
     if a.selbsttest:

@@ -38,7 +38,7 @@ WAS = {'d2.modus': 'Betriebsart', 'd2.last_w': 'Abgabeleistung', 'd2.ladegrenze'
        'BAT_M0_SOC_MAX': 'Obere Ladegrenze', 'BAT_M0_SOC_MIN': 'Untere Ladegrenze', 'BAT_M0_SOC_MODE': 'Ladegrenzen gelten',
        'HYB_BACKUP_RESERVED': 'Reserve f\u00fcr Stromausfall', 'HYB_BACKUP_CRITICALSOC': 'Warnschwelle f\u00fcr Stromausfall',
        'HYB_EM_MODE': 'Energiemanagement', 'HYB_EM_POWER': 'Zielwert am Netzanschluss', 'HYB_EVU_CHARGEFROMGRID': 'Laden aus dem Netz',
-       'timeofuse': 'Zeitfenster', 'residual': 'Reserve beim Autoladen', 'prio': 'Vorrang f\u00fcr den Hausakku', 'preisgrenze': 'Preisgrenze f\u00fcrs Autoladen', 'modus': 'Lademodus',
+       'timeofuse': 'Zeitfenster', 'residual': 'Reserve beim Autoladen', 'prio': 'Vorrang f\u00fcr den Hausakku', 'preisgrenze': 'Preisgrenze f\u00fcrs Autoladen', 'ladeplan': 'Ladeplan in evcc', 'modus': 'Lademodus',
        'batteriemodus': 'Akku-Betriebsart', 'start': 'Start-Knopf', 'wecken': 'Einschalten vor dem Start'}
 EINHEIT = {'BAT_M0_SOC_MAX': '%', 'BAT_M0_SOC_MIN': '%', 'HYB_BACKUP_RESERVED': '%', 'HYB_BACKUP_CRITICALSOC': '%', 'HYB_EM_POWER': 'W',
            'residual': 'W', 'prio': '%', 'preisgrenze': 'ct', 'd2.last_w': 'W', 'd2.ladegrenze': '%'}
@@ -310,6 +310,8 @@ def satz(L):
             return t % (w(k), von(k))
     if 'preisgrenze' in F:   # PREISGRENZE_V1
         return 'nimmt die Preisgrenze der App f\u00fcrs Auto zur\u00fcck' if F['preisgrenze'].get('gesetzt') == 'keine' else 'l\u00e4sst das Auto laden, solange der Strom h\u00f6chstens %s kostet' % w('preisgrenze')
+    if 'ladeplan' in F:   # FAHRPLAN_V1
+        return 'passt den Ladeplan in evcc an die Fahrtage an'   # ob gefahren wird, steht auf der Seite, nicht im Tagebuch: das geht ins Protokoll
     if 'modus' in F and F['modus'].get('name'):   # ein Auto-Ladepunkt traegt seinen Titel
         return {'now': 'l\u00e4dt jetzt', 'pv': 'l\u00e4dt wieder nur mit Sonne', 'off': 'l\u00e4dt nicht'}.get(F['modus'].get('gesetzt'), 'auf \u201e%s\u201c gestellt' % w('modus'))
     if 'modus' in F:

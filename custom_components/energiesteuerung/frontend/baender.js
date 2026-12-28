@@ -226,7 +226,7 @@ class EnergiesteuerungBaender extends HTMLElement {
   static _da = new Set();
   static _wasser = null;
   static get wasser() { return this._wasser; }   // SEITE_KOMPAKT_V1: das Modul wasser.js; kommt es nach dem Plan an, zeichnen die offenen Baender neu
-  static set wasser(m) { if (m === this._wasser) return; this._wasser = m; for (const b of this._da) if (b._d) b._zeichnen(); }
+  static set wasser(m) { if (m === this._wasser) return; this._wasser = m; for (const b of this._da) if (b._d) { b._verlaufUm = 0; b._zeichnen(); } }
   static _kacheln = [];
   static get kacheln() { return this._kacheln; }   // MELDER_V1: die eigenen Kacheln, von der Seite gesetzt
   static set kacheln(L) { if (JSON.stringify(L) === JSON.stringify(this._kacheln)) return; this._kacheln = L; for (const b of this._da) if (b._hass) { b._nutzt = b._nutztBilden(); b._zeichnen(); } }
@@ -268,8 +268,8 @@ class EnergiesteuerungBaender extends HTMLElement {
   _ww(z) { const m = EnergiesteuerungBaender.wasser; return m ? m.ausPlan(this._planP, z.id) : null; }
   _wwFuehler(z) { const d = ((this.anzeige && this.anzeige.dinge) || []).find((x) => x && x.geraet === z.id), c = d && d.rollen && d.rollen.c; return (c && c.entity_id) || ""; }
   _wwWort(x, g) {   // "55 Grad, reicht bis 20:30"; was die Zeile zu melden hat (Stoerung, angehalten), geht vor
-    const f = this._wwFuehler(x.z), st = f && (this._hass.states || {})[f], t = st ? zahlAus(st.state) : NaN, w = EnergiesteuerungBaender.wasser.worte(g).wort;
-    const c = isFinite(t) ? Math.round(t) + "\u00a0\u00b0C" : st ? "Messwert fehlt" : typeof g.t_c === "number" ? (g.t_quelle === "gemessen" ? "" : "etwa ") + Math.round(g.t_c) + "\u00a0\u00b0C" : "";
+    const f = this._wwFuehler(x.z), st = f && (this._hass.states || {})[f], t0 = st ? zahlAus(st.state) : NaN, t = /F$/.test(this._einheit(f)) ? (t0 - 32) / 1.8 : t0, w = EnergiesteuerungBaender.wasser.worte(g).wort;
+    const c = isFinite(t) && t >= 1 ? Math.round(t) + "\u00a0\u00b0C" : st ? "Messwert fehlt" : typeof g.t_c === "number" ? (g.t_quelle === "gemessen" ? "" : "etwa ") + Math.round(g.t_c) + "\u00a0\u00b0C" : "";
     return [x.t ? "l\u00e4dt" : x.z.gesperrt ? "gesperrt" : "", c, w].filter(Boolean).join(" \u00b7 ");
   }
   set achse(a) { this._achse = a && a.breite > 0 && a.T1 > a.T0 ? a : null; this._zeichnen(); }
@@ -297,8 +297,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       if (!e.isPrimary) return;   // ein zweiter Finger stoert den ersten nicht
       this._zieh = null; this._nachZug = 0;
       const n = e.target, an = n && n.closest ? n : null;
-      if (e.button || !an || !an.closest(".b-feld") || an.closest(".b-det") || bei(e, !!an.closest(".b-uhr")) === null) return;
-      this._zieh = { id: e.pointerId, x: e.clientX, y: e.clientY, leiste: !!an.closest(".b-skala") && !an.closest(".b-uhr"), zieht: false };
+      if (e.button || !an || !an.closest(".b-feld") || (an.closest(".b-det") && !an.closest(".b-kurve svg")) || bei(e, !!an.closest(".b-uhr")) === null) return;
+      this._zieh = { id: e.pointerId, x: e.clientX, y: e.clientY, leiste: (!!an.closest(".b-skala") && !an.closest(".b-uhr")) || !!an.closest(".b-kurve svg"), zieht: false };
     });
     o.addEventListener("pointermove", (e) => {
       const z = this._zieh;
@@ -328,7 +328,7 @@ class EnergiesteuerungBaender extends HTMLElement {
   }
   _anLinie(e) {
     const f = this._feld, g = this._g, t = this._zeiger;
-    if (!f || !g || t === null || t === undefined || !e.target.closest || !e.target.closest(".b-feld") || e.target.closest(".b-det")) return false;
+    if (!f || !g || t === null || t === undefined || !e.target.closest || !e.target.closest(".b-feld") || (e.target.closest(".b-det") && !e.target.closest(".b-kurve svg"))) return false;
     return Math.abs(e.clientX - f.getBoundingClientRect().left - g.l - this._x(t, g)) <= GREIF_PX;
   }
   _zeitMelden(t) {
@@ -369,21 +369,23 @@ class EnergiesteuerungBaender extends HTMLElement {
     const T0 = Math.floor((jetzt - VOR) / SLOT) * SLOT, n = Math.ceil((jetzt - T0) / SLOT), roh = {}, von = { start_time: new Date(T0).toISOString(), end_time: new Date(jetzt).toISOString() };
     try {
       const Z = E.filter((e) => e.startsWith("sensor.") && (((h.states[e] || {}).attributes) || {}).unit_of_measurement);
-      const st = Z.length ? (await h.callWS(Object.assign({ type: "recorder/statistics_during_period", statistic_ids: Z, period: "5minute", types: ["mean"], units: {} }, von))) || {} : {};
+      const st = Z.length ? (await h.callWS(Object.assign({ type: "recorder/statistics_during_period", statistic_ids: Z, period: "5minute", types: ["mean", "min"], units: {} }, von))) || {} : {};
+      const WM = EnergiesteuerungBaender.wasser, ww = new Set(this._d.zeilen.map((z) => this._wwFuehler(z)));   // AUSSETZER_V1
       for (const e of Z) {
         if (!Array.isArray(st[e]) || !st[e].length) continue;
         const a = new Array(n).fill(NaN);
-        for (const x of st[e]) { const i = Math.round(((typeof x.start === "number" ? (x.start < 1e11 ? x.start * 1000 : x.start) : Date.parse(x.start)) - T0) / SLOT); if (i >= 0 && i < n && x.mean !== null) a[i] = Number(x.mean); }
+        for (const x of st[e]) { const i = Math.round(((typeof x.start === "number" ? (x.start < 1e11 ? x.start * 1000 : x.start) : Date.parse(x.start)) - T0) / SLOT); if (i >= 0 && i < n && x.mean !== null) a[i] = WM && ww.has(e) && typeof x.min === "number" && WM.zuKalt(x.min, this._einheit(e)) ? -99 : Number(x.mean); }
         roh[e] = a;
       }
       const R = E.filter((e) => !roh[e]);
       const hi = R.length ? (await h.callWS(Object.assign({ type: "history/history_during_period", entity_ids: R, minimal_response: true, no_attributes: true, significant_changes_only: false }, von))) || {} : {};
-      for (const e of R) roh[e] = slots(hi[e], T0, n, jetzt, this._lies(e));
+      for (const e of R) roh[e] = WM && ww.has(e) ? slots(hi[e], T0, n, jetzt, (s) => { const v = zahlAus(s); return WM.zuKalt(v, this._einheit(e)) ? -1e9 : v; }) : slots(hi[e], T0, n, jetzt, this._lies(e));   // so tief, dass schon eine Sekunde Aussetzer den ganzen Abschnitt ungueltig macht
       this._ohne = E.filter((e) => !h.states[e]);
       this._roh = roh; this._T0 = T0; this._verlaufUm = jetzt; this._vFehler = "";
     } catch (x) { this._vFehler = "Der Verlauf ist gerade nicht lesbar."; this._verlaufUm = jetzt - VERLAUF_MS + NEU_MS; }
   }
   _lies(e) { const z = this._d && this._d.zeilen.find((x) => x.mess && x.mess.zustand && x.mess.zustand.e === e); return z ? statusAuf(z.mess.zustand.an || []) : zahlAus; }
+  _einheit(e) { return String((((this._hass.states || {})[e] || {}).attributes || {}).unit_of_measurement || "").trim(); }
   _faktor(e) { const u = String((((this._hass.states || {})[e] || {}).attributes || {}).unit_of_measurement || "").trim(); return u === "kW" ? 1000 : u === "MW" ? 1e6 : 1; }
   _war(z) {
     const E = alle(z.mess).filter((e) => this._roh[e]);
@@ -451,7 +453,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (unklar && !stumm) sc.unshift({ art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" });
     const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, mel, veraltet, this._offen, this._mehr, this._legende]);
     if (sig === this._sig) return;
-    this._sig = sig;
+    this._sig = sig; this._wwk = null;
     const wurzel = this.shadowRoot, fk = wurzel.activeElement && wurzel.activeElement.getAttribute("data-k");
     const k = el("div", "b-karte" + (g.schmal ? " schmal" : ""));
     k.style.setProperty("--l", g.l + "px"); k.style.setProperty("--r", g.r + "px");
@@ -503,7 +505,13 @@ class EnergiesteuerungBaender extends HTMLElement {
     }
   }
   _x(t, g) { return (Math.max(g.T0, Math.min(g.T1, t)) - g.T0) / (g.T1 - g.T0) * (g.b - g.l - g.r); }
+  _wwWert() {   // WERT_ZUR_ZEIT_V1: die Temperatur zur Zeitlinie, ueber der Kurve
+    if (!this._wwk) return;
+    const t = this._zeiger, w = this._wwk.s.zeigen(t), wann = t === null ? "" : tag(t, Date.now());
+    this._wwk.w.textContent = w ? wann.replace(/^./, (q) => q.toUpperCase()) + " " + (this._uhr1 || hm(t)) + ": " + w : "Kurve antippen: Temperatur zu dieser Zeit";
+  }
   _zeigerSetzen() {
+    this._wwWert();
     if (!this._zl || !this._g) return;
     const t = this._zeiger, g = this._g, an = t !== null && t >= g.T0 && t <= g.T1;
     this._zl.style.display = this._ub.style.display = an ? "" : "none";
@@ -624,9 +632,9 @@ class EnergiesteuerungBaender extends HTMLElement {
     box.setAttribute("data-rolle", "detail");
     const ww = x.ww, WM = EnergiesteuerungBaender.wasser;   // SEITE_KOMPAKT_V1
     if (ww) {
-      const f = this._wwFuehler(z), R = (f && this._roh[f]) || [], mess = R.map((v, i) => [this._T0 + (i + 0.5) * SLOT, v]);
+      const f = this._wwFuehler(z), R = (f && this._roh[f]) || [], inF = /F$/.test(this._einheit(f)), mess = R.map((v, i) => [this._T0 + (i + 0.5) * SLOT, inF ? (v - 32) / 1.8 : v]);
       const s = WM.kurve({ g: ww, mess: mess, war: war.filter((w) => w[2] !== "zieht"), plan: plan, T0: g.T0, T1: g.T1, jetzt: j, l: g.l, r: g.r, b: g.b, je: g.schmal ? 12 : 6 });
-      if (s) { const h = el("div", "b-kurve"); h.appendChild(s); box.appendChild(h); }
+      if (s) { const h = el("div", "b-kurve"), w = el("div", "b-kwert"); h.append(w, s); box.appendChild(h); this._wwk = { s, w }; }   // WERT_ZUR_ZEIT_V1
     }
     const vp = (z.vorplan || []).map((p) => [p[0] * 1000, p[1] * 1000]), fertig = war.filter((w) => !(t && w === war[war.length - 1] && j - w[1] < 2 * SLOT)), l = fertig[fertig.length - 1], L = z.letzte || [];
     if (l && z.platz !== "hausakku") {
@@ -644,6 +652,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       const n = (Array.isArray(ww.laeufe) ? ww.laeufe : []).find((q) => q && !q.legionellen && Date.parse(q.bis) > j), a = n ? Date.parse(n.ab) : 0;
       if (n && !ww.fehler) r("Geplant", a <= j ? "jetzt bis " + (tag(Date.parse(n.bis), j) === "heute" ? "" : tag(Date.parse(n.bis), j) + " ") + hm(Date.parse(n.bis)) : spanne(a, Date.parse(n.bis), j), WM.womit(n).replace(/^./, (q) => q.toUpperCase()) + ".", plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + "." : "", WM.warmZeiten(ww));
       else r("Geplant", "", WM.satz(ww), WM.warmZeiten(ww));
+      const nh = ww.fehler ? [] : WM.nachheizen(ww).filter((q) => q[1] > j);   // NACHHEIZEN_V1
+      if (nh.length) r("Nachheizen", (nh[0][0] <= j ? "jetzt bis " + (tag(nh[0][1], j) === "heute" ? "" : tag(nh[0][1], j) + " ") + hm(nh[0][1]) : spanne(nh[0][0], nh[0][1], j)) + (nh.length > 1 ? " und " + (nh.length - 1) + (nh.length > 2 ? " weitere Male" : " weiteres Mal") : ""), "So erwartet es der Plan: Das Wasser ist dann zu weit abgek\u00fchlt und wird nachgeheizt." + (nh[0][0] < g.T1 ? " In der Kurve orange hinterlegt." : ""));
       const l = WM.legionellen(ww), v = WM.gelernt(ww);
       if (l) { r("Legionellen", l.frist, l.text); if (l.rot) box.lastChild.classList.add("b-rot"); }
       if (v) r("Verbrauch", "", v);
@@ -744,8 +754,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       .schmal .b-nm { z-index: 1; } .schmal .b-nt, .schmal .b-rest-text { background: var(--card-background-color, #fff); padding-right: 6px; } .schmal .b-rest-text { z-index: 1; line-height: 40px; right: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
       .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: min(240px, 62vw); } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
       .schmal .b-zeile.b-kurz { height: 44px; } .schmal .b-pfeil { line-height: 36px; } .schmal .b-rest .b-pfeil { line-height: 42px; } .schmal .b-rest-text { left: 36px; }
-      .b-kurve { margin: 0 -14px 4px -44px; } .schmal .b-kurve { margin-left: -12px; } .b-kurve svg { display: block; max-width: 100%; } .b-kurve text { font-size: 12px; fill: var(--secondary-text-color, #55616d); } .b-rot b { color: var(--error-color, #c62828); }
-      .ww-gitter { stroke: var(--divider-color, #d5dbe1); } .ww-nun { fill: var(--secondary-background-color, #f1f3f6); opacity: .7; } .ww-war { fill: #1f77b4; opacity: .35; } .ww-wird { fill: #1f77b4; opacity: .16; } .ww-jetzt { stroke: var(--primary-text-color, #1f2933); stroke-width: 2; }
+      .b-kurve { margin: 0 -14px 4px -44px; } .schmal .b-kurve { margin-left: -12px; } .b-kurve svg { display: block; max-width: 100%; } .b-kwert { padding: 4px 14px 2px 44px; font-weight: 600; } .schmal .b-kwert { padding-left: 12px; } .b-kurve svg { cursor: crosshair; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } .b-kurve text { font-size: 12px; fill: var(--secondary-text-color, #55616d); } .b-rot b { color: var(--error-color, #c62828); }
+      .ww-gitter { stroke: var(--divider-color, #d5dbe1); } .ww-nun { fill: var(--secondary-background-color, #f1f3f6); opacity: .7; } .ww-war { fill: #1f77b4; opacity: .35; } .ww-wird { fill: #1f77b4; opacity: .16; } .ww-halt { fill: #e0733c; opacity: .22; } .ww-punkt { fill: #e0733c; stroke: var(--card-background-color, #fff); stroke-width: 2; } .ww-jetzt { stroke: var(--primary-text-color, #1f2933); stroke-width: 2; }
       .ww-ist, .ww-soll { fill: none; stroke: #e0733c; stroke-width: 2.5; stroke-linejoin: round; } .ww-soll { stroke-dasharray: 5 4; }
       .b-ganz { display: block; padding: 4px 0 6px; font-weight: 600; overflow-wrap: anywhere; }
       .b-det { padding: 2px 14px 14px 44px; } .schmal .b-det { padding-left: 12px; }

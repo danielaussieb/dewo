@@ -76,7 +76,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V19'   # V19 (Paket 65, 27.12.2026): AKKU_ORT_V1 (steckt der Hausakku im Wert der Wechselrichter?), BILANZ_V1 (keine 0 W, wenn gemessene Geraete ziehen). V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V20'   # V20 (Paket 66, 28.12.2026): KEIN_AUTO_V1 und LADE_KW_V1, die gemessene Ladeleistung je Ladepunkt. V19 (Paket 65, 27.12.2026): AKKU_ORT_V1 (steckt der Hausakku im Wert der Wechselrichter?), BILANZ_V1 (keine 0 W, wenn gemessene Geraete ziehen). V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -425,6 +425,10 @@ def _slug(t):
     return re.sub(r'[^a-z0-9]+', '_', ''.join(c for c in t if not unicodedata.combining(c))).strip('_')
 
 
+def _wert_w(w):
+    return float(w) if isinstance(w, (int, float)) and not isinstance(w, bool) and abs(w) < 100000.0 else 0.0
+
+
 def ladepunkte_lesen(state):
     """evcc /api/state -> [{titel, slug, w (None = unlesbar), fahrzeug}] je Auto-Ladepunkt; Waermeerzeuger (chargerFeatureHeating) und Dauergeraete
     (chargerFeatureIntegratedDevice) zaehlen nicht. Wirft bei einer kaputten Antwort."""
@@ -436,7 +440,7 @@ def ladepunkte_lesen(state):
         w = x.get('chargePower')
         gut = isinstance(w, (int, float)) and not isinstance(w, bool) and abs(w) < 100000.0   # NaN faellt auch heraus
         out.append({'titel': str(x.get('title') or 'Ladepunkt %d' % (i + 1))[:40], 'slug': _slug(x.get('title')), 'w': max(0.0, float(w)) if gut else None,
-                    'fahrzeug': bool(x.get('vehicleName'))})
+                    'fahrzeug': bool(x.get('vehicleName')), 'geraet': max(0.0, _wert_w(x['esGeraet'].get('w'))) if isinstance(x.get('esGeraet'), dict) else None})   # W des Geraets, None = keines; KEIN_AUTO_V1 (basis/evcc_geraete.py)
     return out
 
 
@@ -537,18 +541,23 @@ def autos_aus(state, rolle, alt, jetzt):
     zahl = lambda x, lo, hi: float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= x <= hi else None   # NaN faellt auch heraus
     text = lambda x: ' '.join(str(x).split())[:AUTO_TITEL_MAX] if isinstance(x, str) and x.strip() else None
     F = st.get('vehicles') if isinstance(st.get('vehicles'), dict) else {}
+    mind = lambda k: (zahl(F[k].get('minSoc'), 0, 100) or 0.0) if isinstance(F.get(k), dict) else None   # Mindestladung (FAHRTAG_V1); evcc laesst das Feld weg, wenn keine eingestellt ist
     vor = {a['id']: a for a in alt if isinstance(a, dict) and isinstance(a.get('id'), str) and a['id']}
     L = [x for x in st['loadpoints'] if isinstance(x, dict) and not x.get('chargerFeatureHeating') and not x.get('chargerFeatureIntegratedDevice')]
     meiner = [len(L) == 1 or str(rolle) in _zaehler_namen(rolle, _slug(x.get('title'))) for x in L]
     out = []
     for i, x in enumerate(L):
+        g = x.get('esGeraet')
+        if isinstance(g, dict):   # KEIN_AUTO_V1: kein Auto, aber es haengt gerade an der Wallbox, und die Kachel soll es beim Namen nennen
+            out.append({'id': str(g.get('id')), 'name': text(g.get('name')) or 'Ger\u00e4t', 'soc': None, 'stand': None, 'angesteckt': True, 'laedt': g.get('laedt') is True, 'w': zahl(g.get('w'), 0, 100000), 'rest_kwh': None,
+                        'rolle': meiner[i] if any(meiner) else None, 'kein_auto': True})
         if x.get('connected') is not True:
             continue
         i_ = x['vehicleName'] if isinstance(x.get('vehicleName'), str) and x['vehicleName'] else None
         soc = zahl(x.get('vehicleSoc'), 0.5, 100)   # 0 heisst bei evcc: nicht bekannt
         a = {'id': i_, 'name': text((F.get(i_) or {}).get('title')) or text(x.get('vehicleTitle')) or (text(i_) if i_ else 'Auto an ' + (text(x.get('title')) or 'Ladepunkt %d' % (i + 1))), 'soc': soc, 'stand': jetzt if soc is not None else None,
              'angesteckt': True, 'laedt': x.get('charging') is True, 'w': zahl(x.get('chargePower'), 0, 100000), 'rest_kwh': None,
-             'rolle': meiner[i] if any(meiner) else None}
+             'rolle': meiner[i] if any(meiner) else None, 'mindest': mind(i_)}
         r = zahl(x.get('chargeRemainingEnergy'), 1, 1000000)
         a['rest_kwh'] = round(r / 1000.0, 1) if r else None
         if soc is None and i_ in vor:
@@ -558,7 +567,7 @@ def autos_aus(state, rolle, alt, jetzt):
     for k in F:
         if k not in da and isinstance(F[k], dict):
             v = vor.get(k) or {}
-            out.append({'id': k, 'name': text(F[k].get('title')) or text(k) or 'Auto', 'soc': v.get('soc'), 'stand': v.get('stand'), 'angesteckt': False, 'laedt': False, 'w': None, 'rest_kwh': None, 'rolle': False})
+            out.append({'id': k, 'name': text(F[k].get('title')) or text(k) or 'Auto', 'soc': v.get('soc'), 'stand': v.get('stand'), 'angesteckt': False, 'laedt': False, 'w': None, 'rest_kwh': None, 'rolle': False, 'mindest': mind(k)})
     return out[:AUTOS_MAX]
 
 
@@ -591,6 +600,8 @@ def weitere_lesen(C, S, ordner=None, holen=None, Z=None):
     except Exception:   # der Text eines Fehlers koennte die Adresse nennen
         return {'state': 'AUSFALL', 'attributes': {'summe_w': None}} if alt else None
     autos_merken(roh, rolle, ordner)   # AUTOS_V1
+    hier = [x for x in L if rolle in _zaehler_namen(rolle, x['slug'])] or L   # passt keiner zur Rolle (eigener Zaehler, umbenannt), kann es jeder sein: dann zaehlt, was evcc an Autos misst
+    dran = sum(x['geraet'] or 0.0 for x in hier)   # KEIN_AUTO_V1: an dem Ladepunkt, den auto.w misst, haengt gerade ein Geraet, das kein Auto ist
     schon = (set(S.get('schon') or ()) | set(geraete_lesen(True))) - {rolle}   # GERAET_LESEN_V1: auch die Waerme-Geraete zieht rechne() schon ab
     dort = schon & {n for x in L for n in _zaehler_namen(rolle, x['slug'])}   # diese Zaehler sind selbst Ladepunkte
     L = [x for x in L if not schon & set(_zaehler_namen(rolle, x['slug']))]
@@ -616,9 +627,9 @@ def weitere_lesen(C, S, ordner=None, holen=None, Z=None):
             os.replace(p + '.neu', p)
         except OSError:
             pass
-    if len(L) < 2:
+    if len(L) < 2 and not dran:
         return None
-    return {'state': 'OK', 'attributes': {'summe_w': None if any(x['w'] is None for x in L) else sum(x['w'] for x in L)}}
+    return {'state': 'OK', 'attributes': dict({'summe_w': None if any(x['w'] is None for x in L) else sum(x['w'] for x in L)}, **({'geraet_w': dran} if dran else {}))}
 # --- /WEITERE_LADEPUNKTE_V1 ---
 
 
@@ -725,7 +736,8 @@ def rechne(S, Z, jetzt=None):
             if g_ is None:
                 aus.append('weitere Ladepunkte in evcc')
             else:
-                mehr = max(0.0, g_ - sum(max(0.0, (_zahl(Z.get(e)) or 0.0) * f) for n, e, f in S['abzug'] if n == 'auto.w'))
+                mehr = g_ - sum(max(0.0, (_zahl(Z.get(e)) or 0.0) * f) for n, e, f in S['abzug'] if n == 'auto.w')
+                mehr = max(-((Z[WEITERE].get('attributes') or {}).get('geraet_w') or 0.0), mehr)   # KEIN_AUTO_V1: was in auto.w der Strom eines Geraets ist, gehoert zum Haus -- hoechstens soviel, wie evcc an ihm misst; ein Auto, das nur auto.w kennt, bleibt abgezogen
                 abz += mehr
                 je['auto.w'] = je.get('auto.w', 0) + int(round(mehr))
         teile['abzug_gemessen_w'] = round(abz)   # BILANZ_V1: ohne die geschaetzten Teile unten
@@ -1341,9 +1353,24 @@ def selbsttest():
     a18 = aut18([an18('Einfahrt', 'a1', 0), an18('Garage 2', '', 0), an18('Boiler', 'b', 55, chargerFeatureHeating=True)], 'T3')
     ck(a18 == [('Kombi', 63.0, 'T2', True, True), ('Auto an Garage 2', None, None, True, False), ('Kleiner', 48.0, 'T1', False, False)], 'V18 0 %% heisst unbekannt, ein Gast heisst nach dem Ladepunkt, ein Heizgeraet ist kein Auto %s' % a18)
     ck(aut18([an18('Einfahrt', 'a1', 60)], 'T4', {}) == [('a1', 60.0, 'T4', True, True)] and aut18(None, 'T5')[0][2] == 'T4', 'V18 ohne Liste der Fahrzeuge der Name aus evcc; eine kaputte Antwort laesst alles stehen')
+    aut18([an18('Einfahrt', 'a1', 60), an18('Garage 2', '', 0)], 'T5', {'a1': {'minSoc': 25}, 'a2': {}}); ck([x['mindest'] for x in autos_lesen(td18)['autos']] == [25.0, None, 0.0], 'V18 FAHRTAG_V1 Mindestladung je Auto, 0 wenn keine eingestellt ist, None beim Gast')
     ck([x[4] for x in aut18([an18('Einfahrt', 'a1', 60), an18('Garage 2', 'a2', 48)], 'T6', rolle='sensor.hersteller_w')] == [None, None], 'V18 misst ein Sensor des Herstellers die Wallbox, sagt niemand, welcher Ladepunkt das ist')
     les14([an18('Einfahrt', 'a1', 71)]); ck([x['soc'] for x in autos_lesen(td14)['autos']] == [71.0], 'V18 auch mit nur einem Ladepunkt')
     g_['_AUTOS'] = False; les14([an18('Einfahrt', 'a1', 72)]); ck([x['soc'] for x in autos_lesen(td14)['autos']] == [71.0], 'V18 Rueckweg'); g_['_AUTOS'] = True; les14([H_, G_])
+    # KEIN_AUTO_V1: was basis/evcc_geraete.py aus dem Ladepunkt macht, an dem ein Geraet steckt, das kein Auto ist
+    ge_ = lambda t_, w_: lp_(t_, 0, connected=False, vehicleName='', esGeraet={'id': 'r', 'name': 'Roboter', 'laedt': True, 'w': w_})
+    lk_ = lambda L_: (lambda C: weitere_lesen(C, {'auto_evcc': 'sensor.evcc_einfahrt_charge_power', 'schon': [], 'abzug': []}, tempfile.mkdtemp(), lambda u: {'loadpoints': L_}))(type('CK', (), {'url': 'http://192.0.2.1:8123', 'zustand': lambda s, n: None})())
+    Sk_, Zk_ = {'netz': 'n', 'ac': None, 'abzug': [('auto.w', 'au', 1000.0)], 'sonne': 's'}, {'n': st('11750'), 'au': st('0.15'), 's': st('below_horizon')}
+    rk_ = lambda L_, netz_, au_: (lambda w_: rechne(Sk_, dict(Zk_, n=st(netz_), au=st(au_), **({WEITERE: w_} if w_ else {})))['w'])(lk_(L_))
+    ck([rk_([ge_('Einfahrt', 150), lp_('Garage', 11000)], '11750', '0.15'), rk_([lp_('Einfahrt', 11000), ge_('Garage', 150)], '11750', '11'), rk_([ge_('Einfahrt', 150)], '750', '0.15'), rk_([lp_('Einfahrt', 11000)], '11600', '11'), rk_([lp_('Einfahrt', 11000), lp_('Garage', 100)], '11700', '11')]
+       == [750, 750, 750, 600, 600] and [(lk_([ge_(a_, 150), lp_(b_, 0)]) or {}).get('attributes') for a_, b_ in (('X', 'Y'), ('Y', 'Einfahrt'))] == [{'summe_w': 0.0, 'geraet_w': 150.0}, {'summe_w': 0.0}] and [rk_([ge_('X', 150), lp_('Y', w_)], '11750', '11') for w_ in (11000, 0)] == [750, 900] and rk_([ge_('Einfahrt', None)], '750', '0.15') == 600, 'KEIN_AUTO_V1: das Geraet gehoert zum Haus, das echte Auto daneben nicht, an jedem Platz')
+    au_ = autos_aus({'loadpoints': [ge_('Einfahrt', 150), lp_('Garage', 11000, connected=True, vehicleName='a1')], 'vehicles': {'a1': {'title': 'Kombi'}}}, 'sensor.evcc_einfahrt_charge_power', [], 'T')
+    tk_ = tempfile.mkdtemp(); hk_ = []   # der Zaehler des zweiten Ladepunkts bleibt gemerkt, ob dort das Geraet steckt oder nicht
+    for l_ in (ge_('Garten', 150), lp_('Garten', 0), ge_('Garten', 150)):
+        weitere_lesen(type('CK2', (), {'url': 'http://192.0.2.1:8123', 'zustand': lambda s, n: n == 'sensor.evcc_garten_charge_power'})(), {'auto_evcc': 'sensor.evcc_einfahrt_charge_power', 'schon': [], 'abzug': []}, tk_, lambda u: {'loadpoints': [lp_('Einfahrt', 0), l_]})
+        hk_.append([(x['titel'], x['entity']) for x in ladepunkte_gemerkt(tk_)])
+    ck(hk_ == [[('Garten', 'sensor.evcc_garten_charge_power')]] * 3 and lk_([ge_('X', 150), ge_('Y', 300)])['attributes']['geraet_w'] == 450.0 and [_wert_w(w_) for w_ in (float('nan'), 1e9, True, '5', None, 7)] == [0.0] * 5 + [7.0], 'KEIN_AUTO_V1: gemerkte Ladepunkte wechseln nicht, mehrere Geraete zaehlen zusammen, Unsinn zaehlt 0')
+    ck([(x['name'], x['angesteckt'], x['w'], x['rolle'], x.get('kein_auto')) for x in au_] == [('Roboter', True, 150.0, True, True), ('Kombi', True, 11000.0, False, None)], 'KEIN_AUTO_V1: die Seite erfaehrt, was an der Wallbox haengt (%s)' % au_)
     a14 = les14(None); ck(a14 == {'state': 'AUSFALL', 'attributes': {'summe_w': None}} and les14([H_, lp_('Garage 2', None)])['attributes'] == {'summe_w': None}, 'V14 schweigt evcc oder ein Ladepunkt, ist es bei mehreren ein Ausfall')
     ck(les14([H_, G_], rolle=e14 + '_2') == z14 and gem14() == [g14], 'V14 traegt nur die Rolle eine Nummer am Ende, findet sich der andere Zaehler ohne %s' % gem14())
     ck(les14([H_, lp_('S\xfcd', 5)]) and gem14() == ['sensor.evcc_sud_charge_power'], 'V14 Umlaut im Titel')

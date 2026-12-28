@@ -23,7 +23,7 @@ const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite
 // TEILE_V1 (25.12.2026, Ansage des Nutzers "das ganze Menue braucht klarere Strukturen und Status"): vorn steht jeder Teil der Anlage mit genau einem Zustand (teile.py), darunter, was fuers ganze Haus gilt.
 // Ein Punkt, der hier fehlt, steht unter "Regeln und Ziele"
 const WERT_SEITEN = [...ETAPPEN[2][1], "tarif"];
-const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "kacheln", "kacheln_namen", "uebernehmen"]]];
+const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "fahrtag", "kacheln", "kacheln_namen", "uebernehmen"]]];
 const ganzVon = (id) => (GANZ.find((b) => b[2].includes(id.split("|")[0])) || GANZ[0])[0];
 const ZEICHEN = { fertig: ["ok", "\u2713"], fehlt: ["w", "!"], neu: ["neu", "\u25cf"], aus: ["leer", "\u2013"] };
 const NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u || null);
@@ -32,7 +32,7 @@ const WEG4 = ["Angaben", "\u00dcbernehmen", "Testen", "L\u00e4uft"];   // EIN_AB
 const plural = (n, eins, viele) => (n === 1 ? eins : n + " " + viele);
 const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " und " + L[L.length - 1]);
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
-  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Damit die Seite auch zeigt, wie voll ein nicht angestecktes Auto ist", kacheln: "Zisterne, R\u00e4ume und was dein Haus sonst noch hat", kacheln_namen: "Zum Beispiel \u201eBalkon\u201c statt \u201eZusatz-PV\u201c" };
+  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Ladestand unterwegs, und was in evcc kein Auto ist", fahrtag: "Damit ein Auto an Tagen ohne Fahrt nicht unn\u00f6tig voll geladen wird", kacheln: "Zisterne, R\u00e4ume und was dein Haus sonst noch hat", kacheln_namen: "Zum Beispiel \u201eSolardach\u201c statt \u201ePV\u201c" };
 
 const WW_WP = (h) => (h.grund || "").startsWith("um ihn k\u00fcmmert sich");   // der Warmwasserspeicher geh\u00f6rt zur Warmwasser-W\u00e4rmepumpe
 const FRAGE = "Welches Ger\u00e4t?";
@@ -61,7 +61,7 @@ const NEBENBEI = [
 ];
 const TITEL_FRAGT = ["modus", "anlage_teil", "anlage_schalten", "geraet_wahl", "user"];   // hier fragt die Ueberschrift selbst
 const WAEHLT = ["kacheln", "anlage_teil", "anlage_schalten", "anlage_wert", "anlage_angaben_wahl", "einstellungen", "tests"];   // hier wird nur ausgesucht: keine Eingabe, die verloren gehen koennte
-const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc", "kachel", "kacheln_namen"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
+const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc", "fahrtag_zeigt", "kachel", "kacheln_namen"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
 
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
@@ -324,7 +324,7 @@ export function verteilen(text, felder) {   // "- **Antwort**: Erklaerung" an di
   }
   return rest.join("\n").split(/\n\s*\n/).filter((x) => !/^(Noch ohne Angabe:|Als Zahl eintragen:|\u201e\(Pflicht\)\u201c muss gef\u00fcllt sein.*)\s*$/.test(x.trim())).join("\n\n");
 }
-const schrittVon = (r) => r.schritt + (r.fuer ? "#" + r.fuer : "");   // derselbe Schritt fuer ein anderes Ding (eine andere eigene Kachel) ist eine andere Frage
+const schrittVon = (r) => r.schritt + (r.fuer ? "#" + encodeURIComponent(r.fuer) : "");   // derselbe Schritt fuer ein anderes Ding (eine andere eigene Kachel) ist eine andere Frage
 const blatt = (r) => schrittVon(r) + "|" + (r.felder || []).map((f) => f.name).join("|");   // eine Seite: derselbe Schritt kann mehrere haben (Dein Haus)
 const LEISTUNG = /^Leistung( aller zusammen| Stufe 1)? \(W\)$/;
 const leer = (v) => v === "" || v === null || v === undefined || (Array.isArray(v) && !v.length);
@@ -882,7 +882,7 @@ class Einrichtung extends HTMLElement {
     for (const [i, h] of H) {
       const pk = h.werte.find((w) => w.kurve);
       if (pk) I.append(this._preisbild(pk.kurve));   // PREIS_BILD_V1: auch nach der Einrichtung zu sehen
-      const da = h.werte.filter((w) => w.da), tot = da.length > 0 && da.every(stumm), leise = da.filter(stumm).length;   // ein einzelner Wert darf fehlen (kein Auto am Kabel, kein Fuehler im Speicher); erst wenn gar nichts kommt, ist etwas faul
+      const da = h.werte.filter((w) => w.da), zaehlt = da.filter((w) => !w.ids.length || !w.ids.every((e) => this._wartet(w, e))), tot = zaehlt.length > 0 && zaehlt.every(stumm), leise = zaehlt.filter(stumm).length;   // ein einzelner Wert darf fehlen (kein Auto am Kabel, kein Fuehler im Speicher); erst wenn gar nichts kommt, ist etwas faul
       if (h.als_geraet) { R.push(this._reihe("Mit Sonne oder billigem Strom heizen", "Als Ger\u00e4t eingerichtet. Zustand und Schalter stehen dort", null, "", () => this._teil("geraete"))); if (!h.werte.length && h.grund !== "eine Antwort fehlt") continue; }
       if (h.werte.length) R.push(this._reihe("Messwerte" + (viele ? ": " + h.name : ""), (da.length === 1 ? "1 Wert" : da.length + " Werte") + (leise && !tot ? ", " + leise + (leise === 1 ? " liefert" : " liefern") + " gerade nichts" : " aus Home Assistant"), tot ? "fehlt" : neu.some((x) => x.platz === h.platz && ["wert", "richtung"].includes(x.art)) ? "neu" : da.length ? "fertig" : "aus", tot ? "kein Wert" : neu.some((x) => x.platz === h.platz && ["wert", "richtung"].includes(x.art)) ? "nicht \u00fcbernommen" : da.length ? "fertig" : "keine", () => this._haus(i, null, t.id)));
       else if (h.platz === "bwwp" && h.grund === "eine Antwort fehlt") R.push(this._reihe("Wer schaltet sie?", "Sie selbst oder die App, das ist noch offen", "fehlt", "Antwort fehlt", () => this._gang({ schluessel: "t|hb.warmwasser", name: "Warmwasser", art: "haus", teil: "hb.warmwasser" })));
@@ -1174,15 +1174,21 @@ class Einrichtung extends HTMLElement {
     for (const w of h.werte.slice().sort((a, b) => b.da - a.da || hoehe(a) - hoehe(b))) {
       const tausch = knopf("link", () => this._wertAendern(i, w), w.da ? "\u00c4ndern" : "Angeben");
       tausch.setAttribute("aria-label", kurz(w.name) + (w.da ? " \u00e4ndern" : " angeben"));
-      const ids = w.ids || [], k = el("div", "k"), wert = (e) => { const v = el("span", "wert"); v.dataset.e = e; const a = this._hass.states[e]; if (/(_pct|soc)$/.test(w.rolle) && a && isFinite(+a.state) && !(a.attributes || {}).unit_of_measurement) v.dataset.mit = "\u00a0%"; return v; };
-      const von = (e) => (((this._hass.states[e] || {}).attributes || {}).friendly_name || e), vl = (e) => (ENTITY.test(e) && this._hass.states[e] ? knopf("link klein", () => this._verlauf(e), "Verlauf ansehen") : null);
+      const ids = w.ids || [], k = el("div", "k"), wert = (e) => { const v = el("span", "wert"); v.dataset.e = e; if (((w.tag_aus || {})[e] || {}).tag) v.wartet = () => this._wartet(w, e); const a = this._hass.states[e]; if (/(_pct|soc)$/.test(w.rolle) && a && isFinite(+a.state) && !(a.attributes || {}).unit_of_measurement) v.dataset.mit = "\u00a0%"; return v; };
+      const von = (e) => ((w.tag_aus || {})[e] || {}).name || (((this._hass.states[e] || {}).attributes || {}).friendly_name || e), vl = (e) => (ENTITY.test(e) && this._hass.states[e] ? knopf("link klein", () => this._verlauf(e), "Verlauf ansehen") : null);
       k.append(el("div", "z", el("span", "txt", el("b", "", kurz(w.name)), ids.length > 1 ? null : el("small", "", w.da ? von(ids[0]) : "nicht angegeben"), ids.length === 1 ? vl(ids[0]) : null), el("span", "rechts", ids.length === 1 ? wert(ids[0]) : null, tausch)));
       if (ids.length > 1) for (const e of ids) k.append(el("div", "sz", el("small", "", von(e), " ", vl(e)), wert(e)));
+      for (const e of w.gesamt || []) k.append(el("div", "weich", el("p", "", "\u201e" + von(e) + "\u201c z\u00e4hlt alles seit der Inbetriebnahme. Tippe auf \u201e\u00c4ndern\u201c und dort auf den Knopf unten, dann steht hier der Wert von heute.")));   // PV_KLAR_V1
+      for (const e of ids) if ((w.tag_aus || {})[e]) k.append(el("small", "", (ids.length > 1 ? von(e) + ": " : "") + w.tag_aus[e].satz));   // PV_KLAR_V1
+      for (const e of ids) if (((w.tag_aus || {})[e] || {}).tag) { const m = el("small", "", "Der erste Wert kommt, sobald \u201e" + von(e) + "\u201c weiterz\u00e4hlt, sp\u00e4testens um Mitternacht."); m.dataset.wartet = 1; m.wartet = () => this._wartet(w, e); k.append(m); }
       I.append(k);
     }
     this._jetztWerte();
     if (this._ort.teil) this._knoepfe("Zur\u00fcck", () => this._zurueck(), null); else this._knoepfe("Zur \u00dcbersicht", () => this._zurUebersicht());
   }
+
+  // ein neuer Tageszaehler hat in Home Assistant keinen Wert, bis sein Zaehler sich das erste Mal bewegt: kein Fehler. Liefert der Zaehler selbst nichts, ist es einer
+  _wartet(w, e) { return !!((w.tag_aus || {})[e] || {}).tag && (this._hass.states[e] || {}).state === "unknown" && (w.tag_aus[e].aus || []).every((q) => isFinite(parseFloat((this._hass.states[q] || {}).state))); }
 
   _wertAendern(i, w) { this._gang({ schluessel: "w|" + w.rolle, name: this._u.haus[i].name, art: "opt", haus: i, platz: this._u.haus[i].platz, pfad: [{ next_step_id: "anlage" }, { next_step_id: "anlage_wert" }, { wert: w.rolle }] }); }
 
@@ -1523,7 +1529,7 @@ class Einrichtung extends HTMLElement {
           if (f.in) (W[f.in] = W[f.in] || {})[f.f.name] = v; else if (!(f.f.name in W)) W[f.f.name] = v; }
       }
       for (const f of r.felder) if (f.type === "expandable" && !W[f.name]) W[f.name] = {};
-      if (r.schritt === "anlage_entity" && !schlecht && !r.fehler?.base && this._felder.length && !Object.keys(r.fehler || {}).length && this._felder.every((f) => gleich(f.roh(), f.anfang) && [undefined, vorgabe(f.f)].some((x) => gleich(this._gemerkt(f.f), x)))) { schlecht = this._felder[0]; schlecht.fehler("Hier hat sich nichts ge\u00e4ndert. Tippe auf \u201e\u00c4ndern\u201c und w\u00e4hle einen anderen Sensor."); }
+      if (r.schritt === "anlage_entity" && !r.gleich_ok && !schlecht && !r.fehler?.base && this._felder.length && !Object.keys(r.fehler || {}).length && this._felder.every((f) => gleich(f.roh(), f.anfang) && [undefined, vorgabe(f.f)].some((x) => gleich(this._gemerkt(f.f), x)))) { schlecht = this._felder[0]; schlecht.fehler("Hier hat sich nichts ge\u00e4ndert. Tippe auf \u201e\u00c4ndern\u201c und w\u00e4hle einen anderen Sensor."); }
       if (schlecht) { this._hin(schlecht); return; }
       this._merken();
       if (r.schritt === "anlage_entity") { const n = [].concat(this._felder[0].wert()).filter((x) => ENTITY.test(x)); o.neuWert = n.length ? n : null; }
@@ -1753,7 +1759,7 @@ class Einrichtung extends HTMLElement {
       this._knoepfe(null, null, "Zur \u00dcbersicht", () => this._schliessen());
       return;
     }
-    this._knoepfe(r.zurueck || o.davor ? "Zur\u00fcck" : ueb ? "Sp\u00e4ter" : "Abbrechen", () => this._zurueck(), weiter ? (nurRat || laeuft || this._u.nur_zeigen ? "Speichern" : aendern ? "Speichern und weiter" : "Zum Schalt-Test") : ueb && !this._felder.some((x) => x.trotz) ? "\u00dcbernehmen" : (this._felder.some((x) => x.trotz) || [r.abgelehnt, (r.fehler || {}).base, r.text].some((t) => (t || "").includes(NOCHMAL))) && !this._felder.some((x) => x.hart) ? "Trotzdem weiter" : r.schritt === "teilen" ? "Aufteilen" : SPEICHERT.includes(r.schritt) && (r.schritt !== "regeln" || o.ruf === "opt") ? "Speichern" : "Weiter", hinten || (() => this._weiter()));
+    this._knoepfe(r.zurueck || o.davor ? "Zur\u00fcck" : ueb ? "Sp\u00e4ter" : "Abbrechen", () => this._zurueck(), weiter ? (nurRat || laeuft || this._u.nur_zeigen ? "Speichern" : aendern ? "Speichern und weiter" : "Zum Schalt-Test") : ueb && !this._felder.some((x) => x.trotz) ? "\u00dcbernehmen" : (this._felder.some((x) => x.trotz) || [r.abgelehnt, (r.fehler || {}).base, r.text].some((t) => (t || "").includes(NOCHMAL))) && !this._felder.some((x) => x.hart) ? "Trotzdem weiter" : r.schritt === "teilen" ? "Aufteilen" : SPEICHERT.includes(r.schritt) && !r.noch && (r.schritt !== "regeln" || o.ruf === "opt") ? "Speichern" : "Weiter", hinten || (() => this._weiter()));
     const wr = r.schritt === "anlage_flaeche" && this._felder.find((x) => /: Wechselrichter$/.test(x.f.titel));   // ein neuer Wechselrichter hat noch seine eigene Seite
     if (wr) { const b = this._fuss.lastElementChild, wort = b.textContent, m = () => { if ([wort, "Weiter"].includes(b.textContent)) b.textContent = wr.wert() === "neu" ? "Weiter" : wort; }; wr.ort.addEventListener("input", m); wr.ort.addEventListener("click", m); m(); }
   }
@@ -1861,9 +1867,9 @@ class Einrichtung extends HTMLElement {
       const t = r.text;
       this._ruf("uebersicht").then((u) => { if (!u.weg) this._u = u; }).catch(() => {}).then(() => {
         if (this._ort !== o) return;
-        const i = Math.max(0, this._u.haus.findIndex((h) => h.platz === o.platz)), h = this._u.haus[i], w = o.neuWert && h && h.werte.find((x) => o.schluessel === "w|" + x.rolle), nichts = /^Nichts/.test(t.trim());
-        if (w && !nichts) { w.ids = o.neuWert; w.da = true; }   // die App nennt ihn erst nach ihrer naechsten Runde
-        this._haus(i, nichts ? t.replace(/\*\*/g, "") : w ? "Ge\u00e4ndert. Die App rechnet in wenigen Minuten damit." + (/Leistung/.test(w.name) ? " Schau kurz, ob auch das Vorzeichen stimmt." : "") : t.replace(/\*\*/g, ""), o.von && o.von.teil);
+        const i = Math.max(0, this._u.haus.findIndex((h) => h.platz === o.platz)), h = this._u.haus[i], w = (r.werte || o.neuWert) && h && h.werte.find((x) => o.schluessel === "w|" + x.rolle), nichts = /^Nichts/.test(t.trim());
+        if (w && !nichts) { w.ids = r.werte || o.neuWert; w.tag_aus = r.tag_aus; w.gesamt = null; w.da = w.ids.length > 0; }   // die App nennt ihn erst nach ihrer naechsten Runde. PV_KLAR_V1: aus einem Gesamtzaehler wird ein Tageswert, der steht hier, nicht der Zaehler
+        this._haus(i, nichts ? t.replace(/\*\*/g, "") : w && w.da ? "Ge\u00e4ndert. Die App rechnet in wenigen Minuten damit." + (/Leistung/.test(w.name) ? " Schau kurz, ob auch das Vorzeichen stimmt." : "") + (Object.values(w.tag_aus || {}).some((x) => x.tag) ? " Der Wert von heute stimmt sp\u00e4testens ab morgen f\u00fcr den ganzen Tag." : "") + (r.dazu ? " " + r.dazu : "") : t.replace(/\*\*/g, ""), o.von && o.von.teil);
       });
       return;
     }
@@ -1945,7 +1951,7 @@ class Einrichtung extends HTMLElement {
     const wichtig = f.wichtig || this._dachWert(f);   // PFLICHT_EHRLICH_V1 (26.12.2026, Echtfall zweites Haus): "Pflicht" nur, wo es ohne Antwort nicht weitergeht; was sich ueberspringen laesst, heisst "wichtig"
     if (wichtig) kopf.append(el("small", "m", "Wichtig")); else if (n.pflicht || f.pflicht) kopf.append(el("small", "m", "Pflicht"));
     if (f.angenommen) kopf.append(el("small", "m", "nur angenommen"));   // ANGABE_FEHLT_V1: stehen lassen und speichern best\u00e4tigt die Zahl
-    if (n.frei) kopf.append(el("small", "frei", "freiwillig"));
+    if (n.frei || f.frei) kopf.append(el("small", "frei", "freiwillig"));
     if (n.zusatz) kopf.append(el("small", "", n.zusatz));
     x.fehler = (t) => { rot.textContent = t || ""; ort.classList.toggle("rot", !!t); };
     const vorn = /^(anlage_)?dach$|^anlage_flaeche$/.test(this._ort.r.schritt) && /^Fl\u00e4che \d+: /.test(n.name) ? n.name.slice(0, n.name.indexOf(": ") + 2) : ohneBild(this._ort.r.titel) + ": ";   // "Solarthermie: Neigung" auf der Seite "Solarthermie"
@@ -2031,7 +2037,7 @@ class Einrichtung extends HTMLElement {
       const sensor = art === "entity" || (O.length > 0 && O.filter((o) => ENTITY.test(o.value) && (o.label.includes("(" + o.value + ")") || this._zu(o.value))).length > O.length / 2);
       const setze = (w) => { v = w; if (!leer(w)) for (const h of ort.querySelectorAll(".hilfe .weich")) h.remove(); };   // gewaehlt: der Hinweis auf eine fehlende oder unsichere Vorwahl ist erledigt
       if (/Himmelsrichtung/.test(f.titel)) { setze(leer(v) ? "" : String(v)); ort.append(karte(this._hass, () => v, setze, kopfId, "", vorgabe(f))); }
-      else if (sensor || c.custom_value) this._sensorwahl(ort, O, c, () => v, setze, kopfId, f.required, f.hilfe, f.titel, f.kurven, leerbar(f));
+      else if (sensor || c.custom_value) this._sensorwahl(ort, O, c, () => v, setze, kopfId, f.required, f.hilfe, f.titel, f.kurven, leerbar(f), f.summe);
       else this._karten(ort, O, c, () => v, setze, kopfId, n.name, f.erklaert || {}, !!f.leerbar && leerbar(f));
     } else ort.append(el("p", "hilfe", "Diese Frage geht nur im Dialog von Home Assistant."));
     if (f.hilfe && !/Himmelsrichtung/.test(f.titel)) ort.append(this._hilfe(f.hilfe, !!fehler || !!f.weich || ((this._ort || {}).r || {}).schritt === "richtung"));
@@ -2219,7 +2225,7 @@ class Einrichtung extends HTMLElement {
     return el("div", "pb", el("small", "", tage + ": " + ct(tief) + " bis " + ct(hoch) + " ct/kWh, jetzt " + ct(W[Math.min(K.heute.length - 1, Math.floor(ix))]) + " (senkrechte Linie)." + (K.morgen.length ? "" : " Die Preise f\u00fcr morgen kommen meist gegen 13 Uhr.")), s, fuss);
   }
 
-  _sensorwahl(ort, O, c, lies, setze, kopfId, pflicht, frage, titel, kurven, weg) {
+  _sensorwahl(ort, O, c, lies, setze, kopfId, pflicht, frage, titel, kurven, weg, summe) {
     const viele = !!c.multiple, karte = el("div", "k"), da = el("div"), liste = el("div", "liste");
     const such = el("input"), wahl = el("div", "wahl");
     liste.hidden = true;
@@ -2251,6 +2257,7 @@ class Einrichtung extends HTMLElement {
         else if (kurven && kurven[w] === null) da.append(el("small", "keine", "Hier stehen keine Preise f\u00fcr heute und morgen, nur der Preis von jetzt."));
         if (w.startsWith("button.") && t.wert === "gerade nicht bereit") da.append(el("small", "", "Das ist normal, solange am Ger\u00e4t kein Programm mit Fernstart gew\u00e4hlt ist."));
       }
+      if (viele && L.length > 1 && summe) da.append(el("small", "", "Die App z\u00e4hlt diese " + L.length + " Werte zusammen. Misst einer dasselbe wie ein anderer, entferne ihn, sonst z\u00e4hlt der Strom doppelt."));   // PV_KLAR_V1
       if (viele || !L.length) da.append(el("div", "z", el("span", "txt", L.length ? "" : el("small", "", "Noch nichts ausgew\u00e4hlt")), knopf("link", () => auf(liste.hidden), liste.hidden ? (L.length ? "Noch einen" : "Ausw\u00e4hlen") : "Zuklappen")));
       if (!viele && !L.length && liste.hidden && O.some((x) => x.value === NICHT_DA)) da.append(knopf("link", () => nimm(NICHT_DA), "Gibt es bei mir nicht"));
       da.querySelectorAll("button").forEach((b) => b.setAttribute("aria-describedby", kopfId));
@@ -2296,8 +2303,9 @@ class Einrichtung extends HTMLElement {
       const t = this._summe(w.dataset.summe.split(" "));
       if (w.textContent !== t) w.textContent = t;
     }
+    for (const w of this._inhalt.querySelectorAll("[data-wartet]")) w.hidden = !w.wartet();
     for (const w of this._inhalt.querySelectorAll("[data-e]")) {
-      const t = this._stand(w.dataset.e) + (w.dataset.mit || "");
+      const t = w.wartet && w.wartet() ? "noch kein Wert" : this._stand(w.dataset.e) + (w.dataset.mit || "");
       if (w.textContent !== t) w.textContent = t;
     }
   }

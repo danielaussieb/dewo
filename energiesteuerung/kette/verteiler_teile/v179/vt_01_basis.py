@@ -1744,10 +1744,23 @@ def lese_stellschrauben(ha, E):
 HOLZ_AUS_EID = ent('regler.holz_aus_bis')
 HOLZ_AUS_MAX_TAGE = 31
 
+HOLZ_AUS_APP = None   # VORHABEN_V1 (28.12.2026, Betreiber: "Ja, fuer jedes Haus mit Holz"): das Feld der Integration (Katalog eid_app), wo es den Helfer nicht gibt
+try:
+    HOLZ_AUS_APP = _VT_ANLAGE.katalog()['eintraege']['regler.holz_aus_bis'].get('eid_app')
+except Exception:
+    HOLZ_AUS_APP = None
+
 def lese_holz_aus(ha, E):
-    """NETZ_WP_V1 -> E['holz_aus'] {'bis_ts': Sekunden|None, 'quelle': 'HA' oder Grund}. Wirft nie."""
+    """NETZ_WP_V1 -> E['holz_aus'] {'bis_ts': Sekunden|None, 'quelle': 'HA' oder Grund}. Der Helfer geht vor; gibt es ihn nicht, gilt das Feld der Integration. Wirft nie."""
     try:
-        st = ha.state(HOLZ_AUS_EID)
+        try:
+            st = ha.state(HOLZ_AUS_EID)
+        except Exception:
+            try:
+                st = ha.state(HOLZ_AUS_APP) if HOLZ_AUS_APP else None
+            except Exception:
+                st = None
+            if st is None: raise
         ts = (st.get('attributes') or {}).get('timestamp')
         if ts is None:
             raise ValueError('ohne Datum und Zeit (%s)' % st.get('state'))
@@ -1911,6 +1924,13 @@ BASIS_MITTEL_H = 24.0           # das Hausmittel ueber so viele Stunden
 BASIS_MITTEL_MIN_H, BASIS_MITTEL_MIN_N = 20.0, 60   # erst mit so viel Spanne und Proben gilt ein Mittel
 BASIS_PROBE_MIN = 10.0          # hoechstens eine Probe je 10 min (die Abweichungs-Laeufe kommen dazwischen)
 BASIS_SCHALTER_EID = ent('regler.haus_basis_auto')
+# BASIS_HAUS_V1 (28.12.2026, Betreiber 'Ja, aber erst einschalten'): dieselbe Nachfuehrung an jedem Haus, dessen Heizkurve die App verschieben darf und das 'selbst nachstellen'
+#   eingeschaltet hat (Ziel heizkurve_selbst, Vorgabe nein). Die Basis ist der Stellwert der Kurve; ein Schritt ist die Schrittweite der Entity, hoechstens BASIS_HAUS_SCHRITTE Schritte ueber
+#   dem Wert, von dem der Bewohner ausging, und nie darunter (Gesamtlesen 66: eine gesenkte Kurve bliebe unten, wenn die App ausfaellt), immer im Bereich der Entity. Verglichen wird die Raumtemperatur mit der angegebenen Wunschtemperatur; ohne die Angabe haelt sie. Stellt
+#   ein Geraet die Kurve (Referenzstandort, Schalter in Home Assistant), gilt BASIS_AUTO_V1. Rueckweg: BASIS_HAUS = False
+BASIS_HAUS = True
+BASIS_HAUS_SCHRITTE = 5
+BASIS_HAUS_ANHEBUNG_MIN = 30.0   # so lange nach einem Plan mit Anhebung gilt der gelesene Wert noch nicht als Basis (die Zeile traegt zwei Viertel)
 # HOLZ_HAUS_V1 (04.11.2026, V95, Betreiber 16:18 'das duerfte wirklich nur noch der hausregler sein - und holz erst unter muesste anders
 #   aussehen', dann 'A' und '1,0 K'): die Holz-Grenze ist kein eigener Regler mehr -- Holz, wenn das Haus (Hausmittel, Abluft) unter
 #   'Haus normal' - HOLZ_HAUS_ABSTAND_K faellt; die Raum-Vorschau rechnet mit dem Hausmittel. Eine Wahrheit fuer das Haus: das Hausmittel
@@ -2037,6 +2057,32 @@ def lese_haus_mittel(ha, E, jetzt=None):
         E['basis_auto_an'] = str(ha.state(BASIS_SCHALTER_EID).get('state')) == 'on'
     except Exception as e_:
         E['basis_auto_an'] = False; E['basis_auto_q'] = ('%s unlesbar: %s' % (BASIS_SCHALTER_EID, e_))[:100]
+    if BASIS_HAUS:
+        lese_basis_haus(ha, E)
+
+
+def basis_haus_an(wert='ja'):
+    """BASIS_HAUS_V1: hat der Bewohner das Nachstellen eingeschaltet, und verschiebt hier der eigene Treiber die Heizkurve? wert None: nur das Zweite. Wirft nie."""
+    try:
+        return (wert is None or _VT_ANLAGE.ziel('heizkurve_selbst') == wert) and _VT_ANLAGE.stellweg('heizkurve').get('steller') == 'eigen' and bool(ent_o('hk.schieber_stellwert'))
+    except Exception:
+        return False
+
+
+def lese_basis_haus(ha, E):
+    """BASIS_HAUS_V1 -> E['basis_haus'] {'wert', 'schritt', 'lo', 'hi'} oder {'q': Grund}, dazu E['basis_auto_an'] True; ohne das Ziel nichts. Wirft nie."""
+    an = basis_haus_an()
+    if not an and not (basis_haus_an(None) and os.path.exists(os.path.join(OUTDIR, 'basis_haus.json'))):   # ausgeschaltet, und es steht nichts Eigenes mehr
+        return
+    E['basis_auto_an'] = True; E.pop('basis_auto_q', None)
+    try:
+        z = ha.state(ent_o('hk.schieber_stellwert')); a_ = z.get('attributes') or {}
+        w = {'wert': float(z['state']), 'schritt': float(a_['step']), 'lo': float(a_['min']), 'hi': float(a_['max'])}
+        if not all(math.isfinite(x_) for x_ in w.values()) or w['schritt'] <= 0 or w['lo'] >= w['hi']:
+            raise ValueError('Bereich oder Schrittweite ungueltig')
+        E['basis_haus'] = w if an else dict(w, heim=True)   # heim: ausgeschaltet -- zurueck auf den Wert des Bewohners
+    except Exception as e_:
+        E['basis_haus'] = {'heim': not an, 'q': ('Heizkurve unlesbar: %s' % grund_klar(e_))[:90]}
 
 def lese_estrich(ha, E):
     """ESTRICH_SPEICHER_V1 -> E['estrich_max_c'], E['estrich_regler']. Wirft nie; unlesbar oder ausserhalb 21..26 -> der Code-Wert."""
@@ -2597,6 +2643,27 @@ def rolle_erste(rollen):
     return ent(rollen[0])
 
 
+WASSER_NULL = True          # NULL_AUSSETZER_V1 (28.12.2026): Wasser im Haus hat nie 0 Grad, so meldet sich ein ausgefallener Fuehler. Er zaehlt als unlesbar, sonst plante der Verteiler
+# fuer einen eiskalten Speicher und startete die Waermepumpe. Rueckweg: WASSER_NULL = False
+WASSER_NULL_C = 1.0
+_WASSER_NAMEN = ('isg_unten', 'ohmpilot_temperatur')
+
+
+def wasser_echt(v, name):
+    """NULL_AUSSETZER_V1 -> v; wirft, wenn Wasser oder Raum angeblich 0 Grad haben (die Direkt-Waermepumpe huebe sonst einen vollen Speicher an)."""
+    if WASSER_NULL and v < WASSER_NULL_C: raise RuntimeError('Eingang %s unlesbar: %g Grad' % (name, v))
+    return v
+
+
+def puffer_null(ha):
+    """NULL_AUSSETZER_V1 -> der Pufferfuehler, der gerade 0 Grad meldet, sonst None: der Inhalt, den Home Assistant daraus rechnet, ist dann keiner. Wirft nie."""
+    for e_ in dict.fromkeys(KURVE_PUFFER_EID):
+        try:
+            if float(ha.state(e_)['state']) < WASSER_NULL_C: return e_
+        except Exception: pass
+    return None
+
+
 def eingang(ha, eid, name, frist_min=None, jetzt=None):
     """EINGANG_LETZT_V1: = f(ha.state(eid)['state'], name); unlesbar (unknown, unavailable, HTTP) -> der letzte gute Wert, wenn er
     0..frist_min (Vorgabe LETZT_FRIST_MIN) alt ist, sonst der Fehler von f() mit dem Grund dahinter."""
@@ -2604,7 +2671,11 @@ def eingang(ha, eid, name, frist_min=None, jetzt=None):
     fr = LETZT_FRIST_MIN if frist_min is None else frist_min
     try:
         v = f(ha.state(eid)['state'], name)
+        if name in _WASSER_NAMEN: wasser_echt(v, name)   # NULL_AUSSETZER_V1
+        if WASSER_NULL and name == 'puffer_waermeinhalt' and puffer_null(ha): raise RuntimeError('Eingang %s unlesbar: %s meldet 0 Grad' % (name, 'ein Pufferfuehler'))
     except Exception as e:
+        if vorlage_fehlt(eid, e):   # VORLAGE_WEG_V1 (28.12.2026): erklaert der Standort die Vorlage fuer nicht vorhanden, gilt sofort der Ersatz -- sonst rechnete der erste Plan nach dem
+            raise                   # Abschalten noch bis zur Frist mit ihrem letzten Wert, die gekoppelte Vorlage fehlte aber schon (Sommer-Sperre, Floor): kein Plan
         if _LETZT['alt'] is None:
             _LETZT['alt'] = letzt_laden()
         z = _LETZT['alt'].get(eid)
@@ -2709,6 +2780,13 @@ _REGLER_WEG = 'W\u00e4rmepumpe: Start und Stopp am Puffer aus seiner Gr\u00f6\u0
 REGLER_BLEIBT = True   # REGLER_BLEIBT_V1 (V172, 25.12.2026). Rueckweg False
 
 
+def puffer_rahmen_angabe():
+    """PUFFER_RAHMEN_V1 (28.12.2026) -> True: das Haus nennt den vermessenen Rahmen seines Puffers selbst (Kennwerte start_kwh und stopp_kwh, nur zusammen). Dann rechnet der Plan mit seiner
+    Schichtung wie dort, wo zwei Regler in Home Assistant ihn nennen: Die Marke 'vermessen' hing bisher an den Reglern, nicht am Puffer. Wirft nie."""
+    try: return all(_VT_ANLAGE.regler_angabe(k_) is not None for k_ in ('regler.wp_puffer_start_kwh', 'regler.wp_puffer_stopp_kwh'))
+    except Exception: return False
+
+
 def puffer_regler_lesen(ha, E, sp):
     """REGLER_OHNE_HELFER_V1 (V156) -> E start_kwh und stopp_kwh, die beiden Regler der Waermepumpe am Puffer in kWh; -1 = kein Regler (dann kein eigener Startrahmen, und die
     Decke kommt aus Ziel und Groesse; die gelernte geht vor). REGLER_BLEIBT_V1: ein Haus mit diesen Reglern ist an seinem eigenen Puffer vermessen. Nennt es dazu die Liter
@@ -2722,7 +2800,7 @@ def puffer_regler_lesen(ha, E, sp):
         if not REGLER_BLEIBT: return
         try: ov_ = set(_VT_ANLAGE.ohne_vorlage()) if OHNE_VORLAGE_EIDS[0] is None else {k_ for k_ in _REGLER_MARKE['wp'] if ent(k_) in OHNE_VORLAGE_EIDS[0]}
         except Exception: ov_ = set()   # kaputter Eintrag: fragen wie an einem Haus ohne ihn
-        if ov_ & set(_REGLER_MARKE['wp']): return
+        if ov_ & set(_REGLER_MARKE['wp']) and not puffer_rahmen_angabe(): return
     try:
         w_ = (regler_lesen(ha, E, 'regler.wp_puffer_start_kwh', 'wp_puffer_start_kwh', 'wp', -1.0, None), regler_lesen(ha, E, 'regler.wp_puffer_stopp_kwh', 'wp_puffer_stopp_kwh', 'wp', -1.0, None))
     except Exception as x_:
@@ -3876,7 +3954,7 @@ def speicher_summe(E, eintraege):
 WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
-WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'ww_max_c': 'grenze',
+WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'start_kwh': 'platz', 'stopp_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'ww_max_c': 'grenze',
                             'volumen_l': ('grenze', 'platz'), 'max_c': ('grenze', 'platz'), 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze', 'speicher': 'platz'}   # WW_AUS_PUFFER_V1 (V156): speicher am Puffer = der Warmwasserspeicher, den er heizt   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
@@ -4373,7 +4451,7 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
             raise ValueError('%s %s: unbekannter Kennwert %s (erlaubt: %s)' % (was, did, k_, ', '.join(sorted(erlaubt))))
         if erlaubt[k_] is not None and fuehrung not in (erlaubt[k_] if isinstance(erlaubt[k_], tuple) else (erlaubt[k_],)):   # PUFFER_LITER_V1 (V156): auch mehrere Fuehrungen
             raise ValueError('%s %s: Kennwert %s gilt nur fuer fuehrung %s (hier %s)' % (was, did, k_, ' oder '.join(erlaubt[k_]) if isinstance(erlaubt[k_], tuple) else erlaubt[k_], fuehrung))
-    for k_, ok_, soll_ in (('decke_kwh', lambda w: w > 0, 'eine Zahl > 0'), ('p_kw', lambda w: w > 0, 'eine Zahl > 0'),
+    for k_, ok_, soll_ in (('decke_kwh', lambda w: w > 0, 'eine Zahl > 0'), ('start_kwh', lambda w: w > 0, 'eine Zahl > 0'), ('stopp_kwh', lambda w: w > 0, 'eine Zahl > 0'), ('p_kw', lambda w: w > 0, 'eine Zahl > 0'),
                            ('ladung_max', lambda w: float(w).is_integer() and w >= 0, 'eine ganze Zahl >= 0'),
                            ('min_lauf_min', lambda w: float(w).is_integer() and 15 <= w <= NETZ_WP_MAX_H * 60 and w % 15 == 0, 'ganze Minuten, ein Vielfaches von 15, 15 bis %d' % (NETZ_WP_MAX_H * 60)),   # PAAR_KERN_V1 (V117): der Kern rechnet in Vierteln; hoechstens ein Netz-Block (Zweitpruefer: 1440 liefe still)
                            ('min_pause_min', lambda w: float(w).is_integer() and 0 <= w <= NETZ_WP_MAX_H * 60 and w % 15 == 0, 'ganze Minuten, ein Vielfaches von 15, 0 bis %d' % (NETZ_WP_MAX_H * 60))):
@@ -5377,7 +5455,7 @@ def direkt_lesen(ha, E, wp, sp):
             g_['grund'] = '%s ohne Kennwert %s' % (s_.get('id'), kn_)
         else:
             try:
-                st_ = ha.state(ent(k_) if k_ != 'ww.unten_c' else rolle_erste((k_, 'ww.oben_c'))); ist_ = f(st_['state'], k_); _direkt_ist_frisch(st_, s_.get('platz'))   # IST_ALTER_V1 (V130): ein Ist ohne frische Meldung ist unlesbar
+                st_ = ha.state(ent(k_) if k_ != 'ww.unten_c' else rolle_erste((k_, 'ww.oben_c'))); ist_ = wasser_echt(f(st_['state'], k_), k_); _direkt_ist_frisch(st_, s_.get('platz'))   # NULL_AUSSETZER_V1; IST_ALTER_V1 (V130): ein Ist ohne frische Meldung ist unlesbar
                 g_.update(ist_c=ist_, max_c=s_[kn_], frei=ist_ < s_[kn_])
                 g_['grund'] = '%s %.1f %s %.1f C' % (wo_, ist_, '<' if g_['frei'] else '>=', s_[kn_])
             except Exception as x_:   # IST_ALTER_V1 (V130): der Grund nennt das Alter

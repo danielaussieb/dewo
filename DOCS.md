@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.64.1 (App) mit der Integration 1.61.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.65.0 (App) mit der Integration 1.62.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -119,6 +119,9 @@ Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App blei
 ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
 Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
 du &bdquo;Nein&ldquo;. Unter &bdquo;Alles noch einmal durchgehen&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
+
+Soll die App deine Heizkurve auf Dauer nachstellen, wenn es l&auml;nger zu kalt ist, w&auml;hlst du das unter Einstellungen, &bdquo;Ziele des Hauses&ldquo;. Sie geht h&ouml;chstens einen Schritt am Tag und h&ouml;chstens f&uuml;nf Schritte
+&uuml;ber deinen Wert. Wird es zu warm, geht sie wieder zur&uuml;ck, aber nie unter deinen Wert. Verstellst du die Heizkurve selbst, geht sie von deinem neuen Wert aus. Ab Werk ist das aus.
 
 **Warmwasser und Speicher:** Ein Pufferspeicher h&auml;lt Wasser f&uuml;r die Heizung, ein Warmwasserspeicher (Boiler) das Wasser zum Duschen und Sp&uuml;len. Ein Kombispeicher macht
 beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)&ldquo; und &bdquo;Heizung oder Fernw&auml;rme, mit eigenem Warmwasserspeicher&ldquo;; dann fragt die
@@ -318,6 +321,13 @@ Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; &ouml;ffnest du das Men&uuml; mit
 
 Wie weit und wie fr&uuml;h die App absenkt und wieder aufheizt, stellst du unter Einstellungen, &bdquo;Urlaub&ldquo; ein.
 
+## Gro&szlig;en Verbrauch und Holzpause eintragen
+
+Beides steht auf der Seite &bdquo;Strom + W&auml;rme&ldquo; im Men&uuml; mit den drei Punkten.
+
+- **Gro&szlig;er Verbrauch geplant**: Steht etwas an, das viel Strom braucht und das die App nicht kennt, tr&auml;gst du Beginn, Ende und Leistung in kW ein. Der Plan rechnet in dieser Zeit damit. Ger&auml;te, die in der App eingerichtet sind, und Autos brauchst du hier nicht einzutragen. &bdquo;L&ouml;schen&ldquo; nimmt den Eintrag sofort weg.
+- **Kein Holz bis** (nur mit Holzkessel): Kann eine Weile niemand Holz nachlegen, tr&auml;gst du ein, bis wann. So lange plant die App keine Holzf&uuml;llung. Reicht die Sonne nicht, darf die W&auml;rmepumpe Strom aus dem Netz nehmen, auch wenn sie das sonst nicht darf.
+
 ## Was die App geregelt hat
 
 Unter &bdquo;Fr&uuml;here Tage&ldquo; steht, was die App geregelt hat: jede &Auml;nderung, die die App an einem Ger&auml;t vornimmt, mit Uhrzeit,
@@ -513,22 +523,47 @@ Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 - **&bdquo;evcc direkt verbinden&ldquo;**: Auto, Hausakku, Netz und PV direkt aus evcc lesen, ohne die evcc-Integration. Zu sehen, solange Home Assistant evcc noch nicht kennt. Danach gehst du unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; einmal durch den Strom-Teil, dann steht das Auto im Plan. Gelesen wird nur; in evcc verstellt die App dar&uuml;ber nichts.
 - **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und ob etwas anderes mitsteuert (zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers). Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
 
-## Ladestand der Autos
+## Autos
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Ladestand der Autos&ldquo;** &ndash; freiwillig, und nur zu sehen, wenn evcc deine Autos kennt. Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; steht je Auto der Name und wie voll es ist. evcc nennt den Ladestand nur, solange das Auto angesteckt ist. Danach zeigt die Seite den letzten bekannten Stand mit Uhrzeit.
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Autos&ldquo;** &ndash; freiwillig, und nur zu sehen, wenn evcc deine Autos kennt. Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; steht je Auto der Name und wie voll es ist. evcc nennt den Ladestand nur, solange das Auto angesteckt ist. Danach zeigt die Seite den letzten bekannten Stand mit Uhrzeit.
 Meldet Home Assistant den Ladestand auch unterwegs, zum Beispiel &uuml;ber die Integration des Herstellers, w&auml;hlst du hier je Auto den Sensor in Prozent. L&auml;sst du das Feld leer, bleibt es beim letzten bekannten Stand. Am Planen und Laden &auml;ndert sich dadurch nichts.
+
+Steht in evcc etwas als Fahrzeug, das kein Auto ist, zum Beispiel ein M&auml;hroboter oder ein Akku, schaltest du dort **&bdquo;Das ist kein Auto&ldquo;** ein. Die App plant es dann nicht mehr als Auto und zeigt es bei den Autos nur, solange es angesteckt ist. evcc l&auml;dt es weiter wie bisher. Die Wahl kannst du jederzeit zur&uuml;cknehmen.
+
+## Wann die Autos fahren
+
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Wann die Autos fahren&ldquo;** &ndash; freiwillig, und nur zu sehen, wenn evcc deine Autos kennt. Hier gibst du je Auto an, woran die App erkennt, dass morgen gefahren wird:
+
+- **Wecker am Android-Handy** (der Sensor f&uuml;r den n&auml;chsten Wecker aus der Home-Assistant-App): Ein Wecker am Morgen hei&szlig;t Fahrt, kein Wecker hei&szlig;t keine Fahrt. Auf dem iPhone gibt es diesen Sensor nicht.
+- **Kalender:** Ein Termin hei&szlig;t Fahrt, kein Termin hei&szlig;t keine Fahrt. Nimm nur einen Kalender, in dem wirklich jede Fahrt steht.
+- **Arbeitstag-Sensor** (Integration &bdquo;Arbeitstag&ldquo;): Er kennt Wochenenden und Feiertage, deinen Urlaub nicht.
+- **Schalter:** &bdquo;An&ldquo; hei&szlig;t Fahrt, bis du ihn ausschaltest. &bdquo;Aus&ldquo; gilt nur f&uuml;r den n&auml;chsten Tag.
+
+Bei mehreren gen&uuml;gt es, wenn einer eine Fahrt meldet. Keine Fahrt gilt nur, wenn alle das sagen. Danach zeigt dir die Seite, was die App gerade daraus liest. L&auml;sst du das Feld leer, gilt, was die App aus den bisherigen Fahrten gelernt hat.
+
+Der Plan f&uuml;rs Haus rechnet mit diesen Angaben. Am Laden &auml;ndert sich erst etwas, wenn du **&bdquo;Ladepl&auml;ne in evcc aussetzen und erg&auml;nzen&ldquo;** einschaltest; ab Werk ist das aus. Daf&uuml;r muss &bdquo;Autoladen abstimmen&ldquo; eingeschaltet sein. Dann gilt:
+
+- Ohne Fahrt setzt die App den Ladeplan in evcc f&uuml;r diesen Tag aus. Das Auto l&auml;dt dann nur bis zur Mindestladung und mit Sonne. Danach schaltet sie den Plan wieder ein.
+- F&uuml;r eine Fahrt ohne Plan legt sie in evcc einen einmaligen Ladeplan an.
+- Ist es unklar, l&auml;dt evcc, wie du es dort eingestellt hast.
+- &Auml;nderst du einen Plan in evcc selbst, gilt deiner. Mindestladung, Lademodus und Ladelimit verstellt die App nie.
+- F&auml;llt die App aus, w&auml;hrend ein Plan ausgesetzt ist, schaltet Home Assistant ihn wieder ein.
+
+Wann gefahren wird, bleibt in deinem Haus und steht nicht im Protokoll, das du herunterladen kannst.
 
 ## Eigene Kacheln
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Eigene Kacheln&ldquo;** &ndash; freiwillig. Hier zeigst du auf der Seite &bdquo;Strom + W&auml;rme&ldquo;, was dein Haus sonst noch hat, zum Beispiel eine Zisterne, eine Gartenpumpe oder die R&auml;ume. Du w&auml;hlst einen Namen, einen gro&szlig;en Wert, weitere Werte f&uuml;rs Fenster, dazu auf Wunsch einen F&uuml;llstand in Prozent und ein Bild. Statt einer eigenen Kachel k&ouml;nnen die Werte auch im Fenster einer anderen Kachel stehen. Geplant und geschaltet wird damit nichts.
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Eigene Kacheln&ldquo;** &ndash; freiwillig. Hier zeigst du auf der Seite &bdquo;Strom + W&auml;rme&ldquo;, was dein Haus sonst noch hat, zum Beispiel eine Zisterne, eine Gartenpumpe oder die R&auml;ume. Du w&auml;hlst einen Namen, einen gro&szlig;en Wert, weitere Werte f&uuml;rs Fenster, dazu auf Wunsch einen F&uuml;llstand in Prozent und ein Bild. Statt einer eigenen Kachel k&ouml;nnen die Werte auch im Fenster einer anderen Kachel stehen. Auf Wunsch tr&auml;gt die Kachel einen Schalter, zum Beispiel f&uuml;r die Zirkulationspumpe: Du schaltest ihn mit einem Knopf auf der Seite, die App tut es nie von selbst. Was die App schon selbst stellt, l&auml;sst sich hier nicht w&auml;hlen. Geplant wird mit einer eigenen Kachel nichts.
 
 Liegt auf einer eigenen Kachel ein Wasser-, Rauch- oder Gasmelder, steht sein Alarm ganz oben auf der Seite, ebenso eine St&ouml;rung, eine leere Batterie oder ein Melder, der ausf&auml;llt. Ist es nur ein Regensensor, schaltest du das an der Kachel ab. Entfernst du eine Kachel, bleibt in Home Assistant alles, wie es ist.
 
 ## Namen der Kacheln
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Namen der Kacheln&ldquo;** &ndash; freiwillig. Hier gibst du den Kacheln der Seite &bdquo;Strom + W&auml;rme&ldquo; eigene Namen, zum Beispiel &bdquo;Balkon&ldquo; statt &bdquo;Zusatz-PV&ldquo;. Schneller geht es &uuml;ber den Stift im Fenster einer Kachel. Der Name gilt auf der Kachel und in ihrem Fenster, geplant und geschaltet wird wie vorher. Ein leeres Feld bringt den Namen der App zur&uuml;ck.
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr; **&bdquo;Namen der Kacheln&ldquo;** &ndash; freiwillig. Hier gibst du den Kacheln der Seite &bdquo;Strom + W&auml;rme&ldquo; eigene Namen, zum Beispiel &bdquo;Solardach&ldquo; statt &bdquo;PV&ldquo;. Schneller geht es &uuml;ber den Stift im Fenster einer Kachel. Der Name gilt auf der Kachel und in ihrem Fenster, geplant und geschaltet wird wie vorher. Ein leeres Feld bringt den Namen der App zur&uuml;ck.
 
-Zwei Kacheln gleicher Art, zum Beispiel PV und Zusatz-PV oder beide Akkus, kannst du zusammenlegen: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann die eine mitten auf die andere ziehen und speichern. Oben steht die Leistung zusammen, darunter je Teil alles, was vorher auf seiner eigenen Kachel stand. &bdquo;trennen&ldquo; l&ouml;st sie wieder. Auch die gemeinsame Kachel kann einen eigenen Namen haben.
+Alle Solarfl&auml;chen stehen in einer Kachel, auch die Module am Zusatzakku, jede Fl&auml;che einmal. Willst du f&uuml;r einen Wechselrichter eine eigene Kachel: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann &bdquo;trennen&ldquo; neben der Fl&auml;che und speichern. Die PV-Kachel zeigt weiter die Leistung von allen zusammen. &bdquo;zur PV&ldquo; oder das Ziehen auf die PV-Kachel nimmt ihn wieder auf. Einzeln gibt es nur, was einen eigenen Messwert hat. Misst dein Zusatzakku seine Module &uuml;ber einen anderen Sensor als die Fl&auml;che, stehen sie zweimal da: W&auml;hle dann an beiden Stellen denselben.
+
+Zwei Kacheln gleicher Art, zum Beispiel beide Akkus, kannst du zusammenlegen: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann die eine mitten auf die andere ziehen und speichern. Oben steht die Leistung zusammen, darunter je Teil alles, was vorher auf seiner eigenen Kachel stand. &bdquo;trennen&ldquo; l&ouml;st sie wieder. Auch die gemeinsame Kachel kann einen eigenen Namen haben.
 
 ## Wer bekommt Meldungen?
 

@@ -1493,6 +1493,7 @@ def attrs(E, out, status, verletz):
     if out.get('holz_ladung') is not None: a['holz_ladung'] = out['holz_ladung']   # HOLZ_LADUNG_V1 (nur mit Schalter an)
     if E.get('stellschrauben'): a['stellschrauben'] = E['stellschrauben']   # STELLSCHRAUBEN_V1: eine Zeile < 120 B
     if NETZ_WP and out.get('wp_netz') is not None: a['wp_netz'] = out['wp_netz']   # NETZ_WP_V1: < 300 B (Leser: Waechter, Holz-Popup)
+    if E.get('verbrauch_an'): a['verbrauch_an'] = E['verbrauch_an']   # VORHABEN_V1: nur Plan-Datei (ger_ha_reihen nimmt es raus), Leser zeitstrahl.py
     if out.get('urlaub') is not None: a['urlaub'] = out['urlaub']   # URLAUB_V1: < 300 B (Leser: urlaub.yaml, Waechter, Anzeige)
     if HK_AUS_ZEIGEN and out.get('hk_aus') is not None: a['hk_aus'] = out['hk_aus']   # HK_AUS_ZEIGEN_V1: nur Plan-Datei (ger_ha_reihen nimmt es raus), Leser zeitstrahl.py
     a['estrich'] = estrich_lage(E, out)[2]   # ESTRICH_SPEICHER_V1: < 100 Zeichen, immer (aus: 'aus: ESTRICH = False'; Leser: urlaub.yaml)

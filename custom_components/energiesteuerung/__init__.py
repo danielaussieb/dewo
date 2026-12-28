@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from . import evcc_ha as _evcc, gesicht as _gesicht, ohmpilot_ha as _ohmpilot, umbenannt as _umbenannt, urlaub as _urlaub   # EVCC_DIREKT_V1, OHMPILOT_V1, UMBENANNT_V1, URLAUB_ALLE_V1
+from . import evcc_ha as _evcc, gesicht as _gesicht, ohmpilot_ha as _ohmpilot, umbenannt as _umbenannt, urlaub as _urlaub, vorhaben as _vorhaben   # EVCC_DIREKT_V1, OHMPILOT_V1, UMBENANNT_V1, URLAUB_ALLE_V1, VORHABEN_V1
 
 PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
 BLAETTERN = True   # BLAETTERN_V1 (E307). Rueckweg: sed -i 's/^BLAETTERN = True/BLAETTERN = False/' __init__.py
@@ -41,6 +41,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _protokoll.einrichten(hass, entry, _gesicht.VERSION)
     await _ohmpilot.vorbereiten(hass, entry)   # OHMPILOT_V1: nur mit Eintrag in den Optionen
     await _evcc.vorbereiten(hass, entry)   # EVCC_DIREKT_V1: nur mit einer Adresse in den Optionen
+    try:   # VORHABEN_V1: vor dem Gesicht, es laedt die Sensoren
+        await _vorhaben.vorbereiten(hass)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Vorhaben: nicht geladen')
     await _gesicht.einrichten(hass, entry)
     await _ohmpilot.starten(hass, entry)
     await _evcc.starten(hass, entry)
@@ -62,6 +66,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _mitziehen.starten(hass, entry)
     except Exception:   # noqa: BLE001
         _gesicht.LOGGER.exception('Mitziehen: nicht gestartet')
+    try:   # FAHRTAG_V1
+        from . import fahrtag as _fahrtag
+        await _fahrtag.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Fahrtage: nicht gestartet')
     if BLAETTERN:   # BLAETTERN_V1: die Einrichtung als eigene Seite; scheitert sie, bleibt der Dialog von Home Assistant
         try:
             from . import einrichten as _einrichten
@@ -82,7 +91,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if PROTOKOLL:   # IPROTOKOLL_V1
         from . import protokoll as _protokoll
         await _protokoll.entladen(hass)
-    return await _gesicht.entladen(hass, entry)
+    ok = await _gesicht.entladen(hass, entry)
+    if ok:
+        _vorhaben.entladen(hass)   # VORHABEN_V1
+    return ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -93,6 +105,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await Store(hass, _gesicht.PROFIL_STORE_FASSUNG, _gesicht.PROFIL_STORE).async_remove()
     await Store(hass, 1, _gesicht.GESEHEN_STORE).async_remove()   # GESEHEN_TEST_V1
     await _urlaub.entfernen(hass)   # URLAUB_ALLE_V1
+    await _vorhaben.entfernen(hass)   # VORHABEN_V1
     await _umbenannt.entfernen(hass)   # UMBENANNT_V1
     from . import uebernommen as _uebernommen
     await _uebernommen.entfernen(hass)   # UEBERNOMMEN_V1

@@ -18,6 +18,7 @@ scheitert der Ablauf, wirft HelferFehler mit Klartext (nie still ein halber Helf
 Aufrufer: der Einrichte-Dialog (Thread C), erst nach dem Ja des Menschen ("Tageszaehler anlegen?") -- nie von selbst. Schalter HELFER;
 Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py (dann wirft jeder Aufruf HelferFehler "aus", der Dialog zeigt den Ausweg-Text).
 """
+import re
 import asyncio
 import json
 import time
@@ -144,6 +145,72 @@ async def tageszaehler(hass, quelle, name, schon_taeglich=False, ohne_null=False
                 if hass.config_entries.async_get_entry(i) is not None:
                     await hass.config_entries.async_remove(i)
             raise
+
+
+_ID = r"([a-z0-9_]+\.[a-z0-9_]+)"
+_MUSTER = (   # genau die Vorlagen von _vorlage_kwh, _vorlage und _vorlage_netto
+    ('kwh', re.compile(r"\{%% set v = states\('%s'\) %%\}\{\{ \(v \| float(?: [*/] 1000)?\) if is_number\(v\)(?: and v \| float > 0)? else none \}\}" % _ID)),
+    ('akku', re.compile(r"\{%% set v = states\('%s'\) %%\}\{\{ \(\(\[v \| float \* -?1(?:000)?, 0\] \| max\) \+ 0\) if is_number\(v\) else none \}\}" % _ID)),
+    ('netz', re.compile(r"\{%% set b = states\('%s'\) %%\}\{%% set e = states\('%s'\) %%\}\{\{ \(\(b \| float - e \| float\) \+ 0\) if is_number\(b\) and is_number\(e\) else none \}\}" % (_ID, _ID))))
+
+
+def name(hass, eid):
+    s = hass.states.get(eid)
+    return str((s.attributes if s is not None else {}).get('friendly_name') or eid).strip()
+
+
+def grundlagen(hass):
+    """HELFER_SAGEN_V1 (28.12.2026, Nutzer: "man sieht nicht mehr durch, warum was anderes drin steht, als man ausgewaehlt hatte"): die Helfer, die diese Einrichtung angelegt hat, auch frueher ->
+    {Entity: {'art': 'tag' | 'kwh' | 'netz' | 'akku', 'aus': [gewaehlte Entities], 'helfer': [Entities]}}. Selbst angelegte Helfer des Menschen stehen nicht darin. Wirft nie."""
+    try:
+        R, T, aus = er.async_get(hass), {}, {}
+        ent = lambda c: next((x.entity_id for x in er.async_entries_for_config_entry(R, c.entry_id)), None)
+        for c in hass.config_entries.async_entries(TEMPLATE):
+            for art, m in _MUSTER:
+                g = m.fullmatch(str(c.options.get('state'))) if c.options.get('template_type') == 'sensor' else None
+                if g and ent(c):
+                    T[ent(c)] = {'art': art, 'aus': list(g.groups()), 'helfer': [ent(c)], 'eigen': True}
+                    r = re.search(r'(Laden|Entladen)\s*\Z', str(c.title)) if art == 'akku' else None
+                    T[ent(c)]['was'] = 'nur %s' % r[1] if r else WAS[art]
+        davor = set()
+        for c in hass.config_entries.async_entries(ZAEHLER):
+            q, e = c.options.get('source'), ent(c)
+            if e is None or c.options.get('cycle') != 'daily' or c.options.get('tariffs'):
+                continue
+            davor.add(q)
+            if (T.get(q) or {}).get('art') == 'kwh':
+                aus[e] = {'art': 'tag', 'aus': T[q]['aus'], 'helfer': [e, q], 'eigen': True, 'was': WAS['tag']}
+            elif isinstance(q, str) and c.title == 'PV Erzeugung heute':   # vor GESAMT_TAG_V1 ohne den Sensor davor; so kann auch ein selbst angelegter heissen
+                aus[e] = {'art': 'tag', 'aus': [q], 'helfer': [e], 'eigen': False, 'was': WAS['tag']}
+        aus.update({e: g for e, g in T.items() if e not in davor})
+        return aus
+    except Exception:   # noqa: BLE001 -- dann steht nur der Name des Helfers da
+        return {}
+
+
+WAS = {'tag': 'Wert von heute', 'kwh': 'in kWh', 'netz': 'verrechnet', 'akku': 'eine Richtung'}
+
+
+def heisst(hass, g):
+    """HELFER_SAGEN_V1: so heisst ein Wert, den ein Helfer dieser Einrichtung bildet: nach dem, was der Mensch gewaehlt hat."""
+    return '%s, %s' % (' und '.join(name(hass, x) for x in g['aus']), g['was'])
+
+
+def satz(hass, g):
+    t = {'tag': 'Hier z\u00e4hlt nur der Anteil von heute.', 'kwh': 'Umgerechnet in kWh.', 'netz': 'Bezug minus Einspeisung.', 'akku': 'Hier z\u00e4hlt nur eine Richtung, Laden oder Entladen.'}[g['art']]
+    n, viele = ' und '.join('\u201e%s\u201c' % name(hass, h) for h in g['helfer']), len(g['helfer']) > 1
+    return '%s Das %s in Home Assistant %s %s%s.' % (t, 'rechnen' if viele else 'rechnet', 'die Helfer' if viele else 'der Helfer', n, '' if not g['eigen'] else ', die die Einrichtung angelegt hat' if viele else ', den die Einrichtung angelegt hat')
+
+
+def frei_satz(hass, alt, bleibt):
+    """HELFER_SAGEN_V1: was in Home Assistant uebrig bleibt, wenn die Werte alt wegfallen und nur bleibt noch gelesen wird -> Satz oder ''. Geloescht wird nichts: ein Dashboard kann ihn zeigen."""
+    G = grundlagen(hass)
+    noch = {h for x in bleibt for h in (G.get(x) or {}).get('helfer', [x])}
+    L = [h for x in dict.fromkeys(alt) if x in G and x not in bleibt for h in G[x]['helfer'] if h not in noch]
+    if not L:
+        return ''
+    n = ' und '.join('\u201e%s\u201c' % name(hass, h) for h in L)
+    return ('Den Helfer %s braucht die App nicht mehr. Er bleibt in Home Assistant stehen, l\u00f6schen kannst du ihn' if len(L) == 1 else 'Die Helfer %s braucht die App nicht mehr. Sie bleiben in Home Assistant stehen, l\u00f6schen kannst du sie') % n + ' unter Einstellungen, Ger\u00e4te & Dienste, Helfer, wenn du %s sonst nirgends nutzt.' % ('ihn' if len(L) == 1 else 'sie')
 
 
 def _merken(hass, quelle, ids, entity):

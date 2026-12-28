@@ -2,7 +2,7 @@
 // Legionellen mit Frist). SEITE_KOMPAKT_V1 (Paket 64, 27.12.2026): kein eigener Abschnitt mehr. Die Kachel im Bild (anlagenbild.js) und die Zeile unter der Akkukurve (baender.js) nehmen
 // von hier die Worte, die aufgeklappte Zeile die Kurve. Alles aus dem Plan (Feld wasser), nichts gerechnet. Ruft HA nie selbst, setzt nur Text. Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "WARMWASSER_V2";
+export const VERSION = "WARMWASSER_V3";   // V3 (28.12.2026): NACHHEIZEN_V1, WERT_ZUR_ZEIT_V1, AUSSETZER_V1
 const WOTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const NS = "http://www.w3.org/2000/svg";
 const istZahl = (v) => typeof v === "number" && isFinite(v);
@@ -92,24 +92,59 @@ export function worte(g) {
   if (a <= j) return { wort: wort, unter: (g.stellt === false ? "geplant bis " : "l\u00e4dt bis ") + tagKurz(b, j) + uhr(b) };
   return { wort: wort, unter: "geplant " + tagKurz(a, j) + uhr(a) + " bis " + (tageBis(b, j) !== tageBis(a, j) ? tagKurz(b, j) : "") + uhr(b) };
 }
+// NACHHEIZEN_V1: Heizen ausserhalb der eingeplanten Laeufe, weil das Wasser zu weit abgekuehlt ist -> [[ab, bis]] in ms
+export function nachheizen(g) { return (Array.isArray(g.nachheizen) ? g.nachheizen : []).map((x) => [Date.parse(x && x.ab), Date.parse(x && x.bis)]).filter((x) => x[1] > x[0]); }
+// AUSSETZER_V1: ein Fuehler, der ausfaellt, meldet oft 0 Grad. Das ist kein Messwert (dieselbe Grenze zieht der Plan, basis/warmwasser.py temperatur). Der Abschnitt daneben mischt beides und faellt mit weg.
+const SPRUNG_K = 5;
+export const zuKalt = (v, einheit) => v < (/F$/.test(einheit || "") ? 33.8 : 1);   // fuer das kleinste, was in fuenf Minuten gemeldet wurde: das Mittel verdeckt einen kurzen Aussetzer
+export function sauber(mess) {
+  const gut = (p) => !!p && istZahl(p[1]) && p[1] >= 1 && p[1] < 100;
+  mess = mess.filter((p) => istZahl(p[1]));   // eine Messluecke ist kein Aussetzer: kurze ueberbrueckt die Kurve wie immer
+  const L = mess.map((p) => (gut(p) ? p : [p[0], NaN]));
+  mess.forEach((p, i) => {
+    if (gut(p)) return;
+    for (const r of [-1, 1]) if (gut(mess[i + r]) && (!gut(mess[i + 2 * r]) || Math.abs(mess[i + r][1] - mess[i + 2 * r][1]) > SPRUNG_K)) L[i + r] = [mess[i + r][0], NaN];
+  });
+  return L;
+}
+// der Plan als Punkte [ms, Grad] nach jetzt
+const planPunkte = (g, jetzt, T1) => { const t0 = Date.parse(g.ab), V = Array.isArray(g.verlauf) ? g.verlauf : []; return isFinite(t0) ? V.map((v, k) => [t0 + k * 900000, v]).filter((p) => istZahl(p[1]) && p[0] > jetzt && p[0] <= T1) : []; };
+// WERT_ZUR_ZEIT_V1: was die Kurve zur Zeit t zeigt; o wie bei kurve() -> {v: Grad | null, text}
+export function wertBei(o, t) {
+  const in_ = (L) => L.some((f) => t >= f[0] && t < f[1]), nah = (L, weit) => L.reduce((b, p) => (istZahl(p[1]) && Math.abs(p[0] - t) <= weit && (!b || Math.abs(p[0] - t) < Math.abs(b[0] - t)) ? p : b), null);
+  if (t <= o.jetzt) {
+    const M = sauber(o.mess), l = M[M.length - 1], p = nah(M, l && t > l[0] && isFinite(l[1]) ? 1200000 : 600000);   // die Statistik haengt bis zu einer Viertelstunde nach
+    return p ? { v: p[1], text: komma(p[1], 1) + "\u00a0\u00b0C gemessen" + (in_(o.war) ? ", wurde geheizt" : "") } : { v: null, text: "kein Messwert" };
+  }
+  const p = nah(planPunkte(o.g, o.jetzt, o.T1), 900000);
+  return p ? { v: p[1], text: "etwa " + grad(p[1]) + " erwartet" + (in_(o.plan) ? ", Laden geplant" : in_(nachheizen(o.g)) ? ", wird nachgeheizt" : "") } : { v: null, text: "noch nicht geplant" };
+}
 // Die Kurve in der aufgeklappten Zeile, auf der Zeitachse der Baender: gemessen durchgezogen, geplant gestrichelt, dahinter die Zeiten, in denen geladen wurde oder wird.
 // o: {g, mess: [[ms, Grad]], war: [[ab, bis]], plan: [[ab, bis]], T0, T1, jetzt, l, r, b, je}; -> svg oder null
 export function kurve(o) {
-  const V = Array.isArray(o.g.verlauf) ? o.g.verlauf : [], t0 = Date.parse(o.g.ab), M = o.mess.filter((p) => p[0] >= o.T0 && p[0] <= o.jetzt && isFinite(p[1]));
-  const P = isFinite(t0) ? V.map((v, k) => [t0 + k * 900000, v]).filter((p) => istZahl(p[1]) && p[0] > o.jetzt && p[0] <= o.T1) : [];
+  const roh = sauber(o.mess).filter((p) => p[0] >= o.T0 && p[0] <= o.jetzt), M = roh.filter((p) => isFinite(p[1])), P = planPunkte(o.g, o.jetzt, o.T1);
   if (P.length < 4 && M.length < 4) return null;
   if (M.length && P.length) P.unshift(o.jetzt - M[M.length - 1][0] < 1800000 ? [o.jetzt, M[M.length - 1][1]] : P[0]);
   const w = M.concat(P).map((p) => p[1]).concat(istZahl(o.g.unter_c) ? [o.g.unter_c] : []), lo = Math.floor((Math.min(...w) - 1) / 10) * 10, hi = Math.max(lo + 20, Math.ceil((Math.max(...w) + 1) / 10) * 10);
   const H = 128, ob = 8, un = 104, re = o.b - o.r, x = (t) => o.l + (Math.max(o.T0, Math.min(o.T1, t)) - o.T0) / (o.T1 - o.T0) * (re - o.l), y = (v) => un - (un - ob) * (v - lo) / (hi - lo);
   const s = svg("svg", { width: o.b, height: H, role: "img", class: "ww-kurve" });
   s.append(svg("title", {}, "Temperatur des Warmwassers: bis jetzt gemessen, danach geplant"), svg("rect", { x: x(o.jetzt), y: ob, width: Math.max(0, re - x(o.jetzt)), height: un - ob, class: "ww-nun" }));
-  for (const [L, k] of [[o.war, "ww-war"], [o.plan, "ww-wird"]]) for (const f of L) { const a = x(f[0]), b = x(f[1]); if (b > a) s.append(svg("rect", { x: a.toFixed(1), y: ob, width: Math.max(2, b - a).toFixed(1), height: un - ob, class: k })); }
+  for (const [L, k] of [[o.war, "ww-war"], [o.plan, "ww-wird"], [nachheizen(o.g).filter((f) => f[1] > o.jetzt).map((f) => [Math.max(f[0], o.jetzt), f[1]]), "ww-halt"]]) for (const f of L) { const a = x(f[0]), b = x(f[1]); if (b > a) s.append(svg("rect", { x: a.toFixed(1), y: ob, width: Math.max(2, b - a).toFixed(1), height: un - ob, class: k })); }
   for (let v = lo; v <= hi; v += hi - lo > 40 ? 20 : 10) s.append(svg("line", { x1: o.l, x2: re, y1: y(v), y2: y(v), class: "ww-gitter" }), svg("text", { x: o.l - 5, y: y(v) + 4, "text-anchor": "end" }, v + "\u00b0"));
   const d = new Date(o.T0);
   d.setMinutes(0, 0, 0);
   for (d.setHours(d.getHours() + 1); d.getTime() < o.T1; d.setHours(d.getHours() + 1)) if (d.getHours() % o.je === 0 && d.getTime() - o.T0 > 3600000 && o.T1 - d.getTime() > 3600000) s.append(svg("text", { x: x(d.getTime()).toFixed(1), y: un + 16, "text-anchor": "middle" }, d.getHours() || WT_KURZ[d.getDay()]));
-  const pfad = (L, k) => { let z = "", vor = 0; for (const p of L) { z += (vor && p[0] - vor < 5400000 ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); vor = p[0]; } if (z) s.append(svg("path", { d: z, class: k })); };
-  pfad(M, "ww-ist"); pfad(P, "ww-soll");
+  const pfad = (L, k) => { let z = "", vor = 0; for (const p of L) { if (!isFinite(p[1])) { vor = 0; continue; } z += (vor && p[0] - vor < 5400000 ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); vor = p[0]; } if (z) s.append(svg("path", { d: z, class: k })); };
+  pfad(roh, "ww-ist"); pfad(P, "ww-soll");
   s.append(svg("line", { x1: x(o.jetzt), x2: x(o.jetzt), y1: ob - 4, y2: un, class: "ww-jetzt" }));
+  const punkt = svg("circle", { r: 5, class: "ww-punkt" });
+  punkt.style.display = "none";
+  s.append(punkt);
+  s.zeigen = (t) => {   // WERT_ZUR_ZEIT_V1: der Punkt auf der Kurve; -> der Text dazu, "" ohne Zeit
+    const w = t === null || t < o.T0 || t > o.T1 ? null : wertBei(o, t);
+    punkt.style.display = w && w.v !== null ? "" : "none";
+    if (w && w.v !== null) { punkt.setAttribute("cx", x(t).toFixed(1)); punkt.setAttribute("cy", y(w.v).toFixed(1)); }
+    return w ? w.text : "";
+  };
   return s;
 }

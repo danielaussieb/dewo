@@ -668,6 +668,20 @@ def laeufe_liste(r, S, n):
     return L
 
 
+def nachheizen(r, S, n, gezeigt=True):
+    """NACHHEIZEN_V1 (28.12.2026, Echtfall zweites Haus: die geplante Temperatur stieg, ohne dass ein Lauf dastand): wann ausserhalb der gezeigten Laeufe geheizt wird, weil das Wasser zu weit
+    abgekuehlt ist -> [{ab, bis, kwh}]. gezeigt=False: das Geraet regelt sich selbst, dann ist es jedes Heizen."""
+    weg = {i for k, j in laeufe(r, S, n) for i in range(k, j)} if gezeigt else set(); L, k = [], 0
+    while k < n:
+        j = k
+        while j < n and j not in weg and r['kwh'][j] > 1e-6:
+            j += 1
+        if sum(r['kwh'][k:j]) > 0.02:
+            L.append({'ab': _iso(S[k]['ab']), 'bis': _iso(S[j - 1]['ab'] + dt.timedelta(minutes=15)), 'kwh': round(sum(r['kwh'][k:j]), 2)})
+        k = max(j, k + 1)
+    return L
+
+
 def _satz(d, S, r, n):
     """kurz fuer die Karte: was jetzt gilt und wann es weitergeht"""
     L = laeufe(r, S, n)
@@ -743,7 +757,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
               'ziel_c': [d['hygiene']['c'] + HYG_UEBER_K if x == 2 else None for x in r['u'][:2]], 't_c': neu['t_c'], 't_quelle': 'gemessen' if neu['t_mess'] is not None else 'gerechnet', 'reicht_bis': None if rb is None else _iso(rb), 'kw': d['kw'],
               'kwh_48h': round(sum(rl['kwh'][:n_plan]), 1), 'sonne_kwh_48h': round(sum(rl['pv_kwh'][:n_plan]), 1), 'verbrauch_kwh_tag': round(sum(zapf), 1), 'verbrauch_quelle': quelle, 'stellt': stellt, 'gezaehlt': zaehlt,
               'last': [x if zt[s['ab'].weekday() >= 5][s['ab'].hour] == '1' else 0.0 for s, x in zip(S, rl['kwh'][:n_plan])] if zaehlt else None, 'voraus': voraus if stellt or wuerde else [], 'verlauf': [round(x, 1) for x in rz['t'][:n_plan]],
-              'ab': _iso(S[0]['ab']), 'laeufe': laeufe_liste(rz, S, n_plan) if stellt or wuerde else [], 'profil': [round(x, 2) for x in zapf], 'hoch_c': d['hoch_c'], 'unter_c': untergrenze(d['eigen_c'], d['eigen_k']), 'warm': d['warm'], 'warm_c': d['warm_c']}
+              'ab': _iso(S[0]['ab']), 'laeufe': laeufe_liste(rz, S, n_plan) if stellt or wuerde else [], 'nachheizen': nachheizen(rz, S, n_plan, stellt or wuerde), 'profil': [round(x, 2) for x in zapf], 'hoch_c': d['hoch_c'], 'unter_c': untergrenze(d['eigen_c'], d['eigen_k']), 'warm': d['warm'], 'warm_c': d['warm_c']}
         if d['hygiene']:
             a_['hygiene'] = {'frist': _iso(frist), 'geplant': None if r['erledigt'] is None else _iso(r['erledigt']), 'zuletzt': hyg.get('zuletzt'), 'wie': hyg.get('wie'), 'minuten': hyg.get('minuten'), 'c': d['hygiene']['c'], 'alle_tage': d['hygiene']['alle_tage'],
                              'nicht_erreicht': zu_lang, 'ueberfaellig': jetzt > frist}
@@ -812,6 +826,9 @@ def selbsttest():
     knapp = [dict(s, pv={9: 0.3, 10: 0.3, 11: 0.3}.get(s['ab'].hour, 0.13 if 12 <= s['ab'].hour < 17 else 0.0), ct=30.0) for s in rows(q0.replace(hour=9), 3)]; r = planen(H, knapp, 47.0, False, z, 0.08); k_ = [s['ab'].hour for u, e, s in zip(r['u'], r['kwh'], knapp) if u and e > 0][:4]
     X = laeufe_liste(a, S, 96); ok('Karte: jeder Lauf mit Beginn, Ende, Strom und Sonnenanteil', X and len(X) == len(laeufe(a, S, 96)) and abs(sum(x['kwh'] for x in X) - sum(e for u, e in zip(a['u'][:96], a['kwh'][:96]) if u)) < 0.1 and all(x['ab'] < x['bis'] and 0 <= x['sonne'] <= 1 for x in X)
        and any(x['sonne'] > 0.9 and x['ct'] is None for x in X) and not any(x['legionellen'] for x in X), X)
+    kalt = planen(dict(H, netz=False), [dict(s, pv=0.0) for s in S], 60.0, False, z, 0.08); N_ = nachheizen(kalt, S, 96); alle = sum(kalt['kwh'][:96])
+    ok('NACHHEIZEN_V1: steigt die geplante Temperatur ohne Lauf, steht das Heizen trotzdem da', alle > 0.1 and abs(sum(x['kwh'] for x in N_) + sum(x['kwh'] for x in laeufe_liste(kalt, S, 96)) - alle) < 0.1 and N_, (alle, N_))
+    ok('... und kein Heizen steht doppelt da', all(b['ab'] >= x['bis'] or b['bis'] <= x['ab'] for b in nachheizen(a, S, 96) for x in X) and sum(x['kwh'] for x in nachheizen(a, S, 96, False)) + 0.1 > sum(a['kwh'][:96]))
     ok('lieber die Stunden, in denen die Sonne reichlich da ist', k_ and max(k_) < 12, k_)
     ok('heizte der eigene Regler in der Sonne ohnehin, loest es die App aus', planen(H, rows(q0.replace(hour=12), 3), 44.9, False, z, 0.08)['u'][0] == 1)
     N = rows(s=0.0); a = planen(B, N, 50.0, False, z, 0.08); ct = sum((k - p) * s['ct'] for k, p, s in zip(a['kwh'], a['pv_kwh'], N)) / sum(a['kwh']); b = planen(B, N, 50.0, False, z, 0.08, immer=1)
@@ -897,7 +914,7 @@ def selbsttest():
     B_, mz_ = rechnen([d], Z, {}, q0, S, 0.08, 96, lambda w: False, zeigen=True); C_, _m2 = rechnen([d], Z, {}, q0, S, 0.08, 96); x_, y_ = B_['probe'], C_['probe']
     ok('WUERDE_LADEN_V1: zeigt die App nur an, stehen dieselben Ladezeiten da, als wuerde sie stellen', not x_['stellt'] and any(y_['voraus']) and x_['voraus'] == y_['voraus'] and x_['laeufe'] == y_['laeufe'] and x_['verlauf'] == y_['verlauf'], (x_['laeufe'], y_['laeufe']))
     ok('WUERDE_LADEN_V1: gerechnet und gemerkt wird weiter, was das Geraet von selbst tut', x_['kwh_48h'] == A['probe']['kwh_48h'] and mz_ == _m and A['probe']['laeufe'] == [] and A['probe']['verlauf'] != y_['verlauf'], (x_['kwh_48h'], A['probe']['kwh_48h']))
-    ohne = lambda A_: {i_: {k: v for k, v in a_.items() if k not in ('voraus', 'laeufe', 'verlauf')} for i_, a_ in A_.items()}; gl_, un_ = [], []   # der Plan selbst darf davon nichts merken: zwei Geraete, der Strom gemessen und schon lange da
+    ohne = lambda A_: {i_: {k: v for k, v in a_.items() if k not in ('voraus', 'laeufe', 'nachheizen', 'verlauf')} for i_, a_ in A_.items()}; gl_, un_ = [], []   # der Plan selbst darf davon nichts merken: zwei Geraete, der Strom gemessen und schon lange da
     for weg_ in ('heben', 'sperren'):
         for t_ in (46, 49, 52, 57):
             L_ = [dict(welt(weg_, messung='sensor.strom'), id=i_, stellweg='ding_' + i_) for i_ in ('eins', 'zwei')]; m_ = {'dinge': {i_: {'seit': _iso(q0 - dt.timedelta(days=60))} for i_ in ('eins', 'zwei')}}
@@ -968,6 +985,7 @@ MUTANTEN = (
     ('gleich mitgezaehlt', '>= PROFIL_TAGE * 86400', '>= 0'), ('was die Zeitreihe weiss, zaehlt nicht', "if isinstance(ohne, dict) else", "if False else"), ('Werktag und Wochenende vertauscht', "x if zt[s['ab'].weekday() >= 5]", "x if zt[s['ab'].weekday() < 5]"), ('nur die Tagesart', "[s['ab'].hour] == '1'", "[0] == '1'"), ('Phasen mit Vorzeichen', '(abs(x) if len(v) > 1 else x)', 'x'), ('ein Zaehler, zwei Abzuege', "        schon.update(d['messung'])", "        pass"),
     ('das Billige reicht fuer alles', "b = max(0.0, min(n, a['kwh'], erst[i] - weg.get(i, 0.0)))", 'b = n'), ('das Billige gibt es jedes Viertel neu', 'erst[i] - weg.get(i, 0.0)', 'erst[i]'),
     ('die Karte kennt die Menge nicht', "c = r.get('ct') or [", 'c = ['),
+    ('NACHHEIZEN_V1: Heizen ohne Lauf fehlt', "while j < n and j not in weg and r['kwh'][j] > 1e-6:", "while False:"), ('NACHHEIZEN_V1: Laeufe stehen doppelt da', "for i in range(k, j)} if gezeigt else set()", "for i in range(k, j)} if False else set()"),
     ('ohne Zaehler lernt sie nichts beim Heizen', "q = d['kw'] * std * cop_bei(d, T) if a1 else 0.0", "q = 0.0"),
 )
 

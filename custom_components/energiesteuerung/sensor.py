@@ -29,7 +29,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, fenster_liste, koordinator, stellt_geraete
-from . import melder as _melder, schalt_anzeige as _sa
+from . import melder as _melder, schalt_anzeige as _sa, vorhaben as _vorhaben
 
 PARALLEL_UPDATES = 0
 PREIS_AKTION = True   # PREIS_AKTION_V1 (20.12.2026): Preis-Spiegel fuer Tibber/Nord Pool/Green Planet Energy (preis_aktion.py). Rueckweg: sed -i 's/^PREIS_AKTION = True/PREIS_AKTION = False/' sensor.py
@@ -70,6 +70,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     async_add_entities([Systemcheck(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
     if SCHALT_TEST_SENSOR:   # SCHALT_TEST_ANZEIGE_V1
         async_add_entities([SchaltTest(k)])
+    _vorhaben.anlegen(hass, async_add_entities)   # VORHABEN_V1: erst mit dem ersten Eintrag
     if PREIS_AKTION:   # PREIS_AKTION_V1: nur, wenn eine der Preis-Integrationen eingerichtet ist
         preis_sensor(hass, entry, async_add_entities)
     bekannt: set[str] = set()   # GERAETE_GESICHT_V1: ids mit Sensor (ein entfernter Sensor nimmt seine id wieder heraus)

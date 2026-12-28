@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V32'   # V32 (Paket 65, 27.12.2026): Solarprognose von evcc in fremder Form, Gesamtzaehler statt Tageswert. V31 (Paket 64, 27.12.2026): ungenutzter Vergleich der Reife entfernt, prueft wie V30. V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V33'   # V33 (Paket 66, 28.12.2026): Ladeplaene, Heizkurve nachstellen, Holzpause. V32 (Paket 65, 27.12.2026): Solarprognose von evcc in fremder Form, Gesamtzaehler statt Tageswert. V31 (Paket 64, 27.12.2026): ungenutzter Vergleich der Reife entfernt, prueft wie V30. V30 (Paket 63, 27.12.2026): nach einem Neustart keine Fehlalarme. V29 (Paket 61, 26.12.2026): Akku schonen in Stufen. V28 (Paket 57, 25.12.2026): ZEUGE_APP_V1 (die App prueft selbst, was bisher nur der Rechner am Referenzstandort pruefte: Hausakku, Ladeziel und Zusatzakku folgen dem Plan, Not-Aus, Selbst-Aus der Schalter, Speicherplatz). V27 (Paket 55, 25.12.2026): ZEUGE_WEITER_V1 (die Pruefung der Notabschaltung und der Messreihen laeuft auch ohne den alten Rechner weiter). V26 (Paket 54, 25.12.2026): SPERRE_SEIT_V1 (nach dem Ausschalten kein Fehlalarm). V25 (Paket 53, 25.12.2026): GA_WETTER_V1, TEIL_FEHLT_V1 (ein Teil des Plans fehlt), AUSFALL_KLAR_V1 (ein Ausfall, eine Meldung). V24 (Paket 52, 24.12.2026): PREIS_WAECHTER_V1 (die Preisgrenze der App in evcc), RAHMEN_WAECHTER_V1, URLAUB_WUNSCH_V1 (Notgrenze nie ueber der Wunschtemperatur), WAERME_MELDEN_V1 (der gemeinsame Plan wird nicht fertig). V23 (Paket 51, 24.12.2026): ISG_KLAR_V1 (die Verbindung zur Waermepumpe als Satz), EVCC_ABGLEICH_V1 (was in evcc ausgeschaltet sein muss, liest die App selbst). V22 (Paket 50, 24.12.2026): RECHENPAKET_V1 (fehlt das Rechenpaket fuer den gemeinsamen Plan, sagt es der Systemcheck). V21 (Paket 49, 24.12.2026): GILT_NICHT_V1 (Aenderungen der Einrichtung gelten nicht), TEST_FRIST_EVCC_V1, STEHT_SELBST_V1, NUR_ZEIGEN_V1, Merker. V20 (Paket 48, 24.12.2026): PV_ERSTER_WERT_V1 (der Solar-Tageszaehler eines neuen Hauses darf warten, bis die Anlage 3 kWh geliefert hat, hoechstens 7 Tage), LADEZIEL_VORLAUF_V1 (Ladeziel ohne Angabe: Vorlauf bei Frost + 5 K), URLAUB_ALLE_V1, RAHMEN_WARTET_V1 (Autoladen folgt dem Plan nicht), PREISREGEL_FREMD_V1, ABSICHT_GROSS_V1 (Plan wird zu gross), abgelehnter Plan gemeldet (P1-B40), APP_QUELLEN_V1, VORGABE_FEHLT_V1 (soll stellen, hat keinen gueltigen Auftrag), WORTE_GANZ_V1 (Umlaute). V19 (Paket 47, 24.12.2026): EVCC_KANAL_STOPP_V1 (auch STOPP im Kanal zaehlt, zweiter Schreiber in evcc), der Hinweis zum Geraeteprofil bleibt ohne Grund still                     # Code-Fassung (Feld code der Datei, Log-Zeile); V18 LADEN_FEHLT_V1: meldet, wenn der Hausakku trotz Plan nicht aus dem Netz laedt; V17 WAERME_FEHLT_V1: meldet, wenn die Waermepumpe steht, obwohl der Heizung Waerme fehlt; V16 EINGANG_TOT_V1: an Haeusern ohne Rechner meldet er tote und stehende Eingaenge, fehlende Prognose und evcc; V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -172,7 +172,7 @@ WORTE = [('Waechter', 'W' + _AE + 'chter'), ('Luefter', 'L' + _UE + 'fter'), ('A
 # WORTE_GANZ_V1: ganze Woerter, gross oder klein, nie in entity_ids, Dateinamen und Aufrufen (--ausfuehren). Neue Woerter hier eintragen; der Selbsttest findet, was fehlt.
 # Rueckweg: sed -i 's/^WORTE_GANZ = True/WORTE_GANZ = False/' motor/waechter.py
 WORTE_GANZ = True
-WORTE_UM = '''ausfaellt verlaengert pruefe ueberfaellig Haushaltsgeraete Haushaltsgeraeten Loeser beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung dafuer
+WORTE_UM = '''Ladeplaene fahrplaene ausfaellt verlaengert pruefe ueberfaellig Haushaltsgeraete Haushaltsgeraeten Loeser beschaedigt hinzufuegen Spaetere abfaellt abgestuerzt Abweichungszaehler aelter aeltere aendern aendert Aenderung Aenderungen anhaelt aufgeloest ausfuehren ausgefuehrt ausgeloest ausloesen behaelt beruehrt bestaetigen bestaetigt Bestaetigung dafuer
 drueckt druecken Eintraege Eintraegen entfaellt enthaelt entlaedt erfuellt erhoeht erklaert erschoepft faehrt faellig faellt faengt frueh frueher fruehestens fuehrt fuenf fuer fuers
 Fuehler geaendert Gebaeude gedaempft gedrueckt Gefaelle gehoeren gehoert geloescht genuegt geprueft Geraet Geraete Geraeten Geraets geschaetzt geschaetzte geschaetzten gestoert
 gewaehlt gewaehlten gewuenscht Gesamtzaehler gezaehlt Groesse Gruende gueltig gueltige gueltigen gueltiger gueltiges haelt haengen haengt Heizkoerper hoechste hoechsten hoechstens
@@ -364,6 +364,7 @@ class Katalog:
 REF_RE = re.compile(r'^([a-z0-9_]+(?:\.[a-z0-9_]+)?)(?:\[([0-9]+)\])?$')
 
 
+HOLZ_FELD = 'regler.holz_aus_bis'   # VORHABEN_V1
 URLAUB_FELDER = ('regler.urlaub_ab', 'regler.urlaub_bis')   # URLAUB_ALLE_V1 (Paket 48, E310). Rueckweg: = ()
 
 class Lage:
@@ -417,6 +418,12 @@ class Lage:
 
     def eigenes_feld(self, k, e):
         """URLAUB_ALLE_V1: 'Urlaub ab' und 'Urlaub bis' legt die Integration selbst an (Katalog-Feld eid_app), wo es die Helfer nicht gibt. Der Helfer geht vor."""
+        if k == HOLZ_FELD and e not in self.Z:   # VORHABEN_V1: "Kein Holz bis" ebenso
+            try:
+                a = self.kat.A.katalog()['eintraege'][k].get('eid_app')
+            except Exception:
+                a = None
+            return a if isinstance(a, str) and a in self.Z else e
         if k not in URLAUB_FELDER or all(self.kat.ent(x) in self.Z for x in URLAUB_FELDER):   # nur als Paar, wie in der Integration
             return e
         try:
@@ -1453,7 +1460,16 @@ def r_wp_zieht_netz(L):   # SYSCHECK_V43 + V48 NETZ_WP_V1, Gruppe B seit WAECHTE
             + ' -- harte Regel verletzt, der Stopp greift nicht']
 
 
-@regel('holz_aus', r'^Holz aus: ')
+def wp_im_haus():
+    """VORHABEN_V1: hat das Haus eine Waermepumpe? Unklar -> ja (der bisherige Wortlaut). Wirft nie."""
+    try:
+        from basis import anlage
+        return any(d.get('platz') == 'waermepumpe' for d in anlage.dinge('waermeerzeuger'))
+    except Exception:   # noqa: BLE001
+        return True
+
+
+@regel('holz_aus', r'^Kein Holz bis .*(nicht allein|ohne Holz reicht)')
 def r_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1
     h = fl(L.a(L.n('regler.holz_aus_bis'), 'timestamp'), 0)
     v = L.z(L.n('aus.verteiler'))
@@ -1461,7 +1477,7 @@ def r_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1
     j = L.jetzt
     if (h > j and h <= j + 31 * 86400 and isinstance(w, dict) and w.get('aktiv') and w.get('reicht') == False   # noqa: E712 (wie Jinja: == false)
             and (j - ts(v.attributes.get('stand'), 0)) / 60 <= 30):
-        return ['Holz aus: die WP schafft es nicht allein -- ab ' + js(w.get('luecke_ab') or '?') + ' bleibt der Puffer trotz WP aus dem Netz unter der Holz-Grenze (Holz aus bis ' + tsc(h, '%d.%m. %H:%M') + '): Holz anheizen oder das Datum frueher setzen']
+        return ['Kein Holz bis ' + tsc(h, '%d.%m. %H:%M') + ': ' + ('die W\u00e4rmepumpe schafft es voraussichtlich nicht allein' if wp_im_haus() else 'ohne Holz reicht die W\u00e4rme voraussichtlich nicht') + ', ab ' + js(w.get('luecke_ab') or 'bald') + ' wird es zu kalt. Holz nachlegen oder die Zeit auf der Seite k\u00fcrzen']
     return []
 
 
@@ -5021,18 +5037,20 @@ def h_ha_fehler(L):   # SYSCHECK_V45 HINWEIS (3), V56
     return []
 
 
-@hinweis('h_holz_aus', r'^Holz aus bis ')
+@hinweis('h_holz_aus', r'^Kein Holz bis (?!.*(nicht allein|ohne Holz reicht))')
 def h_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1 (Hinweis)
     h = fl(L.a(L.n('regler.holz_aus_bis'), 'timestamp'), 0)
     j = L.jetzt
     if h > j + 31 * 86400:
-        return ['Holz aus bis ' + tsc(h, '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus -- gilt nicht, Datum pruefen']
+        return ['Kein Holz bis ' + tsc(h, '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus und gilt darum nicht. Bitte das Datum pr\u00fcfen']
     if h > j:
         w = L.a(L.n('aus.verteiler'), 'wp_netz')
+        if isinstance(w, dict) and w.get('aktiv') and not wp_im_haus():
+            return ['Kein Holz bis ' + tsc(h, '%d.%m. %H:%M') + ': bis dahin plant die App keine Holzladung']
         if isinstance(w, dict) and w.get('aktiv'):
-            return ['Holz aus bis ' + tsc(h, '%d.%m. %H:%M') + ' -- die WP heizt notfalls aus dem Netz (heute ' + js(fl(w.get('kwh_heute'), 0)) + ' kWh)']
+            return ['Kein Holz bis ' + tsc(h, '%d.%m. %H:%M') + ': die W\u00e4rmepumpe darf Strom aus dem Netz nehmen (heute ' + js(fl(w.get('kwh_heute'), 0)).replace('.', ',') + ' kWh)']
         if not L.u55kein():
-            return ['Holz aus bis ' + tsc(h, '%d.%m. %H:%M') + ' gesetzt, aber der Plan rechnet ohne (Verteiler ohne wp_netz) -- die WP heizt nicht aus dem Netz']
+            return ['Kein Holz bis ' + tsc(h, '%d.%m. %H:%M') + ' ist eingetragen, aber der Plan rechnet noch nicht damit']
     return []
 
 
@@ -5087,6 +5105,18 @@ def h_eta_schieber(L):   # SYSCHECK_V52 WUNSCH_ETA_V1 (Hinweis)
     return []
 
 
+def es_wert(L, id_, rolle, vorgabe):
+    """REGLER_UMZUG_V1 (28.12.2026): der Wert, mit dem auch der Verteiler rechnet: Angabe in der App, sonst der Regler, sonst die Vorgabe des Katalogs. Wirft nie."""
+    try:
+        from basis import anlage
+        w, q = anlage.einstellung(id_)
+        if q == 'app':
+            return float(w)
+    except Exception:   # noqa: BLE001 -- ohne lesbaren Standort der Regler wie bisher
+        pass
+    return fl(L.s(L.n(rolle)), vorgabe)
+
+
 @hinweis('h_heizkreis', r'^Heizkreis-Zeuge (fehlt|unlesbar) ', r'^Haus-Heizkreis bekommt zu wenig seit ')
 def h_heizkreis(L):   # SYSCHECK_V53 HEIZKREIS_ZU_WENIG_V1, V54 ZEUGE_ANLAUF_V1
     e = L.n('heizkreis_zeuge')
@@ -5097,7 +5127,7 @@ def h_heizkreis(L):   # SYSCHECK_V53 HEIZKREIS_ZU_WENIG_V1, V54 ZEUGE_ANLAUF_V1
         return ['Heizkreis-Zeuge unlesbar (' + z.state + ' seit ' + tsc(ts(z.last_changed, 0), '%H:%M') + ') -- ob das Haus sein Vorlauf-Soll bekommt, sieht niemand']
     if z.state == 'on':
         so, vi, po = L.s(L.n('hk.mischer_soll_c')), L.s(L.n('hk.vorlauf_c')), L.s(L.n('puffer.oben_c'))
-        r = fl(L.s(L.n('regler.holz_reserve_k')), 4)
+        r = es_wert(L, 'holz_reserve_k', 'regler.holz_reserve_k', 4)
         if not (isnum(so) and isnum(vi) and isnum(po)):
             u = 'Ursache unklar (Soll, Vorlauf oder Puffer oben unlesbar)'
         else:
@@ -8048,6 +8078,21 @@ def selbsttest_urlaub_alle(ck, j):   # URLAUB_ALLE_V1 (Paket 48)
                 Z[HA_] = z(HA_, 'x', {'timestamp': 0})
         return Lage(Z, j, TAB_TEST, Katalog(A()))
     ck(L().n('regler.urlaub_bis') == BIS and L(helfer=True).n('regler.urlaub_bis') == HB and L(helfer='halb').n('regler.urlaub_bis') == BIS, 'Urlaub alle: ohne Helfer das Feld der Integration, der Helfer geht vor, aber nur das Paar')
+    HZ, HI = 'input_datetime' + '.h_bis', 'sensor' + '.h_bis'
+
+    class AH(A):   # VORHABEN_V1
+        def katalog(self):
+            return {'eintraege': {'regler.holz_aus_bis': {'eid_app': HI}, 'aus.verteiler': {}}}
+
+        def ent(self, k):
+            return HZ if k == 'regler.holz_aus_bis' else N[k]
+
+    def LH(helfer):
+        z = lambda e, t_: {'entity_id': e, 'state': 'x', 'attributes': {'timestamp': t_}, 'last_changed': iso(j - 60), 'last_updated': iso(j - 60)}
+        Z = {HI: z(HI, j + 3600), PLAN: {'entity_id': PLAN, 'state': '1', 'attributes': {'status': 'OK', 'stand': iso(j - 60), 'wp_netz': {'aktiv': True, 'reicht': False, 'luecke_ab': '18:00'}}, 'last_changed': iso(j), 'last_updated': iso(j)}}
+        if helfer: Z[HZ] = z(HZ, 0)
+        return Lage(Z, j, TAB_TEST, Katalog(AH()))
+    ck(len(r_holz_aus(LH(False))) == 1 and r_holz_aus(LH(True)) == [], 'Kein Holz bis: ohne Helfer das Feld der Integration, der Helfer geht vor')
     ck(r_urlaub(L(raum='12', alt=7200, notgrenze_c=10.0)) == [] and len(r_urlaub(L(raum='12', alt=7200))) == 1, 'Urlaub alle: ohne frischen Plan gilt die zuletzt bekannte Grenze')
     ck(r_urlaub(L(raum='13.8', aktiv=False)) == [] and len(r_urlaub(L(raum='13.8'))) == 1, 'Urlaub alle: die Grenze zaehlt erst, wenn der Plan den Urlaub kennt')
     ck(r_urlaub(L()) == [] and h_urlaub(L()) == [], 'Urlaub alle: alles in Ordnung -> still')
@@ -9037,13 +9082,13 @@ FAELLE = [
     ('netz_waechter', 'an ist B', {'wp_netzbezug_dauer': {'s': 'on'}}, []),
     ('holz_aus', 'schafft es nicht', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}},
                                        'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': False, 'luecke_ab': '18:00'}, 'stand': '{T-1800}'}}},
-     ['Holz aus: die WP schafft es nicht allein -- ab 18:00 bleibt der Puffer trotz WP aus dem Netz unter der Holz-Grenze (Holz aus bis 10.11. 12:35)']),
+     ['Kein Holz bis 10.11. 12:35: die W\u00e4rmepumpe schafft es voraussichtlich nicht allein, ab 18:00 wird es zu kalt']),
     ('holz_aus', 'Plan 31 min', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}},
                                  'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': False}, 'stand': '{T-1860}'}}}, []),
-    ('holz_aus', 'reicht 0', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': 1, 'reicht': 0}}}}, ['Holz aus: die WP schafft es nicht allein -- ab ?']),
+    ('holz_aus', 'reicht 0', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': 1, 'reicht': 0}}}}, ['Kein Holz bis ']),
     ('holz_aus', 'reicht offen', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': None}}}}, []),
     ('holz_aus', 'nicht aktiv', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+3600}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': False, 'reicht': False}}}}, []),
-    ('holz_aus', '31 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2678400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': False}}}}, ['Holz aus: ']),
+    ('holz_aus', '31 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2678400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': False}}}}, ['Kein Holz bis ']),
     ('holz_aus', 'ueber 31 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2678401}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'reicht': False}}}}, []),
     ('urlaub', 'Haus unter Notgrenze', _u(**{'haus.eg_c': {'s': '13.9'}}), ['Urlaub: das Wohnhaus hat 13.9 C, unter der Notgrenze 14.0 C']),
     ('urlaub', 'Haus an Notgrenze', _u(**{'haus.eg_c': {'s': '14'}}), []),
@@ -9854,12 +9899,12 @@ FAELLE_H = [
     ('h_rechenpaket', 'gerechnet', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'OK', 'technik': None}}}}, []),
     ('h_rechenpaket', 'ohne Akku', {'aus.verteiler': {'a': {'gemeinsam': {'status': 'AUS', 'technik': 'Loeser fehlt: x'}}}}, []),
     ('h_rechenpaket', 'alter Plan', {'aus.verteiler': {'lu': 2760, 'a': {'gemeinsam': {'status': 'RUECKFALL', 'technik': 'Loeser fehlt: x'}}}}, []),
-    ('h_holz_aus', '32 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Holz aus bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),
+    ('h_holz_aus', '32 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Kein Holz bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),
     ('h_holz_aus', 'aktiv', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'kwh_heute': 3.25}}}},
-     ['Holz aus bis 11.11. 11:35 -- die WP heizt notfalls aus dem Netz (heute 3.25 kWh)']),
+     ['Kein Holz bis 11.11. 11:35: die W\u00e4rmepumpe darf Strom aus dem Netz nehmen (heute 3,25 kWh)']),
     ('h_holz_aus', 'aktiv ohne kWh', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True}}}},
-     ['Holz aus bis 11.11. 11:35 -- die WP heizt notfalls aus dem Netz (heute 0 kWh)']),
-    ('h_holz_aus', 'Plan ohne', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}}, ['Holz aus bis 11.11. 11:35 gesetzt, aber der Plan rechnet ohne']),
+     ['Kein Holz bis 11.11. 11:35: die W\u00e4rmepumpe darf Strom aus dem Netz nehmen (heute 0 kWh)']),
+    ('h_holz_aus', 'Plan ohne', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}}, ['Kein Holz bis 11.11. 11:35 ist eingetragen, aber der Plan rechnet noch nicht damit']),
     ('h_holz_aus', 'Plan ohne, kein Plan', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'lu': 2760}}, []),
     ('h_holz_aus', 'vorbei', {'regler.holz_aus_bis': {'a': {'timestamp': '{E-60}'}}}, []),
     ('h_urlaub', '32 Tage', {'regler.urlaub_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Urlaub bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),

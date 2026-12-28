@@ -40,6 +40,7 @@ KEIN_LIMIT = 9999             # limit ohne Plan-Schwelle
 AKKU_START_KWH = 2.0          # _akku_ok
 FENSTER_S = 31 * 86400        # Holz aus bis / Urlaub bis: hoechstens 31 Tage voraus
 URLAUB_AB_LEER = 9999999999   # float(9999999999)
+PUFFER_AB_C = 1.0             # NULL_AUSSETZER_V1 (28.12.2026): Wasser im Puffer hat nie 0 Grad, so meldet sich ein ausgefallener Fuehler -- wie unlesbar, kein Start
 ZIEL_OHNE_PLAN_K = 20         # Startschranke ohne frischen Plan: Ziel - 20 K
 FLOOR_LEER = 100              # batterie_floor_wp unlesbar -> 100
 ENTLADE_MIN_W = 50            # entlad > 50, entlad - _gw > 50, stop_plan
@@ -362,7 +363,7 @@ def start_bedingung(e, w, W, t, vorher_an):
     standard = (_fr == 'an') and (ueber > eff_limit or _akku_ok or _netz_ok)
     _isg = zahl(states(W, e.get('isg_unten')), None)
     _schr = zahl(va.get('schranke_c'), None) if _vf else None
-    _isg_ok = _isg is not None and _isg <= (_schr if _schr is not None else _wv(w, 'puffer_ziel_temp') - ZIEL_OHNE_PLAN_K)
+    _isg_ok = _isg is not None and _isg >= PUFFER_AB_C and _isg <= (_schr if _schr is not None else _wv(w, 'puffer_ziel_temp') - ZIEL_OHNE_PLAN_K)
     _halt = is_state(W, e.get('angehalten'), 'on')
     erg = aktiv and not block and _isg_ok and not _halt and (standard if _vf else export > hart)
     if _akku_blind(e, W, va, _vf) and _netz_unlesbar(e, W, jetzt): erg = False   # AKKU_BLIND_V1: sonst startete sie nach Plan und stop_bedingung hielte sie gleich wieder an (Takten)
@@ -576,6 +577,9 @@ def _selbsttest(M, laut=True):
     fall(st, False, 'S37 ISG 41 > Schranke 40', {'isg_unten': '41'}, vorher_an=False)
     fall(st, True, 'S38 ohne Schranke: Ziel 60 - 20 = 40', dict(plan(schranke_c=_WEG), isg_unten='40'), vorher_an=False)
     fall(st, False, 'S39 ISG unlesbar', {'isg_unten': 'unavailable'}, vorher_an=False)
+    for x_, soll_ in (('0', False), ('0.0', False), ('0.9', False), ('-127', False), ('1.0', True)):   # NULL_AUSSETZER_V1
+        fall(st, soll_, 'S39b ISG %s mit Plan' % x_, {'isg_unten': x_}, vorher_an=False)
+        fall(st, soll_, 'S39c ISG %s ohne Plan, 2600 W Einspeisung' % x_, {'verteiler': None, 'netz_w': '-2600', 'isg_unten': x_}, vorher_an=False)
     fall(st, False, 'S40 Ziel unlesbar -> 50 - 20 = 30', dict(plan(schranke_c=None), isg_unten='35'), {'puffer_ziel_temp': None}, vorher_an=False)
     fall(st, False, 'S41 angehalten', {'angehalten': 'on'}, vorher_an=False)
     fall(st, True, 'S42 angehalten unavailable', {'angehalten': 'unavailable'}, vorher_an=False)
@@ -715,6 +719,7 @@ def _selbsttest(M, laut=True):
 _WEG = object()
 
 MUTANTEN = [
+    ('_isg >= PUFFER_AB_C and ', ''),
     ("va.get('akku_blind')) and _soc(e, W) is None", "va.get('akku_blind'))"),
     ("0.0 <= x <= 100.0 else None", "x == x else None"),
     ("_kap is not None and _s is not None and", "_kap is not None and"),

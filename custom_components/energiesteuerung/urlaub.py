@@ -83,6 +83,20 @@ def _minute(t: datetime) -> float:
     return dt_util.as_utc(t).replace(second=0, microsecond=0).timestamp()
 
 
+def ortszeit(t: float | None) -> str | None:
+    """Sekunden -> 'JJJJ-MM-TTTHH:MM' in der Zeitzone von Home Assistant (nicht der des Browsers)"""
+    return None if t is None or t <= 0 else dt_util.as_local(dt_util.utc_from_timestamp(t)).strftime('%Y-%m-%dT%H:%M')
+
+
+def minute(t: str | None) -> float | None:
+    """was die Karte schickt, auf die Minute -> Sekunden; None, wenn leer oder kein Kalendertag"""
+    try:
+        d = dt_util.parse_datetime(t) if t else None
+    except ValueError:
+        d = None
+    return None if d is None else _minute(d if d.tzinfo else d.replace(tzinfo=dt_util.get_default_time_zone()))
+
+
 class UrlaubZeit(DateTimeEntity):
     """eine der zwei Zeiten; das Attribut timestamp wie bei einem Helfer mit Datum und Uhrzeit"""
 
@@ -178,7 +192,7 @@ def auskunft(hass) -> dict[str, Any]:
     jetzt = dt_util.utcnow().timestamp()
     da = w['bis'] is not None and w['bis'] > jetzt
     offen = w['ab'] is not None and w['ab'] > jetzt and not da   # nur der Beginn ist eingetragen (ueber das Feld selbst)
-    f = lambda t: None if t is None or t <= 0 else dt_util.as_local(dt_util.utc_from_timestamp(t)).strftime('%Y-%m-%dT%H:%M')   # noqa: E731
+    f = ortszeit
     fehlt = [NAMEN[k] for k in FELDER if not helfer_da(hass) and hass.states.get(EIGEN[k]) is None]
     grund = T_FELD % ' und '.join(fehlt) if fehlt else T_BIS if offen else pruefen(w['ab'], w['bis'], jetzt) if da else None
     da = da or offen
@@ -191,13 +205,9 @@ async def setzen(hass, ab: str | None, bis: str | None) -> dict[str, Any]:
     """von der Karte: beide Zeiten oder keine -> {ok} oder {ok: False, grund}"""
     w: dict[str, float | None] = {}
     for k, t in (('ab', ab), ('bis', bis)):
-        try:
-            d = dt_util.parse_datetime(t) if t else None
-        except ValueError:   # kein Kalendertag
-            d = None
-        if t and d is None:
+        w[k] = minute(t)
+        if t and w[k] is None:
             return {'ok': False, 'grund': T_BEIDE}
-        w[k] = None if d is None else _minute(d if d.tzinfo else d.replace(tzinfo=dt_util.get_default_time_zone()))
     jetzt = dt_util.utcnow().timestamp()
     grund = pruefen(w['ab'], w['bis'], jetzt)
     if grund:

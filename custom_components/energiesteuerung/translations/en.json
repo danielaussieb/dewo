@@ -251,6 +251,7 @@
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
       "dach_name": "The name is too long, 30 characters at most.",
       "dach_mess": "That is not a power value. Choose a reading in watts or kilowatts.",
+      "dach_mess_akku": "This reading also includes the home battery (inverter output, AC). Better choose the input of the panels (MPPT, DC). If it is right as it is, press the button below again.",
       "dach_mess_viel": "Those are too many readings for one area. Choose only the inputs these panels are connected to.",
       "zahl": "This number is outside the possible range.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
@@ -511,7 +512,8 @@
           "uebernehmen": "\ud83d\udce5 Apply the setup draft",
           "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Who gets notifications?",
-          "autos_soc": "\ud83d\ude97 Charge level of the cars",
+          "autos_soc": "\ud83d\ude97 Cars",
+          "fahrtag": "\ud83d\uddd3\ufe0f When the cars are used",
           "anlage": "\ud83c\udfe0 Change system",
           "kacheln": "\ud83e\udde9 Own tiles",
           "kacheln_namen": "\ud83c\udff7\ufe0f Tile names"
@@ -525,10 +527,11 @@
           "uebernehmen": "Only then does the app work with your details",
           "zugaenge": "Addresses and keys of the data sources",
           "meldungen": "Which phones get notifications",
-          "autos_soc": "So the page also shows how full a car is that is not plugged in",
+          "autos_soc": "Charge level while on the road, and what is not a car",
           "anlage": "Swap a sensor or add something",
           "kacheln": "Cistern, rooms and whatever else your house has",
-          "kacheln_namen": "For example \u201cBalcony\u201d instead of \u201cZusatz-PV\u201d"
+          "fahrtag": "So a car is not charged full on days without a trip",
+          "kacheln_namen": "For example \u201cRoof\u201d instead of \u201cPV\u201d"
         }
       },
       "geraete": {
@@ -701,10 +704,31 @@
         }
       },
       "autos_soc": {
-        "title": "Charge level: {auto}",
-        "description": "Car {nr} of {von}. The app knows the charge level only while the car is plugged in. If Home Assistant also reports it on the road, for example through the integration of the manufacturer, choose the sensor in percent here. You can leave the field empty, then the page shows the last known value with its time. This changes nothing about planning or charging.",
+        "title": "{auto}",
+        "description": "{nr} of {von}. The app knows the charge level only while the car is plugged in. If Home Assistant also reports it on the road, for example through the integration of the manufacturer, choose the sensor in percent here. You can leave the field empty, then the page shows the last known value with its time. This changes nothing about planning or charging.",
         "data": {
-          "ladestand": "Charge level in percent (optional)"
+          "ladestand": "Charge level in percent (optional)",
+          "kein_auto": "This is not a car"
+        },
+        "data_description": {
+          "kein_auto": "For example a robot mower or a battery that is set up as a vehicle in the wallbox program. The app then no longer plans it as a car and shows it with the cars only while it is plugged in. It keeps charging as before."
+        }
+      },
+      "fahrtag": {
+        "title": "Trip days: {auto}",
+        "description": "Car {nr} of {von}. How do I know that someone drives tomorrow?\n\nChoose what knows this in your house:\n- **Alarm clock on the Android phone:** an alarm means a trip, no alarm means no trip.\n- **Calendar:** an event means a trip, no event means no trip. Only choose a calendar that really holds every trip, the way to work included.\n- **Workday sensor:** a workday means a trip. It does not know about holidays you take.\n- **Switch:** \"on\" means a trip until you turn it off. \"Off\" counts for the next day only, then you set it again.\n\nWith several, one that reports a trip is enough. No trip only counts if all of them say so. On the next page you decide whether the car then charges less.\n\nYou can leave the field empty, then the app uses what it learned from past trips.",
+        "data": {
+          "quellen": "This tells me about a trip (optional)"
+        }
+      },
+      "fahrtag_zeigt": {
+        "title": "What the app reads right now",
+        "description": "{liste}\n\n\"Noch nicht klar\" (not clear yet) is not an error: evcc then charges as you set it there. A phone must have reported once, and \"off\" on a switch counts from the next time you flip it.\n\nThe app uses this in its plan. If you turn on the switch below, it also changes the charging plans in evcc. For that, \u201eAutoladen abstimmen\u201c (matching the car charging) must be on as well. Without a trip it suspends the plan for that day, then the car only charges up to the minimum charge and with solar power, for a trip without a plan it creates one. If you change a plan yourself, yours counts. Minimum charge, charging mode and charge limit stay as they are.",
+        "data": {
+          "anpassen": "Suspend and add charging plans in evcc"
+        },
+        "data_description": {
+          "anpassen": "Without it the app only uses the trip days in its plan, charging does not change. It works as long as \u201eAutoladen abstimmen\u201c (matching the car charging) is on."
         }
       },
       "kacheln": {
@@ -716,12 +740,13 @@
       },
       "kachel": {
         "title": "Own tile",
-        "description": "Here you show values from Home Assistant on the page Strom + W\u00e4rme. The app plans and switches nothing with them.",
+        "description": "Here you show values from Home Assistant on the page Strom + W\u00e4rme, if you like with a switch for you. The app plans and switches nothing with them.",
         "data": {
           "name": "Name",
           "bei": "Where should the values appear?",
           "haupt": "Large value",
           "werte": "More values",
+          "schalter": "Switch on the tile (optional)",
           "pegel": "Fill level in percent (optional)",
           "melden": "Show detectors at the top of the page",
           "bild": "Picture",
@@ -732,6 +757,7 @@
           "bei": "As its own tile, or in the window that opens when another tile is tapped, for example all rooms with the house.",
           "haupt": "It is shown large on the tile. Without a choice the first of the other values is used.",
           "werte": "They are listed in the window, numbers also with their history. Switches and times work too: tapping opens them in Home Assistant.",
+          "schalter": "For example the hot water circulation pump. You then switch it on and off with a button right on the page. The app never switches it by itself.",
           "pegel": "Only sensors in percent. Shows a bar below the large value. If yours measures in litres, choose it above as the large value and leave this field empty.",
           "melden": "If a water, smoke or gas detector of this tile goes off, it is shown at the very top of the page. A fault, an empty battery or a detector that drops out is shown there too. Switch it off if it is only a rain sensor.",
           "entfernen": "Only the tile disappears, everything in Home Assistant stays as it is."
@@ -970,6 +996,8 @@
       "netzbezug": "Below this the rest would come from the grid: the value must be at least the power of the device.",
       "kein_null": "This number cannot be set to 0 (its minimum is above 0) \u2013 the controller could not switch the device off.",
       "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
+      "kurve_wunsch": "This needs your desired temperature. Please enter it first under \u201cThese rules apply in your home\u201d.",
+      "kurve_raum": "This needs a room temperature sensor. Please assign one first when going through everything again.",
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
@@ -981,6 +1009,7 @@
       "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
       "dach_name": "The name is too long, 30 characters at most.",
       "dach_mess": "That is not a power value. Choose a reading in watts or kilowatts.",
+      "dach_mess_akku": "This reading also includes the home battery (inverter output, AC). Better choose the input of the panels (MPPT, DC). If it is right as it is, press the button below again.",
       "dach_mess_viel": "Those are too many readings for one area. Choose only the inputs these panels are connected to.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "pv_watt": "That is too much. Enter kilowatts, not watts: 9800 watts are 9.8.",
@@ -1035,6 +1064,7 @@
       "kachel_lang": "The name can have at most 40 characters.",
       "kachel_viele": "At most 30 values per tile.",
       "kachel_leer": "Choose the value the tile should show here, for example the level of the cistern.",
+      "kachel_steuert": "The app already switches this itself. Please choose another switch.",
       "kachel_doppelt": "A tile already has this name. Please choose another one.",
       "kachel_voll": "There are already 30 tiles, more do not fit. Please remove one first.",
       "kachel_falsch": "The tile cannot be saved like this. Please check your choice.",

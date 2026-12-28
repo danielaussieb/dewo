@@ -67,11 +67,97 @@ def ga_lesen(j, jetzt):
         for k, lp in enumerate(j.get('loadpoints') or []):
             if not lp_auto(lp): continue
             A = auto_ladung_lesen(j, None, lp); v = vs.get(A.get('fahrzeug')) if A.get('fahrzeug') else None; v = v if isinstance(v, dict) else {}
-            o.append({'nr': k + 1, 'titel': str(lp.get('title') or 'Ladepunkt %d' % (k + 1))[:40], 'ladung': A, 'min_soc': A.get('min_soc') or 0.0, 'auto': str(v.get('title') or '')[:40], 'ziele': ga_ziele(v, jetzt), 'einmal': ga_ziele({'plan': v.get('plan')}, jetzt),
+            alle = {} if A.get('angesteckt') else {str(n_): ga_ziele(x, jetzt) for n_, x in vs.items() if isinstance(x, dict)}; ist = (_auto_zahl(lp.get('chargePower')) or 0.0) / 1000.0; gr = A.get('preisgrenze')
+            voll = A.get('modus') == 'now' or bool(lp.get('planActive')) or gr is not None and _auto_zahl(j.get('tariffGrid')) is not None and j['tariffGrid'] <= gr   # nur dann laedt evcc mit allem, was geht
+            o.append({'belegt': isinstance(lp.get('esGeraet'), dict), 'alle_ziele': alle, 'voll_kw': ist if voll and A.get('laedt') and ist >= 1.0 else None, 'nr': k + 1, 'titel': str(lp.get('title') or 'Ladepunkt %d' % (k + 1))[:40], 'ladung': A, 'min_soc': A.get('min_soc') or 0.0, 'auto': str(v.get('title') or '')[:40], 'ziele': ga_ziele(v, jetzt), 'einmal': ga_ziele({'plan': v.get('plan')}, jetzt),
                       'plan_an': bool(lp.get('planActive')), 'preis_eur': _auto_zahl(j.get('tariffGrid')) if j.get('smartCostAvailable') is True and j.get('smartCostType') != 'co2' else None})
         return o
     except Exception:
         return []
+
+
+# ---- FAHRTAG_V1, ERWARTET_V1, LADE_KW_V1 (27.12.2026, doku BAU_2026-12-113)
+# FAHRTAG_V1: sagt ein Signal aus Home Assistant, ob das Auto an einem Tag gebraucht wird (Wecker, Kalender, Arbeitstag, Schalter), gilt es vor dem Gelernten; ohne Signal bleibt alles, wie es war.
+#   Der Auftrag an den Treiber (Ladeplaene in evcc aussetzen und ergaenzen) steht in ~/verteiler/fahrplan.json, in der Absicht nur ein Ja: Autos und Fahrtage stehen in keinem Protokoll.
+# ERWARTET_V1: ein Auto, das gerade unterwegs ist, zaehlt mit seiner ueblichen Rueckkehr, seiner ueblichen Fahrt und den Ladezielen aus evcc im Plan. Kommt es GA_SPAET_H spaeter immer noch nicht, zaehlt es nicht mehr.
+# LADE_KW_V1: die Ladeleistung ist die gemessene, nicht Hoechststrom mal Phasen: viele Autos laden weniger, als die Wallbox kann.
+ERWARTET = True            # Rueckweg: False
+GA_SPAET_H = 2.0
+GA_KW_MESSWERTE, GA_KW_AB = 8, 3   # so viele Messungen merkt sie sich, so viele braucht sie
+GA_KW_SOC = 80.0           # darueber regelt das Auto selbst herunter: das ist nicht seine Ladeleistung
+
+
+def ga_signal(E, jetzt):
+    """FAHRTAG_V1: fahrtag.json (Motor) -> E['_ga_signal'] {Auto: {tage, um}}, E['_ga_anpassen']. Wirft nie."""
+    try:
+        from basis import fahrplan as fp
+        d = fp.lesen(os.path.join(_gt_motor_ordner(), fp.DATEI)); E['_ga_roh'] = d; E['_ga_signal'] = fp.tage(d, jetzt); E['_ga_anpassen'] = bool(E['_ga_signal']) and fp.anpassen(d)
+    except Exception:
+        E['_ga_roh'] = {}; E['_ga_signal'] = {}; E['_ga_anpassen'] = False
+
+
+def ga_auftrag(E, jetzt, ordner=None):
+    """FAHRTAG_V1: nur ein scharfer Lauf: ~/verteiler/fahrplan.json fuer den Treiber. Ohne Signal nur, wenn dort noch eins steht. -> Text. Wirft nie."""
+    try:
+        from basis import fahrplan as fp
+        p = os.path.join(ordner or os.path.join(HOME, 'verteiler'), fp.AUFTRAG); D = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten())
+        if not E.get('_ga_signal') and not fp.lesen(p).get('autos'): return 'Fahrtage: kein Signal'
+        def ab(k, tag):
+            m = ga_muster(D.get(k) or {}, jetzt); f = _ga_tag(dict(m, signal={tag: True}), dt.date.fromisoformat(tag)) if m else None
+            return f[1] if f else None
+        a = fp.auftrag(E.get('_ga_roh') or {}, jetzt, ab)
+        with open(p + '.neu', 'w', encoding='ascii') as fh: json.dump(a, fh, sort_keys=True); fh.write('\n'); fh.flush(); os.fsync(fh.fileno())
+        os.replace(p + '.neu', p); return 'Fahrtage: %d Autos' % len(a['autos'])
+    except Exception as e:
+        return ('Fahrtage FEHLER: %s' % type(e).__name__)
+
+
+def ga_kw(E):
+    """LADE_KW_V1: in jeder gelesenen Ladung die Hoechstleistung der Wallbox durch die gemessene des Autos ersetzen, wo sie kleiner ist. Wirft nie."""
+    try:
+        D = E['_ga_fahrten'] = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten())
+        for A in [E.get('auto_ladung') or {}] + [l['ladung'] for l in E.get('evcc_autos') or ()] + [x['ladung'] for x in E.get('ladepunkte') or ()]:
+            p = A.get('p_box_kw') or A.get('p_max_kw'); M = ((D.get(A.get('fahrzeug')) or {}).get('kw') or {}).get('%.1f' % p) or [] if p else []
+            if len(M) >= GA_KW_AB: A['p_box_kw'] = p; A['p_max_kw'] = min(p, max(A.get('p_min_kw') or 0.0, round(sorted(M)[len(M) // 2], 2)))
+    except Exception:
+        pass
+
+
+def _ga_tag(m, d, je=None):
+    """FAHRTAG_V1: was das Auto am Tag d tut -> (kWh, Abfahrt, Ankunft, Anteil) oder None. Das Signal geht vor; faehrt es an einem sonst freien Tag, gilt seine uebliche Fahrt. Rein."""
+    w = d.weekday(); f = (je or m.get('tage') or {i: m[i >= 5] and m[i >= 5] + (1.0,) for i in range(7)})[w]; s = (m.get('signal') or {}).get(d.isoformat())
+    if s is None: return f
+    if s is False: return None
+    f = f or next((x + (1.0,) for x in (m[w >= 5], m[w < 5]) if x), None)
+    return f and (f[0] / max(0.25, f[3]), f[1], f[2], 1.0)
+
+
+def ga_erwartet(l, D, S, jetzt, q0, preis, W=None):
+    """ERWARTET_V1: ein freier Ladepunkt, dessen Auto unterwegs ist -> die Vorschau fuer auto_profil (vt_02) mit 'erwartet' (so steckt es nach der Rueckkehr) oder None. Rein."""
+    A = l['ladung']; pm = A.get('p_max_kw')
+    if not (ERWARTET and AUTO_VORSCHAU) or l.get('belegt') or A.get('angesteckt') or A.get('modus') not in AUTO_MODI_PV + ('now',) or not pm or not A.get('p_min_kw'): return None
+    K = [(v['weg'], k) for k, v in D.items() if v.get('lp') == l['nr'] and v.get('steckt') is False and v.get('weg') and v.get('soc') and (v.get('evcc') or {}).get('kap') and (v['evcc'].get('grenze') or 0) > 0]
+    if not K: return None
+    k = max(K, key=lambda x: parse_iso(x[0]))[1]; v = D[k]; m = ga_muster(v, jetzt, W)
+    if m is None: return None
+    m['signal'] = (S.get(k) or {}).get('tage') or {}; weg = parse_iso(v['weg']).astimezone(TZ); f = _ga_tag(dict(m, signal={}), weg.date()) or _ga_tag(dict(m, signal={weg.date().isoformat(): True}), weg.date())
+    if not f: return None
+    an = dt.datetime.combine(weg.date(), dt.time(0), TZ) + dt.timedelta(hours=f[2])
+    if an <= weg or (jetzt - an).total_seconds() > GA_SPAET_H * 3600.0: return None
+    i0 = max(1, int(math.ceil((an - q0).total_seconds() / 900.0)))
+    if i0 >= N: return None
+    kap = v['evcc']['kap']; ziel = float(v['evcc']['grenze']); kwh = f[0] / (f[3] if f[3] >= 0.25 else 1.0) * (_ga_mehr(_ga_grad(W, weg)) if W else 1.0); soc = max(5.0, min(ziel, v['soc'] - 100.0 * kwh / kap)); mn = min(float(v['evcc'].get('min') or 0.0), ziel)
+    M = (v.get('kw') or {}).get('%.1f' % pm) or []; pm = min(pm, max(A['p_min_kw'], sorted(M)[len(M) // 2])) if len(M) >= GA_KW_AB else pm
+    da, w = _ga_da(m, q0 + dt.timedelta(minutes=15 * i0), N - i0, True, W); da = [False] * i0 + da; w = [0.0] * i0 + w; plan = [0.0] * N
+    for t, z in (l.get('alle_ziele') or {}).get(k) or ():   # evcc laedt bis zum Ladeziel in den billigsten Vierteln, bei gleichem Preis spaet
+        i1 = min(N, int((t - q0).total_seconds() // 900))
+        if i1 <= i0: continue   # schon vor der Rueckkehr
+        if any(w[i0:i1]): break
+        fehlt = max(0.0, min(z, 100.0) - soc) / 100.0 * kap / GA_ETA - sum(plan)
+        for i in sorted(range(i0, i1), key=lambda i: (preis[i], -i)):
+            x = max(0.0, min(fehlt, pm * DT_H - plan[i])); plan[i] += x; fehlt -= x
+    return dict(da=da, weg=[x / GA_ETA for x in w], ueber_min=max(0.0, ziel - mn) / 100.0 * kap / GA_ETA, grenze=A.get('preisgrenze'), kwh=plan,
+                erwartet=dict(status='OK: erwartet', angesteckt=True, rest_kwh=(ziel - soc) / 100.0 * kap / GA_ETA, soc=soc, ziel=ziel, min_soc=mn, kap_kwh=kap, p_max_kw=pm, p_min_kw=min(pm, A['p_min_kw']), ladeplan=None, plan_von=None, plan_bis=None))
 
 
 # ---- Fahrten lernen
@@ -84,9 +170,16 @@ def ga_fahrten():
     try:
         with open(ga_datei(), encoding='utf-8') as fh:
             j = json.load(fh)
-        return {str(k): dict(v, fahrten=[x for x in v.get('fahrten') or [] if _ga_heil(x)], ziele=_ga_ziele_heil(v.get('ziele'))) for k, v in j['autos'].items() if _ga_heil(v, True)} if j.get('fassung') == _GA_FASSUNG else {}
+        from basis import fahrplan as fp
+        kein = fp.kein_auto(os.path.dirname(ga_datei()))   # KEIN_AUTO_V1: ein Planlauf, der beim Ankreuzen schon lief, kann es noch einmal eingetragen haben
+        return {str(k): dict(v, fahrten=[x for x in v.get('fahrten') or [] if _ga_heil(x)], ziele=_ga_ziele_heil(v.get('ziele')), **({'kw': _ga_kw_heil(v['kw'])} if 'kw' in v else {})) for k, v in j['autos'].items() if k not in kein and _ga_heil(v, True)} if j.get('fassung') == _GA_FASSUNG else {}
     except Exception:
         return {}
+
+
+def _ga_kw_heil(K):
+    """gemessene Ladeleistungen: nur lesbare Listen und Zahlen"""
+    return {x: [z for z in map(_auto_zahl, m) if z is not None] for x, m in K.items() if isinstance(m, list)} if isinstance(K, dict) else {}
 
 
 def _ga_ziele_heil(z):
@@ -158,6 +251,8 @@ def ga_fortschreiben(D, L, jetzt, akku=True, W=None):
         ab = jetzt - dt.timedelta(days=GA_TAGE); v['fahrten'] = [x for x in fa if parse_iso(x['an']) >= ab][-200:]
         if GA_ZIELE_MERKEN:   # LADEZIEL_KOSTEN_V1: nur fuer basis/ladeziel.py, der Plan liest es nicht
             v['ziele'] = dict({k: z for k, z in (v.get('ziele') or {}).items() if ab <= parse_iso(k) <= jetzt}, **{iso(z): [p, 0 if (z, p) in (l.get('einmal') or ()) else 1] for z, p in l['ziele'] if z <= jetzt + dt.timedelta(hours=36)})
+            kb = A.get('p_box_kw') or A.get('p_max_kw')
+            if l.get('voll_kw') and kb and s < GA_KW_SOC: K = v.get('kw') or {}; K = {x: K[x] for x in list(K)[-2:]}; K['%.1f' % kb] = ((v.get('kw') or {}).get('%.1f' % kb) or [])[-(GA_KW_MESSWERTE - 1):] + [round(l['voll_kw'], 2)]; v['kw'] = K   # LADE_KW_V1
             v['evcc'] = {'kap': kap, 'kw': A.get('p_max_kw'), 'min': l['min_soc'], 'grenze': A.get('ziel'), 'akku': bool(akku), 'titel': l.get('auto') or ''}
     return D
 
@@ -224,9 +319,10 @@ def ga_an():
 def _ga_da(m, t0, n, zurueck=False, W=None):
     """-> (steckt das Auto in diesem Viertel?, was es faehrt: kWh im Viertel der Abfahrt) fuer n Viertel ab t0, aus den gelernten Fahrten (ga_muster). Rein."""
     da = [True] * n; weg = [0.0] * n
-    je = m.get('tage') or {w: m[w >= 5] and m[w >= 5] + (1.0,) for w in range(7)}
+    je = m.get('tage') or {w: m[w >= 5] and m[w >= 5] + (1.0,) for w in range(7)}; alt = None
     for i in range(n):
-        lt = (t0 + dt.timedelta(minutes=15 * i)).astimezone(TZ); h = lt.hour + lt.minute / 60.0; f = je[lt.weekday()]; g = je[(lt.weekday() - 1) % 7]
+        lt = (t0 + dt.timedelta(minutes=15 * i)).astimezone(TZ); h = lt.hour + lt.minute / 60.0; d = lt.date()
+        if d != alt: g = _ga_tag(m, d - dt.timedelta(days=1), je); f = _ga_tag(m, d, je); alt = d
         fort = bool(f and f[3] >= GA_MEIST and f[1] <= h < f[2] or g and g[3] >= GA_MEIST and h + 24.0 < g[2])
         da[i] = not fort or ((zurueck or i < 4) and not any(weg))   # es steckt gerade; in der naechsten Stunde faehrt es nur ab, wenn seine Zeit erst kommt
         if f and i and h <= f[1] < h + 0.25: weg[i] = f[0] * (_ga_mehr((_ga_grad(W, lt) + _ga_grad(W, lt + dt.timedelta(hours=f[2] - f[1]))) / 2.0) if W else 1.0); da[i] = False
@@ -307,8 +403,11 @@ def _ga_rechnen(E, out):
     L = E.get('evcc_autos') or []; jetzt = out.get('jetzt') or out['q'][0]; D = E['_ga_fahrten'] = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten())   # LERN_AUS_V1: angehalten = wie ohne Fahrten
     erg = {}; B = []; vor = E['_ga_vor'] = {}
     for l in L:
-        A = l['ladung']; nr = str(l['nr']); m = ga_muster(D.get(A.get('fahrzeug')) or {}, jetzt, E.get('ga_wetter')); g = None
-        if not A.get('angesteckt'): g = 'nicht angesteckt'
+        A = l['ladung']; nr = str(l['nr']); m = ga_muster(D.get(A.get('fahrzeug')) or {}, jetzt, E.get('ga_wetter')); g = None; S = E.get('_ga_signal') or {}
+        if m: m['signal'] = (S.get(A.get('fahrzeug')) or {}).get('tage') or {}   # FAHRTAG_V1
+        if not A.get('angesteckt'):
+            g = 'nicht angesteckt'; x = ga_erwartet(l, D, S, jetzt, out['q'][0], out['preis'], E.get('ga_wetter'))
+            if x: vor[nr] = x
         elif A.get('modus') not in AUTO_MODI_PV: g = 'Modus in evcc: %s' % (A.get('modus') or '?')
         elif not str(A.get('status', '')).startswith('OK') or not A.get('soc') or not A.get('kap_kwh') or not A.get('ziel') or not A.get('p_max_kw'): g = 'evcc nennt keinen Ladestand'
         elif A['soc'] >= A['ziel']: g = 'voll bis zum Ladelimit'
@@ -415,7 +514,8 @@ def gem_auto_planen(E, out):
         vor = E.pop('_ga_vor', None) if gem_rest(E, danach=GEM_AKKU_S) >= je_s else None
         if neu or vor:
             erst = next((l for l in E['evcc_autos'] if l['ladung'].get('fahrzeug') and l['ladung']['fahrzeug'] == (E.get('auto_ladung') or {}).get('fahrzeug')), None); E1 = {}
-            if vor and not _sw_an('evcc_rahmen'): vor = {nr: {k: x for k, x in v.items() if k != 'kwh'} for nr, v in vor.items()}   # ohne unsere Grenze laedt evcc nicht, was die gemeinsame Rechnung will
+            if erst is None: erst = next((l for l in E['evcc_autos'] if str(l['nr']) in vor and 'erwartet' in vor[str(l['nr'])] and l['titel'] == (E.get('auto_ladung') or {}).get('lp_titel')), None) if vor else None   # ERWARTET_V1: es steckt keins
+            if vor and not _sw_an('evcc_rahmen'): vor = {nr: {k: x for k, x in v.items() if k != 'kwh' or 'erwartet' in v} for nr, v in vor.items()}   # ohne unsere Grenze laedt evcc nicht, was die gemeinsame Rechnung will
             if vor: E1['_auto_vorschau'] = dict(vor, **({'auto': vor[str(erst['nr'])]} if erst and str(erst['nr']) in vor else {}))
         if neu:   # bis evcc die Grenze hat, kennt der Plan sie von hier
             noch = min(1.0, max(0.0, 1.0 - ((out.get('jetzt') or out['q'][0]) - out['q'][0]).total_seconds() / 900.0))

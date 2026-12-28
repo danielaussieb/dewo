@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.62.0 (Integration) und 0.65.0 (App)
+
+- **Das ist kein Auto:** Steht in evcc ein M&auml;hroboter oder ein Akku als Fahrzeug, schaltest du das unter &bdquo;Autos&ldquo; ein. Die App plant ihn dann nicht mehr als Auto. evcc l&auml;dt ihn weiter wie bisher.
+- **Wann die Autos fahren:** Je Auto kannst du angeben, woran die App erkennt, dass morgen gefahren wird: am Wecker des Android-Handys, an einem Kalender, am Arbeitstag-Sensor oder an einem Schalter. Das ist freiwillig. Die Seite zeigt gleich, was die App gerade daraus liest, und der Plan rechnet damit.
+- **Ladepl&auml;ne nach Fahrtagen:** Schaltest du &bdquo;Ladepl&auml;ne in evcc aussetzen und erg&auml;nzen&ldquo; ein, setzt die App an Tagen ohne Fahrt den Ladeplan in evcc aus und legt f&uuml;r eine Fahrt ohne Plan einen an. Ab Werk ist das aus. Ist es unklar, l&auml;dt evcc wie eingestellt, und was du in evcc selbst &auml;nderst, gilt immer.
+- **Autos unterwegs z&auml;hlen im Plan:** Die App rechnet mit der Ladung, die ein Auto nach seiner &uuml;blichen R&uuml;ckkehr braucht, und mit der gemessenen Ladeleistung.
+- **Schalter auf einer eigenen Kachel:** Eine eigene Kachel kann jetzt einen Schalter tragen, zum Beispiel f&uuml;r die Zirkulationspumpe. Du w&auml;hlst ihn unter &bdquo;Eigene Kacheln&ldquo; und schaltest ihn direkt auf der Seite. Die App schaltet ihn nie von selbst.
+- **Eine PV-Kachel f&uuml;r alle Fl&auml;chen:** Alle PV-Fl&auml;chen stehen in einer Kachel, auch die am Zusatzakku. Unter &bdquo;Anordnen&ldquo; bekommt jeder Wechselrichter auf Wunsch seine eigene.
+- **Anlagenbild klarer:** Jede Linie hat ihren eigenen Weg, und was gerade flie&szlig;t, liegt immer vorn. In der Kachel Verbrauch steht bei einem Ger&auml;t dieselbe Leistung wie auf seiner eigenen Kachel.
+- **Warmwasser und Akku im Verlauf:** Die Warmwasserkurve nennt beim Antippen die Temperatur zu jeder Zeit und zeigt, wann nachgeheizt wird. Im Fenster des Akkus siehst du, wie viel Ladestrom aus dem Netz und wie viel aus der Sonne kam, wenn beides gemessen wird.
+- **Einrichtung der PV klarer:** Die Felder sagen, was hinein geh&ouml;rt. Ein Gesamtz&auml;hler geht ausdr&uuml;cklich und bleibt sichtbar. Legt die Einrichtung einen Helfer an, sagt sie es vorher.
+- **Gro&szlig;er Verbrauch geplant:** Steht etwas an, das viel Strom braucht und das die App nicht kennt, tr&auml;gst du unter den drei Punkten Beginn, Ende und Leistung ein. Der Plan rechnet damit.
+- **Kein Holz bis** (H&auml;user mit Holzkessel): Legt eine Weile niemand Holz nach, tr&auml;gst du ein, bis wann. So lange plant die App kein Holz, und die W&auml;rmepumpe darf einspringen, wenn die Sonne nicht reicht.
+- **Heizkurve selbst nachstellen:** Unter &bdquo;Ziele des Hauses&ldquo; kannst du erlauben, dass die App die Heizkurve in kleinen Schritten h&ouml;her stellt, wenn es l&auml;nger zu kalt ist. Wird es zu warm, geht sie zur&uuml;ck, aber nie unter deinen Wert. Ab Werk ist das aus.
+- **F&uuml;hler-Aussetzer schalten nichts mehr:** Springt ein Temperaturf&uuml;hler pl&ouml;tzlich auf 0 &deg;C, gilt er als ausgefallen. Bisher konnte die App das f&uuml;r einen eiskalten Raum halten und heizen. Echter Frost z&auml;hlt weiter.
+- **Einstellungen an einem Ort:** Einige Werte, zum Beispiel Zeiten und Grenzen f&uuml;r Holz, die Zieltemperatur der W&auml;rmepumpe und die Grenzen des Puffers, standen bisher teils nur als Regler in Home Assistant. Die App &uuml;bernimmt sie beim ersten Lauf einmalig. Danach &auml;nderst du sie in den Einstellungen der App, der alte Regler wirkt nicht mehr.
+
 ## 1.61.0 (Integration) und 0.64.1 (App)
 
 - **SmartStart am Geschirrsp&uuml;ler:** Die App startet ihn jetzt wirklich zur g&uuml;nstigsten Zeit. Bisher wies ihre eigene Sicherheitssperre den Startbefehl ab, und er startete erst am Ende der eingestellten Zeit selbst.
