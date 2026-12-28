@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.0 (Integration) und 0.64.1 (App)
+
+- **SmartStart am Geschirrsp&uuml;ler:** Die App startet ihn jetzt wirklich zur g&uuml;nstigsten Zeit. Bisher wies ihre eigene Sicherheitssperre den Startbefehl ab, und er startete erst am Ende der eingestellten Zeit selbst.
+
 ## 1.61.0 (Integration) und 0.64.0 (App)
 
 - **Ein Update gen&uuml;gt:** Installierst du die App oder die Integration, holt sich Home Assistant das andere dazu und startet, wenn n&ouml;tig, ohne R&uuml;ckfrage neu. Das gilt, wenn die Integration &uuml;ber den Marketplace installiert ist. Bei diesem Update installierst du noch einmal beide selbst und startest Home Assistant danach neu.

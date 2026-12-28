@@ -55,7 +55,7 @@ try:
 except ImportError:   # direkt aufgerufen
     from geraet_satz import name_klar
 
-FASSUNG = 'GERAETE_TABELLE_V12'   # V12 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Laufzeit im Geraet). V11 (Paket 46, 24.12.2026): START_NIE_V1 (Programme, die niemand aus der Ferne startet). V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V13'   # V13 (28.12.2026): SMART_TOR_V1 (Start-Knopf neben der Aktion mit Programm). V12 (Paket 53, 25.12.2026): GERAET_RUECKFALL_V1 (Laufzeit im Geraet). V11 (Paket 46, 24.12.2026): START_NIE_V1 (Programme, die niemand aus der Ferne startet). V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -68,6 +68,7 @@ FERNSTART = True   # FERNSTART_TOR_V1 (V9): der Start-Knopf eines Haushaltsgerae
 START_AKTION = True   # START_AKTION_V1 (22.12.2026): Programm + Start in einem Befehl, dazu Wecken. Rueckweg: sed -i 's/^START_AKTION = True/START_AKTION = False/' basis/geraete_tabelle.py (dann ohne Glied)
 START_NIE = {('miele', 'set_program'): (214, 215)}   # START_NIE_V1 (Zweitpruefer Paket 44): Maschinenpflege und Salz nachspuelen eines Geschirrspuelers (nur ihn startet die App mit Nummer) -- auch das Schreibtor laesst sie nie durch, selbst wenn sie in der Liste stehen
 START_NIE_NAMEN = ('no_program', 'maintenance', 'rinse_salt')   # wie programm.py NIE
+SMART_TOR = True   # SMART_TOR_V1 (28.12.2026): neben der Aktion mit Programm auch der Start-Knopf -- wartet das Geraet auf SmartStart, drueckt der Treiber zuerst ihn. Rueckweg: sed -i 's/^SMART_TOR = True/SMART_TOR = False/' basis/geraete_tabelle.py
 START_AKTIONEN = {('miele', 'set_program'): ('device_id', 'program_id')}   # die einzigen Dienste ohne entity_id: Feld des Geraets, Feld der Nummer (wie treiber_geraet FS_AKTIONEN)
 START_OHNE_NUMMER = {('home_connect', 'start_selected_program'): 'device_id'}   # START_WEGE_V1 (schalten.aktion): startet das am Geraet Gewaehlte (wie treiber_geraet FS_STARTAKTIONEN)
 START_AUSWAHL = ('select', 'input_select')   # START_WEGE_V1: eine Auswahl, deren option das Geraet startet (Samsung run, LG start)
@@ -278,13 +279,14 @@ def _glieder(g, prof=None, fremd=()):
             if not mw or mw.group(1) != 'switch':
                 return [], 'schalten.wecken: kein Schalter'
             W = [{'domain': 'switch', 'dienst': 'turn_on', 'feld': None, 'entity_id': we, 'bereich': None, 'kontakt': None, 'teil': 'wecken'}]
+        KN = [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] if m.group(1) in KNOPF_DIENSTE else []
         if ak is not None:   # START_WEGE_V1: nur bekannte Dienste, genau dieses Geraet, nie zugleich ein Programm
             d = tuple(ak['dienst'].split('.', 1)) if isinstance(ak, dict) and isinstance(ak.get('dienst'), str) else None
             if not START_AKTION or d not in START_OHNE_NUMMER or s.get('programm') is not None or not isinstance(ak.get('geraet'), str) or not _HEX32.match(ak['geraet']):
                 return [], 'schalten.aktion: unbekannt, ohne Geraete-Kennung oder neben einem Programm'
             return [{'domain': d[0], 'dienst': d[1], 'feld': None, 'entity_id': 'geraet:' + ak['geraet'], 'ziel_feld': START_OHNE_NUMMER[d], 'ziel': ak['geraet'], 'bereich': None,
                      'kontakt': 'start', 'teil': 'start'}] + W, None
-        if s.get('programm') is not None:   # START_AKTION_V1: die Aktion des Herstellers setzt das Programm und startet -- sie ersetzt den Knopf (je Start ein Befehl)
+        if s.get('programm') is not None:   # START_AKTION_V1: die Aktion des Herstellers setzt das Programm und startet -- sie ersetzt den Knopf, ausser das Geraet wartet auf SmartStart (SMART_TOR_V1); welchen der beiden, entscheidet der Treiber
             p = s['programm'] if isinstance(s['programm'], dict) else {}
             a = p.get('aktion') if isinstance(p.get('aktion'), dict) else {}
             d = tuple(a['dienst'].split('.', 1)) if isinstance(a.get('dienst'), str) else None
@@ -299,11 +301,13 @@ def _glieder(g, prof=None, fremd=()):
             if not gut:
                 return [], 'schalten.programm: keine Programmnummern'
             zf, pf = START_AKTIONEN[d]
+            if SMART_TOR:
+                W = KN + W
             return [{'domain': d[0], 'dienst': d[1], 'feld': pf, 'entity_id': 'geraet:' + a['geraet'], 'ziel_feld': zf, 'ziel': a['geraet'], 'bereich': None, 'kontakt': 'start',
                      'werte': gut, 'ruhe': None, 'teil': 'start'}] + W, None
         if wahl:
             return [{'domain': m.group(1), 'dienst': 'select_option', 'feld': 'option', 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'werte': [o], 'ruhe': None, 'teil': 'start'}] + W, None
-        return [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W, None
+        return KN + W, None
     if art == 'akku':   # AKKU_HA_V1: je Entity der Griffe ihre Dienste (Zahl set_value, Auswahl select_option, Schalter an/aus), teil 'akku'
         return _akku_glieder(s)
     if art == 'wp':   # WP_HA_V1 (V7): dieselben Griff-Glieder, Griffe anheben/sperren, Soll-Temperatur dazu
@@ -826,10 +830,10 @@ def selbsttest():
             _glieder({'schalten': x_})[0] == [] and _glieder({'schalten': x_})[1] for x_ in (SF(('start', 'switch.a')), SF(('start', 'button.a'), ('stop', 'button.b')), SF(('stop', 'button.a')),
                                                                                     SF(('start', None)), SF(), SF(kontakte=None))))
         PA = {'entity': 'sensor.p', 'standard': 'eco', 'aktion': {'dienst': 'miele.set_program', 'geraet': 'a' * 32}, 'nummern': {'eco': 200, 'power_wash': 204}}   # START_AKTION_V1
-        ck('START_AKTION_V1: Aktion statt Knopf, dazu Wecken nur turn_on', [(g_['domain'], g_['dienst'], g_['entity_id'], g_['teil'], g_.get('ziel'), g_.get('werte'))
+        ck('START_AKTION_V1, SMART_TOR_V1: die Aktion, der Start-Knopf, dazu Wecken nur turn_on', [(g_['domain'], g_['dienst'], g_['entity_id'], g_['teil'], g_.get('ziel'), g_.get('werte'))
             for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=PA, wecken={'entity': 'switch.s'})})[0]]
-            == [('miele', 'set_program', 'geraet:' + 'a' * 32, 'start', 'a' * 32, [200, 204]), ('switch', 'turn_on', 'switch.s', 'wecken', None, None)])
-        W_ = lambda **N_: [g_.get('werte') for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=dict(PA, nummern=N_))})[0]]   # noqa: E731
+            == [('miele', 'set_program', 'geraet:' + 'a' * 32, 'start', 'a' * 32, [200, 204]), ('button', 'press', 'button.a', 'start', None, None), ('switch', 'turn_on', 'switch.s', 'wecken', None, None)])
+        W_ = lambda **N_: [g_.get('werte') for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=dict(PA, nummern=N_))})[0] if g_.get('ziel_feld')]   # noqa: E731
         ck('START_NIE_V1: Maschinenpflege und Salz kommen nie ans Tor, nach Name und nach Nummer', (W_(eco=200, maintenance=214, rinse_salt=215), W_(eco=200, a=214, b=215), W_(eco=200, maintenance=999), W_(maintenance=214), W_(a=215))
            == ([[200]], [[200]], [[200]], [], []))
         ck('START_AKTION_V1: Wecken auch ohne Programm', [g_['teil'] for g_ in _glieder({'schalten': SF(('start', 'button.a'), wecken={'entity': 'switch.s'})})[0]] == ['start', 'wecken'])
@@ -1034,12 +1038,13 @@ MUTANTEN = [
     ("or s.get('programm') is not None or not isinstance(ak", "or not isinstance(ak", 'START_WEGE_V1: nie neben einem Programm'),
     ("(m.group(1) in KNOPF_DIENSTE or wahl or ak is not None)", "m", 'START_WEGE_V1: Auswahl nur mit Option'),
     ("'werte': [o], 'ruhe': None, 'teil': 'start'", "'werte': None, 'ruhe': None, 'teil': 'start'", 'START_WEGE_V1: nur die eine Option'),
+    ("            if SMART_TOR:\n", "            if False:\n", 'SMART_TOR_V1: der Start-Knopf fehlt neben der Aktion'),
     ("d not in START_AKTIONEN:", "d is None:", 'START_AKTION_V1: nur bekannte Aktionen'),
     ("not _HEX32.match(a['geraet'])", "not a['geraet']", 'START_AKTION_V1: Kennung des Geraets'),
     ("if not mw or mw.group(1) != 'switch':", "if not mw:", 'START_AKTION_V1: Wecken nur am Schalter'),
     ("        if k.get('id') != 'start' or not m or not (", "        if not m or not (", 'FERNSTART_TOR_V1: nur der Kontakt start'),
     ("len(ks) == 1 and isinstance(ks[0], dict)", "isinstance(ks[0], dict)", 'FERNSTART_TOR_V1: genau ein Knopf'),
-    ("k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W", "k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': None}] + W", 'FERNSTART_TOR_V1: teil start (das Schreibtor laesst ein Skript sonst als Rueckzug an durch)'),
+    ("'bereich': None, 'kontakt': 'start', 'teil': 'start'}] if m.group(1)", "'bereich': None, 'kontakt': 'start'}] if m.group(1)", 'FERNSTART_TOR_V1: teil start (das Schreibtor laesst ein Skript sonst als Rueckzug an durch)'),
     ("        return 0.0 if n in (None, 'aus') else None", "        return None", 'LEISTUNG_V1: Normal 0 (Rueckzug ohne scharf)'),
     ("'kW': float(w) / 1000.0", "'kW': float(w)", 'LEISTUNG_V1: Bereich in kW'),
     ("        if not _zahl(w) or w <= 0:", "        if False:", 'LEISTUNG_V1: ohne hoechste Leistung kein Glied'),
