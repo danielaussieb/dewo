@@ -2004,7 +2004,7 @@ class _EvccHandler(_Handler):
         if tor.evcc_geraete and st == 200:             # KEIN_AUTO_V1: was der Nutzer in evcc als "kein Auto" kennzeichnet
             try:
                 import evcc_geraete as eg
-                b = eg.anwenden(b, eg.lesen(tor.evcc_geraete))
+                b = eg.anwenden(b, eg.lesen(tor.evcc_geraete), eg.lesen_aus(tor.evcc_geraete))   # LADEPUNKT_WAHL_V1
             except Exception as e:   # nie ohne evcc wegen der Wahl
                 tor.log('%s LESETOR WARNUNG: evcc-Geraete: %s' % (jetzt_iso(), type(e).__name__))
         return self._antwort(st, b, 'application/json')
@@ -3438,14 +3438,14 @@ def selbsttest():
                 tor_e.evcc_geraete = os.path.join(tg, 'g.json')
                 b0 = qe('GET', '/api/state')[0][2]
                 with open(tor_e.evcc_geraete, 'w') as f:
-                    f.write('{"geraete": {"db:2": {}}}')
-                alt_, _EvccAttrappe.KOERPER = _EvccAttrappe.KOERPER, b'{"loadpoints": [{"vehicleName": "db:2", "connected": true}], "vehicles": {"db:1": {}, "db:2": {}}}'
+                    f.write('{"geraete": {"db:2": {}}, "ladepunkte_aus": ["Hof"]}')
+                alt_, _EvccAttrappe.KOERPER = _EvccAttrappe.KOERPER, b'{"loadpoints": [{"vehicleName": "db:2", "connected": true}, {"title": "Hof"}], "vehicles": {"db:1": {}, "db:2": {}}}'
                 try:
                     (st, h, b), L = qe('GET', '/api/state')
                 finally:
                     _EvccAttrappe.KOERPER, tor_e.evcc_geraete = alt_, None
                 ck('KEIN_AUTO_V1: ohne Wahl unveraendert, mit Wahl steckt dort kein Auto', b0 == alt_ and st == 200
-                   and json.loads(b)['loadpoints'][0]['connected'] is False and json.loads(b)['vehicles'] == {'db:1': {}}, (b0, b))
+                   and json.loads(b)['loadpoints'][0]['connected'] is False and json.loads(b)['loadpoints'][1] == {'title': 'Hof', 'esAus': True, 'chargerFeatureIntegratedDevice': True} and json.loads(b)['vehicles'] == {'db:1': {}}, (b0, b))
             ev.modus = 'ok'
             ezu = json.dumps(tor_e.zustand())
             ck('V3 evcc: die URL nie in Auskunft oder Log', (':%d' % ev.port) not in ezu and not any((':%d' % ev.port) in z for z in logz))

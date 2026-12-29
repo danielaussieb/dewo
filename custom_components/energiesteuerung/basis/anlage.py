@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V57'   # V57 (Paket 66, 28.12.2026): umgezogene Regler-Werte und Heizkurve nachstellen. V56 (Paket 65, 27.12.2026): heizkessel.ww_laedt (LADEWEG_V2), Gesamtzaehler. V55 (Paket 64, 27.12.2026): Suchwoerter: doppelt gilt je Gruppe. V54 (Paket 63, 27.12.2026): WR_AKKU, KENNWERT_LEER, DRAUSSEN_V1. V53 (Paket 62, 26.12.2026): Messwert je Modulflaeche. V52 (26.12.2026): PV_WR_V1 (Wechselrichter je Modulflaeche). V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V58'   # V58 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1. V57 (Paket 66, 28.12.2026): umgezogene Regler-Werte und Heizkurve nachstellen. V56 (Paket 65, 27.12.2026): heizkessel.ww_laedt (LADEWEG_V2), Gesamtzaehler. V55 (Paket 64, 27.12.2026): Suchwoerter: doppelt gilt je Gruppe. V54 (Paket 63, 27.12.2026): WR_AKKU, KENNWERT_LEER, DRAUSSEN_V1. V53 (Paket 62, 26.12.2026): Messwert je Modulflaeche. V52 (26.12.2026): PV_WR_V1 (Wechselrichter je Modulflaeche). V51 (Paket 58): WARMWASSER_PLAN_V1 (geraet.wasser, Vorlage elektroboiler). V50 (Paket 54, 25.12.2026): DACH_NAME_V1 (ein Name je Modulflaeche, nur fuer die Anzeige). V49 (Paket 53, 25.12.2026): KUEHLT_TEXT_V1 (die Waermepumpe kuehlt gerade), GERAET_RUECKFALL_V1 (Laufzeit im Akku), UMBENANNT_V1, TAG_ZEITEN_V1, START_ZEITEN_V1, DRUCK_LESEN_V1. V48 (Paket 51, 24.12.2026): EVCC_AKKU_ALLEIN_V1 (Hausakku ueber evcc auch ohne Wallbox). V47 (Paket 49, 24.12.2026): ZWEI_MARKEN_V1, ZWEI_AKKU_V1, HK_NAME_V1 (zwei Wechselrichter oder Akkus verschiedener Marken), NUR_ZEIGEN_V1 (Feld schutz.nur_zeigen), RUHE_V1 (Ruhezeiten der Waermepumpe). V46 (Paket 48, 24.12.2026): URLAUB_ALLE_V1 (abwesend je Geraetevorlage Pflicht, eid_app fuer die Urlaubsfelder der Integration), ZWEI_WR_V1, EVCC_WELCHER_V1. V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -327,13 +327,34 @@ def ordner():
     return os.environ.get('ANLAGE_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage')
 
 
+_KATALOG = [None, None]   # KATALOG_EINMAL_V1: (Pruefsumme des Textes, das Gelesene)
+
+
+def _katalog_lesen(p):
+    """KATALOG_EINMAL_V1 (28.12.2026, Raspberry Pi: jeder Unterpunkt der Einrichtung dauerte Sekunden): derselbe Text wird nur einmal zerlegt. Die Einrichtung prueft jeden Entwurf
+    in einem eigenen Ordner mit einer Kopie des Katalogs und leert dafuer jedes Mal alles Gelesene. Gelesen und verglichen wird die Datei weiter jedes Mal. Der Katalog wird nur gelesen,
+    nie veraendert."""
+    with open(p, 'rb') as f:
+        roh = f.read()
+    s = hashlib.md5(roh).digest()
+    alt = tuple(_KATALOG)
+    if alt[0] == s:
+        return alt[1]
+    x = json.loads(roh.decode('utf-8'))
+    _KATALOG[:] = (s, x)
+    return x
+
+
 def _lade(name):
     p = os.path.join(ordner(), name)
     x = _C.get(p)   # ein anderer Faden darf _C jederzeit leeren (neu_laden)
     if x is None:
         try:
-            with open(p, encoding='utf-8') as f:
-                x = json.load(f)
+            if name == 'katalog.json':
+                x = _katalog_lesen(p)
+            else:
+                with open(p, encoding='utf-8') as f:
+                    x = json.load(f)
             if name == 'anlage.json': x = _rollen_aus_text(x)   # KUEHLT_TEXT_V1
             _C[p] = x
         except FileNotFoundError:
@@ -2882,7 +2903,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 if _zahl20(x_) and not 1 <= x_ <= 240:
                     f.append('%s: ziel halten_min %r -- 1 bis 240' % (wo, x_))
         elif za == 'absicht':   # AKKU_HA_V1: nur der Hausakku folgt der Absicht seines Stellwegs; WP_HA_V1: und die Waermepumpe ueber Griffe
-            if ka not in ('akku', 'wp') and not (WAERME and (ka == 'thermostat' or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')) and not (WASSER and ka in ('schalter', 'betriebsart') and isinstance(g.get('wasser'), dict)):
+            if ka not in ('akku', 'wp') and not (WAERME and (ka == 'thermostat' or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')) and not (WASSER and ka in ('schalter', 'betriebsart') and isinstance(g.get('wasser'), dict)) and not (ka == 'schalter' and g.get('vorlage') == 'heizstab_freigabe'):   # HEIZSTAB_FREIGABE_V1
                 f.append('%s: ziel absicht nur mit schalten art akku oder wp' % wo)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
             f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
@@ -3007,7 +3028,7 @@ def _vorlage_fehler(vid, v):
         return ['%s: {text, anzeige, schalten_art, ziel_art, abwesend, vorschlag[, modi]}' % wo]
     if v['abwesend'] not in GERAET_ABWESEND:   # URLAUB_ALLE_V1: jede Vorlage sagt, was im Urlaub gilt -- auch jede spaetere
         return ['%s: abwesend %r -- eins von %s' % (wo, v['abwesend'], ', '.join(GERAET_ABWESEND))]
-    if (WAERME and vid in WAERME_VORLAGEN or WASSER and vid == 'elektroboiler') and _d_(v['vorschlag']).get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
+    if (WAERME and vid in WAERME_VORLAGEN or WASSER and vid == 'elektroboiler' or vid == 'heizstab_freigabe') and _d_(v['vorschlag']).get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
         return []   # WAERME_V1: abgeschaltet -- die Vorlage ist nicht waehlbar (das Geraet meldet es), der Katalog bleibt heil
     f = _geraet_block_fehler(v['vorschlag'], wo + ' vorschlag', vl=True)
     if f:
@@ -3521,7 +3542,7 @@ def _stellweg_geraet(name):
     nm = {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Basis'} if art == 'zahl' else \
          {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die Normal-Betriebsart'} if art == 'betriebsart' else \
          {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Soll-Temperatur'} if art == 'thermostat' else \
-         {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'} if art == 'schalter' and (_d_(e.get('waerme')).get('bauart') == 'speicher' or _d_(e.get('schalten')).get('normal') == 'an' and isinstance(e.get('wasser'), dict)) else \
+         {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'} if art == 'schalter' and (_d_(e.get('waerme')).get('bauart') == 'speicher' or _d_(e.get('schalten')).get('normal') == 'an' and (isinstance(e.get('wasser'), dict) or e.get('vorlage') == 'heizstab_freigabe')) else \
          {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)' if art == 'schalter' else 'aus (Leistung 0)' if art == 'leistung' else 'aus (eine Empfehlung stellt nie)'}
     platz = next((d['platz'] for d in _dinge_stand()[1] if d['id'] == n), None)
     return {'name': name, 'platz': platz, 'steller': e['steller'], 'normal': nm,
@@ -5630,7 +5651,7 @@ _SUCHE_LEISTUNG = ('W', 'kW', 'MW', 'mW', 'GW')
 
 
 @contextlib.contextmanager
-def kandidaten_merken(lange=0):
+def kandidaten_merken(lange=0, melden=None):
     """VORSCHLAG_FLOTT_V1 (22.12.2026): im Block rechnet _kandidaten fuer dieselben Objekte zustaende und geraete nur einmal -- die Einrichtung fragt je Seite dreimal
     dasselbe (vorschlag, vorschlag_geraete, vorschlag). Jeder Aufrufer bekommt eigene Kopien. Bedingung: zustaende, geraete, Katalog und die Schalter
     dieser Datei (FREMD_NAMEN) aendern sich im Block nicht. Je Faden; verschachtelt gilt der aeussere Block.
@@ -5641,10 +5662,12 @@ def kandidaten_merken(lange=0):
         return
     _MERKEN.d = {}
     _MERKEN.lange = lange
+    _MERKEN.melden = melden   # BEREIT_V1: melden(Anteil 0 bis 1), waehrend gesucht wird
     try:
         yield
     finally:
         _MERKEN.d = None
+        _MERKEN.melden = None
 
 
 def _suche_inhalt(zustaende, geraete, ohne_fach):
@@ -5823,7 +5846,10 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
     zahl = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool)
     TX = {}   # VORSCHLAG_FLOTT_V1: je Entity ihre gefalteten Texte in einem -- ein Suchwort traegt nur a-z, 0-9 und Leerzeichen, trifft also nie ueber den Zeilenwechsel
     R = {}
-    for k, e in sorted(K.items()):
+    melden_ = getattr(_MERKEN, 'melden', None)
+    for i_k, (k, e) in enumerate(sorted(K.items())):
+        if melden_ is not None:
+            melden_(i_k / len(K))
         if e.get('gruppe') != 'rolle' or (isinstance(e.get('entfaellt'), str) and e['entfaellt'].strip()):
             continue
         dom = e['domain'] if isinstance(e.get('domain'), list) else []   # ein Text waere ein Teilstring-Vergleich (pruefe_hinweise meldet ihn)
@@ -6153,6 +6179,30 @@ def platz_erkannt(zustaende, geraete=None):
     PL = {p: d['erkannt'] for p, d in (katalog().get('plaetze') or {}).items() if isinstance(d, dict) and isinstance(d.get('erkannt'), dict)}
     if not PL or not FREMD_NAMEN:
         return {}
+    if not getattr(_MERKEN, 'lange', 0) or getattr(_MERKEN, 'd', None) is None:
+        return _platz_rechnen(PL, zustaende, geraete)
+    s = _platz_inhalt(zustaende, geraete)   # PLATZ_MERKEN_V1
+    alt = next((x for x in _PLATZ if x[0] == s), None) or (s, _platz_rechnen(PL, zustaende, geraete))
+    _PLATZ[:] = ([alt] + [x for x in _PLATZ if x[0] != s])[:SUCHE_N]
+    return dict(alt[1])
+
+
+_PLATZ = []   # PLATZ_MERKEN_V1: [(Pruefsumme, Ergebnis)], das zuletzt gebrauchte zuerst
+
+
+def _platz_inhalt(zustaende, geraete):
+    """PLATZ_MERKEN_V1 (28.12.2026), rein: Pruefsumme ueber alles, was _platz_rechnen liest -- Namen, Einheiten und Klimageraete, keine Messwerte."""
+    L = []
+    for eid in sorted(x for x in zustaende if isinstance(x, str)):
+        at = zustaende[eid].get('attributes') if isinstance(zustaende[eid], dict) else None
+        at = at if isinstance(at, dict) else {}
+        L.append((eid, at.get('friendly_name'), at.get('unit_of_measurement'), at.get('hvac_modes') if eid.startswith('climate.') else None))
+    G = {k: v for k, v in geraete.items() if k != 'um'} if isinstance(geraete, dict) else geraete
+    return hashlib.md5(json.dumps((L, G, katalog(), FREMD_NAMEN), sort_keys=True, default=repr).encode('utf-8', 'surrogatepass')).hexdigest()
+
+
+def _platz_rechnen(PL, zustaende, geraete):
+    """platz_erkannt ohne das Merken."""
     E = []
     for eid in sorted(x for x in zustaende if isinstance(x, str) and _EID.match(x) and x.split('.', 1)[0] in ('sensor', 'binary_sensor', 'climate', 'water_heater', 'number', 'select', 'switch')):
         at = zustaende[eid].get('attributes') if isinstance(zustaende[eid], dict) else None
@@ -8572,6 +8622,9 @@ def selftest():
                         Z_ = json.loads(json.dumps(KK['geraete_vorlagen']['eigener_schalter']['vorschlag'])); Z_['ziel'] = {'art': 'absicht'}; Z_['schalten']['kontakte'][0]['entity'] = 'switch.t'
                         if not any('ziel absicht nur mit schalten art akku' in x_ for x_ in _geraet_block_fehler(Z_, 'G')):
                             bad_.append('absicht ohne akku')
+                        HF_ = json.loads(json.dumps(KK['geraete_vorlagen']['heizstab_freigabe']['vorschlag'])); HF_['schalten']['kontakte'][0]['entity'] = 'switch.t'   # HEIZSTAB_FREIGABE_V1
+                        if any('ziel absicht' in x_ for x_ in _geraet_block_fehler(HF_, 'G')):
+                            bad_.append('heizstab_freigabe')
                         Z_['ziel'] = {'art': 'ueberschuss', 'budget_kwh_tag': 1}; Z_['schalten']['griffe'] = {'halten': []}
                         if not any('griffe/bereiche nur bei art akku' in x_ for x_ in _geraet_block_fehler(Z_, 'G')):
                             bad_.append('griffe am Schalter')

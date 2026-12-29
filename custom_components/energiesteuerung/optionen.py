@@ -385,6 +385,14 @@ def aus_satz(x):
     return 'Schaltest du %s zwischendurch von Hand aus, schaltet die App nach einigen Minuten wieder ein. Soll es l\u00e4nger aus bleiben, schalte hier die Automatik aus.' % x['name']
 
 
+def an_satz(x):
+    """HEIZSTAB_FREIGABE_V1: der erste Satz vor dem Einschalten. Rein."""
+    if _d(x.get('block')).get('vorlage') == 'heizstab_freigabe':
+        return ('Danach sperrt die App %s, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub bis kurz vor der R\u00fcckkehr. Sonst gibt sie ihn frei. Wie viel er heizt, regelt weiter der Wechselrichter. '
+                'F\u00e4llt Home Assistant aus, w\u00e4hrend er gesperrt ist, bleibt er gesperrt, bis es wieder l\u00e4uft.' % x['name'])
+    return 'Danach schaltet die App %s von selbst, wenn es g\u00fcnstig ist.' % x['name']
+
+
 def start_hinweis(block, ziele):
     """Fernstart: die App startet von selbst; wohin die Nachricht davor geht (start_meldung.py)."""
     z = _d(_d(block).get('ziel'))
@@ -909,11 +917,11 @@ def katalog_wie_app(K, kann):
 
 
 def akku_laden_geht(standort, plaetze=None):
-    """LADEN_SPAET_V1: kann die App hier das Laden des Hausakkus begrenzen oder sperren (eigener Steller oder ein Geraet mit dem Griff laden_grenze oder, AKKU_MITTE_V1, nicht_laden, dieser nur ohne Auto)? Sonst haette die Frage keine Wirkung. Rein."""
+    """LADEN_SPAET_V1: kann die App hier das Laden des Hausakkus begrenzen oder sperren (eigener Steller oder ein Geraet mit dem Griff laden_grenze oder, AKKU_MITTE_V1, nicht_laden, dieser nur ohne Auto; ebenso evcc, wo es das Laden sperren kann: NICHT_LADEN_V1)? Sonst haette die Frage keine Wirkung. Rein."""
     st = _d(_d(standort).get('steller')).get('hausakku')
     G = _d(_d(_d(_d(_d(standort).get('griffe')).get('hausakku')).get('schalten')).get('griffe'))
     auto = _d(_d(standort).get('bausteine')).get('auto') is True or 'auto' in (plaetze or ())
-    return st == 'eigen' or st == 'ha_profil' and bool(G.get('laden_grenze') or G.get('nicht_laden') and not auto)
+    return st == 'eigen' or st == 'ha_profil' and bool(G.get('laden_grenze') or G.get('nicht_laden') and not auto) or st == 'evcc' and 'evcc_sperrt_laden' in (_d(standort).get('kann') or ()) and not auto
 
 
 def ziel_vorgabe(K, z, standort):
@@ -1014,6 +1022,17 @@ def erwartet_text(einheit, beispiel, dazu=''):   # ANLAGE_AENDERN_V1 (Laie): nur
         t.append('zum Beispiel %s' % beispiel)
     return ' '.join(x for x in ('Erwartet: %s.' % ', '.join(t) if t else '', dazu) if x)
 
+_WAERME = []   # WAERME_EINMAL_V1: [(Schluessel, Ergebnis)], das zuletzt gebrauchte zuerst
+
+
+def _waerme_wahl(HB, a, ohne, nie):
+    """WAERME_EINMAL_V1 (28.12.2026): hausbild.auswahl spielt alle Antworten durch, und jedes Oeffnen des Menues fragte danach. Rein, also gilt das Ergebnis, solange die Antworten dieselben sind."""
+    k = (id(HB), repr((sorted(a.items()), sorted(ohne), nie)))
+    alt = next((x for x in list(_WAERME) if x[0] == k), None) or (k, HB.auswahl(a, ohne, nie))
+    _WAERME[:] = ([alt] + [x for x in _WAERME if x[0] != k])[:4]
+    return [(f, list(L)) for f, L in alt[1]]
+
+
 class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
     """OPTIONEN_V1: Geraete, Ziele, Einstellungen -- jede Handlung endet mit einem Abbruch, der sagt, was geschah."""
 
@@ -1097,6 +1116,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             m_.append('autos_soc')
             if ft.FAHRTAG and any(not x.get('kein_auto') for x in A_):   # FAHRTAG_V1, KEIN_AUTO_V1
                 m_.append('fahrtag')
+        if AUTOS_LADESTAND and await self._ladepunkte_laden():   # LADEPUNKT_WAHL_V1: nur, wo es mehr als einen gibt
+            m_.append('ladepunkte')
         if KACHELN:   # EIGENE_KACHEL_V1
             m_ += ['kacheln', 'kacheln_namen']   # KACHEL_NAME_V1
         if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
@@ -1425,10 +1446,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if not Z:
             return self._nein('Home Assistant ist gerade nicht bereit. Bitte in einer Minute noch einmal versuchen.')
         Z.update(await _pa.zustand(self.hass, Z))   # PREIS_GLEICH_V1
-        ER, DR = _cf.registry(self.hass)
         try:
-            _E, V, _G, KAT = await self.hass.async_add_executor_job(_cf.rechne_vorschlag, Z, ER, DR)
-        except Exception as x:   # noqa: BLE001
+            KAT = await self.hass.async_add_executor_job(_cf.katalog_kopie)
+        except Exception:   # noqa: BLE001
             return self._nein('Home Assistant ist gerade nicht bereit. Bitte in einer Minute noch einmal versuchen.')
         res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
         S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') else None
@@ -1438,8 +1458,23 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         NM = st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None
         self._an_roh = S['wahl']   # was die App selbst nennt
         S = gerade_gilt(self.hass, _rk.quelle_statt_norm(S, NM, alle=True, KAT=KAT), self._an_roh)   # PV_KLAR_V1
-        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'E': _E or {}, 'G': _G, 'S': S, 'norm': NM is not None, 'rolle_leer': st.get('ok') is True and st.get('rolle_leer') is True, 'formen': NM or {}, 'belegt': lambda k: _kern.griff_belegt(KAT, k, {p: _d(_d(_d(st.get('griffe')).get(p)).get('schalten')).get('griffe') for a, p in _kern.GRIFF_PLATZ.items() if _d(st.get('steller')).get(a) == 'ha_profil'}, _kern.geraet_schreibt(st)), 'kann': _cf.app_kann(st), 'zeiten': bool(st.get('ok')) and 'preis_zeiten' in _cf.app_kann(st), 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or (),
+        self._an = {'Z': Z, 'KAT': KAT, 'S': S, 'norm': NM is not None, 'rolle_leer': st.get('ok') is True and st.get('rolle_leer') is True, 'formen': NM or {}, 'belegt': lambda k: _kern.griff_belegt(KAT, k, {p: _d(_d(_d(st.get('griffe')).get(p)).get('schalten')).get('griffe') for a, p in _kern.GRIFF_PLATZ.items() if _d(st.get('steller')).get(a) == 'ha_profil'}, _kern.geraet_schreibt(st)), 'kann': _cf.app_kann(st), 'zeiten': bool(st.get('ok')) and 'preis_zeiten' in _cf.app_kann(st), 'da': bool(st.get('ok')), 'fehlt': _kern.fehlt_fest(KAT, Z),
                     'ww_kessel': self._ww_kessel(S, st), 'pv': _d(_d(st.get('kennwerte')).get('pv')), 'davor': set(_vorher(self.hass))}
+        return None
+
+    async def _an_suchen(self, entwurf=False):
+        """ERST_GEBRAUCHT_V1 (28.12.2026, Raspberry Pi: "das laden von nem unterpunkt roedelt schon immer einige sekunden"): die Suche ueber alle Werte des Hauses, erst auf der
+        Seite, die einen Sensor vorschlaegt -- bis dahin rechnete sie jeder Unterpunkt. V: die Kandidaten je Rolle, G: die Geraete; entwurf: auch E, die ganze Einrichtung.
+        -> None oder der Abbruch."""
+        from . import config_flow as _cf
+        if self._an.get('V') is not None and (self._an.get('E') is not None or not entwurf):
+            return None
+        ER, DR = _cf.registry(self.hass)
+        try:
+            E, V, G, _K = await self.hass.async_add_executor_job(_cf.rechne_vorschlag, self._an['Z'], ER, DR, entwurf)
+        except Exception:   # noqa: BLE001
+            return self._nein('Home Assistant ist gerade nicht bereit. Bitte in einer Minute noch einmal versuchen.')
+        self._an.update({'V': V, 'G': G}, **({'E': E or {}} if entwurf else {}))
         return None
 
     def _ww_kessel(self, S, st):
@@ -1491,6 +1526,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         """Die Entity der gewaehlten Rolle: Vorschlaege wie die Einrichtung (Rang, Live-Wert), Suche ueber alle; jeder Wert geprueft (kern.feld_befund):
         hart nie, weich einmal zeigen -- dasselbe noch einmal heisst ja. Gleich geblieben: nichts. Sonst Motor aktion rollen (ohne Neustart)."""
         from . import config_flow as _cf, kern as _kern, rekonf as _rk
+        r = await self._an_suchen()
+        if r is not None:
+            return r
         k = self._an_rolle
         Z, KAT, V, S = self._an['Z'], self._an['KAT'], self._an['V'], self._an['S']
         e = KAT['eintraege'][k]
@@ -1854,6 +1892,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 return self._nein(st.get('grund') or 'Daf\u00fcr ist deine App zu alt oder gerade nicht erreichbar. Bitte die App aktualisieren oder gleich noch einmal versuchen.')
             self._pro_heute = {k: S['wahl'].get(k) for k in _kern.DACH_PROGNOSE if S['wahl'].get(k)}
             self._pro_ok = set()
+            r = await self._an_suchen(True)
+            if r is not None:
+                return r
             vor = {f['rolle']: f.get('vorbelegung') for f in self._an['E'].get('fragen') or () if f.get('rolle') in _kern.DACH_PROGNOSE}
             vor.update({o['rolle']: o['entity'] for o in self._an['E'].get('ohne_frage') or () if o['rolle'] in _kern.DACH_PROGNOSE})
             self._pro = await _cf.prognose_lage(self.hass, KAT, self._an['Z'], self._an['G'], vor, self._pro_heute, self._an['formen'].get(KU), st['kennwerte'].get('pv') or {})
@@ -1977,6 +2018,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             st = await standort_holen(self.hass)
             if not self._pv_da(st):
                 return self._nein(st.get('grund') or 'Das kann deine App noch nicht. Bitte zuerst die App aktualisieren.')
+            r = await self._an_suchen()
+            if r is not None:
+                return r
             self._pv = self._dach_kw = st['kennwerte']['pv']
             self._dach_benannt, self._dach_ok = True, set()
             self._dach, self._wr, self._dach_alt = _kern.dach_lesen(KAT, self._pv), _kern.wr_lesen(KAT, self._pv), _kern.dach_zahl(KAT, self._pv)
@@ -2111,14 +2155,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             return None
 
     def _waerme_rechnen(self, st, KW):
-        from . import kern as _kern, rekonf as _rk
+        from . import config_flow as _cf, kern as _kern, rekonf as _rk
         HB = _kern.hausbild()
         if self._an is not None:
             S = self._an['S']
         else:
             res = anzeige_lesen(self.hass.config.path(*ANZEIGE_DATEI))
-            with _kern.SPERRE:
-                KAT = _kern._A().katalog()
+            KAT = _cf.katalog_kopie()
             S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') else None
             S = _rk.quelle_statt_norm(S, st.get('normierung') if isinstance(st.get('normierung'), dict) else None, alle=True, KAT=KAT)
         if HB is None or S is None:
@@ -2128,7 +2171,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         a = HB.aus_text(antw)
         if not HB.ergibt(a, set(S['plaetze']) & set(HB.PLAETZE), KW, [x for x in st.get('nur_gezeigt') or () if isinstance(x, dict)], ohne):
             return None
-        F = HB.auswahl(a, ohne, nie)
+        F = _waerme_wahl(HB, a, ohne, nie)
         return {'a': a, 'ohne': ohne, 'nie': nie, 'antw': antw, 'F': F, 'gespeichert': any(k.startswith(_kern.HB_VOR) for k in Q)} if F else None
 
     @staticmethod
@@ -2537,11 +2580,44 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         from . import gesicht as _g
         try:
             async with asyncio.timeout(3):   # das Menue wartet nie lange auf eine App, die haengt
-                d = _d((await _g.plan_holen(self.hass)).get('autos'))
+                d = _d((await _g.plan_in_anfrage(self.hass)).get('autos'))
         except Exception:   # noqa: BLE001 -- das Menue bleibt immer erreichbar, dann ohne diesen Punkt
             return []
         return [{'id': x['id'], 'name': str(x.get('name') or x['id']), 'mindest': x.get('mindest'), 'kein_auto': k == 'geraete'} for k in ('autos', 'geraete') for x in d.get(k) or []   # KEIN_AUTO_V1: geraete = in evcc ein Fahrzeug, aber kein Auto
                 if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id'] and x.get('kein_auto') is not True]
+
+    async def _ladepunkte_laden(self):
+        """LADEPUNKT_WAHL_V1: -> [{titel, rolle, aus}] der Auto-Ladepunkte, die evcc der App nennt; [] ohne oder bei nur einem. Ein Titel, den es zweimal gibt, laesst sich nicht abwaehlen und fehlt."""
+        from . import gesicht as _g
+        try:
+            async with asyncio.timeout(3):
+                d = _d((await _g.plan_in_anfrage(self.hass)).get('autos'))
+        except Exception:   # noqa: BLE001 -- wie _autos_laden
+            return []
+        L = [x for x in d.get('ladepunkte') or [] if isinstance(x, dict) and isinstance(x.get('titel'), str) and x['titel']]
+        T = [x['titel'] for x in L]
+        return [x for x in L if T.count(x['titel']) == 1] if len(L) > 1 else []
+
+    async def async_step_ladepunkte(self, user_input=None):
+        """LADEPUNKT_WAHL_V1: was angehakt ist, zeigt und plant die App; die Wahl steht in der App, nicht hier."""
+        if getattr(self, '_lp', None) is None:
+            self._lp = await self._ladepunkte_laden()
+        L = self._lp
+        if not L:
+            return self._nein('Die App antwortet gerade nicht, oder sie kennt nur einen Ladepunkt. Versuch es sp\u00e4ter noch einmal.')
+        fest = next((x['titel'] for x in L if x.get('rolle') is True), None)
+        an, fehler = [x['titel'] for x in L if x.get('aus') is not True], None
+        if user_input is not None:
+            an = [t for t in user_input.get('ladepunkte') or [] if t in {x['titel'] for x in L}]
+            fehler = 'ladepunkt_fest' if fest is not None and fest not in an else 'ladepunkt_einer' if not an else None
+            if fehler is None:
+                from . import gesicht as _g
+                aus = [x['titel'] for x in L if x['titel'] not in an]
+                return await self._senden(_g.PFAD_LERNEN, {'art': 'evcc_ladepunkte', 'aus': aus, 'an': True, 'von': 'Einrichtung'},
+                                          'Gespeichert. ' + ('Die App zeigt und plant jetzt: %s. In ein paar Minuten ist es \u00fcberall zu sehen.' % ', '.join(an) if aus else 'Die App zeigt und plant alle Ladepunkte.'))
+        return self.async_show_form(step_id='ladepunkte', data_schema=vol.Schema({vol.Optional('ladepunkte', default=an): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x['titel'], label=x['titel']) for x in L], multiple=True, mode=selector.SelectSelectorMode.LIST))}),
+            errors={'ladepunkte': fehler} if fehler else {}, description_placeholders={'fest': fest or ('mindestens einer. Welcher zu deiner Wallbox geh\u00f6rt, wei\u00df die App nicht. Lass ihn angehakt.' if str(self.hass.config.language).startswith('de') else 'at least one. The app does not know which one belongs to your wallbox. Leave that one ticked.')})
 
     def _soc_auswahl(self, alt):
         """jeder Sensor in Prozent, der ein Ladestand sein kann (Klasse battery oder ohne Klasse), nichts von der App selbst; der gewaehlte bleibt waehlbar, auch wenn er gerade fehlt."""
@@ -3076,7 +3152,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         async def los():
             return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': True, 'von': await self._von()},
                                       'Die Automatik f\u00fcr %s ist an.%s' % (x['name'], start_hinweis(x.get('block'), self.config_entry.options.get(MELDER_SCHLUESSEL))))
-        return await self._bestaetigt('scharf_an', JA_SCHARF, user_input, los, {'name': x['name'], 'aus': aus_satz(x) + (await self._evcc_davor(x) if user_input is None else '')})
+        return await self._bestaetigt('scharf_an', JA_SCHARF, user_input, los, {'name': x['name'], 'was': an_satz(x), 'aus': aus_satz(x) + (await self._evcc_davor(x) if user_input is None else '')})
 
     async def async_step_scharf_aus(self, user_input=None):
         x = self._x
@@ -3257,11 +3333,14 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 ruhe = _d(KW.get(_kern.RUHE[0])).get(_kern.RUHE[1]) or []
             sperrt = _kern.ruhe_sperrt(self._an['Z'], _d(_d(_d(_d(st.get('griffe')).get('waermepumpe')).get('schalten')).get('griffe')).get('sperren'))
             selbst = None if ruhe is None else _kern.ruhe_selbst(antw, netz, _d(st.get('steller')).get('sg_ready'), sperrt, weg)
-            self._rg = {'L': L, 'ruhe': ruhe, 'antw': antw, 'angabe': angabe, 'selbst': selbst, 'ok': set()}
+            pause = None
+            if neu and 'heizpause' in _cf.app_kann(st) and {'haus', 'puffer'} <= set(S['plaetze']) and _kern.pause_da(KAT, antw, _cf.eigener_regler(self.hass, KAT), weg):   # HEIZPAUSE_V1
+                pause = _d(KW.get(_kern.PAUSE[0])).get(_kern.PAUSE[1]) or []
+            self._rg = {'L': L, 'ZF': _cf.zeit_felder(ruhe, selbst, pause), 'antw': antw, 'angabe': angabe, 'ok': set()}
         G = self._rg
-        L, ruhe, fehler, saetze = G['L'], G['ruhe'], {}, []
+        L, ZF, fehler, saetze = G['L'], G['ZF'], {}, []
         if user_input is not None:
-            W, F, fehler, saetze = _cf.regeln_lesen(self._an['KAT'], G['antw'], L, ruhe, user_input, G['angabe'], G['ok'], 'zahl')
+            W, FZ, fehler, saetze = _cf.regeln_lesen(self._an['KAT'], G['antw'], L, ZF, user_input, G['angabe'], G['ok'], 'zahl')
             if not fehler:
                 neu, T, leer = {}, [], {}
                 VOR = {(q['platz'], q['kennwert']): q['vorgabe'] for q in _kern.haus_regeln(self._an['KAT'], G['antw'], self._an['S']['wahl'], {k_: w_ for k_, w_ in dict(G['angabe'], **W).items() if w_ is not None}, self._an.get('fehlt') or (),
@@ -3280,9 +3359,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                         continue
                     neu.setdefault(q['platz'], {})[q['kennwert']] = w
                     T.append('%s %s' % (q['wahl'][0] if q['wahl'] else _kern.angabe_name(q).split(' (')[0].rstrip('?') + ':', dict(q['wahl'][2]).get(w) or _kern._zahl_text(w) if q['wahl'] else '%s %s' % (_kern._zahl_text(w), q['einheit'])))
-                if F is not None and F != ruhe:
-                    neu.setdefault(_kern.RUHE[0], {})[_kern.RUHE[1]] = F
-                    T.append('Ruhezeiten der W\u00e4rmepumpe: %s' % (_kern.ruhe_text(F) or 'keine'))
+                for z in ZF:
+                    if FZ[z['wo']] != z['heute']:
+                        neu.setdefault(z['wo'][0], {})[z['wo'][1]] = FZ[z['wo']]
+                        T.append('%s: %s' % (z['text'], _kern.ruhe_text(FZ[z['wo']]) or 'keine'))
                 if not neu and not leer:
                     return self._fertig('Nichts ge\u00e4ndert.')
                 fertig = '\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.'
@@ -3300,9 +3380,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 bleibt = [n_ for (p_, k_), n_ in leer.items() if _d(KN.get(p_)).get(k_) is not None]
                 T += ['%s: ohne Angabe' % n_ for n_ in leer.values() if n_ not in bleibt]
                 return self._fertig('\n'.join((['\u2705 Gespeichert: %s.%s' % ('; '.join(T), fertig)] if T else []) + ['Bleibt, wie es bei der Einrichtung eingetragen wurde: %s. Wegnehmen kannst du es unter \u201eAlles noch einmal durchgehen\u201c.' % '; '.join(bleibt)] * bool(bleibt)))
-        return self.async_show_form(step_id='regeln', data_schema=mit_eingabe(vol.Schema(_cf.regeln_schema(L, ruhe)), fehler, user_input), errors=fehler, description_placeholders={
+        return self.async_show_form(step_id='regeln', data_schema=mit_eingabe(vol.Schema(_cf.regeln_schema(L, ZF)), fehler, user_input), errors=fehler, description_placeholders={
             'pruefen': ('**Bitte pr\u00fcfen:**\n' + '\n'.join('- ' + x for x in saetze) + '\n\n') if saetze else '',
-            'auch': '\n'.join(self._regeln_auch()), 'regeln': _cf.regeln_hilfe(L, G['selbst'])})
+            'auch': '\n'.join(self._regeln_auch()), 'regeln': _cf.regeln_hilfe(L, ZF)})
 
     def _regeln_auch(self):
         """Was sonst gilt und wo es sich aendern laesst: Ziele, Einstellungen (ohne die fortgeschrittenen), am Referenzstandort der Regler fuer das Haus -> [Zeile]."""

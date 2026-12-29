@@ -23,16 +23,17 @@ const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite
 // TEILE_V1 (25.12.2026, Ansage des Nutzers "das ganze Menue braucht klarere Strukturen und Status"): vorn steht jeder Teil der Anlage mit genau einem Zustand (teile.py), darunter, was fuers ganze Haus gilt.
 // Ein Punkt, der hier fehlt, steht unter "Regeln und Ziele"
 const WERT_SEITEN = [...ETAPPEN[2][1], "tarif"];
-const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "fahrtag", "kacheln", "kacheln_namen", "uebernehmen"]]];
+const GANZ = [["regeln", "Regeln und Ziele", ["regeln", "ziele", "einst"]], ["zugang", "Meldungen und Zug\u00e4nge", ["meldungen", "zugaenge", "evcc", "ohmpilot"]], ["autos", "Automatiken", ["tests", "anlage_schalten"]], ["", "", ["anlage_angaben", "anlage_teil", "autos_soc", "ladepunkte", "fahrtag", "kacheln", "kacheln_namen", "uebernehmen"]]];
+const ZU_AUTO = ["autos_soc", "ladepunkte", "fahrtag"];   // LADEPUNKT_WAHL_V1: wer sein Auto sucht, sucht es unter "Autos und Laden"; nur ohne einen solchen Teil steht es bei "Fuers ganze Haus"
 const ganzVon = (id) => (GANZ.find((b) => b[2].includes(id.split("|")[0])) || GANZ[0])[0];
 const ZEICHEN = { fertig: ["ok", "\u2713"], fehlt: ["w", "!"], neu: ["neu", "\u25cf"], aus: ["leer", "\u2013"] };
-const NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u || null);
+const BEREIT_MS = 30000, NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u || null);
 const LEGENDE = [["fertig", "fertig", "nichts zu tun"], ["fehlt", "fehlt noch", "auch \u201eAngabe fehlt\u201c oder \u201eTest fehlt\u201c, der Grund steht daneben"], ["neu", "nicht \u00fcbernommen", "deine \u00c4nderung wartet noch"], ["aus", "ausgeschaltet", "bleibt aus, bis du es einschaltest"]];
 const WEG4 = ["Angaben", "\u00dcbernehmen", "Testen", "L\u00e4uft"];   // EIN_ABSCHLUSS_V1: ein Weg fuer alles, oben immer zu sehen
 const plural = (n, eins, viele) => (n === 1 ? eins : n + " " + viele);
 const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " und " + L[L.length - 1]);
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
-  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Ladestand unterwegs, und was in evcc kein Auto ist", fahrtag: "Damit ein Auto an Tagen ohne Fahrt nicht unn\u00f6tig voll geladen wird", kacheln: "Zisterne, R\u00e4ume und was dein Haus sonst noch hat", kacheln_namen: "Zum Beispiel \u201eSolardach\u201c statt \u201ePV\u201c" };
+  anlage_angaben: "Gr\u00f6\u00dfen, Leistungen und Verbrauch", anlage_verbrauch: "\u00d6l, Gas, Holz oder Strom im Jahr", anlage_teil: "Zum Beispiel Akku, Wallbox oder W\u00e4rmepumpe", zugaenge: "Adressen und Schl\u00fcssel, zum Beispiel evcc und Tibber", meldungen: "Welche Handys Nachrichten bekommen", autos_soc: "Ladestand unterwegs, und was in evcc kein Auto ist", ladepunkte: "Welche die App zeigt und plant", fahrtag: "Damit ein Auto an Tagen ohne Fahrt nicht unn\u00f6tig voll geladen wird", kacheln: "Zisterne, R\u00e4ume und was dein Haus sonst noch hat", kacheln_namen: "Zum Beispiel \u201eSolardach\u201c statt \u201ePV\u201c" };
 
 const WW_WP = (h) => (h.grund || "").startsWith("um ihn k\u00fcmmert sich");   // der Warmwasserspeicher geh\u00f6rt zur Warmwasser-W\u00e4rmepumpe
 const FRAGE = "Welches Ger\u00e4t?";
@@ -61,7 +62,7 @@ const NEBENBEI = [
 ];
 const TITEL_FRAGT = ["modus", "anlage_teil", "anlage_schalten", "geraet_wahl", "user"];   // hier fragt die Ueberschrift selbst
 const WAEHLT = ["kacheln", "anlage_teil", "anlage_schalten", "anlage_wert", "anlage_angaben_wahl", "einstellungen", "tests"];   // hier wird nur ausgesucht: keine Eingabe, die verloren gehen koennte
-const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc", "fahrtag_zeigt", "kachel", "kacheln_namen"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
+const SPEICHERT = ["regeln", "ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldungen", "anlage_entity", "einst_grund", "anlage_flaeche", "anlage_wr", "autos_soc", "ladepunkte", "fahrtag_zeigt", "kachel", "kacheln_namen"];   // hier ist nach dem Knopf Schluss: er sagt, was er tut
 
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
@@ -184,6 +185,13 @@ function karte(hass, lies, setze, kopfId, was, start, weg) {   // die Himmelsric
 }
 
 export function wege(t) { return WEGE.reduce((x, [a, b]) => x.replace(a, b), t); }
+function entfalten(r) {   // LISTE_EINMAL_V1: grosse Auswahllisten kommen als Nummern in eine gemeinsame Tafel
+  if (!r || !r.tafel) return r;
+  const T = r.tafel.map(([value, label]) => ({ value, label }));
+  const f = (L) => { for (const x of L || []) { const s = (x.selector || {}).select; if (s && s.nummern) { s.options = s.nummern.map((i) => T[i]); delete s.nummern; } f(x.schema); } };
+  f(r.felder); delete r.tafel;
+  return r;
+}
 function umschreiben(r) {   // -> dieselbe Antwort mit den Wegen dieser Seite; Namen von Feldern und Werte bleiben unberuehrt
   if (!r || typeof r !== "object") return r;
   for (const k of ["text", "abgelehnt"]) if (typeof r[k] === "string") r[k] = wege(r[k]);
@@ -460,6 +468,7 @@ nav h2.gr0{font-size:20px;color:var(--ink);margin:14px 10px 4px}.tz{width:100%;d
 .gm{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}.m.nur span{margin:0}.vor-lesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.runter{transform:rotate(90deg)}.hoch{transform:rotate(-90deg)}.gl{margin:0 0 8px 29px;border-left:2px solid color-mix(in srgb,var(--gf) 45%,var(--card));padding-left:14px}nav .tz.gk{min-height:64px}nav button.gk[data-gruppe] small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .liste1{padding:4px 6px}.liste1 .tz+.tz{border-top:1px solid var(--line);border-radius:0}@media(hover:hover){button.tz:hover{background:var(--bg)}}.klein{font-size:14px;min-height:0;padding:4px 0}.satz1{margin:0 0 14px;color:var(--mut)}.satz1 .m{margin-right:6px}.leg{display:flex;gap:10px;align-items:center;padding:5px 0;color:var(--mut)}h4{font-size:15px;font-weight:500;color:var(--mut);margin:20px 0 8px}
 .schalt{width:52px;height:44px;flex:none;display:grid;place-items:center;border-radius:12px}.schalt i{width:44px;height:24px;border-radius:24px;background:var(--mut);position:relative;transition:background .15s}.schalt i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--card);transition:left .15s}.schalt[aria-checked=true] i{background:var(--gru)}.schalt[aria-checked=true] i::after{left:23px}.schalt:disabled{opacity:.5}
+.lade{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:10px 0 12px}.lade i{display:block;height:100%;width:3%;border-radius:4px;background:var(--pri);transition:width .3s linear}
 .balken{display:flex;gap:5px;padding:4px 0 6px}.balken i{flex:1;height:5px;border-radius:3px;background:var(--line)}.balken i.an{background:var(--pri)}
 .fn .frei{display:inline;margin-left:8px;font-weight:400}.fn .m{margin-left:8px;vertical-align:2px}.dreh{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--pri);animation:d 1s linear infinite;margin:8px 0 18px}@keyframes d{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.dreh{animation-duration:4s}}
 @media(max-width:760px){.teile{grid-template-columns:minmax(0,1fr)}.teile.auf nav{display:none}.teile:not(.auf) main{display:none}nav{border:0}.kopf{padding:4px 16px 8px}.blatt{padding:20px 16px}.fuss{padding:10px 16px calc(10px + var(--iu))}
@@ -532,6 +541,7 @@ class Einrichtung extends HTMLElement {
     window.addEventListener("popstate", this._pop);
     window.addEventListener("pagehide", this._weg);
     document.addEventListener("visibilitychange", this._weg);
+    if (this._u && !this._bereitUhr) this._bereiten(false);   // BEREIT_V1
     if (this._abgehaengt) { this._abgehaengt = false; this._holen(); }
     else if (this._u && RUHT.jetzt) this._weitermachen(RUHT.jetzt);   // Home Assistant haengt dieselbe Seite nach einer Pause wieder ein
   }
@@ -576,7 +586,7 @@ class Einrichtung extends HTMLElement {
 
   _nochEinmal(o, text) { this._schluss(text, false, "Noch einmal beginnen", () => this._gang(wieder(o)), "Noch einmal von vorn"); }
 
-  _ruf(was, daten) { return this._hass.callWS(Object.assign({ type: K + was }, daten || {})).then((x) => (was === "uebersicht" ? x : umschreiben(x))); }
+  _ruf(was, daten) { return this._hass.callWS(Object.assign({ type: K + was }, daten || {}, (this._u || {}).kurz && ["beginnen", "weiter", "zurueck", "lesen"].includes(was) ? { kurz: true } : {})).then((x) => (was === "uebersicht" ? x : umschreiben(entfalten(x)))); }
 
   _bauen() {
     this._gebaut = true;
@@ -664,7 +674,9 @@ class Einrichtung extends HTMLElement {
     let teil = null;
     try { if (!this._u || this._u.fehler) { if (stufe()) teil = sessionStorage.getItem(TEIL); } } catch (x) { /* dann vorn */ }
     let u = null;
+    const fertig = this._bereiten(!this._u);
     try { u = await this._ruf("uebersicht"); } catch (x) { /* unten */ }
+    if (u && !u.weg) await fertig;
     if (!this.isConnected) { this._abgehaengt = true; return; }   // ZAHNRAD_ZIEL_V1: schon woanders -- Adresse und angefangener Weg gehoeren der Seite, die jetzt offen ist
     if (u) {
       this._u = u.weg ? { haus: [], geraete: [], mehr: [], fehler: "Die DEWO Energiesteuerung ist gerade nicht geladen." } : u;
@@ -688,6 +700,27 @@ class Einrichtung extends HTMLElement {
       const n = teil && teil[0] === "=" ? this._u.haus.findIndex((h) => "=" + h.platz === teil) : -1;
       if (n >= 0) this._haus(n); else if (teil && !this._u.neu && !this._u.fehler) this._teil(teil); else this._leer();
     }
+  }
+
+  // BEREIT_V1: einmal beim \u00d6ffnen alle Sensoren durchsehen, mit Balken; danach bl\u00e4ttert man ohne Warten. Solange die Seite zu sehen ist, sieht sie alle halbe Minute nach, ob noch alles stimmt
+  async _bereiten(zeigen) {
+    clearInterval(this._bereitUhr);
+    this._bereitUhr = setInterval(() => { if (!this.isConnected) { clearInterval(this._bereitUhr); this._bereitUhr = null; } else if (document.visibilityState === "visible") this._ruf("bereit", { neu: true, takt: true }).catch(() => {}); }, BEREIT_MS);
+    const bis = Date.now() + 90000;
+    let b = null, fuell = null, neu = true;
+    try {
+      while ((neu || this.isConnected) && Date.now() < bis) {
+        b = await this._ruf("bereit", neu ? { neu } : {}); neu = false;
+        if (!b || b.fertig !== false || !zeigen) return;
+        if (!fuell && Date.now() > bis - 90000 + 400) {
+          const bk = el("div", "lade", fuell = el("i"));
+          bk.setAttribute("role", "progressbar"); bk.setAttribute("aria-label", "Einrichtung wird vorbereitet"); bk.setAttribute("aria-valuemin", "0"); bk.setAttribute("aria-valuemax", "100");
+          this._nav.replaceChildren(el("h2", "gr0", "Einrichtung wird vorbereitet"), bk, el("p", "", "Deine Sensoren werden einmal durchgesehen. Danach geht es ohne Warten weiter."));
+        }
+        if (fuell) { const p = Math.max(3, Math.round(b.anteil * 100)); fuell.style.width = p + "%"; fuell.parentElement.setAttribute("aria-valuenow", p); }
+        await new Promise((f) => setTimeout(f, 300));
+      }
+    } catch (x) { /* dann rechnet der Klick selbst */ }
   }
 
   _zuKachel(platz, geraet, voraus) {   // ZAHNRAD_ZIEL_V1 -> true, wenn der Teil (oder das Geraet) dieser Kachel offen ist; gibt es ihn hier nicht, bleibt es bei der Uebersicht
@@ -807,7 +840,8 @@ class Einrichtung extends HTMLElement {
     const zeile = (name, sub, z, wort, tun, x) => ({ name, sub, z, wort, tun: () => this._darf(tun), da: x });
     if (D.length || R.some((m) => ganzVon(m.id) === "autos")) W.push(zeile("Automatiken", D.length ? an + " von " + D.length + " an. Alle Schalter an einer Stelle" : "Noch schaltet die App nichts", null, "", () => this._teil("*autos"), da("*autos")));
     for (const [id, name] of GANZ) if (id && id !== "autos") { const L = R.filter((m) => ganzVon(m.id) === id); if (L.length) W.push(zeile(name, L.slice(0, 3).map((m) => KURZ[m.id] || ohneBild(m.text).replace(/\s*\([^)]*\)$/, "")).join(", "), U.ziele_neu && id === "regeln" ? "neu" : null, "nicht \u00fcbernommen", () => this._teil("*" + id), da("*" + id))); }
-    for (const m of R) if (ganzVon(m.id) === "" && !["uebernehmen", "anlage_teil"].includes(m.id)) W.push(this._punktZeile(m));
+    const Au = H.find(([g]) => g[0] === "auto")[1], zuAuto = Au.length > 0;
+    for (const m of R) if (ganzVon(m.id) === "" && !["uebernehmen", "anlage_teil"].includes(m.id)) (zuAuto && ZU_AUTO.includes(m.id) ? Au : W).push(this._punktZeile(m));
     { const O = ortVon(this._hass); W.push(zeile("Ort f\u00fcr Wetter und Sonne", O ? "Aus Home Assistant \u00fcbernommen" : "In Home Assistant ist keiner eingetragen", O ? null : "fehlt", "fehlt", () => this._teil("*ort"), da("*ort"))); }   // ORT_ZEIGEN_V1
     W.push(...E);
     V.push(zeile("Alles noch einmal durchgehen", U.fest ? "Nur zum Ansehen: \u00dcbernehmen kann die App hier nichts" : "Die ganze Einrichtung, mit deinen Antworten von heute", null, "", () => this._erst(), o.schluessel === "erst"));   // EIN_WEG_V1

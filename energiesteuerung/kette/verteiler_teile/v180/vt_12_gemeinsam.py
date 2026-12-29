@@ -154,9 +154,9 @@ def plan_uhr(E, ab, je_plan):
     """PLAN_FRIST_V1: stellt vor der Suche die Uhr fuer alle Teile. je_plan = so lange dauerte eben ein einzelner Plan auf diesem Rechner. Nach Suche und gemeinsamer Rechnung kommen noch gut zehn Plaene (Ladeziel,
     Anzeige, Geraete), ohne Akku vier, und das Schreiben (ein Teil dessen, was Laden und Lesen dauerten). Angemeldete Geraete und Autos brauchen eigene Suchen. Wirft nie: im Zweifel gelten die festen Grenzen."""
     try:
-        akku = kap_plan(E) > 0.0 and 'hausakku' not in (E.get('dinge_null') or ()); ger = auto = False
-        if akku and GEMEINSAM: ger = GEMEINSAM_GERAETE and any(_gem_anmelden(E)); auto = bool(E.get('evcc_autos')) and ga_an()
-        plan_uhr_stellen(ab, plan_frist(), je_plan * (12 if akku else 4) + 0.3 * (time.time() - ab) + 1.0, (GEM_AKKU_S if akku else 0.0) + (GEM_GER_ZEIT_S if ger else 0.0) + (8.0 if auto else 0.0), 1 + 2 * bool(ger) + bool(auto))
+        akku = kap_plan(E) > 0.0 and 'hausakku' not in (E.get('dinge_null') or ()); ger = auto = eigen = False
+        if akku and GEMEINSAM: ger = GEMEINSAM_GERAETE and any(_gem_anmelden(E)); auto = bool(E.get('evcc_autos')) and ga_an(); eigen = GEMEINSAM_FAHRPLAN and bool(_GEM_GEBER)   # FAHRPLAN_V1
+        plan_uhr_stellen(ab, plan_frist(), je_plan * (12 if akku else 4) + 0.3 * (time.time() - ab) + 1.0, (GEM_AKKU_S if akku else 0.0) + (GEM_GER_ZEIT_S if ger else 0.0) + (GEM_FAHRPLAN_S if eigen else 0.0) + (8.0 if auto else 0.0), 1 + 2 * bool(ger or eigen) + bool(ger and eigen) + bool(auto))
     except Exception:   # noqa: BLE001
         _PLAN_UHR.clear()
 
@@ -176,7 +176,8 @@ def plan_knapp(E, z, ordner, schreiben):
     p = os.path.join(ordner, 'rechenzeit.json')
     try:
         autos = ((E.get('_gem_auto') or {}).get('autos') or {}).values(); ohne = [w for w, x in (('die Autos', any(isinstance(a, dict) and a.get('grund') == GA_KEINE_ZEIT for a in autos)),
-                                                                                               ('die Haushaltsgeraete', 'RUECKFALL: Zeit' in str(E.get('_gem_geraete_status')))) if x]
+                                                                                               ('die Haushaltsgeraete', 'RUECKFALL: Zeit' in str(E.get('_gem_geraete_status'))),
+                                                                                               ('das Warmwasser', 'RUECKFALL: Zeit' in str((E.get('_gem_fahrplan') or {}).get('status')))) if x]
         try:
             with open(p, encoding='ascii') as fh: L = [bool(x) for x in json.load(fh)['knapp']][-(PLAN_KNAPP_MAL - 1):]
         except (OSError, ValueError, KeyError, TypeError): L = []
@@ -212,16 +213,16 @@ def gem_strom(E, out):
     return o
 
 
-def _gem_haus(E, out, dazu=None):
+def _gem_haus(E, out, dazu=None, W=None):
     """-> (Haus fuer basis/gemeinsam.py, was _Gem zum Uebersetzen braucht). dazu: {Schritt: kWh}, was Bausteine (vt_14) dort hoechstens zusaetzlich ziehen -- alle Grenzen, die an der Last
-    haengen, bekommen diesen Platz; ohne dazu steht hier Zahl fuer Zahl das Haus der Akkus allein"""
+    haengen, bekommen diesen Platz; ohne dazu steht hier Zahl fuer Zahl das Haus der Akkus allein. W: die Reihe hinter dem Plan, wenn sie schon feststeht"""
     R0 = out['R']; pr = [float(x) for x in out['preis']]; q = out['q']; jetzt = out.get('jetzt') or q[0]
     eta = float(E['eta']); kap = kap_plan(E); s0 = kap * float(E['soc_pct']) / 100.0; fl = float(out.get('floor_haus_kwh', out['floor_kwh'])); deckel = float(out['deckel_kwh'])
     pm = P['akku_p_max_kw']; em = P['akku_entlade_max_kw']; zyk = float(P['opt_zyklus_eur_kwh']) * 100.0; ak = E.get('anschluss_kw')
     if ak is not None:
         from basis import anschluss as _an
         ak = _an.plan_kw(ak)
-    W = _gem_wochenreihe(E, out, jetzt + dt.timedelta(days=GEM_TAGE)); K = N + len(W); dts = [DT_H] * N + [w[0] for w in W]
+    W = _gem_wochenreihe(E, out, jetzt + dt.timedelta(days=GEM_TAGE)) if W is None else W; K = N + len(W); dts = [DT_H] * N + [w[0] for w in W]
     L = _gem_liefer(E, out, jetzt, W)
     zl = [float((dazu or {}).get(k, 0.0)) for k in range(K)]
     aa = auto_am_akku(E); abw = set(out.get('_akku_wp') or ())
@@ -276,12 +277,12 @@ def _gem_rechnen(E, out):
     return _Gem(E, out, r, d).plan(), None
 
 
-def _gem_anschluss(E, haus, r, kern):
+def _gem_anschluss(E, haus, r, kern, danach=3.0, luecke=1e-4):
     """ANSCHLUSS_AKKU_V1 (Fund 24.12., Paket 52): ist eine Grenze am Hausanschluss eingetragen, hilft der Akku dort, wo das Haus sonst mehr zoege; ein Geraet, das vt_14 im Vertrauen darauf gelegt hat,
     stand sonst ohne ihn da. Mehr als die Grenze bleibt nur, was auch beide Akkus nicht tragen koennen. -> (Loesung, {Viertel: so viel kWh darf dort hoechstens aus dem Netz kommen})"""
     from basis import anschluss as _an
     g = _an.plan_kw(E['anschluss_last_kw']); K = len(haus['dt_h']); s = haus['strom']; zuviel = lambda o: sum(max(0.0, x - g * DT_H) for x in o['netz'][:N])
-    rechne = lambda s_: kern.loese(dict(haus, strom=s_), zeit_s=max(1.0, gem_rest(E, GEM_ZEIT_S, 3.0)), luecke_ct=GEM_LUECKE_CT, luecke=1e-4)
+    rechne = lambda s_: kern.loese(dict(haus, strom=s_), zeit_s=max(1.0, gem_rest(E, GEM_ZEIT_S, danach)), luecke_ct=GEM_LUECKE_CT, luecke=luecke)
     if zuviel(r) > 1e-3:   # erst: wie wenig geht es ueberhaupt? Danach ist das eine Grenze und kein Preis, sonst stuende er in jeder Begruendung
         w = rechne(dict(s, netz_weich_kw=[g] * N + [None] * (K - N), netz_weich_ct=GEM_GRENZE_CT))
         if w['status'] == 'OK' and zuviel(w) < zuviel(r) - 1e-3:

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.65.0 (App) mit der Integration 1.62.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.66.0 (App) mit der Integration 1.63.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -114,6 +114,10 @@ Nimm hier keine Thermostate an Heizk&ouml;rpern der Zentralheizung. Lass die App
 **Fronius Ohmpilot direkt:** auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Meldungen und Zug&auml;nge&ldquo; &rarr; &bdquo;Ohmpilot direkt verbinden&ldquo; tr&auml;gst du seine Adresse im Heimnetz ein. Danach siehst du
 Leistung, Temperatur und Energie. Gestellt wird erst, wenn du am Ger&auml;t &bdquo;Leistung stellen&ldquo; einschaltest **und** den Ohmpilot am Wechselrichter getrennt hast; solange noch jemand anders regelt, liest die App nur.
 Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App bleibt er aus. L&auml;sst sich der letzte Wert nicht auf 0 stellen, meldet Home Assistant das.
+
+**Heizstab, den der Wechselrichter regelt:** soll der Wechselrichter den Heizstab weiter regeln, l&auml;sst du &bdquo;Leistung stellen&ldquo; aus und den Ohmpilot am Wechselrichter verbunden. Unter
+&bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; w&auml;hlst du dann &bdquo;Heizstab, den der Wechselrichter regelt &ndash; die App sperrt nur&ldquo;. Die App sperrt ihn, solange Auto oder W&auml;rmepumpe den Sonnenstrom brauchen, und gibt ihn danach
+wieder frei. Beim direkt verbundenen Ohmpilot nimmst du daf&uuml;r seinen Schalter **&bdquo;Heizen erlaubt&ldquo;**, bei anderen Reglern einen eigenen Schalter. Bis du das Ger&auml;t anlegst und einschaltest, fasst die App ihn nicht an.
 
 **Heizkurve:** die Einrichtung fragt, ob die Steuerung die Heizkurve deiner Heizung verschieben darf (so holt sie Sonnenstrom als W&auml;rme
 ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
@@ -303,6 +307,8 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
   Fragezeichen: Gerade fehlt der Messwert oder er ist zu alt. Ohne Zeichen: Die App zeigt das Ger&auml;t nur, sie steuert es nicht.
 - **Alles Eingeplante:** Was die App einplant, steht von selbst als Balken da, auch bei Ger&auml;ten, die du sp&auml;ter hinzuf&uuml;gst.
 - **Zu einer Uhrzeit nachsehen:** Zieh die senkrechte Linie, im Diagramm oder auf den Zeilen der Ger&auml;te. Die Uhrzeit bleibt beim Scrollen oben stehen.
+- **Fr&uuml;here Tage im Diagramm:** Mit den Pfeilen oder &uuml;ber den Kalender siehst du jeden vergangenen Tag, so weit Home Assistant Werte aufhebt. Gestrichelt liegt daneben, was am Tag davor an Sonnenstrom vorhergesagt war, dazu beide Summen des Tages.
+- **Linien ausblenden:** Tippe in der Legende auf einen Namen, dann verschwindet seine Fl&auml;che oder Linie. Noch einmal tippen, und sie ist wieder da.
 - **Ger&auml;t antippen:** Dann stehen dort zuletzt, jetzt und geplant, mit dem Grund, und die Kn&ouml;pfe zum Bedienen.
 - **Haushaltsger&auml;te:** Wartet eines auf seinen Start, steht in seiner Zeile, von wann bis wann es geplant ist. Bei &bdquo;Nur empfehlen&ldquo; steht dort die beste Startzeit.
 - **&bdquo;Automatik aus&ldquo;:** Das Ger&auml;t ist angelegt, aber nicht eingeschaltet. Die App schaltet dort nichts.
@@ -472,6 +478,8 @@ Am Ende der Einrichtung und sp&auml;ter unter Konfigurieren &rarr; **&bdquo;&#12
 - **Ruhezeiten der W&auml;rmepumpe:** etwa &bdquo;22:00-06:00&ldquo;, wenn man sie nachts h&ouml;rt. Mehrere Zeiten trennst du mit Komma. In dieser Zeit plant die App keinen Lauf, und ein laufender endet; sie heizt
   vorher so weit wie m&ouml;glich vor und beginnt gleich danach wieder. Am Tag m&uuml;ssen mindestens 4 Stunden am St&uuml;ck frei bleiben. Ganz abschalten kann die App deine W&auml;rmepumpe nicht in jedem Haus:
   nicht &uuml;ber evcc, nicht ohne Pufferspeicher, nicht ohne eigenen Schalter oder Kontakt zum Sperren und nicht, wenn sie Netzstrom f&uuml;r den Grundbedarf nehmen darf. Dann sagt es die Seite, und du stellst die Ruhezeit auch an der W&auml;rmepumpe selbst ein.
+- **Heizpause im Haus:** Schaltet deine Heizungsregelung die Heizung im Haus zu festen Zeiten ganz ab, tr&auml;gst du die Zeit ein, etwa &bdquo;22:00-05:00&ldquo;. Der Plan wei&szlig; dann, wann das Haus W&auml;rme aus dem Pufferspeicher holt.
+  Die App schaltet hier nichts. Lass das Feld leer, wenn die Heizung nachts nur weniger heizt oder bei Frost durchl&auml;uft.
 
 Unter Konfigurieren nennt die Seite dazu, was bei den Zielen und Einstellungen gilt. Leerst du dort ein Feld, gilt wieder der &uuml;bliche Wert. Gibt es
 keinen, f&auml;llt die Angabe weg. Hast du sie schon bei der Einrichtung gemacht, sagt die Seite, wo du sie wegnimmst.
@@ -529,6 +537,10 @@ Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr;
 Meldet Home Assistant den Ladestand auch unterwegs, zum Beispiel &uuml;ber die Integration des Herstellers, w&auml;hlst du hier je Auto den Sensor in Prozent. L&auml;sst du das Feld leer, bleibt es beim letzten bekannten Stand. Am Planen und Laden &auml;ndert sich dadurch nichts.
 
 Steht in evcc etwas als Fahrzeug, das kein Auto ist, zum Beispiel ein M&auml;hroboter oder ein Akku, schaltest du dort **&bdquo;Das ist kein Auto&ldquo;** ein. Die App plant es dann nicht mehr als Auto und zeigt es bei den Autos nur, solange es angesteckt ist. evcc l&auml;dt es weiter wie bisher. Die Wahl kannst du jederzeit zur&uuml;cknehmen.
+
+## Ladepunkte
+
+Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Autos und Laden&ldquo; &rarr; **&bdquo;Ladepunkte&ldquo;** &ndash; freiwillig, und nur zu sehen, wenn evcc mehrere Ladepunkte kennt. Angehakt sind die, die die App zeigt und plant. Nimm den Haken bei denen weg, die du hier nicht brauchst, zum Beispiel bei einer zweiten Wallbox f&uuml;r G&auml;ste. Du kannst sie jederzeit wieder dazunehmen. Geladen wird &uuml;berall weiter wie bisher.
 
 ## Wann die Autos fahren
 

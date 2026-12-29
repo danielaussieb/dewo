@@ -76,7 +76,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V20'   # V20 (Paket 66, 28.12.2026): KEIN_AUTO_V1 und LADE_KW_V1, die gemessene Ladeleistung je Ladepunkt. V19 (Paket 65, 27.12.2026): AKKU_ORT_V1 (steckt der Hausakku im Wert der Wechselrichter?), BILANZ_V1 (keine 0 W, wenn gemessene Geraete ziehen). V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V21'   # V21 (Paket 67, 29.12.2026): abgewaehlte Ladepunkte zaehlen nicht zum Haus (LADEPUNKT_WAHL_V1). V20 (Paket 66, 28.12.2026): KEIN_AUTO_V1 und LADE_KW_V1, die gemessene Ladeleistung je Ladepunkt. V19 (Paket 65, 27.12.2026): AKKU_ORT_V1 (steckt der Hausakku im Wert der Wechselrichter?), BILANZ_V1 (keine 0 W, wenn gemessene Geraete ziehen). V18 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto fuer die Anzeige). V17 (Paket 51, 24.12.2026): MESSUNG_KW_V1 (der Zaehler eines Geraets darf in kW messen). V16 (Paket 49, 24.12.2026): GERAET_KEIN_AUTO_V1 (ein Heizstab an evcc wird nicht zweimal abgezogen). V15 (Paket 48, 24.12.2026): ZWEI_WR_V1 (jeder Wechselrichter in seiner Einheit). WEITERE_LADEPUNKTE_V1. V13 MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -436,7 +436,7 @@ def ladepunkte_lesen(state):
     if not isinstance(lps, list):
         raise ValueError('evcc ohne Ladepunkte')
     out = []
-    for i, x in enumerate(x for x in lps if isinstance(x, dict) and not x.get('chargerFeatureHeating') and not (_GERAET_KEIN_AUTO and x.get('chargerFeatureIntegratedDevice'))):
+    for i, x in enumerate(x for x in lps if isinstance(x, dict) and not x.get('chargerFeatureHeating') and not (_GERAET_KEIN_AUTO and x.get('chargerFeatureIntegratedDevice') and not x.get('esAus'))):   # LADEPUNKT_WAHL_V1: abgewaehlt heisst nicht gezeigt und nicht geplant; was dort laedt, ist trotzdem nicht der Verbrauch des Hauses
         w = x.get('chargePower')
         gut = isinstance(w, (int, float)) and not isinstance(w, bool) and abs(w) < 100000.0   # NaN faellt auch heraus
         out.append({'titel': str(x.get('title') or 'Ladepunkt %d' % (i + 1))[:40], 'slug': _slug(x.get('title')), 'w': max(0.0, float(w)) if gut else None,
@@ -543,10 +543,12 @@ def autos_aus(state, rolle, alt, jetzt):
     F = st.get('vehicles') if isinstance(st.get('vehicles'), dict) else {}
     mind = lambda k: (zahl(F[k].get('minSoc'), 0, 100) or 0.0) if isinstance(F.get(k), dict) else None   # Mindestladung (FAHRTAG_V1); evcc laesst das Feld weg, wenn keine eingestellt ist
     vor = {a['id']: a for a in alt if isinstance(a, dict) and isinstance(a.get('id'), str) and a['id']}
-    L = [x for x in st['loadpoints'] if isinstance(x, dict) and not x.get('chargerFeatureHeating') and not x.get('chargerFeatureIntegratedDevice')]
+    L = [x for x in st['loadpoints'] if isinstance(x, dict) and not x.get('chargerFeatureHeating') and (x.get('esAus') or not x.get('chargerFeatureIntegratedDevice'))]
     meiner = [len(L) == 1 or str(rolle) in _zaehler_namen(rolle, _slug(x.get('title'))) for x in L]
     out = []
     for i, x in enumerate(L):
+        if x.get('esAus') and not (x.get('connected') is True and x.get('vehicleName') in F):   # LADEPUNKT_WAHL_V1: dort nennt die Seite nur ein Auto, das evcc kennt; es hiesse sonst "nicht angesteckt"
+            continue
         g = x.get('esGeraet')
         if isinstance(g, dict):   # KEIN_AUTO_V1: kein Auto, aber es haengt gerade an der Wallbox, und die Kachel soll es beim Namen nennen
             out.append({'id': str(g.get('id')), 'name': text(g.get('name')) or 'Ger\u00e4t', 'soc': None, 'stand': None, 'angesteckt': True, 'laedt': g.get('laedt') is True, 'w': zahl(g.get('w'), 0, 100000), 'rest_kwh': None,
@@ -571,6 +573,13 @@ def autos_aus(state, rolle, alt, jetzt):
     return out[:AUTOS_MAX]
 
 
+def ladepunkte_wahl(state, rolle):
+    """LADEPUNKT_WAHL_V1: -> [{titel, rolle, aus}] der Ladepunkte, unter denen die Einrichtung waehlen laesst (rolle wie in autos_aus: None, wenn keiner sicher der Wallbox der App ist)."""
+    L = [x for x in state.get('result', state)['loadpoints'] if isinstance(x, dict) and not x.get('chargerFeatureHeating') and (x.get('esAus') or not x.get('chargerFeatureIntegratedDevice'))]
+    M = [len(L) == 1 or str(rolle) in _zaehler_namen(rolle, _slug(x.get('title'))) for x in L]
+    return [{'titel': str(x.get('title') or ''), 'rolle': m if any(M) else None, 'aus': x.get('esAus') is True} for x, m in zip(L, M)][:AUTOS_MAX]
+
+
 def autos_merken(state, rolle, ordner=None, jetzt=None):
     """autos_aus -> autos.json (nur Anzeige: jeder Fehler laesst die Grundlast unberuehrt)."""
     if not _AUTOS:
@@ -580,7 +589,7 @@ def autos_merken(state, rolle, ordner=None, jetzt=None):
         A = autos_aus(state, rolle, autos_lesen(ordner).get('autos') or [], t)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p + '.neu', 'w', encoding='ascii') as f:
-            f.write(json.dumps({'stand': t, 'autos': A}) + '\n')
+            f.write(json.dumps({'stand': t, 'autos': A, 'ladepunkte': ladepunkte_wahl(state, rolle)}) + '\n')
         os.replace(p + '.neu', p)
     except Exception:
         pass
@@ -1371,6 +1380,13 @@ def selbsttest():
         hk_.append([(x['titel'], x['entity']) for x in ladepunkte_gemerkt(tk_)])
     ck(hk_ == [[('Garten', 'sensor.evcc_garten_charge_power')]] * 3 and lk_([ge_('X', 150), ge_('Y', 300)])['attributes']['geraet_w'] == 450.0 and [_wert_w(w_) for w_ in (float('nan'), 1e9, True, '5', None, 7)] == [0.0] * 5 + [7.0], 'KEIN_AUTO_V1: gemerkte Ladepunkte wechseln nicht, mehrere Geraete zaehlen zusammen, Unsinn zaehlt 0')
     ck([(x['name'], x['angesteckt'], x['w'], x['rolle'], x.get('kein_auto')) for x in au_] == [('Roboter', True, 150.0, True, True), ('Kombi', True, 11000.0, False, None)], 'KEIN_AUTO_V1: die Seite erfaehrt, was an der Wallbox haengt (%s)' % au_)
+    # LADEPUNKT_WAHL_V1
+    ab_ = lambda t_, w_, **k: lp_(t_, w_, **dict({'esAus': True, 'chargerFeatureIntegratedDevice': True}, **k))
+    ck([rk_([lp_('Einfahrt', 0), ab_('Garage', 11000)], '11600', '0'), rk_([lp_('Einfahrt', 11000), ab_('Garage', 0)], '11600', '11'), rk_([lp_('Einfahrt', 0), ab_('Garage', 11000, chargerFeatureHeating=True)], '11600', '0')] == [600, 600, 11600], 'LADEPUNKT_WAHL_V1: was an einem abgewaehlten Ladepunkt laedt, zaehlt nicht zum Haus')
+    sa_ = {'loadpoints': [lp_('Einfahrt', 0, connected=False, vehicleName=''), ab_('Garage', 11000, connected=True, vehicleName='a1'), ab_('Hof', 9, connected=True, vehicleName=''), lp_('WP', 5, chargerFeatureHeating=True)], 'vehicles': {'a1': {'title': 'Kombi'}, 'a2': {'title': 'Zwei'}}}
+    ra_ = 'sensor.evcc_einfahrt_charge_power'; ck([(x['name'], x['angesteckt'], x['rolle']) for x in autos_aus(sa_, ra_, [], 'T')] == [('Kombi', True, False), ('Zwei', False, False)], 'LADEPUNKT_WAHL_V1: ein bekanntes Auto steht dort als angesteckt, ein unbekanntes nicht')
+    tw_ = tempfile.mkdtemp(); autos_merken(sa_, ra_, tw_); ck([(x['titel'], x['aus']) for x in autos_lesen(tw_).get('ladepunkte') or ()] == [('Einfahrt', False), ('Garage', True), ('Hof', True)], 'LADEPUNKT_WAHL_V1: die Ladepunkte stehen in autos.json')
+    ck([ladepunkte_wahl(sa_, r_) for r_ in (ra_, 'sensor.x')] == [[{'titel': t_, 'rolle': b_, 'aus': a_} for t_, b_, a_ in (('Einfahrt', e_, False), ('Garage', f_, True), ('Hof', f_, True))] for e_, f_ in ((True, False), (None, None))], 'LADEPUNKT_WAHL_V1: die Einrichtung kennt auch die abgewaehlten')
     a14 = les14(None); ck(a14 == {'state': 'AUSFALL', 'attributes': {'summe_w': None}} and les14([H_, lp_('Garage 2', None)])['attributes'] == {'summe_w': None}, 'V14 schweigt evcc oder ein Ladepunkt, ist es bei mehreren ein Ausfall')
     ck(les14([H_, G_], rolle=e14 + '_2') == z14 and gem14() == [g14], 'V14 traegt nur die Rolle eine Nummer am Ende, findet sich der andere Zaehler ohne %s' % gem14())
     ck(les14([H_, lp_('S\xfcd', 5)]) and gem14() == ['sensor.evcc_sud_charge_power'], 'V14 Umlaut im Titel')

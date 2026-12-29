@@ -295,6 +295,31 @@ def _gt_heizstab(E, out, a, g):
     return _gt_zeile(out, 'gern', ('Plan: jetzt %.1f kW f\u00fcr den Heizstab' % kw) if kw >= 0.05 else 'Plan: nimmt, was sonst eingespeist w\u00fcrde')
 
 
+def _gt_auto_sonne(out, k, g=None):
+    """HEIZSTAB_FREIGABE_V1: naehme der Heizstab (g.leistung.w) im Viertel k einem Auto die Sonne weg? Rein. Die Ladeleistung jetzt ist gemessen und faellt, sobald der Heizstab mitzieht;
+    darum zaehlt, was das Auto nehmen koennte (auto_info.pmax_q), und ob es jetzt oder in der naechsten halben Stunde mit Sonne laden soll (ab 0,5 kW). Bleibt daneben genug fuer den
+    Heizstab, darf er; reicht die Sonne nicht einmal fuer den Ladestart (pmin_q), auch."""
+    R = out['R']; an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}; info = out.get('auto_info') or {}
+    x = lambda L, i=k: float(L[i]) * 4.0 if L and i < len(L) else 0.0   # noqa: E731
+    w = ((g or {}).get('leistung') or {}).get('w'); w = max([v for v in (w if isinstance(w, list) else [w]) if isinstance(v, (int, float))] or [3000]) / 1000.0
+    av = R.get('auto_pv') or []; jetzt = x(av)
+    if max(x(av, i) for i in range(k, k + 3)) < 0.5: return False
+    rest = x(an.get('heizstab_kwh')) if x(an.get('viertel')) else x(R.get('ohm')) + x(R.get('export'))   # die Waermepumpe hat ihren Teil schon
+    frei = jetzt + rest
+    if jetzt < 0.5 and frei < max(0.5, float(info.get('pmin_q') or 0.0) * 4.0): return False
+    return frei - max(jetzt, min(frei, float(info.get('pmax_q') or 0.0) * 4.0)) < w
+
+
+def _gt_heizstab_frei(E, out, a, g):
+    """HEIZSTAB_FREIGABE_V1 (Paket 67): Vorlage heizstab_freigabe -- der Wechselrichter (oder ein eigener Regler) gibt dem Heizstab, was sonst eingespeist wuerde; die App gibt nur frei oder sperrt.
+    aus wie _gt_heizstab (Waermepumpe zuerst), dazu solange ein Auto mit Sonne laedt: evcc sieht nur, was ins Netz geht, und bekaeme neben ihm nichts (Rang: Auto vor Heizstab). Den Akku bedient
+    der Wechselrichter selbst zuerst, und eine laufende Waermepumpe hat ihren Strom schon: dann bliebe beim Sperren nur Einspeisung uebrig."""
+    z = _gt_heizstab(E, out, a, g)
+    if z['wort'] == 'aus': return z
+    if _gt_auto_sonne(out, 0, g): return _gt_zeile(out, 'aus', 'Plan: der \u00dcberschuss geht jetzt ins Auto', {'grund': 'Auto zuerst'})
+    return _gt_zeile(out, 'gern', 'Plan: nimmt, was sonst eingespeist w\u00fcrde')
+
+
 def _gt_ein_w(g):
     """UEBERSCHUSS_V1: ab so viel Watt Ueberschuss darf dieses Geraet laufen (erste Schwelle; ohne Schwelle die eigene Leistung) oder None. Rein."""
     ue = ((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')
@@ -534,7 +559,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         L = ww.geraete(_VT_ANLAGE)
         if not L:
             return
-        E['wasser'] = {}; heim = heim or HOME; E.pop('wasser_ein', None)
+        E['wasser'] = {}; heim = heim or HOME; E.pop('wasser_ein', None); gem_geber_weg('wasser')
         Z = {}
         for e_ in sorted(set(x_ for d_ in L for x_ in d_['messung'] + d_['kontakte'] + [d_['fuehler'], d_['hoch'].get('entity') if isinstance(d_['hoch'], dict) else None] if x_)):
             try:
@@ -547,11 +572,15 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             wf_, frisch = {}, False
         E0 = dict(E, auto_frei_kwh=0.0, **({'wf_weit_tage': wf_.get('weit_tage')} if frisch else {}))
         o_ = plane(E0, jetzt); r_ = o_['R']; ev_ = float(P.get('einspeisung_eur') or 0.0)
-        S = ww.schritte(o_['q'], ww.grenzpreise(o_['preis'], r_['netz'], r_['export'], ev_), r_['export'], weitblick(E0, o_, jetzt).get('tage'), TZ)
-        ww.mengen_dazu(S, o_['preis'], r_['netz'], r_['export'], ev_)   # AKKU_MENGE_V1: der Preis, den der Mensch liest
+        la_ = [a_ if n_ <= 1e-4 else 0.0 for a_, n_ in zip(r_['akku_ein'], r_['netz'])]   # SONNE_VOR_AKKU_V1: was die Sonne gerade in den Akku laedt
+        frei_ = [x_ + o__ for x_, o__ in zip(r_['export'], r_.get('ohm') or [0.0] * len(r_['export']))]   # HEIZSTAB_FREI_V1: was der Heizstab verheizt, ist Sonne, die noch da ist (wie in vt_02); der Akku kaeme sonst davor
+        g_ = lambda **k_: ww.grenzpreise(o_['preis'], r_['netz'], frei_, ev_, **k_)
+        S = ww.schritte(o_['q'], g_(laden=la_, eta=float(E.get('eta') or 1.0), kwh=sum(d_['kw'] for d_ in L) * 0.25), frei_, weitblick(E0, o_, jetzt).get('tage'), TZ)
+        ww.sonne_dazu(S, g_(), la_)
+        ww.mengen_dazu(S, o_['preis'], r_['netz'], frei_, ev_)   # AKKU_MENGE_V1: der Preis, den der Mensch liest
         if o_.get('einsp') is not None:   # EINSPEISE_WERT_V1, wie stromheizung_einplanen
             kwh_ = sum(d_['kw'] for d_ in L) * 0.25
-            for k_, x_ in enumerate(r_['export']):
+            for k_, x_ in enumerate(frei_):   # HEIZSTAB_FREI_V1: auch hier mit dem Anteil des Heizstabs
                 n_ = min(max(0.0, float(x_)), kwh_)
                 if n_ > 1e-6:
                     S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
@@ -560,18 +589,34 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import stromheizung as _sh
             S = _sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
         m_ = ww.merker_lesen(heim); E['wasser_ein'] = dict(ww.eingaenge(L, Z, m_, E.get('zusatz_last')), zeigt=_gt_nur_zeigen())   # MIT_APP_V1: was die Rechnung hier wusste, fuer basis/mitapp.py
-        A, M = ww.rechnen(L, Z, m_, jetzt, S, ev_, len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), lambda e_, ab_: _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt), zeigen=_gt_nur_zeigen(), ohne=E.get('last_ohne'))
-        zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
-        for a_ in A.values():
-            for t_, x_ in zip(qe, a_.get('last') or []):
-                if x_ > 0:
-                    zus[t_] = zus.get(t_, 0.0) + x_
-        E['zusatz_last'] = zus
+        lagen_ = []; gelesen_ = {}; weg_ = _gt_weg(E, jetzt); zeigt_ = _gt_nur_zeigen(); scharf_ = {d_['stellweg']: bool(_ss_scharf(d_['stellweg'])) for d_ in L}; ohne_ = E.get('last_ohne')
+        def verlauf_(e_, ab_):   # je Plan nur einmal aus Home Assistant
+            if (e_, ab_) not in gelesen_: gelesen_[e_, ab_] = _gt_wasser_verlauf(ha, Z, e_, ab_, jetzt)
+            return gelesen_[e_, ab_]
+        rechne_ = lambda **k_: ww.rechnen(L, Z, m_, jetzt, S, ev_, len(o_['q']), scharf_.get, weg_, verlauf_, zeigen=zeigt_, ohne=ohne_, **k_)
+        A, M = rechne_(lagen=lagen_)
+        vor_ = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
+        def status_(A, wie=''):
+            fehl_ = [a_['fehler'] for a_ in A.values() if a_.get('fehler')]
+            return 'FEHLER: %s' % fehl_[0] if fehl_ else 'OK: %d Ger\u00e4te, %.1f kWh in 48 h%s' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()), wie)
+        def dazu_(A):
+            zus = dict(vor_)
+            for a_ in A.values():
+                for t_, x_ in zip(qe, a_.get('last') or []):
+                    if x_ > 0:
+                        zus[t_] = zus.get(t_, 0.0) + x_
+            return zus
+        def waehlen_(wahl):   # FAHRPLAN_V1: die gemeinsame Rechnung (vt_16) hat gewaehlt -> was in E kommt, was danach zu merken ist
+            l_ = []; A1, M1 = rechne_(wahl={i_: p_['u'] for i_, p_ in wahl.items()}, lagen=l_); war_ = {x_['id']: x_['plan']['verboten'] for x_ in lagen_}
+            if any(x_['plan']['verboten'] > war_.get(x_['id'], 0.0) + 0.02 for x_ in l_): return None   # OHNE_NETZ_V1: ein Geraet vor ihm in der Reihe naehme ihm die Sonne, und es zoege Strom aus dem Netz
+            return {'zusatz_last': dazu_(A1), 'wasser': dict((a_['stellweg'], a_) for a_ in A1.values()), 'wasser_status': status_(A1, ' . gemeinsam')}, M1
+        E['zusatz_last'] = dazu_(A)
         E['wasser'] = dict((a_['stellweg'], a_) for a_ in A.values())
-        fehl_ = [a_['fehler'] for a_ in A.values() if a_.get('fehler')]
-        E['wasser_status'] = 'FEHLER: %s' % fehl_[0] if fehl_ else 'OK: %d Ger\u00e4te, %.1f kWh in 48 h' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()))
-        if schreiben:
-            ww.merker_schreiben(heim, {'fassung': ww.FASSUNG, 'dinge': M})
+        E['wasser_status'] = status_(A)
+        merken_ = lambda M_: ww.merker_schreiben(heim, {'fassung': ww.FASSUNG, 'dinge': M_}) if schreiben else None
+        merken_(M)
+        if lagen_:   # was die anderen Geraete ziehen, bleibt; der Strom dieser hier kommt aus dem gewaehlten Plan
+            gem_geber_melden('wasser', jetzt, S, [{'name': x_['id'], 'kw': x_['kw'], 'plan': x_['plan'], 'antwort': (lambda pr_, x_=x_: ww.fahrplan(x_, pr_))} for x_ in lagen_], vor_ if len(lagen_) == len(L) else dazu_({i_: a_ for i_, a_ in A.items() if str(i_) not in {x_['id'] for x_ in lagen_}}), E['zusatz_last'], waehlen_, merken_)
     except Exception as e_:
         E['wasser_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
 
@@ -1352,7 +1397,7 @@ def _gt_frei(E, out, a, g):
     return _gt_zeile(out, 'frei', 'Vorlage %s: keine Regel des Planers (Bau 1)' % g.get('vorlage'))
 
 
-_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab,
+_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab, 'heizstab_freigabe': _gt_heizstab_frei,
              'eigener_schalter': _gt_ueberschuss, 'pool_entfeuchter': _gt_ueberschuss,   # UEBERSCHUSS_V1
              'wasser': _gt_wasser,   # WARMWASSER_PLAN_V1: kein Name einer Vorlage, sondern jedes Geraet mit Block wasser
              'nachtspeicher': _gt_stromheizung, 'stromheizung_raum': _gt_stromheizung, 'stromheizung_thermostat': _gt_stromheizung}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage

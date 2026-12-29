@@ -66,6 +66,26 @@ const NEU_NACH_FEHLER = [5000, 15000, 45000, 60000];   // nach einem Fehler glei
 const VERLAUF_GILT = 1800000;        // STAND_BLEIBT_V1: so lange ist ein stehen gebliebener Verlauf nur ein Hinweis, danach ein Fehler
 const LUECKE = 20 * 60000;           // Messluecke > 20 min: Linie bricht ab
 const LIVE_MAX = 120;
+// TAGE_BLAETTERN_V1 (Wunsch vom Nutzer 28.12.2026): ein vergangener Kalendertag statt "jetzt". Geladen wird er erst beim Blaettern, immer nur dieser eine; solange die Seite offen ist, bleibt er da.
+const TAGE_MERKEN = 20;
+const TAG_FERTIG_MS = 30 * 60000;    // so lange nach Mitternacht rechnet Home Assistant noch an den letzten Abschnitten
+const BLAETTER_WARTE_MS = 200;
+const DECKUNG = 0.95;                // fehlt mehr vom Tag, steht keine Summe da
+const AUS_MERKER = "energiesteuerung.zeitstrahl.aus";   // LEGENDE_SCHALTET_V1: was auf diesem Geraet ausgeblendet ist
+const MIT_AUS = { netzladen: "netz", einspeisung: "pv" };   // haengt im Bild an der anderen Flaeche und geht mit ihr
+const MONAT = ["Januar", "Februar", "M\u00e4rz", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const TAG_GANZ = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+function tagAb(t, plus) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (plus || 0)).getTime(); }   // Mitternacht, auch bei Zeitumstellung
+function stundeAb(t) { const o = t - new Date(t).getTimezoneOffset() * 60000; return t - (((o % 3600000) + 3600000) % 3600000); }   // Beginn der Ortsstunde: es gibt Orte mit halben Stunden, und die Vorhersage zaehlt Ortsstunden
+export function dauerWort(min) { const m = Math.round(min), h = Math.floor(m / 60); return !h ? m + " min" : m % 60 ? h + " h " + (m % 60) + " min" : h + " h"; }
+// PV_RUECKBLICK_V1: Summe der Vorhersage ueber den Tag; NaN, sobald eine Stunde fehlt, in der die Sonne haette scheinen koennen (davor und danach nicht beide 0)
+export function vorSumme(vor, T0, T1) {
+  const w = [];
+  for (let t = T0; t < T1; t += 3600000) w.push(vor.has(t) ? vor.get(t) : NaN);
+  if (!w.some((v) => isFinite(v))) return NaN;
+  const nah = (i, r) => { while (i >= 0 && i < w.length && !isFinite(w[i])) i += r; return i >= 0 && i < w.length ? w[i] : 0; };
+  return w.every((v, i) => isFinite(v) || (nah(i, -1) === 0 && nah(i, 1) === 0)) ? w.reduce((a, v) => a + (isFinite(v) ? v : 0), 0) : NaN;
+}
 const PLAN_NULL = "kein Plan geliefert";
 // FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
 function fehlerText(e) {
@@ -92,6 +112,7 @@ const REIHEN = [
   { name: "heizstab", titel: "Heizstab", spur: "strom", art: "flaeche", stapel: 5, ziel: "kW", platz: "heizstab", rollen: [["heizstab.w"]] },   // HEIZSTAB_SPUR_V1
   { name: "netz", titel: "aus dem Netz", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, rollen: [["netz.w"]] },   // NETZ_UNTEN_V1
   { name: "netzladen", titel: "davon in den Akku", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, platz: "hausakku", abgeleitet: "netzladen" },   // STROM_STAPEL_V1
+  { name: "vorhersage", titel: "vorhergesagt", spur: "strom", art: "linie", ziel: "kW", platz: ["pv","pv_zusatzakku"], abgeleitet: "vorhersage" },   // PV_RUECKBLICK_V1: was der Plan 24 h vorher erwartet hatte
   { name: "einspeisung", titel: "eingespeist", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, platz: ["pv", "pv_zusatzakku", "hausakku"], abgeleitet: "einspeisung" },   // EINSPEISUNG_V1
   { name: "akku", titel: "Akku", spur: "akku", art: "linie", ziel: "%", platz: "hausakku", rollen: [["akku.soc"]] },
   { name: "puffer", titel: "Puffer", spur: "puffer", art: "linie", ziel: null, platz: "puffer",
@@ -129,7 +150,7 @@ function netzLaedt(netz, akku) {
   return v >= KLEIN_KW ? v : 0;
 }
 // Farben auf Farbfehlsichtigkeit geprueft (Nachbarn im Stapel); die Bedeutung steht zusaetzlich als Form (Linie, Flaeche, Schraffur) oder Wort.
-const FARBE = {
+const FARBE = { vorhersage: "#c026a8",
   pv: "#f2b233", pv_linie: "#d99a00", haus: "#1f6fb2", geraete: "#d987b4", wp: "#7a5195", auto: "#1899a8", heizstab: "#a8481c", netz: "#d9622b", netzladen: "#d9622b", einspeisung: "#8a6d1a",
   akku: "#1c7a55", puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#7a5195", wp_frei: "#7a5195", solar: "#f2b233", holz: "#9c6b30",
   hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", warmwasser: "#3f7cac", extra: "#868e96",
@@ -277,6 +298,16 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._breite = 0;
     this._takt = null;
     this._ro = null;
+    this._tag = null;          // TAGE_BLAETTERN_V1: {T0, T1, roh, quelle, vor, ...} oder null (= jetzt)
+    this._fort = null;         // was "jetzt" zeigt, solange ein Tag offen ist
+    this._tage = new Map();
+    this._tagNr = 0;
+    this._tagLaedt = NaN;      // Beginn des Tages, der gerade geladen wird
+    this._tagFehler = "";
+    this._vor = new Map();     // PV_RUECKBLICK_V1: Beginn der Stunde (ms) -> kWh
+    this._vorStunde = 0;
+    this._aus = new Set();
+    try { for (const n of JSON.parse(window.localStorage.getItem(AUS_MERKER) || "[]")) this._aus.add(String(n)); } catch (e) { /* ohne Speicher gilt es bis zum Neuladen */ }
     this._zeigt = null;        // ABLESE_LEISTE_V1: {t (Zeigerlage ms), fest} oder null (= jetzt)
     this._sichtbar = () => { if (!document.hidden) this._pruefeAbruf(); };
     this._aussen = (e) => {   // ABLESE_LEISTE_V1: ein Tipp/Klick ausserhalb des Bildes und der Leiste loest den festen Zeitpunkt
@@ -293,7 +324,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
 
   // ---- Eigenschaften ----
-  set anzeige(a) { this._anzeige = a || null; this._aufloesen(); this._neueIds(); this._planEinhaengen(); this._pruefeAbruf(); this._zeichnen(); }
+  set anzeige(a) {
+    this._anzeige = a || null; this._aufloesen(); this._neueIds(); this._planEinhaengen(); this._pruefeAbruf(); this._zeichnen();
+    if (this._tag && this._ids().some((id) => this._quelleId[id] === undefined)) { this._tage.clear(); this._zuTag(isFinite(this._tagLaedt) ? this._tagLaedt : this._tag.T0); }
+  }
   get anzeige() { return this._anzeige; }
   set hass(h) {
     const erstes = !this._hass;
@@ -315,6 +349,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     try { k = JSON.stringify(neu); } catch (e) { k = null; }
     if (k !== null && k === this._planKey) return;
     this._planKey = k;
+    if (this._tag) { this._fort.plan = neu; return; }   // er gilt fuer "jetzt"; der Tag davor bleibt stehen
     this._plan = neu; this._planEinhaengen(); this._zeichnen();
   }
   get plan() { return this._plan; }
@@ -405,7 +440,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .zl .grund { font-size: 12px; line-height: 15px; color: var(--secondary-text-color); }
       .zl i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; box-sizing: border-box; flex: none; }
       .zl .sz { display: flex; align-items: center; height: 17px; white-space: nowrap; }
-      .zl .sz .wo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .zl .sz .wo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 4px; }
+      .zl .sz .wo .na { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       .zl .sz .za { flex: none; font-variant-numeric: tabular-nums; }
       .zl .sz.null { color: var(--secondary-text-color); }
       .zl.bz { padding-left: 26px; display: flex; gap: 6px; line-height: 18px; white-space: nowrap; }
@@ -432,9 +468,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .zl .heizen .wann { font-weight: 400; margin-left: 1px; white-space: pre; }
       .schmal .zl .heizen .wann { display: none; }
       .schmal .zl .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-left: -22px; font-size: 12px; }
-      .schmal .zl .sz { height: 16px; }
+      .schmal .zl .sz { height: 24px; }
       .schmal .zl .sz .wo { margin-right: 4px; }
       .schmal.eng .zl .raster { gap: 0 10px; font-size: 11px; }
+      .schmal .zl .raster.tw { grid-template-columns: repeat(2, auto); gap: 0 10px; }
       .schmal.eng .zl .sz i { margin-right: 4px; }
       .schmal .zl.bz { padding-left: 0; font-size: 12px; line-height: 14px; }
       .schmal .zl.bz .na { flex: none; }
@@ -478,6 +515,17 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .az { grid-template-columns: 1fr auto; }
       .schmal .az .grund, .schmal .az .zeit { grid-column: 1 / -1; }
       .satz { font-size: 14px; color: var(--secondary-text-color); }
+      .tage { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+      .tage button { font: inherit; flex: none; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: var(--secondary-background-color, #eef1f4); color: var(--primary-text-color, #1f2933); font-size: 24px; line-height: 40px; cursor: pointer; }
+      .tage .zj { font-size: 14px; font-weight: 600; padding: 0 14px; }
+      .tage button[hidden] { display: none; }
+      .tagw { position: relative; flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 17px; font-weight: 600; line-height: 1.25; cursor: pointer; border-radius: 12px; }
+      .tagw small { font-size: 12.5px; font-weight: 400; color: var(--secondary-text-color); }
+      .tagw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; margin: 0; }
+      .tagw:focus-within, .tage button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
+      .tagsatz { display: flex; flex-wrap: wrap; gap: 2px 18px; background: var(--secondary-background-color, #eef1f4); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; }
+      .tagsatz[hidden] { display: none; } .tagsatz b { font-size: 16px; } .tagsatz .neben { flex-basis: 100%; font-size: 13px; color: var(--secondary-text-color); }
+      .sz[data-legende] { cursor: pointer; } .sz.weg { opacity: .5; } .sz.weg .na, .sz.weg .za { text-decoration: line-through; }
     `;
     const karte = document.createElement("div");
     karte.className = "karte";
@@ -492,6 +540,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._elPlanStand.className = "stand";
     this._elPlanStand.setAttribute("data-rolle", "plan-stand");
     kopf.append(h2, this._elStand, this._elPlanStand);
+    this._elTage = this._tageBauen();   // TAGE_BLAETTERN_V1
+    this._elTagSatz = document.createElement("div");
+    this._elTagSatz.className = "tagsatz";
+    this._elTagSatz.setAttribute("data-rolle", "tag-satz");
+    this._elTagSatz.setAttribute("aria-live", "polite");
     this._elFehler = document.createElement("div");
     this._elFehler.className = "fehler";
     this._elFehler.setAttribute("data-rolle", "fehler");
@@ -510,6 +563,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._elLinks.className = "links";
     this._elLinks.setAttribute("data-rolle", "zeilen");
     this._elLinks.addEventListener("click", (e) => {
+      const l = e.target.closest ? e.target.closest("[data-legende]") : null;
+      if (l) { this._umschalten(l.getAttribute("data-legende")); return; }   // LEGENDE_SCHALTET_V1
       const b = e.target.closest ? e.target.closest("button[data-haupt]") : null;
       if (b) this._mehrInfo(b.getAttribute("data-haupt"));
     });
@@ -568,7 +623,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     bw.className = "bw";
     bw.append(this._elBild, this._elLinks);
     this._elFlaeche.append(this._elAblese, bw);
-    karte.append(kopf, this._elFehler, this._elFlaeche, this._elLegende, this._elAbsicht);
+    karte.append(kopf, this._elTage, this._elTagSatz, this._elFehler, this._elFlaeche, this._elLegende, this._elAbsicht);
     this._karte = karte;
     root.append(stil, karte);
   }
@@ -642,6 +697,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const hat = (n) => liste.some((r) => r.def.name === n && r.terme);
     for (const r of liste) if (r.def.abgeleitet === "haus" && !((hat("pv") || this._ohnePv()) && hat("netz"))) r.fehlt = true;
     for (const r of liste) if (r.def.abgeleitet === "netzladen" && !(hat("netz") && hat("_akku") && this._hatPlatz(r.def.platz))) r.fehlt = true;   // STROM_STAPEL_V1: gemessen nur mit Netz und Akku-Leistung
+    for (const r of liste) if (r.def.abgeleitet === "vorhersage" && !hat("pv")) r.fehlt = true;   // PV_RUECKBLICK_V1
     for (const r of liste) if (r.def.abgeleitet === "einspeisung" && !(hat("netz") && this._hatPlatz(r.def.platz))) r.fehlt = true;   // EINSPEISUNG_V1
     this._alleDefs = liste;
     this._reihen = liste.filter((r) => !r.fehlt);
@@ -733,6 +789,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (nz && ak) for (let i = 0; i < n; i++) m[i] = netzLaedt(nz[i], ak[i]);
       r.mess = m;
     }
+    for (const r of this._reihen) if (r.abgeleitet === "vorhersage") {   // PV_RUECKBLICK_V1
+      r.mess = new Float64Array(n).fill(NaN);
+      if (this._vor.size) for (let i = 0; i < n; i++) { const v = this._vor.get(stundeAb(this._T0 + i * SLOT)); if (v !== undefined) r.mess[i] = v; }
+    }
     for (const r of this._reihen) if (r.abgeleitet === "einspeisung" && nach.netz) r.mess = nach.netz.mess.map((v) => (isFinite(v) ? Math.max(0, -v) : NaN));   // EINSPEISUNG_V1
   }
 
@@ -745,8 +805,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
   // PUFFER_PROZENT_V1: voll (kWh) aus dem Feld puffer_voll der Plan-Datei, sonst NaN (die Seite zeigt dann kWh wie bisher)
   _pufferVoll() {
-    if (!this._planOk()) return NaN;
-    const p = this._plan.puffer_voll;
+    const P = this._tag ? this._fort.plan : this._plan;   // wie viel hineinpasst, galt auch gestern
+    if (!P || P.ok !== true) return NaN;
+    const p = P.puffer_voll;
     if (!p || typeof p !== "object" || p.fassung !== PUFFER_FASSUNG) return NaN;
     const v = Number(p.voll_kwh), l = Number(p.leer_kwh === undefined ? 0 : p.leer_kwh);
     return isFinite(v) && v > 0 && l === 0 ? v : NaN;
@@ -799,27 +860,22 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (!this._fehler && this._ids().some((id) => !this._quelleId || this._quelleId[id] === undefined)) this._naechster = 0;
   }
   _pruefeAbruf() {
-    if (!this._hass || !this._anzeige || this._holt || !this.isConnected) return;
+    if (!this._hass || !this._anzeige || this._holt || !this.isConnected || this._tag) return;   // ein vergangener Tag aendert sich nicht
     if (document.hidden) return;
     if (Date.now() < this._naechster) return;
     this._abrufen();
   }
 
-  async _abrufen() {
-    const hass = this._hass;
-    if (!hass || typeof hass.callWS !== "function") return;
-    this._holt = true;
-    this._abrufe++;
-    const jetzt = Date.now();
-    const T0 = Math.floor((jetzt - VOR_MS) / SLOT) * SLOT;
-    const n = Math.max(1, Math.ceil((jetzt - T0) / SLOT));
-    const ids = this._ids();
+  // Verlauf von T0 bis jetzt (= Ende) je 5-min-Slot: Statistik, wo es sie gibt, sonst die Zustaende. stunden: davor, wo Home Assistant die feinen Werte schon geloescht hat, die
+  // Stundenwerte (die bleiben fuer immer); wo es auch die nicht gibt, bleibt eine Luecke
+  async _holen(hass, ids, T0, jetzt, n, stunden) {
     const st = (hass && hass.states) || {};
     const mitStat = ids.filter((id) => id.indexOf("sensor.") === 0 &&
       !(st[id] && st[id].attributes && st[id].attributes.state_class === undefined && st[id].attributes.unit_of_measurement === undefined));
     const start = new Date(T0).toISOString(), ende = new Date(jetzt).toISOString();
     const roh = {}, quelle = {};
-    try {
+    let grob = false;
+    {
       let stat = {};
       if (mitStat.length) {
         stat = await hass.callWS({ type: "recorder/statistics_during_period", start_time: start, end_time: ende,
@@ -839,6 +895,21 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         roh[id] = a;
         quelle[id] = "statistik";
       }
+      const kurz = !stunden ? [] : mitStat.filter((id) => !roh[id] || roh[id].slice(0, 12).every((v) => !isFinite(v)));
+      if (kurz.length) {
+        const h = await hass.callWS({ type: "recorder/statistics_during_period", start_time: start, end_time: ende,
+          statistic_ids: kurz, period: "hour", types: ["mean", "state"], units: {} }) || {};
+        for (const id of kurz) {
+          if (!Array.isArray(h[id]) || !h[id].length) continue;
+          const a = roh[id] || new Float64Array(n).fill(NaN), ab = a.findIndex((v) => isFinite(v)), bis = ab < 0 ? n : ab;
+          let da = ab >= 0;
+          for (const e of h[id]) {
+            const v = e.mean !== undefined && e.mean !== null ? Number(e.mean) : Number(e.state), i = Math.round((isoMs(e.start) - T0) / SLOT);
+            if (isFinite(v)) for (let k = Math.max(0, i); k < Math.min(bis, i + 12); k++) { a[k] = v; da = grob = true; }
+          }
+          if (da) { roh[id] = a; quelle[id] = "statistik"; }
+        }
+      }
       const ohne = ids.filter((id) => !roh[id]);
       if (ohne.length) {
         const hist = await hass.callWS({ type: "history/history_during_period", start_time: start, end_time: ende,
@@ -850,6 +921,196 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
           quelle[id] = "verlauf";
         }
       }
+    }
+    return { roh, quelle, grob };
+  }
+
+  // ---- TAGE_BLAETTERN_V1 ----
+  _tageBauen() {
+    const z = document.createElement("div"), k = (kl, t, wort, tun) => { const b = document.createElement("button"); b.type = "button"; b.className = kl; b.textContent = t; b.setAttribute("aria-label", wort); b.addEventListener("click", tun); return b; };
+    z.className = "tage";
+    z.setAttribute("data-rolle", "tage");
+    const hier = () => (isFinite(this._tagLaedt) ? this._tagLaedt : this._tag ? this._tag.T0 : tagAb(Date.now()));   // schnell hintereinander getippt zaehlt jeder Tipp
+    this._elZurueck = k("zz", "\u2039", "einen Tag zur\u00fcck", () => this._zuTag(tagAb(hier(), -1)));
+    this._elVor = k("zv", "\u203a", "einen Tag weiter", () => this._zuTag(tagAb(hier(), 1)));
+    this._elZuJetzt = k("zj", "jetzt", "zur\u00fcck zu jetzt", () => this._zuTag(NaN));
+    const w = document.createElement("label");
+    w.className = "tagw";
+    this._elTagWort = document.createElement("span");
+    this._elTagWort.setAttribute("data-rolle", "tag-wort");
+    this._elTagNeben = document.createElement("small");
+    this._elTagWahl = document.createElement("input");
+    this._elTagWahl.type = "date";
+    this._elTagWahl.setAttribute("aria-label", "Tag w\u00e4hlen");
+    this._elTagWahl.addEventListener("click", () => { try { this._elTagWahl.showPicker(); } catch (e) { /* aeltere Browser: das Feld selbst */ } });
+    this._elTagWahl.addEventListener("change", () => { const t = new Date(this._elTagWahl.value + "T00:00:00").getTime(); if (t > Date.UTC(2015, 0, 1)) this._zuTag(t); });
+    w.append(this._elTagWort, this._elTagNeben, this._elTagWahl);
+    z.append(this._elZurueck, w, this._elVor, this._elZuJetzt);
+    return z;
+  }
+  async _zuTag(t) {   // Beginn des Tages (ms); heute, spaeter oder NaN: zurueck zu jetzt
+    const nr = ++this._tagNr, T0 = isFinite(t) ? tagAb(t) : NaN;
+    this._tagFehler = "";
+    if (!(T0 < tagAb(Date.now()))) { this._tagLaedt = NaN; this._tagEin(null); return; }
+    const da = this._tage.get(T0), passt = (x) => this._ids().every((id) => x.ids.indexOf(id) >= 0);   // vor einem neuen Sensor geholt: gilt nicht mehr
+    if (da && passt(da)) { this._tagLaedt = NaN; this._tagEin(da); return; }
+    this._tagLaedt = T0;
+    this._tageZeichnen();
+    await new Promise((r) => window.setTimeout(r, BLAETTER_WARTE_MS));
+    if (nr !== this._tagNr) return;   // schnell weitergetippt: der Tag dazwischen wird gar nicht erst geholt
+    try {
+      const x = await this._tagHolen(T0, tagAb(T0, 1));
+      if (nr === this._tagNr && !passt(x)) { this._zuTag(T0); return; }   // der Sensor kam dazu, waehrend der Tag geladen wurde
+      if (Date.now() - x.T1 > TAG_FERTIG_MS && x.vorDa && (!this._name("pv") || isFinite(vorSumme(x.vor, x.T0, x.T1)) || Date.now() - x.T1 > 48 * 3600000)) {   // ein Tag, an dem noch etwas dazukommen kann, wird beim naechsten Mal neu gefragt
+        this._tage.set(T0, x);
+        if (this._tage.size > TAGE_MERKEN) this._tage.delete(this._tage.keys().next().value);
+      }
+      if (nr !== this._tagNr) return;   // inzwischen weitergeblaettert
+      this._tagLaedt = NaN;
+      this._tagEin(x);
+    } catch (e) {
+      if (nr !== this._tagNr) return;
+      this._tagLaedt = NaN;
+      this._tagFehler = "Dieser Tag ist gerade nicht lesbar: " + fehlerText(e);
+      this._tageZeichnen();
+    }
+  }
+  async _tagHolen(T0, T1) {
+    const hass = this._hass, ids = this._ids();
+    if (!hass || typeof hass.callWS !== "function") throw new Error("keine Verbindung zu Home Assistant");
+    const [h, v] = await Promise.all([this._holen(hass, ids, T0, T1, Math.round((T1 - T0) / SLOT), true), this._vorFragen(T0, T1)]);
+    return { T0: T0, T1: T1, ids: ids, roh: h.roh, quelle: h.quelle, grob: h.grob, vor: v.vor, vorAb: v.ab, vorAlt: v.alt, vorDa: v.ok || v.alt || !this._name("pv"), leer: !Object.keys(h.roh).some((id) => h.roh[id].some((x) => isFinite(x))) };
+  }
+  _tagEin(x) {
+    if (!x && !this._tag) { this._tageZeichnen(); return; }
+    if (x && !this._tag) this._fort = { roh: this._roh, quelle: this._quelleId, T0: this._T0, jetzt: this._jetzt, plan: this._plan, vor: this._vor };
+    this._tag = x;
+    const f = x ? { roh: x.roh, quelle: x.quelle, T0: x.T0, jetzt: x.T1, plan: null, vor: x.vor } : this._fort;
+    this._roh = f.roh; this._quelleId = f.quelle; this._T0 = f.T0; this._jetzt = f.jetzt; this._plan = f.plan; this._vor = f.vor;
+    this._zeigt = null; this._zieht = null; this._wartet = null; this._spitze = null;
+    for (const r of this._reihen) r.live = [];
+    this._planEinhaengen();
+    this._rechnen();
+    if (!x) { this._fort = null; this._alt = {}; this._naechster = 0; }
+    this._zeichnen();
+    if (!x) { this._live(); this._pruefeAbruf(); }
+  }
+  // PV_RUECKBLICK_V1 -> {vor: Map, ab (ms oder NaN), ok, alt}. Wirft nie: ohne Vorhersage bleibt der Verlauf
+  async _vorFragen(T0, T1) {
+    const leer = { vor: new Map(), ab: NaN, ok: false, alt: false };
+    if (!this._name("pv")) return leer;
+    try {
+      const d = await this._hass.callWS({ type: "energiesteuerung/pv_rueckblick", von: Math.round(T0 / 1000), bis: Math.round(T1 / 1000) });
+      if (!d || d.ok !== true || !Array.isArray(d.stunden)) return Object.assign(leer, { alt: !!(d && d.alt) });
+      for (const q of d.stunden) if (Array.isArray(q) && typeof q[1] === "number" && isFinite(q[1])) leer.vor.set(Number(q[0]) * 1000, q[1]);
+      return Object.assign(leer, { ok: true, ab: typeof d.ab === "number" ? d.ab * 1000 : NaN });
+    } catch (e) { return Object.assign(leer, { alt: !!(e && e.code === "unknown_command") }); }
+  }
+  async _vorJetzt() {   // die letzten 24 Stunden, einmal je Stunde und erst nach dem Verlauf
+    const h = Math.floor(Date.now() / 3600000);
+    if (this._tag || h === this._vorStunde || !this._name("pv") || !isFinite(this._T0)) return;
+    this._vorStunde = h;
+    const v = await this._vorFragen(stundeAb(this._T0), stundeAb(Date.now()) + 3600000);
+    if (!v.ok) { if (!v.alt) this._vorStunde = 0; return; }   // der naechste Abruf fragt wieder
+    if (this._tag) { this._fort.vor = v.vor; return; }
+    this._vor = v.vor;
+    if (v.vor.size) { this._rechnen(); this._zeichnen(); }
+  }
+  _tageZeichnen() {
+    const nun = Date.now(), laedt = isFinite(this._tagLaedt), T = laedt ? this._tagLaedt : this._tag ? this._tag.T0 : tagAb(nun), d = new Date(T), n = this._tagName(T, nun);
+    const wort = (this._schmal ? TAG[d.getDay()] : TAG_GANZ[d.getDay()]) + ", " + d.getDate() + ". " + (this.clientWidth > 0 && this.clientWidth < 370 && MONAT[d.getMonth()].length > 5 ? MONAT[d.getMonth()].slice(0, 3) + "." : MONAT[d.getMonth()]) + (d.getFullYear() !== new Date(nun).getFullYear() ? " " + d.getFullYear() : "");
+    const vorTagen = Math.round((tagAb(nun) - T) / 86400000), wann = laedt ? "wird geladen \u2026" : !this._tag ? "heute, bis jetzt gemessen" : n === "gestern" ? n : "vor " + vorTagen + " Tagen";
+    this._elTagWort.textContent = wort;
+    this._elTagNeben.textContent = wann + (this._schmal || laedt ? "" : " \u00b7 antippen f\u00fcr den Kalender");
+    const iso = (t) => { const x = new Date(t); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+    if (this.shadowRoot.activeElement !== this._elTagWahl) this._elTagWahl.value = iso(T);
+    this._elTagWahl.max = iso(nun);
+    const heute = !this._tag && !laedt;
+    this._elVor.hidden = this._elZuJetzt.hidden = heute;
+    this._tagSatz();
+  }
+  _tagSatz() {   // die Antwort auf "wie gut war die Vorhersage", als Zahl
+    const el = this._elTagSatz, x = this._tag, L = [], teil = (vorn, zahl, hinten) => { const s = document.createElement("span"); s.append(vorn); if (zahl) { const b = document.createElement("b"); b.textContent = zahl; s.append(b); } if (hinten) s.append(hinten); L.push(s); };
+    const neben = (t) => { teil(t); L[L.length - 1].className = "neben"; }, pv = this._name("pv");
+    if (this._tagFehler) neben(this._tagFehler);
+    if (x && x.leer) neben("Von diesem Tag hat Home Assistant keine Aufzeichnung.");
+    else if (x) {
+      if (pv) {
+        const ist = this._summe(pv), soll = vorSumme(x.vor, x.T0, x.T1), ab = new Date(x.vorAb);
+        if (isFinite(ist)) teil("Sonne: ", zahlText(ist, 1) + " kWh", " erzeugt"); else teil("Sonne: nicht den ganzen Tag gemessen");
+        if (isFinite(soll)) teil("am Tag davor vorhergesagt: ", zahlText(soll, 1) + " kWh");
+        else if (x.vorAlt) teil("Die Vorhersage zeigt erst eine neuere Fassung der App.");
+        else if (!x.vorDa) teil("Die Vorhersage ist gerade nicht lesbar.");
+        else if (x.vor.size) teil("Die Vorhersage ist nicht f\u00fcr den ganzen Tag gespeichert.");
+        else if (isFinite(x.vorAb) && x.vorAb >= x.T1) teil("Vorhersagen sind ab dem " + ab.getDate() + ". " + MONAT[ab.getMonth()] + " gespeichert.");
+        else teil("F\u00fcr diesen Tag ist keine Vorhersage gespeichert.");
+      }
+      if (x.grob) neben("So weit zur\u00fcck hebt Home Assistant nur Stundenwerte auf.");
+    }
+    el.hidden = !L.length;
+    if (el.textContent !== L.map((q) => q.textContent).join("")) el.replaceChildren(...L);
+  }
+  _summe(r) { return this._kwh(Array.from(r.mess || [], (v) => this._anzeigeWert(r, v))); }   // kWh ueber den gezeigten Tag
+  _kwh(W) {
+    let s = 0, n = 0;
+    for (const w of W) if (isFinite(w)) { s += w; n++; }
+    return n && n >= DECKUNG * W.length ? s * SLOT / 3600000 : NaN;
+  }
+  _verbrauch(vt) {   // je Zeitpunkt wie _ablesen: ein Geraet mit Luecken fehlt nur dort, wo es fehlt (dort steckt es im Haushalt); ohne Haushalt gilt der Zeitpunkt nicht. Hat das Haus keine solche Reihe, zaehlt nur, wo alle Geraete gemessen sind
+    const haus = this._name("haus"), M = vt.filter((r) => r.mess), n = Math.max(0, ...M.map((r) => r.mess.length));
+    return this._kwh(Array.from({ length: n }, (_, i) => {
+      const w = M.map((r) => this._anzeigeWert(r, r.mess[i])).filter((v) => isFinite(v));
+      return w.length && (haus ? haus.mess && isFinite(haus.mess[i]) : w.length === vt.length) ? w.reduce((a, v) => a + v, 0) : NaN;
+    }));
+  }
+  _laufMin(r) {   // Minuten, die eine An-aus-Reihe am gezeigten Tag an war
+    let s = 0, n = 0;
+    for (const v of r.mess || []) if (isFinite(v)) { s += Math.min(1, Math.max(0, v)); n++; }
+    return n ? s * SLOT / 60000 : NaN;
+  }
+  _tagesWerte() {   // was die Zeilen ohne gewaehlte Uhrzeit sagen: Form wie _ablesen
+    const out = { t: this._jetzt - 1, art: "tag", zeit: "ganzer Tag", strom: [], akku: [], waerme: [] };
+    const zeile = (g, wort, w, platz) => out[g].push([wort, w || "\u2013", "", platz, !w]);
+    const kwh = (r) => { const s = this._tag.grob && ["netz", "netzladen", "einspeisung"].indexOf(r.def.name) >= 0 ? NaN : this._summe(r); return isFinite(s) ? zahlText(s, 1) + " kWh" : ""; };   // aus Stundenwerten hoeben sich Bezug und Einspeisung auf
+    const spanne = (r, ein) => { const v = Array.from(r.mess || [], (x) => this._anzeigeWert(r, x)).filter((x) => isFinite(x)); if (!v.length) return ""; const a = zahlText(Math.min(...v), 0), b = zahlText(Math.max(...v), 0); return (a === b ? a : a + " bis " + b) + (ein ? " " + ein : ""); };
+    const vt = ["haus", "geraete", "wp", "auto", "heizstab"].map((n) => this._name(n)).filter((r) => r && r.terme || r && r.abgeleitet);
+    const vb = this._verbrauch(vt);
+    if (vt.length) zeile("strom", "Verbrauch", isFinite(vb) ? zahlText(vb, 1) + " kWh" : "", "verbrauch");
+    for (const r of this._reihen) if (r.def.spur === "strom") {
+      const v = r.def.name === "vorhersage" ? vorSumme(this._tag.vor, this._tag.T0, this._tag.T1) : NaN;
+      zeile("strom", lpFarbe(r.def.name) && r.def.titel.indexOf("Ladepunkt") ? "Ladepunkt " + r.def.titel : r.def.titel, r.def.name === "vorhersage" ? (isFinite(v) ? zahlText(v, 1) + " kWh" : "") : kwh(r), r.def.name);
+    }
+    const f = (n) => this._name(n), pr = f("preis"), ak = f("akku"), pu = f("puffer"), wp = f("wp_laeuft");
+    if (pr) zeile("strom", "Strompreis", spanne(pr, "ct"), "preis");
+    if (ak) { zeile("akku", "Akku", spanne(ak, "%"), "akku"); out.soc = this._juengster(ak); }
+    if (pu) zeile("waerme", "Puffer", spanne(pu, pu.pzt && this._pVoll > 0 ? "%" : pu.einheit || (pu.altIdx === 0 ? "kWh" : "")), "puffer");
+    for (const r of this._reihen) if (r.def.spur === "extra") zeile("waerme", r.def.titel, spanne(r, r.einheit), r.def.name);
+    if (wp) { const m = this._laufMin(wp); zeile("waerme", !isFinite(m) ? "W\u00e4rmepumpe" : m < 1 ? "W\u00e4rmepumpe lief nicht" : "W\u00e4rmepumpe lief " + dauerWort(m), "", "wp"); out.waerme[out.waerme.length - 1][4] = !isFinite(m); }
+    return out;
+  }
+  // ---- LEGENDE_SCHALTET_V1 ----
+  _istAus(n) { return this._aus.has(n) || (MIT_AUS[n] !== undefined && this._aus.has(MIT_AUS[n])); }
+  _umschalten(n) {
+    if (this._istAus(n)) { this._aus.delete(n); this._aus.delete(MIT_AUS[n]); } else this._aus.add(n);
+    try { window.localStorage.setItem(AUS_MERKER, JSON.stringify([...this._aus])); } catch (e) { /* gilt bis zum Neuladen */ }
+    this._spitze = null;
+    const fk = this.shadowRoot.activeElement && this.shadowRoot.activeElement.closest("[data-legende]");
+    this._zeichnen();
+    if (fk) { const b = this._elLinks.querySelector('[data-legende="' + n + '"] button'); if (b) b.focus({ preventScroll: true }); }
+  }
+
+  async _abrufen() {
+    const hass = this._hass;
+    if (!hass || typeof hass.callWS !== "function") return;
+    this._holt = true;
+    this._abrufe++;
+    const jetzt = Date.now();
+    const T0 = Math.floor((jetzt - VOR_MS) / SLOT) * SLOT;
+    const n = Math.max(1, Math.ceil((jetzt - T0) / SLOT));
+    const ids = this._ids();
+    try {
+      const { roh, quelle } = await this._holen(hass, ids, T0, jetzt, n);
+      if (this._tag) { this._naechster = 0; return; }   // inzwischen wurde geblaettert
       this._roh = roh;
       this._quelleId = quelle;
       this._T0 = T0;
@@ -871,11 +1132,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._holt = false;
     }
     this._zeichnen();
+    if (!this._fehler) this._vorJetzt();
     if (!this._fehler) { this._alt = {}; this._live(); }   // der Abruf leert die Live-Werte: den heutigen Zustand gleich wieder anhaengen
   }
 
   // STAND_BLEIBT_V1: Home Assistant baut die Seite nach fuenf Minuten im Hintergrund neu; der letzte Verlauf geht so an das naechste Element weiter
-  get stand() { return isFinite(this._standMs) ? { roh: this._roh, quelle: this._quelleId, T0: this._T0, jetzt: this._jetzt, um: this._standMs } : null; }
+  get stand() { const f = this._fort || { roh: this._roh, quelle: this._quelleId, T0: this._T0, jetzt: this._jetzt }; return isFinite(this._standMs) ? { roh: f.roh, quelle: f.quelle, T0: f.T0, jetzt: f.jetzt, um: this._standMs } : null; }
   uebernehmen(s) {
     if (!s || isFinite(this._standMs) || !(Date.now() - s.um < VERLAUF_GILT)) return;
     this._roh = s.roh; this._quelleId = s.quelle; this._T0 = s.T0; this._jetzt = s.jetzt; this._standMs = s.um;   // vor dem Modell gesetzt: _aufloesen rechnet damit, der Abruf laeuft trotzdem sofort
@@ -917,7 +1179,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   // ---- Live aus hass.states: nur die Pfade, deren Entities sich geaendert haben ----
   _live() {
     const h = this._hass;
-    if (!h || !h.states || !isFinite(this._T0) || !this._geo) { this._merkeAlt(); return; }
+    if (!h || !h.states || !isFinite(this._T0) || !this._geo || this._tag) { this._merkeAlt(); return; }
     const jetzt = Date.now();
     const neu = (id) => h.states[id] !== this._alt[id];
     const geaendert = new Set();
@@ -1086,7 +1348,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
 
   // STROM_STAPEL_V1: die Lagen des Verbrauchs-Stapels (Haushalt unten, dann Geraete, Waermepumpe, Auto), nur die der Standort zeigt
   _lagen() {
-    return this._reihen.filter((r) => r.def.stapel && r.def.spur === "strom").sort((a, b) => a.def.stapel - b.def.stapel);
+    return this._reihen.filter((r) => r.def.stapel && r.def.spur === "strom" && !this._istAus(r.def.name)).sort((a, b) => a.def.stapel - b.def.stapel);
   }
   // Gemeinsame Zeitabschnitte aller Lagen: {a, b, v: [kW je Lage], plan}. Messung je Slot, Live ab dem Ende der Messung (jede Lage mit ihrem
   // juengsten Wert), Plan je Viertel erst hinter der Messung (keine Doppelung um jetzt).
@@ -1236,7 +1498,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._schmal = schmal;
     this._kopfZeichnen();
     this._absichtZeichnen(schmal);
-    this._elAbsicht.hidden = this._mitBaendern();   // nie kurz beim Laden
+    this._elAbsicht.hidden = this._mitBaendern() || !!this._tag;   // nie kurz beim Laden
     if (!this._anzeige) {
       this._elLegende.replaceChildren();
       if (this._elBaender) { this._elBaender.remove(); this._elBaender = null; }
@@ -1266,6 +1528,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _satz(t) { const d = document.createElement("div"); d.className = "satz"; d.textContent = t; return d; }
 
   _kopfZeichnen() {
+    this._tageZeichnen();
+    if (this._tag) { this._elStand.textContent = this._elPlanStand.textContent = this._elFehler.textContent = ""; return; }
     let s = isFinite(this._standMs) ? "gemessen bis " + zeitText(this._standMs) : "Verlauf noch nicht geladen";
     this._elStand.textContent = s;
     const alt = isFinite(this._standMs) ? Math.round((Date.now() - this._standMs) / 60000) : 0;
@@ -1488,12 +1752,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._baenderDa = baender;
     const L = schmal ? RAND_SCHMAL : RAND, R = baender && !schmal ? 26 : 8;   // links Name, Wert und Zustand jeder Zeile (am Handy ueber der Spur), daneben die Achsenzahlen
     const jetzt = this._jetzt;
-    const g = { W: W, L: L, R: R, T0: jetzt - (schmal ? VOR_SCHMAL_MS : VOR_MS), T1: jetzt + (schmal ? NACH_SCHMAL_MS : NACH_MS), spuren: {}, schmal: schmal };
+    const g = { W: W, L: L, R: R, T0: this._tag ? this._tag.T0 : jetzt - (schmal ? VOR_SCHMAL_MS : VOR_MS), T1: this._tag ? this._tag.T1 : jetzt + (schmal ? NACH_SCHMAL_MS : NACH_MS), spuren: {}, schmal: schmal };
     this._geo = g;
     this._anschliessen();
     this._zustaende(g);
-    const sicht = this._reihen.filter((r) => r.def.spur && r.def.spur !== "intern" && !(baender && r.def.spur === "band"));
-    const hatSpur = (s) => sicht.some((r) => r.def.spur === s);
+    const alle = this._reihen.filter((r) => r.def.spur && r.def.spur !== "intern" && !(baender && r.def.spur === "band"));
+    const sicht = alle.filter((r) => r.def.spur !== "strom" || !this._istAus(r.def.name));   // LEGENDE_SCHALTET_V1: die Skala folgt dem, was zu sehen ist
+    const hatSpur = (s) => alle.some((r) => r.def.spur === s);
     const extras = sicht.filter((r) => r.def.spur === "extra");
     const zeilen = ZEILEN.filter((z) => sicht.some((r) => r.def.spur === "band" && r.def.zeile === z[0]));
     const KOPF = 44, NAME = schmal ? 28 : 0, BAND = schmal ? 15 : 16;   // NAME: am Handy die Zeile mit Name, Wert und Zustand ueber der Spur
@@ -1523,10 +1788,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         unterH = Math.max(schmal ? 16 : 20, bmax * kpx);
       }
       obenH = Math.max(schmal ? 56 : 72, Math.min(oben, vmax * kpx));   // gestaucht: oben nur so hoch, wie die Daten auf dieser Skala brauchen
-      g.eintraege = this._stromEintraege(sicht, g);
+      g.eintraege = this._stromEintraege(alle, g);
       const nE = g.eintraege.length;
       g.teile = g.eintraege.filter((n) => VERBRAUCH.indexOf(n) >= 0 || lpFarbe(n)).length;   // erst wer verbraucht, dann woher der Strom kommt
-      spur("strom", obenH + unterH, 16, schmal ? 22 + (Math.ceil(g.teile / 2) + Math.ceil((nE - g.teile) / 2)) * 16 + 20 : 0);
+      spur("strom", obenH + unterH, 16, schmal ? 22 + (Math.ceil(g.teile / 2) + Math.ceil((nE - g.teile) / 2)) * 24 + 28 : 0);
       if (!schmal) y = Math.max(y, g.spuren.strom.k0 + 22 + nE * 17 + 18);   // die Werteliste links braucht ihren Platz
     }
     const mitBand = (n) => { if (this._zst[n] && this._zst[n].length) { g.spuren[n === "warmwasser" ? "x_warmwasser" : n].band = y + 3; y += 3 + BAND; } };
@@ -1674,7 +1939,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       svg += '<rect class="schleier" x="' + xj.toFixed(1) + '" y="' + (g.spuren.strom.y0 - 4).toFixed(1) + '" width="' + (W - R - xj).toFixed(1) + '" height="' + (g.spuren.strom.y1 - g.spuren.strom.y0 + 6).toFixed(1) + '"/>';
     }
     for (const r of sicht) {
-      if (r.def.spur === "preis" || (r.def.spur === "strom" && (r.def.stapel || ["pv", "netz", "netzladen", "einspeisung"].indexOf(r.def.name) >= 0))) continue;
+      if (r.def.spur === "preis" || (r.def.spur === "strom" && (r.def.stapel || ["pv", "netz", "netzladen", "einspeisung", "vorhersage"].indexOf(r.def.name) >= 0))) continue;
       const f = FARBE[r.def.name] || lpFarbe(r.def.name) || FARBE.extra;
       if (r.def.art === "band") {
         const a = r.def.hell ? 'fill="none" stroke="' + f + '" stroke-width="1.4"' : 'fill="' + f + '" stroke="none"';   // darf laufen = Rahmen, laeuft = gefuellt
@@ -1684,11 +1949,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const a = 'fill="none" stroke="' + f + '" stroke-width="2.2" stroke-linejoin="round"';
       svg += r.nurPlan ? pfad(r, 'class="r plan" stroke-dasharray="5 3" stroke-opacity=".8" ' + a) : pfad(r, 'class="r" ' + a, this._d(r, false, "m")) + '<path class="r plan" data-plan="' + esc(r.def.name) + '" ' + a + ' stroke-dasharray="5 3" stroke-opacity=".8" d="' + this._d(r, false, "p") + '"/>';
     }
-    svg += nullLinie;
+    svg += this._vorPfad(g, sicht) + nullLinie;
     // die Linien fuer jetzt und Ablesen liegen unter den Woertern, nie darueber
-    svg += nurBahn('<line class="jetzt" x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="19" y2="' + (unten + 2) + '"/><line class="mauslinie" x1="0" x2="0" y1="19" y2="' + (unten + 2) + '" style="display:none"/>');
+    svg += nurBahn('<line class="jetzt"' + (this._tag ? ' style="display:none"' : "") + ' x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="19" y2="' + (unten + 2) + '"/><line class="mauslinie" x1="0" x2="0" y1="19" y2="' + (unten + 2) + '" style="display:none"/>');
     for (const n of ["akku", "puffer", "warmwasser"]) { const sp = g.spuren[n === "warmwasser" ? "x_warmwasser" : n]; if (sp && sp.band) svg += this._bandZeichnen(n, sp.band, BAND); }
-    if (!this._planOk()) {
+    if (!this._planOk() && !this._tag) {
       const sp = g.spuren.strom || g.spuren.akku || { y0: 40, y1: 80 };
       const mitte = (xj + W - R) / 2, breite = W - R - xj - 12;
       const zeilen2 = this._umbrechen(this._planGrund(), Math.max(12, Math.floor(breite / 7.2)));
@@ -1697,10 +1962,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       for (const z of zeilen2) { yy += 16; text(mitte, yy, z, "tp", "middle"); }
     }
     // Kopfzeile ueber dem Bild: links Rueckschau (gemessen), rechts Vorschau (geplant)
-    text(xj - 44, 14, schmal ? "R\u00fcckschau" : "R\u00fcckschau (gemessen)", "tz", "end", "kopf-gemessen");
-    text(xj + 44, 14, schmal ? "Vorschau" : "Vorschau (geplant)", "tz", null, "kopf-plan");
+    if (!this._tag) text(xj - 44, 14, schmal ? "R\u00fcckschau" : "R\u00fcckschau (gemessen)", "tz", "end", "kopf-gemessen");
+    if (!this._tag) text(xj + 44, 14, schmal ? "Vorschau" : "Vorschau (geplant)", "tz", null, "kopf-plan");
     svg += achse.join("");
-    svg += '<g class="jetztp" data-rolle="kopf-jetzt"><rect x="' + (xj - 37).toFixed(1) + '" y="1" width="74" height="18" rx="9"/><text x="' + xj.toFixed(1) + '" y="14" text-anchor="middle">jetzt ' + hm(jetzt) + "</text></g>";
+    if (!this._tag) svg += '<g class="jetztp" data-rolle="kopf-jetzt"><rect x="' + (xj - 37).toFixed(1) + '" y="1" width="74" height="18" rx="9"/><text x="' + xj.toFixed(1) + '" y="14" text-anchor="middle">jetzt ' + hm(jetzt) + "</text></g>";
     svg += '<g class="fahne" data-y="1" style="display:none"><rect x="-24" y="0" width="48" height="18" rx="9"/><text x="0" y="13" text-anchor="middle"></text></g>';
     this._elBild.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Zeitstrahl">' + svg + "</svg>";
     this._svg = this._elBild.firstChild;
@@ -1716,6 +1981,21 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     this._baenderSetzen(g, !!customElements.get(BAENDER));
   }
+  // PV_RUECKBLICK_V1: gestrichelt durch die Mitte jeder Stunde; vor Sonnenaufgang und nach Sonnenuntergang nichts, eine fehlende Stunde unterbricht
+  _vorPfad(g, sicht) {
+    const sp = g.spuren.strom;
+    if (!sp || !this._vor.size || !sicht.some((r) => r.def.name === "vorhersage")) return "";
+    const v = (t) => this._vor.get(t);
+    let d = "", vor = null;
+    for (let t = stundeAb(g.T0); t < Math.min(g.T1, this._jetzt); t += 3600000) {
+      const m = t + 1800000;
+      if (v(t) === undefined || m < g.T0 || m > g.T1 || !(v(t) > 0 || v(t - 3600000) > 0 || v(t + 3600000) > 0)) { vor = null; continue; }
+      const x = this._x(m), y = sp.y(v(t)), c = vor && ((vor[0] + x) / 2).toFixed(1);
+      d += vor ? "C" + c + "," + vor[1].toFixed(1) + " " + c + "," + y.toFixed(1) + " " + x.toFixed(1) + "," + y.toFixed(1) : "M" + x.toFixed(1) + "," + y.toFixed(1);
+      vor = [x, y];
+    }
+    return d && '<g data-rolle="vorhersage" pointer-events="none" fill="none" stroke-linecap="round"><path stroke="var(--card-background-color, #fff)" stroke-width="5" stroke-opacity=".6" d="' + d + '"/><path stroke="' + FARBE.vorhersage + '" stroke-width="2.4" stroke-dasharray="7 4" d="' + d + '"/></g>';
+  }
   // Die Geraetebaender (eigenes Element, baender.js) haengen direkt darunter auf derselben Zeitachse
   _mitBaendern() { return !!customElements.get(BAENDER) && !(this._elBaender && this._elBaender.leer); }
   _baenderSetzen(g, da) {
@@ -1727,19 +2007,19 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const b = this._elBaender;
     b.anzeige = this._anzeige;
-    b.plan = this._plan;
-    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal };
+    b.plan = this._tag ? this._fort.plan : this._plan;
+    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal, tag: !!this._tag };
     b.hass = this._hass;
-    this._elAbsicht.hidden = this._baenderDa;   // der Zustand je Geraet steht an seinem Band
+    this._elAbsicht.hidden = this._baenderDa || !!this._tag;   // der Zustand je Geraet steht an seinem Band
   }
   // Zeilen der Liste "Strom": was der Standort misst; Auto, Heizstab, Einspeisung und Netzladen nur, wenn im Fenster etwas fliesst
   _stromEintraege(sicht, g) {
     const da = (n) => sicht.find((r) => r.def.name === n);
     const fliesst = (r) => this._segMess(r).concat(this._segPlan(r)).some((s) => s[1] > g.T0 && s[0] < g.T1 && this._anzeigeWert(r, s[2]) >= KLEIN_KW);
     const immer = ["haus", "geraete", "wp", "pv", "netz"], out = [];
-    for (const n of ["haus", "geraete", "wp", "auto", "heizstab", "pv", "einspeisung", "netz", "netzladen"]) {
+    for (const n of ["haus", "geraete", "wp", "auto", "heizstab", "pv", "vorhersage", "einspeisung", "netz", "netzladen"]) {
       const r = da(n);
-      if (r && (immer.indexOf(n) >= 0 || fliesst(r))) out.push(n);
+      if (r && (immer.indexOf(n) >= 0 || (n === "vorhersage" ? !!r.mess && r.mess.some((v) => isFinite(v)) : fliesst(r)))) out.push(n);
     }
     const lp = sicht.filter((r) => r.def.spur === "strom" && lpFarbe(r.def.name) && fliesst(r)).map((r) => r.def.name);   // LADEPUNKTE_V1; SEITE_KOMPAKT_V1: wie das Auto nur, wenn im Fenster etwas fliesst
     const k = out.filter((n) => VERBRAUCH.indexOf(n) >= 0).length;
@@ -1747,6 +2027,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return out;
   }
   _tagName(t, jetzt) {
+    if (this._tag) jetzt = Date.now();   // TAGE_BLAETTERN_V1: "gestern" zaehlt ab heute, nicht ab dem gezeigten Tag
     const d = new Date(t), j = new Date(jetzt), um = (n) => { const x = new Date(jetzt); x.setHours(12); x.setDate(x.getDate() + n); return x.toDateString(); };   // Kalendertage, auch bei Zeitumstellung
     if (d.toDateString() === j.toDateString()) return "heute";
     if (d.toDateString() === um(1)) return "morgen";
@@ -1805,7 +2086,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (!im.length) return "";
     // je Viertel ein Wert: Messung = Mittel der Slots im Viertel, Plan = sein Wert je ueberdecktem Viertel
     // PREIS_WORT_V1: verglichen wird mit dem Tag davor und danach, am Handy wie am Computer -- sonst hiesse derselbe Preis hier "teuer" und dort "mittel"
-    const vt = {}, von = Math.max(g.T0, this._jetzt - VOR_SCHMAL_MS), bis = Math.min(g.T1, this._jetzt + NACH_SCHMAL_MS);
+    const vt = {}, von = this._tag ? g.T0 : Math.max(g.T0, this._jetzt - VOR_SCHMAL_MS), bis = Math.min(g.T1, this._jetzt + NACH_SCHMAL_MS);
     for (const q of im) for (let t = Math.max(q[0], von); t < Math.min(q[1], bis); t = (Math.floor(t / 900000) + 1) * 900000) {
       const k = Math.floor(t / 900000);
       (vt[k] = vt[k] || []).push(q[2]);
@@ -1912,14 +2193,14 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _taste(e) {
     const g = this._geo;
     if (!g) return;
-    if (e.key === "Escape" || e.key === "Home") { if (this._zeigt) { this._loesen(); e.preventDefault(); } return; }
+    if (e.key === "Escape" || e.key === "Home") { if (this._zeigt) { this._loesen(); e.preventDefault(); } else if (this._tag) { this._zuTag(NaN); e.preventDefault(); } return; }
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const basis = this._zeigt ? this._zeigt.t : Date.now();
     const schritt = (e.shiftKey ? 60 : 15) * 60000 * (e.key === "ArrowLeft" ? -1 : 1);
     this._zeigen(Math.max(g.T0, Math.min(g.T1, basis + schritt)), true);
     e.preventDefault();
   }
-  _zeigen(t, fest) { this._zeigt = { t: t, fest: !!fest }; this._ableseZeichnen(); }
+  _zeigen(t, fest) { if (this._tag) t = Math.min(t, this._tag.T1 - 1); this._zeigt = { t: t, fest: !!fest }; this._ableseZeichnen(); }
   _zeigenJetzt() { if (!this._zeigt) return; this._zeigt = null; this._ableseZeichnen(); }
   _loesen() { this._zeigt = null; this._zieht = null; this._ableseZeichnen(); }
 
@@ -2000,7 +2281,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (ganz && teile.length) out.strom.push(["Verbrauch", kw(summe), hat("haus") && (hat("pv") || hat("akku")) ? this._netzAnteil(summe, zk("netz"), zk("netzladen")) : "", "verbrauch"]); else leer("strom", "Verbrauch", "verbrauch");
     }
     const lp = this._reihen.filter((r) => r.def.spur === "strom" && lpFarbe(r.def.name)).map((r) => r.def.name);
-    for (const n of vt.concat(lp, ["pv", "einspeisung", "netz", "netzladen"].filter(hat))) {
+    for (const n of vt.concat(lp, ["pv", "vorhersage", "einspeisung", "netz", "netzladen"].filter(hat))) {
       const v = zk(n), wort = this._name(n).def.titel;
       if (isFinite(v)) out.strom.push([lpFarbe(n) && wort.indexOf("Ladepunkt") ? "Ladepunkt " + wort : wort, kw(v >= KLEIN_KW ? v : 0), "", n]); else leer("strom", wort, n);
     }
@@ -2085,7 +2366,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const nun = Date.now(), g = this._geo;
     const t = z ? this._werteZeit(z.t, nun) : nun;
-    const schl = (z ? Math.floor(t / 60000) + "|" + (z.fest ? 1 : 0) + "|" + (t > nun ? "p" : "m") : "jetzt|" + Math.floor(nun / 60000)) + "|" + (this._datenStand || 0) + "|" + (this._schmal ? 1 : 0);
+    const schl = (z ? Math.floor(t / 60000) + "|" + (z.fest ? 1 : 0) + "|" + (t > nun ? "p" : "m") : "jetzt|" + Math.floor(nun / 60000)) + "|" + (this._datenStand || 0) + "|" + (this._schmal ? 1 : 0) + "|" + (this._tag ? this._tag.T0 : "");
     if (this._elLinie) {
       // HANDY_KLAR_V1: was die Uhrzeit-Marke im Kopf verdecken wuerde (Rueckschau, Vorschau, jetzt), tritt solange zurueck
       const xf = z ? Math.max(g.L + 24, Math.min(g.W - g.R - 24, this._x(z.t))) : NaN, xj = this._x(this._jetzt);
@@ -2110,13 +2391,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (this._elBaender) { this._elBaender.uhr = z ? hm(t) : ""; this._elBaender.zeiger = z ? z.t : null; }   // die Linie steht am Finger, die Uhrzeit ist die des Werts
     if (schl === this._ableseSchl) return;
     this._ableseSchl = schl;
-    const a = this._ablesen(t, nun, !z);
+    const a = this._tag && !z ? this._tagesWerte() : this._ablesen(t, nun, !z);
     this._abl = a;
     const schmal = !!this._schmal;
-    el.innerHTML = '<div class="zeit"><b data-rolle="ablese-zeit">' + esc(a.zeit) + "</b>" + (a.art === "jetzt" ? "" : '<span class="art" data-rolle="ablese-art">' + (a.art === "Plan" ? "geplant" : "gemessen") + "</span>") +
+    el.innerHTML = '<div class="zeit"><b data-rolle="ablese-zeit">' + esc(a.zeit) + "</b>" + (a.art === "jetzt" || a.art === "tag" ? "" : '<span class="art" data-rolle="ablese-art">' + (a.art === "Plan" ? "geplant" : "gemessen") + "</span>") +
       (a.alt ? '<span class="tipp alt" data-rolle="ablese-alt">' + esc(a.alt) + "</span>" : "") +
-      (z && z.fest ? "" : '<span class="tipp">' + (schmal ? "ins Bild tippen: andere Zeit" : z ? "Klick h\u00e4lt fest" : "Maus ins Bild: andere Zeit") + "</span>") + "</div>" +
-      '<button class="los" aria-label="zur\u00fcck zu jetzt"' + (z && z.fest ? "" : " hidden") + ">zur\u00fcck zu jetzt</button>";
+      (z && z.fest ? "" : '<span class="tipp">' + (a.art === "tag" ? "ins Bild tippen: eine Uhrzeit" : schmal ? "ins Bild tippen: andere Zeit" : z ? "Klick h\u00e4lt fest" : "Maus ins Bild: andere Zeit") + "</span>") + "</div>" +
+      '<button class="los" aria-label="' + (this._tag ? "ganzer Tag" : "zur\u00fcck zu jetzt") + '"' + (z && z.fest ? "" : " hidden") + ">" + (this._tag ? "ganzer Tag" : "zur\u00fcck zu jetzt") + "</button>";
     el.classList.toggle("fest", !!(z && z.fest));
     this._linksZeichnen(a, g, schmal);
   }
@@ -2144,16 +2425,17 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         const x = e(n);
         if (!x) continue;
         if (offen && VERBRAUCH.indexOf(n) < 0 && !lpFarbe(n)) { offen = false; l += '<div class="sz qu">' + (g.eintraege.indexOf("pv") >= 0 ? "Sonne und Netz" : "Netz") + '</div>'; }
-        const f = n === "netzladen" ? "repeating-linear-gradient(135deg," + FARBE.netz + " 0 2px,#fbe3d6 2px 5px)" : n === "einspeisung" ? "radial-gradient(" + FARBE.einspeisung + " 35%, #fff 40%) 0 0/4px 4px;border:1px solid " + FARBE.einspeisung : (FARBE[n] || lpFarbe(n));
-        l += '<div class="sz' + (x[4] || x[1] === "0,0 kW" ? " null" : "") + '"><i style="background:' + f + '"></i><span class="wo">' + nameVon(n, schmal && g.W < 350 && n === "netzladen" ? "in den Akku" : x[0]) + "</span>" + '<span class="za" data-wert="' + esc(n) + '">' + esc(x[1]) + "</span></div>";
+        const f = n === "vorhersage" ? "repeating-linear-gradient(90deg," + FARBE.vorhersage + " 0 4px,transparent 4px 6px) 0 50%/100% 4px no-repeat" : n === "netzladen" ? "repeating-linear-gradient(135deg," + FARBE.netz + " 0 2px,#fbe3d6 2px 5px)" : n === "einspeisung" ? "radial-gradient(" + FARBE.einspeisung + " 35%, #fff 40%) 0 0/4px 4px;border:1px solid " + FARBE.einspeisung : (FARBE[n] || lpFarbe(n));
+        const weg = this._istAus(n), tg = !!this._tag, wo = n === "netzladen" && (tg || (schmal && g.W < 350)) ? "in den Akku" : x[0];
+        l += '<div class="sz' + (weg ? " weg" : x[4] || x[1] === "0,0 kW" ? " null" : "") + '" data-legende="' + esc(n) + '"><i style="background:' + f + '"></i><span class="wo"><button type="button" class="na" data-reihe="' + esc(n) + '" aria-pressed="' + !weg + '" title="' + (weg ? "einblenden" : "ausblenden") + '">' + esc(wo) + "</button></span>" + '<span class="za" data-wert="' + esc(n) + '">' + esc(x[1]) + "</span></div>";
       }
-      h += zeile(g.spuren.strom, SYMBOL.strom, '<div class="kz' + (schmal ? " kopfz" : "") + '"><span class="na">' + (vb ? "Verbrauch" : "Strom") + "</span>" + (vb ? feld(vb) : "") + (schmal && vb && vb[2] ? '<span class="neben" data-rolle="netz-anteil">' + esc(eng ? vb[2].replace("aus dem ", "") : vb[2]) + "</span>" : "") + "</div>" + (schmal ? '<div class="raster">' + l + "</div>" : l));
+      h += zeile(g.spuren.strom, SYMBOL.strom, '<div class="kz' + (schmal ? " kopfz" : "") + '"><span class="na">' + (vb ? "Verbrauch" : "Strom") + "</span>" + (vb ? feld(vb) : "") + (schmal && vb && vb[2] ? '<span class="neben" data-rolle="netz-anteil">' + esc(eng ? vb[2].replace("aus dem ", "") : vb[2]) + "</span>" : "") + "</div>" + (schmal ? '<div class="raster' + (this._tag ? " tw" : "") + '">' + l + "</div>" : l));
     }
     const ak = e("akku");
     if (g.spuren.akku && ak) {
-      const v = this._name("akku"), soc = parseFloat(ak[1]);
+      const v = this._name("akku"), soc = a.art === "tag" ? a.soc : parseFloat(ak[1]);
       void v;
-      h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, a.art === "jetzt" || (schmal && g.W < 330) ? "" : "um " + hm(a.t), zust(e("akku_leistung")));
+      h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, a.art === "jetzt" || a.art === "tag" || (schmal && g.W < 330) ? "" : "um " + hm(a.t), zust(e("akku_leistung")));
     }
     const pu = e("puffer");
     if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust([heizen && eng ? "" : heizen && schmal && g.W < 330 ? ZUSTAND[pz[5]].w[1] || pz[0] : pz[0], pz[1]].concat(["", pz[3], pz[4], pz[5]]), heizen) : "") + heizen);
@@ -2165,6 +2447,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const an = zl.z === "wp" ? a.waerme.find((x) => x[3] === "wp") : null, r = this._reihen.find((x) => x.def.zeile === zl.z);
       let wort = "";
       if (an) wort = an[4] ? "keine Daten" : an[0].replace("W\u00e4rmepumpe ", "");
+      else if (r && a.art === "tag") { const m = this._laufMin(r); wort = !isFinite(m) ? "keine Daten" : m < 1 ? "aus" : dauerWort(m); }
       else if (r) { const w = this._wertBei(r, a.art === "jetzt" ? Math.min(a.t, this._jetzt - 1) : a.t); wort = !isFinite(w.v) ? (a.art === "Plan" ? "kein Plan" : r.terme && !r.nurPlan ? "keine Daten" : "ohne Messwert") : w.v > 0 ? (zl.z === "holz" && w.plan ? "anheizen" : zl.z === "holz" ? "brennt" : zl.z === "solar" ? "liefert" : "an") : "aus"; }
       h += '<div class="zl bz" style="top:' + Math.round(zl.y) + 'px">' + nameVon(r ? r.def.name : zl.z, zl.titel) + '<span class="neben" data-wert="' + esc(zl.z) + '">' + esc(wort) + "</span></div>";
     }

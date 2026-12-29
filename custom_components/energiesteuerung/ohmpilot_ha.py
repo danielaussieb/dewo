@@ -38,9 +38,12 @@ PLATTFORMEN = [Platform.NUMBER, Platform.SWITCH]
 ENDE_S = 15   # so lange darf die letzte 0 beim Entladen dauern
 HAENGT_S = 300.0   # laenger als so lange steht ein Wert von uns, ohne dass wir ihn stellen koennen: der Mensch erfaehrt es
 MELDUNG = DOMAIN + '_ohmpilot_haengt'
+MELDUNG_GRENZE = DOMAIN + '_ohmpilot_grenze'
 LOGGER = logging.getLogger(__package__)
 T_HAENGT = ('Der Ohmpilot heizt vielleicht noch: Der letzte Wert von Home Assistant lie\u00df sich nicht auf 0 stellen. '
             'Pr\u00fcf den Heizstab. Mach den Ohmpilot im Zweifel kurz stromlos.')
+T_GRENZE = ('Die App hatte das Heizen gesperrt und konnte es nicht wieder erlauben. Der Ohmpilot heizt so nicht mehr mit Sonne. '
+            'Stell auf der Seite des Ohmpiloten (seine Adresse im Browser) die Temperaturgrenze wieder ein. Vorher stand sie %s.')
 
 
 class Geraet:
@@ -59,6 +62,9 @@ class Geraet:
         self._haengt_seit = None
         self._haengt: bool | None = None   # None: ob vor dem Neuladen gemeldet wurde, ist nicht bekannt
         self.nur_aufraeumen = False
+        self._sperre_geerbt = False
+        self._auf_seit: float | None = None   # so lange laesst sich die Sperre ohne App schon nicht aufheben
+        self._auf_gemeldet = False
 
     async def laden(self) -> None:
         d = await self.store.async_load()
@@ -67,14 +73,23 @@ class Geraet:
         self.schalter = gleich and d.get('schalter') is True   # neue Verbindung: Schalter wieder aus
         self._gestellt = [w for w in (d['gestellt'] if isinstance(d.get('gestellt'), list) else ()) if isinstance(w, int) and 0 < w <= 50000]   # gilt auch dann: es kann dasselbe Geraet unter neuer Adresse sein
         self._geerbt = bool(self._gestellt) and not gleich
-        self.o = _o.Ohmpilot(self.angaben['adresse'], self.angaben['nenn_w'], self._gestellt, self._merke)
+        self._sperre = _o.sperre_gueltig(d.get('sperre'))   # HEIZEN_ERLAUBT_V1: gilt auch hinter einer neuen Adresse; steht dort eine andere Grenze, faellt der Merker beim ersten Lesen
+        self._sperre_geerbt = bool(self._sperre) and not gleich
+        self.o = _o.Ohmpilot(self.angaben['adresse'], self.angaben['nenn_w'], self._gestellt, self._merke, sperre=self._sperre, sperre_merker=self._merke_sperre)
 
     async def _merke(self, werte: list[int]) -> None:
         self._gestellt = werte
         await self._sichern()
 
+    async def _merke_sperre(self, sperre: dict[str, Any] | None) -> None:
+        self._sperre = sperre
+        await self._sichern()
+        if sperre is None and (self.o.zurueck_ok or not self._sperre_geerbt):   # an einer neuen Adresse kann ein anderes Geraet stehen: das alte bleibt dann gesperrt, die Meldung auch
+            persistent_notification.async_dismiss(self.hass, MELDUNG_GRENZE)
+
     async def _sichern(self) -> None:
-        await self.store.async_save({'kennung': self.angaben.get('kennung'), 'gestellt': self._gestellt, 'schalter': self.schalter})
+        await self.store.async_save(dict({'kennung': self.angaben.get('kennung'), 'gestellt': self._gestellt, 'schalter': self.schalter},
+                                         **({'sperre': self._sperre} if self._sperre else {})))
 
     def starten(self) -> None:
         self._aufgabe = self.entry.async_create_background_task(self.hass, self._lauf(), 'energiesteuerung ohmpilot')
@@ -87,8 +102,9 @@ class Geraet:
             except Exception:   # noqa: BLE001 -- der Takt stirbt nie; ohne Takt liefe kein Ablauf auf 0
                 LOGGER.exception('Ohmpilot: Fehler im Takt')
                 await asyncio.sleep(_o.TAKT_S)
+            await self._sperre_aufraeumen()
             self.melden()
-            if self.nur_aufraeumen and not self.o.regler.marke:
+            if self.nur_aufraeumen and not self.o.regler.marke and not self.o.sperre:
                 await self.o.modbus.trenne()
                 return
             try:
@@ -96,6 +112,19 @@ class Geraet:
                     await self._wecker.wait()
             except TimeoutError:
                 pass
+
+    async def _sperre_aufraeumen(self) -> None:
+        """ohne App hebt sonst niemand die Sperre auf; geht es laenger nicht, erfaehrt es der Mensch einmal"""
+        if not self.nur_aufraeumen or not self.o.sperre:
+            return
+        try:
+            await self.o.erlaube(True)
+        except _o.Gesperrt:
+            t = self.o.uhr()
+            self._auf_seit = t if self._auf_seit is None else self._auf_seit
+            if self.o.sperre and not self._auf_gemeldet and t - self._auf_seit >= HAENGT_S:
+                self._auf_gemeldet = True
+                _grenze_melden(self.hass, self.o.sperre['alt'])
 
     def melden(self) -> None:
         r = self.o.regler
@@ -145,6 +174,15 @@ class Geraet:
         self.melden()
         self._wecker.set()
 
+    async def erlaube(self, an: bool) -> None:
+        try:
+            await self.o.erlaube(an)
+        except _o.Gesperrt as x:
+            LOGGER.warning('Ohmpilot: Heizen %s ging nicht: %s', 'erlauben' if an else 'sperren', x)
+            raise HomeAssistantError(str(x)) from None
+        finally:
+            self.melden()
+
     async def ende(self, _ereignis=None) -> None:
         """Entladen oder HA-Stopp: Takt beenden, 0 schreiben (nur wenn wir der Regler sind), trennen"""
         if self._zu:
@@ -158,8 +196,30 @@ class Geraet:
                 await self.o.schliesse()
         except TimeoutError:
             pass
+        bleibt = self.entry.options.get(OPTION)
+        if self.entry.disabled_by or not isinstance(bleibt, dict) or bleibt.get('adresse') != self.angaben['adresse']:   # sonst kommen wir gleich wieder und die Sperre gilt weiter
+            await _sperre_loesen(self.hass, self.o)
         r = self.o.regler   # sofort nur, was gescheitert ist oder nach dem Neuladen niemand mehr abraeumt
         self._haengt_melden(sofort=r.regelt or r.nein is not None or self.entry.options.get(OPTION) != self.angaben)
+
+
+def _grenze_melden(hass, alt: list[int]) -> None:
+    LOGGER.error('Ohmpilot: Heizen bleibt gesperrt, die Temperaturgrenze liess sich nicht zurueckstellen')
+    persistent_notification.async_create(hass, T_GRENZE % (('auf %s \u00b0C' % ('%g' % (alt[1] / 10.0)).replace('.', ',')) if alt[0] else 'auf aus'), 'Heizstab pr\u00fcfen', MELDUNG_GRENZE)
+
+
+async def _sperre_loesen(hass, o: _o.Ohmpilot) -> None:
+    """HEIZEN_ERLAUBT_V1: die Verbindung geht weg; ohne sie kaeme die Temperaturgrenze nie zurueck"""
+    if not o.sperre:
+        return
+    alt = o.sperre['alt']
+    try:
+        async with asyncio.timeout(ENDE_S):
+            await o.erlaube(True)
+    except (_o.Gesperrt, TimeoutError):
+        _grenze_melden(hass, alt)
+    finally:
+        await o.modbus.trenne()
 
 
 # ---------------------------------------------------------------- Laden und Entladen (aus __init__.py)
@@ -203,7 +263,7 @@ async def starten(hass, entry) -> None:
     if g is None:
         return
     if entry.entry_id not in hass.data.get(DOMAIN, {}):
-        if g.o.regler.marke:   # nach einem Absturz kam die App nicht wieder: den letzten Wert trotzdem abraeumen
+        if g.o.regler.marke or g.o.sperre:   # nach einem Absturz kam die App nicht wieder: den letzten Wert trotzdem abraeumen
             g.nur_aufraeumen = True
             entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, g.ende))
             g.starten()
@@ -226,6 +286,16 @@ async def entladen(hass, entry) -> bool:
     if ok:
         hass.data[DATEN].pop(entry.entry_id, None)
     return ok
+
+
+async def entfernen(hass, entry) -> None:
+    """der ganze Eintrag geht weg (nach dem Entladen): eine Sperre vorher aufheben"""
+    a = _gueltig(entry.options.get(OPTION))
+    if a is None:
+        return
+    g = Geraet(hass, entry, a)
+    await g.laden()
+    await _sperre_loesen(hass, g.o)
 
 
 def holen(hass, entry) -> Geraet | None:
@@ -341,6 +411,36 @@ class OhmSchalter(OhmEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.g.schalte(False)
+
+
+class OhmErlaubt(OhmEntity, SwitchEntity):
+    """HEIZEN_ERLAUBT_V1: aus = die Temperaturgrenze im Ohmpiloten steht so tief, dass er nicht heizt. Wer regelt (Wechselrichter oder "Leistung stellen"), ist egal."""
+
+    _attr_icon = 'mdi:water-boiler-auto'
+
+    @property
+    def available(self) -> bool:
+        return bool(self.r.erreichbar) and self.g.o.werte.get('grenze') is not None
+
+    @property
+    def is_on(self) -> bool:
+        return self.g.o.sperre is None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        s = self.g.o.sperre
+        return {'temperatur_max': self.g.o.werte.get('tmax_c'), 'temperatur_max_erlaubt': s['alt'][1] / 10.0 if s and s['alt'][0] else None if s else self.g.o.werte.get('tmax_c')}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.g.erlaube(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.g.erlaube(False)
+
+
+def schalter(hass, entry) -> list:
+    g = holen(hass, entry)
+    return [OhmSchalter(g, 'stellen', 'Leistung stellen'), OhmErlaubt(g, 'erlaubt', 'Heizen erlaubt')]
 
 
 def sensoren(hass, entry) -> list:

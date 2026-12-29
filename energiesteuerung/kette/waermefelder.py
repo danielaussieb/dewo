@@ -1626,6 +1626,21 @@ def selftest():
         finally:
             _sh.rmtree(_dir, ignore_errors=True)
     # WF_OHNE_PUFFER_V1 (14.11.2026): der Zweig ohne Puffer -- reine Rechnung (die Laeufe prueft ein/claude/wf_ohne_puffer.py)
+    _hz = [(dt.datetime(2026, 12, 28, 11, tzinfo=dt.timezone(dt.timedelta(hours=1))) + dt.timedelta(hours=i)).isoformat() for i in range(48)]   # HEIZPAUSE_V1
+    _hr = heizpause_reihe([5.0] * 48, _hz, [['20:00', '03:00']])
+    chk('HEIZPAUSE_V1: in der Pause nichts, die Summe des Tages bleibt, danach gleichmaessig mehr', sum(_hr[9:16]) == 0.0 and abs(sum(_hr) - 240.0) < 0.05 and len(set(_hr)) == 2 and abs(max(_hr) - 5.0 * 24 / 17) < 0.001)
+    chk('HEIZPAUSE_V1: ohne Pause unveraendert, an warmen Tagen wird nichts nachgeholt', heizpause_reihe([5.0, 0.0] * 24, _hz, []) == [5.0, 0.0] * 24 and heizpause_reihe([0.0] * 48, _hz, [['20:00', '03:00']]) == [0.0] * 48
+        and heizpause_reihe([5.0] * 13 + [0.0] * 35, _hz, [['20:00', '03:00']], [False] * 13 + [True] * 35)[13:] == [0.0] * 35)
+    _hd = [0.0 if (11 + i) % 24 in (13, 14, 15) else 5.0 for i in range(48)]
+    chk('HEIZPAUSE_V1: ist es nur mittags warm, geht nichts verloren', abs(sum(heizpause_reihe(_hd, _hz, [['20:00', '03:00']])) - sum(_hd)) < 0.05)
+    chk('HEIZPAUSE_V1: kurze Pausen', all(abs(sum(heizpause_reihe([5.0] * 48, _hz, p)) - 240.0) < 0.1 for p in ([['20:30', '21:30']], [['20:30', '21:30'], ['02:30', '03:30']])))
+    _hm = heizpause_reihe([5.0] * 48, _hz, [['20:30', '03:00'], ['11:00', '11:15']])
+    chk('HEIZPAUSE_V1: mehrere Zeiten und halbe Stunden, die Summe bleibt', abs(sum(_hm) - 240.0) < 0.1 and 0 < _hm[9] < _hm[8] and 0 < _hm[0] < _hm[1] and _hm[10:16] == [0.0] * 6)
+    try:
+        heizpause_reihe([5.0] * 48, _hz, [['00:00', '12:00'], ['12:00', '00:00']]); _hl = False
+    except ValueError:
+        _hl = True
+    chk('HEIZPAUSE_V1: den ganzen Tag gibt es nicht', _hl)
     chk('WF_OHNE_PUFFER_V1: Reihe = Verlust x (Normal - t), nie negativ', ohne_puffer_reihe([10.0, 25.0, -3.0], 0.25, 21.4) == [2.85, 0.0, 6.1])
     _bf0 = basis_anlage.pruefe   # BEFUND_WF_V1: der Abbruch-Zusatz ohne und mit Befund (pruefe gestellt, danach zurueck)
     try:
@@ -2810,6 +2825,7 @@ VERLUST_MIN_KW_K, VERLUST_MAX_KW_K = 0.01, 5.0     # ausserhalb: ungueltig (ein 
 # WF_ANGABE_V1 (Kopf oben) -- alles gesetzt, nicht gemessen; widerlegt, wenn der Puffer eines Hauses den Bedarf des Plans dauerhaft um mehr als die Haelfte verfehlt
 WF_ANGABE = True
 HEIZWAERME_KENNWERT = 'heizwaerme_kwh_jahr'        # Kennwert am Haus: die Zahl, die ein Bewohner kennt (Abrechnung, Liter, Raummeter)
+HEIZPAUSE_KENNWERT = 'heizpause'   # HEIZPAUSE_V1: Zeiten, in denen der Heizkreis des Hauses steht
 HEIZWAERME_GRENZEN = (500.0, 500000.0)               # dieselben Grenzen wie im Katalog: was die Einrichtung annimmt, rechnet der Plan auch
 GRADTAGE_JAHR_KD = 3500.0                          # Gradtagzahl 20/15 eines ueblichen Jahres in Deutschland [K x Tage]
 VERLUST_VORGABE_KW_K = 0.25                        # uebliches Einfamilienhaus: 21.000 kWh im Jahr
@@ -2941,6 +2957,44 @@ def ohne_puffer_reihe(t_aussen, kw_k, normal_c, warm=None):
             raise ValueError('Aussentemperatur der Stunde %d fehlt (%r)' % (i, t))
         r.append(0.0 if warm and warm[i] else round(kw_k * max(0.0, normal_c - t), 3))
     return r
+
+
+def heizpause_reihe(bedarf, achse, pausen, warm=None):
+    """HEIZPAUSE_V1 (28.12.2026): in diesen Zeiten (Ortszeit, [["20:00", "03:00"], ...], auch ueber Mitternacht) steht der Heizkreis und das Haus holt sich nichts
+    aus dem Puffer. Der Bedarf gilt je Tag (Angabe wie Messung enthalten die Pause schon), deshalb verschwindet nichts: was in der Pause fehlt, holt das Haus danach,
+    gleichmaessig bis zur naechsten Pause. Was vor der Achse lag, steht fuer den ersten Tag wie der erste Tag der Achse. An warmen Tagen (warm je Stunde,
+    wie ohne_puffer_reihe) gibt es nichts nachzuholen; ist es nur mittags warm, bleibt der Rest stehen. Ohne Pausen unveraendert. Ein ungueltiges Fenster: ValueError. Rein."""
+    if not pausen:
+        return list(bedarf)
+    zu = set()
+    for von, bis in pausen:
+        a, b = (int(x[:2]) * 60 + int(x[3:]) for x in (von, bis))
+        if a == b or not (0 <= a < 1440 and 0 <= b < 1440):
+            raise ValueError('Heizpause %s bis %s ist kein Fenster' % (von, bis))
+        zu.update(m % 1440 for m in range(a, b if b > a else b + 1440))
+    if len(zu) >= 1440:
+        raise ValueError('Heizpause ueber den ganzen Tag')
+    offen = []
+    for z in achse:
+        t = dt.datetime.fromisoformat(z)
+        m = t.hour * 60 + t.minute
+        offen.append(sum((m + k) % 1440 not in zu for k in range(60)) / 60.0)
+    n = min(24, len(bedarf))   # ein Tag Anlauf davor: was seit der letzten Pause noch fehlt
+    d, o = list(bedarf[:n]) + list(bedarf), offen[:n] + offen
+    w = list(warm[:n]) + list(warm) if warm else [False] * len(d)
+    r, schuld = [], 0.0
+    for i, x in enumerate(d):
+        schuld = 0.0 if w[i] else schuld + x * (1.0 - o[i])
+        frei, ganz = 0.0, False
+        for j in range(i, i + 24):
+            y = o[j if j < len(o) else j - 24]
+            if y == 0.0 or ganz and y < 1.0:   # die naechste Pause, auch eine kurze innerhalb der Stunde
+                break
+            frei, ganz = frei + y, y == 1.0
+        ab = schuld * o[i] / max(frei, o[i]) if o[i] > 0 else 0.0
+        schuld -= ab
+        r.append(round(x * o[i] + ab, 3))
+    return r[n:]
 
 
 def wp_heizt_haus():
@@ -3094,6 +3148,8 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
             normal, nq = normal_wunsch(wunsch, kq), 'der Wunschtemperatur %.1f C' % wunsch
         warm = warme_tage(achse, tag_q, grenze)
         bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal, warm)
+        pausen = next((d['kennwerte'].get(HEIZPAUSE_KENNWERT) or [] for d in basis_anlage.dinge('waermespeicher') if d['platz'] == 'haus'), []) if mit_puffer else []
+        bedarf = heizpause_reihe(bedarf, achse, pausen, warm)   # HEIZPAUSE_V1
     except ValueError as _e:
         raise SystemExit('ABBRUCH: %s -- keine Reihe, nichts publiziert.' % _e)
     null = [0.0] * 48
@@ -3102,7 +3158,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
                 'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1), 'bedarf_haus_48h_kwh': round(sum(bedarf), 1), 'bedarf_bezug_c': round(normal, 2),   # URLAUB_WUNSCH_V1: der Verteiler zieht die Absenkung im Urlaub von derselben Temperatur ab
                 'bedarf_quelle': ('%s, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
                                   'der Prognose), nie negativ%s' % ('WF_ANGABE_V1: mit Puffer aus Angaben' if mit_puffer else 'WF_OHNE_PUFFER_V1: ohne Puffer', kw_k, kq, normal, nq,
-                                                                    ', %d h ueber der Heizgrenze %.0f C ohne Bedarf' % (sum(warm), grenze) if any(warm) else ''))[:300]}
+                                                                    ', %d h ueber der Heizgrenze %.0f C ohne Bedarf' % (sum(warm), grenze) if any(warm) else '') + (', Heizpause %s' % ' und '.join('-'.join(x) for x in pausen) if pausen else ''))[:300]}
     if heiz:   # HEIZ_LERNER_V1
         ERGEBNIS['heizbedarf'] = heiz
     if mit_puffer:   # WF_ANGABE_V1: ohne lesbare Einstrahlung kein Solar (keine erfundene Sonne), alles andere rechnet

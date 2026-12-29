@@ -64,7 +64,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import kacheln, kern as _kern, programm as _prog
 from .basis import anlage as _anlage, geraet_satz as _satz
 from .entwurf import INTEGRATION_VERSION, ziel_ordner
-from .gesicht import ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, VON_MAX, anzeige_lesen, motor_befehl, nutzer_name, schutz_befehl, standort_holen
+from .gesicht import ANZEIGE_DATEI, DOMAIN, LOGGER, PFAD_SCHARF, PFAD_STANDORT, VON_MAX, anzeige_lesen, katalog_lesen, motor_befehl, nutzer_name, schutz_befehl, standort_holen
 
 SUBENTRY_TYP = 'geraet'
 GERAETE_ORDNER = 'geraete_entwurf'   # unter /config/energiesteuerung -- der einzige Ort, an den dieser Assistent schreibt
@@ -145,7 +145,7 @@ QUELLE = (('plan_ueberschuss', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt 
           ('ueberschuss', 'Nur mit PV-\u00dcberschuss, auch ohne Plan (nie aus dem Netz)'),
           ('plan', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt'))
 QUELLE_PREIS = ('preis', 'Nur, wenn der Strom billig genug ist')   # OHNE_PV_V1: so laeuft ein Geraet, das ohne PV eingerichtet wurde
-NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
+NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos', 'heizstab_freigabe')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
 # der Treiber. "Wenn der Plan es will" allein hiesse Strom aus Netz und Akku und steht dort nicht zur Wahl
 OHNE_PV_HAUS = '_ohne_pv_haus'
 OHNE_PV_PREIS = '_ohne_pv_preis'   # wie OHNE_PV, an jeder Vorlage: ohne PV und mit festem Preis gibt es am Elektroboiler nichts zu verschieben
@@ -267,7 +267,7 @@ WAHL_MISST = '%s \u00b7 wird schon gemessen%s'
 WAHL_EMPFIEHLT = '%s \u00b7 wird schon empfohlen: Werte \u00e4ndern'   # NUR_EMPFOHLEN_V1
 WAHL_STEUERT = '%s \u00b7 wird schon gesteuert: Werte \u00e4ndern'
 PLATZ_VORLAGE = {'geschirrspueler': 'haushaltsgeraet_stecker', 'waschmaschine': 'haushaltsgeraet_stecker', 'trockner': 'haushaltsgeraet_stecker', 'waschtrockner': 'haushaltsgeraet_stecker'}
-HEIZSTAB_VORLAGEN = ('heizstab_ww', 'heizstab_stufenlos')
+HEIZSTAB_VORLAGEN = ('heizstab_ww', 'heizstab_stufenlos', 'heizstab_freigabe')
 HEIZSTAB_PLATZ = ('elektroboiler',) + HEIZSTAB_VORLAGEN   # BOILER_EINMAL_V1: was an diesem Teil des Hauses haengen kann; der Boiler steht vorn (art_wahl laesst ihn weg, wo ihn die App nicht kann)
 GLEICHE_WORTE = (('geschirrspuler', 'spulmaschine', 'dishwasher'), ('waschtrockner', 'washer dryer'), ('waschmaschine', 'washing machine', 'washer'), ('trockner', 'waschetrockner', 'dryer', 'tumble'),
                  ('warmwasser', 'brauchwasser', 'boiler', 'bwwp', 'hot water'), ('heizstab', 'heizpatrone', 'immersion heater', 'heating rod'), ('entfeuchter', 'dehumidifier'), ('lufter', 'ventilator'),
@@ -395,6 +395,7 @@ def anzeige(v, vid):
 GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, Trockner \u2013 startet zur besten Zeit'),
               ('heizstab_ww', 'Heizstab an einem Schalter \u2013 heizt mit Solar-\u00dcberschuss'),
               ('heizstab_stufenlos', 'Heizstab mit regelbarer Leistung \u2013 folgt dem Solar-\u00dcberschuss'),
+              ('heizstab_freigabe', 'Heizstab, den der Wechselrichter regelt \u2013 die App sperrt nur'),
               ('ww_waermepumpe', 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt bei PV-\u00dcberschuss'),
               ('elektroboiler', 'Elektroboiler \u2013 l\u00e4dt voraus, wenn Sonne da oder Strom billig ist'),
               ('nachtspeicher', 'Nachtspeicherheizung \u2013 l\u00e4dt, wenn Strom g\u00fcnstig ist'),
@@ -429,10 +430,10 @@ def ohne_sonne(antworten):
 def ohne_pv_marke(V, antworten):
     """OHNE_PV_V1: setzt die Marke an jede Vorlage, die von Ueberschuss lebt."""
     if ohne_sonne(antworten):
-        for v in V.values():
+        for vid, v in V.items():
             v[OHNE_PV_HAUS] = 'ganz' if ohne_pv(antworten) else 'akku'
             v[OHNE_PV_PREIS] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
-            if _d(_d(_d(_d(v.get('vorschlag')).get('woraus')).get('gern')).get('ueberschuss')):
+            if _d(_d(_d(_d(v.get('vorschlag')).get('woraus')).get('gern')).get('ueberschuss')) or vid == 'heizstab_freigabe':
                 v[OHNE_PV] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
     return V
 
@@ -717,6 +718,12 @@ def fs_zustaende(st, r=None):
     return tuple([x for x in map(str, o) if x.lower().replace(' ', '_') in W] for W in (FS_BEREIT, FS_LAEUFT))
 
 
+def _ohm_erlaubt(e, R):
+    """der Schalter "Heizen erlaubt" am direkt verbundenen Ohmpiloten (ohmpilot_ha.OhmErlaubt), der einzige Schalter dieser Integration, den ein Geraet nutzen darf (programm.eigene)"""
+    r = _d(R.get(e))
+    return e.startswith('switch.') and '.es_norm_' not in e and r.get('platt') == 'energiesteuerung' and not r.get('eigen')
+
+
 def passt(f, e, Z, R, vs):
     """-> 2 passt der Art nach, 1 moeglich, 0 hier nie. Der Name entscheidet das nie."""
     a, i = _d(_d(Z.get(e)).get('attributes')), f['id']
@@ -730,6 +737,8 @@ def passt(f, e, Z, R, vs):
         return 0 if k in ('restart', 'identify', 'update') else 1 if set(_eigen(e, Z, R).split()) & {'neu', 'restart', 'neustart'} else 2 if _eigen(e, Z, R) in START_WORTE or any(_eigen(e, Z, R).endswith(' ' + x) for x in START_WORTE[:2]) else 1
     if i == 'fs_status':
         return 2 if all(fs_zustaende(Z.get(e), R.get(e)) or (0,)) else 1 if u is None else 0
+    if i.startswith('kontakt_') and (_ohm_erlaubt(e, R) or freigabe_nur(_d(vs))):   # HEIZSTAB_FREIGABE_V1: "Heizen erlaubt" des Ohmpiloten gehoert genau dorthin; jeder andere Schalter ist dort moeglich
+        return (2 if _ohm_erlaubt(e, R) else 1) if freigabe_nur(_d(vs)) else 0
     if i.startswith('kontakt_'):
         g = _d(R.get(e)).get('geraet')   # Kindersicherung, LED, Herzschlag: Einstellungen des Geraets, nicht sein Schalter; und an einem Rauch- oder Wassermelder haengt nie ein Verbraucher
         melder = g is not None and any(_d(R.get(x)).get('geraet') == g and _d(_d(Z.get(x)).get('attributes')).get('device_class') in MELDER_ART for x in Z if x.startswith('binary_sensor.'))
@@ -779,6 +788,8 @@ def angebot(f, Z, R, name, nah, vs):
     L = [x[:3] + x[4:] for x in sorted(L)]
     P = [x for x in L if x[0] == -2] if f['id'] in SICHER else []
     so = {x[4]: heisst_so(name, x[3]) for x in P}
+    if f['id'] == 'kontakt_0' and len(P) == 1 and _ohm_erlaubt(P[0][4], R):   # HEIZSTAB_FREIGABE_V1
+        return [x[4] for x in L], P[0][4]
     for G in ([x for x in P if not x[1] and so[x[4]] is not None], [x for x in P if not x[1]], [x for x in P if so[x[4]] is not None]):
         if len(G) > 1 and all(so[x[4]] is not None for x in G):   # "Geschirrspueler" neben "Geschirrspueler 2": der ohne Nummer
             G = [x for x in G if so[x[4]] == 0] or G
@@ -998,6 +1009,11 @@ def modus_block(g, V0, vid, mid, alt=None, gemerkt=None):
 def _wert_vor_text(w):
     """fertig bis als Verweis -> die Uhrzeit, die als Vorgabe gilt."""
     return _kopie(_d(w).get('vorgabe')) if isinstance(w, dict) else w
+
+
+def freigabe_nur(vs):
+    """HEIZSTAB_FREIGABE_V1: die App regelt nicht, sie gibt nur frei oder sperrt (wie basis/treiber_geraet.py) -- nach Schwellen, Zeiten und Reihenfolge fragt hier niemand."""
+    return vs.get('vorlage') == 'heizstab_freigabe'
 
 
 def nur_geplant(vs):
@@ -1647,7 +1663,7 @@ def felder_woraus(g, V):
     preis = _nur_preis(g, V)
     if _nur_fuehler(g, V):   # LADEPUMPE_V1
         return []
-    if geplant or _d(vs.get('waerme')) or _wasser_neu(g, V):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
+    if geplant or _d(vs.get('waerme')) or _wasser_neu(g, V) or freigabe_nur(vs):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
         return []
     if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant and not preis:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
         nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE or _nur_draussen(g)   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
@@ -1685,6 +1701,8 @@ def _f_rang(g):
 def felder_schutz(g, V):
     vs = _vs(g, V)
     s, sv = _d(g.get('schutz')), _d(vs.get('schutz'))
+    if freigabe_nur(vs):
+        return []
     if nur_geplant(vs):   # GEPLANT_FRAGEN_V1; GERAET_KURZ_V1: was die Regel nicht traegt, sondern nur verfeinert
         z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
         return (_felder_einmal(z, zv, ('fertig_w', 'fertig_min')) if MODI else []) + ([] if _popup_da(z) else _felder_popup(z)) + _felder_start(z) + [_f_rang(g)] \
@@ -2136,7 +2154,7 @@ def nimm_woraus(g, V, W, F):
     g = _kopie(g)
     if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1: nichts gefragt, nichts geaendert
         return g, F
-    if _nur_fuehler(g, V):   # LADEPUMPE_V1: nichts gefragt, nichts geaendert
+    if _nur_fuehler(g, V) or freigabe_nur(_vs(g, V)):   # LADEPUMPE_V1, HEIZSTAB_FREIGABE_V1: nichts gefragt, nichts geaendert
         return g, F
     vs = _vs(g, V)
     wr, wv = g['woraus'], _d(vs.get('woraus'))
@@ -2208,6 +2226,8 @@ def _fenster(t):
 def nimm_schutz(g, V, W, F):
     g = _kopie(g)
     vs = _vs(g, V)
+    if freigabe_nur(vs):
+        return g, F
     s, sv = g['schutz'], _d(vs.get('schutz'))
     if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1
         s['min_lauf_min'], s['pause_min'], g['rang'] = _wert_pflicht(W, F, 'min_lauf'), W.get('pause'), W.get('rang')
@@ -2368,16 +2388,19 @@ def entwurf_inhalt(gid, g, satz, um, modus=None):
 def vorlagen_lesen(anzeige_pfad):
     """im Executor: die Vorlagen aus dem Katalog der Integration (kern._A, wie die Einrichtung) und die belegten ids (Plaetze des Katalogs,
     Dinge des Standorts aus dem Anzeige-Modell -- nur gelesen). -> (V, belegt)"""
-    with _kern.SPERRE:
-        A = _kern._A()
-        A.neu_laden()
-        K = A.katalog()
-        V = _kopie(vorlagen(K))
-        belegt = set(_d(K.get('plaetze'))) | set(_d(K.get('eintraege')))
-        try:   # LADESCHALTER_V1: die Speicher ohne Platz stehen nur im Standort (mit Kennwerten)
-            SD = A.dinge('stromspeicher')
-        except Exception:   # noqa: BLE001 -- ohne Standort nur das Anzeige-Modell
-            SD = []
+    K = katalog_lesen()   # ERST_GEBRAUCHT_V1: ohne auf die Suche zu warten, die nach der Uebersicht im Hintergrund laeuft
+    if not K:
+        raise ValueError('Katalog nicht lesbar')
+    V = _kopie(vorlagen(K))
+    belegt = set(_d(K.get('plaetze'))) | set(_d(K.get('eintraege')))
+    SD = []
+    if os.path.exists(os.path.join(_kern._STANDARD, 'anlage.json')):   # LADESCHALTER_V1: die Speicher ohne Platz stehen nur im Standort (mit Kennwerten); in Home Assistant gibt es ihn nicht, dann nur das Anzeige-Modell
+        with _kern.SPERRE:
+            _kern._A().neu_laden()
+            try:
+                SD = _kern._A().dinge('stromspeicher')
+            except Exception:   # noqa: BLE001
+                SD = []
     res = anzeige_lesen(anzeige_pfad)
     if res.get('ok'):
         belegt |= {d.get('id') for d in _l(_d(res.get('anzeige')).get('dinge')) if isinstance(d, dict) and isinstance(d.get('id'), str)}

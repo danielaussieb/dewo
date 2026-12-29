@@ -938,8 +938,9 @@ def lese_z5(ha, E):
         try: co = auto_frage(ha, 'auto.verbunden', '')
         except _WertFehlt: co = ch; E['auto_stecker_fehlt'] = ch != 'on'   # was laedt, ist angesteckt; sonst ist es unbekannt
         kw_f = f(kw, 'Ladeleistung')
-        if not 0.0 <= kw_f <= 25.0:
+        if not -0.05 <= kw_f <= 25.0:   # im Leerlauf misst mancher Zaehler ein paar Watt unter null
             raise RuntimeError('Ladeleistung %s kW ausserhalb 0..25' % kw)
+        kw_f = max(0.0, kw_f)
         laedt = ch == 'on' and kw_f > 0.05
         last_.append(last_eintrag_platz(_ad, {'laedt': laedt, 'kw': round(kw_f, 2), 'modus': str(mo), 'angesteckt': co == 'on'}, kw_f * DT_H if laedt else 0.0))
     except _OhneBaustein as e:
@@ -1267,8 +1268,9 @@ def za_weitere(lps, vs, jetzt):
         la_ = [l_ for l_ in lps if lp_auto(l_)]
         if not _ZWEITES_AUTO or not isinstance(vs, dict) or len(vs) <= len(la_):
             return []
-        steckt = {str(l_.get('vehicleName') or '') for l_ in la_ if l_.get('connected')}
-        if any(l_.get('connected') and not l_.get('vehicleName') for l_ in la_):   # ein unerkanntes Auto steckt: welches fehlt, weiss niemand
+        wo_ = la_ + [l_ for l_ in lps if isinstance(l_, dict) and l_.get('esAus')]   # LADEPUNKT_WAHL_V1: auch an einem abgewaehlten Ladepunkt steckt es
+        steckt = {str(l_.get('vehicleName') or '') for l_ in wo_ if l_.get('connected')}
+        if any(l_.get('connected') and not l_.get('vehicleName') for l_ in wo_):   # ein unerkanntes Auto steckt: welches fehlt, weiss niemand
             return []
         out = []
         for n_, v_ in sorted(vs.items()):
@@ -2231,7 +2233,7 @@ def lese_auto_ladung(ha, E):
     if roh_:   # LADEPUNKTE_V1: ab zwei Auto-Ladepunkten rechnet der Plan jeden fuer sich (sonst E wie V143)
         ladepunkte_setzen(E, roh_[0])
         E['auto_mit'] = ga_an() and (not _sw_an('evcc_rahmen') or _gt_nur_zeigen()); E['_evcc_j'] = evcc_auszug(roh_[0]) if ga_an() else None   # MIT_APP_V1: nur fuer den Rechner am Haus (mitschnitt_auto)
-        E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}; ga_signal(E, now_tz()); ga_kw(E)   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
+        E['spaet_autos'] = ga_lesen(roh_[0], now_tz()); E['evcc_autos'] = E['spaet_autos'] if ga_an() else []; E['_ga_aus'] = ga_lesen(roh_[0], now_tz(), True); E['ga_wetter'] = ga_wetter(ha, now_tz()) if E['evcc_autos'] else {}; ga_signal(E, now_tz()); ga_kw(E)   # GEMEINSAM_AUTO_V1 (vt_15): Mindeststand und alle Ladeziele, nur wo die App den Rahmen stellt
     return A
 
 
@@ -2715,9 +2717,9 @@ def ladepunkte_lesen(j):
         try:
             e['prio'] = int(_auto_zahl(lp.get('effectivePriority')) or _auto_zahl(lp.get('priority')) or 0)
             kw = _auto_zahl(lp.get('chargePower'))
-            if kw is None or not 0.0 <= kw / 1000.0 <= AUTO_PMAX_KW:
+            if kw is None or not -0.05 <= kw / 1000.0 <= AUTO_PMAX_KW:   # im Leerlauf misst mancher Zaehler ein paar Watt unter null (gemessen -3,2 W): das ist kein Ausfall
                 raise RuntimeError('Ladeleistung %s W unklar' % lp.get('chargePower'))
-            kw = kw / 1000.0
+            kw = max(0.0, kw / 1000.0)
             laedt = bool(lp.get('charging')) and kw > 0.05
             e['live'] = {'laedt': laedt, 'kw': round(kw, 2), 'modus': str(lp.get('mode') or ''), 'angesteckt': bool(lp.get('connected'))}
             e['ladung'] = auto_ladung_lesen(j, None, lp)

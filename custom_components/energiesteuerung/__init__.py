@@ -99,6 +99,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """STELLT_MERK_V1: mit dem letzten Eintrag geht auch, was der Schutz gemerkt hat -- sonst stellte ein spaeter neu angelegter Eintrag nach laengst vergangenen Werten."""
+    try:   # HEIZEN_ERLAUBT_V1
+        await _ohmpilot.entfernen(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('Ohmpilot: Sperre nicht geprueft')
     if any(e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)):
         return
     await _gesicht.vor_dem_loeschen(hass, entry)   # WEG_ZURUECK_V1, NUR_ZEIGEN_V1

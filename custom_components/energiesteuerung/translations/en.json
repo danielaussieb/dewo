@@ -288,6 +288,7 @@
       "relais_sperre": "Blocking needs a second relay. If you have none, press the button below again: then the app only plans the heat pump and does not switch it.",
       "zeitfenster": "Please write it like this: 22:00-06:00, 13:00-15:00.",
       "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
+      "pause_ganz": "Your heating needs at least 4 hours in a row every day. Please enter only the hours in which it is switched off.",
       "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
       "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more."
     },
@@ -513,6 +514,7 @@
           "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Who gets notifications?",
           "autos_soc": "\ud83d\ude97 Cars",
+          "ladepunkte": "\ud83d\udd0c Charging points",
           "fahrtag": "\ud83d\uddd3\ufe0f When the cars are used",
           "anlage": "\ud83c\udfe0 Change system",
           "kacheln": "\ud83e\udde9 Own tiles",
@@ -528,6 +530,7 @@
           "zugaenge": "Addresses and keys of the data sources",
           "meldungen": "Which phones get notifications",
           "autos_soc": "Charge level while on the road, and what is not a car",
+          "ladepunkte": "Which ones the app shows and plans",
           "anlage": "Swap a sensor or add something",
           "kacheln": "Cistern, rooms and whatever else your house has",
           "fahrtag": "So a car is not charged full on days without a trip",
@@ -588,7 +591,7 @@
       },
       "scharf_an": {
         "title": "Turn on?",
-        "description": "From now on the control switches {name} itself. {aus}"
+        "description": "{was} Nothing starts right away. {aus}"
       },
       "entfernen": {
         "title": "Remove?",
@@ -705,13 +708,20 @@
       },
       "autos_soc": {
         "title": "{auto}",
-        "description": "{nr} of {von}. The app knows the charge level only while the car is plugged in. If Home Assistant also reports it on the road, for example through the integration of the manufacturer, choose the sensor in percent here. You can leave the field empty, then the page shows the last known value with its time. This changes nothing about planning or charging.",
+        "description": "{nr} of {von}. The app knows the charge level only while the car is plugged in. If Home Assistant also reports it on the road, for example through the integration of the manufacturer, choose the sensor in percent here. You can leave the field empty, then the page shows the last known value with its time. This changes nothing about planning or charging. Is a car missing? First add it as a vehicle in the program of your wallbox.",
         "data": {
           "ladestand": "Charge level in percent (optional)",
           "kein_auto": "This is not a car"
         },
         "data_description": {
           "kein_auto": "For example a robot mower or a battery that is set up as a vehicle in the wallbox program. The app then no longer plans it as a car and shows it with the cars only while it is plugged in. It keeps charging as before."
+        }
+      },
+      "ladepunkte": {
+        "title": "Charging points",
+        "description": "The program of your wallbox knows several charging points. The app shows and plans the ones that are ticked. Untick those you do not need here, you can add them again at any time. Charging itself continues everywhere as before.\n\nAlways stays: {fest}",
+        "data": {
+          "ladepunkte": "The app uses these charging points"
         }
       },
       "fahrtag": {
@@ -948,7 +958,7 @@
       },
       "ohmpilot": {
         "title": "Connect Ohmpilot directly",
-        "description": "Your Fronius Ohmpilot is read directly in your home network. Nothing is set until you turn on the switch \"Leistung stellen\" (set power) at the device afterwards.\n\nAs long as the inverter controls the Ohmpilot, it is only read. Once you disconnect it there, it heats only while the app is running.",
+        "description": "Your Fronius Ohmpilot is read directly in your home network. The inverter keeps controlling it, you change nothing there.\n\nShould the app be allowed to block it while the car or heat pump needs the solar power? Then add a \"Heizstab, den der Wechselrichter regelt\" (heating element controlled by the inverter) under \"Ger\u00e4te\" (devices) afterwards.\n\nIf Home Assistant fails while the element is blocked, it stays blocked until Home Assistant runs again.\n\nYou only need the switch \"Leistung stellen\" (set power) at the device if no inverter controls the Ohmpilot.",
         "data": {
           "adresse": "Address of the Ohmpilot",
           "entfernen": "Remove connection"
@@ -1001,6 +1011,7 @@
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
+      "pause_ganz": "Your heating needs at least 4 hours in a row every day. Please enter only the hours in which it is switched off.",
       "helfer": "Could not create it: {fehler}",
       "anlage_leer": "Please pick a sensor.",
       "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
@@ -1068,7 +1079,9 @@
       "kachel_doppelt": "A tile already has this name. Please choose another one.",
       "kachel_voll": "There are already 30 tiles, more do not fit. Please remove one first.",
       "kachel_falsch": "The tile cannot be saved like this. Please check your choice.",
-      "kachel_speichern": "Home Assistant could not save the tile. Please try again."
+      "kachel_speichern": "Home Assistant could not save the tile. Please try again.",
+      "ladepunkt_fest": "The charging point of your wallbox must stay ticked. The app calculates with it.",
+      "ladepunkt_einer": "Leave at least one charging point ticked."
     },
     "abort": {
       "erledigt": "{text}",

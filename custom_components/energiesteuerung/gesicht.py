@@ -162,11 +162,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
-import copy
 import hashlib
 import json
 import logging
 import os
+import pickle
 import re
 import shutil
 import tempfile
@@ -188,7 +188,7 @@ from .basis import evcc_quelle as _evcc   # EVCC_ABGLEICH_V1
 from . import kacheln   # EIGENE_KACHEL_V1
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V50'   # V50 (Paket 66, 28.12.2026): Fahrtage und Das ist kein Auto (FAHRTAG_V1, KEIN_AUTO_V1), PLAN_WAECHTER_V1. V49 (Paket 65, 27.12.2026): eigene Kacheln, altes Bild heraus, Tag antippen. V48 (Paket 64, 27.12.2026): Ladestand je Auto, Seite laedt sich nach einem Update neu, Kesselfelder. V47 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos. V46 (Paket 62, 26.12.2026): Ersparnis der App in den Stromkosten. V45 (Paket 61, 26.12.2026): PV je Flaeche, neue Startseite. V44 (Paket 54, 25.12.2026): TEILE_V1 (Zustand je Teil), GESEHEN_TEST_V1 (bestandener Schalt-Test laesst sich ueberall wegklicken). V43 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), LADEZIEL_KOSTEN_V1 (was das Ladeziel gekostet hat). V42 (Paket 52, 24.12.2026): PREISGRENZE_V1 (faellt die App aus, nimmt die Integration ihre Preisgrenze in evcc zurueck). V41 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (der angesagte Wert gilt als Wert der App). V40 (Paket 50, 24.12.2026): DEWO_NAME_V1 (Regler-Zeichen in der Seitenleiste). V39 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1, Schalt-Test mit Ansage. V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V51'   # V51 (Paket 67, 29.12.2026): PV_RUECKBLICK_V1, Vorbereitung der Einrichtung mit Balken. V50 (Paket 66, 28.12.2026): Fahrtage und Das ist kein Auto (FAHRTAG_V1, KEIN_AUTO_V1), PLAN_WAECHTER_V1. V49 (Paket 65, 27.12.2026): eigene Kacheln, altes Bild heraus, Tag antippen. V48 (Paket 64, 27.12.2026): Ladestand je Auto, Seite laedt sich nach einem Update neu, Kesselfelder. V47 (Paket 63, 27.12.2026): gespart mit Haushaltsgeraeten und Autos. V46 (Paket 62, 26.12.2026): Ersparnis der App in den Stromkosten. V45 (Paket 61, 26.12.2026): PV je Flaeche, neue Startseite. V44 (Paket 54, 25.12.2026): TEILE_V1 (Zustand je Teil), GESEHEN_TEST_V1 (bestandener Schalt-Test laesst sich ueberall wegklicken). V43 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), LADEZIEL_KOSTEN_V1 (was das Ladeziel gekostet hat). V42 (Paket 52, 24.12.2026): PREISGRENZE_V1 (faellt die App aus, nimmt die Integration ihre Preisgrenze in evcc zurueck). V41 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (der angesagte Wert gilt als Wert der App). V40 (Paket 50, 24.12.2026): DEWO_NAME_V1 (Regler-Zeichen in der Seitenleiste). V39 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1, Schalt-Test mit Ansage. V38 (Paket 48, 24.12.2026): EVCC_ERREICHT_V1 (antwortet unter der eingetragenen Adresse evcc?). V37 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1, STELLT_RUHE (zwoelfmal derselbe andere Wert -> stuendlich), der Knopf wartet auf seine Zahl. V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -226,6 +226,7 @@ PFAD_UEBERNEHMEN = '/api/v1/uebernehmen'    # UEBERNAHME_APP_V1 (1.20.0): POST {
 PFAD_ZUGANG = '/api/v1/zugang'              # ZUGANG_APP_V1 (20d): POST {aktion zeigen|setzen|loeschen, name?, wert?, von} (nur Admin, Optionen; nie ein Wert im Protokoll)
 PFAD_BAENDER = '/api/v1/baender'   # BAENDER_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
 PFAD_KOSTEN = '/api/v1/kosten'   # KOSTEN_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
+PFAD_PV_RUECKBLICK = '/api/v1/pv_rueckblick'   # PV_RUECKBLICK_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
 PFAD_STELLT = '/api/v1/stellt'   # STELLJOURNAL_V1: GET lesend, ohne Schluessel -- was die App in den letzten Tagen gestellt hat; nie in PFADE_NEU
 PFAD_SCHALT_TEST = '/api/v1/schalt_test'     # SCHALT_TEST_ANZEIGE_V1 (Paket 39): GET lesend, ohne Schluessel -- was ein Schalt-Test gerade tut; nie in PFADE_NEU
 PFAD_FAHRTAG = '/api/v1/fahrtag'            # FAHRTAG_V1: alle fuenf Minuten, an welchen Tagen ein Auto gebraucht wird (fahrtag.py)
@@ -703,11 +704,20 @@ async def schluessel_app(hass: HomeAssistant, adresse: str, s: str | None, nur_o
 def katalog_lesen(pfad: str = KATALOG_DATEI) -> dict[str, Any]:
     """REKONF_V1: der Katalog der Integration (anlage/katalog.json) -> dict; unlesbar -> {}. Liest nur."""
     try:
-        with open(pfad, encoding='utf-8') as f:
-            k = json.load(f)
+        z = os.stat(pfad)
+        s = (pfad, z.st_mtime_ns, z.st_size)
+        alt = _KATALOG_ROH.get(pfad)
+        if alt is None or alt[0] != s:   # KATALOG_EINMAL_V1: dieselbe Datei nur einmal zerlegen; jeder bekommt seine eigene Kopie
+            with open(pfad, encoding='utf-8') as f:
+                alt = (s, pickle.dumps(json.load(f), pickle.HIGHEST_PROTOCOL))
+            _KATALOG_ROH[pfad] = alt
+        k = pickle.loads(alt[1])
     except (OSError, ValueError):
         return {}
     return k if isinstance(k, dict) else {}
+
+
+_KATALOG_ROH: dict[str, Any] = {}
 
 
 def katalog_stellwege(pfad: str = KATALOG_DATEI) -> list[str]:
@@ -884,10 +894,10 @@ async def standort_holen(hass: HomeAssistant) -> dict[str, Any]:
         m = _ANFRAGE.get()
         alt = m.get(k.adresse) if m is not None else None
         if alt is not None and time.monotonic() - alt[0] < ANFRAGE_S:
-            return dict(copy.deepcopy(alt[1]), ok=True)
+            return dict(pickle.loads(alt[1]), ok=True)
         d = await motor_holen(async_get_clientsession(hass), k.adresse, PFAD_STANDORT)
         if m is not None:
-            m[k.adresse] = (time.monotonic(), copy.deepcopy(d))
+            m[k.adresse] = (time.monotonic(), pickle.dumps(d, pickle.HIGHEST_PROTOCOL))
     except UpdateFailed as x:
         return {'ok': False, 'grund': str(x)[:200]}
     except Exception as x:   # noqa: BLE001
@@ -1094,6 +1104,23 @@ async def kosten_holen(hass: HomeAssistant) -> dict[str, Any]:
     if d.get('fehler') or not isinstance(d.get('tage'), list):
         return {'ok': False, 'grund': 'Die App kann die Stromkosten gerade nicht lesen', 'alt': False}
     return dict({n: d.get(n) for n in ('tage', 'summe', 'vergleich', 'noch', 'fehlt', 'luecken', 'verg_ct', 'verg_ang', 'min_pct', 'null', 'monate', 'jahr', 'autark', 'grund', 'ladeziel', 'mitapp', 'gestellt')}, ok=True)
+
+
+async def pv_rueckblick_holen(hass: HomeAssistant, von: int, bis: int) -> dict[str, Any]:
+    """PV_RUECKBLICK_V1: GET /api/v1/pv_rueckblick des Hauptmotors (nur lesend) -> {ok: True, stunden: [[s seit 1970, kWh]], ab} oder {ok: False, grund, alt: kennt die App
+    den Pfad nicht (404)}. Wirft nie."""
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        return {'ok': False, 'grund': 'Motor nicht eingerichtet', 'alt': False}
+    try:
+        d = await motor_holen(async_get_clientsession(hass), k.adresse, '%s?von=%d&bis=%d' % (PFAD_PV_RUECKBLICK, von, bis))
+    except UpdateFailed as x:
+        return {'ok': False, 'grund': str(x)[:200], 'alt': 'HTTP 404' in str(x)}
+    except Exception as x:   # noqa: BLE001
+        return {'ok': False, 'grund': 'Die App antwortet nicht (%s)' % type(x).__name__, 'alt': False}
+    if d.get('grund') or not isinstance(d.get('stunden'), list):
+        return {'ok': False, 'grund': 'Die App kann die Vorhersage gerade nicht lesen', 'alt': False}
+    return {'ok': True, 'stunden': d['stunden'], 'ab': d.get('ab')}
 
 
 def steller_betrifft(pfad: str, body: dict[str, Any], wege: list[str]) -> bool:
@@ -1502,6 +1529,18 @@ async def plan_holen(hass: HomeAssistant) -> dict[str, Any]:
     if d.get('ok') is False:   # der Motor sagt selbst, dass er keinen Plan hat (Zweitpruefer e1912b Nr. 8)
         return dict({'ok': False, 'grund': str(d.get('grund') or 'Motor ohne Plan')[:300]}, **autos_dazu(hass, d))
     return dict(d, ok=True, **autos_dazu(hass, d))
+
+
+async def plan_in_anfrage(hass: HomeAssistant) -> dict[str, Any]:
+    """EINMAL_FRAGEN_V1: plan_holen, in einer Anfrage der Einrichtungsseite hoechstens einmal je ANFRAGE_S (die Uebersicht oeffnet das Menue mehrmals). Nur lesen, nicht aendern."""
+    m = _ANFRAGE.get()
+    alt = m.get('plan') if m is not None else None
+    if alt is not None and time.monotonic() - alt[0] < ANFRAGE_S:
+        return alt[1]
+    d = await plan_holen(hass)
+    if m is not None:
+        m['plan'] = (time.monotonic(), d)
+    return d
 
 
 AUTOS_SOC = 'autos_soc'   # AUTOS_V1: entry.options['autos_soc'] = {Kennung des Autos in evcc: Sensor mit seinem Ladestand} -- freiwillig, nur fuer die Anzeige (optionen.py autos_soc)
@@ -3435,6 +3474,12 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
     async def ws_kosten(hass, connection, msg) -> None:   # KOSTEN_V1: lesend, ohne Admin
         connection.send_result(msg['id'], await kosten_holen(hass))
 
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/pv_rueckblick', vol.Required('von'): vol.All(int, vol.Range(min=1, max=4000000000)),
+                                      vol.Required('bis'): vol.All(int, vol.Range(min=1, max=4000000000))})
+    @websocket_api.async_response
+    async def ws_pv_rueckblick(hass, connection, msg) -> None:   # PV_RUECKBLICK_V1: lesend, ohne Admin
+        connection.send_result(msg['id'], await pv_rueckblick_holen(hass, msg['von'], msg['bis']))
+
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/baender'})
     @websocket_api.async_response
     async def ws_baender(hass, connection, msg) -> None:   # BAENDER_V1: lesend, ohne Admin
@@ -3560,6 +3605,7 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_stellt_gesehen)   # GESEHEN_TEST_V1
     websocket_api.async_register_command(hass, ws_baender)   # BAENDER_V1
     websocket_api.async_register_command(hass, ws_kosten)   # KOSTEN_V1
+    websocket_api.async_register_command(hass, ws_pv_rueckblick)   # PV_RUECKBLICK_V1
     websocket_api.async_register_command(hass, ws_anordnung_speichern)
     websocket_api.async_register_command(hass, ws_not_aus)
     websocket_api.async_register_command(hass, ws_not_aus_aufheben)

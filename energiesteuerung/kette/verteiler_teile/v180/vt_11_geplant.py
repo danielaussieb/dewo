@@ -42,6 +42,11 @@ def _gp_heizstab(E, out, g):   # nach der Waermepumpe (HEIZSTAB_WEICHT_V1), wie 
     return 'laeuft', _gp_viertel(out['q'], [float(x_) * 4.0 >= 0.05 for x_ in (an.get('heizstab_kwh') or out['R'].get('ohm') or [])])
 
 
+def _gp_heizstab_frei(E, out, g):   # HEIZSTAB_FREIGABE_V1: gesperrt, solange ein Auto mit Sonne laedt
+    an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}
+    return 'laeuft', _gp_viertel(out['q'], [float(x_) * 4.0 >= 0.05 and not _gt_auto_sonne(out, k_, g) for k_, x_ in enumerate(an.get('heizstab_kwh') or out['R'].get('ohm') or [])])
+
+
 def _gp_ueberschuss(E, out, g):   # UEBERSCHUSS_V1: was die Waermepumpe nimmt, zaehlt nicht
     if _gt_nimmt_ueberschuss(g) is None: return None
     an = _gt_ue_plan(E, out, g)   # dieselbe Verteilung wie in der Absicht
@@ -49,7 +54,7 @@ def _gp_ueberschuss(E, out, g):   # UEBERSCHUSS_V1: was die Waermepumpe nimmt, z
 
 
 _GP_VORAUS = {'wasser': _gp_wasser, 'nachtspeicher': _gp_stromheizung, 'stromheizung_raum': _gp_stromheizung, 'stromheizung_thermostat': _gp_stromheizung,
-              'ww_waermepumpe': _gp_ww_wp, 'heizstab_ww': _gp_heizstab, 'heizstab_stufenlos': _gp_heizstab,
+              'ww_waermepumpe': _gp_ww_wp, 'heizstab_ww': _gp_heizstab, 'heizstab_stufenlos': _gp_heizstab, 'heizstab_freigabe': _gp_heizstab_frei,
               'eigener_schalter': _gp_ueberschuss, 'pool_entfeuchter': _gp_ueberschuss}
 _GP_OHNE = {'heizkoerper_elektrisch': 'folgt der Stufe des Plans fuer jetzt und dem Raumfuehler', 'luefter_abwaerme': 'folgt den Temperaturen, der Plan gibt nur frei'}
 

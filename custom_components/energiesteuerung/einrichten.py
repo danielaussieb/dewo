@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import functools
 import hashlib
 import json
 import logging
@@ -48,6 +49,7 @@ BWWP_VORLAGE = 'ww_waermepumpe'   # BWWP_DA_V1
 EVCC_PLATZ, EVCC_FRIST_S = {'auto': 'auto', 'hausakku': 'hausakku', 'sg_ready': 'waermepumpe', 'waermepumpe': 'waermepumpe'}, 3   # EVCC_WEG_V1: welcher Teil es sagt; so lange darf evcc fuer eine Antwort brauchen
 LAEDT_S = 20                        # LAEDT_NEU_V1: so lange wartet die Seite, wenn sich die Integration gerade neu laedt
 VOR_S = 240                         # SUCHE_MERKEN_V1: etwas kuerzer, als die Suche gilt (basis/anlage.py SUCHE_S)
+VOR_RUHE = 5                        # BEREIT_V1: beim Nachsehen nach einer Suche mindestens so viele Suchdauern Ruhe
 FERTIG_S = 600                      # so lange weiss die Seite noch, wie ein Weg ausging: kam die Antwort nicht an, fragt sie nach, statt es noch einmal zu tun
 SCHRANKE = ('wieder', 'test_lauf', 'test_ergebnis', 'umstellen_lauf')   # davor ist etwas geschehen: kein Zurueck ueber diese Seite
 ABGELEHNT = ('abgelehnt', 'rechenfehler', 'schreibfehler', 'app_antwortet_nicht')   # nichts gespeichert: die Eingaben bleiben stehen
@@ -384,6 +386,35 @@ def _preisbild_dazu(flow):
     return preis_kurve(flow._Z, eid) if eid and getattr(flow, '_preis', None) is None and flow._preis_woher() else None   # noqa: SLF001
 
 
+LISTE_AB = 40   # LISTE_EINMAL_V1: ab so vielen Eintraegen lohnt die Tafel
+
+
+def listen_einmal(aus):
+    """LISTE_EINMAL_V1 (28.12.2026): die Felder einer Seite boten je die ganze Liste der Sensoren an, dieselben Texte bis zu zehnmal, zusammen fast 2 MB. -> dieselbe Seite, jeder Eintrag
+    einmal in aus['tafel'] und an den Feldern nur seine Nummer (selector.select.nummern statt options). Die Seite setzt sie wieder ein (einrichten.js entfalten). Rein, aus bleibt."""
+    T, N = [], {}
+
+    def feld(f):
+        if isinstance(f.get('schema'), list):
+            return dict(f, schema=[feld(x) for x in f['schema']])
+        s = (f.get('selector') or {}).get('select') if isinstance(f.get('selector'), dict) else None
+        O = s.get('options') if isinstance(s, dict) else None
+        if not isinstance(O, list) or len(O) < LISTE_AB or not all(isinstance(o, dict) and set(o) == {'value', 'label'} for o in O):
+            return f
+        L = []
+        for o in O:
+            k = (o['value'], o['label'])
+            if k not in N:
+                N[k] = len(T)
+                T.append(list(k))
+            L.append(N[k])
+        return dict(f, selector=dict(f['selector'], select=dict({k: v for k, v in s.items() if k != 'options'}, nummern=L)))
+    if not isinstance(aus.get('felder'), list):
+        return aus
+    F = [feld(f) for f in aus['felder']]
+    return dict(aus, felder=F, tafel=T) if T else aus
+
+
 async def _seite_json(hass, s, r, sprache, abgelehnt=None):
     """eine Seite mit fertigen Texten. Texte kommen aus denselben Uebersetzungen wie im Dialog."""
     from . import kern as _kern
@@ -704,18 +735,27 @@ def behalten(angelegt, uebernommen_um):
     return dt_util.as_utc(um) < angelegt and dt_util.utcnow() - angelegt < BEHALTEN
 
 
-def vorrechnen(hass, s=None):
+def vorrechnen(hass, s=None, sofort=False, takt=False):
     """SUCHE_MERKEN_V1, im Hintergrund: nach der Uebersicht hoechstens einmal je VOR_S; auf einem offenen Weg durchs Haus (s), wenn zu seinen Zustaenden etwas dazukam (der
-    Boersenpreis, was Home Assistant gerade nicht kennt). Scheitert es, rechnet der Klick selbst und nennt den Grund."""
-    from . import config_flow as _cf
+    Boersenpreis, was Home Assistant gerade nicht kennt). Scheitert es, rechnet der Klick selbst und nennt den Grund. sofort: siehe bereit()."""
+    from . import config_flow as _cf, preis_aktion as _pa
+    D, dazu = _daten(hass), {}
     if s is None:
-        D = _daten(hass)
-        if time.monotonic() - D.get('vor_um', -VOR_S) < VOR_S:
+        if D.get('vor_lauf') is not None and not D['vor_lauf'].done():
             return
-        D['vor_um'] = time.monotonic()
+        if not sofort and time.monotonic() - D.get('vor_um', -VOR_S) < VOR_S:
+            return
+        if takt and time.monotonic() - D.get('vor_ende', -VOR_S) < VOR_RUHE * D.get('vor_dauer', 0.0):   # fallen auf einem Raspberry Pi staendig Sensoren aus, sucht er sonst ununterbrochen; jeder Klick vergleicht selbst
+            return
+        D['vor_um'], D['vor_anteil'] = time.monotonic(), 0.0
+        dazu = {'melden': lambda x: D.__setitem__('vor_anteil', x), 'lange': VOR_S}
 
         async def was():
-            return _cf.zustaende(hass), *_cf.registry(hass)
+            Z = _cf.zustaende(hass)
+            if time.monotonic() - D.get('vor_preis', (-VOR_S,))[0] >= VOR_S:   # nicht jede halbe Minute im Internet fragen
+                D['vor_preis'] = (time.monotonic(), await _pa.zustand(hass, Z))
+            Z.update(D['vor_preis'][1])   # wie die Seiten selbst (_anlage_laden), sonst suchten sie noch einmal
+            return Z, *_cf.registry(hass)
     else:
         Z, G = getattr(s.flow, '_Z', None), getattr(s.flow, '_G', None)
         if s.art != 'haus' or not Z or G is None or s.vor == len(Z):
@@ -726,11 +766,28 @@ def vorrechnen(hass, s=None):
             return await flow.vor_zustaende(), None, None, G
 
     async def los():
+        von = time.monotonic()
         try:
-            await hass.async_add_executor_job(_cf.rechne_vor, *await was())
+            await hass.async_add_executor_job(functools.partial(_cf.rechne_vor, *await was(), **dazu))
         except Exception as x:   # noqa: BLE001
             LOGGER.debug('Einrichtungsseite: nichts vorgerechnet (%s)', type(x).__name__)
-    hass.async_create_background_task(los(), 'energiesteuerung vorrechnen')
+        if s is None:
+            D['vor_ende'] = time.monotonic()
+            D['vor_dauer'] = D['vor_ende'] - von
+    t = hass.async_create_background_task(los(), 'energiesteuerung vorrechnen')
+    if s is None:
+        D['vor_lauf'] = t
+
+
+def bereit(hass, neu, takt=False):
+    """BEREIT_V1 (28.12.2026, Nutzer: lieber einmal beim Hineingehen ein Ladebalken, danach alles fluessig). -> {fertig, anteil}. neu: nachsehen, ob die Suche noch stimmt; hat sich nichts
+    geaendert, kostet das nur den Vergleich, sonst sucht sie im Hintergrund neu. Die Seite fragt beim Oeffnen und, solange sie zu sehen ist, alle halbe Minute."""
+    if neu:
+        vorrechnen(hass, sofort=True, takt=takt)
+    D = _daten(hass)
+    t = D.get('vor_lauf')
+    fertig = t is None or t.done()
+    return {'fertig': fertig, 'anteil': 1.0 if fertig else round(D.get('vor_anteil', 0.0), 2)}
 
 
 async def uebersicht(hass, nutzer, eintrag, sprache):
@@ -767,6 +824,14 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         if j['art'] == 'menu' and j['schritt'] == m:
             wartet = wartet or m == 'init' and bool(j['wahl']) and j['wahl'][0]['id'] == 'uebernehmen'   # vorn steht er nur, wenn der Entwurf noch wartet (optionen.py init)
             mehr += [{'pfad': ([] if m == 'init' else [{'next_step_id': m}]) + [{'next_step_id': w['id']}], 'id': w['id'], 'text': w['text']} for w in j['wahl'] if w['id'] not in EIGENE_STELLE]
+    for m in mehr:   # LADEPUNKT_WAHL_V1: welche Autos und welche Ladepunkte es sind, steht schon in der Uebersicht
+        if m['id'] in ('autos_soc', 'ladepunkte'):
+            try:
+                d = (await _g.plan_in_anfrage(hass)).get('autos') or {}
+                L = [x.get('name') for x in d.get('autos') or [] if x.get('id') and x.get('kein_auto') is not True] if m['id'] == 'autos_soc' else [x.get('titel') for x in d.get('ladepunkte') or [] if x.get('aus') is not True]
+                m['steht'] = ', '.join(str(x) for x in L if x) or None
+            except Exception:   # noqa: BLE001 -- dann steht dort der allgemeine Satz
+                pass
     e = next((m for m in mehr if m['id'] == 'einstellungen'), None)   # GLIEDERUNG_V1: jedes Thema steht selbst in der Liste, statt hinter einem zweiten "Einstellungen"
     if e is not None:
         s, r = await beginnen(hass, nutzer, eintrag, 'opt', e['pfad'], merken=False)
@@ -842,7 +907,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     nz = _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G)
     T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt, await _evcc_lage(hass, k, st))
-    return {'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
+    return {'kurz': True, 'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'teile': T, 'ganz': rest, 'ziele_neu': ziele, 'plan': plan, 'startet': st.get('neustart') is True or not st.get('ok'), 'neustart': st.get('neustart') is True,
             'pause': [dict(p, id=sw) for sw, p in pause.items()], 'stand': dict(stand, um=um) if um else None,
             'ha_neustart': await _cfl.neustart_noetig(hass), 'behalten': bool(haus) and behalten(hass.config_entries.async_get_entry(eintrag).created_at, um),   # HA_NEUSTART_SAGEN_V1, BEHALTEN_SAGEN_V1
@@ -941,11 +1006,11 @@ def anmelden(hass: HomeAssistant) -> None:
         if aus.get('ende') and s is not None:
             D['offen'].pop(s.id, None)
             D['fertig'][s.id] = (time.monotonic(), connection.user.id, aus)
-        connection.send_result(msg['id'], aus)
+        connection.send_result(msg['id'], listen_einmal(aus) if msg.get('kurz') else aus)
         if s is not None and s.flow is not None:
             vorrechnen(hass, s)
 
-    spr = {vol.Optional('sprache', default='de'): str}
+    spr = {vol.Optional('sprache', default='de'): str, vol.Optional('kurz', default=False): bool}   # kurz: LISTE_EINMAL_V1, die Seite versteht die Tafel
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_beginnen', vol.Required('art'): vol.In(('opt', 'neu', 'haus')), vol.Optional('pfad', default=[]): [dict],
                                       vol.Optional('teil'): vol.All(str, vol.Length(max=60)), vol.Optional('von_vorn', default=False): bool, **spr})
@@ -977,6 +1042,12 @@ def anmelden(hass: HomeAssistant) -> None:
             aus = await uebersicht(hass, connection.user.id, e, msg['sprache'])
         connection.send_result(msg['id'], aus)
         vorrechnen(hass)
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_bereit', vol.Optional('neu', default=False): bool, vol.Optional('takt', default=False): bool})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_bereit(hass, connection, msg) -> None:
+        connection.send_result(msg['id'], bereit(hass, msg['neu'] and await geladen() is not None, msg['takt']))
 
     async def _zurueck(s):
         return zurueck(s), None
@@ -1049,5 +1120,5 @@ def anmelden(hass: HomeAssistant) -> None:
             ok = False
         connection.send_result(msg['id'], {'ok': ok})
 
-    for w in (ws_uebersicht, ws_beginnen, ws_weiter, ws_zurueck, ws_lesen, ws_ende, ws_entwurf_weg, ws_automatik, ws_app_neustart):
+    for w in (ws_uebersicht, ws_bereit, ws_beginnen, ws_weiter, ws_zurueck, ws_lesen, ws_ende, ws_entwurf_weg, ws_automatik, ws_app_neustart):
         websocket_api.async_register_command(hass, w)

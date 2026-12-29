@@ -132,7 +132,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V179'   # V179 (28.12.2026, Paket 66, auf V178): Fahrtage aus Wecker, Kalender, Arbeitstag, Schalter im Plan und als Auftrag an evcc (FAHRTAG_V1), die uebliche naechste Ladung eines Autos unterwegs (ERWARTET_V1), gemessene Ladeleistung (LADE_KW_V1)
+VERSION = 'VERTEILER_V180'   # V180 (29.12.2026, Paket 67, auf V179): Warmwasser-Geraete in der gemeinsamen Rechnung, schneller Rechenkern (KERN_SCHNELL_V1), Warmwasser mit Sonne vor dem Akku (SONNE_VOR_AKKU_V1), abgewaehlte Ladepunkte (LADEPUNKT_WAHL_V1), Heizstab freigeben (HEIZSTAB_FREIGABE_V1), Nicht laden (NICHT_LADEN_V1)
+# V179 (28.12.2026, Paket 66, auf V178): Fahrtage aus Wecker, Kalender, Arbeitstag, Schalter im Plan und als Auftrag an evcc (FAHRTAG_V1), die uebliche naechste Ladung eines Autos unterwegs (ERWARTET_V1), gemessene Ladeleistung (LADE_KW_V1)
 # V178 (28.12.2026, Paket 65, auf V177): kein Weg mehr, den Lademodus eines Autos vorzugeben (AUTO_FUEHRT_EVCC_V1)
 # V177 (27.12.2026, Paket 64, auf V176): Leistung des Holzkessels (KESSEL_V1), Heiz- und Warmwassergeraete zaehlen je Tagesstunde, sobald sie aus dem Lastprofil heraus sind (ABZUG_AB_V1)
 # V176 (27.12.2026, Paket 63, auf V175): Elektroheizung nur, wenn es draussen kalt ist (DRAUSSEN_V1); ein Neustart von Home Assistant stellt nichts mehr um (NEUSTART_ABSICHT_V1)
@@ -182,8 +183,8 @@ Z4_VERSICHERUNG = True
 D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^D2_STANDBY = True/D2_STANDBY = False/' ~/verteiler.py -- Liefer-Viertel ohne Ruheverlust wie V66
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
-_VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v179')
+_VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v180')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:

@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V25'   # V25 (Paket 63, 27.12.2026): Elektroheizung. V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V26'   # V26 (Paket 67, 29.12.2026): HEIZSTAB_FREIGABE_V1. V25 (Paket 63, 27.12.2026): Elektroheizung. V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -212,6 +212,12 @@ def _wann(f, immer, ut):
     if not f and not ut:
         s = ' (ohne Freigabe l' + AE + 'uft es nie)'
     return s
+
+
+def _freigabe_satz(g, N):   # HEIZSTAB_FREIGABE_V1: die App gibt nur frei oder sperrt; None = anders
+    if g.get('vorlage') != 'heizstab_freigabe':
+        return None
+    return '%s darf heizen, solange die App ihn nicht sperrt. Sie sperrt ihn, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub bis kurz vor der R\u00fcckkehr. Ohne Plan bleibt er freigegeben. F\u00e4llt Home Assistant aus, w\u00e4hrend er gesperrt ist, bleibt er gesperrt, bis es wieder l\u00e4uft.' % N
 
 
 def _waerme_satz(g, z, werte, N):   # SATZ_V11 STROMHEIZUNG_V1: elektrische Heizungen (Block waerme); None = keine
@@ -532,7 +538,9 @@ def _grenzen(g, werte):
         elif ml:
             t.append('l' + AE + 'uft mindestens %s am St' % _mit(ml, 'Minuten') + UE + 'ck')
     pa = wert(sz.get('pause_min'), werte)
-    if pa:
+    if g.get('vorlage') == 'heizstab_freigabe':   # er laeuft nicht am Stueck, das regelt der Wechselrichter
+        ml = wert(sz.get('min_lauf_min'), werte); t = ['nach dem Freigeben bleibt er mindestens %s frei' % _mit(ml, 'Minuten')] if ml else []   # die Pause haelt hier nie auf (treiber_geraet.py TAKT_NORMAL_AN_V1)
+    elif pa:
         t.append(('danach mindestens %s Pause' if t else 'zwischen zwei L' + AE + 'ufen mindestens %s Pause') % _mit(pa, 'Minuten'))
     st = wert(sz.get('starts_tag'), werte)
     if st:
@@ -644,7 +652,7 @@ def satz(geraet, werte=None, anmeldung=None):
             return RUECKFALL % N
         nur_zeit = z.get('modus') in ('start_planen', 'fernstart')   # GEPLANT_FRAGEN_V1
         grenzen = [None, _nie(g, True)] if nur_zeit else [] if _d(g.get('schalten')).get('art') == 'empfehlung' else [_grenzen(g, werte), _nie(g)]
-        teile = [_waerme_satz(g, z, werte, N) or _wasser_satz(g, z, werte, N) or fn(g, z, werte, N), _betriebsart_satz(g), _ruhe_satz(g, werte), _leistung_satz(g)] + grenzen + [_anmeldung_satz(g, anmeldung)]
+        teile = [_freigabe_satz(g, N) or _waerme_satz(g, z, werte, N) or _wasser_satz(g, z, werte, N) or fn(g, z, werte, N), _betriebsart_satz(g), _ruhe_satz(g, werte), _leistung_satz(g)] + grenzen + [_anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
@@ -673,6 +681,7 @@ GRUENDE = [
     # -- Heizen mit Strom (STROMHEIZUNG_V1)
     (r'Speicherheizung laedt nach Plan', 'l' + AE + 'dt nach Plan'),
     (r'Speicherheizung bleibt an', 'bleibt an'),
+    (r'darf heizen, der Wechselrichter regelt', 'darf heizen, der Wechselrichter regelt'),   # HEIZSTAB_FREIGABE_V1
     (r'laedt nach Plan', 'l' + AE + 'dt nach Plan'),   # WARMWASSER_PLAN_V1, vier Zeilen
     (r'bleibt an', 'bleibt an'),
     (r'heizt gegen Legionellen bis ' + GRUND_N + ' Grad', 'heizt gegen Legionellen bis {1} ' + GRAD_C),
@@ -1036,6 +1045,8 @@ ERWARTET_VORLAGE = {
                     'mindestens 5 Grad Unterschied. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
     'haushaltsgeraet_stecker': 'Haushaltsger\u00e4t: die Steuerung sucht die beste Startzeit, fertig bis 18:00 Uhr (etwa 1 kWh) \u2013 sie empfiehlt nur '
                                'und schaltet nicht selbst.',
+    'heizstab_freigabe': 'Heizstab mit eigenem Regler darf heizen, solange die App ihn nicht sperrt. Sie sperrt ihn, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub bis kurz vor der R\u00fcckkehr. Ohne Plan bleibt er freigegeben. '
+                         'F\u00e4llt Home Assistant aus, w\u00e4hrend er gesperrt ist, bleibt er gesperrt, bis es wieder l\u00e4uft. Nach dem Freigeben bleibt er mindestens 30 Minuten frei.',
     'nachtspeicher': 'Nachtspeicherheizung l\u00e4dt nach Plan in den g\u00fcnstigen Stunden. Ohne Plan bleibt der Strom an. L\u00e4uft mindestens 10 Minuten am St\u00fcck, '
                      'danach mindestens 10 Minuten Pause.',
     'stromheizung_raum': 'Stromheizung h\u00e4lt 20 \u00b0C im Raum. In g\u00fcnstigen Stunden heizt sie bis 21,5 \u00b0C vor. L\u00e4uft mindestens 5 Minuten am St\u00fcck, '

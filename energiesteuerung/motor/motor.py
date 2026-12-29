@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V60'   # V60 (Paket 66, 28.12.2026): /api/v1/fahrtag (FAHRTAG_V1), evcc_geraet (KEIN_AUTO_V1). V59 (Paket 65, 27.12.2026): GET standort nennt umkehren (HINWEIS_KLAR_V1), kann kessel_ww, passende Integration, Stunden je Tag. V58 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto in /api/v1/plan). V57 (Paket 63, 27.12.2026): Hybrid-Wechselrichter, Felder leeren, Elektroheizung im Betrieb aendern, gespart mit Geraeten und Autos. V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V61'   # V61 (Paket 67, 29.12.2026): /api/v1/pv_rueckblick (PV_RUECKBLICK_V1), Ladepunkte waehlen, HEIZPAUSE_V1, NICHT_LADEN_V1. V60 (Paket 66, 28.12.2026): /api/v1/fahrtag (FAHRTAG_V1), evcc_geraet (KEIN_AUTO_V1). V59 (Paket 65, 27.12.2026): GET standort nennt umkehren (HINWEIS_KLAR_V1), kann kessel_ww, passende Integration, Stunden je Tag. V58 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto in /api/v1/plan). V57 (Paket 63, 27.12.2026): Hybrid-Wechselrichter, Felder leeren, Elektroheizung im Betrieb aendern, gespart mit Geraeten und Autos. V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -474,6 +474,11 @@ KOSTEN = True   # KOSTEN_V1 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL P
 #   ohne Steuerung gekostet haette (gerechnet); basis/nutzen.py ueber ~/modell/kosten.csv. Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' motor/motor.py -- dann ist der Pfad 404.
 MITAPP_ZEIGEN = True   # MIT_APP_V1 (Nutzer 26.12.2026): 'haette gespart' auf der Seite. False: es wird weiter gerechnet (start.py MITAPP), aber nichts gezeigt
 KOSTEN_PFAD = '/api/v1/kosten'   # lesend, ohne Schluessel (wie stellt)
+PV_RUECKBLICK = True   # PV_RUECKBLICK_V1 (Nutzer 28.12.2026): GET /api/v1/pv_rueckblick?von=S&bis=S {stunden: [[Beginn s seit 1970, kWh]], ab} -- was der Plan 24 Stunden vorher an
+#   Sonnenstrom erwartet hatte, je Stunde. Rueckweg: sed -i 's/^PV_RUECKBLICK = True/PV_RUECKBLICK = False/' motor/motor.py -- dann ist der Pfad 404.
+PV_RUECKBLICK_PFAD = '/api/v1/pv_rueckblick'   # lesend, ohne Schluessel (wie kosten)
+PV_RUECKBLICK_MAX_S = 26 * 3600   # ein Kalendertag, auch der mit 25 Stunden
+PV_RUECKBLICK_VORLAUF = 96   # Viertel: 24 Stunden vorher (lernen.py VORLAEUFE)
 STELLT_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Hausakku', 'd2': 'Zusatzakku', 'evcc_rahmen': 'Autoladen (evcc)', 'sg_ready': 'W\u00e4rmepumpe', 'auto': 'Auto',
                 'heizkurve': 'Heizung', 'heizkurve_ng': 'Heizung Nebengeb\u00e4ude'}   # Geraete am Standort tragen ihren eigenen Namen
 STELLT_DING = {'hausakku': 'hausakku', 'ladeziel': 'hausakku', 'd2': 'zusatzakku', 'sg_ready': 'waermepumpe', 'heizkurve': 'haus', 'heizkurve_ng': 'nebengebaeude',
@@ -1762,6 +1767,17 @@ def _evcc_name_da(A):
     """EVCC_WELCHER_V1: kennt der Katalog dieser App den Namen der Waermepumpe in evcc? Wirft nie."""
     try:
         return 'evcc_name' in A.katalog()['plaetze']['waermepumpe']['kennwerte']
+    except Exception:   # noqa: BLE001
+        return False
+
+
+ZEIT_KENNWERTE = ('ruhe', 'heizpause')   # HAUS_REGELN_V1, HEIZPAUSE_V1: Kennwerte aus Zeitfenstern
+
+
+def _heizpause_da(A):
+    """HEIZPAUSE_V1: kennt der Katalog dieser App die Heizpause des Hauses? Wirft nie."""
+    try:
+        return 'heizpause' in A.katalog()['plaetze']['haus']['kennwerte']
     except Exception:   # noqa: BLE001
         return False
 
@@ -3656,10 +3672,10 @@ class Motor:
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
                         elif p_ == 'pv' and isinstance(v_, str) and re.match(r'(dach|wr)\d+_name\Z', n_) and len(v_) <= 40 or p_ == 'pv' and isinstance(v_, str) and re.match(r'(dach|wr)\d+_mess\Z', n_) and len(v_) <= 255:   # DACH_NAME_V1, PV_WR_V1, PV_SCHNEE_V1: wie Flaeche und Wechselrichter heissen, welcher Messwert dazugehoert ('' = nichts)
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
-                        elif n_ == 'ruhe' and isinstance(v_, list) and len(v_) <= 12 and all(isinstance(x_, list) and len(x_) == 2 and all(isinstance(y_, str) and len(y_) == 5 for y_ in x_) for x_ in v_):   # HAUS_REGELN_V1: Ruhezeiten der Waermepumpe [[von, bis], ...]; ob es Uhrzeiten sind, prueft merge_app
+                        elif n_ in ZEIT_KENNWERTE and isinstance(v_, list) and len(v_) <= 12 and all(isinstance(x_, list) and len(x_) == 2 and all(isinstance(y_, str) and len(y_) == 5 for y_ in x_) for x_ in v_):   # HAUS_REGELN_V1: Ruhezeiten der Waermepumpe [[von, bis], ...]; ob es Uhrzeiten sind, prueft merge_app
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
                         elif isinstance(v_, bool) or not isinstance(v_, (int, float)) or not -1e12 < v_ < 1e12 or not math.isfinite(float(v_)):   # erst der Rahmen, dann float (10**400 wirft OverflowError)
-                            return 400, {'ok': False, 'fehler': 'Kennwert %s.%s: %s oder null' % (str(p_)[:30], str(n_)[:40], 'h\u00f6chstens 12 Zeiten [["22:00", "06:00"], ...]' if n_ == 'ruhe' else 'eine Zahl')}
+                            return 400, {'ok': False, 'fehler': 'Kennwert %s.%s: %s oder null' % (str(p_)[:30], str(n_)[:40], 'h\u00f6chstens 12 Zeiten [["22:00", "06:00"], ...]' if n_ in ZEIT_KENNWERTE else 'eine Zahl')}
                         else:
                             neu['kennwerte'].setdefault(p_, {})[n_] = v_
                 for k_ in KL_:
@@ -4487,7 +4503,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('heizpause', _heizpause_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('evcc_sperrt_laden', self._evcc_sperrt_laden()), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
@@ -4534,7 +4550,7 @@ class Motor:
         if KENNWERTE_APP:   # KENNWERTE_APP_V1: die Zahlen-Kennwerte, die heute gelten (Basis mit Overlay), je Platz -- fuer "Angaben zum Haus"
             try:
                 M_ = A.merge_app(basis, ov)[0] if ov is not None and not g_ and hasattr(A, 'merge_app') else basis
-                out['kennwerte'] = {d_['platz']: {k_: v_ for k_, v_ in (d_.get('kennwerte') or {}).items() if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ == 'ruhe' and isinstance(v_, list)}
+                out['kennwerte'] = {d_['platz']: {k_: v_ for k_, v_ in (d_.get('kennwerte') or {}).items() if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ in ZEIT_KENNWERTE and isinstance(v_, list)}
                                     for d_ in M_.get('dinge') or [] if isinstance(d_, dict) and isinstance(d_.get('platz'), str) and isinstance(d_.get('kennwerte'), dict)}
                 with self.lock:   # KENNWERTE_APP_V1: wer heute je Stellweg des Katalogs stellt -- Neu konfigurieren zeigt es vorgewaehlt (statt der Vorgabe)
                     st_ = self._pruef_instanz(A).steller_mit(M_, kat=A.katalog())
@@ -5314,6 +5330,23 @@ class Motor:
         except Exception as x:   # noqa: BLE001 -- eine Anzeige ist nie ein Grund fuer einen Fehler des Motors
             return {'tage': [], 'summe': None, 'vergleich': False, 'grund': 'nicht lesbar (%s)' % type(x).__name__, 'fehler': type(x).__name__}
 
+    def pv_rueckblick(self, q):   # PV_RUECKBLICK_V1
+        """-> pv_rueckblick() fuer von..bis der Frage; dieselbe Frage in derselben Viertelstunde wird nicht neu gelesen. Falsche Frage: grund. Wirft nie."""
+        try:
+            von, bis = int(float(q.get('von'))), int(float(q.get('bis')))
+        except (TypeError, ValueError, OverflowError):
+            return {'stunden': [], 'ab': None, 'grund': 'von und bis fehlen'}
+        if not 0 < bis - von <= PV_RUECKBLICK_MAX_S or not 0 < von < 4e9:
+            return {'stunden': [], 'ab': None, 'grund': 'hoechstens ein Tag'}
+        try:
+            schl = (von, bis, int(self.uhr() // 900))
+            m = getattr(self, '_rueckblick_merker', None)
+            if m is None or m[0] != schl:
+                m = self._rueckblick_merker = (schl, pv_rueckblick(self.steller_home, von, bis))
+            return dict(m[1])
+        except Exception as x:   # noqa: BLE001 -- eine Anzeige ist nie ein Grund fuer einen Fehler des Motors
+            return {'stunden': [], 'ab': None, 'grund': 'nicht lesbar (%s)' % type(x).__name__, 'fehler': type(x).__name__}
+
     def _evcc_allein(self, name):   # WAERME_TEST_APP_V1
         """stellt evcc den Stellweg name allein (Steller evcc laut basis.anlage, Katalog stellwege.<name>.allein.evcc)? Wirft nie."""
         try:
@@ -5333,6 +5366,17 @@ class Motor:
             wort, n, mt = _laden_versuche(self.home, jetzt)
             return wort not in ('bestanden', 'kann nicht') and mt is not None and jetzt - mt > LADEN_NACHHOLEN_S[min(n, len(LADEN_NACHHOLEN_S) - 1)] and bool(self._basis_holen()[0].hat('netzladen'))
         except Exception:   # noqa: BLE001
+            return False
+
+    def _evcc_sperrt_laden(self):   # NICHT_LADEN_V1
+        """stellt evcc den Hausakku und kann er dort das Laden sperren (Kanal des Treibers, hoechstens eine Stunde alt)? Danach richtet sich die Frage, wie er aus der Sonne laden soll. Wirft nie."""
+        try:
+            if not self._evcc_akku('hausakku'):
+                return False
+            with open(os.path.join(self.steller_home, 'treiber', 'hausakku', 'kanal.json'), encoding='utf-8') as f:
+                k = json.load(f)
+            return k.get('treiber') == 'evcc' and 'nicht_laden' in k['faehigkeiten']['woerter'] and -300 <= self.uhr() - dt.datetime.fromisoformat(k['stand']).timestamp() <= 3600
+        except Exception:   # noqa: BLE001 -- ohne Bericht: nein
             return False
 
     def _evcc_akku(self, name):   # AKKU_EVCC_APP_V1
@@ -5459,6 +5503,8 @@ class Motor:
             return 400, {'ok': False, 'fehler': 'wert ist keine Zahl'}
         if body.get('art') == 'evcc':   # KEIN_AUTO_V1
             return self.evcc_geraet_schreiben(body, an, von)
+        if body.get('art') == 'evcc_ladepunkte':   # LADEPUNKT_WAHL_V1
+            return self.evcc_ladepunkte_schreiben(body, von) if an else (400, {'ok': False, 'fehler': 'an ist hier immer true, aus nennt die Ladepunkte'})
         from basis import lernkarte as LK
         heim = self.steller_home
         p = os.path.join(heim, LK.AUSNAHME_REL)
@@ -5506,7 +5552,7 @@ class Motor:
             if set(neu) != set(alt):
                 if os.path.islink(p) or os.path.isdir(p):
                     return 409, {'ok': False, 'grund': 'evcc_geraete.json ist keine einfache Datei'}
-                schutz_atomar(p, {'fassung': EG.FASSUNG, 'geraete': neu})
+                schutz_atomar(p, {'fassung': EG.FASSUNG, 'geraete': neu, 'ladepunkte_aus': EG.gespeichert(p)})
                 pf = os.path.join(self.steller_home, 'verteiler', 'fahrten.json')   # was der Verteiler als Fahrten eines Autos gelernt hat, waren keine; sonst hielte er ihm Sonne frei
                 try:
                     with open(pf, encoding='utf-8') as f:
@@ -5518,6 +5564,29 @@ class Motor:
                 self._schutz_log('ein Fahrzeug in evcc %s (von %s)' % ('ist kein Auto' if an else 'ist wieder ein Auto', von))   # nie Name oder Kennung: das Protokoll wird weitergegeben
                 self._plan_anstossen('Autos in evcc geaendert')
             return 200, {'ok': True, 'geraete': sorted(neu)}
+        finally:
+            os.close(fd)
+
+    def evcc_ladepunkte_schreiben(self, body, von):   # LADEPUNKT_WAHL_V1
+        """{art evcc_ladepunkte, aus [Titel], an} -> (code, Antwort): diese Ladepunkte aus evcc zeigt und plant die App nicht, alle anderen schon. Schreibt nur evcc_geraete.json."""
+        from basis import evcc_geraete as EG
+        p = os.path.join(self.steller_home, EG.REL)
+        if not EG.LADEPUNKT_WAHL or not os.path.isdir(os.path.dirname(p)):
+            return 409, {'ok': False, 'grund': 'Die App plant hier noch nicht'}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            neu, grund = EG.setzen_aus(body.get('aus'), (autos_anzeige(self.steller_home) or {}).get('ladepunkte') or [])
+            if neu is None:
+                return 400, {'ok': False, 'grund': grund}
+            if neu != sorted(EG.gespeichert(p)):
+                if os.path.islink(p) or os.path.isdir(p):
+                    return 409, {'ok': False, 'grund': 'evcc_geraete.json ist keine einfache Datei'}
+                schutz_atomar(p, {'fassung': EG.FASSUNG, 'geraete': EG.lesen(p), 'ladepunkte_aus': neu})
+                self._schutz_log('Ladepunkte aus evcc: %d abgewaehlt (von %s)' % (len(neu), von))   # nie ein Titel: das Protokoll wird weitergegeben
+                self._plan_anstossen('Ladepunkte in evcc geaendert')
+            return 200, {'ok': True, 'aus': neu}
         finally:
             os.close(fd)
 
@@ -6871,6 +6940,8 @@ class Motor:
                         d = dict(basis, **motor.baender())
                     elif KOSTEN and u.path == KOSTEN_PFAD:   # KOSTEN_V1
                         d = dict(basis, **motor.kosten())
+                    elif PV_RUECKBLICK and u.path == PV_RUECKBLICK_PFAD:   # PV_RUECKBLICK_V1
+                        d = dict(basis, **motor.pv_rueckblick({n_: v_[-1] for n_, v_ in parse_qs(u.query).items()}))
                     elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
                         d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
                     elif STANDORT_APP and u.path == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
@@ -7114,6 +7185,60 @@ WARTET_PLAN, WARTET_START = 'Der erste Plan ist noch nicht da. Er kommt meist in
 PLAN_LAGE_LEER = 'Dein Haus ist noch nicht eingerichtet. Das geht in Home Assistant unter Einstellungen, Ger\u00e4te & Dienste, Energiesteuerung, Konfigurieren.'
 
 
+def pv_rueckblick(home, von, bis):
+    """PV_RUECKBLICK_V1: was der Plan 24 Stunden vorher an Sonnenstrom erwartet hatte -> {stunden: [[Beginn (s seit 1970), kWh]], ab: Beginn der aeltesten Vorhersage oder None}.
+    Quelle: lernen/stunde.csv des Lernkerns (App: Kernheim, Rechner: HOME; Vorlauf 96, jede Nacht um den Vortag laenger); fuer Stunden, die dort noch fehlen, die Plaene selbst
+    (der Verteiler behaelt rund zwei Tage). Eine Stunde ohne Vorhersage fehlt in der Liste, sie ist nie 0. Liest nur; eine kaputte Zeile oder Datei zaehlt wie eine fehlende."""
+    S, ab = {}, None
+    for o in (os.path.join(home, 'kern', 'lernen'), os.path.join(home, 'lernen')):
+        try:
+            with open(os.path.join(o, 'stunde.csv'), encoding='ascii', errors='replace') as f:
+                kopf = f.readline().strip().split(',')
+                i_s, i_v, i_p = (kopf.index(n) for n in ('stunde', 'vorlauf', 'pv_plan'))
+                for z in f:
+                    w = z.rstrip('\n').split(',')
+                    try:
+                        if int(w[i_v]) != PV_RUECKBLICK_VORLAUF or not w[i_p]:
+                            continue
+                        t, v = int(dt.datetime.fromisoformat(w[i_s]).timestamp()), float(w[i_p])
+                    except (ValueError, IndexError):
+                        continue
+                    if not 0 <= v < 1e4:   # auch nan
+                        continue
+                    ab = t if ab is None else min(ab, t)
+                    if von <= t < bis:
+                        S[t] = v
+            break
+        except (OSError, ValueError):
+            S, ab = {}, None
+    ort = int(dt.datetime.fromtimestamp(von).astimezone().utcoffset().total_seconds())
+    fehlt = [t for t in range(von + -(von + ort) % 3600, bis, 3600) if t not in S]   # volle Ortsstunden: es gibt Orte mit halben Stunden
+    if fehlt:
+        P = {}   # Viertel, in dem ein Plan beginnt -> die juengste Datei dazu
+        try:
+            namen = sorted(os.listdir(os.path.join(home, 'verteiler')))
+        except OSError:
+            namen = []
+        for n in namen:
+            if re.fullmatch(r'plan_\d{8}_\d{4}\.json', n):
+                try:
+                    P[int(dt.datetime.strptime(n[5:18], '%Y%m%d_%H%M').timestamp()) // 900 * 900] = n
+                except ValueError:
+                    pass
+        for t in fehlt:
+            n = P.get(t - PV_RUECKBLICK_VORLAUF * 900)
+            try:
+                with open(os.path.join(home, 'verteiler', n or ''), encoding='utf-8') as f:
+                    d = json.load(f)
+                w = [float(x) for x in d['reihen']['pv'][PV_RUECKBLICK_VORLAUF:PV_RUECKBLICK_VORLAUF + 4]]
+                if int(dt.datetime.fromisoformat(d['zeiten'][PV_RUECKBLICK_VORLAUF]).timestamp()) == t and len(w) == 4 and all(0 <= x < 1e4 for x in w):
+                    S[t] = round(sum(w), 4)
+                    ab = t if ab is None else min(ab, t)
+            except (OSError, ValueError, KeyError, IndexError, TypeError):
+                pass
+    return {'stunden': [[t, S[t]] for t in sorted(S)], 'ab': ab}
+
+
 def plan_mit_lage(home, lage_home, jetzt, leer=False):
     """PLAN_LAGE_V1: plan_lesen; ohne Plan sagt die App in Klartext, warum -- der Grund der Datei bleibt daneben (grund_datei)."""
     d = plan_lesen(home, jetzt)
@@ -7149,7 +7274,13 @@ def autos_anzeige(home):
                 from basis import evcc_geraete as EG
                 G = EG.lesen(os.path.join(home, EG.REL)) if EG.KEIN_AUTO else {}   # KEIN_AUTO_V1: sie fehlen unter den Autos, die Einrichtung kennt sie weiter
                 A = [a for a in d['autos'] if a.get('id') not in G or a.get('kein_auto') is True][:12]
-                return dict({'stand': d['stand'], 'autos': A}, **({'geraete': [{'id': k, 'name': str(v.get('name') or k)} for k, v in G.items()]} if G else {})) if A or G else None
+                weg = EG.lesen_aus(os.path.join(home, EG.REL))   # LADEPUNKT_WAHL_V1: die Wahl von eben, auch bevor die Grundlast evcc wieder gelesen hat
+                T = [x.get('titel') for x in d.get('ladepunkte') or () if isinstance(x, dict)]
+                P = [dict(x, aus=x['titel'] in weg and T.count(x['titel']) == 1) for x in d.get('ladepunkte') or () if isinstance(x, dict) and isinstance(x.get('titel'), str)] if EG.LADEPUNKT_WAHL else []
+                P = P if len(P) > 1 else []
+                if P and all(x['aus'] for x in P):   # evcc_geraete.anwenden zeigt dann alle
+                    P = [dict(x, aus=False) for x in P]
+                return dict({'stand': d['stand'], 'autos': A}, **({'geraete': [{'id': k, 'name': str(v.get('name') or k)} for k, v in G.items()]} if G else {}), **({'ladepunkte': P} if P else {})) if A or G or P else None
         except (OSError, ValueError, KeyError, TypeError):
             pass
     return None
@@ -10465,6 +10596,10 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
                 for v_, w_, s_ in (('', {}, 200), ('puffer', {}, 400), ('haus', {'speicher': 'haus'}, 200), ('', {}, 200), (None, {'speicher': 'haus'}, 200)):
                     st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': {'waermepumpe': {'speicher': v_}}})
                     ck(st == s_ and wg_() == w_ and m.neustart_noetig is False, 'VERKNUEPFT_V1 waermepumpe.speicher %r -> %s, %s (%s %s)' % (v_, s_, w_, st, str(a_)[:160]))
+                hg_ = lambda: (next(d_ for d_ in json.load(open(pa, encoding='utf-8'))['dinge'] if d_.get('id') == 'haus').get('kennwerte') or {}).get('heizpause')   # HEIZPAUSE_V1
+                for v_, w_, s_ in (([['20:00', '03:00']], [['20:00', '03:00']], 200), ('20-3', [['20:00', '03:00']], 400), ([], None, 200)):
+                    st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': {'haus': {'heizpause': v_}}}); sl_ = m.standort_lesen()
+                    ck(st == s_ and hg_() == w_ == ((sl_.get('kennwerte') or {}).get('haus') or {}).get('heizpause') and 'heizpause' in sl_['kann'], 'HEIZPAUSE_V1 haus.heizpause %r -> %s, %s (%s %s)' % (v_, s_, w_, st, str(a_)[:160]))
                 for v_, w_, s_ in (([['22:00', '06:00']], [['22:00', '06:00']], 200), ('22-6', None, 400), ([['ab:cd', '99:99']], None, 400), ([['06:00', '05:00']], None, 400), ([['01:00', '02:00']] * 13, None, 400), ([], None, 200)):   # HAUS_REGELN_V1: Ruhezeiten; eine leere Liste nimmt sie weg
                     rv_ = wg_().get('ruhe'); st, a_ = post(STANDORT_PFAD, {'aktion': 'kennwerte', 'kennwerte': {'waermepumpe': {'ruhe': v_}}})
                     ck(st == s_ and wg_().get('ruhe') == (w_ if s_ == 200 else rv_) and ((m.standort_lesen().get('kennwerte') or {}).get('waermepumpe') or {}).get('ruhe') == wg_().get('ruhe'), 'HAUS_REGELN_V1 waermepumpe.ruhe %r -> %s (%s %s)' % (str(v_)[:40], s_, st, str(a_)[:200]))
@@ -10974,7 +11109,7 @@ def selbsttest_zugang(ck, tmp):   # ZUGANG_APP_V1: mit dem echten basis/anlage.p
 
 
 def selbsttest_schalt_test(ck, tmp, m, j, kh, post, get, rc_, starter):   # SCHALT_TEST_V1 (MOTOR_V32)
-    global SCHALT_TEST, STELLT, BAENDER, KOSTEN, MITAPP_ZEIGEN
+    global SCHALT_TEST, STELLT, BAENDER, KOSTEN, PV_RUECKBLICK, MITAPP_ZEIGEN
     ST = m._schalt_modul()
     q = SCHALT_TEST_PFAD + '?stellweg=ding_luefter'
     log, umg = {}, []
@@ -11123,6 +11258,49 @@ def selbsttest_schalt_test(ck, tmp, m, j, kh, post, get, rc_, starter):   # SCHA
             ck(get(BAENDER_PFAD)[0] == 404, 'BAENDER_V1 Schalter aus: Pfad 404')
         finally:
             BAENDER = True
+        # PV_RUECKBLICK_V1: was der Plan 24 h vorher erwartet hatte: aus stunde.csv, fehlende Stunden aus den Plaenen, eine Luecke bleibt eine Luecke
+        rh_ = tempfile.mkdtemp(prefix='rueckblick_')
+        rb_ = lambda v_, b_: pv_rueckblick(rh_, v_, b_)
+        t0_ = int(dt.datetime(2026, 12, 27).timestamp())
+        iso_ = lambda t_: dt.datetime.fromtimestamp(t_).astimezone().isoformat(timespec='seconds')
+        try:
+            ck(rb_(t0_, t0_ + 86400) == {'stunden': [], 'ab': None}, 'PV_RUECKBLICK_V1 ohne Dateien: leer')
+            os.makedirs(os.path.join(rh_, 'kern', 'lernen')); os.makedirs(os.path.join(rh_, 'verteiler'))
+            with open(os.path.join(rh_, 'kern', 'lernen', 'stunde.csv'), 'w') as f:
+                f.write('stunde,vorlauf,pv_plan,haus_plan,wp_plan,pv_ist,haus_ist,wp_ist\n')
+                for t_, k_, v_ in ((t0_ - 7200, 96, '1.0'), (t0_ + 36000, 4, '9.0'), (t0_ + 36000, 96, '2.5'), (t0_ + 39600, 96, ''), (t0_ + 43200, 96, 'nan'), (t0_ + 86400, 96, '7.0')):
+                    f.write('%s,%d,%s,,,,,\n' % (iso_(t_), k_, v_))
+                f.write('kaputt,96\n')
+            ck(rb_(t0_, t0_ + 86400) == {'stunden': [[t0_ + 36000, 2.5]], 'ab': t0_ - 7200}, 'PV_RUECKBLICK_V1 nur Vorlauf 24 h, nur der Tag, leer und nan sind Luecken (%s)' % rb_(t0_, t0_ + 86400))
+            def plan_(s_, wert_, versatz_=0):
+                a_ = s_ // 900 * 900 + versatz_
+                with open(os.path.join(rh_, 'verteiler', dt.datetime.fromtimestamp(s_).strftime('plan_%Y%m%d_%H%M.json')), 'w') as f:
+                    json.dump({'zeiten': [iso_(a_ + 900 * i_) for i_ in range(192)], 'reihen': {'pv': [wert_] * 96 + [wert_ / 4.0] * 4 + [wert_] * 92}}, f)
+            plan_(t0_ + 39600 - 86400 + 420, 3.0); plan_(t0_ + 36000 - 86400 + 420, 8.0); plan_(t0_ + 43200 - 86400 + 420, 5.0, 900)
+            ck(rb_(t0_, t0_ + 86400)['stunden'] == [[t0_ + 36000, 2.5], [t0_ + 39600, 3.0]], 'PV_RUECKBLICK_V1 fehlende Stunde aus dem Plan 24 h vorher, stunde.csv geht vor, ein Plan mit falscher Zeit zaehlt nicht')
+            plan_(t0_ + 39600 - 86400 + 720, 3.4)
+            ck(rb_(t0_, t0_ + 86400)['stunden'][1] == [t0_ + 39600, 3.4], 'PV_RUECKBLICK_V1 zwei Plaene im selben Viertel: der spaetere gilt')
+            tz_ = os.environ.get('TZ')
+            try:   # Ortszeit mit halber Stunde: die fehlende Stunde beginnt um 11 Uhr dort, nicht um 11:30
+                os.environ['TZ'] = 'Asia/Kolkata'; time.tzset()
+                i0_ = int(dt.datetime(2026, 12, 20).timestamp())
+                plan_(i0_ + 39600 - 86400 + 420, 2.0)
+                ck(rb_(i0_, i0_ + 86400)['stunden'] == [[i0_ + 39600, 2.0]] and rb_(i0_ + 60, i0_ + 86400)['stunden'] == [[i0_ + 39600, 2.0]], 'PV_RUECKBLICK_V1 Ortszeit mit halber Stunde (%s)' % rb_(i0_, i0_ + 86400))
+            finally:
+                os.environ.pop('TZ', None)
+                if tz_ is not None:
+                    os.environ['TZ'] = tz_
+                time.tzset()
+        finally:
+            shutil.rmtree(rh_, ignore_errors=True)
+        c_, d_ = get(PV_RUECKBLICK_PFAD + '?von=%d&bis=%d' % (t0_, t0_ + 86400))
+        ck(c_ == 200 and isinstance(d_['stunden'], list) and not d_.get('fehler') and not d_.get('grund'), 'PV_RUECKBLICK_V1 GET (%s)' % str(d_)[:200])
+        ck([bool(get(PV_RUECKBLICK_PFAD + q_)[1].get('grund')) for q_ in ('', '?von=1&bis=x', '?von=5&bis=5', '?von=1700000000&bis=1700200000', '?von=nan&bis=1', '?von=inf&bis=1')] == [True] * 6, 'PV_RUECKBLICK_V1 falsche Frage: 200 mit Grund')
+        PV_RUECKBLICK = False
+        try:
+            ck(get(PV_RUECKBLICK_PFAD + '?von=1&bis=2')[0] == 404, 'PV_RUECKBLICK_V1 Schalter aus: Pfad 404')
+        finally:
+            PV_RUECKBLICK = True
         # KOSTEN_V1: was der Strom gekostet hat; neu gerechnet nur, wenn sich die Datei aendert
         c_, d_ = get(KOSTEN_PFAD)
         ck(c_ == 200 and d_['tage'] == [] and d_['vergleich'] is False and d_['grund'], 'KOSTEN_V1 ohne Datei: 200 mit Grund (%s)' % d_)
@@ -12545,6 +12723,22 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             _AE.st = 'eigen'
             ck(m._evcc_rahmen('evcc_rahmen') is False, 'RAHMEN_APP_V1 _evcc_rahmen: ohne evcc_rahmen im Katalog nein')
             _AE.st = 'evcc'
+            alt_ = m._evcc_akku   # NICHT_LADEN_V1
+            m._evcc_akku = lambda n_: n_ == 'hausakku'
+            kd_ = os.path.join(m.steller_home, 'treiber', 'hausakku')
+            os.makedirs(kd_, exist_ok=True)
+
+            def sperrt_(alter=0, w=('frei', 'halten', 'nicht_laden'), tr='evcc', roh=None):
+                with open(os.path.join(kd_, 'kanal.json'), 'w', encoding='utf-8') as f_:
+                    f_.write(roh or json.dumps({'treiber': tr, 'stand': dt.datetime.fromtimestamp(m.uhr() - alter, dt.timezone.utc).isoformat(), 'faehigkeiten': {'woerter': list(w)}}))
+                return m._evcc_sperrt_laden()
+            r_ = [sperrt_(), sperrt_(3500), sperrt_(3700), sperrt_(w=('frei', 'halten')), sperrt_(tr='geraet'), sperrt_(roh='{kaputt'), sperrt_()]
+            m._evcc_akku = lambda n_: False
+            r_.append(m._evcc_sperrt_laden())
+            m._evcc_akku = alt_
+            os.remove(os.path.join(kd_, 'kanal.json'))
+            r_.append(m._evcc_sperrt_laden())
+            ck(r_ == [True, True, False, False, False, False, True, False, False], 'NICHT_LADEN_V1 _evcc_sperrt_laden: nur mit frischem Bericht des evcc-Treibers, der das Wort nennt (%s)' % r_)
             _AE.st = 'eigen'
             ck('evcc_waerme' not in m.zustand(), 'EVCC_WAERME_ZUSTAND_V1 Steller nicht evcc -> kein Feld (byte-gleich)')
             json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'wir': 'now'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
@@ -12797,7 +12991,7 @@ MUTANTEN = [
     ("lambda e_: UM.bestanden_tests(self.home, self.uhr(), e_), heute, self", "lambda e_: UM.bestanden_tests(self.home, self.uhr(), e_), None, self", 'HEUTE_GILT_V1: gegen die nackte Basis gelesen'),
     ("for k_, v_ in heute.items() if k_ != 'app_overlay'}", "for k_, v_ in heute.items()}", 'HEUTE_GILT_V1: die Marke des Overlays in der Basis'),
     ("for k_ in ('fassung', 'rollen', 'normierung') if k_ in alt_ov} if n_rv", "for k_ in ('fassung', 'rollen') if k_ in alt_ov} if n_rv", 'HEUTE_GILT_V1: die Form des getauschten Sensors fehlt'),
-    ("if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ == 'ruhe'", "if isinstance(v_, (int, float)) and not isinstance(v_, bool) or k_ == 'ruhe'", 'KENNWERT_WEG_V1: Kennwerte in Worten fehlen in GET standort'),
+    ("if isinstance(v_, (int, float, str)) and not isinstance(v_, bool) or k_ in ZEIT", "if isinstance(v_, (int, float)) and not isinstance(v_, bool) or k_ in ZEIT", 'KENNWERT_WEG_V1: Kennwerte in Worten fehlen in GET standort'),
     ("E = self._stellt_roh(SJ, ab_)", "E = self._stellt_roh(SJ, None)", 'STELLJOURNAL_V1: nur die letzten Tage'),
     ("            if alt is None or alt[0] != schl:\n", "            if alt is None:\n", 'KOSTEN_V1: eine neue Datei wird neu gerechnet'),
     ("            env.update(ES_STELLT=self.lauf, ES_STELLT_NAME=name)", "            pass", 'STELLJOURNAL_V1: der Test des Motors schreibt mit'),
@@ -14447,6 +14641,20 @@ def selbsttest_staende(ck, tmp):
     ck(z2['autos'] == [] and len(z2['geraete']) == 2 and P4(art='evcc', name='', an=True)[0] == 400, 'KEIN_AUTO_V1: auch ohne ein Auto bleibt der Weg zurueck')
     P4(art='evcc', name='db:1', an=False); P4(art='evcc', name='db:2', an=False)
     ck([a['id'] for a in autos_anzeige(hl)['autos']] == ['db:1', 'db:2'] and 'geraete' not in autos_anzeige(hl), 'KEIN_AUTO_V1: wieder Autos')
+    # LADEPUNKT_WAHL_V1
+    LP_ = lambda *T: open(os.path.join(hl, 'kern', 'grundlast', 'autos.json'), 'w').write(json.dumps({'stand': dt.datetime.now().astimezone().isoformat(), 'autos': [], 'ladepunkte': [{'titel': t_, 'rolle': i_ == 0, 'aus': False} for i_, t_ in enumerate(T)]}))
+    LP_('Hof'); ck(autos_anzeige(hl) is None and P4(art='evcc_ladepunkte', aus=['Hof'], an=True)[0] == 400, 'LADEPUNKT_WAHL_V1: ein einziger Ladepunkt, nichts zu waehlen')
+    LP_('Hof', 'Garten', 'Tor'); P4(art='evcc', name='db:2', titel='Roboter', an=True); n0 = len(auf4); k1 = P4(art='evcc_ladepunkte', aus=['Garten'], an=True); k2 = P4(art='evcc_ladepunkte', aus=['Garten'], an=True)
+    ck(k1 == (200, {'ok': True, 'aus': ['Garten']}) == k2 and len(auf4) == n0 + 1 and [x_['aus'] for x_ in autos_anzeige(hl)['ladepunkte']] == [False, True, False] and len(autos_anzeige(hl)['geraete']) == 1, 'LADEPUNKT_WAHL_V1: abgewaehlt, einmal neu geplant, die Wahl der Geraete bleibt')
+    P4(art='evcc', name='db:2', an=False); ck([x_['aus'] for x_ in autos_anzeige(hl)['ladepunkte']] == [False, True, False] and [P4(art='evcc_ladepunkte', aus=a_, an=True)[0] for a_ in (['Hof'], ['Neu'], None)] == [400] * 3, 'LADEPUNKT_WAHL_V1: bleibt, wenn sich die Geraete aendern; der eigene Ladepunkt bleibt immer')
+    LP_('Garten', 'Hof'); ck([x_['aus'] for x_ in autos_anzeige(hl)['ladepunkte']] == [False, False] and P4(art='evcc_ladepunkte', aus=[], an=False)[0] == 400, 'LADEPUNKT_WAHL_V1: wechselt die Wallbox der App auf einen abgewaehlten, ist er wieder da')
+    r_ = lambda: json.load(open(os.path.join(hl, 'verteiler', 'evcc_geraete.json')))['ladepunkte_aus']
+    P4(art='evcc', name='db:2', titel='Roboter', an=True); a1_ = r_(); P4(art='evcc', name='db:2', an=False); P4(art='evcc_ladepunkte', aus=[], an=True); ck((a1_, r_()) == (['Garten'], []), 'LADEPUNKT_WAHL_V1: Geraete aendern die Wahl nicht, "alle" gilt auch fuer den, der gerade der eigene ist')
+    LP_('Hof', 'Garten', 'Tor'); P4(art='evcc_ladepunkte', aus=['Garten', 'Tor'], an=True); a1_ = []
+    for T_ in (('X', 'Garten', 'Garten'), ('Tor', 'Garten')):
+        LP_(*T_); d_ = json.load(open(os.path.join(hl, 'kern', 'grundlast', 'autos.json'))); [x_.update(rolle=None) for x_ in d_['ladepunkte']]; json.dump(d_, open(os.path.join(hl, 'kern', 'grundlast', 'autos.json'), 'w')); a1_.append([x_['aus'] for x_ in autos_anzeige(hl)['ladepunkte']])
+    ck(a1_ == [[False] * 3, [False] * 2], 'LADEPUNKT_WAHL_V1: gleiche Titel und der letzte uebrige gelten als da, wie im Plan')
+    LP_('Hof', 'Garten', 'Tor'); ck(P4(art='evcc_ladepunkte', aus=[], an=True)[1]['aus'] == [] and not any(x_['aus'] for x_ in autos_anzeige(hl)['ladepunkte']), 'LADEPUNKT_WAHL_V1: alle wieder da')
 
 
 def main(argv=None):

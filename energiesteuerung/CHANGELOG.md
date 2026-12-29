@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.66.0
+
+- **Warmwasser im Plan des ganzen Hauses:** Warmwasser mit eigener W&auml;rmepumpe oder Elektroboiler wird jetzt zusammen mit Akku, Sonne und Haushaltsger&auml;ten geplant statt vorab. Es l&auml;uft dann, wann es f&uuml;r das ganze Haus am g&uuml;nstigsten ist, und wird dabei nie k&auml;lter als ohne App.
+- **Verlauf und Plan zum Zur&uuml;ckbl&auml;ttern:** Mit den Pfeilen oder &uuml;ber den Kalender siehst du jeden vergangenen Tag. So weit zur&uuml;ck, wie Home Assistant genaue Werte aufhebt, in Viertelstunden, davor in Stunden. Geladen wird ein Tag erst, wenn du ihn ansiehst.
+- **Wie gut war die Vorhersage?** Im selben Bild liegt gestrichelt, was am Tag davor an Sonnenstrom vorhergesagt war, dazu beide Summen des Tages. Mit einem Tipp auf einen Namen in der Legende blendest du die Fl&auml;che oder Linie aus und wieder ein.
+- **Ladepunkte ausw&auml;hlen:** Kennt evcc mehrere Ladepunkte, w&auml;hlst du unter &bdquo;Autos und Laden&ldquo;, welche die App zeigt und plant. Geladen wird &uuml;berall weiter wie bisher.
+- **Heizstab am Fronius Ohmpilot:** Der Wechselrichter regelt den Heizstab weiter. Die App kann ihn jetzt sperren, solange Auto oder W&auml;rmepumpe den Sonnenstrom brauchen. Lege dazu unter &bdquo;Ger&auml;te&ldquo; einen &bdquo;Heizstab, den der Wechselrichter regelt&ldquo; an.
+- **Warmwasser mit Sonne:** Warmwasser mit eigener W&auml;rmepumpe oder Elektroboiler nutzt mittags zuerst die Sonne, statt abends den Akku zu leeren.
+- **Pumpe mit Pause:** L&auml;uft die Umw&auml;lzpumpe deiner Heizung zu festen Zeiten nicht, tr&auml;gst du das unter &bdquo;Das gilt in deinem Haus&ldquo; ein. Der W&auml;rmeplan rechnet dann mit dem Bedarf danach. Die App schaltet hier nichts.
+- **Hausakku &uuml;ber evcc:** Steuert evcc den Hausakku, kann die App jetzt auch das Laden sperren, wenn der Akku das kann (ab evcc 0.318). In H&auml;usern ohne Auto h&auml;lt sie ihn damit im Sommer schonend auf mittlerem Stand.
+- **Einrichtung schneller:** Beim &Ouml;ffnen bereitet sie einmal alles vor und zeigt dabei einen Balken. Danach &ouml;ffnen die Unterpunkte deutlich schneller, auch auf einem Raspberry Pi.
+- **Plan schneller gerechnet:** In H&auml;usern mit W&auml;rmepumpe und Pufferspeicher rechnet die App deutlich schneller. Am Plan selbst &auml;ndert sich dadurch nichts.
+- **Keine falschen St&ouml;rungen:** &bdquo;Nur zeigen&ldquo; gilt nicht mehr als St&ouml;rung, und ein paar Watt unter null an einer ruhenden Wallbox nicht mehr als Ausfall.
+
 ## 0.65.0
 
 - **Das ist kein Auto:** Steht in evcc ein M&auml;hroboter oder ein Akku als Fahrzeug, schaltest du das unter &bdquo;Autos&ldquo; ein. Die App plant ihn dann nicht mehr als Auto. evcc l&auml;dt ihn weiter wie bisher.

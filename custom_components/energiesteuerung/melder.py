@@ -182,6 +182,9 @@ KLAR = (
 )
 
 
+NUR_ZEIGEN = '^Die App schaltet seit '   # GEWOLLT_RUHIG_V1: das hat jemand so eingestellt. Die Erinnerung bleibt, ist aber keine Stoerung: oben steht "Zur Info", nicht "Etwas stimmt nicht"
+
+
 def klar(text: Any) -> dict[str, Any]:
     """Satz des Waechters -> {roh, was, tun, knopf}; ein unbekannter Satz bleibt ganz stehen und sagt, wie es weitergeht. Wirft nie."""
     roh = str(text)
@@ -189,7 +192,7 @@ def klar(text: Any) -> dict[str, Any]:
     for q, was, tun, knopf in KLAR:
         m = re.match(q, s, re.S)
         if m:
-            return {'roh': roh, 'ruhig': tun.startswith(NICHTS), 'was': re.sub(r'^d(?=(?:ie|er|as) )', 'D', was.format(*m.groups())), 'tun': tun.format(*m.groups()), 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun
+            return {'roh': roh, 'ruhig': tun.startswith(NICHTS) or q.startswith(NUR_ZEIGEN), 'was': re.sub(r'^d(?=(?:ie|er|as) )', 'D', was.format(*m.groups())), 'tun': tun.format(*m.groups()), 'knopf': knopf}   # ruhig: es ist wirklich nichts zu tun, oder es ist so gewollt
     return {'roh': roh, 'ruhig': False, 'was': s.replace(' -- ', ' \u2013 '), 'tun': '' if re.search(r'\bbitte\b|\b[Mm]usst\b', s) else 'Verschwindet das nicht von selbst, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'knopf': None}
 
 

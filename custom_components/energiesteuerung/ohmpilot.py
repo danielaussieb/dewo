@@ -8,6 +8,10 @@ Ohmpilot verbindet beide: ein Zyklus = lesen, pruefen, (vielleicht) Uhrzeit und 
 Nie zwei Regler: geschrieben wird nur mit Schalter an und nach RUHE_S reinem Lesen ohne fremde Hand. Vor jedem Schreiben wird der Sollwert
 zurueckgelesen; steht dort etwas anderes als unser Wert, hoert der Regler sofort auf (auch keine 0) und beobachtet neu, nach jeder Sperre doppelt so lange.
 
+Heizen erlauben und sperren (HEIZEN_ERLAUBT_V1, 28.12.2026) geht daneben und ohne Sollwert: Der Wechselrichter regelt weiter, gesperrt wird ueber die
+Temperaturgrenze im Geraet (40445 Schalter, 40446 Grad mal 10). Die Grenze von vorher wird vor dem Schreiben dauerhaft gemerkt und beim Erlauben zurueckgestellt.
+GEMESSEN am 28.12.2026: sie laesst sich setzen, der Wechselrichter schreibt sie nicht. ANNAHME: Werte unter 45 Grad nimmt es auch (sonst gilt der zweite Wert).
+
 Fronius dokumentiert die Register nicht. BELEGT aus einem oeffentlichen Mitschnitt GEN24 <-> Ohmpilot (RS485, 2023): 40799..40808 in einem Rutsch
 lesbar, Status 0 auch beim Heizen, der Wechselrichter schreibt den Sollwert alle 2 s (auch negativ), die Uhrzeit nur einmal je Stunde (5 Register).
 ANNAHMEN, am Geraet zu messen: Modbus TCP verhaelt sich gleich; Sollwert und Uhrzeit sind zuruecklesbar; die Status-Woerter (aus der Solar API von
@@ -25,6 +29,8 @@ UNIT = 1
 
 R_MODELL, R_NENN, R_MODUS, R_UHR, R_SOLL, R_STATUS, R_W, R_WH, R_TEMP = 40009, 40408, 40444, 40399, 40599, 40799, 40800, 40804, 40808
 
+R_GRENZE = R_MODUS + 1   # [Schalter, Grad * 10]
+
 VERBINDEN_S = 5.0
 ANTWORT_S = 3.0
 TAKT_S = 5.0            # beim Regeln
@@ -39,6 +45,11 @@ LUECKE_S = 15.0         # so lange gilt eine Unterbrechung als Aussetzer
 FREI_W = 50.0
 NACHLAUF_S = 30.0       # so lange darf die Leistung unserem Wert nachlaufen
 STUMM_N = 3
+SPERR_C = (20, 45)      # so tief geht die Temperaturgrenze zum Sperren; der zweite Wert nur, wenn das Geraet den ersten nicht nimmt und das Wasser waermer ist
+SPERR_ABSTAND_K = 2.0
+GRENZE_PAUSE_S = 600.0   # hat das Geraet die Grenze nicht genommen, so lange nicht noch einmal schreiben: wie viele Schreibvorgaenge sein Speicher vertraegt, ist nicht bekannt
+GRENZE_WARTE_S = 0.5
+GRENZE_OFFEN_S = 300.0  # so lange kann ein unbestaetigter Wert noch ankommen: der Merker bleibt, auch wenn noch die alte Grenze dasteht
 NENN_BEREICH = (100, 20000)
 STATUS = {0: 'In Betrieb', 1: 'H\u00e4lt die Mindesttemperatur', 2: 'Legionellenschutz', 3: 'Schwere St\u00f6rung', 4: 'St\u00f6rung', 5: 'Boost'}   # ANNAHME: wie Solar API
 STATUS_EIGEN = (1, 2, 5)   # das Geraet heizt von sich aus
@@ -51,6 +62,9 @@ T_SELBST = 'Der Ohmpilot heizt gerade von sich aus (zum Beispiel Boost oder Legi
 T_BLIND = 'Der Ohmpilot zeigt weder Sollwert noch Leistung. So l\u00e4sst sich nicht erkennen, ob noch jemand anders regelt, darum wird nicht gestellt.'
 T_WEG = 'Der Ohmpilot ist nicht erreichbar.'
 T_NEIN = 'Der Ohmpilot nimmt keine Vorgabe an (Code %s).'
+T_GRENZE_LESEN = 'Die Temperaturgrenze im Ohmpiloten l\u00e4sst sich gerade nicht lesen.'
+T_GRENZE_NEIN = 'Der Ohmpilot hat die Temperaturgrenze nicht angenommen.'
+T_OHNE_FUEHLER = 'Der Ohmpilot meldet keine Temperatur. Ohne Temperaturf\u00fchler l\u00e4sst er sich nicht sperren.'
 T_REGELT = 'Die Leistung wird von hier gestellt.'
 
 
@@ -225,6 +239,18 @@ class Modbus:
         if await self._frage(rahmen_schreiben(self._naechste(), self.unit, adr, regs), 16) != (adr, len(regs)):
             await self.trenne()
             raise VerbindungsFehler('weg', 'Echo')
+
+
+def grenze_gleich(a, b):
+    """[Schalter, Grad*10]: ist sie auf beiden Seiten aus, zaehlt die Zahl daneben nicht"""
+    return a == b or bool(a and b) and not a[0] and not b[0]
+
+
+def sperre_gueltig(s):
+    """gespeicherter Merker {'alt': [Schalter, Grad*10], 'neu': ...} oder None"""
+    if isinstance(s, dict) and all(isinstance(s.get(k), list) and len(s[k]) == 2 and all(type(x) is int and 0 <= x <= 65535 for x in s[k]) for k in ('alt', 'neu')):
+        return {k: list(s[k]) for k in ('alt', 'neu')}
+    return None
 
 
 # ---------------------------------------------------------------- Regler (rein)
@@ -550,9 +576,10 @@ class Regler:
 
 # ---------------------------------------------------------------- Geraet = Modbus + Regler
 class Ohmpilot:
-    """merker(liste) ist eine Coroutine, die dauerhaft ablegt, welche Werte von uns im Geraet stehen koennen (leer: keiner)."""
+    """merker(liste) ist eine Coroutine, die dauerhaft ablegt, welche Werte von uns im Geraet stehen koennen (leer: keiner).
+    sperre: None = Heizen erlaubt, sonst {'alt', 'neu'} (die Temperaturgrenze von vorher und unsere); sperre_merker(sperre) legt sie dauerhaft ab."""
 
-    def __init__(self, adresse, nenn_w, rest=(), merker=None, uhr=time.monotonic, wand=time.time):
+    def __init__(self, adresse, nenn_w, rest=(), merker=None, uhr=time.monotonic, wand=time.time, sperre=None, sperre_merker=None):
         host, port = adresse_teilen(adresse)
         self.modbus = Modbus(host, port)
         self.regler = Regler(nenn_w, rest)
@@ -565,6 +592,10 @@ class Ohmpilot:
         self._block, self._uhr_worte = True, 4
         self._modus_um = None
         self._nein_n = 0
+        self.sperre, self._sperre_merker = sperre_gueltig(sperre), sperre_merker
+        self._offen_um = None     # seit wann ein Sperren unbestaetigt ist
+        self.zurueck_ok = False   # wir selbst haben an diesem Geraet eine Grenze zurueckgestellt
+        self._grenze_nein_um = None
 
     async def _les(self, adr, n, f=zahl):
         try:
@@ -589,8 +620,9 @@ class Ohmpilot:
         if self._modus_um is None or t - self._modus_um >= 60:
             self._modus_um = t
             self.werte['modus'] = await self._les(R_MODUS, 1)
-            tm = await self._les(R_MODUS + 1, 2, list)
-            self.werte['tmax_c'] = tm[1] / 10.0 if tm and tm[0] else None
+            tm = await self._grenze_lesen()
+            if self.sperre and tm is not None and tm != self.sperre['neu'] and not self._kommt_noch(tm):
+                await self._sperre_merke(None)   # jemand hat sie von Hand gestellt, oder unser Schreiben kam nie an: es gilt, was dort steht
         uhr = await self._les(R_UHR, 4)
         soll = await self._les(R_SOLL, 2, lambda r: zahl(r, True))
         self.werte.update(status=st, w=im_bereich(w, 0, 50000), kwh=None if im_bereich(wh, 0, 10 ** 9) is None else wh / 1000.0,
@@ -685,6 +717,92 @@ class Ohmpilot:
         self.regler.schalte(an, self.uhr())
         if not an and self.regler.regelt:
             await self.zyklus()
+
+    # -- Heizen erlauben und sperren (HEIZEN_ERLAUBT_V1)
+    async def _sperre_merke(self, s):
+        if s != self.sperre:
+            if self._sperre_merker is not None:
+                await self._sperre_merker(s)
+            self.sperre = s
+
+    async def _grenze_lesen(self):
+        g = await self._les(R_GRENZE, 2, list)
+        self.werte['grenze'] = g
+        self.werte['tmax_c'] = g[1] / 10.0 if g and g[0] else None
+        return g
+
+    def _kommt_noch(self, da):
+        return self._offen_um is not None and da == self.sperre['alt'] and self.uhr() - self._offen_um < GRENZE_OFFEN_S
+
+    async def _grenze_stellen(self, g):
+        """schreiben und zuruecklesen -> True; sonst steht in sperre['neu'], was jetzt wirklich dort steht"""
+        self._offen_um = None if g == self.sperre['alt'] else self.uhr()
+        try:
+            await self.modbus.schreibe(R_GRENZE, g)
+        except ModbusFehler:
+            pass
+        da = await self._grenze_lesen()
+        for _ in range(2):
+            if grenze_gleich(da, g):
+                self._offen_um = None
+                return True
+            await asyncio.sleep(GRENZE_WARTE_S)
+            da = await self._grenze_lesen()
+        if da is not None and not grenze_gleich(da, g) and da != self.sperre['alt']:   # steht noch die alte da, kann unser Wert spaeter ankommen: er bleibt gemerkt
+            await self._sperre_merke({'alt': self.sperre['alt'], 'neu': da})
+        return grenze_gleich(da, g)
+
+    async def _zurueck(self):
+        if await self._grenze_stellen(self.sperre['alt']):
+            self.zurueck_ok = True
+            await self._sperre_merke(None)
+            return True
+        self._grenze_nein_um = self.uhr()
+        return False
+
+    async def erlaube(self, an):
+        """Heizen erlauben (die Grenze von vorher) oder sperren; Gesperrt mit Klartext, wenn es nicht geklappt hat"""
+        async with self._sperre:
+            try:
+                if not self.modbus.da:
+                    await self.modbus.verbinde()
+                await self._erlaube(an)
+                if self.regler.sparsam(self.uhr()):
+                    await self.modbus.trenne()
+            except VerbindungsFehler as x:   # ob es ankam, zeigt das naechste Lesen
+                self.fehler = x.art
+                self._modus_um = None
+                await self.modbus.trenne()
+                raise Gesperrt(T_WEG) from None
+
+    async def _erlaube(self, an):
+        da = await self._grenze_lesen()
+        if da is None:
+            raise Gesperrt(T_GRENZE_LESEN)
+        if self.sperre and da != self.sperre['neu'] and not (an and self._kommt_noch(da)):
+            await self._sperre_merke(None)
+        if an == (self.sperre is None):
+            return
+        if self._grenze_nein_um is not None and self.uhr() - self._grenze_nein_um < GRENZE_PAUSE_S:
+            raise Gesperrt(T_GRENZE_NEIN)
+        self._grenze_nein_um = None
+        if an:
+            if not await self._zurueck():
+                raise Gesperrt(T_GRENZE_NEIN)
+            return
+        temp = im_bereich(await self._les(R_TEMP, 1, lambda r: zahl(r, True)), -500, 1500)
+        if temp is None:
+            raise Gesperrt(T_OHNE_FUEHLER)
+        for i, c in enumerate(SPERR_C):
+            if da[0] and da[1] <= c * 10 or i and temp / 10.0 < c + SPERR_ABSTAND_K:
+                continue
+            await self._sperre_merke({'alt': da, 'neu': [1, c * 10]})   # vor dem Schreiben: auch nach einem Absturz findet die Grenze zurueck
+            if await self._grenze_stellen([1, c * 10]):
+                return
+        if self.sperre:
+            await self._zurueck()
+        self._grenze_nein_um = self.uhr()
+        raise Gesperrt(T_GRENZE_NEIN)
 
     async def schliesse(self):
         """Entladen, Neustart: 0 schreiben, wenn wir der Regler sind, dann trennen"""

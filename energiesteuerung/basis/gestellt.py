@@ -71,7 +71,7 @@ def was_zaehlt(anlage, autos=None):
     for d in anlage.dinge():
         g, i = d.get('geraet'), str(d.get('id'))
         if not isinstance(g, dict) or not stellt(anlage, g.get('stellweg') or 'ding_%s' % i):
-            if d.get('platz') == 'heizstab' or isinstance(g, dict) and g.get('vorlage') in ('ww_waermepumpe', 'elektroboiler', 'heizstab_ww', 'heizstab_stufenlos'):   # danach fragt jeder: also sagen, warum es fehlt
+            if d.get('platz') == 'heizstab' or isinstance(g, dict) and g.get('vorlage') in ('ww_waermepumpe', 'elektroboiler', 'heizstab_ww', 'heizstab_stufenlos', 'heizstab_freigabe'):   # danach fragt jeder: also sagen, warum es fehlt
                 N.append([str((g or {}).get('name') or d.get('text') or i), 'selbst'])
             continue
         ziel = (g.get('ziel') or {}).get('art')

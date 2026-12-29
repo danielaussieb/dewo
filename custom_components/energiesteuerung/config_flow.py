@@ -504,7 +504,7 @@ def helfer_quellen(Z, wahl, art, G=None):
 
 def app_kann(st):
     """KANN_V1, rein: GET standort -> {was die laufende App kann}. Ohne Antwort alles: dann prueft erst das Uebernehmen."""
-    return {x for x in st.get('kann') or () if isinstance(x, str)} if st.get('ok') else {'preis_zeiten', 'liste_norm', 'hausregeln', 'dach_name', 'pv_wr', 'dach_mess', 'wr_akku', 'kessel_ww'}
+    return {x for x in st.get('kann') or () if isinstance(x, str)} if st.get('ok') else {'preis_zeiten', 'liste_norm', 'hausregeln', 'dach_name', 'pv_wr', 'dach_mess', 'wr_akku', 'kessel_ww', 'heizpause'}
 
 
 def eigener_regler(hass, KAT):
@@ -520,29 +520,35 @@ def _regel_wahl(q):
     return W + ([(_kern._zahl_text(v), 'Wie heute: %s %s' % (_kern._zahl_text(v), 'Minuten' if q['einheit'] == 'min' else q['einheit']))] if v is not None and _kern._zahl_text(v) not in [x for x, _t in W] else [])
 
 
-def regeln_schema(L, ruhe):
-    """L: kern.haus_regeln, ruhe: Fenster von heute oder None (nicht gefragt). Jedes Feld traegt, was gilt."""
+def zeit_felder(ruhe, selbst, pause):
+    """HAUS_REGELN_V1, HEIZPAUSE_V1, rein: die Zeiten, nach denen die Seite fragt -> [{wo, feld, heute, hilfe, text}]. ruhe, pause: Fenster von heute oder None (nicht gefragt)."""
+    return ([{'wo': _kern.RUHE, 'feld': _kern.RUHE_FELD, 'heute': ruhe, 'hilfe': _kern.RUHE_HILFE + ('. ' + _kern.RUHE_SELBST if selbst else ''), 'text': 'Ruhezeiten der W\u00e4rmepumpe'}] if ruhe is not None else []) + (
+        [{'wo': _kern.PAUSE, 'feld': _kern.PAUSE_FELD, 'heute': pause, 'hilfe': _kern.PAUSE_HILFE, 'text': 'Heizpause im Haus'}] if pause is not None else [])
+
+
+def regeln_schema(L, ZF):
+    """L: kern.haus_regeln, ZF: zeit_felder. Jedes Feld traegt, was gilt."""
     S = {}
     for q in L:
         vor = {'suggested_value': _kern._zahl_text(q['gilt']) if q['wahl'] else q['gilt']} if q['gilt'] is not None else None
         S[vol.Optional(_kern.angabe_name(q), description=vor)] = selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=x, label=t) for x, t in _regel_wahl(q)], mode=selector.SelectSelectorMode.LIST)) if q['wahl'] else selector.NumberSelector(
                 selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))   # ohne min/max: ausserhalb lehnt regeln_lesen mit Klartext ab
-    if ruhe is not None:
-        S[vol.Optional(_kern.RUHE_FELD, description={'suggested_value': _kern.ruhe_text(ruhe)} if ruhe else None)] = selector.TextSelector()
+    for z in ZF:
+        S[vol.Optional(z['feld'], description={'suggested_value': _kern.ruhe_text(z['heute'])} if z['heute'] else None)] = selector.TextSelector()
     return S
 
 
-def regeln_hilfe(L, selbst):
-    """-> je Feld eine Zeile. selbst: kern.ruhe_selbst, None ohne Frage nach den Ruhezeiten."""
+def regeln_hilfe(L, ZF):
+    """-> je Feld eine Zeile."""
     Z = ['- **%s**: %s' % (_kern.angabe_name(q), _kern.angabe_hilfe(q, q['gilt'] is None)) for q in L if not q['wahl']]
-    return '\n'.join(Z + (['- **%s**: %s.%s' % (_kern.RUHE_FELD, _kern.RUHE_HILFE, ' %s.' % _kern.RUHE_SELBST if selbst else '')] if selbst is not None else []))
+    return '\n'.join(Z + ['- **%s**: %s.' % (z['feld'], z['hilfe']) for z in ZF])
 
 
-def regeln_lesen(KAT, antworten, L, ruhe, eingabe, angabe, bestaetigt, art='bereich'):
-    """-> ({platz.kennwert: Zahl | None (geleert)}, Fenster | None (nicht gefragt), {Feld: Fehler}, [Satz]). Nur, was sich gegen das Gezeigte aendert. Aendert sich die Wunschtemperatur,
+def regeln_lesen(KAT, antworten, L, ZF, eingabe, angabe, bestaetigt, art='bereich'):
+    """-> ({platz.kennwert: Zahl | None (geleert)}, {wo: Fenster} (nur gefragte), {Feld: Fehler}, [Satz]). Nur, was sich gegen das Gezeigte aendert. Aendert sich die Wunschtemperatur,
     gilt auch die untere Grenze so, wie sie dasteht. bestaetigt: Menge, was nach einer Nachfrage noch einmal kam."""
-    W, F, fehler, saetze = {}, None, {}, []
+    W, FZ, fehler, saetze = {}, {}, {}, []
     for q in L:
         name, k = _kern.angabe_name(q), '%s.%s' % (q['platz'], q['kennwert'])
         w = eingabe.get(name)
@@ -566,18 +572,19 @@ def regeln_lesen(KAT, antworten, L, ruhe, eingabe, angabe, bestaetigt, art='bere
             fehler[name] = 'plausibel_weich'
             if not any(s.endswith(': %s.' % t) for s in saetze):   # Wunsch und Grenze sagen dasselbe: einmal
                 saetze.append('%s: %s.' % (_kern.angabe_name(q).split(' (')[0].rstrip('?'), t))
-    if ruhe is not None:
-        F = _kern.ruhe_lesen(eingabe.get(_kern.RUHE_FELD))
-        t = _kern.ruhe_weich(F) if F else None
+    for z in ZF:
+        feld, F = z['feld'], _kern.ruhe_lesen(eingabe.get(z['feld']))
+        t = _kern.ruhe_weich(F, z['wo']) if F else None
         if F is None:
-            fehler[_kern.RUHE_FELD], F = 'zeitfenster', ruhe
+            fehler[feld], F = 'zeitfenster', z['heute']
         elif _kern.ruhe_zu_viel(F):
-            fehler[_kern.RUHE_FELD] = 'ruhe_ganz'
-        elif t and F != ruhe and ('regel', 'ruhe', _kern.ruhe_text(F)) not in bestaetigt:
-            bestaetigt.add(('regel', 'ruhe', _kern.ruhe_text(F)))
-            fehler[_kern.RUHE_FELD] = 'plausibel_weich'
-            saetze.append('%s: %s.' % (_kern.RUHE_FELD.split(' (')[0].rstrip('?'), t))
-    return W, F, fehler, saetze
+            fehler[feld] = 'ruhe_ganz' if z['wo'] == _kern.RUHE else 'pause_ganz'
+        elif t and F != z['heute'] and ('regel', z['wo'], _kern.ruhe_text(F)) not in bestaetigt:
+            bestaetigt.add(('regel', z['wo'], _kern.ruhe_text(F)))
+            fehler[feld] = 'plausibel_weich'
+            saetze.append('%s: %s.' % (feld.split(' (')[0].rstrip('?'), t))
+        FZ[z['wo']] = F
+    return W, FZ, fehler, saetze
 
 
 def befund(KAT, k, w, Z, kann):
@@ -753,6 +760,14 @@ async def zaehler_bilden(hass, Z, k, L, antwort, alle=None):
     return out
 
 
+def lange_wahl(opt, **kw):
+    """LISTE_EINMAL_V1: ein SelectSelector mit vielen Eintraegen. Home Assistant prueft beim Anlegen jeden Eintrag einzeln, bei tausend Sensoren an jedem Feld war das der groesste Teil
+    der Seite. Die Eintraege baut die Einrichtung selbst (value und label, beides Text), darum kommen sie danach hinein."""
+    s = selector.SelectSelector(selector.SelectSelectorConfig(options=opt[:1], **kw))
+    s.config['options'] = opt
+    return s
+
+
 def _wahl_label(Z, eid):
     """PFLICHT_LIVE_V1: Name \u00b7 Wert jetzt (entity_id) -- man sieht beim Waehlen, was man sich hereinholt; die Kennung zuletzt, am Handy wird rechts abgeschnitten."""
     s = _wert_satz(Z, eid)
@@ -818,28 +833,36 @@ def _nutzer():
     return getattr(u, 'id', None)
 
 
-def rechne_vorschlag(Z, ER, DR):
-    """im Executor: Geraete-Auszug, Vorschlag (einrichten) und die Kandidaten aller Rollen. -> (E, V, G, Katalog)."""
+def rechne_vorschlag(Z, ER, DR, entwurf=True):
+    """im Executor: Geraete-Auszug, Vorschlag (einrichten) und die Kandidaten aller Rollen. -> (E, V, G, Katalog). entwurf=False (ERST_GEBRAUCHT_V1): ohne die Einrichtung des
+    ganzen Hauses, E ist dann None."""
     with _kern.SPERRE:
         G = _geraete.auszug(ER, DR, Z)
         A = _kern._A()
         A.neu_laden()
         with A.kandidaten_merken(lange=A.SUCHE_S):   # VORSCHLAG_FLOTT_V1, SUCHE_MERKEN_V1: dieselbe Suche einmal, auch beim naechsten Klick
-            E = _kern.einrichten(Z, G)
+            E = _kern.einrichten(Z, G) if entwurf else None
             V = A.vorschlag(_kern.ohne_eigene(Z, G), G)
         return E, V, G, json.loads(json.dumps(A.katalog()))
 
 
-VOR_FRISCH_S = 60   # SUCHE_MERKEN_V1: was juenger ist, wird nach der Uebersicht nicht neu gerechnet; sonst fehlte der Fund, ehe die Uebersicht wieder fragt
+def katalog_kopie():
+    """ERST_GEBRAUCHT_V1, im Executor: derselbe Katalog wie in rechne_vorschlag, ohne die Suche -- und ohne auf sie zu warten: nach der Uebersicht laeuft sie im Hintergrund und haelt
+    so lange die Sperre."""
+    from .gesicht import katalog_lesen
+    KAT = katalog_lesen()
+    if not KAT:
+        raise ValueError('Katalog nicht lesbar')
+    return KAT
 
 
-def rechne_vor(Z, ER, DR, G=None):
+def rechne_vor(Z, ER, DR, G=None, lange=None, melden=None):
     """SUCHE_MERKEN_V1, im Executor: die Suche nach passenden Werten schon, waehrend der Mensch liest -> der naechste Klick findet sie fertig. G: der Auszug eines offenen Wegs."""
     with _kern.SPERRE:
         G = _geraete.auszug(ER, DR, Z) if G is None else G
         A = _kern._A()
         A.neu_laden()
-        with A.kandidaten_merken(lange=A.SUCHE_S if ER is None else VOR_FRISCH_S):
+        with A.kandidaten_merken(lange=lange or A.SUCHE_S, melden=melden):
             A.vorschlag(_kern.ohne_eigene(Z, G), G)
 
 
@@ -1552,7 +1575,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._hinweise = []
         self._angabe_heute = {}   # ZAHL_UEBLICH_V1: Neu konfigurieren -- die Zahlen des laufenden Standorts
         self._angabe = {}      # V13: '<platz>.<kennwert>' -> Zahl (die Antworten auf kern.angaben)
+        self._pause = self._pause_heute = None   # HEIZPAUSE_V1: ebenso die Zeiten, in denen der Heizkreis steht
         self._ruhe = self._ruhe_heute = None   # HAUS_REGELN_V1: Ruhezeiten der W\u00e4rmepumpe, eben angegeben und vom laufenden Standort (None: nichts gesagt)
+        self._kann_pause = False   # HEIZPAUSE_V1
         self._regeln_fertig, self._kann_regeln = False, None
         self._tarif = False    # V13: die Seite tarif ist durch
         self._planung_da = None   # PLANUNG_NACH_WERTEN_V1: None = noch bei den Fragen zum Haus, False = die Werte stehen fest, True = die Seite planung ist durch
@@ -2250,6 +2275,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         ru_ = ((st_.get('kennwerte') or {}).get(_kern.RUHE[0]) or {}).get(_kern.RUHE[1])
         if self._ruhe_heute is None and isinstance(ru_, list):   # HAUS_REGELN_V1
             self._ruhe_heute = ru_
+        pa_ = ((st_.get('kennwerte') or {}).get(_kern.PAUSE[0]) or {}).get(_kern.PAUSE[1])
+        if self._pause_heute is None and isinstance(pa_, list):   # HEIZPAUSE_V1
+            self._pause_heute = pa_
         from .optionen import annahmen_offen
         self._angenommen.update(annahmen_offen(st_, st_.get('kennwerte') or {}))   # ANNAHME_MERKEN_V1; was der Mensch bestaetigt hat, ist ab hier seine Zahl
         NM_ = st_.get('normierung') if isinstance(st_.get('normierung'), dict) else {}
@@ -3718,6 +3746,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._befund = []
         S, gibt = {}, set()
         lb_ = functools.lru_cache(maxsize=None)(lambda x: _wahl_label(self._Z, x))   # jede Entity steht in vielen Listen dieser Seite
+        alle_ = sorted((x for x in self._Z if '.es_norm_' not in x), key=lambda x: (lb_(x).lower(), x)) if info else []   # LISTE_EINMAL_V1: einmal je Seite sortiert, nicht einmal je Feld
         for k, name, vb, ang, liste, _g2 in info:
             opt = [selector.SelectOptionDict(value=x, label=lb_(x)) for x in ang]   # PFLICHT_LIVE_V1: mit dem Wert jetzt
             for x in (vb if isinstance(vb, list) else [vb]):
@@ -3731,8 +3760,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             dom_ = set(self._KAT['eintraege'][k].get('domain') or [])   # ALLE_WAHL_V1 (19.12.2026, Fund zweiter Standort): nach den Vorschlaegen jede Entity der Domain -- Tippen findet alles, nicht nur den Filter
             da_ = {o['value'] for o in opt}
             zahl_ = lambda x: x.startswith('sensor.') and bool({'zustand_aus', 'zustand_text'} & set(self._KAT['eintraege'][k])) and (_kern._A().zustand_aus(((self._Z[x] or {}).get('attributes') or {}).get('unit_of_measurement'), self._KAT['eintraege'][k]) is not None or _kern._A().zustand_text(self._Z[x], self._KAT['eintraege'][k]) is not None)   # ZUSTAND_WAHL_V1, ZUSTAND_TEXT_V1
-            opt += sorted((selector.SelectOptionDict(value=x, label=lb_(x)) for x in self._Z if (x.split('.', 1)[0] in dom_ or zahl_(x) or _kern._A().attribut_form(k, x, self._Z, self._KAT['eintraege'][k]) is not None) and x not in da_ and '.es_norm_' not in x), key=lambda o: (o['label'].lower(), o['value']))
-            sel = selector.SelectSelector(selector.SelectSelectorConfig(options=opt, multiple=liste, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+            opt += [selector.SelectOptionDict(value=x, label=lb_(x)) for x in alle_ if (x.split('.', 1)[0] in dom_ or zahl_(x) or _kern._A().attribut_form(k, x, self._Z, self._KAT['eintraege'][k]) is not None) and x not in da_]
+            sel = lange_wahl(opt, multiple=liste, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN)
             S[vol.Optional(name, description={'suggested_value': vb}) if vb else vol.Optional(name)] = sel   # vorgeschlagen, nicht default: ein geleertes Feld bleibt leer (Zweitpruefer e2311a)
         pr = ['- **%s**%s' % (name, self._feld_zeile(k_, (roh_ if roh_ is not None else {name: vb}).get(name), name in fehler, g, roh_ is None, name in gibt)) for k_, name, vb, _a, _l, g in info]   # V9: Klartext statt Programmgrund; REKONF_V1: ohne Grund nur der Name; HILFE_V1
         pa = self._angaben_schema(angz, S, fehler)   # V13: Zahlenfelder nach den Werten
@@ -4675,6 +4704,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if heil_ or da_:   # ohne eigenes Geraet und ohne seine Werte laeuft der Treiber hier nicht, und die App lehnte die ganze Uebernahme ab
                     S_.setdefault('stellwege', {})[a_] = 'ha_profil' if heil_ else 'eigen'
         S_ = _kern.ruhe_eintragen(_kern.kontakt_behalten(self._KAT, S_, self._stand, self._antw), self._ruhe if self._ruhe is not None else self._ruhe_heute)   # KONTAKT_BLEIBT_V1; HAUS_REGELN_V1
+        S_ = _kern.ruhe_eintragen(S_, self._pause if self._pause is not None else self._pause_heute, _kern.PAUSE)   # HEIZPAUSE_V1
         S_ = _kern.norm_wahl_eintragen(self._KAT, S_, self._norm_form) if self._norm_form else S_   # NORM_WAHL_V1
         S_ = _kern.ac_weg(self._KAT, S_) if self._ac_weg() else S_   # AKKU_RICHTUNG_V1
         if self._stand is not None:
@@ -4701,14 +4731,20 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         return [q for q in _kern.haus_regeln(self._KAT, self._antw, self._mit_zeiten(self._wahl), self._angabe, self._E.get('fehlt') or (), self._z_dach(), self._ziele_voll().get('netz_fuer_wp'), eigener_regler(self.hass, self._KAT), weg)]
 
     async def _regeln_da(self):
-        if not (self._regeln_liste() or self._ruhe_gefragt()):
-            return False
         if self._kann_regeln is None:   # KANN_V1: eine aeltere App lehnt diese Angaben ab
-            self._kann_regeln = 'hausregeln' in app_kann((self._rekonf or {}).get('st') or await _standort_holen(self.hass))
-        return self._kann_regeln
+            K_ = app_kann((self._rekonf or {}).get('st') or await _standort_holen(self.hass))
+            self._kann_regeln, self._kann_pause = 'hausregeln' in K_, 'heizpause' in K_   # HEIZPAUSE_V1
+        return self._kann_regeln and bool(self._regeln_liste() or self._zeit_felder())
 
     def _ruhe_gefragt(self):
         return _kern.ruhe_da(self._KAT, self._antw, self._angabe, _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt()))
+
+    def _zeit_felder(self):
+        pause = self._pause if self._pause is not None else self._pause_heute
+        ruhe = self._ruhe if self._ruhe is not None else self._ruhe_heute
+        fragt = self._ruhe_gefragt()
+        return zeit_felder((ruhe or []) if fragt else None, fragt and self._ruhe_selbst(), (pause or []) if self._kann_pause and _kern.pause_da(
+            self._KAT, self._antw, eigener_regler(self.hass, self._KAT), _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())) else None)   # HEIZPAUSE_V1
 
     def _ruhe_selbst(self):
         return _kern.ruhe_selbst(self._antw, self._ziele_voll().get('netz_fuer_wp'), self._antw.get('adapter.sg_ready'), _kern.ruhe_sperrt(self._Z, (self._griffe.get('sg_ready') or {}).get('sperren')), _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt()))
@@ -4716,19 +4752,20 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_regeln(self, user_input=None) -> ConfigFlowResult:
         """Was die App ohne weitere Angabe annimmt, vorausgefuellt und aenderbar. Was stehen bleibt, traegt der Entwurf nicht ein."""
         L, fehler, saetze = self._regeln_liste(), {}, []
-        ruhe = self._ruhe if self._ruhe is not None else self._ruhe_heute
+        ZF = self._zeit_felder()
         if user_input is not None:
-            W, F, fehler, saetze = regeln_lesen(self._KAT, self._antw, L, (ruhe or []) if self._ruhe_gefragt() else None, user_input, self._angabe, self._bestaetigt)
+            W, FZ, fehler, saetze = regeln_lesen(self._KAT, self._antw, L, ZF, user_input, self._angabe, self._bestaetigt)
             if not fehler:
                 self._angaben_merken(W)
-                if F is not None and F != (self._ruhe_heute or []):
-                    self._ruhe = F
-                elif F is not None:
-                    self._ruhe = None
+                for wo, F in FZ.items():   # wie heute: nichts gesagt
+                    if wo == _kern.RUHE:
+                        self._ruhe = F if F != (self._ruhe_heute or []) else None
+                    else:
+                        self._pause = F if F != (self._pause_heute or []) else None
                 self._regeln_fertig, self._AB = True, None
                 return await self.async_step_abschluss()
-        return self.async_show_form(step_id='regeln', data_schema=mit_eingabe(vol.Schema(regeln_schema(L, (ruhe or []) if self._ruhe_gefragt() else None)), fehler, user_input), errors=fehler,
-                                    description_placeholders={'pruefen': ('**Bitte pr\u00fcfen:**\n' + '\n'.join('- ' + x for x in saetze) + '\n\n') if saetze else '', 'regeln': regeln_hilfe(L, self._ruhe_selbst() if self._ruhe_gefragt() else None)})
+        return self.async_show_form(step_id='regeln', data_schema=mit_eingabe(vol.Schema(regeln_schema(L, ZF)), fehler, user_input), errors=fehler,
+                                    description_placeholders={'pruefen': ('**Bitte pr\u00fcfen:**\n' + '\n'.join('- ' + x for x in saetze) + '\n\n') if saetze else '', 'regeln': regeln_hilfe(L, ZF)})
 
     async def async_step_abschluss(self, user_input=None) -> ConfigFlowResult:
         if user_input is None and self._AB is None and not self._regeln_fertig and self._teil is None and await self._regeln_da():   # HAUS_REGELN_V1

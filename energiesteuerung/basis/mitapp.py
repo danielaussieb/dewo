@@ -131,14 +131,15 @@ class Planer:
         # diese drei lesen im Betrieb Dateien von heute: hier gilt, was im Mitschnitt steht
         self.g.update(_rahmen_mensch=lambda feld, ist: ist, ga_fahrten=lambda *a: {}, _gt_anmeldungen=lambda: {})
 
-    def wasser(self, snap, stand, merk):
+    def wasser(self, snap, stand, merk, heim):
         """derselbe Weg fuer Warmwasser (vt_09 wasser_einplanen): aus dem Mitschnitt kommen Zustaende, Verbrauch und die Last der anderen Geraete, ersetzt wird, was der gedachte Speicher anders haette.
-        stand: {Geraet: {'t' (Grad), 'heizt', 'kw', 'verlauf' [(s seit 1970, Grad)]}} -> ({Geraet: (Handlung jetzt, danach: 0 lassen oder sperren, 1 heizen, 2 gegen Legionellen, Wunschtemperatur, eigene Temperatur)}, merk neu)
+        stand: {Geraet: {'t' (Grad), 'heizt', 'kw', 'verlauf' [(s seit 1970, Grad)]}} -> f() -> ({Geraet: (Handlung jetzt, danach: 0 lassen oder sperren, 1 heizen, 2 gegen Legionellen, Wunschtemperatur, eigene Temperatur)}, merk neu)
+        f erst rufen, wenn der ganze Plan steht: bis dahin kann die gemeinsame Rechnung noch einen anderen Lauf waehlen (FAHRPLAN_V1). heim: Ordner nur fuer diesen Aufruf, dort liegt der Merker.
         Setzt E['zusatz_last'] auf das, was der Plan dann gewusst haette."""
         g, E, jetzt, ein = self.g, snap['E'], snap['jetzt'], snap['E'].get('wasser_ein')
         L = [d for d in WW.geraete(g['_VT_ANLAGE']) if str(d['id']) in stand and nur_gezeigt(E, d)]
         if not L:
-            return {}, merk
+            return lambda: ({}, merk)
         Z, M = {e: dict(z) for e, z in ein['Z'].items()}, {k: dict(v) for k, v in ein['m'].items()}
         V = {}
         for d in L:
@@ -159,24 +160,25 @@ class Planer:
 
             def history(self, e, a, b):
                 return [(t, v) for t, v in V[e] if a <= t <= b]
-        alt, heim = g['_ss_scharf'], tempfile.mkdtemp(prefix='mitapp_ww_')
+        alt = g['_ss_scharf']
         gedacht = {d['stellweg'] for d in L}
         try:
             WW.merker_schreiben(heim, {'fassung': WW.FASSUNG, 'dinge': M})
             g['_ss_scharf'] = lambda s: s in gedacht or alt(s)
             E['zusatz_last'] = dict(ein['zusatz'])
             g['wasser_einplanen'](Ha(), E, jetzt, True, heim)
-            N = WW.merker_lesen(heim)['dinge']
         finally:
             g['_ss_scharf'] = alt
-            shutil.rmtree(heim, ignore_errors=True)
-        W = {}
-        for d in L:
-            a, m = (E.get('wasser') or {}).get(d['stellweg']) or {}, N.get(str(d['id'])) or {}
-            if a.get('fehler') or 'wort' not in a or 'u' not in m:
-                continue   # fuer dieses Geraet gab es keinen Auftrag, fuer die anderen schon
-            W[str(d['id'])] = [m['u'], m['u2'], a['hoch_c'], a['unter_c'] + d['eigen_k']]
-        return W, dict(merk, **{i: {k: N[i][k] for k in ('stand', 'hyg', 'u', 'u2') if k in N[i]} for i in W})
+
+        def fertig():
+            N, W = WW.merker_lesen(heim)['dinge'], {}
+            for d in L:
+                a, m = (E.get('wasser') or {}).get(d['stellweg']) or {}, N.get(str(d['id'])) or {}
+                if a.get('fehler') or 'wort' not in a or 'u' not in m:
+                    continue   # fuer dieses Geraet gab es keinen Auftrag, fuer die anderen schon
+                W[str(d['id'])] = [m['u'], m['u2'], a['hoch_c'], a['unter_c'] + d['eigen_k']]
+            return W, dict(merk, **{i: {k: N[i][k] for k in ('stand', 'hyg', 'u', 'u2') if k in N[i]} for i in W})
+        return fertig
 
     def autos(self, snap, stand, merk):
         """setzt evccs Antwort von damals (mitschnitt_auto, snap['auto']) noch einmal ein, mit dem Ladestand der gedachten Autos und unserer eigenen Preisgrenze. stand: {Auto: {'weg' (kWh mehr darin), 'kw' (laedt gerade)}},
@@ -252,12 +254,14 @@ class Planer:
                     '_ga_grenze': lambda l: self.mensch.get(str(l['nr']))}
             alt = {k: g[k] for k in dazu}
             g.update(dazu)
+        heim = tempfile.mkdtemp(prefix='mitapp_ww_')
         try:
-            return self._auftraege(snap, soc, merk, stand)
+            return self._auftraege(snap, soc, merk, stand, heim)
         finally:
+            shutil.rmtree(heim, ignore_errors=True)
             g.update(alt)
 
-    def _auftraege(self, snap, soc, merk, stand=None):
+    def _auftraege(self, snap, soc, merk, stand, heim):
         """snap: ein Mitschnitt, soc: Ladestand des gedachten Akkus in Prozent, merk: was der letzte Aufruf sich gemerkt hat ({} am Anfang), stand: die gedachten Warmwasserspeicher (wasser())
         -> ([(Beginn der Viertelstunde in s seit 1970, {'halt': W | None, 'netz': W | None, 'lade': W | None, mit Warmwasser 'w': {Geraet: [Handlung, Wunschtemperatur, eigene Temperatur]}})], merk neu)"""
         g, jetzt = self.g, snap['jetzt']
@@ -267,12 +271,14 @@ class Planer:
         ohne = not self.akku or 'hausakku' in (E.get('dinge_null') or ()) or g['akku_nicht_stellen'](E)
         if not ohne:
             E['soc_pct'], E['soc_stand'] = float(soc), jetzt
+        g.get('_GEM_GEBER', {}).clear()   # nur, was dieser Aufruf selbst meldet
         A = self.autos(snap, stand.get('autos') or {}, merk.get('grenzen') or {}) if snap.get('auto') and stand and 'autos' in stand else {}
         stand = {i: x for i, x in (stand or {}).items() if i != 'autos'}
-        W, mw = self.wasser(snap, stand, merk.get('wasser') or {}) if stand else ({}, merk.get('wasser'))
+        wasser = self.wasser(snap, stand, merk.get('wasser') or {}, heim) if stand else lambda: ({}, merk.get('wasser'))
         w = lambda k: dict({'w': {i: [x[min(k, 1)], x[2], x[3]] for i, x in W.items()}} if W else {}, **({'a': A} if A and not k else {}))   # die Autos stehen in der ersten Zeile, fuer den ganzen Plan
         if ohne and not A:   # nur die Speicher: der Plan gilt so lange wie einer mit Akku
             t0 = int(jetzt.timestamp()) // VIERTEL_S * VIERTEL_S
+            W, mw = wasser()
             return [(t0 + k * VIERTEL_S, dict({'halt': None, 'netz': None, 'lade': None}, **w(k))) for k in range(g['Z4B_VIERTEL_N'])], dict(merk, wasser=mw, grenzen={})
         E['speicher'] = [dict(x, soc_pct=float(soc), soc_stand=jetzt) if not ohne and isinstance(x, dict) and x.get('platz') == 'hausakku' else x for x in E.get('speicher') or []]
         Z = merk.get('zeilen') or []
@@ -289,8 +295,10 @@ class Planer:
         except Exception:   # noqa: BLE001 -- wie im Verteiler: dann bekommt das Auto nichts aus dem Akku
             E['auto_frei_kwh'] = None
         wp = snap.get('ergebnis', {}).get('wp_an')
+        E['_wp_wunsch'] = wp   # auch in der gemeinsamen Rechnung (vt_14 _gem_suche)
         out = g['plane'](E, jetzt, wunsch=wp) if wp else g['optimiere'](E, jetzt)   # die Waermepumpe wie im Plan von damals: ihre Suche dauert, und hier geht es um den Akku
         out = g['halten_und_laden'](E, out)
+        W, mw = wasser()   # FAHRPLAN_V1: jetzt erst ist gewaehlt
         merk = dict(merk, grenzen=self.grenzen(E, A, merk.get('grenzen') or {}, out['preis'][0]))
         f_ = g['z4b_marge']((E.get('z4b_in') or {}).get('band'), E['eta'], (E.get('z4b_in') or {}).get('ladefaktor'))[0]
         kann, L = self.kann, []
@@ -1767,7 +1775,10 @@ def _selbsttest(ck, H):
             E['wasser'] = {'ding_u': {'wort': 'laden', 'hoch_c': 60.0, 'unter_c': 45.0}, 'ding_v': {'fehler': 'kaputt'}}
         P_ = types.SimpleNamespace(g={'_VT_ANLAGE': None, '_ss_scharf': lambda s_: False, 'wasser_einplanen': einplanen})
         sn = {'jetzt': dt.datetime(2026, 11, 2, 1).astimezone(), 'E': {'wasser_ein': {'Z': {'f' + i: {} for i in 'uv'}, 'm': {i: {'zapf_fest': None} for i in 'uv'}, 'zeigt': True, 'zusatz': {}}}}
-        x = Planer.wasser(P_, sn, {i: {'t': 50.0, 'heizt': False, 'kw': 0.0, 'verlauf': []} for i in 'uv'}, {'v': {'stand': 7}})
+        f = Planer.wasser(P_, sn, {i: {'t': 50.0, 'heizt': False, 'kw': 0.0, 'verlauf': []} for i in 'uv'}, {'v': {'stand': 7}}, '')
+        x = f()
+        WW.merker_lesen = lambda h_: {'dinge': {'u': {'u': 0, 'u2': 1, 'stand': 1}, 'v': {}}}
+        ck('W9 waehlt die gemeinsame Rechnung danach einen anderen Lauf, gilt der', f()[0] == {'u': [0, 1, 60.0, 50.0]}, f())
         ck('W8 fuer ein Geraet gab es keinen Auftrag: die anderen zaehlen weiter', x == ({'u': [1, 0, 60.0, 50.0]}, {'u': {'u': 1, 'u2': 0, 'stand': 1}, 'v': {'stand': 7}}), x)
     finally:
         for k, f in alt_w.items():

@@ -288,6 +288,7 @@
       "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht.",
       "zeitfenster": "Bitte so schreiben: 22:00-06:00, 13:00-15:00.",
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
+      "pause_ganz": "Am Tag muss die Heizung mindestens 4 Stunden am St\u00fcck laufen d\u00fcrfen. Trag nur die Stunden ein, in denen sie ganz aus ist.",
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
       "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten."
     },
@@ -513,6 +514,7 @@
           "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
           "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
           "autos_soc": "\ud83d\ude97 Autos",
+          "ladepunkte": "\ud83d\udd0c Ladepunkte",
           "fahrtag": "\ud83d\uddd3\ufe0f Wann die Autos fahren",
           "anlage": "\ud83c\udfe0 Anlage \u00e4ndern",
           "kacheln": "\ud83e\udde9 Eigene Kacheln",
@@ -528,6 +530,7 @@
           "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
           "meldungen": "Welche Handys Meldungen bekommen",
           "autos_soc": "Ladestand unterwegs, und was kein Auto ist",
+          "ladepunkte": "Welche die App zeigt und plant",
           "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen",
           "kacheln": "Zisterne, R\u00e4ume und was dein Haus sonst noch hat",
           "fahrtag": "Damit ein Auto an Tagen ohne Fahrt nicht unn\u00f6tig voll geladen wird",
@@ -588,7 +591,7 @@
       },
       "scharf_an": {
         "title": "Automatik einschalten?",
-        "description": "Danach schaltet die App {name} von selbst, wenn es g\u00fcnstig ist. Jetzt sofort startet nichts. {aus}"
+        "description": "{was} Jetzt sofort startet nichts. {aus}"
       },
       "entfernen": {
         "title": "Entfernen?",
@@ -705,13 +708,20 @@
       },
       "autos_soc": {
         "title": "{auto}",
-        "description": "{nr} von {von}. Die App kennt den Ladestand nur, solange das Auto angesteckt ist. Meldet Home Assistant ihn auch unterwegs, zum Beispiel \u00fcber die Integration des Herstellers, w\u00e4hle hier den Sensor in Prozent. Du kannst das Feld leer lassen, dann zeigt die Seite den letzten bekannten Stand mit Uhrzeit. Geplant und geladen wird damit nichts anders.",
+        "description": "{nr} von {von}. Die App kennt den Ladestand nur, solange das Auto angesteckt ist. Meldet Home Assistant ihn auch unterwegs, zum Beispiel \u00fcber die Integration des Herstellers, w\u00e4hle hier den Sensor in Prozent. Du kannst das Feld leer lassen, dann zeigt die Seite den letzten bekannten Stand mit Uhrzeit. Geplant und geladen wird damit nichts anders. Fehlt ein Auto? Lege es zuerst im Programm deiner Wallbox als Fahrzeug an.",
         "data": {
           "ladestand": "Ladestand in Prozent (freiwillig)",
           "kein_auto": "Das ist kein Auto"
         },
         "data_description": {
           "kein_auto": "Zum Beispiel ein M\u00e4hroboter oder ein Akku, der im Programm deiner Wallbox als Fahrzeug angelegt ist. Die App plant ihn dann nicht mehr als Auto und zeigt ihn bei den Autos nur, solange er angesteckt ist. Geladen wird er weiter wie bisher."
+        }
+      },
+      "ladepunkte": {
+        "title": "Ladepunkte",
+        "description": "Das Programm deiner Wallbox kennt mehrere Ladepunkte. Angehakt sind die, die die App zeigt und plant. Nimm den Haken bei denen weg, die du hier nicht brauchst, du kannst sie jederzeit wieder dazunehmen. Geladen wird \u00fcberall weiter wie bisher.\n\nBleibt immer: {fest}",
+        "data": {
+          "ladepunkte": "Diese Ladepunkte nutzt die App"
         }
       },
       "fahrtag": {
@@ -948,7 +958,7 @@
       },
       "ohmpilot": {
         "title": "Ohmpilot direkt verbinden",
-        "description": "Dein Fronius Ohmpilot wird direkt im Heimnetz gelesen. Gestellt wird erst, wenn du danach am Ger\u00e4t \u201eLeistung stellen\u201c einschaltest.\n\nSolange der Wechselrichter den Ohmpilot regelt, bleibt es beim Lesen. Trennst du ihn dort, heizt er nur noch, wenn die App l\u00e4uft.",
+        "description": "Dein Fronius Ohmpilot wird direkt im Heimnetz gelesen. Der Wechselrichter regelt ihn weiter, daran \u00e4nderst du nichts.\n\nSoll die App ihn sperren d\u00fcrfen, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen? Dann lege danach unter \u201eGer\u00e4te\u201c einen \u201eHeizstab, den der Wechselrichter regelt\u201c an.\n\nF\u00e4llt Home Assistant gerade dann aus, bleibt der Heizstab gesperrt, bis es wieder l\u00e4uft.\n\nDen Schalter \u201eLeistung stellen\u201c am Ger\u00e4t brauchst du nur, wenn kein Wechselrichter den Ohmpilot regelt.",
         "data": {
           "adresse": "Adresse des Ohmpiloten",
           "entfernen": "Verbindung entfernen"
@@ -1001,6 +1011,7 @@
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
+      "pause_ganz": "Am Tag muss die Heizung mindestens 4 Stunden am St\u00fcck laufen d\u00fcrfen. Trag nur die Stunden ein, in denen sie ganz aus ist.",
       "helfer": "Anlegen ging nicht: {fehler}",
       "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
       "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
@@ -1068,7 +1079,9 @@
       "kachel_doppelt": "So hei\u00dft schon eine Kachel. Bitte einen anderen Namen w\u00e4hlen.",
       "kachel_voll": "Es gibt schon 30 Kacheln, mehr passen nicht. Bitte erst eine entfernen.",
       "kachel_falsch": "So l\u00e4sst sich die Kachel nicht speichern. Bitte die Auswahl pr\u00fcfen.",
-      "kachel_speichern": "Home Assistant konnte die Kachel nicht speichern. Bitte noch einmal versuchen."
+      "kachel_speichern": "Home Assistant konnte die Kachel nicht speichern. Bitte noch einmal versuchen.",
+      "ladepunkt_fest": "Der Ladepunkt deiner Wallbox muss angehakt bleiben. Mit ihm rechnet die App.",
+      "ladepunkt_einer": "Lass mindestens einen Ladepunkt angehakt."
     },
     "abort": {
       "erledigt": "{text}",

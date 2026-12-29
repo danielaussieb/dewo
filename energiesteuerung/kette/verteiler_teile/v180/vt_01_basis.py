@@ -1237,12 +1237,73 @@ def laden_spaet(ueb, pv, soc, ziel, kap, eta, auto=0.0, stark=False):
     return max(jetzt, oben + unten) / DT_H
 
 
+# KERN_SCHNELL_V1 (28.12.2026, Betreiber: "hochoptimierter Algorithmus", bei genau gleichem Ergebnis): der Rechenkern der Plansuche ohne doppelte Arbeit. Hier: das spaete Laden (LadenSpaet);
+# in vt_02 beginnt _plane_kern dort, wo sich ein Plan vom vorigen unterscheidet. Rueckweg: KERN_SCHNELL = False (alles wie vorher gerechnet, Zahl fuer Zahl derselbe Plan).
+KERN_SCHNELL = True
+
+
+class LadenSpaet:
+    """KERN_SCHNELL_V1: laden_spaet(ueb[k:], pv[k:], ...) fuer jedes Viertel k derselben Reihen, Zahl fuer Zahl gleich. Der Plan fragt je Durchgang bis zu 100-mal; was fuer alle k gilt, steht hier einmal:
+    die Fenster bis zur Nacht (von hinten in einem Zug), was bei schwacher Sonne je Viertel bleibt, die Sonne von morgen. Aendert sich die Regel oben, muss sie sich hier mitaendern (Selbsttest
+    'KERN_SCHNELL_V1 LadenSpaet' vergleicht beide an Zufallsreihen)."""
+    def __init__(self, ueb, pv, ziel, kap, eta, stark=False):
+        n = len(ueb); self.n = n; self.ueb = ueb; self.pv = pv; self.ziel = ziel; self.kap = kap; self.eta = eta; self.pm = P['akku_p_max_kw'] * DT_H; self.m = {}
+        self.res = (min(SPAET_RESERVE, STARK_RESERVE) if stark else SPAET_RESERVE) if SPAET_RESERVE else None
+        g = 1.0 - SPAET_SONNE; self.v = [max(0.0, u - g * p) * DT_H for u, p in zip(ueb, pv)]; pm = self.pm; self.vp = [x if x < pm else pm for x in self.v]
+        th = Z4B_UEB_MIN_KW; self.f = f = [None] * (n + 1); self.a = a = [None] * (n + 1); hell = n + Z4B_LUECKE_VIERTEL + 1   # f[k] = Ende des Fensters ab k (None: keins), a[k] = naechstes Viertel mit Ueberschuss
+        for k in range(n - 1, -1, -1):
+            uk = ueb[k] > th; a[k] = k if uk else a[k + 1]
+            if uk or pv[k] > th:
+                hell = k; x = f[k + 1]; f[k] = x if x is not None else k + 1 if uk else None
+            elif hell - k < Z4B_LUECKE_VIERTEL: f[k] = f[hell]
+
+    def kw(self, k, soc, auto):
+        """= laden_spaet(ueb[k:], pv[k:], soc, ziel, kap, eta, auto, stark)"""
+        ziel = self.ziel; eta = self.eta; rest = max(0.0, ziel - soc) / eta; aus = self.f[k]
+        if aus is None: aus = k
+        ende = max(aus - SPAET_ENDE_VIERTEL, k + 1); V = self.vp
+        if auto > 0.0 and ende > k + 1:
+            auto = max(0.0, auto - (sum(self.ueb[k + 1:ende]) * DT_H - sum(self.v[k + 1:ende])))
+            if auto > 0.0:
+                V = list(V); v = self.v; pm = self.pm
+                for i in range(ende - 1, k, -1):
+                    a = min(v[i], auto); auto -= a; V[i] = min(pm, v[i] - a)
+                    if auto <= 0.0: break
+        jetzt = 0.0
+        if self.res is not None:
+            jetzt = max(0.0, rest - sum(V[k + 1:ende]) / self.res); m = self.a[aus]
+            if m is not None:
+                x = self.m.get(m)
+                if x is None:
+                    me = self.f[m]; g = 1.0 - SPAET_MORGEN; pk = P['akku_p_max_kw']
+                    x = self.m[m] = (me + Z4B_LUECKE_VIERTEL <= self.n, me + Z4B_LUECKE_VIERTEL <= self.n and sum([min(pk, max(0.0, self.ueb[i] - g * self.pv[i])) for i in range(m, me)]) * DT_H * eta < ziel)
+                if x[1]: return float('inf')
+        oben = min(rest, max(0.0, ziel - max(soc, SPAET_OBEN_AB * self.kap)) / eta); unten = rest - oben; co = SPAET_OBEN_C * self.kap * DT_H; cu = SPAET_UNTEN_C * self.kap * DT_H
+        for i in range(ende - 1, k, -1):
+            x = V[i]
+            if oben > 1e-9:
+                if co < x: x = co
+                oben -= x if x < oben else oben; continue
+            if cu < x: x = cu
+            unten -= x if x < unten else unten
+            if unten <= 1e-9: return jetzt / DT_H
+        return max(jetzt, oben + unten) / DT_H
+
+
 def laden_spaet_w(E, ueb, pv, soc, ziel, kap, auto, stark=False):
     """LADEN_SPAET_V1: -> Watt oder None (frei laden). auto: kWh je Viertel ab jetzt (nicht ab dem Viertel, um das es geht), die der Plan schon in Autos laedt."""
-    x = laden_spaet(ueb, pv, soc, ziel, kap, E['eta'], max(0.0, spaet_auto_kwh(E) - max(0.0, sum(auto[:96]) - E.get('_spaet_fest', 0.0))), stark)
-    if x >= min(ueb[0], P['akku_p_max_kw']) * 0.98:
+    return spaet_watt(laden_spaet(ueb, pv, soc, ziel, kap, E['eta'], spaet_auto_rest(E, auto), stark), ueb[0], _ab_akku_kann())
+
+
+def spaet_auto_rest(E, auto):
+    return max(0.0, spaet_auto_kwh(E) - max(0.0, sum(auto[:96]) - E.get('_spaet_fest', 0.0)))
+
+
+def spaet_watt(x, ueb0, kann):
+    """LADEN_SPAET_V1: kW aus laden_spaet -> Watt oder None (frei laden); kann = _ab_akku_kann()"""
+    if x >= min(ueb0, P['akku_p_max_kw']) * 0.98:
         return None
-    w = round(x * 10.0) * 100.0; kann = _ab_akku_kann()
+    w = round(x * 10.0) * 100.0
     return max(Z4B_DROSSEL_MIN_W, w) if w > 0 or kann is None or 'nicht_laden' not in kann else 0.0   # wie einsp_drossel
 
 
@@ -1253,6 +1314,7 @@ class DrosselPlan:
         z = E.get('z4b_in') or {}
         self.f_ = z4b_marge(z.get('band'), E['eta'], z.get('ladefaktor'))[0]   # dieselbe Marge wie z4b_felder
         self.E = E; self.kap = kap; self.s = {}; self.w = [None] * N
+        self.ls = None; self.m = {}   # KERN_SCHNELL_V1: ls erst, wenn der Plan danach fragt; m = schon beantwortete Fragen
         self.ueb = [(R1['akku_ein'][i] + R1['ohm'][i] + R1['export'][i]) / DT_H for i in range(N)]
         self.pv = None if ei is None else [x / DT_H for x in R1['pv']]; self.unter = None if ei is None else R1['floor_eff']   # EINSPEISE_WERT_V1
 
@@ -1272,6 +1334,12 @@ class DrosselPlan:
 
     def kappe(self, k, soc):
         """-> kWh je Viertel oder None (keine Drossel): dieselbe Rechnung wie z4b_drossel(E, out, f_, k), SoC soc am Viertelanfang."""
+        if not KERN_SCHNELL: return self._kappe(k, soc)
+        x = self.m.get((k, soc))   # KERN_SCHNELL_V1: dieselbe Frage kommt beim Vergleich mit den gemerkten Laeufen mehrmals
+        if x is None: self.w[k] = None; x = self._kappe(k, soc); self.m[(k, soc)] = x, self.w[k]; return x
+        self.w[k] = x[1]; return x[0]
+
+    def _kappe(self, k, soc):
         E = self.E
         soc_pct = E['soc_pct'] if k == 0 else soc / self.kap * 100.0
         rest_dc = max(0.0, E['deckel_pct'] - soc_pct) / 100.0 * E['kap_kwh']
@@ -1287,7 +1355,13 @@ class DrosselPlan:
             return None if _w is None else _w / 1000.0 * DT_H
         if self.spaet:   # LADEN_SPAET_V1
             x = soc_pct / 100.0 * self.kap
-            self.w[k] = _w = None if x < self.unter1[k] - 1e-6 else laden_spaet_w(E, self.ueb[k:], self.pv1[k:], x, E['deckel_pct'] / 100.0 * self.kap, self.kap, self.auto1, self.stark)
+            if x < self.unter1[k] - 1e-6: _w = None
+            elif not KERN_SCHNELL: _w = laden_spaet_w(E, self.ueb[k:], self.pv1[k:], x, E['deckel_pct'] / 100.0 * self.kap, self.kap, self.auto1, self.stark)
+            else:   # KERN_SCHNELL_V1: dieselbe Zahl; die Griffe des Akkus liest der Plan einmal je Durchgang, nicht in jedem Viertel
+                if self.ls is None:
+                    self.ls = LadenSpaet(self.ueb, self.pv1, E['deckel_pct'] / 100.0 * self.kap, self.kap, E['eta'], self.stark); self.ls_auto = spaet_auto_rest(E, self.auto1); self.kann = _vb_hol(('akku_kann',), _ab_akku_kann)
+                _w = spaet_watt(self.ls.kw(k, x, self.ls_auto), self.ueb[k], self.kann)
+            self.w[k] = _w
             return None if _w is None else _w / 1000.0 * DT_H
         if laden_frei(E):   # LADEN_FREI_V1
             return None
@@ -3103,7 +3177,7 @@ TEIL_FEHLT = True   # Rueckweg: sed -i 's/^TEIL_FEHLT = True/TEIL_FEHLT = False/
 _TEILE = {   # Name -> (Stellwege, die dann im Normalzustand sind; was der Mensch liest: 'Der Plan rechnet ohne ...')
     'ansage': ((), 'die Ansage fuer den Ofen'), 'holz_kam': ((), 'die Ansage fuer den Ofen'),
     'ohne_app': ((), 'den Vergleich mit einem Thermostaten'), 'lade_gemessen': ((), 'die gemessene Ladeleistung des Hausakkus'), 'gem_auto': (('evcc_rahmen',), 'das Vorladen des Autos'), 'gem_geraete': ((), 'den gemeinsamen Start der Haushaltsgeraete'),
-    'gem_waerme': ((), 'die gemeinsame Rechnung der Waerme'), 'gem_strom': ((), 'die gemeinsame Rechnung der Akkus'), 'halten': (('hausakku',), 'das Halten und Nachladen des Hausakkus'),
+    'gem_fahrplan': ((), 'das Merken der gemeinsam gew\u00e4hlten Warmwasserl\u00e4ufe'), 'gem_waerme': ((), 'die gemeinsame Rechnung der Waerme'), 'gem_strom': ((), 'die gemeinsame Rechnung der Akkus'), 'halten': (('hausakku',), 'das Halten und Nachladen des Hausakkus'),
     'direkt_anhebung': (('sg_ready',), 'die Anhebung der Waermepumpe'), 'z4_deckel': (('ladeziel',), 'das Ladeziel des Hausakkus'), 'z4b_felder': (('hausakku',), 'die Vorgabe fuer den Hausakku'),
     'z5_felder': (('d2', 'auto', 'evcc_rahmen'), 'die Vorgabe fuer Auto und Zusatzakku'), 'basis_auto': ((), 'den Vorschlag fuer die Heizkurve'),
     'hausakku': (('hausakku',), 'die Vorgabe fuer den Hausakku'), 'ladeziel': (('ladeziel',), 'das Ladeziel des Hausakkus'), 'd2': (('d2',), 'die Vorgabe fuer den Zusatzakku'),
@@ -3954,7 +4028,7 @@ def speicher_summe(E, eintraege):
 WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
-WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'start_kwh': 'platz', 'stopp_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'ww_max_c': 'grenze',
+WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'start_kwh': 'platz', 'stopp_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'heizpause': 'masse', 'ww_max_c': 'grenze',
                             'volumen_l': ('grenze', 'platz'), 'max_c': ('grenze', 'platz'), 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze', 'speicher': 'platz'}   # WW_AUS_PUFFER_V1 (V156): speicher am Puffer = der Warmwasserspeicher, den er heizt   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
@@ -4341,7 +4415,7 @@ def puffer_schichten_mittel(T, m):
     """im Mittel m, ohne dass oben anders wird, solange es unten reicht: was fehlt oder zu viel ist, tragen erst die Schichten darunter (sie bleiben zwischen Bezug und oben). Rein."""
     T = list(T); n = len(T); fehlt = (m - sum(T) / n) * n; lo = min(P['holz_t_bezug_c'], min(T)); o = T[0]
     for _ in range(4):
-        if abs(fehlt) < 1e-9: break
+        if -1e-9 < fehlt < 1e-9: break
         L = [k for k in range(1, n) if T[k] < o - 1e-9] if fehlt > 0 else [k for k in range(1, n) if T[k] > lo + 1e-9]
         if not L: break
         je = fehlt / len(L)
@@ -4365,14 +4439,12 @@ def puffer_schichten_weiter(T, p1, wp_kwh, wp_ziel_c, heiss_kwh, heiss_c, rueckl
             if t - u < 0.2: break
             f = min(0.5, g / (c * (t - u))); g -= f * c * (t - u); a = 1.0 - f; j = 0
             while j < n - 1 and T[j] >= t: j += 1
-            for k in range(n - 1, j, -1): T[k] = T[k] * a + T[k - 1] * f   # von unten nach oben: T[k - 1] ist noch der alte Wert
-            T[j] = T[j] * a + t * f
+            T[j:] = [x * a + y * f for x, y in zip(T[j:], [t] + T[j:])]   # jede Schicht bekommt den alten Wert der darueber
     for _ in range(40):
         d = T[0] - ruecklauf_c
         if aus <= 1e-6 or d <= 0.2: break
         f = min(0.5, aus / (c * d)); aus -= f * c * d; a = 1.0 - f
-        for k in range(n - 1): T[k] = T[k] * a + T[k + 1] * f
-        T[n - 1] = T[n - 1] * a + ruecklauf_c * f
+        T = [x * a + y * f for x, y in zip(T, T[1:] + [ruecklauf_c])]
     return puffer_schichten_mittel(T, b_ + p1 / P['holz_kwh_je_k'])
 
 
@@ -4460,6 +4532,7 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
             if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not ok_(w):
                 raise ValueError('%s %s: Kennwert %s = %r -- erwartet %s' % (was, did, k_, w, soll_))
     if 'ruhe' in kw: ruhe_pruefen(kw['ruhe'], '%s %s' % (was, did))   # RUHE_V1 (V167)
+    if 'heizpause' in kw: ruhe_pruefen(kw['heizpause'], '%s %s' % (was, did), 'heizpause')   # HEIZPAUSE_V1: der Waermeplan (waermefelder.py) legt den Bedarf in die Stunden danach
     for k_ in sorted(set(kw) & set(_DIREKT_KW_PLATZ)):   # DIREKT_PAAR_V1 (V128): die Kennwerte des Paars ohne Puffer -- der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
         b_ = _direkt_bereich(k_); w = kw[k_]
         if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not (b_[0] <= w <= b_[1]):
@@ -4692,14 +4765,14 @@ def ruhe_tag(ruhe, zeitfenster=None):
     return sorted({x // 15 for x in m})
 
 
-def ruhe_pruefen(fenster, wo):
+def ruhe_pruefen(fenster, wo, name='ruhe'):
     """RUHE_V1: ValueError mit dem Grund, wenn der Kennwert nicht stimmt oder fast den ganzen Tag sperrt. Eine leere Liste heisst: keine Ruhezeit."""
     try:
         _tag_minuten(fenster); n = frei_am_stueck(ruhe_tag(fenster))
     except ValueError as e:
-        raise ValueError('%s: Kennwert ruhe -- [["HH:MM", "HH:MM"], ...] (%s)' % (wo, e))
+        raise ValueError('%s: Kennwert %s -- [["HH:MM", "HH:MM"], ...] (%s)' % (wo, name, e))
     if n < RUHE_FREI_MIN:
-        raise ValueError('%s: Kennwert ruhe laesst am Stueck nur %d Minuten frei -- mindestens %d' % (wo, n, RUHE_FREI_MIN))
+        raise ValueError('%s: Kennwert %s laesst am Stueck nur %d Minuten frei -- mindestens %d' % (wo, name, n, RUHE_FREI_MIN))
 
 
 def geraet_schutz(id_, vorgabe=False):

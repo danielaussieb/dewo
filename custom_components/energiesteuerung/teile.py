@@ -22,7 +22,7 @@ REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 
 # GRUPPEN_V1 (26.12.2026, vom Nutzer am Bild bestaetigt): die Uebersicht zeigt die Teile in aufklappbaren Gruppen. Was hier fehlt, steht unter GERAETE, nie nirgends
 GRUPPE = {**dict.fromkeys(('netz', 'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku'), 'strom'), 'auto': 'auto', UMFELD: 'ganz', GERAETE: GERAETE,
           **dict.fromkeys(('waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'eboiler', 'heizstab', 'holzkessel', 'heizkessel', 'solarthermie', 'andere'), 'waerme')}
-GRUPPE_VORLAGE = {**dict.fromkeys(('heizstab_ww', 'heizstab_stufenlos', 'ww_waermepumpe', 'umwaelzpumpe', 'elektroboiler', 'ww_legionellen'), 'waerme'), 'ladeschalter_speicher': 'strom'}
+GRUPPE_VORLAGE = {**dict.fromkeys(('heizstab_ww', 'heizstab_stufenlos', 'heizstab_freigabe', 'ww_waermepumpe', 'umwaelzpumpe', 'elektroboiler', 'ww_legionellen'), 'waerme'), 'ladeschalter_speicher': 'strom'}
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
 WERT_VORN = {'netz': ('preis.jetzt_eur_kwh',), 'pv': ('pv.w',), 'puffer': ('puffer.oben_c',), 'warmwasser': ('ww.oben_c',)}
 FEHLT_WORT = {'test': ('Test fehlt', 'Einmal testen, dann einschalten'), 'an': ('noch aus', 'Test bestanden, nur noch einschalten'), 'programm': ('fehlt noch', 'Programm w\u00e4hlen')}
@@ -43,6 +43,7 @@ WAS_VORLAGE = {'luefter_abwaerme': 'Bringt W\u00e4rme aus einem warmen Raum in e
                'heizkoerper_elektrisch': 'Heizt, %s.',
                'heizstab_ww': 'Heizt das Wasser, %s.',
                'heizstab_stufenlos': 'Heizt das Wasser, %s.',
+               'heizstab_freigabe': 'Der Wechselrichter regelt den Heizstab. Die App sperrt ihn, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub.',
                'pool_entfeuchter': 'L\u00e4uft, %s.',
                'eigener_schalter': 'L\u00e4uft, %s.',
                'ww_waermepumpe': 'Macht warmes Wasser auf Vorrat, %s.',

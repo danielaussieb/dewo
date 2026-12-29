@@ -266,8 +266,8 @@ def wert_text(feld, w, einheit=None):
     if w in ('on', 'off'):
         return {'on': 'an', 'off': 'aus'}[w]
     if feld in ('modus', 'batteriemodus'):
-        return {'off': 'aus', 'now': 'sofort laden', 'pv': 'nur Sonne', 'minpv': 'Sonne und Mindeststrom', 'normal': 'normal', 'hold': 'h\u00e4lt',
-                'charge': 'l\u00e4dt aus dem Netz', 'holdcharge': 'l\u00e4dt nur'}.get(w, str(w))
+        return {'off': 'aus', 'now': 'sofort laden', 'pv': 'nur Sonne', 'minpv': 'Sonne und Mindeststrom', 'normal': 'normal', 'hold': 'h\u00e4lt', 'holddischarge': 'h\u00e4lt',
+                'charge': 'l\u00e4dt aus dem Netz', 'holdcharge': 'l\u00e4dt nicht'}.get(w, str(w))
     if w in D2_WORT:
         return D2_WORT[w]
     e = einheit or EINHEIT.get(feld)
@@ -317,8 +317,8 @@ def satz(L):
     if 'modus' in F:
         return {'off': 'ausgeschaltet', 'now': 'eingeschaltet'}.get(F['modus'].get('gesetzt'), 'auf \u201e%s\u201c gestellt' % w('modus'))
     if 'batteriemodus' in F:
-        return {'normal': 'darf wieder frei laden und entladen', 'hold': 'h\u00e4lt seinen Strom zur\u00fcck', 'charge': 'l\u00e4dt aus dem Netz',
-                'holdcharge': 'l\u00e4dt, gibt aber nichts ab'}.get(F['batteriemodus'].get('gesetzt'), 'auf \u201e%s\u201c gestellt' % w('batteriemodus'))
+        return {'normal': 'darf wieder frei laden und entladen', 'hold': 'h\u00e4lt seinen Strom zur\u00fcck', 'holddischarge': 'h\u00e4lt seinen Strom zur\u00fcck', 'charge': 'l\u00e4dt aus dem Netz',
+                'holdcharge': 'l\u00e4dt gerade nicht weiter'}.get(F['batteriemodus'].get('gesetzt'), 'auf \u201e%s\u201c gestellt' % w('batteriemodus'))
     S = [d for d in L if d.get('gesetzt') in ('on', 'off') and not str(d.get('ziel')).startswith('automation.')]
     S = [d for d in S if d.get('feld') == 'kontakt'] or S   # bei der WP zaehlt der Freigabe-Kontakt, nicht die Nebenschalter ihres Profils
     if S and all(d.get('feld') == 'fremd_aus' and d['gesetzt'] == 'off' for d in S):   # ABSENDER_V1: die WP macht Platz und schaltet ein ANDERES Geraet aus, nicht sich
@@ -368,6 +368,7 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^Frist: Start spaetestens (\d\d:\d\d)'), lambda m: 'Start sp\u00e4testens %s Uhr, sonst wird es nicht rechtzeitig fertig' % m.group(1)),
     (re.compile(r'^Start .*Popup'), lambda m: 'Im Ger\u00e4te-Fenster angemeldet'),
     (re.compile(r'^Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe'), lambda m: 'Der Sonnenstrom geht jetzt an die W\u00e4rmepumpe'),   # JOURNAL_GRUND_V2
+    (re.compile(r'^Plan: der \u00dcberschuss geht jetzt ins Auto'), lambda m: 'Der Sonnenstrom geht jetzt ins Auto'),   # HEIZSTAB_FREIGABE_V1
     (re.compile(r'^Plan: der \u00dcberschuss reicht nicht f\u00fcr alle'), lambda m: 'Der Sonnenstrom reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn'),
     (re.compile(r'^Plan: jetzt ist nichts f\u00fcr dieses Ger\u00e4t'), lambda m: 'F\u00fcr dieses Ger\u00e4t ist jetzt kein Sonnenstrom \u00fcbrig'),
     (re.compile(r'^Plan: (\d+) W (?:\u00fcbrig|Einspeisung jetzt) \((?:l\u00e4uft|Warmwasser laden) ab (\d+) W\)'), lambda m: ('Genug Sonnenstrom \u00fcbrig (%s W)' % m.group(1)) if int(m.group(1)) >= int(m.group(2)) else 'Zu wenig Sonnenstrom \u00fcbrig (%s W, n\u00f6tig sind %s W)' % (m.group(1), m.group(2))),
@@ -386,7 +387,7 @@ _ROH = re.compile(r'(>=|<=|[a-z]_[a-z]|\bfuer\b|\bueber|\blaedt\b|\bkeine Regel 
 
 def _satz_passt(wort, L):
     """GEMEINSAM_TEXT_V1: wurde gestellt, was der Satz begruendet? Leer = alles frei, CHARGE_MIN = laden (Fenster des Akkus); andere Werte prueft grund_passt."""
-    if any(d.get('feld') == 'batteriemodus' and {'normal': 'frei', 'hold': 'halten', 'charge': 'laden'}.get(str(d.get('gesetzt')), wort) != wort for d in L):   # evcc haelt, wo der Plan laedt (Ziel erreicht)
+    if any(d.get('feld') == 'batteriemodus' and {'normal': 'frei', 'hold': 'halten', 'holddischarge': 'halten', 'charge': 'laden', 'holdcharge': 'nicht_laden'}.get(str(d.get('gesetzt')), wort) != wort for d in L):   # evcc haelt, wo der Plan laedt (Ziel erreicht)
         return False
     F = [d['gesetzt'] for d in L if isinstance(d.get('gesetzt'), list)]
     laedt = any(isinstance(f, list) and f and str(f[0]) == 'CHARGE_MIN' for x in F for f in x)
@@ -397,6 +398,7 @@ def grund_text(g, L=()):
     """Grund aus der Absicht -> Klartext oder None (lieber keiner als Rechensprache)"""
     if isinstance(g, dict):
         laden = any(isinstance(d.get('gesetzt'), list) and d['gesetzt'] and all(str(f[0]).startswith('CHARGE') for f in d['gesetzt'] if isinstance(f, list) and f) for d in L)
+        laden = laden or any(d.get('feld') == 'batteriemodus' and d.get('gesetzt') == 'holdcharge' for d in L)   # NICHT_LADEN_V1: zu erklaeren ist das Laden
         frei = any(d.get('gesetzt') == [] for d in L)
         if isinstance(g.get('satz'), str) and _satz_passt(g.get('wort'), L):   # GEMEINSAM_TEXT_V1
             return g['satz']
@@ -450,7 +452,7 @@ def grund_passt(L):
         frei = w in ('frei', 'entladen')
         if k == 'd2.modus' and g in D2_WORT and (D2_WORT[g] == 'liefern') != frei:
             return False
-        if k == 'batteriemodus' and (g == 'normal') != (w in ('frei', 'normal')):
+        if k == 'batteriemodus' and ((g == 'normal') != (w in ('frei', 'normal')) or g == 'holdcharge' and w != 'nicht_laden'):
             return False
         if (k == 'start' or k in ('kontakt', 'modus') and g in ('on', 'now')) and w in ('aus', 'gesperrt'):
             return False
@@ -697,8 +699,8 @@ def selbsttest():
         ck([satz(x) for x in ([K('switch.a', 'on')], [K('switch.a', 'off'), K('switch.b', 'off')], [K('switch.a', 'on'), K('switch.b', 'on')], [K('switch.a', 'on'), K('switch.b', 'off')],
                               [K('number.k', 20, vorher='30.0', einheit='%')], [K('switch.a', 'on'), K('number.k', 3)], [K('number.k', 3), K('number.l', 3)])]
            == ['eingeschaltet', 'ausgeschaltet', 'eingeschaltet (2 Stufen)', 'umgeschaltet: 1 von 2 an', 'auf 20 % gestellt (vorher 30 %)', 'eingeschaltet', 'neu eingestellt (2 Werte)'], 'S\u00e4tze der Ger\u00e4te')
-        ck([satz([K('BAT', 100, feld='BAT_M0_SOC_MAX', vorher=70)]), satz([K('r', 500, feld='residual', vorher=0)]), satz([K('m', 'now', feld='modus', vorher='off')]), satz([K('b', 'hold', feld='batteriemodus')])]
-           == ['l\u00e4dt bis 100 % (vorher 70 %)', 'l\u00e4sst dem Haus 500 W Reserve (vorher 0 W)', 'eingeschaltet', 'h\u00e4lt seinen Strom zur\u00fcck'], 'S\u00e4tze Wechselrichter und evcc')
+        ck([satz([K('BAT', 100, feld='BAT_M0_SOC_MAX', vorher=70)]), satz([K('r', 500, feld='residual', vorher=0)]), satz([K('m', 'now', feld='modus', vorher='off')]), satz([K('b', 'hold', feld='batteriemodus')]), satz([K('b', 'holddischarge', feld='batteriemodus')]), satz([K('b', 'holdcharge', feld='batteriemodus')]), wert_text('batteriemodus', 'holdcharge')]
+           == ['l\u00e4dt bis 100 % (vorher 70 %)', 'l\u00e4sst dem Haus 500 W Reserve (vorher 0 W)', 'eingeschaltet', 'h\u00e4lt seinen Strom zur\u00fcck', 'h\u00e4lt seinen Strom zur\u00fcck', 'l\u00e4dt gerade nicht weiter', 'l\u00e4dt nicht'], 'S\u00e4tze Wechselrichter und evcc')
         ck(grund_text('Rest 13.9 kWh x f1.39 >= 3.0') is None and grund_text('frei: kein Defizit in diesem Viertel') == 'Das Haus braucht den Akku gerade nicht' and grund_text(None) is None
            and grund_text('kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus') == 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'
            and grund_text('speichert: 0,02 kWh frei, bis zum Netz-Viertel bleibt keine volle Leistungsstufe') == 'Nur noch 0,02 kWh \u00fcber der Reserve', 'Rechensprache wird nie gezeigt')
@@ -711,9 +713,11 @@ def selbsttest():
         ck([vorgaenge([K('a', g, vorher=a_, gelesen=x)])[0]['folgt'] for g, a_, x in (('on', 'off', 'off'), ('on', 'off', 'on'), ('on', 'off', None), (47.3, 40, '47.5'), (47.3, 40, '40.0'), (0, 5, 'aus'))]
            == [False, True, True, True, False, False], 'angenommen, aber das Ger\u00e4t folgt nicht; gerundet ist kein Fehler')
         P = lambda k, g, w: vorgaenge([K('a', g, feld=k, wort=w, grund='Weil es passt')])[0]['grund']
-        ck([P(*x) for x in (('d2.modus', S, 'entladen'), ('d2.modus', L, 'entladen'), ('d2.modus', S, 'halten'), ('batteriemodus', 'normal', 'halten'), ('batteriemodus', 'hold', 'halten'),
+        ck([P(*x) for x in (('d2.modus', S, 'entladen'), ('d2.modus', L, 'entladen'), ('d2.modus', S, 'halten'), ('batteriemodus', 'normal', 'halten'), ('batteriemodus', 'hold', 'halten'), ('batteriemodus', 'holddischarge', 'halten'), ('batteriemodus', 'holdcharge', 'nicht_laden'), ('batteriemodus', 'holdcharge', 'halten'),
                             ('kontakt', 'off', 'gern'), ('kontakt', 'on', 'gern'), ('kontakt', 'on', 'aus'), ('kontakt', 'off', 'gesperrt'), ('kontakt', 'off', None))]
-           == [None, 'Weil es passt', 'Weil es passt', None, 'Weil es passt', None, 'Weil es passt', None, 'Weil es passt', 'Weil es passt'], 'der Grund des Plans steht nur da, wo der Plan das auch wollte')
+           == [None, 'Weil es passt', 'Weil es passt', None, 'Weil es passt', 'Weil es passt', 'Weil es passt', None, None, 'Weil es passt', None, 'Weil es passt', 'Weil es passt'], 'der Grund des Plans steht nur da, wo der Plan das auch wollte')
+        g_ = {'laden': 'Weil die Sonne reicht', 'entladen': 'Weil es passt'}
+        ck([grund_text(g_, [K('b', x, feld='batteriemodus')]) for x in ('holdcharge', 'hold')] == ['Weil die Sonne reicht', 'Weil es passt'], 'NICHT_LADEN_V1: bei gesperrtem Laden steht der Grund fuers Laden da')
         ck(test_text([dict(ziel='a', vorher='off', gesetzt='on'), dict(ziel='a', vorher='on', gesetzt='off', ok=False)]) == 'Einmal kurz umgeschaltet', 'zur\u00fcck nur, wenn es geklappt hat')
         V = vorgaenge([dict(K('button.a_starten', None, _t=t0 + i_ * s, um=(t0 + i_ * s).isoformat(), feld='start', wort='gern', ok=i_ < 90), id='s%d' % i_) for i_ in (1, 90)])
         ck([(v['satz'], v['ok'], v['folgt'], [(x['was'], x['vorher'], x['gesetzt'], x['gelesen']) for x in v['technik']]) for v in V]
@@ -744,9 +748,9 @@ def selbsttest():
         # JOURNAL_GRUND_V2
         A_ = lambda g_, x_='off', sw_='ding_ww': vorgaenge([dict(K('switch.w', x_, vorher='on' if x_ == 'off' else 'off', wort='frei', grund=g_), sw=sw_)], klartext=lambda s_, y_: SONST)[0]['grund']
         ck([A_(x_) for x_ in ('Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', 'Plan: der \u00dcberschuss reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn', 'Plan: jetzt ist nichts f\u00fcr dieses Ger\u00e4t \u00fcbrig',
-                              'Plan: 300 W \u00fcbrig (l\u00e4uft ab 600 W)', 'Plan: 300 W Einspeisung jetzt (Warmwasser laden ab 600 W)', 'nicht angemeldet')]
+                              'Plan: 300 W \u00fcbrig (l\u00e4uft ab 600 W)', 'Plan: 300 W Einspeisung jetzt (Warmwasser laden ab 600 W)', 'nicht angemeldet', 'Plan: der \u00dcberschuss geht jetzt ins Auto')]
            == ['Der Sonnenstrom geht jetzt an die W\u00e4rmepumpe', 'Der Sonnenstrom reicht nicht f\u00fcr alle, ein Ger\u00e4t mit Vorrang nimmt ihn', 'F\u00fcr dieses Ger\u00e4t ist jetzt kein Sonnenstrom \u00fcbrig',
-               'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', 'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', EIGENE_REGEL]
+               'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', 'Zu wenig Sonnenstrom \u00fcbrig (300 W, n\u00f6tig sind 600 W)', EIGENE_REGEL, 'Der Sonnenstrom geht jetzt ins Auto']
            and A_('Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', 'on') == EIGENE_REGEL and grund_text('Plan: 800 W \u00fcbrig (l\u00e4uft ab 600 W)') == 'Genug Sonnenstrom \u00fcbrig (800 W)',
            'JOURNAL_GRUND_V2: nimmt der Plan den Sonnenstrom weg, steht das als Grund da, nicht \u201enicht nach Plan\u201c')
         H_ = lambda g1_, g2_, s_=132: [v_['grund'] for v_ in vorgaenge([dict(K('button.sofort', None, feld='start', wort='frei', grund=g1_), id='h1', sw='ding_g'),

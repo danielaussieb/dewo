@@ -36,7 +36,7 @@ def _ab_grund(g):
 _AB_KANN = True   # AKKU_KANN_V1 (V152): die Zeilen am Hausakku tragen nur die Teile, die sein Steller stellen kann (ha_profil: die Griffe des Geraets,
 # evcc: nur halten). Ein Teil, den er nicht kann, faellt weg und steht im Grund -- sonst lehnte der Treiber die ganze Zeile ab (dann gilt frei).
 # Steller eigen und niemand: Byte fuer Byte wie V151; evcc: nur halten (vorher lehnte treiber_evcc die Zeile mit anderen Zusaetzen ganz ab). Rueckweg: sed -i 's/^_AB_KANN = True/_AB_KANN = False/' verteiler_teile/v152/vt_08_absicht.py
-_AB_KANN_EVCC = ('halten',)   # treiber_evcc ABBILD: halten -> hold; Leistungsgrenze und Laden sperren nicht verfuegbar; Laden aus dem Netz: _ab_evcc_laedt()
+_AB_KANN_EVCC = ('halten',)   # treiber_evcc ABBILD: halten -> hold; Leistungsgrenze nicht verfuegbar; Laden aus dem Netz: _ab_evcc_laedt(); Laden sperren: _ab_evcc_sperrt()
 _AB_EVCC_KANAL_MIN = 60      # EVCC_NETZLADEN_V1 (V164): so alt darf der Kanal des evcc-Treibers sein (er schreibt je Minute, auch im Schatten)
 
 
@@ -64,6 +64,13 @@ def _ab_evcc_laedt():
     return isinstance(w_, list) and 'laden' in w_
 
 
+def _ab_evcc_sperrt():
+    """NICHT_LADEN_V1: kann evcc an diesem Akku das Laden sperren? Sagt wie beim Netzladen sein Treiber (Wort nicht_laden nur, wo evcc den Modus holdcharge nennt und er
+    zuletzt wirkte). Kein, alter oder kaputter Kanal: nein -- dann plant er wie bisher. Wirft nie. Rueckweg: NICHT_LADEN = False in basis/treiber_evcc.py."""
+    w_ = _ab_evcc_kanal().get('faehigkeiten', {}).get('woerter')
+    return isinstance(w_, list) and 'nicht_laden' in w_
+
+
 def _ab_akku_kann():
     """AKKU_KANN_V1: -> die Griffe, die der Steller des Hausakkus stellt (set), oder None (alle: eigen, niemand, Standort unlesbar). Ein Geraet mit
     kaputten Griffen nimmt basis/anlage.py nicht an (geraet() wirft) -> set(): nichts stellbar, wie der Treiber (pruefe lehnt dann alles ab). Wirft nie."""
@@ -74,7 +81,7 @@ def _ab_akku_kann():
     except Exception:
         return None
     if st == 'evcc':
-        return set(_AB_KANN_EVCC) | ({'netzladen'} if _ab_evcc_laedt() else set())
+        return set(_AB_KANN_EVCC) | ({'netzladen'} if _ab_evcc_laedt() else set()) | ({'nicht_laden'} if _ab_evcc_sperrt() else set())
     if st != 'ha_profil':
         return None
     try:
@@ -115,6 +122,15 @@ def _ab_laden_bis(E, out, t):
         return None
 
 
+def _ab_ueberschuss(out, t):
+    """NICHT_LADEN_V1: bleibt im Viertel t nach dem Plan Sonne uebrig (Akku, Heizstab, Einspeisung)? Unbekannt: nein, dann bleibt es beim Halten. Wirft nie."""
+    try:
+        R, k = out['R'], [iso(x) for x in out['q']].index(t)
+        return (R['akku_ein'][k] + R['ohm'][k] + R['export'][k]) / DT_H > Z4B_UEB_MIN_KW
+    except Exception:
+        return False
+
+
 def _ab_hausakku(E, out, a):
     E = E or {}   # basis/treiber_d2.py baut diese Absicht allein aus den Attributen, ohne Eingang
     s = {'platz': 'hausakku', 'status': str(a.get('z4b_viertel_status')), 'zeilen': []}
@@ -135,6 +151,8 @@ def _ab_hausakku(E, out, a):
             for k_ in [k_ for k_ in ('entladen_max_w', 'laden_max_w', 'ladeleistung_w') if k_ in z]:
                 if _ab_akku_griff(k_, z[k_]) not in kann:
                     weg.append(_ab_akku_griff(k_, z.pop(k_)))
+        if z.get('entladen_max_w') == 0 and z.get('laden_max_w') == 0 and _ab_evcc():   # NICHT_LADEN_V1: evcc kennt nur einen Modus zugleich -- mit Ueberschuss zaehlt das Laden, sonst das Entladen
+            z.pop('entladen_max_w' if _ab_ueberschuss(out, e['t']) else 'laden_max_w')
         if kann is not None and 'ladeleistung_w' in z and _ab_evcc():   # EVCC_NETZLADEN_V1 (nur dieser Treiber kennt den Zusatz)
             z['laden_bis_pct'] = _ab_laden_bis(E, out, e['t'])
         wort = 'laden' if 'ladeleistung_w' in z else ('halten' if z.get('entladen_max_w') == 0 else ('nicht_laden' if z.get('laden_max_w') == 0 else 'frei'))

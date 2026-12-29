@@ -262,6 +262,10 @@ def _tq(E, q, i):
     r = m[2]
     return r[i] if r is not None and 0 <= i < len(r) else None
 
+def _tq_liste(E, q):
+    """KERN_SCHNELL_V1: _tq fuer alle Viertel des Plans; wo es keine gibt, die feste Quelle (wie wp_cop)"""
+    return [P['wp_sole_c'] if t is None else t for t in (_tq(E, q, k) for k in range(N))]
+
 def _ladeplan_viertel(L, q, preis):
     """LADEPLAN_VIERTEL_V1: evccs Ladeplan (lpl_lesen, vt_03) -> [kWh je Viertel]: seine eigenen Viertel, dazu die billigsten nach unserer Vorhersage fuer das, was evcc erst mit den
     naechsten Preisen verteilt. Reicht das Ziel ueber den Plan hinaus, entscheidet evcc spaeter. Rein."""
@@ -487,9 +491,9 @@ def auto_frei_eigen(E, out):
     x, ki, vi, n0 = er_auto_frei(pool, pool0, pk, lk, delta, cap_, eta)
     um = lambda i: echt_plus(q[i], 15).strftime('%H:%M') if 0 <= i < N else None
     voll = ('wieder voll gegen %s' % um(vi)) if vi >= 0 else 'in 48 h nicht wieder voll'
-    if pool0 + delta < 0.05: txt = 'nichts frei \u2014 der Akku steht an der Grenze'
+    if pool0 + delta < 0.05: txt = 'jetzt nichts frei \u2014 der Akku steht an der Grenze'
     elif x >= pool0 + delta - 0.05: txt = 'alles bis %.0f %% frei \u2014 %s' % (hart, voll)
-    elif x < 0.05: txt = 'nichts frei \u2014 sonst fehlt es dem Haus gegen %s' % um(ki)
+    elif x < 0.05: txt = 'jetzt nichts frei \u2014 sonst fehlt es dem Haus gegen %s' % um(ki)
     else: txt = 'mehr nicht, sonst fehlt es dem Haus gegen %s \u2014 %s' % (um(ki), voll)
     return x, {'auto_version': 'AUTO_FREI_V1 (Verteiler)', 'auto_fehler': 'OK', 'auto_frei_kwh': round(x, 2), 'auto_hart_pct': hart,
                'auto_knapp_um': um(ki), 'auto_voll_um': um(vi), 'auto_status': txt, 'stand': iso(out['jetzt']), 'soc_byd': E['soc_pct']}
@@ -1096,6 +1100,73 @@ def schicht_attr(E, out):
     except Exception as e:
         return {'status': ('Schichtung ungeprueft: %s' % e)[:100]}
 
+# ---------------- KERN_SCHNELL_V1 (28.12.2026): der Kern beginnt dort, wo sich ein Plan vom vorigen unterscheidet ----------------
+# Die Suche fragt den Kern an einem Haus mit Waermepumpe und Puffer ueber tausendmal, und fast immer ist nur ein Wunsch oder ein Pflicht-Lauf irgendwo in den 48 Stunden anders. Bis dahin rechnete er
+# jedes Mal dasselbe. Jetzt merkt er sich die letzten Laeufe mit dem Stand vor jedem Viertel (_Spur) und geht vom Viertel des ersten Unterschieds weiter: dieselben Ausdruecke in derselben Reihenfolge,
+# also dieselben Zahlen. Es gilt nur, solange der Vorbereitungsspeicher _VB lebt (optimiere), und nur zwischen Laeufen mit denselben Eingaben (E und P Eintrag fuer Eintrag dasselbe Objekt).
+# Anders sein duerfen allein: der Wunsch (zaehlt nur in Vierteln, in denen der Kern ihn wirklich fragt), die Pflicht-Viertel (samt floor_wp, das an ihnen haengt), ww_klein und die Marken 'bis hier
+# versorgt' (netz_ab ...: groesser heisst nur, dass eine Luecke spaeter gemeldet wird; bis zur ersten Meldung ist alles gleich). Der zweite Durchgang (Drossel) beginnt, wo sie zum ersten Mal greift.
+# WER IN DER SCHLEIFE EINE VARIABLE UEBER VIERTEL HINWEG BRAUCHT, nimmt sie in den Stand auf (_st.append und das Auspacken davor): der Selbsttest 'KERN_SCHNELL_V1' liest das am Syntaxbaum nach.
+# Rueckweg: KERN_SCHNELL = False (vt_01).
+from operator import is_ as _ist
+SPUR_MAX = 24            # so viele Laeufe merkt er sich je Eingabe (rund 0,1 MB je Lauf; 20 bis 200 gemessen, mehr bringt nichts)
+SPUR_EINGABEN = 6        # ... und so viele Eingaben (Szenarien, Ansage)
+_SPUR_OHNE = frozenset(('_bedarf_vor_urlaub', '_uruhe_q', 'tib_hinweis'))   # die setzt der Kern selbst, die Schleife liest sie nicht
+
+_SPUR_LI, _SPUR_KA = 30, 24   # Platz von _luecke_i und _wwb im Stand
+
+class _Spur:
+    """ein Durchgang des Kerns: st[i] = der Stand vor Viertel i (st[N] am Ende), R und felder = was er je Viertel schrieb"""
+    __slots__ = ('st', 'R', 'felder', 'neb', 'selbst', 'wwl', 'frag', 'wirk', 'vier', 'pk', 'luecke', 'kalt')
+
+def _spur_eingabe(E, jetzt):
+    """-> {'lauf': [...]} fuer genau diese Eingaben (Eintrag fuer Eintrag dasselbe Objekt in E und P), neu oder gemerkt"""
+    f = [k for k in E if k not in _SPUR_OHNE]; f += [E[k] for k in f]; f += P.values(); L = _VB.setdefault('_spur', [])
+    for e in L:
+        if e['jetzt'] == jetzt and len(e['f']) == len(f) and all(map(_ist, e['f'], f)): return e
+    e = {'jetzt': jetzt, 'f': f, 'lauf': [], 'teil': {}}; L.insert(0, e); del L[SPUR_EINGABEN:]
+    return e
+
+def _spur_teil(sp, key, f):
+    """ein Teil der Vorbereitung, der fuer dieselben Eingaben und denselben key immer gleich ist: einmal rechnen. Wer ihn aendert, nimmt eine Kopie"""
+    if sp is None: return f()
+    if key not in sp['teil']: sp['teil'][key] = f()
+    return sp['teil'][key]
+
+def _bits(ks):
+    x = 0
+    for k in ks: x |= 1 << k
+    return x
+
+def _erstes_bit(x): return (x & -x).bit_length() - 1 if x else N
+
+def _spur_ab(a, d, mn):
+    """KERN_SCHNELL_V1: a, d = Kennung zweier Laeufe derselben Eingabe (alt, neu) -> (erstes Viertel, das anders sein kann, ohne den Wunsch; Marken gleich?) oder None. Rein."""
+    if a['fest'] != d['fest']: return None
+    gleich = a['marken'] == d['marken']
+    if not gleich and any(y < x for x, y in zip(a['marken'], d['marken'])): return None
+    j = _erstes_bit(a['klein'] ^ d['klein']); x = a['pf'] ^ d['pf']
+    if x:
+        k = z = _erstes_bit(x); pf = d['pf']
+        while k > 0 and z - k < mn and pf >> (k - 1) & 1: k -= 1   # der Kern fragt, wie lang der Pflicht-Lauf ab hier noch ist
+        j = min(j, k)
+        if a['floor_wp'] != d['floor_wp']: j = min(j, max(0, next(i for i in range(N) if a['floor_wp'][i] != d['floor_wp'][i]) - mn + 1))   # minlauf_bedarf sieht einen Mindestlauf voraus
+    return j, gleich
+
+def _spur_bis(s, j, gleich, wx, spar):
+    """bis wohin gilt der Durchgang s, wenn sonst bis Viertel j alles gleich ist? wx = Wuensche, die sich unterscheiden (Bits); spar: es zaehlt nur, wo der Wunsch gewirkt hat, sonst auch, wo er im Text steht"""
+    j = min(j, _erstes_bit(wx & (s.wirk if spar else s.frag)))
+    return j if gleich else min(j, s.luecke, s.kalt)
+
+def _spur_drossel(s, dr, j):
+    """der Durchgang s mit den Drosseln dr -> erstes Viertel <= j, in dem Schritt 4 anders laedt; dr.w traegt danach genau die Werte davor"""
+    for i, so, x, a, xn, g in s.vier:
+        if i >= j: break
+        kq = dr.kappe(i, so); gn = kq is not None and x > kq - a
+        if gn != g or gn and max(0.0, kq - a) != xn: j = i; break
+    for k in range(j, N): dr.w[k] = None
+    return j
+
 def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=None, netz_an=False, netz_ab=-1, netz_ib=None, urlaub=None, ww_ab=-1, ww_klein=(), netz_abw=None, netz_ibw=None, nur_ww=()):
     """V8: wunsch=None -> die Regel (erste passende Viertelstunde, wie V7). wunsch = Liste 0/1 je Viertel -> der Optimierer
     schlaegt vor, die Regeln entscheiden weiter: Decke, Startrahmen kWh, Startschranke UNTEN, Pause, Mindestlauf, kein Netz,
@@ -1103,6 +1174,8 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     "wp vor akku wo sicher der haushalt versorgt werden kann")."""
     t_start = time.time()
     jetzt = jetzt or now_tz()
+    _sp = _spur_eingabe(E, jetzt) if KERN_SCHNELL and _VB is not None and wp_fix is None else None   # KERN_SCHNELL_V1
+    _sk = netz_an, None if urlaub is None else tuple(urlaub.items())
     q = raster(floor_q(jetzt))
     pv_kwh, fehl_pv = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_pv_w']], q, 'pv_w', teilen=4.0)
     pv_roh_kwh = None   # PV_FAKTOR_V1: die rohe Prognose je Viertel -- Tier-2-Band (roh x min(f, Band)) und tage.pv_roh
@@ -1168,7 +1241,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     bedarf[_k] = bedarf[_k] * (1.0 - _uan * (1.0 - _f))
     E['_uruhe_q'] = frozenset(_uruhe)   # URLAUB_HK_AUS_V1: auch fuer die Netz-Bloecke (je plane()-Lauf neu)
     _ng = E.get('nachgeheizt') or {}   # NACHGEHEIZT_V1 (V157)
-    _wwk = ww_kern(E, q)   # WW_SPEICHER_V1 (V149): Kette, Verbrauch je Viertel und Grenzen des Warmwassers -- ohne Kennwerte die Werte von V148
+    _wwk = dict(_spur_teil(_sp, 'ww_kern', lambda: ww_kern(E, q)))   # WW_SPEICHER_V1 (V149): Kette, Verbrauch je Viertel und Grenzen des Warmwassers -- ohne Kennwerte die Werte von V148
     _ruht = haus_ruht(E); _nur_ww = _wwk['wp_ww'] and _ruht and not (_wwk['kombi_q'] is not None and _wwk['wp_puffer'])   # zapft der Puffer auch selbst Duschwasser, haelt die Waermepumpe beide warm: dann rechnet der Puffer mit beidem; WW_AUS_PUFFER_V1 (V156): das Haus braucht keine Waerme; WP_WW_V1: die Waermepumpe laedt dann nur den Warmwasserspeicher (Umschaltventil)
     _ww_pu = _wwk['aus_puffer'] or _wwk['kombi_q'] is not None; _ww_so = _ww_pu and _wwk['wp_puffer'] and _ruht   # das Duschwasser haengt am Puffer; ... und die Waermepumpe heizt ihn nur dafuer
     _ng_pu = 'puffer' in _ng and not netz_an and not _nur_ww   # NACHGEHEIZT_V1: mit erlaubtem Netz haelt die Waermepumpe ihn selbst
@@ -1199,7 +1272,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         # als soll_c (kein erfundenes Nachladen). Im Sommer-Block heizt die WP nur das Warmwasser (der Hausbedarf faellt weg).
         if E['sommer_block']:
             bedarf = [0.0] * len(bedarf)
-        _wf = [wp_cop(E['isg_unten_c'], E['guetegrad'], _tq(E, q, k)) / max(1e-6, wp_cop(_wwk['soll_c'], E['guetegrad'], _tq(E, q, k))) for k in range(N)]
+        _wf = _spur_teil(_sp, 'wf', lambda: [wp_cop(E['isg_unten_c'], E['guetegrad'], _tq(E, q, k)) / max(1e-6, wp_cop(_wwk['soll_c'], E['guetegrad'], _tq(E, q, k))) for k in range(N)])
         _ww0 = _wwk['soll_c'] if (E.get('ww_ersatz') or E.get('ww_c') is None) else E['ww_c']
         _wn = ww_nachlade(_ww0, _ww_sol, _ww_abb, _wwk, N)
         if _nur_ww: _wfehl = min(_wn[0], max(0.0, _wwk['soll_c'] - _ww0) * P['ww_kwh_je_k']); _wn[0] -= _wfehl   # WP_WW_V1 (V156): was jetzt schon fehlt, fehlt dem Konto ab dem ersten Viertel (sonst sagte jeder Plan 'jetzt warm genug, gleich nicht mehr' und gaebe die Waermepumpe nie frei)
@@ -1216,7 +1289,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     if HOLZ_BRUTTO and not _hwb and any(a_ > 0 for a_ in _abb_b):
         _ak = P['holz_ladung_kwh_h'] * DT_H
         bedarf_p = [b_ - min(b_, _hhq) * min(1.0, a_ / _ak) if a_ > 0 else b_ for b_, a_ in zip(bedarf, _abb_b)]
-    kmin_q, holz_info = holz_grenzen(E, q)   # HOLZ_D_V1: Kreis-Untergrenze je Viertel
+    kmin_q, holz_info = _spur_teil(_sp, 'holz_grenzen', lambda: holz_grenzen(E, q)); kmin_q = list(kmin_q); holz_info = dict(holz_info)   # HOLZ_D_V1: Kreis-Untergrenze je Viertel
     if urlaub is not None and _utq is not None and _uvq > _uaq:   # URLAUB_V1: abgesenkt braucht der Kreis URLAUB_VL weniger Vorlauf -- die Holz-Grenze wie bei vl/b K waermer
         if holz_v2(E):   # HOLZ_D_V2: abgesenkt verlangt die ETA das Soll beim Urlaub-Schieber (gedaempfte Aussentemperatur wie holz_grenzen)
             _utd = kurve_t_gedaempft(E['kurve'], _utq)
@@ -1407,7 +1480,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     except Exception:
         _kw = min(1.0, band) if band else 1.0
     _rw_pv, _rw_la, _rw_txt = reserve_weit(E, q[-1], _kw, urlaub) if rechenbar else ([], [], 'nicht rechenbar')
-    floor_wp, _avw_q, _avw_txt = akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, _rw_pv, _rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, _pf)
+    floor_wp, _avw_q, _avw_txt = _spur_teil(_sp, ('vor_wp', _sk, tuple(_pf)), lambda: akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, _rw_pv, _rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, _pf))
 
     def haus_pfad_frei(j0, soc_start):
         """V30: wie viel Akku ab soc_start frei ist, ohne dass der Haushalt ab Viertel j0 (PV x Band, mit Auto) spaeter unter die
@@ -1515,6 +1588,11 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     _start = (soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w)
     _hsq = [0.0] * N   # HEISS_OBEN_V1: je Viertel am Ende (netz_block, pruefe)
     _dr = None; _R1 = None; _n_gedr = 0; _x4 = 0.0
+    _spar = _sp is not None and '_gefragt' in _VB; _gu = min(floor_static, floor_kwh)   # hier zaehlen nur Euro und Starts: was allein im Text oder in R['tier2'] stuende, faellt weg; ein solcher Lauf ist nie Vorlage fuer einen ganzen Plan
+    if _sp is not None:
+        _kn_ = {'fest': (opt, netz_an, None if urlaub is None else dict(urlaub), tuple(ladungen or ()), _nib, _nibw, _nrest), 'marken': (netz_ab, _nabw, ww_ab, _ep_ab, _ep_abw), 'pf': _bits(k for k in range(N) if _pf[k]), 'spar': _spar,
+                'klein': _bits(k for k in ww_klein if 0 <= k < N), 'floor_wp': floor_wp, 'w': _bits(k for k in range(N) if wunsch[k]) if opt else 0, 'd': []}
+        _alt = [(a_, *g_) for a_ in _sp['lauf'] if _spar or not a_['spar'] for g_ in (_spur_ab(a_, _kn_, _mn),) if g_ is not None]
     for _dg in range(2):
         pk_vor = pk_vor0   # PEAK_MITTEL_V1: jeder Durchgang beginnt beim Vorplan, danach haelt er seine eigene Wahl
         if _dg == 1:
@@ -1522,6 +1600,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 break
             _R1 = R; _dr = DrosselPlan(E, R, kap, einsp_plan(E, q))
             soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w = _start
+        _lf_neu = None   # KERN_SCHNELL_V1: _lfeu dieses Durchgangs
         _x4 = 0.0; _sx = _sx0; _hs = _hs0; _neb = []; _selbst = []   # _neb: AKKU_NEBEN_WP_V1, die Viertel, in denen der Akku neben der Waermepumpe liefern, halten und laden darf
         R = {k: [0.0] * N for k in ('pv', 'haushalt', 'netz', 'akku_ein', 'akku_aus', 'wp_el', 'wp_th', 'ohm', 'export', 'holz', 'solar', 'bedarf')}
         R['tier2'] = [0.0] * N
@@ -1552,7 +1631,37 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         _rv_t = _ht; _rv_min = _rv_t; _rv_unter = None   # RAUM_VORSCHAU_V1: je Durchgang vom gemessenen Raum (HOLZ_HAUS_V1: Hausmittel)
         _urv_min = None; _urv_an = None   # URLAUB_V1: tiefster Raum im Absenken, Raum bei der Ankunft (Raum-Vorschau)
 
-        for i in range(N):
+        _ab = 0; _st = None; _fq = []; _fw = []; _frag = _wirk = 0; _vier = []   # KERN_SCHNELL_V1: von wo an wird gerechnet? _fq, _frag: die Viertel, in denen der Kern den Wunsch fragt; _fw, _wirk: ... und in denen er wirkt; _vier: Schritt 4
+        if _sp is not None:
+            _st = []; _s = None
+            for a_, j_, g_ in _alt:
+                if len(a_['d']) > _dg and j_ > _ab:
+                    j_ = _spur_bis(a_['d'][_dg], j_, g_, a_['w'] ^ _kn_['w'], _spar)
+                    if j_ > _ab: _ab = j_; _s = a_['d'][_dg]; _a = a_
+            if _dg == 1:   # der zweite Durchgang weicht erst ab, wo die Drossel greift
+                if _s is not None: _ab = _spur_drossel(_s, _dr, _ab)
+                _j1 = _spur_drossel(_kn_['d'][0], _dr, N)
+                if _j1 >= _ab: _ab = _j1; _s = _kn_['d'][0]
+                else: _spur_drossel(_s, _dr, _ab)
+            if _ab:
+                _st = _s.st[:_ab]; _z = _s.st[_ab]
+                (puffer, soc, t_u, ww, wp_an, lauf, pause, auto_split, af_rest, a_rest_w, pk_vor, _hs, _sx, _x4, _n_gedr, _po, _pr, _ps, _wb, _wd, _wdt, _wdx, _wlad, _wsch, _wwb,
+                                        _ep_i, _ep_n, _lk_n, _lk_start, _luecke_d, _luecke_i, _hb, _lf_neu, _bm_grund, _rna_l, _rv_min, _rv_t, _rv_unter, _urv_an, _urv_min, unter_q, traeg_bis,
+                                        _wl_0, _wl_e, _wl_f, _wl_i, _wl_k, _wl_n, _wl_s, _wl_t, decke_um, start_um, holz_ab, holz_haus, holz_kwh) = _z[0]
+                _wl_w = list(_z[1]); _ww_l = None if _z[2] is None else dict(_z[2])
+                for k_, v_ in _s.R.items():
+                    if k_ in R: R[k_][:_ab] = v_[:_ab]
+                    elif any(v_[:_ab]): R[k_] = v_[:_ab] + [0.0] * (N - _ab)   # legt der Kern erst an, wenn die Waermepumpe laeuft
+                for x_, v_ in zip((_fehlt, _konto, _kz, _wsq, _wd_q, _hbq, _hsq, _feuer, _feuk), _s.felder):
+                    if x_ is not None: x_[:_ab] = v_[:_ab]
+                _neb = [k for k in _s.neb if k < _ab]; _selbst = [k for k in _s.selbst if k < _ab]; _wwl = {k for k in _s.wwl if k < _ab}; _frag = _s.frag & ((1 << _ab) - 1); _wirk = _s.wirk & ((1 << _ab) - 1); _vier = [x_ for x_ in _s.vier if x_[0] < _ab]; pk.update(_s.pk)
+        _qmx = puffer_max_c(E); _wbk = [R[k_] for k_ in ('ww_solar', 'ww_abbrand', 'ww_holz') if k_ in R]   # KERN_SCHNELL_V1: einmal je Durchgang
+        for i in range(_ab, N + 1):
+            if _st is not None:   # KERN_SCHNELL_V1: der Stand vor diesem Viertel
+                _st.append(((puffer, soc, t_u, ww, wp_an, lauf, pause, auto_split, af_rest, a_rest_w, pk_vor, _hs, _sx, _x4, _n_gedr, _po, _pr, _ps, _wb, _wd, _wdt, _wdx, _wlad, _wsch, _wwb,
+                                        _ep_i, _ep_n, _lk_n, _lk_start, _luecke_d, _luecke_i, _hb, _lf_neu, _bm_grund, _rna_l, _rv_min, _rv_t, _rv_unter, _urv_an, _urv_min, unter_q, traeg_bis,
+                                        _wl_0, _wl_e, _wl_f, _wl_i, _wl_k, _wl_n, _wl_s, _wl_t, decke_um, start_um, holz_ab, holz_haus, holz_kwh), (_wl_w[0], _wl_w[1]), _ww_l if _ww_l is None else dict(_ww_l)))
+            if i == N: break
             pv = pv_kwh[i]; haus = last_kwh[i]; _soc0 = soc   # DROSSEL_IM_PLAN_V1: der SoC am Viertelanfang (wie z4b_drossel)
             if _nur_ww: puffer = _konto_w(i, ww)   # WP_WW_V1 (V156)
             if _hbf and i > 0 and _feu0[i] is not None:   # GETRENNT_VERSORGT_V1: vom Feuer kommt im Puffer nur an, was der Boiler uebrig laesst. Nimmt er in ihrem Mindestlauf alles, ist es fuer sie noch keins
@@ -1654,12 +1763,13 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                                               else 'Haus: Lauf aus dem Netz (%.1f ct)' if _unetto   # VORLAUF_FREMD_V1 (V157): ein fremdes Haus kennt den Schalter 'Holz aus bis' nicht
                                               else 'Holz aus: Pflicht-Lauf aus dem Netz (%.1f ct)') % preis[i]   # URLAUB_V1: dieselbe Regel, eigener Text
                 if (_ww_so or _nur_ww or _unetto) and s >= pel: g = 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H)   # WW_AUS_PUFFER_V1: der Block liegt in der Sonne; V161: auch fuers Haus (vorher stand 'aus dem Netz' an Laeufen, die nur Sonne brauchten)
-            elif opt and not wunsch[i] and not (wp_an and lauf < _mn):
+            elif opt and not (wp_an and lauf < _mn) and (_fq.append(i) or not wunsch[i]):   # _fq: KERN_SCHNELL_V1
                 g = 'Optimierer: nicht jetzt' + (' (Lauf endet)' if wp_an else '')
             elif opt and (not wp_an) and pv < P['opt_tag_pv_kwh']:
                 g = 'Optimierer: Start nur bei Tag (die Live-Startbedingung verlangt Sonne)'
             else:
-                tier2 = tier2_frei(i, soc); R['tier2'][i] = tier2
+                tier2 = tier2_frei(i, soc) if not _spar or wp_an and lauf < _mn or s + min(max(0.0, soc - _gu), e_max) >= pel else 0.0   # KERN_SCHNELL_V1: mehr als bis zur Untergrenze gibt tier2_frei nie
+                R['tier2'][i] = tier2
                 pk_j = None
                 if s >= pel and pk_pv25 is not None and not wp_an and not _wj:   # WW_JETZT_V1: kaltes Duschwasser wartet nicht auf die Mittagsspitze; WP_PEAK_V1: erst fragen, ob ein spaeterer Start sicher und besser ist
                     pk_j, pk_x = peak_waehle(i, q, puffer, pv_kwh, pk_pv25, last_kwh, a_plan, pk_zu, kmin_x, decke, pk_pel, pk_th, vorher=pk_vor, mn=_mn)
@@ -1728,6 +1838,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 wp_an = False; lauf = 0; pause += 1
                 if w_auto > 1e-6 and wp_fix is None and s_vor_auto >= pel and g.startswith(('kein Ueberschuss', 'Ueberschuss ', 'Tier 2 wartet', 'Aufnahme nicht')):
                     g = 'Auto vor WP: das Auto nimmt %.1f kW PV-Ueberschuss' % (w_auto / DT_H)   # V29: ohne das Auto haette der Ueberschuss gereicht
+            if opt and _fq and _fq[-1] == i and (will or not wunsch[i]) and (wp_lief or pv >= P['opt_tag_pv_kwh']): _fw.append(i)   # KERN_SCHNELL_V1: hier hat der Wunsch gewirkt (nachts startet sie so oder so nicht, und ein Wunsch, der nicht ging, ist wie keiner)
             # 3b V29: lief die WP schon, nimmt das Auto den Rest-Ueberschuss (dieselbe Regel wie 2b)
             if a_rest_w > 1e-6 and (i > 0 or auto0 <= 1e-9) and wp_lief and s > 0:
                 x_p = min(s, max(0.0, min(a_prio, deckel_kwh) - soc) / eta, max(0.0, p_max - a_ein)) if soc < a_prio else 0.0
@@ -1738,10 +1849,11 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             # 4 Akku bis Deckel
             if s > 0 and soc < deckel_kwh:
                 x = min(s, (deckel_kwh - soc) / eta, p_max - a_ein)
-                if _dr is not None and R['auto'][i] <= 1e-9 and (not pfl or i in _neb):   # DROSSEL_IM_PLAN_V1 (NETZ_WP_V1: im Pflicht-Viertel keine Drossel, ausser der Akku steht neben ihr): das Laden des Viertels hoechstens die Drossel (Auto laedt: keine)
-                    _kq = _dr.kappe(i, _soc0)
-                    if _kq is not None and x > _kq - a_ein:
+                if R['auto'][i] <= 1e-9 and (not pfl or i in _neb):   # DROSSEL_IM_PLAN_V1 (NETZ_WP_V1: im Pflicht-Viertel keine Drossel, ausser der Akku steht neben ihr): das Laden des Viertels hoechstens die Drossel (Auto laedt: keine)
+                    _x0 = x; _kq = None if _dr is None else _dr.kappe(i, _soc0); _kg = _kq is not None and x > _kq - a_ein
+                    if _kg:
                         x = max(0.0, _kq - a_ein); _n_gedr += 1
+                    _vier.append((i, _soc0, _x0, a_ein, x, _kg))   # KERN_SCHNELL_V1
                 a_ein += x; soc += x * eta; s -= x; _x4 += x
             # 5 Ohmpilot bis 52 C
             _w_sz = _w_az = 0.0   # WW_SPEICHER_V1: zurueck in den Puffer (je Viertel, beide Durchlaeufe gleich)
@@ -1860,7 +1972,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             if _ww_pu or _nur_ww or _hww:   # HOLZ_BOILER_V1; WW_AUS_PUFFER_V1 / WP_WW_V1 (V156): reicht das Duschwasser? _kalt = was zu kalt gezapft wuerde (kWh), _kt = wie weit es fehlt (Anteil von ww_luecke_k)
                 _kalt = _kt = 0.0
                 if _ww_pu:   # Puffer oben nach diesem Viertel (laedt die Waermepumpe den Speicher direkt, der echte Puffer): sie macht ihn hoechstens ziel_c warm, andere Waerme hebt ihn darueber, so weit sie reicht
-                    _p0, _p1 = (puffer, puffer_neu) if not _nur_ww else (_pra, _pr); _qx = holz + abbrand[i] + solar[i] + _w_sz + _w_az + ohm_p; _qm = puffer_max_c(E)
+                    _p0, _p1 = (puffer, puffer_neu) if not _nur_ww else (_pra, _pr); _qx = holz + abbrand[i] + solar[i] + _w_sz + _w_az + ohm_p; _qm = _qmx
                     if _ps is not None: _ps = puffer_schichten_weiter(_ps, _p1, max(0.0, wp_th - _wdx), E['ziel_c'], _qx, _qm, P['holz_t_bezug_c'] + kmin_q[i] / P['holz_kwh_je_k'] - 5.0); _po = _ps[0]   # PUFFER_SCHICHTEN_V1: der Ruecklauf rund 5 K unter dem, was das Haus braucht
                     else: _po = puffer_oben_weiter(_po, _p0, _p1, min(_qm, max(_po, E['ziel_c']) + _qx / (_pz * P['holz_kwh_je_k'])) if _wwk['wp_puffer'] else _qm, _pz)
                     if _ng_pu and _wwk['oben_min'] is not None: _po = max(_po, _wwk['oben_min'])   # NACHGEHEIZT_V1
@@ -1890,7 +2002,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     if _ww_l is not None and _wl_i is not None and _wl_i == _luecke_i: _ww_l['bis'] = i   # GETRENNT_VERSORGT_V1: ab hier ist es wieder warm genug
                     _wl_f = _wl_f or _wl_i is not None   # HOLZ_FRUEH_V1: davor lag schon eine kalte Strecke, die ohne Feuer zu Ende ging
                     _wl_i = None; _wl_n = _wl_k = 0; _wl_t = _wl_s = 0.0; _wl_w = [False, False]
-            if _luecke_i is not None and _luecke_d is None: _lfeu = _hb; _luecke_d = i   # NETZ_WP_V1: erkannt in diesem Viertel
+            if _luecke_i is not None and _luecke_d is None: _lf_neu = _hb; _luecke_d = i   # NETZ_WP_V1: erkannt in diesem Viertel
             if urlaub is not None and _rv:   # URLAUB_V1
                 if _uaq <= i < _uvq: _urv_min = _rv_t if _urv_min is None else min(_urv_min, _rv_t)
                 if i == _uiq - 1: _urv_an = _rv_t
@@ -1917,7 +2029,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             R['pv'][i] = pv; R['haushalt'][i] = haus; R['netz'][i] = netz; R['akku_ein'][i] = a_ein; R['akku_aus'][i] = a_aus
             R['wp_el'][i] = wp_el; R['wp_th'][i] = wp_th; R['ohm'][i] = ohm; R['export'][i] = exp_; R['holz'][i] = holz
             if _wdir:   # WW_DIREKT_V1: was der Boiler bekommt und was gezapft wird; die Waermepumpe laedt ihn zuerst (das Konto des Puffers zahlt ihn ueber den Bedarf)
-                _wb = max(20.0, _wb + (sum(R[k_][i] for k_ in ('ww_solar', 'ww_abbrand', 'ww_holz') if k_ in R) + (ohm - ohm_p) - _wwk['ab_q'][i]) / P['ww_kwh_je_k']); _wb += min(max(0.0, _wwk['soll_c'] - _wb), wp_th / _wf[i] / P['ww_kwh_je_k']) if _wlad or not _schuld else 0.0
+                _wb = max(20.0, _wb + (sum([x_[i] for x_ in _wbk]) + (ohm - ohm_p) - _wwk['ab_q'][i]) / P['ww_kwh_je_k']); _wb += min(max(0.0, _wwk['soll_c'] - _wb), wp_th / _wf[i] / P['ww_kwh_je_k']) if _wlad or not _schuld else 0.0
                 x = max(0.0, _wwk['soll_c'] - _wb) * P['ww_kwh_je_k'] * _wf[i]; _wsch = x if _schuld else min(_wsch, x)   # was Sonne und Holz ihm geben, schuldet er nicht mehr
                 if _wb < _wdtief - 1e-9 and not (urlaub is not None and _udq <= i < _uiq):   # im Urlaub duscht niemand
                     R['defizit'][i] += _wwk['ab_q'][i] * _wf[i]   # zu kaltes Duschwasser kostet wie eine kalte Heizung, sonst schoebe optimiere den Boiler auf
@@ -1935,6 +2047,14 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             elif not will and wp_fix is None and heizen and avw_fehlt >= 0.05 and s_vor2c + 1e-9 >= pel:   # AKKU_VOR_WP_V1: die PV haette gereicht, 2c nahm sie
                 g += (' . erst %.1f' % avw_fehlt) + AVW_ZUSATZ
             R['wp_an'][i] = 1 if will else 0; R['grund_wp'][i] = g; R['floor_eff'][i] = max(fe, floor_wp[i])   # AKKU_VOR_WP_V1: die Untergrenze der WP (aus: = fe)
+        if _lf_neu is not None: _lfeu = _lf_neu
+        if _st is not None:   # KERN_SCHNELL_V1: merken (Kopien: was der Kern herausgibt, gehoert dem Leser)
+            _s = _Spur(); _s.st = _st; _s.R = {k_: list(v_) for k_, v_ in R.items()}; _s.felder = tuple(None if x_ is None else list(x_) for x_ in (_fehlt, _konto, _kz, _wsq, _wd_q, _hbq, _hsq, _feuer, _feuk)); _s.pk = dict(pk)
+            _s.neb = tuple(_neb); _s.selbst = tuple(_selbst); _s.wwl = tuple(_wwl); _s.frag = _frag | _bits(_fq); _s.wirk = _wirk | _bits(_fw); _s.vier = _vier
+            _s.luecke = next((k for k in range(N) if _st[k + 1][0][_SPUR_LI] is not None), N) if _luecke_i is not None else N; _s.kalt = next((k for k in range(N) if _st[k + 1][0][_SPUR_KA] is not None), N) if _wwb is not None else N
+            _kn_['d'].append(_s)
+            if '_gefragt' in _VB: _VB['_gefragt'] = (_VB['_gefragt'] or 0) | _s.wirk
+    if _sp is not None: _sp['lauf'].insert(0, _kn_); del _sp['lauf'][SPUR_MAX:]
     _vu = voll_um(R, q, deckel_kwh)   # DROSSEL_IM_PLAN_V1: wann der Plan das Ladeziel erreicht -- mit und ohne Drossel (der Zeuge fuer die Abnahme)
     _dinfo = ({'status': 'OK', 'viertel': _n_gedr, 'voll_um': _vu, 'ohne_drossel': voll_um(_R1, q, deckel_kwh)} if _dr is not None else
               {'status': 'OK: ohne Wirkung (der Plan laedt nicht bis zum Ladeziel)', 'viertel': 0, 'voll_um': _vu, 'ohne_drossel': _vu})
@@ -1952,7 +2072,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
            'traeg': {'status': ('aus (TRAEG = False)' if not TRAEG else ('aus (Netzstrom erlaubt)' if _raum_netz else 'aus (kein Raumfuehler an diesem Standort)' if not _raum_da else 'aus (Raumfuehler nicht lesbar)') if _raum_nie else 'OK'), 'max_h': 0.0 if _raum_nie else TRAEG_H, 'vorher_h': round(traeg_q0 * DT_H, 2),
                      'bis': iso(echt_plus(traeg_bis, 15)) if traeg_bis else None,   # TRAEG_V1
                      'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else '%s hoechstens %.2g h' % ('Netzstrom erlaubt:' if _raum_netz else 'ohne Raumfuehler', _lk_h) if _raum_nie else '6 h fest'},   # RAUM_VORSCHAU_V1
-           'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': auto_split, 'auto_info': a_info,
+           'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': list(auto_split) if isinstance(auto_split, list) else auto_split, 'auto_info': a_info,
            'auto_offen': max(0.0, float(a_info.get('rest_kwh') or 0.0) + float(a_info.get('weg_kwh') or 0.0) - sum(R['auto'])), 'peak': pk, 'last_live': live_info}
     if 'ww_c' in R:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser? (erstes Viertel, an dessen Ende es unter min_c liegt; None = ueber den Horizont)
         _wwu = next((k for k in range(N) if R['ww_c'][k] < _wwk['min_c'] - _wtol), None); _wwe = bool(E.get('ww_ersatz')) and not _wwk['aus_puffer']   # am Puffer ist es geschaetzt, nicht voll angenommen: dort gilt die Reichweite
@@ -2138,8 +2258,7 @@ def ohne_app_lauf(h, an_q=None, bis=None):
         for _ in range(12):
             if kwh <= 1e-6 or T[0] <= unter + 0.05: break
             d = T[0] - rl; f = min(0.5, kwh / (c * d), 1.0); kwh -= f * c * d
-            for k in range(n - 1): T[k] += (T[k + 1] - T[k]) * f
-            T[n - 1] += (rl - T[n - 1]) * f
+            T[:] = [x + (y - x) * f for x, y in zip(T, T[1:] + [rl])]
         return kwh
     def rein(kwh, hub, zmax):
         for _ in range(12):
@@ -2147,8 +2266,7 @@ def ohne_app_lauf(h, an_q=None, bis=None):
             if kwh <= 1e-6 or t - u < 0.2: break
             f = min(0.5, kwh / (c * (t - u))); kwh -= f * c * (t - u); j = 0
             while j < n - 1 and T[j] >= t: j += 1
-            for k in range(n - 1, j, -1): T[k] += (T[k - 1] - T[k]) * f
-            T[j] += (t - T[j]) * f
+            T[j:] = [x + (y - x) * f for x, y in zip(T[j:], [t] + T[j:])]
     for i in range(N if bis is None else min(N, bis)):
         vl = h['vl'][i]; bw = T[0] - WW_ABSTAND_K if kombi else b
         if an_q is None:
@@ -2338,6 +2456,7 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
     # NETZ_SCHNELL_V1: dieselbe Rechnung wie bis V165 Zahl fuer Zahl, nur ohne doppelte Arbeit: Der erste Durchgang je Start sucht den Stopp und hoert dort auf, der zweite geht von da weiter statt von vorn.
     # Bis zum Stopp sehen beide denselben Block, und das Viertel des Stopps rechnet gleich, ob es zum Block zaehlt oder nicht. Was fuer alle Starts gilt, steht einmal davor
     _bz = P['holz_t_bezug_c']; _kk = P['holz_kwh_je_k']; _rl = P['rl_c']; _fv = P['rl_faktor_viertel']; _fr = P['rl_faktor_ruhe_viertel']; _bm = P['rl_bedarf_min_kwh']; _bd = R['bedarf']; _ur = E.get('_uruhe_q', ()); _gg = E.get('guetegrad'); _q = out['q']
+    _tl = _tq_liste(E, _q); _pa = P['wp_pel_a_w']; _pb = P['wp_pel_b_w_k']; _vi = P['wp_vorlauf_ueber_isg_k']; _c0 = P['wp_cop_min']; _c1 = P['wp_cop_max']   # KERN_SCHNELL_V1: wp_pel_kw und wp_cop stehen unten an Ort und Stelle, dieselben Ausdruecke
     _rp = [rmin] * N if not any(_ru) or out.get('_konto') else [min(rmin, ruhe_platz(_ru, mn, zu, k, pq)) for k in range(N)]   # RUHE_VOLL_V1
     def lauf(j, st, k0, ende, bis_k, halt):   # Puffer und WP je Viertel ab k0 (Block bis ende und die gesetzten Viertel), st = Stand davor und bisherige Viertel (puffer, an, aufnahme, waerme); halt: nur bis zum ersten Viertel ohne WP
         lv, u, an, n, sch, pu, aw, ae, aq = st
@@ -2346,7 +2465,7 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
             lk = lv - (h if h < lv else lv)
             _d = an and _dq[k] and lk < _dv   # RUHE_DURCH_V1: am vollen Puffer bis zur Ruhe weiter, gebucht wird nur, was noch hineinpasst
             if (k < ende or k in gesetzt) and not (_h0 and k == 0) and not _ru[k] and (lk < dk or _d) and not (an and n >= mn and u >= su and not _d) and (an or (u <= sr and dk - lk + sch >= _rp[k])) and not (_fe is not None and _fe[k] is not None and lk + _fe[k] > dk - rmin and (not an or n >= mn)):
-                pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, _gg, _tq(E, _q, k)), pq) * _vf[k]
+                pel = (_pa + _pb * u) / 1000.0 * DT_H; tv = u + _vi; x = tv - _tl[k]; x = _gg * (tv + 273.15) / (x if x > 1.0 else 1.0); x = pel * (_c0 if x < _c0 else _c1 if x > _c1 else x); th = (x if x < pq else pq) * _vf[k]
                 if _d and lk + th + z > dk: _x = min(1.0, max(0.02, (dk - lk - z) / th)); pel *= _x; th *= _x
                 x = min(sch, th); sch -= x; lv = lv + th - x + z; u += (th if not _un else min(th - x, max(0.0, th - x + z))) / ukk; an = True; n += 1
             else:
@@ -3766,7 +3885,7 @@ def mitschnitt(E, jetzt, out, ordner=None):
         os.makedirs(ordner, exist_ok=True)
         weg = []; E2 = {}
         for k, v in mitschnitt_namenlos(E).items():
-            if k in ('_ga_roh', '_ga_signal', '_ga_anpassen', '_ga_fahrten', '_ga_vor', '_auto_vorschau', 'evcc_autos', 'spaet_autos', '_evcc_j'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
+            if k in ('_ga_roh', '_ga_signal', '_ga_anpassen', '_ga_fahrten', '_ga_vor', '_ga_aus', '_auto_vorschau', 'evcc_autos', 'spaet_autos', '_evcc_j'): continue   # LADEZIEL_KOSTEN_V1: auch Ladeziele mit Uhrzeit und den Namen des Autos nicht; ohne die Fahrten rechnet vt_15 beim Nachstellen ohnehin nichts. FAHRTEN_BLEIBEN_V1: wann das Haus leer steht, gehoert in keine Datei zum Weitergeben
             try:
                 pickle.dumps(v); E2[k] = v
             except Exception:
@@ -3949,6 +4068,27 @@ def ziel(E, jetzt, o, wunsch):
 
 _PAR = None
 
+# KERN_SCHNELL_V1 (28.12.2026): Die Haelfte der Wuensche ergibt einen Plan, den es in derselben Suche schon gab: der Wunsch ist nur in Vierteln anders, in denen er nichts bewirkt (Nacht, Decke, Pause, Mindestlauf, kein Strom).
+# Zu jedem Ergebnis merkt sich die Suche deshalb, in welchen Vierteln er gewirkt hat (alle Durchgaenge, alle Szenarien). Stimmt ein neuer Wunsch genau dort ueberein, ist der Rechenweg derselbe und das Ergebnis auch.
+class _Gefragt:
+    """gefragte Viertel (Bits) -> {Wunsch in diesen Vierteln: Ergebnis}, je _Rechner einer (dieselben E und jetzt)"""
+    def __init__(self): self.d = {}
+    def hol(self, key):
+        w = _bits(k for k in range(len(key)) if key[k]) if self.d else 0
+        return next((t[w & m] for m, t in self.d.items() if w & m in t), None)
+    def merke(self, key, maske, erg): self.d.setdefault(maske, {})[_bits(k for k in range(len(key)) if key[k]) & maske] = erg
+
+def _wunsch_gefragt(E, jetzt, key, merk):
+    """-> (Ergebnis von _wunsch_rechnen, gefragte Viertel oder None, wirklich gerechnet?); merk = _Gefragt dieses Prozesses"""
+    if not KERN_SCHNELL or _VB is None: return _wunsch_rechnen(E, jetzt, key), None, True
+    erg = merk.hol(key)
+    if erg is not None: return erg, None, False
+    _VB['_gefragt'] = None
+    try: erg = _wunsch_rechnen(E, jetzt, key)
+    finally: maske = _VB.pop('_gefragt')
+    if maske is not None: merk.merke(key, maske, erg)   # None: der Kern lief gar nicht
+    return erg, maske, True
+
 def _wunsch_rechnen(E, jetzt, key):
     o = plane(E, jetzt, wunsch=list(key))
     if pruefe(E, o):
@@ -3957,15 +4097,15 @@ def _wunsch_rechnen(E, jetzt, key):
     return (False, s_, n_)
 
 def _arbeiter(conn):
-    """PLAN_SCHNELL_V1: Rechenprozess -- bekommt Listen von Wuenschen, schickt (verletzt, EUR, Starts) je Wunsch zurueck."""
+    """PLAN_SCHNELL_V1: Rechenprozess -- bekommt Listen von Wuenschen, schickt ((verletzt, EUR, Starts), gefragte Viertel, wirklich gerechnet?) je Wunsch zurueck."""
     try:
-        E, jetzt = _PAR
+        E, jetzt = _PAR; merk = _Gefragt()
         while True:
             auftrag = conn.recv()
             if auftrag is None:
                 break
             try:
-                conn.send(('OK', [_wunsch_rechnen(E, jetzt, k) for k in auftrag]))
+                conn.send(('OK', [_wunsch_gefragt(E, jetzt, k, merk) for k in auftrag]))
             except Exception as e:
                 conn.send(('FEHLER', ('%s: %s' % (type(e).__name__, e))[:160]))
     finally:
@@ -3975,7 +4115,7 @@ class _Rechner:
     """PLAN_SCHNELL_V1: k Rechenprozesse (fork) oder ohne (k <= 1). rechne(keys) -> Ergebnisse in derselben Reihenfolge."""
     def __init__(self, E, jetzt, k):
         global _PAR
-        self.E = E; self.jetzt = jetzt; self.k = k; self.p = []
+        self.E = E; self.jetzt = jetzt; self.k = k; self.p = []; self.merk = _Gefragt(); self.n = 0   # n = so viele Wuensche hat er wirklich gerechnet
         if k > 1:
             import multiprocessing as mp
             _PAR = (E, jetzt)
@@ -3987,7 +4127,10 @@ class _Rechner:
 
     def rechne(self, keys):
         if not self.p or len(keys) < 2:
-            return [_wunsch_rechnen(self.E, self.jetzt, k) for k in keys]
+            res = [_wunsch_gefragt(self.E, self.jetzt, k, self.merk) for k in keys]; self.n += sum(x[2] for x in res); return [x[0] for x in res]
+        da = [self.merk.hol(k) for k in keys]   # KERN_SCHNELL_V1: was ein anderer Prozess schon weiss
+        if any(x is not None for x in da):
+            neu = iter(self.rechne([k for k, x in zip(keys, da) if x is None])); return [next(neu) if x is None else x for x in da]
         teile = [keys[i::len(self.p)] for i in range(len(self.p))]
         for (pr, a), t in zip(self.p, teile):
             a.send(t)
@@ -3999,7 +4142,10 @@ class _Rechner:
             res.append(r_)
         out = [None] * len(keys)
         for j, r_ in enumerate(res):
-            out[j::len(self.p)] = r_
+            out[j::len(self.p)] = [x[0] for x in r_]
+            for k, (erg, maske, neu) in zip(teile[j], r_):
+                self.n += neu
+                if maske is not None: self.merk.merke(k, maske, erg)
         return out
 
     def zu(self):
@@ -4268,7 +4414,7 @@ def _optimiere(E, jetzt, t0):
         gesehen = {}   # PLAN_SCHNELL_V1: Wunsch -> (verletzt, EUR, Starts), je Lauf
         if galt is not None and galt[0] is not basis and w_alt is not None:
             gesehen[tuple(w_alt)] = (False, galt[1], galt[2])
-        runde = 0; knapp = False; je_s = None; zeit_r = 0.0; n_r = 0; feste = SUCHE_KNAPP_FEST   # SUCHE_KNAPP_V1: je_s = Sekunden je Bewertung: anfangs im schnellsten Stueck (ein Stocken des Rechners zaehlt nicht), danach im Mittel der Runde davor
+        runde = 0; knapp = False; je_s = None; zeit_r = 0.0; n_r = 0; _t1 = None; feste = SUCHE_KNAPP_FEST   # SUCHE_KNAPP_V1: je_s = Sekunden je Bewertung: anfangs nach dem schnellsten Stueck (ein Stocken des Rechners zaehlt nicht), danach im Mittel der Runde davor
         while _steuerbar:   # OPT_STANDORT_V1
             if rechner is None:
                 rechner = _Rechner(E, jetzt, opt_kerne()); schnell = {'kerne': max(1, len(rechner.p)), 'wiederholt': 0}
@@ -4299,17 +4445,21 @@ def _optimiere(E, jetzt, t0):
                 zahl_knapp = knapp
                 neu.sort(key=lambda z_: z_[0])   # nur die Reihenfolge des Rechnens; gewaehlt wird unten in der Reihenfolge der Liste
             voll = len(neu) > rest; neu = [key for _rg, key in neu[:max(0, rest)]]
-            blk = max(8, 4 * schnell['kerne'])
+            blk = max(8, 4 * schnell['kerne']); _n0 = rechner.n
             for b0 in range(0, len(neu), blk):
                 if time.time() - t0 > max_s:
                     voll = True
                     break
-                stueck = neu[b0:b0 + blk]; _tb = time.time()
+                stueck = neu[b0:b0 + blk]; _rn = rechner.n; _tb = time.time()
                 for key, r_ in zip(stueck, rechner.rechne(stueck)):
                     gesehen[key] = r_
                 n_eval += len(stueck); _tb = time.time() - _tb; zeit_r += _tb; n_r += len(stueck)
                 if SUCHE_KNAPP and feste is None and runde == 1 and b0 < SUCHE_KNAPP_AB:   # erst jetzt ist bekannt, wie schnell dieser Rechner ist
-                    _tb /= len(stueck); je_s = _tb if je_s is None else min(je_s, _tb); knapp = zahl_knapp or zeit_knapp()
+                    if KERN_SCHNELL:   # bekannte Wuensche kosten nichts und sagen nichts ueber den Rechner: Sekunden je gerechnetem Wunsch im schnellsten Stueck (_t1) mal dem Anteil, der zu rechnen war
+                        if rechner.n > _rn: _tb /= rechner.n - _rn; _t1 = _tb if _t1 is None else min(_t1, _tb)
+                        if _t1 is not None: je_s = _t1 * (rechner.n - _n0) / n_r
+                    else: _tb /= len(stueck); je_s = _tb if je_s is None else min(je_s, _tb)
+                    knapp = zahl_knapp or zeit_knapp()
                 if knapp and b0 + blk >= SUCHE_KNAPP_AB:
                     schnell.setdefault('knapp', runde)
                     if any(not gesehen[k_][0] and gesehen[k_][1] <= sb - max(SUCHE_KNAPP_EUR, P['opt_min_gewinn_eur']) for k_ in neu[:b0 + blk]):

@@ -44,6 +44,8 @@ Eingang `haus` (alle Reihen haben die Laenge K, eine Zahl gilt fuer jeden Schrit
                   die nur voll oder gar nicht laedt, zieht mehr, als der Speicher gibt; der Rest kommt aus dem Netz
                   immer_kw: solange es steckt und nicht voll ist (immer_bis_kwh, sonst max_kwh), laedt es wenigstens so; in den ersten immer_fein Schritten genau, danach genaehert (je voller, desto weniger);
                   akku_fest: kWh je Schritt, die dabei zusaetzlich zu akku_anteil aus Stromspeichern kommen duerfen
+  fahrplaene      [{name, plaene: [{last_kwh: [kWh je Schritt], ct}]}]   FAHRPLAN_V1: ein Verbraucher mit eigener Rechnung (Regler, Frist, Temperatur): genau einer seiner fertigen Plaene gilt.
+                  ct = was dieser Plan ausser dem Strom kostet (Starts, zu kalt, Rest am Ende). Woher die Plaene kommen: loese_mit()
 """
 import math
 import os
@@ -372,22 +374,37 @@ def baue(haus):
         f = m.neu(0, INF, a.get('fehlt_ct', 60.0)); m.zeile(a['bedarf_kwh'], a['bedarf_kwh'], [(x, 1.0) for x in p] + [(f, 1.0)])
         g['autos'].append(dict(name=a['name'], p=p, on=on, fehlt=f))
 
+    # ---- Fahrplaene: der Verbraucher rechnet selbst, hier wird gewaehlt
+    g['fahrplaene'] = []
+    for a in haus.get('fahrplaene') or ():
+        z = []; hat = {}
+        for p in a['plaene']:
+            L = _reihe(p['last_kwh'], K); x = m.neu(0, 1, p.get('ct', 0.0), len(a['plaene']) > 1); z.append(x)
+            for k in range(K):
+                if L[k] > 1e-9: bus[k].append((x, -L[k])); zug[k].append((x, L[k])); nimmt[k].append((x, L[k])); hat[k] = max(hat.get(k, 0.0), L[k])
+        for k, e_ in hat.items(): wer[k][('f', len(g['fahrplaene']))] = e_
+        g['fahrplaene'].append(dict(name=a['name'], z=z, zeile=len(m.zeilen))); m.zeile(1, 1, [(x, 1.0) for x in z])
+
     # ---- zusammensetzen
     for W in warm.values():
         for r, gl in W['bil']: m.zeile(r, r, gl)
+    g['preis_zeilen'] = [[(len(m.zeilen) + k, 1.0)] for k in range(K)]   # FAHRPLAN_V1: [(Zeile, Vorzeichen)] je Schritt, in denen eine kWh mehr Last steht; ihre Schattenpreise zusammen sind der Preis dieser kWh
     for k in range(K): m.zeile(-netto[k], -netto[k], bus[k])
     for x, k, not_ in ohne_netz:   # laeuft der Erzeuger, kommt nichts aus dem Netz -- auch nicht fuer den Haushalt (die Steuerung misst am Zaehler)
         M = max(0.0, -netto[k]) + sum(p for _x, p in zug[k]) + sum(a['max_kw'] * dt[k] for a in haus.get('autos') or ()) + sum(max(_reihe(b['laden_kw'], K)) * dt[k] for b in haus.get('stromspeicher') or ()); m.hi[imp[k]] = min(m.hi[imp[k]], max(M, 1e-3))
         m.zeile(-INF, m.hi[imp[k]], [(imp[k], 1.0), (x, m.hi[imp[k]])] + ([(m.neu(0, INF, not_), -1.0)] if not_ else []))
     if g['stromspeicher']:   # was Speicher abgeben, geht ins Haus: nie in einen anderen Speicher, nie ins Netz
         for k in range(K):
+            g['preis_zeilen'][k].append((len(m.zeilen), 1.0))
             m.zeile(-INF, max(0.0, -netto[k], sum(m.lo[b['ent'][k]] for b in g['stromspeicher'])) + dazu[k], [(b['ent'][k], 1.0) for b in g['stromspeicher']] + [(j, -a) for j, a in nimmt[k]])
     nur_sonne = [b for b in g['stromspeicher'] if not b['netzladen']]
     g['rest'] = []   # [(Spalte, Ueberschuss, [(an-Spalte, Aufnahme)])]: 1 = nach den laufenden Verbrauchern ist noch Sonne uebrig
     if nur_sonne:   # ohne Netzladen laden alle Speicher zusammen nur, was nach Haushalt und laufenden Geraeten uebrig ist; was aus dem Netz kommt, zaehlt extra
         for k in range(K):
             lad = [(b['lad'][k], 1.0) for b in nur_sonne] + [(b['nl'][k], -1.0) for b in nur_sonne if b['nl']]
-            if ueber[k] <= 1e-9 or sum(min(p, ueber[k]) for p in wer[k].values()) <= ueber[k] + 1e-9: m.zeile(-INF, ueber[k], lad + [(x, min(p, ueber[k])) for x, p in zug[k]]); continue
+            einer = ueber[k] <= 1e-9 or sum(min(p, ueber[k]) for p in wer[k].values()) <= ueber[k] + 1e-9
+            if ueber[k] > 1e-9: g['preis_zeilen'][k].append((len(m.zeilen) + (0 if einer else 1), -1.0))
+            if einer: m.zeile(-INF, ueber[k], lad + [(x, min(p, ueber[k])) for x, p in zug[k]]); continue
             y = m.neu(0, 1, 0.0, True); M = sum(wer[k].values()); g['rest'].append((y, ueber[k], list(zug[k])))   # mehrere zugleich nehmen mehr als die Sonne gibt: dann bleibt nichts, nicht weniger als nichts
             m.zeile(-INF, 0, lad + [(y, -ueber[k])]); m.zeile(-INF, ueber[k] + M, lad + [(x, p) for x, p in zug[k]] + [(y, M)])
         for k, y in g['kauf'].items():   # ZAEHLER_AKKU_V1: bezieht das Haus gerade, ist keine Sonne uebrig; ein Speicher, der nur Ueberschuss laedt, laedt dann nicht (sonst wartet das Auto auf eine Stunde, in der angeblich beide zugleich aus dem Netz laden)
@@ -417,9 +434,10 @@ ZEIT_UM = 'Time limit reached'   # so nennt es HiGHS
 class Rechner:
     """Die Aufgabe im Loeser, um sie mit geaenderten Grenzen noch einmal zu rechnen (was kostet die andere Entscheidung, Luecken schliessen). Wirft; loese() faengt."""
 
-    def __init__(self, haus, zeit_s=20.0, luecke=0.002, luecke_ct=0.5, kerne=1):
+    def __init__(self, haus, zeit_s=20.0, luecke=0.002, luecke_ct=0.5, kerne=1, ganzzahlig=True):
         highspy, np = _paket(); self.hs, self.zeit_s, self.luecke_ct, t0 = highspy, float(zeit_s), float(luecke_ct), time.time()
         m, g = baue(haus); self.m, self.g = m, g; n = len(m.c); z = m.zeilen
+        if not ganzzahlig: m.ganz = [False] * n
         lp = highspy.HighsLp(); lp.num_col_ = n; lp.num_row_ = len(z); lp.col_cost_ = np.array(m.c); lp.col_lower_ = np.array(m.lo); lp.col_upper_ = np.array(m.hi)
         lp.row_lower_ = np.array([r[0] for r in z]); lp.row_upper_ = np.array([r[1] for r in z]); st = [0]; ix = []; va = []
         for _l, _h, gl in z: ix += gl.keys(); va += gl.values(); st.append(len(ix))
@@ -480,6 +498,11 @@ class Rechner:
         for j in ganz: frei(j)
         if arbeit: self.h.cbMipInterrupt.unsubscribe(halt)
         h.setOptionValue('time_limit', self.zeit_s); o['uhr'] = uhr; o['stuecke'] = gerechnet; o['zeit_s'] = round(time.time() - t0, 3); return o
+
+    def preise(self, unten=False):
+        """unten: vorsichtig gerechnet, nie mehr, als eine kWh wirklich kostet (fuer die Schranke): ohne den Teil, der nur gilt, solange die Sonne fuer das Geraet reicht. FAHRPLAN_V1, nach rechne() ohne ganze Zahlen (fest() oder ganzzahlig=False) -> ([ct je kWh mehr Last je Schritt], {Fahrplan: was sein jetziger Plan kostet}): was Netz, Sonne und Speicher zusammen dafuer verlangen"""
+        d = self.h.getSolution().row_dual
+        return [sum(v * d[z] for z, v in L if not unten or v > 0) for L in self.g['preis_zeilen']], {a['name']: d[a['zeile']] for a in self.g['fahrplaene']}
 
     def grenze(self, j, lo, hi):
         self.h.changeColBounds(int(j), float(lo), float(hi)); self.m.lo[j], self.m.hi[j] = lo, hi
@@ -542,6 +565,74 @@ def loese(haus, zeit_s=20.0, luecke=0.002, luecke_ct=0.5, kerne=1, start=None, p
         return o
     except Exception as e:
         return {'status': 'FEHLER: %s: %s' % (type(e).__name__, e), 'zeit_s': round(time.time() - t0, 3), 'fassung': FASSUNG}
+
+
+def loese_mit(haus, geber, zeit_s=6.0, luecke=1e-4, luecke_ct=0.05, runden=12, nach=8, wahl=4, uhr=time.time, schranke=False):
+    """FAHRPLAN_V1: Verbraucher mitrechnen, die ihre eigene Rechnung haben (Warmwasser, Heizung mit Regler, alles, was sich nicht in wenige gerade Zeilen fassen laesst).
+    geber = [{'name', 'plan': der Plan, wie er ohne diese Rechnung waere {last_kwh, ct, ...}, 'antwort': f([ct je kWh je Schritt]) -> der guenstigste eigene Plan zu diesen Preisen {last_kwh, ct, ...} oder None}].
+    Hin und her: Das Haus nennt Preise (was eine kWh in jedem Schritt wirklich kostet, mit Akku, Sonne und allen anderen), jeder Verbraucher antwortet mit seinem besten Plan dazu, und mit den neuen Plaenen
+    zusammen rechnet das Haus neue Preise, bis keiner mehr etwas Besseres hat (runden). Dann gilt je Verbraucher genau ein Plan: der beste von allen, und von dort aus noch einmal hin und her mit den Preisen
+    genau bei dieser Wahl (nach). Zuletzt rechnet der Loeser alles zusammen, je Verbraucher mit seinen besten Plaenen (wahl). Der Plan von heute ist immer dabei: Das Ergebnis ist nach dieser Rechnung nie teurer.
+    -> wie loese(), dazu 'fahrplaene' {Name: der gewaehlte Plan}, 'heute_ct' (alle bei ihrem Plan von heute), 'heute' (diese Loesung, wenn eine andere gewaehlt ist), 'runden', 'plaene' (wie viele zur Wahl standen), 'geber_fehler' {Name: Grund} (wer keine Antwort geben konnte).
+    schranke: dazu 'unten_ct' -- billiger geht es mit keinem Plan, auch mit keinem, den hier niemand vorschlug (nur zum Pruefen, kostet eine Runde mehr; -INF, wenn ein Verbraucher zu diesen Preisen nichts vorschlaegt). Wirft nie."""
+    t0 = uhr(); P = {a['name']: [a['plan']] for a in geber}; f = {a['name']: a['antwort'] for a in geber}; n = 0; kaputt = {}; rest = lambda: zeit_s - (uhr() - t0)
+    mit = lambda W=None: dict(haus, fahrplaene=[{'name': k, 'plaene': v if W is None else [v[j] for j in W[k]]} for k, v in P.items()])
+
+    def fragen(r, W=None):
+        """-> True, wenn einer zu diesen Preisen einen Plan hat, der billiger ist als der Mix, bei Wahl W als sein gewaehlter"""
+        pr, jetzt = r.preise(); neu = False
+        if W is not None: jetzt = {k: P[k][v[0]]['ct'] + sum(a * b for a, b in zip(pr, P[k][v[0]]['last_kwh'])) for k, v in W.items()}
+        for k in P:
+            if rest() <= 0: break
+            if k in kaputt: continue
+            try: p = f[k](pr)
+            except Exception as e: kaputt[k] = '%s: %s' % (type(e).__name__, e); continue   # der eine behaelt, was er hat, die anderen verhandeln weiter
+            if p is not None and p['ct'] + sum(a * b for a, b in zip(pr, p['last_kwh'])) < jetzt[k] - luecke_ct and all(p['last_kwh'] != q['last_kwh'] for q in P[k]): P[k].append(p); neu = True
+        return neu
+
+    def bester(r, W, o):
+        """je Verbraucher der beste eigene Plan, waehrend die anderen bei ihrer Wahl bleiben -> {Name: [Nummern, der beste zuerst]}; r steht danach auf der Wahl. Die angemeldeten Geraete starten wie in o"""
+        z = {a['name']: a['z'] for a in r.g['fahrplaene']}
+        for a, b in zip(r.g['geraete'], o['rechner'].g['geraete']):
+            for (_k, y), (_l, x) in zip(a['z'], b['z']): v = float(round(o['x'][x])); r.grenze(y, v, v)
+        def nur(k, j):
+            for i, y in enumerate(z[k]): v = 1.0 if i == j else 0.0; r.grenze(y, v, v)
+        for k in W: nur(k, W[k][0])
+        R = dict(W); alt = None
+        while alt != {k: v[0] for k, v in R.items()} and rest() > 0:
+            alt = {k: v[0] for k, v in R.items()}
+            for k in W:
+                ct = {}
+                for j in range(len(P[k])):
+                    if rest() <= 0 and ct: break
+                    nur(k, j); a = r.rechne(); ct[j] = a['ct'] if a['status'] == 'OK' else INF
+                L = sorted(ct, key=lambda j: (ct[j], j)); h = R[k][0]
+                if ct.get(h, INF) <= ct[L[0]] + 1e-6: L.remove(h) if h in L else None; L.insert(0, h)   # bei Gleichstand bleibt es
+                R[k] = L; nur(k, L[0])
+            if len(W) == 1: break
+        r.rechne(); return R
+    try:
+        o = loese(mit(), max(0.5, rest()), luecke, luecke_ct)
+        if o['status'] != 'OK': return o
+        heute = o['ct']; erst = o; W = {k: [0] for k in P}; o['rechner'].fest(o['x']); a = o['rechner'].rechne(); weiter = a['status'] == 'OK' and fragen(o['rechner'], W)
+        while weiter and n < runden and rest() > 0:   # die Rechnung ohne ganze Zahlen dauert Millisekunden: sie sammelt die Plaene, die zusammen passen
+            r = Rechner(mit(), max(0.5, rest()), luecke, luecke_ct, ganzzahlig=False); n += 1
+            weiter = r.rechne()['status'] == 'OK' and fragen(r)
+        for _ in range(nach if any(len(v) > 1 for v in P.values()) else 0):
+            if rest() <= 0: break
+            r = Rechner(mit(), max(0.5, rest()), luecke, luecke_ct, ganzzahlig=False); n += 1; W = bester(r, W, o)
+            if rest() <= 0 or not fragen(r, W): break
+        w = {k: 0 for k in P}
+        if any(v != [0] for v in W.values()):
+            W = {k: v[:wahl if haus.get('geraete') or len(P) > 1 else 1] for k, v in W.items()}; b = loese(mit(W), max(0.5, rest()), luecke, luecke_ct)
+            if b['status'] == 'OK' and b['ct'] < o['ct'] - 1e-6: o = b; w = {a['name']: W[a['name']][next((j for j, y in enumerate(a['z']) if o['x'][y] > 0.5), 0)] for a in o['rechner'].g['fahrplaene']}
+        if schranke:
+            r = Rechner(mit(), 60.0, luecke, luecke_ct, ganzzahlig=False); u = r.rechne()['ct']; pr, jetzt = r.preise(unten=True)
+            for k in P: p = f[k](pr); u += -INF if p is None else min(0.0, p['ct'] + sum(a * b for a, b in zip(pr, p['last_kwh'])) - jetzt[k])
+            o['unten_ct'] = u
+        o.update(fahrplaene={k: P[k][j] for k, j in w.items()}, heute_ct=heute, heute=None if o is erst else erst, runden=n, plaene={k: len(v) for k, v in P.items()}, geber_fehler=kaputt, zeit_s=round(uhr() - t0, 3)); return o
+    except Exception as e:
+        return {'status': 'FEHLER: %s: %s' % (type(e).__name__, e), 'zeit_s': round(uhr() - t0, 3), 'fassung': FASSUNG}
 
 
 def ausgabe(g, x):

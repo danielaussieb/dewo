@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V29'   # V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V30'   # V30 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1. V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -958,6 +958,10 @@ def waerme_bauart(g):   # STROMHEIZUNG_V1: 'speicher' | 'raum' | 'boiler' (WARMW
     return w.get('bauart') if STROMHEIZUNG and isinstance(w, dict) and w.get('bauart') in ('speicher', 'raum') else None
 
 
+def freigabe_nur(g):   # HEIZSTAB_FREIGABE_V1 (Paket 67): ein Heizstab, den der Wechselrichter regelt: die App gibt ihn nur frei oder sperrt ihn
+    return (g or {}).get('vorlage') == 'heizstab_freigabe' and normal_an(g)
+
+
 def _boiler(g, werte, wort, az, zn, ids, t, teile):
     """WARMWASSER_PLAN_V1: der Schalter vor einem Elektroboiler -> (Kontakte an, Grund). Gesperrt wird nur mit frischer Temperatur und nur, solange das Wasser waermer ist, als es mit dem
     eigenen Regler je wuerde (basis/warmwasser.py untergrenze). Darunter heizt er bis eigen_c, ohne auf den Plan zu warten. Aendert zn."""
@@ -1230,6 +1234,8 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             return ende([], 'keine Freigabe der Stufe gern')
     elif art == 'absicht' and waerme_bauart(g) == 'speicher':   # STROMHEIZUNG_V1: aus kam oben; sonst laedt er, gern nennt nur den Grund
         return ende(ids, 'Speicherheizung laedt nach Plan' if wort in ('gern', 'vorladen') else 'Speicherheizung bleibt an')
+    elif freigabe_nur(g):   # HEIZSTAB_FREIGABE_V1: aus kam oben; wie viel er nimmt, regelt der Wechselrichter
+        return ende(ids, 'darf heizen, der Wechselrichter regelt')
     elif art in ('ueberschuss', None) or (FRIST and art == 'frist') or art == 'absicht' and wasser_block(g) is not None:   # FRIST_V1 (Verteiler V147): die Aufgabe mit Frist folgt dem Wort des Plans (gern an, aus aus)
         if immer:
             quelle = 'noetig'
@@ -3308,7 +3314,7 @@ class GeraetTeil(object):
                         self._selbst_aus(kz, lc, hin, k['id'])
                     for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis', 'lauf_start'):
                         kz.pop(x, None)
-                    if (g == nn and st == no and hm is not None and waerme_bauart(self.g)   # STROMHEIZUNG_V1: jemand hat unser Heizen/Sperren zurueckgenommen -- das gilt hand_min
+                    if (g == nn and st == no and hm is not None and (waerme_bauart(self.g) or freigabe_nur(self.g))   # STROMHEIZUNG_V1, HEIZSTAB_FREIGABE_V1: jemand hat unser Heizen/Sperren zurueckgenommen -- das gilt hand_min
                             and bis_ is not None and t <= bis_ - self.ablauf_s() + WAERME_LUECKE_S):   # sonst schaltete die App nach einer Minute zurueck; nach einer Laufluecke nicht
                         kz['hand_seit'], kz['hand'] = t, '%s steht auf %s, zuletzt geschrieben %s' % (k['entity'], st, g)
                     elif st == nn:   # HAND_KONTAKT_V1
@@ -3327,7 +3333,7 @@ class GeraetTeil(object):
                     hin.append('%s: Hand vorbei' % k['id'])
                     kz.pop('hand_seit', None)
                     kz.pop('hand', None)
-                    if st == nn and self.uebernahme and (waerme_bauart(self.g) or bezug_zaehlt(((self.g.get('woraus') or {}).get('gern') or {}).get('ueberschuss'))):   # HAND_ENDE_V1 (V12, Zweitpruefer): was noch
+                    if st == nn and self.uebernahme and (waerme_bauart(self.g) or freigabe_nur(self.g) or bezug_zaehlt(((self.g.get('woraus') or {}).get('gern') or {}).get('ueberschuss'))):   # HAND_ENDE_V1 (V12, Zweitpruefer): was noch
                         kz['geschrieben'], kz['bis'] = st, t + self.ablauf_s()   # laeuft, gilt ab jetzt als unseres -- sonst waere derselbe Wert im naechsten Lauf wieder Hand
                         kz.setdefault('lauf_start', hs)
                 else:
@@ -6493,7 +6499,7 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
             zl = rahmen.soll_aus_absicht(dict(a, stellwege={name: dict(s_, status='OK')}), name, t)[0]
     dev.plan_kaputt = ist_empfehlung(g) and isinstance(a, dict) and str(((a.get('stellwege') or {}).get(name) or {}).get('status')).startswith('FEHLER')   # EMPFEHLUNG_PLAN_V1
     dev._zeile = zl.get('ab') if zl and not waerme_bauart(g) else None   # STROMHEIZUNG_V1: ohne Zeilen-Sperre -- eine Zeile gilt dort Stunden, das Haus wuerde kalt
-    dev.fehlt_normal = bool(waerme_bauart(g)) or nur_ueberschuss(g)   # STROMHEIZUNG_V1: fehlt sie im Plan, gilt sie wie ohne Plan; AUCH_OHNE_PLAN_V1 ebenso, sonst liefe es ohne Sonne weiter
+    dev.fehlt_normal = bool(waerme_bauart(g)) or nur_ueberschuss(g) or freigabe_nur(g)   # STROMHEIZUNG_V1: fehlt sie im Plan, gilt sie wie ohne Plan; AUCH_OHNE_PLAN_V1 ebenso, sonst liefe es ohne Sonne weiter
     dev.umfeld = umfeld_bauen(geraete if geraete is not None else [g], absicht_roh(ap, t), t.timestamp())
     dev.uebernahme = _darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     dev.anschluss = anschluss_lage(ha, anlage_mod, t) if dev.uebernahme else None   # ANSCHLUSS_LAST_V1
@@ -9599,10 +9605,11 @@ def _selbsttest_stromheizung(chk, tmp, mo):   # STROMHEIZUNG_V1: Nachtspeicher u
                 rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': rahmen.iso(jetzt_)})
                 if wort:
                     ab = T0 - dt.timedelta(hours=1) if ab_fest else jetzt_ - dt.timedelta(minutes=1)
-                    z_ = {'ab': rahmen.iso(ab), 'bis': rahmen.iso(jetzt_ + dt.timedelta(minutes=30)), 'wort': wort, 'zusatz': dict(zus, **(dazu or {})), 'grund': {'text': 'test'}}
+                    zu_ = {} if self.g.get('vorlage') else zus
+                    z_ = {'ab': rahmen.iso(ab), 'bis': rahmen.iso(jetzt_ + dt.timedelta(minutes=30)), 'wort': wort, 'zusatz': dict(zu_, **(dazu or {})), 'grund': {'text': 'test'}}
                     st_ = jetzt_ - dt.timedelta(hours=9) if plan_alt else jetzt_
                     rahmen.atomar(self.ap, {'fassung': rahmen.ABSICHT_FASSUNG, 'verteiler': 'TEST', 'stand': rahmen.iso(st_), 'status': 'OK', 'plan_status': 'OK',
-                                            'stellwege': {'ding_x' if fehlt else self.n: {'platz': None, 'status': 'OK', 'zeilen': [z_], 'zusatz': dict(zus, rang=20)}}})
+                                            'stellwege': {'ding_x' if fehlt else self.n: {'platz': None, 'status': 'OK', 'zeilen': [z_], 'zusatz': dict(zu_, rang=20)}}})
                 elif os.path.exists(self.ap):
                     os.remove(self.ap)
                 self.teil = teil_neu(self.h, self.g, self.n, uhr=self.h.uhr, schlaf=lambda s_: None, mono=self.h.uhr, motor_ordner=mo)
@@ -9617,6 +9624,20 @@ def _selbsttest_stromheizung(chk, tmp, mo):   # STROMHEIZUNG_V1: Nachtspeicher u
     globals()['motor_scharf_grund'] = lambda n, wp=False: scharf_.get('grund')
     globals()['motor_sofort'] = lambda n, wp=False: bool(scharf_.get('grund'))
     try:
+        GF = dict(kopf, vorlage='heizstab_freigabe', id='hs', name='Heizstab', stellweg='ding_hs', rang=99, leistung={'art': 'fest', 'w': 3000, 'messung': None}, ziel={'art': 'absicht'},   # HEIZSTAB_FREIGABE_V1
+                  schalten={'art': 'schalter', 'normal': 'an', 'profil': None, 'kontakte': [{'id': 'heizstab', 'entity': 'switch.hs', 'ziel': None}]},
+                  woraus={'noetig': {'immer': True, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': []}, 'budget': None}, schutz=dict(sz, min_lauf_min=15, pause_min=15, hand_min=240))
+        w = Welt(GF, switch__hs='on')
+        r_ = [w.lauf('gern', 3), w.k['grund'], w.lauf('aus'), w.k['stellt_hier'], w.lauf('aus', 20), w.lauf('gern', 1), w.lauf('aus', 1), w.lauf('aus', 20)]
+        chk('HF1 Heizstab freigeben: gern laesst ihn an, aus sperrt, gern gibt gleich wieder frei; die naechste Sperre wartet den Mindestlauf ab (%s)' % r_,
+            r_ == ['1', 'darf heizen, der Wechselrichter regelt', '0', {'switch.hs': 'off'}, '0', '1', '1', '0'])
+        r_ = [w.lauf(None, 1), w.lauf('gern', 30), w.lauf('aus'), w.lauf('aus', 1, plan_alt=True), w.lauf('gern', 30), w.lauf('aus'), w.lauf('aus', 1, fehlt=True)]
+        chk('HF2 Heizstab freigeben: ohne Plan, mit altem Plan und wenn er im Plan fehlt -> frei (%s)' % r_, r_ == ['1', '1', '0', '1', '1', '0', '1'])
+        w = Welt(GF, switch__hs='on'); w.lauf('aus', 3); w.h.setze('switch.hs', 'on'); r_ = [w.lauf('aus', 200), w.k['grund'], w.lauf('aus', 60)]
+        chk('HF3 Heizstab freigeben: von Hand freigegeben gilt vier Stunden (%s)' % r_, r_[0] == '1' and 'Hand' in r_[1] and r_[2] == '0')
+        w = Welt(GF, switch__hs='on'); w.lauf('aus', 5); scharf_['grund'] = 'Not-Aus'; r_ = w.lauf('aus'); scharf_.clear()
+        chk('HF4 Heizstab freigeben: Not-Aus gibt ihn frei (%s)' % w.k['status'], r_ == '1')
+        chk('HF5 freigabe_nur trifft weder Nachtspeicher noch Boiler noch einen gewoehnlichen Schalter', [freigabe_nur(x_) for x_ in (GF, GN, GR, dict(GF, vorlage='elektroboiler'), dict(GF, schalten=dict(GF['schalten'], normal='aus')), {}, None)] == [True] + [False] * 6)
         w = Welt(GN, switch__ns_a='on', switch__ns_b='on')
         r_ = [w.lauf('frei', 12), w.lauf('aus'), w.k['stellt_hier'], w.lauf('gern', 1), w.k['grund'], w.lauf('aus', 15), w.lauf('frei')]
         chk('SH1 Nachtspeicher: frei an, aus schaltet beide Schalter ab, gern und frei wieder an, Zusaetze des Plans gelten als Auskunft (%s)' % r_,
@@ -13192,7 +13213,10 @@ MUTANTEN = [
     (" and m.get('marke') == fs_echt_marke(g)", "", 'FS_ECHT_V1: gilt auch nach dem Tausch des Geraets'),
     ('return f(name) if callable(f) else ha', 'return ha', 'ABSENDER_V1: der Treiber nennt sich nicht'),
     (' and wert not in FS_NIE else None', ' else None', 'START_NIE_V1: Pflege-Programm nie, auch wenn es in der Liste steht'),
-    ('(waerme_bauart(self.g) or bezug_zaehlt(((self', '(bezug_zaehlt(((self', 'STROMHEIZUNG_V1: endlose Hand'),
+    ('hm is not None and (waerme_bauart(self.g) or freigabe_nur(self.g))   # STROM', 'hm is not None and waerme_bauart(self.g)   # STROM', 'HEIZSTAB_FREIGABE_V1: Freigeben von Hand gilt nicht'),
+    (' or freigabe_nur(g)   # STROM', '   # STROM', 'HEIZSTAB_FREIGABE_V1: fehlt im Plan -> bleibt gesperrt'),
+    ("    elif freigabe_nur(g):   # HEIZ", "    elif False:   # HEIZ", 'HEIZSTAB_FREIGABE_V1: ohne eigene Regel'),
+    ('(waerme_bauart(self.g) or freigabe_nur(self.g) or bezug_zaehlt(((self', '(bezug_zaehlt(((self', 'STROMHEIZUNG_V1: endlose Hand'),
     ("    vor = (lambda x, r_: (r_, str(x.get('id'))) < (rang, str(g.get('id')))) if netto else", "    vor = (lambda x, r_: r_ < rang) if netto else", 'GLEICHER_RANG_V1: beide nehmen denselben Ueberschuss'),
     ("    return ge.get('absicht') is False and bezug_zaehlt(ge.get('ueberschuss'))", "    return False", 'AUCH_OHNE_PLAN_V1: laeuft nie'),
     ("    return ge.get('absicht') is False and bezug_zaehlt(ge.get('ueberschuss'))", "    return True", 'AUCH_OHNE_PLAN_V1: laeuft gegen den Plan'),
@@ -13245,7 +13269,7 @@ MUTANTEN = [
     ("    dev.fehlt_normal = bool(waerme_bauart(g)) or", "    dev.fehlt_normal = False or", 'STROMHEIZUNG_V1: fehlt im Plan -> bleibt stehen'),
     ("            elif waerme_bauart(self.g) == 'raum' and st_.startswith('ABGELEHNT'):", "            elif False:", 'STROMHEIZUNG_V1: abgelehnt -> bleibt an'),
     ("        return ende(ids, 'Speicherheizung laedt nach Plan'", "        return ende([], 'Speicherheizung laedt nach Plan'", 'STROMHEIZUNG_V1: Nachtspeicher aus statt an'),
-    ('                    if (g == nn and st == no and hm is not None and waerme_bauart(self.g) ', '                    if (False and waerme_bauart(self.g) ', 'STROMHEIZUNG_V1: Zuruecknehmen von Hand gilt nicht'),
+    ('                    if (g == nn and st == no and hm is not None and (waerme_bauart(self.g) or freigabe_nur(self.g)) ', '                    if (False and (waerme_bauart(self.g) or freigabe_nur(self.g)) ', 'STROMHEIZUNG_V1: Zuruecknehmen von Hand gilt nicht'),
     ('bis_ is not None and t <= bis_ - self.ablauf_s() + WAERME_LUECKE_S):', 'bis_ is not None):', 'STROMHEIZUNG_V1: der Schutz in HA gilt als Hand'),
     ("zl.get('ab') if zl and not waerme_bauart(g) else None", "zl.get('ab') if zl else None", 'STROMHEIZUNG_V1: Zeilen-Sperre laesst das Haus kalt'),
     ("elif art == 'absicht' and waerme_bauart(g) == 'speicher':", "elif art == 'absicht':", 'STROMHEIZUNG_V1: ziel absicht an jedem Schalter'),
@@ -13333,7 +13357,7 @@ MUTANTEN = [
     ('        if e not in LS_EINHEITEN:', '        if False:', 'LEISTUNG_V1: fremde Einheit stellt nie'),
     ("{'W': 1.0, 'kW': 0.001, '%': 100.0 / mx}[e]", "{'W': 1.0, 'kW': 1.0, '%': 100.0 / mx}[e]", 'LEISTUNG_V1: kW'),
     ("        if gw is not None and abs(ist - gw) > tol and kz.get('geschrieben') == 'on'", "        if False and kz.get('geschrieben') == 'on'", 'LEISTUNG_V1: fremder Wert ist Hand'),
-    ("                    if st == nn and self.uebernahme and (waerme_bauart(self.g) or bezug_zaehlt(", "                    if False and (waerme_bauart(self.g) or bezug_zaehlt(", 'HAND_ENDE_V1: danach nicht gleich wieder Hand'),
+    ("                    if st == nn and self.uebernahme and (waerme_bauart(self.g) or freigabe_nur(self.g) or bezug_zaehlt(", "                    if False and (waerme_bauart(self.g) or bezug_zaehlt(", 'HAND_ENDE_V1: danach nicht gleich wieder Hand'),
     ("(eigen or (neu_ and self.uebernahme and not kz.get('geschrieben')))", "(eigen)", 'LEISTUNG_V1: Zustand verloren'),
     ("(eigen or (neu_ and self.uebernahme and not kz.get('geschrieben')))", "(eigen or neu_)", 'LEISTUNG_V1: ohne Freigabe nie unserer'),
     ("        eigen = self.uebernahme and ist is not None and ist > 0.5 and any(", "        eigen = False and any(", 'LEISTUNG_V1: spaet gemeldete eigene Werte'),

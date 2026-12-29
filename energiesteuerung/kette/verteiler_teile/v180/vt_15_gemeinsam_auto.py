@@ -59,13 +59,13 @@ def ga_ziele(v, jetzt, tage=8):
     return sorted(z for z in Z if z[0] > jetzt)
 
 
-def ga_lesen(j, jetzt):
-    """evcc /api/state -> [je Auto-Ladepunkt: nr, titel, ladung (wie V29), min_soc, ziele, plan_an, preis_eur]. Wirft nie; Unlesbares fehlt."""
+def ga_lesen(j, jetzt, aus=False):
+    """aus: nur die abgewaehlten Ladepunkte (LADEPUNKT_WAHL_V1, fuer die Fahrten). evcc /api/state -> [je Auto-Ladepunkt: nr, titel, ladung (wie V29), min_soc, ziele, plan_an, preis_eur]. Wirft nie; Unlesbares fehlt."""
     try:
         j = j.get('result', j) if isinstance(j, dict) else {}; vs = j.get('vehicles') or {}; o = []
         if isinstance(vs, list): vs = {str(v.get('name')): v for v in vs if isinstance(v, dict)}
         for k, lp in enumerate(j.get('loadpoints') or []):
-            if not lp_auto(lp): continue
+            if not (isinstance(lp, dict) and lp.get('esAus') if aus else lp_auto(lp)): continue
             A = auto_ladung_lesen(j, None, lp); v = vs.get(A.get('fahrzeug')) if A.get('fahrzeug') else None; v = v if isinstance(v, dict) else {}
             alle = {} if A.get('angesteckt') else {str(n_): ga_ziele(x, jetzt) for n_, x in vs.items() if isinstance(x, dict)}; ist = (_auto_zahl(lp.get('chargePower')) or 0.0) / 1000.0; gr = A.get('preisgrenze')
             voll = A.get('modus') == 'now' or bool(lp.get('planActive')) or gr is not None and _auto_zahl(j.get('tariffGrid')) is not None and j['tariffGrid'] <= gr   # nur dann laedt evcc mit allem, was geht
@@ -116,7 +116,7 @@ def ga_kw(E):
     """LADE_KW_V1: in jeder gelesenen Ladung die Hoechstleistung der Wallbox durch die gemessene des Autos ersetzen, wo sie kleiner ist. Wirft nie."""
     try:
         D = E['_ga_fahrten'] = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten())
-        for A in [E.get('auto_ladung') or {}] + [l['ladung'] for l in E.get('evcc_autos') or ()] + [x['ladung'] for x in E.get('ladepunkte') or ()]:
+        for A in [E.get('auto_ladung') or {}] + [l['ladung'] for l in E.get('evcc_autos') or ()] + [x['ladung'] for x in E.get('ladepunkte') or ()] + [l['ladung'] for l in E.get('_ga_aus') or ()]:
             p = A.get('p_box_kw') or A.get('p_max_kw'); M = ((D.get(A.get('fahrzeug')) or {}).get('kw') or {}).get('%.1f' % p) or [] if p else []
             if len(M) >= GA_KW_AB: A['p_box_kw'] = p; A['p_max_kw'] = min(p, max(A.get('p_min_kw') or 0.0, round(sorted(M)[len(M) // 2], 2)))
     except Exception:
@@ -262,7 +262,7 @@ def ga_merken(E, jetzt):
     try:
         L = E.get('evcc_autos')
         if not GEMEINSAM_AUTO or not L or lern_aus('alles'): return 'Fahrten: nichts zu merken'
-        D = ga_fahrten(); n = ga_fortschreiben(D, L, jetzt, auto_am_akku(E), E.get('ga_wetter'))
+        D = ga_fahrten(); n = ga_fortschreiben(D, L + (E.get('_ga_aus') or []), jetzt, auto_am_akku(E), E.get('ga_wetter'))
         if n == D: return 'Fahrten gleich'
         p = ga_datei(); os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p + '.neu', 'w', encoding='utf-8') as fh:
@@ -432,7 +432,7 @@ def _ga_rechnen(E, out):
         from basis import anschluss as _an
         dort = [l['ladung'] for l, _m, _z in B]; gr_ = _an.plan_kw(gr_); luft = lambda l: _an.LUFT_KW if lauf(l) else 0.0; eng = [(s['last_kwh'][i] - s['pv_kwh'][i]) / d for i, d in enumerate(haus['dt_h'])]
         s['netz_max_kw'] = [min(x, max(gr_ + (0.0 if i else max(luft(l) for l, _m, _z in B)), e + sum(a.get('immer_kw', 0.0) * a['erlaubt'][i] for a in haus['autos'])) + 1e-6) for i, (x, e) in enumerate(zip(s['netz_max_kw'], eng))]   # mehr nur, wo es schon ohne unser Vorladen mehr ist
-        eng[0] += sum(l['ladung'].get('p_max_kw') or 0.0 for l in L if l['ladung'].get('laedt') and not any(l['ladung'] is x for x in dort))   # was evcc gerade von sich aus laedt
+        eng[0] += sum(l['ladung'].get('p_max_kw') or 0.0 for l in L + list(E.get('_ga_aus') or ()) if l['ladung'].get('laedt') and not any(l['ladung'] is x for x in dort))   # was evcc gerade von sich aus laedt, auch an einem abgewaehlten Ladepunkt (LADEPUNKT_WAHL_V1)
         for a, (l, _m, _z) in zip(haus['autos'], B): a['hoechstens_kw'] = [a['max_kw'] if e + a['max_kw'] <= gr_ + 1e-6 + (0.0 if i else luft(l)) else max(a.get('immer_kw', 0.0), min(a['max_kw'], -e), 0.0) for i, e in enumerate(eng)]   # wer laedt, darf die Luft unter der Grenze nutzen: sonst schaltete er an der Kante jede Viertelstunde um
     if not auto_am_akku(E):   # am Referenzstandort gibt der Hausakku dem Auto fast nichts, das setzt ein eigener Regler durch
         for a in haus['autos']: a['ohne_akku'] = True
