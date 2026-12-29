@@ -570,7 +570,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       import(basis + "/lernen.js?v=" + lv).then((m) => {
         this._lernt = new m.Gelerntes({ ort: this._lernOrt, unter: this._fLern.querySelector(".k-unter"), huelle: this._fLern, holen: () => this._lernenFrage(),
           senden: (art, name, an, wert) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an, ...(wert ? { wert } : {}) }),
-          admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin), hass: () => this._hassNorm || this._hass,   // TAG_STUNDEN_V1: mit den umgerechneten Sensoren
+          admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin), einrichten: (wohin) => this._einrichten(wohin),   // WAS_FEHLT_V1
+          hass: () => this._hassNorm || this._hass,   // TAG_STUNDEN_V1: mit den umgerechneten Sensoren
           verlauf: (ids, von, bis) => (this._hassNorm || this._hass).callWS({ type: "recorder/statistics_during_period", start_time: von, end_time: bis, statistic_ids: ids, period: "hour", types: ["mean"], units: {} }) });
         this._lernt.laden();
       }).catch((e) => { this._stand.title = "Gelerntes nicht geladen: " + fehlerText(e); });

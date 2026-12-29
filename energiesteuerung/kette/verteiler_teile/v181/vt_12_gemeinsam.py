@@ -177,7 +177,7 @@ def plan_knapp(E, z, ordner, schreiben):
     try:
         autos = ((E.get('_gem_auto') or {}).get('autos') or {}).values(); ohne = [w for w, x in (('die Autos', any(isinstance(a, dict) and a.get('grund') == GA_KEINE_ZEIT for a in autos)),
                                                                                                ('die Haushaltsgeraete', 'RUECKFALL: Zeit' in str(E.get('_gem_geraete_status'))),
-                                                                                               ('das Warmwasser', 'RUECKFALL: Zeit' in str((E.get('_gem_fahrplan') or {}).get('status')))) if x]
+                                                                                               (' und '.join(n for a, n in (('heizung', 'die elektrischen Heizungen'), ('wasser', 'das Warmwasser')) if a in _GEM_GEBER) or 'das Warmwasser', 'RUECKFALL: Zeit' in str((E.get('_gem_fahrplan') or {}).get('status')))) if x]
         try:
             with open(p, encoding='ascii') as fh: L = [bool(x) for x in json.load(fh)['knapp']][-(PLAN_KNAPP_MAL - 1):]
         except (OSError, ValueError, KeyError, TypeError): L = []

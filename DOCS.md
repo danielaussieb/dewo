@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.66.0 (App) mit der Integration 1.63.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.67.0 (App) mit der Integration 1.64.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -308,6 +308,8 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 - **Alles Eingeplante:** Was die App einplant, steht von selbst als Balken da, auch bei Ger&auml;ten, die du sp&auml;ter hinzuf&uuml;gst.
 - **Zu einer Uhrzeit nachsehen:** Zieh die senkrechte Linie, im Diagramm oder auf den Zeilen der Ger&auml;te. Die Uhrzeit bleibt beim Scrollen oben stehen.
 - **Fr&uuml;here Tage im Diagramm:** Mit den Pfeilen oder &uuml;ber den Kalender siehst du jeden vergangenen Tag, so weit Home Assistant Werte aufhebt. Gestrichelt liegt daneben, was am Tag davor an Sonnenstrom vorhergesagt war, dazu beide Summen des Tages.
+- **Wie sicher der Plan ist:** Wo er kr&auml;ftig gezeichnet ist, kommt es ziemlich sicher so. Wo er blass ist, h&auml;ngt es noch von Sonne und Verbrauch ab. Oben steht dazu ein Satz, zum Beispiel &bdquo;sicher erst ab 15 Uhr&ldquo;. Rechnet dein Ger&auml;t daf&uuml;r zu langsam, wird der Plan einfach blasser, je weiter er in der Zukunft liegt.
+- **Womit das Warmwasser warm wird:** Unter der Warmwasser-Kurve steht im Plan, woher die W&auml;rme kommt, zum Beispiel &bdquo;Holz&ldquo; oder &bdquo;Sonne&ldquo;.
 - **Linien ausblenden:** Tippe in der Legende auf einen Namen, dann verschwindet seine Fl&auml;che oder Linie. Noch einmal tippen, und sie ist wieder da.
 - **Ger&auml;t antippen:** Dann stehen dort zuletzt, jetzt und geplant, mit dem Grund, und die Kn&ouml;pfe zum Bedienen.
 - **Haushaltsger&auml;te:** Wartet eines auf seinen Start, steht in seiner Zeile, von wann bis wann es geplant ist. Bei &bdquo;Nur empfehlen&ldquo; steht dort die beste Startzeit.
@@ -391,6 +393,8 @@ Tippst du einen Tag an, siehst du, was sie wann anders gemacht h&auml;tte und wa
 
 Dieser Abschnitt auf der Seite zeigt, was die App &uuml;ber dein Haus gelernt hat: Verbrauch, Haushaltsger&auml;te, Sonnenstrom, Akku, W&auml;rmepumpe, Puffer
 und Haus. Tippst du eine Zeile an, siehst du den gelernten Wert, die Messungen dahinter und was der Plan daraus macht.
+
+**Was dem Plan fehlt** steht ganz oben: Angaben, die nicht zu den Messungen passen, und Messwerte, die noch helfen w&uuml;rden. Zugeklappt darunter steht, was nicht n&ouml;tig ist, weil es h&ouml;chstens ein paar Cent bringt.
 
 - **Warum war ein Tag so hoch?** Beim Hausverbrauch einen Balken antippen: Oben stehen dann die Stunden dieses Tages, gestrichelt der &uuml;bliche Verlauf, und unter
   den Balken der Strom je Ger&auml;t. Einzeln erscheint jedes Ger&auml;t mit eigenem Leistungsmesser, alles andere steht unter &bdquo;nicht einzeln gemessen&ldquo;. Auto an der
@@ -576,6 +580,8 @@ Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;F&uuml;rs ganze Haus&ldquo; &rarr;
 Alle Solarfl&auml;chen stehen in einer Kachel, auch die Module am Zusatzakku, jede Fl&auml;che einmal. Willst du f&uuml;r einen Wechselrichter eine eigene Kachel: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann &bdquo;trennen&ldquo; neben der Fl&auml;che und speichern. Die PV-Kachel zeigt weiter die Leistung von allen zusammen. &bdquo;zur PV&ldquo; oder das Ziehen auf die PV-Kachel nimmt ihn wieder auf. Einzeln gibt es nur, was einen eigenen Messwert hat. Misst dein Zusatzakku seine Module &uuml;ber einen anderen Sensor als die Fl&auml;che, stehen sie zweimal da: W&auml;hle dann an beiden Stellen denselben.
 
 Zwei Kacheln gleicher Art, zum Beispiel beide Akkus, kannst du zusammenlegen: Men&uuml; &rarr; &bdquo;Kacheln anordnen&ldquo;, dann die eine mitten auf die andere ziehen und speichern. Oben steht die Leistung zusammen, darunter je Teil alles, was vorher auf seiner eigenen Kachel stand. &bdquo;trennen&ldquo; l&ouml;st sie wieder. Auch die gemeinsame Kachel kann einen eigenen Namen haben.
+
+Am Handy r&uuml;ckt beim Anordnen nach, was unter einer weggenommenen Kachel steht, und neben den Puffer passt eine zweite Kachel. &bdquo;L&uuml;cken schlie&szlig;en&ldquo; r&auml;umt alle L&uuml;cken auf einmal auf.
 
 ## Wer bekommt Meldungen?
 

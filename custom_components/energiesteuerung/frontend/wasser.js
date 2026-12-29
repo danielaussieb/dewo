@@ -65,7 +65,13 @@ export function gelernt(g) {
     if (P[k] + P[(k + 1) % 24] > 3 * summe / 24) wann = ", am meisten zwischen " + k + " und " + ((k + 2) % 24) + "\u00a0Uhr";
   }
   const q = String(g.verbrauch_quelle || "");
-  return "Ihr braucht rund " + komma(g.verbrauch_kwh_tag, g.verbrauch_kwh_tag < 10 ? 1 : 0) + "\u00a0kWh W\u00e4rme f\u00fcr Warmwasser am Tag" + wann + " (" + q + ")." + (/^gemessen/.test(q) ? "" : " Nach ein paar Tagen rechnet die App mit dem, was sie misst.");
+  const kwh = (v) => komma(v, v < 10 ? 1 : 0) + "\u00a0kWh ", St = g.strom_kwh_tag, W = kwh(g.verbrauch_kwh_tag) + "W\u00e4rme", fest = /^gemessen/.test(q);
+  if (!istZahl(St)) return "Ihr braucht rund " + W + " f\u00fcr Warmwasser am Tag" + wann + " (" + q + ")." + (fest ? "" : " Nach ein paar Tagen rechnet die App mit dem, was sie misst.");   // ein Plan von vorher
+  // STROM_TAG_V1: zuerst der Strom, den zahlt ihr. Hat das Geraet einen eigenen Zaehler, ist er gemessen; die gezapfte Waerme schaetzt die App immer, aus Strom und Temperatur oder aus der Zahl der Personen
+  const aus = String(g.verbrauch_aus || ""), n = g.strom_tage;
+  return (n > 0 ? "Euer Warmwasser hat zuletzt etwa " + kwh(St) + "Strom am Tag gebraucht, mit allen Verlusten (gemessen an " + n + " Tagen)." : "Euer Warmwasser braucht am Tag etwa " + kwh(St) + "Strom, mit allen Verlusten (gerechnet).")
+    + " Ihr zapft rund " + W + wann + " (" + (fest ? "gesch\u00e4tzt aus " + (aus || "Messwerten") : q) + ")."
+    + (!(n > 0) && /Strom/.test(aus) ? " Nach ein paar Tagen steht hier der gemessene Strom" + (fest ? "." : ", und die App sch\u00e4tzt die W\u00e4rme aus " + aus + ".") : fest || !aus ? "" : " Nach ein paar Tagen sch\u00e4tzt die App die W\u00e4rme aus " + aus + ".");
 }
 export function warmZeiten(g) { return Array.isArray(g.warm) && g.warm.length && istZahl(g.warm_c) ? "Dein Wunsch: " + g.warm.map((p) => p[0] + " bis " + p[1]).join(" und ") + " mindestens " + grad(g.warm_c) + "." : ""; }
 

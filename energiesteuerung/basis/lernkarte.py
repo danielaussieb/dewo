@@ -15,6 +15,7 @@ Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist
   zeugnis    modell/zeugnis.csv             wie gut der Plan die Zaehler traf (basis/zeugnis.py): werte [{id, fehler, schief, ist, n, ohne, schlechter, ohne_auto}]
 aus: der Mensch hat das Lernen dieses Werts angehalten (werte.<id>.aus oder werte.alles.aus): wert ist dann, was gelernt waere, im_plan, womit der Plan rechnet (wo er es sagt).
 folgt: wieder erlaubt, aber der Plan rechnet bis zum naechsten Lauf noch ohne den Wert.
+fehlt() (WAS_FEHLT_V1) sammelt daneben, was dem Plan fehlt oder nicht zur Messung passt.
 faelle = [{d, w}] in der Einheit des Werts, aelteste zuerst.
 
 Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}, werte: {<id> oder alles: {ja, aus, ausgesetzt}}}. Der Motor schreibt sie
@@ -26,6 +27,7 @@ import glob
 import json
 import math
 import os
+import re
 import statistics
 import sys
 
@@ -40,7 +42,7 @@ except ImportError:
     import zeugnis
     from geraet_satz import name_klar
 
-FASSUNG = 'LERNKARTE_V6'   # V6: Stunden je Tag und Geraete dazu (TAG_STUNDEN_V1). V5: WP_GEGENPROBE_V1. V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
+FASSUNG = 'LERNKARTE_V7'   # V7: was dem Plan fehlt (WAS_FEHLT_V1). V6: Stunden je Tag und Geraete dazu (TAG_STUNDEN_V1). V5: WP_GEGENPROBE_V1. V4: AKKU_GEGENPROBE_V1. V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
 WERTE_JA = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja oder Nein sagt; anhalten kann er alle aus lernregel.ANHALTEN
@@ -51,6 +53,8 @@ RAHMEN_ALT_S = 86400       # aelter: der Waermeplan laeuft nicht, keine Karte He
 PLAN_ALT_S = 7200         # aelter: keine Aussage, womit der Plan rechnet
 HOCH_FAKTOR, HOCH_KWH = 1.5, 3.0   # ein Tag faellt auf, wenn er beides ueber dem Mittel seiner Art (Werktag, Wochenende) liegt
 STUNDEN_VOLL = 20
+FLAECHE_MIN_KWP = 0.2      # WAS_FEHLT_V1: weniger als ein einziges Modul
+GESAMT_AB_KWH = 1000.0     # wie config_flow.GESAMT_AB_KWH
 SONNE_TAGE = 3            # weniger volle Tage: basis/pv_faktor.py lernt noch (MIN_TAGE)
 # Vorlauf und Quelle fuer "1 kWh Strom macht x kWh Waerme" bei 35 C im Puffer: dieselben Zahlen wie P[...] im Verteiler (Pruefung: selbsttest)
 WP_BEI_C, WP_VORLAUF_K, WP_QUELLE_C, WP_MIN, WP_MAX = 35.0, 6.0, 7.5, 2.0, 5.5
@@ -226,6 +230,103 @@ def tag_quellen(anlage, heim):
     except Exception:   # noqa: BLE001 -- ohne die Liste zeigt die Seite den Tag ohne Geraete
         return {'geraete': [], 'dazu': []}
     return aus
+
+
+def fehlt(anlage, heim, karten_, jetzt):
+    """WAS_FEHLT_V1 (29.12.2026, Nutzer: die App soll benennen, was ihr noch fehlt, um besser zu werden): sammelt, was andere Pruefungen schon gefunden haben, und prueft selbst nur, ob
+    eine Angabe da ist. -> {'offen': [{id, ..}] passt nicht zur Messung, 'hilft': [..] fehlt und wuerde den Plan pruefbar machen, 'klein': [..] bringt nur Cent, 'lernt': [{id, n, von}],
+    'daneben': {id, fehler, ist, n} | None}. Nur Kennungen, Zahlen und Namen, die Saetze baut die Seite. Pflichtangaben und Schalt-Tests stehen in der Einrichtung, nicht hier.
+    None, wenn der Standort nicht zu lesen ist: dann sagt die Seite nichts, auch nicht "es fehlt nichts". Wirft nie."""
+    try:
+        D = anlage.dinge()
+        P = {d.get('platz'): d for d in D if d.get('platz')}
+
+        def hat(k):   # Rolle zugeordnet? Der Katalog kennt ihr Feld (wp.el_w liegt in el_phasen_w)
+            for f in (anlage.ent, anlage.liste):
+                try:
+                    if f(k):
+                        return True
+                except (KeyError, LookupError):
+                    continue
+            return False
+        offen, hilft, klein, lernt = [], [], [], []
+        pv = (P.get('pv') or {}).get('kennwerte') or {}
+        akku_ohne = 'hausakku' in P and not (hat('pv.ac_w') or hat('akku.w_evcc') or hat('akku.lade_w') and hat('akku.entlade_w'))   # dieselbe Regel wie grundlast.py akku_fehlt
+        pv_ohne = 'pv' in P and not hat('pv.w') and not hat('pv.ac_w')
+        if akku_ohne or pv_ohne:   # dann kann die Bilanz nicht aufgehen: genannt wird die Ursache, kein falscher Sensor
+            pass
+        elif not ('zusatzakku' in P or 'pv_zusatzakku' in P):   # dort prueft grundlast.py die Bilanz nicht (BILANZ_V1), eine alte Datei sagt nichts
+            b = next((x for x in (_json(os.path.join(heim, *o, 'grundlast', 'schatten.json')) for o in (('kern',), ())) if isinstance(x, dict)), {})   # der letzte Lauf, nicht das Gedaechtnis bilanz.json: das bleibt stehen, wenn ein Sensor wegfaellt
+            t, um = str(b.get('status') or ''), _zeit(b.get('stand'))
+            if t.startswith('PASST NICHT') and 'eben noch nicht' not in t and um is not None and abs((jetzt - um).total_seconds()) <= PLAN_ALT_S:
+                art = 'minus' if 'zusammen -' in t else 'abzug' if 'abgezogen werden' in t else 'leer'
+                offen.append({'id': 'bilanz', 'art': art, 'teile': [x for x in ('netz', 'pv', 'hausakku') if x in P], 'platz': 'pv' if 'pv' in P else 'netz'})
+        for n in (range(1, 13) if _eigene_prognose(heim, jetzt) else ()):   # nur sie rechnet mit den kWp
+            k = _zahl(pv.get('dach%d_kwp' % n))
+            if k is not None and 0 < k < FLAECHE_MIN_KWP and str(pv.get('dach%d_mess' % n) or '').strip():   # ohne Messwert hat sie jemand so stillgelegt
+                offen.append({'id': 'flaeche', 'nr': n, 'name': name_klar(str(pv.get('dach%d_name' % n) or '')), 'kwp': k})
+        w = P.get('waermepumpe')
+        if w and not hat('wp.el_w') and not hat('wp.strom_heizen_kwh') and not anlage_messung(w):
+            hilft.append({'id': 'wp_messung'})
+        if pv_ohne:
+            hilft.append({'id': 'pv_messung'})
+        if akku_ohne:
+            hilft.append({'id': 'akku_messung', 'art': 'entladen' if hat('akku.lade_w') else 'laden' if hat('akku.entlade_w') else 'beides'})
+        if 'pv' in P and hat('pv.w'):
+            if not hat('pv.heute_kwh') and not hat('pv.zaehler_tag'):
+                if not anlage.fehlt_hier('pv.heute_kwh'):   # sonst: "Gibt es bei mir nicht"
+                    klein.append({'id': 'pv_heute'})
+            else:
+                h = _pv_heute(heim, jetzt)
+                if h is not None and h > GESAMT_AB_KWH:   # GESAMT_TAG_V1
+                    klein.append({'id': 'pv_gesamt', 'kwh': round(h)})
+        for d in D:
+            if d.get('art') == 'verbraucher' and not (d.get('rollen') or {}).get('w') and not anlage_messung(d) and not d.get('geraet'):
+                klein.append({'id': 'geraet', 'name': name_klar(str((d.get('kennwerte') or {}).get('name') or d.get('text') or d.get('id')))})
+        par = (_json(os.path.join(heim, 'modell', 'parameter.json')) or {}).get('parameter') or {}
+        aus = ausnahmen_lesen(heim).get('werte')
+        for i, k in (('akku', 'entlade_faktor'), ('wp', 'guetegrad'), ('haus', 'raum_tau_h')):
+            m = re.match(r'ZU WENIG: (\d+) \D*\(mind\. (\d+)\)', str((par.get(k) or {}).get('status') or ''))
+            if m and int(m.group(1)) > 0 and not lernregel.lern_aus(aus, i):   # 0 Messungen: vielleicht kann es hier nie eine geben
+                lernt.append({'id': i, 'n': int(m.group(1)), 'von': int(m.group(2))})
+        z = next((x for x in karten_ or [] if x.get('id') == 'zeugnis'), None)
+        W = [x for x in (z or {}).get('werte') or [] if x.get('id') in ('sonne', 'verbrauch', 'wp') and (_zahl(x.get('ist')) or 0) >= 1.0 and _zahl(x.get('fehler')) is not None]
+        x = max(W, key=lambda x: x['fehler'] / x['ist']) if W else None
+        return {'offen': offen, 'hilft': hilft, 'klein': klein, 'lernt': lernt, 'daneben': dict({k: x.get(k) for k in ('id', 'fehler', 'ist', 'n')}, lernt=x['id'] == 'verbrauch' or not lernregel.lern_aus(aus, x['id']) and (x['id'] != 'wp' or _lernwert(par.get('guetegrad')) is not None)) if x else None}
+    except Exception:   # noqa: BLE001 -- ohne die Liste zeigt die Seite die Zeile nicht
+        return None
+
+
+def anlage_messung(d):
+    """misst das Geraet selbst (geraet.leistung.messung)?"""
+    g = d.get('geraet') if isinstance(d.get('geraet'), dict) else {}
+    return bool((g.get('leistung') or {}).get('messung')) if isinstance(g.get('leistung'), dict) else False
+
+
+def _eigene_prognose(heim, jetzt):
+    return str(_log_heute(heim, jetzt, 'pv_quelle') or '').startswith('eigene Prognose')
+
+
+def _pv_heute(heim, jetzt):
+    """was der Zaehler "Erzeugung heute" zuletzt zeigte, None ohne Zeile von heute"""
+    try:
+        v = float(_log_heute(heim, jetzt, 'pv_ist_tag_kwh'))
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _log_heute(heim, jetzt, spalte):
+    """der letzte Eintrag von heute in zeitreihe/log.csv, None ohne"""
+    try:
+        with open(os.path.join(heim, 'zeitreihe', 'log.csv'), encoding='utf-8', errors='replace', newline='') as f:
+            v = None
+            for z in csv.DictReader(f):
+                if str(z.get('ts') or '')[:10] == jetzt.date().isoformat() and z.get(spalte):
+                    v = z[spalte]
+            return v
+    except (OSError, csv.Error):
+        return None
 
 
 def _verbrauch(heim, attr, aus):
@@ -419,7 +520,6 @@ def zeugnis_probe(heute, tage=20):
 
 
 def selbsttest(verteiler=None):
-    import re
     import shutil
     import tempfile
     f = []
@@ -551,6 +651,50 @@ def selbsttest(verteiler=None):
         ck(g is None and n['tage'] == {'2026-12-14': {'um': 'u', 'von': 'v'}} and A['tage'] == {} and ausnahme_setzen(n, 'tag', '2026-12-14', False, 'u', 'v', (), h)[0]['tage'] == {}, 'Tag ausnehmen und zur\u00fccknehmen')
         ck(all(ausnahme_setzen(A, a, x, True, 'u', 'v', ('Sauna',), h)[0] is None for a, x in (('tag', '2026-12-22'), ('tag', '2026-12-23'), ('tag', '2026-10-01'), ('tag', '20261214'), ('tag', None), ('geraet', 'X'), ('geraet', None), ('x', 'y'))), 'Heute, Zukunft, zu alt, Unbekanntes: nein')
         ck(ausnahme_setzen(A, 'geraet', 'Sauna', True, 'u', 'v', ('Sauna',), h)[0]['geraete'] == {'Sauna': {'um': 'u', 'von': 'v'}} and ausnahme_setzen(dict(A, geraete={'X': {}}), 'geraet', 'X', False, 'u', 'v', (), h)[0]['geraete'] == {}, 'Ger\u00e4t ausnehmen; zur\u00fccknehmen auch, wenn es keiner mehr kennt')
+        # WAS_FEHLT_V1
+        def an(*D):
+            K_ = {'pv.w': ('pv', 'w'), 'pv.heute_kwh': ('pv', 'heute_kwh'), 'wp.el_w': ('waermepumpe', 'el_phasen_w'), 'akku.lade_w': ('hausakku', 'lade_w'), 'akku.entlade_w': ('hausakku', 'entlade_w'), 'akku.w_evcc': ('auto', 'hausakku_w'), 'pv.ac_w': ('pv', 'ac_w')}   # wie im Katalog
+
+            def ent(k):
+                w_ = dict(D).get(K_.get(k, ('', ''))[0], {}).get('rollen', {}).get(K_.get(k, ('', ''))[1])
+                if w_ is None:
+                    raise LookupError(k)
+                return w_
+            return type('B_', (), {'ent': staticmethod(ent), 'liste': staticmethod(ent), 'fehlt_hier': staticmethod(lambda k: ('ohne', {}) in D), 'dinge': staticmethod(lambda art=None: [dict({'art': 'quelle', 'platz': i, 'text': i, 'rollen': {}, 'kennwerte': {}, 'id': i}, **d) for i, d in D])})
+        H2 = os.path.join(H, 'fehlt')
+        for o in ('kern/grundlast', 'modell', 'zeitreihe', 'verteiler'):
+            os.makedirs(os.path.join(H2, o))
+        kz = lambda f: {k: [x['id'] for x in f[k]] for k in ('offen', 'hilft', 'klein', 'lernt')}
+        gut = (('pv', {'rollen': {'w': 'a', 'heute_kwh': 'b'}, 'kennwerte': {'dach1_kwp': 9, 'dach1_mess': 'x', 'dach2_kwp': 0.1}}), ('hausakku', {'rollen': {'lade_w': 'l', 'entlade_w': 'n'}}), ('waermepumpe', {'rollen': {'el_phasen_w': ['e']}}), ('t', {'art': 'verbraucher', 'rollen': {'w': 'w'}}))
+        nichts = {'offen': [], 'hilft': [], 'klein': [], 'lernt': []}
+        ck(kz(fehlt(an(*gut), H2, [], jetzt)) == nichts and fehlt(an(*gut), H2, [], jetzt)['daneben'] is None, 'was fehlt: vollstaendiges Haus, nichts; eine stillgelegte Flaeche ohne Messwert zaehlt nicht')
+        ck(fehlt(None, H2, [], jetzt) is None, 'was fehlt: Standort nicht lesbar heisst nicht "nichts fehlt"')
+        bil = lambda t, um='2026-12-22T10:59:00+01:00': w('fehlt/kern/grundlast/schatten.json', {'status': t, 'stand': um})
+        bil('PASST NICHT: Netz, PV und Akku ergeben zusammen -300 W')
+        w('fehlt/modell/parameter.json', {'parameter': {'entlade_faktor': {'status': 'ZU WENIG: 2 gueltige Faelle (mind. 5)'}, 'guetegrad': {'status': 'AUS: x'}, 'raum_tau_h': {'status': 'ZU WENIG: keine'}}})
+        w('fehlt/zeitreihe/log.csv', 'ts,pv_quelle,pv_ist_tag_kwh\n2026-12-21T23:00:00+01:00,x,3\n2026-12-22T09:00:00+01:00,x,22489.5\n2026-12-22T10:00:00+01:00,eigene Prognose (y),\n')
+        arm = (('pv', {'rollen': {'w': 'a', 'heute_kwh': 'b'}, 'kennwerte': {'dach4_kwp': 0.01, 'dach4_mess': 'x', 'dach4_name': 'Garage'}}), ('hausakku', {'rollen': {'lade_w': 'l', 'entlade_w': 'n'}}), ('waermepumpe', {}), ('Sauna', {'art': 'verbraucher'}))
+        z7 = [{'id': 'zeugnis', 'werte': [{'id': 'verbrauch', 'fehler': 2.6, 'ist': 14.9, 'n': 6}, {'id': 'sonne', 'fehler': 1.7, 'ist': 5.7, 'n': 7}, {'id': 'wp', 'fehler': 0.9, 'ist': 0.9, 'n': 7}]}]
+        f7 = fehlt(an(*arm), H2, z7, jetzt)
+        ck(kz(f7) == {'offen': ['bilanz', 'flaeche'], 'hilft': ['wp_messung'], 'klein': ['pv_gesamt', 'geraet'], 'lernt': ['akku']}, 'was fehlt: jeder Fund in seiner Gruppe (%s)' % kz(f7))
+        ck(f7['offen'][0] == {'id': 'bilanz', 'art': 'minus', 'teile': ['pv', 'hausakku'], 'platz': 'pv'} and f7['offen'][1]['kwp'] == 0.01 and f7['klein'][0]['kwh'] == 22490 and f7['lernt'][0] == {'id': 'akku', 'n': 2, 'von': 5} and f7['daneben'] == {'id': 'sonne', 'fehler': 1.7, 'ist': 5.7, 'n': 7, 'lernt': True}, 'was fehlt: Zahlen; am weitesten daneben im Verhaeltnis zur Menge')
+        wz = lambda: fehlt(an(*arm), H2, [{'id': 'zeugnis', 'werte': [{'id': 'wp', 'fehler': 9, 'ist': 12, 'n': 7}]}], jetzt)['daneben']['lernt']
+        ck(wz() is False, 'was fehlt: Waermepumpe ohne gelernten Wert heisst nicht "lernt jeden Tag"')
+        ck(kz(fehlt(an(*(arm + (('zusatzakku', {}),))), H2, [], jetzt))['offen'] == ['flaeche'] and kz(fehlt(an(*arm), H2, [], jetzt + dt.timedelta(hours=3)))['offen'] == ['flaeche'] and kz(fehlt(an(*arm), H2, [], jetzt + dt.timedelta(days=1)))['klein'] == ['geraet'], 'was fehlt: keine alte Bilanz neben einem Zusatzakku, kein Zaehlerstand von gestern')
+        ck(kz(fehlt(an(('pv', {'rollen': {'w': 'a'}}), ('waermepumpe', {'geraet': {'leistung': {'messung': 'sensor.m'}}})), H2, [], jetzt))['klein'] == ['pv_heute'], 'was fehlt: kein Tageszaehler; das Geraet misst selbst')
+        ck(kz(fehlt(an(('pv', {'rollen': {'w': 'a'}}), ('ohne', {})), H2, [], jetzt))['klein'] == [], 'was fehlt: "Gibt es bei mir nicht" wird nicht angemahnt')
+        bil('PASST NICHT: abgezogen werden 1800 W, da sind aber nur 0 W')
+        ck([kz(fehlt(an(*D_), H2, [], jetzt)) for D_ in ((('netz', {}), ('hausakku', {})), (('netz', {}), ('pv', {})))] == [dict(nichts, hilft=['akku_messung'], lernt=['akku']), dict(nichts, hilft=['pv_messung'], lernt=['akku'])], 'was fehlt: ohne Messung an Akku oder PV steht sie da, kein Verdacht auf einen falschen Sensor')
+        a7 = lambda *D: [(x['id'], x.get('art')) for x in fehlt(an(*D), H2, [], jetzt)['hilft']]
+        ak7 = lambda *f_: ('hausakku', {'rollen': {x: 'e' for x in f_}})
+        ck([a7(ak7('lade_w')), a7(ak7('entlade_w')), a7(ak7(), ('auto', {'rollen': {'hausakku_w': 'e'}})), a7(ak7(), ('pv', {'rollen': {'ac_w': ['e']}}))] == [[('akku_messung', 'entladen')], [('akku_messung', 'laden')], [], []], 'was fehlt: Akku nur mit einer Richtung; ueber evcc oder mit den Ausgaengen der Wechselrichter vollstaendig')
+        for t_, art_ in (('PASST NICHT: abgezogen werden 3000 W, da sind aber nur 900 W', 'abzug'), ('PASST NICHT: nach allen Abzuegen bleiben 5 W, gemessene Geraete ziehen aber 200 W', 'leer'), ('PASST NICHT: die Messwerte haben eben noch nicht zusammengepasst', None), ('FEHLER: Netz fehlt', None)):
+            bil(t_)
+            ck([x.get('art') for x in fehlt(an(*arm), H2, [], jetzt)['offen'] if x['id'] == 'bilanz'] == ([art_] if art_ else []), 'was fehlt: Bilanz %s' % art_)
+        w('fehlt/zeitreihe/log.csv', 'ts,pv_quelle,pv_ist_tag_kwh\n2026-12-22T10:00:00+01:00,Solcast,3\n')
+        ck(kz(fehlt(an(*arm), H2, [], jetzt))['offen'] == [], 'was fehlt: fremde Vorhersage rechnet nicht mit den kWp')
+        w('fehlt/verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {}, 'geraete': {}, 'werte': {'akku': {'aus': {'um': 'u', 'von': 'v'}}, 'sonne': {'aus': {'um': 'u', 'von': 'v'}}}})
+        ck(kz(fehlt(an(*arm), H2, [], jetzt))['lernt'] == [] and fehlt(an(*arm), H2, z7, jetzt)['daneben']['lernt'] is False, 'was fehlt: angehaltenes Lernen steht nicht als "lernt gerade"')
         if verteiler:
             q = open(verteiler, encoding='utf-8').read()
             z = lambda n_: float(re.search(r"'%s': ([0-9.]+)" % n_, q).group(1))

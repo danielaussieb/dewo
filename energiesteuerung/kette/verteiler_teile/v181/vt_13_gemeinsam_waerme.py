@@ -6,11 +6,13 @@
 # Ein Boiler, der aus dem Puffer lebt, und ein Kombispeicher sind hier EIN Speicher mit dem Puffer: sein Verbrauch ist Bedarf des Puffers, und der muss oben so warm sein, wie das Duschwasser es
 # braucht. Laedt die Waermepumpe Boiler und Puffer, steht der Boiler daneben (daneben). Laedt sie nur den Boiler (Sommer), ist der Boiler ihr Speicher und der Puffer kommt nicht vor.
 
-GEMEINSAM_WAERME = False     # AUS, die Waerme plant wie bisher optimiere() allein. Gemessen 24.12.2026, acht Haeuser mit Ruhezeit: gleiche Kosten, Raeume etwas waermer, aber 100 statt 80 Starts, und ein Boiler wurde kuehler
+GEMEINSAM_WAERME = True      # Rueckweg: beide False. Nur zusammen mit WW_SCHWELLE (vt_02): glaubt der Plan, jeder Lauf bringe den Boiler auf Soll, bleibt das Duschwasser laenger unter 40 Grad (24.12.2026 gemessen)
 GEM_WAERME_FEHLT_CT = 1000.0  # je kWh, die der Puffer dem Haus schuldig bleibt: teurer als jeder Strom, damit nie gespart wird, wo es kalt wird. 60 rechnet fast gleich (28 Zufallshaeuser: -3,90 statt -4,14 EUR)
 GEM_KALT_CT_KH = 20.0        # je K und Stunde, die Puffer oder Boiler zu kalt sind, wo niemand auf die Sonne warten darf. Gesetzt, nicht gemessen
 GEM_WARTEN_CT_KH = 0.5       # dasselbe, solange das Haus ueberbruecken darf (Raum warm genug, hoechstens holz_bruecke_max_h): fast umsonst, aber nicht grundlos. Gesetzt, nicht gemessen
 
+GEM_NIE_OEFTER = True        # GEM_STARTS_V1: die Waermepumpe startet im neuen Plan nie oefter als im Plan von heute (_gem_oefter). Rueckweg: False
+GEM_KNAPP_ANTEIL = 0.75      # GEM_KNAPP_V1: laeuft sie im Plan von heute so viel der erlaubten Zeit der naechsten 24 h, bleibt er (_gem_knapp). Gesetzt: weniger als sechs Stunden Luft am Tag. Rueckweg: 2.0
 GEM_HOLZ_EUR = 0.5           # so viel muss es bringen, ein Feuer auf eine andere Zeit zu legen als der Plan von heute. Gesetzt (ein Viertel vom Gang zum Ofen, holz_gang_eur), nicht gemessen
 # Begrenzt wird nach Arbeit, nicht nach Sekunden: derselbe Eingang ergibt denselben Plan, auch wenn der Rechner nebenbei zu tun hat
 GEM_ARBEIT = 10              # Haltepunkte des Loesers je Stueck (rund eine Viertelsekunde)
@@ -56,6 +58,7 @@ def gem_ruf(E, jetzt, out):
         globals()['_plane_kern'] = kern
     q = out['q']; bis = out.get('netz_bis')
     if r['netz_an'] and r['netz_ib'] is None: r['netz_ib'] = N if bis is None else next((k for k in range(N) if q[k] + dt.timedelta(minutes=15) > bis), N)
+    r['netz_plan'] = r['netz_an'] and (ziel_netz_fuer_wp() == 'nach_preis' or wp_heizt_selbst(E))   # GEM_NETZ_NIE_V1: nur wer nach Preis heizt, bekommt hier neue Laeufe aus dem Netz. Mit nie gelten die Netz-Bloecke, die plane() fuer 'Holz aus bis' oder den Urlaub setzt, und keiner mehr; mit grundbedarf regelt sie das Netz selbst (NETZ_BLOCK_ZIEL_V1)
     r['sperre'] = tuple(out.get('_netz_sperre') or (0, 0))
     u_ = r['urlaub'] or {}; r['leer'] = set(range(u_.get('aq', 0), min(N, u_.get('vq', 0)))) - set(out.get('pflicht') or ()) if u_.get('senkt') is not False else set()   # abgesenkt im leeren Haus: Netz nur, wo es der Plan von heute als Notlauf nimmt
     # der Regelplan: was auch der Optimierer nicht darf (laufende Waermepumpe in der Sonne abschalten, vor der Mittagsspitze anfangen), und womit plane() die Urlaubszeile bildet
@@ -201,10 +204,10 @@ def gem_waerme(E, out, dt_h, jetzt=None, schnitt=None, heute=None):
         o['last_kwh'] = [x + (sum(R['wp_el'][-96:]) / 24.0 * dt_h[i] if a == b else 0.0) for i, ((a, b), x) in enumerate(zip(je, je_s(R['wp_el'])))]
         ps['zufluss_kwh'] = [z + x + (sum(R['wp_th'][-96:]) / 24.0 * dt_h[i] if a == b else 0.0) for i, ((a, b), x, z) in enumerate(zip(je, je_s(R['wp_th']), ps['zufluss_kwh']))]; o['grund'] = 'die Waermepumpe heizt nach eigener Regelung'
     elif im_kern and heizen:
-        el, th, e1, t1 = _gem_wp(E, out, je, dt_h, {'stand': [p0] + list((out['_konto'] if out.get('_konto') else R)['puffer'][:-1])}, decke); lief = bool(E['sg4'] and E['verdichter']); nie = not r['netz_an']; ib = r['netz_ib'] if r['netz_an'] else 0; sp = r['sperre']
+        el, th, e1, t1 = _gem_wp(E, out, je, dt_h, {'stand': [p0] + list((out['_konto'] if out.get('_konto') else R)['puffer'][:-1])}, decke); lief = bool(E['sg4'] and E['verdichter']); nie = not r['netz_plan']; ib = r['netz_ib'] if r['netz_plan'] else 0; sp = r['sperre']
         frei = lambda a, b: a == b or not any(k in sn.get('nicht', ()) for k in range(a, b))
         still = _gem_ruhe(E, q, dt_h, r); el = [x * (1.0 - y[0]) for x, y in zip(el, still)]; th = [x * (1.0 - y[0]) for x, y in zip(th, still)]   # RUHE_V1: in der Ruhezeit laeuft sie nicht, und davor faengt kein Lauf an, der nicht mehr hineinpasst
-        mix = r['netz_an'] and (ib < N or sp[1] > sp[0] or bool(r['leer']))   # nur ein Teil des Plans darf Netz nehmen: nach der Frist, vor dem Absenken nicht
+        mix = r['netz_plan'] and (ib < N or sp[1] > sp[0] or bool(r['leer']))   # nur ein Teil des Plans darf Netz nehmen: nach der Frist, vor dem Absenken nicht
         er = {'name': 'waermepumpe', 'ziele': {'puffer': {'el_kwh': el, 'th_kwh': th, 'el_je_kwh': e1, 'th_je_kwh': t1, 'bis_kwh': decke + 0.5 * pp['pth_kw'] * DT_H, 'platz_kwh': konto['raum_min'] if konto else L.get('_rm1', P['raum_min_kwh']), 'platz_ct': GEM_KURZ_CT}},
               'netz': 'nie' if nie else 'preis', 'stufenlos': E.get('wp_min_anteil'), 'min_lauf_h': pp['min_lauf_viertel'] * DT_H, 'min_pause_h': pp['min_pause_viertel'] * DT_H, 'start_ct': 100.0 * stell(E, 'wp_start_eur'), 'an': lief, 'kurz_ct': GEM_KURZ_CT, 'netz_not_ct': GEM_NOT_CT,
               'erlaubt': [frei(a, b) and not any(k in r['peak'] for k in range(a, b)) and y[0] < (0.99 if a == b else 0.01) for (a, b), y in zip(je, still)], 'muss': [b > a and b <= r['halten'] for a, b in je], 'start_erlaubt': [a == b or y[1] and (not nie or max(R['pv'][a:b]) >= P['opt_tag_pv_kwh'] or any(R['wp_an'][a:b])) for (a, b), y in zip(je, still)], 'fein': sum(1 for a, b in je if b > a)}
@@ -252,15 +255,17 @@ def _gem_angleichen(E, out, o, je, dt_h):
     if any(w['name'] == 'warmwasser' for w in o['waermespeicher']) and 'ww_c' in R and not out.get('_ww_d'): soll['warmwasser'] = [max(0.0, (R['ww_c'][je[i][1] - 1] - 20.0) * kw) for i in bis]
     schuld = out.get('_wsq') if out.get('_ww_d') else None; mit = next((w for w in o['waermespeicher'] if w['name'] == 'warmwasser'), None) if schuld else None   # Boiler neben dem Puffer: beide zusammen, wie sich ein Lauf teilt, ist gleich
     if mit is not None: soll['puffer'] = [x - schuld[je[i][1] - 1] + mit['max_kwh'] for i, x in zip(bis, soll['puffer'])]
-    weg = ('weich_hoechstens', 'fehlt_hoechstens', 'weich_kwh', 'ende_ct')
+    weg = ('weich_hoechstens', 'fehlt_hoechstens', 'weich_kwh', 'ende_ct'); t0 = time.monotonic()
     for durch in range(3):
+        rest = min(GEM_UHR_S - (time.monotonic() - t0), gem_rest(E, GEM_UHR_S, GEM_AKKU_S))   # GEM_FRIST_V1: alle Durchgaenge zusammen, und die Zeit der Akkus bleibt
+        if rest <= 0.0: raise _GemUhr('Zeit: nicht rechtzeitig fertig')
         ws = [dict({k: v for k, v in w.items() if k not in weg}, ende_ct=50.0) for w in o['waermespeicher']]   # Waerme ist hier etwas wert, sonst liesse er sie weg
         er = [dict(e, muss=False, min_lauf_h=0.0, min_pause_h=0.0, start_erlaubt=True, erlaubt=True, netz='preis', netz_nie=False, akku_frei_kwh=None, ziele={z: dict(v, platz_kwh=None) for z, v in e['ziele'].items()}) for e in o['erzeuger']]
         for h in o['heizstab']:   # was der Heizstab heute heizt, gibt es hier fest dazu; danach waehlt es der Rechenkern
             for w in ws:
                 if w['name'] == h['ziel']: z_ = w['zufluss_kwh'] if isinstance(w['zufluss_kwh'], list) else [w['zufluss_kwh']] * K; w['zufluss_kwh'] = [x + (sum(R['ohm'][a:b]) if b > a else 0.0) for (a, b), x in zip(je, z_)]
-        r = _g.loese({'dt_h': dt_h, 'strom': {'preis_ct': 0.01}, 'waermespeicher': ws, 'erzeuger': er, 'feuer': o['feuer']}, zeit_s=GEM_UHR_S, plan=_gem_plan(E, out, dt_h), fenster={'ende_s': 0.0})
-        if r['status'] != 'OK' and 'Time' in str(r.get('grund')): raise _GemUhr('Zeit: nach %.0f s nicht fertig' % GEM_UHR_S)
+        r = _g.loese({'dt_h': dt_h, 'strom': {'preis_ct': 0.01}, 'waermespeicher': ws, 'erzeuger': er, 'feuer': o['feuer']}, zeit_s=rest, plan=_gem_plan(E, out, dt_h), fenster={'ende_s': 0.0})
+        if r['status'] != 'OK' and 'Time' in str(r['status']): raise _GemUhr('Zeit: nach %.0f s nicht fertig' % rest)
         if r['status'] != 'OK': o['ungleich_kwh'] = None; return
         gross = 0.0
         for w in o['waermespeicher']:
@@ -336,6 +341,27 @@ def _gem_raum_k(kn, kh):
     return max([0.0] + [kh[x] - kn[x] for x in ('raum_min_c', 'raum_an_c', 'raum_48h_c') if kh.get(x) is not None and kn.get(x) is not None])
 
 
+def _gem_knapp(out):
+    """GEM_KNAPP_V1: laeuft die Waermepumpe in den naechsten 24 h fast durch? Eine Pause kostet dann Waerme, die sie nicht mehr aufholt, sobald es kaelter wird als vorhergesagt. Der Plan von heute schiebt seine Pausen mit
+    jedem neuen Plan vor sich her, die gemeinsame Rechnung zieht sie vor, wenn der Strom gerade teuer ist (Weihnachtswoche, 29.12.2026: ein Haus 4 Kelvinstunden kaelter). Gezaehlt wird gegen die Zeit ausserhalb ihrer Ruhe. Rein."""
+    ru = out.get('_ruhe') or [False] * 96; frei = [bool(x) for x, r in zip(out['R']['wp_an'][:96], ru) if not r]
+    return bool(frei) and sum(frei) >= GEM_KNAPP_ANTEIL * len(frei)
+
+
+def _gem_mehr_netz(r, n, heute):
+    """GEM_NETZ_NIE_V1: um so viele kWh naehme die Waermepumpe mehr Netzstrom als im Plan von heute, wo sie nicht nach Preis heizt; sonst 0. Rein."""
+    m = 0.0 if r['netz_plan'] else sum(n['R'].get('wp_netz') or ()) - sum(heute['R'].get('wp_netz') or ())
+    return m if m > 0.01 else 0.0
+
+
+def _gem_oefter(E, n, heute):
+    """GEM_STARTS_V1 -> um so viele Starts der Waermepumpe hat der neue Plan (n) mehr als der von heute: im ganzen Plan oder in seinen ersten 24 Stunden, je nachdem, was mehr ist. Beides, weil alle paar Minuten neu
+    geplant wird: Ein Start, der nur vorgezogen ist, kaeme sonst jedes Mal dazu, und im Haus liefe sie oefter an, obwohl kein Plan fuer sich mehr Starts hat. Auch wo sie sich selbst regelt: dort wandert nur das Feuer, aber es verschiebt ihre Laeufe."""
+    lief = bool(E['sg4'] and E['verdichter']); tag = int(round(24.0 / DT_H))
+    zahl = lambda o, bis: sum(1 for i in range(bis) if o['R']['wp_an'][i] and not (o['R']['wp_an'][i - 1] if i else lief))
+    return max(0, *(zahl(n, b) - zahl(heute, b) for b in (tag, N)))
+
+
 def _gem_grenzen(n, out):
     """-> n mit den Netzgrenzen von out: danach sieht pruefe()"""
     return dict(n, **{k: out[k] for k in ('netz_bis', '_netz_sperre') if out.get(k)})
@@ -347,11 +373,11 @@ def _gem_nachrechnen(E, jetzt, r, out, an, lad, fest=None):
     if fest is None and list(an) == list(R0['wp_an']): fest = set(out.get('pflicht') or [])   # die Laeufe von heute: mit dem Netz von heute
     pfl = set(fest) if fest is not None else {k for k in out.get('pflicht') or () if an[k]}
     for durch in range(2):
-        if fest is None and r['netz_an']:
+        if fest is None and r['netz_plan']:
             for a, b in _gem_laeufe(an):
                 if any(R0['pv'][k] - R0['haushalt'][k] - R0['auto'][k] < wpq for k in range(a, b)) or (durch and any(not n['R']['wp_an'][k] for k in range(a, b))): pfl |= {k for k in range(a, b) if k < r['netz_ib'] and not sp[0] <= k < sp[1] and k not in r['leer']}
         n = gem_kern(E, jetzt, r, an, lad, pfl); ab = [k for k in range(N) if an[k] and not n['R']['wp_an'][k]]
-        if not ab or fest is not None or not r['netz_an'] or all(k in pfl or k in r['leer'] for k in ab): break
+        if not ab or fest is not None or not r['netz_plan'] or all(k in pfl or k in r['leer'] for k in ab): break
     return n, ab
 
 
@@ -391,7 +417,7 @@ def _gem_nachbessern(E, jetzt, r, out, an, lad, heute, kh, zuege=GEM_STUFEN[0][1
     rd = _gem_rund(kh); muss = set(r['fest']); fest = None if an is not None else set(out.get('pflicht') or []); an0 = list(out['R']['wp_an']) if an is None else list(an)
     def rechne(w, l_):
         p = _gem_nachrechnen(E, jetzt, r, out, w, l_, fest)[0]; k_ = gem_kalt(E, p)
-        z = max(0.0, k_['kh'] - kh['kh'] - 0.1 * rd['kh']) + 4.0 * max(0.0, k_['fehlt_kwh'] - kh['fehlt_kwh'] - 0.05 * rd['fehlt_kwh']) + max(0.0, k_['ww_kh'] - kh['ww_kh'] - 0.1 * rd['ww_kh']) + 4.0 * _gem_lau_k(k_, kh) + 20.0 * max(0.0, _gem_raum_k(k_, kh) - 0.05) + 4.0 * max(0.0, k_['ohne_app_k'] - kh['ohne_app_k'] - 0.05) + (5.0 if k_['luecke'] is not None and kh['luecke'] is None else 0.0) + (5.0 if an is not None and not _gem_erlaubt(r, p['R']['wp_an']) else 0.0)   # was der Kern daraus macht, muss erlaubt sein, nicht nur der Wunsch: sonst verwirft die Pruefung am Ende eine gute Loesung
+        z = max(0.0, k_['kh'] - kh['kh'] - 0.1 * rd['kh']) + 4.0 * max(0.0, k_['fehlt_kwh'] - kh['fehlt_kwh'] - 0.05 * rd['fehlt_kwh']) + max(0.0, k_['ww_kh'] - kh['ww_kh'] - 0.1 * rd['ww_kh']) + 4.0 * _gem_lau_k(k_, kh) + 20.0 * max(0.0, _gem_raum_k(k_, kh) - 0.05) + 4.0 * max(0.0, k_['ohne_app_k'] - kh['ohne_app_k'] - 0.05) + (5.0 if k_['luecke'] is not None and kh['luecke'] is None else 0.0) + (5.0 if an is not None and not _gem_erlaubt(r, p['R']['wp_an']) else 0.0) + (_gem_oefter(E, p, heute) if GEM_NIE_OEFTER else 0.0) + _gem_mehr_netz(r, p, heute)   # was der Kern daraus macht, muss erlaubt sein, nicht nur der Wunsch: sonst verwirft die Pruefung am Ende eine gute Loesung
         return p, (z, bewerte(E, dict(p, holz_ladung={'ladungen': list(l_)}))[0])
     def feuer(l_):
         for j in l_:
@@ -452,6 +478,8 @@ def gem_waerme_zurueck(E, jetzt, out, erg, dt_h, zuege=GEM_STUFEN[0][1], r=None)
     v = pruefe(E, _gem_grenzen(n, out)) or ([] if wp is None or _gem_erlaubt(r, n['R']['wp_an']) else ['schaltet die laufende Waermepumpe ab oder faengt vor der Spitze an'])
     if not v and len(pruefe_zeiten(E, n)) > len(pruefe_zeiten(E, out)): v = pruefe_zeiten(E, n)   # ZEITEN_PRUEFEN_V1
     if v: info['grund'] = 'Regel: %s' % v[0]; return None, info
+    if GEM_NIE_OEFTER and _gem_oefter(E, n, heute): info['grund'] = 'startet oefter als heute'; return None, info   # GEM_STARTS_V1
+    if _gem_mehr_netz(r, n, heute): info['grund'] = 'nimmt mehr Netzstrom als heute'; return None, info   # GEM_NETZ_NIE_V1
     if _gem_kaelter(kn, kh):
         info['grund'] = 'kaelter als heute: %.1f statt %.1f Kh, Duschwasser %.1f statt %.1f Kh und %.2f statt %.2f h unter 40 C, Raum %.1f K' % (kn['kh'], kh['kh'], kn['ww_kh'], kh['ww_kh'], max(kn['lau_h']), max(kh['lau_h']), -_gem_raum_k(kn, kh)); f, f0 = _gem_fehlt(n), _gem_fehlt(heute); ke = P['holz_kwh_je_k']
         info['schnitt']['warm'] = {k: f[k] - f0[k] + 0.2 * ke for k in range(N) if f[k] > f0[k] + 0.1}; return None, info
@@ -545,8 +573,10 @@ def gem_waerme_plan(E, out, jetzt=None, stuecke=None, zuege=None):
     t0 = time.monotonic(); bis = t0 + gem_rest(E, GEM_UHR_S, GEM_AKKU_S); stufe = _gem_stufe(E); s_, z_ = GEM_STUFEN[stufe]; stuecke = s_ if stuecke is None else stuecke; zuege = z_ if zuege is None else zuege; info = {'status': 'WIE_HEUTE', 'grund': '', 'stufe': stufe}
     try:
         from basis import gemeinsam as _g
+        if not GEM_RUHE and any(e_.get('ruhe') for e_ in E.get('waermeerzeuger') or ()): info['grund'] = 'die Waermepumpe hat Ruhezeiten, dort gilt der Plan von heute'; return out, info   # GEM_RUHE_V1
         jetzt = jetzt or out['jetzt']; dt_h, z = gem_horizont(E, out); w = gem_waerme(E, out, dt_h, jetzt)
         if not w['erzeuger'] and not w['feuer']: info['grund'] = w['grund'] or 'nichts an der Waerme zu planen'; return out, info
+        if w['erzeuger'] and _gem_knapp(out): info['grund'] = 'die Waermepumpe laeuft fast durch, eine Pause holte sie nicht auf'; return out, info
         _gem_uhr({'uhr': bis}); e = _g.loese(gem_haus(E, out, w, dt_h, z), zeit_s=max(0.1, bis - time.monotonic()), luecke_ct=5.0, plan=_gem_plan(E, out, dt_h), fenster={'je_s': GEM_UHR_S, 'arbeit': GEM_ARBEIT, 'stuecke': stuecke})   # fuer weniger als 5 ct je Stueck sucht er nicht weiter: der Kern von heute rundet groeber
         if e['status'] != 'OK': info.update(status='RUECKFALL', grund=e['status']); return out, info
         ruf = dict(w.get('ruf') or gem_ruf(E, jetzt, out), uhr=bis if not e['uhr'] else 0.0); _gem_uhr(ruf)
@@ -566,7 +596,7 @@ def gem_waerme_plan(E, out, jetzt=None, stuecke=None, zuege=None):
 def gem_waerme_rufen(E, out):
     """GEMEINSAM_WAERME_V1: der Aufruf in halten_und_laden() -> der Plan mit der Waerme aus einer Rechnung oder out selbst; was dabei herauskam, steht in E['_gem_waerme']. Wirft nie."""
     E.pop('_gem_waerme', None)
-    if not (GEMEINSAM and GEMEINSAM_WAERME): return out
+    if not (GEMEINSAM and GEMEINSAM_WAERME) or E.get('_wp_wunsch'): return out   # nachgerechnet wird mit der Waermepumpe von damals (basis/mitapp.py), wie in _gem_suche (vt_14)
     p, info = gem_waerme_plan(E, out); E['_gem_waerme'] = info
     return p
 

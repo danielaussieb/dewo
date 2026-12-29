@@ -70,6 +70,15 @@ const LIVE_MAX = 120;
 const TAGE_MERKEN = 20;
 const TAG_FERTIG_MS = 30 * 60000;    // so lange nach Mitternacht rechnet Home Assistant noch an den letzten Abschnitten
 const BLAETTER_WARTE_MS = 200;
+// PLAN_SICHER_V1 (Wunsch vom Nutzer 29.12.2026: "umso sicherer der Plan ist, weniger verblasst"): der Plan wird blass, wo er noch offen ist. Die Stufen je Viertel (2 sicher, 1 eher sicher, 0 offen)
+// rechnet die App (basis/plan_sicher.py, Feld sicher der Plan-Datei). Ohne das Feld blasst er nach der Entfernung: ab 6 Stunden voraus langsam, ab 24 Stunden gleichbleibend.
+const SICHER_FASSUNG = "PLAN_SICHER_V1";
+const BLASS = [0.62, 0.34, 0];       // offen, eher sicher, sicher
+const BLASS_FERN = [[6, 0], [12.3, 0.28], [24, 0.6]];   // Stunden voraus, ohne die Stufen
+const SICHER_WORT = ["noch offen", "eher sicher", "sicher"];
+// WW_QUELLE_V1 (Frage vom Nutzer 29.12.2026: "wo soll das Warmwasser um 18 Uhr herkommen?"): das Band am Warmwasser nennt im Plan die Quelle, solange sie den Speicher heizt oder warm haelt, auch
+// bevor der Puffer voller wird. Feld ww_quelle der Plan-Datei (zeitstrahl.py), je Viertel h geplantes Holz, b laufendes Feuer, s Sonne, e Heizstab, w Waermepumpe, p Puffer, - keine davon
+const WW_QUELLE_FASSUNG = "WW_QUELLE_V1", WW_QUELLE = { h: "holzplan", b: "holz", s: "solar", e: "heizstab", w: "wp", p: "auspuffer" };
 const DECKUNG = 0.95;                // fehlt mehr vom Tag, steht keine Summe da
 const AUS_MERKER = "energiesteuerung.zeitstrahl.aus";   // LEGENDE_SCHALTET_V1: was auf diesem Geraet ausgeblendet ist
 const MIT_AUS = { netzladen: "netz", einspeisung: "pv" };   // haengt im Bild an der anderen Flaeche und geht mit ihr
@@ -244,8 +253,9 @@ const ZUSTAND = {
   laedt: { f: "#5b8fc0", w: ["l\u00e4dt"], pf: "\u25b2" }, haus: { f: "#2a9d6f", w: ["versorgt das Haus", "Haus"], pf: "\u25bc" }, ruht: { f: GRAU, w: ["ruht"], leise: true },
   voll: { f: GRAU, w: ["voll"], leise: true }, leer: { f: GRAU, w: ["leer"], leise: true }, gesperrt: { f: "#5f6b78", w: ["gesperrt, spart auf", "gesperrt"], muster: true },
   wp: { f: "#7a5195", w: ["W\u00e4rmepumpe l\u00e4dt", "W\u00e4rmepumpe"], pf: "\u25b2" }, holz: { f: "#9c6b30", w: ["Holz l\u00e4dt", "Holz"], pf: "\u25b2" },
-  holzplan: { f: "#9c6b30", w: ["Holz, wenn angeheizt", "anheizen"], pf: "\u25b2" }, solar: { f: "#f2b233", w: ["Sonne l\u00e4dt", "Sonne"], pf: "\u25b2" },
+  holzplan: { f: "#9c6b30", w: ["Holz, wenn angeheizt", "anheizen", "Holz"], pf: "\u25b2" }, solar: { f: "#f2b233", w: ["Sonne l\u00e4dt", "Sonne"], pf: "\u25b2" },
   heizstab: { f: "#a8481c", w: ["Heizstab l\u00e4dt", "Heizstab"], pf: "\u25b2" }, warm: { f: "#c8574a", w: ["wird warm"], pf: "\u25b2" },
+  auspuffer: { f: "#b03a2e", w: ["Puffer l\u00e4dt", "Puffer"], pf: "\u25b2" },
   ab: { f: "#c8574a", w: ["gibt W\u00e4rme ab", "gibt ab"], pf: "\u25bc" }, haelt: { f: GRAU, w: ["h\u00e4lt warm", "warm"], leise: true }, zapf: { f: "#5b8fc0", w: ["wird genutzt"], pf: "\u25bc" },
 };
 // kurze Abschnitte (hoechstens min) in den laengeren Nachbarn: ein Zustand, der 15 min flackert, ist keiner
@@ -496,6 +506,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       svg g.jetztp text { fill: var(--card-background-color, #fff); font-size: 12px; font-weight: 600; }
       svg .schleier { fill: var(--secondary-background-color, #eef1f5); fill-opacity: .5; pointer-events: none; }
       svg .zukunft { fill: var(--secondary-background-color, #eef1f5); fill-opacity: .7; }
+      svg .blass { pointer-events: none; } svg stop { stop-color: var(--card-background-color, #fff); }
       svg path.r { pointer-events: none; }
       svg line.mauslinie { stroke: #1565c0; stroke-width: 1.5; pointer-events: none; }
       svg g.fahne rect { fill: #1565c0; }
@@ -1548,6 +1559,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         b.className = "alt";
         b.textContent = " (" + (pa < 120 ? pa + " min" : Math.round(pa / 60) + " h") + " alt)";
         this._elPlanStand.appendChild(b);
+      } else {
+        const satz = this._sicherSatz();   // PLAN_SICHER_V1
+        if (satz) { const b = document.createElement("span"); b.setAttribute("data-rolle", "plan-sicher"); b.textContent = " \u00b7 " + satz; this._elPlanStand.appendChild(b); }
       }
     } else {
       this._elPlanStand.textContent = "Plan: " + this._planGrund();
@@ -1670,9 +1684,14 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }, 3 * VIERTEL);
     const ww = this._name("warmwasser");
     if (ww) this._zst.warmwasser = this._viertel(g, (t, plan) => {
-      const s = this._steigung(ww, t);
-      return !isFinite(s) ? "" : s > 1.5 ? "warm" : s < -4 ? "zapf" : "haelt";
+      const steigt = (a) => this._imViertel(ww, a, true) > this._imViertel(ww, a - VIERTEL, true) + 0.05;   // die Steigung sieht schon das naechste Viertel: das vor dem Feuer hiesse sonst "wird warm" ohne Quelle
+      const s = this._steigung(ww, t), q = plan && s >= -1.5 ? this._wwQuelle(t) : "";
+      return !isFinite(s) ? "" : q ? q : s > 1.5 && !(plan && this._wwQuelle(t) === null && !steigt(t)) ? "warm" : s < -4 ? "zapf" : "haelt";
     }, 0);
+  }
+  _wwQuelle(t) {   // WW_QUELLE_V1: "" = nicht bekannt (dann bleibt "wird warm"), null = in diesem Viertel heizt nichts
+    const f = this._planOk() ? this._plan.ww_quelle : null, i = f ? Math.floor((t + VIERTEL / 2 - f.ab * 1000) / VIERTEL) : -1;
+    return f && f.fassung === WW_QUELLE_FASSUNG && f.schritt === 900 && typeof f.viertel === "string" && i >= 0 && i < f.viertel.length ? WW_QUELLE[f.viertel[i]] || null : "";
   }
   // Holz im Plan ist eine Bitte an einen Menschen, kein Ereignis: der naechste geplante Abbrand als Satz am Puffer ("" = keiner oder es brennt schon)
   _anheizen() {
@@ -1703,7 +1722,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _bandZeichnen(name, y0, h) {
     const l = this._zst[name];
     if (!l) return "";
-    let s = "";
+    let s = "", w = "";   // PLAN_SICHER_V1: die Woerter liegen ueber dem Schleier und bleiben lesbar
     for (const q of l) {
       const xa = this._x(q.a), xb = this._x(q.b), z = ZUSTAND[q.k], b = xb - xa;
       if (b < 0.5) continue;
@@ -1715,11 +1734,72 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const wort = (grundlos ? z.w.slice(1) : z.w).find((w) => w && w.length * 5.9 + 8 <= b) || (b >= 10 && z.pf) || "";
       if (wort) {
         const xm = ((xa + xb) / 2).toFixed(1), yt = (y0 + h / 2 + 4).toFixed(1);
-        if (z.muster) s += '<rect x="' + ((xa + xb) / 2 - wort.length * 3 - 4).toFixed(1) + '" y="' + (y0 + 1).toFixed(1) + '" width="' + (wort.length * 6 + 8).toFixed(1) + '" height="' + (h - 2) + '" rx="2" class="wl" fill="var(--card-background-color, #fff)" fill-opacity=".85"/>';
-        s += '<text class="tw" text-anchor="middle" x="' + xm + '" y="' + yt + '">' + esc(wort) + "</text>";
+        if (z.muster) w += '<rect x="' + ((xa + xb) / 2 - wort.length * 3 - 4).toFixed(1) + '" y="' + (y0 + 1).toFixed(1) + '" width="' + (wort.length * 6 + 8).toFixed(1) + '" height="' + (h - 2) + '" rx="2" class="wl" fill="var(--card-background-color, #fff)" fill-opacity=".85"/>';
+        w += '<text class="tw" text-anchor="middle" x="' + xm + '" y="' + yt + '">' + esc(wort) + "</text>";
       }
     }
-    return '<g class="zustand" data-band="' + name + '" pointer-events="none">' + s + "</g>";
+    return '<g class="zustand" data-band="' + name + '" pointer-events="none">' + s + this._blassRect(name === "akku" ? "strom" : "waerme", y0 - 1, h + 2) + w + "</g>";
+  }
+  // PLAN_SICHER_V1: die Stufen je Viertel aus der Plan-Datei, nur in bekannter Form und nur zu einem Plan, der gilt; sonst null
+  _sicher() {
+    const s = this._planOk() && !this._tag ? this._plan.sicher : null;
+    return s && s.fassung === SICHER_FASSUNG && isFinite(s.ab) && s.schritt === 900 && [s.strom, s.waerme].every((x) => typeof x === "string" && /^[012]+$/.test(x)) ? s : null;
+  }
+  // Stufe zur Zeit t (ms): die schwaechere der Spuren, die dieses Haus zeigt; undefined = nicht bekannt
+  _sicherStufe(t) {
+    const s = this._sicher(), g = this._geo;
+    if (!s || !g) return undefined;
+    const i = Math.floor((t - s.ab * 1000) / VIERTEL), w = g.spuren.puffer || g.spuren.x_warmwasser ? [s.strom, s.waerme] : [s.strom];
+    return w.every((x) => i >= 0 && i < x.length) ? Math.min(...w.map((x) => +x[i])) : undefined;
+  }
+  // Wie blass: [[ms, Deckkraft des Schleiers], ...]; das laufende Viertel geschieht gerade und bleibt kraeftig, die Uebergaenge sind weich
+  _blassStufen(spur) {
+    if (this._tag || !this._planOk()) return [];
+    const s = this._sicher();
+    if (!s) return BLASS_FERN.map((x) => [this._jetzt + x[0] * 3600000, x[1]]);
+    const r = Array.from(s[spur], (c) => BLASS[+c]), t0 = s.ab * 1000, out = [[t0 + VIERTEL, 0]];
+    for (let i = 1; i < r.length; i++) {
+      const n = r.slice(Math.max(1, i - 2), i + 3);
+      out.push([t0 + (i + 0.5) * VIERTEL, n.reduce((a, b) => a + b, 0) / n.length]);
+    }
+    return out;
+  }
+  // der Schleier in der Farbe der Karte, damit er auch in der dunklen Ansicht blasser macht statt heller
+  _blassDefs() {
+    const g = this._geo, L = g.L, B = g.W - g.R - L;
+    return ["strom", "waerme"].map((n) => {
+      const p = this._blassStufen(n);
+      if (!p.length) return "";
+      const st = p.filter((x, i) => !i || i === p.length - 1 || x[1] !== p[i - 1][1] || x[1] !== p[i + 1][1]);
+      return '<linearGradient id="zsB_' + n + '" gradientUnits="userSpaceOnUse" x1="' + L + '" x2="' + (L + B) + '" y1="0" y2="0">' +
+        st.map((x) => '<stop offset="' + ((x[0] - g.T0) / (g.T1 - g.T0)).toFixed(4) + '" stop-opacity="' + x[1].toFixed(2) + '"/>').join("") + "</linearGradient>";
+    }).join("");
+  }
+  _blassRect(spur, y, h) {
+    const g = this._geo, p = this._blassStufen(spur);
+    if (!p.length || p[0][0] >= g.T1) return "";
+    const x = this._x(Math.max(p[0][0], this._jetzt));   // ein aelterer Plan: was schon gemessen ist, bleibt kraeftig
+    return '<rect class="blass" data-spur="' + spur + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (g.W - g.R - x).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="url(#zsB_' + spur + ')"/>';
+  }
+  // ueber Kurven und Flaechen des Plans; der Preis bleibt kraeftig, er ist bekannt oder heisst schon "geschaetzt"
+  _blass(g, sicht) {
+    let s = "";
+    for (const n of Object.keys(g.spuren)) {
+      const sp = g.spuren[n];
+      if (n === "preis" || (n.startsWith("x_") && !sicht.some((r) => "x_" + r.def.name === n && r.plan))) continue;
+      s += this._blassRect(n === "puffer" || n.startsWith("x_") ? "waerme" : "strom", sp.y0 - 3, sp.y1 - sp.y0 + 5);
+    }
+    return s;
+  }
+  // "sicher bis 21 Uhr" oder "sicher erst ab 15 Uhr": was fuer die naechste Stunde gilt (drei von vier Vierteln) und wann es sich fuer mindestens eine Stunde aendert
+  _sicherSatz() {
+    const s = this._sicher(), t = s ? s.ab * 1000 : 0, i0 = Math.max(1, Math.floor((this._jetzt - t) / VIERTEL) + 1);
+    if (!s || s.strom.length < i0 + 8) return "";
+    const zu = (i) => Array.from(s.strom.slice(i, i + 4)).filter((c) => c === "2").length >= 3, fest = zu(i0);
+    let i = i0;
+    while (i + 4 <= s.strom.length && (zu(i) === fest || (s.strom[i] === "2") === fest)) i++;
+    const e = t + i * VIERTEL, d = new Date(e), tag = this._tagName(e, this._jetzt);
+    return (i + 4 > s.strom.length ? (fest ? "sicher" : "noch nicht sicher") : (fest ? "sicher bis " : "sicher erst ab ") + (tag === "heute" ? "" : tag + " ") + (d.getMinutes() ? hm(e) : d.getHours()) + " Uhr") + ", blass = noch offen";
   }
   // Flaeche unter der Kurve in der Farbe des Zustands (Akku): man sieht am Fuellstand selbst, was er tut
   _unterKurve(name, sp) {
@@ -1919,7 +1999,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     svg += '<defs><clipPath id="zsB">' + bahn.map((b) => '<rect x="0" y="' + b[0].toFixed(1) + '" width="' + W + '" height="' + (b[1] - b[0]).toFixed(1) + '"/>').join("") + "</clipPath>" +
       '<pattern id="zsN" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbe3d6"/><rect width="2.4" height="6" fill="' + FARBE.netz + '"/></pattern>' +
       '<pattern id="zsP" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" fill="#5f6b78" opacity=".75"/></pattern>' +
-      '<pattern id="zsE" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><circle cx="2.5" cy="2.5" r="1.3" fill="' + FARBE.einspeisung + '"/></pattern></defs>';
+      '<pattern id="zsE" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><circle cx="2.5" cy="2.5" r="1.3" fill="' + FARBE.einspeisung + '"/></pattern>' + this._blassDefs() + "</defs>";
     svg += nurBahn('<rect class="zukunft" x="' + xj.toFixed(1) + '" y="26" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 24) + '"/>');
     svg += this._preisFarbe(g, text);   // PREIS_FARBE_V1
     svg += '<path class="gitter" d="' + gitter + '"/>' + nurBahn('<path class="gitter" d="' + senk + '"/><path class="tag" d="' + tage + '"/>');
@@ -1949,7 +2029,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const a = 'fill="none" stroke="' + f + '" stroke-width="2.2" stroke-linejoin="round"';
       svg += r.nurPlan ? pfad(r, 'class="r plan" stroke-dasharray="5 3" stroke-opacity=".8" ' + a) : pfad(r, 'class="r" ' + a, this._d(r, false, "m")) + '<path class="r plan" data-plan="' + esc(r.def.name) + '" ' + a + ' stroke-dasharray="5 3" stroke-opacity=".8" d="' + this._d(r, false, "p") + '"/>';
     }
-    svg += this._vorPfad(g, sicht) + nullLinie;
+    svg += this._vorPfad(g, sicht) + nullLinie + this._blass(g, sicht);
     // die Linien fuer jetzt und Ablesen liegen unter den Woertern, nie darueber
     svg += nurBahn('<line class="jetzt"' + (this._tag ? ' style="display:none"' : "") + ' x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="19" y2="' + (unten + 2) + '"/><line class="mauslinie" x1="0" x2="0" y1="19" y2="' + (unten + 2) + '" style="display:none"/>');
     for (const n of ["akku", "puffer", "warmwasser"]) { const sp = g.spuren[n === "warmwasser" ? "x_warmwasser" : n]; if (sp && sp.band) svg += this._bandZeichnen(n, sp.band, BAND); }
@@ -1980,6 +2060,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (r) r.pfad = p;
     }
     this._baenderSetzen(g, !!customElements.get(BAENDER));
+    this._kopfZeichnen();   // PLAN_SICHER_V1: der Satz im Kopf braucht das fertige Bild (welche Zeilen das Haus hat)
   }
   // PV_RUECKBLICK_V1: gestrichelt durch die Mitte jeder Stunde; vor Sonnenaufgang und nach Sonnenuntergang nichts, eine fehlende Stunde unterbricht
   _vorPfad(g, sicht) {
@@ -2008,7 +2089,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const b = this._elBaender;
     b.anzeige = this._anzeige;
     b.plan = this._tag ? this._fort.plan : this._plan;
-    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal, tag: !!this._tag };
+    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal, tag: !!this._tag, blass: { strom: this._blassStufen("strom"), waerme: this._blassStufen("waerme") } };
     b.hass = this._hass;
     this._elAbsicht.hidden = this._baenderDa || !!this._tag;   // der Zustand je Geraet steht an seinem Band
   }
@@ -2394,7 +2475,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const a = this._tag && !z ? this._tagesWerte() : this._ablesen(t, nun, !z);
     this._abl = a;
     const schmal = !!this._schmal;
-    el.innerHTML = '<div class="zeit"><b data-rolle="ablese-zeit">' + esc(a.zeit) + "</b>" + (a.art === "jetzt" || a.art === "tag" ? "" : '<span class="art" data-rolle="ablese-art">' + (a.art === "Plan" ? "geplant" : "gemessen") + "</span>") +
+    el.innerHTML = '<div class="zeit"><b data-rolle="ablese-zeit">' + esc(a.zeit) + "</b>" + (a.art === "jetzt" || a.art === "tag" ? "" : '<span class="art" data-rolle="ablese-art">' + (a.art === "Plan" ? "geplant" + (SICHER_WORT[this._sicherStufe(t)] ? ", " + SICHER_WORT[this._sicherStufe(t)] : "") : "gemessen") + "</span>") +
       (a.alt ? '<span class="tipp alt" data-rolle="ablese-alt">' + esc(a.alt) + "</span>" : "") +
       (z && z.fest ? "" : '<span class="tipp">' + (a.art === "tag" ? "ins Bild tippen: eine Uhrzeit" : schmal ? "ins Bild tippen: andere Zeit" : z ? "Klick h\u00e4lt fest" : "Maus ins Bild: andere Zeit") + "</span>") + "</div>" +
       '<button class="los" aria-label="' + (this._tag ? "ganzer Tag" : "zur\u00fcck zu jetzt") + '"' + (z && z.fest ? "" : " hidden") + ">" + (this._tag ? "ganzer Tag" : "zur\u00fcck zu jetzt") + "</button>";

@@ -1,3 +1,5 @@
+// AUFRUECKEN_V1, DANEBEN_V1 (29.12.2026): am Handy schliesst sich beim Anordnen ein frei gewordener Platz von selbst, der Knopf "Luecken schliessen" raeumt alle auf, und was beim
+//   Loslassen nur knapp nicht neben ein anderes Stueck passt, wird mit ihm schmaler. Der PC (waagrechte Schiene) rueckt weiter wie bisher.
 // ANLAGENBILD_V19 (28.12.2026): PV_EINE_KACHEL_V1 -- alle Module stehen in der PV-Kachel, auch die am Zusatzakku, jede Flaeche einmal; im Anordnen bekommt jeder Wechselrichter mit
 //   Messwert auf Wunsch seine eigene (Kennung pv#... in der Anordnung), die PV-Kachel behaelt die Summe. ALTER_EHRLICH_V1 -- was nichts beitraegt, macht eine Summe nicht alt.
 // ANLAGENBILD_V17 (26.12.2026): KOPF_OBEN_V1 -- das Bild beginnt ganz oben (Nutzer 26.12.: Auswahl "Bild zuerst"). Setzt die Rahmen-Seite kopfZiel, traegt sie
@@ -118,7 +120,7 @@
 
 const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const fehlerWort = (e) => { console.warn("DEWO Energiesteuerung", e); return e && e.code === "unauthorized" ? "Das darf nur ein Administrator." : KEINE_ANTWORT; };
-const VERSION = "ANLAGENBILD_V19";   // V19 PV_EINE_KACHEL_V1. V18 SEITE_KOMPAKT_V1. V17 KOPF_OBEN_V1. V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V20";   // V20 AUFRUECKEN_V1, DANEBEN_V1, ABLEGEN_V1, PV_TAG_GANZ_V1. V19 PV_EINE_KACHEL_V1. V18 SEITE_KOMPAKT_V1. V17 KOPF_OBEN_V1. V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -258,14 +260,14 @@ function nachtFuellen(W, je, von, jetzt) {
 export function tageSummen(werte, jetzt, je, ueber) {
   const T = tageLeer(jetzt);
   let i = 0, an = null, letzt = 0;
-  for (const [t, v] of werte.slice().sort((x, y) => x[0] - y[0])) {
+  for (const [t, v, halb] of werte.slice().sort((x, y) => x[0] - y[0])) {   // halb: ein Teil des Werts ist unbekannt, er zaehlt mit, der Tag gilt aber nicht als vollstaendig
     if (!isFinite(t) || !isFinite(v)) continue;
     while (i < T.length && t >= T[i].bis) i++;
     if (i >= T.length) break;
     const laeuft = v > ueber;
     if (t >= T[i].t) {
       const x = T[i], h = TAGE_SLOT_MS / 3600000;
-      x.n++;
+      if (halb) x.halb = true; else x.n++;
       if (v > 0) x.plus += v * je * h; else x.minus -= v * je * h;
       if (laeuft) x.stunden += h;
       if (laeuft && an === false && t - letzt <= 3 * TAGE_SLOT_MS) x.starts++;   // nach einer Luecke weiss niemand, ob es ein Start war
@@ -273,7 +275,7 @@ export function tageSummen(werte, jetzt, je, ueber) {
     an = laeuft;
     letzt = t;
   }
-  return T.map((x) => ({ t: x.t, plus: x.plus, minus: x.minus, stunden: x.stunden, starts: x.starts, da: x.n > 0, voll: x.n > 0 && (x.bis - x.t) / TAGE_SLOT_MS - x.n - (x.bis === jetzt ? 3 : 0) <= TAGE_FEHLT }));
+  return T.map((x) => ({ t: x.t, plus: x.plus, minus: x.minus, stunden: x.stunden, starts: x.starts, da: x.n > 0 || !!x.halb, voll: x.n > 0 && (x.bis - x.t) / TAGE_SLOT_MS - x.n - (x.bis === jetzt ? 3 : 0) <= TAGE_FEHLT }));
 }
 const tageIds = (art) => Array.from(new Set([].concat.apply([], art.reihen.concat(art.lauf || [], art.netz || []).map((r) => r.ids.concat(r.abzug || [], r.hoch || [])))));
 const FLUSS_REF_W = 10000;         // Leistung fuer die schnellste Animation
@@ -575,6 +577,71 @@ function inhaltPacken(R, istSchiene) {
   }
   return true;
 }
+// AUFRUECKEN_V1 (Nutzer 29.12.2026: "schlechtes Handling ... wenn man dann alles nachruecken muss, damit eine Luecke geschlossen wird"): Hochformat, senkrechte Schiene.
+// R = [{l, t, w, h, a, u}] wie es jetzt steht, a und u = Ober- und Unterkante vor der Aenderung; beides fehlt bei dem, was neu ist oder woanders hingelegt wurde.
+// weg = [{l, t, w, h, luft}]: Stuecke, die von dort verschwunden sind, luft = ihr Abstand, der mitgeht.
+// Regel: Jedes Stueck behaelt den Abstand zu dem, was unmittelbar ueber ihm stand (tiefste alte Unterkante). So rueckt nach, was unter einem frei gewordenen Platz steht, und
+// eine Luecke, die jemand gelassen hat, bleibt. Naeher als NACHRUECK_PX kommt sich dabei nichts, was vorher weiter weg stand.
+// opt: bewegt = Index des Hingelegten (was unter ihm steht, weicht nur, wenn es muss), paar = [Hingelegtes, Nachbar] nebeneinander, die gemeinsam ruecken, teile = Map
+// Index -> Indizes der Teile, die aus dem Stueck herausgeloest wurden, sch = Index der Schiene, rand = Indizes neben ihr, randUnten = deren tiefste Unterkante vorher:
+// die Schiene waechst und schrumpft mit ihnen. Aendert nur t (und h der Schiene).
+export function aufruecken(R, weg, opt) {
+  const { bewegt, paar, teile, sch, rand, randUnten } = Object.assign({ bewegt: -1, paar: null, teile: new Map(), sch: -1, rand: [], randUnten: 0 }, opt);
+  const neben = (a, b) => a.l < b.l + b.w && b.l < a.l + a.w;
+  const t0 = R.map((r) => r.t), S = sch >= 0 ? R[sch] : null;
+  const folge = R.map((_, i) => i).filter((i) => i !== sch).sort((a, b) => t0[a] - t0[b] || R[a].l - R[b].l);
+  const schub = (j) => {   // um so viel steht die Unterkante von j jetzt tiefer als vorher
+    const d = Math.max(R[j].t + R[j].h, ...(teile.get(j) || []).map((k) => R[k].t + R[k].h)) - R[j].u;
+    return j === bewegt ? Math.min(0, d) : d;
+  };
+  // Schub dessen, was unmittelbar ueber p stand; darueber(j) sagt, welche Stuecke ueber p stehen
+  const folgt = (p, oben, darueber, ohne) => {
+    let u = -1, d = 0;
+    for (let j = 0; j < R.length; j++) if (R[j].u !== undefined && darueber(j) && neben(R[j], p) && R[j].u >= u) { u = R[j].u; d = schub(j); }
+    for (const q of weg) if (q !== ohne && q.t < oben && neben(q, p) && q.t + q.h >= u) { u = q.t + q.h; d = folgt(q, q.t, (j) => R[j].a < q.t, q) - q.h - q.luft; }
+    return d;
+  };
+  const grenze = (i) => {
+    let g = 0;
+    for (let j = 0; j < R.length; j++) {
+      if (j === i || t0[j] >= t0[i] || !neben(R[j], R[i])) continue;
+      const eng = R[i].a !== undefined && R[j].u !== undefined ? R[i].a - R[j].u : NACHRUECK_PX;   // was schon enger stand, darf so eng bleiben
+      g = Math.max(g, R[j].t + R[j].h + (eng >= 0 && eng < NACHRUECK_PX ? eng : NACHRUECK_PX));
+    }
+    return g;
+  };
+  const ziel = (i) => {
+    const p = R[i], ueber = (j) => j !== i && t0[j] < t0[i];
+    // das Hingelegte und Neue bleibt, wo es liegt; rueckt das Stueck darueber hoch, geht es mit (getauscht)
+    if (i === bewegt || p.a === undefined) return Math.max(grenze(i), t0[i] + Math.min(0, i === bewegt ? hochMit(i) : 0));
+    return Math.max(grenze(i), p.a + folgt(p, p.a, ueber, null));
+  };
+  const hochMit = (i) => {
+    let u = -1, d = 0;
+    for (let j = 0; j < R.length; j++) if (j !== i && t0[j] < t0[i] && R[j].u !== undefined && neben(R[j], R[i]) && R[j].u >= u) { u = R[j].u; d = R[j].t + R[j].h - R[j].u; }
+    return d;
+  };
+  let schFertig = !S;
+  const schiene = () => {
+    schFertig = true;
+    const alt = S.t + S.h;
+    S.t = ziel(sch);
+    const u = rand.length ? (S.u === undefined ? alt : S.u) + Math.max(...rand.map((i) => R[i].t + R[i].h)) - randUnten : S.t + S.h;
+    S.h = Math.max(RAFF_MIN_PX, u - S.t);
+  };
+  let erst = -1;
+  for (const i of folge) {
+    if (!schFertig && !rand.includes(i) && t0[i] >= t0[sch] && neben(R[i], S)) schiene();   // was unter der Schiene steht, folgt ihr
+    if (paar && paar.includes(i)) {
+      if (erst < 0) { erst = i; continue; }
+      const [k, n] = paar, t = ziel(n), d = Math.max(t - t0[n], Math.min(0, grenze(k) - t0[k]));   // nebeneinander gelegt: beide um dasselbe
+      for (const m of paar) R[m].t = t0[m] + d;
+      continue;
+    }
+    R[i].t = ziel(i);
+  }
+  if (!schFertig) schiene();
+}
 // ---- EINRASTEN_V1: reine Rechnung (ohne Seite), je Achse gleich ----
 // Ein Rechteck je Achse: p = Lage, n = Laenge auf der Achse, q/m = Lage/Laenge quer dazu. X: p=l n=w q=t m=h; Y: p=t n=h q=l m=w.
 function achsRe(r, x) { return x ? { p: r.l, n: r.w, q: r.t, m: r.h } : { p: r.t, n: r.h, q: r.l, m: r.w }; }
@@ -797,7 +864,11 @@ const heuteT = (v, name, wort) => { const h = v.heute(name); return h === null ?
 // GESAMT_TAG_V1 (27.12.2026, fremdes Haus: "22489 kWh erzeugt"): ueber 1000 kWh an einem Tag erzeugt keine Anlage an einem Haus -- das ist der Gesamtzaehler. Dann gilt die Summe aus der Leistung.
 const GESAMT_AB_KWH = 1000;
 const istGesamt = (w) => w.st === "ok" && w.n * (w.einheit === "Wh" ? 0.001 : 1) > GESAMT_AB_KWH;
-const pvHeute = (v) => (istGesamt(v.w("heute_kwh")) ? null : v.t("heute_kwh", (w) => kwhT(w.n) + " kWh erzeugt", "heute")) || heuteT(v, "Erzeugt", "erzeugt");
+// PV_TAG_GANZ_V1: gehoeren Module am Zusatzakku zur PV, weiss niemand, ob ihr Tageszaehler sie enthaelt. Dann gilt die Summe aus der Leistung, die alles zaehlt, was die grosse Zahl zaehlt; der Zaehler nur, wenn sie fehlt
+const pvHeute = (v) => {
+  const z = () => (istGesamt(v.w("heute_kwh")) ? null : v.t("heute_kwh", (w) => kwhT(w.n) + " kWh erzeugt", "heute")), r = () => heuteT(v, "Erzeugt", "erzeugt");
+  return v.zusatz ? r() || (v.geholt() ? z() : null) : z() || r();
+};
 const wpHeute = (v) => { const h = v.heute("Laufzeit"), n = v.heute("Starts"); return h === null || n === null ? null : "heute " + zk(h, 1) + " h \u00b7 " + n + (n === 1 ? " Start" : " Starts"); };
 // PLAN_KACHEL_V1: was der Plan der App noch erwartet, wenn der Standort keinen eigenen Messwert dafuer hat; nur aus einem frischen Plan, sonst null
 const PLAN_ALT_MS = 7200000;
@@ -1302,6 +1373,7 @@ const GESTALT = {
   rohr_px: 3.5, rohr: "#c9d3dd", schiene: "#e4ebf2",
   fluss_min_px: 3.2, fluss_max_px: 12.7, strich_min: 6, strich_max: 16, luecke_min: 8, luecke_max: 14,
   abstand_px: 16,
+  hoch_tank_min_breite_px: 144,                       // DANEBEN_V1: am Handy muss neben dem Puffer eine Kachel Platz haben
   tank_min_breite_px: 190, tank_min_hoehe_px: 300,   // alter Puffer (SLOT.puffer 190 x 300)
   inhalt_min_breite_px: 112,                          // schmalste alte Kachel (SLOT.netz 112)
   hilfe: "#d6336c",                                   // EINRASTEN_V1: Hilfslinien (nur im Bearbeiten-Modus; hebt sich vom blauen Rahmen ab)
@@ -2077,6 +2149,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._kurveNr = 0;
     this._heuteT = 0;            // HEUTE_V1
     this._heute = null;
+    this._heuteDa = false;
     this._anordnung = null;      // gespeicherte Anordnung (ANORDNUNG_V1, geprueft) oder null = Raster
     this._anordnungGrund = "";
     this._entwurf = null;        // im Bearbeiten-Modus: die Anordnung, die "Speichern" schicken wuerde
@@ -2259,6 +2332,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._modell = null;
     this._heuteT = 0;
     this._heute = null;
+    this._heuteDa = false;
     this._bearbeiten = false;
     this._entwurf = null;
     this._zug = null;
@@ -2455,8 +2529,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const b = this.getBoundingClientRect ? this.getBoundingClientRect().width : 0;
     this._ausrichten(b > 0 ? (b < this._querAb ? "hoch" : "quer") : (this._narrow ? "hoch" : "quer"));
     this._hausKpis();
-    this._aktualisieren(true);
-    if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); }   // Autos und Flaechen bekommen ihre Zeilen erst hier, die Hoehe war vorher gemessen
+    this._allesNeu();   // Autos und Flaechen bekommen ihre Zeilen erst hier, die Hoehe war vorher gemessen
     this._werkzeugZeichnen();
     if (this._anordnungGrund) setzeText(fehler, "Gespeicherte Anordnung nicht verwendet: " + this._anordnungGrund + " \u2013 das Bild steht im Standard.");
     else if (this._eigenGrund) setzeText(fehler, this._eigenGrund + " \u2013 sie fehlen im Bild, alles andere gilt.");   // EIGENE_KACHEL_V1
@@ -2603,6 +2676,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       puffer: () => !!self._modell && self._modell.ansichten.some((x) => x.ding && x.ding.platz === "puffer"),
       plan: () => self._planP,   // PLAN_KACHEL_V1
       heute: (name) => self._heuteWert(d.id, name),   // HEUTE_V1
+      zusatz: !!d._zusatz && self._ids(d._zusatz.rollen.w).length > 0 && (self._ids(d.rollen.w).length > 0 || !self._ids(d.rollen.ac_w).length),
+      geholt: () => new Date().setHours(0, 15, 0, 0) < Date.now() && self._heuteDa || !(self._hass && typeof self._hass.callWS === "function"),   // die Abfrage dazu ist beantwortet; kurz nach Mitternacht ist noch nichts aufgezeichnet
       w: w,
       st: (f) => w(f).st,
       n: (f) => { const x = w(f); return x.st === "ok" ? x.n : NaN; },
@@ -3062,11 +3137,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const ids = ziel.ids.concat(quelle.ids.filter((i) => ziel.ids.indexOf(i) < 0));
     const gruppen = this._gruppen.map((g) => g.glieder.map((m) => m.id)).filter((g) => !g.some((i) => ids.indexOf(i) >= 0));
     gruppen.push(ids);
-    const K = this._messen(), beide = this._art === "quer" ? nebenVereint(K, ziel.rid, quelle.rid) : null;
+    const vor = this._lage(), K = this._messen(), beide = this._art === "quer" ? nebenVereint(K, ziel.rid, quelle.rid) : null;
     if (beide) K[ids[0]] = beide;   // GRUPPE_ALLES_V1: standen beide nebeneinander, bekommt die gemeinsame Kachel den Platz beider
     this._entwurf[this._art] = { kacheln: K, gruppen: gruppen };
     this._anordnungAnwenden();
     const g = this._gruppen.find((h) => h.rid === ids[0]);
+    this._aufruecken(vor, null);   // AUFRUECKEN_V1: der Platz des anderen Teils ist frei
     this._entwurfNachziehen(g ? "Zusammengelegt: " + g.x.def.name + " \u2013 \u201etrennen\u201c auf der Kachel l\u00f6st sie wieder" : "");
   }
   // eine Gruppe loesen: das erste Teil an ihrem Platz, die anderen darunter; was dort steht, rueckt nach
@@ -3075,10 +3151,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const k = g.x.knoten;
     const l = parseFloat(k.style.left) || 0, t0 = parseFloat(k.style.top) || 0, w = k.offsetWidth, h = k.offsetHeight;
     const rest = this._gruppen.filter((x) => x !== g).map((x) => x.glieder.map((m) => m.id));
-    const kacheln = this._messen();
+    const vor = this._lage(), kacheln = this._messen();
     this._entwurf[this._art] = rest.length ? { kacheln: kacheln, gruppen: rest } : { kacheln: kacheln };
     this._anordnungAnwenden();
-    const ok = this._aufteilen(g.glieder.map((m) => m.knoten), l, t0, w, h);
+    const ok = this._aufteilen(g.glieder.map((m) => m.knoten), l, t0, w, h, this._art === "hoch");   // AUFRUECKEN_V1: am Handy jedes Teil so hoch wie sein Inhalt
+    this._aufruecken(vor, null);
     this._entwurfNachziehen(ok ? "Getrennt: " + g.x.def.name : "Getrennt \u2013 unten ist kein Platz mehr, die Teile stehen am Ende des Bildes");
   }
   // der Platz einer Kachel fuer mehrere: nebeneinander, wenn er breit genug ist, sonst untereinander
@@ -3120,26 +3197,28 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   _pvHeraus(id) {
     const x = this._ansicht(id);
     if (!this._bearbeiten || this._speichertGerade || this._zug || !x || !x.ruht) return;
-    const k = x.teilVon.inGruppe ? x.teilVon.inGruppe.x.knoten : x.teilVon.knoten, K = this._messen();
+    const k = x.teilVon.inGruppe ? x.teilVon.inGruppe.x.knoten : x.teilVon.knoten, vor = this._lage(), K = this._messen();
     const l = parseFloat(k.style.left) || 0, t0 = parseFloat(k.style.top) || 0, w = k.offsetWidth, h = k.offsetHeight;
     K[id] = (K[x.teilVon.inGruppe ? x.teilVon.inGruppe.rid : x.teilVon.id] || [0, 0, 0.2, 120]).slice();
     this._entwurf[this._art] = Object.assign({}, this._entwurf[this._art], { kacheln: K });
     this._zug = {};   // die neue Kachel liegt noch auf der alten: erst aufteilen, dann raffen
     try { this._anordnungAnwenden(); } finally { this._zug = null; }
     const ok = this._aufteilen([k, x.knoten], l, t0, w, h, true);
+    this._aufruecken(vor, null);
     this._entwurfNachziehen(ok ? "Eigene Kachel: " + x.def.name + " \u2013 auf die PV-Kachel gezogen geht sie wieder darin auf" : "Unten ist kein Platz mehr, die Kachel steht am Ende des Bildes");
   }
   _pvZurueck(x) {
     if (!this._bearbeiten || this._speichertGerade || this._zug) return;
-    const K = this._messen(), rid = x.teilVon.inGruppe ? x.teilVon.inGruppe.rid : x.teilVon.id, beide = this._art === "quer" ? nebenVereint(K, rid, x.id) : null;
+    const vor = this._lage(), K = this._messen(), rid = x.teilVon.inGruppe ? x.teilVon.inGruppe.rid : x.teilVon.id, beide = this._art === "quer" ? nebenVereint(K, rid, x.id) : null;
     if (beide) K[rid] = beide;
     delete K[x.id];
     this._entwurf[this._art] = Object.assign({}, this._entwurf[this._art], { kacheln: K });
     this._anordnungAnwenden();
+    this._aufruecken(vor, null);
     this._entwurfNachziehen(x.def.name + " steht wieder in der Kachel " + x.teilVon.def.name);
   }
   // NACHRUECKEN_V1: Stuecke an ihren Ort (im Bild gehalten); was sie beruehrt, rueckt nach unten. Eine Liste zaehlt als ein Block.
-  _platzieren(liste) {
+  _platzieren(liste, einzeln) {   // einzeln (DANEBEN_V1): jedes fuer sich statt als ein Block, unter dem kuerzeren bleibt Platz
     const W = this._bild.clientWidth;
     const neu = new Map();
     for (const e of liste) {
@@ -3149,10 +3228,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const andere = this._stuecke().filter((s) => !neu.has(s.k));
     const R = andere.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
     const reihen = this._packtAktiv() ? reihenBilden(R, andere.map((s) => s.id === "hausnetz")) : null;   // REIHEN_V1: Reihen ruecken gemeinsam
+    const n0 = R.length;
     let bl = Infinity, bt = Infinity, br = -Infinity, bb = -Infinity;
     for (const q of neu.values()) { bl = Math.min(bl, q.l); bt = Math.min(bt, q.t); br = Math.max(br, q.l + q.w); bb = Math.max(bb, q.t + q.h); }
-    R.push({ l: bl, t: bt, w: br - bl, h: bb - bt });
-    if (!nachruecken(R, [R.length - 1], reihen)) return false;
+    if (einzeln) R.push(...neu.values()); else R.push({ l: bl, t: bt, w: br - bl, h: bb - bt });
+    if (!nachruecken(R, R.map((_, i) => i).slice(n0), reihen)) return false;
     for (const [k, q] of neu) { k.style.left = Math.round(q.l) + "px"; k.style.top = Math.round(q.t) + "px"; }
     andere.forEach((s, i) => { const t = Math.round(R[i].t) + "px"; if (s.k.style.top !== t) s.k.style.top = t; });
     this._hoeheNachziehen();
@@ -3209,7 +3289,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const w = this._werkzeug;
     if (!w || !this._modell) return;
     if (satz !== undefined) this._satz = satz;
-    const knoepfe = this._bearbeiten ? [["speichern", "Speichern", true], ["automatisch", "Automatisch", false], ["standard", "Standard", false],
+    const knoepfe = this._bearbeiten ? [["speichern", "Speichern", true], ...(this._art === "hoch" && this._leiste && this._leiste.offsetHeight > this._leiste.offsetWidth ? [["luecken", "L\u00fccken schlie\u00dfen", false]] : []), ["automatisch", "Automatisch", false], ["standard", "Standard", false],
       ["abbrechen", "Abbrechen", false]]
       : this._darfAnordnen() && !this._kopfZiel ? [["anordnen", "Anordnen", false]] : [];
     const text = this._satz || (this._bearbeiten ? "Kacheln ziehen (oder antippen und Pfeiltasten), Doppelklick = Gr\u00f6\u00dfe an Inhalt \u00b7 " + (this._art === "hoch" ? "Hochformat" : "Querformat") +
@@ -3255,6 +3335,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       this._werkzeugZeichnen("Standard f\u00fcr das " + (this._art === "hoch" ? "Hochformat" : "Querformat") + " \u2013 gilt nach dem Speichern auf allen Ger\u00e4ten");
     } else if (was === "speichern") {
       this._speichern();
+    } else if (was === "luecken") {
+      this._lueckenZu();
     } else if (was === "automatisch") {
       this._automatisch();
     }
@@ -3299,7 +3381,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       k.style.width = "min-content";
       const lo = Math.ceil(k.getBoundingClientRect().width);
       k.classList.remove("messen", "schmal");
-      const min = chip ? 40 : tank ? GESTALT.tank_min_breite_px : GESTALT.inhalt_min_breite_px;
+      const min = chip ? 40 : tank ? this._tankMin() : GESTALT.inhalt_min_breite_px;
       let w = jetzt;
       if (jetzt > Math.max(hi, lo, min) + 1) w = Math.ceil(Math.max(hi, lo, min) / RASTER_PX) * RASTER_PX;   // "riesig"
       else if (jetzt < Math.max(lo, min) - 1) w = Math.ceil(Math.max(lo, min) / RASTER_PX) * RASTER_PX;      // "zu klein"
@@ -3318,6 +3400,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   _anInhalt(nur, auto) {
     if (!this._bearbeiten || this._speichertGerade || this._zug) return;
     this._freiSicher();
+    const vor = nur ? this._lage() : null;   // AUFRUECKEN_V1
     const W = this._bild.clientWidth || 1;
     const st = this._stuecke();
     const R = st.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
@@ -3350,6 +3433,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     st.forEach((s, i) => this._rechteck(s.k, R[i].l, R[i].t, R[i].w, R[i].h));
     this._hoeheNachziehen();
     this._planeWege();
+    this._aufruecken(vor, null);
     if (auto) { this._anInhaltSatz(); return; }
     this._entwurfNachziehen(neu.length || gepackt ? "Gr\u00f6\u00dfe an Inhalt: " + neu.length + (neu.length === 1 ? " St\u00fcck" : " St\u00fccke") +
       " angepasst" + (gepackt ? ", " + gepackt + " zusammenger\u00fcckt" : "") + " \u2013 gilt erst nach dem Speichern" : "Gr\u00f6\u00dfe an Inhalt: alles passt schon");
@@ -3435,24 +3519,128 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }
     z.wMax = Math.max(z.w0, Math.floor(platz));
     if (schiene) { z.wMin = senkrecht ? z.w0 : 40; z.hMin = senkrecht ? 40 : z.h0; return; }
+    z.wMin = Math.min(z.wMax, this._minBreite(k));
     const alt = [k.style.width, k.style.height];
     try {
       k.style.height = "auto";
-      k.classList.add("messen");
-      k.classList.add("schmal");
-      k.style.width = "min-content";
-      const lo = Math.ceil(k.getBoundingClientRect().width);
-      k.classList.remove("messen", "schmal");
-      k.style.width = alt[0];
-      const chip = k.classList.contains("chip");
-      z.wMin = Math.min(z.wMax, Math.max(lo, chip ? 40 : tank ? GESTALT.tank_min_breite_px : GESTALT.inhalt_min_breite_px));
       z.hMin = tank ? Math.max(GESTALT.tank_min_hoehe_px, Math.ceil(k.getBoundingClientRect().height)) : 0;
+    } finally {
+      k.style.width = alt[0];
+      k.style.height = alt[1];
+    }
+  }
+  _tankMin() { return this._art === "hoch" ? GESTALT.hoch_tank_min_breite_px : GESTALT.tank_min_breite_px; }
+  // so schmal darf ein Stueck hoechstens werden, ohne dass eine Angabe umbricht
+  _minBreite(k) {
+    const alt = [k.style.width, k.style.height], tank = k.classList.contains("tank"), chip = k.classList.contains("chip");
+    try {
+      k.style.height = "auto";
+      k.classList.add("messen", "schmal");
+      k.style.width = "min-content";
+      return Math.max(Math.ceil(k.getBoundingClientRect().width), chip ? 40 : tank ? this._tankMin() : GESTALT.inhalt_min_breite_px);
     } finally {
       k.classList.remove("messen", "schmal");
       k.style.width = alt[0];
       k.style.height = alt[1];
     }
   }
+  // ---- AUFRUECKEN_V1 ----
+  _senkrecht() { return !!(this._bearbeiten && this._art === "hoch" && this._leiste && this._leiste.offsetHeight > this._leiste.offsetWidth && this._bild.classList.contains("frei")); }
+  _lage() { return this._stuecke().filter((s) => s.k.offsetWidth).map((s) => ({ id: s.id, k: s.k, l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight })); }
+  // vor = _lage() vor der Aenderung, bewegt = was der Mensch gerade hingelegt hat, neben = das Stueck, neben das es gelegt wurde (DANEBEN_V1). Was seither fehlt oder woanders
+  // steht, hat seinen Platz frei gemacht; was noch an seinem Platz steht, nur das Stueck, um das seine Unterkante hoeher liegt (ein paar Punkte zur Seite: nichts).
+  _aufruecken(vor, bewegt, neben) {
+    if (!vor || !this._senkrecht()) return;
+    const R = this._lage(), S = vor.find((q) => q.id === "hausnetz"), weg = [], ix = (k) => R.findIndex((q) => q.k === k);
+    const alt = new Map(vor.map((q) => [q.id, q])), am = S ? vor.filter((q) => q !== S && q.t < S.t + S.h && q.t + q.h > S.t) : [], neu = R.map((q, i) => i).filter((i) => !alt.has(R[i].id)), teile = new Map();
+    // der Abstand nach oben geht mit, wenn er der uebliche ist (das Raster rundet ihn bis 23 auf); eine groessere Luecke hat jemand gelassen
+    const luft = (v) => { const g = v.t - Math.max(...vor.filter((q) => q.t < v.t && q.l < v.l + v.w && v.l < q.l + q.w).map((q) => q.t + q.h)); return g > NACHRUECK_PX && g < NACHRUECK_PX + RASTER_PX ? g : NACHRUECK_PX; };
+    for (const v of vor) {
+      const i = R.findIndex((q) => q.id === v.id), n = R[i];
+      if (n && (n.k !== bewegt || (Math.min(n.l + n.w, v.l + v.w) - Math.max(n.l, v.l) > Math.min(n.w, v.w) / 2 && n.t < v.t + v.h && v.t < n.t + n.h))) {
+        n.a = v.t; n.u = v.t + v.h;
+        if (v !== S) teile.set(i, neu.filter((j) => R[j].l < v.l + v.w && v.l < R[j].l + R[j].w && R[j].t >= n.t && R[j].t < Math.max(n.u, n.t + n.h) + 2 * NACHRUECK_PX));   // der Rest kann beim Trennen selbst eine Zeile hoeher werden
+      } else if (v !== S) weg.push(Object.assign({}, v, { luft: luft(v) }));
+    }
+    const rand = R.map((q, i) => i).filter((i) => R[i].id !== "hausnetz" && (alt.has(R[i].id) && R[i].k !== bewegt ? am.includes(alt.get(R[i].id)) : S && R[i].t < S.t + S.h));
+    const sch = R.findIndex((q) => q.id === "hausnetz");
+    aufruecken(R, weg, { bewegt: ix(bewegt), paar: neben ? [ix(bewegt), ix(neben)] : null, teile: teile, sch: S && bewegt !== S.k ? sch : -1, rand: rand, randUnten: Math.max(0, ...am.map((q) => q.t + q.h)) });
+    for (const q of R) this._rechteck(q.k, q.l, q.t, q.w, q.h);
+    this._hoeheNachziehen();
+    this._planeWege();
+  }
+  // Knopf "Luecken schliessen": alles nach oben, die Reihenfolge je Spalte bleibt, auch die Schiene; sie reicht nie tiefer als die Kacheln
+  _lueckenZu() {
+    if (!this._bearbeiten || this._speichertGerade || this._zug) return;
+    this._freiSicher();
+    if (!this._senkrecht()) return;
+    const R = this._lage(), oben = Math.min(...R.map((q) => q.t)), vor = R.map((q) => [q.t, q.h]), S = R.find((q) => q.id === "hausnetz");
+    const packen = (L, t) => { if (!inhaltPacken(L, L.map(() => false))) return false; for (const q of L) q.t += t; return true; };
+    for (let n = 0; n < 4; n++) {   // die Schiene reicht nur so weit wie die Kacheln neben ihr; erst dann kann hoch, was unter ihr steht
+      if (!packen(R, oben)) return;
+      const am = R.filter((q) => q !== S && q.t < S.t + S.h && q.t + q.h > S.t), u = am.length ? Math.max(...am.map((q) => q.t + q.h)) : 0;
+      if (!u || u >= S.t + S.h) break;
+      S.h = Math.max(RAFF_MIN_PX, u - S.t);
+    }
+    for (const q of R) this._rechteck(q.k, q.l, q.t, q.w, q.h);
+    this._hoeheNachziehen();
+    this._planeWege();
+    this._entwurfNachziehen(R.some((q, i) => Math.abs(q.t - vor[i][0]) > 1 || Math.abs(q.h - vor[i][1]) > 1) ? "L\u00fccken geschlossen \u2013 gilt erst nach dem Speichern" : "Es gibt keine L\u00fccken");
+  }
+  // DANEBEN_V1: am Handy fehlen neben dem Puffer oft nur wenige Punkte. Liegt das Losgelassene neben einem Stueck und ueberlappt es hoechstens zu einem Drittel, werden beide so
+  // viel schmaler wie noetig (zuerst das Losgelassene, nie unter _minBreite). -> {l, w, s, sl, sw} oder null
+  _daneben(k, l, t) {
+    if (!this._senkrecht() || k === this._leiste) return null;
+    const w = k.offsetWidth, h = k.offsetHeight, W = this._bild.clientWidth;
+    let s = null, tief = 0;
+    for (const q of this._lage()) {
+      if (q.k === k || q.id === "hausnetz") continue;
+      const x = Math.min(l + w, q.l + q.w) - Math.max(l, q.l), y = Math.min(t + h, q.t + q.h) - Math.max(t, q.t);
+      if (x <= -ABSTAND_MIN_PX || x > Math.min(w, q.w) / 3 || y < Math.min(h, q.h) / 2 || y <= tief) continue;
+      s = q; tief = y;
+    }
+    if (!s) return null;
+    const rechts = l + w / 2 > s.l + s.w / 2, a = rechts ? s.l : l, b = rechts ? l + w : s.l + s.w, mk = this._minBreite(k), ms = this._minBreite(s.k);
+    const ende = Math.min(W, b);
+    for (const luft of [NACHRUECK_PX, RASTER_PX]) {
+      const platz = ende - a - luft;
+      if (platz < mk + ms) continue;
+      const nw = Math.max(mk, Math.min(w, platz - s.w)), sw = Math.min(s.w, platz - nw);
+      return rechts ? { l: ende - nw, w: nw, s: s.k, sl: s.l, sw: sw } : { l: a, w: nw, s: s.k, sl: ende - sw, sw: sw };
+    }
+    return null;
+  }
+  // ABLEGEN_V1: die senkrechte Schiene weicht keiner Kachel, die neben oder unter sie gehoert -- frueher drueckte schon ein Versatz von ein paar Punkten sie weg, und sie schob alles
+  // unter sich her. Neben ihr liegt eine Kachel rechts von ihr (notfalls schmaler), am unteren Ende darunter; nur wer ueber ihren Anfang legt, schiebt sie. -> {l, t, w}
+  _ablegen(k, l, t) {
+    const S = this._senkrecht() && k !== this._leiste ? this._lage().find((q) => q.id === "hausnetz") : null, w = k.offsetWidth, h = k.offsetHeight, m = ABSTAND_MIN_PX;
+    if (!S || l >= S.l + S.w + m || l + w + m <= S.l || t >= S.t + S.h + m || t + h + m <= S.t) return { l: l, t: t, w: 0 };
+    const y = Math.min(t + h, S.t + S.h) - Math.max(t, S.t);
+    if (y < h / 2 && t + h / 2 < S.t) return { l: l, t: t, w: 0 };
+    if (y < h / 2 && t > S.t) return { l: l, t: S.t + S.h + NACHRUECK_PX, w: 0 };
+    const x = S.l + S.w + RASTER_PX, platz = this._bild.clientWidth - x;
+    if (w <= platz) return { l: x, t: t, w: 0 };
+    return platz >= this._minBreite(k) ? { l: x, t: t, w: platz } : { l: l, t: t, w: 0 };
+  }
+  // liegt die Mitte des Losgelassenen unter der Mitte eines Stuecks, das es beruehrt, gehoert es darunter: das andere weicht nicht aus, sondern rueckt gegebenenfalls hoch
+  _darunter(k, l, t) {
+    if (!this._senkrecht() || k === this._leiste) return t;
+    const w = k.offsetWidth, h = k.offsetHeight, mitte = t + h / 2, m = ABSTAND_MIN_PX;
+    for (const q of this._lage().sort((a, b) => a.t - b.t)) {
+      if (q.k === k || q.id === "hausnetz" || l >= q.l + q.w + m || q.l >= l + w + m || t >= q.t + q.h + m || q.t >= t + h + m || mitte < q.t + q.h / 2) continue;
+      t = q.t + q.h + NACHRUECK_PX;
+    }
+    return t;
+  }
+  _breiteSetzen(k, l, w) {   // die Hoehe folgt dem Inhalt, der Tank wird dabei nie niedriger
+    const h = k.offsetHeight;
+    k.style.left = Math.round(l) + "px";
+    k.style.width = Math.round(w) + "px";
+    k.style.height = "auto";
+    const n = Math.ceil(k.getBoundingClientRect().height);
+    k.style.height = (k.classList.contains("tank") ? Math.max(h, n) : Math.max(RAFF_MIN_PX, n)) + "px";
+  }
+  _nameVomStueck(k) { const n = k.querySelector(".k-name"); return n ? n.textContent.trim() : ""; }
   // EINRASTEN_V1: Rechteck r (l, t, w, h) an Kanten, Mitten und gleiche Abstaende ziehen und die Linien zeigen; ohne (Alt) nur zeigen, dass nichts gilt
   _einrasten(z, r, aus) {
     z.ex = false; z.ey = false;
@@ -3519,8 +3707,33 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const l = z.ex ? lj : Math.round(lj / RASTER_PX) * RASTER_PX;
     const t = z.ey ? tj : Math.round(tj / RASTER_PX) * RASTER_PX;
     this._zugLoesen(false);
-    if (this._platzieren([{ k: z.k, l: l, t: t }])) this._entwurfNachziehen("");   // NACHRUECKEN_V1
-    else { this._setzeOrt(z.k, z.l0, z.t0); this._entwurfNachziehen("Dort ist kein Platz mehr \u2013 zur\u00fcck an den alten Platz"); }
+    const vor = this._lage(), ich = vor.find((q) => q.k === z.k);
+    if (ich) { ich.l = z.l0; ich.t = z.t0; }   // AUFRUECKEN_V1: wie es vor dem Zug stand
+    const alt = vor.map((q) => [q.k, q.k.style.left, q.k.style.width, q.k.style.height]);
+    const hin = this._ablegen(z.k, l, t);
+    if (hin.w) this._breiteSetzen(z.k, hin.l, hin.w);
+    const d = this._daneben(z.k, hin.l, hin.t), liste = [{ k: z.k, l: d ? d.l : hin.l, t: hin.t }];
+    if (d) {
+      this._breiteSetzen(z.k, d.l, d.w);
+      this._breiteSetzen(d.s, d.sl, d.sw);
+      liste.push({ k: d.s, l: d.sl, t: parseFloat(d.s.style.top) || 0 });
+    }
+    const legen = () => this._platzieren(liste, !!d) && (this._aufruecken(vor, z.k, d ? d.s : null), true);   // NACHRUECKEN_V1
+    const unter = d ? hin.t : this._darunter(z.k, hin.l, hin.t);
+    let gut = legen();
+    if (unter !== hin.t) {   // darueber oder darunter: es gilt, was die uebrigen Kacheln weniger verschiebt
+      const vorher = this._lage(), unruhe = () => this._lage().reduce((n, q) => { const v = vor.find((p) => p.k === q.k); return q.k === z.k || q.id === "hausnetz" || !v ? n : n + Math.abs(q.t - v.t); }, 0);
+      const zurueck = (L) => { for (const q of L) this._rechteck(q.k, q.l, q.t, q.w, q.h); this._hoeheNachziehen(); this._planeWege(); };
+      const a = gut ? unruhe() : Infinity;
+      zurueck(vor);
+      if (hin.w) this._breiteSetzen(z.k, hin.l, hin.w);
+      liste[0].t = unter;
+      if (legen() && unruhe() < a) gut = true; else zurueck(gut ? vorher : vor);
+    }
+    if (gut) {
+      const schmal = d || hin.w ? [z.k, d ? d.s : z.k].filter((k, i, a) => a.indexOf(k) === i).filter((k) => k.offsetWidth < vor.find((q) => q.k === k).w - 1).map((k) => this._nameVomStueck(k)).filter(Boolean) : [];
+      this._entwurfNachziehen(schmal.length ? (d ? "Schmaler gemacht, damit beides nebeneinander passt: " : "Schmaler gemacht, damit es neben das Hausnetz passt: ") + schmal.join(" und ") : "");
+    } else { for (const q of alt) { q[0].style.left = q[1]; q[0].style.width = q[2]; q[0].style.height = q[3]; } this._setzeOrt(z.k, z.l0, z.t0); this._entwurfNachziehen("Dort ist kein Platz mehr \u2013 zur\u00fcck an den alten Platz"); }
   }
   _zugLoesen(zurueck) {
     const z = this._zug;
@@ -3566,7 +3779,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       h = z.autoH ? Math.max(k.classList.contains("chip") ? 12 : RAFF_MIN_PX, need) : Math.max(h, need);
     }
     k.style.height = Math.round(h) + "px";
-    if (this._platzieren([{ k: k, l: l, t: t, w: Math.round(w), h: Math.round(h) }])) this._entwurfNachziehen("");
+    const vor = this._lage(), ich = vor.find((q) => q.k === k);
+    if (ich) { ich.w = z.w0; ich.h = z.h0; }
+    if (this._platzieren([{ k: k, l: l, t: t, w: Math.round(w), h: Math.round(h) }])) { this._aufruecken(vor, k); this._entwurfNachziehen(""); }   // AUFRUECKEN_V1
     else { k.style.width = z.sw; k.style.height = z.sh; this._setzeOrt(k, l, t); this._entwurfNachziehen("Dort ist kein Platz mehr \u2013 Gr\u00f6\u00dfe wie vorher"); }
   }
   _taste(k, ev) {
@@ -3900,8 +4115,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const teil = (i) => (x.teile || []).find((y) => y.ding._pvTeil.nr.includes(i)), allein = !x.teilVon && x.ding.flaechen.some((f) => f.dazu);
     const T = Z.map((z, i) => [z.name, isFinite(z.n) ? fWs(z.n) : "\u2013", z.wort || z.hinweis || "", isFinite(z.n) && z.n >= 5, teil(i)]).filter((t) => !t[4] || t[4].ruht);   // PV_EINE_KACHEL_V1: was seine eigene Kachel hat, steht hier nicht noch einmal
     const h = s && s.warnt ? (Z.length > 1 ? "Fl\u00e4chen zusammen " : "An der Fl\u00e4che gemessen: ") + fWs(s.summe) + ", das passt nicht zur Zahl oben" : s && s.hinweis ? "Die Zahl oben enth\u00e4lt den Hausakku" : "";
-    const q = x.ding._zusatz, zv = q && !eigen.some((y) => y.ding._pvTeil.zusatz) ? this._v(q, null) : null, zh = zv && zv.n("heute_kwh") >= 0.05 ? pvHeute(Object.assign(zv, { heute: () => null })) : null, zn = zh && (Z.filter((z, i) => x.ding.flaechen[i].zusatz).map((z) => z.name).join(" + ") || "Am Zusatzakku");
-    const S = [zh ? [zn + ": " + zh, false] : null, eigen.length ? ["Eigene Kachel: " + eigen.map((y) => y.def.name).join(", "), false] : null, h ? [h, !!(s && s.warnt)] : null].filter(Boolean);
+    const S = [eigen.length ? ["Eigene Kachel: " + eigen.map((y) => y.def.name).join(", "), false] : null, h ? [h, !!(s && s.warnt)] : null].filter(Boolean);
     const zeilen = Z.length < 2 && !allein ? [] : T, form = JSON.stringify([zeilen.map((t) => [t[0], t[4] ? t[4].id : ""]), S]), sig = JSON.stringify([zeilen.map((t) => t.slice(1, 4)), form]);
     if (sig === O.sig) return;
     if (form !== O.form) {
@@ -4015,6 +4229,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     return true;
   }
   // mit der Uhr (30 s): hat sich ein Inhalt in der Hoehe geaendert, neu stellen
+  // alles neu zeichnen; kommt oder geht dabei eine Zeile, passen die Kacheln ihre Hoehe sofort an
+  _allesNeu() {
+    this._aktualisieren(true);
+    if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); }
+  }
   _raffenPruefen() {
     if (this._zug || this._speichertGerade || !this._bild || !this._bild.classList.contains("frei") || !this._modell || !this._bild.clientWidth) return;
     const n = this._bedarf(this._stuecke()).join(",");
@@ -5025,10 +5244,16 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const summen = (r) => {
       const mal = (id) => aufEinheit((((st[id] || {}).attributes) || {}).unit_of_measurement, r.einheit), M = r.ids.map(mal), am = r.abzug ? mal(r.abzug) : 1, hm = r.hoch ? mal(r.hoch) : 1, L = [];
       const X = r.ids.map((id, i) => (r.nacht ? nachtFuellen(W[id], r.je * M[i], von, jetzt) : W[id]));
+      const H = r.hoch ? nachtFuellen(W[r.hoch], r.je * hm, von, jetzt) : null;
       for (const t of X[0].keys()) {
-        let v = 0;
+        let v = 0, halb = false;
         r.ids.forEach((id, i) => { const n = X[i].has(t) ? X[i].get(t) * M[i] : NaN; v += r.betrag ? Math.abs(n) : n; });   // fehlt ein Glied, fehlt der Abschnitt
-        L.push([t, r.abzug ? pvModule(v, W[r.abzug].get(t) * am, r.hoch ? W[r.hoch].get(t) * hm : NaN) : v]);
+        if (r.abzug) {   // PV_TAG_GANZ_V1: weiss niemand, was der Zusatzakku gab oder seine Module luden, ist der Abschnitt nur halb bekannt; steht die PV, ist es egal
+          const a = W[r.abzug].get(t) * am, h = H ? H.get(t) * hm : NaN, steht = v * r.je < 0.005;
+          halb = !steht && (!isFinite(a) || (a < 0 && !!H && !isFinite(h)));
+          v = pvModule(v, a, h);
+        }
+        L.push([t, v, halb]);
       }
       return tageSummen(L, jetzt, r.je, r.ueber === undefined ? 0 : r.ueber);
     };
@@ -5060,11 +5285,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   // HEUTE_V1: dieselbe Rechnung fuer die Kacheln, eine Abfrage fuer alle, nur solange das Bild zu sehen ist
   _heuteTakt() {
     const h = this._hass, jetzt = Date.now(), H = this._heute;
-    if (H && this._modell && !this._heuteGilt(H)) { this._heute = null; this._aktualisieren(true); }   // veraltet oder von gestern: die Zeilen gehen
+    if (H && this._modell && !this._heuteGilt(H)) { this._heute = null; this._heuteDa = false; this._heuteT = 0; this._allesNeu(); }   // veraltet oder von gestern: die Zeilen gehen
     if (!h || typeof h.callWS !== "function" || !this._modell || !this._sichtbar || document.hidden || jetzt - this._heuteT < HEUTE_TAKT_MS) return;
     this._heuteT = jetzt;
     const arten = this._modell.ansichten.map((x) => [x, this._tageArt(x)]).filter((p) => p[1]);
-    if (!arten.length) return;
+    if (!arten.length) { this._heuteDa = true; return; }
     const d = new Date(jetzt), modell = this._modell;
     const von = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - TAGE_SLOT_MS;
     this._tageHolen(arten.map((p) => p[1]), von, jetzt).then((stat) => this._sicher(() => {
@@ -5072,8 +5297,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const N = { t: jetzt, tag: d.getDate(), je: new Map() };
       for (const [x, art] of arten) for (const r of this._tageZeilen(art, stat, jetzt, von)) { const z = r.T[TAGE_N - 1]; if (z.voll) N.je.set(x.id + "|" + r.name, z.v); }
       this._heute = N;
-      this._aktualisieren(true);
-    })).catch(() => { /* ohne Aufzeichnung keine Zeile; dass der Verlauf fehlt, sagt das Fenster */ });
+      this._heuteDa = true;
+      this._allesNeu();
+    })).catch(() => this._sicher(() => { if (this._modell === modell) { this._heuteDa = true; this._allesNeu(); } }));   // ohne Aufzeichnung keine Zeile oder der Zaehler; dass der Verlauf fehlt, sagt das Fenster
   }
   _heuteGilt(H) { return Date.now() - H.t < HEUTE_ALT_MS && H.tag === new Date().getDate(); }
   _heuteWert(id, name) {
@@ -5106,7 +5332,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         aus.push(el("div", "d-tage-n", r.name + (r.einheit ? " (" + r.einheit + ")" : "")), box);
       });
       if (stat.fehler) aus.push(el("div", "d-satz", "Laufzeit und Starts sind nicht lesbar (" + stat.fehler + ")."));
-      if (luecke) aus.push(el("div", "d-satz", "* An diesem Tag fehlen Messwerte, die Zahl ist zu klein."));
+      if (luecke) aus.push(el("div", "d-satz", "* An diesem Tag fehlen Messwerte, die Zahl ist ungenau."));
       ort.replaceChildren.apply(ort, aus);
     } catch (e) {
       if (this._dlg === dlg) ort.replaceChildren(el("div", "d-abschnitt", "Je Tag"), el("div", "d-satz", "Nicht lesbar (" + fehlerText(e) + ")."));

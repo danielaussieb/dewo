@@ -1489,6 +1489,7 @@ def attrs(E, out, status, verletz):
         a['warmwasser'] = {'min_c': out['ww']['min_c'], 'reicht_bis': iso(out['ww']['unter']) if out['ww']['unter'] else None, 'holz': out['ww']['holz']}
         if out['ww'].get('ersatz'): a['warmwasser']['geschaetzt'] = True   # WW_WIRKT_V1: Fuehler unlesbar -- keine Reichweite
         if out['ww'].get('gekappt'): a['warmwasser']['min_gekappt'] = True   # WW_WIRKT_V1: Angabe min_c ueber dem Erreichbaren -- gerechnet mit 2 K darunter
+        if out['ww'].get('heizt'): a['warmwasser']['heizt'] = dict(out['ww']['heizt'])   # WW_QUELLE_V1
         if out['ww'].get('lau'): a['warmwasser']['hinweis'] = lau_text(out['ww']['lau'])   # WW_LAU_V1 (V156)
     if out.get('holz_ladung') is not None: a['holz_ladung'] = out['holz_ladung']   # HOLZ_LADUNG_V1 (nur mit Schalter an)
     if E.get('stellschrauben'): a['stellschrauben'] = E['stellschrauben']   # STELLSCHRAUBEN_V1: eine Zeile < 120 B

@@ -253,7 +253,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V61'   # V61 (Paket 67, 29.12.2026): /api/v1/pv_rueckblick (PV_RUECKBLICK_V1), Ladepunkte waehlen, HEIZPAUSE_V1, NICHT_LADEN_V1. V60 (Paket 66, 28.12.2026): /api/v1/fahrtag (FAHRTAG_V1), evcc_geraet (KEIN_AUTO_V1). V59 (Paket 65, 27.12.2026): GET standort nennt umkehren (HINWEIS_KLAR_V1), kann kessel_ww, passende Integration, Stunden je Tag. V58 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto in /api/v1/plan). V57 (Paket 63, 27.12.2026): Hybrid-Wechselrichter, Felder leeren, Elektroheizung im Betrieb aendern, gespart mit Geraeten und Autos. V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V62'   # V62 (Paket 68, 29.12.2026): REGLER_UMZUG_V2, WAS_FEHLT_V1. V61 (Paket 67, 29.12.2026): /api/v1/pv_rueckblick (PV_RUECKBLICK_V1), Ladepunkte waehlen, HEIZPAUSE_V1, NICHT_LADEN_V1. V60 (Paket 66, 28.12.2026): /api/v1/fahrtag (FAHRTAG_V1), evcc_geraet (KEIN_AUTO_V1). V59 (Paket 65, 27.12.2026): GET standort nennt umkehren (HINWEIS_KLAR_V1), kann kessel_ww, passende Integration, Stunden je Tag. V58 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto in /api/v1/plan). V57 (Paket 63, 27.12.2026): Hybrid-Wechselrichter, Felder leeren, Elektroheizung im Betrieb aendern, gespart mit Geraeten und Autos. V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -433,6 +433,7 @@ REGLER_UMZUG = True   # REGLER_UMZUG_V1 (28.12.2026): ein Haus, dessen Vorgaben 
 REGLER_UMZUG_DATEI, REGLER_UMZUG_FASSUNG = 'regler_umzug.json', 'REGLER_UMZUG_V1'   # im Standort-Ordner der App, Leser und Schreiber: dieser Motor
 REGLER_UMZUG_EINST = ('wp_start_eur', 'estrich_raum_max_c', 'holz_raum_min_c', 'holz_bruecke_max_h', 'holz_nachlegen_ab_h', 'holz_nachlegen_bis_h', 'holz_reserve_k')   # nur Einstellungen, die niemand in Home Assistant selbst liest (die Urlaub-Regler und die Akku-Reserve lesen Vorlagen dort)
 REGLER_UMZUG_KENNWERT = (('waermepumpe', ('regler.wp_puffer_ziel_temp',)), ('puffer', ('regler.wp_puffer_start_kwh', 'regler.wp_puffer_stopp_kwh')))   # je Platz alle oder keiner (PUFFER_RAHMEN_V1). Groesse und Wirkungsgrad des Akkus nicht: die misst die App laufend nach
+REGLER_KENNWERT = {'puffer_ziel_temp': ('waermepumpe', 'ziel_c'), 'puffer_start_kwh': ('puffer', 'start_kwh'), 'puffer_stopp_kwh': ('puffer', 'stopp_kwh')}   # REGLER_UMZUG_V2: geraet.ziel.w -> der Kennwert, der dem Regler vorgeht (basis/treiber_geraet.py WP_REGLER)
 REGLER_UMZUG_GEDULD = 1440   # Runden (Minuten), so lange wartet der Umzug auf einen unlesbaren Regler
 REGLER_UMZUG_TAKT = 5   # Versuche alle so viele Runden (Minuten), bis Home Assistant gestartet ist und die Regler lesbar sind
 HA_DA_FRIST_S = 4                           # EINSTELLUNG_DA_V1: Frist des Sammel-GET an HA (die Integration wartet 10 s auf den Motor)
@@ -3681,6 +3682,9 @@ class Motor:
                 for k_ in KL_:
                     neu['kennwerte'].setdefault(k_.split('.')[0], {})[k_.split('.')[1]] = None
                 neu['kennwerte'] = {p_: kv_ for p_, kv_ in neu['kennwerte'].items() if kv_}
+                fehlt_ = self._umgezogen_leer(ad, basis, alt, neu)
+                if fehlt_:   # REGLER_UMZUG_V2: sonst gaelte wieder der alte Regler in Home Assistant
+                    return 400, {'ok': False, 'befund': '%s: l\u00e4sst sich nicht leeren' % kennwert_frage(A.katalog(), fehlt_), 'grund': 'die App braucht diese Angabe -- nichts geschrieben'}
                 if not neu['kennwerte']:
                     neu.pop('kennwerte')
                 if body.get('antworten') is not None:   # VERBRAUCH_FRAGE_V1 (MOTOR_V42): was der Mensch dazu eingetragen hat ({frage.<name>: Text}); die Form prueft merge_app
@@ -4181,6 +4185,21 @@ class Motor:
                     alt_ov = {k_: v_ for k_, v_ in alt_ov.items() if k_ != 'kennwerte'}
                     if kw_:
                         alt_ov['kennwerte'] = kw_
+            halt_ = {} if UM.ist_pruefstandort(basis) else {x_: kennwert_gilt(ov_vor, basis, *x_) for x_ in sorted(regler_kennwerte(S)) if kennwert_gilt(alt_ov, S, *x_) is None}   # REGLER_UMZUG_V2: der
+            halt_ = {x_: w_ for x_, w_ in halt_.items() if w_ is not None and any(isinstance(d_, dict) and d_.get('platz') == x_[0] for d_ in S.get('dinge') or [])}   # Entwurf behaelt die Regel, die diesen Wert braucht, und nennt keinen
+            if halt_:
+                leer_ = ['%s.%s' % x_ for x_ in halt_ if x_[1] in ((SE.get('kennwerte_geaendert') or {}).get(x_[0]) or ())]
+                if leer_:   # der Mensch hat das Feld geleert: dieselbe Antwort wie unter Konfigurieren, nie still
+                    return 400, dict(aw, ok=False, befund='%s: l\u00e4sst sich nicht leeren' % kennwert_frage(KAT, leer_), grund='die App braucht diese Angabe -- nichts geschrieben')
+                ov_rollen = ov_rollen or aktion == 'uebernehmen'
+                alt_ov = json.loads(json.dumps(alt_ov)) if isinstance(alt_ov, dict) else {'fassung': OVERLAY_FASSUNG, 'dinge_dazu': [], 'stellwege': {}, 'ziele': {}, 'einstellungen': {}}
+                for (p_, k_), w_ in halt_.items():
+                    alt_ov.setdefault('kennwerte', {}).setdefault(p_, {})[k_] = w_
+                aw['kennwerte_behalten'] = sorted('%s.%s' % x_ for x_ in halt_)
+                if alt_ov == ov_vor:
+                    ov_rollen = False   # verworfen und zurueckgelegt: nichts zu schreiben
+                if 'kennwerte_verworfen' in aw:
+                    aw['kennwerte_verworfen'] = [x_ for x_ in aw['kennwerte_verworfen'] if x_ not in aw['kennwerte_behalten']]
             if isinstance(alt_ov, dict) and 'antworten' in alt_ov and isinstance(SE.get('antworten'), dict):   # VERBRAUCH_FRAGE_V1: der Entwurf traegt die Antworten, mit denen er gebaut ist
                 ov_rollen = ov_rollen or aktion == 'uebernehmen'
                 alt_ov = {k_: v_ for k_, v_ in alt_ov.items() if k_ != 'antworten'}
@@ -4367,6 +4386,15 @@ class Motor:
             return x_ if isinstance(x_, str) and x_ else None
         except Exception:   # noqa: BLE001
             return None
+
+    @staticmethod
+    def _umgezogen_leer(ad, basis, alt, neu):
+        """REGLER_UMZUG_V2 (29.12.2026) -> die Kennwerte ('platz.name'), die mit neu keinen Wert mehr haetten und die von einem Regler in Home Assistant in die App gezogen sind
+        (Merker) oder an denen die Regel der Waermepumpe haengt (regler_kennwerte; der Merker nennt nicht, was schon vor dem Umzug in der App stand)."""
+        m_ = _schutz_json(os.path.join(ad, REGLER_UMZUG_DATEI))[0] if REGLER_UMZUG and ad else None
+        L_ = m_.get('kennwerte') if isinstance(m_, dict) and m_.get('fassung') == REGLER_UMZUG_FASSUNG else None
+        return [k_ for k_ in sorted({x_ for x_ in (L_ if isinstance(L_, list) else ()) if isinstance(x_, str)} | {'%s.%s' % x_ for x_ in regler_kennwerte(basis)}) if k_.count('.') == 1
+                and kennwert_gilt(alt, basis, *k_.split('.')) is not None and kennwert_gilt(neu, basis, *k_.split('.')) is None]
 
     @staticmethod
     def _umgezogen(ad):
@@ -5297,6 +5325,15 @@ class Motor:
             return LK.tag_quellen(A_, self.steller_home)
         except Exception:   # noqa: BLE001 -- ohne sie zeigt die Seite den Tag ohne Geraete
             return {'geraete': [], 'dazu': []}
+
+    def was_fehlt(self, karten):   # WAS_FEHLT_V1
+        """-> basis/lernkarte.fehlt() oder None. Liest nur, wirft nie."""
+        try:
+            A_ = (self._basis_holen() or (None,))[0]
+            from basis import lernkarte as LK
+            return LK.fehlt(A_, self.steller_home, karten, dt.datetime.now(dt.timezone.utc).astimezone())
+        except Exception:   # noqa: BLE001 -- ohne sie fehlt der Seite nur diese Zeile
+            return None
 
     def kosten(self):   # KOSTEN_V1
         """-> basis/nutzen.anzeige(): Kosten je Tag und Vergleich mit ohne Steuerung, dazu 'ladeziel' und 'mitapp' (basis/mitapp.anzeige()); gerechnet nur, wenn sich Datei, Tag oder Standort geaendert hat. Liest nur, wirft nie."""
@@ -6925,6 +6962,7 @@ class Motor:
                         d = dict(basis, **(motor.mitschnitt.zustand() if motor.mitschnitt is not None else {'aktiv': False}))
                     elif u.path == '/api/v1/lernen':   # LERNZUSTAND_V1
                         d = dict(basis, **lernen_lesen(motor.steller_home), tag=motor.tag_quellen())   # PLAN_STELLER_HEIM_V1: Steller-Heim (Rechner: = HOME; App: Kettenheim); TAG_STUNDEN_V1
+                        d['fehlt'] = motor.was_fehlt(d.get('karten'))   # WAS_FEHLT_V1
                     elif u.path == '/api/v1/plan':   # PLAN_ANZEIGE_V1
                         d = dict(basis, **plan_mit_lage(motor.steller_home, motor.home, motor.uhr(), motor._am_pruefstandort()))   # PLAN_STELLER_HEIM_V1: Steller-Heim (Rechner: = HOME; App: Kettenheim)
                     elif u.path == '/api/v1/marker':   # MARKER_V1: Auskunft (d), liest nur, frisch je Anfrage
@@ -10746,6 +10784,32 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
            'WEG_AUS_ENTWURF_V1 am Weg des Uebernehmens: der Weg der Waerme aus der Oberflaeche weicht nur einem Entwurf mit Antworten zum Haus (%s)' % str([(s_, x_.get('kennwerte_verworfen'), x_.get('befund')) for s_, x_ in weg2_])[:300])
         with open(opf, 'wb') as f_:
             f_.write(vo2_)
+        # REGLER_UMZUG_V2: Werte, an denen die Regel der Waermepumpe haengt, ueberleben das Uebernehmen, ob sie im Overlay oder in der Basis stehen; ausdruecklich geleert -> 400
+        echt_, um_, vb2_ = globals()['regler_kennwerte'], [], lesen(pb)   # was die Regel liest, prueft selbsttest_regler_umzug; hier nur, was daraus folgt
+        SEb_ = json.loads(json.dumps(SEw_)); SEb_['dinge'][-1]['kennwerte'].update(start_kwh=5, stopp_kwh=9)
+        b2_ = json.loads(vb2_); b2_['dinge'] = [d_ for d_ in b2_['dinge'] if d_.get('id') != 'puffer'] + [SEb_['dinge'][-1]]
+        ovp_ = json.dumps(dict(ow_, kennwerte=dict(ow_['kennwerte'], puffer={'start_kwh': 5, 'stopp_kwh': 9})))
+        try:
+            for br_, ov_, ba_, e_ in ((set(), ovp_, vb2_, dict(SEw_, von_vorn=True)), ({('puffer', 'start_kwh')}, ovp_, vb2_, dict(SEw_, von_vorn=True)), ({('puffer', 'start_kwh')}, None, json.dumps(b2_), dict(SEw_, von_vorn=True)),
+                                      ({('puffer', 'start_kwh')}, ovp_, vb2_, dict(SEw_, kennwerte_geaendert={'puffer': ['start_kwh']})), ({('puffer', 'start_kwh')}, None, json.dumps(b2_), dict(SEw_, kennwerte_geaendert={'puffer': ['start_kwh']})),
+                                      ({('puffer', 'start_kwh')}, ovp_, vb2_, dict(SEb_, von_vorn=True)), ({('puffer', 'start_kwh')}, ovp_, vb2_, dict(SE, von_vorn=True))):
+                globals()['regler_kennwerte'] = lambda S_, d_=br_: d_
+                open(pb, 'w', encoding='utf-8').write(ba_ if isinstance(ba_, str) else ba_.decode('utf-8'))
+                if ov_ is None:
+                    os.remove(opf)
+                else:
+                    open(opf, 'w', encoding='utf-8').write(ov_)
+                st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'zeigen', 'entwurf': e_})
+                um_.append((st, a_.get('kennwerte_behalten'), 'puffer.start_kwh' in (a_.get('kennwerte_verworfen') or ()), 'nicht leeren' in str(a_.get('befund'))))
+        finally:
+            globals()['regler_kennwerte'] = echt_
+            open(pb, 'wb').write(vb2_ if isinstance(vb2_, bytes) else vb2_.encode('utf-8'))
+            with open(opf, 'wb') as f_:
+                f_.write(vo2_)
+        b_ = (200, ['puffer.start_kwh'], False, False)
+        ck(kennwert_gilt({'kennwerte': {'puffer': 5}}, {'dinge': []}, 'puffer', 'start_kwh') is None, 'REGLER_UMZUG_V2 krummes Overlay wirft nicht')
+        ck(um_ == [(200, None, True, False), b_, b_, (400, None, um_[3][2], True), (400, None, False, True), (200, None, True, False), (200, None, True, False)],
+           'REGLER_UMZUG_V2 Uebernehmen: ohne Regel weg, von vorn bleibt der Wert (Overlay, Basis), geleert abgelehnt, im Entwurf genannt oder ohne den Platz nichts zu behalten (%s)' % um_)
         # ZIEL_ENTWURF_V1: unter Konfigurieren 'netz' gewaehlt; der Entwurf nennt 'kosten' -> die Liste nennt es, und danach gilt es. Was er nicht nennt, bleibt
         with open(opf, 'w', encoding='utf-8') as f_:
             json.dump(dict(json.loads(vo2_), ziele={'optimierung': 'netz', 'preis_prognose': 'wiederholen'}), f_)
@@ -10889,6 +10953,30 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
                 os.environ[k_] = v_
 
 
+def kennwert_gilt(ov, standort, platz, name):   # REGLER_UMZUG_V2
+    """-> der Kennwert, der mit dem Overlay ov ueber dem Standort gilt, oder None"""
+    kv_ = ((ov or {}).get('kennwerte') or {}).get(platz)
+    if isinstance(kv_, dict) and name in kv_:
+        return kv_[name]
+    return next((d_['kennwerte'][name] for d_ in standort.get('dinge') or [] if isinstance(d_, dict) and d_.get('platz') == platz and isinstance(d_.get('kennwerte'), dict) and name in d_['kennwerte']), None)
+
+
+def kennwert_frage(kat, namen):   # REGLER_UMZUG_V2: ['platz.kennwert'] -> die Fragen, wie sie in der Einrichtung stehen
+    f_ = lambda p_, k_: (((kat.get('plaetze') or {}).get(p_) or {}).get('kennwerte') or {}).get(k_)   # noqa: E731
+    return ', '.join('\u201e%s\u201c' % (e_.get('anzeige') or e_.get('text') or n_) if isinstance(e_, dict) else n_ for n_, e_ in ((x_, f_(*x_.split('.', 1))) for x_ in namen))
+
+
+def regler_kennwerte(standort):
+    """REGLER_UMZUG_V2 -> {(platz, kennwert)}, an denen die Regel eines Geraets haengt: ihr geraet.ziel.w liest dafuer einen Regler in Home Assistant."""
+    r = set()
+    for d_ in (standort.get('dinge') if isinstance(standort, dict) else None) or []:
+        g_ = d_.get('geraet') if isinstance(d_, dict) else None
+        z_ = g_.get('ziel') if isinstance(g_, dict) else None
+        w_ = z_.get('w') if isinstance(z_, dict) else None
+        r |= {REGLER_KENNWERT[k_] for k_, v_ in (w_.items() if isinstance(w_, dict) else ()) if k_ in REGLER_KENNWERT and isinstance(v_, dict) and v_.get('entity')}
+    return r
+
+
 def selbsttest_regler_umzug(ck, tmp):   # REGLER_UMZUG_V1: mit dem echten basis/anlage.py und dem Katalog neben motor/
     import importlib.util
     global REGLER_UMZUG
@@ -10946,6 +11034,15 @@ def selbsttest_regler_umzug(ck, tmp):   # REGLER_UMZUG_V1: mit dem echten basis/
         c3, _a = m.standort_schreiben({'aktion': 'einstellungen', 'werte': {'holz_reserve_k': 5}})
         ck((c1, c2, c3) == (200, 200, 400) and lies(po)['einstellungen'] == {'wp_start_eur': 0.2, 'holz_nachlegen_ab_h': 6}, 'REGLER_UMZUG_V1 aenderbar in der App; zurueck heisst Vorgabe; was nicht umgezogen ist, bleibt am Regler (%s)' % ((c1, c2, c3),))
         ck(lies(pm)['nicht'] == [eid('regler.holz_reserve_k')] and any('au\u00dferhalb' in f_['text'] for f_ in m.fehler), 'REGLER_UMZUG_V1 ein Wert ausserhalb des Bereichs wird genannt')
+        kw_ = lies(po)['kennwerte']   # REGLER_UMZUG_V2
+        n_ = [m.standort_schreiben({'aktion': 'kennwerte', 'kennwerte': k_, 'leer': l_}) for k_, l_ in (({'waermepumpe': {'ziel_c': None}}, []), ({'puffer': {'start_kwh': None}}, []), ({}, ['waermepumpe.ziel_c']))]
+        ck([c_ for c_, _x in n_] == [400] * 3 and all('nicht leeren' in x_.get('befund', '') for _c, x_ in n_) and lies(po)['kennwerte'] == kw_, 'REGLER_UMZUG_V2 ein umgezogener Wert laesst sich nicht leeren, sonst gaelte wieder der alte Regler (%s)' % n_)
+        c1, _a = m.standort_schreiben({'aktion': 'kennwerte', 'kennwerte': {'waermepumpe': {'ziel_c': 57}}})
+        ck(c1 == 200 and lies(po)['kennwerte']['waermepumpe'] == {'ziel_c': 57} and lies(po)['kennwerte']['puffer'] == kw_['puffer'], 'REGLER_UMZUG_V2 aendern geht (%s)' % _a)
+        gw_ = {'dinge': [{'geraet': {'ziel': {'w': {'puffer_ziel_temp': {'entity': 'input_number.test_z', 'vorgabe': 50}, 'puffer_start_kwh': {'vorgabe': 3}, 'kap': {'entity': 'input_number.test_k'}}}}}, {'geraet': {'ziel': []}}, 'x']}
+        ck(regler_kennwerte(gw_) == {('waermepumpe', 'ziel_c')} and regler_kennwerte(P) == set() == regler_kennwerte(None), 'REGLER_UMZUG_V2 woran die Regel haengt, liest sie am Geraet')
+        bw_ = dict(gw_, dinge=gw_['dinge'] + P['dinge']); lg_ = lambda b_, n_: Motor._umgezogen_leer(os.path.join(an, 'gibtsnicht'), b_, {'kennwerte': {'waermepumpe': {'ziel_c': 55}}}, n_)
+        ck(lg_(bw_, {}) == ['waermepumpe.ziel_c'] and lg_(P, {}) == [] and lg_(bw_, {'kennwerte': {'waermepumpe': {'ziel_c': 50}}}) == [], 'REGLER_UMZUG_V2 geschuetzt auch ohne Merker, wo die Regel daran haengt, sonst frei')
         vor_ = lies(po)
         ck(m._regler_umzug() is True and lies(po) == vor_, 'REGLER_UMZUG_V1 nur einmal: ein zweiter Lauf aendert nichts')
         m = neu({'regler.wp_puffer_stopp_kwh': None}, ov={'fassung': OVERLAY_FASSUNG, 'einstellungen': {'wp_start_eur': 0.5}})
@@ -12896,6 +12993,9 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
 
 
 MUTANTEN = [
+    ("            if halt_:\n", "            if False:\n", 'REGLER_UMZUG_V2: Uebernehmen nimmt den Wert weg, an dem die Regel haengt'),
+    (" | {'%s.%s' % x_ for x_ in regler_kennwerte(basis)}", "", 'REGLER_UMZUG_V2: ohne Merker kein Schutz'),
+    ("                fehlt_ = self._umgezogen_leer(ad, basis, alt, neu)", "                fehlt_ = []", 'REGLER_UMZUG_V2: ein geleerter Wert holt den alten Regler zurueck'),
     ("re.match(r'^%s\\.[a-z0-9_]{1,200}\\Z' % ('binary_sensor' if f_ == 'smartgrid' else 'sensor'), x_) for f_", "True for f_", 'GERAET_MELDET_V1: jede Entity wird angenommen'),
     ("self._smart_frist(G, t, p_[0] or d_) or (", "(", 'SMARTSTART_V1: beim Anmelden zaehlt das Ende am Geraet nicht'),
     ("jetzt_iso(b - SMART_RAND_S)", "jetzt_iso(b)", 'SMARTSTART_V1: App und Geraet starten zugleich'),
@@ -13456,7 +13556,7 @@ def selbsttest_plan_heim(ck, m, port, hm, sh, j):   # PLAN_STELLER_HEIM_V1
         c2, ln = hole('/api/v1/lernen')   # PLAN_STELLER_HEIM_V1
         ck(c == 200 and c2 == 200 and pl['ok'] is True and pl['um'] == 'HOME' and ln['lauf'] == 'LAUF HOME' and [x_['name'] for x_ in ln['lerner']] == ['lerner_home'],
            'PLAN_STELLER_HEIM_V1 Steller-Heim = HOME (Rechner): Plan und Lernzustand aus dem HOME wie V10')   # PLAN_STELLER_HEIM_V1
-        ck(pl == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION}, **plan_lesen(hm, j)) and ln == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION, 'um': ln.get('um')}, tag={'geraete': [], 'dazu': []}, **lernen_lesen(hm)),
+        ck(pl == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION}, **plan_lesen(hm, j)) and ln == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION, 'um': ln.get('um')}, tag={'geraete': [], 'dazu': []}, fehlt=ln.get('fehlt'), **lernen_lesen(hm)) and 'fehlt' in ln,
            'PLAN_STELLER_HEIM_V1 Steller-Heim = HOME: Antworten = plan_lesen(HOME) bzw. lernen_lesen(HOME), dieselben Funktionen wie V10')   # PLAN_STELLER_HEIM_V1
     finally:   # PLAN_STELLER_HEIM_V1
         m.steller_home = alt   # PLAN_STELLER_HEIM_V1

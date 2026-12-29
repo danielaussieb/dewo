@@ -8,8 +8,10 @@
 #   ([ct je kWh] je Schritt S, None: so weit sieht das Haus nicht) -> None (kein brauchbarer Plan) oder {'kwh' [je Schritt S], 'eigen_eur' (was der Plan ausser dem Strom kostet: Starts, zu kalt, Frist, weniger der Rest im Speicher), ... was es selbst braucht}.
 # Gerechnet wird in vt_14 (_gem_planen), zusammen mit den angemeldeten Haushaltsgeraeten. Rueckweg: sed -i 's/^GEMEINSAM_FAHRPLAN = True/GEMEINSAM_FAHRPLAN = False/' in diesem Teil.
 GEMEINSAM_FAHRPLAN = True
+GEM_FAHRPLAN_HEIZUNG = True   # auch die elektrischen Heizungen (basis/stromheizung.py) verhandeln mit. Rueckweg: False
 GEM_FAHRPLAN_S = 8.0         # so lange darf das Verhandeln dauern
 GEM_OFFEN_CT = 1.0           # so genau muss das ganze Haus am Ende gerechnet sein, sonst entscheidet der Zufall; darum dort luecke=1e-6 (1e-4 von 100 EUR in der Woche waere schon mehr)
+GEM_UEBER_CT = 100.0         # so viel darf ein neuer Lauf einer Heizung mehr kosten je kWh, die er weniger ueber die Grenze am Hausanschluss zieht; aendert sich das Warmwasser im selben Zug, zaehlt beides zusammen
 _GEM_GEBER = {}              # {Art: was gem_geber_melden bekam}; nur in diesem Lauf, nie im Mitschnitt
 
 
@@ -18,7 +20,7 @@ def gem_geber_weg(art):
 
 
 def gem_geber_melden(art, jetzt, S, geber, ohne_last, mit_last, waehlen, merken):
-    """art: 'wasser', ...; S: [{'ab' (Ortszeit), 'h', 'ct', ...}] die Schritte, in denen diese Geraete rechnen; geber: [{'name', 'kw' (hoechste Aufnahme), 'plan' (wie 'antwort'), 'antwort': f(preise)}];
+    """art: 'wasser', ...; S: [{'ab' (Ortszeit), 'h', 'ct', ...}] die Schritte, in denen diese Geraete rechnen; geber: [{'name', 'kw' (hoechste Aufnahme), 'plan' (wie 'antwort'), 'antwort': f(preise), 'S' (nur wenn das Geraet weniger Sonne vorfand als S sagt)}];
     ohne_last, mit_last: E['zusatz_last'] ohne und mit diesen Geraeten; waehlen({name: Plan}) -> (was in E kommt, Merker) oder None (so geht es zusammen nicht, der Plan von vorher bleibt); merken(Merker) schreibt ihn, wenn dieser Lauf schreibt."""
     _GEM_GEBER[art] = {'stand': jetzt, 'S': S, 'geber': geber, 'ohne_last': ohne_last, 'mit_last': mit_last, 'waehlen': waehlen, 'merken': merken}
 
@@ -57,8 +59,8 @@ def gem_geber_bausteine(da, q0, dts):
 
         def hinten(p, V=V, S=S):   # Strom hinter dem Ende des Hauses kostet, was das Geraet selbst dafuer annahm: Sonne die Verguetung, der Rest den Preis
             eu = 100.0 * P['einspeisung_eur']; so = lambda x, s: min(x, s.get('pv', 0.0)); return sum(so(x, s) * (100.0 * s['verg'] if 'verg' in s else eu) + (x - so(x, s)) * s['ct'] for x, s, v in zip(p['kwh'], S, V) if x and v[0] >= len(von))
-        plan = lambda p, last=last, hinten=hinten: None if p is None else {'last_kwh': last(p), 'ct': 100.0 * p['eigen_eur'] + hinten(p), 'plan': p}
         for g in da[art]['geber']:
+            plan = lambda p, last=last, hinten=hinten, S=g.get('S', S): None if p is None else {'last_kwh': last(p), 'ct': 100.0 * p['eigen_eur'] + hinten(p, S=S), 'plan': p}
             L.append({'name': (art, g['name']), 'plan': plan(g['plan']), 'antwort': lambda pr, g=g, plan=plan, preise=preise: plan(g['antwort'](preise(pr)))})
     return L
 
@@ -128,7 +130,9 @@ def gem_geber_nutzen(E, neu, alt, W, geber):
         null = [0.0] * N; ohne = dict(plan, R=dict(plan['R'], netz=null, export=null, wp_akku=null, soc=null))   # alles ausser dem Strom
         r.append((x['ct'] + ct + 100.0 * bewerte(B_, ohne)[0], 0.0 if ak is None else sum(max(0.0, y - _an.plan_kw(ak) * DT_H) for y in x['netz'][:N])))
     if r[0][1] > r[1][1] + 0.05: return 'ueber der Grenze am Hausanschluss'
-    return round(r[1][0] - r[0][0], 2)
+    d = r[1][0] - r[0][0]; weniger = r[1][1] - r[0][1]
+    if d > 0.0 or weniger <= 0.05 or d + GEM_UEBER_CT * weniger <= 0.0 or not any(k[0] == 'heizung' for k in neu[2]): return round(d, 2)
+    E.get('_gem_lage', {})['teurer_ct'] = round(-d, 2); return 0.01   # etwas teurer, aber es passt besser durch den Hausanschluss: sonst schaltete der Treiber die Heizung dort ab, und die Waerme fehlte
 
 
 def gem_geber_auskunft(r, wahl, nutzen=None):

@@ -113,6 +113,9 @@ TROTZ_WP = 'Die W\u00e4rmepumpe l\u00e4uft f\u00fcr diesen einen Test auch mit S
 ECHT_VOLL_PCT = 95.0
 ECHT_SPERRE_S = 300.0    # so oft verlaengert ein langer Lauf die Test-Sperre (sie gilt hoechstens 15 min: stirbt der Test, stellt der Treiber bald wieder)
 OFFEN_MESSUNG = ('Das Ger\u00e4t meldet, dass es geschaltet hat. Ob es wirklich lief, misst hier kein Sensor: Hast du es geh\u00f6rt oder gesehen, ist alles gut.')
+OFFEN_FREIGABE = ('Sperren und Freigeben kommen an. Der Heizstab hat gerade nicht geheizt: Ob er beim Sperren wirklich ausgeht, zeigt sich erst, wenn er heizt.')   # FREIGABE_TEST_V1
+OFFEN_FREIGABE_BLIND = 'Sperren und Freigeben kommen an. Ob der Heizstab beim Sperren wirklich ausgeht, misst hier kein Sensor.'
+FREIGABE_HEIZT_W = 100.0   # darunter ist es der Ruhestrom seines Reglers, kein Heizen
 OFFEN_STECKER = ('Der Strom geht an und aus. Ob die Maschine danach von allein losl\u00e4uft, zeigt erst der erste Start mit gew\u00e4hltem Programm.')
 VORSCHAU = 'VORSCHAU '   # ECHT_TEST_V1: so faengt die eine Zeile an, die der Motor liest
 OFFEN_RUHT = 'Der Akku ruhte gerade. Ob er folgt, l\u00e4sst sich nur messen, w\u00e4hrend er l\u00e4dt oder entl\u00e4dt: Mach den Test dann noch einmal.'
@@ -386,9 +389,13 @@ class EchtTeil(object):
         nenn, p = self._nenn_w(g, W), self.gemessen_w(g, art)
         lauf_s, pause_s = self._min_s(g, 'min_lauf_min', W), self._min_s(g, 'pause_min', W)
         ls = {'laeufe': [], 'misst': p is not None, 'name': str(g.get('name') or 'Das Ger\u00e4t')}
+        from basis import treiber_geraet as tg
+        frei_g = tg.freigabe_nur(g)
+        if frei_g:   # FREIGABE_TEST_V1: "an" heisst hier freigegeben, nicht laufend; Mindestzeiten hat nur der Plan (gegen Flattern), das Geraet braucht keine Pause
+            lauf_s = pause_s = 0.0
+            ls.update(frei_g=True, offen=OFFEN_FREIGABE if p is not None else OFFEN_FREIGABE_BLIND)   # gilt nur, wenn echt_fahren nichts messen konnte
 
         def seit(e):
-            from basis import treiber_geraet as tg
             return tg._t((W.get(e.split('@', 1)[0]) or {}).get('last_changed'))
 
         def lauf(setze, an, teil=1, warte_s=ECHT_FOLGT_S, halten_s=None, folgt=None, text=None, frei_zurueck=False):
@@ -417,6 +424,9 @@ class EchtTeil(object):
             ls['stecker'] = stecker
             if stecker:   # die Steckdose ist an, die Maschine darin laeuft deshalb noch nicht
                 ls['was'] = ('Der Strom an der Steckdose von %s geht gleich kurz aus und dann wieder an.' if all(hin) else 'Der Strom an der Steckdose von %s geht gleich kurz an und dann wieder aus.') % ls['name']
+            elif frei_g:
+                ls['was'] = ('%s: Die App sperrt das Heizen gleich kurz und gibt es dann wieder frei.' if all(hin) else '%s: Die App gibt das Heizen gleich kurz frei und sperrt es dann wieder.' if not any(hin) else
+                             '%s: Die App schaltet die Freigabe gleich kurz um und stellt sie dann zur\u00fcck.') % ls['name']
             else:
                 ls['was'] = ('%s l\u00e4uft gerade: Es geht kurz aus und dann wieder an.' if all(hin) else '%s schaltet sich gleich wirklich ein und geht danach wieder aus.') % ls['name']
         elif art == 'leistung':
@@ -732,7 +742,10 @@ class EchtTeil(object):
                 self.schlaf(min(3.0, max(0.5, rest)))
         for i, L in enumerate(E['laeufe']):
             nr, an, t0 = '7.%d' % (i + 1), L['an'], self.uhr()
-            p0 = self.gemessen_w(g, art) if E['misst'] else None
+            p0, soll_w = self.gemessen_w(g, art) if E['misst'] else None, L['soll_w']
+            if E.get('frei_g'):   # FREIGABE_TEST_V1: messbar ist nur das Sperren, solange er heizt; nach dem Freigeben heizt er, wann der Wechselrichter will
+                p0 = None if an or p0 is None or p0 < FREIGABE_HEIZT_W else p0
+                soll_w = 0.5 * (p0 or 0.0) / len(E['laeufe'])   # gedrosselt heizt er mit wenig: am Vorher messen, nicht an der Nennleistung
             merke(t0 + L['schutz_s'], pause=not an)   # RUECKSTELL_V1: bis dahin haelt der Geraeteschutz, auch wenn der Test vorher endet
             for eid, w in L['setze']:
                 self.anzeige.los(nr + 'a')
@@ -740,7 +753,7 @@ class EchtTeil(object):
                 if not g_:
                     schritt(nr + 'a', '%s auf %s gesendet, zurueckgelesen %s' % (eid, w, w_), False, '%sgeschaltet, das Ger\u00e4t meldet %s' % (L['text'], sa.wert_text(w_)))
                     raise Abbruch('%s nicht zurueckgelesen' % eid)
-            schritt(nr + 'a', '%s gesendet und zurueckgelesen' % ', '.join('%s = %s' % x for x in L['setze']), True, '%s%s: angekommen' % (L['text'], 'Eingeschaltet' if an else 'Ausgeschaltet'))
+            schritt(nr + 'a', '%s gesendet und zurueckgelesen' % ', '.join('%s = %s' % x for x in L['setze']), True, '%s%s: angekommen' % (L['text'], ('Freigegeben' if an else 'Gesperrt') if E.get('frei_g') else 'Eingeschaltet' if an else 'Ausgeschaltet'))
             t0 = self.uhr()
             misst = L['folgt'] or (p0 is not None)
 
@@ -749,7 +762,7 @@ class EchtTeil(object):
                     return True
                 p = self.gemessen_w(g, art) if p0 is not None else None
                 self._p = p if p is not None else self._p
-                return p is not None and (p - p0 >= L['soll_w'] if an else (p0 - p >= L['soll_w'] or p <= ECHT_MIN_W))
+                return p is not None and (p - p0 >= soll_w if an else (p0 - p >= soll_w or p <= ECHT_MIN_W))
             self._p, gut = p0, None
             if not an and p0 is not None and p0 <= ECHT_MIN_W and not L['folgt']:   # stand an, zog aber nichts: am Aus ist nichts zu messen
                 misst = False
@@ -767,11 +780,11 @@ class EchtTeil(object):
                     schritt(nr + 'b', 'folgt nicht nach %.0f s%s' % (self.uhr() - t0, zahl), False, ('Der Befehl kommt an, aber das Ger\u00e4t l\u00e4uft nicht an' if an else 'Der Befehl kommt an, aber das Ger\u00e4t geht nicht aus') + zahl)
                     raise Abbruch('%s: das Geraet folgt nicht' % nr)
             else:
-                schritt(nr + 'b', 'keine Messung', None, 'Ob es folgt, misst hier kein Sensor')
+                schritt(nr + 'b', 'keine Messung', None, ('Er darf heizen, wann es passt' if an else 'Er heizt gerade nicht, am Sperren ist nichts zu messen' if E['misst'] else 'Ob er ausgeht, misst hier kein Sensor') if E.get('frei_g') else 'Ob es folgt, misst hier kein Sensor')
                 E['ohne_messung'] = True
             self.anzeige.los(nr + 'c')
-            warte(L['halten_s'] - (self.uhr() - t0), None, ('Laufen lassen' if an else 'Kurz aus lassen') + ' (%s)', nr + 'c', L['setze'])
-            schritt(nr + 'c', 'gehalten %.0f s' % (self.uhr() - t0), True, '%s: %s' % ('Gelaufen' if an else 'Aus gewesen', _dauer_min(self.uhr() - t0)))
+            warte(L['halten_s'] - (self.uhr() - t0), None, (('Kurz freigegeben lassen' if an else 'Kurz gesperrt lassen') if E.get('frei_g') else 'Laufen lassen' if an else 'Kurz aus lassen') + ' (%s)', nr + 'c', L['setze'])
+            schritt(nr + 'c', 'gehalten %.0f s' % (self.uhr() - t0), True, '%s: %s' % (('Freigegeben' if an else 'Gesperrt') if E.get('frei_g') else 'Gelaufen' if an else 'Aus gewesen', _dauer_min(self.uhr() - t0)))
             self.anzeige.los(nr + 'd')
             p1 = self.gemessen_w(g, art) if gut and not L['frei_zurueck'] and p0 is not None else None
             for eid, _w in reversed(L['setze']):
@@ -1843,7 +1856,7 @@ class Lauf(EchtTeil):
                         A_.fertig('8', True, 'Der Plan kennt das Ger\u00e4t')
                     if E_.get('ohne_messung'):
                         B['nicht_geprueft'] = E_.get('offen') or (OFFEN_STECKER if E_.get('stecker') else OFFEN_MESSUNG)
-                        A_.fertig('3', None, 'Ob das Ger\u00e4t wirklich lief: nicht gemessen', offen=B['nicht_geprueft'])
+                        A_.fertig('3', None, 'Ob der Heizstab beim Sperren ausgeht: nicht gemessen' if E_.get('frei_g') else 'Ob das Ger\u00e4t wirklich lief: nicht gemessen', offen=B['nicht_geprueft'])
                     B['echt'] = True
                 elif ECHT and self.echt and b['art'] == 'zahl':   # sie wird oben schon verstellt, bestaetigt und zurueckgestellt
                     B['echt'] = True
@@ -2024,6 +2037,10 @@ def echt_plan_text(b, E):   # ECHT_TEST_V1: die Schritte, die der Mensch sieht
         P += [('7a', 'Kurz laden und messen')] if E.get('laden') else []
     for i, L in enumerate(E['laeufe']):
         n = '7.%d' % (i + 1)
+        if E.get('frei_g'):   # FREIGABE_TEST_V1
+            P += [(n + 'a', L['text'] + ('Freigeben' if L['an'] else 'Sperren')), (n + 'b', 'Messen, ob der Heizstab folgt'),
+                  (n + 'c', 'Kurz %s lassen (%s)' % ('freigegeben' if L['an'] else 'gesperrt', _dauer_min(L['halten_s']))), (n + 'd', 'Zur\u00fcck auf den Stand von vorher')]
+            continue
         P += [(n + 'a', L['text'] + ('Einschalten' if L['an'] else 'Ausschalten')), (n + 'b', 'Messen, ob das Ger\u00e4t folgt'),
               (n + 'c', '%s lassen (%s)' % ('Laufen' if L['an'] else 'Aus', _dauer_min(L['halten_s']))), (n + 'd', 'Zur\u00fcck auf den Stand von vorher')]
     return P + [('8', 'Pr\u00fcfen, ob der Plan das Ger\u00e4t kennt'), ('5', 'Alles auf den alten Stand stellen'), ('6', 'Steuerung wieder freigeben, Ergebnis speichern')]
@@ -3004,6 +3021,33 @@ def _selbsttest_echt(chk, welt, bericht, tmp):   # ECHT_TEST_V1: jede Art schalt
     chk('ECHT Schalter ohne Messung: bestanden, der Bericht sagt, dass die Wirkung niemand misst', R['rc'] == 0 and R['be'].get('nicht_geprueft') == OFFEN_MESSUNG)
     R = fahre('ding_hk', S, hk('on'))
     chk('ECHT Schalter laeuft: Gegenrichtung aus und wieder an, Pause 3 min gehalten (%s)' % akt(R), R['rc'] == 0 and [x[1] for x in R['log']] == ['turn_on', 'turn_off', 'turn_on'] and R['log'][2][0] - R['log'][1][0] >= 180 and 'l\u00e4uft gerade' in R['v']['was'])
+    HF = dict(S, name='Heizstab im Warmwasser', vorlage='heizstab_freigabe', schalten=dict(S['schalten'], normal='an'), schutz={'min_lauf_min': 30, 'pause_min': 30})
+    def hf(st, w, seit=60.0, folgt=True, ruhe=0):
+        def f(h):
+            hk(st, seit)(h)
+            h.physik = lambda h_: h_.setze('sensor.hk_w', str(w) if h_.z['switch.hk']['state'] == 'on' or not folgt else str(ruhe), unit_of_measurement='W')
+            h.physik(h)
+        return f
+    R = fahre('ding_hk', HF, hf('on', 0))
+    chk('FREIGABE_TEST_V1 freigegeben, heizt nicht: Test geht sofort, sperrt kurz, gibt wieder frei, bestanden mit passendem Vorbehalt (%s, %.0f s, %s)' % (akt(R), R['dauer'], R['v']),
+        R['v']['geht'] and 'sperrt' in R['v']['was'] and 'l\u00e4uft' not in R['v']['was'] and R['rc'] == 0 and [x[1] for x in R['log']] == ['turn_on', 'turn_off', 'turn_on'] and R['dauer'] < 180
+        and R['be'].get('echt') is True and R['be'].get('nicht_geprueft') == OFFEN_FREIGABE and any('Gesperrt: angekommen' in x for x in R['klar']))
+    R = fahre('ding_hk', HF, hf('on', 1200))
+    chk('FREIGABE_TEST_V1 er heizt: gemessen, dass er beim Sperren ausgeht, kein Vorbehalt', R['rc'] == 0 and 'nicht_geprueft' not in R['be'] and '1200 W' in R['zl'] and R['h'].z['switch.hk']['state'] == 'on')
+    R = fahre('ding_hk', HF, hf('on', 1200, folgt=False))
+    chk('FREIGABE_TEST_V1 er heizt trotz Sperre weiter: nicht bestanden, wieder freigegeben', R['rc'] == 1 and R['be'].get('ergebnis') != 'bestanden' and R['h'].z['switch.hk']['state'] == 'on')
+    R = fahre('ding_hk', HF, hf('off', 0))
+    chk('FREIGABE_TEST_V1 gesperrt, ohne Sonne: kurz freigegeben, zieht nichts, trotzdem bestanden, wieder gesperrt', R['rc'] == 0 and R['v']['geht'] and R['be'].get('nicht_geprueft') == OFFEN_FREIGABE and R['h'].z['switch.hk']['state'] == 'off')
+    for st_, w_, was_, of_ in (('on', 8, 'freigegeben, nur Ruhestrom 8 W', OFFEN_FREIGABE), ('on', 400, 'heizt gedrosselt mit 400 W, gesperrt 8 W', None), ('off', 1200, 'gesperrt mit Ruhestrom, heizt nach dem Freigeben', OFFEN_FREIGABE)):
+        R = fahre('ding_hk', HF, hf(st_, w_, ruhe=8))
+        chk('FREIGABE_TEST_V1 %s: bestanden (%s)' % (was_, R['be'].get('nicht_geprueft')), R['rc'] == 0 and R['be'].get('nicht_geprueft') == of_ and not any('l\u00e4uft' in x or 'Gelaufen' in x for x in R['klar']))
+    R = fahre('ding_hk', dict(HF, leistung={'art': 'fest', 'w': 3000}), hf('on', 1200))
+    chk('FREIGABE_TEST_V1 ohne Messwert: der Vorbehalt behauptet nicht, er habe nicht geheizt', R['rc'] == 0 and R['be'].get('nicht_geprueft') == OFFEN_FREIGABE_BLIND)
+    R = fahre('ding_hk', dict(HF, schalten=dict(HF['schalten'], kontakte=[{'id': 'a', 'entity': 'switch.hk'}, {'id': 'b', 'entity': 'switch.hk2'}])), lambda h: (h.setze('switch.hk2', 'off', lc=h.t - 60), hf('on', 1200)(h)))
+    chk('FREIGABE_TEST_V1 zwei Kontakte, einer frei und heizt, einer gesperrt: bestanden, beide wie vorher (%s)' % R['v'].get('was'), R['rc'] == 0 and 'schaltet die Freigabe' in R['v']['was'] and [R['h'].z[x]['state'] for x in ('switch.hk', 'switch.hk2')] == ['on', 'off'])
+    R = fahre('ding_hk', HF, hf('on', 0), echt=False)
+    chk('FREIGABE_TEST_V1 nur die Verbindung: bestanden, Freigabe bleibt (%s)' % akt(R), R['rc'] == 0 and R['be'].get('ergebnis') == 'bestanden' and [x[1] for x in R['log']] == ['turn_on'])
+    chk('FREIGABE_TEST_V1 ein gewoehnliches Geraet mit 30 min Pause wartet weiter', not fahre('ding_hk', dict(HF, vorlage='heizkoerper'), hf('on', 0))['v']['geht'])
     R = fahre('ding_hk', S, hk('on', seit=60))
     chk('ECHT Schalter erst 1 min an: Mindestlauf geht vor, nichts gesendet, Uhrzeit genannt (%s)' % R['v'], R['rc'] == 1 and not R['log'] and R['v']['ab'] and not R['v']['trotz'])
     R = fahre('ding_hk', S, hk('off', seit=60), trotz=True)
@@ -3574,6 +3618,12 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     (" and not self.lief_echt(name, g):", ":", 'FS_ECHT_V1: der Start der Automatik zaehlt nicht'),
     ("            bereit = fehlt is None\n        if not bereit or fehlt:", "            bereit = True\n        if not bereit:", 'ECHT_TEST_V1: Start bei offener Tuer'),
     ("if heizt() == 'heating' if kennt else p is not None and p >=", "if heizt() == 'heating' if kennt else False and p >=", 'THERMO_HEIZT_V1: ohne hvac_action gilt es nie als heizend'),
+    ("            lauf_s = pause_s = 0.0\n", "            pass\n", 'FREIGABE_TEST_V1: freigegeben gilt als laufend, der Test kommt nie dran'),
+    ("p0 < FREIGABE_HEIZT_W else p0", "p0 <= ECHT_MIN_W else p0", 'FREIGABE_TEST_V1: Ruhestrom gilt als Heizen'),
+    ("p0 = None if an or p0 is None", "p0 = None if p0 is None", 'FREIGABE_TEST_V1: nach dem Freigeben wird mehr Leistung verlangt'),
+    ("soll_w = 0.5 * (p0 or 0.0) / len(E['laeufe'])", "pass", 'FREIGABE_TEST_V1: gedrosselt heizen faellt durch'),
+    ("offen=OFFEN_FREIGABE if p is not None else OFFEN_FREIGABE_BLIND", "offen=OFFEN_FREIGABE", 'FREIGABE_TEST_V1: ohne Sensor behauptet, er habe nicht geheizt'),
+    ("        frei_g = tg.freigabe_nur(g)", "        frei_g = True", 'FREIGABE_TEST_V1: jedes Geraet ohne Mindestpause'),
     ("            if stecker and p is not None and p > ECHT_STECKER_W:", "            if False:", 'ECHT_TEST_V1: laufende Maschine am Stecker unterbrochen'),
     ("(g.get('ziel') or {}).get('modus') == 'start_planen'   # STECKER", "(g.get('ziel') or {}).get('art') == 'start_planen'   # STECKER", 'STECKER_MODUS_V1: der Modus steht nicht in ziel.art'),
     ("                    if E_.get('ohne_messung'):", "                    if False:", 'ECHT_TEST_V1: gruen ohne Vorbehalt, obwohl nichts gemessen ist'),

@@ -273,3 +273,62 @@ def weitblick_ha(wb):
                           'waerme': x['waerme_kwh'], 't': x['t_mittel'], 'schnee': x['schnee_faktor'], **({'ww': x['ww_kwh']} if 'ww_kwh' in x else {})} for x in wb.get('tage') or []]}
     except Exception as x:
         return {'status': ('FEHLER weitblick_ha: %s' % x)[:120], 'tage': []}
+
+
+# ---------------- PLAN_SICHER_V1 (29.12.2026, Paket nach 67): wie sicher ist jede Viertelstunde des Plans? Regeln und Messung in basis/plan_sicher.py ----------------
+# main() ruft plan_sicher() ganz am Ende: Plan, Auftraege und Sensoren sind geschrieben, die zwei Rechnungen (wenig und viel Sonne) aendern daran nichts. Nur fuer die Anzeige.
+# Solange der Lauf rechnet, wird kein Geraet nachgestellt (Sperre der Kette). Darum hoechstens PLAN_SICHER_MAX_S; auf einem Rechner, der dafuer zu langsam ist, gar nicht: Status AUS, und die Seite blasst nur nach der Entfernung. Rueckweg: sed -i 's/^PLAN_SICHER = True/PLAN_SICHER = False/' (dieser Teil)
+PLAN_SICHER = True
+PLAN_SICHER_ZUGABE = 1.3     # so viel laenger als der eigene Plan darf eine der beiden Rechnungen geschaetzt dauern
+PLAN_SICHER_MAX_S = 35.0     # beide zusammen: weniger Zeit uebrig oder mehr zu erwarten = gar nicht anfangen. Die Uhr der Rechnungen reicht doppelt so weit, sonst fielen darin Teile weg, die der Plan selbst schaffte
+
+
+def _geber_kopie(da):
+    """Heizungen und Warmwasser, wie sie sich zum Plan gemeldet haben, mit eigenen Plaenen und ohne Merker: ein nur gedachter Tag darf nicht aufschreiben, was die App zuletzt wollte."""
+    return {a: dict(x, geber=[dict(y) for y in x['geber']], merken=lambda M: None) for a, x in da.items()}
+
+
+def plan_sicher_eingang(E):
+    """Die Eingaenge, bevor der Plan sie veraendert. Wirft nie; None = diesmal keine Sicherheit."""
+    if not PLAN_SICHER: return None
+    try:
+        import copy
+        aus = {}
+        for k, v in E.items():
+            try: aus[k] = copy.deepcopy(v)
+            except Exception: aus[k] = v   # noqa: BLE001 -- was sich nicht kopieren laesst (eine Verbindung), rechnet nicht mit
+        if '_geber_vor' not in E: aus['_geber_vor'] = _geber_kopie(_GEM_GEBER)
+        return aus
+    except Exception: return None   # noqa: BLE001
+
+
+def plan_sicher(E0, out, dauer_s, ordner):
+    """-> Statustext; schreibt sicherheit.json. E0 = plan_sicher_eingang(E), dauer_s = so lange rechneten Suche und gemeinsame Rechnung eben. Wirft nie."""
+    if not PLAN_SICHER: return 'AUS'
+    import contextlib, io
+    try:
+        from basis import plan_sicher as ps
+        q = int(out['q'][0].timestamp()) // 900; reserve = float(out.get('floor_haus_kwh', out['floor_kwh']) or 0.0); eigen = ps.spuren(out['R'], reserve, len(out['q']))
+        alt = ps.frueher(ps.lesen(ordner)); d = {'fassung': ps.FASSUNG, 'plan': iso(out['jetzt']), 'q': q, 'plaene': ps.merken(alt, q, eigen)}
+        t0 = time.time(); rest = plan_frist() * (1.0 - PLAN_FRIST_RAND) - (t0 - _PLAN_UHR.get('ab', t0)); lang = len(ps.SZENARIEN) * PLAN_SICHER_ZUGABE * dauer_s
+        geber = dict(_GEM_GEBER)
+        try:
+            if E0 is None: raise ValueError('Eingaenge fehlen')
+            sz, kaputt = [], set(_TEILE_FEHL)
+            for name, sonne, last in ps.SZENARIEN if rest >= PLAN_SICHER_MAX_S >= lang else ():
+                E2 = dict(plan_sicher_eingang(E0)); _GEM_GEBER.clear(); _GEM_GEBER.update(_geber_kopie(E2.pop('_geber_vor')))   # jede Rechnung beginnt beim Stand vor dem Plan
+                E2['plan_pv_w'] = [x * sonne for x in E2['plan_pv_w']]; E2['plan_last_w'] = [x * last for x in E2['plan_last_w']]
+                plan_uhr_stellen(time.time(), max(1.0, (min(rest, 2.0 * PLAN_SICHER_MAX_S) - (time.time() - t0)) / (len(ps.SZENARIEN) - len(sz)) / (1.0 - PLAN_FRIST_RAND)), 0.0, GEM_AKKU_S, 1)
+                with contextlib.redirect_stderr(io.StringIO()): o = halten_und_laden(E2, optimiere(E2, out['jetzt']))   # was hier scheitert, betrifft den Plan nicht: es steht im Status, nicht als "der Plan rechnet ohne" im Protokoll
+                sz.append(ps.spuren(o['R'], reserve, len(o['q'])))
+                if set(_TEILE_FEHL) - kaputt or 'FEHLER' in str((o.get('opt') or {}).get('status')): raise RuntimeError('Rechnung %s: %s' % (name, '; '.join('%s %s' % (k, _TEILE_FEHL[k]) for k in sorted(set(_TEILE_FEHL) - kaputt)) or 'Regelplan'))
+            if not sz: d['status'] = 'AUS: Zeit, %.0f s uebrig, %.0f s zu erwarten' % (rest, lang)
+            elif not ps.tut_was([eigen] + sz): d['status'] = 'AUS: hier ist nichts zu steuern'
+            else: d.update(status='OK', stufen=ps.bilden(q, eigen, sz, alt), dauer_s=round(time.time() - t0, 1))
+        except Exception as e:   # noqa: BLE001 -- die gemerkten Plaene bleiben, die Seite blasst nur nach der Entfernung
+            d['status'] = ('FEHLER: %s: %s' % (type(e).__name__, e))[:160]
+        finally: _GEM_GEBER.clear(); _GEM_GEBER.update(geber)
+        ps.schreiben(ordner, d)
+        return d['status']
+    except Exception as e:   # noqa: BLE001
+        return ('FEHLER: %s: %s' % (type(e).__name__, e))[:160]

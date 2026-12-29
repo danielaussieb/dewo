@@ -509,7 +509,7 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         L = sh.geraete(_VT_ANLAGE)
         if not L:
             return
-        E['stromheizung'] = {}; heim = heim or HOME
+        E['stromheizung'] = {}; heim = heim or HOME; gem_geber_weg('heizung')
         Z = {}
         for e_ in sorted(set(x_ for d_ in L for x_ in d_['messung'] + d_['kontakte'] + [d_['thermostat'], d_['fuehler'], d_['soll'].get('entity') if isinstance(d_['soll'], dict) else None] if x_)):
             try:
@@ -534,17 +534,39 @@ def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
             from basis import anschluss as _an
             r_ = o_['R']; S = sh.platz(S, [(r_['haushalt'][k_] + r_['wp_el'][k_] + r_['auto'][k_] - r_['pv'][k_]) / DT_H for k_ in range(len(o_['q']))], _an.plan_kw(E['anschluss_last_kw']))
             pause_ = lambda n_: _an.last_pausiert(os.path.join(heim, 'treiber'), n_, jetzt.timestamp())   # LAEUFT_WIRKLICH_V1
-        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf, _gt_weg(E, jetzt), pause_, E.get('last_ohne'))
-        zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
-        for a_ in A.values():
-            for t_, x_ in zip(qe, a_['last'] or []):
-                if x_ > 0:
-                    zus[t_] = zus.get(t_, 0.0) + x_
-        E['zusatz_last'] = zus
+        lagen_ = []; m_ = sh.merker_lesen(heim)
+        for d_ in L:   # SPEICHER_VERLAUF_V1: sein Inhalt ist gerechnet, also zaehlt, was wirklich floss, nicht der Augenblick
+            st_ = sh._zeit(((m_.get('dinge') or {}).get(str(d_['id'])) or {}).get('stand'))
+            if d_['bauart'] != 'speicher' or st_ is None or not 0 < (jetzt - st_).total_seconds() <= sh.LUECKE_H * 3600:
+                continue
+            try:
+                for e_ in [x_ for x_ in d_['messung'] or d_['kontakte'] if x_ in Z]:
+                    Z[e_] = dict(Z[e_], mittel=sh.mittel(ha.history(e_, st_, jetzt, frist=8), st_.astimezone(TZ), jetzt.astimezone(TZ), *((sh.hoechst(d_, Z[e_]), None) if d_['messung'] else (None, d_['laden']))))
+            except Exception:   # kein Verlauf: der Augenblick wie bisher; die anderen fragen nicht auch noch, sonst fiele bei haengendem Home Assistant der Plan aus
+                break
+        weg_ = _gt_weg(E, jetzt); scharf_ = {d_['stellweg']: bool(_ss_scharf(d_['stellweg'])) for d_ in L}; ohne_ = E.get('last_ohne')
+        rechne_ = lambda **k_: sh.rechnen(L, Z, m_, jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), scharf_.get, weg_, pause_, ohne_, **k_)
+        A, M = rechne_(lagen=lagen_)
+        vor_ = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
+        def dazu_(A):
+            zus = dict(vor_)
+            for a_ in A.values():
+                for t_, x_ in zip(qe, a_['last'] or []):
+                    if x_ > 0:
+                        zus[t_] = zus.get(t_, 0.0) + x_
+            return zus
+        status_ = lambda A, wie='': 'OK: %d Ger\u00e4te, %.1f kWh in 48 h%s' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()), wie)
+        def waehlen_(wahl):   # FAHRPLAN_V1: die gemeinsame Rechnung (vt_16) hat gewaehlt -> was in E kommt, was danach zu merken ist
+            A1, M1 = rechne_(wahl={i_: p_['an'] for i_, p_ in wahl.items()}); z_ = dazu_(A1); ein_ = E.get('wasser_ein')
+            return dict({'zusatz_last': z_, 'stromheizung': dict((a_['stellweg'], a_) for a_ in A1.values()), 'stromheizung_status': status_(A1, ' . gemeinsam')}, **({'wasser_ein': dict(ein_, zusatz=z_)} if ein_ else {})), M1   # MIT_APP_V1: das Warmwasser rechnet im Mitschnitt neben dieser Last
+        E['zusatz_last'] = dazu_(A)
         E['stromheizung'] = dict((a_['stellweg'], a_) for a_ in A.values())
-        E['stromheizung_status'] = 'OK: %d Ger\u00e4te, %.1f kWh in 48 h' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()))
-        if schreiben:
-            sh.merker_schreiben(heim, {'fassung': sh.FASSUNG, 'dinge': M})
+        E['stromheizung_status'] = status_(A)
+        merken_ = lambda M_: sh.merker_schreiben(heim, {'fassung': sh.FASSUNG, 'dinge': M_}) if schreiben else None
+        merken_(M)
+        if lagen_ and GEM_FAHRPLAN_HEIZUNG:
+            da_ = {x_['id'] for x_ in lagen_}
+            gem_geber_melden('heizung', jetzt, S, [{'name': x_['id'], 'kw': x_['kw'], 'plan': x_['plan'], 'S': x_['arg'][1], 'antwort': (lambda pr_, x_=x_: sh.fahrplan(x_, pr_))} for x_ in lagen_], dazu_({i_: a_ for i_, a_ in A.items() if str(i_) not in da_}), E['zusatz_last'], waehlen_, merken_)
     except Exception as e_:
         E['stromheizung_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
 
@@ -615,6 +637,7 @@ def wasser_einplanen(ha, E, jetzt, schreiben=False, heim=None):
         E['wasser_status'] = status_(A)
         merken_ = lambda M_: ww.merker_schreiben(heim, {'fassung': ww.FASSUNG, 'dinge': M_}) if schreiben else None
         merken_(M)
+        if any(not d_['netz'] for d_ in L): gem_geber_weg('heizung')   # OHNE_NETZ_V1: das Warmwasser rechnet mit der Sonne, die die Heizungen von vorher uebrig liessen; heizten sie jetzt anders, zoege es Netzstrom
         if lagen_:   # was die anderen Geraete ziehen, bleibt; der Strom dieser hier kommt aus dem gewaehlten Plan
             gem_geber_melden('wasser', jetzt, S, [{'name': x_['id'], 'kw': x_['kw'], 'plan': x_['plan'], 'antwort': (lambda pr_, x_=x_: ww.fahrplan(x_, pr_))} for x_ in lagen_], vor_ if len(lagen_) == len(L) else dazu_({i_: a_ for i_, a_ in A.items() if str(i_) not in {x_['id'] for x_ in lagen_}}), E['zusatz_last'], waehlen_, merken_)
     except Exception as e_:

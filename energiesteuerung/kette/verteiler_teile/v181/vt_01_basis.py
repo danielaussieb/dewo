@@ -3321,10 +3321,10 @@ class HA:
         if x.status_code not in (200, 201):
             raise RuntimeError('POST %s: HTTP %s %s' % (eid, x.status_code, x.text[:120]))
         return x.status_code
-    def history(self, eid, a, b):   # V26: Stufenreihe [(t, state)] -- die Plug-Laeufe der letzten Stunden
+    def history(self, eid, a, b, frist=30):   # V26: Stufenreihe [(t, state)] -- die Plug-Laeufe der letzten Stunden
         if self.weg: raise RuntimeError('history %s: %s' % (eid, HA_WEG_TEXT))   # AUSSETZER_V1
         z = lambda t: t.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        x = self.r.get(self.url + '/api/history/period/' + z(a), headers=dict(self.h, **{'X-Lesetor-Letzt': '0'}) if _AUSSETZER else self.h, timeout=30,
+        x = self.r.get(self.url + '/api/history/period/' + z(a), headers=dict(self.h, **{'X-Lesetor-Letzt': '0'}) if _AUSSETZER else self.h, timeout=frist,
                        params={'filter_entity_id': eid, 'end_time': z(b), 'minimal_response': '', 'no_attributes': ''})
         if x.status_code != 200:
             raise RuntimeError('history %s: HTTP %s' % (eid, x.status_code))

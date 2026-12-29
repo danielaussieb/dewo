@@ -37,6 +37,8 @@ FENSTER_TOLERANZ, FENSTER_GEWINN = 0.01, 0.05   # kWh: so viel mehr darf dem and
 KNAPP_KWH = 1.0               # laedt ein Geraet in 24 h so viel ueber der Grenze, nennt der Satz den Hausanschluss
 LAEUFT_WIRKLICH = True     # LAEUFT_WIRKLICH_V1 (24.12.2026): eine Heizung, die der Treiber an der Grenze ausgeschaltet hat, gilt im Plan nicht mehr als laufend. Rueckweg: False
 NX = 24                    # Stufen des Speicherinhalts
+KNAPP_H, NIE_KNAPPER = 48.0, 1.0   # FAHRPLAN_V1: so weit schaut der Vergleich, wie leer der Speicher wird; um so viele kWh mal Stunden darf ein neuer Plan ihn hoechstens knapper halten
+NIE_KAELTER_KWH = 0.05     # FAHRPLAN_V1: so viel mehr Waerme darf einem Plan aus der gemeinsamen Rechnung hoechstens fehlen (Rundung)
 LERN_TAGE, LERN_MIN_TAGE, LERN_MIN_KH = 21, 4, 100.0   # Tagessummen: so viele aufheben; ab so vielen Tagen und Kelvinstunden gilt die Messung
 LERN_TAG_H = 20.0          # ein Tag zaehlt, wenn so viele Stunden gemessen sind
 LERN_KLEMME = (0.3, 2.5)   # gegen die Annahme aus der Leistung
@@ -157,6 +159,43 @@ def strom(d, Z):
     return None, None
 
 
+def mittel(R, von, bis, hoch=None, laden=None):
+    """SPEICHER_VERLAUF_V1: Zeitmittel eines Verlaufs [(Zeit, Zustand)] -> Zahl (an = 1, aus = 0) oder None: weniger als die halbe Zeit bekannt. Werte ueber hoch sind Messfehler; steht das laenger
+    als eine Minute je Viertelstunde da, stimmt eher die eingetragene Leistung nicht: None. laden: vor dem Ladefenster (Ortszeit) floss nichts, egal wie der Schalter stand."""
+    ab = von
+    while laden and ab < bis and not erlaubt(laden, ab):
+        ab = min(bis, ab.replace(second=0, microsecond=0) + dt.timedelta(minutes=1))
+    if ab > von:
+        m = mittel(R, ab, bis, hoch) if ab < bis else 0.0
+        return None if m is None else m * ((bis - ab).total_seconds() / (bis - von).total_seconds())
+    s = h = weg = 0.0; R = sorted(R, key=lambda x: x[0])
+    for (a, w), b in zip(R, [x[0] for x in R[1:]] + [bis]):
+        v = {'on': 1.0, 'off': 0.0}.get(w, _zahl(w)); d_ = (min(b, bis) - max(a, von)).total_seconds()
+        if v is not None and d_ > 0 and hoch is not None and abs(v) > hoch:
+            weg += d_
+        elif v is not None and d_ > 0:
+            s += v * d_; h += d_
+    if weg * 15.0 > (bis - von).total_seconds():
+        return None
+    return s / h if h > 0.5 * (bis - von).total_seconds() > 0 else None
+
+
+def hoechst(d, z):
+    """mehr als das Doppelte seiner Leistung zeigt kein Zaehler, in der Einheit des Zaehlers"""
+    return 2000.0 * d['kw'] / {'kW': 1000.0, 'MW': 1000000.0}.get((z.get('attributes') or {}).get('unit_of_measurement'), 1.0)
+
+
+def strom_seither(d, Z, kw):
+    """SPEICHER_VERLAUF_V1: kW im Mittel seit dem letzten Plan, aus dem Verlauf (Z[..]['mittel']); ohne ihn der Augenblickswert kw. Schaltete der Plan den Ofen eben ein und gleich
+    wieder ab, zaehlte der Augenblick eine ganze Viertelstunde Ladung, und der Speicher war leer, waehrend der Plan ihn fuer gefuellt hielt."""
+    e = d['messung'] or d['kontakte']; v = [_zahl((Z.get(x) or {}).get('mittel')) for x in e]
+    if d['bauart'] != 'speicher' or kw is None or not v or any(x is None for x in v):
+        return kw
+    if not d['messung']:
+        return d['kw'] * sum(v) / len(v)
+    return strom(d, {x: dict(Z[x], state=y) for x, y in zip(e, v)})[0]
+
+
 def ruht(d, Z):
     """steht das Thermostat auf aus oder auf Kuehlen? Dann stellt der Treiber nichts, und der Plan rechnet keine Waerme."""
     return bool(d['thermostat']) and (Z.get(d['thermostat']) or {}).get('state') in HEIZT_NICHT
@@ -229,18 +268,18 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None, weg=False):
     if x is None:
         x = 0.5 * d['voll_kwh'] if d['bauart'] == 'speicher' else 0.0   # nie gesehen: ein halb voller Speicher
     tage = {k: dict(v) for k, v in (alt.get('tage') or {}).items() if isinstance(v, dict)}
-    frei_vorher = alt.get('an') is True
+    frei_vorher = alt.get('an') is True; km = strom_seither(d, Z, kw)
     offen = wie == 'gemessen' or erlaubt(d['laden'], jetzt)   # ein geschlossener Schalter laedt nur, wenn der Nachtstrom frei ist
     if std is not None and std > 0:
         n = d['je_k'] * max(0.0, GRENZE_C - t_aussen) * d['sicher']
-        q = (kw or 0.0) * d['cop'] if std <= LUECKE_H and offen else 0.0
+        q = (km or 0.0) * d['cop'] if std <= LUECKE_H and offen else 0.0
         x = x * max(0.0, 1.0 - d['verlust_h'] * std) + (q - n) * std
         if wie == 'gemessen' and std <= LUECKE_H and not ruht(d, Z) and not weg:
             t = tage.setdefault(jetzt.date().isoformat(), {'kwh': 0.0, 'kh': 0.0, 'h': 0.0})
-            t['kwh'] = round(t['kwh'] + kw * std, 4); t['kh'] = round(t['kh'] + max(0.0, GRENZE_C - t_aussen) * std, 3); t['h'] = round(t['h'] + std, 4)
+            t['kwh'] = round(t['kwh'] + km * std, 4); t['kh'] = round(t['kh'] + max(0.0, GRENZE_C - t_aussen) * std, 3); t['h'] = round(t['h'] + std, 4)
     lad = [dict(x_) for x_ in alt.get('ladungen') or [] if isinstance(x_, dict)]; seit = alt.get('seit_voll') if isinstance(alt.get('seit_voll'), dict) and not weg else None
     if seit is not None and std is not None and std > 0:
-        seit = {'kwh': round(seit.get('kwh', 0.0) + kw * std, 4), 'kh': round(seit.get('kh', 0.0) + max(0.0, GRENZE_C - t_aussen) * std, 3)} if wie == 'gemessen' and std <= LUECKE_H else None
+        seit = {'kwh': round(seit.get('kwh', 0.0) + km * std, 4), 'kh': round(seit.get('kh', 0.0) + max(0.0, GRENZE_C - t_aussen) * std, 3)} if wie == 'gemessen' and std <= LUECKE_H else None
     auf = [(Z.get(e) or {}).get('state') == 'on' for e in d['kontakte']]
     frei = bool(auf) and all(auf); grenze = VOLL_ANTEIL * d['kw'] / max(1, len(d['kontakte']))   # bei mehreren Oefen: auch der letzte laedt nicht mehr
     lief = frei and wie == 'gemessen' and (kw >= grenze or alt.get('lief') is True)   # seit dieser Freigabe floss Strom
@@ -280,15 +319,20 @@ def erlaubt(laden, t):
     return False
 
 
-def planen(d, S, x0, an0, verguetung, immer=None):
+def planen(d, S, x0, an0, verguetung, immer=None, preise=None, tafeln=None, vorrat=VORRAT_EUR):
     """S = [{'ab', 'h', 't', 'tag_c', 'ct', 'pv'}] (pv = kWh Ueberschuss im Schritt; 'frei' darf fehlen: so viele kWh passen neben den anderen Lasten noch durch den Hausanschluss) -> {'an': [bool], 'kwh': [Strom], 'fehlt_kwh', 'eur', 'inhalt': [am Anfang]}.
-    immer: statt der Rechnung eine feste Regel (fuer Geraete, die die App nicht schaltet): True = laden, wann es geht, False = nur halten. Rein."""
+    immer: statt der Rechnung eine feste Regel (fuer Geraete, die die App nicht schaltet): True = laden, wann es geht, False = nur halten; eine Liste je Schritt: genau dieser Plan, nachgerechnet.
+    preise (FAHRPLAN_V1): [ct je kWh] je Schritt aus der gemeinsamen Rechnung (basis/gemeinsam.py loese_mit): sie gelten statt Preis und Verguetung, der Platz am Hausanschluss steckt darin. None: so weit sieht sie nicht, dort gilt S.
+    tafeln: ein dict, das der Aufrufer fuer weitere Preise mit demselben Geraet und Horizont behaelt. vorrat: so viel kostet zu wenig Vorrat. Dazu 'knapp' (kWh mal Stunden unter dem Vorrat, der drin sein soll, in den ersten KNAPP_H) und 'eigen_eur': was der Plan ausser dem Strom kostet (Starts, fehlende Waerme, zu wenig Vorrat, weniger der Rest im Speicher). Rein."""
     voll, cop = d['voll_kwh'], d['cop']; spe = d['bauart'] == 'speicher'; dx = voll / NX
     N = [bedarf_kw(d, s['t'], s.get('tag_c')) * s['h'] for s in S]
     F = [erlaubt(d['laden'], s['ab']) and (spe or n > 0.0 and not s.get('weg')) for s, n in zip(S, N)]   # ein Raum wird nur an Heiztagen angehoben, auch nicht mit geschenkter Sonne
 
     N = [n + s.get('auf', 0.0) for s, n in zip(S, N)]   # URLAUB_ALLE_V1: das Aufheizen vor der Rueckkehr
     R = [min(voll / 3.0, VORRAT_H * n / s['h']) if spe else 0.0 for s, n in zip(S, N)]
+    ende = sum(s['ct'] for s in S) / len(S) / 100.0 / cop * 0.9 if N[-1] > 0.0 else 0.0   # was am Ende noch drin ist, spart spaeter Strom, wenn dann geheizt wird
+    if preise is not None:
+        S = [dict({a: x for a, x in s.items() if a != 'frei'}, **({} if p is None else {'ct': p, 'verg': p / 100.0})) for s, p in zip(S, preise)]
 
     def schritt(k, x, an):
         """-> (Strom kWh, neuer Inhalt, fehlende Waerme, Kosten ohne Start, Mahnung fuer zu wenig Vorrat und zu viel Last am Hausanschluss)"""
@@ -302,10 +346,9 @@ def planen(d, S, x0, an0, verguetung, immer=None):
         y = x + e * cop - n; fehl = max(0.0, -y)
         y = min(voll, max(0.0, y)) * (1.0 - min(1.0, d['verlust_h'] * s['h']))
         sonne = min(e, s['pv'])
-        return e, y, fehl, sonne * s.get('verg', verguetung) + (e - sonne) * s['ct'] / 100.0 + fehl * STRAFE_EUR, max(0.0, R[k] - y) * s['h'] * VORRAT_EUR + (((0.0 if k == 0 and an and an0 else max(0.0, e - sonne - s['frei'])) + fehl / cop) * ZUVIEL_EUR if 'frei' in s else 0.0)
+        return e, y, fehl, sonne * s.get('verg', verguetung) + (e - sonne) * s['ct'] / 100.0 + fehl * STRAFE_EUR, max(0.0, R[k] - y) * s['h'] * vorrat + (((0.0 if k == 0 and an and an0 else max(0.0, e - sonne - s['frei'])) + fehl / cop) * ZUVIEL_EUR if 'frei' in s else 0.0)
 
     if immer is None:
-        ende = sum(s['ct'] for s in S) / len(S) / 100.0 / cop * 0.9 if N[-1] > 0.0 else 0.0   # was am Ende noch drin ist, spart spaeter Strom, wenn dann geheizt wird
         V = [[[-j * dx * ende] * 2 for j in range(NX + 1)]]
 
         def wahl(k, x, w):
@@ -323,18 +366,52 @@ def planen(d, S, x0, an0, verguetung, immer=None):
                 a.append(ein is not None and ein < c[0] - 1e-9)
                 u.append(ein if a[-1] else c[0])
             return u, a
-        for k in range(len(S) - 1, -1, -1):
+        if preise is not None:
+            _rueckwaerts(V, S, F, schritt, dx, verguetung, {} if tafeln is None else tafeln)
+        for k in range(len(S) - 1, -1, -1) if preise is None else ():
             V.append([wahl(k, j * dx, V[-1])[0] for j in range(NX + 1)])
         V.reverse()   # V[k]: Wert VOR Schritt k
     x, war = max(0.0, min(voll, x0)), bool(an0)
-    r = {'an': [], 'kwh': [], 'inhalt': [], 'fehlt_kwh': 0.0, 'eur': 0.0, 'pv_kwh': []}
+    r = {'an': [], 'kwh': [], 'inhalt': [], 'fehlt_kwh': 0.0, 'eur': 0.0, 'pv_kwh': [], 'eigen_eur': 0.0, 'knapp': 0.0}; std = 0.0
     for k, s in enumerate(S):
-        an = wahl(k, x, V[k + 1])[1][int(war)] if immer is None else bool(immer) and F[k]   # an der wirklichen Fuellung, nicht an der naechsten Stufe
-        e, y, fehl, kost, _v = schritt(k, x, an)
+        an = wahl(k, x, V[k + 1])[1][int(war)] if immer is None else bool(immer[k] if isinstance(immer, (list, tuple)) else immer) and F[k]   # an der wirklichen Fuellung, nicht an der naechsten Stufe
+        e, y, fehl, kost, vor_ = schritt(k, x, an)
         r['inhalt'].append(x); r['an'].append(an); r['kwh'].append(e); r['pv_kwh'].append(min(e, s['pv'])); r['fehlt_kwh'] += fehl
-        r['eur'] += kost - fehl * STRAFE_EUR + (START_EUR if an and not war else 0.0)
+        r['eur'] += kost - fehl * STRAFE_EUR + (START_EUR if an and not war else 0.0); r['eigen_eur'] += fehl * STRAFE_EUR + vor_ + (START_EUR if an and not war else 0.0)
+        r['knapp'] += max(0.0, R[k] - y) * s['h'] if std < KNAPP_H else 0.0; std += s['h']
         x, war = y, an
+    r['eigen_eur'] -= x * ende
     return r
+
+
+def _rueckwaerts(V, S, F, schritt, dx, verguetung, tafeln):
+    """FAHRPLAN_V1: dieselbe Rechnung wie in planen(), alle Stufen auf einmal; V waechst um V[k] je Schritt, hinten zuerst. Was der Speicher tut, haengt nicht am Preis: es steht in tafeln."""
+    import numpy as np
+    T = tafeln.get('t')
+    if T is None:
+        T = []
+        for k, s in enumerate(S):
+            Z = [[schritt(k, j * dx, an) for j in range(NX + 1)] for an in ((0, 1) if F[k] else (0,))]
+            e = np.array([[z[0] for z in x] for x in Z]); y = np.array([[z[1] for z in x] for x in Z]) / dx; i = np.minimum(NX - 1, y.astype(int))
+            T.append((np.minimum(e, s['pv']), e - np.minimum(e, s['pv']), i, y - i, np.array([[z[2] * STRAFE_EUR + z[4] for z in x] for x in Z])))
+        tafeln['t'] = T
+    w = np.array(V[0]).T   # je Zustand (aus, an) und Stufe
+    for k in range(len(S) - 1, -1, -1):
+        s = S[k]; so, netz, i, r_, fest = T[k]; an = np.arange(len(so))[:, None]
+        c = so * s.get('verg', verguetung) + netz * (s['ct'] / 100.0) + fest + w[an, i] * (1.0 - r_) + w[an, i + 1] * r_
+        w = np.array([c[0], c[0]]) if len(c) == 1 else np.array([np.where(c[1] + st < c[0] - 1e-9, c[1] + st, c[0]) for st in (START_EUR, 0.0)])
+        V.append(w.T.tolist())
+
+
+def fahrplan(lage, preise):
+    """FAHRPLAN_V1: der guenstigste Plan dieses Geraets zu Preisen aus der gemeinsamen Rechnung ([ct je kWh] je Schritt) -> wie planen(), oder None: dabei fehlte mehr Waerme als im Plan von vorher,
+    oder der Speicher waere in den naechsten zwei Tagen leerer als mit ihm (sein Inhalt ist gerechnet, nicht gemessen: was knapp ist, kann kalt werden). Dann zaehlt der Vorrat erst mehr, bevor es keinen Plan gibt."""
+    alt = lage['plan']; gut = lambda p: p['fehlt_kwh'] <= alt['fehlt_kwh'] + NIE_KAELTER_KWH and p['knapp'] <= alt['knapp'] + NIE_KNAPPER
+    for mal in (1.0, 4.0, 16.0):
+        p = planen(*lage['arg'], preise=preise, tafeln=lage.setdefault('tafeln', {}).setdefault(mal, {}), vorrat=mal * VORRAT_EUR)
+        if gut(p):
+            return p if mal == 1.0 else planen(*lage['arg'], preise=preise, immer=p['an'])
+    return None
 
 
 # ---------------- vom Plan her ----------------
@@ -600,13 +677,13 @@ def fehlt_bald(d, S, x0, kwh, stunden=FENSTER_BLICK_H):
     return f
 
 
-def _reihe(V, S, verguetung):
-    """die Geraete V in dieser Reihenfolge planen; jedes sieht nur Sonne und Platz, die das vorige uebrig laesst -> ({id: {r, rl, S, S_}}, kWh ueber der Grenze in FENSTER_BLICK_H)"""
+def _reihe(V, S, verguetung, wahl=None):
+    """die Geraete V in dieser Reihenfolge planen; jedes sieht nur Sonne und Platz, die das vorige uebrig laesst -> ({id: {r, rl, S, S_}}, kWh ueber der Grenze in FENSTER_BLICK_H). wahl: {id: [an je Schritt]}, das gilt statt des eigenen Plans"""
     S = [dict(s) for s in S]; R = {}; n = int(FENSTER_BLICK_H / S[0]['h']) if S else 0
     for v in V:
         d = v['d']; vor = [dict(s) for s in S]
         S_ = [dict(s, t=GRENZE_C) for s in vor] if v['ruhig'] else mit_urlaub(d, vor, v['weg'])   # aus oder auf Kuehlen: kein Bedarf
-        r = planen(d, S_, v['x0'], v['an0'], verguetung)
+        r = planen(d, S_, v['x0'], v['an0'], verguetung, immer=(wahl or {}).get(str(d['id'])))
         rl = r if v['stellt'] else planen(d, S_, v['x0'], v['an0'], verguetung, immer=d['bauart'] == 'speicher')
         R[d['id']] = z = {'r': r, 'rl': rl, 'S': vor, 'S_': S_, 'zuviel': 0.0}
         for k, (s, e, x) in enumerate(zip(S, rl['pv_kwh'], rl['kwh'])):
@@ -622,14 +699,15 @@ def _fenster_zuerst(V):
     return sorted(V, key=lambda v: (v['stellt'], v['stellt'] and not v['d']['laden']))
 
 
-def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=None, ohne=None):
+def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=None, ohne=None, wahl=None, lagen=None):
     """Alle Geraete nacheinander nach Rang; jedes sieht nur die Sonne, die das vorige uebrig laesst.
     -> ({id: {wort, naechstes, grund, inhalt_pct, kwh, last, fehler, ...}}, {id: neuer Merker}). last = kWh je Viertel des Plans oder None (nicht dazurechnen).
     scharf(stellweg) -> bool: stellt die App dieses Geraet? Sonst traegt die Last, was es von selbst tut.
     weg (URLAUB_ALLE_V1): None oder {'von', 'wieder', 'bis', 'dk', 'speicher'} -- speicher False: ohne Raumfuehler laedt eine Speicherheizung wie immer.
     pause(stellweg) -> bool (LAEUFT_WIRKLICH_V1): hat der Treiber dieses Geraet gerade an der Grenze am Hausanschluss ausgeschaltet?
     GRENZE_FENSTER_V1: fehlt es unter der Grenze einem mit Ladefenster an Waerme, plant ein zweiter Durchgang die mit Fenster zuerst. Er gilt nur, wenn es keinem ohne Fenster schadet:
-    der Rang entscheidet, wer warm bleibt, nicht, wer die billigste Stunde bekommt."""
+    der Rang entscheidet, wer warm bleibt, nicht, wer die billigste Stunde bekommt.
+    FAHRPLAN_V1: lagen (Liste) bekommt je Geraet, das die App stellt und dessen Strom ganz im Plan steht, was fahrplan() braucht; wahl = {id: [an je Schritt]} aus der gemeinsamen Rechnung gilt statt des eigenen Plans."""
     A, M, V = {}, {}, []
     S = [dict(s) for s in S]
     if S and 'frei' in S[0] and scharf is not None:   # was von selbst heizt, weicht nicht: es belegt den Hausanschluss zuerst (und bekommt damit auch die Sonne zuerst, selbst wenn die Grenze nie greift)
@@ -664,6 +742,10 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=
         R2, zuviel2 = _reihe(W, S, verguetung); F2 = fehlt(R2)
         if all(F2[v['d']['id']] <= F[v['d']['id']] + FENSTER_TOLERANZ for v in V if not v['d']['laden']) and sum(F2.values()) + zuviel2 < sum(F.values()) + zuviel - FENSTER_GEWINN:
             R, F = R2, F2
+        else: W = V
+    else: W = V
+    if wahl:   # wer nicht mitverhandelt hat, behaelt seinen Plan: sonst plante er still um die neuen Laeufe herum, und niemand saehe, ob es dort kalt wird
+        R = _reihe(W, S, verguetung, dict({str(i_): x_['r']['an'] for i_, x_ in R.items()}, **wahl))[0]
     for v in V:
         d, neu, stellt, w_, ruhig, x0 = v['d'], v['neu'], v['stellt'], v['weg'], v['ruhig'], v['x0']; r, rl, Sv = (R[d['id']][k] for k in ('r', 'rl', 'S'))
         knapp = ', mehr passt nicht durch den Hausanschluss' if stellt and R[d['id']]['zuviel'] > KNAPP_KWH else ''   # geplant wird es trotzdem: ohne Waerme ist schlimmer. Der Treiber schaltet dort ab, wo es wirklich zu viel wird
@@ -673,6 +755,9 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=
         M[str(d['id'])] = neu
         zt = (ohne.get(str(d['id'])) or ('0' * 24,) * 2) if isinstance(ohne, dict) else ('01'[(jetzt - _zeit(neu['seit'])).total_seconds() >= PROFIL_TAGE * 86400] * 24,) * 2   # ABZUG_AB_V1: die Zeitreihe weiss je Tagesstunde, ob das Lastprofil (Werktag, Wochenende) den Strom noch enthaelt
         zaehlt = erkennbar(d, Z) and '1' in zt[0] + zt[1]
+        if lagen is not None and stellt and not ruhig and zaehlt and zt[0] + zt[1] == '1' * 48:   # steckt der Strom noch im Lastprofil, weiss niemand, was er dem Haus gerade kostet
+            S_ = [{k_: y_ for k_, y_ in s.items() if k_ != 'frei'} for s in R[d['id']]['S_']]; arg = (d, S_, x0, v['an0'], verguetung)   # der Platz am Hausanschluss steckt in der gemeinsamen Rechnung in den Grenzen des Hauses
+            lagen.append({'id': str(d['id']), 'name': d['name'], 'kw': d['kw'], 'arg': arg, 'plan': planen(*arg, immer=r['an'])})
         S1, r1 = Sv[1:], {k: x[1:] if isinstance(x, list) else x for k, x in r.items()}   # das naechste Viertel hat seinen eigenen Satz
         ruhe_ = 'das Thermostat heizt gerade nicht, die App stellt nichts' if ruhig else None
         A[d['id']] = {'wort': wort, 'naechstes': ein if len(r['an']) > 1 and r['an'][1] else aus, 'grund': ruhe_ or _grund(d, Sv, r, n_plan) + knapp, 'naechster_grund': ruhe_ or _grund(d, S1, r1, n_plan - 1) + knapp, 'stellweg': d['stellweg'], 'bauart': d['bauart'], 'kw': d['kw'],
@@ -786,6 +871,23 @@ def selbsttest():
     eng = dict(lesen('sp', _block('speicher', laden=[['00:00', '04:00']])), sicher=SICHER); k = planen(eng, kalt, 4.0, False, 0.08); kl_ = planen(eng, achse(t=8.0), 4.0, False, 0.08)
     ck('Kaelteeinbruch in zwei Tagen, enges Fenster: vorher mehr geladen als ohne ihn', k['inhalt'][190] > kl_['inhalt'][190] + 2.0, (k['inhalt'][190], kl_['inhalt'][190]))
     ck('im Winter unter Auslegung: laedt so viel wie moeglich', planen(sp, achse(t=-20.0), 24.0, True, 0.08)['fehlt_kwh'] <= planen(sp, achse(t=-20.0), 24.0, True, 0.08, immer=True)['fehlt_kwh'] + 1.0)
+    # FAHRPLAN_V1: Preise aus der gemeinsamen Rechnung
+    import random
+    zu_ = random.Random(5); fp_ = []
+    for n_ in range(8):
+        d_ = [sp, ra, lesen('f', _block('speicher', laden=[['21:00', '07:00']])), lesen('q', _block('raum', kw=1.2, cop=3.0, plus_k=1.0))][n_ % 4]; A_ = achse(t=zu_.uniform(-8, 13), sonne=zu_.uniform(0, 1.5)); pr_ = [round(zu_.uniform(4, 45), 2) for _ in A_]
+        x_ = zu_.uniform(0, d_['voll_kwh']); an_ = bool(n_ % 3 == 0); glatt = planen(d_, A_, x_, an_, 0.08)
+        z_ = planen(d_, A_, x_, an_, 0.08, preise=[None] * len(A_)); fp_.append(('ohne Preise', z_['an'] == glatt['an'] and abs(z_['eur'] - glatt['eur']) < 1e-9))
+        t_ = {}; a_ = planen(d_, A_, x_, an_, 0.08, preise=pr_, tafeln=t_); b_ = planen(d_, [dict(s_, ct=p_, verg=p_ / 100.0) for s_, p_ in zip(A_, pr_)], x_, an_, 0.08); wert_ = lambda q_: sum(e_ * p_ for e_, p_ in zip(q_['kwh'], pr_)) / 100.0 + q_['eigen_eur']
+        fp_.append(('billigster zu diesen Preisen', wert_(a_) <= min(wert_(planen(d_, A_, x_, an_, 0.08, preise=pr_, immer=i_)) for i_ in (glatt['an'], b_['an'], True, False)) + 0.02))
+        c_ = planen(d_, A_, x_, an_, 0.08, preise=pr_[::-1], tafeln=t_); fp_.append(('Tafeln noch einmal benutzt', c_['an'] == planen(d_, A_, x_, an_, 0.08, preise=pr_[::-1])['an']))
+        n2_ = planen(d_, A_, x_, an_, 0.08, immer=a_['an']); fp_.append(('nachgerechnet derselbe Plan', n2_['kwh'] == a_['kwh'] and abs(n2_['eigen_eur'] - a_['eigen_eur']) < 1e-9 and n2_['an'] == a_['an']))
+        fp_.append(('eigene Kosten: alles ausser Strom, weniger der Rest', abs(glatt['eigen_eur'] - (glatt['eur'] - sum(e_ * (s_['ct'] / 100.0) - v_ * (s_['ct'] / 100.0 - 0.08) for e_, v_, s_ in zip(glatt['kwh'], glatt['pv_kwh'], A_)) + glatt['fehlt_kwh'] * STRAFE_EUR)) < 40.0 * VORRAT_EUR * 24))
+    ck('FAHRPLAN_V1: Plan zu Preisen des Hauses', all(b_ for _n, b_ in fp_), [n_ for n_, b_ in fp_ if not b_][:5])
+    k_ = dict(sp, kw=1.0); A_ = achse(t=-12.0); vor_ = planen(k_, A_, 3.0, False, 0.08, immer=True); la_ = {'arg': (k_, A_, 3.0, False, 0.08), 'plan': vor_}; bil_ = fahrplan(la_, [5.0] * len(A_)); sp_ = STRAFE_EUR
+    ck('FAHRPLAN_V1: nie weniger Waerme als vorher', bil_ is not None and fahrplan(dict(la_, plan=dict(vor_, fehlt_kwh=vor_['fehlt_kwh'] - 1.0)), [5.0] * len(A_)) is None and planen(*la_['arg'], preise=[400.0 if i_ < 60 else 1.0 for i_ in range(len(A_))])['fehlt_kwh'] > vor_['fehlt_kwh'] + 1.0 and (lambda p_: p_ is None or p_['fehlt_kwh'] <= vor_['fehlt_kwh'] + NIE_KAELTER_KWH)(fahrplan(la_, [400.0 if i_ < 60 else 1.0 for i_ in range(len(A_))])), (vor_['fehlt_kwh'], bil_ and bil_['fehlt_kwh']))
+    A_ = achse(t=-3.0, sonne=0.0); pr_ = [70.0 if i_ < 100 else 5.0 for i_ in range(len(A_))]; vor_ = planen(sp, A_, 14.0, False, 0.08); la_ = {'arg': (sp, A_, 14.0, False, 0.08), 'plan': vor_}; roh_ = planen(sp, A_, 14.0, False, 0.08, preise=pr_); p_ = fahrplan(la_, pr_)
+    ck('FAHRPLAN_V1: der Speicher wird nicht knapper als vorher, auch wenn es sich rechnete', roh_['knapp'] > vor_['knapp'] + 5.0 and p_ is not None and p_['knapp'] <= vor_['knapp'] + NIE_KNAPPER and abs(p_['eigen_eur'] - planen(sp, A_, 14.0, False, 0.08, immer=p_['an'])['eigen_eur']) < 1e-9, (roh_['knapp'], vor_['knapp'], p_ and p_['knapp']))
     # Merker
     sp = un
     j = q0; m0 = {'stand': (j - dt.timedelta(minutes=15)).isoformat(), 'inhalt_kwh': 10.0, 'an': True, 'tage': {}}
@@ -795,6 +897,18 @@ def selbsttest():
     a = fortschreiben(sp, dict(m0, stand=(j - dt.timedelta(hours=5)).isoformat()), {'switch.a': zd('on')}, 0.0, j); ck('Luecke von 5 h: Strom nicht dazugerechnet', a['inhalt_kwh'] < 10.0, a)
     mess = _block('speicher'); mess['leistung'] = {'messung': 'sensor.w'}; me = lesen('m', mess)
     a = fortschreiben(me, dict(m0, lief=True), {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, 0.0, j); ck('freigegeben und kein Strom mehr: voll', a['inhalt_kwh'] >= 24 * 15 * sp['je_k'], a)
+    v_ = j - dt.timedelta(minutes=15); R_ = [(v_ + dt.timedelta(minutes=9), '3000'), (v_, '0'), (v_ + dt.timedelta(minutes=12), 'unavailable')]
+    ck('SPEICHER_VERLAUF_V1: das Mittel nach Zeit; was unbekannt ist, zaehlt nicht mit', abs(mittel(R_, v_, j) - 3000 * 3 / 12.0) < 1e-6 and mittel([(v_, 'on'), (v_ + dt.timedelta(minutes=5), 'off')], v_, j) == 1 / 3.0 and mittel(R_[2:], v_, j) is None and mittel([], v_, j) is None and mittel(R_, j, j) is None)
+    m1_ = dict(m0, stand=v_.isoformat()); f_ = lambda **k_: fortschreiben(me, m1_, {'switch.a': zd('on'), 'sensor.w': dict(zd(3000, unit_of_measurement='W'), **k_)}, 0.0, j); x_ = [f_(), f_(mittel=0.0), f_(mittel=1000.0), f_(mittel=None)]
+    ck('SPEICHER_VERLAUF_V1: es zaehlt, was seit dem letzten Plan floss, nicht der Augenblick; ohne Verlauf wie bisher', abs(x_[0]['inhalt_kwh'] - x_[1]['inhalt_kwh'] - 0.75) < 2e-3 and abs(x_[2]['inhalt_kwh'] - x_[1]['inhalt_kwh'] - 0.25) < 2e-3 and x_[3] == x_[0] and [round(z_['tage'][j.date().isoformat()]['kwh'], 3) for z_ in x_] == [0.75, 0.0, 0.25, 0.75], x_)
+    ck('SPEICHER_VERLAUF_V1: drei von 15 Minuten bekannt ist zu wenig; vor und nach der Zeit zaehlt nicht; ein Messfehler ist unbekannt', mittel([(v_, '5'), (v_ + dt.timedelta(minutes=3), 'unknown')], v_, j) is None and mittel([(v_ - dt.timedelta(minutes=45), '4'), (v_ + dt.timedelta(minutes=10), '1'), (j + dt.timedelta(minutes=30), '9')], v_, j) == 3.0 and mittel([(v_, '0'), (v_ + dt.timedelta(minutes=5), '1e9'), (v_ + dt.timedelta(minutes=6), '30')], v_, j, 100.0) == 270.0 / 14.0 and [hoechst(me, zd(1, unit_of_measurement=u_)) for u_ in ('W', 'kW')] == [2000.0 * me['kw'], 2.0 * me['kw']], mittel([(v_, '0'), (v_ + dt.timedelta(minutes=5), '1e9'), (v_ + dt.timedelta(minutes=6), '30')], v_, j, 100.0))
+    zw_ = dict(me, messung=['a', 'b']); q_ = lambda m_, n_, u_='kW': strom_seither(zw_, {'a': dict(zd(9, unit_of_measurement=u_), mittel=m_), 'b': dict(zd(9, unit_of_measurement=u_), mittel=n_)}, 7.0)
+    ck('SPEICHER_VERLAUF_V1: kW und Phasen; fehlt eine, zaehlt der Augenblick; tote Messung bleibt tot', q_(1.0, -2.0) == 3.0 and q_(1.0, None) == 7.0 and strom_seither(me, {'sensor.w': dict(zd('unavailable'), mittel=500.0)}, None) is None and strom_seither(dict(me, bauart='raum'), {'sensor.w': dict(zd(1), mittel=500.0)}, 1.5) == 1.5)
+    x_ = [fortschreiben(me, dict(m1_, seit_voll={'kwh': 5.0, 'kh': 10.0}), {'switch.a': zd('on'), 'sensor.w': dict(zd(3000, unit_of_measurement='W'), **k_)}, 0.0, j)['seit_voll']['kwh'] for k_ in ({}, {'mittel': 1000.0})]; ck('SPEICHER_VERLAUF_V1: auch der Bedarf wird aus dem gelernt, was floss', x_ == [5.75, 5.25], x_)
+    ju_ = q0.replace(hour=22, minute=7); f_ = lambda R__, v0_=15: mittel([(ju_ - dt.timedelta(minutes=a__), w__) for a__, w__ in R__], ju_ - dt.timedelta(minutes=v0_), ju_, None, [['22:00', '06:00']])
+    x_ = [f_([(15, 'on')]), f_([(15, 'off'), (1, 'on')]), f_([(15, 'on'), (1, 'off')]), f_([(5, 'on')], 5), mittel([(ju_ - dt.timedelta(minutes=30), 'on')], ju_ - dt.timedelta(minutes=30), ju_ - dt.timedelta(minutes=15), None, [['22:00', '06:00']])]; ck('SPEICHER_VERLAUF_V1: vor dem Ladefenster floss nichts, danach zaehlt jede Minute', all(abs(a__ - b__) < 1e-9 for a__, b__ in zip(x_, (7 / 15.0, 1 / 15.0, 6 / 15.0, 1.0, 0.0))), x_)
+    ck('SPEICHER_VERLAUF_V1: ist die Leistung viel zu klein eingetragen, gilt der Verlauf nicht', mittel([(v_, '0'), (v_ + dt.timedelta(minutes=9), '2500')], v_, j, 2400.0) is None)
+    x_ = [fortschreiben(sp, m1_, {'switch.a': dict(zd('on'), mittel=q_)}, 0.0, j)['inhalt_kwh'] for q_ in (1.0, 0.5)]; ck('SPEICHER_VERLAUF_V1: ohne Messung zaehlt, wie lange der Schalter an war', abs(x_[0] - x_[1] - 0.125 * sp['kw'] * sp['cop']) < 2e-3, x_)
     S_ = [dict(s, t=0.0 if i < 24 else 12.0) for i, s in enumerate(achse())]; ml_ = dict(m0, inhalt_kwh=2.0, lief=True)   # kalte Nacht, milder Tag
     a = rechnen([me], {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, {'dinge': {'m': ml_}}, j, S_, 0.08, 192)[1]['m']; b_ = sum(bedarf_kw(me, s['t']) * 0.25 for s in S_[:96])
     ck('kein Strom mehr, aber der Tag wird mild: nur so voll wie der Bedarf der naechsten 24 h', a['voll'] and abs(a['inhalt_kwh'] - b_) < 1e-3 and b_ < 0.5 * 24 * bedarf_kw(me, 0.0), (a, b_))
@@ -815,6 +929,7 @@ def selbsttest():
     kl = _block('raum'); kl['schalten'] = {'art': 'thermostat', 'entity': 'climate.a'}; kl = lesen('k', kl)
     Zk = {'climate.a': zd('heat', temperature=21.5, current_temperature=20.75, hvac_action='heating')}
     a = fortschreiben(kl, {'wort': 'vorladen'}, Zk, 0.0, j); ck('Thermostat: die eigene Anhebung zaehlt nicht als Wunsch', abs(a['inhalt_kwh'] - kl['voll_kwh'] / 2) < 1e-3, a)
+    a = [fortschreiben(kl, dict(m0, inhalt_kwh=2.0), dict(Zk, **{'climate.a': zd('heat', temperature=20, current_temperature=x_)}), 0.0, j)['inhalt_kwh'] for x_ in (0.0, 0)]; ck('NULL_AUSSETZER_V1: 0 Grad am Thermostat heisst nicht leer', min(a) > 1.0, a)
     # Lernen
     tag = lambda n, f_, h_=24.0, d_=ra: {'2026-12-%02d' % (i + 1): {'kwh': 15 * 24 * d_['je_k'] * f_, 'kh': 360.0, 'h': h_} for i in range(n)}
     g = gelernt(ra, {'tage': tag(5, 0.6)}); ck('Raum gelernt: 60 % der Annahme', g and abs(g[0] / ra['je_k'] - 0.6) < 1e-9, g)
@@ -852,6 +967,15 @@ def selbsttest():
     ck('rechnen: Worte, Last je Viertel, Merker', set(A) == {'a', 'b'} == set(M) and A['a']['wort'] in ('gern', 'aus') and A['b']['wort'] in ('vorladen', 'frei') and len(A['a']['last']) == 192, A['a']['wort'])
     so = [sum(x) for x in zip(*(planen(d, S, 0, False, 0.08)['pv_kwh'] for d in geraete(an)))]
     ck('rechnen: zusammen nie mehr Sonne als da ist', A['a']['sonne_kwh_48h'] + A['b']['sonne_kwh_48h'] <= sum(s['pv'] for s in S[:192]) + 0.11 and max(so) > 0)
+    la_ = []; A3, M3 = rechnen(geraete(an), Z, alt_, j, platz(S, [0.5] * 192, 6.0), 0.08, 192, lagen=la_); n_ = {x_['id']: fahrplan(x_, [5.0 if 60 <= k_ < 90 else 40.0 for k_ in range(len(S))]) for x_ in la_}; A4, M4 = rechnen(geraete(an), Z, alt_, j, platz(S, [0.5] * 192, 6.0), 0.08, 192, wahl={i_: p_['an'] for i_, p_ in n_.items()})
+    ck('FAHRPLAN_V1: Lage je Geraet, ohne die Grenze am Hausanschluss; der gewaehlte Plan steht in Last, Wort und Merker', [x_['id'] for x_ in la_] == ['b', 'a'] and all(x_['plan']['kwh'][:192] == A3[x_['id']]['last'] and 'frei' not in x_['arg'][1][0] for x_ in la_)
+       and all(A4[i_]['last'] == p_['kwh'][:192] and A4[i_]['last'] != A3[i_]['last'] and A4[i_]['wort'] == ({'a': ('gern', 'aus'), 'b': ('vorladen', 'frei')}[i_][0 if p_['an'][0] else 1]) and M4[i_]['wort'] == A4[i_]['wort'] for i_, p_ in n_.items())
+       and {i_: {k_: v_ for k_, v_ in m_.items() if k_ != 'wort'} for i_, m_ in M3.items()} == {i_: {k_: v_ for k_, v_ in m_.items() if k_ != 'wort'} for i_, m_ in M4.items()})
+    vi_ = An(a=dict(_block('raum', kw=3), rang=1), b=dict(_block('speicher', kw=4), rang=2)); hs_ = {'a': ['1' * 24] * 2, 'b': ['1' * 18 + '0' * 6, '1' * 24]}; Sg_ = platz(achse(t=0.0, sonne=0.0), [0.5] * 192, 5.0); lh_ = []
+    r1_ = rechnen(geraete(vi_), Z, alt_, j, Sg_, 0.08, 192, ohne=hs_, lagen=lh_)[0]; wa_ = {'a': [s_['ab'].hour >= 22 or s_['ab'].hour < 6 for s_ in Sg_]}; r2_ = rechnen(geraete(vi_), Z, alt_, j, Sg_, 0.08, 192, ohne=hs_, wahl=wa_)[0]
+    ck('FAHRPLAN_V1: wer halb im Lastprofil steckt, verhandelt nicht und behaelt seinen Plan', [x_['id'] for x_ in lh_] == ['a'] and r1_['a']['last'] != r2_['a']['last'] and r1_['b']['kwh_48h'] == r2_['b']['kwh_48h'] > 10 and r1_['b']['voraus'] == r2_['b']['voraus'] and r1_['b']['wort'] == r2_['b']['wort'], (r1_['b']['kwh_48h'], r2_['b']['kwh_48h']))
+    lb_ = []; rechnen(geraete(an), Z, alt_, j, S, 0.08, 192, lambda s_: s_ == 'ding_a', lagen=lb_); lc_ = []; rechnen(geraete(an), Z, {}, j, S, 0.08, 192, ohne={'a': ['1' * 24, '1' * 23 + '0'], 'b': ['1' * 24] * 2}, lagen=lc_)
+    ck('FAHRPLAN_V1: nur was die App stellt und was ganz im Plan steht', [[x_['id'] for x_ in l_] for l_ in (lb_, lc_)] == [['a'], ['b']], [[x_['id'] for x_ in l_] for l_ in (lb_, lc_)])
     A2, M2 = rechnen(geraete(an), Z, alt_, j, S, 0.08, 192, lambda s: False)
     ck('nicht gestellt: die Last ist das, was sie von selbst tun', A2['a']['last'][0] > 0 and not A2['a']['stellt'] and M2['a']['wort'] == 'aus' and abs(sum(A2['a']['last']) - sum(A['a']['last'])) > 0)
     Ax, _ = rechnen([kl], {'climate.a': zd('heat', temperature=20, current_temperature=20)}, alt_, j, S, 0.08, 192); ck('ohne erkennbaren Strom keine Last', Ax['k']['last'] is None and not Ax['k']['gezaehlt'])
@@ -1024,7 +1148,7 @@ def selbsttest():
     ck('Grenze: was von selbst heizt, bleibt auch vor einem Ladefenster', [v['d']['id'] for v in _fenster_zuerst([{'d': trio[0], 'stellt': False}, {'d': trio[1], 'stellt': True}, {'d': nur_n, 'stellt': True}])] == ['g1', 'g3', 'g2'])
     ck('Grenze: der Satz nennt den Hausanschluss nur, wenn es an ihm liegt', 'Hausanschluss' in fz(False, platz(kalt_, heim_, 2.0))[0]['g3']['grund'] and 'Hausanschluss' not in t_[0]['g3']['grund'] and 'Hausanschluss' not in fz(True, platz(kalt_, heim_, 99.0), (dict(nur_n, kw=0.5),))[0]['g3']['grund'], (fz(False, platz(kalt_, heim_, 2.0))[0]['g3']['grund'], t_[0]['g3']['grund']))
     echt_ = _reihe; zahl_ = []   # ein Tausch, bei dem einer ohne Fenster kaelter wuerde (an 4000 Zufallshaeusern kam das nie vor): der zweite Durchgang nimmt g1 den Strom, spart aber insgesamt
-    def boese(V_, S_, vg_):
+    def boese(V_, S_, vg_, *_a):
         R_, u_ = echt_(V_, S_, vg_); zahl_.append(1)
         return (R_, u_) if len(zahl_) == 1 else (dict(R_, g1=dict(R_['g1'], rl=dict(R_['g1']['rl'], kwh=[0.0] * len(S_)))), -999.0)
     gl['_reihe'] = boese
@@ -1114,6 +1238,13 @@ MUTANTEN = (
     ('Fenster zuerst: nie', 'W = _fenster_zuerst(V) if eng and', 'W = V if eng and'), ('Fenster zuerst: auch vor dem, was von selbst heizt', "key=lambda v: (v['stellt'], v['stellt'] and not v['d']['laden'])", "key=lambda v: not v['d']['laden']"),
     ('Fenster zuerst: auf Kosten der anderen', "if all(F2[v['d']['id']] <= F[v['d']['id']] + FENSTER_TOLERANZ for v in V if not v['d']['laden']) and", 'if'), ('Satz: Hausanschluss ist immer schuld', "R[d['id']]['zuviel'] > KNAPP_KWH", 'True'),
     ('abgeworfen gilt als laufend', "and not (LAEUFT_WIRKLICH and", "and not (False and"),
+    ('Verlauf: der Augenblick zaehlt fuer die ganze Zeit', "km = strom_seither(d, Z, kw)", "km = kw"), ('Verlauf: beim Lernen zaehlt der Augenblick', "t['kwh'] + km * std", "t['kwh'] + kw * std"),
+    ('Verlauf: jeder Wert zaehlt gleich lang', "s += v * d_; h += d_", "s += v; h += 1.0"), ('Verlauf: ein kurzer Rest gilt fuers Ganze', "return s / h if h > 0.5 * (bis - von).total_seconds() > 0 else None", "return s / h if h > 0 else None"), ('Verlauf: was vorher war, zaehlt mit', "- max(a, von)).total", "- a).total"), ('Verlauf: was spaeter ist, zaehlt mit', "(min(b, bis) - max", "(b - max"),
+    ('Verlauf: ein Messfehler zaehlt', "and hoch is not None and abs(v) > hoch:", "and False:"), ('Verlauf: eine fehlende Phase zaehlt als null', "or any(x is None for x in v):", "or all(x is None for x in v):"), ('Verlauf: die Einheit fehlt', "{x: dict(Z[x], state=y)", "{x: dict(state=y)"),
+    ('Verlauf: die Schwankung lernt der Augenblick', "seit.get('kwh', 0.0) + km * std", "seit.get('kwh', 0.0) + kw * std"), ('Verlauf: auch fuer den Raum', "if d['bauart'] != 'speicher' or kw is None", "if kw is None"), ('Verlauf: vor dem Ladefenster geladen', "while laden and ab < bis and not erlaubt(laden, ab):", "while False:"), ('Verlauf: das Fenster zaehlt ganz', "return None if m is None else m * ((bis - ab).total_seconds() / (bis - von).total_seconds())", "return m"), ('Verlauf: falsch eingetragene Leistung', "if weg * 15.0 > (bis - von).total_seconds():", "if False:"), ('Verlauf: der Schalter zaehlt nicht nach Zeit', "return d['kw'] * sum(v) / len(v)", "return kw"),
+    ('Fahrplan: kaelter als vorher', "p['fehlt_kwh'] <= alt['fehlt_kwh'] + NIE_KAELTER_KWH and", ''), ('Fahrplan: der Speicher wird leerer als vorher', "and p['knapp'] <= alt['knapp'] + NIE_KNAPPER", ''), ('Fahrplan: gibt gleich auf', "for mal in (1.0, 4.0, 16.0):", "for mal in (1.0,):"), ('Fahrplan: Starts zaehlen nicht', "for st in (START_EUR, 0.0)", "for st in (0.0, 0.0)"),
+    ('Fahrplan: fehlende Waerme zaehlt nicht', "z[2] * STRAFE_EUR + z[4]", "z[4]"), ('Fahrplan: der Rest zaehlt nicht', "r['eigen_eur'] -= x * ende", "pass"), ('Fahrplan: die Wahl gilt nicht', "immer=(wahl or {}).get(str(d['id']))", "immer=None"), ('Fahrplan: wer nicht mitverhandelt, plant still neu', "dict({str(i_): x_['r']['an'] for i_, x_ in R.items()}, **wahl)", "wahl"),
+    ('Fahrplan: halb im Lastprofil verhandelt mit', "and zt[0] + zt[1] == '1' * 48:", ":"), ('Fahrplan: verhandelt, was die App nicht stellt', "if lagen is not None and stellt and", "if lagen is not None and"),
     ('ohne Wetter weiter', "raise ValueError('keine Aussentemperatur im Waermeplan')", "return []"),
 )
 

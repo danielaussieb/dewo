@@ -61,6 +61,15 @@ export function zahlAus(s) {
 }
 function zwei(n) { return (n < 10 ? "0" : "") + n; }
 function hm(ms) { const d = new Date(ms); return zwei(d.getHours()) + ":" + zwei(d.getMinutes()); }
+// PLAN_SICHER_V1: welche Sicherheit fuer welches Geraet gilt (Haushaltsgeraete und Boiler haben keine eigene); im Mittel ueber den Abschnitt
+const BLASS_SPUR = { hausakku: "strom", waermepumpe: "strom", heizstab: "strom", auto: "strom", holzkessel: "waerme" };
+export function blasseZeit(p, a, e) {
+  if (!p || !p.length || e <= a) return 0;
+  const bei = (t) => { if (t <= p[0][0]) return 0; for (let i = 1; i < p.length; i++) if (t <= p[i][0]) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * (t - p[i - 1][0]) / (p[i][0] - p[i - 1][0]); return p[p.length - 1][1]; };
+  let s = 0;
+  for (let i = 0; i < 8; i++) s += bei(a + (e - a) * (i + 0.5) / 8);
+  return s / 8;
+}
 export function tag(ms, jetzt) {
   const a = new Date(ms), b = new Date(jetzt), n = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000);
   return n === 0 ? "heute" : n === -1 ? "gestern" : n === 1 ? "morgen" : ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][a.getDay()];
@@ -468,7 +477,7 @@ class EnergiesteuerungBaender extends HTMLElement {
 
   _geo() {
     const a = this._achse, jetzt = Date.now();
-    if (a) return { T0: a.T0, T1: a.T1, jetzt: a.jetzt || jetzt, l: a.links, r: a.rechts, b: a.breite, schmal: a.links < 100, eigen: false };
+    if (a) return { T0: a.T0, T1: a.T1, jetzt: a.jetzt || jetzt, l: a.links, r: a.rechts, b: a.breite, schmal: a.links < 100, eigen: false, blass: a.blass };
     this._breite = this.clientWidth || 800;
     const s = this._breite < 600;
     return { T0: jetzt - VOR, T1: jetzt + (s ? NACH_SCHMAL : NACH), jetzt, l: s ? 34 : 230, r: 24, b: this._breite - 2, schmal: s, eigen: true };
@@ -650,7 +659,9 @@ class EnergiesteuerungBaender extends HTMLElement {
         if (r <= l) return;
         const s = el("span", "b-s w-" + w + (k ? " " + k : "")), br = Math.max(3, r - l), txt = [WAS[w], KURZ[w]].find((q) => q && q.length * 7 + 10 < br);
         s.style.left = Math.min(l, W - 3) + "px"; s.style.width = br + "px";
-        if (txt) s.textContent = txt;
+        const bl = k ? blasseZeit(g.blass && g.blass[BLASS_SPUR[z.platz]], a, e) : 0;   // PLAN_SICHER_V1: so blass wie der Plan im Diagramm darueber
+        if (bl >= 0.05) { const f = el("span", "b-blass"); f.style.opacity = bl.toFixed(2); s.appendChild(f); }
+        if (txt) { if (bl >= 0.05) s.appendChild(el("span", "b-bw", txt)); else s.textContent = txt; }
         s.title = WAS[w] + " " + spanne(a, e, g.jetzt) + (k ? " (geplant)" : "");
         band.appendChild(s);
       };
@@ -786,6 +797,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-zk { position: absolute; top: 0; bottom: 0; right: 0; background: var(--secondary-background-color, #f1f3f6); opacity: .7; border-left: 2px solid var(--primary-text-color, #1f2933); }
       .b-s { position: absolute; box-sizing: border-box; top: 13px; height: 26px; border-radius: 5px; font-size: 12.5px; line-height: 26px; text-align: center; white-space: nowrap; overflow: hidden; color: #fff; }
       .w-laeuft, .w-laedt { background: #1f77b4; } .w-versorgt { background: #22845a; } .w-zieht { background: #6b7785; } .w-anheizen { background: #9c6b30; } .w-starten { background: #1f77b4; }
+      .b-blass { position: absolute; inset: 0; background: var(--card-background-color, #fff); } .b-bw { position: relative; padding: 0 4px; border-radius: 3px; color: var(--primary-text-color, #1f2933); background: var(--card-background-color, #fff); }
       .plan { border: 1.5px dashed; } .b-s.plan { line-height: 23px; }
       .w-laeuft.plan, .w-laedt.plan, .w-starten.plan { background: #dcebf7; color: #155a8a; } .w-versorgt.plan { background: #dbf0e7; color: #1a6444; } .w-anheizen.plan { background: #f4e8d8; color: #74491a; } .w-senkt.plan { background: #e9ecef; color: #4a5560; }
       .b-siehe { position: absolute; top: 1px; z-index: 1; padding-right: 6px; background: var(--card-background-color, #fff); left: var(--l); line-height: 50px; font-size: 13px; color: var(--secondary-text-color, #66727f); }

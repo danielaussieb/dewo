@@ -357,27 +357,34 @@ def _gem_planen(E, out, intent, anm):
         hh.update(geraete=hg, reserve=sorted(zeilen, key=lambda z: z[1])); hh['reserve_kwh'] = round(sum(z[2] for z in hh['reserve']), 2)
         n = dict(gen, erwartet_last=ew, erw_je=je, haushalt=hh, _app_fest={k: v for k, v in (E.get('_app_fest') or {}).items() if k not in [o['stellweg'] for o in E['_gem_geraete']['liste']]}); return n, n.pop('_merken', ()), res
 
-    frueher = []
+    frueher = []; ohne_start = lambda: (E['_gem_lage'].update(status='RUECKFALL: kein brauchbarer Start'), nein('RUECKFALL: kein brauchbarer Start'))[1]
 
-    def vorher():   # die Geraete mit eigener Rechnung behalten ihren Lauf von vorher: dann gelten auch die Starts, die dazu passen, nicht die zum neuen Lauf
+    def fest(gb):
+        """die Starts der Haushaltsgeraete zu genau den Laeufen in gb -> Loesung oder None: es gibt keine"""
+        h = rechne(haus if ak is None else _gem_unter_grenze(haus, ak, weich=True), gb)
+        if ak is not None and alle(h): g_ = rechne(_gem_unter_grenze(haus, ak, netz=h['netz']), gb); h = g_ if alle(g_) else h   # der Preis der Grenze gehoert in keine Begruendung
+        return h if alle(h) else None
+
+    def vorher():   # die Geraete mit eigener Rechnung behalten ihren Lauf von vorher: dann gelten auch die Starts, die dazu passen, nicht die zum neuen Lauf. None: es gibt keine
         if not frueher:
             h = r.get('heute') if r.get('heute_ct') is not None else None
-            if h is None or not alle(h):
-                h = rechne(haus if ak is None else _gem_unter_grenze(haus, ak, weich=True), bleibt)
-                if ak is not None and alle(h): g_ = rechne(_gem_unter_grenze(haus, ak, netz=h['netz']), bleibt); h = g_ if alle(g_) else h   # der Preis der Grenze gehoert in keine Begruendung
-            frueher.append(h if alle(h) else r)
-        return einbauen(frueher[0], {}) or einbauen(r, {})
-    wahl = gem_geber_wahl(da, r) if da else {}; nutzen = None; neu_da = bool(wahl)
+            frueher.append(h if h is not None and alle(h) else fest(bleibt))
+        return einbauen(frueher[0], {}) if frueher[0] else None
+    wahl = gem_geber_wahl(da, r) if da else {}; nutzen = None; neu_da = bool(wahl); wollte = set(wahl)
     try: gen = gem_geber_einsetzen(E, da, wahl)
     except Exception as e:   # noqa: BLE001 -- das Geraet behaelt seinen Plan
         gen = {}; r = dict(r, geber_fehler={('', 'waehlen'): '%s: %s' % (type(e).__name__, e)})
+    if B and gen and wollte - set(wahl):   # EINE_ART_NEIN_V1: eine Art sagte nein und behaelt ihren Lauf, die andere faehrt den neuen: die Starts gehoeren zu genau dieser Mischung
+        h_ = fest([dict(g, plan=r['fahrplaene'][g['name']]) if g['name'][0] in wahl else g for g in bleibt])
+        if h_ is None: gen = {}
+        else: r = dict(r, **{k: v for k, v in h_.items() if k not in ('heute', 'heute_ct', 'runden', 'zeit_s', 'geber_fehler')})
     zurueck = neu_da and not gen; wahl = wahl if gen else {}
     if not B and not wahl: E['_gem_lage'].update(gem_geber_auskunft(r, wahl)); return ohne, None   # der Plan von vorher ist schon der beste
     if wahl and gem_rest(E, danach=GEM_AKKU_S) < (2 if B else 1) * je_s + 1.0:   # fuer das ganze Haus mit beiden Laeufen reicht die Zeit nicht mehr
         wahl = {}; zurueck = True; nutzen = 'RUECKFALL: Zeit: das ganze Haus nicht verglichen'
         if not B: E['_gem_lage'].update(gem_geber_auskunft(r, wahl, nutzen)); return ohne, None
     alt = vorher() if B and wahl else None; x_ = vorher() if zurueck else einbauen(r, gen)
-    if not x_: return 'RUECKFALL: kein brauchbarer Start', None
+    if not x_: return ohne_start()
     n, merken, res = x_; E1 = dict(E, **n); plan = _gem_suche(E1, jetzt)
     if wahl:   # GANZER_PLAN_V1: verhandelt wurde neben einer Waermepumpe und einem Heizstab, die noch nichts vom neuen Lauf wussten. Hier zaehlt das ganze Haus: ist es mit ihm nicht guenstiger, bleibt der Lauf von vorher
         na = alt[0] if alt else {}; Ea = dict(E, **na); pa = _gem_suche(Ea, jetzt) if B else out; neu_ = {k: v for k, v in r['fahrplaene'].items() if k[0] in wahl}
@@ -386,6 +393,7 @@ def _gem_planen(E, out, intent, anm):
         if isinstance(nutzen, str) or nutzen <= 0.0:
             wahl = {}; E['_gem_lage']['ganzes_haus_ct'] = nutzen
             if not B: E['_gem_lage'].update(gem_geber_auskunft(r, wahl, nutzen)); return ohne, None
+            if not alt: return ohne_start()
             n, merken, res = vorher(); E1, plan = Ea, pa   # noch einmal, weil jeder Einbau die Starts in E['_gem_geraete'] umstellt
     if len(pruefe(E1, plan) + pruefe_zeiten(E1, plan)) > len(pruefe(E, out) + pruefe_zeiten(E, out)): return ('RUECKFALL: der Plan haette eine Hausregel verletzt', None) if B else nein('RUECKFALL: Hausregel')
     n['_merken'] = merken

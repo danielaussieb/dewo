@@ -333,6 +333,13 @@ def lagern(L, x, ct):
     return [x, eur + (x - kwh) * max(0.0, ct) / 100.0 if abs(x) > abs(kwh) else eur * x / kwh if kwh else 0.0]
 
 
+def _luecke(s, d, K, ct, p):
+    """LUECKE_V1: in einer Messluecke fiel der echte Akku um -d Prozentpunkte, der gedachte (Ladestand s) hat nicht so viel darin -> EUR, die der Rest aus dem Netz gekostet haette. ct: Preis der
+    Viertelstunde oder None, p: mittlerer Preis des Tages in EUR. Was er mehr darin hat, zaehlt nicht: das ginge nur zugunsten der App."""
+    fehlt = min(s, K['min_pct']) - (s + d) - K.get('ruhe', 0.0)
+    return max(0.0, fehlt) * K['raus'] * WR * (p if ct is None else ct / 100.0)
+
+
 def _tag(Z, G, K, s, v, loch, W, weg=None, mehr=(), p=0.0):
     """Ein Tag ohne Steuerung aus seinen messbaren Viertelstunden G (Menge der Stellen in Z) -> (EUR, Ladestand am Ende in Prozent, was WR daran ausmacht, endet der Tag in
     einer Luecke). s: sein Ladestand am Anfang, v: der des echten, loch: davor fehlte die Messung. W: {Stelle: kWh der Waermepumpe} statt der
@@ -345,13 +352,19 @@ def _tag(Z, G, K, s, v, loch, W, weg=None, mehr=(), p=0.0):
         if i not in G:
             loch = True
             if K and z['soc'] is not None:
+                if weg is not None:
+                    eur += _luecke(s, z['soc'] - v, K, z['preis_ct'], p)
                 s, v = mit(s, z['soc'] - v), z['soc']
             continue
         if K and z['soc'] is not None:
             d = z['soc'] - v - z['laden'] / K['rein'] + z['entladen'] / K['raus']
             if loch and abs(d) > 1.5:   # waehrend der Luecke stand auch der Ladestand still und springt jetzt
+                if weg is not None:
+                    eur += _luecke(s, d, K, z['preis_ct'], p)
                 s = mit(s, d)
             v, loch = z['soc'], False
+        elif K and weg is not None:   # was er hier gemessen lud und abgab, ist kein Sprung (LUECKE_V1)
+            v += z['laden'] / K['rein'] - z['entladen'] / K['raus'] - (K.get('ruhe', 0.0) if max(z['laden'], z['entladen']) < 0.002 else 0.0)
         n = ohne_akku(z, K) + (W[i] - z['wp'] if W else 0.0)
         for m in mehr:   # GESTELLT_V1
             x = m.jetzt(i)

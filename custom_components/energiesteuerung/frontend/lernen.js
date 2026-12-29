@@ -3,7 +3,7 @@
 // Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin, hass, verlauf}). holen() -> Antwort von energiesteuerung/lernen,
 // senden(art, name, an, wert) -> {ok, grund}; wert = die Zahl, die beim Ja auf dem Knopf stand. verlauf(ids, von, bis) -> Stundenmittel je Sensor, hass() nur fuer Einheiten und Zeitzone. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
 
-export const VERSION = "LERNKARTE_V6";   // V6 (27.12.2026): ein angetippter Tag zeigt seine Stunden und Geraete, ein Fragezeichen erklaert die Farben (TAG_STUNDEN_V1). V5 (26.12.2026): scheitert ein Lerner, steht es hier; die Liste "Lernen" unter "Fuer Fachleute" ist weg (LERNEN_GESCHEITERT_V1). V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
+export const VERSION = "LERNKARTE_V7";   // V7 (29.12.2026): oben steht, was dem Plan fehlt (WAS_FEHLT_V1). V6 (27.12.2026): ein angetippter Tag zeigt seine Stunden und Geraete, ein Fragezeichen erklaert die Farben (TAG_STUNDEN_V1). V5 (26.12.2026): scheitert ein Lerner, steht es hier; die Liste "Lernen" unter "Fuer Fachleute" ist weg (LERNEN_GESCHEITERT_V1). V4: die angegebene Akkugroesse passt nicht zur Messung (AKKU_GEGENPROBE_V1). V3: Plan gegen Messung (ZEUGNIS_V1), Lernen anhalten, einzeln und ganz (LERN_AUS_V1). V2: Heizbedarf mit Vorschlag (HEIZ_LERNER_V1)
 const KEINE_ANTWORT = "Home Assistant hat nicht geantwortet. Bitte gleich noch einmal versuchen.";   // ROHFEHLER_V1 (Paket 56): nie ein roher Fehlertext auf der Seite
 const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
 const FARBE = ["#0f9b7a", "#8a74e0", "#d14d86", "#8f8a1a"], WEITERE = "#a9afb6", REST = "#656c74";   // hell und dunkel geprueft (auch Farbsehschwaeche); Blau und Orange sind auf der Karte schon vergeben
@@ -131,14 +131,51 @@ export function gescheitert(d) {
   return /nicht lesbar/.test(String(d.grund || "")) ? "Die App kann das Gelernte gerade nicht lesen. Sie lernt jeden Tag von selbst neu, geplant wird weiter." : "";
 }
 
+// WAS_FEHLT_V1 (29.12.2026, Nutzer: die App soll sagen, was ihr noch fehlt, um besser zu werden): d.fehlt der App (basis/lernkarte.py fehlt) und die Karten -> die Teile der Zeile,
+// null = die App sagt nichts dazu, dann fehlt die Zeile. offen passt nicht zur Messung (gelb), hilft fehlt und lohnt sich, klein bringt nur Cent, still = ein ruhiger Satz ohne Aufgabe.
+// Ein Teil: {t Titel, x was ist los, w was es bewirkt, k Knopf, z Ziel in der Einrichtung, karte oder die Zeile darunter}
+const TEIL = { netz: "Netz", pv: "PV", hausakku: "Hausakku" };
+function und(L) { const N = (Array.isArray(L) ? L : []).map((x) => TEIL[x]).filter(Boolean); return N.length > 1 ? N.slice(0, -1).join(", ") + " und " + N[N.length - 1] : N[0] || "den Messwerten"; }
+export function wasFehlt(d) {
+  const F = d && d.fehlt, K = (d && d.karten) || [];
+  if (!F || !["offen", "hilft", "klein", "lernt"].every((n) => Array.isArray(F[n]))) return null;
+  const teil = (f) => {
+    switch (f.id) {
+      case "bilanz": return { t: "Der Hausverbrauch kann nicht stimmen", x: f.art === "minus" ? und(f.teile) + " ergeben zusammen weniger als nichts. Vermutlich ist irgendwo Plus und Minus vertauscht, oder es steht der falsche Sensor da."
+        : f.art === "abzug" ? "W\u00e4rmepumpe, Auto oder andere gro\u00dfe Verbraucher melden zusammen mehr Strom, als im ganzen Haus ankommt. Vermutlich steht bei ihnen, beim Netz, bei PV oder Akku ein falscher Sensor."
+        : "Nach " + und(f.teile) + " br\u00e4uchte das Haus fast keinen Strom, gemessene Ger\u00e4te ziehen aber welchen. Vermutlich steht irgendwo der falsche Sensor da.",
+        w: "Bis das stimmt, lernt die App den Verbrauch deines Hauses nicht weiter.", k: "Sensoren ansehen", z: "?platz=" + (f.platz === "netz" ? "netz" : "pv") };
+      case "flaeche": return { t: (f.name && !/^Fl(ae|\u00e4)che \d+$/.test(f.name) ? f.name : "PV-Fl\u00e4che " + f.nr) + ": Gr\u00f6\u00dfe pr\u00fcfen", x: "Eingetragen sind nur " + zahl(f.kwp, 2) + "\u00a0kWp, das ist weniger als ein Modul. Die Fl\u00e4che hat aber einen eigenen Messwert.",
+        w: "Was sie liefert, fehlt in der Vorhersage. Gibt es sie nicht, entferne sie.", k: "Fl\u00e4che ansehen", z: "?platz=pv" };
+      case "wp_messung": return { t: "Stromverbrauch der W\u00e4rmepumpe", x: "Er wird nicht gemessen. Gibt es daf\u00fcr einen Leistungsmesser in Home Assistant, trage ihn ein.",
+        w: "Die App merkt sonst nicht, wenn die eingetragene Leistung falsch ist.", k: "Eintragen", z: "?platz=waermepumpe" };
+      case "pv_messung": return { t: "Leistung der PV", x: "Sie ist nicht eingetragen. Der Wechselrichter meldet sie meist.",
+        w: "Ohne sie wei\u00df die App nicht, wie viel Strom das Haus braucht, solange die Sonne scheint.", k: "Eintragen", z: "?platz=pv" };
+      case "akku_messung": return { t: f.art === "laden" ? "Laden des Hausakkus" : f.art === "entladen" ? "Entladen des Hausakkus" : "Laden und Entladen des Hausakkus", x: "Diese Leistung ist nicht eingetragen. Der Wechselrichter meldet sie meist.",
+        w: "Ohne sie stimmt der gelernte Hausverbrauch nicht, solange der Akku " + (f.art === "laden" ? "l\u00e4dt" : f.art === "entladen" ? "entl\u00e4dt" : "l\u00e4dt oder entl\u00e4dt") + ".", k: "Eintragen", z: "?platz=hausakku" };
+      case "pv_gesamt": return { t: "\u201eErzeugung heute\u201c z\u00e4hlt nicht nur heute", x: "Der Sensor steht auf " + rund(f.kwh) + " kWh, das ist der Z\u00e4hler seit der Inbetriebnahme. Die App rechnet den Tag aus der Leistung.", k: "Sensor \u00e4ndern", z: "?rolle=pv.heute_kwh&platz=pv" };
+      case "pv_heute": return { t: "Tagesz\u00e4hler der PV", x: "Er ist nicht eingetragen. Die App rechnet den Tag aus der Leistung.", k: "Eintragen", z: "?rolle=pv.heute_kwh&platz=pv" };
+      case "geraet": return { t: f.name + " ohne eigenen Strommesser", x: "Die App sieht nur am Verbrauch des ganzen Hauses, was das Ger\u00e4t braucht." };
+      default: return null;   // eine neuere App kennt mehr
+    }
+  }, alle = (L) => L.map(teil).filter(Boolean);
+  const unten = K.filter(angabeFalsch).map((k) => ({ t: NAME[k.id] + ": Angabe passt nicht zur Messung", x: "Die Zeile \u201e" + NAME[k.id] + "\u201c weiter unten sagt, was gemessen wurde.", k: "Ansehen", karte: k.id }))
+    .concat(K.filter((k) => k.vorschlag).map((k) => ({ t: NAME[k.id] + ": gemessen kommt etwas anderes heraus", x: "Der Vorschlag steht weiter unten in der Zeile \u201e" + NAME[k.id] + "\u201c.", k: "Ansehen", karte: k.id })));
+  const still = [], n = F.daneben, L = F.lernt.filter((l) => NAME[l.id]);
+  if (n && NAME[n.id]) still.push("Am unsichersten im Plan: " + NAME[n.id] + ". An " + n.n + " Tagen lag er im Mittel " + zahl(n.fehler, 1) + "\u00a0kWh daneben, gemessen wurden " + zahl(n.ist, 1) + "\u00a0kWh am Tag." + (n.lernt ? " Daran lernt die App jeden Tag selbst." : ""));
+  if (L.length) still.push("Das lernt die App gerade selbst: " + L.map((l) => NAME[l.id] + " (" + l.n + " von " + l.von + " Messungen)").join(", ") + ".");
+  if (!still.length) still.push("Die App sieht jeden Tag nach, ob ihre Angaben zu den Messungen passen.");
+  return { eigen: alle(F.offen), offen: alle(F.offen).concat(unten), hilft: alle(F.hilft), klein: alle(F.klein), still };
+}
+
 export class Gelerntes {
-  constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; this._hilfe = false; this._ger = null; o.ort.replaceChildren(); }
+  constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; this._hilfe = false; this._kleinAuf = false; this._ger = null; o.ort.replaceChildren(); }
 
   laden() {
     return this._o.holen().then((d) => {
       if (!(d && d.ok) && this._d && this._d.ok) return;   // STAND_BLEIBT_V1: keine Antwort -- der letzte Stand bleibt, auch fuer die Knoepfe
       this._d = d;
-      const da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length || this._alles() || gescheitert(d)));
+      const F = wasFehlt(d), da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length || this._alles() || gescheitert(d) || (F && (F.offen.length || F.hilft.length))));
       if (d && d.ok) this._o.huelle.style.display = da ? "" : "none";   // eine App ohne die Karte: der Abschnitt fehlt; kurz keine Antwort: der letzte Stand bleibt
       if (da) this._zeichnen(false);
     }).catch(() => {});
@@ -172,14 +209,15 @@ export class Gelerntes {
 
   _zeichnen(immer) {
     if (!this._d || !this._d.ok) return;
-    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, gescheitert(this._d), this._o.admin(), new Date(jetzt).getDate()]);
+    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.fehlt, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, gescheitert(this._d), this._o.admin(), new Date(jetzt).getDate()]);
     if (!immer && sig === this._sig) return;
     this._sig = sig;
-    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), G = gescheitert(this._d), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
-    this._o.unter.textContent = H.length || V || S || A.length ? "Bitte ansehen: " + (V ? ["Heizbedarf"] : []).concat(A, S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : G ? "zuletzt hat etwas nicht geklappt" : alles ? "Lernen angehalten" : "und womit sie rechnet";
-    this._o.unter.classList.toggle("lk-hin", H.length > 0 || V || S || A.length > 0 || !!G);
+    const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), G = gescheitert(this._d), F = wasFehlt(this._d), E = F ? F.eigen.length : 0, box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
+    this._o.unter.textContent = E || H.length || V || S || A.length ? "Bitte ansehen: " + (E ? [E === 1 ? "eine Angabe" : E + " Angaben"] : []).concat(V ? ["Heizbedarf"] : []).concat(A, S ? ["Sonnenstrom"] : [], H.map((t) => kurz(t.d))).join(", ") : G ? "zuletzt hat etwas nicht geklappt" : alles ? "Lernen angehalten" : "und womit sie rechnet";
+    this._o.unter.classList.toggle("lk-hin", E > 0 || H.length > 0 || V || S || A.length > 0 || !!G);
     box.appendChild(stil());
     if (G) { const z = el("div", "lk-aus lk-hin", G); z.setAttribute("data-rolle", "lernen-gescheitert"); box.appendChild(z); }
+    if (F) box.appendChild(this._fehltZeile(F));
     for (const k of this._d.karten) box.appendChild(this._zeile(k, H, jetzt));
     const aus = this._ausgenommen();
     if (aus.length) {
@@ -208,6 +246,36 @@ export class Gelerntes {
     if (this._text) { const m = el("div", "lk-meldung", this._text); m.setAttribute("role", "status"); box.appendChild(m); }
     box.appendChild(f);
     this._o.ort.replaceChildren(box);
+  }
+  _fehltZeile(F) {   // WAS_FEHLT_V1
+    const auf = this._auf === "fehlt", box = el("div", "lk-e lk-fehlt"), b = el("button", "lk-kopf"), t = el("span", "lk-text"), n = F.offen.length, h = F.hilft.length;
+    box.setAttribute("data-karte", "fehlt");
+    b.type = "button"; b.setAttribute("aria-expanded", String(auf));
+    t.append(el("b", "", "Was dem Plan fehlt"), el("span", n ? "lk-hin" : "lk-satz", n ? (n === 1 ? "eine Angabe passt nicht" : n + " Angaben passen nicht") : h ? (h === 1 ? "ein Messwert w\u00fcrde helfen" : h + " Messwerte w\u00fcrden helfen") : "nichts, was sich lohnt"));
+    b.append(el("span", "lk-pkt " + (n ? "lk-y" : h ? "lk-steht" : "lk-ok"), n ? "!" : h ? "+" : "\u2713"), t, el("span", "lk-pfeil", auf ? "\u2304" : "\u203a"));
+    b.firstChild.title = n ? "bitte ansehen" : h ? "w\u00fcrde helfen" : "in Ordnung";
+    b.addEventListener("click", () => { this._auf = auf ? null : "fehlt"; this._wahl = null; this._text = ""; this._zeichnen(true); });
+    box.appendChild(b);
+    if (!auf) return box;
+    const o = el("div", "lk-det"), teil = (f) => {
+      const z = el("div", "lk-f");
+      z.append(el("b", "", f.t), el("span", "", f.x));
+      if (f.w) z.appendChild(el("span", "lk-grau", f.w));
+      if (f.karte) z.appendChild(this._knopf(f.k, () => { this._auf = f.karte; this._wahl = null; this._zeichnen(true); }));
+      else if (f.z && this._o.admin() && this._o.einrichten) z.appendChild(this._knopf(f.k, () => this._o.einrichten(f.z)));
+      return z;
+    };
+    o.append(...F.offen.map(teil), ...F.hilft.map(teil));
+    for (const s of F.still) { const z = el("div", "lk-f"); z.appendChild(el("span", "lk-grau", s)); o.appendChild(z); }
+    if (F.klein.length) {   // bringt nur Cent: zugeklappt und als nicht noetig markiert
+      const z = el("div", "lk-f lk-klein"), k = el("button", "", "Nicht n\u00f6tig, bringt h\u00f6chstens ein paar Cent: " + F.klein.length + (this._kleinAuf ? " \u2304" : " \u203a"));
+      k.type = "button"; k.setAttribute("aria-expanded", String(this._kleinAuf));
+      k.addEventListener("click", () => { this._kleinAuf = !this._kleinAuf; this._zeichnen(true); });
+      z.appendChild(k); o.appendChild(z);
+      if (this._kleinAuf) o.append(...F.klein.map(teil));
+    }
+    box.appendChild(o);
+    return box;
   }
   _zeile(k, H, jetzt) {
     const auf = this._auf === k.id, box = el("div", "lk-e"), b = el("button", "lk-kopf"), S = k.id === "sonne" && schadet(this._d.karten), A = angabeFalsch(k), hin = (k.id === "verbrauch" && H.length > 0) || !!k.vorschlag || S || A;
@@ -443,6 +511,8 @@ function stil() {
 .lk button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .lk-e { border-top: 1px solid var(--lk-r); }
 .lk .lk-kopf { display: grid; grid-template-columns: 20px 1fr 150px 14px; gap: 12px; align-items: center; width: 100%; min-height: 46px; }
+.lk .lk-fehlt > .lk-kopf { grid-template-columns: 20px 1fr 14px; }
+.lk-f { padding: 9px 0; border-top: 1px solid var(--lk-r); max-width: 640px; } .lk-f:first-child { border-top: 0; padding-top: 2px; } .lk-f > b, .lk-f > span { display: block; line-height: 1.4; } .lk-f > b { font-weight: 600; } .lk .lk-f > .lk-knopf { margin-top: 8px; } .lk .lk-klein > button { color: var(--secondary-text-color); min-height: 28px; }
 .lk-text { display: grid; grid-template-columns: 160px 1fr; gap: 0 12px; align-items: baseline; min-width: 0; } .lk-text b { font-weight: 600; }
 .lk-satz, .lk-grau, .lk-pfeil { color: var(--secondary-text-color); } .lk-pfeil { font-size: 18px; text-align: right; }
 .lk-hin { color: var(--warning-color, #b26a00) !important; font-weight: 600; }
@@ -472,6 +542,7 @@ function stil() {
 .lk-fuss { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--lk-r); padding-top: 10px; font-size: 13px; color: var(--secondary-text-color); } .lk-stand { margin-left: auto; } .lk-meldung { padding: 8px 0; font-weight: 600; }
 .lk button:focus-visible { outline: 2px solid var(--primary-color, #0288d1); outline-offset: 1px; }
 @media (max-width: 600px) {
+  .lk .lk-fehlt > .lk-kopf { grid-template-columns: 20px 1fr 10px; }
   .lk .lk-kopf { grid-template-columns: 20px 1fr 64px 10px; gap: 9px; min-height: 52px; } .lk-text { grid-template-columns: 1fr; } .lk-satz, .lk-text .lk-hin { font-size: 13px; }
   .lk-det { padding-left: 0; } .lk-teil { grid-template-columns: 1fr; gap: 2px; } .lk .lk-gtab > .lk-g { grid-template-columns: 1fr 72px 54px 74px; gap: 4px; font-size: 12.5px; }
 }`;

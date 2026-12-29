@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V30'   # V30 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1. V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V31'   # V31 (29.12.2026): WP_ANGABE_TREIBER_V1. V30 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1. V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -5021,6 +5021,28 @@ def wp_w(g, werte, regel=None):
     return r
 
 
+WP_REGLER = {'puffer_ziel_temp': 'regler.wp_puffer_ziel_temp', 'puffer_start_kwh': 'regler.wp_puffer_start_kwh', 'puffer_stopp_kwh': 'regler.wp_puffer_stopp_kwh',
+             'kap': 'regler.byd_kapazitaet_nutzbar'}   # WP_ANGABE_TREIBER_V1 (29.12.2026): ziel.w -> der Regler, dem eine Angabe des Hauses vorgeht. Rueckweg: {}
+
+
+def wp_angaben(g, anlage_mod=None):
+    """WP_ANGABE_TREIBER_V1 -> {entity: Zustand} fuer die Regler aus ziel.w, deren Wert das Haus selbst nennt (basis.anlage.regler_angabe): derselbe Vorrang wie im Verteiler. Ohne ihn
+    plante der Verteiler nach dem Umzug der Regler mit dem Wert der App, und der Treiber stellte weiter mit dem in Home Assistant. Ohne Angabe fehlt der Eintrag, dann gilt der Regler.
+    Wirft nie."""
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        f = getattr(anlage_mod, 'regler_angabe', None)
+        r = {}
+        for k, rolle in WP_REGLER.items() if f is not None else ():
+            e, v = _w_ent(g, k), _zahl(f(rolle))
+            if e and v is not None:
+                r[e] = {'entity_id': e, 'state': str(v), 'attributes': {}}
+        return r
+    except Exception:
+        return {}
+
+
 def _w_ent(g, k):
     v = ((g.get('ziel') or {}).get('w') or {}).get(k)
     return v.get('entity') if isinstance(v, dict) else None
@@ -5531,8 +5553,8 @@ class WpTeil(GeraetTeil):
                     E.add(x)
 
         E.update(wp_profil_entities(self.profil()))
-        W = {}
-        for e in sorted(E):
+        W = wp_angaben(self.g, self.anlage_mod)   # WP_ANGABE_TREIBER_V1: was das Haus selbst nennt, wird in HA nicht mehr gefragt
+        for e in sorted(E - set(W)):
             self._frist()
             z = self.ha.zustand(e)
             if isinstance(z, dict):
@@ -12235,6 +12257,38 @@ def _selbsttest_wp(chk, D, tmp, mo):
     e = geraet_lauf(g_x, hx, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(T1, dt.timezone.utc), Anl(), [g_x], None, True)
     chk('V3 PROFIL_SPERRE_V1 bleibt fuer ein Profil-Geraet mit unbekannter Regel: STOPP, nichts gesendet (%s)' % e['status'][:60], hx.log == [] and 'Profil' in e['status'])
     chk('V3 teil_neu: WP -> WpTeil, Luefter -> GeraetTeil', isinstance(teil_neu(h, G, 'sg_ready'), WpTeil) and type(teil_neu(h, _geraet(D, 'luefter'), 'ding_luefter')) is GeraetTeil)
+    # --- WP_ANGABE_TREIBER_V1: die Angabe des Hauses geht dem Regler in Home Assistant vor, wie im Verteiler
+    AW_ = {}
+
+    class AnlAngabe(Anl):
+        @staticmethod
+        def regler_angabe(rolle, sonst=None):
+            return AW_.get(rolle, sonst)
+
+    def lauf_a(h, o, tl):
+        motor(h)
+        return geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), AnlAngabe(), [G], tl, True)
+    h, o, tl = welt(puffer=9.0)
+    h.z['input_number.test_wp_p_start']['state'], h.z['input_number.test_wp_p_stopp']['state'] = '10', '12'
+    lauf_a(h, o, tl)
+    t0_ = kan(o).get('teile') or {}
+    AW_.update({'regler.wp_puffer_start_kwh': 6.0, 'regler.wp_puffer_stopp_kwh': 8.0, 'regler.byd_kapazitaet_nutzbar': 21.5})
+    h.schlaf(20)
+    lauf_a(h, o, tl)
+    t1_ = kan(o).get('teile') or {}
+    chk('WP_ANGABE_TREIBER_V1: ohne Angabe der Regler, mit Angabe sie, und der Satz im Fenster nennt dieselbe Zahl (%s / %s)' % ([t0_.get(k_) for k_ in ('puffer_start', 'puffer_stopp')], [t1_.get(k_) for k_ in ('puffer_start', 'puffer_stopp')]),
+        (t0_.get('puffer_start'), t0_.get('puffer_stopp')) == (10.0, 12.0) and (t1_.get('puffer_start'), t1_.get('puffer_stopp')) == (6.0, 8.0)
+        and wp_w(G, tl._werte)['kap'] == 21.5 and kan(o)['satz_werte']['input_number.test_wp_p_stopp'] == {'state': '8.0'})
+    del h.z['input_number.test_wp_p_start'], h.z['input_number.test_wp_p_stopp']
+    h.schlaf(20)
+    e = lauf_a(h, o, tl)
+    t2_ = kan(o).get('teile') or {}
+    chk('WP_ANGABE_TREIBER_V1: der Regler ist aus Home Assistant entfernt, die Angabe gilt weiter (%s)' % e['status'][:40], (t2_.get('puffer_start'), t2_.get('puffer_stopp')) == (6.0, 8.0) and not e['status'].startswith('FEHLER'))
+    r_ = wp_angaben({'ziel': {'w': dict((k_, {'entity': 'input_number.test_' + k_}) for k_ in WP_REGLER)}}, type('A', (), {'regler_angabe': staticmethod({'regler.wp_puffer_ziel_temp': 1.0, 'regler.wp_puffer_start_kwh': 2.0, 'regler.wp_puffer_stopp_kwh': 3.0,
+                                                                                                                                                 'regler.byd_kapazitaet_nutzbar': 4.0}.get)}))
+    chk('WP_ANGABE_TREIBER_V1: jeder der vier Werte aus seiner eigenen Angabe, auch das Ladeziel', dict((k_[18:], v_['state']) for k_, v_ in r_.items()) == {'puffer_ziel_temp': '1.0', 'puffer_start_kwh': '2.0', 'puffer_stopp_kwh': '3.0', 'kap': '4.0'})
+    AW_.update({'regler.wp_puffer_stopp_kwh': float('nan')})
+    chk('WP_ANGABE_TREIBER_V1: keine Zahl, kein Standort, kein ziel.w: kein Eintrag, wirft nie', 'input_number.test_wp_p_stopp' not in wp_angaben(G, AnlAngabe()) and wp_angaben(G, object()) == {} and wp_angaben({}, AnlAngabe()) == {} and wp_angaben(None) == {})
     # --- Start mit frischem Plan (GRENZSTART_V1 30 s) und Folge ein ueber Laeufe
     h, o, tl = welt(s='on')
     e = lauf(h, o, tl)
@@ -13780,6 +13834,8 @@ MUTANTEN = [
     ("    if ps is None or dk < ps:\n        return dk, 'Plan", "    if True:\n        return dk, 'Plan", 'DECKE_EINE_V1 hoechstens die Einstellung'),
     ("    if not wp_plan_frisch(werte, ve, t):\n        return ps, 'Einstellung (kein frischer Plan)'", "    if False:\n        return ps, 'Einstellung (kein frischer Plan)'", 'DECKE_EINE_V1 nur mit frischem Plan'),
     ("and (not WP_DECKE_EINE or PS is None or P < PS)", "and True", 'DECKE_EINE_V1 kein Start ueber der Decke'),
+    ("        W = wp_angaben(self.g, self.anlage_mod)", "        W = {}", 'WP_ANGABE_TREIBER_V1: der Treiber rechnet mit dem alten Regler'),
+    ("        for e in sorted(E - set(W)):", "        for e in sorted(E):", 'WP_ANGABE_TREIBER_V1: der Regler ueberschreibt die Angabe'),
     ("    PS, PSQ = wp_decke(g, werte, w, t)", "    PS, PSQ = (_num_ha(werte, _w_ent(g, 'puffer_stopp_kwh')) if _w_ent(g, 'puffer_stopp_kwh') else w.get('puffer_stopp_kwh')), 'x'", 'DECKE_EINE_V1 Decke des Plans gilt'),
     # ANSCHLUSS_LAST_V1
     ("        if n == 0 and will:", "        if False:", 'ANSCHLUSS_LAST_V1 wer wartet, sagt es den anderen'),

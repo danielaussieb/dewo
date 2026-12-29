@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.67.0
+
+- **Elektrische Heizungen im Plan des ganzen Hauses:** Infrarotheizung, Klimager&auml;t und Nachtspeicher werden jetzt zusammen mit Akku, Sonne, Warmwasser und Haushaltsger&auml;ten geplant statt vorab. Sie laufen dann, wann es f&uuml;r das ganze Haus am g&uuml;nstigsten ist, und es wird dabei nie k&auml;lter als bisher.
+- **W&auml;rmepumpe im Plan des ganzen Hauses:** Die Heizungs-W&auml;rmepumpe rechnet jetzt mit Akku, Autos, Warmwasser und Ger&auml;ten in einem Plan. Das spart im Mittel nichts, ist aber ein Rechenweg statt zwei. H&auml;user mit Ruhezeit planen wie bisher.
+- **Nachtspeicher:** Wie voll er ist, rechnet die App jetzt aus dem Strom, der wirklich geflossen ist. Vorher konnte sie ihn f&uuml;r gef&uuml;llt halten, obwohl er nur kurz geladen hatte.
+- **Wie sicher ist der Plan?** Im Diagramm ist der Plan jetzt dort kr&auml;ftig, wo er sicher ist, und blass, wo noch alles offen ist. Oben steht in einem Satz, bis wann oder ab wann er sicher ist.
+- **Was dem Plan fehlt:** Neu in &bdquo;Was die App gelernt hat&ldquo;. Die App sagt, was ihr zu einem besseren Plan noch fehlt, was nicht zu den Messungen passt und was nicht n&ouml;tig ist.
+- **Kacheln am Handy anordnen:** Es r&uuml;ckt nach, was unter einer weggenommenen Kachel steht, und neben den Puffer passt eine zweite Kachel. Der neue Knopf &bdquo;L&uuml;cken schlie&szlig;en&ldquo; r&auml;umt auf einmal auf.
+- **Warmwasser nennt seine Quelle:** Im Diagramm steht beim Warmwasser, woher die W&auml;rme im Plan kommt, zum Beispiel vom Holzofen oder von der Sonne.
+- **Warmwasser klarer:** Ein durchgehender Lauf steht nicht mehr in St&uuml;cken da. Der Verbrauch nennt zuerst den Strom, nach ein paar Tagen den gemessenen, wenn das Ger&auml;t einen Leistungssensor hat. Kurze Aussetzer des Temperaturf&uuml;hlers verf&auml;lschen das Gelernte nicht mehr.
+- **&bdquo;H&auml;tte gespart&ldquo; genauer:** L&uuml;cken in der Messung und Strom, den der Akku im Stehen verliert, z&auml;hlen jetzt mit. Zur&uuml;ckliegende Tage werden neu gerechnet, soweit die Daten daf&uuml;r noch da sind.
+- **Schalt-Test f&uuml;r den Heizstab am Wechselrichter:** Der Test l&auml;uft jetzt auch, w&auml;hrend der Heizstab heizt.
+- **W&auml;rmepumpe mit Pufferspeicher:** Auch beim Ein- und Ausschalten gelten jetzt die Werte, die du in der Einrichtung angegeben hast.
+- **Tageswert der Solaranlage:** Er z&auml;hlt jetzt alle Fl&auml;chen, auch die am Zusatzakku. Die Extrazeile darunter entf&auml;llt.
+
 ## 0.66.0
 
 - **Warmwasser im Plan des ganzen Hauses:** Warmwasser mit eigener W&auml;rmepumpe oder Elektroboiler wird jetzt zusammen mit Akku, Sonne und Haushaltsger&auml;ten geplant statt vorab. Es l&auml;uft dann, wann es f&uuml;r das ganze Haus am g&uuml;nstigsten ist, und wird dabei nie k&auml;lter als ohne App.
