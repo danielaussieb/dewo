@@ -1082,6 +1082,17 @@ def satz_text(g, lies):
     return a and (a + '\n\n' + b if b else a)
 
 
+def lies_angabe(g, lies, kennwerte):
+    """SATZ_ANGABE_V1 (29.12.2026): das Ladeziel am Puffer nennt das Haus selbst (Kennwert waermepumpe.ziel_c); im Satz geht es dem Regler in Home Assistant vor, wie im Treiber und im
+    Plan. Ohne ihn stand dort die Vorgabe 50, sobald es den Regler nicht gab. kennwerte: {platz: {name: Wert}} aus GET standort. -> lies. Rein, wirft nie."""
+    v = _d(_d(_d(g).get('ziel')).get('w')).get('puffer_ziel_temp')
+    w = _zahl(_d(_d(kennwerte).get('waermepumpe')).get('ziel_c'))
+    e = v.get('entity') if isinstance(v, dict) else None
+    if w is None or not isinstance(e, str):
+        return lies
+    return lambda x: {'state': str(w), 'attributes': {}} if x == e else lies(x)
+
+
 def regel_text(g, lies):
     """die Regel eines Geraets als ein Satz. lies(entity) -> {'state', 'attributes'} oder None. Kann der Satz nicht gebildet werden: None."""
     try:
@@ -3005,7 +3016,8 @@ class AssistentMixin:
         """Die Regel als EIN SATZ (geraet_satz.satz mit den Werten aus hass.states) -- Uebernehmen (Admin, POST standort), Entwurf speichern oder zurueck."""
         g = fassung_bilden(self._g)
         self.kurz = kurz(g, self._lies, _prog.smart(self.hass, g.get('schalten')))
-        satz, womit = regel_text(g, self._lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
+        lies = lies_angabe(g, self._lies, _d(await standort_holen(self.hass)).get('kennwerte')) if 'puffer_ziel_temp' in _d(_d(g.get('ziel')).get('w')) else self._lies   # SATZ_ANGABE_V1
+        satz, womit = regel_text(g, lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
         ueb = await self._darf_uebernehmen()
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
         ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if ueb and g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None   # LADEPUMPE_V1: wird mit uebernommen, also vorher gesagt

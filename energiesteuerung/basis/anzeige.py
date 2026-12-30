@@ -271,6 +271,31 @@ def pv_flaechen(D, kw):
     return out
 
 
+STROM_EIGEN = ('waermepumpe', 'auto', 'hausakku', 'zusatzakku')   # haben im Verlauf ihre eigene Lage oder sind kein Verbrauch
+STROM_VORLAGE = {'ww_waermepumpe': 'wwstrom', 'elektroboiler': 'wwstrom', 'ww_legionellen': 'wwstrom', 'heizkoerper_elektrisch': 'heizstrom', 'nachtspeicher': 'heizstrom', 'stromheizung_raum': 'heizstrom',
+                 'stromheizung_thermostat': 'heizstrom', 'heizstab_ww': 'heizstab', 'heizstab_stufenlos': 'heizstab', 'heizstab_freigabe': 'heizstab'}   # was die Vorlage schon sagt; heizstab_ww sitzt auch im Puffer
+
+
+def strom_von(A, d):
+    """STROM_WAERME_V1 (29.12.2026, Echtfall zweites Haus): ein Geraet, das die App plant (Block geraet), nennt seinen Zaehler in leistung.messung, nicht als Rolle w -- im Verlauf blieb sein Strom darum im
+    Haushalt. -> {'in': 'wwstrom' | 'heizstrom' | 'heizstab' | 'geraete', 'entity_ids': [...], 'einheit': None} oder None ohne Zaehler. Eingeteilt nach Block wasser oder waerme (wie die Reihen ww_strom
+    und heiz_strom des Verteilers), sonst nach der Vorlage. Ein Boiler am Platz heizstab ist Warmwasser, wie im Plan."""
+    g = d.get('geraet')
+    if not isinstance(g, dict) or d.get('platz') in STROM_EIGEN:
+        return None
+    try:
+        g = A.geraet(d.get('id')) or g
+    except Exception:   # noqa: BLE001 -- ein Geraet mit Befund: was der Standort sagt
+        pass
+    R = d.get('rollen') or {}
+    m = R.get('w') or R.get('el_w') or (g.get('leistung') or {}).get('messung')   # die Rolle zuerst: zeigt die Messung des Geraets auf einen anderen Sensor derselben Leistung, zaehlte es sonst doppelt
+    L = [x for x in (m if isinstance(m, list) else [m]) if isinstance(x, str) and '.' in x]
+    if not L:
+        return None
+    art = 'wwstrom' if isinstance(g.get('wasser'), dict) else 'heizstrom' if isinstance(g.get('waerme'), dict) else 'heizstab' if d.get('platz') == 'heizstab' else STROM_VORLAGE.get(g.get('vorlage'), 'geraete')
+    return {'in': art, 'entity_ids': L, 'einheit': None}
+
+
 def bilden(A):
     """basis.anlage (der heutige Standort) -> das Modell ANZEIGE_V1."""
     K = A.katalog()
@@ -302,6 +327,13 @@ def bilden(A):
         kw = d.get('kennwerte') or {}
         dinge.append({'id': d.get('id'), 'art': art, 'platz': platz, 'text': (K.get('plaetze') or {}).get(platz, {}).get('text') or kw.get('name') or d.get('text') or d.get('id'),   # NAME_TEXT_V1
                       'name': kw.get('name'), 'klasse': kl, 'seite': seite, 'rollen': rollen})
+    for x, d in zip(dinge, D):   # STROM_WAERME_V1
+        try:
+            s = strom_von(A, d)
+        except Exception:   # noqa: BLE001 -- ein Geraet mit kaputten Angaben nimmt nicht die ganze Anzeige mit
+            s = None
+        if s:
+            x['strom'] = s
     for x, d in zip(dinge, D):   # KESSEL_V1: mit den Volllaststunden rechnet das Fenster daraus die Waerme
         kw = (d.get('kennwerte') or {}).get('leistung_kw')
         if isinstance(kw, (int, float)) and not isinstance(kw, bool) and kw > 0:

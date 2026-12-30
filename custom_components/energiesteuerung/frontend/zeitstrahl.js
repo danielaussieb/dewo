@@ -119,6 +119,8 @@ const REIHEN = [
   { name: "wp", titel: "W\u00e4rmepumpe", spur: "strom", art: "flaeche", stapel: 3, ziel: "kW", betrag: true, platz: "waermepumpe", rollen: [["wp.el_w"]] },
   { name: "auto", titel: "Auto", spur: "strom", art: "flaeche", stapel: 4, ziel: "kW", platz: "auto", rollen: [["auto.w"]] },
   { name: "heizstab", titel: "Heizstab", spur: "strom", art: "flaeche", stapel: 5, ziel: "kW", platz: "heizstab", rollen: [["heizstab.w"]] },   // HEIZSTAB_SPUR_V1
+  { name: "wwstrom", titel: "Warmwasser", spur: "strom", art: "flaeche", stapel: 6, ziel: "kW", strom: "wwstrom" },   // STROM_WAERME_V1: Warmwasser-Waermepumpe, Elektroboiler (Geraete mit Block wasser)
+  { name: "heizstrom", titel: "Elektroheizung", spur: "strom", art: "flaeche", stapel: 7, ziel: "kW", strom: "heizstrom" },   // STROM_WAERME_V1: Infrarot, Nachtspeicher, Klima (Geraete mit Block waerme)
   { name: "netz", titel: "aus dem Netz", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, rollen: [["netz.w"]] },   // NETZ_UNTEN_V1
   { name: "netzladen", titel: "davon in den Akku", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, platz: "hausakku", abgeleitet: "netzladen" },   // STROM_STAPEL_V1
   { name: "vorhersage", titel: "vorhergesagt", spur: "strom", art: "linie", ziel: "kW", platz: ["pv","pv_zusatzakku"], abgeleitet: "vorhersage" },   // PV_RUECKBLICK_V1: was der Plan 24 h vorher erwartet hatte
@@ -160,7 +162,7 @@ function netzLaedt(netz, akku) {
 }
 // Farben auf Farbfehlsichtigkeit geprueft (Nachbarn im Stapel); die Bedeutung steht zusaetzlich als Form (Linie, Flaeche, Schraffur) oder Wort.
 const FARBE = { vorhersage: "#c026a8",
-  pv: "#f2b233", pv_linie: "#d99a00", haus: "#1f6fb2", geraete: "#d987b4", wp: "#7a5195", auto: "#1899a8", heizstab: "#a8481c", netz: "#d9622b", netzladen: "#d9622b", einspeisung: "#8a6d1a",
+  pv: "#f2b233", pv_linie: "#d99a00", haus: "#1f6fb2", geraete: "#d987b4", wp: "#7a5195", auto: "#1899a8", heizstab: "#a8481c", wwstrom: "#71d699", heizstrom: "#9e2e5b", netz: "#d9622b", netzladen: "#d9622b", einspeisung: "#8a6d1a",
   akku: "#1c7a55", puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#7a5195", wp_frei: "#7a5195", solar: "#f2b233", holz: "#9c6b30",
   hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", warmwasser: "#3f7cac", extra: "#868e96",
 };
@@ -245,7 +247,7 @@ const BAENDER = "energiesteuerung-baender";
 const ZUSTAND_KW = 0.1;               // darunter ruht ein Akku (Eigenverbrauch und Rauschen)
 const ANSCHLUSS = ["akku", "puffer", "warmwasser"];
 const PLAN_OHNE = ["untergrenze"];    // Plan-Reihen, die die Seite absichtlich nicht zeigt
-const VERBRAUCH = ["haus", "geraete", "wp", "auto", "heizstab"];
+const VERBRAUCH = ["haus", "geraete", "wp", "auto", "heizstab", "wwstrom", "heizstrom"];
 const GRAU = "#aab4bf";
 // Zustaende der Speicher: f Farbe, w Woerter (lang, kurz), pf Pfeil fuer schmale Abschnitte, leise = Ruhezustand, muster = schraffiert
 const ZUSTAND = {
@@ -656,8 +658,20 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
           const e = idx[r.schluessel] || (idx[r.schluessel] = { ids: [], einheit: r.einheit || null });
           for (const id of ids) if (e.ids.indexOf(id) < 0) e.ids.push(id);
         }
-        if (d.art === "verbraucher" && feld === "w") for (const id of ids) if (!verbr.some((v) => v.id === id)) verbr.push({ id: id });
+        if (d.art === "verbraucher" && feld === "w") for (const id of ids) if (!verbr.some((v) => v.id === id)) verbr.push({ id: id, in: "geraete" });
       }
+    }
+    // STROM_WAERME_V1 (Fund an einem fremden Haus, 29.12.2026: die Warmwasser-Waermepumpe stand im "Haushalt"): ein Geraet, das die App plant, traegt seinen Zaehler nicht als Rolle, sondern im Feld strom
+    // {in, entity_ids}. Wer fuers Warmwasser oder zum Heizen Strom nimmt, hat seine eigene Lage; der Rest gehoert zu den Geraeten. Was schon Waermepumpe oder Auto ist, zaehlt nur dort;
+    // ein Boiler am Platz Heizstab ist Warmwasser, wie im Plan. Mehrere Sensoren an einem Geraet sind Phasen: der Betrag, wie im Plan und in den Baendern
+    const schon = ["wp.el_w", "auto.w"].flatMap((k) => (idx[k] ? idx[k].ids : []));
+    for (const d of dinge) for (const id of (d && d.strom && Array.isArray(d.strom.entity_ids) ? d.strom.entity_ids : [])) {
+      if (typeof id !== "string" || !id || schon.indexOf(id) >= 0) continue;
+      const v = verbr.find((x) => x.id === id);
+      if (!v && d.strom.in === "geraete" && idx["heizstab.w"] && idx["heizstab.w"].ids.indexOf(id) >= 0) continue;
+      if (!v) verbr.push({ id: id, in: d.strom.in, betrag: d.strom.entity_ids.length > 1 }); else if (v.in === "geraete") v.in = d.strom.in;
+      if (v && d.strom.entity_ids.length > 1) v.betrag = true;
+      if (!einh[id]) einh[id] = d.strom.einheit || null;
     }
     // ANZEIGE_V1 ableitungen (Katalog-Gruppe ableitung, feste HA-Vorlagen des Standorts): {schluessel: {entity_id, einheit}}
     const abl = (this._anzeige && this._anzeige.ableitungen && typeof this._anzeige.ableitungen === "object") ? this._anzeige.ableitungen : {};
@@ -671,11 +685,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     // SCHEMA_SPUREN_V1: was das Haus hat; ohne ein Ding mit Platz (kein Modell) wird nichts weggelassen
     this._plaetze = new Set(dinge.filter((d) => d && typeof d.platz === "string" && d.platz).map((d) => d.platz));
     if (dinge.some((d) => d && d.art === "verbraucher")) this._plaetze.add("verbraucher");
-    const liste = [];
+    const liste = [], lage = (f) => { const V = verbr.filter(f); return V.length ? V.map((v) => ({ id: v.id, vz: 1, betrag: !!v.betrag })) : null; };
     for (const def of REIHEN) {
       let terme = null, einheit = null, altIdx = -1;
       if (def.verbraucher) {
-        if (verbr.length) terme = verbr.map((v) => ({ id: v.id, vz: 1 }));
+        terme = lage((v) => ["wwstrom", "heizstrom", "heizstab"].indexOf(v.in) < 0);
+      } else if (def.strom) {
+        terme = lage((v) => v.in === def.strom);
       } else if (def.rollen) {
         for (const a of def.rollen) {
           const t = [];
@@ -688,6 +704,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
             for (const id of e.ids) t.push({ id: id, vz: neg ? -1 : 1 });
           }
           if (ok && t.length) { terme = t; einheit = e1; altIdx = def.rollen.indexOf(a); break; }
+        }
+        if (def.name === "heizstab") {   // ohne den Zaehler, der schon Warmwasser ist
+          const T = (terme || []).filter((t) => !verbr.some((v) => v.id === t.id && v.in !== "geraete")).concat(lage((v) => v.in === "heizstab") || []);
+          terme = T.length ? T : null;
         }
       }
       if (!terme && !def.abgeleitet) { liste.push({ def: def, terme: null, fehlt: true }); continue; }
@@ -751,7 +771,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       let v = get(t.id);
       const f = this._faktorId(t.id, r.def.ziel);
       if (!isFinite(v) || !isFinite(f)) continue;
-      if (r.def.betrag) v = Math.abs(v);
+      if (r.def.betrag || t.betrag) v = Math.abs(v);
       s += t.vz * f * v;
       n++;
     }
@@ -765,7 +785,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const z = (n) => { const v = wert(n); return isFinite(v) ? v : 0; };
     const pvR = this._reihen.find((r) => r.def.name === "pv"), ac = this._hausAc || (pvR && pvR.terme && pvR.altIdx === 1);   // nur die AC-Leistung des Wechselrichters: der Akku steckt darin
     if (akkuTot && !ac) return NaN;
-    return Math.max(0, pv + netz + (ac ? 0 : z("_akku")) - z("wp") - z("geraete") - z("auto") - z("heizstab"));
+    return Math.max(0, pv + netz + (ac ? 0 : z("_akku")) - z("wp") - z("geraete") - z("auto") - z("heizstab") - z("wwstrom") - z("heizstrom"));
   }
 
   // Rohwerte -> Reihen (Messung)
@@ -990,7 +1010,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const hass = this._hass, ids = this._ids();
     if (!hass || typeof hass.callWS !== "function") throw new Error("keine Verbindung zu Home Assistant");
     const [h, v] = await Promise.all([this._holen(hass, ids, T0, T1, Math.round((T1 - T0) / SLOT), true), this._vorFragen(T0, T1)]);
-    return { T0: T0, T1: T1, ids: ids, roh: h.roh, quelle: h.quelle, grob: h.grob, vor: v.vor, vorAb: v.ab, vorAlt: v.alt, vorDa: v.ok || v.alt || !this._name("pv"), leer: !Object.keys(h.roh).some((id) => h.roh[id].some((x) => isFinite(x))) };
+    return { T0: T0, T1: T1, ids: ids, roh: h.roh, quelle: h.quelle, grob: h.grob, vor: v.vor, vorAb: v.ab, vorAlt: v.alt, vorDa: v.ok || v.alt || !(this._name("pv") || this._name("akku")), halten: v.halten, leer: !Object.keys(h.roh).some((id) => h.roh[id].some((x) => isFinite(x))) };
   }
   _tagEin(x) {
     if (!x && !this._tag) { this._tageZeichnen(); return; }
@@ -1008,13 +1028,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
   // PV_RUECKBLICK_V1 -> {vor: Map, ab (ms oder NaN), ok, alt}. Wirft nie: ohne Vorhersage bleibt der Verlauf
   async _vorFragen(T0, T1) {
-    const leer = { vor: new Map(), ab: NaN, ok: false, alt: false };
-    if (!this._name("pv")) return leer;
+    const leer = { vor: new Map(), ab: NaN, ok: false, alt: false, halten: null };
+    if (!this._name("pv") && !this._name("akku")) return leer;
     try {
       const d = await this._hass.callWS({ type: "energiesteuerung/pv_rueckblick", von: Math.round(T0 / 1000), bis: Math.round(T1 / 1000) });
       if (!d || d.ok !== true || !Array.isArray(d.stunden)) return Object.assign(leer, { alt: !!(d && d.alt) });
       for (const q of d.stunden) if (Array.isArray(q) && typeof q[1] === "number" && isFinite(q[1])) leer.vor.set(Number(q[0]) * 1000, q[1]);
-      return Object.assign(leer, { ok: true, ab: typeof d.ab === "number" ? d.ab * 1000 : NaN });
+      return Object.assign(leer, { ok: true, ab: typeof d.ab === "number" ? d.ab * 1000 : NaN, halten: d.akku_halten });   // RUECKBLICK_GANZ_V1: wann der Akku an diesem Tag gesperrt war
     } catch (e) { return Object.assign(leer, { alt: !!(e && e.code === "unknown_command") }); }
   }
   async _vorJetzt() {   // die letzten 24 Stunden, einmal je Stunde und erst nach dem Verlauf
@@ -1084,7 +1104,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const zeile = (g, wort, w, platz) => out[g].push([wort, w || "\u2013", "", platz, !w]);
     const kwh = (r) => { const s = this._tag.grob && ["netz", "netzladen", "einspeisung"].indexOf(r.def.name) >= 0 ? NaN : this._summe(r); return isFinite(s) ? zahlText(s, 1) + " kWh" : ""; };   // aus Stundenwerten hoeben sich Bezug und Einspeisung auf
     const spanne = (r, ein) => { const v = Array.from(r.mess || [], (x) => this._anzeigeWert(r, x)).filter((x) => isFinite(x)); if (!v.length) return ""; const a = zahlText(Math.min(...v), 0), b = zahlText(Math.max(...v), 0); return (a === b ? a : a + " bis " + b) + (ein ? " " + ein : ""); };
-    const vt = ["haus", "geraete", "wp", "auto", "heizstab"].map((n) => this._name(n)).filter((r) => r && r.terme || r && r.abgeleitet);
+    const vt = VERBRAUCH.map((n) => this._name(n)).filter((r) => r && r.terme || r && r.abgeleitet);
     const vb = this._verbrauch(vt);
     if (vt.length) zeile("strom", "Verbrauch", isFinite(vb) ? zahlText(vb, 1) + " kWh" : "", "verbrauch");
     for (const r of this._reihen) if (r.def.spur === "strom") {
@@ -1211,7 +1231,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const hatGeaendert = (namen) => this._reihen.some((x) => geaendert.has(x) && namen.indexOf(x.def.name) >= 0);
     for (const r of this._reihen) {
-      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "_pv_ac", "netz", "_akku", "wp", "geraete", "auto", "heizstab", "_zusatz"])) {
+      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "_pv_ac", "netz", "_akku", "wp", "geraete", "auto", "heizstab", "wwstrom", "heizstrom", "_zusatz"])) {
         wert.haus = this._haus((nm) => wert[nm], akkuTot);
         geaendert.add(r);
       }
@@ -1357,7 +1377,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return d;
   }
 
-  // STROM_STAPEL_V1: die Lagen des Verbrauchs-Stapels (Haushalt unten, dann Geraete, Waermepumpe, Auto), nur die der Standort zeigt
+  // STROM_STAPEL_V1: die Lagen des Verbrauchs-Stapels (Haushalt unten, dann Geraete, Waermepumpe, Auto, Heizstab, Warmwasser, Elektroheizung), nur die der Standort zeigt
   _lagen() {
     return this._reihen.filter((r) => r.def.stapel && r.def.spur === "strom" && !this._istAus(r.def.name)).sort((a, b) => a.def.stapel - b.def.stapel);
   }
@@ -2089,7 +2109,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const b = this._elBaender;
     b.anzeige = this._anzeige;
     b.plan = this._tag ? this._fort.plan : this._plan;
-    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal, tag: !!this._tag, blass: { strom: this._blassStufen("strom"), waerme: this._blassStufen("waerme") } };
+    b.achse = { T0: g.T0, T1: g.T1, jetzt: this._jetzt, links: g.L, rechts: g.R, breite: g.W, schmal: g.schmal, tag: !!this._tag, sperre: this._tag ? this._sperreDa() : "", blass: { strom: this._blassStufen("strom"), waerme: this._blassStufen("waerme") } };
     b.hass = this._hass;
     this._elAbsicht.hidden = this._baenderDa || !!this._tag;   // der Zustand je Geraet steht an seinem Band
   }
@@ -2098,7 +2118,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const da = (n) => sicht.find((r) => r.def.name === n);
     const fliesst = (r) => this._segMess(r).concat(this._segPlan(r)).some((s) => s[1] > g.T0 && s[0] < g.T1 && this._anzeigeWert(r, s[2]) >= KLEIN_KW);
     const immer = ["haus", "geraete", "wp", "pv", "netz"], out = [];
-    for (const n of ["haus", "geraete", "wp", "auto", "heizstab", "pv", "vorhersage", "einspeisung", "netz", "netzladen"]) {
+    for (const n of [...VERBRAUCH, "pv", "vorhersage", "einspeisung", "netz", "netzladen"]) {
       const r = da(n);
       if (r && (immer.indexOf(n) >= 0 || (n === "vorhersage" ? !!r.mess && r.mess.some((v) => isFinite(v)) : fliesst(r)))) out.push(n);
     }
@@ -2119,13 +2139,20 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   // ---- AKKU_HALTEN_ANZEIGE_V1: wann der Akku gesperrt ist ----
   // Feld akku_halten der Plan-Datei, nur in bekannter Form; sonst null (die Seite kennt dann keine Sperre).
   _halten() {
-    if (!this._planOk()) return null;
-    const h = this._plan.akku_halten;
-    if (!h || typeof h !== "object" || h.fassung !== HALTEN_FASSUNG || typeof h.gemessen !== "string") return null;
+    if (!this._tag && !this._planOk()) return null;
+    const h = this._tag ? this._tag.halten : this._plan.akku_halten;
+    if (!h || typeof h !== "object" || (!this._tag && h.fassung !== HALTEN_FASSUNG) || typeof h.gemessen !== "string") return null;
     const sch = Number(h.schritt), ab = Number(h.ab);
     if (!(sch > 0) || typeof h.ab !== "number" || !isFinite(ab)) return null;
     return { sch: sch * 1000, ab: ab * 1000, codes: h.gemessen, w: Array.isArray(h.gemessen_w) ? h.gemessen_w : [],
       plan: Array.isArray(h.plan) ? h.plan : [], status: typeof h.status === "string" ? h.status : "" };
+  }
+  // RUECKBLICK_GANZ_V1: weiss das Protokoll fuer den vergangenen Tag, wann der Akku gesperrt war? "ganz" | "teils" | "nichts" | "unlesbar" (App antwortet nicht) | "" (App kennt die Frage nicht oder das Haus fuehrt kein solches Protokoll, dann sagt es nur "Geregelt")
+  _sperreDa() {
+    if (this._tag.vorAlt || this._tag.halten === false) return "";
+    if (!this._tag.vorDa) return "unlesbar";
+    const h = this._halten(), n = h ? h.codes.replace(/\?/g, "").length * h.sch / (Math.min(this._tag.T1, this._jetzt) - this._tag.T0) : 0;
+    return n >= 0.95 ? "ganz" : n > 0 ? "teils" : "nichts";
   }
   // Viertel, in denen der Akku h\u00e4lt: [{a, b, g (P|K|H), w (W), plan}] -- gemessen aus den Codes ('?' und '-' nie), Plan aus der Grenze,
   // wo das Protokoll f\u00fcr das Viertel nichts wei\u00df.
@@ -2354,7 +2381,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (isFinite(neu) && alt > 15) { out.zeit = "Stand " + hm(neu); out.alt = alt + " min alt"; }
     }
     // Strom
-    const vt = ["haus", "geraete", "wp", "auto", "heizstab"].filter(hat);
+    const vt = VERBRAUCH.filter(hat);
     const teile = vt.map((n) => zk(n)).filter((v) => isFinite(v));
     const ganz = !hat("haus") || isFinite(zk("haus"));   // ohne den Haushalt ist die Summe der Geraete nicht der Verbrauch
     if (vt.length) {

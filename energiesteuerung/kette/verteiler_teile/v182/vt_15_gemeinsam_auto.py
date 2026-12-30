@@ -18,7 +18,8 @@ GA_VOLL_S = 1.5            # je Rechnung fuers Auto mit 'Mit min. laden' (AUTO_I
 GA_KEINE_ZEIT = 'keine Zeit zum Nachrechnen'
 GA_ENG = 'es passt gerade nicht unter die Grenze am Hausanschluss'
 AUTO_VORSCHAU = True        # AUTO_VORSCHAU_V1 (24.12.2026): der Hausplan kennt die Fahrten der Autos. Vorher blieb jedes bis zum Ladelimit stecken und unsere eigene Preisgrenze stehen; der Hausakku hob Strom fuer ein Auto auf, das am Morgen fort war. Rueckweg: False
-GA_MARGE_CT = 0.5          # so viel ct je kWh muss Vorladen bringen
+GA_GLEICH_CT = 0.01        # GA_OHNE_AUFSCHLAG_V1 (29.12.2026): naeher beieinander sind zwei Preise fuer den Loeser gleich; dann faengt kein Auto an und keins hoert auf. Vorher musste Vorladen 0,5 ct bringen
+GA_TAUSCH_CT = 1.0         # passt unter die Grenze am Hausanschluss nur ein Auto: um so viel mehr muss dem anderen der Strom wert sein, bevor getauscht wird (sonst laden zwei gleiche abwechselnd)
 GA_ETA = 0.85              # so rechnet evcc (soc.ChargeEfficiency)
 GA_FEHLT_CT = 60.0         # je kWh, die einem Auto zum Ziel fehlt: teurer als jeder Strom
 GA_RUHE_VIERTEL = 8        # so lange nach der Ankunft darf es unter dem Mindeststand stehen: evcc laedt es dann sofort, das kostet den Preis dieser Stunde
@@ -34,7 +35,6 @@ GA_ZUG = 2.0               # so viele Tage zaehlt der Schnitt von Werktag/Wochen
 GA_KLAR = True             # GA_KLAR_V1 (24.12.2026): eigens zaehlt ein Wochentag nur, wenn er sich klar von den uebrigen unterscheidet: das Auto steht da, die Uhrzeit oder der Verbrauch ist anders. Sonst rechnete der Plan mit sechs Fahrten statt mit dreissig. Rueckweg: False
 GA_KLAR_H, GA_KLAR_ANTEIL = 1.0, 0.25   # so viele Stunden, so viel vom Verbrauch der uebrigen Tage gilt noch als gleich (beim Verbrauch auch, was in der Streuung liegt)
 GA_MEIST = 0.5             # ab diesem Anteil gilt das Auto an diesem Wochentag als unterwegs; darunter steht es da, die Fahrt zaehlt mit ihrem Schnitt trotzdem
-GA_VORSICHT = 0.10        # um diesen Anteil zaehlt ein vorhergesagter Preis weniger. 0,10 statt 0,15 (25.12.2026, zusammen mit AUTO_VORSCHAU_V1 und berichtigtem evcc, je 17 Wochen, ct je Woche): Ladeziel 50 % ein Auto -8, zwei Autos -13; ohne Ladeziel -15 und -19; schlechteste Woche +23. Rueckweg: 0.15
 GA_VORRAT = 2.0            # hoechstens die Fahrten so vieler Zeitraeume (je sieben Tage) auf Vorrat
 GA_MIN_KWH = 0.5           # kleinere Unterschiede im Ladestand sind keine Fahrt
 GA_NACHTRAG_MIN = 90.0     # so lange nach dem Anstecken darf der Ladestand noch nach unten berichtigt werden (evcc fragt das Auto nicht sofort)
@@ -354,8 +354,8 @@ def _ga_haus(E, out):
     """-> (Haus ohne die Autos, Preise, Ueberschuss je Schritt): Sonne, Haushalt, Waermepumpe wie im Plan, der Hausakku frei. Dieselben Grenzen wie _gem_haus (vt_12), ohne Zusatzakku."""
     R = out['R']; jetzt = out.get('jetzt') or out['q'][0]; W = _gem_wochenreihe(E, out, jetzt + dt.timedelta(days=GEM_TAGE)); dts = [DT_H] * N + [w[0] for w in W]
     netto = [R['akku_ein'][i] + R['export'][i] + R['auto'][i] - R['akku_aus'][i] - R['netz'][i] for i in range(N)] + [w[1] - w[2] for w in W]
-    pq = out.get('preis_q') or []; leise = lambda x: x - GA_VORSICHT * abs(x)   # eine Vorhersage ist kein Preis: wer wartet, waehlt spaeter noch einmal, wer laedt, nicht
-    pr = [float(x) if i >= len(pq) or pq[i] in ('heute', 'morgen') else leise(float(x)) for i, x in enumerate(out['preis'])] + [leise(w[3]) for w in W]; ei = out.get('einsp'); e_ = P['einspeisung_eur'] * 100.0
+    pr = [float(x) for x in out['preis']] + [float(w[3]) for w in W]   # GA_OHNE_AUFSCHLAG_V1: vorhergesagte Preise zaehlen, wie sie sind, wie im uebrigen Plan. Bis dahin 10 % weniger (warten sei freier als laden): das kostete in jedem gerechneten Jahr Geld, auch bei doppelt so grossem Fehler der Vorhersage
+    ei = out.get('einsp'); e_ = P['einspeisung_eur'] * 100.0
     haus = dict(dt_h=dts, strom=dict(preis_ct=pr, einspeisung_ct=[e_ if ei is None else ei['v'][i] * 100.0 for i in range(N)] + [e_] * len(W), pv_kwh=[max(0.0, x) for x in netto], last_kwh=[max(0.0, -x) for x in netto]), stromspeicher=[])
     if 'hausakku' not in (E.get('dinge_null') or ()) and kap_plan(E) > 0:
         g, d = _gem_haus(E, out); a = g['stromspeicher'][0]; lo = min(d['s0'], d['fl']) - 1e-4
@@ -397,6 +397,16 @@ def _ga_zeit(E, out):
     """GA_RESTZEIT_V1: so viele Sekunden darf die Rechnung fuers Auto jetzt noch dauern. Danach kommen der zweite Plan mit der Ladung, angemeldete Geraete (vt_14) und die Akkus; ihre Zeit bleibt frei."""
     je_s = (out.get('opt') or {}).get('rechenzeit_s') or 0.0   # so lang sucht optimiere() auf diesem Rechner
     return gem_rest(E, GA_ZEIT_S, GEM_AKKU_S + je_s + (2.0 * je_s + GEM_GER_ZEIT_S if E.get('_anmeldung') else 0.0))
+
+
+def _ga_grund(ja, jetzt, wert):
+    """der Satz zur Entscheidung: nie zwei gleiche Zahlen als Vergleich, nie 'guenstiger', wo beides gleich viel kostet"""
+    if '%.1f' % jetzt == '%.1f' % wert:
+        return 'jetzt ist es so g\u00fcnstig wie sp\u00e4ter' if ja else 'sp\u00e4ter ist es nicht teurer'
+    if not ja:
+        return 'sp\u00e4ter ist es g\u00fcnstiger'
+    nk = int('%.0f' % jetzt == '%.0f' % wert)
+    return ('jetzt %.*f ct, sp\u00e4ter m\u00fcsste es f\u00fcr rund %.*f ct laden' % (nk, jetzt, nk, wert)).replace('.', ',')
 
 
 def _ga_rechnen(E, out):
@@ -480,14 +490,14 @@ def _ga_rechnen(E, out):
         R.grenze(j, lo, hi)
         for j2, lo2, hi2, _so2 in still: R.grenze(j2, lo2, hi2)
         if b.get('immer_kw') or spaeter: R.fest(r['x'])
-        if b.get('immer_kw') or spaeter:
-            if offen > GA_MARGE_CT * (voll - sonne): erg[str(l['nr'])]['grund'] = GA_KEINE_ZEIT; continue   # ein ungenauer Wert ist keiner: evcc behaelt, was dort steht
-        if None in ct: erg[str(l['nr'])]['grund'] = GA_KEINE_ZEIT if eilig else 'f\u00fcr dieses Auto geht die Rechnung nicht auf'; continue   # die anderen behalten ihr Ergebnis
-        wert = pr[0] + (ct[0] - ct[1]) / (voll - sonne) - GA_MARGE_CT; gr = l['ladung'].get('preisgrenze'); laeuft = lauf(l)
-        ja = pr[0] <= wert + (2.0 * GA_MARGE_CT if laeuft else 0.0); e = erg[str(l['nr'])]
-        if ja: wahl.append((pr[0] - wert - (2.0 * GA_MARGE_CT if laeuft else 0.0), not l['ladung'].get('laedt'), str(l['nr']), l, b))
+        if None in ct: erg[str(l['nr'])]['grund'] = GA_KEINE_ZEIT if eilig or b.get('immer_kw') or spaeter else 'f\u00fcr dieses Auto geht die Rechnung nicht auf'; continue   # die anderen behalten ihr Ergebnis
+        wert = pr[0] + (ct[0] - ct[1]) / (voll - sonne)
+        if (b.get('immer_kw') or spaeter) and offen > GA_GLEICH_CT * (voll - sonne) and abs(wert - pr[0]) <= offen / (voll - sonne): erg[str(l['nr'])]['grund'] = GA_KEINE_ZEIT; continue   # so ungenau, dass auch das Gegenteil stimmen kann: evcc behaelt, was dort steht
+        gr = l['ladung'].get('preisgrenze'); laeuft = lauf(l)
+        ja = pr[0] <= wert + (GA_GLEICH_CT if laeuft else -GA_GLEICH_CT); e = erg[str(l['nr'])]
+        if ja: wahl.append((pr[0] - wert - (GA_TAUSCH_CT if laeuft else 0.0), not l['ladung'].get('laedt'), str(l['nr']), l, b))
         e.update(wort='laden' if ja else 'nicht', im_plan=laeuft and pr[0] <= 100.0 * gr + 1e-6, plan_ct=max(pr[0], round(wert, 1)), wert_ct=round(wert, 1), jetzt_ct=round(pr[0], 1), eur=math.ceil(1e4 * (l['preis_eur'] + max(0.0, wert - pr[0]) / 100.0) - 1e-6) / 1e4 if ja else None,
-                 grund='jetzt %.0f ct, sp\u00e4ter m\u00fcsste es f\u00fcr rund %.0f ct laden' % (pr[0], wert + GA_MARGE_CT) if ja else 'sp\u00e4ter ist es g\u00fcnstiger')
+                 grund=_ga_grund(ja, pr[0], wert))
     for _w, _n, nr, l, b in sorted(wahl, key=lambda x: x[:3]) if warten else ():
         if frei(l, b) < 0: erg[nr].update(wort='nicht', eur=None, im_plan=False, grund=GA_ENG)
         else: eng[0] += b['max_kw'] - b.get('immer_kw', 0.0)

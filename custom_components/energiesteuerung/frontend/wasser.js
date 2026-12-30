@@ -119,13 +119,14 @@ const planPunkte = (g, jetzt, T1) => { const t0 = Date.parse(g.ab), V = Array.is
 export function wertBei(o, t) {
   const in_ = (L) => L.some((f) => t >= f[0] && t < f[1]), nah = (L, weit) => L.reduce((b, p) => (istZahl(p[1]) && Math.abs(p[0] - t) <= weit && (!b || Math.abs(p[0] - t) < Math.abs(b[0] - t)) ? p : b), null);
   if (t <= o.jetzt) {
-    const M = sauber(o.mess), l = M[M.length - 1], p = nah(M, l && t > l[0] && isFinite(l[1]) ? 1200000 : 600000);   // die Statistik haengt bis zu einer Viertelstunde nach
-    return p ? { v: p[1], text: komma(p[1], 1) + "\u00a0\u00b0C gemessen" + (in_(o.war) ? ", wurde geheizt" : "") } : { v: null, text: "kein Messwert" };
+    const M = sauber(o.mess), l = M[M.length - 1], p = nah(M.filter((q) => !q[2]), l && t > l[0] && isFinite(l[1]) ? 1200000 : 600000) || nah(M.filter((q) => q[2]), 1800000);   // q[2]: Mittel einer Stunde, fuer die es nichts Feineres gibt; die Statistik haengt bis zu einer Viertelstunde nach
+    return p ? { v: p[1], text: komma(p[1], 1) + "\u00a0\u00b0C gemessen" + (p[2] ? ", Mittel der Stunde" : "") + (in_(o.war) ? ", wurde geheizt" : "") } : { v: null, text: "kein Messwert" };
   }
   const p = nah(planPunkte(o.g, o.jetzt, o.T1), 900000);
   return p ? { v: p[1], text: "etwa " + grad(p[1]) + " erwartet" + (in_(o.plan) ? ", Laden geplant" : in_(nachheizen(o.g)) ? ", wird nachgeheizt" : "") } : { v: null, text: "noch nicht geplant" };
 }
 // Die Kurve in der aufgeklappten Zeile, auf der Zeitachse der Baender: gemessen durchgezogen, geplant gestrichelt, dahinter die Zeiten, in denen geladen wurde oder wird.
+// Ein vergangener Tag hat jetzt = T1: nur Messung.
 // o: {g, mess: [[ms, Grad]], war: [[ab, bis]], plan: [[ab, bis]], T0, T1, jetzt, l, r, b, je}; -> svg oder null
 export function kurve(o) {
   const roh = sauber(o.mess).filter((p) => p[0] >= o.T0 && p[0] <= o.jetzt), M = roh.filter((p) => isFinite(p[1])), P = planPunkte(o.g, o.jetzt, o.T1);
@@ -134,7 +135,7 @@ export function kurve(o) {
   const w = M.concat(P).map((p) => p[1]).concat(istZahl(o.g.unter_c) ? [o.g.unter_c] : []), lo = Math.floor((Math.min(...w) - 1) / 10) * 10, hi = Math.max(lo + 20, Math.ceil((Math.max(...w) + 1) / 10) * 10);
   const H = 128, ob = 8, un = 104, re = o.b - o.r, x = (t) => o.l + (Math.max(o.T0, Math.min(o.T1, t)) - o.T0) / (o.T1 - o.T0) * (re - o.l), y = (v) => un - (un - ob) * (v - lo) / (hi - lo);
   const s = svg("svg", { width: o.b, height: H, role: "img", class: "ww-kurve" });
-  s.append(svg("title", {}, "Temperatur des Warmwassers: bis jetzt gemessen, danach geplant"), svg("rect", { x: x(o.jetzt), y: ob, width: Math.max(0, re - x(o.jetzt)), height: un - ob, class: "ww-nun" }));
+  s.append(svg("title", {}, o.jetzt >= o.T1 ? "Temperatur des Warmwassers an diesem Tag, gemessen" : "Temperatur des Warmwassers: bis jetzt gemessen, danach geplant"), svg("rect", { x: x(o.jetzt), y: ob, width: Math.max(0, re - x(o.jetzt)), height: un - ob, class: "ww-nun" }));
   for (const [L, k] of [[o.war, "ww-war"], [o.plan, "ww-wird"], [nachheizen(o.g).filter((f) => f[1] > o.jetzt).map((f) => [Math.max(f[0], o.jetzt), f[1]]), "ww-halt"]]) for (const f of L) { const a = x(f[0]), b = x(f[1]); if (b > a) s.append(svg("rect", { x: a.toFixed(1), y: ob, width: Math.max(2, b - a).toFixed(1), height: un - ob, class: k })); }
   for (let v = lo; v <= hi; v += hi - lo > 40 ? 20 : 10) s.append(svg("line", { x1: o.l, x2: re, y1: y(v), y2: y(v), class: "ww-gitter" }), svg("text", { x: o.l - 5, y: y(v) + 4, "text-anchor": "end" }, v + "\u00b0"));
   const d = new Date(o.T0);
@@ -142,7 +143,7 @@ export function kurve(o) {
   for (d.setHours(d.getHours() + 1); d.getTime() < o.T1; d.setHours(d.getHours() + 1)) if (d.getHours() % o.je === 0 && d.getTime() - o.T0 > 3600000 && o.T1 - d.getTime() > 3600000) s.append(svg("text", { x: x(d.getTime()).toFixed(1), y: un + 16, "text-anchor": "middle" }, d.getHours() || WT_KURZ[d.getDay()]));
   const pfad = (L, k) => { let z = "", vor = 0; for (const p of L) { if (!isFinite(p[1])) { vor = 0; continue; } z += (vor && p[0] - vor < 5400000 ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); vor = p[0]; } if (z) s.append(svg("path", { d: z, class: k })); };
   pfad(roh, "ww-ist"); pfad(P, "ww-soll");
-  s.append(svg("line", { x1: x(o.jetzt), x2: x(o.jetzt), y1: ob - 4, y2: un, class: "ww-jetzt" }));
+  if (o.jetzt < o.T1) s.append(svg("line", { x1: x(o.jetzt), x2: x(o.jetzt), y1: ob - 4, y2: un, class: "ww-jetzt" }));
   const punkt = svg("circle", { r: 5, class: "ww-punkt" });
   punkt.style.display = "none";
   s.append(punkt);

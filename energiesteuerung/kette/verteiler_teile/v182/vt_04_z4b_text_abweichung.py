@@ -1606,12 +1606,26 @@ def prognose_schreiben(out, jetzt, pfad=None, cmd=None):
         print('PROGNOSE %s' % st, file=sys.stderr)
     return st
 
+def strom_je_art(E, out):
+    """STROM_WAERME_V1: {'ww_strom', 'heiz_strom'}: was die Warmwassergeraete und die elektrischen Heizungen im Plan ziehen (kWh je Viertel). Steckt in haushalt; nur was dort dazugerechnet
+    ist -- solange ihr Strom noch im gelernten Lastprofil steht, weiss niemand, welcher Teil davon er ist. Ohne solche Geraete keine Reihe. Nur fuer die Anzeige, wirft nie."""
+    r = {}
+    for k, art in (('ww_strom', 'wasser'), ('heiz_strom', 'stromheizung')):
+        try:
+            L = [x for x in ((a or {}).get('last') for a in (E.get(art) or {}).values()) if x]
+            if L:
+                r[k] = [sum(float(x[i]) for x in L if i < len(x)) for i in range(len(out['q']))]
+        except Exception:
+            pass
+    return r
+
+
 def schreibe_dateien(E, out, a):
     os.makedirs(OUTDIR, exist_ok=True)
     pf = os.path.join(OUTDIR, 'plan_%s.json' % out['jetzt'].strftime('%Y%m%d_%H%M'))
     with open(pf, 'w') as fh:
         json.dump({'version': VERSION, 'stand': iso(out['jetzt']), 'zeiten': [iso(t) for t in out['q']], 'preis_ct': out['preis'], 'preis_quelle': out['preis_q'],
-                   'reihen': {k: [round(x, 4) for x in v] for k, v in out['R'].items() if k != 'grund_wp'}, 'grund_wp': out['R']['grund_wp'], 'halten': out.get('halten'), 'attr': a}, fh)
+                   'reihen': {k: [round(x, 4) for x in v] for k, v in dict(out['R'], **strom_je_art(E, out)).items() if k != 'grund_wp'}, 'grund_wp': out['R']['grund_wp'], 'halten': out.get('halten'), 'attr': a}, fh)
     lf = os.path.join(OUTDIR, 'log.csv'); neu = not os.path.exists(lf)
     with open(lf, 'a', newline='') as fh:
         w = csv.writer(fh)

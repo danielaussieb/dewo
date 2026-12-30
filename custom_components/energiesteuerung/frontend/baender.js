@@ -32,10 +32,12 @@ const TAKT = 6;                        // ... dann verbindet nur eine kurze Paus
 const LEISE_W = 100;                   // was arbeitet (heizt, schleudert, saugt), zieht im Lauf mehr
 const TAGESLANG = 144;                 // erst nach so vielen Messwerten (12 h) gilt "nie in Ruhe": vorher ist es vielleicht nur mitten im Lauf
 const GENAU = { hausakku: 1, zusatzakku: 1, auto: 1, waermepumpe: 1, heizstab: 1, holzkessel: 1, solarthermie: 1, haus: 1, nebengebaeude: 1 };   // hier zaehlt die Pause selbst
+const STELLT_MAX = 200, STELLT_ALLE = 500;   // so viele Aenderungen nennt die App hoechstens (je Geraet, zusammen: basis/stelljournal.py); mehr heisst, aeltere fehlen
 const WARTE_NEU_MS = 5 * 60000;             // NEUSTART_STILL_V1: so lange darf die App nach einem Neustart schweigen, ohne dass die Seite etwas meldet
 const ALT_MS = 10 * 60000;            // aelter: die App nennt nichts mehr, also auch keine gruenen Haken
 const ZEICHEN = { unklar: "?", ok: "\u2713", hinsehen: "!", fehler: "\u2715", hand: "\u2013", zeigt: "" };
 const ZWORT = { unklar: "gerade unbekannt", ok: "in Ordnung", hinsehen: "bitte hinsehen", fehler: "reagiert nicht", hand: "von Hand angehalten", zeigt: "wird nur angezeigt" };
+const WAERME = { holzkessel: 1, solarthermie: 1, haus: 1, nebengebaeude: 1 };   // RUECKBLICK_GANZ_V1: was hier in Watt gemessen wird, kann Waerme sein, kein Strom
 const AN = { on: 1, true: 1, an: 1, ein: 1, eingeschaltet: 1, "l\u00e4uft": 1, open: 1, heat: 1 }, AUS = { off: 1, false: 1, aus: 1, ausgeschaltet: 1, steht: 1, closed: 1 };
 
 // FEHLER_KLAR_V1: was Home Assistant ablehnt, als Satz. Bricht die Verbindung ab, liefert es {type, success, error: {code: 3, message}} -- daraus wurde "[object Object]"
@@ -69,6 +71,12 @@ export function blasseZeit(p, a, e) {
   let s = 0;
   for (let i = 0; i < 8; i++) s += bei(a + (e - a) * (i + 0.5) / 8);
   return s / 8;
+}
+const komma = (v) => v.toFixed(1).replace(".", ",");
+const kwhWort = (v) => (v < 0.05 ? "unter 0,1" : komma(v)) + "\u00a0kWh";
+function vonBis(L, einheit) {   // [Zahlen] -> "41 bis 55 Grad"; "" ohne Zahl
+  const w = L.filter(isFinite), a = Math.round(Math.min(...w)), b = Math.round(Math.max(...w));
+  return w.length ? (a === b ? "" : a + " bis ") + b + "\u00a0" + einheit : "";
 }
 export function tag(ms, jetzt) {
   const a = new Date(ms), b = new Date(jetzt), n = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000);
@@ -373,13 +381,17 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (this._nochmal) { this._nochmal = false; this.laden(); }   // was gerade gelesen wurde, ist von vor dem Umschalten
   }
   // TAGE_BLAETTERN_V1: zeigt das Bild darueber einen vergangenen Tag, zeigen die Baender denselben -- was lief, wie lange; kein Plan und kein Zustand von heute
+  // RUECKBLICK_GANZ_V1 (Nutzer 29.12.2026): dazu Warmwassertemperatur, Ladestand der Akkus und der Strom je Geraet, auch wo Home Assistant nur noch Stundenwerte hat
+  _tagE() { return Array.from(new Set(this._d.zeilen.flatMap((z) => alle(z.mess).concat((z.mess && z.mess.soc) || [], this._wwDing(z) ? this._wwFuehler(z) || [] : [])))); }
+  _wwDing(z) { return ((this.anzeige && this.anzeige.dinge) || []).some((x) => x && x.geraet === z.id && x.art === "gezeigt"); }   // dieselbe Regel wie die Kachel Warmwasser (anlagenbild.js)
   async _tagLaden() {
-    const a = this._achse, k = this._d && this._d.zeilen.flatMap((z) => alle(z.mess)).join() + a.T0;
+    const a = this._achse, k = this._d && this._tagE().join() + a.T0;
     if (!k || !this._hass || !this._hass.callWS || (this._tagK === k && !(this._tagD && !this._tagD.roh && Date.now() > this._tagNeuAb))) return;
     this._tagK = k; this._tagD = (this._tage = this._tage || new Map()).get(k) || null;
     if (this._tagD) return;
     let d;
-    try { d = Object.assign({ T0: a.T0, T1: a.T1 }, await this._lesen(Array.from(new Set(this._d.zeilen.flatMap((z) => alle(z.mess)))), a.T0, Math.round((a.T1 - a.T0) / SLOT), a.T1)); } catch (x) { d = { T0: a.T0, T1: a.T1, roh: null }; }
+    try { d = Object.assign({ T0: a.T0, T1: a.T1 }, await this._lesen(this._tagE(), a.T0, Math.round((a.T1 - a.T0) / SLOT), a.T1, true));
+      d.weg = Date.now() - a.T1 > 48 * STUNDE && !Object.keys(d.roh).some((e) => d.roh[e].some(isFinite)); } catch (x) { d = { T0: a.T0, T1: a.T1, roh: null }; }
     if (d.roh && Date.now() - a.T1 > 6 * SLOT) { this._tage.set(k, d); if (this._tage.size > 20) this._tage.delete(this._tage.keys().next().value); }
     if (this._tagK !== k) return;
     this._tagD = d;
@@ -387,18 +399,43 @@ class EnergiesteuerungBaender extends HTMLElement {
     this._zeichnen();
   }
   _warTag(z) {
-    const D = this._tagD, E = D && D.roh ? alle(z.mess).filter((e) => D.roh[e]) : [], leer = Object.assign([], { luecken: [], gemessen: 0, t: "" });
+    const D = this._tagD, E = D && D.roh ? alle(z.mess).filter((e) => D.roh[e]) : [], mehr = D && D.roh ? this._tagWerte(z, D) : {}, leer = Object.assign([], { luecken: [], gemessen: 0, t: "" }, mehr);
     if (!E.length) return leer;
     const { S, W, L, n } = this._gelaufen(z, D.roh, E, D.T0, D.T1);
     L.t = ""; L.hoch = Math.round(Math.max(0, ...W.filter(isFinite)));
     L.luecken = laeufe(S.map((w) => (w === null ? "luecke" : "")), D.T0, D.T1).filter((x) => x[1] - x[0] > 3 * SLOT);
     L.gemessen = S.filter((w) => w !== null).length / n;
-    return L;
+    return Object.assign(L, mehr);
   }
-  _wortTag(war) {
+  _tagWerte(z, D) {   // -> {kwh, soc: "20 bis 80 %", grad: "41 bis 55 Grad", punkte: [[ms, Grad, Stundenmittel]]}; was nicht gemessen ist, fehlt
+    const m = z.mess, aus = {}, wert = (e, i) => (D.roh[e] && isFinite(D.roh[e][i]) ? D.roh[e][i] : D.std[e] ? D.std[e][i] : NaN), n = Math.round((D.T1 - D.T0) / SLOT);
+    if (m && m.art === "watt" && (m.e || []).length && !WAERME[z.platz]) {
+      let s = 0, da = 0;
+      for (let i = 0; i < n; i++) { const w = m.e.reduce((q, e) => q + Math.abs(wert(e, i)) * this._faktor(e), 0); if (isFinite(w)) { s += w; da++; } }
+      if (da >= 0.9 * n) aus.kwh = s / 12000;
+    }
+    if (m && m.soc && m.soc[0]) aus.soc = vonBis(Array.from({ length: n }, (_, i) => wert(m.soc[0], i)), "%");
+    const f = this._wwDing(z) ? this._wwFuehler(z) : "", WM = EnergiesteuerungBaender.wasser;
+    if (f && WM) {
+      const inF = /F$/.test(this._einheit(f)), P = [], R = D.roh[f] || [], H = D.std[f];
+      for (let i = 0; i < n; i++) {
+        const mitte = H && i % 12 === 6 && !R.slice(i - 6, i + 6).some(isFinite), v = mitte ? H[i] : R[i];   // eine Stunde ohne feine Werte: ihr Mittel, einmal in der Mitte
+        P.push([D.T0 + (mitte ? i : i + 0.5) * SLOT, inF ? (v - 32) / 1.8 : v, mitte]);
+      }
+      aus.punkte = P;
+      aus.grad = vonBis(WM.sauber(P).map((p) => p[1]), "\u00b0C");
+    }
+    return aus;
+  }
+  _wortTag(war, z) {
     if (!this._tagD) return "wird geladen \u2026";
     if (!this._tagD.roh) return "gerade nicht lesbar";
-    if (!war.gemessen) return "keine Daten";
+    if (war.soc) return war.soc;
+    if (war.punkte) return [war.grad, z.mess && (war.gemessen || war.kwh !== undefined) ? this._dauerTag(war) : ""].filter(Boolean).join(" \u00b7 ") || this._dauerTag(war);
+    return this._dauerTag(war);
+  }
+  _dauerTag(war) {
+    if (!war.gemessen) return war.kwh !== undefined ? kwhWort(war.kwh) : this._tagD.weg ? "nicht mehr aufgezeichnet" : "keine Daten";
     const m = (k) => Math.round(war.reduce((q, w) => q + (!k === (w[2] === "zieht") ? w[1] - w[0] : 0), 0) / 60000), l = m(true), t = l || m(false);
     return (t ? (l ? "" : "etwas Strom, ") + (t >= 60 ? Math.floor(t / 60) + " h" + (t % 60 ? " " + (t % 60) + " min" : "") : t + " min") : "aus") + (war.gemessen < 0.9 ? ", l\u00fcckenhaft" : "");
   }
@@ -412,23 +449,47 @@ class EnergiesteuerungBaender extends HTMLElement {
       this._roh = roh; this._T0 = T0; this._verlaufUm = jetzt; this._vFehler = "";
     } catch (x) { this._vFehler = "Der Verlauf ist gerade nicht lesbar."; this._verlaufUm = jetzt - VERLAUF_MS + NEU_MS; }
   }
-  async _lesen(E, T0, n, jetzt) {   // die Entities E je Slot von T0 bis jetzt (= Ende)
-    const h = this._hass, roh = {}, von = { start_time: new Date(T0).toISOString(), end_time: new Date(jetzt).toISOString() };
+  // was die App an diesem Geraet an dem Tag verstellt hat, aus ihrer Aufzeichnung (energiesteuerung/stellt); gefragt wird erst, wenn eine Zeile offen ist
+  _stelltHolen() {
+    const s = this._stellt;
+    if (s && (s.holt || Date.now() - s.um < (s.d ? VERLAUF_MS : NEU_MS))) return s;
+    const neu = this._stellt = { d: s ? s.d : null, um: Date.now(), holt: true };
+    this._hass.callWS({ type: "energiesteuerung/stellt" }).catch(() => null).then((d) => { neu.d = d && d.ok && Array.isArray(d.vorgaenge) ? d : null; neu.um = Date.now(); neu.holt = false; this._zeichnen(); });
+    return neu;
+  }
+  _geregelt(z, g) {   // -> [Zeilen]
+    const s = this._stelltHolen(), d = s.d;
+    if (!d) return [s.holt ? "wird geladen \u2026" : "Gerade nicht lesbar."];
+    const V = d.vorgaenge.filter((v) => v && z.sw.indexOf(v.sw) >= 0 && typeof v.satz === "string" && isFinite(Date.parse(v.um))).sort((a, b) => Date.parse(a.um) - Date.parse(b.um));
+    const L = V.filter((v) => Date.parse(v.um) >= g.T0 && Date.parse(v.um) < g.T1), tage = Number(d.tage) || 7;
+    const ab = Math.max(Date.now() - tage * 24 * STUNDE, V.length >= STELLT_MAX || d.vorgaenge.length >= STELLT_ALLE ? Date.parse((V[0] || d.vorgaenge[d.vorgaenge.length - 1]).um) : 0), weg = "Die App hebt h\u00f6chstens " + tage + " Tage auf, was sie verstellt hat.";
+    if (!L.length) return [g.T0 < ab ? weg : "F\u00fcr diesen Tag ist keine \u00c4nderung aufgezeichnet."];
+    const zeile = (v) => hm(Date.parse(v.um)) + " " + v.satz.replace(/\.$/, "") + (v.ok === false ? ", nicht angenommen" : v.folgt === false ? ", das Ger\u00e4t folgte nicht" : "") + (v.grund ? ". " + String(v.grund).replace(/\.$/, "") : "") + ".";
+    return L.slice(0, 12).map(zeile).concat(L.length > 12 ? ["und " + (L.length - 12) + " weitere \u00c4nderungen"] : [], g.T0 < ab ? [weg] : []);
+  }
+  async _lesen(E, T0, n, jetzt, stunden) {   // die Entities E je Slot von T0 bis jetzt (= Ende); stunden: dazu std, die Stundenwerte dort, wo es keine feinen mehr gibt
+    const h = this._hass, roh = {}, std = {}, von = { start_time: new Date(T0).toISOString(), end_time: new Date(jetzt).toISOString() };
     {
       const Z = E.filter((e) => e.startsWith("sensor.") && (((h.states[e] || {}).attributes) || {}).unit_of_measurement);
       const st = Z.length ? (await h.callWS(Object.assign({ type: "recorder/statistics_during_period", statistic_ids: Z, period: "5minute", types: ["mean", "min"], units: {} }, von))) || {} : {};
       const WM = EnergiesteuerungBaender.wasser, ww = new Set(this._d.zeilen.map((z) => this._wwFuehler(z)));   // AUSSETZER_V1
+      const fuellen = (L, e, breit) => {
+        const a = new Array(n).fill(NaN);
+        for (const x of L) { const i = Math.round(((typeof x.start === "number" ? (x.start < 1e11 ? x.start * 1000 : x.start) : Date.parse(x.start)) - T0) / SLOT); if (x.mean !== null) for (let k = Math.max(0, i); k < Math.min(n, i + breit); k++) a[k] = WM && ww.has(e) && typeof x.min === "number" && WM.zuKalt(x.min, this._einheit(e)) ? -99 : Number(x.mean); }
+        return a;
+      };
       for (const e of Z) {
         if (!Array.isArray(st[e]) || !st[e].length) continue;
-        const a = new Array(n).fill(NaN);
-        for (const x of st[e]) { const i = Math.round(((typeof x.start === "number" ? (x.start < 1e11 ? x.start * 1000 : x.start) : Date.parse(x.start)) - T0) / SLOT); if (i >= 0 && i < n && x.mean !== null) a[i] = WM && ww.has(e) && typeof x.min === "number" && WM.zuKalt(x.min, this._einheit(e)) ? -99 : Number(x.mean); }
-        roh[e] = a;
+        roh[e] = fuellen(st[e], e, 1);
       }
+      const K = stunden ? Z.filter((e) => !roh[e] || !roh[e].slice(0, 12).some(isFinite)) : [];
+      const hs = K.length ? (await h.callWS(Object.assign({ type: "recorder/statistics_during_period", statistic_ids: K, period: "hour", types: ["mean", "min"], units: {} }, von))) || {} : {};
+      for (const e of K) if (Array.isArray(hs[e]) && hs[e].length) { std[e] = fuellen(hs[e], e, 12); roh[e] = roh[e] || new Array(n).fill(NaN); }
       const R = E.filter((e) => !roh[e]);
       const hi = R.length ? (await h.callWS(Object.assign({ type: "history/history_during_period", entity_ids: R, minimal_response: true, no_attributes: true, significant_changes_only: false }, von))) || {} : {};
       for (const e of R) roh[e] = WM && ww.has(e) ? slots(hi[e], T0, n, jetzt, (s) => { const v = zahlAus(s); return WM.zuKalt(v, this._einheit(e)) ? -1e9 : v; }) : slots(hi[e], T0, n, jetzt, this._lies(e));   // so tief, dass schon eine Sekunde Aussetzer den ganzen Abschnitt ungueltig macht
     }
-    return { roh };
+    return { roh, std };
   }
   _lies(e) { const z = this._d && this._d.zeilen.find((x) => x.mess && x.mess.zustand && x.mess.zustand.e === e); return z ? statusAuf(z.mess.zustand.an || []) : zahlAus; }
   _einheit(e) { return String((((this._hass.states || {})[e] || {}).attributes || {}).unit_of_measurement || "").trim(); }
@@ -488,7 +549,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (g.b < 50) return;
     const TG = !!(this._achse && this._achse.tag);   // TAGE_BLAETTERN_V1
     if (TG && d) this._tagLaden();
-    const Z = d && TG ? d.zeilen.filter((z) => z.mess && z.platz !== "hausakku").map((z) => { const war = this._warTag(z); return { z: Object.assign({}, z, { zustand: "zeigt" }), war, t: "", plan: [], voll: [], wort: this._wortTag(war) }; }) : d ? d.zeilen.map((z) => {
+    const Z = d && TG ? d.zeilen.filter((z) => z.mess || this._wwDing(z)).map((z) => { const war = this._warTag(z); return { z: Object.assign({}, z, { zustand: "zeigt" }), war, t: "", plan: [], voll: [], wort: this._wortTag(war, z) }; }) : d ? d.zeilen.map((z) => {
       const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
       return { z, war, t, plan, voll };   // PLAN_VOLL_V1: aufgeklappt steht alles Eingeplante, auch was am Handy rechts neben dem Bild liegt
     }) : [];
@@ -497,15 +558,15 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (unklar && !TG) for (const x of Z) { x.plan = x.voll = []; if (x.z.zustand === "ok") x.z = Object.assign({}, x.z, { zustand: "unklar" }); }
     if (!TG) for (const x of Z) if (x.z.zustand === "ok" && x.z.mess && x.t === null) x.z = Object.assign({}, x.z, { zustand: "unklar" });   // kein Messwert: kein gruener Haken
     if (!TG) for (const x of Z) x.wort = this._wort(x.z, x.t, x.plan[0], g.b < 340);
-    const W = Z.filter((x) => !TG && (x.ww = this._ww(x.z)));   // SEITE_KOMPAKT_V1: das Warmwasser steht zuerst, gleich unter der Akkukurve
+    const W = Z.filter((x) => (x.ww = TG ? (this._wwDing(x.z) ? {} : null) : this._ww(x.z)));   // SEITE_KOMPAKT_V1: das Warmwasser steht zuerst, gleich unter der Akkukurve
     for (const x of W) {
       if (W.length === 1) x.z = Object.assign({}, x.z, { name: "Warmwasser", geraetename: x.z.name });
-      if ((x.z.zustand === "ok" || x.z.zustand === "zeigt") && !x.z.wort) x.wort = this._wwWort(x, x.ww);
+      if (!TG && (x.z.zustand === "ok" || x.z.zustand === "zeigt") && !x.z.wort) x.wort = this._wwWort(x, x.ww);
     }
     if (W.length) Z.sort((a, b) => (b.ww ? 1 : 0) - (a.ww ? 1 : 0));
     const sc = systemcheck(this._hass), mel = melder(this._hass, EnergiesteuerungBaender._kacheln);
     if (unklar && !stumm) sc.unshift({ art: "hinsehen", text: "Die App nennt gerade keinen neuen Stand", folge: this._fehler || "" });
-    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, mel, veraltet, this._offen, this._mehr, this._legende, TG]);
+    const sig = JSON.stringify([Math.round(g.T0 / 60000), Math.round(g.T1 / 60000), Math.round(g.jetzt / 60000), g.l, g.r, g.b, Z.map((x) => [x.z, x.war, x.war.luecken, x.wort, x.voll, x.ww && x.ww.ab, x.war.kwh]), d && d.lage, d && d.plan, this._zeiger === null, this._fehler, this._vFehler, sc, mel, veraltet, this._offen, this._mehr, this._legende, TG, TG && this._stellt && [this._stellt.um, this._stellt.holt]]);
     if (sig === this._sig) return;
     this._sig = sig; this._wwk = null;
     const wurzel = this.shadowRoot, fk = wurzel.activeElement && wurzel.activeElement.getAttribute("data-k");
@@ -514,7 +575,8 @@ class EnergiesteuerungBaender extends HTMLElement {
     const ko = this._kopf(d, sc.concat(mel), veraltet), ruhig = /^(ok|zeigt)$/.test(ko.getAttribute("data-art"));   // SEITE_KOMPAKT_V1: ist nichts zu melden, steht der Satz schon in der Zeile ganz oben
     if (!ruhig || !d || g.eigen) k.appendChild(ko);
     if (d) {
-      const still = (x) => TG ? !!this._tagD && !!this._tagD.roh && !x.war.length && x.war.gemessen >= 0.9 : (x.z.zustand === "ok" || x.z.zustand === "zeigt" || x.z.zustand === "unklar") && !x.ww && (x.z.platz === "hausakku" ? !g.eigen && !x.plan.length : (KREIS[x.z.platz] && !x.plan.length) || (!x.war.length && !x.plan.length && (x.z.mess ? x.t === "" : true)));   // SEITE_KOMPAKT_V1: der Hausakku ohne Band steht bei den weiteren, seine Kurve ist direkt darueber
+      const weg = (x) => !!this._tagD.weg && x.war.kwh === undefined;
+      const still = (x) => TG ? !!this._tagD && !!this._tagD.roh && !x.war.length && (x.war.gemessen >= 0.9 || weg(x)) && !x.ww && !x.war.soc : (x.z.zustand === "ok" || x.z.zustand === "zeigt" || x.z.zustand === "unklar") && !x.ww && (x.z.platz === "hausakku" ? !g.eigen && !x.plan.length : (KREIS[x.z.platz] && !x.plan.length) || (!x.war.length && !x.plan.length && (x.z.mess ? x.t === "" : true)));   // SEITE_KOMPAKT_V1: der Hausakku ohne Band steht bei den weiteren, seine Kurve ist direkt darueber
       const vorn = Z.filter((x) => !still(x)), rest = Z.filter(still), feld = el("div", "b-feld");
       this._feld = feld;
       const sk = g.eigen ? this._skala(g) : this._leiste(g);
@@ -524,7 +586,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       for (const x of vorn) feld.append(...this._zeile(x, g));
       if (rest.length > 1) {
         const b = el("button", "b-zeile b-rest"); b.type = "button"; b.setAttribute("data-k", "mehr"); b.setAttribute("aria-expanded", String(this._mehr));
-        b.append(el("span", "b-rest-text", rest.length + " weitere Ger\u00e4te" + (TG ? ": an diesem Tag aus" : unklar ? "" : ": alles wie vorgesehen")), el("span", "b-pfeil", this._mehr ? "\u2303" : "\u2304"));
+        b.append(el("span", "b-rest-text", rest.length + " weitere Ger\u00e4te" + (TG ? (this._tagD.weg ? ": Zeiten nicht mehr aufgezeichnet" : ": an diesem Tag aus") : unklar ? "" : ": alles wie vorgesehen")), el("span", "b-pfeil", this._mehr ? "\u2303" : "\u2304"));
         b.addEventListener("click", () => { this._mehr = !this._mehr; this._zeichnen(); });
         feld.appendChild(b);
         if (this._mehr) for (const x of rest) feld.append(...this._zeile(x, g));
@@ -650,8 +712,9 @@ class EnergiesteuerungBaender extends HTMLElement {
     nm.append(this._punkt(z.zustand), nt);
     b.appendChild(nm);
     const kurve = z.platz === "hausakku";   // seinen Verlauf zeigt die Akku-Kurve im Diagramm; ein Band hat er nur, wenn das Laden aus dem Netz eingeplant ist
-    if (kurve && !plan.length) b.classList.add("b-kurz");
-    if (!kurve || plan.length) {
+    const ohne = !!(this._achse && this._achse.tag && this._tagD && this._tagD.roh) && !war.gemessen;   // RUECKBLICK_GANZ_V1: keine Zeiten, also auch kein leeres Band
+    if ((kurve && !plan.length) || ohne) b.classList.add("b-kurz");
+    if ((!kurve || plan.length) && !ohne) {
       const band = el("span", "b-band"), W = g.b - g.l - g.r;
       band.appendChild(el("span", "b-ruht"));
       const seg = (a, e, w, k) => {
@@ -686,16 +749,23 @@ class EnergiesteuerungBaender extends HTMLElement {
       box.appendChild(e);
     };
     box.setAttribute("data-rolle", "detail");
+    const ww = x.ww, WM = EnergiesteuerungBaender.wasser;   // SEITE_KOMPAKT_V1
     if (this._achse && this._achse.tag) {   // TAGE_BLAETTERN_V1
       const L = war.filter((w) => w[2] !== "zieht"), z5 = (w) => hm(w[0]) + "\u2013" + (w[1] >= g.T1 ? "24:00" : hm(w[1])), Q = L.length ? L : war;
-      r("An diesem Tag", wort, Q.length ? Q.slice(0, 12).map(z5).join(", ") + (Q.length > 12 ? " und " + (Q.length - 12) + " weitere Male" : "") : "");
+      const zeiten = (Q) => (Q.length ? Q.slice(0, 12).map(z5).join(", ") + (Q.length > 12 ? " und " + (Q.length - 12) + " weitere Male" : "") : ""), je = (k, t) => { const q = war.filter((w) => w[2] === k); return q.length ? t + zeiten(q) : ""; };
+      if (ww && war.punkte && WM) this._wwKurve(box, { g: ww, mess: war.punkte, war: L, plan: [], T0: g.T0, T1: g.T1, jetzt: g.T1, l: g.l, r: g.r, b: g.b, je: g.schmal ? 12 : 6 });
+      if (z.mess && z.mess.art === "akku") r("An diesem Tag", (war.soc ? "Ladestand " : "") + wort, je("laedt", "Geladen: "), je("versorgt", "Haus versorgt: "));
+      else r("An diesem Tag", wort, zeiten(Q));
+      const sp = this._achse.sperre;
+      if (z.platz === "hausakku" && (z.sw || []).length && this._tagD && this._tagD.roh && sp && sp !== "ganz") r("Gesperrt", "", sp === "unlesbar" ? "Gerade nicht lesbar." : sp === "teils" ? "Nur f\u00fcr einen Teil des Tages ist aufgezeichnet, wann der Akku gesperrt war." : "F\u00fcr diesen Tag ist nicht aufgezeichnet, wann der Akku gesperrt war.");
+      if (z.mess && !war.gemessen && this._tagD && this._tagD.weg) r("Hinweis", "", "So weit zur\u00fcck hebt Home Assistant nicht auf, wann das Ger\u00e4t lief.");
+      if (war.kwh !== undefined && war.gemessen) r("Strom", kwhWort(war.kwh));
+      if (z.sw && z.sw.length) r("Geregelt", "", ...this._geregelt(z, g));
       return box;
     }
-    const ww = x.ww, WM = EnergiesteuerungBaender.wasser;   // SEITE_KOMPAKT_V1
     if (ww) {
       const f = this._wwFuehler(z), R = (f && this._roh[f]) || [], inF = /F$/.test(this._einheit(f)), mess = R.map((v, i) => [this._T0 + (i + 0.5) * SLOT, inF ? (v - 32) / 1.8 : v]);
-      const s = WM.kurve({ g: ww, mess: mess, war: war.filter((w) => w[2] !== "zieht"), plan: plan, T0: g.T0, T1: g.T1, jetzt: j, l: g.l, r: g.r, b: g.b, je: g.schmal ? 12 : 6 });
-      if (s) { const h = el("div", "b-kurve"), w = el("div", "b-kwert"); h.append(w, s); box.appendChild(h); this._wwk = { s, w }; }   // WERT_ZUR_ZEIT_V1
+      this._wwKurve(box, { g: ww, mess: mess, war: war.filter((w) => w[2] !== "zieht"), plan: plan, T0: g.T0, T1: g.T1, jetzt: j, l: g.l, r: g.r, b: g.b, je: g.schmal ? 12 : 6 });
     }
     const vp = (z.vorplan || []).map((p) => [p[0] * 1000, p[1] * 1000]), fertig = war.filter((w) => !(t && w === war[war.length - 1] && j - w[1] < 2 * SLOT)), l = fertig[fertig.length - 1], L = z.letzte || [];
     if (l && z.platz !== "hausakku") {
@@ -748,6 +818,10 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (z.nur) box.appendChild(el("div", "b-fuss", "Die App zeigt gerade nur an: So w\u00fcrde sie das Ger\u00e4t steuern."));   // NUR_ZEIGEN_V1
     else if (z.zustand === "zeigt") box.appendChild(el("div", "b-fuss", "Dieses Ger\u00e4t steuert die App nicht, sie zeigt es nur."));
     return box;
+  }
+  _wwKurve(box, o) {
+    const s = EnergiesteuerungBaender.wasser.kurve(o);
+    if (s) { const h = el("div", "b-kurve"), w = el("div", "b-kwert"); h.append(w, s); box.appendChild(h); this._wwk = { s, w }; }   // WERT_ZUR_ZEIT_V1
   }
   _melden(d) {
     if (d.was === "info") { const ev = new Event("hass-more-info", { bubbles: true, composed: true }); ev.detail = { entityId: d.entity }; this.dispatchEvent(ev); return; }

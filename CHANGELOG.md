@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.65.0 (Integration) und 0.68.0 (App)
+
+- **R&uuml;ckblick zeigt alles:** An einem vergangenen Tag stehen unter dem Diagramm jetzt auch die Warmwasserkurve, die Ladest&auml;nde, der Stromverbrauch je Ger&auml;t und was die App geschaltet hat. Was nicht aufgezeichnet ist, steht so da.
+- **Warmwasser und Elektroheizung als eigene Kategorie:** Ihr Strom stand im Diagramm beim Haushalt oder bei den Ger&auml;ten. Jetzt hat er eigene Farben. Gerechnet war er richtig.
+- **Autos vorladen:** Die App rechnet mit den vorhergesagten Strompreisen, wie sie sind, und l&auml;dt auch dann vor, wenn der Vorteil klein ist.
+- **W&auml;rmepumpe in der Einrichtung:** Der Satz, bis zu welcher Temperatur sie den Puffer l&auml;dt, nennt jetzt das Ladeziel, das du angegeben hast.
+
 ## 1.64.0 (Integration) und 0.67.0 (App)
 
 - **Elektrische Heizungen im Plan des ganzen Hauses:** Infrarotheizung, Klimager&auml;t und Nachtspeicher werden jetzt zusammen mit Akku, Sonne, Warmwasser und Haushaltsger&auml;ten geplant statt vorab. Sie laufen dann, wann es f&uuml;r das ganze Haus am g&uuml;nstigsten ist, und es wird dabei nie k&auml;lter als bisher.
