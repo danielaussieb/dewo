@@ -12,7 +12,8 @@ Zeitzonen-Netzentgelt, falsche Zone), gibt es keine Vorhersage, der Plan wiederh
 Preis nach Uhrzeit (ZONEN_V1, basis/preis_quelle.py; zeitvariables Netzentgelt): die Fenster stehen am Preis-Sensor. Sie werden vor dem Umrechnen abgezogen und hinter den
 bekannten Preisen wieder dazugerechnet; ohne das passte keine Gerade.
 Laufender Vergleich (nachziehen): einmal je Tag wird fuer den ersten Tag ohne Preis beides festgehalten, Vorhersage und Wiederholung; ist der Preis da, zaehlt
-der mittlere Fehler je Stunde. Trifft die Vorhersage ueber die letzten TAGE Tage (ab MIN_TAGE) schlechter als die Wiederholung, gilt die Wiederholung, bis sich das dreht.
+der mittlere Fehler je Stunde. NUR_AUSFALL_V1 (30.12.2026): das ist nur noch eine Messung. Die Wiederholung gilt, wenn es keine Vorhersage gibt, nicht mehr, wenn sie einige Tage
+schlechter traf: drei Feiertage hatten ein Haus umgeschaltet, und schon am zweiten Tag hinter den bekannten Preisen liegt die Wiederholung im Jahresmittel weit daneben.
 Rein (kein Netz, keine Dateien, keine Uhr ausser Argument), nur Standardbibliothek. start.py holt und legt zustand() als Overlay EID ins Lesetor;
 Verteiler und zeitreihe.py lesen beide ueber lesen()."""
 import datetime as _dt
@@ -30,9 +31,8 @@ STUNDEN = 168
 VIERTEL_S = 900
 CT_MAX = 1000.0
 ALT_MAX_S = 26 * 3600        # aelter: das Wetter dahinter stimmt nicht mehr
-TAGE = 7
+TAGE = 7                     # so viele Tage zeigt der Vergleich
 NICHT_GENAU = 'Dein Strompreis folgt dem B\u00f6rsenpreis nicht genau genug'
-MIN_TAGE = 3
 A_VON, A_BIS = 0.9, 1.4      # Mehrwertsteuer und Verluste; ausserhalb ist es nicht derselbe Boersenpreis
 REST_CT = 0.5
 SPREIZUNG_CT = 1.0
@@ -244,16 +244,14 @@ def _datum(d):
 
 
 def urteil(stand):
-    """-> {'gilt', 'tage', 'fehler_prognose_ct', 'fehler_wiederholung_ct'}"""
+    """-> {'tage', 'fehler_prognose_ct', 'fehler_wiederholung_ct'}; nur zum Ansehen, schaltet nichts um (NUR_AUSFALL_V1)"""
     L = list(((stand or {}).get('tage') or {}).values())
     p, w = sum(x[0] for x in L), sum(x[1] for x in L)
-    return {'gilt': len(L) < MIN_TAGE or p <= w, 'tage': len(L), 'fehler_prognose_ct': round(p / len(L), 2) if L else None, 'fehler_wiederholung_ct': round(w / len(L), 2) if L else None}
+    return {'tage': len(L), 'fehler_prognose_ct': round(p / len(L), 2) if L else None, 'fehler_wiederholung_ct': round(w / len(L), 2) if L else None}
 
 
 def zustand(V, u, ur, abruf, jetzt, tz, grund=None):
     """-> Koerper fuer EID. state: 'gilt' oder 'wiederholung' (dann ohne reihe, mit grund)"""
-    if grund is None and not ur['gilt']:
-        grund = 'Die Vorhersage traf zuletzt schlechter als die Wiederholung (%s gegen %s ct)' % tuple(('%.2f' % ur[k]).replace('.', ',') for k in ('fehler_prognose_ct', 'fehler_wiederholung_ct'))
     if grund is None and not V:
         grund = 'keine Vorhersage hinter den bekannten Preisen'
     a = {'friendly_name': 'Strompreis-Vorhersage', 'reihe_einheit': 'ct/kWh', 'quelle': QUELLE, 'abruf': abruf, 'stand': jetzt.astimezone(tz).isoformat(timespec='seconds'),
@@ -356,12 +354,11 @@ def selbsttest():
         return st
     s1 = laufe(lambda i: 1.0)
     u1 = urteil(s1)
-    ck(u1['gilt'] and u1['tage'] == 7 and abs(u1['fehler_prognose_ct'] - 1.19) < 0.01 and u1['fehler_wiederholung_ct'] > 3.0 and len(s1['offen']) == 1, 'Vergleich: Vorhersage besser (%s)' % u1)
+    ck(u1['tage'] == 7 and abs(u1['fehler_prognose_ct'] - 1.19) < 0.01 and u1['fehler_wiederholung_ct'] > 3.0 and len(s1['offen']) == 1, 'Vergleich: Vorhersage besser (%s)' % u1)
     s2 = laufe(lambda i: 9.0)
     u2 = urteil(s2)
-    ck(not u2['gilt'] and zustand(V, u, u2, J.isoformat(), J, tz)['state'] == 'wiederholung' and 'schlechter' in zustand(V, u, u2, J.isoformat(), J, tz)['attributes']['grund'], 'schlechter -> Wiederholung')
-    ck(urteil(laufe(lambda i: 9.0, tage=3))['gilt'] and not urteil(laufe(lambda i: 9.0, tage=5))['gilt'], 'erst ab %d Tagen' % MIN_TAGE)
-    ck(urteil(laufe(lambda i: 0.0 if i > 4 else 9.0, tage=14))['gilt'], 'und zurueck, wenn sie wieder trifft')
+    z2 = zustand(V, u, u2, J.isoformat(), J, tz)
+    ck(u2['fehler_prognose_ct'] > u2['fehler_wiederholung_ct'] and z2['state'] == 'gilt' and lesen(z2, J) == V and z2['attributes']['vergleich'] == u2, 'NUR_AUSFALL_V1: traf sie schlechter, gilt sie trotzdem, der Vergleich bleibt sichtbar')
     ck(nachziehen(s2, 'AT', {}, {}, tz) == {'kennung': 'AT', 'offen': {}, 'tage': {}}, 'andere Zone -> von vorn')
     # Funde des Zweitpruefers 22.12.2026
     ab = J.replace(hour=11, minute=57).timestamp()
@@ -380,7 +377,7 @@ def selbsttest():
     g_ = nachziehen(nachziehen(None, 'DE', Eh, {s: w + 25 for s, w in V1.items()}, tz, ab), 'DE', E, V, tz, ab)
     ck(nachziehen(g_, 'DE', Eh, V1, tz, ab)['tage'] == g_['tage'] and list(nachziehen(g_, 'DE', Eh, V1, tz, ab)['offen']) == list(g_['offen']), 'ein gewerteter Tag wird nicht neu angelegt')
     for k_ in ({'offen': {'x': {}}}, {'offen': [1]}, {'tage': {'2026-12-20': [None, 1]}}, {'offen': {'2026-12-23': {}}}, {'tage': 3}):
-        ck(urteil(nachziehen(dict({'kennung': 'DE'}, **k_), 'DE', E, V, tz, ab))['gilt'], 'kaputter Vergleich %s' % k_)
+        ck(urteil(nachziehen(dict({'kennung': 'DE'}, **k_), 'DE', E, V, tz, ab))['tage'] <= 1, 'kaputter Vergleich %s' % k_)
     ck(urteil(laufe(lambda i: 1.0, aus=(3, 4)))['tage'] >= 4 and len(laufe(lambda i: 1.0, aus=(3, 4))['offen']) == 1, 'Tage ohne App zaehlen nicht')
     # ZONEN_V1
     Z3 = [{'von': '16:45', 'bis': '20:15', 'ct': 3.6}, {'von': '23:45', 'bis': '04:45', 'ct': -5.87}]

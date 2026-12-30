@@ -2177,6 +2177,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   // ---- PREIS_FARBE_V1: Preis als Linie auf einem Band, gruen (billig) -> rot (teuer), Rang im gezeigten Fenster (Messung und Plan gemeinsam) ----
   // PREIS_GESCHAETZT_V1: hinter dem letzten Boersenpreis rechnet der Plan mit einer Annahme -- blass und als "geschaetzt" beschriftet.
   _preisAb() { const v = this._planOk() ? Number(this._plan.preis_geschaetzt_ab) : NaN; return isFinite(v) && v > 0 ? v * 1000 : Infinity; }
+  // PREIS_ART_V1: Vorhersage, oder mangels Vorhersage die Preise des letzten bekannten Tages; eine aeltere App nennt es nicht
+  _preisArt(t) { const w = this._plan.preis_wiederholt; return !Array.isArray(w) ? "gesch\u00e4tzt" : w.some((x) => t >= x[0] * 1000 && t < x[1] * 1000) ? "wie am Vortag" : "Vorhersage"; }
   _preisFarbe(g, text) {
     const sp = g.spuren.preis;
     const r = this._reihen.find((x) => x.def.name === "preis" && x.def.spur === "preis");
@@ -2222,9 +2224,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     marke(hoch);
     if (hoch[2] - tief[2] >= 1) marke(tief);
     if (ge < g.T1) {   // an den Anfang des geschaetzten Teils, sonst daneben; ist kein Platz, sagt es die Zeile darueber
-      const xg = Math.max(this._x(ge), this._x(this._jetzt)) + 4, b = 49, frei = (x) => x + b <= g.W - g.R && !voll.some((m) => x < m[1] && x + b > m[0] && Math.abs(m[2] - sp.y0 - 11) < 12);
-      const x = [xg].concat(voll.map((m) => m[1] + 3)).filter((x) => x >= xg).find(frei);
-      if (x !== undefined) text(x, sp.y0 + 11, "gesch\u00e4tzt", "tk", null, "preis-geschaetzt");
+      const xg = Math.max(this._x(ge), this._x(this._jetzt)) + 4, frei = (x, b) => x + b <= g.W - g.R && !voll.some((m) => x < m[1] && x + b > m[0] && Math.abs(m[2] - sp.y0 - 11) < 12), art = this._preisArt(ge);
+      for (const [wort, b] of ({ "Vorhersage": [["Vorhersage", 57]], "wie am Vortag": [["wie am Vortag", 71], ["Vortag", 36]] })[art] || [[art, 49]]) {   // [Wort, Breite]; am Handy das kurze
+        const x = [xg].concat(voll.map((m) => m[1] + 3)).find((x) => x >= xg && frei(x, b));
+        if (x !== undefined) { text(x, sp.y0 + 11, wort, "tk", null, "preis-geschaetzt"); break; }
+      }
     }
     return '<g class="preisfarbe" pointer-events="none">' + s + '<path data-reihe="preis"' + (r.haupt ? ' data-haupt="' + esc(r.haupt) + '"' : "") + ' fill="none" stroke="#4a5560" stroke-width="1.6" d="' + linie + '"/></g>';
   }
@@ -2394,7 +2398,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const ct = zk("preis");
     if (hat("preis")) {
       const u = isFinite(ct) && this._preisRang ? this._preisRang(ct) : NaN;
-      if (isFinite(ct)) out.strom.push(["Strompreis", zahlText(ct, 0) + " ct", plan && t >= this._preisAb() ? "gesch\u00e4tzt" : isFinite(u) ? (u < 1 / 3 ? "g\u00fcnstig" : u > 2 / 3 ? "teuer" : "mittel") : "", "preis"]);
+      if (isFinite(ct)) out.strom.push(["Strompreis", zahlText(ct, 0) + " ct", plan && t >= this._preisAb() ? this._preisArt(t) : isFinite(u) ? (u < 1 / 3 ? "g\u00fcnstig" : u > 2 / 3 ? "teuer" : "mittel") : "", "preis"]);
       else leer("strom", "Strompreis", "preis");
     }
     const zustand = (n) => {   // dasselbe Wort wie das Band

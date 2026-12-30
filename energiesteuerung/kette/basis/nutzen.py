@@ -73,6 +73,7 @@ SPEIST_KWH = 0.5      # so viel an einem Tag, an zwei Tagen: das Haus speist ein
 ABR_VIERTEL = 6       # so viele Viertelstunden am Tag, in denen das Haus tags bei Sonne weder kauft noch einspeist und der Akku voll ist: die Anlage regelt ab
 DECKEL_KWH = 0.4      # ueberschreitet die Einspeisung das nie (1,6 kW je Viertelstunde) und steht sie an zwei Tagen DECKEL_VIERTEL Viertelstunden lang an ihrem Hoechstwert:
 DECKEL_VIERTEL = 12   # die Anlage darf kaum einspeisen, der Vergleich waere geschoent. Bei klarem Himmel steht eine Anlage hoechstens 9 so nah am Hoechstwert
+OHNE_STROM_PCT = 5.0  # SPRUNG_V1: so viele Prozentpunkte in einer Viertelstunde ohne den Strom dazu sind keine Verluste mehr
 KW_MIN = 3.0          # ohne Angabe: so viel schafft ein Hausakku mindestens
 # So weit kann die Rechnung danebenliegen (BAU_2026-12-92, acht simulierte Haeuser, die wirklich ohne Steuerung liefen, und die Haeuser des Zweitpruefers). Streuung je Tag, die
 # sich im Mittel aufhebt: wp_kwh in EUR je kWh der Waermepumpe, akku_tag in EUR. Was sich nicht aufhebt: akku_fest in EUR je Tag (Verluste, die die Angabe nicht nennt), wr: so weit
@@ -176,7 +177,7 @@ def angaben(kennwert, heim):
         except Exception:   # noqa: BLE001 -- eine kaputte Angabe zaehlt wie keine
             return None
     eta = kw('wirkungsgrad_pct')
-    return {'kap_kwh': kw('kap_kwh') or kap_lesen(heim), 'eta': eta and eta / 100.0, 'lade_kw': kw('lade_kw'), 'entlade_kw': kw('entlade_kw'), 'min_pct': kw('floor_pct')}
+    return {'kap_kwh': kw('kap_kwh') or kap_lesen(heim), 'eta': eta and eta / 100.0, 'lade_kw': kw('lade_kw'), 'entlade_kw': kw('entlade_kw'), 'min_pct': kw('floor_pct'), 'max_pct': kw('ladegrenze_pct')}
 
 
 def kap_lesen(heim):
@@ -213,6 +214,12 @@ def _boden(T, angabe):
     sagt nichts: das kann die App gewesen sein."""
     S = sorted(z['soc'] for d in T for z in T[d] if z['soc'] is not None)
     return min([BODEN_PCT if angabe is None else angabe] + S[int(0.01 * len(S)):][:1])
+
+
+def _voll(T, angabe):
+    """AKKU_LADEGRENZE_V1: so voll wird der Hausakku ohne die App, in Prozent: die Ladegrenze, die der Standort angibt, sonst 100. War er schon oft hoeher, gilt das (wie _boden)."""
+    S = sorted(z['soc'] for d in T for z in T[d] if z['soc'] is not None)
+    return 100.0 if angabe is None else min(100.0, max([angabe] + S[-1 - int(0.01 * len(S)):][:1]))
 
 
 def _platz(z):
@@ -271,8 +278,8 @@ def _spanne(F, eta):
 def kennlinie(T, akku=None):
     """Der Hausakku, wie die Zaehler ihn zeigen -> {rein, raus (kWh am Zaehler je Prozentpunkt beim Laden und Entladen), min_pct, lade, entlade (kWh je Viertelstunde),
     folgt (Regelfehler: Bezug und Einspeisung, waehrend er das Haus versorgt bzw. laedt), gemessen} oder None ohne Hausakku. akku: Angaben des Standorts
-    {kap_kwh, eta, lade_kw, entlade_kw, min_pct}, alle duerfen fehlen. Sie gelten, solange die Messung nicht reicht; min_pct siehe _boden."""
-    A = {k: _z((akku or {}).get(k)) for k in ('kap_kwh', 'eta', 'lade_kw', 'entlade_kw', 'min_pct')}
+    {kap_kwh, eta, lade_kw, entlade_kw, min_pct, max_pct (AKKU_LADEGRENZE_V1)}, alle duerfen fehlen. Sie gelten, solange die Messung nicht reicht; min_pct siehe _boden."""
+    A = {k: _z((akku or {}).get(k)) for k in ('kap_kwh', 'eta', 'lade_kw', 'entlade_kw', 'min_pct', 'max_pct')}
     lv, ev = [], []
     for d in T:
         for z in T[d]:
@@ -296,7 +303,7 @@ def kennlinie(T, akku=None):
         r, eta = A['kap_kwh'] / 100.0, eta0
     hoechst = lambda L, kw: max([x[2] for x in L] + [(kw if kw else KW_MIN) / 4.0])
     folgt = lambda L: tuple(_mitte([x[i] for x in L if max(x[0], x[1]) <= FOLGT_MAX]) for i in (0, 1))   # nur, waehrend er wirklich folgt
-    return {'rein': r, 'raus': r * eta, 'min_pct': _boden(T, A['min_pct']), 'lade': hoechst(lv, A['lade_kw']), 'entlade': hoechst(ev, A['entlade_kw']),
+    return {'rein': r, 'raus': r * eta, 'min_pct': _boden(T, A['min_pct']), 'max_pct': _voll(T, A['max_pct']), 'lade': hoechst(lv, A['lade_kw']), 'entlade': hoechst(ev, A['entlade_kw']),
             'folgt': (folgt(ev), folgt(lv)), 'gemessen': gemessen}
 
 
@@ -317,7 +324,7 @@ def _selbst(n, s, K):
         return max(0.0, n), max(0.0, -n), 0.0
     f = K['folgt'][1 if n < 0 else 0]
     l = (f[0] - f[1] - n) / WR
-    kann = min(K['lade'], max(0.0, 100.0 - s) * K['rein']) if n < 0 else min(K['entlade'], max(0.0, s - K['min_pct']) * K['raus'])
+    kann = min(K['lade'], max(0.0, K.get('max_pct', 100.0) - s) * K['rein']) if n < 0 else min(K['entlade'], max(0.0, s - K['min_pct']) * K['raus'])
     if abs(n) > 0.05 and l * n < 0 and abs(l) <= kann:
         return f[0], f[1], l
     l = -math.copysign(min(abs(n) / WR, kann), n)
@@ -336,8 +343,14 @@ def lagern(L, x, ct):
 def _luecke(s, d, K, ct, p):
     """LUECKE_V1: in einer Messluecke fiel der echte Akku um -d Prozentpunkte, der gedachte (Ladestand s) hat nicht so viel darin -> EUR, die der Rest aus dem Netz gekostet haette. ct: Preis der
     Viertelstunde oder None, p: mittlerer Preis des Tages in EUR. Was er mehr darin hat, zaehlt nicht: das ginge nur zugunsten der App."""
-    fehlt = min(s, K['min_pct']) - (s + d) - K.get('ruhe', 0.0)
+    fehlt = min(s, K['min_pct']) - (s + d)
     return max(0.0, fehlt) * K['raus'] * WR * (p if ct is None else ct / 100.0)
+
+
+def _sprung(z, d, K):
+    """SPRUNG_V1: d: so viele Prozentpunkte bewegte sich der Ladestand des echten Akkus, ohne dass die gemessenen Fluesse der Viertelstunde z es erklaeren. Ist das ein Sprung (der Akku hat seinen Ladestand
+    neu bestimmt, oft wenn er voll wird, oder seine Messwerte standen still und kommen jetzt nach), und nicht das, was Verluste und eine ungenaue Groesse ausmachen?"""
+    return abs(d) > max(OHNE_STROM_PCT, 0.5 * max(z['laden'] / K['rein'], z['entladen'] / K['raus']))
 
 
 def _tag(Z, G, K, s, v, loch, W, weg=None, mehr=(), p=0.0):
@@ -347,24 +360,24 @@ def _tag(Z, G, K, s, v, loch, W, weg=None, mehr=(), p=0.0):
     (Bezug, Einspeisung, kWh in den Akku, davon aus dem Netz, kWh heraus, Ladestand danach): der Akku nach Auftraegen (basis/mitapp.py) statt wie von Werk aus; None: von Werk aus.
     mehr: [_Mehr] was Haushaltsgeraete und Autos ohne die App anders genommen haetten, p: mittlerer Preis des Tages in EUR, soviel ist Strom im Hausakku wert."""
     eur, um = 0.0, 0.0
-    mit = lambda s, d: max(min(s, K['min_pct']), min(100.0, s + d))   # ungemessen hat sich der echte Akku um d bewegt: der gedachte geht mit
+    mit = lambda s, d, c: max(min(s, K['min_pct']), min(100.0 if weg is None else max(K.get('max_pct', 100.0), s, c), s + d))   # ungemessen hat sich der echte Akku um d auf c bewegt: der gedachte geht mit, nicht ueber die Ladegrenze
     for i, z in enumerate(Z):
         if i not in G:
             loch = True
             if K and z['soc'] is not None:
                 if weg is not None:
                     eur += _luecke(s, z['soc'] - v, K, z['preis_ct'], p)
-                s, v = mit(s, z['soc'] - v), z['soc']
+                s, v = mit(s, z['soc'] - v, z['soc']), z['soc']
             continue
         if K and z['soc'] is not None:
             d = z['soc'] - v - z['laden'] / K['rein'] + z['entladen'] / K['raus']
-            if loch and abs(d) > 1.5:   # waehrend der Luecke stand auch der Ladestand still und springt jetzt
-                if weg is not None:
+            if loch and abs(d) > 1.5 if weg is None else d < 0.0 and (loch and d < -1.5 or _sprung(z, d, K)):   # waehrend der Luecke stand auch der Ladestand still und springt jetzt: der gedachte geht mit. Mit weg auch ohne Luecke, nach oben: Tageslauf.mitgehen.
+                if weg is not None:   # Ohne weg zaehlt ein Sprung nach oben nicht: das Weglaufen davor geht der gedachte dort auch nicht mit
                     eur += _luecke(s, d, K, z['preis_ct'], p)
-                s = mit(s, d)
+                s = mit(s, d, z['soc'])
             v, loch = z['soc'], False
         elif K and weg is not None:   # was er hier gemessen lud und abgab, ist kein Sprung (LUECKE_V1)
-            v += z['laden'] / K['rein'] - z['entladen'] / K['raus'] - (K.get('ruhe', 0.0) if max(z['laden'], z['entladen']) < 0.002 else 0.0)
+            v += z['laden'] / K['rein'] - z['entladen'] / K['raus']
         n = ohne_akku(z, K) + (W[i] - z['wp'] if W else 0.0)
         for m in mehr:   # GESTELLT_V1
             x = m.jetzt(i)
@@ -749,6 +762,9 @@ def selbsttest():
     sonnig = lambda h: 0.45 if 9 <= h < 15 else 0.0
     Z = welt(12, 'A', pr, regel=nacht, sonne=sonnig)
     K = kennlinie(ordnen(Z)); ck(K['min_pct'] == BODEN_PCT and kennlinie(ordnen(Z), {'min_pct': 20})['min_pct'] == 20, 'der tiefste Stand eines gestellten Akkus ist nicht der Boden des Geraets; die Angabe gilt', K)
+    f_ = max(z['soc'] for z in Z if z['soc']); Zl = [dict(z, soc=z['soc'] and z['soc'] * 0.8) for z in Z]; Kl = kennlinie(ordnen(Zl), {'max_pct': 90})
+    ck(K['max_pct'] == 100.0 and Kl['max_pct'] == 90.0 and _selbst(-0.5, 95.0, Kl)[2] == 0.0 < _selbst(-0.5, 95.0, K)[2], 'AKKU_LADEGRENZE_V1: der gedachte Akku laedt hoechstens bis zur Angabe', Kl['max_pct'])
+    ck(f_ > 70.0 and kennlinie(ordnen(Z), {'max_pct': 60})['max_pct'] > f_ - 5.0, '... war der echte oft voller als die Angabe, gilt, was war', (f_, kennlinie(ordnen(Z), {'max_pct': 60})['max_pct']))
     ck(kennlinie(ordnen([dict(z, soc=z['soc'] - 9.0) for z in Z if z['soc']]), {'min_pct': 45})['min_pct'] < 37.0, 'war er schon einmal tiefer als die Angabe, gilt das', min(z['soc'] for z in Z))
     K = kennlinie(ordnen(welt(12, 'A', pr, regel=lambda h, n_, s_: 0.6 if h < 6 else -n_, sonne=lambda h: 0.0)), {'kap_kwh': 10})
     ck(K['folgt'][1] == (0.0, 0.0), 'aus dem Netz laden ist kein Regelfehler', K['folgt'])
@@ -988,7 +1004,7 @@ def selbsttest():
         kw = {'kap_kwh': None, 'wirkungsgrad_pct': 90.0, 'floor_pct': 12.0, 'lade_kw': 5.0}
         with open(os.path.join(td, KAP_REL), 'w') as f:
             f.write('{"parameter": {"entlade_faktor": {"kap_kwh": 19.68}}}')
-        ck(angaben(lambda p, k: kw[k], td) == {'kap_kwh': 19.68, 'eta': 0.9, 'lade_kw': 5.0, 'entlade_kw': None, 'min_pct': 12.0}, 'Angaben zum Hausakku: was fehlt oder nicht zu lesen ist, ist None', angaben(lambda p, k: kw[k], td))
+        ck(angaben(lambda p, k: kw[k], td) == {'kap_kwh': 19.68, 'eta': 0.9, 'lade_kw': 5.0, 'entlade_kw': None, 'min_pct': 12.0, 'max_pct': None}, 'Angaben zum Hausakku: was fehlt oder nicht zu lesen ist, ist None', angaben(lambda p, k: kw[k], td))
         # AUTARK_V1
         au = lambda Z, heute=None: autark(ordnen(Z), heute or D0 + dt.timedelta(days=len(Z) // 96))
         pv = lambda q: 0.5 if 10 <= q / 4.0 % 24 < 14 else 0.0

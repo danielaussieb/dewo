@@ -37,8 +37,8 @@ Die App holt Wetter und Strompreise, und nur, wenn dein Zuhause sie braucht. Dei
 - **Preisvorhersage** von [EPEX Predictor](https://github.com/b3nn0/epexpredictor): nur bei einem dynamischen Tarif. Die B&ouml;rse nennt die Preise nur bis morgen; f&uuml;r die Tage
   danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
   fr&uuml;hestens nach einer halben Stunde.
-  Die App vergleicht jeden Tag die Vorhersage mit den echten Preisen. Trifft sie &uuml;ber mehrere Tage schlechter als &bdquo;so wie am letzten bekannten Tag&ldquo; oder f&auml;llt der
-  Dienst l&auml;nger als 26 Stunden aus, plant die App mit dem letzten bekannten Tag. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ziele des Hauses&ldquo;.
+  Nur wenn es keine Vorhersage gibt, zum Beispiel weil der Dienst l&auml;nger als 26 Stunden ausf&auml;llt, plant die App mit den Preisen des letzten bekannten Tages. Im Diagramm steht am Strompreis, was gerade gilt:
+  &bdquo;Vorhersage&ldquo; oder &bdquo;wie am Vortag&ldquo;. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ziele des Hauses&ldquo;.
   Bei einem festen Tarif holt die App keine Vorhersage. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
   nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
 

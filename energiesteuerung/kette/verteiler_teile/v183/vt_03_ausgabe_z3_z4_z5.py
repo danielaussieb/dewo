@@ -427,7 +427,7 @@ def mitte_tief(o):
 def mitte_merken(E, jetzt, wunsch, ordner):
     """AKKU_MITTE_V1: schreibt Ladeziel und "zuletzt voll"; hoeher gilt sofort, tiefer erst nach MITTE_SENKEN_MIN"""
     m = mitte_merker_lesen(ordner); alt = m.get('ziel'); j = iso(jetzt)
-    voll = float(E['soc_pct']) >= min(MITTE_VOLL_PCT, float(E.get('mitte_grenze', 100.0)) - 2.0)
+    voll = float(E['soc_pct']) >= min(MITTE_VOLL_PCT, float(E.get('mitte_grenze', akku_oben(E))) - 2.0)
     neu = {'stand': j, 'voll': j if voll or not -5.0 <= _mitte_alter_min(m.get('voll'), jetzt) < float('inf') else m['voll'], 'ziel': wunsch, 'wunsch': wunsch}
     if alt in STARK_STUFEN + Z4_STUFEN and _mitte_alter_min(m.get('stand'), jetzt) <= MITTE_FRISCH_MIN and wunsch < alt:
         seit = m.get('tiefer_seit') or j
@@ -477,6 +477,11 @@ def z4_waerme(E, wunsch, sw, stufen=None):
     except Exception as e_:
         return wunsch, {'fehler': ('FEHLER: %s' % e_)[:100]}
 
+def akku_oben(E, s=100.0):
+    """AKKU_LADEGRENZE_V1: die Stufe s, hoechstens die Ladegrenze, die der Standort angibt (Prozent)"""
+    return float(s) if E.get('akku_grenze') is None else min(float(s), E['akku_grenze'])
+
+
 def z4_ohne_akku(E):
     """ohne Hausakku aendert der Deckel am Plan nichts"""
     return 'kap_kwh' in E and kap_plan(E) <= 0.0
@@ -496,7 +501,7 @@ def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None, stufen=None):
         for s_ in stufen or Z4_STUFEN:
             if s_ < wunsch:
                 continue
-            o = plane_(dict(E, deckel_pct=float(s_), **ez), jetzt) if o is None or not z4_ohne_akku(E) else o
+            o = plane_(dict(E, deckel_pct=akku_oben(E, s_), **ez), jetzt) if o is None or not z4_ohne_akku(E) else o
             eur10[s_] = round(sum(o['R']['netz'][i] * o['preis'][i] / 100.0 for i in range(len(o['R']['netz']))), 3)
             kosten[s_] = round(max(0.0, ein[s_] - ein[wunsch]) * je_kwh, 3)
         best = min(eur10, key=lambda s_: (round(Z4_P10_GEWICHT * eur10[s_] + kosten[s_], 4), s_))
@@ -509,7 +514,7 @@ def z4_morgen(o, E, ist, jetzt):
     """-> dict voll/max_kwh/ziel_kwh/ueber_kwh/hart_pct/n. Wirft bei unvollstaendigem Folgetag."""
     R = o['R']; q = o['q']; kap = kap_plan(E); eta = E['eta']
     hart = E.get('haus_floor_pct') or P['haus_floor_hw_pct']
-    ziel = kap * (100.0 - hart) / 100.0
+    ziel = kap * (akku_oben(E) - hart) / 100.0
     p_ = P['akku_p_max_kw'] * DT_H; e_ = P['akku_entlade_max_kw'] * DT_H
     morgen = (jetzt.astimezone(TZ) + dt.timedelta(days=1)).date()
     x = 0.0; mx = 0.0; ueber = 0.0; n = 0
@@ -527,7 +532,7 @@ def z4_morgen(o, E, ist, jetzt):
         mx = max(mx, x)
     if n < 90:
         raise ValueError('Folgetag nur %d Viertel im Plan' % n)
-    luft = Z4_MORGEN_LUFT_KWH if ist >= 100 else 0.0
+    luft = Z4_MORGEN_LUFT_KWH if ist >= int(round(akku_oben(E))) else 0.0
     return {'voll': bool(mx >= ziel - 1e-6 and ueber >= luft), 'max_kwh': round(mx, 1), 'ziel_kwh': round(ziel, 1),
             'ueber_kwh': round(ueber, 1), 'hart_pct': hart, 'n': n}
 
@@ -565,7 +570,7 @@ def z4_deckel(E, jetzt, outdir, schreiben):
 
         def rechne(s):
             nonlocal o100, o
-            o = plane(dict(E, deckel_pct=float(s), **ez), jetzt) if o is None or not leer else o
+            o = plane(dict(E, deckel_pct=akku_oben(E, s), **ez), jetzt) if o is None or not leer else o
             k[s] = round(sum(o['R']['netz']), 2)
             hz[s] = round(sum(o['R']['holz']), 2)   # V56 Z4_HOLZ_V1
             ein[s] = sum(o['R']['akku_ein'])   # Z4_VERSICHERUNG_V1: was die Stufe im vorsichtigen Plan mehr laedt
@@ -634,7 +639,12 @@ def z4_deckel(E, jetzt, outdir, schreiben):
                 grund = 'Ladeziel 100 %%: einmal im Monat ganz voll, damit die Anzeige des Ladestands stimmt (zuletzt vor %d Tagen)' % (_voll // 1440)
             elif wunsch in mst:
                 grund = 'Ladeziel %d %%: morgen%s f\u00fcllt die Sonne ihn wieder, und so altert er langsamer' % (wunsch, ' und \u00fcbermorgen' if zwei else '')
-        a.update({'deckel_wunsch': wunsch, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in stufen},
+        zeig = int(round(akku_oben(E, wunsch)))   # AKKU_LADEGRENZE_V1: genannt wird, was er erreichen kann; der Merker behaelt die Stufe
+        if zeig != wunsch:
+            grund = grund.replace('Ladeziel %d %%' % wunsch, 'Ladeziel %d %%' % zeig).replace('-> %d (hoeher' % wunsch, '-> %d (hoeher' % zeig).replace('ganz voll', 'bis zur Ladegrenze voll')
+        if akku_oben(E, stufe_k) != stufe_k:
+            grund = grund.replace(' -- nach Netzbezug allein waeren %d %% genug' % stufe_k, '')
+        a.update({'deckel_wunsch': zeig, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in stufen},
                   'deckel_holz': {str(s): hz[s] for s in stufen},   # V56 Z4_HOLZ_V1
                   'deckel_grund': grund if 'hausakku' not in (E.get('dinge_null') or ()) else 'kein Akku', 'deckel_morgen': mg})   # GRUND_OHNE_GERAET_V1 (V156)
         if akku_nicht_stellen(E):   # AKKU_BLIND_V1: ohne Ladestand rechnet niemand ein Ladeziel aus -- es bleibt, wie es ist; auch keine Zeile in z4_deckel.csv
@@ -651,7 +661,7 @@ def z4_deckel(E, jetzt, outdir, schreiben):
                 if neu: w.writerow(Z4_KOPF)
                 w.writerow([iso(jetzt), ist, wunsch] + [k[s] for s in Z4_STUFEN])
         if akku_nicht_stellen(E): return a, 'Deckel bleibt %s (%s)' % ('--' if ist is None else ist, AKKU_BLIND_KURZ)   # AKKU_BLIND_V1
-        return a, 'Deckel Wunsch %d / ist %d%s' % (wunsch, ist, '' if wunsch == ist else ' -- ABWEICHUNG')
+        return a, 'Deckel Wunsch %d / ist %d%s' % (zeig, ist, '' if zeig == ist else ' -- ABWEICHUNG')
     except Exception as e:
         a['z4_status'] = ('FEHLER: %s' % e)[:200]
         return a, a['z4_status']

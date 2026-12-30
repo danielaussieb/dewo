@@ -40,7 +40,7 @@ from basis import nutzen as NZ   # noqa: E402
 from basis import warmwasser as WW   # noqa: E402
 
 FASSUNG = 'MIT_APP_V1'
-RECHNUNG = 3          # hochzaehlen, wenn anders gerechnet wird: dann rechnet der Lauf neu, wovon es noch Rohwerte und Mitschnitte gibt
+RECHNUNG = 4          # hochzaehlen, wenn anders gerechnet wird: dann rechnet der Lauf neu, wovon es noch Rohwerte und Mitschnitte gibt
 TAG_REL = os.path.join('modell', 'mitapp.json')          # die Tage, geht mit ins Kettenheim
 STAND_REL = os.path.join('modell', 'mitapp_stand.json')   # wo der naechste Lauf weitermacht, bleibt beim Lernkern
 GERAETE_REL = os.path.join('modell', 'geraete.csv')   # Strom und Temperatur je Viertelstunde (modell.py)
@@ -63,7 +63,7 @@ BODEN_PLAN_PCT = 15.0  # so weit leert der Plan einen Hausakku ohne eingetragene
 RAND_PCT = 1.0        # so nah an seinem Boden oder an 100 Prozent ist der gedachte Akku leer oder voll
 ZEILE_KWH, ZEILE_LOCH_S, ZEILE_EUR, ZEILEN_MAX = 0.01, 1800, 0.05, 4   # zeilen(): ab so viel kWh je Viertelstunde macht der Akku etwas anders, so lange Pausen bleiben eine Zeile, kleinere Betraege stehen zusammen
 UNSICHER = {'fest': 0.10, 'tag': 0.03, 'wr': 0.05, 'grenze': 0.25, 'boden': 0.02, 'wasser': 0.25, 'auto': 0.08, 'rest': 1.0}   # EUR je Zeitraum, EUR je Tag, Anteil fuer den Wirkungsgrad des Wechselrichters, Anteil des Unterschieds unter einer Leistungsgrenze, EUR je Tag ohne Angabe der Untergrenze, Anteil dessen, was Warmwasser und Autos anders kosteten, und was das, was am Ende noch darin steckt, spaeter mehr oder weniger erspart, als es gekostet hat
-RUHE_AM_STUECK, RUHE_KWH, RUHE_N, RUHE_MAX = 8, 0.002, 40, 0.3   # STEHVERLUST_V1: darunter steht der Akku in dieser Viertelstunde, so viele davon braucht die Messung, mehr verliert keiner im Stehen (Prozentpunkte je Viertelstunde)
+RUHE_KWH, VOLL_PCT = 0.002, 99.0   # MITGEHEN_V1: darunter steht der Akku in dieser Viertelstunde . ab da hat er seinen Ladestand neu bestimmt
 SELBST = 0.5           # so viel von dem, was ein von selbst laufender Akku in einer Viertelstunde getan haette, muss der echte getan haben, damit er als von selbst laufend gilt
 WECHSEL = (0.15, 0.6)  # so viel laedt er hoechstens nebenbei, waehrend das Haus ueber die Viertelstunde mehr braucht, als die Sonne gibt: kWh und Anteil der Sonne
 NAH = (0.15, 0.005)    # so nah (Anteil, kWh) muessen sich zwei Viertelstunden sein, damit der gedachte Akku dasselbe tat wie der echte
@@ -147,10 +147,14 @@ class Planer:
             i, x = str(d['id']), stand[str(d['id'])]
             M[i] = dict(M[i], **(merk.get(i) or {}))   # der eigene Lauf gegen Legionellen, die eigene letzte Handlung
             M[i].update(t_c=x['t'], heizt=x['heizt'], zapf_fest=ein['m'][i]['zapf_fest'])
-            if WW.temperatur(Z, d['fuehler'], jetzt.timestamp()) is None:
+            try:
+                da = WW.messwert(WW.einsetzen(d, Z), Z, jetzt, M[i])[0]
+            except (KeyError, ValueError):   # ohne Wunschtemperatur meldet es rechnen()
+                da = WW.temperatur(Z, d['fuehler'], jetzt.timestamp())
+            if da is None:
                 continue   # damals stumm: das waere er auch fuer den gedachten Speicher
             M[i]['t_mess'] = x['t']
-            Z[d['fuehler']].update(state=str(x['t']), attributes={'unit_of_measurement': '\u00b0C'})
+            Z[d['fuehler']].update(state=str(x['t']), attributes={'unit_of_measurement': '\u00b0C'}, last_reported=jetzt.isoformat())   # der gedachte Speicher hat seinen eigenen Wert, von jetzt (FUEHLER_RUHIG_V1)
             V[d['fuehler']] = [(dt.datetime.fromtimestamp(t, jetzt.tzinfo), str(v)) for t, v in x['verlauf']]
             for j, e in enumerate(d['messung']):
                 Z[e] = dict(Z.get(e) or {}, state=str(0.0 if j else x['kw'] * 1000.0), attributes={'unit_of_measurement': 'W'})
@@ -322,7 +326,7 @@ def schritt(n, s, K, auftrag, h):
     """Ein Stueck Zeit. n: kWh am Netzzaehler ohne Akku (negativ: Ueberschuss), s: Ladestand in Prozent, K: nutzen.kennlinie, auftrag: {'halt', 'netz', 'lade'} (W, None: frei),
     h: Dauer in Viertelstunden -> (Bezug, Einspeisung, kWh in den Akku, davon aus dem Netz, kWh heraus, Ladestand danach). Verluste wie in nutzen.ohne_akku. Rein."""
     WR = NZ.WR
-    rein, raus = min(K['lade'] * h, max(0.0, 100.0 - s) * K['rein']), min(K['entlade'] * h, max(0.0, s - K['min_pct']) * K['raus'])
+    rein, raus = min(K['lade'] * h, max(0.0, K.get('max_pct', 100.0) - s) * K['rein']), min(K['entlade'] * h, max(0.0, s - K['min_pct']) * K['raus'])
     l = netz = ab = 0.0
     if auftrag.get('netz') is not None:   # mindestens so viel, die Sonne zuerst; bleibt mehr Sonne uebrig, laedt auch sie
         sonne = max(0.0, -n) / WR
@@ -341,21 +345,6 @@ def schritt(n, s, K, auftrag, h):
         b, e = max(0.0, n + m * WR), max(0.0, -n - m * WR)
     l, ab = max(0.0, m), max(0.0, -m)
     return b, e, l, 0.0, ab, s + l / K['rein'] - ab / K['raus']
-
-
-def _ruhe(T):
-    """STEHVERLUST_V1: so viele Prozentpunkte verliert der Hausakku je Viertelstunde, in der er weder laedt noch abgibt: gemessen, im Mittel ueber alle solchen Viertelstunden (der Ladestand springt in Stufen).
-    Nur lange Ruhe zaehlt: ein Zaehler in groben Stufen meldet auch dazwischen null. 0.0, solange es weniger als RUHE_N sind."""
-    L = []
-    for Z in T.values():
-        R = []
-        for x, y in list(zip(Z, Z[1:])) + [(None, None)]:
-            if x and None not in (x['soc'], y['soc'], y['laden'], y['entladen']) and max(y['laden'], y['entladen']) < RUHE_KWH:
-                R.append(x['soc'] - y['soc'])
-                continue
-            L += R if len(R) >= RUHE_AM_STUECK else []
-            R = []
-    return max(0.0, min(RUHE_MAX, sum(L) / len(L))) if len(L) >= RUHE_N else 0.0
 
 
 def kennlinie(T, akku):
@@ -377,13 +366,13 @@ def kennlinie(T, akku):
                 S.append(min(M))
         S.sort()
         steht = any(y <= x + RAND_PCT and x > BODEN_PLAN_PCT + RAND_PCT and all(x <= t + RAND_PCT for t in L) for x, y in zip(S, S[2:]))
-    return dict(K, min_pct=min([BODEN_PLAN_PCT if boden is None else boden] + L), angenommen=boden is None, steht=steht, ruhe=0.0 if K['gemessen'] else _ruhe(T))   # gemessene Verluste enthalten das Stehen schon
+    return dict(K, min_pct=min([BODEN_PLAN_PCT if boden is None else boden] + L), angenommen=boden is None, steht=steht)
 
 
 # ---------------- der gedachte Warmwasserspeicher ----------------
 WASSER_K = 0.7         # so weit (K) darf der gedachte Speicher vom echten weg sein und tut noch dasselbe wie er
 WASSER_AN = 0.25       # ab diesem Anteil seiner Leistung heizte das Geraet in einer Viertelstunde
-OHNE_AKKU = {'rein': 1.0, 'raus': 1.0, 'min_pct': 0.0, 'lade': 0.0, 'entlade': 0.0, 'folgt': ((0.0, 0.0), (0.0, 0.0)), 'steht': False, 'angenommen': False, 'ruhe': 0.0}   # Kennlinie eines Hauses ohne Hausakku
+OHNE_AKKU = {'rein': 1.0, 'raus': 1.0, 'min_pct': 0.0, 'lade': 0.0, 'entlade': 0.0, 'folgt': ((0.0, 0.0), (0.0, 0.0)), 'steht': False, 'angenommen': False}   # Kennlinie eines Hauses ohne Hausakku
 MESS_TAGE = 14         # aus so vielen Tagen davor misst Speicher Leistung und Abschalttemperatur
 VERLAUF_N = 48         # so viele Viertelstunden Temperatur gehen in den naechsten Tag mit: laenger ist kein Lauf gegen Legionellen
 
@@ -609,17 +598,26 @@ lagern = NZ.lagern
 class Tageslauf:
     """der gedachte Akku an einem Tag. plaene: [(fertig in s seit 1970, Schluessel)], auftraege(Schluessel, Ladestand) -> [(Beginn, Auftrag)] oder None: kein Plan, der alte gilt weiter.
     v: Ladestand des echten am Anfang, A: Autos oder None, gilt: (fertig, Zeilen) des letzten Plans, da: v ist das gemessene Ende der Viertelstunde davor"""
-    def __init__(self, Z, G, K, v, plaene, auftraege, gilt=None, da=True, W=None, verlauf=None, A=None):
+    def __init__(self, Z, G, K, v, plaene, auftraege, gilt=None, da=True, W=None, verlauf=None, A=None, loch=False, schuld=0.0):
         """W: {Geraet: Speicher} oder None, verlauf: {Geraet: [(s seit 1970, Grad)]} vom Vortag; mit W bekommt auftraege() als drittes, was der Plan von ihnen gewusst haette"""
         self.A, self.a_eur = A, 0.0
         self.lager, self.p = {}, None   # {Geraet oder 'auto': lagern()} . mittlerer Preis des Tages in EUR: soviel ist Strom im Hausakku wert
         self.W, self.verlauf, self.w_eur = W or {}, {i: list((verlauf or {}).get(i) or []) for i in W or {}}, 0.0
         self.t = [int(dt.datetime.fromisoformat(z['viertel']).timestamp()) for z in Z]
         self.Z, self.G, self.K, self.plaene, self.auftraege, self.gilt, self.da = Z, G, K, list(plaene), auftraege, gilt, da
-        self.v = []   # Ladestand des echten vor jeder Viertelstunde
-        for z in Z:
+        self.v, self.d, self.schuld, w = [], [], schuld, v   # Ladestand des echten vor jeder Viertelstunde . MITGEHEN_V1: so weit bewegte er sich darin, ohne dass Strom floss (was _tag schon einrechnet: 0) . siehe mitgehen()
+        for i, z in enumerate(Z):
             self.v.append(v)
-            v = z['soc'] if z['soc'] is not None else v if None in (z['laden'], z['entladen']) else max(min(v, K['min_pct']), min(100.0, v + z['laden'] / K['rein'] - z['entladen'] / K['raus'])) - (K.get('ruhe', 0.0) if max(z['laden'], z['entladen']) < RUHE_KWH else 0.0)
+            d = 0.0
+            if i not in G:
+                loch, w = True, w if z['soc'] is None else z['soc']
+            elif z['soc'] is None:
+                w += z['laden'] / K['rein'] - z['entladen'] / K['raus']
+            else:
+                d = z['soc'] - w - z['laden'] / K['rein'] + z['entladen'] / K['raus']
+                d, w, loch = 0.0 if d < 0.0 and (loch and d < -1.5 or NZ._sprung(z, d, K)) else d, z['soc'], False
+            self.d.append(d)
+            v = z['soc'] if z['soc'] is not None else v if None in (z['laden'], z['entladen']) else max(min(v, K['min_pct']), min(100.0, v + z['laden'] / K['rein'] - z['entladen'] / K['raus']))
         self.v_ende = v
         self.ohne_plan_s = 0.0
         self.je = {}   # {Geraet: EUR}, mit dem Akkustrom, den es bewegt hat (JE_GERAET_V1)
@@ -646,6 +644,22 @@ class Tageslauf:
         if n > 0.0 and a.get('halt') is not None or n < 0.0 and a.get('lade') is not None:   # gehalten, und das hat er; was sonst noch floss, war der Wechsel
             return ab >= SELBST * F[4] - NAH[1] and l >= SELBST * F[2] - NAH[1]
         return abs(a_ - b_) <= NAH[0] * max(F[2], F[4], l, ab) + NAH[1] or a_ * b_ > 0.0 and abs(b_) >= SELBST * abs(a_)
+
+    def mitgehen(self, i, s, u, gleich=False, teil=1.0, voll=100.0):
+        """MITGEHEN_V1: bewegte sich der Ladestand des echten Akkus, ohne dass Strom floss (er verliert im Stehen, seine Anzeige laeuft weg, und wird er voll, springt sie zurueck), geht der gedachte mit. So aendert den
+        Unterschied der beiden nur Strom, der verschieden floss. Nach unten nur, bis er leer ist, darunter nur, waehrend der echte steht oder beide dasselbe tun (gleich); was er deshalb nicht mitging, bekommt er beim naechsten Mal nach oben auch nicht."""
+        d, z, erl = self.d[i], self.Z[i], 0.0
+        if d < 0.0:
+            erl, d = -d * (1.0 - teil), d * teil
+            unter = 0.0 if gleich or max(z['laden'], z['entladen']) < RUHE_KWH else min(s, u)
+            x = max(unter, s + d)
+            self.schuld += x - (s + d)
+        else:
+            x = s + max(0.0, d - self.schuld)
+            self.schuld = max(0.0, self.schuld - d)
+        if z['soc'] is not None and z['soc'] >= VOLL_PCT:
+            self.schuld = erl + (self.schuld if self.v[i] >= VOLL_PCT else 0.0)   # voll ist voll: ab hier zaehlt seine Anzeige neu. Was ihm dort erlassen ist, bekommt er spaeter nicht noch einmal
+        return max(0.0, min(voll, x))   # erst mitgehen, dann kappen: laeuft die Anzeige voll oder leer, tun es beide
 
     def weg(self, i, n, s):
         """fuer nutzen._tag: die Viertelstunde i, geteilt, wo ein neuer Plan fertig wird oder der alte ablaeuft. Tut der gedachte Akku, was der echte tat, gelten dessen Messwerte. Lief der
@@ -694,9 +708,12 @@ class Tageslauf:
         ist = (z['laden'], z['entladen'])
         ganz = (z['bezug'], z['einsp'], z['laden'], min(z['laden'], z['bezug']), z['entladen'])
         u = min(s0, K['min_pct'])
-        kann = (s0 >= v or (s0 - u) * K['raus'] >= ist[1]) and (s0 <= v or (100.0 - s0) * K['rein'] >= ist[0])   # hat der gedachte Akku noch Strom oder Platz genug, um dasselbe zu tun?
+        voll = max(K.get('max_pct', 100.0), s0, v, z['soc'] or 0.0)   # AKKU_LADEGRENZE_V1: war der echte darueber, gilt es auch fuer den gedachten
+        kann = (s0 >= v or (s0 - u) * K['raus'] >= ist[1]) and (s0 <= v or (voll - s0) * K['rein'] >= ist[0])   # hat der gedachte Akku noch Strom oder Platz genug, um dasselbe zu tun?
         gleich = kann and nah((S[2], S[4]), ist)
-        if kann and not gleich and 'netz' not in zeit and all(self.passt(x[2], n, v, z) for x in teile):   # der echte lief schon so, wie die App es wollte: haette er auch bei diesem Ladestand dasselbe getan?
+        satt = v >= VOLL_PCT and ist[0] > max(RUHE_KWH, ist[1]) and ist[0] - max(0.0, -n) / NZ.WR <= NAH[0] * ist[0] + NAH[1]   # zeigt voll und nimmt noch Sonne
+        v_ = min(v, 100.0 - ist[0] / K['rein']) if satt else max(v, min(100.0, K['min_pct'] + ist[1] / K['raus'])) if ist[1] > ist[0] else v   # zeigt er schon voll oder leer und nimmt oder gibt noch, geht seine Anzeige vor
+        if kann and not gleich and 'netz' not in zeit and all(self.passt(x[2], n, v_, z) for x in teile):   # der echte lief schon so, wie die App es wollte: haette er auch bei diesem Ladestand dasselbe getan?
             R, x = [0.0] * 5, v
             for h, _w, a, _r in teile:
                 r = schritt(n * h, x, K, a, h)
@@ -704,8 +721,8 @@ class Tageslauf:
             gleich = nah((S[2], S[4]), (R[2], R[4]))
         if gleich:
             S = list(ganz)
-        elif zeit.get('netz', 0.0) < 1.0 and self.passt({}, n, v, z):
-            F, X = schritt(n, v, K, {}, 1.0), schritt(n, 50.0, K, {}, 1.0)   # war der echte leer oder voll, haette einer mit Strom und Platz so viel mehr getan
+        elif zeit.get('netz', 0.0) < 1.0 and self.passt({}, n, v_, z):
+            F, X = schritt(n, v_, K, {}, 1.0), schritt(n, 50.0, K, {}, 1.0)   # war der echte leer oder voll, haette einer mit Strom und Platz so viel mehr getan
             W = [x + y - f for x, y, f in zip(ganz, X, F)]
             W[0], W[1] = max(0.0, W[0]) + max(0.0, -W[1]), max(0.0, W[1]) + max(0.0, -W[0])
             W[3] = min(W[2], W[3])
@@ -720,13 +737,13 @@ class Tageslauf:
                 y0 = min(y, netz, b * NZ.WR)
                 S = [p + q for p, q in zip(S, (b + x * NZ.WR - y0 / NZ.WR, e + (y - y0) * NZ.WR, l - y, max(0.0, min(netz - y0, l - y, b - y0 / NZ.WR)), ab - x))]
 
-        def kappen(S):   # -> Ladestand danach, S bekommt nur, was der gedachte Akku hergibt und fasst
+        def kappen(S, g=0.0):   # g: so weit geht er gleich noch mit (mitgehen) -> Ladestand danach, S bekommt nur, was der gedachte Akku hergibt und fasst
             s = s0 + S[2] / K['rein'] - S[4] / K['raus']
-            if s < u:   # so viel war nicht mehr darin: es kommt aus dem Netz
-                x = min(S[4], (u - s) * K['raus'])
+            if s < u - max(0.0, g):   # so viel war nicht mehr darin: es kommt aus dem Netz
+                x = min(S[4], (u - max(0.0, g) - s) * K['raus'])
                 S[4] -= x; S[0] += x * NZ.WR
-            elif s > 100.0:   # so viel passt nicht mehr hinein: zuerst faellt das Laden aus dem Netz weg, dann geht Sonne hinaus
-                x = min(S[2], (s - 100.0) * K['rein'])
+            elif s > voll - min(0.0, g):   # so viel passt nicht mehr hinein: zuerst faellt das Laden aus dem Netz weg, dann geht Sonne hinaus
+                x = min(S[2], (s - voll + min(0.0, g)) * K['rein'])
                 y = min(x, S[3], S[0] * NZ.WR)
                 S[2] -= x; S[3] -= y; S[0] -= y / NZ.WR; S[1] += (x - y) * NZ.WR
             return s
@@ -746,18 +763,19 @@ class Tageslauf:
             k1 = ka = 0.0
         genau_ = gleich and z['soc'] is not None and (self.da if i == 0 else i - 1 in self.G and self.Z[i - 1]['soc'] is not None)
         if genau_:   # sein Ladestand geht mit dem gemessenen, solange beide dasselbe tun
-            s = s0 + z['soc'] - v + mehr[2] / K['rein'] - mehr[4] / K['raus']
-        steht = max(S[2], S[4]) < RUHE_KWH   # im Stehen verliert auch der gedachte, auch unter seiner Untergrenze: das muss spaeter wieder hinein (STEHVERLUST_V1)
-        tief = max(0.0, u - (max(0.0, v - z['soc']) if genau_ else K.get('ruhe', 0.0) if steht else 0.0))   # tut er dasselbe wie der echte, geht er mit ihm auch unter die Grenze
-        if any(mehr) or not genau_:
-            s = kappen(S) if not genau_ else s if tief <= s <= 100.0 else kappen(S)
-        if steht and not genau_:
-            s -= K.get('ruhe', 0.0)
-        s, S[3] = max(tief, min(100.0, s)), max(0.0, min(S[3], S[2], S[0]))
+            dv = z['laden'] / K['rein'] - z['entladen'] / K['raus']
+            s = s0 + dv + mehr[2] / K['rein'] - mehr[4] / K['raus']
+            if any(mehr) and not max(0.0, u - max(0.0, -dv)) <= s <= voll:   # tut er dasselbe wie der echte, geht er mit ihm auch unter die Grenze
+                s = kappen(S, self.d[i])
+            s = self.mitgehen(i, s, u, True, voll=voll)
+        else:
+            s = max(min(u, s0), min(voll, kappen(S)))
+            s = self.mitgehen(i, s, u, voll=voll, teil=min(1.0, S[2] / z['laden']) if z['laden'] > RUHE_KWH and (z['soc'] or 0.0) >= VOLL_PCT and z['laden'] - max(0.0, -n) / NZ.WR <= NAH[0] * z['laden'] + NAH[1] else 1.0)   # voll, und es fliesst noch Sonne hinein: das verliert der gedachte nur, soweit er ihn auch nahm
+        S[3] = max(0.0, min(S[3], S[2], S[0]))
         L = [x[2][w] for x in teile for w in ('halt', 'lade') if x[2].get(w) is not None]
         if L:
             self.grenze += (1.0 if max(L) > 0.0 else GESPERRT) * abs((S[0] - z['bezug']) * z['preis_ct'] - (S[1] - z['einsp']) * z['verg_ct']) / 100.0
-        self.spur.append((self.t[i], S[0], S[1], S[2], S[3], S[4], s, 'leer' if s <= K['min_pct'] + RAND_PCT else 'voll' if s >= 100.0 - RAND_PCT else max(zeit, key=zeit.get), {}))
+        self.spur.append((self.t[i], S[0], S[1], S[2], S[3], S[4], s, 'leer' if s <= K['min_pct'] + RAND_PCT else 'voll' if s >= K.get('max_pct', 100.0) - RAND_PCT else max(zeit, key=zeit.get), {}))
         if dazu:
             ganz_, summe = sum(abs(x) for x in dazu.values()), sum(dazu.values())
 
@@ -786,7 +804,7 @@ def tag_rechnen(Z, K, vor, plaene, auftraege, W=None, A=None, eigen=None):
         erst = next(i for i, z in enumerate(Z) if z['soc'] is not None)
         s0 = soc[0] - (Z[erst]['laden'] or 0.0) / K['rein'] + (Z[erst]['entladen'] or 0.0) / K['raus']   # ein Ladestand steht am Ende seiner Viertelstunde
         vor = {'s': s0, 'v': s0, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': erst == 0}
-    L = Tageslauf(Z, G, K, vor['v'], plaene, auftraege, vor['gilt'], vor['da'], W, vor.get('verlauf'), A)
+    L = Tageslauf(Z, G, K, vor['v'], plaene, auftraege, vor['gilt'], vor['da'], W, vor.get('verlauf'), A, vor['loch'], vor.get('schuld') or 0.0)
     p = sum(Z[i]['preis_ct'] for i in G) / len(G) / 100.0
     L.p, L.lager = p, {j: list(x) for j, x in (vor.get('lager') or {}).items()}
     eur, s, um, loch = NZ._tag(Z, G, K, vor['s'], vor['v'], vor['loch'], None, L.weg, p=p)
@@ -800,7 +818,7 @@ def tag_rechnen(Z, K, vor, plaene, auftraege, W=None, A=None, eigen=None):
     T = {int(dt.datetime.fromisoformat(z['viertel']).timestamp()): z for z in Z}
     luecke = eur - sum(x[1] * T[x[0]]['preis_ct'] - x[2] * T[x[0]]['verg_ct'] for x in L.spur) / 100.0
     return {'je': je, 'luecke': luecke, 'mehr': eur - teil + rest - vor['rest'], 'um': um - um_ist, 'abend': rest, 'morgen': -vor['rest'], 'spur': L.spur, 'ohne_plan_s': L.ohne_plan_s, 'grenze': L.grenze, 'w_eur': L.w_eur, 'a_eur': L.a_eur, 'offen': offen,
-            'weiter': {'s': s, 'v': L.v_ende, 'rest': rest, 'loch': loch, 'gilt': L.gilt, 'da': len(Z) - 1 in G and Z[-1]['soc'] is not None,
+            'weiter': {'s': s, 'v': L.v_ende, 'rest': rest, 'loch': loch, 'schuld': L.schuld, 'gilt': L.gilt, 'da': len(Z) - 1 in G and Z[-1]['soc'] is not None,
                        'lager': L.lager, 'wasser': dict(vor.get('wasser') or {}, **{j: w.ende() for j, w in L.W.items()}), 'verlauf': dict(vor.get('verlauf') or {}, **{j: x[-VERLAUF_N:] for j, x in L.verlauf.items()}),
                        'autos': A.ende() if A else vor.get('autos') or {}}}
 
@@ -908,7 +926,7 @@ def geraete_lesen(pf):
         with open(pf, encoding='utf-8', newline='') as f:
             for z in csv.DictReader(f):
                 if z.get('viertel') and z.get('ding'):
-                    G.setdefault(z['ding'], {})[z['viertel']] = (NZ._z(z.get('kwh')), NZ._z(z.get('t_c')))
+                    G.setdefault(z['ding'], {})[z['viertel']] = (NZ._z(z.get('kwh')), WW.glaubhaft(NZ._z(z.get('t_c'))))   # FUEHLER_NULL_V1: 0 Grad waren sonst geschenkte Waerme
     except (OSError, ValueError, csv.Error):
         pass
     return G
@@ -1325,6 +1343,8 @@ def _selbsttest(ck, H):
     ck('S7 leer: alles aus dem Netz', r[0] == 0.48 and r[4] == 0.0, r)
     r = schritt(-0.96, 99.0, K, frei, 1.0)
     ck('S8 fast voll: nur so viel, wie hineinpasst', abs(r[2] - 0.1) < 1e-9 and abs(r[5] - 100.0) < 1e-9 and abs(r[1] - (0.96 - 0.1 * WR)) < 1e-9, r)
+    r, q = schritt(-0.96, 89.0, dict(K, max_pct=90.0), frei, 1.0), schritt(-0.96, 95.0, dict(K, max_pct=90.0), frei, 1.0)
+    ck('S8b AKKU_LADEGRENZE_V1: er endet an der Ladegrenze, darueber laedt er nicht und verliert nichts', abs(r[5] - 90.0) < 1e-9 and q[2] == 0.0 and q[5] == 95.0, (r, q))
     for n_, a in ((0.4, {'halt': 0.0}), (0.4, {}), (-0.4, {}), (0.1, {'netz': 3000.0})):
         a_, b_ = schritt(n_, 50.0, K, a, 1.0), schritt(n_ / 2, 50.0, K, a, 0.5)
         c_ = schritt(n_ / 2, b_[5], K, a, 0.5)
@@ -1955,17 +1975,17 @@ def _selbsttest(ck, H):
         f.write('{"tage": {"2026-11-02": {"ist": 1}, "x": 3, "2026-11-03": {"ist": 1, "mit": 2, "um": 0, "grund": null}}}')
     ck('U3 ein kaputter Tag faellt weg, der Rest bleibt', list(tage_lesen(pf)) == ['2026-11-03'], tage_lesen(pf))
 
-    # --- STEHVERLUST_V1, LUECKE_V1, JE_GERAET_V1
-    steh = lambda n, d, fluss=0.0: {'d': [{'soc': 50.0 - d * i, 'laden': 0.0, 'entladen': fluss} for i in range(n + 1)]}
-    ck('STV1 Stehverlust: gemessen im Mittel, erst ab genug Viertelstunden, nur wenn er steht, nie negativ, gedeckelt', abs(_ruhe(steh(40, 0.02)) - 0.02) < 1e-9 and _ruhe(steh(39, 0.02)) == 0.0 and _ruhe(steh(60, 0.02, 0.01)) == 0.0
-       and _ruhe(steh(60, -0.02)) == 0.0 and _ruhe(steh(60, 0.5)) == RUHE_MAX and abs(kennlinie(dict(x=[dict(z, preis_ct=30.0, verg_ct=8.0, bezug=0.1, einsp=0.0) for z in steh(48, 0.02)['d']]), akku)['ruhe'] - 0.02) < 1e-9)
-    _kl, NZ.kennlinie = NZ.kennlinie, lambda T, akku=None: dict(K, gemessen=True)
-    ck('STV10 sind seine Verluste gemessen, steckt das Stehen schon darin', kennlinie(steh(60, 0.02), akku)['ruhe'] == 0.0)
-    NZ.kennlinie = _kl
-    ck('STV16 ein Zaehler in Stufen von 0,1 kWh: die Viertelstunden dazwischen sind keine Ruhe', _ruhe({'d': [{'soc': 90.0 - 0.4 * i, 'laden': 0.0, 'entladen': 0.1 if i % 3 == 0 else 0.0} for i in range(96)]}) == 0.0)
-    Kv = dict(K, ruhe=0.02)
-    ck('STV2 Luecke: was der gedachte nicht mehr hatte, kommt aus dem Netz', abs(NZ._luecke(12.0, -10.0, Kv, 40.0, 0.2) - 7.98 * 0.09 * WR * 0.4) < 1e-9 and abs(NZ._luecke(12.0, -10.0, Kv, None, 0.2) - 7.98 * 0.09 * WR * 0.2) < 1e-9
-       and NZ._luecke(50.0, -10.0, Kv, 40.0, 0.2) == 0.0 and NZ._luecke(12.0, 10.0, Kv, 40.0, 0.2) == 0.0 and abs(NZ._luecke(5.0, -1.0, Kv, 40.0, 0.2) - 0.98 * 0.09 * WR * 0.4) < 1e-9 and NZ._luecke(10.0, -0.02, Kv, 40.0, 0.2) < 1e-12)
+    # --- FUEHLER_NULL_V1
+    pf = os.path.join(H, 'fuehler.csv')
+    with open(pf, 'w', encoding='utf-8') as f:
+        f.write('viertel,ding,kwh,t_c\n' + ''.join('v%d,w,0.002,%s\n' % (i, t_) for i, t_ in enumerate(('52.0', '0', '0.0', '-127', '100', '', '51.9'))))
+    x = [geraete_lesen(pf)['w']['v%d' % i] for i in range(7)]
+    ck('FN1 ein Fuehler, der aussetzt und 0 Grad meldet, ist keine Temperatur, sein Strom zaehlt weiter', [y_[1] for y_ in x] == [52.0, None, None, None, None, None, 51.9] and all(y_[0] == 0.002 for y_ in x), x)
+
+    # --- MITGEHEN_V1, SPRUNG_V1, LUECKE_V1, JE_GERAET_V1
+    Kv = K
+    ck('STV2 Luecke: was der gedachte nicht mehr hatte, kommt aus dem Netz', abs(NZ._luecke(12.0, -10.0, Kv, 40.0, 0.2) - 8.0 * 0.09 * WR * 0.4) < 1e-9 and abs(NZ._luecke(12.0, -10.0, Kv, None, 0.2) - 8.0 * 0.09 * WR * 0.2) < 1e-9
+       and NZ._luecke(50.0, -10.0, Kv, 40.0, 0.2) == 0.0 and NZ._luecke(12.0, 10.0, Kv, 40.0, 0.2) == 0.0 and abs(NZ._luecke(5.0, -1.0, Kv, 40.0, 0.2) - 1.0 * 0.09 * WR * 0.4) < 1e-9)
 
     def tagv(V, luecke=(), verlust=0.02, start=(50.0, 12.0), auftrag=None, ab=0.0, spaet=False, W=None):
         """der echte Akku steht gehalten bei start[0] und verliert (verlust: Zahl oder f(Stelle)), der gedachte (start[1]) laeuft von selbst oder nach auftrag; luecke: {Stelle: Prozentpunkte}, die der echte
@@ -1977,18 +1997,18 @@ def _selbsttest(ck, H):
             Z.append(dict(z, bezug=None, laden=None, entladen=None) if i in dict(luecke) else z)
         return tag_rechnen(Z, V, {'s': start[1], 'v': start[0], 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, [(t_, t_) for t_ in range(int(t0.timestamp()), int(t0.timestamp()) + 86400, 900)] if auftrag else [],
                            lambda k, s, _st=None: [(k, dict({'halt': None, 'netz': None, 'lade': None}, **auftrag))], W)
-    a_, b_ = tagv(Kv), tagv(dict(K, ruhe=0.0), verlust=0.0)
+    a_, b_ = tagv(Kv), tagv(Kv, verlust=0.0)
     ck('STV3 leer steht auch der gedachte nicht umsonst: sein Ladestand sinkt weiter', 8.0 < a_['weiter']['s'] < 8.4 and b_['weiter']['s'] == 10.0, (a_['weiter']['s'], b_['weiter']['s']))
     ck('STV4 stehen beide leer, macht das keinen Unterschied', abs(tagv(Kv, start=(10.0, 10.0))['mehr']) < 1e-9, tagv(Kv, start=(10.0, 10.0))['mehr'])
     c_, e_ = tagv(Kv, {40: 10.0}), tagv(Kv, {40: 0.02})
     s_ = lambda *a, **k: tagv(Kv, *a, **k)['weiter']['s']
-    ck('STV7 steht der gedachte und der echte gibt ab, verliert er, was gemessen ist', abs(s_(start=(50.0, 50.0), auftrag={'halt': 0.0}, ab=0.02) - (50.0 - 96 * 0.02)) < 1e-6 and abs(s_(start=(50.0, 10.0), ab=0.02) - (10.0 - 96 * 0.02)) < 1e-6, s_(start=(50.0, 50.0), auftrag={'halt': 0.0}, ab=0.02))
+    ck('STV7 gibt der echte ab, was seine Anzeige zeigt, verliert der gedachte im Stehen nichts dazu', abs(s_(verlust=0.0, start=(50.0, 50.0), auftrag={'halt': 0.0}, ab=0.02) - 50.0) < 1e-6 and abs(s_(verlust=0.0, start=(50.0, 10.0), ab=0.02) - 10.0) < 1e-6, s_(verlust=0.0, start=(50.0, 50.0), auftrag={'halt': 0.0}, ab=0.02))
     ck('STV8 stehen beide, geht er genau mit dem echten, auch in Stufen, leer und mit einem Geraet daneben', all(abs(s_(start=(x_, x_), verlust=lambda i: 0.64 if i % 32 == 9 else 0.0, auftrag={'halt': 0.0}, W=w_) - (x_ - 1.92)) < 1e-6 for x_ in (50.0, 10.0)
        for w_ in (None, {'w': _Fest([0.1] * 96)})), [s_(start=(x_, x_), verlust=lambda i: 0.64 if i % 32 == 9 else 0.0, auftrag={'halt': 0.0}) for x_ in (50.0, 10.0)])
     x = tagv(Kv, start=(50.0, 50.0))
-    ck('STV9 gibt der gedachte ab, kommt der Stehverlust nicht noch dazu', abs(x['weiter']['s'] - (50.0 - sum(y_[5] for y_ in x['spur']) / 0.09 - 0.02 * sum(1 for y_ in x['spur'] if y_[5] < RUHE_KWH))) < 1e-6 and sum(1 for y_ in x['spur'] if y_[5] > 0.05) > 20, x['weiter']['s'])
+    ck('STV9 gibt der gedachte ab, geht er trotzdem mit, wenn der echte im Stehen verliert, unter seine Untergrenze aber nur im Stehen', abs(x['weiter']['s'] - (50.0 - sum(y_[5] for y_ in x['spur']) / 0.09 - 0.02 * 96)) < 1e-6 and sum(1 for y_ in x['spur'] if y_[5] > 0.05) > 20, x['weiter']['s'])
     def luecke_(Zl, **k):
-        R_ = tag_rechnen(Zl, Kv, dict({'s': 10.0, 'v': 50.0, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, **k), [], lambda k_, s: None)
+        R_ = tag_rechnen(Zl, Kv, dict({'s': 10.0, 'v': 50.0, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, **k), [], lambda k_, s: None)   # von selbst
         return R_, sum(z['eur'] for z in zeilen(Zl, R_['spur'], R_['morgen'], R_['abend'], R_['luecke'])) - R_['mehr']
     def tagz(soc, fluss, weg_):   # soc, fluss (kWh, positiv: gibt ab) je Stelle, weg_: Stellen ohne Messung am Zaehler
         t0 = dt.datetime(2026, 11, 2).astimezone()
@@ -1996,10 +2016,67 @@ def _selbsttest(ck, H):
                      **({'bezug': None, 'einsp': None, 'laden': None, 'entladen': None} if i in weg_ else {'bezug': max(0.0, 0.1 - fluss(i) * WR), 'einsp': max(0.0, fluss(i) * WR - 0.1), 'laden': 0.0, 'entladen': fluss(i)})) for i in range(96)]
     x, y = luecke_(tagz(lambda i: 50.0 if i < 40 else 30.0, lambda i: 0.0, (40,)))
     ck('STV11 die Zeilen ergeben den Unterschied auch mit einer Luecke', abs(y) < 0.0051 and x['luecke'] > 0.4, (y, x['luecke'], x['mehr']))
-    x, _y = luecke_(tagz(lambda i: 10.0 - 0.02 * (i + 1) if i < 9 or i >= 90 else None, lambda i: 0.0, (8,)), v=10.0)
-    ck('STV17 80 Viertelstunden ohne Ladestand: der Stehverlust ist kein Sprung', abs(x['luecke']) < 1e-6 and abs(x['mehr']) < 1e-3, (x['luecke'], x['mehr']))
-    x, _y = luecke_(tagz(lambda i: 50.0 - 0.02 * (i + 1) if i < 50 else None, lambda i: 0.0, ()), s=50.0, v=50.0)
-    ck('STV18 endet der Tag ohne Ladestand, geht der Stehverlust mit in den naechsten', abs(x['weiter']['v'] - 48.08) < 1e-6 and abs(luecke_(tagz(lambda i: 50.0, lambda i: 0.1 if i > 50 else 0.0, ()), s=50.0, v=50.0)[0]['weiter']['v'] - 50.0) < 1e-6, x['weiter']['v'])
+    x, _y = luecke_(tagz(lambda i: 10.0 - 0.01 * (i + 1) if i < 9 or i >= 90 else None, lambda i: 0.0, (8,)), v=10.0)
+    ck('STV17 80 Viertelstunden ohne Ladestand: was er im Stehen verlor, ist kein Sprung', abs(x['luecke']) < 1e-3 and abs(x['mehr']) < 1e-3, (x['luecke'], x['mehr']))
+    # der echte wird gehalten (kein Strom), der gedachte auch: jeder Unterschied waere geschenkt oder verloren
+    def mg(soc, s, fluss=lambda i: 0.0, weg_=(), v=None, halt=True, **k):
+        Zl = tagz(soc, fluss, weg_); t_ = int(dt.datetime.fromisoformat(Zl[0]['viertel']).timestamp())
+        return tag_rechnen(Zl, Kv, dict({'s': s, 'v': soc(0) if v is None else v, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, **k), [(t_ + q_ * 900, 0) for q_ in range(96)] if halt else [], lambda k_, s_: [(t_ + q_ * 900, {'halt': 0.0, 'netz': None, 'lade': None}) for q_ in range(96)])
+    x = [mg(lambda i: 60.0 if i < 40 else 100.0, a_)['weiter']['s'] for a_ in (60.0, 40.0, 80.0)]
+    ck('MG1 springt der echte ohne Strom auf voll, geht der gedachte gleich weit mit, hoechstens bis voll', max(abs(p_ - q_) for p_, q_ in zip(x, (100.0, 80.0, 100.0))) < 1e-9, x)
+    x = [mg(lambda i: 60.0 if i < 40 else 45.0, a_) for a_ in (80.0, 12.0)]
+    ck('MG2 faellt er ohne Luecke und ohne Strom, war seine Messung stehen geblieben: der gedachte gibt so viel ab, was fehlt, kommt aus dem Netz', abs(x[0]['weiter']['s'] - 65.0) < 1e-9 and abs(x[0]['luecke']) < 1e-9 and abs(x[1]['weiter']['s'] - 10.0) < 1e-9 and abs(x[1]['luecke'] - 13.0 * 0.09 * WR * 0.3) < 1e-9, [(y_['weiter']['s'], y_['luecke']) for y_ in x])
+    ab_ = lambda i: 0.0 if i >= 60 else 0.045   # die Anzeige faellt beim Abgeben doppelt so schnell, wie es stimmt, und kommt am Ende zurueck
+    an_ = lambda i: 95.0 - 1.0 * min(i + 1, 60) + (30.0 if i >= 80 else 0.0)
+    x = mg(an_, 95.0, ab_, v=95.0)
+    ck('MG3 laeuft die Anzeige weg und kommt zurueck, bleibt genau der Strom, der verschieden floss', abs(x['weiter']['s'] - 95.0) < 1e-6 and abs(x['weiter']['s'] - x['weiter']['v'] - 60 * 0.045 / 0.09) < 1e-6, (x['weiter']['s'], x['weiter']['v']))
+    x = mg(an_, 10.0, ab_, v=95.0)
+    ck('MG4 was der leere gedachte nicht mitging, bekommt er beim Sprung zurueck auch nicht', abs(x['weiter']['s'] - 10.0) < 1e-6 and abs(x['weiter']['schuld']) < 1e-6, (x['weiter']['s'], x['weiter']['schuld']))
+    x = mg(lambda i: an_(i) if i < 70 else an_(69), 10.0, ab_, v=95.0)['weiter']
+    y = mg(lambda i: 35.0 if i < 5 else 65.0, x['s'], schuld=x['schuld'], v=35.0)['weiter']
+    ck('MG5 auch nicht am naechsten Tag, und voll faengt neu an', abs(x['schuld'] - 30.0) < 1e-6 and abs(y['s'] - 10.0) < 1e-6 and mg(lambda i: 90.0 if i < 5 else 99.5, x['s'], schuld=30.0, v=90.0)['weiter']['schuld'] == 0.0, (x['schuld'], y['s']))
+    x = mg(lambda i: 60.0 if i < 95 else 90.0, 80.0)['weiter']['s']
+    y = mg(lambda i: 30.0, 10.0, v=33.0, loch=True)
+    ck('MG9 am Rand des Tages: mehr als voll geht nicht, und was in einer Luecke ueber Mitternacht fehlte, zaehlt einmal', x == 100.0 and abs(y['weiter']['s'] - 10.0) < 1e-9 and y['weiter']['schuld'] == 0.0 and abs(y['luecke'] - 3.0 * 0.09 * WR * 0.3) < 1e-9, (x, y['weiter'], y['luecke']))
+    x = [NZ._sprung({'laden': l_, 'entladen': e_}, d_, K) for l_, e_, d_ in ((0.0, 0.0, -8.0), (0.0, 2.25, -8.0), (0.0, 2.25, -14.0), (2.0, 0.0, 9.0), (0.4, 0.0, 35.0), (0.0, 0.0, 4.0))]
+    ck('MG10 ein Sprung ist, was der gemessene Strom auch bei ungenauer Groesse nicht erklaert', x == [True, False, True, False, True, False], x)
+    x = mg(lambda i: 50.0 if i < 40 else 52.0 if i < 60 else 50.0, 30.0)['weiter']['s']
+    ck('MG6 kleine Bewegungen der Anzeige gehen hin und zurueck', abs(x - 30.0) < 1e-9, x)
+    x = mg(lambda i: 60.0 if i < 40 else 100.0, 60.0, lambda i: 0.1 if i == 40 else 0.0, halt=False)['weiter']
+    ck('MG7 auch wo beide dasselbe tun, zaehlt der Sprung nur einmal', x['s'] <= 100.0 and x['v'] == 100.0 and mg(lambda i: 60.0 if i < 40 else 90.0, 50.0)['weiter']['s'] == 80.0, x['s'])
+    K1, Z1 = dict(K, rein=0.1, raus=0.09), tagz(lambda i: 60.0 if i < 40 else 100.0, lambda i: 0.0, ())
+    x = NZ._tag([dict(z, bezug=0.0) for z in Z1], set(range(96)), K1, 40.0, 60.0, False, None)
+    y = [NZ._tag(tagz(lambda i: None if i in fehlt_ else 60.0 - 5.0 * min(max(i - 39, 0), 4), lambda i: 0.45 if 40 <= i < 44 else 0.0, ()), set(range(96)), K1, 60.0, 60.0, False, None)[:2] for fehlt_ in ((), (40, 41, 42))]
+    ck('MG8 ohne die App (nutzen._tag) zaehlt nur Strom: kein Sprung, und fehlt sein Ladestand, waehrend er abgibt, aendert das nichts', abs(x[1] - 40.0) < 1e-9 and y[0] == y[1], (x[1], y))
+
+    def eins(v_, soc_, laden, entladen, a_=None, K_=Kv, s_=None, einsp=0.0, schuld=0.0, bezug=0.0, W=None, alles=False, pv=0.0):   # ruhiges Haus, Stelle 40 bis 49: der echte laedt oder gibt ab, seine Anzeige geht von v_ auf soc_
+        Zl = [dict(z, pv=pv if 40 <= i < 50 else 0.0, bezug=bezug if 40 <= i < 50 else 0.0, einsp=einsp if 40 <= i < 50 else 0.0, laden=laden if 40 <= i < 50 else 0.0, entladen=entladen if 40 <= i < 50 else 0.0) for i, z in enumerate(tagz(lambda i: v_ if i < 40 else soc_, lambda i: 0.0, ()))]
+        t_ = int(dt.datetime.fromisoformat(Zl[0]['viertel']).timestamp())
+        r_ = tag_rechnen(Zl, K_, {'s': v_ if s_ is None else s_, 'v': v_, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True, 'schuld': schuld}, [(t_ + q_ * 900, 0) for q_ in range(96)] if a_ else [], lambda k_, s_, *g_: [(t_ + q_ * 900, a_) for q_ in range(96)], W)
+        return r_ if alles else (r_['weiter']['s'], round(r_['mehr'], 6))
+    x = eins(99.0, 100.0, 0.05, 0.0), eins(4.0, 0.0, 0.0, 0.045, K_=dict(Kv, min_pct=0.0)), eins(0.0, 0.0, 0.0, 0.045, K_=dict(Kv, min_pct=0.0), schuld=5.0)
+    ck('MG11 laeuft die Anzeige bei gleichem Strom zu frueh voll oder leer, bleiben beide gleich', x == ((100.0, 0.0), (0.0, 0.0), (0.0, 0.0)), x)
+    x = eins(100.0, 100.0, 0.2, 0.0, {'halt': None, 'netz': None, 'lade': 0.0})
+    ck('MG12 der volle echte nimmt noch Strom, ohne dass seine Anzeige steigt: der gedachte verliert nichts, was er nicht nahm', abs(x[0] - 100.0) < 1e-9, x)
+    x = eins(60.0, 60.0, 0.2, 0.0, {'halt': None, 'netz': None, 'lade': 0.0})[0], eins(100.0, 100.0, 0.05, 0.0, s_=50.0, einsp=0.24)[0]
+    ck('MG13 unter voll geht er mit (es kommt beim naechsten Sprung zurueck), und wo der volle echte die Sonne hinausliess, nimmt der gedachte genau sie dazu', abs(x[0] - 40.0) < 1e-9 and abs(x[1] - 75.0) < 1e-9, x)
+    nichts, nur = {'halt': None, 'netz': None, 'lade': 0.0}, lambda **k: dict({'halt': None, 'netz': None, 'lade': None}, **k)
+    x = [eins(100.0, 100.0, 0.3, 0.0, einsp=0.1, W={'w': _Fest([q_ if 40 <= i < 50 else 0.0 for i in range(96)], 0.0)})[1] for q_ in (0.0, 0.01)]
+    y = [eins(0.0, 0.0, 0.0, 0.09, K_=dict(Kv, min_pct=0.0), W={'w': _Fest([q_ if 40 <= i < 50 else 0.0 for i in range(96)], 0.0)})[1] for q_ in (0.0, 0.001)]
+    z_ = eins(100.0, 100.0, 0.3, 0.0, einsp=0.1, W={'w': _Fest([-0.05 if 40 <= i < 50 else 0.0 for i in range(96)], 1.0)}, alles=True)['spur'][40]
+    ck('MG14 nimmt ein Geraet ein wenig mehr, aendert das am vollen oder leeren Akku nur dieses wenige', x[0] == y[0] == 0.0 and abs(x[1]) < 0.03 and abs(y[1]) < 0.01 and abs(z_[2] - 0.15) < 1e-6 and abs(z_[3] - 0.3) < 1e-6, (x, y, z_))
+    x = eins(100.0, 100.0, 0.2, 0.0, nichts, alles=True)['weiter']['schuld']
+    y = mg(lambda i: 80.0 if i < 40 else 100.0, 50.0, schuld=20.0, v=80.0)['weiter']['s']
+    ck('MG15 was dem vollen gedachten erlassen ist, bekommt er beim Sprung zurueck nicht noch einmal', abs(x - 20.0) < 1e-6 and abs(y - 50.0) < 1e-9, (x, y))
+    x = eins(100.0, 100.0, 0.3, 0.0, nur(netz=1200.0), bezug=0.3 / WR + 0.05)
+    y = eins(100.0, 100.0, 0.34, 0.0, s_=60.0, bezug=0.1375, pv=0.22)
+    ck('MG16 das gilt nur fuer Sonne: laedt der echte bei voller Anzeige aus dem Netz, lief er nicht von selbst, und beide tragen den Verlust', abs(x[1]) < 0.05 and abs(y[0] - 46.85) < 0.1, (x, y))
+    Zl = [dict(z, bezug=0.19 - 0.02 * WR if 40 <= i < 50 else 0.0, einsp=0.0, entladen=0.02 if 40 <= i < 50 else 0.0) for i, z in enumerate(tagz(lambda i: 60.0 - 0.2222 * min(max(i - 39, 0), 10), lambda i: 0.0, ()))]
+    x = tag_rechnen(Zl, Kv, {'s': 60.0, 'v': 60.0, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, [(int(dt.datetime.fromisoformat(Zl[0]['viertel']).timestamp()), 0)], lambda k_, s_: None)['weiter']['s']
+    ck('MG17 ein mitten im Bereich gehaltener echter lief nicht von selbst: der gedachte versorgt das Haus', abs(x - 60.0 + 10 * 0.19 / WR / 0.09) < 0.5, x)
+    x = [eins(70.0, 90.0, 0.0, 0.0, K_=dict(Kv, max_pct=90.0), s_=q_)[0] for q_ in (60.0, 80.0, 95.0)]
+    y = [tag_rechnen([dict(z, bezug=None if i == 40 else 0.0, einsp=0.0) for i, z in enumerate(tagz(lambda i: 50.0 if i < 40 else 90.0, lambda i: 0.0, ()))], dict(Kv, max_pct=90.0), {'s': q_, 'v': 50.0, 'rest': 0.0, 'loch': False, 'gilt': None, 'da': True}, [], lambda k_, s_: None)['weiter']['s'] for q_ in (30.0, 70.0)]
+    ck('MG18 AKKU_LADEGRENZE_V1: beim Mitgehen kommt der gedachte nicht ueber die Ladegrenze, und wer schon darueber steht, bleibt es', x == [80.0, 90.0, 95.0] and y == [70.0, 90.0], (x, y))
     x, _y = luecke_(tagz(lambda i: 80.0 if i < 40 else None if i < 43 else 80.0 - 30.0 / 9.0 * 10.0, lambda i: 1.0 if 40 <= i < 43 else 0.0, (39,)), s=80.0, v=80.0)
     W = os.path.join(H, 'stv')
     _probehaus(W, 2, halten, um8, last)

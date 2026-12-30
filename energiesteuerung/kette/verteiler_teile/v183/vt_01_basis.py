@@ -3785,7 +3785,7 @@ SPEICHER_FELDER = ('soc_pct', 'soc_stand', 'kap_kwh', 'eta', 'entlade_faktor', '
 SPEICHER_MITTEL = ('soc_pct', 'floor_pct', 'haus_floor_pct', 'deckel_pct', 'eta')   # ab 2 Speichern: mit Kapazitaet x Entladefaktor gewichtet (floor_static_pct ebenso, wenn keiner None ist)
 SPEICHER_KENNWERTE = ('kap_kwh', 'wirkungsgrad_pct', 'entladegrenze_pct', 'ladegrenze_pct', 'lade_kw', 'entlade_kw')
 SPEICHER_FUEHRUNG = ('grenzen', 'lieferplan', 'last')   # SPEICHER_FUEHRUNG_V1 (V113): die Arten, einen Stromspeicher zu fuehren; LAST_V1 (V114): + 'last' (das Auto)
-AKKU_ANGABEN = ('floor_pct', 'kap_kwh', 'wirkungsgrad_pct', 'lade_kw', 'entlade_kw')   # AKKU_ANGABE_V1 (V156): die Kennwerte am Platz hausakku (Bereiche im Katalog)
+AKKU_ANGABEN = ('floor_pct', 'kap_kwh', 'wirkungsgrad_pct', 'lade_kw', 'entlade_kw', 'ladegrenze_pct')   # AKKU_ANGABE_V1 (V156): die Kennwerte am Platz hausakku (Bereiche im Katalog)
 SPEICHER_P_CODE = (P['akku_p_max_kw'], P['akku_entlade_max_kw'])   # die Code-Werte beim Laden: Lade- und Entladeleistung des Dings am Platz hausakku (nie eine Vorgabe fuer ein Ding ohne Platz)
 
 
@@ -3914,6 +3914,15 @@ def lese_speicher_ding(ha, d):
             'kap_kwh': kw['kap_kwh'], 'eta': eta, 'entlade_faktor': eta, 'entlade_quelle': 'Kennwert des Speichers: Wirkungsgrad',
             'floor_pct': fl, 'floor_static_pct': fl, 'haus_floor_pct': fl, 'haus_floor_quelle': 'OK: %s entladegrenze_pct %.0f %% (Speicher %s)' % ('Kennwert' if 'entladegrenze_pct' in d['kennwerte'] else 'Vorgabe', fl, did),
             'deckel_pct': kw['ladegrenze_pct'], 'lade_kw': kw['lade_kw'], 'entlade_kw': kw['entlade_kw']}
+
+
+def akku_ladegrenze():
+    """AKKU_LADEGRENZE_V1 (Echtfall zweites Haus, 30.12.2026): bis hierhin laedt der Hausakku hoechstens, sagt der Standort -> Prozent oder None. Eine Tatsache fuer den Plan, kein Auftrag:
+    steht er darueber, gilt der gemessene Stand. Eine kaputte Angabe zaehlt wie keine (pruefe() nennt sie)."""
+    try:
+        return _VT_ANLAGE.kennwert('hausakku', 'ladegrenze_pct')
+    except (KeyError, ValueError):
+        return None
 
 
 def speicher_eintrag_platz(E, d):
@@ -5097,12 +5106,17 @@ def lese_eingaenge(ha):
     E['ohm_w'] = None
     # Deckel: letzte Zeile ~/deckel_manager/log.csv (Landkarte Par. 1: ts, ziel_max, ist_max, last_max, apply_max, batcontrol, info_max, ergebnis)
     if _da('hausakku'):
+        _lg = akku_ladegrenze()
         if not os.path.isdir(os.path.join(HOME, 'deckel_manager')):   # VORLAGE_FREI_V1 (V121): ohne Deckel-Manager kein Deckel (100 %, wie ohne Hausakku); mit ihm fehlt das Log = Fehler wie V120
-            E['deckel_pct'] = 100.0; E.setdefault('ohne_vorlage', []).append('ohne Deckel-Manager Deckel 100 %')
+            E['deckel_pct'] = 100.0 if _lg is None else _lg; E.setdefault('ohne_vorlage', []).append('ohne Deckel-Manager Deckel %g %%' % E['deckel_pct'])
+            if _lg is not None:
+                E['akku_grenze'] = _lg   # z4_deckel
         else:   # VORLAGE_FREI_V1
-            E['deckel_pct'] = deckel_lesen(ha, os.path.join(HOME, 'deckel_manager', 'log.csv'), E)   # DECKEL_SPIEGEL_V1 (V137): der Wechselrichter, das Log als Gegenprobe
+            E['deckel_pct'] = deckel_lesen(ha, os.path.join(HOME, 'deckel_manager', 'log.csv'), E) if _lg is None else min(_lg, deckel_lesen(ha, os.path.join(HOME, 'deckel_manager', 'log.csv'), E))   # DECKEL_SPIEGEL_V1 (V137): der Wechselrichter, das Log als Gegenprobe
     _deckel_ist = E.get('deckel_pct')   # AKKU_BLIND_V1: Groesse null setzt ihn auf 100
     speicher_summe(E, [speicher_eintrag_platz(E, _d) if _d['platz'] == 'hausakku' else lese_speicher_ding(ha, _d) for _d in _speicher_d])   # SPEICHER_SUMME_V1: nach allen Fragen von V110; ein Ding ohne Platz = eine Frage (soc)
+    if 'akku_grenze' in E and len(E.get('speicher') or ()) > 1:
+        E['akku_grenze'] = E['deckel_pct']   # AKKU_LADEGRENZE_V1: mehrere Speicher, die gewichtete Grenze
     E['akku_blind'] = akku_blind_text(E)   # AKKU_BLIND_V1: steht im Status (main: 'OK . ...'), nie still
     if E['akku_blind']:
         E['deckel_blind'] = _deckel_ist; _bl = ' . ' + E['akku_blind']

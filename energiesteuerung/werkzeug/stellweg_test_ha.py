@@ -3902,15 +3902,17 @@ def mutanten():   # TEST_GERAET_V1
             return 'FEHL Mutant %s: Stelle %d-mal' % (was, code.count(alt))
         td = tempfile.mkdtemp(prefix='sth_mut_')
         try:
-            os.makedirs(os.path.join(td, 'basis'))
+            shutil.copytree(os.path.join(root, 'basis'), os.path.join(td, 'basis'), ignore=shutil.ignore_patterns('__pycache__'))   # samt pruef/ (PRUEFTEIL_V1)
             os.makedirs(os.path.join(td, 'werkzeug'))
-            for f in [x_ for x_ in os.listdir(os.path.join(root, 'basis')) if x_.endswith('.py')]:
-                shutil.copy2(os.path.join(root, 'basis', f), os.path.join(td, 'basis', f))
             open(os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), 'w', encoding='ascii').write(code.replace(alt, neu) + rest)
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)
             return None if r.returncode != 0 else 'FEHL Mutant beisst nicht: %s' % was
         finally:
             shutil.rmtree(td, ignore_errors=True)
+    if einer((code[:200], code[:200], 'Kopie ohne Aenderung')) is None:   # sonst ist jeder Mutant rot, nur weil der Kopie etwas fehlt
+        print('FEHL Kopie ohne Aenderung nicht gruen')
+        print('%s MUTANTEN: 0 ok / 1 FEHL' % STAND_V3)
+        return 1
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(4) as pool:   # jeder in seinem eigenen Ordner
         for b_ in pool.map(einer, MUTANTEN):

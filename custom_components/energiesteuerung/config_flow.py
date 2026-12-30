@@ -3002,7 +3002,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         wahl = self._mit_zeiten(wahl)
         weg = _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())
         return [(q, _kern.angabe_name(q))   # ANGABE_NAME_V1
-                for q in _kern.angaben(self._KAT, self._antw, wahl, self._E.get('fehlt') or (), self._z_dach()) if q['seite'] == gid and q['platz'] not in weg and self._angabe_gefragt(q)
+                for q in _kern.angaben(self._KAT, self._antw, wahl, self._E.get('fehlt') or (), self._z_dach(), werte=self._Z) if q['seite'] == gid and q['platz'] not in weg and self._angabe_gefragt(q)
                 and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH)]   # die hat eine eigene Seite
 
     def _angabe_gefragt(self, q):
@@ -4723,7 +4723,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     def _offen(self):
         """V13: die Angaben, die fuer diese Antworten und diese Wahl gefragt sind (was davon fehlt, sagt kern.abschluss_text)."""
-        return _kern.angaben(self._KAT, self._antw, self._mit_zeiten(self._wahl), self._E.get('fehlt') or (), self._z_dach())
+        return _kern.angaben(self._KAT, self._antw, self._mit_zeiten(self._wahl), self._E.get('fehlt') or (), self._z_dach(), werte=self._Z)
 
     # ---------------------------------------------------------------- HAUS_REGELN_V1 (24.12.2026): "Das gilt in deinem Haus", vor dem Abschluss
     def _regeln_liste(self):

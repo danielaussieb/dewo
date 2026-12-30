@@ -50,6 +50,9 @@ QUARTER_H = 24.0           # so lange rechnet sie in Vierteln, danach in Stunden
 LERN_TAGE, LERN_MIN_TAGE = 28, 4
 LERN_TAG_H = 20.0          # so viele Stunden muss ein Tag gesehen sein
 LERN_KLEMME = (0.25, 4.0)  # gegen die Schaetzung aus den Personen
+RUHIG_H = 8.0              # FUEHLER_RUHIG_V1: so lange gilt der letzte Wert eines Fuehlers, der nur bei einer Aenderung meldet, solange das Wasser damit klar warm ist
+RUHIG_K = 8.0              # FUEHLER_RUHIG_V1: klar warm heisst so weit ueber der Untergrenze
+RUHIG_HEIZT_H = 1.0        # FUEHLER_RUHIG_V1: so lange darf geheizt werden, ohne dass er sich ruehrt; danach gilt er als ausgefallen
 FUEHLER_LUECKE_H = 2.0     # AUSSETZER_LERNEN_V1: so lange wartet das Lernen auf den naechsten Wert des Fuehlers
 LUECKE_H = 0.6
 MELDE_MIN = 30.0           # so lange nach seiner letzten Meldung gilt der letzte Wert des Fuehlers als Nachweis noch
@@ -143,17 +146,28 @@ def darf_sperren(d):
     return d['weg'] == 'heben' or bool(d['fuehler'])
 
 
-def temperatur(Z, eid, ts=None):
-    """-> Grad Celsius oder None. ts (Sekunden): ein Fuehler, der sich seit ALTER_H nicht gemeldet hat, zaehlt nicht. Eine Regel fuer Plan und Treiber."""
+def glaubhaft(v):
+    """Grad Celsius eines Speichers oder None: genau 0 oder darunter und ab 100 ist ein Fuehler, der gerade nichts misst. Eine Regel fuer jeden, der so einen Wert liest."""
+    return v if v is not None and 0.0 < v < 100.0 else None
+
+
+def ruhig_ab(eigen_c, eigen_k):
+    """FUEHLER_RUHIG_V1: ab so viel Grad gilt ein ruhiger Fuehler laenger. Eine Regel fuer Plan und Treiber, nicht vor einem gesperrten Boiler (weg 'sperren')."""
+    return untergrenze(eigen_c, eigen_k) + RUHIG_K
+
+
+def temperatur(Z, eid, ts=None, ruhig=None):
+    """-> Grad Celsius oder None. ts (Sekunden): ein Fuehler, der sich seit ALTER_H nicht gemeldet hat, zaehlt nicht. Eine Regel fuer Plan und Treiber.
+    ruhig (Grad, ruhig_ab): ab da zaehlt er bis RUHIG_H. Meldet er ganze Grad und nur bei einer Aenderung, steht ein warmer Speicher stundenlang still (Echtfall zweites Haus, 30.12.2026)."""
     z = Z.get(eid) or {}; v = _zahl(z.get('state'))
     if v is None:
         return None
     g = _zeit(z.get('last_reported')) or _zeit(z.get('last_updated'))
-    if ts is not None and g is not None and ts - g.timestamp() > ALTER_H * 3600.0:
-        return None
     if (z.get('attributes') or {}).get('unit_of_measurement') in ('\u00b0F', 'F'):
         v = (v - 32.0) / 1.8
-    return v if 0.0 < v < 100.0 else None
+    if ts is not None and g is not None and ts - g.timestamp() > (ALTER_H if ruhig is None or v < ruhig else RUHIG_H) * 3600.0:
+        return None
+    return glaubhaft(v)
 
 
 def strom(d, Z):
@@ -567,11 +581,26 @@ def _soll_jetzt(d, alt, wort, std):
     return d['hygiene']['c'] + HYG_UEBER_K if zuletzt == 2 and d['hygiene'] else d['hoch_c'] if zuletzt else d['eigen_c']
 
 
+def messwert(d, Z, jetzt, alt=None):
+    """FUEHLER_RUHIG_V1 -> (Grad | None, Zeit der letzten Meldung, Stunden, die seitdem geheizt wurde). alt: Merker des Geraets. d: nach einsetzen()"""
+    if not d['fuehler']:
+        return None, None, 0.0
+    z = Z.get(d['fuehler']) or {}; g = z.get('last_reported') or z.get('last_updated'); g = str(g) if g else None; ts = jetzt.timestamp()
+    h = (_zahl((alt or {}).get('still_h')) or 0.0) if g is not None and (alt or {}).get('gemeldet') == g else 0.0
+    return temperatur(Z, d['fuehler'], ts, ruhig_ab(d['eigen_c'], d['eigen_k']) if d['weg'] == 'heben' and h < RUHIG_HEIZT_H else None), g, h
+
+
+def setzt_aus(d, Z, m, jetzt):
+    """FUEHLER_RUHIG_V1: der Fuehler liefert gerade keine Zahl, hat es aber vor hoechstens FUEHLER_LUECKE_H noch getan: der Plan rechnet so lange mit der eigenen Rechnung weiter"""
+    g = _zeit(m.get('t_gut'))
+    return bool(d['fuehler']) and temperatur(Z, d['fuehler']) is None and g is not None and 0.0 <= (jetzt - g).total_seconds() <= FUEHLER_LUECKE_H * 3600.0
+
+
 def fortschreiben(d, alt, Z, jetzt, zapf, weg=False):
     """Temperatur, Verbrauch und Zustand bis jetzt -> neuer Merker {stand, seit, t_c, t_mess, heizt, tage, hyg, wort}. zapf = [kWh je Stunde], womit die Rechnung ohne Fuehler weiterlaeuft.
     weg: niemand da, daraus lernt niemand seinen Verbrauch."""
     alt = alt if isinstance(alt, dict) else {}
-    ist = temperatur(Z, d['fuehler'], jetzt.timestamp()) if d['fuehler'] else None; kw, _wie = strom(d, Z)
+    (ist, gemeldet, still_h), (kw, _wie) = messwert(d, Z, jetzt, alt), strom(d, Z); kurz = setzt_aus(d, Z, alt, jetzt)
     stand = _zeit(alt.get('stand')); std = (jetzt - stand).total_seconds() / 3600.0 if stand is not None else None
     T = _zahl(alt.get('t_c')); heizt = alt.get('heizt') is True; wort = alt.get('u') if alt.get('u') in (0, 1, 2) else 0
     if T is None:
@@ -589,7 +618,7 @@ def fortschreiben(d, alt, Z, jetzt, zapf, weg=False):
             else:
                 e, T1, a1 = schritt(d, T1, a1, wort, h, z, weg)
             strom_ += e; rest -= h
-        if kw is not None and std <= LUECKE_H and ist is None:   # ihr eigener Regler verraet die Temperatur: er hoert am Soll auf und faengt am unteren Rand an
+        if kw is not None and std <= LUECKE_H and ist is None and not kurz:   # ihr eigener Regler verraet die Temperatur: er hoert am Soll auf und faengt am unteren Rand an
             oben = _soll_jetzt(d, alt, wort, std)
             unten = untergrenze(oben, d['eigen_k'])
             if a1:   # springt sie gerade an, ist der untere Rand erreicht; laeuft sie noch, ist sie unter dem Soll
@@ -613,6 +642,7 @@ def fortschreiben(d, alt, Z, jetzt, zapf, weg=False):
                 x -= (ist - vor) * d['c_k'] if da else 0.0
                 t['zapf'][jetzt.hour] = round(t['zapf'][jetzt.hour] + x, 4); t['h'] = round(t['h'] + h_, 4); t['uhr'] = bool(t.get('uhr')) and da
         T, heizt = T1, a1
+        still_h += min(std, LUECKE_H) if a1 else 0.0
     if ist is not None:
         T = ist
         if kw is not None:
@@ -621,6 +651,7 @@ def fortschreiben(d, alt, Z, jetzt, zapf, weg=False):
     r = {'stand': _iso(jetzt), 'seit': alt.get('seit') or _iso(jetzt), 't_c': round(T, 2), 't_mess': None if ist is None else round(ist, 2), 'heizt': heizt, 'kw': kw, 'tage': {k: tage[k] for k in sorted(tage)[-LERN_TAGE:]}}
     if neu_offen is not None:
         r['offen'] = neu_offen
+    r.update(gemeldet=gemeldet, still_h=round(still_h, 3) or None, t_gut=_iso(jetzt) if ist is not None else alt.get('t_gut') if kurz else None)
     if isinstance(alt.get('hyg'), dict):
         r['hyg'] = dict(alt['hyg'])
     return r
@@ -846,7 +877,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
                 kw, _w = strom(d, Z); auf = [(Z.get(e) or {}).get('state') for e in d['kontakte']]
                 an = kw is not None and kw >= AN_ANTEIL * d['kw'] or (kw is None and bool(auf) and all(x == 'on' for x in auf)) if d['messung'] or d['kontakte'] else None
                 neu['hyg'] = hygiene_stand(d, h_, jetzt, R, std, alt.get('u') or 0, an, neu['t_c'])
-            stumm = d['weg'] == 'heben' and bool(d['fuehler']) and neu['t_mess'] is None   # FUEHLER_STEHT_V1: ohne seinen Fuehler heizt die App nicht hoeher, der Treiber auch nicht
+            stumm = d['weg'] == 'heben' and bool(d['fuehler']) and neu['t_mess'] is None and not setzt_aus(d, Z, neu, jetzt)   # FUEHLER_STEHT_V1: ohne seinen Fuehler heizt die App nicht hoeher, der Treiber auch nicht
             hyg = neu.get('hyg') or {}; frist = frist_von(d, hyg, jetzt, (weg or {}).get('bis') if fort else None)
             zu_lang = bool(frist) and (hyg.get('tag_h') or 0.0) >= hyg_stunden(d)
             Sd = [dict(s, weg=True) if weg is not None and weg['von'] <= s['ab'] < weg['wieder'] else dict(s) for s in S]   # eigene Zeilen: unten geht der Strom dieses Geraets von S ab, fahrplan() rechnet spaeter mit dem, was es selbst vorfand
@@ -1125,6 +1156,21 @@ def selbsttest():
     ok('ein Merker aus der Zukunft verschiebt die Frist nicht', frist_von(L, {'zuletzt': _iso(q0 + dt.timedelta(days=30))}, q0) == q0 + dt.timedelta(days=7))
     A, _m = rechnen([dict(welt(), hygiene=hy)], zu(probe='unavailable'), {'dinge': {'probe': 'kaputt'}}, q0, S, 0.08, 96); a = A['probe']
     ok('Waermepumpe, deren Fuehler schweigt: die App heizt nicht hoeher', a['stellt'] and a['wort'] == a['naechstes'] == 'frei' and not any(a['voraus']) and a['ziel_c'] == [None, None] and 'meldet sich nicht' in a['grund'], a)
+    # FUEHLER_RUHIG_V1: ganze Grad, gemeldet nur bei einer Aenderung
+    rz = lambda c, h_, wo=q0, **k: {'sensor.probe': dict({'state': str(c), 'last_reported': (wo - dt.timedelta(hours=h_)).isoformat()}, **k), 'sensor.strom': {'state': '0'}}; dh, ds = welt(messung='sensor.strom'), welt('sperren', messung='sensor.strom'); ug = untergrenze(ein(dh)['eigen_c'], ein(dh)['eigen_k']) + 8.0
+    st_ = lambda d_, Z_, m_=None: (lambda a_: (a_['t_quelle'], 'meldet sich nicht' in a_['grund']))(rechnen([d_], Z_, {'dinge': {'probe': m_ or {}}}, q0, S, 0.08, 96)[0]['probe'])
+    ok('FUEHLER_RUHIG_V1: klar warm gilt ein ruhiger Fuehler acht Stunden, sonst und vor einem gesperrten Boiler drei', [st_(dh, rz(ug, 7))[0], st_(dh, rz(ug, 9))[0], st_(dh, rz(ug - 1, 4))[0], st_(dh, rz(ug - 1, 2))[0], st_(ds, rz(ug, 4))[0]] == ['gemessen', 'gerechnet', 'gerechnet', 'gemessen', 'gerechnet'] and st_(dh, rz(ug, 7, attributes={'unit_of_measurement': '\u00b0F'}))[0] == 'gerechnet')
+    d = ein(dh); m = {}
+    for i in range(6):   # der Zaehler sagt: sie heizt, der Fuehler ruehrt sich nicht
+        t = q0 + dt.timedelta(minutes=15 * i); m = fortschreiben(d, m, dict(rz(ug, 4), **{'sensor.strom': {'state': '500'}}), t, z); m['u'] = m['u2'] = 1
+        if i == 3:
+            da_ = m['t_mess']
+    t += dt.timedelta(minutes=15); ok('... ruehrt er sich beim Heizen eine Stunde lang nicht, ist er ausgefallen, bis er sich wieder meldet', da_ == ug and m.get('t_mess') is None and fortschreiben(d, m, rz(ug, 0, t), t, z)['t_mess'] == ug, (da_, m))
+    v_ = {'stand': _iso(q0 - dt.timedelta(minutes=15)), 't_c': 57.0, 'kw': 0.5, 'heizt': True, 'u': 0, 'u2': 0}; aus_ = {'sensor.probe': {'state': '0'}, 'sensor.strom': {'state': '0'}}; gut = lambda h_: dict(v_, t_gut=_iso(q0 - dt.timedelta(hours=h_)))
+    ok('... setzt er kurz aus, rechnet der Plan mit der eigenen Rechnung weiter; nach zwei Stunden nicht mehr', [st_(dh, aus_, gut(1)), st_(dh, aus_, gut(3)), st_(dh, aus_)] == [('gerechnet', False), ('gerechnet', True), ('gerechnet', True)])
+    k_ = fortschreiben(d, gut(1), aus_, q0, z); ok('... und die Temperatur bleibt, wo sie war, statt auf das eigene Soll zu springen', abs(k_['t_c'] - 57.0) < 1.0 and k_['t_gut'] == gut(1)['t_gut'] and fortschreiben(d, v_, aus_, q0, z)['t_c'] == d['eigen_c'], k_)
+    db_ = ein(ds); bo_ = {'stand': _iso(q0 - dt.timedelta(minutes=15)), 't_c': 50.0, 'kw': 0.0, 'heizt': False, 'u': 0, 'u2': 0, 't_gut': _iso(q0 - dt.timedelta(minutes=15))}
+    ok('... auch vor einem gesperrten Boiler', 48.0 < fortschreiben(db_, bo_, aus_, q0, z)['t_c'] <= 50.0, fortschreiben(db_, bo_, aus_, q0, z)['t_c'])
     # Zufallshaeuser: gezapft wird anders als angenommen; der Plan sieht nur die Messung. Kaelter als mit dem eigenen Regler darf es in der Summe nicht werden.
     rnd = random.Random(58); kalt = [0.0, 0.0]; eur = [0.0, 0.0]
     for i in range(6):
@@ -1176,6 +1222,9 @@ MUTANTEN = (
     ('zaehlt auch, was nicht heizt', "if an is not False and (u == 2", "if (u == 2"),
     ('grosser Speicher bricht ab', "return max(HYG_H_TAG, 1.5 *", "return min(HYG_H_TAG, 1.5 *"),
     ('Merker aus der Zukunft', "zl = min(zl, jetzt) if zl is not None else None", "pass"),
+    ('FUEHLER_RUHIG_V1: nach drei Stunden ausgefallen', "RUHIG_H = 8.0 ", "RUHIG_H = 3.0 "), ('... gilt tagelang', "RUHIG_H = 8.0 ", "RUHIG_H = 99.0 "), ('... auch lauwarm', "RUHIG_K = 8.0 ", "RUHIG_K = 6.0 "),
+    ('... auch vor einem gesperrten Boiler', "if d['weg'] == 'heben' and h < RUHIG_HEIZT_H else None), g, h", "if h < RUHIG_HEIZT_H else None), g, h"), ('... ruehrt sich beim Heizen nicht', "RUHIG_HEIZT_H = 1.0 ", "RUHIG_HEIZT_H = 99.0 "),
+    ('... Aussetzer leert den Plan', "neu['t_mess'] is None and not setzt_aus(d, Z, neu, jetzt)", "neu['t_mess'] is None"), ('... Aussetzer dauert ewig', "<= FUEHLER_LUECKE_H * 3600.0", "<= 1e9"), ('... Aussetzer springt aufs eigene Soll', "ist is None and not kurz:", "ist is None:"),
     ('stummer Fuehler, trotzdem hoeher', "stumm = d['weg'] == 'heben' and", "stumm = False and"),
     ('Platz am Hausanschluss egal', "ZUVIEL_EUR = 1.5 ", "ZUVIEL_EUR = 0.0 "),
     ('Warmzeit egal', "WARM_EUR = 0.10 ", "WARM_EUR = 0.0 "),

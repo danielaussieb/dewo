@@ -11,6 +11,7 @@ Aenderungschronik: KOPF.md dort. Jede Fassung hat ihren Ordner; der Tausch ist e
 import os, sys, json, time, math, csv, argparse, datetime as dt
 _VT_START = time.time()   # PLAN_FRIST_V1: ab hier laeuft die Frist (auch das Laden der Teile zaehlt)
 from zoneinfo import ZoneInfo
+import importlib.machinery as _vt_iml   # VORAB_V1
 import importlib.util as _vt_ilu   # ANLAGE_ROLLEN_V1 (V103): Rollen statt Namen -- ent('<schluessel>') aus basis/anlage.py neben dieser Datei
 def _vt_absicht_fehler(grund, version=None):   # ABSICHT_FEHLER_V1 (V129, 28.11.2026, Buendel e0312c)
     """ABSICHT_FEHLER_V1: die Absicht eines scharfen Laufs, der ohne Plan endet (Lade-Fehler, unbekanntes Ziel, jeder FEHLER-Weg von main): status FEHLER,
@@ -132,7 +133,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V182'   # V182 (30.12.2026, Paket 69, auf V181): Autoladen ohne feste Aufschlaege (GA_OHNE_AUFSCHLAG_V1), Strom fuer Warmwasser und Elektroheizung als eigene Reihen der Plan-Datei (STROM_WAERME_V1, nur Anzeige)
+VERSION = 'VERTEILER_V183'   # V183 (30.12.2026, Paket 70, auf V182): Ladegrenze des Hausakkus als Angabe (AKKU_LADEGRENZE_V1), ruhiger Wasserfuehler gilt laenger (FUEHLER_RUHIG_V1)
+# V182 (30.12.2026, Paket 69, auf V181): Autoladen ohne feste Aufschlaege (GA_OHNE_AUFSCHLAG_V1), Strom fuer Warmwasser und Elektroheizung als eigene Reihen der Plan-Datei (STROM_WAERME_V1, nur Anzeige)
 # V181 (29.12.2026, Paket 68, auf V180): Heizungs-Waermepumpe (GEMEINSAM_WAERME) und elektrische Heizungen in der gemeinsamen Rechnung (FAHRPLAN_V1), Fuellung des Nachtspeichers nach Verlauf (SPEICHER_VERLAUF_V1), Sicherheit des Plans (PLAN_SICHER_V1), Quelle beim Warmwasser (WW_QUELLE_V1), ein Lauf bleibt ein Lauf (LAUF_GANZ_V1)
 # V180 (29.12.2026, Paket 67, auf V179): Warmwasser-Geraete in der gemeinsamen Rechnung, schneller Rechenkern (KERN_SCHNELL_V1), Warmwasser mit Sonne vor dem Akku (SONNE_VOR_AKKU_V1), abgewaehlte Ladepunkte (LADEPUNKT_WAHL_V1), Heizstab freigeben (HEIZSTAB_FREIGABE_V1), Nicht laden (NICHT_LADEN_V1)
 # V179 (28.12.2026, Paket 66, auf V178): Fahrtage aus Wecker, Kalender, Arbeitstag, Schalter im Plan und als Auftrag an evcc (FAHRTAG_V1), die uebliche naechste Ladung eines Autos unterwegs (ERWARTET_V1), gemessene Ladeleistung (LADE_KW_V1)
@@ -186,18 +188,32 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v182')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v183')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
     for _vt_teil in _VT_TEILE:
         _vt_pfad = os.path.join(_VT_ORDNER, _vt_teil + '.py')
+        if os.environ.get('ES_VORAB'):   # VORAB_V1: nur in der App -- der dort schon uebersetzte Code; passt er nicht zur Quelle, uebersetzt Python sie wie sonst
+            exec(_vt_iml.SourceFileLoader(_vt_teil, _vt_pfad).get_code(_vt_teil), globals())
+            continue
         with open(_vt_pfad, encoding='utf-8') as _vt_datei:
             exec(compile(_vt_datei.read(), _vt_pfad, 'exec'), globals())
 except Exception as _vt_e:   # ENTWURF_STATUS_V1: als Modul (Gates, Tests) wie bisher der Fehler; als Programm meldet main_ladefehler()
     if __name__ != '__main__':
         raise
     _VT_LADEFEHLER = _vt_e
+
+
+def selftest_leer():
+    """SELBSTTEST_LEER_V1 (30.12.2026): der Selbsttest laeuft in einem eigenen Prozess mit leerem HOME. Er prueft das Programm, nicht das Haus: an einem Rechner in Betrieb las er sonst
+    gelernte Werte (modell/parameter.json), Anmeldungen und Handgriffe mit und konnte dort rot sein, wo er am Pruefstand gruen war. Das echte Geraete-Profil prueft er weiter. -> Rueckgabewert"""
+    import subprocess, tempfile, shutil
+    _td = tempfile.mkdtemp(prefix='vt_leer_')
+    try:
+        return subprocess.run([sys.executable, '-B', os.path.realpath(__file__)] + sys.argv[1:], env=dict(os.environ, HOME=_td, VT_LEER=_td, VT_PROFIL_ECHT=PROFIL_PFAD)).returncode
+    finally:
+        shutil.rmtree(_td, ignore_errors=True)
 
 
 def selftest():
@@ -228,6 +244,8 @@ def main():
     if args.probe and (args.apply or args.cron):
         print('ABBRUCH: --probe schreibt nichts und geht nicht mit --apply/--cron'); sys.exit(1)
     if args.selftest:
+        if not HOME or os.environ.get('VT_LEER') != HOME:   # SELBSTTEST_LEER_V1
+            sys.exit(selftest_leer())
         sys.exit(0 if selftest() else 1)
     KERN_EINMAL[0] = True   # KERN_EINMAL_V1: ab hier liest jeder Kern-Leser denselben Text (ein Lauf = eine Lesung)
     ha = None; status = 'OK'; verletz = []; _TEILE_FEHL.clear(); _t1 = 0.0   # TEIL_FEHLT_V1

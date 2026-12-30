@@ -473,6 +473,12 @@ def folgt_nicht(d):
     return gleich(g, d.get('vorher')) or zahl(g) is None or zahl(d.get('gesetzt')) is None
 
 
+def start_offen(d):
+    """START_ZWEIFEL_V1 (30.12.2026): der Start-Knopf eines Herstellers ging hinaus, Home Assistant meldete darauf aber selbst einen Fehler. Das Geraet laeuft
+    dann oft trotzdem (Miele: drei Starts, dreimal HTTP 500, dreimal gelaufen). Ob es laeuft, sagt der Treiber: ohne Lauf meldet er es nach FS_ANLAUF_S selbst."""
+    return d.get('feld') == 'start' and d.get('ok') is False and bool(re.match(r'HTTP 5\d\d$|HA nicht erreichbar$', str(d.get('fehler'))))
+
+
 def technik(L):
     """Eintraege -> Zeilen der Technik; derselbe Befehl noch einmal zaehlt als Versuch"""
     out = []
@@ -482,7 +488,7 @@ def technik(L):
         w = lambda x: wert_text(d.get('feld'), x, d.get('einheit'))
         if d.get('feld') == 'start':   # START_KNOPF_JOURNAL_V1: kein Wert davor, nichts nachzulesen
             out.append({'um': d['um'], 'weg': WEG.get(d.get('weg'), str(d.get('weg'))), 'ziel': d['ziel'], 'was': WAS['start'], 'vorher': '\u2013', 'gesetzt': 'gedr\u00fcckt', 'gelesen': None,
-                        'bestaetigt': None, 'versuche': 1, 'ok': d.get('ok') is not False, 'fehler': d.get('fehler'), 'folgt': True, '_g': None, '_v': None})
+                        'bestaetigt': None, 'versuche': 1, 'ok': None if start_offen(d) else d.get('ok') is not False, 'fehler': d.get('fehler'), 'folgt': True, '_g': None, '_v': None})
             continue
         if a is not None and a['_g'] == d.get('gesetzt') and (a['_v'] == d.get('vorher') or not a['ok']):
             a['versuche'] += 1
@@ -584,8 +590,8 @@ def vorgaenge(E, namen=None, tests=None, hoechstens=VORGAENGE_MAX, klartext=None
             continue
         v = {'id': L[0]['id'], 'um': L[0]['um'], 'sw': sw, 'name': namen.get(sw, sw), 'art': 'test' if g['test'] else 'regelung', 'grund': None, 'ergebnis': None,
              'technik': technik(L)}
-        lief = any(x.get('feld') == 'start' and x.get('ok') is not False for x in L)   # JOURNAL_GRUND_V1: das Einschalten davor meldete einen Fehler, der Start kam danach trotzdem an (24.12.2026, erster Nachtlauf)
-        v['ok'] = all(x['ok'] for x in v['technik'] if not (lief and x['was'] == WAS['wecken']))
+        lief = any(x.get('feld') == 'start' and (x.get('ok') is not False or start_offen(x)) for x in L)   # JOURNAL_GRUND_V1: das Einschalten davor meldete einen Fehler, der Start kam danach trotzdem an (24.12.2026, erster Nachtlauf)
+        v['ok'] = all(x['ok'] is not False for x in v['technik'] if not (lief and x['was'] == WAS['wecken']))
         v['folgt'] = all(x['folgt'] for x in v['technik'])
         if g['test']:
             v['grund'] = test_text(L)
@@ -722,6 +728,8 @@ def selbsttest():
         V = vorgaenge([dict(K('button.a_starten', None, _t=t0 + i_ * s, um=(t0 + i_ * s).isoformat(), feld='start', wort='gern', ok=i_ < 90), id='s%d' % i_) for i_ in (1, 90)])
         ck([(v['satz'], v['ok'], v['folgt'], [(x['was'], x['vorher'], x['gesetzt'], x['gelesen']) for x in v['technik']]) for v in V]
            == [('gestartet', o_, True, [('Start-Knopf', '\u2013', 'gedr\u00fcckt', None)]) for o_ in (False, True)], 'START_KNOPF_JOURNAL_V1: ein Druck ist ein Start, jeder steht einzeln da, nie \u201efolgt nicht\u201c (%s)' % V)
+        Z_ = [vorgaenge([dict(K('button.a_starten', None, feld=f_, wort='gern', ok=False, fehler=e_), id='z')])[0] for f_, e_ in (('start', 'HTTP 500'), ('start', 'HTTP 504'), ('start', 'HA nicht erreichbar'), ('start', 'HTTP 403'), ('start', 'HTTP 404'), ('kontakt', 'HTTP 500'))]
+        ck([(z_['ok'], z_['technik'][0]['ok']) for z_ in Z_] == [(True, None)] * 3 + [(False, False)] * 3, 'START_ZWEIFEL_V1: ein Fehler von Home Assistant nach dem Start-Knopf heisst nicht, dass das Geraet ihn nicht annahm; abgewiesen (4xx) und jeder andere Befehl schon (%s)' % [(z_['ok'], z_['technik'][0]['ok']) for z_ in Z_])
         G_ = lambda ok_, g_='Start 02:45, fertig bis 06:00 (0.15 EUR)': vorgaenge([dict(K('switch.strom', 'on', feld='wecken', wort='gern', grund=g_, ok=False, fehler='HTTP 500'), id='w'),
                                    dict(K('geraet:a', None, feld='start', wort='gern', grund=g_, ok=ok_, _t=t0 + 53 * s, um=(t0 + 53 * s).isoformat()), id='s')], klartext=lambda s_, x_: SONST)
         ck([(len(v_), v_[0]['satz'], v_[0]['ok'], v_[0]['grund']) for v_ in (G_(True), G_(False))] == [(1, 'gestartet', o_, 'Fertig bis 06:00 Uhr, Strom f\u00fcr etwa 0,15 \u20ac') for o_ in (True, False)],

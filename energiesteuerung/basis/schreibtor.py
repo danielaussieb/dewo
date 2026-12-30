@@ -4025,7 +4025,7 @@ def mutanten():
             continue
         td = tempfile.mkdtemp(prefix='mut_tor_')
         try:
-            shutil.copytree(basis, os.path.join(td, 'basis'), ignore=shutil.ignore_patterns('__pycache__', 'pruef'))
+            shutil.copytree(basis, os.path.join(td, 'basis'), ignore=shutil.ignore_patterns('__pycache__'))
             with open(os.path.join(td, 'basis', 'schreibtor.py'), 'w', encoding='ascii') as f:
                 f.write(src.replace(alt, neu, 1))
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'schreibtor.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)

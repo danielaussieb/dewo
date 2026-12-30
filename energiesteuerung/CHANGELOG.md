@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.69.0
+
+- **Strompreise der n&auml;chsten Tage:** Hinter den bekannten Preisen rechnet die App jetzt immer mit der Vorhersage. Die Preise des Vortags nimmt sie nur noch, wenn es keine Vorhersage gibt. Im Diagramm steht, was davon gilt.
+- **Warmwasser:** Der Plan f&auml;llt nicht mehr aus, wenn sich die Temperatur im Speicher stundenlang nicht &auml;ndert.
+- **Ladegrenze des Hausakkus:** L&auml;dt dein Akku nie ganz voll, tr&auml;gst du die Grenze unter &bdquo;Konfigurieren&ldquo; ein. Der Plan rechnet dann damit.
+- **Warmwasser aus Strom im Bild:** L&auml;dt eine Warmwasser-W&auml;rmepumpe oder ein Elektroboiler, zeigen Kachel und Anlagenbild das mit Leistung und Linie. Lange Ger&auml;tenamen bleiben in der Kachel.
+- **&bdquo;H&auml;tte gespart&ldquo;** rechnet genauer, wenn ein F&uuml;hler kurz ausf&auml;llt oder die Akkuanzeige springt, und wird auch auf kleinen Rechnern fertig.
+- **Haushaltsger&auml;te:** Die App warnt nicht mehr, wenn ein Ger&auml;t trotz einer Fehlermeldung von Home Assistant gestartet ist. Kennt sie den Verbrauch deiner Waschmaschine oder deines Trockners im ausgeschalteten Zustand, reichen vor dem n&auml;chsten Start f&uuml;nf Minuten Pause statt einer halben Stunde. Du kannst auch erst Start dr&uuml;cken und das Ger&auml;t dann gleich anmelden.
+- **Schneller:** Die App startet ihre Rechenschritte schneller und belastet kleine Rechner weniger.
+
 ## 0.68.1
 
 - Das Diagramm &bdquo;Verlauf und Plan&ldquo; zeigt alle Kurven und Farben wieder durchgehend klar. Wie sicher der Strom-Plan ist, steht jetzt nur noch in einem schmalen Streifen unter den Uhrzeiten: kr&auml;ftig hei&szlig;t sicher, zart eher sicher, leer noch offen.

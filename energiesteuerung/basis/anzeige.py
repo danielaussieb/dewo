@@ -130,9 +130,9 @@ def gezeigt(A, ids, je_platz=None):
     if 'bwwp' not in je and not any(x['id'] == 'bwwp' for x in L) and any(isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von'] for x in L):   # BWWP_DA_V1: die App soll sie schalten, das Geraet fehlt noch
         ziele = [x['id'] for x in L if isinstance(x.get('von'), (list, tuple)) and 'bwwp' in x['von']]
         L.append({'id': 'bwwp', 'name': 'Warmwasser-W\u00e4rmepumpe', 'nach': ziele, 'grund': BWWP_OFFEN, 'klasse': 'wandler', 'strom': True, 'wort': BWWP_WORT})
-    if je.get('heizstab') and je['heizstab'] in ids:   # WARMWASSER_PLAN_V1: den Elektroboiler schaltet die App als eigenes Geraet; der Kasten aus der Einrichtung stuende sonst doppelt da und hiesse "steuert die App nicht"
-        w_ = next((x for x in L if x['id'] == 'heizstab' and x.get('nach') in (['warmwasser'], ('warmwasser',))), None)
-        L = [dict(x, von=['heizstab'], grund=None) if w_ and x['id'] == 'warmwasser' else x for x in L if x is not w_]
+    for p in ('heizstab', 'bwwp'):   # WARMWASSER_PLAN_V1: den Elektroboiler und die Warmwasser-Waermepumpe (WW_STROM_V1) schaltet die App als eigenes Geraet; der Kasten aus der Einrichtung stuende sonst doppelt da und hiesse "steuert die App nicht"
+        w_ = next((x for x in L if x['id'] == p and x.get('nach') in (['warmwasser'], ('warmwasser',))), None) if je.get(p) in ids and (p == 'heizstab' or 'warmwasser' in je or any(x['id'] == 'warmwasser' for x in L)) else None
+        L = [dict(x, von=[*(x.get('von') or ()), p], grund=None) if w_ and x['id'] == 'warmwasser' else x for x in L if x is not w_]
     kessel = je.get(KESSEL_PLATZ)   # KESSEL_V1: der Heizkessel steht als Teil des Hauses da -- der Kasten aus der Einrichtung gibt ihm nur Namen und Linien
     alle = set(ids) | {x['id'] for x in L}
     ziel = lambda z: z if z in alle else je.get(z) or (GEZEIGT_ZIEL.get(z) and 'gezeigt_' + z)
@@ -169,14 +169,15 @@ def gezeigt(A, ids, je_platz=None):
 
 def ww_eigen(D, dinge, kanten):
     """WW_KACHEL_V1 (27.12.2026): das Warmwasser, das ein Geraet der App waermt (Warmwasser-Waermepumpe, Elektroboiler), stand als "steuert die App nicht" da. Sein Kasten
-    bekommt den Fuehler des Geraets als Rolle c und unter geraet dessen id (die Seite holt sich daran den Plan). Waermt es sonst niemand, steht er beim Strom und traegt die
-    Leistung des Geraets; sonst bleibt er bei der Waerme. Aendert dinge und kanten."""
+    bekommt den Fuehler des Geraets als Rolle c und unter geraet dessen id (die Seite holt sich daran den Plan). Er traegt die Leistung des Geraets und seine Linie
+    zum Hausnetz. Waermt ihn sonst niemand, steht er beim Strom, sonst bleibt er bei der Waerme (WW_STROM_V1). Aendert dinge und kanten."""
     x = next((x for x in dinge if x['art'] == 'gezeigt' and x['id'] in ('warmwasser', 'gezeigt_warmwasser')), None)
     G = {d.get('id'): d for d in D if isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') in WW_VORLAGEN}
     zu = [k['von'] for k in kanten if x and k['seite'] == 'waerme' and k['nach'] == x['id']]
     L = [G[v] for v in zu if v in G]
-    if not L:
-        return
+    if not L:   # WW_STROM_V1: den Speicher plant die App als Teil der Heizung (Waermepumpe oder Holz laedt ihn auch); er bekommt nur Leistung und Linie dazu
+        x = next((x for x in dinge if x['platz'] == 'warmwasser'), None) if x is None else None
+        return ww_strom(G.values(), x, dinge, kanten) if x else None
 
     def fuehler(d):
         zi, wa = (d['geraet'].get(k) if isinstance(d['geraet'].get(k), dict) else {} for k in ('ziel', 'wasser'))
@@ -184,15 +185,28 @@ def ww_eigen(D, dinge, kanten):
         fu = [e.get('entity') if isinstance(e, dict) else e for e in fu + [wa.get('fuehler')]]
         return next((e for e in fu if isinstance(e, str) and e), None)
     d = next((d for d in L if fuehler(d)), L[0])   # zwei Geraete an einem Speicher: die Temperatur nennt das mit Fuehler, die Leistung ist ihre Summe
-    c, W = fuehler(d), [(x_.get('rollen') or {}).get('w') for x_ in L]
+    c = fuehler(d)
     x['geraet'] = d['id']
     if c:
         x['rollen'] = dict(x['rollen'], c={'schluessel': None, 'anzeige': 'Temperatur', 'einheit': '\u00b0C', 'entity_id': c})
-    if all(v in G for v in zu):
+    if all(v in G and not G[v].get('platz') for v in zu):   # sonst waermt ihn auch ein Kasten des Bilds
         x.update(klasse='verbraucher', seite='strom')
-        if all(isinstance(w, str) and w for w in W):
-            x['rollen'] = dict(x['rollen'], w=dict({'schluessel': None, 'anzeige': 'Leistung', 'einheit': 'W'}, **({'entity_id': W[0]} if len(set(W)) == 1 else {'entity_ids': sorted(set(W))})))
-        kanten.append({'von': 'hausnetz', 'nach': x['id'], 'seite': 'strom', 'feld': 'w' if 'w' in x['rollen'] else None, 'beide_richtungen': False})
+    ww_strom(G.values(), x, dinge, kanten)
+
+
+def ww_strom(G, x, dinge, kanten):
+    """WW_STROM_V1 (30.12.2026, zweites Haus: die Waermepumpe zog 566 W, die Kachel Warmwasser wusste nichts davon): der Kasten x bekommt als Rolle w den Strom der Warmwassergeraete G
+    (derselbe Zaehler wie im Verlauf) und die Linie zum Hausnetz. Wer am Bild eine eigene Kachel hat (Platz heizstab) oder dessen Zaehler schon eine andere fuehrt (beide Waermepumpen
+    an einem), bleibt weg, sonst zaehlte er doppelt. Misst eins der uebrigen nicht, steht keine Leistung da: nie eine halbe Summe. Aendert x und kanten."""
+    M = {y['id']: (y.get('strom') or {}).get('entity_ids') for y in dinge}
+    W = [M.get(d['id']) or (d.get('rollen') or {}).get('w') for d in G if not d.get('platz')]
+    da = {e for y in dinge if y.get('platz') for f, r in y['rollen'].items() if f in ('w', 'el_w', 'el_phasen_w') for e in r.get('entity_ids') or [r.get('entity_id')]}
+    W = [w for w in ([w] if isinstance(w, str) and w else w or [] for w in W) if not da & set(w)]
+    E = sorted({e for w in W for e in w}) if all(W) else []   # zwei Geraete an einem Zaehler: nur einmal
+    if E:
+        x['rollen'] = dict(x['rollen'], w=dict({'schluessel': None, 'anzeige': 'Leistung', 'einheit': 'W'}, **({'entity_id': E[0]} if len(E) == 1 else {'entity_ids': E, 'betrag': True})))   # betrag: Phasen, eine vielleicht verkehrt herum
+    if E or x['seite'] == 'strom':
+        kanten.append({'von': 'hausnetz', 'nach': x['id'], 'seite': 'strom', 'feld': 'w' if E else None, 'beide_richtungen': False})
 
 
 def kasten_name(A):
@@ -278,7 +292,7 @@ STROM_VORLAGE = {'ww_waermepumpe': 'wwstrom', 'elektroboiler': 'wwstrom', 'ww_le
 
 def strom_von(A, d):
     """STROM_WAERME_V1 (29.12.2026, Echtfall zweites Haus): ein Geraet, das die App plant (Block geraet), nennt seinen Zaehler in leistung.messung, nicht als Rolle w -- im Verlauf blieb sein Strom darum im
-    Haushalt. -> {'in': 'wwstrom' | 'heizstrom' | 'heizstab' | 'geraete', 'entity_ids': [...], 'einheit': None} oder None ohne Zaehler. Eingeteilt nach Block wasser oder waerme (wie die Reihen ww_strom
+    Haushalt. -> {'in': 'wwstrom' | 'heizstrom' | 'heizstab' | 'geraete', 'entity_ids': [...], 'einheit': None, 'name'} oder None ohne Zaehler. Eingeteilt nach Block wasser oder waerme (wie die Reihen ww_strom
     und heiz_strom des Verteilers), sonst nach der Vorlage. Ein Boiler am Platz heizstab ist Warmwasser, wie im Plan."""
     g = d.get('geraet')
     if not isinstance(g, dict) or d.get('platz') in STROM_EIGEN:
@@ -293,7 +307,7 @@ def strom_von(A, d):
     if not L:
         return None
     art = 'wwstrom' if isinstance(g.get('wasser'), dict) else 'heizstrom' if isinstance(g.get('waerme'), dict) else 'heizstab' if d.get('platz') == 'heizstab' else STROM_VORLAGE.get(g.get('vorlage'), 'geraete')
-    return {'in': art, 'entity_ids': L, 'einheit': None}
+    return {'in': art, 'entity_ids': L, 'einheit': None, 'name': g.get('name') or str(d.get('id'))}   # name: so nennt es der Grundlast-Rechner in abzug_je (basis/warmwasser.py, stromheizung.py)
 
 
 def bilden(A):

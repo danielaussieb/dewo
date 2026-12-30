@@ -22,6 +22,8 @@ MARKE = 'ANZEIGE '
 TEXT_MAX = 200
 SCHRITTE_MAX = 60
 OFFEN_START = 'Geschaltet wurde noch nichts: Der erste echte Start steht noch aus.'   # das Werkzeug schreibt es, der Motor nimmt es nach dem ersten gelungenen Start zurueck (FS_ECHT_V1)
+OFFEN_LERNEN = 'Noch anlernen, wenn die Automatik an ist: Ger\u00e4t einschalten und f\u00fcnf Minuten stehen lassen, ohne Start zu dr\u00fccken. Bis dahin braucht es vor jedem Start 30 Minuten Ruhe.'   # ANLERNEN_V1
+GELERNT = 'Die App unterscheidet \u201eaus\u201c und \u201estartbereit\u201c: War das Ger\u00e4t ganz aus, reichen f\u00fcnf Minuten'
 LIEF_ECHT = 'Die App hat das Ger\u00e4t seitdem selbst gestartet, und es lief'
 STAENDE = ('offen', 'laeuft', 'ok', 'fehler', 'uebersprungen', 'entfallen')
 

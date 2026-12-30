@@ -572,10 +572,10 @@ def sauna_abende(R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich=S
 SAUNA_WOCHE_TAGE = 7     # V33 SAUNA_WOCHE_V1: heute + 6 Tage (soweit die PV-Prognose reicht)
 
 
-def woche_reihe(R, q, kap, soc_start, eta, floor_kwh, tage, profil, p_max_kwh, e_max_kwh):
+def woche_reihe(R, q, kap, soc_start, eta, floor_kwh, tage, profil, p_max_kwh, e_max_kwh, oben_kwh=None):
     """V33 SAUNA_WOCHE_V1: R (export, soc, ohm) und q ueber das Plan-Ende hinaus, je Viertel bis Mitternacht des letzten Tages in
     tage ({'JJJJ-MM-TT': [24 x kW PV]}). Haushalt = Lastprofil (profil {'werktag'|'wochenende': [24 x kW]}); Ueberschuss laedt den
-    Akku bis kap (100 %, x eta, hoechstens p_max_kwh je Viertel), der Rest ist Export; ein Defizit nimmt der Akku bis floor_kwh
+    Akku bis oben_kwh (AKKU_LADEGRENZE_V1, sonst kap, 100 %; x eta, hoechstens p_max_kwh je Viertel), der Rest ist Export; ein Defizit nimmt der Akku bis floor_kwh
     (hoechstens e_max_kwh), der Rest waere Netz. Keine WP, kein Heizstab. Der Plan-Teil bleibt unveraendert. Rein.
     -> (R-dict mit export/soc/ohm, q-Liste)."""
     ex = list(R['export']); sc = list(R['soc']); oh = list(R.get('ohm') or [0.0] * len(ex)); qw = list(q)
@@ -591,7 +591,7 @@ def woche_reihe(R, q, kap, soc_start, eta, floor_kwh, tage, profil, p_max_kwh, e
         ld = float(profil['wochenende' if t.weekday() >= 5 else 'werktag'][t.hour]) * DT_H
         s_ = pv - ld; exp_ = 0.0
         if s_ >= 0:
-            x = min(s_, max(0.0, kap - soc) / eta, p_max_kwh); soc += x * eta; exp_ = s_ - x
+            x = min(s_, max(0.0, (kap if oben_kwh is None else oben_kwh) - soc) / eta, p_max_kwh); soc += x * eta; exp_ = s_ - x
         else:
             soc -= min(-s_, e_max_kwh, max(0.0, soc - floor_kwh))
         ex.append(exp_); sc.append(soc); oh.append(0.0); qw.append(t)
@@ -621,7 +621,7 @@ def reihe_lang(E, R, q, floor_kwh):
         return Rk, list(q), 'ohne Tagesprognose (%s)' % (E.get('plan_tage_status') or 'tage fehlt')
     try:
         kap = kap_plan(E)
-        Rw, qw = woche_reihe(Rk, q, kap, Rk['soc'][-1], E['eta'], floor_kwh, tage, prof, P['akku_p_max_kw'] * DT_H, P['akku_entlade_max_kw'] * DT_H)
+        Rw, qw = woche_reihe(Rk, q, kap, Rk['soc'][-1], E['eta'], floor_kwh, tage, prof, P['akku_p_max_kw'] * DT_H, P['akku_entlade_max_kw'] * DT_H, akku_oben(E) / 100.0 * kap)
         return Rw, qw, '+%d Viertel Tagesprognose' % (len(qw) - n)
     except Exception as x:
         return Rk, list(q), ('ohne Verlaengerung (%s)' % x)[:80]
@@ -678,7 +678,7 @@ def sauna_woche(E, R, q, jetzt, heiz, halten_w, typ_min, eta, floor_kwh, ueblich
         kap = kap_plan(E)
         R = {k_: list(v[:len(q)]) for k_, v in R.items() if isinstance(v, list)}   # V91 GER_LANG_V1: die Reihe ist schon verlaengert -- hier ab dem Plan-Ende
         Rw, qw = woche_reihe(R, q, kap, R['soc'][-1] if R['soc'] else kap * E['soc_pct'] / 100.0, eta, floor_kwh, tage, prof,
-                             P['akku_p_max_kw'] * DT_H, P['akku_entlade_max_kw'] * DT_H)
+                             P['akku_p_max_kw'] * DT_H, P['akku_entlade_max_kw'] * DT_H, akku_oben(E) / 100.0 * kap)
         schon = set()
         for x in abende or []:
             schon.add(parse_iso(x['t']).astimezone(TZ).date())

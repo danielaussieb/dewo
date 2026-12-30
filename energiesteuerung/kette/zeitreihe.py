@@ -188,7 +188,7 @@ def simuliere(reihe, batt, dt_h=1.0):
     Verteiler: kap_plan = kap x faktor); ohne 'faktor' wie bisher mit eta. Laden bleibt x eta."""
     kap, eta = batt['kap'], batt['eta']
     fk = batt.get('faktor', eta)
-    p_max = max(0.0, (batt['deckel'] - batt['floor'])) / 100.0 * kap * fk
+    p_max = max(0.0, (min(batt['deckel'], batt.get('lade_deckel', 100.0)) - batt['floor'])) / 100.0 * kap * fk   # lade_deckel (AKKU_LADEGRENZE_V1): bis dahin wird geladen; was beim Start darueber steht, wird verbraucht, aber nicht nachgeladen
     P = max(0.0, min(batt['soc'] - batt['floor'], batt['deckel'] - batt['floor'])) / 100.0 * kap * fk
     grid = 0.0; kosten = 0.0; p_min = P; engpass = None; voll_um = None
     for r in reihe:
@@ -196,7 +196,7 @@ def simuliere(reihe, batt, dt_h=1.0):
         if net_kwh >= 0:
             cap_w = batt['max_charge_w']
             lade = min(net_kwh, cap_w / 1000.0 * dt_h)
-            frei = p_max - P
+            frei = max(0.0, p_max - P)
             gespeichert = min(lade * eta, frei)
             P += gespeichert
             r['export_kwh'] = round(net_kwh - (gespeichert / eta if eta > 0 else 0), 3)
@@ -964,6 +964,11 @@ def selftest():
     chk('Kern-Faktor 0,885 -> pool_max = (deckel-floor) x kap x 0,885', abs(k4['pool_max'] - round(0.65 * 19.68 * 0.885, 2)) < 0.006)
     r5 = [dict(r) for r in reihe]; k5 = simuliere(r5, dict(batt, faktor=0.80))
     chk('kleinerer Faktor -> Budget nie groesser', k5['budget_kwh'] <= k4['budget_kwh'] and k5['pool_max'] < k4['pool_max'])
+    # --- AKKU_LADEGRENZE_V1: 97 % bei Grenze 90: der Start zaehlt ganz, nachgeladen wird nur bis 90
+    _bl = dict(batt, soc=97.0, floor=10.0, deckel=97.0, lade_deckel=90.0, kap=10.0, eta=1.0, faktor=1.0)
+    _rl = [{'t': t0 + dt.timedelta(hours=i), 'pv_w': p_, 'last_w': l_, 'wp_w': 0.0, 'preis': 0.3} for i, (p_, l_) in enumerate(((1000.0, 0.0), (0.0, 2000.0), (3000.0, 0.0), (3000.0, 0.0)))]
+    simuliere(_rl, _bl)
+    chk('Ladegrenze: ueber ihr laedt nichts nach, der echte Stand gilt, danach nur bis zur Grenze', [r['pool_kwh'] for r in _rl] == [8.7, 6.7, 8.0, 8.0] and _rl[0]['export_kwh'] == 1.0)
     # --- VIERTEL_V1: dieselbe Reihe in Vierteln trifft je Stunde exakt die Stundenreihe
     #     (stundenkonstante Eingaenge); der Preis-Raster rechnet Viertel und Stunden richtig.
     _rq = [{'t': r['t'] + dt.timedelta(minutes=15 * _k), 'pv_w': r['pv_w'], 'last_w': r['last_w'],
@@ -1914,6 +1919,9 @@ BATT = {
     'verfuegbar': True,   # KERN_FAKTOR_V1: binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Feld bleibt fuer Log und simuliere()
     'max_charge_w': basis_anlage.angabe('hausakku', 'lade_kw', MAX_CHARGE_W / 1000.0) * 1000.0,   # REGLER_ANGABE_V1: ohne Angabe MAX_CHARGE_W
 }
+if not OHNE_HAUSAKKU:   # AKKU_LADEGRENZE_V1: die Ladegrenze, die der Standort angibt
+    BATT['lade_deckel'] = basis_anlage.angabe('hausakku', 'ladegrenze_pct', 100.0)
+    BATT['deckel'] = min(BATT['deckel'], max(BATT['soc'], BATT['lade_deckel']))   # steht er darueber, gilt der echte Stand
 if not OHNE_HAUSAKKU and not 0.0 <= num(_rolle('akku.soc'), -1.0) <= 100.0:   # AKKU_BLIND_ZR_V1 (Paket 46): ohne Ladestand keine freie Energie statt still 50 %
     BATT['soc'] = BATT['floor']; say('Ladestand des Hausakkus fehlt: gerechnet ohne freien Akkustrom')
 if OHNE_HAUSAKKU:   # ZR_DING_V1: Groesse null -- Kapazitaet 0, die Simulation reicht PV und Last durch
