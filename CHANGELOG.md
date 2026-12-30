@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.65.1 (Integration) und 0.68.1 (App)
+
+- Das Diagramm &bdquo;Verlauf und Plan&ldquo; zeigt alle Kurven und Farben wieder durchgehend klar. Wie sicher der Strom-Plan ist, steht jetzt nur noch in einem schmalen Streifen unter den Uhrzeiten: kr&auml;ftig hei&szlig;t sicher, zart eher sicher, leer noch offen.
+- Links neben dem Diagramm liegen keine Texte mehr &uuml;bereinander, wenn du eine Uhrzeit in der Zukunft abliest.
+
 ## 1.65.0 (Integration) und 0.68.0 (App)
 
 - **R&uuml;ckblick zeigt alles:** An einem vergangenen Tag stehen unter dem Diagramm jetzt auch die Warmwasserkurve, die Ladest&auml;nde, der Stromverbrauch je Ger&auml;t und was die App geschaltet hat. Was nicht aufgezeichnet ist, steht so da.
