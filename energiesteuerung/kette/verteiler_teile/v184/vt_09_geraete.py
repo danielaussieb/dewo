@@ -174,7 +174,7 @@ def _gt_ladeschalter(E, out, a, g):
         raise ValueError('Speicher %r ohne Lieferplan (%s)' % (sid, lp.get('fehler') if isinstance(lp, dict) else 'kein Speicher mit Lieferplan'))
     sc = p.get('schutz') if isinstance(p.get('schutz'), dict) else {}
     Z = [(dt.datetime.fromisoformat(z_[0]), dt.datetime.fromisoformat(z_[1])) for z_ in ((sc.get('nachladen') or {}).get('zeilen') or [])]
-    gr_an = ('Nachladen bis Schutzgrenze %g %%' % sc.get('pct', 0)) if sc else 'Nachladen'
+    gr_an = ('Nachladen bis %g %%' % (sc.get('bis_pct') or sc.get('pct', 0))) if sc else 'Nachladen'
     gr_aus = str(sc.get('text') or 'kein Nachladen n\u00f6tig')[:120]
     L = []
     for k in range(min(2, len(out['q']))):

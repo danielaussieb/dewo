@@ -920,9 +920,11 @@ async def seite_anlegen(hass, entry) -> None:
     """die Seite /energiesteuerung-einrichtung, nur fuer Admins und ohne Eintrag in der Seitenleiste. config_panel_domain: das Zahnrad der Integration ("Konfigurieren") fuehrt dorthin."""
     from homeassistant.components import frontend, panel_custom
 
-    from . import gesicht as _g
+    from . import app_holen as _ah, gesicht as _g
+    if entry.data.get('entwurf') and entry.entry_id not in (hass.data.get(DOMAIN) or {}) and _ah.nie(hass):   # APP_HOLEN_V1: ohne App und ohne Weg zu ihr stuende dort nur "Hier fehlt die App"; der Entwurf bliebe sonst unerreichbar -> es gilt weiter das Fenster
+        return
     datei = os.path.join(_g.ORDNER_JS, SEITE_DATEI)
-    v = await hass.async_add_executor_job(_g._md5_8, datei) if _g._STATIC in hass.data and await hass.async_add_executor_job(os.path.isfile, datei) else None   # noqa: SLF001
+    v = await hass.async_add_executor_job(_g._md5_8, datei) if await _g.statisch(hass) and await hass.async_add_executor_job(os.path.isfile, datei) else None   # noqa: SLF001
     _g.seite_frei(hass, SEITE_PFAD)   # SEITE_BLEIBT_V1: ab hier ohne await bis zum Anmelden
     if v is None or frontend.async_panel_exists(hass, SEITE_PFAD):
         LOGGER.error('Einrichtungsseite /%s nicht angelegt -- es gilt der Dialog', SEITE_PFAD)
@@ -958,6 +960,12 @@ def anmelden(hass: HomeAssistant) -> None:
 
     def eintrag():
         return next((e.entry_id for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id in (hass.data.get(DOMAIN) or {})), None)
+
+    async def app_lage():
+        """APP_HOLEN_V1: was der Einrichtung noch fehlt, bevor es losgeht (die App); None, wenn sie da ist."""
+        from . import app_holen as _ah
+        e = next((x for x in hass.config_entries.async_entries(DOMAIN) if x.state is ConfigEntryState.LOADED), None)
+        return await _ah.seite_lage(hass, e) if e is not None else None
 
     async def geladen():
         """LAEDT_NEU_V1 (24.12.2026): der Eintrag. Laedt er sich gerade neu (am Ende der Einrichtung wird die Adresse von evcc gespeichert), wartet die Seite darauf; sonst stand dort nach der letzten Frage "Das hat nicht geklappt"."""
@@ -1033,11 +1041,13 @@ def anmelden(hass: HomeAssistant) -> None:
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_uebersicht(hass, connection, msg) -> None:
+        from . import app_holen as _ah, gesicht as _g
         e = await geladen()
-        if e is None:
-            connection.send_result(msg['id'], {'weg': True})
+        _ah.gesehen(hass)
+        a = await app_lage()
+        if e is None or a is not None:
+            connection.send_result(msg['id'], {'app_fehlt': a} if a is not None else {'weg': True})
             return
-        from . import gesicht as _g
         with _g.eine_anfrage():
             aus = await uebersicht(hass, connection.user.id, e, msg['sprache'])
         connection.send_result(msg['id'], aus)
@@ -1101,6 +1111,17 @@ def anmelden(hass: HomeAssistant) -> None:
         f.hass, f.handler = hass, e
         connection.send_result(msg['id'], {'ok': bool(e) and await f._app_neu_starten()})   # noqa: SLF001
 
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_app', vol.Optional('holen', default=False): bool})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_app(hass, connection, msg) -> None:
+        """APP_HOLEN_V1: {'app_fehlt': Lage | None}; mit holen: der Mensch hat "App installieren" getippt."""
+        from . import app_holen as _ah
+        e = next((x for x in hass.config_entries.async_entries(DOMAIN) if x.state is ConfigEntryState.LOADED), None)
+        if e is not None and msg['holen']:
+            _ah.los(hass, e)
+        connection.send_result(msg['id'], {'app_fehlt': await _ah.seite_lage(hass, e) if e is not None else None if await geladen() is None else {'art': 'holt', 'schritt': 'warten', 'seit_s': 0}})
+
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/einrichten_entwurf_weg'})
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -1120,5 +1141,5 @@ def anmelden(hass: HomeAssistant) -> None:
             ok = False
         connection.send_result(msg['id'], {'ok': ok})
 
-    for w in (ws_uebersicht, ws_bereit, ws_beginnen, ws_weiter, ws_zurueck, ws_lesen, ws_ende, ws_entwurf_weg, ws_automatik, ws_app_neustart):
+    for w in (ws_uebersicht, ws_bereit, ws_beginnen, ws_weiter, ws_zurueck, ws_lesen, ws_ende, ws_entwurf_weg, ws_automatik, ws_app_neustart, ws_app):
         websocket_api.async_register_command(hass, w)

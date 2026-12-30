@@ -7,6 +7,7 @@ export const VERSION = "EINRICHTEN_V1";
 const K = "energiesteuerung/einrichten_";
 const NEUSTART_MS = 240000, NEUSTART_TAKT = 4000;
 const WARTE_MS = 900, GERAET_VERSUCHE = 12, LISTE_MAX = 60;
+const APP_SCHRITTE = [["quelle", "App in Home Assistant bekannt machen"], ["installieren", "App laden und installieren"], ["starten", "App starten"], ["warten", "Verbinden"]];   // APP_HOLEN_V1
 const NICHT_DA = "__gibt_es_nicht__";   // "Gibt es bei mir nicht"
 const EINHEIT = { W: ["W", "kW"], kW: ["W", "kW"], kWh: ["kWh", "Wh", "MWh"], "\u00b0C": ["\u00b0C", "\u00b0F", "K"], "%": ["%"] };
 const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -541,6 +542,7 @@ class Einrichtung extends HTMLElement {
     window.addEventListener("popstate", this._pop);
     window.addEventListener("pagehide", this._weg);
     document.addEventListener("visibilitychange", this._weg);
+    if (this._u && this._u.app_fehlt) { this._abgehaengt = false; this._appFragen(); return; }   // APP_HOLEN_V1
     if (this._u && !this._bereitUhr) this._bereiten(false);   // BEREIT_V1
     if (this._abgehaengt) { this._abgehaengt = false; this._holen(); }
     else if (this._u && RUHT.jetzt) this._weitermachen(RUHT.jetzt);   // Home Assistant haengt dieselbe Seite nach einer Pause wieder ein
@@ -549,7 +551,7 @@ class Einrichtung extends HTMLElement {
     window.removeEventListener("popstate", this._pop);
     window.removeEventListener("pagehide", this._weg);
     document.removeEventListener("visibilitychange", this._weg);
-    clearTimeout(this._uhr); clearTimeout(this._testUhr); clearTimeout(this._spurUhr);
+    clearTimeout(this._uhr); clearTimeout(this._testUhr); clearTimeout(this._spurUhr); clearTimeout(this._appUhr);
     this._ablegen();
   }
   _ablegen(spaeter) {   // nichts verwerfen: ein Blick auf eine andere Seite oder ein Neuladen kostet keine Eingaben. Schluessel (Tibber) stehen nie darin: roh() gibt sie nicht her.
@@ -611,7 +613,7 @@ class Einrichtung extends HTMLElement {
     if (this._ort && this._schmalJetzt()) { this._zurueck(); return; }
     const raus = () => {
       if (this._ausHa() || history.state && history.state.einrichtungVon) { this._geht = false; history.go(-stufe() - 1); return; }   // von dort gekommen: dorthin zurueck, sonst fuehrte die naechste Geste wieder hierher
-      history.pushState(null, "", "/" + (((this._panel || {}).config || {}).zurueck || "energiesteuerung"));
+      history.pushState(null, "", "/" + (this._u && this._u.app_fehlt ? "config/integrations/integration/energiesteuerung" : ((this._panel || {}).config || {}).zurueck || "energiesteuerung"));
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     };
     this._gefragt(raus);
@@ -676,6 +678,7 @@ class Einrichtung extends HTMLElement {
     let u = null;
     const fertig = this._bereiten(!this._u);
     try { u = await this._ruf("uebersicht"); } catch (x) { /* unten */ }
+    if (u && u.app_fehlt && this.isConnected) { this._appSeite(u.app_fehlt); return; }
     if (u && !u.weg) await fertig;
     if (!this.isConnected) { this._abgehaengt = true; return; }   // ZAHNRAD_ZIEL_V1: schon woanders -- Adresse und angefangener Weg gehoeren der Seite, die jetzt offen ist
     if (u) {
@@ -700,6 +703,45 @@ class Einrichtung extends HTMLElement {
       const n = teil && teil[0] === "=" ? this._u.haus.findIndex((h) => "=" + h.platz === teil) : -1;
       if (n >= 0) this._haus(n); else if (teil && !this._u.neu && !this._u.fehler) this._teil(teil); else this._leer();
     }
+  }
+
+  // APP_HOLEN_V1 (30.12.2026, Nutzer: "hab aber die App nicht ... das muss am St\u00fcck automatisch klappen"): ohne App keine Frage. Ein Knopf installiert sie, danach geht es von selbst weiter
+  _appSeite(A) {
+    const vor = this._app || {}, holt = A.art === "holt", i = holt ? APP_SCHRITTE.findIndex((x) => x[0] === A.schritt) : -1, min = Math.floor((A.seit_s || 0) / 60);
+    if (this._ort) { this._ende(); this._ort = null; }
+    this._app = A; this._u = { haus: [], geraete: [], mehr: [], neu: true, app_fehlt: A };
+    clearTimeout(this._appUhr);
+    this._appUhr = setTimeout(() => this._appFragen(), holt ? 2000 : 5000);
+    A.bild = JSON.stringify([A.art, A.schritt, A.fehler, min]);
+    if (vor.bild === A.bild) return;   // nichts Neues: der Knopf unter dem Finger bleibt stehen
+    const steht = A.art === "steht", startet = A.art === "startet", ohne = A.art === "ohne", unklar = A.art === "unklar";
+    const titel = holt ? "Die App wird installiert" : A.fehler ? "Das hat noch nicht geklappt" : ohne ? "Hier fehlt die App" : unklar || startet ? "Einen Moment" : steht ? "Die App l\u00e4uft noch nicht" : "Zuerst die App";
+    const text = holt ? "Du musst nichts tun. Das dauert einige Minuten und geht auch weiter, wenn du die Seite schlie\u00dft." + (min ? " L\u00e4uft seit " + plural(min, "einer Minute", "Minuten") + "." : "")
+      : A.fehler ? A.fehler : ohne ? "Ohne sie gibt es keinen Plan, und dieses Home Assistant kann keine Apps installieren. Das geht nur mit Home Assistant OS, zum Beispiel auf einem Home Assistant Green oder einem Raspberry Pi."
+      : unklar ? "Home Assistant gibt \u00fcber seine Apps gerade keine Auskunft. Vielleicht startet es noch. Die Seite versucht es von selbst weiter."
+      : startet ? "Die App ist gestartet und meldet sich gleich. Die Seite geht dann von selbst weiter."
+      : steht ? "Sie ist installiert, aber noch nicht gestartet. Erst mit ihr gibt es einen Plan." : "Sie rechnet den Plan und fehlt hier noch. Home Assistant installiert und startet sie f\u00fcr dich, geladen von github.com. Das dauert einige Minuten.";
+    const wort = holt || ohne || unklar || startet ? null : A.fehler ? "Noch einmal versuchen" : steht ? "App starten" : "App installieren";
+    const tun = () => { this._appSeite({ art: "holt", schritt: "quelle", seit_s: 0 }); this._appFragen(true); };
+    const danach = holt || ohne ? [] : [el("p", "ein", "Danach kommen die Fragen zu deinem Haus. Was du schon eingegeben hast, bleibt.")];
+    const karte = el("div", "stand " + (A.fehler || ohne ? "w" : "neu"), el("b", "", titel), el("p", "", text));
+    karte.setAttribute("role", "status");
+    if (wort) karte.append(knopf("vor", tun, wort));
+    const L = holt ? [...APP_SCHRITTE.map((x, k) => [k < i ? "ok" : k === i ? "da" : "", x[1]]), ["", "Fragen zu deinem Haus"]] : null, hand = A.fehler && A.hand ? [el("p", "ein", A.hand)] : [];
+    this._teile.classList.remove("auf");
+    this._nav.replaceChildren(karte, ...(L ? [this._schritte(L)] : []), ...hand, ...danach);
+    this._kopf.replaceChildren(el("div", "", el("strong", "", "Einrichtung")));
+    this._inhalt.replaceChildren(this._ueber(titel), ...(holt ? [el("div", "dreh")] : []), el("p", "ein", text), ...danach.map((x) => x.cloneNode(true)));
+    this._knoepfe(null, null, wort, tun);
+  }
+  async _appFragen(holen) {
+    clearTimeout(this._appUhr);
+    let a = null;
+    try { a = await this._ruf("app", holen ? { holen: true } : {}); } catch (x) { /* Home Assistant startet vielleicht neu */ }
+    clearTimeout(this._appUhr);
+    if (!this.isConnected) return;
+    if (a && !a.app_fehlt) { this._app = this._u = null; this._nav.replaceChildren(el("p", "", "Einen Moment \u2026")); this._inhalt.replaceChildren(el("div", "dreh")); this._holen(); return; }
+    this._appSeite(a ? a.app_fehlt : this._app || { art: "unklar" });
   }
 
   // BEREIT_V1: einmal beim \u00d6ffnen alle Sensoren durchsehen, mit Balken; danach bl\u00e4ttert man ohne Warten. Solange die Seite zu sehen ist, sieht sie alle halbe Minute nach, ob noch alles stimmt
@@ -1509,6 +1551,8 @@ class Einrichtung extends HTMLElement {
       const n = f.f.name, start = f.neu ? f.anfang : davor[n] ? davor[n].start : vorgabe(f.f);
       const wert = uhrHalb(f.ort) ? f.anfang : f.roh();   // halb Getipptes wird nicht gemerkt: es gilt wieder, was vorher dastand
       M[n] = { vor: vorgabe(f.f), wert, start, anders: !gleich(wert, start) };
+      const d = davor[n];   // ZURUECK_NACH_FEHLER_V1 (30.12.2026, Durchgang ohne Vorwissen: kWp, Neigung und Richtung weg): nach einer roten Meldung steht als Vorgabe da, was der Mensch eben eintippte. ur = was vorher dastand; nach dem Zurueck stellt die Seite die Frage wieder so
+      if (d && Object.keys(r.fehler || {}).length) Object.assign(M[n], { ur: "ur" in d ? d.ur : d.vor, start: d.start, anders: !gleich(wert, d.start) });
       if (r.schritt === "prognose" && f.f.selector && f.f.selector.select) M[n].quelle = quelle(f.f, wert);
     }
     for (const f of this._felder) if (f.voll && f.voll() && !(o.geheim = o.geheim || []).includes(f.f.name)) o.geheim.push(f.f.name);   // ein Schluessel wird nie gemerkt, nur, dass er noch einmal noetig ist
@@ -1522,7 +1566,8 @@ class Einrichtung extends HTMLElement {
     if (WAEHLT.includes(this._ort.r.schritt)) return undefined;   // hier wird nur ausgesucht, worum es geht
     let M = this._merk.get(this._ort.schluessel + "|" + blatt(this._ort.r));
     if (!(M && f.name in M) && (s || (f.selector || {}).entity)) M = [...this._merk].reverse().filter(([k, x]) => k.startsWith(vorn) && f.name in x).map((x) => x[1])[0];   // dieselbe Frage stand schon da, nur mit anderen daneben (eine Antwort davor wurde geaendert)
-    const m = M && M[f.name];
+    let m = M && M[f.name];
+    if (m && "ur" in m && !gleich(m.vor, vorgabe(f)) && gleich(m.ur, vorgabe(f))) m = Object.assign({}, m, { vor: m.ur });   // ZURUECK_NACH_FEHLER_V1
     if (m && s && !s.custom_value && Array.isArray(m.wert)) { 
       const L = opt(f).map((x) => x.value), damals = [].concat(leer(m.vor) ? [] : m.vor), heute = [].concat(leer(vorgabe(f)) ? [] : vorgabe(f));
       if (gleich(m.wert, m.vor)) return undefined;

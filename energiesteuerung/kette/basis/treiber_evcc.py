@@ -92,7 +92,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 from basis import fahrplan   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V10'   # V10 (Paket 67, 29.12.2026): NICHT_LADEN_V1. V9 (Paket 66, 28.12.2026): Ladeplaene nach Fahrtagen (FAHRPLAN_V1). V8 (Paket 65, 27.12.2026): der nie gestartete Weg fuer den Lademodus der Autos ist ausgebaut (AUTO_FUEHRT_EVCC_V1), sonst wie V7. (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
+FASSUNG = 'TREIBER_EVCC_V10'   # V10 (Paket 67, 29.12.2026): NICHT_LADEN_V1; aeltere Fassungen: ein/claude/geschichte/treiber_evcc.md
 
 
 def evcc_kennung(url):

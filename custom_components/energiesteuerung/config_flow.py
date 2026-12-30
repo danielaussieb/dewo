@@ -56,6 +56,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
+from . import app_holen as _app_holen   # APP_HOLEN_V1
 from . import evcc_ha as _evcc   # EVCC_DIREKT_V1
 from . import geraete as _geraete
 from . import kacheln as _kacheln, kern as _kern
@@ -123,14 +124,14 @@ GRIFFE = True   # GRIFFE_EINRICHTUNG_V1 (21.12.2026, vor der Generalprobe): Haus
 # kern.griff_befund wie PLAUSIBEL_V1 (hart nie, weich einmal). Neu konfigurieren belegt aus dem Standort des Motors vor (GET standort griffe). Rueckweg False
 GRIFF_TITEL = {'hausakku': '\U0001F50B Hausakku \u00fcber Home Assistant', 'sg_ready': '\u2668\ufe0f W\u00e4rmepumpe \u00fcber Home Assistant'}
 GRIFF_TEXT = {'hausakku': 'Womit l\u00e4sst sich dein Akku in Home Assistant bremsen? W\u00e4hle mindestens ein Feld. Was es nicht gibt, bleibt leer.\n\n- **Stoppen:** ein Schalter, eine Betriebsart oder eine Zahl, die auf 0 geht\n- **Begrenzen:** eine Zahl in Watt, Ampere oder Prozent\n- **Betriebsart:** nur, wenn die anderen Einstellungen sonst nicht wirken (zum Beispiel \u201eFernsteuerung\u201c)',
-              'sg_ready': 'W\u00e4hle die Einstellung der W\u00e4rmepumpe, die die App bei Solarstrom anhebt (zum Beispiel die Soll-Temperatur). Sperren braucht es, wenn sie nie Netzstrom nehmen darf: am besten ihr Ein/Aus-Schalter oder, falls es sie gibt, eine Betriebsart wie \u201eAus\u201c.'}
+              'sg_ready': 'Womit heizt die W\u00e4rmepumpe mehr, wenn genug Solarstrom da ist? Zum Beispiel mit ihrem SG-Ready-Schalter oder einer h\u00f6heren Soll-Temperatur.\n\n**Sperren** braucht es nur, wenn sie nie Netzstrom nehmen darf: am besten ihr Ein/Aus-Schalter oder eine Betriebsart wie \u201eAus\u201c. Ein SG-Ready-Schalter kann das nicht. Bleibt das Feld leer, regelt sie sich selbst, solange die App nicht anhebt.'}
 RELAIS_TITEL = '\u2668\ufe0f W\u00e4rmepumpe \u00fcber SG Ready'   # SG_RELAIS_V1
 RELAIS_SEITE = ('Welches Relais schaltet den SG-Ready-Eingang der W\u00e4rmepumpe? Ist genug Solarstrom da, schaltet die App es ein und die W\u00e4rmepumpe heizt mehr. Sonst bleibt es aus und sie regelt sich selbst.\n\n'
                 'Sperren kann dieses Relais sie nicht. Daf\u00fcr braucht es ein zweites.')
 RELAIS_NIE = ' Deine W\u00e4rmepumpe soll nie Netzstrom nehmen, darum braucht die App es hier.'
 RELAIS_KEINS = ('\n\n**In Home Assistant gibt es noch keinen passenden Schalter.** Richte das Relais zuerst dort ein und w\u00e4hle es sp\u00e4ter unter \u201eKonfigurieren\u201c. '
                 'Bis dahin alles leer lassen und zweimal auf den Knopf unten, dann plant die App die W\u00e4rmepumpe nur.')
-RELAIS_WERT = {'anheben': 'so steht es, wenn die W\u00e4rmepumpe mehr heizen soll', 'sperren': 'so steht es, wenn sie gesperrt ist'}
+RELAIS_WERT = {'anheben': 'In welcher Stellung soll sie mehr heizen?', 'sperren': 'In welcher Stellung ist sie gesperrt?'}
 GRIFF_LEISTUNG_TEXT = '\n\n**Leistung vorgeben:** nur, wenn sie ihre Leistung stufenlos \u00e4ndern kann. Dann l\u00e4uft sie so stark, wie gerade Solarstrom da ist. Gemeint ist der Strom, den sie aufnimmt, nicht ihre Heizleistung.'   # WP_LEISTUNG_V1: nur, wenn es so eine Zahl gibt
 GRIFF_NETZ_TEXT = '\n- **Aus dem Netz laden:** die Ladeleistung. Eine Betriebsart nur, wenn dein Akku sie daf\u00fcr braucht'   # NETZLADEN_NUR_WECHSEL_V1: nur, wenn der Akku aus dem Netz laden darf
 GRIFF_REZEPTE = True   # GRIFF_REZEPT_V1 (22.12.2026): ein bekannter Akku kommt fertig eingestellt (Seite griffe_rezept). Rueckweg: sed -i 's/^GRIFF_REZEPTE = True/GRIFF_REZEPTE = False/' config_flow.py
@@ -153,7 +154,11 @@ GRIFF_NICHTS = {'hausakku': '\n\nPasst nichts? Alles leer lassen und zweimal auf
 FELDER_KNAPP = True    # FELDER_KNAPP_V1: Neu konfigurieren zeigt keine leeren freiwilligen Felder. Rueckweg False
 GRIFF_NEU_TEXT = 'Heute stellt die App das schon \u00fcber Home Assistant. Bitte die Einstellungen noch einmal w\u00e4hlen (die passenden stehen oben).'
 GRIFF_LEER_TEXT = 'Heute stellt die App das schon \u00fcber Home Assistant. L\u00e4sst du alles leer, bleibt es so. Zum \u00c4ndern hier neu w\u00e4hlen.'   # GRIFF_LEER_BLEIBT_V1
-GRIFF_WERT_TEXT = {'stellung': 'so steht sie, wenn die App das will', 'plus': 'um so viel anheben bzw. senken (\u00b1)', 'option': 'diese Einstellung', 'schalter': 'Schalter', 'einheit': 'Einheit der Leistung',
+GRIFF_WERT_FRAGE = {   # GRIFF_EINDEUTIG_V1 (30.12.2026, Nutzer: "solche Fragen \u00fcberfordern selbst mich"): je Aufgabe die Frage, die man am Ger\u00e4t beantworten kann
+    'anheben': 'heizt sie mehr als sonst?', 'sperren': 'ist sie aus oder gesperrt?', 'halten': 'gibt der Akku keinen Strom ab?', 'nicht_laden': 'l\u00e4dt der Akku nicht?',
+    'netzladen': 'l\u00e4dt er aus dem Netz?', 'dazu': 'folgt der Akku der App?'}
+GRIFF_SG_SATZ = 'die App schaltet ihn an, wenn genug Solarstrom da ist. Dann heizt die W\u00e4rmepumpe mehr. Sonst bleibt er aus'
+GRIFF_WERT_TEXT = {'plus': 'um so viel anheben bzw. senken (\u00b1)', 'option': 'diese Einstellung', 'schalter': 'Schalter', 'einheit': 'Einheit der Leistung',
                    'aus': 'so sperrt die App sie', 'nenn_w': 'Nennleistung des Akkus in W (f\u00fcr %)', 'spannung_v': 'Spannung des Akkus in V (f\u00fcr A)', 'nenn_w_wp': 'so viel Strom nimmt sie bei 100 % (in W)'}
 PLAUSIBEL = True     # PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor dem naechsten Schritt geprueft): kern.feld_befund je Feld beim Weiter -- hart nimmt das Feld nie, weich und leere Pflicht nach einem zweiten Weiter. Rueckweg False
 GIBT_ES_NICHT = '__gibt_es_nicht__'   # PFLICHT_WAHL_V1 (20.12.2026, Pruefer: nicht ueberspringbar, aber ohne Sackgasse): eine Pflicht ohne Helfer verlangt eine Wahl -- eine Entity oder ausdruecklich "Gibt es bei mir nicht"
@@ -504,13 +509,24 @@ def helfer_quellen(Z, wahl, art, G=None):
 
 def app_kann(st):
     """KANN_V1, rein: GET standort -> {was die laufende App kann}. Ohne Antwort alles: dann prueft erst das Uebernehmen."""
-    return {x for x in st.get('kann') or () if isinstance(x, str)} if st.get('ok') else {'preis_zeiten', 'liste_norm', 'hausregeln', 'dach_name', 'pv_wr', 'dach_mess', 'wr_akku', 'kessel_ww', 'heizpause'}
+    return {x for x in st.get('kann') or () if isinstance(x, str)} if st.get('ok') else {'preis_zeiten', 'liste_norm', 'hausregeln', 'dach_name', 'pv_wr', 'dach_mess', 'wr_akku', 'kessel_ww', 'heizpause', 'nachladen_grenzen'}
 
 
 def eigener_regler(hass, KAT):
     """HAUS_REGELN_V1: gibt es in diesem Home Assistant den eigenen Regler fuer die Raumtemperatur? Der Plan liest dann nur ihn (fuer ihn zaehlt auch einer, der gerade nichts meldet)."""
     e = ((KAT.get('eintraege') or {}).get('regler.haus_mittel_normal_c') or {}).get('eid')
     return bool(e) and hass.states.get(e) is not None
+
+
+def regeln_kann(L, kann):
+    """NACHLADEN_GRENZEN_V1, rein: die Regeln, die diese App annimmt -- eine aeltere kennt die Grenzen des Zusatzakkus nicht."""
+    return [q for q in L if q['platz'] != 'zusatzakku' or 'nachladen_grenzen' in kann]
+
+
+def nachladen_heute(angabe, st):
+    """NACHLADEN_GRENZEN_V1, rein: die Angaben, dazu die Schutzgrenze aus der frueheren Einstellung schutz_pct, wenn am Zusatzakku selbst keine steht (der Verteiler liest sie dann auch)."""
+    w = next((x.get('wert') for x in (st or {}).get('einstellungen') or () if isinstance(x, dict) and x.get('id') == 'schutz_pct' and x.get('quelle') == 'app'), None)
+    return dict(angabe, **{'zusatzakku.schutz_pct': w}) if w is not None and (angabe or {}).get('zusatzakku.schutz_pct') is None else angabe
 
 
 # ---------------------------------------------------------------- HAUS_REGELN_V1: die Seite "Das gilt in deinem Haus", in der Einrichtung und unter Konfigurieren dieselbe
@@ -561,7 +577,8 @@ def regeln_lesen(KAT, antworten, L, ZF, eingabe, angabe, bestaetigt, art='bereic
                 W[k] = None
         elif _kern.angabe_fehler(KAT, q['platz'], q['kennwert'], w):
             fehler[name] = art
-        elif w != q['gilt'] or (q['kennwert'] == 'raum_min_c' and q['heute'] is None and W.get('haus.raum_soll_c') is not None):
+        elif w != q['gilt'] or (q['kennwert'] == 'raum_min_c' and q['heute'] is None and W.get('haus.raum_soll_c') is not None) or (
+                q['platz'] == 'zusatzakku' and q['heute'] is None and W.get('zusatzakku.schutz_pct') is not None):   # NACHLADEN_GRENZEN_V1: auch sie gelten, wie sie dastehen
             W[k] = w
     da = {k_: w_ for k_, w_ in dict(angabe, **W).items() if w_ is not None}
     for q in L:
@@ -1578,6 +1595,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._pause = self._pause_heute = None   # HEIZPAUSE_V1: ebenso die Zeiten, in denen der Heizkreis steht
         self._ruhe = self._ruhe_heute = None   # HAUS_REGELN_V1: Ruhezeiten der W\u00e4rmepumpe, eben angegeben und vom laufenden Standort (None: nichts gesagt)
         self._kann_pause = False   # HEIZPAUSE_V1
+        self._kann_app = set()   # NACHLADEN_GRENZEN_V1
         self._regeln_fertig, self._kann_regeln = False, None
         self._tarif = False    # V13: die Seite tarif ist durch
         self._planung_da = None   # PLANUNG_NACH_WERTEN_V1: None = noch bei den Fragen zum Haus, False = die Werte stehen fest, True = die Seite planung ist durch
@@ -1596,6 +1614,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._zeiten_ok = None   # PREIS_ZEITEN_V1: kann die App damit rechnen? None = noch nicht gefragt
         self._netz_fertig = False   # PREIS_ZEITEN_V1: die Seite zum zeitvariablen Netzentgelt ist durch
         self._adresse = None   # DISCOVERY_V1: die Adresse aus der Meldung der App
+        self._holt = False   # APP_HOLEN_V1: der Mensch hat das Installieren der App bestaetigt
         self._live = {}
         self._app_ger = []     # GERAET_NAME_V1: [{'id', 'messung'}] der Geraete, die die App schaltet
         self.summe = set()   # PV_KLAR_V1: Felder, deren Sensoren zusammengezaehlt werden
@@ -1653,11 +1672,50 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_hassio_confirm(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title='DEWO Energiesteuerung', data={'adresse': self._adresse, 'quelle': 'app', 'version': INTEGRATION_VERSION})
+            return self._nur_eintrag(self._adresse)
         return self.async_show_form(step_id='hassio_confirm', description_placeholders={'adresse': self._adresse})
+
+    # ---------------------------------------------------------------- APP_HOLEN_V1, EIN_WEG_V2: zuerst die App, dann die Fragen auf der eigenen Seite (dort gibt es Zurueck)
+    def _nur_eintrag(self, adresse=None) -> ConfigFlowResult:
+        """der Eintrag ohne eine einzige Frage zum Haus; die stellt danach die Seite. Der letzte Satz des Fensters fuehrt dorthin (create_entry)."""
+        if adresse and self._seite_geht():   # wer im Fenster auf "Fertigstellen" statt auf den Link tippt, findet den naechsten Schritt als Meldung
+            _app_holen.weiter_sagen(self.hass)
+        return self.async_create_entry(title='DEWO Energiesteuerung', description='app' if adresse is None and self._holt else 'default', data=dict(
+            {'version': INTEGRATION_VERSION}, **({'adresse': adresse, 'quelle': 'app'} if adresse else {}), **({_app_holen.MERKER: True} if self._holt else {})))
+
+    def _seite_geht(self) -> bool:
+        from . import BLAETTERN
+        from .einrichten import EIN_WEG
+        return _app_holen.APP_HOLEN and BLAETTERN and EIN_WEG and 'frontend' in self.hass.config.components
+
+    async def _zuerst_die_app(self) -> ConfigFlowResult:
+        n_ = await neustart_noetig(self.hass)
+        if n_:
+            return self.async_abort(reason='neustart', description_placeholders={'geladen': n_[0], 'neu': n_[1]})
+        from .gesicht import DATEI as _motor
+        if await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(*_motor)):   # die App laeuft auf einem eigenen Rechner
+            return self._nur_eintrag()
+        l_ = await _app_holen.lage(self.hass)
+        if l_['art'] == 'da':
+            return self._nur_eintrag(l_['adresse'])
+        if l_['art'] == 'ohne':
+            return self.async_abort(reason='ohne_apps')
+        if l_['art'] == 'unklar':
+            return self.async_abort(reason='apps_unklar')
+        return self.async_show_form(step_id='app_steht' if l_['art'] != 'fehlt' else 'app_fehlt', last_step=True)
+
+    async def async_step_app_fehlt(self, user_input=None) -> ConfigFlowResult:
+        if user_input is None:
+            return await self._zuerst_die_app()
+        self._holt = True
+        return self._nur_eintrag()
+
+    async_step_app_steht = async_step_app_fehlt
 
     # ---------------------------------------------------------------- rechnen
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
+        if self._seite_geht():   # EIN_WEG_V2 (30.12.2026, Nutzer: "weiterhin nervt es, dass es kein Zurueck gibt"): das Fenster von Home Assistant stellt keine Fragen mehr zum Haus
+            return await self._zuerst_die_app()
         r = await self._rechnen()
         return r if r is not None else await self._baum_start()
 
@@ -4394,7 +4452,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 x = user_input.get(name)
                 if x in (None, ''):
                     if pfl:   # SG_RELAIS_V1: beim zweiten Relais sagt die Seite, was ohne es gilt
-                        fehler[name] = 'relais_sperre' if relais and g == 'sperren' and any(user_input.get(f_[2]) not in (None, '') for f_ in F) else 'griff_pflicht'
+                        fehler[name] = ('relais_sperre' if relais else 'griff_sperre') if g == 'sperren' and any(user_input.get(f_[2]) not in (None, '') for f_ in F) else 'griff_pflicht'
                     continue
                 if not isinstance(x, str) or len(x) > 255 or not _EID.fullmatch(x) or x not in self._Z:
                     fehler[name] = 'unbekannt'; continue
@@ -4402,6 +4460,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler[name] = 'griff_relais' if relais else 'griff_domain'; continue
                 if relais and x in E_.values():   # SG_RELAIS_V1: aus ist dort der Normalbetrieb, keine Sperre
                     fehler[name] = 'relais_gleich'; continue
+                if a == 'sg_ready' and g == 'sperren' and (E_.get(('anheben', 0)) == x and _kern.griff_sg(self._Z, x) or not relais and _kern.griff_sg_allein(self._Z, x)):   # GRIFF_EINDEUTIG_V1; ein zweiter Kontakt am SG-Ready-Eingang kann sehr wohl sperren
+                    fehler[name] = 'sg_sperrt_nicht'; continue
                 fr_ = _kern.griff_gehoert(a, x, self._G, vergeben)   # auf der naechsten Seite gibt es kein Feld mehr, um es zu aendern
                 if fr_ is not None:
                     fehler[name] = 'griff_fremd'; satz.append(fr_[1] + '.'); continue
@@ -4416,7 +4476,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             leer_ = nichts_ = not any(user_input.get(n_) not in (None, '') for _g, _i, n_, _d, _p in F)
             if not leer_:
                 self._bestaetigt.discard(('griff_leer', a))
-            if fehler and set(fehler.values()) == {'relais_sperre'}:   # RELAIS_OHNE_ZWEITES_V1: hat er kein zweites Relais, nimmt dasselbe noch einmal die Seite an -- ohne Sperre schaltet die App sie nicht (nie Netzstrom)
+            if fehler and set(fehler.values()) in ({'relais_sperre'}, {'griff_sperre'}):   # RELAIS_OHNE_ZWEITES_V1: hat er kein zweites Relais, nimmt dasselbe noch einmal die Seite an -- ohne Sperre schaltet die App sie nicht (nie Netzstrom)
                 k_ = ('relais_ohne', tuple(sorted(E_.items())))
                 if k_ in self._bestaetigt:
                     leer_ = True
@@ -4569,7 +4629,12 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             al = alt.get((g, i)) if (alt.get((g, i)) or {}).get('entity') == x else {}
             kopf = '%s \u00b7 %s' % (T[(g, i)], _anzeige(self._Z, x))
             if f['typ'] in ('option', 'schalter'):
-                kopf += ': ' + (RELAIS_WERT[g] if relais else GRIFF_WERT_TEXT['stellung'])
+                kopf += ': ' + (RELAIS_WERT[g] if relais else ('Bei welcher Einstellung ' if f['typ'] == 'option' else 'In welcher Stellung ') + GRIFF_WERT_FRAGE[g])
+            if a == 'sg_ready' and not relais and g == 'anheben' and f['typ'] == 'schalter':   # GRIFF_EINDEUTIG_V1: was feststeht, wird nicht gefragt
+                if self._gr_ent.get(('sperren', 0)) == x:
+                    Q.append((g, i, x, {'typ': 'gegen'}, [])); continue
+                if _kern.griff_sg(self._Z, x) and al.get('wert') != 'off' and (self._Z.get(x) or {}).get('state') != 'on':   # steht er heute an, ist es vielleicht umgekehrt verdrahtet: dann fragen
+                    Q.append((g, i, x, {'typ': 'sg'}, [])); continue
             if relais and g == 'sperren' and f['typ'] == 'schalter':
                 f = dict(f, vor=_kern.relais_sperrt(self._Z, x))
             fl = []
@@ -4611,6 +4676,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 vals = [w_[n_] for n_, _a, _o, _v in fl]
                 if f['typ'] == 'bleibt':
                     S_ = json.loads(json.dumps(tot_[(g, i)]))
+                elif f['typ'] in ('sg', 'gegen'):
+                    S_ = {'entity': x, 'wert': 'on'}
                 elif f['typ'] == 'w' and f.get('braucht') == 'einheit':
                     S_ = _kern.griff_setzung(f, x, einheit=vals[0] if vals else None)
                 elif f['typ'] == 'w':
@@ -4618,6 +4685,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     S_ = _kern.griff_setzung(f, x, wert=vals[0] if vals else None)
                 G.setdefault(g, []).append(S_)
+            if any(q[3]['typ'] == 'gegen' for q in Q):   # ein Ein/Aus-Schalter: gefragt ist nur, wie er sie anhaelt
+                G['anheben'] = [{'entity': S['entity'], 'wert': 'off' if S.get('wert') == 'on' else 'on'} for S in G.get('sperren') or []][:1]
             B = _kern.griff_befund(self._Z, a, G, self._ziele_voll(), self._G, self._griff_bezug(a), self._griff_vergeben(a), ((self._geraet_alt.get(a) or {}).get('schalten') or {}).get('griffe'), relais)
             B = [b for b in self._griff_ohne_tote(B, tot_) if not (relais and b[0] == 'senkt_nur')]   # SG_RELAIS_V1: was das zweite Relais tut, sagt der Mensch, nicht sein Name
             hart = [b for b in B if b[0] in _kern.GRIFF_HART]
@@ -4670,7 +4739,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     S[vol.Required(name, description={'suggested_value': vor}) if vor is not None else vol.Optional(name)] = selector.NumberSelector(
                         selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))
         self._an_pflicht = {name for _g, _i, _x, _f, fl in Q for name, art, _o, _v in fl if art == 'zahl'}   # FELD_LEER_V1: ohne die Zahl gibt es den Griff nicht; leer geht es zurueck zur Wahl
-        fest = ['- %s \u00b7 %s: %s' % (T[(g, i)], _anzeige(self._Z, x), ('auf 0' if not f['wert'] else 'auf %s %s (kleiner geht dort nicht)' % (_kern._zahl_text(f['wert']), (((self._Z.get(x) or {}).get('attributes') or {}).get('unit_of_measurement') or ''))) if f['typ'] == 'fest' else 'bleibt wie heute, Home Assistant kann es gerade nicht lesen' if f['typ'] == 'bleibt' else 'die geplante Leistung (in %s)' % f.get('einheit'))
+        fest = ['- %s \u00b7 %s: %s' % (T[(g, i)], _anzeige(self._Z, x), ('auf 0' if not f['wert'] else 'auf %s %s (kleiner geht dort nicht)' % (_kern._zahl_text(f['wert']), (((self._Z.get(x) or {}).get('attributes') or {}).get('unit_of_measurement') or ''))) if f['typ'] == 'fest' else 'bleibt wie heute, Home Assistant kann es gerade nicht lesen' if f['typ'] == 'bleibt' else GRIFF_SG_SATZ if f['typ'] == 'sg' else 'das ist einfach die andere Stellung' if f['typ'] == 'gegen' else 'die geplante Leistung (in %s)' % f.get('einheit'))
                 for g, i, x, f, fl in Q if not fl]
         return self.async_show_form(step_id='griffe_wert', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler, description_placeholders={
             'titel': RELAIS_TITEL if relais else GRIFF_TITEL.get(a, a), 'fest': '\n'.join(fest), 'befund': befund})
@@ -4728,12 +4797,12 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     # ---------------------------------------------------------------- HAUS_REGELN_V1 (24.12.2026): "Das gilt in deinem Haus", vor dem Abschluss
     def _regeln_liste(self):
         weg = _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())
-        return [q for q in _kern.haus_regeln(self._KAT, self._antw, self._mit_zeiten(self._wahl), self._angabe, self._E.get('fehlt') or (), self._z_dach(), self._ziele_voll().get('netz_fuer_wp'), eigener_regler(self.hass, self._KAT), weg)]
+        return regeln_kann(_kern.haus_regeln(self._KAT, self._antw, self._mit_zeiten(self._wahl), nachladen_heute(self._angabe, (self._rekonf or {}).get('st')), self._E.get('fehlt') or (), self._z_dach(), self._ziele_voll().get('netz_fuer_wp'), eigener_regler(self.hass, self._KAT), weg), self._kann_app)
 
     async def _regeln_da(self):
         if self._kann_regeln is None:   # KANN_V1: eine aeltere App lehnt diese Angaben ab
             K_ = app_kann((self._rekonf or {}).get('st') or await _standort_holen(self.hass))
-            self._kann_regeln, self._kann_pause = 'hausregeln' in K_, 'heizpause' in K_   # HEIZPAUSE_V1
+            self._kann_regeln, self._kann_pause, self._kann_app = 'hausregeln' in K_, 'heizpause' in K_, K_   # HEIZPAUSE_V1
         return self._kann_regeln and bool(self._regeln_liste() or self._zeit_felder())
 
     def _ruhe_gefragt(self):

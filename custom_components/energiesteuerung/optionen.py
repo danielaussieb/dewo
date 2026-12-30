@@ -3242,6 +3242,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if NUR_MIT:   # NUR_WIRKT_V1
             self._E = einst_regler(self._E, einst_stand(st), lambda e_: self.hass.states.get(e_) is not None, einst_urlaub(self._E, self._K, st.get('geraete_vorlagen')))
             self._E = einst_baustein(self._E, st.get('bausteine'), st.get('steller'))
+            if HAUS_REGELN and 'nachladen_grenzen' in _l(st.get('kann')) and (R_ or {}).get('d2.soc'):   # NACHLADEN_GRENZEN_V1: sie steht bei den Regeln des Hauses, je Zusatzakku
+                self._E = {i_: x_ for i_, x_ in self._E.items() if i_ != 'schutz_pct'}
             self._E = einst_von_hand(self._E, res_.get('anzeige') if res_.get('ok') else None, st)   # TAG_ZEITEN_V1
             self._E = einst_wenn(self._E, R_, st.get('ziele'), lambda r_: self.hass.states.get(str(_d(_d(self._K.get('eintraege')).get(r_)).get('eid'))) is not None)
         self._rollen_alt = {} if SCHREIBWEG_MOTOR else await self._rollen()
@@ -3324,10 +3326,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             KW = st.get('kennwerte') if isinstance(st.get('kennwerte'), dict) else {}
             antw = self._antworten_jetzt(S, KW, st)
             angabe = {'%s.%s' % (p_, k_): w_ for p_, kv_ in KW.items() if isinstance(kv_, dict) for k_, w_ in kv_.items()}
+            angabe = _cf.nachladen_heute(angabe, st)
             neu = 'hausregeln' in _cf.app_kann(st)   # KANN_V1: eine aeltere App lehnt diese Angaben ab
             weg = tuple(p_ for p_ in _kern.baum(antw)[0] if p_ not in S['plaetze'])
             netz = ziel_vorgabe(self._K, 'netz_fuer_wp', st)
-            L = [q for q in _kern.haus_regeln(KAT, antw, S['wahl'], angabe, self._an.get('fehlt') or (), self._an['Z'], netz, _cf.eigener_regler(self.hass, KAT), weg) if q['platz'] in S['plaetze']] if neu else []
+            L = [q for q in _cf.regeln_kann(_kern.haus_regeln(KAT, antw, S['wahl'], angabe, self._an.get('fehlt') or (), self._an['Z'], netz, _cf.eigener_regler(self.hass, KAT), weg), _cf.app_kann(st)) if q['platz'] in S['plaetze']] if neu else []
             ruhe = None
             if neu and 'waermepumpe' in S['plaetze'] and _kern.ruhe_da(KAT, antw, angabe, weg):
                 ruhe = _d(KW.get(_kern.RUHE[0])).get(_kern.RUHE[1]) or []

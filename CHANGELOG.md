@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.67.0 (Integration) und 0.70.0 (App)
+
+- **Ersteinrichtung am St&uuml;ck:** Fehlt die App oder die Integration, f&uuml;hrt dich der andere Teil hin. Die Integration installiert die App auf Wunsch selbst, danach geht es mit der Einrichtung weiter.
+- **Zur&uuml;ck:** Alle Fragen der Ersteinrichtung haben jetzt &bdquo;Zur&uuml;ck&ldquo;. Deine Eingaben bleiben auch nach einer Fehlermeldung stehen.
+- **Klarere Fragen** zu W&auml;rmepumpe und Hausakku. Schalter, die sich widersprechen, nimmt die Einrichtung nicht mehr an.
+- **Zusatzakku:** Ein Zusatzakku am Ladeschalter l&auml;dt jetzt in den g&uuml;nstigsten Stunden nach und sofort nur noch, kurz bevor er leer ist. Das geht mit jedem Zusatzakku, dessen Ladestand gemessen wird und dessen Ladeschalter die App schalten darf. Ab wann, ab wann sofort und bis wohin er l&auml;dt, stellst du bei der Einrichtung oder unter &bdquo;Konfigurieren&ldquo; ein. H&ouml;rt dein Akku von selbst fr&uuml;her auf zu laden, merkt sich die App das.
+- **Waschmaschine und Trockner an der Steckdose:** Nach dem Schalt-Test f&uuml;hrt dich die App Schritt f&uuml;r Schritt durchs Anlernen und zeigt, was sie gemessen hat.
+
 ## 1.66.0 (Integration) und 0.69.0 (App)
 
 - **Strompreise der n&auml;chsten Tage:** Hinter den bekannten Preisen rechnet die App jetzt immer mit der Vorhersage. Die Preise des Vortags nimmt sie nur noch, wenn es keine Vorhersage gibt. Im Diagramm steht, was davon gilt.

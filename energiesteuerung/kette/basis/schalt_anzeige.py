@@ -22,9 +22,29 @@ MARKE = 'ANZEIGE '
 TEXT_MAX = 200
 SCHRITTE_MAX = 60
 OFFEN_START = 'Geschaltet wurde noch nichts: Der erste echte Start steht noch aus.'   # das Werkzeug schreibt es, der Motor nimmt es nach dem ersten gelungenen Start zurueck (FS_ECHT_V1)
-OFFEN_LERNEN = 'Noch anlernen, wenn die Automatik an ist: Ger\u00e4t einschalten und f\u00fcnf Minuten stehen lassen, ohne Start zu dr\u00fccken. Bis dahin braucht es vor jedem Start 30 Minuten Ruhe.'   # ANLERNEN_V1
+OFFEN_LERNEN = 'Noch anlernen: Sobald die Automatik an ist, folge den Schritten \u201eAnlernen\u201c unter \u201eSchalt-Tests ansehen\u201c. Geht Schritt 1 nicht weiter, bleibt es bei 30 Minuten Ruhe vor jedem Start.'   # ANLERNEN_V1
+LERN_BEREIT = ('Anlernen 1 von 3: Ger\u00e4t einschalten und f\u00fcnf Minuten stehen lassen, ohne Start zu dr\u00fccken', 'Anlernen 1 von 3: Startbereit gemessen%s')   # ANLERNEN_V2: (zu tun, erledigt)
+LERN_AUS = ('Anlernen 2 von 3: Am Ger\u00e4t selbst ganz ausschalten und zwei Minuten warten', 'Anlernen 2 von 3: Ganz aus gemessen (0 W)')
+LERN_WEITER = ('Anlernen 3 von 3: Beim ersten echten Start pr\u00fcft die App, ob das Ger\u00e4t nach der Strompause von selbst weiterl\u00e4uft', 'Anlernen 3 von 3: Nach der Strompause lief das Ger\u00e4t von selbst weiter',
+               'Anlernen 3 von 3: Beim letzten Start lief das Ger\u00e4t nach der Strompause nicht von selbst weiter. Dr\u00fccke Start dann noch einmal, wenn die App sich meldet')
+LERN_NIE = 'Anlernen nicht m\u00f6glich: \u201eStartbereit\u201c%s l\u00e4sst sich hier nicht sicher von \u201eaus\u201c unterscheiden. Das Ger\u00e4t braucht vor jedem Start 30 Minuten Ruhe'
 GELERNT = 'Die App unterscheidet \u201eaus\u201c und \u201estartbereit\u201c: War das Ger\u00e4t ganz aus, reichen f\u00fcnf Minuten'
 LIEF_ECHT = 'Die App hat das Ger\u00e4t seitdem selbst gestartet, und es lief'
+
+
+def lern_schritte(l_):
+    """ANLERNEN_V2: lern_stand (treiber_geraet) -> (Schritte fuer die Anzeige, was noch offen ist | None). Rein."""
+    b, a, w = l_.get('bereit'), l_.get('aus'), l_.get('weiter')
+    w_ = ' (%s W)' % wert_text(l_['bereit_w']) if l_.get('bereit_w') is not None else ''
+    s = lambda t, st: {'text': t, 'stand': st, 'um': None}   # noqa: E731
+    dritter = s(LERN_WEITER[0 if w is None else 1 if w else 2], 'offen' if w is None else 'ok' if w else 'entfallen')
+    if b is None:
+        return [s(LERN_NIE % w_, 'entfallen'), dict(dritter, text=dritter['text'].replace('Anlernen 3 von 3: ', ''))], None
+    L = [s(LERN_BEREIT[1] % w_ if b else LERN_BEREIT[0], 'ok' if b else 'laeuft'),
+         s(LERN_AUS[1] if a else LERN_AUS[0], 'ok' if a else 'laeuft' if b else 'offen'), dritter]
+    return L + ([s(GELERNT, 'ok')] if a else []), None if b else OFFEN_LERNEN
+
+
 STAENDE = ('offen', 'laeuft', 'ok', 'fehler', 'uebersprungen', 'entfallen')
 
 
@@ -361,6 +381,11 @@ def selbsttest():
     E = eigen_lesen('== STELLWEG_TEST_V1 (Werkzeug X) 31.12. 10:11:00 Stellweg d2, AUSFUEHREN\nSTELLWEG_TEST_V1 KEIN TEST d2: Akku nicht erreichbar\n', dt.datetime(2027, 1, 1, 0, 5).astimezone())
     ck(E['kein_test'] and E['schritte'] == [] and E['grund'] == 'Akku nicht erreichbar' and E['start'].startswith('2026-12-31'), 'kein Test: der Grund; Jahreswechsel')
     ck(eigen_lesen('== STELLWEG_TEST_V1 (Werkzeug X) 21.12. 10:11:00 Stellweg d2, nur pruefen (schreibt nichts)\n') is None and eigen_lesen('') is None, 'nur geprueft ist kein Test')
+    l_ = lambda *x: lern_schritte(dict(zip(('bereit', 'bereit_w', 'aus', 'weiter'), x)))   # noqa: E731
+    r_ = [([y['stand'] for y in x[0]], x[1] is not None) for x in (l_(False, None, False, None), l_(True, 1.2, False, None), l_(True, 1.2, True, None), l_(True, 1.2, True, True), l_(True, 1.2, True, False), l_(None, None, False, True))]
+    ck(r_ == [(['laeuft', 'offen', 'offen'], True), (['ok', 'laeuft', 'offen'], False), (['ok', 'ok', 'offen', 'ok'], False), (['ok'] * 4, False), (['ok', 'ok', 'entfallen', 'ok'], False), (['entfallen', 'ok'], False)],
+       'ANLERNEN_V2 Schritt fuer Schritt: einschalten, ausschalten, erster Lauf (%s)' % r_)
+    ck('(1,2 W)' in l_(True, 1.2, False, None)[0][0]['text'] and l_(True, None, False, None)[0][0]['text'].endswith('gemessen') and all(len(x) <= TEXT_MAX for x in LERN_BEREIT + LERN_AUS + LERN_WEITER + (LERN_NIE, GELERNT, OFFEN_LERNEN)), 'ANLERNEN_V2 der Messwert steht da, ohne ihn keine leere Klammer, kein Text zu lang')
     n = sum(1 for x in f if not x)
     print('SCHALT_TEST_SELBSTTEST %d ok / %d FEHL' % (len(f) - n, n))
     return 1 if n else 0

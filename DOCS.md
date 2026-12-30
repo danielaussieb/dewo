@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.69.0 (App) mit der Integration 1.66.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.70.0 (App) mit der Integration 1.67.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -28,18 +28,21 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
   freigeben, nicht sperren. Deshalb steht dieser Weg nur da, wenn sie Strom aus dem Netz nehmen darf.
   Stehen in evcc mehrere W&auml;rmeerzeuger, zum Beispiel Heizung und Warmwasser, fragt das &Uuml;bernehmen, welcher die W&auml;rmepumpe ist; nur den schaltet die App.
 
-## In drei Schritten (die Reihenfolge ist egal)
+## In drei Schritten
 
-1. **App:** [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr;
-   Starten.
-2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
-   L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
-3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
-   schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
+1. **Integration laden:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
+2. **Hinzuf&uuml;gen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; Integration hinzuf&uuml;gen &rarr; &bdquo;DEWO Energiesteuerung&ldquo;. Fehlt die App noch, fragt sie dich
+   und installiert und startet sie dann selbst. Das dauert je nach Ger&auml;t einige Minuten.
+3. **Einrichten:** &bdquo;Einrichtung &ouml;ffnen&ldquo; f&uuml;hrt zu den Fragen zu deinem Haus. Auf jeder Seite geht es mit &bdquo;Zur&uuml;ck&ldquo; wieder einen Schritt zur&uuml;ck.
+
+Du kannst auch mit der App beginnen: [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr; Starten. Dann zeigt dir Home Assistant
+als Benachrichtigung den jeweils n&auml;chsten Schritt, bis beides da ist.
 
 Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste. Die Schritte im Einzelnen:
 
 ## App installieren
+
+Das macht die Integration auf Wunsch selbst. Von Hand geht es so:
 
 1. Einstellungen &rarr; Apps &rarr; App-Store &rarr; Men&uuml; (drei Punkte oben rechts) &rarr; **Repositories** &rarr;
    `https://github.com/danielaussieb/dewo` eintragen &rarr; Hinzuf&uuml;gen.
@@ -259,7 +262,7 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   aus dem Akku oder billigen Netzstrom erlauben; ohne Eintrag passiert das nie. Stellt schon ein anderes Ger&auml;t
   die Leistung (zum Beispiel der Wechselrichter), schalte dort die Regelung ab, bevor du ihn hier einschaltest.
 - **Weitere Arten:** elektrischer Heizk&ouml;rper, Entfeuchter und andere Ger&auml;te an einem Schalter laufen mit Solar-&Uuml;berschuss. Eine Ladepumpe bringt W&auml;rme vom Puffer ins Warmwasser, ein L&uuml;fter bl&auml;st
-  W&auml;rme aus einem warmen Raum in einen kalten. Die Heizkurve stellt die Heizung w&auml;rmer oder k&uuml;hler, ein Ladeschalter l&auml;dt einen Zusatzakku g&uuml;nstig aus dem Netz bis zu seiner Schutzgrenze nach.
+  W&auml;rme aus einem warmen Raum in einen kalten. Die Heizkurve stellt die Heizung w&auml;rmer oder k&uuml;hler, ein Ladeschalter l&auml;dt einen Zusatzakku in g&uuml;nstigen Stunden aus dem Netz nach. Ab welchem Ladestand, wann sofort und bis wohin, steht unter Konfigurieren auf der Seite &bdquo;Das gilt in deinem Haus&ldquo;.
 - **Aufgabe mit Frist:** **Warmwasser-W&auml;rmepumpe**, **Legionellenschaltung** und **Pflichtlauf** k&ouml;nnen eine Aufgabe tragen, die sp&auml;testens alle
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.

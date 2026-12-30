@@ -78,6 +78,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await _einrichten.seite_anlegen(hass, entry)
         except Exception:   # noqa: BLE001
             _gesicht.LOGGER.exception('Einrichtungsseite nicht angelegt -- es gilt der Dialog')
+    try:   # APP_HOLEN_V1
+        from . import app_holen as _app_holen
+        await _app_holen.starten(hass, entry)
+    except Exception:   # noqa: BLE001
+        _gesicht.LOGGER.exception('App holen: nicht gestartet')
     return True
 
 
@@ -115,3 +120,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await _uebernommen.entfernen(hass)   # UEBERNOMMEN_V1
     from . import mitziehen as _mitziehen
     await _mitziehen.entfernen(hass)   # MITZIEHEN_V1
+    from . import app_holen as _app_holen
+    _app_holen.entfernen(hass)   # APP_HOLEN_V1

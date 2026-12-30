@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V32'   # V32 (Paket 70, 30.12.2026): FUEHLER_RUHIG_V1, FUEHLER_NULL_V1, EINGESCHALTET_V1, ANLAUF_FRISCH_V1. V31 (29.12.2026): WP_ANGABE_TREIBER_V1. V30 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1. V29 (Paket 66, 28.12.2026): NULL_AUSSETZER_V1 (ein Fuehler, der auf 0 Grad springt, schaltet nichts). V28 (App 0.63.0, 27.12.2026): SMART_PROGRAMM_V1. V27 (Paket 63, 27.12.2026): AUS_BEI_WUNSCH_V1, DRAUSSEN_V1. V26 (Paket 62, 26.12.2026): SMARTSTART_V1 (Miele SmartStart). V25 (Paket 61, 26.12.2026): vom Geraet gemeldete Dauer, gewaehlte Frist. V24 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V23 (Paket 54, 25.12.2026): NACHLADEN_V1 (geht ein Schalter nach fester Zeit von selbst aus, wird er rechtzeitig nachgeladen). V22 (Paket 53, 25.12.2026): KONTAKT_EINZELN_V1 (der kleinere Heizstab laeuft allein), ECHTE_ZEIT_V1 (Fristen stimmen auch in der Nacht der Zeitumstellung), START_ZEITEN_V1 (wann die App starten darf). V21 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (ein neuer Wert am laufenden Geraet heisst im Protokoll nicht mehr Start). V20 (Paket 51, 24.12.2026): WERT_ANGESAGT_V1 (auch ein anderer Wert wird erst angesagt), FRIST_LUECKE_V1 (verpasster spaetester Start: naechste Frist), NIE_NETZ_V1 (Umwaelzpumpe nur mit PV-Ueberschuss), MESSUNG_KW_V1 (Zaehler in kW). V19 (Paket 50, 24.12.2026): SATZ_WERT_V1 (der Kanal traegt die eingestellten Werte fuer den Satz im Fenster, reine Auskunft). V18 (Paket 49, 24.12.2026): GERAET_ANGESAGT_V1 (was neu eingeschaltet wird, kennt der Schutz in Home Assistant vorher). V17 (Paket 48, 24.12.2026): FRIST_WEITER_V1 (ist die Frist der Tageszeit nicht mehr zu schaffen, gilt die naechste), DAUER_GELERNT_V1, REGEL_NEU_V1, BAND_EINMAL_V1 (geplanter Start und Ende fuer das Zeitband), URLAUB_ALLE_V1 (was in der Abwesenheit gilt), UEBERSCHUSS_V1/GLEICHER_RANG_V1/RUHT_V1/TAGESMENGE_V1/AUCH_OHNE_PLAN_V1 (Geraete bei PV-Ueberschuss, P1-B39), ERSTER_LAUF_V1 (Heizung, deren Schalter aus steht, P1-B36), FRIST_AN_V1 (Pflichtlauf und Legionellen, P1-B40), GRUND_SOFORT_V1, BEDENKZEIT_V1, ORTSZEIT_V1 (Zeitfenster in Ortszeit), RESERVE_FS_V1 (laufender Fernstart ohne Messung). V16 (Paket 46, 24.12.2026): START_NIE_V1: Maschinenpflege und Salz nie; Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h. V15 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Nachtspeicher, Heizung mit Raumfuehler, Thermostat), OHMPILOT direkt, WP mit einstellbarer Leistung. V14 (Paket 44, 23.12.2026): FERNSTART_TOR_V1, START_AKTION_V1 (Programm merken, wecken, genau ein Start). V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V33'   # V33 (Paket 71, 30.12.2026): ANLERNEN_V2; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -298,6 +298,10 @@ AUS_MIN = 5.0                # ... mindestens so lange ununterbrochen gesehen, b
 KLEIN_W, KLEIN_MIN = 1.5, 3.0   # ... und nur, wenn diese Messung so kleine Leistungen zeigen kann (so lange am Stueck ueber AUS_W bis KLEIN_W gesehen): manche Stecker melden eine Einweichpause als 0 W; ganze Watt beweisen nichts (0,3 W stuende dort als 0)
 AUS_LUECKE_S = 150.0         # ... und fuer 'ganz aus' zaehlt nur, was Takt fuer Takt gesehen ist: in einer laengeren Luecke kann der Lauf begonnen haben
 MENSCH_LAUF_S = 300.0        # EINGESCHALTET_V1: erst nach so viel Laufzeit ist der Lauf des Menschen gesehen, vorher war es vielleicht nur ein Zucken (Anzeige, Pumpe)
+NULL_S = 60.0                # ANLERNEN_V2: so lange 0 W, dann gilt 'ganz aus' als gemessen
+ANLAUF_WEITER_S = 180.0      # ANLERNEN_V2: ... und so bald nach dem Strom muss es angelaufen sein
+STILL_S = 150.0              # ANLERNEN_V2: ... kurze Pausen darunter unterbrechen den Lauf nicht
+WEITER_S = 120.0             # ANLERNEN_V2: so lange muss es nach der Strompause laufen, bis es als von selbst weitergelaufen gilt
 KURZ_LAUF_S = 600.0          # ... und ein Lauf der App, der so kurz war, war vielleicht keiner
 BEREIT_W = 3.0               # ANLAUF_FRISCH_V1: Ruhe vor dem Anlauf heisst hoechstens so viel (Einweichen mit etwas Strom ist keine)
 ANLAUF_FRISCH = True   # ANLAUF_FRISCH_V1 (30.12.2026): wer erst Start drueckt und dann anmeldet, dessen Geraet wird angehalten statt durchzulaufen. Rueckweg: sed -i 's/^ANLAUF_FRISCH = True/ANLAUF_FRISCH = False/' basis/treiber_geraet.py
@@ -1589,7 +1593,19 @@ def ruhe_gelernt(g, zustand):   # ANLERNEN_V1 (30.12.2026, Wunsch: beim Schalt-T
     m = (g.get('leistung') or {}).get('messung')
     if R.get('mess') != str(m):
         return False
-    return True if R.get('klein') else None if R.get('lief') else False   # lief schon und zeigte nie so wenig: dieses Geraet braucht die 30 Minuten
+    return True if R.get('klein') else None if R.get('gross') else False   # stand startbereit und zeigte dabei nie so wenig: dieses Geraet braucht die 30 Minuten
+
+
+def lern_stand(g, zustand):   # ANLERNEN_V2 (30.12.2026, Wunsch: das Anlernen gehoert in den Schalt-Test): was die App an diesem Stecker schon gesehen hat | None (betrifft es nicht)
+    """-> {bereit: True|False|None (nie so wenig gezeigt), bereit_w, aus: True|False, weiter: True|False|None (noch kein Lauf nach einer Strompause)}"""
+    b_ = ruhe_gelernt(g, zustand)
+    z = g.get('ziel') or {}
+    if b_ is None and (not (ERKENNEN and EINGESCHALTET) or ist_fernstart(g) or z.get('start_erkennen') is not True):
+        return None
+    R = (zustand or {}).get('g_ruhe') or {}
+    if R.get('mess') != str((g.get('leistung') or {}).get('messung')):
+        R = {}
+    return {'bereit': b_, 'bereit_w': _zahl(R.get('klein_w' if b_ else 'gross_w')), 'aus': b_ is True and R.get('null') is True, 'weiter': R.get('weiter') if isinstance(R.get('weiter'), bool) else None}
 
 
 def fs_programm(g):   # FS_PROGRAMM_V1: der Block schalten.programm oder None
@@ -2307,6 +2323,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         except Exception:   # gerade unlesbar: das Zusehen haelt nie die Regel auf
             aw_ = ERKENNEN_ANLAUF_W
         _ruhe_sehen(zn, w, any(an.values()), t, aw_, str(m_))
+        if K and all(str(_state(werte, k_['entity'])).lower() == 'off' for k_ in K):   # ANLERNEN_V2: wirklich aus, nicht nur unerreichbar
+            zn['g_ruhe']['strom_weg'] = t
     if erk and not fs and anm is None and zn.get('g_frei_einmal') and w is not None and w > aw_:   # OHNE_LAUF_V1: der Mensch startet sie nach dem misslungenen Start selbst -> diesmal nicht anhalten
         zn['g_verpasst'] = zn['g_frei_einmal'] = None
         zn['g_erkennen'] = {'phase': 'frei', 'seit': t}
@@ -2451,6 +2469,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             (zn.get('g_ruhe') or {}).pop('anlauf', None)   # ANLAUF_FRISCH_V1: ein beschlossener Lauf ist nie wieder ein frischer Anlauf (neue Anmeldung, Aussetzer)
         ak = laeuft_k if fs else (w is not None and w > fw)
         weg_ = False
+        if not fs and r_ is not None and t - r_ > AUS_LUECKE_S and isinstance(zn.get('g_ruhe'), dict):
+            zn['g_ruhe'].pop('strom_weg', None)   # ANLERNEN_V2: die App sah nicht, wie es anlief
         if not fs:   # an der Steckdose nur, wenn ein Lauf hineinpasst; danach zaehlt strom_ab neu
             if w is None or any(str(_state(werte, k['entity'])).lower() in TOT for k in K):
                 M['weg_seit'] = _zahl(M.get('weg_seit')) or (r_ if luecke_ else None) or t
@@ -2464,7 +2484,16 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         if ak:
             M['ohne_lauf'] = None
             M.setdefault('lief_ab', t)
+            M['am_stueck'], M['still_ab'] = _zahl(M.get('am_stueck')) or t, None   # ANLERNEN_V2: ein Zucken davor zaehlt nicht
+            if not fs and t - M['am_stueck'] >= WEITER_S:
+                _weiter(zn, anm, M, True)
             zn['g_frei_einmal'] = None   # sie lief: der naechste Start wird wieder erkannt
+        else:
+            M['still_ab'] = _zahl(M.get('still_ab')) or t
+            if t - M['still_ab'] >= STILL_S:   # kurz still gehoert dazu: die Trommel haelt zwischendurch an
+                M['am_stueck'] = None
+        if not fs and laeuft_k:
+            M['strom_zuerst'] = _zahl(M.get('strom_zuerst')) or t   # ANLERNEN_V2: anders als strom_ab beginnt es nach einem Aussetzer nicht neu
         if not fs:   # OHNE_LAUF_V1: der Strom ist erst da, wenn der Kontakt an und die Messung lesbar ist
             M['strom_ab'] = (_zahl(M.get('strom_ab')) or t) if laeuft_k and w is not None else None
         lesbar = (sst.lower() not in TOT and sst != 'None' if fs else False) or w is not None
@@ -2526,6 +2555,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 return ende(ids, 'fertig -- Normalzustand (an)')
             zn['g_verpasst'] = {'t': t, 'text': 'Start um %s blieb ohne Lauf' % _hhmm(_zahl(M.get('start')) or t)}
             zn['g_frei_einmal'] = True   # bis zum naechsten echten Anlauf
+            _weiter(zn, anm, M, False)
             return ende(ids, 'fertig -- Normalzustand (an)')
         gr = 'laeuft seit %s%s' % (_hhmm(_zahl(M.get('start')) or t), ' (von Hand gestartet)' if M.get('hand') else '')
         if not lesbar:
@@ -2608,7 +2638,7 @@ def _ruhe_sehen(zn, w, kon, t, an_, mess=None):   # EINGESCHALTET_V1 + ANLAUF_FR
         R['mess'] = mess
     l_ = _zahl(R.get('t'))
     if w is None or not kon or l_ is None or not 0 <= t - l_ <= ERKENNEN_LUECKE_S:   # nicht gesehen zaehlt nicht
-        for k in ('ab', 'aus_ab', 'klein_ab', 'war_aus', 'anlauf'):
+        for k in ('ab', 'aus_ab', 'klein_ab', 'gross_ab', 'war_aus', 'anlauf'):
             R.pop(k, None)
     elif t - l_ > AUS_LUECKE_S:
         for k in ('aus_ab', 'war_aus'):
@@ -2620,12 +2650,23 @@ def _ruhe_sehen(zn, w, kon, t, an_, mess=None):   # EINGESCHALTET_V1 + ANLAUF_FR
         R.setdefault('klein_ab', t)
         R['fein'] = R.get('fein') or abs(w - round(w)) > 0.01
         if R['fein'] and t - R['klein_ab'] >= KLEIN_MIN * 60.0:
-            R['klein'] = True
+            R['klein'], R['klein_w'] = True, round(w, 1)
     else:
         R.pop('klein_ab', None)
         R.pop('fein', None)
+    if AUS_W < w <= an_ and not R.get('klein'):   # ANLERNEN_V2: steht startbereit, aber zu viel oder nur in ganzen Watt; nach einem Lauf erst nach der langen Ruhe, sonst weicht es vielleicht ein
+        R.setdefault('gross_ab', t)
+        if t - (_zahl(R['gross_ab']) or t) >= (ERKENNEN_RUHE_MIN if R.get('lief') else KLEIN_MIN) * 60.0:
+            R['gross'], R['gross_w'] = True, round(w, 1)
+    else:
+        ga_ = _zahl(R.pop('gross_ab', None))
+        if R.get('klein') or (w > an_ and ga_ is not None and t - ga_ < ERKENNEN_RUHE_MIN * 60.0):   # direkt danach lief es an: vielleicht zog es nur Wasser
+            R.pop('gross', None)
+            R.pop('gross_w', None)
     if w <= AUS_W:
         R.setdefault('aus_ab', t)
+        if R.get('klein') and t - (_zahl(R['aus_ab']) or t) >= NULL_S:
+            R['null'] = True   # ANLERNEN_V2: startbereit und ganz aus sind beide gesehen
     if EINGESCHALTET and R.get('klein') and not R.get('mensch') and _zahl(R.get('aus_ab')) is not None and (t if w <= AUS_W else l_) - R['aus_ab'] >= AUS_MIN * 60.0:
         R['war_aus'] = True
     if w > AUS_W:
@@ -2649,6 +2690,17 @@ def _ruhe_sehen(zn, w, kon, t, an_, mess=None):   # EINGESCHALTET_V1 + ANLAUF_FR
             R.pop('mensch_lief')
     R['lief'] = True
     return R
+
+
+def _weiter(zn, anm, M, ja):   # ANLERNEN_V2: der Mensch drueckte Start, die App nahm den Strom weg und gab ihn wieder -- lief das Geraet von selbst weiter?
+    R = zn.get('g_ruhe')
+    if isinstance(R, dict) and (anm or {}).get('von') == 'erkannt' and not M.get('hand') and not M.get('blind') and _zahl(R.get('strom_weg')) is not None:
+        sw_ = _zahl(R.pop('strom_weg'))
+        if sw_ < (_t(anm.get('seit')) or 0.0) - 90.0:   # die Steckdose war diesmal nie aus
+            return
+        if ja and (_zahl(M.get('am_stueck')) or 0.0) - (_zahl(M.get('strom_zuerst')) or 0.0) > ANLAUF_WEITER_S:   # erst viel spaeter: vielleicht drueckte der Mensch noch einmal Start
+            return
+        R['weiter'] = ja
 
 
 def _ruhe_mensch(zn):   # EINGESCHALTET_V1: abgemeldet ('Nicht starten', 'Jetzt starten') oder der Start der App misslang -> der naechste Lauf laeuft durch, auch wenn es davor ganz aus war

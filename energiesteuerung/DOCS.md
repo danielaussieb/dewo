@@ -103,8 +103,9 @@ Ab hier geht es um Dateien, Schnittstellen und den Betrieb mit einem eigenen Rec
 - Meldet sich bei der Integration &bdquo;DEWO Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;DEWO Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
-- L&auml;uft die Integration nicht, legt die App in Home Assistant eine Benachrichtigung mit dem Link zur Integration (Marketplace) ab und
-  nimmt sie von selbst weg, sobald die Integration l&auml;uft (nur mit `discovery` an).
+- L&auml;uft die Integration nicht, legt die App in Home Assistant eine Benachrichtigung mit dem n&auml;chsten Schritt ab: erst der Link zum Marketplace,
+  nach dem Herunterladen und Neustart der Link zum Hinzuf&uuml;gen. L&auml;uft die Integration, nimmt sie die Meldung von selbst weg (nur mit `discovery` an).
+- Umgekehrt holt die Integration eine fehlende App selbst, nachdem du es best&auml;tigt hast.
 - Was es in der App nicht gibt &ndash; den Zeitplan des Rechners und das Systemprotokoll &ndash;
   meldet der Motor als &bdquo;nicht da&ldquo;, nicht als Fehler.
 
@@ -232,8 +233,8 @@ Ab hier geht es um Dateien, Schnittstellen und den Betrieb mit einem eigenen Rec
   Schritt ein Klartext: wartet, l&auml;uft, vorbei, fertig oder abgelehnt mit Grund.
 - **Speicher-Schutz (ab 0.19.0):** ein Zusatzakku liefert nie unter seine Schutzgrenze (Einstellung, Vorgabe 20 %). Mit eingeschaltetem
   Ladeschalter (ein Zwischenstecker vor dem Netzeingang des Speichers, als Ger&auml;t &bdquo;Ladeschalter&ldquo; im Assistenten angelegt, getestet,
-  eingeschaltet) l&auml;dt die Steuerung ihn zur g&uuml;nstigsten Viertelstunde bis zur Grenze nach &ndash; nie dar&uuml;ber, und diese Ladung
-  geht nie an andere Verbraucher. Ohne Ladeschalter sagt der Status &bdquo;Nachladen nicht m&ouml;glich: kein Ladeschalter&ldquo;.
+  eingeschaltet) l&auml;dt die Steuerung ihn in g&uuml;nstigen Stunden nach, sofort nur kurz vor dem Leerlaufen. Die drei Grenzen dazu
+  stehen auf der Seite &bdquo;Das gilt in deinem Haus&ldquo;. Ohne Ladeschalter sagt der Status &bdquo;Nachladen nicht m&ouml;glich: kein Ladeschalter&ldquo;.
 
 ### Startpr&uuml;fung
 

@@ -1,206 +1,5 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V20 (19.12.2026, Paket 20a P1 Uebernehmen ohne Rechner; Schalter UEBERNAHME_APP unten, Rueckweg sed auf False -- dann wie V19):
-  UEBERNAHME_APP_V1 POST /api/v1/uebernehmen {aktion zeigen|uebernehmen|verwerfen, entwurf?, von?} (LAN + Schluessel wie die anderen, Body bis 512 KiB):
-                    nur in der App (anlage_basis.json da, sonst 409) und nur ohne Rechner (im Konfigurationsordner weder anlage.json noch rechner.json
-                    noch .motor_schluessel, sonst 409 "der Standort gehoert dem Rechner"); kein Stellweg scharf (sonst 409). Die Regel ist die des
-                    Rechners (basis/uebernahme.py, Gate uebernahme_gleich): am Pruefstandort beginnt ein leerer Standort, jeder Stellweg ohne bestandenen
-                    Test (Berichte unter ~/einrichtung/stellweg_test) steht in nicht_scharf -- Uebernehmen stellt nie. pruefe() am Ergebnis (und mit dem
-                    Overlay) muss leer sein, sonst 400 und nichts geschrieben. Schreiben unter motor.lock: Sicherung der alten Basis
-                    (ANLAGE_DIR/sicherung_uebernahme, letzte 10) -> Marke ANLAGE_DIR/uebernommen.json -> Basis und anlage.json atomar. verwerfen: die
-                    juengste Sicherung zurueck (die aktuelle vorher gesichert); war sie der Pruefstandort, faellt die Marke. Antwort: Arten und Anzahlen
-                    der Unterschiede, nicht_scharf mit Grund, Befunde, basis_md5, handgriff "App neu starten". Am Pruefstandort oeffnet der Schluessel
-                    nur diesen Pfad: jeder andere POST -> 409.
-motor.py -- MOTOR_V19 (19.12.2026, Paket 19 P2 Protokoll-Export; Schalter PROTOKOLL unten, Rueckweg sed auf False -- dann wie V18):
-  PROTOKOLL_EXPORT_V1 GET /api/v1/protokoll?tage=N|alles (N 1..400, Vorgabe 7) -- nur LAN UND mit dem Schluessel im Kopf X-Motor-Schluessel
-                    (wie POST; falscher/fehlender Kopf 401); liegt am Motor kein Schluessel (Pruefstandort), auch ohne Kopf (Schalter
-                    PROTOKOLL_OHNE_SCHLUESSEL; aus: 503); hoechstens ein Export zugleich (sonst 429). Antwort: ein tgz
-                    (basis/protokoll.py export: UEBERSICHT, Luecken, Fassungen mit md5 von /app und dem Kettenheim, Protokoll-Tage der App,
-                    Zustaende, Standort, Plaene, Lauf-Logs, Mitschnitte des Planers der juengsten Tage, INDEX, MD5SUMS, FEHLT), ohne Geheimnisse
-                    (Schluessel des Motors, geheime Umgebung, Werte der Zugangsdateien im Konfigurationsordner werden geschwaerzt; ein Glied mit
-                    Fund faellt heraus). Kopf X-Protokoll-Info (JSON, ascii) und X-App-Zeit (Uhrvergleich der Integration). Liest nur.
-motor.py -- MOTOR_V18 (17.12.2026, Bau 3 Nacht, Befunde des Durchlaufs 16.12. 20:25 am Referenzstandort; Schalter unten, Rueckweg sed auf False -- dann wie V17):
-  PLAN_ANMELDUNG_V1 auch ein wirksames POST /api/v1/anmeldung (an, oder ab mit liegendem Eintrag) legt <Motor-Ordner>/plan_auftrag.json ab
-                    (PLAN_ANSTOSS_V1, Grund 'anmeldung <sw> an|ab') -- sonst hielt eine Anmeldung bis zum naechsten Viertel nichts aus (der Planer legt
-                    den Start erst mit dem naechsten Plan). Ohne Wirkung (ab ohne Eintrag, abgelehnt) kein Auftrag. Schalter PLAN_ANMELDUNG.
-  PROBE_KLARTEXT_V1 geraete.<sw>.probe traegt dazu klartext (basis/geraet_satz.py probe_klartext(kanal.probe): je Phase wartet/laeuft/endet/fertig/
-                    abgelehnt ein Klartext, abgelehnt mit Grund) -- nur wenn der Kanal ein Feld probe traegt (ohne Probe Byte fuer Byte wie V17);
-                    Modul ohne die Funktion oder ein Fehler -> null. Schalter PROBE_KLARTEXT.
-motor.py -- MOTOR_V17 (16.12.2026, Bau 3; Entscheidung des Betreibers 16.12.: ein neues oder geaendertes Geraet wirkt sofort, nicht erst mit dem
-naechsten Plan; Schalter unten, Rueckweg sed auf False -- dann wie V16):
-  PLAN_ANSTOSS_V1   nach jedem erfolgreichen POST /api/v1/standort (Geraet uebernehmen, entfernen, Ziele, Einstellungen) und nach einem
-                    wirksamen POST /api/v1/scharf an einem Geraet (an oder aus) legt der Motor <Motor-Ordner>/plan_auftrag.json ab
-                    {fassung PLAN_AUFTRAG_V1, um, grund} (unter motor.lock, atomar 644). Leser: start.py PLAN_NACH_GERAET_V1 -- die App rechnet
-                    daraufhin die ganze Kette sofort (ausserhalb der Fenster 7..9 des Viertels). Ohne Wirkung (abgelehnt, schon so) kein Auftrag.
-                    Ein Fehler beim Ablegen wird vermerkt und aendert die Antwort nie. Auf dem Rechner liest die Datei niemand.
-Vorher MOTOR_V16 (15.12.2026, Paket 13 / Bau 2b Strang B, Vertrag ein/claude/BAU2B_V1.md par. 0 E1/E2, par. 1, par. 3; je Marke ein
-Schalter unten, Rueckweg sed auf False -- dann Pfad 404 bzw. Feld fehlt, wie V15):
-  STANDORT_APP_V1   POST /api/v1/standort {aktion, ...} (Schluessel wie scharf): geraet_uebernehmen {geraet, id?, text?} (id aus dem Namen wie der
-                    Assistent, nie eine der Basis; ein Geraet des Overlays nur ersetzen, wenn sein Stellweg nicht scharf ist, sonst 409; nur Geraete
-                    mit eigenem Stellweg ding_<id>, Steller ha_profil), geraet_entfernen {id} (nur Overlay, nur nicht scharf; seine Anmeldung und die
-                    Berichte seiner Stellweg-Tests unter ~/einrichtung/stellweg_test gehen mit -- die Berichte in die Sicherung, sonst verweigerte T4
-                    den naechsten Start), ziele {ziele} und einstellungen {werte} (null = Wert weg). Ablauf unter motor.lock: Overlay
-                    ANLAGE_DIR/anlage_app.json lesen (unlesbar -> 409, nie still ersetzt) -> aendern -> merge_app(Basis, Overlay) + pruefe() ->
-                    ein NEUER Befund (weder die Basis allein noch der Stand vorher hat ihn) -> 400 mit Befund, nichts geschrieben -> Sicherung
-                    des alten Overlays (ANLAGE_DIR/sicherung_app/, letzte 10) -> Overlay und anlage.json atomar. Basis = ANLAGE_DIR/anlage_basis.json
-                    (legt nur die App ab 0.18.0 an; fehlt sie -- der Rechner -- 409: der Rechner kennt kein Overlay). pruefe() laeuft in einer
-                    eigenen Instanz von basis/anlage.py (ordner() auf einen Wegwerf-Ordner) -- ANLAGE_DIR und die Instanz des Zustands bleiben
-                    unberuehrt. GET /api/v1/standort -> {overlay, befunde, basis_md5, einstellungen: [{id, wert, quelle}], ziele}.
-  STELLWEG_TEST_APP_V1  POST /api/v1/stellweg_test {stellweg}: nur in der App (Steller-Heim != HOME), Geraet mit Steller ha_profil, nicht scharf,
-                    kein Not-Aus, kein Test laeuft, treiber/<stellweg> im Kettenheim kein Verweis -> werkzeug/stellweg_test_ha.py --stellweg X
-                    --ausfuehren als eigener Prozess (Code im Paket), Bericht nach ~/einrichtung/stellweg_test (dort zaehlt test_bestanden; Namen
-                    nach GERAETE_T4_V1), test.json im Kettenheim (--treiber-heim), Motor ueber 127.0.0.1 (ES_MOTOR_URL), Protokoll
-                    ~/motor/lauf/stellweg_test_<sw>.log. Zustand geraete.<sw>.test {phase laeuft|bestanden|fehl|keiner, stand, grund}.
-  ANMELDUNG_V1      POST /api/v1/anmeldung {stellweg, an, fertig_bis?} -> ~/motor/anmeldung.json {fassung ANMELDUNG_V1, stellwege: {<sw>: {seit,
-                    fertig_bis, von}}}; nur Geraete mit ziel.modus start_planen. Der Motor loescht den Eintrag je Runde, sobald der Kanal
-                    einmal.phase fertig meldet (und der Lauf zu dieser Anmeldung gehoert). Zustand geraete.<sw>.anmeldung.
-  KLARTEXT_ZUSTAND_V1  geraete.<sw> dazu grund_klartext (basis/geraet_satz.py grund_klartext(grund, geraet), geladen wie satz; fehlt die Funktion
-                    -> null), test, anmeldung, quelle (basis|app). Ohne Overlay, Anmeldung und Test ist der Zustand ohne diese vier Felder Byte fuer
-                    Byte der von V15 (Gleich-Probe im Selbsttest; alle vier Schalter aus -> ganz wie V15).
-Nachbesserung MOTOR_V16 nach der Zweitpruefung Paket 13 (15.12.2026; je Marke ein Schalter unten, Rueckweg sed auf False -- dann wie V16 vorher):
-  ERSETZEN_TEST_V1  (M3) geraet_uebernehmen ueber eine id des Overlays (Ersetzen, "Werte aendern"): die Berichte der Stellweg-Tests des Stellwegs gehen
-                    wie beim Entfernen in die Sicherung (ANLAGE_DIR/sicherung_app/tests) und die Test-Phase des Zustands faellt auf keiner -- immer,
-                    auch bei gleichem schalten (ein Test haengt nur an Stellweg-Name + Steller; ohne das ginge Scharf nach einem Wechsel der Entity
-                    ohne Test durch). TEST_BLEIBT_V1: ausser es aendern sich nur PLAN_FELDER (Name, Rang, woraus, wasser) -- dann schaltet er nichts anders, der
-                    Bericht bleibt und die Antwort traegt test_gilt. Vor dem Schreiben: scheitert das Verschieben -> 500, nichts geschrieben. Ersetzen/Entfernen, waehrend der
-                    Test dieses Stellwegs laeuft -> 409. (start.py TESTS_VERWORFEN_V1 holt einen verworfenen Bericht nicht aus dem Konfigurationsordner zurueck.)
-  EINSTELLUNG_ROLLE_V1  (M2) GET /api/v1/standort: jeder Eintrag in einstellungen dazu entity (basis.anlage.einstellung_entity(id) oder null) und
-                    nur_rolle (bool, Katalogfeld). POST aktion einstellungen: ein Wert (nicht null) fuer eine id mit zugeordneter Entity oder nur_rolle
-                    -> 400 {ok false, befunde, befund, grund} 'wird in Home Assistant am Regler eingestellt', nichts geschrieben (sonst zwei Zahlen
-                    fuer dieselbe Groesse); null (Wert weg) geht immer.
-  ENTFERNEN_RUECKZUG_V1  (S1) Ersetzen und Entfernen -> 409, solange der Kanal des Geraets (treiber/<sw>/kanal.json im Steller-Heim) stellt_hier
-                    nicht leer meldet (eigener Wert steht noch; erst nach dem Rueckzug) oder vorhanden, aber unlesbar ist. Kein Kanal: frei.
-  STANDORT_LAGE_ZUSTAND_V1  (S3) GET /api/v1/zustand standort_lage {overlay: true, angewandt: bool, grund: Text|null} -- nur wenn ANLAGE_DIR/
-                    anlage_app.json liegt (ohne Overlay fehlt das Feld, Zustand byte-gleich). angewandt = anlage.json traegt app_overlay.md5 = md5-8
-                    der Overlay-Bytes (gemessen, nicht geglaubt); grund aus ANLAGE_DIR/standort_lage.json (start.py STANDORT_LAGE_V1) des
-                    Mischens dieses Overlays, sonst ein eigener Satz.
-  ANMELDUNG_ABLAUF_V1  (S4) je Runde loescht der Motor eine Anmeldung, wenn fertig_bis + 6 h vorbei ist (ohne fertig_bis: seit + 24 h + 6 h; seit
-                    unlesbar: sofort), auch wenn das Geraet nie fertig meldet. Grund im Zustand geraete.<sw>.anmeldung_ende {um, grund} (nur nach
-                    einem Ablauf, 24 h lang bzw. bis zur naechsten Anmeldung; nur im Speicher, dauerhaft im Log). Widerlegt: ein Lauf dauert
-                    laenger als 6 h ueber fertig_bis hinaus.
-Nachbesserung 2 MOTOR_V16 (15.12.2026, Paket 13; Schalter EINSTELLUNG_DA unten, Rueckweg sed auf False -- dann wie EINSTELLUNG_ROLLE_V1):
-  EINSTELLUNG_DA_V1  eine Rolle zaehlt nur als Quelle, wenn ihre Entity in HA existiert (an einem fremden Standort ohne die Regler des Katalogs war
-                    sonst keine Einstellung setzbar). GET /api/v1/standort: jeder Eintrag dazu entity_da (true: HA kennt die Entity; false: HA
-                    antwortet, es gibt sie nicht; null: HA nicht erreichbar/unklar oder keine Entity zugeordnet). POST aktion einstellungen mit
-                    einer Zahl: 400 bei nur_rolle oder bei zugeordneter Entity, die HA kennt oder deren Dasein unklar ist (lieber ablehnen); bei
-                    entity_da false wird der App-Wert geschrieben. Gelesen ueber den HA-Weg des Selbsttests (staende.HaLeser, ~/.wp_env) als EIN
-                    Sammel-GET /api/states je Anfrage (Frist HA_DA_FRIST_S), nur wenn eine Entity zu pruefen ist; im POST vor motor.lock.
-                    Leere Liste von HA = unklar. Widerlegt: HA hat ein Regler-Entity, liefert es aber nicht im Sammel-GET (dann false statt true).
-Vorher MOTOR_V15 (14.12.2026, Paket 11, Vertrag ein/claude/PROBE_V1.md par. 2; Rueckweg: Schalter PROBE unten auf False -- dann
-Endpunkt 404 und die Felder fehlen, wie V14): PROBE_V1 -- der Geraete-Selbsttest mit Rueckweg. POST /api/v1/probe (Schluessel wie POST /api/v1/scharf,
-dieselbe Pruefung, derselbe Kopf; POST_PFADE bleibt bei drei, der vierte Pfad haengt am Schalter): Koerper {stellweg, dauer_min, stufe?, delta?,
-trotz_sperre?, von?} legt einen befristeten Auftrag in ~/motor/probe.json (PROBE_V1 {fassung, stellwege: {<sw>: {art, stufe, delta, trotz_sperre, seit,
-bis, von}}}; eine zweite Probe ersetzt die erste) bzw. {stellweg, ende: true} loescht ihn (fehlt er: 200 mit Hinweis). Geprueft: ein Geraet der
-Geraete-Tabelle mit Steller ha_profil (sonst 400), Art aus dem Geraet (schalter ohne Profil, zahl, wp = Profil + ziel.art speicher + bekannte Regel),
-scharf.json traegt scharf true (sonst 409), kein Not-Aus ausser WP (WP_NOT_AUS_V1; sonst 409), dauer_min 1..60, stufe 1..Kontakte (nur schalter),
-|delta| 1..50 (nur zahl, Vorgabe 10), trotz_sperre Bool (sonst 400). Atomar unter motor.lock, eine SCHUTZ-Zeile. GET /api/v1/zustand: geraete.<sw> dazu
-formel ({start, stop, freigabe} je Bool oder null aus dem Kanal wie motor/waechter.py formel_bool; null ohne Formel), probe ({auftrag: Eintrag aus
-probe.json oder null, kanal: kanal.probe oder null}), satz (basis/geraet_satz.py satz(geraet) ueber das Geraet des Standorts; Modul fehlt oder wirft
--> null; geladen wie basis/geraete_tabelle.py).
-Vorher MOTOR_V14 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4; Rueckweg: Schalter GERAETE_FOLGE unten auf False --
-dann der Eintrag wie V13): GERAETE_FOLGE_V1 -- jeder Eintrag geraete.<stellweg> traegt dazu profil (Name des Profils aus dem Geraet,
-schalten.profil; null ohne Profil), folge ({art, schritt} aus dem Feld folge des Kanals; null ohne laufende Folge oder ohne Kanal) und meldung
-({text, um} aus dem Feld meldung des Kanals -- der Text der letzten Meldung des Treibers statt persistent_notification, um = ihre Zeit wie im Kanal
-(Feld um, sonst zeit); null ohne). Der Waechter (WAECHTER_V7) zeigt sie und macht aus einer neuen Meldung einen Befund. Ohne Geraete wie V12.
-PROFIL_SCHUTZ_FELDER_V1 (fuer den Schutz ohne App der Integration 1.10.0, WP_GERAET par. 6): dazu ha_regel (die Automationen des Geraets, Liste) und
-platzhalter ({Platzhalter: entity} -- jeder $kontakt[:id] und $rolle:<schluessel> des Katalog-Profils, aufgeloest wie basis.anlage.profil; {} ohne
-Profil; null, wenn einer nicht aufloesbar ist): die Integration loest damit halten.aus aus ihrem eigenen Katalog auf (sie kennt den Standort nicht).
-Vorher MOTOR_V13 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, GERAETE_ZUSTAND_V1; Vertrag ein/claude/GERAET_V1.md par. 4-6):
-die Geraete des Standorts (anlage.json dinge[].geraet, gelesen ueber basis/geraete_tabelle.py) im Zustand und im Schreibweg.
-  - GET /api/v1/zustand traegt -- NUR wenn der Standort Geraete mit Steller ha_profil hat (sonst byte-gleich V12) -- das Feld geraete {<stellweg>: {id, name, status,
-    wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s}} aus dem Kanal ~/treiber/<stellweg>/kanal.json im Steller-Heim
-    (MOTOR_STELLER_HOME; der Treiber basis/treiber_geraet.py schreibt ihn). wort = Wort des Kanals (laeuft . wartet auf Sonne . gesperrt . aus .
-    Fehler), sonst aus der Stufe; Kanal fehlt, kaputt, aelter als 300 s oder Status FEHLER -> Fehler. stellt_hier aus dem Kanal: dessen
-    stellt_hier ({entity: wert} unserer Nicht-Normal-Werte, TREIBER_GERAET_V1), sonst {} (wie STELLER_AUSSEN_V1: nie ein Wert, den die App nicht
-    gestellt hat). RUECKZUG_V1 (Zweitpruefung M1): auch OHNE Treiber-Marker -- faellt der Marker weg (Test abgelaufen, nicht_scharf ...), stehen
-    eigene Werte bis zum Rueckzug des Treibers noch; der Integrations-Schutz muss sie sehen. STELLT_HIER_ALT_V1 (Zweitpruefung N2): stellt_hier und
-    basis aus dem LETZTEN Kanal unabhaengig von seinem Alter (mit alter_s) -- laeuft der Treiber nicht, waehrend der Motor lebt, stellt die
-    Integration ab alter_s > 600 s zurueck; leer nur, wenn der Kanal es leer sagt, fehlt oder das Geraet vom Standort gesperrt ist.
-  - POST /api/v1/scharf nimmt die Stellwege der Geraete mit Steller ha_profil (ding_<id>, ein Katalog-Stellweg wie heizkurve) an -- an nur mit
-    bestandenem Stellweg-Test des heutigen Stellers (an_pruefen wie jeder Stellweg mit Test; Test = werkzeug/stellweg_test_ha.py). GERAETE_SCHARF_V1:
-    fuer Geraete gilt "an" nur mit Eintrag {"scharf": true} in ~/motor/scharf.json (Akt des Betreibers, GERAET_V1 par. 6) -- ohne Eintrag ist ein Geraet
-    aus (nie still an); an schreibt den Eintrag, aus schreibt false; die Absturz-Regel schaltet nur Geraete mit Eintrag true aus.
-  - schutz.stellwege zeigt die Geraete-Stellwege wie die anderen (marker = Treiber-Marker, keine eigene Freigabe: stellt_hier = marker).
-Schalter GERAETE_ZUSTAND unten (Rueckweg: False -> wie V12). Ohne Geraete am Standort: Zustand, Schutz und Schreibweg wie V12.
-Vorher MOTOR_V12 (11.12.2026, Buendel e5912b, EVCC_STAND_V1; Anlass: BAUPLAN par. 4 Nr. 5 / Paket 5 Q2): der Selbsttest der Geraete
-prueft jetzt auch Akku-Stellwege mit Steller evcc (motor/staende.py STAENDE_V3): GET /api/state der evcc (Adresse EVCC_URL aus der Umgebung,
-sonst ~/.wp_env; URL-Regel, Anfrage, Modusliste und ABBILD aus basis/treiber_evcc.py), Fassung gegen die feste Liste gepruefter Staende und
-den gelernten Stand, Felder und Modi. Unbekannte Fassung ohne gelernten Stand, Feld fehlt, Modus fehlt -> UNBEKANNT -> der Stellweg geht aus
-(bestehende Mechanik; wieder an nur mit juengerem Stellweg-Test, dann gilt der gemessene Stand). evcc nicht erreichbar, keine Adresse, evcc
-startet -> NICHT PRUEFBAR (nie aus, dreimal WARNUNG). Andere Steller unveraendert. Dazu GERAETE_APP_V1 (fuer den Motor der App, APP_START_V15):
-motor.json "selbsttest_nur_gelernte" true -> ein Stellweg ohne gelernten Stand, ein d2 ohne ecoflow_ost_manager.py und ein Gen24-Stellweg ohne
-Feldnamen-Datei sind NICHT EINGERICHTET (still: an diesem Standort nicht gelesen), nie NICHT PRUEFBAR; die Woerter des Managers liest der Motor im
-Steller-Heim (MOTOR_STELLER_HOME; auf dem Rechner = HOME, also wie V11; dort nie einem Verweis folgend). Ohne den Schluessel wie V11.
-Rueckweg: ein --zurueck e5912b (Motor neu).
-Vorher MOTOR_V11 (09.12.2026, Buendel e5512b, PLAN_STELLER_HEIM_V1; Anlass: SCHNITT_48 Abschnitt 4, Paket 2 -- Kette und Kern ziehen in
-die App): GET /api/v1/plan und GET /api/v1/lernen lesen ihre Dateien (~/zeitstrahl/plan_anzeige.json, ~/modell/parameter.json, ~/lernen/status.txt)
-im Steller-Heim motor.steller_home (Umgebung MOTOR_STELLER_HOME, sonst HOME) statt im HOME des Motors. Auf dem Rechner ist das dasselbe Heim
-(ohne die Umgebung steller_home == HOME, Antworten Byte fuer Byte wie V10); in der App ist es das Kettenheim (Plan und Lernzustand, die die App
-selbst rechnet). Kein neuer Pfad, kein schreibender Pfad. Rueckweg: ein --zurueck e5512b (Motor neu).
-Vorher MOTOR_V10 (07.12.2026, Buendel e4412a, MARKER_V1; Anlass: RESTPLAN P3 A2 "Delta 2 zieht in die App", Auskunft (d)): ein lesender
-Pfad GET /api/v1/marker meldet je Stellweg (hausakku, ladeziel, d2) frisch, ob der Treiber-Marker <SH>/treiber/<s>/SCHARF_OK, die Freigabe des
-Managers (FREIGABE) und ein gueltiger Stellweg-Test <SH>/treiber/<s>/test.json liegen (mit Zeitstempel) -- <SH> = Steller-Heim = Umgebung
-MOTOR_STELLER_HOME, sonst HOME. Die App stellt einen Stellweg nur, wenn der Motor des Rechners hier hindernis false sagt (alles andere wie "da").
-Dazu zustand.schutz.stellwege[n].stellt_hier = Marker und Freigabe (Integration: nur der Motor des Stellers stellt aussen). Kein schreibender Pfad.
-Vorher MOTOR_V9 (03.12.2026, Buendel e3512e, STUETZE_V1; Anlass: Bauplan S9 Teil 1b "Planer in der App im Schatten"): ein lesender
-Stuetzen-Weg. GET /api/v1/stuetze listet, GET /api/v1/stuetze/datei?pfad=... liefert die Dateien, die die Standort-Datei ~/motor/stuetze.json
-nennt (STUETZE_V1; nur werkzeug/stuetze_bilden.py schreibt sie, nie im Repository) -- fuer die App des Nutzers, die den Plan im Schatten
-mitrechnet. Ohne die Datei 404 (an jedem anderen Standort und in der App ist der Weg aus); kaputt/fremd -> 503 mit Grund (Zustand stuetze).
-Fail closed: nur regulaere Dateien unter HOME nach realpath, keine Punkt-Datei/-Ordner, kein Geheim-Name, kein Marker eines Stellwegs, kein
-Geheim-Inhalt (nicht gelistet, Zaehler verweigert), Grenzen 5 MB je Datei, 40 MB Summe, 400 Dateien (darueber 503, nie still gekuerzt).
-Es bleibt bei genau drei schreibenden Pfaden. Schnittstelle Abschnitt 11. Rueckweg: ein --zurueck e3512e (Motor neu; eine liegende
-~/motor/stuetze.json liest MOTOR_V8 nicht).
-Davor MOTOR_V8 (03.12.2026, Buendel e3412c, WP_ANHALTEN_V1; Nutzer 03.12. ~10:35 "so wie vorgeschlagen"): die Waermepumpe anhalten. Die zwei
-bestehenden POST-Pfade /api/v1/not_aus und /api/v1/not_aus_aufheben nehmen ein Feld "bereich": "akku" | "wp" (ohne Feld = akku wie MOTOR_V7; kein
-vierter Pfad, /api/v1/scharf nur akku). bereich wp legt ~/motor/wp_anhalten.json an (WP_ANHALTEN_V1 {fassung, seit, von, rolle}; rolle Admin|Nutzer
-Pflicht) bzw. entfernt sie; eine EIGENE Datei neben not_aus.json (die Akku-Leser kennen nur NOT_AUS_V1). Lesen wie basis.treiber.wp_anhalten_lesen:
-fehlt = die WP folgt dem Plan, kaputt = angehalten (fail-safe). Zustand schutz.wp_angehalten (null | {seit, von, rolle, grund, kaputt}). Wirkung:
-der Verteiler V134 plant die WP aus (Freigabe aus); Akkus und Heizkurve unberuehrt. Kein Eingriff nach einem Absturz (die Datei bleibt, wie sie
-ist). SCHUTZ-Zeile in ereignisse.log: "not_aus wp an|aus (von X[, Rolle])". Schnittstelle Abschnitt 7.
-Davor MOTOR_V7 (01.12.2026, Nacht-Auftrag 6, Buendel e3312e, GEN24_FELDER_V1): der Selbsttest prueft am Hausakku/Ladeziel (adapter
-hausakku) die Feldnamen-Menge (nie Werte) der zwei Gen24-Schreib-Schnittstellen /api/config/batteries und /api/config/timeofuse -- gelesen aus
-~/motor/lauf/gen24_felder.json (gen24_config_poll.py V3 schreibt sie taeglich 06:20 in seiner Sitzung unter ~/gen24.lock; der Motor fragt den Gen24
-dafuer nie). Datei fehlt/unlesbar/aelter als 26 h/ein Teil nicht gelesen: NICHT PRUEFBAR; ein Name dazu oder weg: UNBEKANNT (Grund nennt die
-Namen). Das Firmware-Feld aus motor.json gen24_version bleibt zusaetzlich, nur mit Eintrag (ohne Eintrag kein NICHT EINGERICHTET mehr, die
-Felder gelten). schutz.selbsttest zeigt eine Namensliste als "<n> Felder". motor/staende.py STAENDE_V2. Schnittstelle Abschnitt 8.
-Davor:
-MOTOR_V6 (01.12.2026, Bauplan S8 Teil 1, Buendel e3312d, WAECHTER_KANAL_V1): GET /api/v1/waechter liefert
-~/motor/lauf/waechter.json aus (motor/waechter.py WAECHTER_V1: die Befund-Regeln des YAML-Waechters, lesend, parallel zum YAML, eigener
-Takt der Takt-Liste) mit alter_s; fehlt, kaputt, fremd oder aelter als 15 min -> 200 mit ok false und Grund. Nur ein GET mehr, die
-drei Schreibpfade unveraendert. Schnittstelle Abschnitt 10.
-Vorher MOTOR_V5 (01.12.2026, S4B2, Buendel e3212c, SELBSTTEST_GERAETE_V1 und LERNZUSTAND_V1). SELBSTTEST_GERAETE_V1: 5 min
-nach dem Start und taeglich 03:17 prueft der Motor (eigener Faden) je Akku-Stellweg mit Test die Staende, die sein Schreibweg braucht
-(motor/staende.py: d2 -> Integration, deren Version, Stellglieder, Einheiten, Options-Woerter; Gen24 -> das Firmware-Feld aus motor.json
-gen24_version, ohne Eintrag NICHT PRUEFBAR), gegen ~/motor/staende.json (STAENDE_V1, angelegt mit --staende-lernen). UNBEKANNT schaltet
-den Stellweg in scharf.json aus (grund "Selbsttest: <Merkmal> <alt> -> <neu> (unbekannt)", von Motor) und warnt; wieder an nur mit einem
-bestandenen Stellweg-Test, der juenger ist als das Abschalten -- dann gelten die neuen Werte (staende.json, Zeile in ereignisse.log).
-NICHT PRUEFBAR schaltet nie ab, dreimal in Folge WARNUNG. Zustand schutz.selbsttest. LERNZUSTAND_V1: GET /api/v1/lernen liest
-~/modell/parameter.json und ~/lernen/status.txt (nur lesen). Werkzeug: --staende-lernen, --gen24-felder [PFAD] (lesend, unter
-~/gen24.lock). Schnittstelle Abschnitte 8 und 9.
-Vorher MOTOR_V4 (01.12.2026, S4B, Buendel e3212a, SCHREIBWEG_V1): der Schutz mit Motor. Drei POST-Pfade (nur LAN, nur mit Kopf
-X-Motor-Schluessel = ~/motor/.schluessel, je Anfrage gelesen, verglichen mit hmac.compare_digest; Body ein JSON-Objekt bis 4096 Byte):
-/api/v1/not_aus (legt ~/motor/not_aus.json an), /api/v1/not_aus_aufheben (entfernt sie), /api/v1/scharf (ein Stellweg mit Test nach Plan an/aus in
-~/motor/scharf.json; aus geht immer, an nur ohne nicht_scharf des Standorts UND mit bestandenem Stellweg-Test des heutigen Stellers oder als Rueckweg
-der eigenen Sicherheitspause nach einem Absturz). Schreiben atomar unter ~/motor/motor.lock, je Aenderung eine Zeile SCHUTZ in ereignisse.log,
-nie der Schluessel. Leser der zwei Dateien: basis/treiber.py (SPERRE_V1: Not-Aus bzw. aus = Normalzustand) und platte.py. Zustand traegt schutz
-(Not-Aus, Schluessel da, je Stellweg scharf/Kanal/Test/an_moeglich, nicht_im_not_aus); Katalog, Steller und nicht_scharf ueber basis.anlage und
-basis.treiber -- scheitert der Import, ist die Liste leer und schutz.fehler sagt warum (die Hauptschleife laeuft weiter). Neustart nach Absturz:
-der erste binnen einer Stunde und jeder Stromausfall geht nach Plan weiter (ABSTURZ_WEITER_V1), beim zweiten
-wird jeder scharfe Stellweg mit Test aus (grund "Motor nach Absturz neu gestartet (HH:MM)"), WARNUNG 1 h. Ohne die zwei Dateien stellt jeder
-Manager wie in MOTOR_V3. Schnittstelle Abschnitt 7.
-Vorher MOTOR_V3 (29.11.2026, Bauplan S1 Abschluss, Buendel e2912b, FUEHRT_V1): der Motor loest die Crontab ab. Mit
-~/motor/motor.json "betrieb": "fuehrt" liest er die Takt-Liste aus ~/motor/takte.txt (Format der Crontab, die Sicherung der Crontab
-beim Uebernehmen) und startet jeden Takt selbst, wie cron: /bin/sh -c <Befehl> im Heimordner, Umgebung wie cron (HOME, LOGNAME,
-SHELL=/bin/sh, PATH=/usr/bin:/bin, dazu LANG aus /etc/default/locale und Zeilen NAME=wert der Takt-Liste), Ausgabe verworfen (wie cron
-ohne Mail), % wie cron. Eigene Prozessgruppe: ein Stopp oder Neustart des Motors laesst laufende Takte zu Ende laufen (systemd
-KillMode=process, Drop-in ~/motor/... siehe uebernehmen). Laeuft ein Takt beim naechsten Start noch, wird der Start ausgelassen und
-gezaehlt (Urteil fehlt, Quelle "motor: laeuft noch"); dreimal in Folge = WARNUNG (haengt). Mehr als 120 s nach der Minute startet er
-nicht mehr nach (Urteil fehlt, "motor: zu spaet", WARNUNG). Sicherung gegen zwei Starter: hat die Crontab wieder Zeilen (Rueckweg, Zeile
-von Hand), startet der Motor nichts und vergleicht wie im Leselauf (WARNUNG); ist die Crontab unlesbar, bevor er sie einmal leer
-gesehen hat, startet er nichts (FEHLER). Uebernehmen (einmal, aus dem Buendel): motor.py --uebernehmen NAME. Rueckweg: Crontab aus
-~/motor/crontab_vor_NAME.txt, motor.json "leselauf" (ein --zurueck NAME).
-Vorher MOTOR_V2 (24.11.2026, Bauplan S2 Teil a, Buendel e1612b): dazu der Mitschnitt (motor/mitschnitt.py MITSCHNITT_V1),
-wenn ~/motor/motor.json "mitschnitt": true traegt; ein Fehler dort kostet nur den Mitschnitt (Zustand mitschnitt.fehler), nie den
-Leselauf. Vorher MOTOR_V1 (24.11.2026, Bauplan S1 "Motor-Huelle", Buendel e1612a). Schnittstelle: MOTOR_SCHNITTSTELLE_V1.
+"""motor.py -- der Motor: Takte, Schutz, Zustand und die lokale Schnittstelle (ein/claude, Fassung in VERSION). Was jede Fassung einfuehrte: ein/claude/geschichte/motor.md
 
 Ein Prozess mit Zeitplaner aus einer Takt-Liste. Die Takt-Liste bildet er aus der Crontab (`crontab -l`; die Crontab bleibt
 vorerst fuehrend, die Liste liegt als Datei ~/motor/lauf/takte.json im Motor). LESELAUF: der Motor startet nichts. Er schreibt
@@ -253,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V64'   # V64 (Paket 70, 30.12.2026): ANLERNEN_V1. V63 (Paket 69, 30.12.2026): RUECKBLICK_GANZ_V1. V62 (Paket 68, 29.12.2026): REGLER_UMZUG_V2, WAS_FEHLT_V1. V61 (Paket 67, 29.12.2026): /api/v1/pv_rueckblick (PV_RUECKBLICK_V1), Ladepunkte waehlen, HEIZPAUSE_V1, NICHT_LADEN_V1. V60 (Paket 66, 28.12.2026): /api/v1/fahrtag (FAHRTAG_V1), evcc_geraet (KEIN_AUTO_V1). V59 (Paket 65, 27.12.2026): GET standort nennt umkehren (HINWEIS_KLAR_V1), kann kessel_ww, passende Integration, Stunden je Tag. V58 (Paket 64, 27.12.2026): AUTOS_V1 (Name und Ladestand je Auto in /api/v1/plan). V57 (Paket 63, 27.12.2026): Hybrid-Wechselrichter, Felder leeren, Elektroheizung im Betrieb aendern, gespart mit Geraeten und Autos. V56 (Paket 62, 26.12.2026): Schnee und Messwert je Modulflaeche, Ersparnis der App (MITAPP). V55 (Paket 61, 26.12.2026): PV_WR_V1 (kann pv_wr, Vorschau je Wechselrichter). V54 (Paket 60, 26.12.2026): RUHE_AUSFALL_V1 (gewohnt "off": faellt die App aus, laedt das Geraet). V53 (Paket 54, 25.12.2026): UEB_KLARTEXT_V1 (jede Aenderung beim Uebernehmen einzeln), WIEDER_AN_V1 (sagt, dass uebernommen, aber noch nicht neu gestartet ist), NEUSTART_SAGEN_V1, DACH_NAME_V1. V52 (Paket 53, 25.12.2026): FEST_V1 (GET standort sagt, wenn der Standort dem Rechner gehoert), ZUGANG_APP_V1 (Export schwaerzt die Zugaenge der App), EVCC_FENSTER_V1 (Fenster der Waermepumpe ueber evcc), ERSTER_PLAN_WARTET_V1, GLEICH_KNOPF_V1 (jetzt starten und Anmelden wirken gleich), LADEZIEL_KOSTEN_V1, ZIEL_OFFEN_V1, UMBENANNT_V1 (umbenannte Sensoren), START_ZEITEN_V1, TAG_ZEITEN_V1, LADEN_SPAET_V1 (Hausakku laedt gleichmaessig und spaet), ZELLART_V1. V51 (Paket 52, 24.12.2026): PREISGRENZE_V1 (Rahmen fuer die Autos in evcc), GEM_FRIST_V1 (alle Stufen des gemeinsamen Plans teilen sich 40 s). V50 (Paket 51, 24.12.2026): FRIST_LUECKE_V1 (naechste Frist nach einem Ausfall der App), WERT_ANGESAGT_V1, STARTET_GERADE_V1 und WARTET_KLAR_V1 (nach dem Start kein Fehler, sondern worauf er wartet), ZIEL_ENTWURF_V1 (das Ziel aus Neu einrichten gilt). V49 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (der Satz der gemeinsamen Rechnung steht auf der Kachel), SATZ_WERT_V1 (der Regel-Satz nennt die eingestellten Werte). V48 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1 (ein Schalter fuers ganze Haus), ECHT_TEST_V1 und RUECKSTELL_V1 (der Schalt-Test schaltet echt und stellt nach einem Absturz zurueck), EINRICHTUNG_GILT_V1, WEG_ZURUECK_V1, ABSTURZ_STELLEN_V1, MOTOR_NEUSTART_V1 (Neustart jederzeit). V47 (Paket 48, 24.12.2026): AUTOMATIK_AUS_V1 (ist die Automatik eines Geraets aus, sagt der Klartext das statt des Grundes der Regel), FRIST_WEITER_V1 (die Anmeldung haelt die naechste zu schaffende Frist fest), GLEICH_V1 (POST nachsehen: der Treiber sieht gleich nach dem Tuerschliessen nach), EVCC_WELCHER_V1. V46 (Paket 47, 24.12.2026): WIRKUNG_OFFEN_V1 (der Schalt-Test sagt, dass nur der Befehl geprueft ist), START_ANGESAGT_V1, der Grund beim Anhalten nennt das Feld wie die Seite. V45 (Paket 46, 24.12.2026): KOSTEN_JAHR_V1 (GET /api/v1/kosten mit monate und jahr), PLAN_LAGE_V1 (ohne Plan der Satz der App), WP_STEHT_V1, WEITERGABE_V1 (Protokoll ohne Namen, mit Stelljournalen). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Heizung mit Thermostat), KOSTEN_V1 (GET /api/v1/kosten), Verbindung zum Ohmpilot, Auskunft kann. V43 (Paket 44, 23.12.2026): WAERME_WEG_V1, UEB_RUECK_V2, FERNSTART_TOR_V1, angenommene Tageszahl mit Wert. V42 (Paket 43, 22.12.2026): STELLJOURNAL_V1 (GET /api/v1/stellt), BAENDER_V1 (GET /api/v1/baender), LERNKARTE_V1 (GET und POST /api/v1/lernen). V41 (UEB_FUEHRT_V1, 22.12.2026): beim Uebernehmen legt die App fest, dass sie plant, lernt und aufpasst (bisher blieb ein fremdes Haus ohne Plan, bis jemand unter Zugaenge den Haken fand), und nimmt die evcc-Adresse aus der evcc-Integration; (NACHEINANDER_V1, NAME_LESBAR_V1, 22.12.2026): geraet_uebernehmen nimmt vorher (Kennung des Blocks, von dem der Assistent ausging) -- hat sich das Geraet seither geaendert, 409 statt still ersetzen; Geraete ohne Namen heissen nicht mehr wie ihre Kennung. V40 (ROLLE_LEER_V1, 22.12.2026): aktion rollen nimmt leer [rollen] (Entity der Basis weg) und wechselt die Solar-Prognose, ohne dass Geraete vorher aus muessen -- nur der Plan liest sie. V39 (PV_EVCC_KURVE_V1, 22.12.2026): GET /api/v1/pv_prognose?quelle=evcc -- die Solar-Prognose von evcc. V38 (PV_VORSCHAU_V1, 22.12.2026): GET /api/v1/pv_prognose?dach1_kwp=.. -- heute und morgen in kWh aus eingegebenen Modulflaechen. V37 (BOERSE_ANZEIGE_V1, 22.12.2026): GET /api/v1/boersenpreis -- der Boersenpreis von heute fuer die Einrichtung. V36 (HAELT_AN_V1, 22.12.2026): schutz.haelt_an nennt, was der Not-Aus an diesem Standort wirklich anhaelt. V35 (KENNWERT_WEG_V1, 22.12.2026): GET standort nennt auch Kennwerte in Worten (speicher), Uebernehmen liest kennwerte_geaendert und vergleicht mit dem, was nach einem Sensor-Tausch heute gilt (HEUTE_GILT_V1). V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V65'   # V65 (Paket 71, 30.12.2026): ANLERNEN_V2, NACHLADEN_GRENZEN_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -1776,6 +1575,14 @@ def _hausregeln_da(A):
     """HAUS_REGELN_V1: kennt der Katalog dieser App die Wunschtemperatur des Hauses? Wirft nie."""
     try:
         return 'raum_soll_c' in A.katalog()['plaetze']['haus']['kennwerte']
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def _nachladen_grenzen_da(A):
+    """NACHLADEN_GRENZEN_V1: kennt der Katalog dieser App die Grenzen des Nachladens am Zusatzakku? Wirft nie."""
+    try:
+        return 'nachladen_bis_pct' in A.katalog()['plaetze']['zusatzakku']['kennwerte']
     except Exception:   # noqa: BLE001
         return False
 
@@ -4520,7 +4327,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('heizpause', _heizpause_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('evcc_sperrt_laden', self._evcc_sperrt_laden()), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('heizpause', _heizpause_da(A)), ('nachladen_grenzen', _nachladen_grenzen_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('evcc_sperrt_laden', self._evcc_sperrt_laden()), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
@@ -5171,7 +4978,7 @@ class Motor:
         except Exception:   # noqa: BLE001
             return False
 
-    def _ruhe_gelernt(self, sw):   # ANLERNEN_V1: kann die App an diesem Stecker 'aus' und 'startbereit' unterscheiden? True | False | None (betrifft es nicht)
+    def _lern_stand(self, sw):   # ANLERNEN_V1/V2: was die App an diesem Stecker schon gelernt hat (treiber_geraet.lern_stand) | None (betrifft es nicht)
         try:
             b = self._basis_holen()
             from basis import treiber_geraet as tg
@@ -5181,7 +4988,7 @@ class Motor:
                     z = json.load(f)
             except FileNotFoundError:
                 z = {}
-            return tg.ruhe_gelernt(g, z)
+            return tg.lern_stand(g, z)
         except Exception:   # noqa: BLE001
             return None
 
@@ -5210,11 +5017,12 @@ class Motor:
                 if offen_ and e['phase'] == 'bestanden':   # WIRKUNG_OFFEN_V1: bestanden, aber das hat der Test nicht geprueft
                     e['offen'] = offen_[0]
                 if e['phase'] == 'bestanden' and e['schritte']:   # ANLERNEN_V1
-                    ge_ = self._ruhe_gelernt(sw)
-                    if ge_ is False:
-                        e.setdefault('offen', self._schalt_modul().OFFEN_LERNEN)
-                    elif ge_:
-                        e['schritte'].append({'text': self._schalt_modul().GELERNT, 'stand': 'ok', 'um': None})
+                    ls_ = self._lern_stand(sw)
+                    if ls_ is not None:   # ANLERNEN_V2: Schritt fuer Schritt im selben Fenster
+                        L_, of_ = self._schalt_modul().lern_schritte(ls_)
+                        e['schritte'] = e['schritte'] + L_
+                        if of_:
+                            e.setdefault('offen', of_)
                 e['grund_roh'], rot = e['grund'], e.pop('rot', None)
                 if e['phase'] == 'fehl':
                     e['grund'] = rot or self._schalt_modul().text_kurz(e['grund'])

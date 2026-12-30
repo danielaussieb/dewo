@@ -1,7 +1,7 @@
 {
   "title": "DEWO Energiesteuerung",
   "config": {
-    "flow_title": "DEWO Energiesteuerung ({adresse})",
+    "flow_title": "DEWO Energiesteuerung",
     "step": {
       "helfer": {
         "title": "\ud83d\udee0\ufe0f Fehlende Werte anlegen",
@@ -178,7 +178,7 @@
       },
       "hassio_confirm": {
         "title": "DEWO Energiesteuerung gefunden",
-        "description": "Die App DEWO Energiesteuerung l\u00e4uft unter {adresse}. Soll Home Assistant sie als DEWO Energiesteuerung einrichten? Danach zeigt die Seite Strom + W\u00e4rme ihre Werte."
+        "description": "Die App ist da und l\u00e4uft. Best\u00e4tige einmal, danach kommen die Fragen zu deinem Haus."
       },
       "griffe": {
         "title": "{titel}",
@@ -190,7 +190,7 @@
       },
       "griffe_wert": {
         "title": "{titel}",
-        "description": "Welcher Wert gilt, wenn die App die Einstellung stellt?\n\n{fest}\n\n{befund}"
+        "description": "Damit die App richtig schaltet, muss sie wissen, was die Einstellungen bewirken. Wei\u00dft du es nicht, stell sie in Home Assistant kurz um und sieh am Ger\u00e4t nach.\n\n{fest}\n\n{befund}"
       },
       "preis": {
         "title": "\ud83d\udcb6 Strompreis",
@@ -211,6 +211,16 @@
       "netzentgelt": {
         "title": "\ud83d\udcb6 Zeitvariables Netzentgelt (Modul 3)",
         "description": "Freiwillig, und nur, wenn du es bei deinem Netzbetreiber angemeldet hast. Preise und Zeiten stehen in seinem Preisblatt. Springt der Preis deines Anbieters genau zu diesen Zeiten, steckt es schon darin. Bitte mit Mehrwertsteuer eintragen.\n\nDie Felder unter der Frage brauchst du nur bei \u201eJa, die App soll es dazurechnen\u201c.{pruefen}"
+      },
+      "app_fehlt": {
+        "title": "Zuerst die App",
+        "description": "Die DEWO Energiesteuerung besteht aus zwei Teilen. Diese Integration hast du schon. Es fehlt noch die App, die den Plan rechnet.\n\nHome Assistant installiert und startet sie f\u00fcr dich, geladen von github.com. Das dauert einige Minuten. Danach kommen die Fragen zu deinem Haus.",
+        "submit": "App installieren"
+      },
+      "app_steht": {
+        "title": "Die App l\u00e4uft noch nicht",
+        "description": "Die App \u201eDEWO Energiesteuerung\u201c ist installiert, aber noch nicht bereit. Home Assistant startet sie f\u00fcr dich. Danach kommen die Fragen zu deinem Haus.",
+        "submit": "App starten"
       }
     },
     "error": {
@@ -290,7 +300,9 @@
       "ruhe_ganz": "Lass ihr am Tag mindestens 4 Stunden am St\u00fcck, sonst wird es kalt.",
       "pause_ganz": "Am Tag muss die Heizung mindestens 4 Stunden am St\u00fcck laufen d\u00fcrfen. Trag nur die Stunden ein, in denen sie ganz aus ist.",
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost).",
-      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten."
+      "evcc_stumm": "Unter dieser Adresse antwortet evcc gerade nicht. Bitte pr\u00fcfe sie, meist geh\u00f6rt :7070 ans Ende. Stimmt sie und evcc ist nur aus, dr\u00fccke noch einmal auf den Knopf unten.",
+      "sg_sperrt_nicht": "Dieser Schalter sagt der W\u00e4rmepumpe nur, dass sie mehr heizen soll. Sperren kann er sie nicht. Nimm ihren Ein/Aus-Schalter oder lass das Feld leer.",
+      "griff_sperre": "Deine W\u00e4rmepumpe soll nie Netzstrom nehmen. Daf\u00fcr muss die App sie sperren k\u00f6nnen. Gibt es daf\u00fcr nichts, dr\u00fccke unten noch einmal auf den Knopf: Dann plant die App die W\u00e4rmepumpe nur und schaltet sie nicht."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die DEWO Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -306,7 +318,13 @@
       "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten.",
       "netzentgelt_zeiten": "Zusammen mit einem Tag- und Nachtpreis rechnet die App das zeitvariable Netzentgelt nicht.",
       "app_zu_alt": "Das kann deine App noch nicht rechnen. Bitte zuerst die App \u201eDEWO Energiesteuerung\u201c aktualisieren.",
-      "netzentgelt_ohne_preis": "Daf\u00fcr braucht die App zuerst deinen Strompreis. Bitte unter \u201eStromvertrag\u201c einrichten."
+      "netzentgelt_ohne_preis": "Daf\u00fcr braucht die App zuerst deinen Strompreis. Bitte unter \u201eStromvertrag\u201c einrichten.",
+      "ohne_apps": "Die DEWO Energiesteuerung braucht ihre App, und dieses Home Assistant kann keine Apps installieren. Das geht nur mit Home Assistant OS, zum Beispiel auf einem Home Assistant Green oder einem Raspberry Pi.",
+      "apps_unklar": "Home Assistant gibt \u00fcber seine Apps gerade keine Auskunft. Vielleicht startet es noch. Bitte in einer Minute noch einmal versuchen."
+    },
+    "create_entry": {
+      "default": "Als N\u00e4chstes kommen die Fragen zu deinem Haus.\n\n**[Einrichtung \u00f6ffnen](/energiesteuerung-einrichtung)**",
+      "app": "Home Assistant installiert jetzt die App. Dort siehst du, wie weit es ist, und danach geht es mit den Fragen zu deinem Haus weiter.\n\n**[Einrichtung \u00f6ffnen](/energiesteuerung-einrichtung)**"
     }
   },
   "entity": {

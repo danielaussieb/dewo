@@ -1,7 +1,7 @@
 {
   "title": "DEWO Energiesteuerung",
   "config": {
-    "flow_title": "DEWO Energiesteuerung ({adresse})",
+    "flow_title": "DEWO Energiesteuerung",
     "step": {
       "helfer": {
         "title": "\ud83d\udee0\ufe0f Create missing values",
@@ -178,7 +178,7 @@
       },
       "hassio_confirm": {
         "title": "DEWO Energiesteuerung found",
-        "description": "The app DEWO Energiesteuerung is running at {adresse}. Set it up as DEWO Energiesteuerung? Afterwards the page Strom + W\u00e4rme shows its values."
+        "description": "The app is installed and running. Confirm once, then come the questions about your home."
       },
       "griffe": {
         "title": "{titel}",
@@ -190,7 +190,7 @@
       },
       "griffe_wert": {
         "title": "{titel}",
-        "description": "Which value applies when the control sets this setting?\n\n{fest}\n\n{befund}"
+        "description": "To switch correctly, the app needs to know what the settings do. If you are not sure, change them briefly in Home Assistant and look at the device.\n\n{fest}\n\n{befund}"
       },
       "preis": {
         "title": "\ud83d\udcb6 Electricity price",
@@ -211,6 +211,16 @@
       "netzentgelt": {
         "title": "\ud83d\udcb6 Time-variable grid fee (module 3)",
         "description": "Optional, and only if you registered for it with your grid operator. Prices and times are in the operator's price sheet. If your provider's price jumps at exactly those times, it is already included. Please enter them including VAT.\n\nYou only need the fields below the question for \u201cJa, die App soll es dazurechnen\u201d (yes, the app should add it).{pruefen}"
+      },
+      "app_fehlt": {
+        "title": "The app comes first",
+        "description": "DEWO Energiesteuerung has two parts. You already have this integration. The app that calculates the plan is still missing.\n\nHome Assistant will install and start it for you, downloaded from github.com. This takes a few minutes. After that come the questions about your home.",
+        "submit": "Install app"
+      },
+      "app_steht": {
+        "title": "The app is not running yet",
+        "description": "The app \u201cDEWO Energiesteuerung\u201d is installed but not ready yet. Home Assistant will start it for you. After that come the questions about your home.",
+        "submit": "Start app"
       }
     },
     "error": {
@@ -290,7 +300,9 @@
       "ruhe_ganz": "Leave it at least 4 hours in a row every day, or your home gets cold.",
       "pause_ganz": "Your heating needs at least 4 hours in a row every day. Please enter only the hours in which it is switched off.",
       "evcc_adresse": "This address does not fit. It starts with http:// and names the computer evcc runs on (not localhost).",
-      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more."
+      "evcc_stumm": "evcc does not answer at this address right now. Please check it, usually it ends with :7070. If it is right and evcc is just switched off, press the button below once more.",
+      "sg_sperrt_nicht": "This switch only tells the heat pump to heat more. It cannot block it. Choose its on/off switch or leave the field empty.",
+      "griff_sperre": "Your heat pump must never use grid power. For that the app needs a way to block it. If there is none, press the button below once more: the app then only plans the heat pump and does not switch it."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
@@ -306,7 +318,13 @@
       "app_antwortet_nicht": "The app is not answering right now. Without it, defaults would appear here instead of your current settings. Please try again in a minute, otherwise restart the app.",
       "netzentgelt_zeiten": "The app cannot combine the time-variable grid fee with a day and night price.",
       "app_zu_alt": "Your app cannot calculate this yet. Please update the app \u201cDEWO Energiesteuerung\u201d first.",
-      "netzentgelt_ohne_preis": "The app needs your electricity price first. Please set it up under \u201cStromvertrag\u201d."
+      "netzentgelt_ohne_preis": "The app needs your electricity price first. Please set it up under \u201cStromvertrag\u201d.",
+      "ohne_apps": "DEWO Energiesteuerung needs its app, and this Home Assistant cannot install apps. That requires Home Assistant OS, for example on a Home Assistant Green or a Raspberry Pi.",
+      "apps_unklar": "Home Assistant cannot tell anything about its apps right now. It may still be starting. Please try again in a minute."
+    },
+    "create_entry": {
+      "default": "Next come the questions about your home.\n\n**[Open setup](/energiesteuerung-einrichtung)**",
+      "app": "Home Assistant is now installing the app. The setup page shows the progress and then continues with the questions about your home.\n\n**[Open setup](/energiesteuerung-einrichtung)**"
     }
   },
   "entity": {
