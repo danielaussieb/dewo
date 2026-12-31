@@ -82,6 +82,7 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # ROLLEN_WF_V1 
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # ROLLEN_WF_V1 (nur B)
 from basis import anlage as basis_anlage   # ROLLEN_WF_V1 (nur B)
 from basis import heizlerner   # HEIZ_LERNER_V1
+from basis import norm as basis_norm   # FUEHLER_ECHT_V1
 def _rolle(schluessel):   # ROLLEN_WF_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (HTTP 404 wie ein toter Sensor)
     try:   # ROLLEN_WF_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_WF_V1 (nur B)
@@ -1763,6 +1764,12 @@ def selftest_fuehler_tot(chk):
         for z in ('unavailable', None, 'Text', '-127', '0', '0.0'):
             del FUEHLER_TOT[:]; Z['u'] = z; erg.append((puffer_lesen(['o', 'm', 'u'])[0], list(FUEHLER_TOT)))
         chk('WF_FUEHLER_TOT: unten tot, weg, kein Wert, -127 oder 0 Grad -> die Mitte, der Ausfall mit Namen %s' % erg[:1], all(e == ([60.0, 50.0, 50.0], ['Pufferf\u00fchler unten liefert nichts, es gelten die \u00fcbrigen']) for e in erg))
+        erg = []   # FUEHLER_ECHT_V1: 85 Grad ist ein Fehlerwert, den es auch wirklich gibt; unten, wo oben 60 ist, gibt es ihn nicht
+        for o_, m_, u_ in (('60', '50', '85'), ('60', '50', '75'), ('60', '50', '75.1'), ('30', 'unavailable', '65'), ('unavailable', None, '65')):
+            del FUEHLER_TOT[:]; Z.update(o=o_, m=m_, u=u_); erg.append((puffer_lesen(['o', 'm', 'u'])[0], len(FUEHLER_TOT), any('oben und unten vertauscht' in t_ for t_ in FUEHLER_TOT)))
+        chk('FUEHLER_ECHT_V1: unten viel waermer als oben zaehlt nicht und wird genannt; bis 15 K und ohne Werte darueber gilt er %s' % erg,
+            erg == [([60.0, 50.0, 50.0], 1, True), ([60.0, 50.0, 75.0], 0, False), ([60.0, 50.0, 50.0], 1, True), ([30.0, 30.0, 30.0], 2, True), ([65.0, 65.0, 65.0], 1, False)])
+        Z.update(o='60', m='50', u='40')
         um = lambda h_: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=h_)).isoformat(timespec='seconds'); erg = []
         for e_ in ({'um': um(0), 't': [62.0, 50.0, 40.0]}, {'um': um(3), 't': [62.0, 50.0, 40.0]}, {'um': um(-2), 't': [62.0, 50.0, 40.0]}, {'um': 'x', 't': [1]}, None):
             Z.update(o='unavailable', u='40', plan={'attributes': {'puffer_echt': e_}}); erg.append(puffer_lesen(['o', 'm', 'u']))
@@ -2445,6 +2452,10 @@ def puffer_lesen(eids):
                 fehler = fehler or SystemExit('ABBRUCH: %s meldet %.0f Grad C' % (e, v))
         except (SystemExit, ValueError, TypeError) as x:
             fehler = fehler or x; w.append(None)
+    heiss = not basis_norm.unten_echt(w[2], w[:2])   # FUEHLER_ECHT_V1
+    if heiss:
+        fuehler_tot('Pufferf\u00fchler unten zeigt %.0f \u00b0C und damit viel mehr als oben, er z\u00e4hlt nicht. Sind oben und unten vertauscht?' % w[2])
+        fehler = fehler or SystemExit('ABBRUCH: %s ist viel waermer als oben' % eids[2]); w[2] = None
     if fehler is None:
         alt_ = max([HA_ALTER.get('/api/states/' + e, 0) for e in eids])   # AUSSETZER_V1: gemessen wurde der Abstand mit dem aeltesten der drei
         return w, {'um': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=alt_)).isoformat(timespec='seconds'), 't': w}
@@ -2452,7 +2463,9 @@ def puffer_lesen(eids):
     r = puffer_ersatz(w, echt and echt['t'], h)
     if r is None or not WF_FUEHLER_TOT:
         raise fehler if isinstance(fehler, SystemExit) else SystemExit('ABBRUCH: Pufferfuehler unlesbar (%s)' % str(fehler)[:80])
-    fuehler_tot('Pufferf\u00fchler %s liefert nichts, es gelten die \u00fcbrigen' % ' und '.join(n for n, v in zip(('oben', 'Mitte', 'unten'), w) if v is None))
+    tot = [n for n, v in zip(('oben', 'Mitte', 'unten'), w) if v is None and not (heiss and n == 'unten')]
+    if tot:
+        fuehler_tot('Pufferf\u00fchler %s liefert nichts, es gelten die \u00fcbrigen' % ' und '.join(tot))
     return [round(x, 1) for x in r], echt
 
 

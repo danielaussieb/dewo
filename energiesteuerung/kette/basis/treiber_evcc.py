@@ -92,7 +92,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 from basis import fahrplan   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V10'   # V10 (Paket 67, 29.12.2026): NICHT_LADEN_V1; aeltere Fassungen: ein/claude/geschichte/treiber_evcc.md
+FASSUNG = 'TREIBER_EVCC_V11'   # V11 (Paket 72, 31.12.2026): ABSAGE_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/treiber_evcc.md
 
 
 def evcc_kennung(url):
@@ -2785,6 +2785,25 @@ def _test_json(pfad, obj):
     rahmen.atomar(pfad, obj, 0o644)
 
 
+def abbruch_text(ex):
+    """ABSAGE_KLAR_V1: warum der Test des Hausakkus mittendrin aufhoerte, in Worten fuer Bewohner. Vorher stand dort nur "Beim Stellen abgebrochen", der Grund stand allein im Bericht. Rein."""
+    t = str(ex)
+    if isinstance(ex, KeyboardInterrupt):
+        return 'Abgebrochen: Die App wurde w\u00e4hrend des Tests beendet'
+    if t.startswith('Not-Aus'):
+        return 'Abgebrochen: Die App wurde w\u00e4hrend des Tests angehalten'
+    m = re.match(r'evcc lehnt (\S+) ab \(HTTP (\S+)\)$', t)
+    if m:
+        was = {'charge': 'Laden aus dem Netz', 'hold': 'Entladen sperren', 'holddischarge': 'Entladen sperren', 'holdcharge': 'Laden sperren'}.get(m.group(1), m.group(1))
+        return 'evcc hat \u201e%s\u201c abgelehnt (HTTP %s)' % (was, m.group(2))
+    m = re.match(r'(?:GET /api/state )?HTTP (\S+)$', t)
+    if m:
+        return 'Abgebrochen: evcc meldet einen Fehler (HTTP %s)' % m.group(1)
+    if isinstance(ex, OSError):
+        return 'Abgebrochen: evcc hat w\u00e4hrend des Tests nicht geantwortet'
+    return 'Abgebrochen: evcc hat etwas Unerwartetes geantwortet' if isinstance(ex, ValueError) else 'Abgebrochen: Etwas ging schief, der Grund steht im Protokoll'
+
+
 def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, stellweg='hausakku', zeige=None,
                        netzladen=None, ha=None, anlage_mod=None, uhr=None, mono=None, erneuern=True, home=None, echt=False):
     """AKKU_TEST_V1 (EVCC_NETZLADEN_V1) Schalt-Test des Hausakkus mit Steller evcc: lesen (steuerbar, kein zweiter Schreiber, kein fremder Modus), nur mit
@@ -3010,7 +3029,7 @@ def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=No
             s.append('laden: %s' % laden_)
     except (Exception, KeyboardInterrupt) as ex:
         grund = 'abgebrochen (%s)' % ex if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120)
-        a_.scheitert('Beim Stellen abgebrochen')
+        a_.scheitert(abbruch_text(ex))
     finally:
         for sg_ in alt_:   # das Zuruecknehmen laeuft ohne Unterbrechung durch ein zweites Signal
             signal.signal(sg_, signal.SIG_IGN)

@@ -71,12 +71,14 @@ const TAGE_MERKEN = 20;
 const TAG_FERTIG_MS = 30 * 60000;    // so lange nach Mitternacht rechnet Home Assistant noch an den letzten Abschnitten
 const BLAETTER_WARTE_MS = 200;
 // SICHER_STREIFEN_V1 (Nutzer 30.12.2026: das Verblassen "sieht aus wie ein kaputter Monitor"): Kurven und Flaechen bleiben durchgehend klar. Wie sicher der Plan ist, steht nur an EINER Stelle: in einem
-// schmalen Streifen unter den Uhrzeiten, dazu als Satz im Kopf und beim Ablesen. Die Stufen je Viertel (2 sicher, 1 eher sicher, 0 offen) rechnet die App (basis/plan_sicher.py, Feld sicher der Plan-Datei).
-// Ohne das Feld gibt es keinen Streifen und keinen Satz: dann wird auch nichts behauptet.
+// schmalen Streifen unter den Uhrzeiten, dazu als Satz im Kopf und beim Ablesen.
+// SICHER_KLAMMER_V1 (Nutzer 30.12.2026: "sicher, voraussichtlich so und noch sehr unsicher"): im Streifen stehen Klammern: volle mit Haken = sicher, gestrichelt = voraussichtlich, ohne = noch offen.
+// Was wo steht, rechnet die App (basis/plan_sicher.py, Feld sicher.klammer der Plan-Datei) aus den Treffern dieses Hauses; unter dem Bild steht, was die Klammern heissen und wie oft es bisher so blieb.
+// Ohne das Feld (auch: aeltere App) gibt es keinen Streifen und keinen Satz: dann wird auch nichts behauptet.
 const SICHER_FASSUNG = "PLAN_SICHER_V1";
-const SICHER_WORT = ["noch offen", "eher sicher", "sicher"];
-const SICHER_KURZ = ["offen", "eher", "sicher"];
-const SICHER_H = 15, SICHER_MIN = 8, SICHER_MIN_JETZT = 4, SICHER_LUECKE = 1;   // Hoehe in Pixeln; Inseln unter zwei Stunden (ab jetzt: unter einer) und Luecken von einem Viertel zeigt der Streifen nicht
+const SICHER_WORT = ["noch offen", "voraussichtlich so", "sicher"], SICHER_IM_BILD = [[], ["voraussichtlich"], ["\u2713 sicher", "\u2713"]];
+const PLAN_ALT_MS = 45 * 60000;   // ein aelterer Plan heisst im Kopf alt, dann gilt auch keine Klammer mehr
+const SICHER_H = 15;   // Hoehe in Pixeln
 // WW_QUELLE_V1 (Frage vom Nutzer 29.12.2026: "wo soll das Warmwasser um 18 Uhr herkommen?"): das Band am Warmwasser nennt im Plan die Quelle, solange sie den Speicher heizt oder warm haelt, auch
 // bevor der Puffer voller wird. Feld ww_quelle der Plan-Datei (zeitstrahl.py), je Viertel h geplantes Holz, b laufendes Feuer, s Sonne, e Heizstab, w Waermepumpe, p Puffer, - keine davon
 const WW_QUELLE_FASSUNG = "WW_QUELLE_V1", WW_QUELLE = { h: "holzplan", b: "holz", s: "solar", e: "heizstab", w: "wp", p: "auspuffer" };
@@ -162,13 +164,14 @@ function netzLaedt(netz, akku) {
   return v >= KLEIN_KW ? v : 0;
 }
 // Farben auf Farbfehlsichtigkeit geprueft (Nachbarn im Stapel); die Bedeutung steht zusaetzlich als Form (Linie, Flaeche, Schraffur) oder Wort.
-const FARBE = { vorhersage: "#c026a8",
-  pv: "#f2b233", pv_linie: "#d99a00", haus: "#1f6fb2", geraete: "#d987b4", wp: "#7a5195", auto: "#1899a8", heizstab: "#a8481c", wwstrom: "#71d699", heizstrom: "#9e2e5b", netz: "#d9622b", netzladen: "#d9622b", einspeisung: "#8a6d1a",
-  akku: "#1c7a55", puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#7a5195", wp_frei: "#7a5195", solar: "#f2b233", holz: "#9c6b30",
-  hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", warmwasser: "#3f7cac", extra: "#868e96",
+// FARBEN_V1: eine Farbe je Sache, ueberall gleich. Woher die Energie kommt: Sonne gelb, Netz orange, Akku gruen, Holz braun. Wer sie braucht: Haushalt und Geraete blau, Auto tuerkis, Waerme aus Strom violett bis pink.
+const FARBE = { vorhersage: "#d99a00",
+  pv: "#f2b233", pv_linie: "#d99a00", haus: "#2f6db9", geraete: "#96c2fb", wp: "#9469f1", auto: "#03b5be", heizstab: "#cb0a96", wwstrom: "#f77cad", heizstrom: "#95365c", netz: "#f45d1a", netzladen: "#f45d1a", einspeisung: "#d99a00",
+  akku: "#219c54", puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#9469f1", wp_frei: "#9469f1", solar: "#f2b233", holz: "#885e27",
+  hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", warmwasser: "#f77cad", extra: "#868e96",
 };
 // LADEPUNKTE_V1: je Ladepunkt eine Linie (Plan), Toene der Auto-Farbe, Reihenfolge nach Nummer
-const LP_FARBE = ["#1899a8", "#0c5f69", "#5cc3cf", "#2f7f56"];
+const LP_FARBE = ["#03b5be", "#067a82", "#7fdce1", "#0a5359"];
 function lpFarbe(n) { const m = /^ladepunkt_(\d+)$/.exec(n || ""); return m ? LP_FARBE[(Number(m[1]) - 1 + LP_FARBE.length) % LP_FARBE.length] : null; }
 const AN = { on: 1, ein: 1, an: 1, "true": 1, laeuft: 1, "l\u00e4uft": 1, open: 1, heat: 1 };
 const AUS = { off: 0, aus: 0, "false": 0, steht: 0, closed: 0, idle: 0 };
@@ -252,12 +255,12 @@ const VERBRAUCH = ["haus", "geraete", "wp", "auto", "heizstab", "wwstrom", "heiz
 const GRAU = "#aab4bf";
 // Zustaende der Speicher: f Farbe, w Woerter (lang, kurz), pf Pfeil fuer schmale Abschnitte, leise = Ruhezustand, muster = schraffiert
 const ZUSTAND = {
-  sonne: { f: "#f2b233", w: ["l\u00e4dt mit Sonne", "l\u00e4dt"], pf: "\u25b2" }, netz: { f: "#d9622b", w: ["l\u00e4dt aus dem Netz", "Netz"], pf: "\u25b2" },
-  laedt: { f: "#5b8fc0", w: ["l\u00e4dt"], pf: "\u25b2" }, haus: { f: "#2a9d6f", w: ["versorgt das Haus", "Haus"], pf: "\u25bc" }, ruht: { f: GRAU, w: ["ruht"], leise: true },
+  sonne: { f: "#f2b233", w: ["l\u00e4dt mit Sonne", "l\u00e4dt"], pf: "\u25b2" }, netz: { f: "#f45d1a", w: ["l\u00e4dt aus dem Netz", "Netz"], pf: "\u25b2" },
+  laedt: { f: "#219c54", w: ["l\u00e4dt"], pf: "\u25b2" }, haus: { f: "#219c54", w: ["versorgt das Haus", "Haus"], pf: "\u25bc" }, ruht: { f: GRAU, w: ["ruht"], leise: true },
   voll: { f: GRAU, w: ["voll"], leise: true }, leer: { f: GRAU, w: ["leer"], leise: true }, gesperrt: { f: "#5f6b78", w: ["gesperrt, spart auf", "gesperrt"], muster: true },
-  wp: { f: "#7a5195", w: ["W\u00e4rmepumpe l\u00e4dt", "W\u00e4rmepumpe"], pf: "\u25b2" }, holz: { f: "#9c6b30", w: ["Holz l\u00e4dt", "Holz"], pf: "\u25b2" },
-  holzplan: { f: "#9c6b30", w: ["Holz, wenn angeheizt", "anheizen", "Holz"], pf: "\u25b2" }, solar: { f: "#f2b233", w: ["Sonne l\u00e4dt", "Sonne"], pf: "\u25b2" },
-  heizstab: { f: "#a8481c", w: ["Heizstab l\u00e4dt", "Heizstab"], pf: "\u25b2" }, warm: { f: "#c8574a", w: ["wird warm"], pf: "\u25b2" },
+  wp: { f: "#9469f1", w: ["W\u00e4rmepumpe l\u00e4dt", "W\u00e4rmepumpe"], pf: "\u25b2" }, holz: { f: "#885e27", w: ["Holz l\u00e4dt", "Holz"], pf: "\u25b2" },
+  holzplan: { f: "#885e27", w: ["Holz, wenn angeheizt", "anheizen", "Holz"], pf: "\u25b2" }, solar: { f: "#f2b233", w: ["Sonne l\u00e4dt", "Sonne"], pf: "\u25b2" },
+  heizstab: { f: "#cb0a96", w: ["Heizstab l\u00e4dt", "Heizstab"], pf: "\u25b2" }, warm: { f: "#c8574a", w: ["wird warm"], pf: "\u25b2" },
   auspuffer: { f: "#b03a2e", w: ["Puffer l\u00e4dt", "Puffer"], pf: "\u25b2" },
   ab: { f: "#c8574a", w: ["gibt W\u00e4rme ab", "gibt ab"], pf: "\u25bc" }, haelt: { f: GRAU, w: ["h\u00e4lt warm", "warm"], leise: true }, zapf: { f: "#5b8fc0", w: ["wird genutzt"], pf: "\u25bc" },
 };
@@ -286,7 +289,7 @@ const SYMBOL = {
   flamme: sym('<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 1-10z"/>'),
   warmwasser: sym('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'),
 };
-function symAkku(p) { const h = isFinite(p) ? 14 * Math.max(0, Math.min(100, p)) / 100 : 0; return sym('<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4"/><rect x="7" y="' + (20 - h).toFixed(1) + '" width="10" height="' + h.toFixed(1) + '" fill="#2a9d6f" stroke="none"/>'); }
+function symAkku(p) { const h = isFinite(p) ? 14 * Math.max(0, Math.min(100, p)) / 100 : 0; return sym('<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4"/><rect x="7" y="' + (20 - h).toFixed(1) + '" width="10" height="' + h.toFixed(1) + '" fill="#219c54" stroke="none"/>'); }
 
 class EnergiesteuerungZeitstrahl extends HTMLElement {
   static mitBaendern = true;   // panel.js: dieses Bild haengt die Geraetebaender selbst ein
@@ -510,9 +513,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       svg g.jetztp text { fill: var(--card-background-color, #fff); font-size: 12px; font-weight: 600; }
       svg .schleier { fill: var(--secondary-background-color, #eef1f5); fill-opacity: .5; pointer-events: none; }
       svg .zukunft { fill: var(--secondary-background-color, #eef1f5); fill-opacity: .7; }
-      svg .si { pointer-events: none; } svg .si rect { fill: var(--primary-text-color, #1f2933); fill-opacity: 0; } svg .si .s2 { fill-opacity: .62; } svg .si .s1 { fill-opacity: .16; }
-      svg .si rect.rahmen { stroke: var(--primary-text-color, #1f2933); stroke-opacity: .35; stroke-width: 1; fill: none; }
-      svg .si text { font-size: 11px; fill: var(--primary-text-color, #1f2933); } svg .si text.w2 { fill: var(--card-background-color, #fff); font-weight: 600; } svg .si text.w0 { fill: var(--secondary-text-color, #66727f); }
+      svg .si { pointer-events: none; } svg .si path { fill: none; stroke: var(--success-color, #2e7d32); } svg .si path.s2 { stroke-width: 2.5; } svg .si path.s1 { stroke-width: 1.6; stroke-dasharray: 4 3; }
+      svg .si text { font-size: 11px; fill: var(--secondary-text-color, #66727f); } svg .si text.w2 { fill: var(--success-color, #2e7d32); font-weight: 600; }
       svg .si text.nm { fill: var(--secondary-text-color, #66727f); paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 4px; }
       svg path.r { pointer-events: none; }
       svg line.mauslinie { stroke: #1565c0; stroke-width: 1.5; pointer-events: none; }
@@ -1579,7 +1581,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const um = isoMs(this._plan.um);
       this._elPlanStand.textContent = "Plan von " + zeitText(um);
       const pa = Math.round((Date.now() - um) / 60000);
-      if (isFinite(pa) && pa > 45) {
+      if (isFinite(pa) && pa > PLAN_ALT_MS / 60000) {
         const b = document.createElement("span");
         b.className = "alt";
         b.textContent = " (" + (pa < 120 ? pa + " min" : Math.round(pa / 60) + " h") + " alt)";
@@ -1609,11 +1611,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return L.join(" ");
   }
 
-  // ZEITSTRAHL_KLAR_V1: unter dem Bild steht nur noch, was nicht stimmt -- Farben und Muster erklaeren sich links an der Zeile und im Band selbst
+  // ZEITSTRAHL_KLAR_V1: unter dem Bild steht nur noch, was nicht stimmt, und was die Klammern am Strom-Plan heissen (SICHER_KLAMMER_V1) -- Farben und Muster erklaeren sich links an der Zeile und im Band selbst
   _legendeZeichnen() {
     const h = this._halten();
     const t = h && h.status && h.status.indexOf("OK") !== 0 ? "Akku-Protokoll: " + h.status.split(":")[0] : "";   // Fehlerkanal des Protokolls
-    this._elLegende.textContent = t;
+    const s = this._sicherLegende(), neu = t + (t && s ? " \u00b7 " : "") + s;
+    if (this._elLegende.textContent !== neu) this._elLegende.textContent = neu;
   }
 
   // ---- ANSCHLUSS_V1: Ladestand, Puffer und Warmwasser im Plan beginnen dort, wo die Messung steht ----
@@ -1765,53 +1768,49 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     return '<g class="zustand" data-band="' + name + '" pointer-events="none">' + s + "</g>";
   }
-  // PLAN_SICHER_V1: die Stufen je Viertel aus der Plan-Datei (Spur strom; ob jemand Holz anheizt, plant keine App, darum steht ueberall Strom dabei), nur in bekannter Form und nur zu einem Plan, der gilt; sonst null
+  // die Klammern je Viertel aus der Plan-Datei (Spur Strom; ob jemand Holz anheizt, plant keine App, darum steht ueberall Strom dabei), nur in bekannter Form und nur zu einem Plan, der gilt; sonst null.
+  // lernt > 0: so viele Tage vergleicht die App noch ihre eigenen Plaene, bis dahin steht nur das da
   _sicher() {
-    const s = this._planOk() && !this._tag ? this._plan.sicher : null;
-    return s && s.fassung === SICHER_FASSUNG && isFinite(s.ab) && s.schritt === 900 && typeof s.strom === "string" && /^[012]+$/.test(s.strom) ? { ab: s.ab * 1000, st: this._sicherGlatt(s.strom) } : null;
-  }
-  // je Stufe: eine einzelne Luecke von einem Viertel zwischen zwei festen Stunden zaehlt mit, eine kurze Insel nicht: im Zweifel sagt der Streifen weniger
-  _sicherGlatt(z) {
-    const aus = new Array(z.length).fill(0);
-    for (const k of [1, 2]) {
-      const a = Array.from(z, (c) => +c >= k), laeufe = (wert, tu) => { for (let i = 0; i < a.length;) { let j = i; while (j < a.length && a[j] === a[i]) j++; if (a[i] === wert) tu(i, j); i = j; } };
-      const echt = a.slice(), fest = (i) => { let v = i, b = i; while (v > 0 && echt[v - 1]) v--; while (b < echt.length && echt[b]) b++; return b - v >= SICHER_MIN_JETZT; };
-      laeufe(false, (i, j) => { if (i > 0 && j < a.length && j - i <= SICHER_LUECKE && fest(i - 1) && fest(j)) a.fill(true, i, j); });
-      laeufe(true, (i, j) => { if (j - i < (i ? SICHER_MIN : SICHER_MIN_JETZT)) a.fill(false, i, j); });
-      a.forEach((x, i) => { if (x) aus[i] = k; });
-    }
-    return aus;
+    const s = this._planOk() && !this._tag && !(Date.now() - isoMs(this._plan.um) > PLAN_ALT_MS) ? this._plan.sicher : null, k = s && s.klammer;
+    if (!k || s.fassung !== SICHER_FASSUNG || !isFinite(s.ab) || s.schritt !== 900 || typeof k.z !== "string" || !/^[012]+$/.test(k.z)) return null;
+    return { ab: s.ab * 1000, st: Array.from(k.z, Number), lernt: Number.isInteger(k.lernt) && k.lernt > 0 ? k.lernt : 0, traf: (Array.isArray(k.traf) ? k.traf : []).map((x) => (Number.isInteger(x) && x >= 0 && x <= 100 ? x : null)) };
   }
   // Stufe zur Zeit t (ms); undefined = nicht bekannt
   _sicherStufe(t) {
     const s = this._sicher();
-    return s ? s.st[Math.floor((t - s.ab) / VIERTEL)] : undefined;
+    return s && !s.lernt ? s.st[Math.floor((t - s.ab) / VIERTEL)] : undefined;
   }
-  // der Streifen: kraeftig = sicher, zart = eher sicher, leer = noch offen; links davon steht, was er sagt
+  // die Klammern unter den Uhrzeiten
   _sicherStreifen(g) {
     const s = this._sicher();
     if (!s || !g.sicher) return "";
-    const y = g.sicher.y0, xj = this._x(this._jetzt), ende = g.W - g.R, mitte = (y + SICHER_H / 2 + 4).toFixed(1);
-    let o = '<text class="nm" text-anchor="end" x="' + (xj - 6).toFixed(1) + '" y="' + mitte + '">' + (xj - g.L > 175 ? "Wie sicher ist der Strom-Plan?" : "Strom sicher?") + "</text>";
+    const y = g.sicher.y0, xj = this._x(this._jetzt), ende = g.W - g.R, o = ["", "", ""];
     for (let i = 0; i < s.st.length;) {
-      let j = i;
+      let j = i + 1;
       while (j < s.st.length && s.st[j] === s.st[i]) j++;
       const a = Math.max(xj, this._x(s.ab + i * VIERTEL)), b = Math.min(ende, this._x(s.ab + j * VIERTEL)), k = s.st[i];
-      if (b - a >= 0.5) {
-        o += '<rect class="s' + k + '" x="' + a.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (b - a).toFixed(1) + '" height="' + SICHER_H + '"/>';
-        const w = [SICHER_WORT[k], SICHER_KURZ[k]].find((x) => x.length * 5.8 + 6 <= b - a);
-        if (w) o += '<text class="w' + k + '" text-anchor="middle" x="' + ((a + b) / 2).toFixed(1) + '" y="' + mitte + '">' + w + "</text>";
+      if (k && b - a >= 0.5) {
+        o[k] += '<path class="s' + k + '" d="M' + a.toFixed(1) + "," + (y + SICHER_H).toFixed(1) + "v-5H" + b.toFixed(1) + 'v5"/>';
+        const w = SICHER_IM_BILD[k].find((x) => x.length * 5.8 + 6 <= b - a);
+        if (w) o[k] += '<text class="w' + k + '" text-anchor="middle" x="' + ((a + b) / 2).toFixed(1) + '" y="' + (y + 7).toFixed(1) + '">' + w + "</text>";
       }
       i = j;
     }
-    const bis = Math.min(ende, this._x(s.ab + s.st.length * VIERTEL));
-    if (bis - xj < 1) return "";
-    return '<g class="si" data-rolle="sicher">' + o + '<rect class="rahmen" x="' + xj.toFixed(1) + '" y="' + (y + 0.5).toFixed(1) + '" width="' + (bis - xj).toFixed(1) + '" height="' + (SICHER_H - 1) + '"/></g>';
+    return '<g class="si" data-rolle="sicher"><text class="nm" text-anchor="end" x="' + (xj - 6).toFixed(1) + '" y="' + (y + SICHER_H / 2 + 4).toFixed(1) + '">Strom-Plan</text>' + o[1] + o[2] + "</g>";
+  }
+  // unter dem Bild: was die Klammern heissen. Die Prozente sind die Treffer dieses Hauses (Plan von frueher gegen den Plan, als es so weit war)
+  _sicherLegende() {
+    const s = this._sicher();
+    if (!s) return "";
+    if (s.lernt) return "Wie sicher der Strom-Plan ist, steht hier in etwa " + (s.lernt === 1 ? "einem Tag" : s.lernt + " Tagen") + ": Die App vergleicht noch ihre eigenen Pl\u00e4ne.";
+    const bis = this._geo ? this._geo.T1 : Infinity, da = (k) => s.st.some((x, i) => x === k && s.ab + (i + 1) * VIERTEL > this._jetzt && s.ab + i * VIERTEL < bis), proz = (x, t) => (x === null || x === undefined ? "" : " (" + t + x + " %)");
+    if (!da(2) && !da(1)) return "Strom-Plan: in diesem Zeitraum noch offen.";
+    return "Strom-Plan: " + (da(2) ? "\u2713 sicher" + proz(s.traf[0], "blieb bisher so: ") + ", " : "") + (da(1) ? "gestrichelt voraussichtlich" + proz(s.traf[1], da(2) ? "" : "blieb bisher so: ") + ", " : "") + "ohne Klammer noch offen.";
   }
   // "Strom sicher bis 21 Uhr" oder "Strom sicher erst ab 15 Uhr": was im naechsten Viertel gilt und wann es sich im Streifen aendert
   _sicherSatz() {
     const s = this._sicher(), i0 = s ? Math.max(0, Math.floor((this._jetzt - s.ab) / VIERTEL) + 1) : 0;
-    if (!s || s.st.length < i0 + 8) return "";
+    if (!s || s.lernt || s.st.length < i0 + 8) return "";
     const fest = s.st[i0] === 2;
     let i = i0;
     while (i < s.st.length && (s.st[i] === 2) === fest) i++;
@@ -1861,7 +1860,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const zeilen = ZEILEN.filter((z) => sicht.some((r) => r.def.spur === "band" && r.def.zeile === z[0]));
     const KOPF = 44, NAME = schmal ? 28 : 0, BAND = schmal ? 15 : 16;   // NAME: am Handy die Zeile mit Name, Wert und Zustand ueber der Spur
     let y = KOPF;
-    if (this._sicher()) { g.sicher = { y0: y, y1: y + SICHER_H }; y += SICHER_H + (schmal ? 6 : 4); }   // SICHER_STREIFEN_V1: direkt unter den Uhrzeiten
+    if ((this._sicher() || { lernt: 1 }).lernt === 0) { g.sicher = { y0: y, y1: y + SICHER_H }; y += SICHER_H + (schmal ? 6 : 4); }   // SICHER_STREIFEN_V1: direkt unter den Uhrzeiten
     const spur = (name, h, lu, kopfH) => { y += lu; const k0 = y; y += kopfH === undefined ? NAME : kopfH; g.spuren[name] = { k0: k0, y0: y, y1: y + h }; y += h; };
     if (hatSpur("preis")) spur("preis", schmal ? 34 : 38, 4);
     // NETZ_UNTEN_V1 + STROM_STAPEL_V1: EINE Skala fuer die ganze Strom-Spur (Pixel je kW oben = unten). Oben die Summe des Stapels und die PV,
@@ -2016,7 +2015,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (g.spuren.band && schmal) { bahn.pop(); for (const z of g.zeilen) bahn.push([z.y + 15, z.y + 26]); }
     const nurBahn = (s) => '<g clip-path="url(#zsB)">' + s + "</g>";
     svg += '<defs><clipPath id="zsB">' + bahn.map((b) => '<rect x="0" y="' + b[0].toFixed(1) + '" width="' + W + '" height="' + (b[1] - b[0]).toFixed(1) + '"/>').join("") + "</clipPath>" +
-      '<pattern id="zsN" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbe3d6"/><rect width="2.4" height="6" fill="' + FARBE.netz + '"/></pattern>' +
+      '<pattern id="zsN" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde0d3"/><rect width="2.4" height="6" fill="' + FARBE.netz + '"/></pattern>' +
       '<pattern id="zsP" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" fill="#5f6b78" opacity=".75"/></pattern>' +
       '<pattern id="zsE" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><circle cx="2.5" cy="2.5" r="1.3" fill="' + FARBE.einspeisung + '"/></pattern></defs>';
     svg += nurBahn('<rect class="zukunft" x="' + xj.toFixed(1) + '" y="26" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 24) + '"/>');
@@ -2064,6 +2063,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (!this._tag) text(xj - 44, 14, schmal ? "R\u00fcckschau" : "R\u00fcckschau (gemessen)", "tz", "end", "kopf-gemessen");
     if (!this._tag) text(xj + 44, 14, schmal ? "Vorschau" : "Vorschau (geplant)", "tz", null, "kopf-plan");
     svg += this._sicherStreifen(g) + achse.join("");
+    this._legendeZeichnen();   // SICHER_KLAMMER_V1: der Satz gehoert zu den Klammern, die gerade zu sehen sind
     if (!this._tag) svg += '<g class="jetztp" data-rolle="kopf-jetzt"><rect x="' + (xj - 37).toFixed(1) + '" y="1" width="74" height="18" rx="9"/><text x="' + xj.toFixed(1) + '" y="14" text-anchor="middle">jetzt ' + hm(jetzt) + "</text></g>";
     svg += '<g class="fahne" data-y="1" style="display:none"><rect x="-24" y="0" width="48" height="18" rx="9"/><text x="0" y="13" text-anchor="middle"></text></g>';
     this._elBild.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Zeitstrahl">' + svg + "</svg>";
@@ -2361,7 +2361,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const r = this._reihen.find((x) => x.def.name === n);
       if (!r) return null;
       let w = this._wertBei(r, t, nun);
-      if (jetzt && (w.plan || !isFinite(w.v))) {   // jetzt: nie der Plan -- der juengste gemessene Wert (Live, sonst der letzte Slot)
+      if (jetzt && n === "preis" && r.nurPlan) w = this._wertBei(r, Math.max(Date.now(), this._jetzt + 2));   // PREIS_JETZT_V1: ohne eigenen Preis-Sensor steht der Preis von jetzt nur im Plan; der Tarif ist bekannt, keine Vorhersage
+      else if (jetzt && (w.plan || !isFinite(w.v))) {   // jetzt: nie der Plan -- der juengste gemessene Wert (Live, sonst der letzte Slot)
         let v = NaN;
         if (r.live.length) v = r.live[r.live.length - 1][1];
         else if (r.mess) for (let i = r.mess.length - 1; i >= Math.max(0, r.mess.length - 4) && !isFinite(v); i--) v = r.mess[i];
@@ -2441,6 +2442,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (hat("wp_laeuft") || hat("wp_frei") || hat("wp")) {
       const lauf = an("wp_laeuft"), frei = an("wp_frei"), wpkw = zk("wp");   // aus nur mit einem Wert (Verdichter, Freigabe oder Leistung)
       if (lauf || (lauf === null && isFinite(wpkw) && wpkw >= KLEIN_KW)) out.waerme.push(["W\u00e4rmepumpe l\u00e4uft", isFinite(wpkw) && wpkw >= KLEIN_KW ? kw(wpkw) : "", "", "wp"]);
+      else if (plan && !frei && wpkw >= KLEIN_KW) out.waerme.push(["W\u00e4rmepumpe heizt nach eigener Regelung", kw(wpkw), "", "wp"]);   // WP_STROM_V1: ohne Puffer heizt sie von sich aus, der Plan hebt sie nur an
       else if (frei) out.waerme.push(["W\u00e4rmepumpe darf laufen", "", "", "wp"]);
       else if (lauf === false || frei === false) out.waerme.push(["W\u00e4rmepumpe aus", "", "", "wp"]);
       else if (isFinite(wpkw)) out.waerme.push(["W\u00e4rmepumpe zieht", kw(0), "", "wp"]);   // nur die Leistung ist gemessen: aus ihr benennen, nicht "aus"
@@ -2537,7 +2539,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         const x = e(n);
         if (!x) continue;
         if (offen && VERBRAUCH.indexOf(n) < 0 && !lpFarbe(n)) { offen = false; l += '<div class="sz qu">' + (g.eintraege.indexOf("pv") >= 0 ? "Sonne und Netz" : "Netz") + '</div>'; }
-        const f = n === "vorhersage" ? "repeating-linear-gradient(90deg," + FARBE.vorhersage + " 0 4px,transparent 4px 6px) 0 50%/100% 4px no-repeat" : n === "netzladen" ? "repeating-linear-gradient(135deg," + FARBE.netz + " 0 2px,#fbe3d6 2px 5px)" : n === "einspeisung" ? "radial-gradient(" + FARBE.einspeisung + " 35%, #fff 40%) 0 0/4px 4px;border:1px solid " + FARBE.einspeisung : (FARBE[n] || lpFarbe(n));
+        const f = n === "vorhersage" ? "repeating-linear-gradient(90deg," + FARBE.vorhersage + " 0 4px,transparent 4px 6px) 0 50%/100% 4px no-repeat" : n === "netzladen" ? "repeating-linear-gradient(135deg," + FARBE.netz + " 0 2px,#fde0d3 2px 5px)" : n === "einspeisung" ? "radial-gradient(" + FARBE.einspeisung + " 35%, #fff 40%) 0 0/4px 4px;border:1px solid " + FARBE.einspeisung : (FARBE[n] || lpFarbe(n));
         const weg = this._istAus(n), tg = !!this._tag, wo = n === "netzladen" && (tg || (schmal && g.W < 350)) ? "in den Akku" : x[0];
         l += '<div class="sz' + (weg ? " weg" : x[4] || x[1] === "0,0 kW" ? " null" : "") + '" data-legende="' + esc(n) + '"><i style="background:' + f + '"></i><span class="wo"><button type="button" class="na" data-reihe="' + esc(n) + '" aria-pressed="' + !weg + '" title="' + (weg ? "einblenden" : "ausblenden") + '">' + esc(wo) + "</button></span>" + '<span class="za" data-wert="' + esc(n) + '">' + esc(x[1]) + "</span></div>";
       }

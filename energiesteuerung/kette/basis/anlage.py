@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V58'   # V58 (Paket 67, 28.12.2026): HEIZSTAB_FREIGABE_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
+VERSION = 'ANLAGE_V59'   # V59 (Paket 72, 31.12.2026): EIN_DACH_V1, D2_RICHTUNG_V1, FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -356,10 +356,48 @@ def _lade(name):
                 with open(p, encoding='utf-8') as f:
                     x = json.load(f)
             if name == 'anlage.json': x = _rollen_aus_text(x)   # KUEHLT_TEXT_V1
+            if name == 'anlage.json' and os.environ.get(OHNE_PLAETZE): x = ohne_plaetze(x, os.environ[OHNE_PLAETZE])   # WAERME_WEG_V1
             _C[p] = x
         except FileNotFoundError:
             raise FileNotFoundError('anlage: %s fehlt -- ohne Katalog und Zuordnung kennt der Rechner keine Entity' % p) from None
     return x
+
+
+# WAERME_WEG_V1 (31.12.2026): fallen die Werte der Heizung aus, rechnet der Verteiler den Plan fuer alles andere noch einmal, als gaebe es ihre Plaetze hier nicht. Die Namen stehen nur in der
+# Umgebung dieses einen Laufs, nie in einer Datei: jeder andere Leser des Standorts sieht die Heizung weiter.
+OHNE_PLAETZE = 'ES_OHNE_PLAETZE'
+_WEGGELASSEN = []   # die Dinge, ohne die dieser Lauf rechnet
+
+
+def ohne_plaetze(s, plaetze):
+    """WAERME_WEG_V1: der Standort s ohne die Dinge an diesen Plaetzen (Namen mit Komma) und ohne Erzeuger, die nur in einen weggelassenen Speicher heizen. s bleibt, wie es ist."""
+    w = {p.strip() for p in str(plaetze).split(',') if p.strip()}
+    if not isinstance(s, dict) or not isinstance(s.get('dinge'), list):
+        return s
+    weg = [d for d in s['dinge'] if isinstance(d, dict) and d.get('platz') in w]
+    ids = {str(d.get('id')) for d in weg if d.get('art') == 'waermespeicher'}
+    rest = []
+    for d in s['dinge']:
+        if any(d is x for x in weg):
+            continue
+        kw = d.get('kennwerte') if isinstance(d, dict) else None
+        if isinstance(kw, dict) and isinstance(kw.get('speicher'), str) and d.get('art') != 'waermespeicher':
+            alle = [x.strip() for x in kw['speicher'].split(',') if x.strip()]
+            da = [x for x in alle if x not in ids]
+            if alle and not da:
+                weg.append(d)
+                continue
+            if len(da) < len(alle):
+                d = dict(d, kennwerte=dict(kw, speicher=', '.join(da)))
+        rest.append(d)
+    _WEGGELASSEN[:] = weg
+    return dict(s, dinge=rest)
+
+
+def ohne_dinge():
+    """WAERME_WEG_V1: die Dinge, die dieser Lauf weglaesst (sonst leer)"""
+    _lade('anlage.json')
+    return [dict(d) for d in _WEGGELASSEN]
 
 
 KUEHLT_TEXT = True   # KUEHLT_TEXT_V1 (24.12.2026) -- Rueckweg: sed -i 's/^KUEHLT_TEXT = True/KUEHLT_TEXT = False/' basis/anlage.py
@@ -5435,6 +5473,34 @@ def _zwillinge(E, fach, KU, geraete=None):
     return Z, SU
 
 
+def _ein_dach(L, namen, werte):
+    """EIN_DACH_V1 (30.12.2026: "PV: Erzeugung heute" stand in sechs Testhaeusern auf dem Carport, 5 statt 58 kWh; an vier echten Marken mit zwei Wechselrichtern auf dem ersten), je Einzel-Rolle der
+    PV als letzter Schritt vor dem Sortieren, aendert L: (a) "PV Ertrag heute gesamt" neben "PV Ost Ertrag heute" ist die Summe, ihre Teile werden nie vorgewaehlt -- ausser ein Teil zaehlt mehr als sie.
+    (b) "PV Ost ..." neben "PV West ..." ohne Summe: keines ist die ganze Anlage, der Mensch waehlt alle, die Einrichtung zaehlt sie zusammen. Zwei Werte EINES Geraets (Eingang und Ausgang) sind keine zwei Daecher."""
+    ganz = lambda w: {y for y in w if y in _SUMME or y in _ANLAGE_W[:3] or y.startswith('gesamt')}
+    am = lambda c: None if str(c.get('geraet') or 'ohne:').startswith('ohne:') else c['geraet']
+    zwei = lambda x, y: am(x) is None or am(x) != am(y)
+    rolle = lambda c: {y for g in c['gruende'] for y in _falte((re.findall('nennt "(.*)"', g) or [''])[0]).split()}
+    wahl = lambda: [(c, set(namen[c['entity']].split())) for c, _kp, _nw in L if c.get('vorbelegbar') and 'von evcc' not in c['gruende']]
+    for a_, wa in wahl():
+        kern = wa - ganz(wa)
+        T_ = [b_ for b_, wb in wahl() if len(kern) > 1 and kern < wb and not ganz(wb) and zwei(a_, b_) and not all(_INDEX.match(y) for y in wb - kern) and not _ZWILLING_NIE.search(' '.join(sorted(wb - kern)))]
+        if len(T_) < (1 if kern != wa else 2) or werte.get(a_['entity'], 0) * 1.02 + 0.2 < max(werte.get(b_['entity'], 0) for b_ in T_):   # neben nur einem zweiten Dach sagt es der Name nicht
+            continue
+        for b_ in T_:
+            b_['vorbelegbar'] = False; b_.setdefault('passt_nicht', []).append('steckt in der Summe')
+    W_ = [(c, w, rolle(c)) for c, w in wahl()]
+    if any(ganz(w) for _c, w, _r in W_):
+        return
+    eines = {id(a_): a_ for a_, wa, ra in W_ for b_, wb, rb in W_ if a_ is not b_ and zwei(a_, b_) and ra == rb and 0 < len(wa - wb) < 4 and 0 < len(wb - wa) < 4 and len(wa & wb) > 1}
+    for a_, wa, _ra in W_:   # (c) "Kostal Yield day" und "Kostal 2 Yield day" an zwei Geraeten: zwei Wechselrichter
+        for b_, wb, _rb in W_:
+            if wa < wb and am(a_) and am(b_) and am(a_) != am(b_) and _ZWILLING_NR.match(' '.join(sorted(wb - wa))):
+                eines.update({id(a_): a_, id(b_): b_})
+    for c in eines.values():
+        c['vorbelegbar'] = False; c['da'] = True; c.setdefault('passt_nicht', []).append('nur eines von mehreren')
+
+
 _ALLEIN = 'am Ger\u00e4t misst nichts sonst davon'
 _HK_WORT = ('heizkreis', 'heizungskreis', 'heating circuit', 'heat circuit', 'circuit 0', 'circuit 1', 'hk', 'hk1', 'zone', 'mischer', 'mixer', 'heizkurve', 'heating curve', 'heat curve')   # HK_NAME_V1: der Wert selbst nennt seinen Heizkreis
 _HK_ORT = ('haus', 'house', 'nebengeb', 'outbuilding', 'annex')   # ... oder das Haus, solange er nicht auch die Waermepumpe nennt
@@ -5967,7 +6033,7 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                 if genau_:   # der Hersteller misst genau das (Zaehler am Hausanschluss)
                     g.append(GENAU); nw += 1; ne_ += 1; erste_ = True
                     pn_ = [x for x in pn_ if not x.startswith('ohne ')]
-                pn_ += ['misst "%s"' % w[0].lstrip('*') for w in gr_ if any(_enthaelt(x, t_eig) or not erste_ and _enthaelt(x, t_ger) for x in w)]
+                pn_ += ['misst "%s"' % w[0].lstrip('*') for w in gr_ if not (w[0] == '=charge' and re.search('entlad|discharg', t_eig)) and any(_enthaelt(x, t_eig) or not erste_ and _enthaelt(x, t_ger) for x in w)]
                 if any(x in selbst_ for x in (_falte(y).strip() for y in (fi_.get(i__) or []) if isinstance(y, str))):
                     pn_.append('misst bei diesem Hersteller etwas anderes')
                 if einzeln_ and fn['teil']:
@@ -6004,6 +6070,8 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                 c['passt_nicht'] = pn_
             c['vorbelegbar'] = nw >= 1 and not pn_   # RANKING_V1: vorbelegt wird nur, was die Rolle im Namen traegt und nichts Gegenteiliges
             if FREMD_NAMEN and not (ev or kb or GENAU in g) and nw < reicht_:   # ein einzelnes Wort ('Leistung', 'Pumpe') traegt keine Rolle -- freiwillige Rollen uebernimmt die Einrichtung ohne Frage
+                c['vorbelegbar'] = False
+            if any(w[0] == '=charge' and any(_enthaelt(x, t_eig) for x in w) for w in gr_) and re.search('entlad|discharg', t_eig):   # D2_RICHTUNG_V1: ein Wert fuer beide Richtungen passt, sagt aber nicht, ob Plus Laden oder Abgeben heisst: das waehlt der Mensch
                 c['vorbelegbar'] = False
             if minus_ or (zt_ is not None and (zt_[2] or not isinstance(at.get('options'), list))):   # ZUSTAND_TEXT_V1: kennt die App einen Text nicht oder nennt der Sensor seine Texte nicht, waehlt der Mensch
                 c['vorbelegbar'] = False
@@ -6140,6 +6208,9 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                 if c['entity'] == L_[0]['entity'] and not c.get('passt_nicht'):
                     c['gruende'].append(AUS_LEISTUNG); c['vorbelegbar'] = True
                     hinten[(k, c['entity'])] = (False, 2)
+    for k in R if FREMD_NAMEN else ():   # EIN_DACH_V1
+        if 'nebenwert' in K[k] and not K[k].get('liste'):
+            _ein_dach(R[k], {x[0]: x[6].strip() or x[7] for x in E}, {x[0]: x[5] * (1000 if x[2].get('unit_of_measurement') in ('kW', 'MWh') else 0.001 if x[2].get('unit_of_measurement') == 'Wh' else 1) for x in E if isinstance(x[5], (int, float))})
     stz = _stuetze(R) if fach is not None else {}
     for k, L in R.items():   # ANLAGE_V9: Gruende, Deckung, (mit Geraeten) Stuetze, Kennung
         rg = lambda x: (hinten.get((k, x[0]['entity']), (False, 2)), FREMD_NAMEN and not x[0].get('vorbelegbar', True), -len(x[0]['gruende']), bool(x[0]['vermerk']), -dk[(k, x[0]['entity'])], -stz.get((k, x[0]['entity']), 0), -eig.get((k, x[0]['entity']), 0) if FREMD_NAMEN else 0)

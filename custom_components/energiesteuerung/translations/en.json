@@ -594,12 +594,14 @@
         "title": "Switching test",
         "description": "**{name}**\n\n{stand}",
         "menu_options": {
+          "scharf_aus": "Turn off",
           "scharf_an": "Turn on",
           "stellweg_test": "Test again",
           "tests": "See all switching tests",
           "init": "Back to the start"
         },
         "menu_option_descriptions": {
+          "scharf_aus": "The device then follows its own control",
           "scharf_an": "The control switches it from now on"
         }
       },

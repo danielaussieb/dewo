@@ -838,6 +838,7 @@ class Tor:
                      'letzter_fehler': None if (self.norm_dir or not norm_anlage) else
                      {'zeit': jetzt_iso(), 'grund': 'basis/norm.py fehlt neben dem Lesetor' if _norm is None else 'NORM_TOR aus'}}
         self.norm_gewollt = bool(norm_anlage)
+        self.unecht = {}                       # FUEHLER_ECHT_V1: {eid: zuletzt als "misst nicht" gelesen}
         # AUSSETZER_V1: letzter gelesener Zustand je eid und die eids, die es zuletzt nicht gab; ueberlebt den Neustart des Tors
         self._tls = threading.local()
         self._letzt, self._fehlt, self._folge, self._letzt_neu = {}, {}, [], False
@@ -912,7 +913,7 @@ class Tor:
                     'schutz': {'dumpable': ist_auslesbar(), 'zugang_weg': self.zugang_weg},   # NICHT_AUSLESBAR_V1: jetzt nachgelesen
                     'aussetzer': dict(self.aussetzer, gemerkt=len(self._letzt)),   # AUSSETZER_V1
                     'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None),
-                    **({'norm': dict(self.norm, eids=list(self.norm['eids']))} if self.norm_gewollt else {})}   # NORM_TOR_V1: nur mit --norm-anlage
+                    **({'norm': dict(self.norm, eids=list(self.norm['eids']), unecht=dict(self.unecht))} if self.norm_gewollt else {})}   # NORM_TOR_V1: nur mit --norm-anlage
 
     # -------------------------------------------------- Norm-Entities (NORM_TOR_V1)
     def _norm_json(self, name):
@@ -1021,6 +1022,28 @@ class Tor:
             self.norm['liste'] += 1
         return (s[:-1] + (',' if Z or L else '') + teil + ']').encode('utf-8')
 
+    def echt(self, eid, b):
+        """FUEHLER_ECHT_V1: Antwort (bytes) auf einen Zustand oder (eid None) die Liste -> dieselbe; eine Temperatur, die an ihrem Ort niemand messen kann, steht darin als unavailable.
+        Ohne --norm-anlage und ohne solche Fuehler b selbst. Wirft nie: was hier nicht zu lesen ist, geht hinaus, wie es kam."""
+        try:
+            sp = _norm.echt_spec(self._norm_json('anlage.json'), self._norm_json('katalog.json')) if self.norm_dir else {}
+            if not sp or eid is not None and eid not in sp:
+                return b
+            z = json.loads(b.decode('utf-8'))
+            neu = {}
+            for x in [z] if eid is not None else z:
+                y = _norm.echt_zustand(x, sp[x['entity_id']]) if isinstance(x, dict) and x.get('entity_id') in sp else x
+                if y is not x:
+                    neu[x['entity_id']] = json.dumps(y, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            with self.lock:
+                for e in [eid] if eid is not None else sp:
+                    self.unecht.pop(e, None)
+                self.unecht.update({e: jetzt_iso() for e in neu})
+            return b if not neu else neu[eid] if eid is not None else self.liste_ersetzen(b, neu)[0]
+        except Exception as e:
+            self.norm_fehler('Fuehler nicht geprueft: %s' % type(e).__name__)
+            return b
+
     def norm_verlauf(self, pfad, query, sp):
         """GET /api/history/period... mit Norm-Entities in filter_entity_id -> (status, bytes): HA mit den Quellen gefragt, die Reihen der
         Norm-Entities daraus gebildet; None, wenn keine Norm-Entity gefragt ist. Wirft wie weiter()."""
@@ -1110,6 +1133,10 @@ class Tor:
             ov = {e: self._wirksam(e, jetzt)[1] for e in self.overlay}
         if not self.overlay_an or not ov:
             return b, 0
+        return self.liste_ersetzen(b, ov)
+
+    def liste_ersetzen(self, b, ov):
+        """Listen-Antwort (bytes) und {eid: Bytes des Eintrags} -> (bytes, Zahl): ersetzt oder hinten angehaengt, alle anderen Eintraege byte-gleich."""
         s = b.decode('utf-8')                          # strikt: kein UTF-8 -> ValueError
         dec = json.JSONDecoder()
         ws = ' \t\r\n'
@@ -1759,7 +1786,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if sp and (eid in sp or pfad.startswith('/api/history/period')):
             try:
                 if eid in sp:
-                    r_ = (200, tor.norm_einzeln(eid, sp))
+                    r_ = (200, tor.echt(eid, tor.norm_einzeln(eid, sp)))
                 else:
                     r_ = tor.norm_verlauf(pfad, query, sp)
             except _Spiegel:
@@ -1822,6 +1849,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
                     return (502, {'message': SPIEGEL_TEXT})
                 b = b3
+        if m == 'GET' and st == 200 and (eid is not None or pfad == '/api/states'):
+            b = tor.echt(eid, b)   # FUEHLER_ECHT_V1
         return (st, b, ct)
 
     def _ws(self):

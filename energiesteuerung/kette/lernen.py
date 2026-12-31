@@ -445,6 +445,8 @@ def prognose_sammeln(plaene, ordner, jetzt, schreiben=True):
                 d = json.load(fh)
             zt = [datetime.fromisoformat(x) for x in d["zeiten"]]
             r = d["reihen"]
+            if (d.get("attr") or {}).get("waerme_weg"):   # WAERME_WEG_V1: die Waermepumpe ist dort unbekannt, nicht aus
+                r = dict(r, wp_el=None)
             if any(t.tzinfo is None for t in zt):
                 raise ValueError("Zeit ohne Zone")
         except Exception:
@@ -901,14 +903,30 @@ def lade_verteiler(pfad):
 
 
 def mitschnitt_am(eingang, d):
-    """Der frueheste Mitschnitt des Tages d zwischen 00:00 und 01:00 (Dateiname E_YYYYmmdd_HHMMSS) oder None."""
-    pf = sorted(glob.glob(os.path.join(eingang, "E_%s_00*.pkl.gz" % d.strftime("%Y%m%d"))))
-    return pf[0] if pf else None
+    """Der frueheste Mitschnitt des Tages d zwischen 00:00 und 01:00 (Dateiname E_YYYYmmdd_HHMMSS) oder None. Einer ohne die Werte der Heizung (WAERME_WEG_V1) zaehlt
+    nicht: dort gibt es keine Waermepumpe, und der Vergleich mit dem Tag, wie er war, misst nichts."""
+    for p in sorted(glob.glob(os.path.join(eingang, "E_%s_00*.pkl.gz" % d.strftime("%Y%m%d")))):
+        try:
+            with gzip.open(p, "rb") as fh:
+                if (pickle.load(fh).get("E") or {}).get("waerme_weg"):
+                    continue
+        except Exception:   # unlesbar: rueckschau sagt es
+            pass
+        return p
+    return None
 
 
 def plan_am(plaene, d):
-    pf = sorted(glob.glob(os.path.join(plaene, "plan_%s_00*.json" % d.strftime("%Y%m%d"))))
-    return pf[0] if pf else None
+    """Der frueheste Plan des Tages d zwischen 00:00 und 01:00 oder None; einer ohne die Werte der Heizung zaehlt nicht, wie bei mitschnitt_am"""
+    for p in sorted(glob.glob(os.path.join(plaene, "plan_%s_00*.json" % d.strftime("%Y%m%d")))):
+        try:
+            with open(p) as fh:
+                if (json.load(fh).get("attr") or {}).get("waerme_weg"):
+                    continue
+        except Exception:   # unlesbar: wer ihn liest, sagt es
+            pass
+        return p
+    return None
 
 
 def guete(stunden, d, k, plan, ist):
@@ -1707,6 +1725,16 @@ def _selbsttest_rumpf(verteiler=None):
             vt0 = datetime(2026, 4, 10, tzinfo=TZ).astimezone(timezone.utc)
             viertel = [vt0 + timedelta(minutes=15 * i) for i in range(96)]
             pf_ = sorted(glob.glob(os.path.join(ein, "E_*.pkl.gz")))[0]
+            ow_ = os.path.join(td, "ohne_waerme"); os.makedirs(ow_, exist_ok=True); mw_ = []
+            for st_, e_ in (("000600", {"waerme_weg": "x"}), ("002100", {}), ("003600", {})):   # WAERME_WEG_V1
+                with gzip.open(os.path.join(ow_, "E_20260410_%s.pkl.gz" % st_), "wb") as fh:
+                    pickle.dump({"E": e_}, fh)
+                mw_.append(os.path.basename(mitschnitt_am(ow_, jj.date()) or "-"))
+            for st_, a_ in (("0006", {"waerme_weg": "x"}), ("0021", {})):
+                with open(os.path.join(ow_, "plan_20260410_%s.json" % st_), "w") as fh:
+                    json.dump({"zeiten": [], "reihen": {}, "attr": a_}, fh)
+            ck("Rueckschau: ein Plan ohne die Werte der Heizung zaehlt nicht, der naechste gilt", os.path.basename(plan_am(ow_, jj.date()) or "-") == "plan_20260410_0021.json" and plan_am(ow_, jj.date() + timedelta(days=1)) is None)
+            ck("Rueckschau: ein Mitschnitt ohne die Werte der Heizung zaehlt nicht, der naechste gilt", mw_ == ["-", "E_20260410_002100.pkl.gz", "E_20260410_002100.pkl.gz"], mw_)
             r = rueckschau(g, pf_, jj.date(), pv_h, haus_h, {t: 0 for t in viertel})
             ck("Rueckschau: halbe Sonne gemessen, WP lief nicht (Puffer leert sich) -> deutlich teurer als mit Wissen von heute",
                r["pv_stunden"] >= 20 and r["regret_eur"] > 1.0 and r["wp_viertel"] == r["viertel_im_plan"] and r["ist_start"] == "-", {k: v for k, v in r.items() if k != "rueck_plan"})

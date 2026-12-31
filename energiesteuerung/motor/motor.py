@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V65'   # V65 (Paket 71, 30.12.2026): ANLERNEN_V2, NACHLADEN_GRENZEN_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V66'   # V66 (Paket 72, 31.12.2026): ABSAGE_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -5016,6 +5016,9 @@ class Motor:
                 offen_ = [t_ for t_ in [s_.pop('offen', None) for s_ in e['schritte']] if t_]
                 if offen_ and e['phase'] == 'bestanden':   # WIRKUNG_OFFEN_V1: bestanden, aber das hat der Test nicht geprueft
                     e['offen'] = offen_[0]
+                fr_ = [x_ for x_ in [s_.pop('fremd', None) for s_ in e['schritte']] if x_ is not None]
+                if fr_ and e['phase'] == 'fehl':   # WER_WAR_ES_V1: etwas anderes schaltet dasselbe Geraet; '' = Name nicht bekannt
+                    e['fremd'] = next((x_ for x_ in fr_ if x_), '')
                 if e['phase'] == 'bestanden' and e['schritte']:   # ANLERNEN_V1
                     ls_ = self._lern_stand(sw)
                     if ls_ is not None:   # ANLERNEN_V2: Schritt fuer Schritt im selben Fenster

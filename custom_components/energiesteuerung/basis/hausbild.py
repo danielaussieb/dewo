@@ -859,7 +859,7 @@ def saetze(H, gleich=()):
 
 # ---------------------------------------------------------------- Bild (SVG, ohne Schrift von aussen, ohne Skript)
 # BILD_HANDY_V1 (22.12.2026, eigene Klickprobe im Handy-Format): 400 Einheiten breit, damit die Schrift auch im schmalen Dialog lesbar bleibt (vorher 860: 6 Pixel hoch).
-F = {'strom': '#1c7ed6', 'waerme': '#e8590c', 'grau': '#868e96', 'app': '#2b8a3e'}
+F = {'strom': '#2f6db9', 'waerme': '#9469f1', 'grau': '#868e96', 'app': '#2b8a3e'}
 BR, X0 = 400, 18
 ZE, NZ = 13, 1.15   # Zeilenhoehe; eine Zeile des Namens ist hoeher
 SPALTEN = ((X0, 104), (146, 108), (292, 104))   # Erzeuger, Speicher, Ziele: (x, Breite)

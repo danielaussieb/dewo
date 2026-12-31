@@ -308,8 +308,11 @@ def plan_sicher(E0, out, dauer_s, ordner):
     import contextlib, io
     try:
         from basis import plan_sicher as ps
+        if (E0 or {}).get('waerme_weg'):   # WAERME_WEG_V1: ein Plan ohne die Heizung sagt nichts Sicheres und ist kein Vergleich; die gemerkten Plaene und Treffer bleiben, wie sie waren
+            vor = ps.lesen(ordner); d = {'fassung': ps.FASSUNG, 'plan': iso(out['jetzt']), 'q': int(out['q'][0].timestamp()) // 900, 'plaene': (vor or {}).get('plaene') or [], 'treffer': ps.treffer_lesen(vor), 'status': 'AUS: Werte der Heizung fehlen'}
+            ps.schreiben(ordner, d); return d['status']
         q = int(out['q'][0].timestamp()) // 900; reserve = float(out.get('floor_haus_kwh', out['floor_kwh']) or 0.0); eigen = ps.spuren(out['R'], reserve, len(out['q']))
-        alt = ps.frueher(ps.lesen(ordner)); d = {'fassung': ps.FASSUNG, 'plan': iso(out['jetzt']), 'q': q, 'plaene': ps.merken(alt, q, eigen)}
+        vor = ps.lesen(ordner); alt = ps.frueher(vor); d = {'fassung': ps.FASSUNG, 'plan': iso(out['jetzt']), 'q': q, 'plaene': ps.merken(alt, q, eigen), 'treffer': ps.zaehlen(ps.treffer_lesen(vor), q, eigen['strom'][:1])}
         t0 = time.time(); rest = plan_frist() * (1.0 - PLAN_FRIST_RAND) - (t0 - _PLAN_UHR.get('ab', t0)); lang = len(ps.SZENARIEN) * PLAN_SICHER_ZUGABE * dauer_s
         geber = dict(_GEM_GEBER)
         try:
@@ -324,7 +327,9 @@ def plan_sicher(E0, out, dauer_s, ordner):
                 if set(_TEILE_FEHL) - kaputt or 'FEHLER' in str((o.get('opt') or {}).get('status')): raise RuntimeError('Rechnung %s: %s' % (name, '; '.join('%s %s' % (k, _TEILE_FEHL[k]) for k in sorted(set(_TEILE_FEHL) - kaputt)) or 'Regelplan'))
             if not sz: d['status'] = 'AUS: Zeit, %.0f s uebrig, %.0f s zu erwarten' % (rest, lang)
             elif not ps.tut_was([eigen] + sz): d['status'] = 'AUS: hier ist nichts zu steuern'
-            else: d.update(status='OK', stufen=ps.bilden(q, eigen, sz, alt), dauer_s=round(time.time() - t0, 1))
+            else:
+                d.update(status='OK', stufen=ps.bilden(q, eigen, sz, alt), dauer_s=round(time.time() - t0, 1))
+                d['treffer'], d['klammer'] = ps.zeigen(d['treffer'], q, eigen['strom'], ps.stufen(eigen['strom'], [z['strom'] for z in sz], [(a, z['strom']) for a, z in alt], q, len(eigen['strom'])))   # SICHER_KLAMMER_V1
         except Exception as e:   # noqa: BLE001 -- die gemerkten Plaene bleiben, die Seite blasst nur nach der Entfernung
             d['status'] = ('FEHLER: %s: %s' % (type(e).__name__, e))[:160]
         finally: _GEM_GEBER.clear(); _GEM_GEBER.update(geber)

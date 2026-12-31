@@ -114,11 +114,20 @@ async def vergessen(hass, sws):
     await _aendern(hass, lambda d: [d.get(w, {}).pop(sw, None) for sw in sws for w in ('pause', 'zuvor', 'eben')])
 
 
+def _griff_nein(hass, st, sw):
+    """GRIFF_BESTAND_V1: der Grund, warum diese Automatik nicht angehen darf (ihr Schalter kann nicht, was er soll), oder ''. Jeder Weg zum Einschalten in Home Assistant kommt hier vorbei."""
+    from .optionen import griff_passt_nicht
+    t = griff_passt_nicht(hass, st, sw)
+    return t + '. \u00c4ndere es unter \u201eAlles noch einmal durchgehen\u201c' if t else ''
+
+
 async def selbst(hass, pfad, body, senden):
     """der Mensch schaltet eine Automatik selbst (PFAD_SCHARF) -> Antwort der App; HomeAssistantError wie dort. Aus: erst vergessen, dann senden, sonst schaltete takt() sie gleich
     wieder ein. An: erst senden; sagt die App noch nein (Neustart steht aus), bleibt sie gemerkt und geht danach von selbst an."""
     if body['scharf'] is not True:
         await vergessen(hass, [body['stellweg']])
+    elif body['stellweg'] in ('sg_ready', 'hausakku') and (nein := _griff_nein(hass, await standort_holen(hass), body['stellweg'])):
+        return {'ok': False, 'grund': nein}
     r = await senden(hass, pfad, body)
     if body['scharf'] is True and r.get('ok') is not False:
         await vergessen(hass, [body['stellweg']])
@@ -216,7 +225,10 @@ async def _wieder_an(hass, sw, p, st, sws):
         return False
     seit = _zeit(p.get('seit'))
     if seit is not None and dt_util.utcnow() - seit > HOECHSTENS:
-        return ZU_LANGE
+        return _griff_nein(hass, st, sw) or ZU_LANGE   # was sich auch von Hand nicht einschalten laesst, sagt das
+    if nein := _griff_nein(hass, st, sw):
+        from .optionen import griff_fehlt
+        return None if griff_fehlt(hass, st, sw) else nein   # beim naechsten Mal noch einmal, hoechstens einen Tag
     r = await schutz_befehl(hass, PFAD_SCHARF, {'stellweg': sw, 'scharf': True, 'von': 'Einrichtung'})
     if r.get('ok') is not False:
         return True

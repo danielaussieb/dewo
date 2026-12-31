@@ -19,6 +19,9 @@ const NACHLAUF_MS = 20 * 60000;
 const ANDERS_MS = 30 * 60000;          // ab dieser Abweichung sagt die Seite, was geplant war
 const KREIS = { haus: 1, nebengebaeude: 1 };   // Heizkreise laufen im Winter fast immer: vorn nur, wenn etwas nicht stimmt
 const WAS = { laeuft: "l\u00e4uft", laedt: "l\u00e4dt", versorgt: "versorgt das Haus", anheizen: "anheizen", starten: "gut zum Starten", senkt: "abgesenkt", zieht: "zieht Strom" };
+// FARBEN_V1: dieselben Farben wie Diagramm und Kacheln (farben_gate.py vergleicht sie), dazu die Schrift, die darauf lesbar ist
+const SACHE = { waermepumpe: ["#9469f1", "#fff"], heizstab: ["#cb0a96", "#fff"], holzkessel: ["#885e27", "#fff"], heizkessel: ["#885e27", "#fff"], solarthermie: ["#f2b233", "#1f2933"], hausakku: ["#219c54", "#fff"], zusatzakku: ["#219c54", "#fff"],
+  warmwasser: ["#f77cad", "#1f2933"], wwstrom: ["#f77cad", "#1f2933"], auto: ["#03b5be", "#1f2933"], haus: ["#2f6db9", "#fff"], nebengebaeude: ["#2f6db9", "#fff"], heizstrom: ["#95365c", "#fff"], geraete: ["#96c2fb", "#1f2933"] };
 const KURZ = { zieht: "Strom", versorgt: "versorgt", starten: "g\u00fcnstig" };
 // LAUF_GANZ_V1 (26.12.2026, fremdes Haus: Geschirrspueler und Gastherme standen nur in ihren Heizphasen als "an" da). Gemessene Spuelgaenge: zwischen zwei
 // Heizphasen 10 bis 70 W, in Ruhe 1 W; die Pausen dauern bis zu zwei Stunden. Ein Lauf beginnt und endet deshalb bei NEBEN_W, nicht erst bei der vollen Leistung.
@@ -696,8 +699,16 @@ class EnergiesteuerungBaender extends HTMLElement {
     s.append(el("span", "b-war", "Das war"), el("span", "b-wird", "Geplant"));
     return s;
   }
+  // FARBEN_V1: [Farbe, Schrift darauf] der Sache, zu der die Zeile gehoert -- erst Warmwasser aus Strom, dann der Platz, dann was das Geraet laut Einrichtung ist, sonst ein Geraet. Nie nach dem Namen.
+  _farbe(z) {
+    const d = ((this.anzeige && this.anzeige.dinge) || []).find((x) => x && (x.id === z.id || x.geraet === z.id)) || {};
+    const s = (d.strom && d.strom.in) || d.sache;   // ein Elektroboiler am Platz des Heizstabs bleibt Warmwasser, wie im Verlauf
+    return (s === "wwstrom" && SACHE.wwstrom) || SACHE[z.platz] || SACHE[s] || SACHE.geraete;
+  }
   _zeile(x, g) {
     const { z, war, plan, wort } = x, auf = this._offen === z.id, b = el("button", "b-zeile"), nm = el("span", "b-nm"), nt = el("span", "b-nt");
+    const bf = this._farbe(z);   // FARBEN_V1
+    b.style.setProperty("--bf", bf[0]); b.style.setProperty("--bt", bf[1]); b.style.setProperty("--bo", bf[1] === "#fff" ? "0 0 2px rgba(0,0,0,.6)" : "none");
     b.type = "button"; b.setAttribute("data-k", "z" + z.id); b.setAttribute("data-geraet", z.id); b.setAttribute("data-platz", z.platz || ""); b.setAttribute("data-zustand", z.zustand); b.setAttribute("aria-expanded", String(auf));
     nt.append(el("b", "", z.name), el("span", "b-wort", (!(this._achse && this._achse.tag) && this._zeiger !== null && z.mess && wort && wort !== z.wort && !/^bitte /.test(wort) ? "jetzt " : "") + wort));
     nm.append(this._punkt(z.zustand), nt);
@@ -720,7 +731,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       if (!kurve) for (const w of war.luecken) if (w[1] > g.T0) { const s = el("span", "b-luecke"), l = this._x(w[0], g); s.style.left = l + "px"; s.style.width = this._x(w[1], g) - l + "px"; s.title = "nicht aufgezeichnet"; band.appendChild(s); }
       if (!kurve) for (const w of war) if (w[1] > g.T0) seg(w[0], w[1], w[2]);
       for (const p of plan) seg(Math.max(p[0], g.jetzt), p[1], p[2], "plan");
-      if ((KREIS[z.platz] || z.bedarf) && !plan.length && !(this._achse && this._achse.tag)) { const s = el("span", "b-kp", z.bedarf ? (z.voraus_fehlt ? "Vorrat nur mit Sonne" : "nach Bedarf") : "kein Plan"); s.style.left = this._x(g.jetzt, g) + 10 + "px"; band.appendChild(s); }
+      if ((KREIS[z.platz] || z.bedarf) && !plan.length && !(this._achse && this._achse.tag)) { const s = el("span", "b-kp", z.bedarf ? (z.voraus_fehlt ? "Vorrat nur mit Sonne" : "nach Bedarf") : "nicht geplant"); s.style.left = this._x(g.jetzt, g) + 10 + "px"; band.appendChild(s); }
       const zk = el("span", "b-zk"); zk.style.left = this._x(g.jetzt, g) + "px";
       if (!(this._achse && this._achse.tag)) band.prepend(zk);
       b.appendChild(band);
@@ -773,7 +784,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       if (n && !ww.fehler) r("Geplant", a <= j ? "jetzt bis " + (tag(Date.parse(n.bis), j) === "heute" ? "" : tag(Date.parse(n.bis), j) + " ") + hm(Date.parse(n.bis)) : spanne(a, Date.parse(n.bis), j), WM.womit(n).replace(/^./, (q) => q.toUpperCase()) + ".", plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + "." : "", WM.warmZeiten(ww));
       else r("Geplant", "", WM.satz(ww), WM.warmZeiten(ww));
       const nh = ww.fehler ? [] : WM.nachheizen(ww).filter((q) => q[1] > j);   // NACHHEIZEN_V1
-      if (nh.length) r("Nachheizen", (nh[0][0] <= j ? "jetzt bis " + (tag(nh[0][1], j) === "heute" ? "" : tag(nh[0][1], j) + " ") + hm(nh[0][1]) : spanne(nh[0][0], nh[0][1], j)) + (nh.length > 1 ? " und " + (nh.length - 1) + (nh.length > 2 ? " weitere Male" : " weiteres Mal") : ""), "So erwartet es der Plan: Das Wasser ist dann zu weit abgek\u00fchlt und wird nachgeheizt." + (nh[0][0] < g.T1 ? " In der Kurve orange hinterlegt." : ""));
+      if (nh.length) r("Nachheizen", (nh[0][0] <= j ? "jetzt bis " + (tag(nh[0][1], j) === "heute" ? "" : tag(nh[0][1], j) + " ") + hm(nh[0][1]) : spanne(nh[0][0], nh[0][1], j)) + (nh.length > 1 ? " und " + (nh.length - 1) + (nh.length > 2 ? " weitere Male" : " weiteres Mal") : ""), "So erwartet es der Plan: Das Wasser ist dann zu weit abgek\u00fchlt und wird nachgeheizt." + (nh[0][0] < g.T1 ? " In der Kurve grau hinterlegt." : ""));
       const l = WM.legionellen(ww), v = WM.gelernt(ww);
       if (l) { r("Legionellen", l.frist, l.text); if (l.rot) box.lastChild.classList.add("b-rot"); }
       if (v) r("Verbrauch", "", v);
@@ -818,8 +829,8 @@ class EnergiesteuerungBaender extends HTMLElement {
   }
   _zeichen(holz, zieht) {
     const l = el("div", "b-leg"), c = (k, t) => { const s = el("span"); for (const q of k) s.appendChild(el("i", q)); s.append(t); return s; };
-    l.append(c(["w-laeuft"], "l\u00e4uft oder l\u00e4dt"), c(["w-versorgt"], "versorgt das Haus"));
-    if (!(this._achse && this._achse.tag)) l.append(c(["w-laeuft plan", "w-versorgt plan"], "blass: geplant"));
+    l.append(c(["w-farbe"], "l\u00e4uft, in der Farbe des Ger\u00e4ts"), c(["w-versorgt"], "versorgt das Haus"));
+    if (!(this._achse && this._achse.tag)) l.append(c(["w-farbe plan"], "blass: geplant"));
     if (zieht) l.appendChild(c(["w-zieht"], "zieht nur etwas Strom"));
     if (holz) l.appendChild(c(["w-anheizen plan"], "bitte anheizen"));
     const b = el("button", "b-frage", this._legende ? "weniger" : "Was hei\u00dfen die Zeichen?");
@@ -859,9 +870,9 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-ruht { position: absolute; left: 0; right: 0; top: 25px; height: 2px; background: var(--divider-color, #d5dbe1); }
       .b-zk { position: absolute; top: 0; bottom: 0; right: 0; background: var(--secondary-background-color, #f1f3f6); opacity: .7; border-left: 2px solid var(--primary-text-color, #1f2933); }
       .b-s { position: absolute; box-sizing: border-box; top: 13px; height: 26px; border-radius: 5px; font-size: 12.5px; line-height: 26px; text-align: center; white-space: nowrap; overflow: hidden; color: #fff; }
-      .w-laeuft, .w-laedt { background: #1f77b4; } .w-versorgt { background: #22845a; } .w-zieht { background: #6b7785; } .w-anheizen { background: #9c6b30; } .w-starten { background: #1f77b4; }
+      .w-laeuft, .w-laedt, .w-starten { text-shadow: var(--bo, none); } .w-laeuft, .w-laedt { background: var(--bf, #2f6db9); color: var(--bt, #fff); } .w-versorgt { background: #219c54 repeating-linear-gradient(135deg, transparent 0 5px, rgba(0,0,0,.16) 5px 10px); text-shadow: 0 0 2px rgba(0,0,0,.6); } .w-zieht { background: #6b7785; } .b-leg i.w-farbe { background: linear-gradient(90deg, #96c2fb 34%, #9469f1 34% 67%, #f77cad 67%); } .b-leg i.w-farbe.plan { opacity: .5; } .w-anheizen { background: #885e27; } .w-starten { background: var(--bf, #2f6db9); color: var(--bt, #fff); }
       .plan { border: 1.5px dashed; } .b-s.plan { line-height: 23px; }
-      .w-laeuft.plan, .w-laedt.plan, .w-starten.plan { background: #dcebf7; color: #155a8a; } .w-versorgt.plan { background: #dbf0e7; color: #1a6444; } .w-anheizen.plan { background: #f4e8d8; color: #74491a; } .w-senkt.plan { background: #e9ecef; color: #4a5560; }
+      .w-laeuft.plan, .w-laedt.plan, .w-starten.plan { background: color-mix(in srgb, var(--bf, #2f6db9) 28%, var(--card-background-color, #fff)); border-color: var(--bf, #2f6db9); color: var(--primary-text-color, #1f2933); } .b-s.plan { text-shadow: none; } .w-versorgt.plan { background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(0,0,0,.16) 5px 10px), color-mix(in srgb, #219c54 28%, var(--card-background-color, #fff)); border-color: #219c54; color: var(--primary-text-color, #1f2933); } .w-anheizen.plan { background: color-mix(in srgb, #885e27 28%, var(--card-background-color, #fff)); border-color: #885e27; color: var(--primary-text-color, #1f2933); } .w-senkt.plan { background: #e9ecef; color: #4a5560; }
       .b-siehe { position: absolute; top: 1px; z-index: 1; padding-right: 6px; background: var(--card-background-color, #fff); left: var(--l); line-height: 50px; font-size: 13px; color: var(--secondary-text-color, #66727f); }
       .b-kp { position: absolute; top: 17px; padding: 0 6px; font-size: 12.5px; color: var(--secondary-text-color, #66727f); background: var(--secondary-background-color, #f1f3f6); } .schmal .b-kp { top: 7px; }
       .b-luecke { position: absolute; top: 24px; height: 4px; background: var(--card-background-color, #fff); } .schmal .b-luecke { top: 14px; }
@@ -880,8 +891,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: min(240px, 62vw); } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
       .schmal .b-zeile.b-kurz { height: 44px; } .schmal .b-pfeil { line-height: 36px; } .schmal .b-rest .b-pfeil { line-height: 42px; } .schmal .b-rest-text { left: 36px; }
       .b-kurve { margin: 0 -14px 4px -44px; } .schmal .b-kurve { margin-left: -12px; } .b-kurve svg { display: block; max-width: 100%; } .b-kwert { padding: 4px 14px 2px 44px; font-weight: 600; } .schmal .b-kwert { padding-left: 12px; } .b-kurve svg { cursor: crosshair; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } .b-kurve text { font-size: 12px; fill: var(--secondary-text-color, #55616d); } .b-rot b { color: var(--error-color, #c62828); }
-      .ww-gitter { stroke: var(--divider-color, #d5dbe1); } .ww-nun { fill: var(--secondary-background-color, #f1f3f6); opacity: .7; } .ww-war { fill: #1f77b4; opacity: .35; } .ww-wird { fill: #1f77b4; opacity: .16; } .ww-halt { fill: #e0733c; opacity: .22; } .ww-punkt { fill: #e0733c; stroke: var(--card-background-color, #fff); stroke-width: 2; } .ww-jetzt { stroke: var(--primary-text-color, #1f2933); stroke-width: 2; }
-      .ww-ist, .ww-soll { fill: none; stroke: #e0733c; stroke-width: 2.5; stroke-linejoin: round; } .ww-soll { stroke-dasharray: 5 4; }
+      .ww-gitter { stroke: var(--divider-color, #d5dbe1); } .ww-nun { fill: var(--secondary-background-color, #f1f3f6); opacity: .7; } .ww-war { fill: #f77cad; opacity: .35; } .ww-wird { fill: #f77cad; opacity: .16; } .ww-halt { fill: #6b7785; opacity: .22; } .ww-punkt { fill: #f77cad; stroke: var(--card-background-color, #fff); stroke-width: 2; } .ww-jetzt { stroke: var(--primary-text-color, #1f2933); stroke-width: 2; }
+      .ww-ist, .ww-soll { fill: none; stroke: #f77cad; stroke-width: 3; stroke-linejoin: round; } .ww-soll { stroke-dasharray: 5 4; }
       .b-ganz { display: block; padding: 4px 0 6px; font-weight: 600; overflow-wrap: anywhere; }
       .b-det { padding: 2px 14px 14px 44px; } .schmal .b-det { padding-left: 12px; }
       .b-dz { display: grid; grid-template-columns: 90px 1fr; padding: 7px 0; border-top: 1px solid var(--divider-color, #eef1f4); } .b-dz:first-child { border-top: 0; } .b-dz b { font-weight: 600; }

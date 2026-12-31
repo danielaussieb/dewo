@@ -1115,7 +1115,7 @@ LADEN_FREI = True          # LADEN_FREI_V1 (V164). Rueckweg: False (gestreckt la
 def laden_frei(E):
     """LADEN_FREI_V1 (V164): an einem fremden Haus laedt der Hausakku, sobald die Sonne reicht. Gestreckt bis zum Abend (Referenzstandort, byd_manager) verlor er bei jeder Wolke, was der Vormittag
     haette bringen koennen (64 Zufallshaeuser, zwei Tage mit Wolken: 227 statt 245 EUR, Boiler 198 statt 208 h unter 40 C, 23 Haeuser besser, 2 schlechter). Dafuer steht er laenger voll. Eine Einspeisegrenze oder negative Preise gehen vor (einsp_drossel), dort wartet er fuer die Mittagsspitze. Rein."""
-    return bool(LADEN_FREI and ('eigen' in (E.get('z4b_in') or {}) or LADEN_SPAET and akku_ziel('akku_laden', AKKU_LADEN) == 'frueh_voll'))   # LADEN_SPAET_V1: die Wahl gilt an jedem Haus
+    return wp_startet_selbst(E) or bool(LADEN_FREI and ('eigen' in (E.get('z4b_in') or {}) or LADEN_SPAET and akku_ziel('akku_laden', AKKU_LADEN) == 'frueh_voll'))   # LADEN_SPAET_V1: die Wahl gilt an jedem Haus
 
 
 # LADEN_SPAET_V1 (Paket 53, Betreiber 24.12.: "so spaet wie moeglich so voll wie noetig ... mit schonendstem Strom", fuer alle Haeuser): Der Akku laedt aus der Sonne erst, wenn sie danach nicht mehr
@@ -1168,7 +1168,7 @@ def akku_stark():
 
 def laden_spaet_an(E):
     """LADEN_SPAET_V1: gilt die Regel hier? Nur, wo jemand die Ladeleistung wirklich begrenzt (eigener Steller oder Griff laden_grenze); sonst plante sie eine Bremse, die keiner stellt."""
-    if not LADEN_SPAET or akku_ziel('akku_laden', AKKU_LADEN) == 'frueh_voll':
+    if not LADEN_SPAET or wp_startet_selbst(E) or akku_ziel('akku_laden', AKKU_LADEN) == 'frueh_voll':
         return False
     kann = _ab_akku_kann()
     return 'laden_grenze' in kann if kann is not None else 'eigen' not in (E.get('z4b_in') or {})
@@ -2729,11 +2729,22 @@ def wasser_echt(v, name):
     return v
 
 
+def unten_pruefen(unten, puffer_t):
+    """FUEHLER_ECHT_V1: wirft, wenn der Fuehler unten am Puffer viel mehr zeigt als die Pufferfuehler (basis/norm.py); ohne sie oder ohne die Datei gilt er."""
+    try:
+        from basis import norm
+        echt = norm.unten_echt(unten, puffer_t or [])
+    except Exception:
+        echt = True
+    if not echt: raise RuntimeError('Eingang isg_unten: unten viel waermer als oben')
+
+
 def puffer_null(ha):
-    """NULL_AUSSETZER_V1 -> der Pufferfuehler, der gerade 0 Grad meldet, sonst None: der Inhalt, den Home Assistant daraus rechnet, ist dann keiner. Wirft nie."""
+    """NULL_AUSSETZER_V1 -> der Pufferfuehler, der gerade keine echte Temperatur meldet, sonst None: der Inhalt, den Home Assistant daraus rechnet, ist dann keiner. Wirft nie."""
     for e_ in dict.fromkeys(KURVE_PUFFER_EID):
         try:
-            if float(ha.state(e_)['state']) < WASSER_NULL_C: return e_
+            z_ = ha.state(e_)
+            if (z_.get('attributes') or {}).get('es_unecht') is not None or float(z_['state']) < WASSER_NULL_C: return e_   # FUEHLER_ECHT_V1: das Lesetor gibt so einen Fuehler als unavailable weiter, Home Assistant rechnet mit seiner Zahl
         except Exception: pass
     return None
 
@@ -2746,7 +2757,7 @@ def eingang(ha, eid, name, frist_min=None, jetzt=None):
     try:
         v = f(ha.state(eid)['state'], name)
         if name in _WASSER_NAMEN: wasser_echt(v, name)   # NULL_AUSSETZER_V1
-        if WASSER_NULL and name == 'puffer_waermeinhalt' and puffer_null(ha): raise RuntimeError('Eingang %s unlesbar: %s meldet 0 Grad' % (name, 'ein Pufferfuehler'))
+        if WASSER_NULL and name == 'puffer_waermeinhalt' and puffer_null(ha): raise RuntimeError('Eingang %s unlesbar: %s misst gerade nicht' % (name, 'ein Pufferfuehler'))
     except Exception as e:
         if vorlage_fehlt(eid, e):   # VORLAGE_WEG_V1 (28.12.2026): erklaert der Standort die Vorlage fuer nicht vorhanden, gilt sofort der Ersatz -- sonst rechnete der erste Plan nach dem
             raise                   # Abschalten noch bis zur Frist mit ihrem letzten Wert, die gekoppelte Vorlage fehlte aber schon (Sommer-Sperre, Floor): kein Plan
@@ -2791,7 +2802,10 @@ def vorlage_fehlt(eid, e):   # VORLAGE_FREI_V1 (V121, Nacht 8 Block N4); FEHLT_S
         return False
 
 
-def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None):   # VORLAGE_FREI_V1 (V121)
+VORLAGE_TOT = True   # VORLAGE_TOT_V1 (31.12.2026). Rueckweg: sed -i 's/^VORLAGE_TOT = True/VORLAGE_TOT = False/' verteiler_teile/v185/vt_01_basis.py
+
+
+def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None, tot=None):   # VORLAGE_FREI_V1 (V121); tot: was statt des toten Werts gilt (VORLAGE_TOT_V1), None = kein Plan
     """VORLAGE_FREI_V1: eingang() fuer eine Referenzstandort-Vorlage (Katalog-Gruppe ableitung, fester Name). Fehlt sie am Standort (vorlage_fehlt), rechnet
     der Verteiler mit dem Ersatz und nennt ihn im Status (E['ohne_vorlage'], main: 'OK . ohne Vorlage: ...'); sonst wie eingang() (tot, unlesbar:
     der Fehler). ersatz = Zahl oder Funktion ohne Argument; wirft sie, bleibt der Fehler der Vorlage. -> Zahl."""
@@ -2799,7 +2813,9 @@ def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None):   # VORLAGE_FR
         return eingang(ha, eid, name, frist_min)
     except Exception as e:
         if not vorlage_fehlt(eid, e):
-            raise
+            if not VORLAGE_TOT or tot is None or 'HTTP 404' in str(e): raise   # VORLAGE_TOT_V1: da, aber ohne Wert und ueber der Frist -- der sichere Ersatz statt gar keines Plans
+            _LETZT['ersatz'].append('%s: %s' % (name, tot))
+            return ersatz() if callable(ersatz) else ersatz
         try:
             v = ersatz() if callable(ersatz) else ersatz
         except Exception:
@@ -3688,6 +3704,60 @@ def wp_ruhe(E, tag, q):
     """RUHE_V1 und WP_KUEHLT_V1: je Viertel des Plans, ob die Waermepumpe dann nicht heizen darf (Ruhezeit des Hauses; die ersten Viertel, solange sie kuehlt); None, wenn sie immer darf."""
     r_ = ruhe_viertel(tag, q)
     return [k_ < _KUEHLT_VIERTEL or bool(r_ and r_[k_]) for k_ in range(len(q))] if kuehlt_sperrt(E, q[0]) else r_
+
+
+# ---------------- WAERME_WEG_V1 (31.12.2026, Paket 72) ----------------
+# Fehlten die Werte von Waermepumpe, Puffer oder Kessel laenger als die Frist (LETZT_FRIST_MIN), gab es gar keinen Plan: Hausakku, Zusatzakku, Auto und Geraete standen mit still, so lange, bis
+# jemand das Geraet neu startete. Jetzt startet sich der Verteiler einmal neu und rechnet fuer alles andere so, wie an einem Haus ohne diese Dinge (basis/anlage.py ohne_plaetze). Nie ein alter
+# Wert, nie ein geschaetzter Waermebedarf: die Heizung bekommt keinen Auftrag (FEHLER an ihren Stellwegen), ihre Treiber tun, was sie ohne Plan tun. Kommen die Werte wieder, gilt mit dem
+# naechsten Lauf der ganze Plan. Ein eigener Lauf, weil viele Teile den Standort schon beim Laden lesen.
+WAERME_WEG = True   # Rueckweg: sed -i 's/^WAERME_WEG = True/WAERME_WEG = False/' verteiler_teile/v185/vt_01_basis.py -- ohne die Werte der Heizung kein Plan
+WAERME_WEG_PLAETZE = ('waermepumpe', 'puffer', 'solarthermie', 'holzkessel')
+WAERME_WEG_TEXT = 'Die Werte der Heizung fehlen, der Plan rechnet solange ohne sie'
+WAERME_WEG_KURZ = 'ihre Werte fehlen, solange kein Plan'
+WAERME_WEG_GRUND = 'ES_OHNE_GRUND'; WAERME_WEG_START = 'ES_OHNE_START'   # Umgebung des zweiten Laufs: warum, und wann der erste begann (die Frist des Plans zaehlt ab dort)
+
+
+def waerme_weg_starten(e, ha, start_s, echt):
+    """WAERME_WEG_V1: die Eingaenge waren nicht zu lesen (e) -> derselbe Aufruf noch einmal, ohne die Plaetze der Heizung; die Prozess-Nummer bleibt. Kehrt nur zurueck, wenn es dabei bleibt,
+    dass es keinen Plan gibt: schon der zweite Lauf, Home Assistant weg, keine Heizung, kein scharfer Lauf. Wirft nie."""
+    try:
+        arg = list(getattr(sys, 'orig_argv', None) or [])
+        if not WAERME_WEG or not echt or '--apply' not in arg or os.environ.get(_VT_ANLAGE.OHNE_PLAETZE) or getattr(ha, 'weg', False) is True:
+            return
+        if not any(hat_platz(p_) for p_ in ('waermepumpe', 'puffer')):
+            return
+        g = grund_klar(e)[:200]
+        print('OHNE HEIZUNG noch einmal: %s' % g, file=sys.stderr)
+        sys.stdout.flush(); sys.stderr.flush()
+        os.execve(sys.executable, arg, dict(os.environ, **{_VT_ANLAGE.OHNE_PLAETZE: ','.join(WAERME_WEG_PLAETZE), WAERME_WEG_GRUND: g, WAERME_WEG_START: '%.3f' % start_s}))
+    except Exception as x_:
+        print('OHNE HEIZUNG nicht gestartet: %s' % str(x_)[:160], file=sys.stderr)
+
+
+def wp_startet_selbst(E):
+    """WAERME_WEG_V1: ohne die Werte der Heizung startet die Waermepumpe von selbst, sobald genug eingespeist wird, und der Plan weiss nicht, wie viel sie nimmt. Der Hausakku wartet dann
+    nicht auf spaetere Sonne (Haushalt vor Waermepumpe). Eine Einspeisegrenze geht weiter vor (einsp_drossel)."""
+    return 'waermepumpe' in (E.get('waerme_weg_plaetze') or ())
+
+
+def waerme_weg_an():
+    """WAERME_WEG_V1: -> None oder {plaetze, grund, start_s} dieses zweiten Laufs"""
+    if not os.environ.get(_VT_ANLAGE.OHNE_PLAETZE):
+        return None
+    try:
+        s_ = float(os.environ.get(WAERME_WEG_START) or 0.0)
+    except ValueError:
+        s_ = 0.0
+    return {'plaetze': tuple(sorted({str(d_.get('platz')) for d_ in _VT_ANLAGE.ohne_dinge() if d_.get('platz')})), 'grund': str(os.environ.get(WAERME_WEG_GRUND) or '')[:200], 'start_s': s_}
+
+
+def waerme_weg_setzen(E):
+    """WAERME_WEG_V1: der Satz im Status und in den Attributen, nie still"""
+    w_ = waerme_weg_an()
+    if w_ is not None:
+        E['waerme_weg'] = WAERME_WEG_TEXT; E['waerme_weg_plaetze'] = w_['plaetze']; E['waerme_weg_grund'] = w_['grund']
+        for k_ in ('dinge_hinweis', 'dinge_status'): E[k_] = E.get(k_, '') + ' . ' + WAERME_WEG_TEXT
 
 
 DINGE_NULL_TEXT = 'Groesse null'
@@ -5005,10 +5075,10 @@ def lese_eingaenge(ha):
                                        'Pufferinhalt aus dem Waermeplan')   # EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
         E['puffer_schicht'] = puffer_schichtet()
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
+    _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
     if _da('waermepumpe') and _dwp is None:
-        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten')
+        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten'); unten_pruefen(E['isg_unten_c'], _pt)
         except Exception:   # WF_FUEHLER_TOT_V1 (V161): an einem Haus aus Angaben gilt der untere Pufferfuehler, wie ihn der Waermeplan gelesen oder ersetzt hat; der Ausfall steht im Status
-            _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
             if not _pt: raise
             E['isg_unten_c'] = f(_pt[2], 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
         puffer_regler_lesen(ha, E, _wsp)   # REGLER_OHNE_HELFER_V1, PUFFER_LITER_V1, REGLER_BLEIBT_V1
@@ -5062,7 +5132,7 @@ def lese_eingaenge(ha):
     if E.get('start_fremd'): start_fremd_setzen(E)
     vorlauf_fremd(E)   # VORLAUF_FREMD_V1 (V157)
     if _da('hausakku'):
-        E['floor_pct'] = vorlage_frei(ha, E, ent('akku.floor_wp'), 'batterie_floor_wp', 100.0, 'Floor WP 100 % (die WP bekommt keinen Akku)')   # VORLAGE_FREI_V1 (V121): ohne die Vorlage ihr FAIL-SAFE
+        E['floor_pct'] = vorlage_frei(ha, E, ent('akku.floor_wp'), 'batterie_floor_wp', 100.0, 'Floor WP 100 % (die WP bekommt keinen Akku)', tot='100 %, kein Akku f\u00fcr die W\u00e4rmepumpe')   # VORLAGE_FREI_V1 (V121): ohne die Vorlage ihr FAIL-SAFE
         try:   # V30 EINE_RESERVE_V1: die statische Untergrenze (hart + Aufschlag); die Reserve rechnet Tier 2 selbst
             E['floor_static_pct'] = f(ha.state(ent('akku.floor_effektiv'))['state'], 'batterie_floor_effektiv')
             if not (5.0 <= E['floor_static_pct'] <= E['floor_pct'] + 1e-6):

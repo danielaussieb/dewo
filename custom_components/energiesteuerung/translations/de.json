@@ -119,7 +119,7 @@
       },
       "prognose": {
         "title": "\u2600\ufe0f Solar-Prognose",
-        "description": "Damit plant die App, wann wie viel PV-Strom kommt. Du hast die Wahl und kannst sie sp\u00e4ter jederzeit \u00e4ndern.\n\n{befund}"
+        "description": "Damit plant die App, wann wie viel PV-Strom kommt. Du kannst das sp\u00e4ter jederzeit \u00e4ndern.\n\n{befund}"
       },
       "dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
@@ -594,12 +594,14 @@
         "title": "Schalt-Test",
         "description": "**{name}**\n\n{stand}",
         "menu_options": {
+          "scharf_aus": "Automatik ausschalten",
           "scharf_an": "Einschalten",
           "stellweg_test": "Noch einmal testen",
           "tests": "Alle Schalt-Tests ansehen",
           "init": "Zum Anfang"
         },
         "menu_option_descriptions": {
+          "scharf_aus": "Die App schaltet hier dann nichts mehr",
           "scharf_an": "Die App schaltet es ab jetzt"
         }
       },
@@ -853,7 +855,7 @@
       },
       "anlage_angaben": {
         "title": "{thema}",
-        "description": "Leerst du ein Feld, gilt wieder die Zahl vom letzten \u00dcbernehmen.{angenommen}{pruefen}\n\nNoch ohne Angabe:\n{ohne}"
+        "description": "Leerst du ein Feld, rechnet die App ohne diese Angabe oder mit einer angenommenen Zahl.{angenommen}{pruefen}\n\nNoch ohne Angabe:\n{ohne}"
       },
       "anlage_waerme": {
         "title": "Was den Warmwasserspeicher heizt",
@@ -861,7 +863,7 @@
       },
       "anlage_prognose": {
         "title": "\u2600\ufe0f Solar-Prognose",
-        "description": "Damit plant die App, wann wie viel PV-Strom kommt. Du hast die Wahl.\n\n{befund}"
+        "description": "Damit plant die App, wann wie viel PV-Strom kommt.\n\n{befund}"
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",

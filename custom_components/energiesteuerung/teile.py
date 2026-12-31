@@ -24,6 +24,7 @@ GRUPPE = {**dict.fromkeys(('netz', 'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakk
           **dict.fromkeys(('waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'eboiler', 'heizstab', 'holzkessel', 'heizkessel', 'solarthermie', 'andere'), 'waerme')}
 GRUPPE_VORLAGE = {**dict.fromkeys(('heizstab_ww', 'heizstab_stufenlos', 'heizstab_freigabe', 'ww_waermepumpe', 'umwaelzpumpe', 'elektroboiler', 'ww_legionellen'), 'waerme'), 'ladeschalter_speicher': 'strom'}
 OHNE_GEHT_NICHTS = {'netz': ('netz.w', 'Leistung vom Stromz\u00e4hler'), 'hausakku': ('akku.soc', 'Ladestand')}   # ohne diesen Wert plant die App den Teil nur mit einer Annahme
+ABGABE = {'hausakku': 'akku.entlade_w', 'zusatzakku': 'd2.batterie_w'}   # ZUSATZAKKU_FRAGT_V1: ohne diesen Wert schaltet die App kein Geraet nach PV-Ueberschuss ein
 WERT_VORN = {'netz': ('preis.jetzt_eur_kwh',), 'pv': ('pv.w',), 'puffer': ('puffer.oben_c',), 'warmwasser': ('ww.oben_c',)}
 FEHLT_WORT = {'test': ('Test fehlt', 'Einmal testen, dann einschalten'), 'an': ('noch aus', 'Test bestanden, nur noch einschalten'), 'programm': ('fehlt noch', 'Programm w\u00e4hlen')}
 EVCC_WORT = {'adresse': ('fehlt noch', 'Die App kennt die Adresse von evcc nicht. Trag sie unter \u201eZug\u00e4nge der App\u201c ein'),
@@ -92,6 +93,31 @@ def was_automatik(sw, block, da):
     return 'evcc l\u00e4dt deine Autos wie eingestellt oder nach deinen Fahrtagen. Die App ' + ', '.join(L) + (' und ' if L else '') + 'l\u00e4sst evcc g\u00fcnstigen Netzstrom vorladen, wenn sich das lohnt.'
 
 
+# HEBT_NICHT_V1 (30.12.2026): ohne Pufferspeicher gibt die App der Waermepumpe erst zusaetzlichen Strom frei, wenn sie weiss, wie viel sie zieht und bis wohin sie heizen darf
+#   (vt_01_basis.py direkt_anhebung, _DIREKT_IST). (Platz, Kennwert, Rollen des Ist, Wort)
+HEBT_BIS = (('haus', 'raum_max_c', ('haus.eg_c',), 'H\u00f6chste Raumtemperatur'), ('warmwasser', 'ww_max_c', ('ww.unten_c', 'ww.oben_c'), 'H\u00f6chste Warmwassertemperatur'))
+
+
+def hebt_nicht(KW, wahl, plaetze):
+    """HEBT_NICHT_V1, rein: was fehlt, damit die App eine Waermepumpe ohne Pufferspeicher mit eigenem Strom staerker heizen laesst -> Text oder None."""
+    if 'waermepumpe' not in plaetze or 'puffer' in plaetze or 'pv' not in plaetze:   # ohne PV gibt es keinen eigenen Strom (kern.wp_hebt)
+        return None
+    L = [x for x in HEBT_BIS if x[0] in plaetze]
+    if not L:
+        return None
+    if (KW.get('waermepumpe') or {}).get('aufnahme_kw') is None:
+        return 'Stromaufnahme der W\u00e4rmepumpe'
+    if any((KW.get(p) or {}).get(n) is not None and any(wahl.get(r) for r in R) for p, n, R, _w in L):
+        return None
+    return ' oder '.join(w for p, n, _R, w in L if (KW.get(p) or {}).get(n) is None) or 'Temperaturf\u00fchler dazu'
+
+
+def nach_sonne(block):
+    """ZUSATZAKKU_FRAGT_V1: braucht das Geraet PV-Ueberschuss (woraus.gern.ueberschuss)?"""
+    d = lambda x: x if isinstance(x, dict) else {}   # noqa: E731
+    return isinstance(d(d(d(block).get('woraus')).get('gern')).get('ueberschuss'), dict)
+
+
 def geraet_gruppe(block):
     """GRUPPEN_V1: in welcher Gruppe ein Geraet steht -- aus seiner Vorlage, nie aus dem Namen."""
     b = block if isinstance(block, dict) else {}
@@ -122,6 +148,8 @@ def _geraet(g, pause, nur_zeigen):
         return FEHLT, 'Test l\u00e4uft', 'Danach geht es weiter'
     if g.get('steht'):
         return FEHLT, 'schaltet nicht', g.get('stand') or ''
+    if g['art'] == 'an' and g.get('test') == 'fehl' and not nur_zeigen:   # TEST_FEHL_SICHTBAR_V1, auch hier: vorher stand 'fertig' da
+        return FEHLT, 'Test nicht bestanden', 'Schaltet weiter nach Plan. Bitte ansehen'
     if g['art'] == 'an':
         return FERTIG, 'fertig', 'Schaltet nach Plan' if not nur_zeigen else 'Geplant, schaltet noch nicht'
     if g['art'] == 'aus' and nur_zeigen:
@@ -142,11 +170,14 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
         p = nach(h['platz'])
         teil(p, NAMEN.get(p) or h['name'])['haus'].append(i)
     pause = pause or {}
+    ohne = next((h['abgabe_fehlt'] for h in haus if h.get('abgabe_fehlt')), None)
     Z = {}
     for g in geraete:
         p = _platz_von(KAT, g)
         teil(p if p in T or p == GERAETE else GERAETE)['geraete'].append(g['id'])
         g_ = _geraet(g, pause, nur_zeigen)
+        if ohne and g.get('sonne') and g['art'] == 'an' and g_[0] == FERTIG:   # ZUSATZAKKU_FRAGT_V1
+            g_ = (FEHLT, 'Messwert fehlt', 'L\u00e4uft nicht mit PV-\u00dcberschuss, solange \u201e%s\u201c fehlt' % ohne)
         Z[g['id']] = (g, *g_)
     rest = []
     for m in mehr:
@@ -170,22 +201,26 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
         p = nach(x['platz']) if x['platz'] else None
         p = p if p in T else GERAETE if p and p.startswith('ding_') and GERAETE in T else None
         (T[p]['neu'] if p else fremd).append(x)
+    sonne = any(g.get('sonne') and not g.get('hand') for g in geraete)
     for p, t in T.items():
         t['angabe_fehlt'] = next((x for x in ('leer', 'offen') if any(haus[i].get(x) for i in t['haus'])), None)   # ANGABE_FEHLT_V1: dieselbe Lage in der Zeile "Angaben"
-        t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt)))
+        t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt, sonne)))
         t['neu'], t['gruppe'] = len(t['neu']), GRUPPE.get(p, GERAETE)
         t.pop('evcc', None)
     L = sorted(T.values(), key=lambda t: (t['id'] in (GERAETE, UMFELD), t['id'] == UMFELD, REIHE.index(t['id']) if t['id'] in REIHE else len(REIHE), t['name'].lower()))
     return L, rest, sum(1 for x in fremd if not x['platz'])   # ein neuer Teil hat noch keine Zeile; dass er wartet, steht oben auf der Karte
 
 
-def _zustand(t, Z, H, lebt):
+def _zustand(t, Z, H, lebt, sonne=False):
     W = [w for h in H for w in h['werte'] if w['da']]
     schlimm = [z for z in Z if z[1] == FEHLT]
     if t['neu']:
         x = t['neu'][0]
         was = (x['was'] or 'neu').split(': ')[-1]
         return NEU, 'nicht \u00fcbernommen', '%d \u00c4nderungen' % len(t['neu']) if len(t['neu']) > 1 else was if x['was'] is None else was + ' ge\u00e4ndert'
+    falsch = next((h['passt_nicht'] for h in H if h.get('passt_nicht')), None)   # GRIFF_BESTAND_V1: vor 'Test fehlt', denn der Test hilft hier nicht
+    if falsch:
+        return FEHLT, 'Schalter passt nicht', falsch
     if any(h.get('einrichten') for h in H):
         return (FEHLT, *EINRICHTEN)
     if t.get('evcc'):
@@ -203,12 +238,21 @@ def _zustand(t, Z, H, lebt):
         return FEHLT, 'Antwort fehlt', 'Eine Frage dazu ist noch offen'
     if any(w['rolle'] == r and not w['da'] for h in H for w in h['werte']):
         return FEHLT, 'Messwert fehlt', was + ' ist noch nicht gew\u00e4hlt'
+    x = next((h['abgabe_fehlt'] for h in H if h.get('abgabe_fehlt')), None) if sonne else None
+    if x:   # ZUSATZAKKU_FRAGT_V1
+        return FEHLT, 'Messwert fehlt', '\u201e%s\u201c ist noch nicht gew\u00e4hlt. Bis dahin bleibt aus, was nur mit PV-\u00dcberschuss laufen soll' % x
     if not any(w.get('kurve') or 'sensor.es_festpreis' in w['ids'] for w in W) and any(w['rolle'] == 'preis.jetzt_eur_kwh' and w['da'] and not any(lebt(e) for e in w['ids']) for h in H for w in h['werte']):
         return FEHLT, 'Messwert fehlt', 'Der Strompreis kommt gerade nicht'
+    p = next((h['pv'] for h in H if h.get('pv')), None)
+    if p and p['quelle'] is None:   # PV_OHNE_SONNE_V1 (30.12.2026): die PV hiess "fertig", im Plan kam kein Solarstrom vor
+        return FEHLT, 'Angabe fehlt', ('Solar-Prognose ist nicht gew\u00e4hlt' if p['flaechen'] else 'Module oder Solar-Prognose fehlen') + '. Bis dahin plant die App ohne Solarstrom'
     for feld, vorn in (('leer', 'Noch nicht eingetragen: '), ('offen', 'Nur angenommen: ')):   # ANGABE_FEHLT_V1
         x_ = [x for h in H for x in h.get(feld) or ()]
         if x_:
             return FEHLT, 'Angabe fehlt', vorn + (', '.join(x_) if len(x_) == 1 else '%d Zahlen' % len(x_))
+    x = next((h['hebt_nicht'] for h in H if h.get('hebt_nicht')), None)
+    if x and any(not z[0].get('hand') for z in Z):   # HEBT_NICHT_V1: nur, wo die App sie ueberhaupt stellen soll
+        return FEHLT, 'Angabe fehlt', 'Noch nicht eingetragen: %s. Bis dahin l\u00e4sst die App sie mit eigenem Strom nicht st\u00e4rker heizen' % x
     if t['id'] == GERAETE:
         an = sum(1 for z in Z if z[0]['art'] == 'an')
         return FERTIG, 'fertig', ('1 Ger\u00e4t' if len(Z) == 1 else '%d Ger\u00e4te' % len(Z)) + (', %d nach Plan' % an if an else ', nur gemessen' if all(z[0]['art'] == 'messen' for z in Z) else '')

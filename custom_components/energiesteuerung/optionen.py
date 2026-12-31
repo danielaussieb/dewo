@@ -1033,6 +1033,34 @@ def _waerme_wahl(HB, a, ohne, nie):
     return [(f, list(L)) for f, L in alt[1]]
 
 
+GRIFF_PLATZ = {'sg_ready': 'waermepumpe', 'hausakku': 'hausakku'}
+
+
+def griff_fehlt(hass, st, sw):
+    """GRIFF_BESTAND_V1: gibt es eine der eingetragenen Einstellungen gerade nicht in Home Assistant? Dann ist ein Nein von griff_passt_nicht vielleicht nur voruebergehend: Ihr Name fehlt."""
+    G = _d(_d(_d(_d(_d(st).get('griffe')).get(GRIFF_PLATZ.get(sw))).get('schalten')).get('griffe'))
+    return any(isinstance(e, str) and hass.states.get(e) is None for g in G.values() for S in (g if isinstance(g, list) else ()) for e in [_d(S).get('entity')])
+
+
+def griff_passt_nicht(hass, st, sw):
+    """GRIFF_BESTAND_V1 (30.12.2026, erstes fremdes Haus, vor GRIFF_EINDEUTIG_V1 eingerichtet): stellt die uebernommene Anlage ueber einen Schalter, der das nicht kann (SG-Ready sperrt nicht)? Die
+    Einrichtung nimmt das nicht mehr an, wer es schon hat, erfuhr es nie -> Satz oder ''."""
+    from . import kern as _kern
+    G = _d(_d(_d(_d(_d(st).get('griffe')).get(GRIFF_PLATZ.get(sw))).get('schalten')).get('griffe'))
+    if not G or _d(st).get('ok') is not True or _d(_d(st).get('steller')).get(sw) != 'ha_profil':   # stellt es niemand oder evcc, bleiben alte Griffe am Teil liegen und gelten nicht
+        return ''
+    Z = {z.entity_id: {'state': z.state, 'attributes': dict(z.attributes)} for z in hass.states.async_all()}
+    E_ = [e for g in G.values() for S in (g if isinstance(g, list) else ()) for e in [_d(S).get('entity')] if isinstance(e, str)]
+    for e in E_:   # fehlt eine gerade in Home Assistant, zaehlt sie weiter mit: sonst gaelte der andere Kontakt als der einzige
+        Z.setdefault(e, {'state': None, 'attributes': {}})
+    L = _kern.griff_widerspruch(Z, sw, G, relais=_d(_d(st).get('antworten')).get(_kern.WP_RELAIS_ID) == 'ja')   # SG_RELAIS_V1: das zweite Relais sperrt, das hat der Mensch gesagt
+    t = L[0][1] if L else ''
+    for e in dict.fromkeys(E_):
+        n = Z[e]['attributes'].get('friendly_name')
+        t = re.sub(re.escape(e) + r'(?!\w)', lambda _m, n=n: '\u201e%s\u201c' % n, t) if n else t
+    return t
+
+
 class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
     """OPTIONEN_V1: Geraete, Ziele, Einstellungen -- jede Handlung endet mit einem Abbruch, der sagt, was geschah."""
 
@@ -1180,8 +1208,12 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         an = dict(getattr(self, '_ueb_pause', None) or {}, **(a.get('schalten') if isinstance(a.get('schalten'), dict) else {}))   # was die App gerade nach Plan schaltet oder gleich wieder
         NS = {sw: g for sw, g in self._sperren(a, {*an, *(getattr(self, '_hielt', None) or ())}).items() if sw != RAHMEN_SW or sw in st_}
         einmal = lambda L_: list(dict.fromkeys(L_))   # Hausakku hat zwei Stellwege (freigeben, Ladeziel) und einen Namen
-        test = einmal(name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST))
-        nur = einmal(name(sw) for sw in sorted(NS) if name(sw) not in test and not (sw == 'auto' and RAHMEN_SW in st_ and RAHMEN_SW not in NS))   # evcc laedt das Auto im Rahmen der App: das ist mehr als Anzeigen
+        entw_ = {'ok': True, 'steller': E.get('stellwege'), 'antworten': E.get('antworten'), 'griffe': {d['platz']: d['geraet'] for d in E.get('dinge') or [] if isinstance(d, dict) and isinstance(d.get('platz'), str) and isinstance(d.get('geraet'), dict)}}
+        nein_ = {sw for sw in GRIFF_PLATZ if (sw in an or sw in st_) and griff_passt_nicht(self.hass, entw_, sw)}   # GRIFF_BESTAND_V1: die gehen weder von selbst noch nach einem Test an, also verspricht es auch keiner
+        self._ueb_nein = nein_
+        falsch = einmal(name(sw) for sw in sorted(nein_))
+        test = einmal(name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST) and sw not in nein_)
+        nur = einmal(name(sw) for sw in sorted(NS) if name(sw) not in test and sw not in nein_ and not (sw == 'auto' and RAHMEN_SW in st_ and RAHMEN_SW not in NS))   # evcc laedt das Auto im Rahmen der App: das ist mehr als Anzeigen
         gilt = einmal(name(sw) for sw in sorted(st_) if sw not in NS)
         teile = [str(d.get('text') or d.get('id')).split(' (')[0] for d in (E.get('dinge') or []) if isinstance(d, dict)]
         D, aendert, L = self._einzeln(a), [], []
@@ -1207,15 +1239,17 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         zeigt = bool(gilt or test) and (a.get('nur_zeigen') is True or getattr(self, '_ueb_zeigt', False))   # NUR_ZEIGEN_V1: ein neues Haus stellt zuerst nichts; der Schalt-Test kommt danach
         weg = self._faellt_weg(a)
         nennt = a.get('steller') if isinstance(a.get('steller'), dict) else None   # was auf "Gar nicht" steht, laesst die App hier aus
-        kurz = einmal(name(sw) if NM.get(sw) or not sw.startswith('ding_') else str(an[sw] or name(sw)) for sw in an if sw not in NS and sw not in weg and (nennt is None or sw in nennt or sw not in KS) and not ue.nie(sw, (nennt or {}).get(sw)))   # auch, was erst in der App dazukam und in der Einrichtung nicht vorkommt
+        kurz = einmal(name(sw) if NM.get(sw) or not sw.startswith('ding_') else str(an[sw] or name(sw)) for sw in an if sw not in NS and sw not in weg and sw not in nein_ and (nennt is None or sw in nennt or sw not in KS) and not ue.nie(sw, (nennt or {}).get(sw)))   # auch, was erst in der App dazukam und in der Einrichtung nicht vorkommt
         passiert = []
-        if frage and an and (kurz or test):
-            passiert = (['Kurz aus, danach schaltet die App sie von selbst wieder ein: %s.' % ', '.join(kurz)] if kurz else []) + (['Bleibt aus, bis du es einmal getestet hast: %s.' % ', '.join(test)] if test else [])
+        if frage and an and (kurz or test or falsch):
+            passiert = (['Kurz aus, danach schaltet die App sie von selbst wieder ein: %s.' % ', '.join(kurz)] if kurz else []) + (['Bleibt aus, weil der Schalter nicht passt: %s.' % ', '.join(falsch)] if falsch else []) + (['Bleibt aus, bis du es einmal getestet hast: %s.' % ', '.join(test)] if test else [])
+        elif falsch:
+            passiert = ['Bleibt aus, weil der Schalter nicht passt: %s.' % ', '.join(falsch)] + (['Schaltet erst nach einem bestandenen Schalt-Test: %s.' % ', '.join(test)] if test and not zeigt else [])
         elif test and not zeigt:
             passiert = ['Schaltet erst nach einem bestandenen Schalt-Test: %s.' % ', '.join(test)]
         hielt = {name(sw) for sw in (*(getattr(self, '_hielt', None) or ()), *(getattr(self, '_ueb_pause', None) or ()))}
         geprueft = {name(sw) for sw, w in st_.items() if sw not in KS or w in (KS[sw].get('test') or ())}   # auf jedem anderen Weg gibt es keinen Schalt-Test (evcc fuehrt die Wallbox)
-        aus = [x for x in gilt if x in geprueft and x not in kurz and x not in hielt]
+        aus = [x for x in gilt if x in geprueft and x not in kurz and x not in hielt and x not in falsch]
         L += ([ERST_ZEIGEN] if zeigt else ['Der Schalt-Test gilt weiter, die Automatik ist aber aus und bleibt es: %s.' % ', '.join(aus)] if aus else []) \
             + (['Hier plant und zeigt die App vorerst nur: %s.' % ', '.join(nur)] if nur else []) + ([] if gilt or test or nur else ['Die App schaltet hier nichts, sie rechnet und zeigt dir ihren Plan.'])
         ohne = [name(sw) for sw in self._nur_geplant(E, KS, st_) if name(sw) not in nur and not (sw == 'hausakku' and 'ladeziel' in st_)] if isinstance(a.get('steller'), dict) and (gilt or test or nur) else []   # NUR_GEPLANT_V1: schaltet die App gar nichts, steht das schon da
@@ -1409,7 +1443,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if res.get('geschrieben') is False:
             return self._fertig('Nichts zu tun: der Standort ist schon so.' + lauf_)
         ueb_ = self._ueb_text(res, E) + await self._evcc_hin(res, st_, True)
-        danach = (' Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' if ERST_ZEIGEN not in ueb_ and any(str(g).startswith(OHNE_TEST) for g in (res.get('nicht_scharf') or {}).values()) else '') + ' Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.' + (ERSTER_PLAN if res.get('pruefstandort_vorher') else '')
+        danach = (' Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' if ERST_ZEIGEN not in ueb_ and any(str(g).startswith(OHNE_TEST) for sw, g in (res.get('nicht_scharf') or {}).items() if sw not in getattr(self, '_ueb_nein', ())) else '') + ' Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.' + (ERSTER_PLAN if res.get('pruefstandort_vorher') else '')
         if await self._app_neu_starten():   # NEUSTART_APP_V1
             return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute).%s%s' % (ueb_, danach, lauf_))
         return self._fertig('\u26a0\ufe0f \u00dcbernommen, aber es gilt erst nach einem Neustart der App: %s\n%s\n%s%s' % (NEUSTART_WEG, ueb_, danach.strip(), lauf_))
@@ -1860,7 +1894,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             return ''
         nein = ['%s (%s)' % (P[sw]['name'], P[sw]['grund']) for sw in L if (P.get(sw) or {}).get('grund') not in (None, ue.ERST_TESTEN if test_steht_da else None)]
         test = [sw for sw in L if (P.get(sw) or {}).get('grund') == ue.ERST_TESTEN]
-        spaet = [P[sw]['name'] for sw in L if sw in P and not P[sw].get('grund')]
+        st = await standort_holen(self.hass)   # was jetzt gilt, auch nach dem Zuruecknehmen oder einem Fehler
+        falsch = {sw: x for sw in L if (x := griff_passt_nicht(self.hass, st, sw)) and not griff_fehlt(self.hass, st, sw)}   # fehlt nur ein Kontakt, wartet _wieder_an auf ihn
+        nein += ['%s (%s)' % (P[sw]['name'], falsch[sw]) for sw in L if sw in falsch and sw in P and not P[sw].get('grund')]
+        spaet = [P[sw]['name'] for sw in L if sw in P and not P[sw].get('grund') and sw not in falsch]
         return (' Die Automatiken laufen wieder.' if not nein and not spaet and not test else '') + ('\n\u26a0\ufe0f Noch aus: %s.' % ', '.join(nein) if nein else '') \
             + ('\nKurz angehalten: %s. %s' % (', '.join(spaet), 'Die App schaltet sie gleich von selbst wieder ein.' if ue.WIEDER_AN else ue.AUS_GELASSEN + '.') if spaet else '')
 
@@ -2423,7 +2460,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             'thema': getattr(self, '_ang_thema', None) or 'Angaben zum Haus',
             'pruefen': ('\n\n**Bitte pr\u00fcfen:**\n' + '\n'.join(satz)) if satz else '',
             'angenommen': _angenommen_text(self._an['KAT'], Q, self._ang_angenommen, KW),
-            'ohne': '\n'.join('- %s: %s' % (q['wahl'][0] if q.get('wahl') else q['text'], q['folge']) for q in ohne) if ohne else 'Alle Angaben sind eingetragen.'})
+            'ohne': '\n'.join('- %s: %s' % (q['wahl'][0] if q.get('wahl') else q['text'], q['folge']) for q in ohne) if ohne else 'nichts, alles ist eingetragen.'})
 
     # ---------------------------------------------------------------- VERKNUEPFT_V1 (22.12.2026, Nutzer: alles aus der Einrichtung auch hier einzeln): wer den Boiler heizt
     async def async_step_anlage_waerme(self, user_input=None):
@@ -2974,10 +3011,17 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_show_form(step_id=sid, data_schema=vol.Schema({vol.Required(frage, default=False): selector.BooleanSelector()}),
                                     description_placeholders=ph if ph is not None else {'name': self._x['name']})
 
+    async def _griff_nein(self, x):
+        """GRIFF_BESTAND_V1: weder testen noch einschalten, solange der Schalter nicht kann, was er soll: der Test bestuende, und die App hielte die Waermepumpe danach fuer gesperrt."""
+        t = griff_passt_nicht(self.hass, await standort_holen(self.hass), x['stellweg']) if x['stellweg'] in GRIFF_PLATZ else ''
+        return self._nein('%s. \u00c4ndere es unter \u201eAlles noch einmal durchgehen\u201c.' % t) if t else None
+
     async def async_step_stellweg_test(self, user_input=None):
         x = self._x
         if 'stellweg_test' not in aktionen(x):
             return self._nein('Der Schalt-Test geht nur, solange das Ger\u00e4t nicht eingeschaltet ist.')
+        if (r_ := await self._griff_nein(x)) is not None:
+            return r_
         if TEST_ZEIGEN:   # SCHALT_TEST_ANZEIGE_V1: laeuft er schon, zeigen statt noch einmal starten; laeuft ein anderer, sagen welcher
             r_ = await schalt_test_holen(self.hass)
             sw_, e_ = sa.juengster(r_.get('tests'))
@@ -3091,13 +3135,13 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             await self._geraete_laden(k)
         self._x = next((x for x in self._liste if x['stellweg'] == t['sw']), None)
         x, w, m = self._x, sa.wort(t['e']), []
-        danach, haus = '', False
+        danach, haus, self.laeuft_schon = '', False, False
         if t.get('stumm'):
             danach = sa.STUMM
         elif x is not None:
             A = aktionen(x)
             if w == 'bestanden' and x['stellweg'] == RAHMEN_SW and not x.get('hand_aus'):
-                danach = 'Die App stellt ihn danach selbst.'
+                danach = 'Die App stimmt das Autoladen jetzt von selbst ab. Hier ist nichts mehr zu tun.'
             elif w == 'bestanden' and 'scharf_an' in A and an_gesperrt(k.data if k is not None else None, x['stellweg'], t['e'], dt_util.now()):   # AN_GESPERRT_V1: kein Knopf, den die App ablehnt
                 art = an_gesperrt(k.data, x['stellweg'], t['e'], dt_util.now())
                 haus = art == 'haus'
@@ -3108,10 +3152,17 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 m.append('scharf_an')
                 danach = 'Jetzt kannst du das Ger\u00e4t einschalten.'
             elif w == 'bestanden' and x['scharf']:
-                danach = 'Das Ger\u00e4t schaltet wieder nach Plan.'
+                danach = 'Das Ger\u00e4t schaltet wieder nach Plan. Hier ist nichts mehr zu tun.'
+            elif w == 'fehl' and x['scharf']:   # FREMD_KLAR_V1: die Automatik bleibt an (ein frueherer Test war bestanden, Wasser und Haus sollen nicht kalt werden) -- gesagt, mit dem Weg zum Ausschalten
+                danach = ' '.join(t_ for t_ in ('Die Automatik ist trotzdem noch an, weil ein fr\u00fcherer Test bestanden war.', sa.fremd_satz(t['e'], True)) if t_)
+                if 'scharf_aus' in A:
+                    m.append('scharf_aus')
+            elif w == 'fehl':
+                danach = sa.fremd_satz(t['e'], False)
+            self.laeuft_schon = w == 'bestanden' and 'scharf_an' not in m and (x['scharf'] or x['stellweg'] == RAHMEN_SW and not x.get('hand_aus'))   # WEG_FERTIG_V1: nach dem Test ist nichts mehr zu tun, die Seite zeigt den Weg bis zum Ende
             if 'stellweg_test' in A and 'stellweg_test' not in m and not haus:   # NOCH_EINMAL_V1 (Ansage 24.12.2026): von jedem Ergebnis aus geht es gleich noch einmal, auch nach einem bestandenen Test
                 m.append('stellweg_test')
-        text = danach if t.get('stumm') else sa.text_ergebnis(t['e'], dt_util.now(), danach)
+        text = danach if t.get('stumm') else sa.text_ergebnis(t['e'], dt_util.now(), danach, an=x is not None and bool(x['scharf']))
         return self.async_show_menu(step_id='test_ergebnis', menu_options=m + ['tests', 'init'],
                                     description_placeholders={'name': sa.glatt(t['e'].get('name')), 'stand': text})
 
@@ -3148,6 +3199,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
 
     async def async_step_scharf_an(self, user_input=None):
         x = self._x
+        if (r_ := await self._griff_nein(x)) is not None:
+            return r_
 
         async def los():
             return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': True, 'von': await self._von()},

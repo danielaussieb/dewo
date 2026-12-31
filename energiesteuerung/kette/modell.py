@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V51'   # V51 (Paket 66, 28.12.2026): Heizkurve nachstellen; aeltere Fassungen: ein/claude/geschichte/modell.md
+VERSION = 'MODELL_V52'   # V52 (Paket 72, 31.12.2026): FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/modell.md
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -1675,6 +1675,7 @@ def param_puffer_morgen(m, jetzt, schreiben, still, verzeichnis=None, dirpfad=No
         if pd_:
             with open(pd_) as fh:
                 plan = json.load(fh)
+            plan = None if plan_ohne_heizung(plan) else plan   # WAERME_WEG_V1: sein Puffer ist unbekannt, nicht leer
         neu.append(pm_fall(plan, R, a_, b_, p))
     alle = [pm_nachpruefen(z, p) for z in alt] + neu
     heute = next((z for z in reversed(alle) if z['datum'] == a.date().isoformat()), None)
@@ -2167,13 +2168,21 @@ def zg_plaene(heute, verzeichnis=None, dirpfad=None, schreiben=True):
     return neu
 
 
+def plan_ohne_heizung(p):
+    """WAERME_WEG_V1: rechnet dieser Plan ohne die Heizung, weil ihre Werte fehlten? Dann stehen dort 0 kWh fuer die Waermepumpe, die in Wahrheit lief."""
+    return bool((p.get('attr') or {}).get('waerme_weg'))
+
+
 def zg_plan(tag, verzeichnis=None):
     """Der erste Plan des Tages (Stand 00:xx) -> (Name, {Stunde in s seit 1970: {feld: kWh}}) oder (None, {}). Eine Stunde zaehlt nur mit vier Vierteln."""
     L = sorted(glob.glob(os.path.join(verzeichnis or os.path.join(HOME, 'verteiler'), 'plan_%s_00*.json' % tag.strftime('%Y%m%d'))))
-    if not L:
+    for pf in L:   # WAERME_WEG_V1: ein Plan ohne die Werte der Heizung ist kein Vergleich
+        with open(pf) as fh:
+            p = json.load(fh)
+        if not plan_ohne_heizung(p):
+            break
+    else:
         return None, {}
-    with open(L[0]) as fh:
-        p = json.load(fh)
     r = p['reihen']; fx = _f(((p.get('attr') or {}).get('pv_faktor') or {}).get('wert')) or 1.0
     je = {}
     for i, x in enumerate(p['zeiten']):
@@ -2184,7 +2193,7 @@ def zg_plan(tag, verzeichnis=None):
         if len(ix) == 4:   # die Zuschlaege der Messung um Mitternacht (live) sind keine Prognose, wie in plan_summen
             pv = s('pv', ix)
             out[t] = {'pv_roh': pv / fx, 'pv_plan': pv, 'haus_plan': s('haushalt', ix) - s('live', ix), 'wp_plan': s('wp_el', ix), 'bezug_plan': s('netz', ix), 'einsp_plan': s('export', ix), 'auto_plan': s('auto', ix)}
-    return os.path.basename(L[0])[5:-5], out
+    return os.path.basename(pf)[5:-5], out
 
 
 def zg_quellen():
@@ -3547,7 +3556,7 @@ def plan_summen(pfad, a, b):
     s = lambda k: round(sum(r[k][i] for i in ix), 2) if k in r else None
     live = s('live')   # V13: Verteiler V47 LAST_LIVE_V1 -- der Zuschlag aus der Messung um 16:51 ist keine Prognose, er zaehlt nicht zum Plan-Haushalt
     haus = s('haushalt'); haus = round(haus - live, 2) if haus is not None and live is not None else haus
-    return {'stand': p.get('stand'), 'version': p.get('version'), 'netz': s('netz'), 'haus': haus, 'wp': s('wp_el'), 'erwartet': s('erwartet'),
+    return {'ohne_heizung': plan_ohne_heizung(p), 'stand': p.get('stand'), 'version': p.get('version'), 'netz': s('netz'), 'haus': haus, 'wp': s('wp_el'), 'erwartet': s('erwartet'),
             'live': live, 'viertel': len(ix), 'buchung': list(((p.get('attr') or {}).get('buchung') or {}).keys())}
 
 
@@ -3588,8 +3597,8 @@ def nachtbilanz(m, jetzt, verzeichnis=None, gelernt_pfad=None):
     except Exception as e:
         nb.update({'grundlast_kwh': None, 'geraete_kwh': None, 'sauna': [], 'sauna_kwh': None, 'hohe_last': [], 'haus_status': ('FEHLER: %s' % e)[:100]})
     pf = plan_datei(a, verzeichnis)
-    if pf:
-        ps = plan_summen(pf, a, b)
+    ps = plan_summen(pf, a, b) if pf else None
+    if ps and not ps['ohne_heizung']:
         nb.update({'plan_stand': ps['stand'], 'plan_netz_kwh': ps['netz'], 'plan_haus_kwh': ps['haus'], 'plan_wp_kwh': ps['wp'], 'plan_live_kwh': ps['live'],
                    'plan_erwartet_kwh': ps['erwartet'], 'plan_version': ps['version'],
                    'buchung': ps['buchung']})

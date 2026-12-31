@@ -1499,6 +1499,9 @@ def attrs(E, out, status, verletz):
     if HK_AUS_ZEIGEN and out.get('hk_aus') is not None: a['hk_aus'] = out['hk_aus']   # HK_AUS_ZEIGEN_V1: nur Plan-Datei (ger_ha_reihen nimmt es raus), Leser zeitstrahl.py
     a['estrich'] = estrich_lage(E, out)[2]   # ESTRICH_SPEICHER_V1: < 100 Zeichen, immer (aus: 'aus: ESTRICH = False'; Leser: urlaub.yaml)
     if AUFHEIZ_V2 and AUFHEIZ and ESTRICH: a['aufheiz'] = aufheiz_lage(E, out)[2]   # AUFHEIZ_V2 (Zweitpruefer b0111b F4): der eigene Grund des Aufheizens, < 100 Zeichen (Leser: Waechter V53)
+    if E.get('waerme_weg'):   # WAERME_WEG_V1: aus einem Puffer, den niemand misst, wird nichts ins Haus geschoben
+        a['waerme_weg'] = E['waerme_weg']; a['waerme_weg_grund'] = E['waerme_weg_grund']; a['estrich'] = 'aus: Werte der Heizung fehlen'
+        if 'aufheiz' in a: a['aufheiz'] = a['estrich']
     if isinstance(E.get('kurve'), dict): a['kurve'] = E['kurve'].get('zeile')   # HOLZ_D_V2: was die Grenze nimmt, < 120 B, 'RUECKFALL ...' (Leser: Waechter V53)
     _sch = teil('texte', lambda: schicht_attr(E, out))   # SCHICHT_START_V1 (V131): nur wenn die Regel greift oder ungeprueft ist (Leser: --probe und wer das Attribut ansieht; kein Leser in HA)
     if _sch is not None: a['schicht'] = _sch
@@ -1607,9 +1610,16 @@ def prognose_schreiben(out, jetzt, pfad=None, cmd=None):
     return st
 
 def strom_je_art(E, out):
-    """STROM_WAERME_V1: {'ww_strom', 'heiz_strom'}: was die Warmwassergeraete und die elektrischen Heizungen im Plan ziehen (kWh je Viertel). Steckt in haushalt; nur was dort dazugerechnet
-    ist -- solange ihr Strom noch im gelernten Lastprofil steht, weiss niemand, welcher Teil davon er ist. Ohne solche Geraete keine Reihe. Nur fuer die Anzeige, wirft nie."""
+    """STROM_WAERME_V1: {'ww_strom', 'heiz_strom', 'wp_strom'}: was die Warmwassergeraete und die elektrischen Heizungen im Plan ziehen (kWh je Viertel). Steckt in haushalt; nur was dort dazugerechnet
+    ist -- solange ihr Strom noch im gelernten Lastprofil steht, weiss niemand, welcher Teil davon er ist. Ohne solche Geraete keine Reihe. Nur fuer die Anzeige, wirft nie.
+    WP_STROM_V1: wp_strom ist der Grundbedarf einer Waermepumpe ohne Puffer (direkt_lesen legt ihn auf plan_last_w); im Diagramm stand sie sonst den ganzen Tag bei 0 kW."""
     r = {}
+    try:   # WP_STROM_V1: genau die Watt, die direkt_lesen je Stunde dazugelegt hat, ueber dieselbe Uhr wie die Last
+        gl = (E.get('direkt') or {}).get('grundlast_w')
+        if gl:
+            r['wp_strom'] = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in gl], out['q'], 'grundlast_w', teilen=4.0)[0]
+    except Exception:
+        pass
     for k, art in (('ww_strom', 'wasser'), ('heiz_strom', 'stromheizung')):
         try:
             L = [x for x in ((a or {}).get('last') for a in (E.get(art) or {}).values()) if x]
@@ -1664,11 +1674,11 @@ def vorplan(outdir, jetzt):
             return None
         k = z.index(q0); r = d['reihen']
         return {'datei': x, 'stand': st, 'k': k, 'wp_an': int(r['wp_an'][k]), 'soc_kwh': float(r['soc'][k - 1]),
-                'akku_blind': (d.get('attr') or {}).get('akku_blind')}   # AKKU_BLIND_V1
+                'akku_blind': (d.get('attr') or {}).get('akku_blind') or (d.get('attr') or {}).get('waerme_weg')}   # AKKU_BLIND_V1; WAERME_WEG_V1: ein Plan ohne die Heizung sagt nichts ueber sie
     return None
 
 def abw_zeile(E, vp, jetzt):
-    if E.get('akku_blind'): vp = None   # AKKU_BLIND_V1: ein Ladestand, den ein Lauf nicht kannte, ist keine Abweichung
+    if E.get('akku_blind') or E.get('waerme_weg'): vp = None   # AKKU_BLIND_V1: ein Ladestand, den ein Lauf nicht kannte, ist keine Abweichung
     wp_ist = 1 if (E['sg4'] and E['verdichter']) else 0
     soc_ist = kap_plan(E) * E['soc_pct'] / 100.0   # V20: in Plan-Einheiten wie der Plan
     if vp is None:
@@ -1703,7 +1713,7 @@ def abweichung(E, jetzt, outdir, schreiben):
     a = {'abw_status': 'OK', 'abweichung': None, 'abw_wp_heute': None, 'abw_soc_max_heute': None}
     try:
         vp = vorplan(outdir, jetzt)
-        _ab = E.get('akku_blind') or (vp or {}).get('akku_blind')
+        _ab = E.get('akku_blind') or E.get('waerme_weg') or (vp or {}).get('akku_blind')
         if _ab: vp = None   # AKKU_BLIND_V1
         zeile = abw_zeile(E, vp, jetzt)
         pf = os.path.join(outdir, 'abweichung.csv')
@@ -1733,7 +1743,7 @@ def abweichung(E, jetzt, outdir, schreiben):
         heute = tage.get(jetzt.date().isoformat(), {})
         if vp is None:
             j = {'vorplan': None, 'wp_ist': 'an' if zeile[3] else 'aus', 'soc_ist_kwh': zeile[7] if zeile[7] != '' else None}
-            txt = 'nicht verglichen: der Ladestand des Akkus fehlt oder fehlte im Vorplan' if _ab else 'kein Vorplan (erster Lauf, Luecke > %d min oder Dry-Run im selben Viertel)' % ABW_VORPLAN_MIN
+            txt = 'nicht verglichen: %s' % ('der Ladestand des Akkus fehlt oder fehlte im Vorplan' if 'Heizung' not in str(_ab) else 'die Werte der Heizung fehlen oder fehlten im Vorplan') if _ab else 'kein Vorplan (erster Lauf, Luecke > %d min oder Dry-Run im selben Viertel)' % ABW_VORPLAN_MIN
         else:
             j = {'vorplan': iso(vp['stand']), 'wp_plan': 'an' if vp['wp_an'] else 'aus', 'wp_ist': 'an' if zeile[3] else 'aus',
                  'soc_plan_kwh': zeile[6], 'soc_ist_kwh': zeile[7], 'dsoc_kwh': zeile[8]}

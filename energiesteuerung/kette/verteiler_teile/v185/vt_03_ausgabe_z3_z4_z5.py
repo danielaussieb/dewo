@@ -117,6 +117,7 @@ def plan_spiegel(E, out):
         pel = int(round(wp_pel_kw(float(E['isg_unten_c'])) * 1000.0)) if E.get('isg_unten_c') is not None else None
         _st = SIGNAL_TEXT[st_] if not ('puffer' in (E.get('dinge_null') or ()) and st_ == 0) else 'Heizung regelt sich selbst' if E.get('direkt') else 'keine Heizung im Plan'   # GRUND_OHNE_GERAET_V1 (V156): ohne Puffer weiss der Plan nichts vom Sommer
         if kalt_ is not None: _st = 'ab %s fehlt W\u00e4rme' % kalt_.strftime('%d.%m. %H:%M')   # FEHLT_OHNE_HOLZ_V1
+        if E.get('waerme_weg'): _st = 'Werte der Heizung fehlen'; wm = dict.fromkeys(wm); pel = None   # WAERME_WEG_V1
         return {'grundlast_plan': gl, 'waerme_morgen': wm, 'waerme_signal': {'stufe': st_, 'text': _st,
                 'holz_kwh_48h': round(out.get('holz_kwh') or 0.0, 1)}, 'wp_p_el_w': pel, 'plan_spiegel_status': 'OK'}
     except Exception as e:
@@ -187,6 +188,8 @@ def gruende(E, out):
     if 'holzkessel' in _nu: g['holz'] = 'kein Holzkessel' if not out['holz_ab'] or 'puffer' in _nu else 'kein Holzkessel \u2013 ab %s fehlt W\u00e4rme' % out['holz_ab'].strftime('%d.%m. %H:%M')
     _ka = waerme_fehlt_ab(E, out) if not out['holz_ab'] else None   # FEHLT_OHNE_HOLZ_V1
     if _ka is not None: g['holz'] = 'kein Holzkessel \u2013 ab %s fehlt W\u00e4rme' % _ka.strftime('%d.%m. %H:%M')
+    for _p, _k in (('waermepumpe', 'wp'), ('puffer', 'holz'), ('holzkessel', 'holz')):   # WAERME_WEG_V1: sie ist da, nur ihre Werte fehlen
+        if _p in (E.get('waerme_weg_plaetze') or ()): g[_k] = WAERME_WEG_KURZ
     if 'puffer' in _nu and exp48 > 0.05: g['export'] = '%.1f kWh geplant \u2013 PV-\u00dcberschuss' % exp48
     return g
 
@@ -228,6 +231,8 @@ def wp_frei(out, k):
 
 def z3_felder(E, out):
     """-> dict der Z3-Attribute. Wirft nicht bei fehlenden Planfeldern -- dann Freigabe aus (fail-safe = alte Regel im Template)."""
+    if 'waermepumpe' in (E.get('waerme_weg_plaetze') or ()):   # WAERME_WEG_V1: kein Wort zur Waermepumpe, sie laeuft wie ohne Plan (basis/wp_regel.py nimmt nur an oder aus)
+        return {'wp_freigabe': None, 'wp_freigabe_grund': WAERME_WEG_KURZ, 'wp_freigabe_viertel': None, 'wp_freigabe_bis': None, 'wp_schwelle_w': None, 'wp_schwelle_grund': None}
     try:
         R = out['R']; q = out['q']
         an = wp_frei(out, 0)
@@ -2271,6 +2276,27 @@ def lpl_ablauf(V, std, laeuft, bis, vor_h=0.0, bekannt=True):
     return O, aus
 
 
+LPL_LANGSAM = (50.0, 50.0, 1.0)   # core/soc/estimator.go: ueber 50 % nimmt ein Auto hoechstens 50 kW, bei 100 % noch 1 kW, dazwischen gerade
+LPL_RESERVE = 0.05         # so viel Zeit legt evcc obendrauf, hoechstens eine Viertelstunde (core/loadpoint_plan.go, planMargin; aeltere Fassungen nichts)
+
+
+def _lpl_voll_kw(kw, std, kwh, kap, ziel):
+    """LADEPLAN_VOLL_V1: mit welcher Leistung rechnet evcc? kw ist, was die Wallbox kann; nimmt das Auto weniger, sagt evcc das nirgends, aber seine Dauer std verraet es. kap: Akku samt Ladeverlust, ziel: Prozent
+    (0: eine Menge in kWh, dann wird es am Ende nicht langsamer). Rein."""
+    ab, oben, unten = LPL_LANGSAM
+    def dauer(p):
+        x = min(kwh, max(0.0, (ziel - (100.0 - (p - unten) * (100.0 - ab) / (oben - unten))) / 100.0 * kap)) if kap > 0 and ziel > 0 and p > unten else 0.0
+        return (kwh - x) / p + x / ((p + unten) / 2.0)
+    d = dauer(kw)
+    if std <= d + min(LPL_RESERVE * d, 0.25) + 0.02: return kw
+    lo, hi = min(kw, kwh / std), kw   # dauer faellt mit der Leistung
+    for _ in range(40):
+        m = (lo + hi) / 2.0
+        if dauer(m) > std: lo = m
+        else: hi = m
+    return hi
+
+
 def lpl_lesen(A, j, lp, jetzt):
     """LADEPLAN_VIERTEL_V1: der Ladeplan, den evcc gerade verfolgt -> None oder {'kwh' an der Wallbox bis zum Ziel, 'soc' des Ziels, 'kw', 'viertel': [(von, bis)] (evccs eigene Wahl), 'bis': Ziel, 'offen_kwh',
     'offen_ab', 'offen_bis': was evcc erst noch verteilt, 'ab': gelesen, 'laeuft': er laedt gerade}. LADEPLAN_ALT_V1: ein aelteres evcc (ohne das Feld plan) nennt nur Anfang und Ende seiner Viertel; dazwischen nimmt es
@@ -2293,18 +2319,20 @@ def lpl_lesen(A, j, lp, jetzt):
         elif soc_z > 0: soll = std * kw
         else: g = (_auto_zahl(lp.get('chargedEnergy')) or 0.0) / 1000.0; soll = e_z - g if g < e_z else e_z   # Naeherung: evcc zaehlt ab dem Setzen des Ladeplans
         if soll <= 0.05: return None
+        voll = kw
         fc = [x.get('end') if isinstance(x, dict) else x[1] for x in ((j.get('forecast') or {}).get('grid') or []) if isinstance(x, dict) or isinstance(x, list) and len(x) > 1]   # [Beginn, Ende, Preis] in Sekunden, aelter: {start, end, value}
         ende = max((dt.datetime.fromtimestamp(x, dt.timezone.utc) if _auto_zahl(x) else zeit(x) for x in fc if x), default=None); off = 0.0; ab = None
         if alt and alt[0] <= jetzt < alt[1]: V = [(jetzt, min(alt[1], dt.datetime.fromtimestamp((jetzt.timestamp() // 900 + 1) * 900, dt.timezone.utc)))]   # sein erstes Viertel ist dieses
-        elif V and not (ende and bis > ende):   # seine Viertel reichen bis zum Ziel: die Menge verteilt sich auf ihre Dauer (evcc plant mit dem, was Auto und Box koennen, und laedt gegen Ende langsamer)
+        elif V and not (ende and bis > ende):   # seine Viertel reichen bis zum Ziel: die Menge verteilt sich auf ihre Dauer (evcc plant mit dem, was Auto und Box koennen, und laedt gegen Ende langsamer). kw ist hier nur ihr Mittel, fuer den Ablauf; wie schnell es wann laedt, sagt _ladeplan_viertel (vt_02)
             if soc_z <= 0: soll = min(e_z, std * kw)
+            voll = _lpl_voll_kw(kw, std, soll, kap * r if soc_z > 0 and kap and s else 0.0, soc_z)
             if soll < std * kw: kw = soll / std
         an = bool(lp.get('planActive'))
         if an and (not V or V[0][0] > jetzt): V = [(jetzt, jetzt)] + V   # sein Viertel ist eben zu Ende, evcc laedt noch: ob es weitermacht, sagt der Ablauf
         V, aus = lpl_ablauf(V, soll / kw, an, bis, (_auto_zahl((lp.get('effectivePlanStrategy') or {}).get('precondition')) or 0.0) / 3600.0, not (ende and bis > ende)); V = [v for v in V if v[1] > v[0]]; std = sum((b - a).total_seconds() for a, b in V) / 3600.0
         if std * kw < soll - 0.05: off = soll - std * kw; ab = aus or (max(jetzt, min(ende, bis)) if ende and bis > ende else jetzt)
         if alt and off: ab = max(alt[0], V[-1][1] if V else jetzt)
-        return {'kwh': round(soll, 3), 'soc': soc_z or None, 'kw': kw, 'viertel': V, 'bis': bis, 'offen_kwh': round(off, 3), 'offen_ab': ab, 'offen_bis': min(bis, alt[1]) if alt else bis, 'ab': jetzt, 'laeuft': an}
+        return {'kwh': round(soll, 3), 'soc': soc_z or None, 'kw': voll, 'viertel': V, 'bis': bis, 'offen_kwh': round(off, 3), 'offen_ab': ab, 'offen_bis': min(bis, alt[1]) if alt else bis, 'ab': jetzt, 'laeuft': an}
     except Exception:
         return None
 

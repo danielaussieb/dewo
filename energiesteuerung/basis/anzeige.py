@@ -219,13 +219,17 @@ def kasten_name(A):
     return ' + '.join(t for t in n.split(' + ') if t != STROM_DIREKT) or None if isinstance(n, str) and n.strip() else None
 
 
-def normformen(A, E, dinge, ableitungen):
-    """NORM_SEITE_V1: -> {norm_eid: Form + soll + text} fuer jede umgerechnete Rolle, die das Modell nennt. Zaehler je Tag und Reihen (Preis, Prognose) rechnet nur die App."""
+def _formen(A):
     f = getattr(A, 'normierung', None)
     try:
-        N = f() if callable(f) else {}
+        return f() if callable(f) else {}
     except Exception:   # noqa: BLE001 -- eine kaputte Normierung meldet pruefe(); das Bild bleibt
-        N = {}
+        return {}
+
+
+def normformen(A, E, dinge, ableitungen):
+    """NORM_SEITE_V1: -> {norm_eid: Form + soll + text} fuer jede umgerechnete Rolle, die das Modell nennt. Zaehler je Tag und Reihen (Preis, Prognose) rechnet nur die App."""
+    N = _formen(A)
     wo = {r['entity_id']: r for x in dinge for r in x['rollen'].values() if r.get('entity_id')}
     wo.update({x: r for d in dinge for r in d['rollen'].values() for x in r.get('entity_ids') or ()})   # LISTE_NORM_V1: Stromaufnahme der Waermepumpe in kW
     wo.update({r['entity_id']: r for r in ableitungen.values()})
@@ -290,6 +294,11 @@ STROM_VORLAGE = {'ww_waermepumpe': 'wwstrom', 'elektroboiler': 'wwstrom', 'ww_le
                  'stromheizung_thermostat': 'heizstrom', 'heizstab_ww': 'heizstab', 'heizstab_stufenlos': 'heizstab', 'heizstab_freigabe': 'heizstab'}   # was die Vorlage schon sagt; heizstab_ww sitzt auch im Puffer
 
 
+def sache_von(g, d):
+    """FARBEN_V1: was ein Geraet der App ist -> 'wwstrom' | 'heizstrom' | 'heizstab' | 'geraete'; danach richtet sich seine Farbe auf der Seite, auch ohne Zaehler."""
+    return 'wwstrom' if isinstance(g.get('wasser'), dict) else 'heizstrom' if isinstance(g.get('waerme'), dict) else 'heizstab' if d.get('platz') == 'heizstab' else STROM_VORLAGE.get(g.get('vorlage'), 'geraete')
+
+
 def strom_von(A, d):
     """STROM_WAERME_V1 (29.12.2026, Echtfall zweites Haus): ein Geraet, das die App plant (Block geraet), nennt seinen Zaehler in leistung.messung, nicht als Rolle w -- im Verlauf blieb sein Strom darum im
     Haushalt. -> {'in': 'wwstrom' | 'heizstrom' | 'heizstab' | 'geraete', 'entity_ids': [...], 'einheit': None, 'name'} oder None ohne Zaehler. Eingeteilt nach Block wasser oder waerme (wie die Reihen ww_strom
@@ -306,8 +315,12 @@ def strom_von(A, d):
     L = [x for x in (m if isinstance(m, list) else [m]) if isinstance(x, str) and '.' in x]
     if not L:
         return None
-    art = 'wwstrom' if isinstance(g.get('wasser'), dict) else 'heizstrom' if isinstance(g.get('waerme'), dict) else 'heizstab' if d.get('platz') == 'heizstab' else STROM_VORLAGE.get(g.get('vorlage'), 'geraete')
-    return {'in': art, 'entity_ids': L, 'einheit': None, 'name': g.get('name') or str(d.get('id'))}   # name: so nennt es der Grundlast-Rechner in abzug_je (basis/warmwasser.py, stromheizung.py)
+    return {'in': sache_von(g, d), 'entity_ids': L, 'einheit': None, 'name': g.get('name') or str(d.get('id'))}   # name: so nennt es der Grundlast-Rechner in abzug_je (basis/warmwasser.py, stromheizung.py)
+
+
+def preis_zeiten(A):
+    """PREIS_JETZT_V1: wechselt der Preis nach der Uhr (Tag- und Nachtpreis, Netzentgelt nach Zeiten)? Dann ist der eingetragene Preis nicht "der" Preis, die Seite nimmt den von jetzt aus dem Plan."""
+    return any(x.get('reihe') == 'preis' and x.get('zonen') for x in _formen(A).values())
 
 
 def bilden(A):
@@ -348,6 +361,12 @@ def bilden(A):
             s = None
         if s:
             x['strom'] = s
+        else:   # FARBEN_V1: ohne Zaehler, nur fuer die Farbe
+            try:
+                if isinstance(d.get('geraet'), dict) and d.get('platz') not in STROM_EIGEN:
+                    x['sache'] = sache_von(d['geraet'], d)
+            except (TypeError, AttributeError):
+                pass
     for x, d in zip(dinge, D):   # KESSEL_V1: mit den Volllaststunden rechnet das Fenster daraus die Waerme
         kw = (d.get('kennwerte') or {}).get('leistung_kw')
         if isinstance(kw, (int, float)) and not isinstance(kw, bool) and kw > 0:
@@ -362,7 +381,7 @@ def bilden(A):
     for x, d in zip(dinge, D):   # FESTPREIS_V1
         if x['platz'] == 'netz' and 'preis_jetzt' not in x['rollen']:
             ct = (d.get('kennwerte') or {}).get('bezug_ct_kwh')
-            if isinstance(ct, (int, float)) and not isinstance(ct, bool) and ct > 0:
+            if isinstance(ct, (int, float)) and not isinstance(ct, bool) and ct > 0 and not preis_zeiten(A):
                 x['festpreis_ct'] = ct
     for x, d in zip(dinge, D):   # PV_FLAECHEN_ZEIGEN_V1
         if x['platz'] == 'pv':

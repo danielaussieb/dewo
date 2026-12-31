@@ -100,6 +100,10 @@ KLAR = (
     (r'^Der gemeinsame Plan f(?:\u00fc|ue)r die Akkus wird seit .*$', 'Die App braucht zum Rechnen zu lange. Der Plan gilt trotzdem.', NICHTS + ' Der Akku schaltet nur \u00f6fter als n\u00f6tig.', None),
     (r'^Der gemeinsame Plan f(?:\u00fc|ue)r (.+?) kommt seit (.+?) nicht zustande .*$', '{0}: Die App plant seit {1} nach einfacheren Regeln, weil die genaue Rechnung nicht fertig wird.', NICHTS, None),
     (r'^(Der|Ein) Hausakku meldet keinen Ladestand seit (.+?) -- .*$', '{0} Hausakku meldet seit {1} keinen Ladestand. Er regelt sich so lange selbst.', 'Sieh nach, ob der Akku in Home Assistant Werte liefert.', None),
+    (r'^Die Heizung fehlt im Plan seit ([^(]+?) \((.+?)\) -- .*$', 'Seit {0} fehlen Messwerte der Heizung ({1}). Der Plan rechnet so lange ohne sie, das \u00fcbrige Haus l\u00e4uft normal weiter.',
+     'Sieh nach, ob die Heizung in Home Assistant Werte liefert.', None),
+    (r'^Die Heizung fehlt im Plan seit ([^(]+?) -- .*$', 'Seit {0} fehlen Messwerte der Heizung. Der Plan rechnet so lange ohne sie, das \u00fcbrige Haus l\u00e4uft normal weiter.',
+     'Sieh nach, ob die Heizung in Home Assistant Werte liefert.', None),
     (r'^Keine Werte seit (.+?): (.+?) -- (.+)$', 'Seit {0} fehlen Messwerte: {1}. Folge: {2}.', 'Sieh nach, ob diese Ger\u00e4te in Home Assistant Werte liefern.', None),
     (r'^Hauptschleife steht .*$|^l(?:\u00e4|ae)uft noch beim \d+\. Start in Folge .*$', 'Die App h\u00e4ngt.', 'Starte sie neu.', 'neustart'),
     (r'^Ger(?:\u00e4|ae)tekanal .+? (?:fehlt|alt: .+?) \((.+)\) -- der Treiber.*$', '{0}: Die App hat sich zu diesem Ger\u00e4t l\u00e4nger nicht gemeldet.', WARTEN, 'neustart'),
@@ -169,7 +173,7 @@ KLAR = (
     (r'^Ger(?:\u00e4|ae)te(?:zeuge|formel) .+? uneinig seit (\d+) min \((.+?)\).*$', '{1}: Die App und eine \u00e4ltere Regel in Home Assistant wollen seit {0} Minuten Verschiedenes.', 'Schalte die \u00e4ltere Regel aus, wenn die App schalten soll.', None),
     (r'^Urlaub: das Wohnhaus hat (.+?) C, .*$', 'Urlaub: Im Wohnhaus sind es nur noch {0} \u00b0C, und der Plan heizt nicht nach.', 'Lass jemanden nach der Heizung sehen.', None),
     (r'^Urlaub: im Nebengeb(?:\u00e4|ae)ude nur (.+?) C .*$', 'Urlaub: Im Nebengeb\u00e4ude sind es nur noch {0} \u00b0C, es droht Frost.', 'Lass jemanden nach der Heizung sehen.', None),
-    (r'^(?:Waermeplan|W\u00e4rmeplan|Kern|K\u00e4lte-Voraus|Kaelte-Voraus) .*$', 'Ein Teil der Berechnung l\u00e4uft nicht. Der Plan rechnet so lange mit alten Werten.', WARTEN, 'neustart'),
+    (r'^(?:Waermeplan|W\u00e4rmeplan|Kern:?|K\u00e4lte-Voraus|Kaelte-Voraus) .*$', 'Ein Teil der Berechnung l\u00e4uft nicht. Der Plan rechnet so lange mit alten Werten.', WARTEN, 'neustart'),
     (r'^\S+: .* -- der Solarertrag von heute ist nicht zu zeigen.*$', 'Der Solarertrag von heute l\u00e4sst sich nicht anzeigen: Sein Z\u00e4hler liefert keinen brauchbaren Wert.', 'Pr\u00fcfe unter Einrichtung bei der Photovoltaik den Ertragsz\u00e4hler.', 'geraete'),
     (r'^Ausfall: \S+ .*? -- (.+?): .*$', 'In Home Assistant fehlt ein Wert, den die App braucht: {0}.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
     (r'^Influx.*$', 'Die Messwerte werden nicht mehr f\u00fcr die Langzeit-Auswertung gespeichert.', 'Sieh in Home Assistant nach, ob InfluxDB l\u00e4uft.', None),
@@ -178,7 +182,9 @@ KLAR = (
     (r'^L(?:\u00fc|ue)fter.*$', 'Der L\u00fcfter, der Abw\u00e4rme verteilt, wird gerade nicht richtig geschaltet.', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
     (r'^Home Assistant liefert zu wenig Verlauf des Stromverbrauchs.*$', 'Home Assistant hat zu wenig Verlauf vom Stromverbrauch gespeichert. Der Plan rechnet so lange mit \u00e4lteren Werten.', 'Nach einem Neustart f\u00fcllt sich das von selbst. Bleibt es l\u00e4nger als einen Tag so, sieh in Home Assistant nach, ob der Verlauf des Stromz\u00e4hlers L\u00fccken hat.', None),
     (r'^Wie viel Strom das Haus gerade braucht, l(?:\u00e4|ae)sst sich nicht messen.*$', 'Wie viel Strom das Haus gerade braucht, l\u00e4sst sich nicht messen. Der Plan rechnet so lange mit \u00e4lteren Werten.', 'Sieh nach, ob Stromz\u00e4hler und Wechselrichter in Home Assistant Werte liefern.', None),
-    (r'^(?:LXC|Faktor|Nenner|Kreis-Beobachter|Deckel-Zeuge|Lauf-Protokoll|Tagesbedarf-Schatten|Heartbeat|Cron|Rollen|Kennlinie|Kennfeld|Preisregel|Auto-Deckel|Regler-Grenze|Floor WP|KPI-Kachel|Freigabe|Stopp-Z|W(?:\u00e4|ae)chter|Lastprofil|Hausmittel|\S+ eingefro[r]en seit |t_pv_rest_real ).*$', 'Ein Teil der Steuerung im Hintergrund arbeitet nicht richtig.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
+    (r'^Untergrenze des Hausakkus unlesbar .*$', 'Die App kennt die Untergrenze des Hausakkus gerade nicht und l\u00e4sst deshalb mehr Strom im Akku als n\u00f6tig.', 'Sieh nach, ob der Akku in Home Assistant Werte liefert.', None),   # WERT_WAR_DA_V1
+    (r'^Lernteil gesperrt: .*$', 'Die App lernt gerade nichts dazu. Der Plan rechnet mit den zuletzt gelernten Werten.', 'Starte sie neu. Kommt es wieder, speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll.', 'neustart'),
+    (r'^(?:\S+ = \S+ \(au(?:ss|\u00df)erhalb |\S+ \S+: Mittelwert 24h |LXC|Faktor|Nenner|Kreis-Beobachter|Deckel-Zeuge|Lauf-Protokoll|Tagesbedarf-Schatten|Heartbeat|Cron|Rollen|Kennlinie|Kennfeld|Preisregel|Auto-Deckel|Regler-Grenze|Floor WP|KPI-Kachel|Freigabe|Stopp-Z|W(?:\u00e4|ae)chter|Lastprofil|Hausmittel|\S+ eingefro[r]en seit |t_pv_rest_real ).*$', 'Ein Teil der Steuerung im Hintergrund arbeitet nicht richtig.', 'Speichere unter \u201eF\u00fcr Fachleute\u201c ein Protokoll und schick es dem, der dir die App eingerichtet hat.', None),
 )
 
 

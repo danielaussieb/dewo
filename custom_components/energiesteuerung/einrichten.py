@@ -429,6 +429,8 @@ async def _seite_json(hass, s, r, sprache, abgelehnt=None):
         return _fuellen(t, ph)
     art = r['type'].value
     aus = {'sitzung': s.id, 'art': art, 'schritt': sid, 'zurueck': bool(s.vorher), 'tiefe': len(s.vorher), 'titel': text('step.%s.title' % sid), 'text': text('step.%s.description' % sid)}
+    if sid == 'test_ergebnis' and getattr(s.flow, 'laeuft_schon', False):   # WEG_FERTIG_V1: Test bestanden, die Automatik ist an
+        aus['laeuft'] = True
     if sid == 'kachel':   # EIGENE_KACHEL_V1: um welche Kachel es geht; die Seite merkt sich Eingaben je Kachel
         aus['fuer'] = getattr(s.flow, '_fuer', '') or 'neu'
     if sid in JE_AUTO and art == 'form':   # JE_AUTO_V1: jedes Auto hat dieselbe Seite; ohne das stand die Auswahl des einen beim naechsten
@@ -615,7 +617,7 @@ def tag_aus(hass, L):
 
 async def _haus(hass, dazu=None):
     """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
-    from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk
+    from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk, teile as _teile
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     res = await hass.async_add_executor_job(_op.anzeige_lesen, hass.config.path(*_op.ANZEIGE_DATEI))
     S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') and KAT else None
@@ -641,9 +643,14 @@ async def _haus(hass, dazu=None):
             'tag_aus': tag_aus(hass, L),   # HELFER_SAGEN_V1
             **({'gesamt': [x for x, _l in _cf.zaehler_fragen(KAT, Z, k, L, L)]} if (KAT['eintraege'][k].get('hilfe') or {}).get('art') == 'zaehler_tag' else {}),   # PV_KLAR_V1
             'wert': ', '.join(_preis(Z, x) if k == 'preis.jetzt_eur_kwh' else str(_cf._wert_jetzt(Z, x) or '') for x in L[:3]), 'da': bool(L)})
+    for p, k in _teile.ABGABE.items():   # ZUSATZAKKU_FRAGT_V1: gibt dieser Speicher ab, ohne dass es jemand misst? Dann sieht die App keinen echten PV-Ueberschuss (treiber_geraet.py akku_rollen)
+        if p in H and not S['wahl'].get(k) and not (isinstance(st.get('normierung'), dict) and st['normierung'].get(k)):
+            H[p]['abgabe_fehlt'] = _kern.anzeige(KAT, k)
     if dazu is not None and st.get('ok') and isinstance(st.get('kennwerte'), dict):   # TEILE_V1: dieselben Fragen wie "Angaben zum Haus"
         KW = st['kennwerte']
         antw, off_ = f._antworten_jetzt(S, KW, st), _op.annahmen_offen(st, KW)   # noqa: SLF001
+        if 'waermepumpe' in H:
+            H['waermepumpe']['hebt_nicht'] = _teile.hebt_nicht(KW, S['wahl'], S['plaetze'])   # HEBT_NICHT_V1
         fe_ = _kern.fehlt_fest(KAT, Z)   # genau wie die Seite, die danach fragt: sonst hiesse es "Angabe fehlt", und dort steht kein Feld dafuer
         for q in _kern.angaben(KAT, antw, S['wahl'], fe_, Z):
             if q['platz'] in S['plaetze'] and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH) and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None) and not (q['kennwert'] == 'pv_wr_kw' and _kern.wr_genau(KAT, KW.get('pv'))):   # PV_WR_V1
@@ -653,7 +660,7 @@ async def _haus(hass, dazu=None):
                 if q['platz'] in H and k_ != 'netz.jahresverbrauch_kwh' and k_ in off_ and da_:
                     H[q['platz']].setdefault('offen', []).append(_kern.angabe_wert(KAT, q['platz'], q['kennwert'], off_[k_]))
                 elif q['platz'] in H and not da_ and k_ == 'warmwasser.volumen_l':
-                    H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt 500 Liter an')
+                    H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt %d Liter an' % _kern.ww_liter(KW))
                 elif q['platz'] in H and not da_ and k_ != 'netz.jahresverbrauch_kwh' and _kern.angabe_pflicht(q, antw, S['wahl']):
                     H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'])
     if 'pv' in H and _op.OptionenFlow._pv_da(st):   # noqa: SLF001 -- PV_JE_FLAECHE_V1
@@ -670,6 +677,9 @@ async def _haus(hass, dazu=None):
             x = dict(x, name='Strom direkt')
         if isinstance(x, dict) and x.get('id') not in H and x.get('id') not in ('haus', 'dusche') and x.get('name'):
             H[x['id']] = {'platz': x['id'], 'name': _hb.heutig(x['name']), 'werte': [], 'grund': _hb.heutig(x.get('grund'))}
+    for sw_, p_ in _op.GRIFF_PLATZ.items():   # GRIFF_BESTAND_V1
+        if p_ in H and (t_ := _op.griff_passt_nicht(hass, st, sw_)):
+            H[p_]['passt_nicht'] = t_
     if st.get('ok') and _bwwp_offen(st):
         H['bwwp'] = {'platz': 'bwwp', 'name': 'Warmwasser-W\u00e4rmepumpe', 'werte': [], 'einrichten': BWWP_VORLAGE}
     return sorted(H.values(), key=lambda h: (REIHE.index(h['platz']) if h['platz'] in REIHE else len(REIHE), h['name'].lower()))
@@ -807,9 +817,10 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         sch = (x.get('block') or {}).get('schalten')
         K = (sch.get('kontakte') or [None])[0] if isinstance(sch, dict) and sch.get('art') == 'fernstart' else None
         s_ = ((((k.data or {}).get('schutz') or {}).get('stellwege') or {}).get(x['stellweg'])) or {}
-        G.append({'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': _op.umschalten(k.data, x), 'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
+        falsch = _op.griff_passt_nicht(hass, st, x['stellweg']) or None   # GRIFF_BESTAND_V1
+        G.append({'passt_nicht': falsch, 'hand': not x['scharf'] and bool(s_.get('seit')) and s_.get('von') != 'Motor', 'kann': None if falsch and not x['scharf'] else _op.umschalten(k.data, x), 'fehlt': None if falsch else _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity'))), x['stellweg'] in halt),   # ES_FEHLT_V1
                   'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'gruppe': _teile.geraet_gruppe(x.get('block')), 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'rat' if _op.empfiehlt(x) else 'aus',
-                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], _gf.lies_angabe(x['block'], lies, st.get('kennwerte'))) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies, _prog.smart(hass, x['block'].get('schalten'))) if isinstance(x.get('block'), dict) else [], 'heizt': _satz.ist_elektroheizung(x.get('block'))})
+                  'steht': x.get('steht') is True, 'ruht': None if x.get('laedt') else _op.ruht_auf(x.get('block')), 'angehalten': x['scharf'] and x['stellweg'] in steht, 'test': x.get('test'), 'voraus_fehlt': _gf.voraus_fehlt(x.get('block')), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], _gf.lies_angabe(x['block'], lies, st.get('kennwerte'))) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies, _prog.smart(hass, x['block'].get('schalten'))) if isinstance(x.get('block'), dict) else [], 'heizt': _satz.ist_elektroheizung(x.get('block')), 'sonne': _teile.nach_sonne(x.get('block'))})
     if any(g['art'] == 'aus' and g['test'] == 'bestanden' for g in G):   # EIN_ABSCHLUSS_V1: was der bestandene Test nicht pruefen konnte, bleibt sichtbar, bis das Geraet an ist
         T = (await _op.schalt_test_holen(hass)).get('tests')
         for g in G:

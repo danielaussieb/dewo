@@ -55,6 +55,14 @@ NEUSTART_ABSICHT_S = 600.0       # so lange nach dem Start von Home Assistant fe
 NEUSTART_ABSICHT_MIN = 30.0      # aelter gilt sie auch den Treibern nicht mehr (basis/treiber.py FRISCH_MIN): bleibt Home Assistant weg, geht alles in die Grundstellung wie bisher
 
 
+def ha_jung(jetzt_s, seit):
+    """NEUSTART_ABSICHT_V1: ist Home Assistant erst so kurz da, dass noch Werte fehlen? seit: Unix-Sekunden oder None (unbekannt: nein). Wirft nie."""
+    try:
+        return NEUSTART_ABSICHT and 0 <= jetzt_s - float(seit) < NEUSTART_ABSICHT_S
+    except (TypeError, ValueError):
+        return False
+
+
 def absicht_bleibt(pfad, ha, jetzt_s, seit=None):
     """NEUSTART_ABSICHT_V1: faellt ein Neustart von Home Assistant in den Lauf, gibt es keinen Plan -- die FEHLER-Absicht stellte dann alle Geraete fuer 1 bis 3 Minuten in die
     Grundstellung und gleich wieder zurueck (Waermepumpe aus und an). In diesem einen Fall bleibt die letzte gute Absicht liegen, mit ihrem alten Zeitstempel. -> Grund oder
@@ -71,11 +79,8 @@ def absicht_bleibt(pfad, ha, jetzt_s, seit=None):
             return None
         if getattr(ha, 'weg', False) is True:
             return 'Home Assistant antwortet nicht'
-        try:
-            if 0 <= jetzt_s - float(seit) < NEUSTART_ABSICHT_S:
-                return 'Home Assistant ist gerade erst gestartet'
-        except (TypeError, ValueError):
-            pass
+        if ha_jung(jetzt_s, seit):
+            return 'Home Assistant ist gerade erst gestartet'
         try:
             x = ha.r.get(ha.url + '/api/config', headers=ha.h, timeout=5)
             if x.status_code >= 500:
@@ -133,7 +138,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V184'   # V184 (30.12.2026, Paket 71, auf V183): Zusatzakku in guenstigen Stunden nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), eigene Ladegrenze des Geraets erkennen
+VERSION = 'VERTEILER_V185'   # V185 (31.12.2026, Paket 72, auf V184): Ladeplan aus evcc mit voller Leistung (LADEPLAN_VOLL_V1), das Haus wird auch ohne die Werte der Heizung geplant (WAERME_WEG_V1), Klammern fuer die Sicherheit (SICHER_KLAMMER_V1), Strom der Waermepumpe ohne Puffer (WP_STROM_V1)
+# V184 (30.12.2026, Paket 71, auf V183): Zusatzakku in guenstigen Stunden nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), eigene Ladegrenze des Geraets erkennen
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 
 # ---------------- Schalter (E1 = A: alle hier, in der Reihenfolge der alten Datei) ----------------
@@ -154,7 +160,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v184')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v185')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -224,9 +230,14 @@ def main():
                 if eid == ent('preis.tibber'): raise RuntimeError((ent('preis.tibber') + ': HTTP 404 (--ohne-tibber)'))
                 return _st0(eid)
             ha.state = _ohne
-        E = lese_eingaenge(ha)
+        try: E = lese_eingaenge(ha)
+        except Exception as e_w:
+            waerme_weg_starten(e_w, ha, _VT_START, __name__ == '__main__' and args.apply and not absicht_bleibt(os.path.join(OUTDIR, 'absicht.json'), ha, time.time(), os.environ.get('ES_HA_SEIT')))   # WAERME_WEG_V1: kommt nur zurueck, wenn es beim Fehler bleibt
+            raise
+        waerme_weg_setzen(E)   # WAERME_WEG_V1
         geraete_standort_setzen()   # GERAETE_STANDORT_V1 (V115): die Geraete dieses Standorts (Dinge der Art verbraucher mit name); wirft -> FEHLER, kein Plan
         _dn = [p_ for p_ in (E.get('dinge_null') or ()) if not (p_ == 'hausakku' and E.get('akku_blind'))]   # AKKU_BLIND_V1 (V164): ein Akku ohne Ladestand ist da, sein Satz steht in dinge_hinweis
+        if E.get('waerme_weg'): _dn = [p_ for p_ in _dn if p_ not in E['waerme_weg_plaetze']]   # WAERME_WEG_V1: die Heizung ist da, nur ihre Werte fehlen
         if _dn: status = 'OK . ohne %s: %s%s' % (', '.join(_dn), DINGE_NULL_TEXT, E.get('dinge_hinweis', ''))   # DINGE_NULL_V1 (V110): kein AUSFALL, kein FEHLER -- der Standort hat diese Dinge nicht
         elif E.get('dinge_hinweis'): status = 'OK' + E['dinge_hinweis']   # WAERME_LISTE_V1 (V116): ein Erzeuger ohne Speicher auch an einem Standort, dem kein Platz fehlt
         if not args.cron: print('DINGE  %s' % E.get('dinge_status'))
@@ -250,7 +261,7 @@ def main():
         jetzt = now_tz()
         mitte_ziel_setzen(E, jetzt)   # AKKU_MITTE_V1: an fremden Haeusern das Ladeziel des letzten Laufs, wirft nie
         E['peak_vorher'], E['peak_vorher_info'] = peak_vorher(OUTDIR, jetzt)   # PEAK_MITTEL_V1, wirft nie
-        E['vorplan'] = vorplan_lesen(OUTDIR, jetzt)   # GEDAECHTNIS_V1: der Fahrplan des Vorplans, wirft nie (None = frei wie V68)
+        E['vorplan'] = vorplan_lesen(OUTDIR, jetzt, bool(E.get('waerme_weg')))   # GEDAECHTNIS_V1: der Fahrplan des Vorplans, wirft nie (None = frei wie V68)
         E['pv_band'], E['pv_band_status'] = pv_band_lesen(jetzt, aus=lern_aus('sonne'))   # MITTE_V1: das gelernte PV-Band (LERNEN_V1), wirft nie (None = ohne Zukuenfte)
         if not args.cron: print('PEAK   Vorplan: %s' % E['peak_vorher_info'])
         buchungen(ha, E, jetzt)   # V19 SAUNA_A_V1: angemeldete Sauna in den Plan, wirft nie
@@ -262,7 +273,7 @@ def main():
         if not args.cron: print('LAST   %s . gemessen %s kW . Nachlauf %s' % (E.get('live_status'), None if E.get('live_kw') is None else round(E['live_kw'], 2), E.get('nachlauf_quelle')))
         if not args.cron: print(haus_zeile(E))
         try:   # V9: der echte Platz; ein Fehler hier -> Plan wie V8 (Dreiklang), Status im Attribut raum
-            E['raum_kwh'], rinfo = raum_fortschreiben(E, jetzt, os.path.join(OUTDIR, 'raum.json'), args.apply)
+            E['raum_kwh'], rinfo = raum_fortschreiben(E, jetzt, os.path.join(OUTDIR, 'raum.json') + ('.ohne' if E.get('waerme_weg') else ''), args.apply and not E.get('waerme_weg'))   # WAERME_WEG_V1: der gemerkte Platz im Puffer bleibt, wie er war
         except Exception as e_r:
             rinfo = {'status': ('FEHLER: %s' % e_r)[:160]}
         if not args.cron: print('RAUM   %s' % json.dumps(rinfo, ensure_ascii=True))
@@ -296,7 +307,7 @@ def main():
         if getattr(ha, 'weg', False): raise RuntimeError(HA_WEG_TEXT)   # AUSSETZER_V1: aus lauter fehlenden Werten wird kein Plan
         if getattr(ha, 'alter', None): E['eingang_ersatz'] = (' . '.join(_LETZT['ersatz']))[:200]   # AUSSETZER_V1: auch was nach lese_eingaenge kam
         _E0 = plan_sicher_eingang(E) if args.apply else None   # PLAN_SICHER_V1
-        plan_uhr(E, _VT_START, _t1)   # PLAN_FRIST_V1
+        plan_uhr(E, _VT_START if not (waerme_weg_an() or {}).get('start_s') else min(_VT_START, waerme_weg_an()['start_s']), _t1)   # PLAN_FRIST_V1; WAERME_WEG_V1: der erste Anlauf zaehlt mit
         _tp = time.time(); out = optimiere(E, jetzt); _t2 = time.time(); out = halten_und_laden(E, out); _t3 = time.time(); verletz = pruefe(E, out)
         if verletz and _TEILE_FEHL:   # TEIL_FEHLT_V1: ein Schritt scheiterte, und danach stimmt eine Regel nicht -> der Regelplan ohne die Schritte
             out = plane(E, jetzt); out['opt'] = {'status': 'FEHLER: Teil nicht gerechnet, Regelplan', 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0}; out['halten'] = _teil_halten(); out['netzladen'] = _teil_halten(); verletz = pruefe(E, out)
@@ -318,7 +329,7 @@ def main():
         if not args.cron: print('GRENZE %s' % json.dumps(out.get('holz_grenze'), ensure_ascii=True)[:400])   # HOLZ_D_V2: die Holz-Grenze dieses Laufs
         if not args.cron: print('ESTRICH %s' % a.get('estrich'))   # AUFHEIZ_V2: was urlaub.yaml liest
         if not args.cron: print('VORWP  %s . wp_stopp_akku %s / naechste %s' % ((out.get('wp_reserve') or {}).get('vor_wp'), a.get('wp_stopp_akku'), a.get('wp_stopp_akku_naechste')))   # AKKU_VOR_WP_V1/_V2
-        a['raum'] = rinfo   # V9
+        a['raum'] = rinfo if not E.get('waerme_weg') else {'status': WAERME_WEG_KURZ}   # V9; WAERME_WEG_V1
         abw, abw_txt = teil('abweichung', lambda: abweichung(E, jetzt, OUTDIR, args.apply), ({'abw_status': 'FEHLER: nicht gerechnet', 'abw_wp_heute': 0, 'abw_soc_max_heute': 0.0}, 'FEHLER'))   # V2: vor schreibe_dateien, wirft nie
         a.update(abw)
         ger, ger_txt = teil('geraete', lambda: geraete(ha, E, out_a, jetzt, out_sauna=out_s), lambda: ({'geraete_status': 'FEHLER: nicht gerechnet'}, 'FEHLER'))   # V3/V26: Anmeldung, wirft nie
@@ -335,6 +346,7 @@ def main():
         a.update(z4b)
         # BASIS_AUTO_V1 (fest seit V102): Vorschlag fuer die Schieber-Basis, wirft nie (Proben nur mit --apply); kein Vorschlag, wenn dieser Lauf eine Anhebung beginnt oder nicht OK ist
         _halt = BASIS_HALT_ANHEBUNG if str(a.get('estrich', '')).startswith('an') else (None if str(status).startswith('OK') else 'Plan nicht OK')
+        if E.get('waerme_weg'): _halt = 'Werte der Heizung fehlen'   # WAERME_WEG_V1
         _bas, _bas_txt = teil('basis_auto', lambda: basis_auto(E, jetzt, OUTDIR, args.apply, _halt), ({'basis': 'aus: FEHLER', 'basis_soll': None, 'basis_von': None}, 'FEHLER')); a.update(_bas)
         a = teil('texte', lambda: schoen_attrs(dict(a)), a)   # V13: alle Anzeige-Felder einheitlich, vor Datei und HA
         # KLARTEXT_VOLL_V1 (fest seit V101):
@@ -406,8 +418,12 @@ def main():
             if not args.cron or 'FEHLER' in _ps: print('SICHER %s' % _ps, file=sys.stderr if 'FEHLER' in _ps else sys.stdout)
         elif not args.cron:
             print('DRY-RUN -- nichts nach HA geschrieben . Plan-Datei %s' % pf)
+        if E.get('waerme_weg') and ha_jung(time.time(), os.environ.get('ES_HA_SEIT')):   # WAERME_WEG_V1: der Plan fuer das uebrige Haus gilt, die Heizung kommt wohl gleich wieder
+            print('Home Assistant ist gerade erst gestartet: gleich noch einmal, dann wohl mit der Heizung', file=sys.stderr); _fe = _fe or 'Heizung'
         sys.exit(0 if status.startswith('OK') and not _fe else 2)   # NEUSTART_ABSICHT_V1: rc 2, die App rechnet gleich noch einmal
     except Exception as e:
+        if waerme_weg_an():   # WAERME_WEG_V1: auch ohne die Heizung kein Plan -- gemeldet wird, was zuerst fehlte
+            print('OHNE HEIZUNG auch kein Plan: %s' % grund_klar(e), file=sys.stderr); e = RuntimeError(waerme_weg_an()['grund'] or str(e))
         msg = 'FEHLER: %s' % grund_klar(e)   # GRUND_KLAR_V1 (V162)
         print(msg, file=sys.stderr)
         _bl = absicht_bleibt(os.path.join(OUTDIR, 'absicht.json'), ha, time.time(), os.environ.get('ES_HA_SEIT')) if args.apply else None   # NEUSTART_ABSICHT_V1: ein Neustart von HA fiel in den Lauf
@@ -426,6 +442,7 @@ def main_ladefehler(e):   # ENTWURF_STATUS_V1 (V123)
     die Teile). rc 1. Ohne --apply (auch --probe) schreibt nichts."""
     import traceback
     traceback.print_exception(type(e), e, e.__traceback__)   # die Diagnose (Datei, Zeile) bleibt im cron.log; danach die eine Zeile (Zweitpruefer e2811c)
+    if os.environ.get('ES_OHNE_PLAETZE') and os.environ.get('ES_OHNE_GRUND'): e = RuntimeError(os.environ['ES_OHNE_GRUND'])   # WAERME_WEG_V1: gemeldet wird, was zuerst fehlte
     msg = ('FEHLER: %s' % e)[:200]
     print(msg, file=sys.stderr)
     if '--apply' not in sys.argv:

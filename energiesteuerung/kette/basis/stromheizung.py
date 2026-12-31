@@ -116,7 +116,11 @@ def lesen(id_, g):
 
 def grad_echt(t):
     """NULL_AUSSETZER_V1 (28.12.2026): um 0 Grad meldet im Raum nur ein ausgefallener Fuehler -> None; sonst luede der Plan ein Haus, das er fuer eiskalt haelt, und hoebe den Thermostat an."""
-    return None if t is None or abs(t) < 1.0 or t < -50.0 else t
+    try:
+        from basis import norm
+    except ImportError:   # die Datei allein aufgerufen
+        import norm
+    return None if t is None or abs(t) < 1.0 or t < -50.0 or t > norm.hoechstens(60.0) else t   # FUEHLER_ECHT_V1: auch nach oben, wie basis/norm.py ECHT_LUFT
 
 
 def fuehler_c(d, Z):
@@ -838,8 +842,15 @@ def selbsttest():
     gd_ = dict(_block('raum'), woraus={'draussen_unter_c': 10}); gd_ = lesen('d', gd_); gw_ = lesen('w', dict(_block('raum'), woraus={'draussen_unter_c': 22}))   # DRAUSSEN_V1
     ck('eigene Grenze draussen: darueber kein Bedarf, darunter wie sonst; eine hoehere als die Heizgrenze macht keinen Bedarf dazu', [bedarf_kw(gd_, 5.0, t_) > 0 for t_ in (9.9, 10.0)] == [True, False] and bedarf_kw(gd_, 5.0, 9.0) == bedarf_kw(ra, 5.0, 9.0) and bedarf_kw(gw_, 5.0, 16.0) == 0.0)
     dr_ = [{'fuehler': 'sensor.t', 'thermostat': None, 'soll': 21.0}, {'fuehler': 'climate.t', 'thermostat': 'climate.t', 'soll': 21.0}]
-    r_ = [raum_stand(d_, {'sensor.t': zd(x_), 'climate.t': dict(zd('heat'), attributes={'current_temperature': x_, 'temperature': 21.0})}, {}, True, 'h')[0] for d_ in dr_ for x_ in ('0', '0.4', '-127', '20.5', '-5', '-25')]
-    ck('NULL_AUSSETZER_V1: 0 Grad im Raum sind ein ausgefallener Fuehler, kein kalter Raum', r_ == [None, None, None, 20.5, -5.0, None] * 2, r_)
+    r_ = [raum_stand(d_, {'sensor.t': zd(x_), 'climate.t': dict(zd('heat'), attributes={'current_temperature': x_, 'temperature': 21.0})}, {}, True, 'h')[0] for d_ in dr_ for x_ in ('0', '0.4', '-127', '20.5', '-5', '-25', '85', '3276.7')]
+    ck('NULL_AUSSETZER_V1: 0 Grad im Raum sind ein ausgefallener Fuehler, kein kalter Raum; FUEHLER_ECHT_V1: 85 und 3276,7 Grad kein warmer', r_ == [None, None, None, 20.5, -5.0, None, None, None] * 2, r_)
+    ck('FUEHLER_ECHT_V1: dieselben Grenzen wie basis/norm.py', [grad_echt(t_) for t_ in (-50.1, -50.0, 60.0, 60.1)] == [None, -50.0, 60.0, None])
+    try:
+        from basis import norm
+    except ImportError:   # die Datei allein aufgerufen
+        import norm
+    norm.FUEHLER_ECHT = False; r_ = grad_echt(3276.7); norm.FUEHLER_ECHT = True
+    ck('FUEHLER_ECHT_V1: ein Schalter fuer alle Grenzen nach oben (basis/norm.py)', r_ == 3276.7, r_)
     ck('Raumfuehler: Sensor, Thermostat ohne Sensor, tot', [fuehler_c({'fuehler': e_}, {e_: z_}) for e_, z_ in (('sensor.t', zd('20.5')), ('climate.t', dict(zd('heat'), attributes={'current_temperature': 19.5, 'temperature': 22})), ('climate.t', dict(zd('unavailable'), attributes={})), ('climate.t', zd('off')), (None, {}))] == [20.5, 19.5, None, None, None])
     ck('Bilanz: Strom = Bedarf + Verlust + Zuwachs', abs(sum(r['kwh']) - sum(bedarf_kw(sp, s['t'], s['tag_c']) * s['h'] for s in S)) < 0.35 * sum(r['kwh']) and max(r['inhalt']) <= 24.0 + 1e-9 and min(r['inhalt']) >= 0)
     ck('Speicher: der Vorrat fuer 8 h bleibt drin', min(planen(sp, achse(sonne=0.0, ct=lambda h: 30.0), 12.0, False, 0.08)['inhalt'][8:]) > 0.8 * 8 * bedarf_kw(sp, 0.0))
@@ -1164,6 +1175,7 @@ def selbsttest():
 
 
 MUTANTEN = (
+    ('FUEHLER_ECHT_V1: 3276,7 Grad im Raum gilt als warm', ' or t > norm.hoechstens(60.0) else t', ' else t'), ('FUEHLER_ECHT_V1: der Rueckweg laesst eine Grenze stehen', 't > norm.hoechstens(60.0)', 't > 60.0'),
     ('NULL_AUSSETZER_V1: 0 Grad gilt', 'abs(t) < 1.0 or ', ''), ('NULL_AUSSETZER_V1: 0 Grad am Thermostat laedt', "t_, s_ = grad_echt(_zahl(a.get('current_temperature'))), ", "t_, s_ = _zahl(a.get('current_temperature')), "),
     ('DRAUSSEN_V1: die eigene Grenze egal', "tag_c >= d.get('grenze', GRENZE_C)", 'tag_c >= GRENZE_C'), ('FUEHLER_KLIMA_V1: der Zustand statt der Messung', "if e.split('.', 1)[0] in ('climate', 'water_heater') else z.get('state')", "if False else z.get('state')"),
     ('Zeitplan: Satz nur zum ersten Lauf', "k, j = L[0] if L[0][0] == 0 else next((x for x in L if x[1]), L[0])", 'k, j = L[0]'),
@@ -1258,6 +1270,7 @@ def mutanten():
     def lauf(t):
         with tempfile.TemporaryDirectory() as h:
             p = os.path.join(h, 'stromheizung.py'); open(p, 'w', encoding='utf-8').write(t)
+            open(os.path.join(h, 'norm.py'), 'w', encoding='utf-8').write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'norm.py'), encoding='utf-8').read())
             return subprocess.run([sys.executable, '-B', p, '--selbsttest'], capture_output=True, text=True, timeout=300).returncode
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         r = list(pool.map(lambda m: kopf.count(m[1]) == 1 and lauf(kopf.replace(m[1], m[2]) + 'MUTANTEN = (' + rest) != 0, MUTANTEN))

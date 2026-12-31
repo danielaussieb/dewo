@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V33'   # V33 (Paket 71, 30.12.2026): ANLERNEN_V2; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
+FASSUNG = 'TREIBER_GERAET_V34'   # V34 (Paket 72, 31.12.2026): FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -425,6 +425,8 @@ NULL_AUSSETZER = True
 NULL_SPRUNG_K = 3.0      # echte 0 Grad kommen in Schritten: der Wert davor lag hoechstens so weit weg
 NULL_KNAPP_C = 1.0       # wo die App selbst warm haelt (Raum, Wasser), ist nach einem Sprung auch ein Wert knapp neben 0 keiner; -5 Grad sind es
 NULL_TOT_C = -50.0       # kaelter wird es an keinem Ort, nach dem ein Geraet schaltet (-127 ist der Fehlerwert ueblicher Fuehler)
+NULL_TOT_HOCH_C = 110.0  # FUEHLER_ECHT_V1 (31.12.2026): und so heiss auch an keinem (125, 3276,7 und 6553,5 sind Fehlerwerte); sonst galt das Bad als warm und blieb kalt. Wie basis/norm.py ECHT_WASSER
+NULL_QUELLE_HOCH_C = 250.0   # nur ein Sonnenkollektor (Waerme verschieben) wird im Stillstand wirklich so heiss
 
 
 def ohne_aussetzer(g, werte, zn):
@@ -435,6 +437,8 @@ def ohne_aussetzer(g, werte, zn):
     if not NULL_AUSSETZER or z.get('art') not in ('temperatur_halten', 'waerme_verschieben') and not z.get('fuehler'):
         return werte
     warm = z.get('art') != 'waerme_verschieben'
+    from basis import norm
+    hoch = norm.hoechstens(NULL_TOT_HOCH_C if warm else NULL_QUELLE_HOCH_C)
     alt = zn.get('g_fuehler') if isinstance(zn.get('g_fuehler'), dict) else {}
     knapp = zn.get('g_fuehler_null') if isinstance(zn.get('g_fuehler_null'), dict) else {}
     neu, weg, null = {}, {}, {}
@@ -453,14 +457,14 @@ def ohne_aussetzer(g, werte, zn):
             sprung = m is None or m - c > NULL_SPRUNG_K
             v = _zahl(knapp.get(eid))
             lebt = v is not None and abs(x) >= 0.05 and abs(c) >= 0.05 and round(c, 2) != v
-            if c < NULL_TOT_C or sprung and not lebt and (abs(x) < 0.05 or abs(c) < (NULL_KNAPP_C if warm else 0.05)):
+            if c < NULL_TOT_C or c > hoch or sprung and not lebt and (abs(x) < 0.05 or abs(c) < (NULL_KNAPP_C if warm else 0.05)):
                 q = dict(_z(werte, eid))
                 if eid.split('.', 1)[0] in ('climate', 'water_heater'):   # nur seine Messung fehlt, die Betriebsart steht weiter da
                     q['attributes'] = dict(q.get('attributes') or {}, current_temperature=None)
                 else:
                     q['state'] = 'unavailable'
                 weg[eid] = q
-                if v is not None or abs(x) >= 0.05 and abs(c) >= 0.05 and c >= NULL_TOT_C:
+                if v is not None or abs(x) >= 0.05 and abs(c) >= 0.05 and NULL_TOT_C <= c <= hoch:
                     null[eid] = round(c, 2) if v is None else v
             else:
                 neu[eid] = round(c, 2)

@@ -484,8 +484,8 @@ nav .stand button{min-height:34px}nav .stand button.vor{min-height:36px;margin-t
 .fuss{padding:8px 24px calc(8px + var(--iu))}.fuss button,.vor{min-height:38px;padding:0 20px}.fuss .vor{min-width:120px}.stand{padding:10px 14px;margin-bottom:8px;border-radius:12px}.stand>b{font-size:14.5px}.nein,.gut{padding:9px 14px;margin-bottom:14px;border-radius:12px}.weich{font-size:13.5px;padding:8px 12px}.kurz{gap:5px 14px}.kurz dt{font-size:13px}.karte{max-width:340px}.sch{padding:7px 0}.sch i{width:20px;height:20px;font-size:12px}.leg{padding:3px 0}.schalt{height:34px}}
 `;
 // GRUPPEN_V1 (26.12.2026, vom Nutzer am Bild bestaetigt): die Teile des Hauses stehen in aufklappbaren Gruppen, Farben und Sinnbilder wie die Kacheln (anlagenbild.js). Welcher Teil wohin gehoert, sagt teile.py
-const GRUPPEN = [["strom", "Strom", "#7a8794", ["M12 3 7 21M12 3l5 18M8.6 15h6.8M9.9 10h4.2M5 7.5h14"]], ["waerme", "Heizung und Warmwasser", "#e8820c", ["M12 3c1 4 5.2 5.2 5.2 10.2a5.2 5.2 0 0 1-10.4 0c0-2 1-3.2 2-4.2 0 2 1 3 2 3 0-3-1-5 1.2-9z"]], ["elektro", "Elektroheizungen", "#339af0", ["M5 6v13M9.5 6v13M14 6v13M18.5 6v13", "M3.5 9h17M3.5 16h17"]],
-  ["auto", "Autos und Laden", "#7048e8", ["M4 16v-3l2-5h12l2 5v3z", "M5.2 13h13.6M6.5 16v2.3M17.5 16v2.3"]], ["geraete", "Ger\u00e4te", "#1c7ed6", ["M9 3v5M15 3v5", "M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0z", "M12 17v4"]]];
+const GRUPPEN = [["strom", "Strom", "#7a8794", ["M12 3 7 21M12 3l5 18M8.6 15h6.8M9.9 10h4.2M5 7.5h14"]], ["waerme", "Heizung und Warmwasser", "#9469f1", ["M12 3c1 4 5.2 5.2 5.2 10.2a5.2 5.2 0 0 1-10.4 0c0-2 1-3.2 2-4.2 0 2 1 3 2 3 0-3-1-5 1.2-9z"]], ["elektro", "Elektroheizungen", "#95365c", ["M5 6v13M9.5 6v13M14 6v13M18.5 6v13", "M3.5 9h17M3.5 16h17"]],
+  ["auto", "Autos und Laden", "#03b5be", ["M4 16v-3l2-5h12l2 5v3z", "M5.2 13h13.6M6.5 16v2.3M17.5 16v2.3"]], ["geraete", "Ger\u00e4te", "#2f6db9", ["M9 3v5M15 3v5", "M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0z", "M12 17v4"]]];
 const gruppeVon = (x) => (x.gruppe === "ganz" || GRUPPEN.some((g) => g[0] === x.gruppe) ? x.gruppe : "geraete");   // Unbekanntes verschwindet nie
 const GR_GANZ = ["ganz", "F\u00fcrs ganze Haus", "#55636b", ["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM9 15a2 2 0 1 0 0 4a2 2 0 1 0 0-4z"]], GR_NOCHMAL = ["nochmal", "Einrichtung wiederholen", "#55636b", ["M19 12a7 7 0 1 1-2-4.900", "M17.500 3v4.500H13"]];
 const AUF = "energiesteuerung-gruppen";   // welche Gruppen offen sind, nur in diesem Fenster
@@ -942,7 +942,9 @@ class Einrichtung extends HTMLElement {
     const neu = ((U.plan || {}).anders || []).filter(mein), hat = (...arten) => neu.some((x) => arten.includes(x.art)), steuer = G.filter((g) => ["an", "aus"].includes(g.art)), offen = G.filter((g) => g.fehlt && g.art !== "an");
     const laeuft = steuer.filter((g) => g.art === "an" && !g.angehalten).length, nz = U.nur_zeigen && steuer.length > 0;
     this._kopfZeile(t.name, t.id === "geraete" || !steuer.length ? (t.neu ? ["ok", "da", "", ""] : null) : t.neu ? ["ok", "da", "", ""] : offen.length ? (offen[0].fehlt === "programm" ? ["wa", "", "", ""] : offen[0].fehlt === "test" ? ["ok", "ok", "wa", ""] : ["ok", "ok", "ok", "wa"]) : nz ? ["ok", "ok", "wa", ""] : ["ok", "ok", "ok", laeuft ? "ok" : "aus"]);
+    const falsch = H.map((x) => x[1].passt_nicht).find(Boolean);   // GRIFF_BESTAND_V1
     if (t.neu) I.append(this._wartetKarte(mein));
+    else if (falsch) I.append(this._karteBauen({ art: "w", titel: "Der Schalter passt nicht", text: falsch + ". Geh die Einrichtung noch einmal durch, deine Antworten stehen schon da.", knopf: "Alles noch einmal durchgehen", tun: () => this._erst() }, true));
     else if (offen.length) { const g = offen[0], [wort, was] = SCHRITT[g.fehlt]; I.append(this._karteBauen({ art: "w", titel: "N\u00e4chster Schritt: " + FEHLT[g.fehlt], text: was.replace("X", g.name), knopf: wort, tun: () => this._naechster(g) }, true)); }
     else if (nz) I.append(this._karteBauen(this._nzKarte(), true));
     else I.append(el("p", "satz1", this._marke(t.zustand, t.wort), " " + t.satz));
@@ -1004,12 +1006,14 @@ class Einrichtung extends HTMLElement {
     const p = (this._u.pause || []).find((x) => x.id === g.id), w = this._gesagt && this._gesagt.id === g.id ? this._gesagt : null;
     if (w && w.nein) return ["fehlt", "geht nicht", w.nein];
     if (p && !p.grund) return ["fehlt", "kurz aus", "Geht gleich von selbst wieder an"];
+    if (g.passt_nicht) return ["fehlt", "Schalter passt nicht", g.passt_nicht];   // GRIFF_BESTAND_V1
     if (this._vorausOffen(g)) return ["fehlt", "Angabe fehlt", "Gr\u00f6\u00dfe des Speichers eintragen"];   // VORAUS_FEHLT_V1
     if (g.fehlt && g.art !== "an") return ["fehlt", { test: "Test fehlt", an: "noch aus", programm: "fehlt noch" }[g.fehlt], SCHRITT[g.fehlt][2]];
     if (p) return ["fehlt", "noch aus", p.grund];
     if (g.angehalten) return ["fehlt", "Grundzustand", "Von Hand in den Grundzustand gesetzt, auf \u201eStrom + W\u00e4rme\u201c"];   // ANGEHALTEN_V1
     if (g.test === "laeuft") return ["fehlt", "Test l\u00e4uft", "Danach geht es weiter"];
     if (g.steht) return ["fehlt", "schaltet nicht", g.stand];
+    if (g.art === "an" && g.test === "fehl" && !this._u.nur_zeigen) return ["fehlt", "Test nicht bestanden", "Schaltet weiter nach Plan. Unter \u201eTesten und mehr\u201c steht, was los war"];   // TEST_FEHL_SICHTBAR_V1
     if (g.art === "an") return ["fertig", "an", this._u.nur_zeigen ? "Geplant, schaltet noch nicht" : w ? "Eingeschaltet. Bis die App \u00fcbernimmt, vergehen wenige Minuten" : g.fehlt ? "Schaltet nach Plan. Das Programm kannst du noch w\u00e4hlen" : "Schaltet nach Plan"];
     if (g.art === "aus") return ["aus", this._u.nur_zeigen ? "zeigt nur an" : g.hand ? "ausgeschaltet" : "aus", this._u.nur_zeigen ? "Schaltet erst nach \u201eAb jetzt stellen\u201c" : g.ruht ? "Steht auf \u201e" + g.ruht + "\u201c und macht kein warmes Wasser, bis du sie einschaltest" : ["sg_ready", "hausakku", "auto", "ww_wp", "d2", "heizkurve", "heizkurve_ng"].includes(g.id) ? "L\u00e4uft nach der eigenen Regelung, die App plant nur" : "Die App schaltet hier nichts, sie plant nur"];
     return ["fertig", g.art === "rat" ? "Tipp" : "gemessen", g.art === "rat" ? "Die App nennt nur die beste Zeit" : g.ding ? "Antippen, um es steuern zu lassen" : "Wird nur gemessen"];
@@ -1457,7 +1461,7 @@ class Einrichtung extends HTMLElement {
   // EIN_ABSCHLUSS_V1 -> 0..3: die Etappe aus WEG4, in der dieses Geraet gerade ist, 4: alles getan, -1: hier gibt es keine (kein Geraet, laeuft schon, oder die App empfiehlt nur)
   _etappe(o) {
     if (!o || o.art !== "gang" || o.empfiehlt) return -1;
-    if (o.istAn) return 4;
+    if (o.istAn || o.r && o.r.laeuft) return 4;   // WEG_FERTIG_V1: Test bestanden und die Automatik ist an -- hier ist nichts mehr zu tun
     if (o.leiste) return o.r && o.r.schritt === "satz" ? 1 : 0;
     const g = o.geraet && this._u && this._u.geraete.find((x) => x.id === o.geraet), s = o.r && !o.r.ende ? o.r.schritt : null;
     if (!g || g.art === "an" && !o.drei || !(o.drei || g.fehlt || o.warAn)) return -1;
@@ -1868,7 +1872,7 @@ class Einrichtung extends HTMLElement {
     const prog = !!g && g.fehlt === "programm" && (aus || L.some((w) => w.id === "aendern")), jetztAn = !!g && g.fehlt === "an" && ein >= 0;   // ES_FEHLT_V1
     if (erst) { if (ein >= 0) L.splice(ein, 1); L.splice(L.findIndex((w) => w.id === "stellweg_test"), 1); }   // der Schalt-Test ist der naechste Schritt und liegt auf dem Knopf (kommt vorher das Programm, folgt er danach von selbst)
     if (zeigt) for (const id of ["stellweg_test"].concat(g.test === "bestanden" ? [] : ["scharf_an"])) { const i = L.findIndex((w) => w.id === id); if (i >= 0) L.splice(i, 1); }
-    const nochmal = erg && ein < 0 && test >= 0;   // sonst liegt das Einschalten auf dem Knopf und der neue Test steht darueber
+    const nochmal = erg && ein < 0 && test >= 0 && !r.laeuft;   // sonst liegt das Einschalten auf dem Knopf und der neue Test steht darueber
     if (g && (g.satz || (g.kurz || []).length)) this._inhalt.append((g.kurz || []).length ? kurzliste(g.kurz) : el("div", "k", el("b", "", "Das gilt"), el("div", "hilfe", absaetze(wege(g.satz)))));
     const satz = zeigt ? (this._nzNein ? this._nzNein + " " : "") + "Die App zeigt gerade nur an und schaltet nichts. Den Schalt-Test gibt es, sobald sie stellen darf. " + this._nzDanach() : prog ? (aus && !L.some((w) => w.id === "aendern") ? "Die App fragt noch nach dem Programm am Ger\u00e4t. Daf\u00fcr geht die Automatik kurz aus, danach schaltest du sie wieder ein." : "Als N\u00e4chstes das Programm am Ger\u00e4t: Danach merkt sich die App deine Wahl und kann sie starten. Dann kommen Schalt-Test und Einschalten.")
       : jetztAn ? "Der Schalt-Test ist bestanden. Erst wenn du einschaltest, schaltet die App nach Plan." : r.schritt === "test_ergebnis" && ein >= 0 ? "Bis dahin schaltet die App hier nichts." : "";
@@ -1889,8 +1893,8 @@ class Einrichtung extends HTMLElement {
     if (mehr.length) this._inhalt.append(el("h4", "", "Andere Heizk\u00f6rper im Haus"), ...mehr.map((x) => knopf("k", () => this._geraet(x), el("span", "txt", el("b", "", x.name), el("small", "", "Eigener Schalter, eigene Werte")))));   // ELEKTROHEIZUNG_V1
     const an = (r.schritt === "test_ergebnis" || o.wiederAn || jetztAn) && L.find((w) => w.id === "scharf_an");   // bestanden: der naechste Schritt liegt auf dem Knopf
     const [links, raus] = r.zurueck ? ["Zur\u00fcck", () => this._zurueck()] : erg && o.geraet ? ["Zum Ger\u00e4t", () => this._heim(o)] : erg && r.wahl.some((w) => w.id === "tests") ? ["Alle Schalt-Tests", () => this._weiter({ next_step_id: "tests" })] : [this._schmalJetzt() ? "Zur \u00dcbersicht" : null, () => this._gefragt(() => this._schliessen())];
-    this._knoepfe(links, raus, zeigt ? "Ab jetzt stellen" : prog ? "Programm w\u00e4hlen" : erst ? "Zum Schalt-Test" : nochmal ? "Noch einmal testen" : an ? (o.wiederAn ? "Wieder einschalten" : "Einschalten") : null,
-      () => { if (zeigt) { this._stellen().then(() => { if (this._ort === o) this._zeigen(r); }); return; } if (prog && aus && !geht) { kurzAus(); return; } if (prog || erst || nochmal) o.weg.push("menue"); this._weiter({ next_step_id: prog ? "aendern" : erst || nochmal ? "stellweg_test" : "scharf_an" }); });
+    this._knoepfe(links, raus, zeigt ? "Ab jetzt stellen" : prog ? "Programm w\u00e4hlen" : erst ? "Zum Schalt-Test" : nochmal ? "Noch einmal testen" : r.laeuft ? "Fertig" : an ? (o.wiederAn ? "Wieder einschalten" : "Einschalten") : null,
+      () => { if (r.laeuft && !zeigt && !prog && !erst) { this._schliessen(); return; } if (zeigt) { this._stellen().then(() => { if (this._ort === o) this._zeigen(r); }); return; } if (prog && aus && !geht) { kurzAus(); return; } if (prog || erst || nochmal) o.weg.push("menue"); this._weiter({ next_step_id: prog ? "aendern" : erst || nochmal ? "stellweg_test" : "scharf_an" }); });
   }
 
   _laeuft(r, neu) {

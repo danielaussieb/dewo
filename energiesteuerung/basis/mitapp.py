@@ -1099,7 +1099,8 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
             if sum(1 for a, b in r_ if None in (a, b)) > NZ.LUECKE:
                 nicht[j] = 'messung'
             elif not any(nur_gezeigt(E, g) for E in R_):
-                nicht[j] = 'aufzeichnung'
+                if not any(j in ((E.get('wasser_ein') or {}).get('m') or {}) for E in R_):   # sonst stellt sie es schon selbst: das rechnet basis/gestellt.py (WASSER_GESTELLT_V1), wie bei den Autos
+                    nicht[j] = 'aufzeichnung'
             else:
                 Ws[j] = Speicher(g, r_, ((V or {}).get('weiter', {}).get('wasser') or {}).get(j), [reihe(j, x_) for x_ in da if x_ < d][-MESS_TAGE:])
         davor = [x_ for x_ in da if x_ <= d][-MESS_TAGE:]
@@ -1217,7 +1218,7 @@ def was_zaehlt(anlage):
             continue
         d, name = W.get(i), g.get('name') or i
         if d:
-            fehlt = 'strom' if not d['messung'] else 'fuehler' if not d['fuehler'] else None
+            fehlt = 'strom' if not WW.eigener_zaehler(d, W.values()) else 'fuehler' if not d['fuehler'] else None
             if fehlt:
                 N.append((name, fehlt))
             else:
@@ -1929,11 +1930,14 @@ def _selbsttest(ck, H):
     w = {'leistung': {'w': 2000, 'messung': 'sensor.w'}, 'schalten': {'art': 'schalter', 'normal': 'an', 'kontakte': [{'entity': 'switch.x'}]}, 'ziel': {'soll': 60}, 'vorlage': 'elektroboiler',
          'wasser': {'liter': 200, 'eigen_c': 45, 'hoch_c': 60, 'fuehler': 'sensor.t'}}
     ohne = lambda k: {x: dict(y) if isinstance(y, dict) else y for x, y in w.items() if x != k}
-    D = [g('a', **w), g('b', **w), g('c', **ohne('wasser')), g('e', **dict(w, leistung={'w': 2000})), g('f', **dict(w, wasser={'liter': 200, 'eigen_c': 45, 'hoch_c': 60})), g('h', vorlage='haushaltsgeraet_stecker'), g('i', waerme={'x': 1})]
+    je = lambda i: dict(w, leistung={'w': 2000, 'messung': 'sensor.w_' + i})
+    D = [g('a', **je('a')), g('b', **je('b')), g('c', **ohne('wasser')), g('e', **dict(w, leistung={'w': 2000})), g('f', **dict(je('f'), wasser={'liter': 200, 'eigen_c': 45, 'hoch_c': 60})), g('h', vorlage='haushaltsgeraet_stecker'), g('i', waerme={'x': 1})]
     alt_g = WW.geraete
     WW.geraete = lambda a: [WW.lesen(x['id'], x['geraet']) for x in a.dinge() if x['geraet'].get('wasser')]
     try:
         x = was_zaehlt(anl({'ding_' + i: 'ha_profil' for i in 'acefhi'} | {'ding_b': 'niemand', 'sg_ready': 'evcc'}, D, ('waermepumpe',)))
+        z = was_zaehlt(anl({'ding_a': 'ha_profil', 'ding_b': 'niemand'}, [g('a', **w), g('b', **w)]))
+        ck('teilen sich zwei Geraete einen Zaehler, zaehlt derselbe Strom nicht doppelt', (z[0], z[3]) == ([], [('A', 'strom')]), z)
         ck('E334 gezaehlt wird nur, was einen Stellweg hat', [d_['id'] for d_ in x[0]] == ['a'], [d_['id'] for d_ in x[0]])
         ck('E334 was die App stellen kann und nicht mitzaehlt, steht mit Grund da; was sie nicht stellen kann, gar nicht', x[3] == [('C', 'groesse'), ('E', 'strom'), ('F', 'fuehler'), ('H', 'geraet'), ('I', 'heizung'), ('W\u00e4rmepumpe', 'heizung')], x[3])
         ck('E334 ein Hausakku ohne Stellweg zaehlt nicht', [was_zaehlt(anl(k_))[2] for k_ in ({'hausakku': 'evcc'}, {'hausakku': 'niemand'}, {'hausakku': None}, {})] == [True, False, False, False])

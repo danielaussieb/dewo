@@ -685,6 +685,69 @@ def zustaende_dazu(Z, spec, basis=None, jetzt=None, tz=None):
     return out
 
 
+# ---------------------------------------------------------------- misst der Fuehler ueberhaupt?
+FUEHLER_ECHT = True   # FUEHLER_ECHT_V1 (31.12.2026). Rueckweg: sed -i 's/^FUEHLER_ECHT = True/FUEHLER_ECHT = False/' basis/norm.py
+# Ein ausgefallener Fuehler meldet oft eine Zahl statt nichts: 0, -127, 125 oder das groesste, was seine Schnittstelle kann (3276,7 und 6553,5 bei Modbus). Bis hier pruefte
+# jeder Leser selbst und jeder anders: der Waermeplan verwarf ab 120 Grad, der Verteiler nur um 0. Ein Puffer mit 3276,7 Grad galt darum als voll, und die Waermepumpe blieb im
+# kalten Haus gesperrt. Jetzt gilt eine Regel an der Quelle: Was dort, wo der Fuehler sitzt, nicht vorkommt, liest jeder Leser der App als "unavailable" -- mit dem Ersatz und der
+# Meldung, die es fuer einen toten Fuehler laengst gibt. Die Zahl selbst steht im Zusatz es_unecht.
+ECHT_WASSER = (1.0, 110.0)    # Wasser im Haus hat nie 0 Grad (NULL_AUSSETZER_V1); ueber 110 haelt kein Speicher
+ECHT_LUFT = (-50.0, 60.0)
+ECHT_ABGAS = (-50.0, 800.0)   # ein Fehlerwert darueber hiess: der Holzkessel brennt, fuer immer -- der Plan rechnete mit Waerme, die nie kommt
+ECHT = {'puffer.oben_c': ECHT_WASSER, 'puffer.mitte_c': ECHT_WASSER, 'puffer.unten_c': ECHT_WASSER, 'wp.puffer_c': ECHT_WASSER, 'ww.oben_c': ECHT_WASSER, 'ww.unten_c': ECHT_WASSER,
+        'haus.eg_c': ECHT_LUFT, 'haus.mittel_c': ECHT_LUFT, 'aussen.kessel_c': ECHT_LUFT, 'kessel.abgas_c': ECHT_ABGAS}
+ECHT_NIE_NULL = ('haus.eg_c', 'haus.mittel_c')   # im Raum heisst um 0 Grad "misst nicht" (wie stromheizung.grad_echt), draussen ist es Wetter
+
+
+def grad_echt(schluessel, c):
+    """FUEHLER_ECHT_V1: kann c (Grad C) dort gemessen sein, wo der Fuehler dieser Rolle sitzt? Eine Rolle ohne Grenzen: ja."""
+    g = ECHT.get(schluessel)
+    return g is None or g[0] <= c <= g[1] and not (schluessel in ECHT_NIE_NULL and abs(c) < 1.0)
+
+
+def hoechstens(c):
+    """FUEHLER_ECHT_V1: die obere Grenze derer, die einen Fuehler selbst lesen (stromheizung, treiber_geraet); ist der Schalter aus, gibt es auch dort keine"""
+    return c if FUEHLER_ECHT else float('inf')
+
+
+UNTEN_K = 15.0   # so viel waermer als alles darueber wird Wasser unten im Speicher nie: warmes steigt auf
+
+
+def unten_echt(unten, darueber):
+    """FUEHLER_ECHT_V1: kann der untere Fuehler eines Speichers stimmen, wenn darueber (Liste, None = unbekannt) das gemessen ist? Ein Fehlerwert von 85 oder 65 Grad liegt im Bereich
+    und machte aus einem kalten Puffer einen vollen; dasselbe tun oben und unten vertauscht angegebene Fuehler."""
+    w = [x for x in darueber if x is not None]
+    return not FUEHLER_ECHT or unten is None or not w or unten <= max(w) + UNTEN_K
+
+
+def echt_spec(anlage, katalog):
+    """anlage.json und katalog.json (dicts) -> {eid: [Rolle, ...]} der Fuehler mit Grenzen, wie dieser Standort sie zuordnet (auch die Norm-Entity). Wirft nie."""
+    out = {}
+    try:
+        K, Z, D = katalog['eintraege'], anlage.get('zuordnung') or {}, anlage.get('dinge') or []
+        for k in ECHT if FUEHLER_ECHT else ():
+            e = K.get(k) or {}
+            for q in [Z.get(k)] + [(d.get('rollen') or {}).get(e.get('feld')) for d in D if isinstance(d, dict) and d.get('platz') == e.get('platz')]:
+                if isinstance(q, str) and k not in out.setdefault(q, []):
+                    out[q].append(k)
+    except Exception:
+        return {}
+    return out
+
+
+def echt_zustand(z, rollen):
+    """HA-Zustand eines Fuehlers -> z selbst, oder dieselbe Entity als unavailable mit dem Grund, wenn die Zahl in keiner seiner Rollen gemessen sein kann. Wirft nie."""
+    try:
+        at = z.get('attributes') or {}
+        w = _zahl(z.get('state'))
+        c = w if w is None or einheit(at.get('unit_of_measurement')) is None else umrechnen(w, at['unit_of_measurement'], '\u00b0C')
+        if c is None or not rollen or any(grad_echt(k, c) for k in rollen):
+            return z
+        return dict(z, state='unavailable', attributes=dict(at, es_unecht=z['state'], grund='%g \u00b0C misst dort kein F\u00fchler, so meldet er sich, wenn er ausf\u00e4llt' % round(c, 1)))
+    except Exception:
+        return z
+
+
 def verlauf_eids(eids, spec):
     """angefragte eids -> (eids fuer HA: Norm-Entities durch ihre Quellen ersetzt, ohne Doppel, Reihenfolge erhalten; gefragte Norm-Entities)."""
     neu, norm = [], []
@@ -953,6 +1016,23 @@ def selbsttest():
        'ATTRIBUT_V1 Verlauf nach last_updated %s' % V)
     ck(attribut_quellen(['sensor.x'] + list(SA), dict(SP, **SA)) == ['water_heater.b'] and attribut_quellen(['sensor.es_norm_netz_w'], SP) == []
        and (attribut_von('climate.a'), attribut_von('sensor.a'), attribut_von(None)) == ('current_temperature', None, None), 'ATTRIBUT_V1 Quellen')
+    # FUEHLER_ECHT_V1: was dort niemand messen kann, ist kein Messwert
+    ft = lambda w, *r, **a: echt_zustand({'entity_id': 'sensor.f', 'state': w, 'attributes': dict({'unit_of_measurement': '\u00b0C', 'friendly_name': 'F'}, **a), 'last_updated': 'T'}, r)['state']
+    r_ = [[ft(w, k) == 'unavailable' for w in ('0', '0.9', '-127', '110.1', '125', '3276.7', '6553.5', '-3276.8')] for k in ('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c', 'wp.puffer_c', 'ww.oben_c', 'ww.unten_c')]
+    ck(r_ == [[True] * 8] * 6, 'FUEHLER_ECHT_V1 Wasser: %s' % r_)
+    ck([ft(w, 'puffer.oben_c') for w in ('1', '4.5', '85', '95', '110')] == ['1', '4.5', '85', '95', '110'], 'FUEHLER_ECHT_V1 Wasser: echte Werte bleiben, auch 85 Grad')
+    ck([ft(w, 'aussen.kessel_c') for w in ('0', '0.4', '-25', '45', '-127', '85', '3276.7')] == ['0', '0.4', '-25', '45'] + ['unavailable'] * 3, 'FUEHLER_ECHT_V1 draussen: 0 Grad ist Wetter')
+    ck([ft(w, 'kessel.abgas_c') for w in ('0', '20', '240', '800', '3276.7', '-127')] == ['0', '20', '240', '800'] + ['unavailable'] * 2, 'FUEHLER_ECHT_V1 Abgas: der Kessel brennt nicht fuer immer')
+    ck([[ft(w, k) for w in ('0', '-0.9', '1.2', '-4', '61', '-127')] for k in ('haus.eg_c', 'haus.mittel_c')] == [['unavailable'] * 2 + ['1.2', '-4'] + ['unavailable'] * 2] * 2, 'FUEHLER_ECHT_V1 Raum')
+    ck([ft(w, 'puffer.oben_c', unit_of_measurement='\u00b0F') for w in ('32', '140', '257')] == ['unavailable', '140', 'unavailable'], 'FUEHLER_ECHT_V1 Fahrenheit')
+    ck(ft('0', 'ww.oben_c', 'aussen.kessel_c') == '0' and ft('3276.7', 'netz.w') == '3276.7' and ft('0') == '0' and ft('unknown', 'ww.oben_c') == 'unknown' and echt_zustand(None, ['ww.oben_c']) is None
+       and ft('0', 'ww.oben_c', unit_of_measurement=None) == 'unavailable', 'FUEHLER_ECHT_V1: ein Ort, an dem es echt sein kann, genuegt; ohne Grenzen, ohne Zahl und ohne Zustand unveraendert')
+    z_ = {'entity_id': 'sensor.f', 'state': '3276.7', 'attributes': {'unit_of_measurement': '\u00b0C'}, 'last_updated': 'T'}; y_ = echt_zustand(z_, ['puffer.oben_c'])
+    ck(z_['state'] == '3276.7' and 'es_unecht' not in z_['attributes'] and y_['attributes']['es_unecht'] == '3276.7' and '3276.7' in y_['attributes']['grund'] and y_['last_updated'] == 'T', 'FUEHLER_ECHT_V1: das Original bleibt, Zahl und Grund stehen dabei %s' % y_)
+    A_ = {'zuordnung': {'aussen.kessel_c': 'sensor.a'}, 'dinge': [{'platz': 'puffer', 'rollen': {'oben_c': 'sensor.o', 'unten_c': 'sensor.es_norm_puffer_unten_c', 'inhalt_kwh': 'sensor.i'}}, {'platz': 'waermepumpe', 'rollen': {'puffer_c': 'sensor.o'}}, 5]}
+    K_ = {'eintraege': dict({k: {'platz': k.split('.')[0], 'feld': k.split('.')[1]} for k in ECHT}, **{'wp.puffer_c': {'platz': 'waermepumpe', 'feld': 'puffer_c'}})}
+    ck(echt_spec(A_, K_) == {'sensor.a': ['aussen.kessel_c'], 'sensor.o': ['puffer.oben_c', 'wp.puffer_c'], 'sensor.es_norm_puffer_unten_c': ['puffer.unten_c']} and echt_spec(None, None) == {} == echt_spec({}, {}), 'FUEHLER_ECHT_V1 Zuordnung %s' % echt_spec(A_, K_))
+    ck([unten_echt(*t) for t in ((85, [30, 32]), (65.0, [45.0, 40.0]), (47, [30, 32]), (47.1, [30, 32]), (85, [None, None]), (None, [30]), (30, [60, None]))] == [False, False, True, False, True, True, True], 'FUEHLER_ECHT_V1: unten nie viel waermer als oben')
     return (not fehl, n[0], fehl)
 
 

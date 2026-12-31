@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V34'   # V34 (Paket 67, 29.12.2026): Nicht laden am Hausakku ueber evcc (NICHT_LADEN_V1); aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V35'   # V35 (Paket 72, 31.12.2026): die Heizung fehlt im Plan (WAERME_WEG_MELDEN_V1); aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -352,6 +352,7 @@ class Lage:
         self.kat = katalog
         self.vorher = vorher if isinstance(vorher, dict) else {}   # WAECHTER_V3: Vortakt (Feld stand des vorigen Laufs; Attribute des YAML-Sensors)
         self.extra = extra if isinstance(extra, dict) else {}       # WAECHTER_V3: was nicht in /api/states steht (isg_entry: {ne, txt})
+        self.war_da = {}                                            # WERT_WAR_DA_V1: {Regel: Zeit des letzten guten Werts} dieses Takts
         self.bisher = []                                            # WAECHTER_V3: Befund-Texte dieses Takts bis zur laufenden Regel (V68)
         self.riegel = None                                          # WAECHTER_V3 RIEGEL_YAML_V1: befunde/befund_reif fuer V69/V68/V66; None = L.vorher
         self._c = {}
@@ -1265,6 +1266,18 @@ def r_floor_wp(L):   # SYSCHECK_V27, V64
     return []
 
 
+@regel('floor_haus', r'^Untergrenze des Hausakkus ')
+def r_floor_haus(L):   # WERT_WAR_DA_V1: ohne sie haelt der Plan den Akku ab einem viel hoeheren Ladestand (gemessen 30.12.2026: 61 statt 5 %, 48 h Netz 14,0 statt 7,2 kWh)
+    e = L.n_opt('akku.floor_effektiv')
+    if not WERT_WAR_DA or e is None or L.u63()[0]:
+        return []
+    z = L.z(e)
+    if z is None and not _fremd(L):   # ein Haus ohne diese Vorlage hatte sie nie; ob es sie hier gab, sagt der Merker (war_da)
+        return []
+    s = 'fehlt' if z is None else z.state
+    return ['Untergrenze des Hausakkus unlesbar (' + e + ': ' + s + ') -- der Plan laesst mehr Strom im Akku als noetig'] if z is None or s in TOT else []
+
+
 @regel('ohmpilot', r'^Ohmpilot-Leistung ')
 def r_ohmpilot(L):   # SYSCHECK_V28
     o = L.z(L.n('heizstab.w'))
@@ -1337,10 +1350,19 @@ def r_wp_taktet(L):   # SYSCHECK_V35, V65
     return []
 
 
+def _sollwerte_gehalten(L):
+    """WERT_WAR_DA_V1: haelt dieser Standort die Sollwerte der Waermepumpe so hoch, dass sie bei Kontakt an kein eigenes Ladeziel erreicht? Dann muss sie laufen. Der Zeuge dafuer
+    ist der Vergleich der Sollwerte; fehlt oder schweigt er, meldet ihn isg_soll."""
+    e = L.n_opt('isg_soll_abweichung')
+    z = L.z(e) if WERT_WAR_DA and e is not None else None
+    return z is not None and z.state in ('on', 'off')
+
+
 @regel('wp_haengt', r'^WP-Sitzung haengt')
 def r_wp_haengt(L):   # SYSCHECK_V36
     if STEHT_SELBST and _fremd(L):   # ohne eigenen Stopp ist 'Kontakt an, Verdichter aus' der Normalfall: sie ist an ihrem Ladeziel. Steht sie zu Unrecht, sagt es waerme_fehlt
-        return []
+        if not _sollwerte_gehalten(L):   # WERT_WAR_DA_V1
+            return []
     s, c = L.z(L.n('wp.sg4')), L.z(L.n('wp.verdichter'))
     if s is None or c is None or s.state != 'on' or c.state != 'off':
         return []
@@ -2186,7 +2208,7 @@ def r_ausfall(L):   # SYSCHECK_V45 (2), V63
 EINGANG_AKKU, EINGANG_NETZ, EINGANG_PV, EINGANG_WALLBOX, EINGANG_PROGNOSE = 'Hausakku', 'Netzzaehler', 'PV-Anlage', 'Wallbox', 'Solar-Prognose'
 EINGANG_AKKU_W = 'Leistung des Hausakkus'
 EINGANG_PREIS = 'Strompreis'
-EINGANG_OHNE_PLAN = ('Pufferspeicher', 'Aussentemperatur')   # ohne einen dieser Werte rechnet der Verteiler keinen neuen Plan
+EINGANG_OHNE_PLAN = ('Pufferspeicher', 'Aussentemperatur')   # gibt es ohne einen dieser Werte keinen neuen Plan, war er die Ursache (den Pufferspeicher ersetzt seit WAERME_WEG_V1 ein Plan ohne die Heizung)
 EINGANG_TEILE = ((EINGANG_NETZ, 'die Steuerung sieht weder Netzbezug noch Einspeisung', ('netz.w',)),
                  (EINGANG_AKKU, 'der Plan rechnet ohne ihn, er regelt sich solange selbst', ('akku.soc',)),
                  (EINGANG_AKKU_W, 'der Verbrauch im Haus ist nicht zu berechnen', ('akku.lade_w', 'akku.entlade_w')),
@@ -2550,8 +2572,11 @@ def r_eingang_tot(L):   # EINGANG_TOT_V1
     ja = {n for n, x in ja.items() if x and (vor[n] or n not in da)}   # dieselbe Ursache, eine Meldung: es bleibt der Text, der zuerst da war
     stumm = any(t.startswith('evcc antwortet nicht') for t, _n in evcc_kanal_texte(L))   # EVCC_KANAL_V1: das sagt schon geraet_zeuge
     ja = ja | {EINGANG_WALLBOX} if stumm else ja
+    heiz = WAERME_WEG_NAMEN if waerme_weg_sagt(L) else ()   # das sagt schon r_waerme_weg
     for g in st['gruppen']:
-        N = g['namen']
+        N = [x for x in g['namen'] if x not in heiz and not (x in WAERME_WEG_MIT and set(heiz) & set(g['namen']))]
+        if not N:
+            continue
         if EINGANG_WALLBOX in ja and _eingang_mit_evcc(L, g, st['evcc_tot']):   # EVCC_EINMAL_V1: das sagt schon 'evcc antwortet nicht'; bleibt der Wert weg, wenn evcc wieder da ist, kommt er dann
             continue
         if any(x in kein for x in N) or set(N) <= ja:   # das sagt schon 'Kein Plan'
@@ -2597,6 +2622,23 @@ AKKU_BLIND_MERKER, AKKU_BLIND_MIN = 'akku_blind', 45   # Feld im Stand; so lange
 AKKU_BLIND_TAGE, AKKU_BLIND_NACHT_S = 14, 14400   # so lange gilt eine gesehene Schlafnacht; so lange am Stueck weg ist eine
 
 
+TAKT_LUECKE_S = 900   # UHR_GESTELLT_V1: so viel zaehlt ein Takt hoechstens (der Waechter laeuft alle paar Minuten)
+
+
+def merker_weiter(alt, jetzt):
+    """UHR_GESTELLT_V1 (31.12.2026): der Merker alt ({'seit': ...}) in diesem Takt. Wie lange er gilt (dauer, s), wird aus den Takten gezaehlt, nicht aus seit: Wird die Uhr
+    zurueckgestellt, laege seit in der Zukunft, und die Meldung kaeme erst, wenn die Uhr dort ankommt; springt sie vor, kaeme sie sofort."""
+    d, um = 0 if alt.get('dauer') == 0 else _eingang_zahl(alt.get('dauer')), _eingang_zahl(alt.get('um'))   # 0 gilt: sonst zaehlte der zweite Takt wieder nach der Uhr
+    d = max(0, jetzt - alt['seit']) if d is None or um is None else d + min(max(jetzt - um, 0), TAKT_LUECKE_S)
+    return dict(alt, dauer=d, um=jetzt)
+
+
+def merker_beginn(m):
+    """UHR_GESTELLT_V1: der Beginn, wie ihn die Uhr von heute nennt"""
+    b = m['um'] - m['dauer']
+    return b if b < m['seit'] - 1 else m['seit']
+
+
 def akku_blind_stand(L):
     """der Merker dieses Takts (einmal gerechnet) oder None: seit wann der Plan ohne den Ladestand rechnet; schlaf = der Wechselrichter ging mit der Sonne schlafen, das gilt bis zum
     Morgen, auch wenn er nachts kurz antwortet; blind = jetzt. Ohne frischen, fehlerfreien Plan bleibt, was war (dann spricht 'Kein Plan')"""
@@ -2604,8 +2646,8 @@ def akku_blind_stand(L):
         return L._c[AKKU_BLIND_MERKER]
     alt = L.vorher.get(AKKU_BLIND_MERKER)
     gew = _eingang_zahl(alt.get('gewohnt')) if isinstance(alt, dict) else None   # wann er zuletzt ueber Nacht schlief, ohne dass die PV mit verstummte: einmal gemeldet, dann bekannt
-    gew = gew if gew and 0 <= L.jetzt - gew <= 86400 * AKKU_BLIND_TAGE else None
-    alt = dict(alt) if isinstance(alt, dict) and _eingang_zahl(alt.get('seit')) and alt['seit'] <= L.jetzt else None
+    gew = min(gew, L.jetzt) if gew and L.jetzt - gew <= 86400 * AKKU_BLIND_TAGE else None   # UHR_GESTELLT_V1
+    alt = merker_weiter(alt, L.jetzt) if isinstance(alt, dict) and _eingang_zahl(alt.get('seit')) else None   # UHR_ZURUECK
     v = L.z(L.n_opt('aus.verteiler'))
     if v is not None and v.state not in TOT and L.min_seit(v.last_updated) <= S['lxc_max_min'] and js(v.attributes.get('status')).startswith('OK'):
         hell, _auf, ab = _eingang_sonne(L)
@@ -2618,12 +2660,12 @@ def akku_blind_stand(L):
                 mit = _eingang_an(L) and not SCHLAF_MIT_PV or bool(P) and all(z is None or z.state in TOT or gew and abs(_eingang_w(z) or 0) <= EINGANG_PV_KLEIN_W for z in P)   # nur, wenn die PV mit ihm verstummt ist oder er das schon einmal tat
                 abends = EINGANG_DAEMMERUNG_S[0] <= d <= EINGANG_DAEMMERUNG_S[1]
                 nachts = _eingang_nachts(L, L.jetzt)   # SCHLAF_SPAET_V1
-                alt = {'seit': L.jetzt, 'schlaf': bool(mit and (abends or gew and nachts)), 'abends': abends or nachts}
+                alt = {'seit': L.jetzt, 'dauer': 0, 'um': L.jetzt, 'schlaf': bool(mit and (abends or gew and nachts)), 'abends': abends or nachts}
             alt['blind'] = True
             alt['mehrere'] = 'des Hausakkus' not in js(v.attributes['akku_blind'])
             alt['schlaf'] = bool(alt.get('schlaf') and nacht)   # am hellen Tag noch weg: kein Schlaf, auch in der naechsten Nacht nicht
         elif alt is not None:
-            if alt.get('abends') and nacht and L.jetzt - alt['seit'] >= AKKU_BLIND_NACHT_S and alt.get('blind'):
+            if alt.get('abends') and nacht and alt['dauer'] >= AKKU_BLIND_NACHT_S and alt.get('blind'):
                 gew = L.jetzt
             alt = dict(alt, blind=False) if alt.get('schlaf') and nacht else None
     if alt is not None:
@@ -2640,7 +2682,7 @@ def akku_blind_stand(L):
 @regel('akku_blind', r'^(Der|Ein) Hausakku meldet keinen Ladestand')
 def r_akku_blind(L):   # AKKU_BLIND_MELDEN_V1
     st = akku_blind_stand(L) if AKKU_BLIND_MELDEN else None
-    if not st or not st.get('blind') or (L.jetzt - st['seit']) / 60 < AKKU_BLIND_MIN:
+    if not st or not st.get('blind') or st['dauer'] / 60 < AKKU_BLIND_MIN:
         return []
     hell = _eingang_sonne(L)[0]
     if st.get('schlaf') and (hell is None or hell <= EINGANG_HELL_MIN):
@@ -2655,8 +2697,58 @@ def r_akku_blind(L):   # AKKU_BLIND_MELDEN_V1
     if w is not None and 0 <= w <= 100 and _eingang_zahl(st.get('platz')) and (v is None or ts(v.last_updated, 0) <= st['platz'] + 600):
         return []   # er ist wieder da, der Plan ist noch von vorher
     mehrere = st.get('mehrere')
-    t = ('Ein' if mehrere else 'Der') + ' Hausakku meldet keinen Ladestand seit ' + _eingang_uhr(st['seit']) + ' -- der Plan rechnet ohne ihn, er regelt sich solange selbst'
+    t = ('Ein' if mehrere else 'Der') + ' Hausakku meldet keinen Ladestand seit ' + _eingang_uhr(merker_beginn(st)) + ' -- der Plan rechnet ohne ihn, er regelt sich solange selbst'
     return [_eingang_satz(L, t, quellen_von(L, k) if k and (w is None or not 0 <= w <= 100) else [])]
+
+
+# WAERME_WEG_MELDEN_V1 (31.12.2026, Paket 72): seit WAERME_WEG_V1 (Verteiler) gibt es ohne die Werte der Heizung einen Plan fuer das uebrige Haus; damit faellt mit 'Kein Plan' die
+# Meldung weg, dass die Waermepumpe ohne Auftrag ist. Zeuge ist der Plan selbst: sein Attribut waerme_weg.
+WAERME_WEG_MELDEN = True          # Rueckweg: sed -i 's/^WAERME_WEG_MELDEN = True/WAERME_WEG_MELDEN = False/' motor/waechter.py
+WAERME_WEG_MERKER, WAERME_WEG_MIN = 'waerme_weg', 45   # Feld im Stand; so lange (drei Plaene) duerfen sie fehlen
+WAERME_WEG_NAMEN = frozenset(('Pufferspeicher', 'Waermepumpe'))   # dieselbe Ursache in r_eingang_tot
+WAERME_WEG_MIT = frozenset(('Warmwasserspeicher', 'Aussentemperatur', 'Raumthermometer'))   # misst die Waermepumpe oft mit: fallen sie zugleich mit ihr aus, ist es eine Ursache
+
+
+def waerme_weg_stand(L):
+    """der Merker dieses Takts (einmal gerechnet) oder None: seit wann der Plan ohne die Heizung rechnet und welcher Wert fehlt. Ohne frischen, fehlerfreien Plan bleibt, was war"""
+    if WAERME_WEG_MERKER in L._c:
+        return L._c[WAERME_WEG_MERKER]
+    alt = L.vorher.get(WAERME_WEG_MERKER)
+    alt = merker_weiter(alt, L.jetzt) if isinstance(alt, dict) and _eingang_zahl(alt.get('seit')) else None   # liegt der Beginn in der Zukunft, geht die Uhr gerade nach: er bleibt stehen
+    v = L.z(L.n_opt('aus.verteiler'))
+    if v is not None and v.state not in TOT and L.min_seit(v.last_updated) <= S['lxc_max_min'] and js(v.attributes.get('status')).startswith('OK'):
+        if v.attributes.get('waerme_weg'):
+            was = js(v.attributes.get('waerme_weg_grund')).split(': ')
+            alt = dict(alt or {'seit': L.jetzt, 'dauer': 0, 'um': L.jetzt}, was=was[0][:60] if len(was) > 1 else '')
+        else:
+            alt = None
+    L._c[WAERME_WEG_MERKER] = alt
+    return alt
+
+
+def waerme_weg_sagt(L):
+    """True, wenn r_waerme_weg in diesem Takt spricht: nicht ohne Plan (das sagt 'Kein Plan') und nicht, wenn 'Keine Werte' sie schon mit anderen Geraeten zusammen nennt. Hat sie
+    gesprochen, bleibt es dabei; 'Keine Werte' nennt dann nur die uebrigen"""
+    st = waerme_weg_stand(L) if WAERME_WEG_MELDEN else None
+    if not st or st['dauer'] / 60 < WAERME_WEG_MIN or _kein_plan(L):
+        return False
+    if any(isinstance(t, str) and t.startswith('Die Heizung fehlt im Plan') for t in L.vorher_liste('befunde')):
+        return True
+    return not (_eingang_an(L) and any(WAERME_WEG_NAMEN & set(g['namen']) and not WAERME_WEG_NAMEN >= set(g['namen']) for g in eingang_stand(L)['gruppen']))
+
+
+@regel('waerme_weg', r'^Die Heizung fehlt im Plan seit ')
+def r_waerme_weg(L):   # WAERME_WEG_MELDEN_V1
+    if not waerme_weg_sagt(L):
+        return []
+    st = waerme_weg_stand(L)
+    a, was = 'Die Heizung fehlt im Plan seit ' + _eingang_uhr(merker_beginn(st)), js(st.get('was'))
+    b = ' -- ihre Werte kommen nicht an, das uebrige Haus wird weiter geplant'
+    wp = [g for g in L.extra.get('geraete') or [] if isinstance(g, dict) and g.get('stellweg') == 'sg_ready']
+    if any(g.get('scharf') is True for g in wp):   # zeigt die App nur an, laeuft sie wie immer
+        b += '; die Waermepumpe startet solange nur bei Einspeisung'
+    t = a + (' (' + was + ')' if was else '') + b
+    return [t if len(t) <= 220 else a + b]
 
 
 # STEHT_V1 (23.12.2026, Gesamtpruefung L2): ein Messwert, der seit Stunden steht, ohne dass Home Assistant ihn als tot fuehrt. "Alt" heisst nicht "tot": viele Integrationen melden nur
@@ -3463,6 +3555,7 @@ VORGABE_FEHLT_LUECKE_MIN = 12   # so lange zaehlt die letzte Auskunft weiter (ei
 SPERRE_WP_KAPUTT = 'Die Waermepumpe ist angehalten: '
 NICHT_IM_NOT_AUS = ('sg_ready', 'heizkurve', 'heizkurve_ng')   # wie motor.py NICHT_IM_NOT_AUS_FEST (der Selbsttest vergleicht)
 VORGABE_FEHLT_NAMEN = {'sg_ready': 'Waermepumpe', 'hausakku': 'Hausakku', 'evcc_rahmen': 'Autoladen', 'heizkurve': 'Heizkurve'}
+VORGABE_HEIZUNG = r'^Stellweg \S+ meldet FEHLER: Werte der Heizung fehlen'
 VORGABE_FEHLT_GRUND = (   # was der Treiber in seinen Kanal schreibt (basis/treiber.py absicht_lesen, soll_aus_absicht) -> (betrifft es den ganzen Plan, Klartext); None = gewollt oder anderswo gemeldet
     (r"^Not-Aus|NICHT SCHARF|zu gro\S+ f\S+r die Absicht|meldet AUS\b", None),
     (r'^(?:keine Absicht|Absicht ist kein|Absicht ohne)', (True, 'die Datei mit dem Plan fehlt oder ist unlesbar')),
@@ -3470,6 +3563,7 @@ VORGABE_FEHLT_GRUND = (   # was der Treiber in seinen Kanal schreibt (basis/trei
     (r'^Absicht alt', (True, 'der gespeicherte Plan ist zu alt')),
     (r'^Absicht-Zeitstempel', (True, 'der Plan traegt eine falsche Uhrzeit')),
     (r'^(?:Plan der )?Absicht meldet (?:FEHLER: )?(.*)', (True, 'der Plan meldet ')),
+    (VORGABE_HEIZUNG, None),   # WAERME_WEG_MELDEN_V1: das sagt r_waerme_weg
     (r'^Stellweg \S+ meldet (?:FEHLER: )?(?:Geraet: )?(.*)', (False, 'der Plan konnte das nicht rechnen: ')),
     (r'^Stellweg \S+ fehlt in der Absicht', (False, 'nicht im Plan enthalten, bitte die Angaben dazu pruefen')),
     (r'^keine Zeile fuer jetzt', (False, 'der Plan sagt fuer jetzt nichts')),
@@ -3494,7 +3588,7 @@ def _vorgabe_kanal(k, sw, jetzt):
         return False
     else:
         grund = js(so.get('grund'))
-    m, x = next((m, x) for m, x in ((re.search(r_, grund), x_) for r_, x_ in VORGABE_FEHLT_GRUND) if m)
+    m, x = next((m, x) for m, x in ((re.search(r_, grund), x_) for r_, x_ in VORGABE_FEHLT_GRUND if WAERME_WEG_MELDEN or r_ != VORGABE_HEIZUNG) if m)
     return False if x is None else (x[0], (x[1] + (m.group(1) if m.groups() else ''))[:90])
 
 
@@ -4820,7 +4914,7 @@ def h_kern(L):   # SYSCHECK_V35 (2), V16
     an = L.z(L.n_opt('anlauf'))
     ah = ii((L.jetzt - ts(an.last_changed, 0)) / 3600) if an is not None else 9999
     if mo is None:
-        return ['Kern: ' + e + ' fehlt seit dem Neustart vor ' + js(ah) + ' h -- modell.py (Cron 25 9) laeuft nicht'] if ah > S['modell_max_std'] else []
+        return ['Kern: ' + e + ' fehlt' + (' seit dem Neustart vor ' + js(ah) + ' h' if an is not None else '') + ' -- modell.py (Cron 25 9) laeuft nicht'] if ah > S['modell_max_std'] else []
     out = []
     t = ts(mo.attributes.get('stand'), 0)
     if t == 0:
@@ -4838,6 +4932,16 @@ def h_kern(L):   # SYSCHECK_V35 (2), V16
     if v is None or 'MODELL_V' not in js(v):
         out.append('Kern: fremde Version ' + js(v) + ' (FAMILIE, 7.7)')
     return out
+
+
+KERN_SPERREN_MIN = 2   # KERN_FREI_V1: einmal gesperrt heilt von selbst (die App versucht es nach Stunden wieder); beim zweiten Mal in Folge heilt es nicht
+
+
+@hinweis('h_kern_gesperrt', r'^Lernteil gesperrt: ')
+def h_kern_gesperrt(L):   # KERN_FREI_V1: der Lernteil der App ruht, und auch der neue Versuch ist gescheitert
+    k = L.extra.get('kern_lage')
+    n = ii(k.get('sperren'), 0) if isinstance(k, dict) else 0
+    return ['Lernteil gesperrt: ' + js(n) + ' Mal in Folge, zuletzt: ' + js(k.get('gesperrt') or 'inzwischen wieder frei')[:160]] if n >= KERN_SPERREN_MIN else []
 
 
 @hinweis('h_verteiler_akku', r'^Verteiler-Akku im Rueckfall: ', r'^Was die App ueber den Hausakku gelernt hat, ist ')
@@ -5206,7 +5310,7 @@ OHNE_RECHNER = True   # OHNE_RECHNER_V1 (WAECHTER_V13). Rueckweg: sed -i 's/^OHN
 # gelernter Wert noch fehlen (der Plan rechnet dann richtig mit seinen Vorgaben), oder die nur dem Entwickler etwas sagen.
 FREMD_KLAR = True   # Rueckweg: sed -i 's/^FREMD_KLAR = True/FREMD_KLAR = False/' motor/waechter.py
 FREMD_KLAR_STILL = ('h_text_leck',)   # h_verteiler_akku, h_verteiler_rueckfall und h_lastprofil nennen dort nur echte Ausfaelle
-OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_wp', 'wunsch_eta',
+OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_haus', 'floor_wp', 'wunsch_eta',
                       'h_3em', 'h_kaelte_voraus', 'h_kern', 'h_lauf_protokoll', 'h_prognose_quelle')
 OHNE_RECHNER_GRUND = 'ohne Rechner: der Erzeuger dieser Gr\u00f6\u00dfe l\u00e4uft nur auf dem Rechner bzw. in den HA-Paketen des Referenzstandorts'
 MELDER_WER = ('rechner', 'integration', 'unbekannt')
@@ -5254,6 +5358,45 @@ def still_ohne_rechner(L, k):
     return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and (k in OHNE_RECHNER_STILL or FREMD_KLAR and k in FREMD_KLAR_STILL)
 
 
+WERT_WAR_DA = True   # WERT_WAR_DA_V1 (30.12.2026). Rueckweg: sed -i 's/^WERT_WAR_DA = True/WERT_WAR_DA = False/' motor/waechter.py
+# Diese Regeln schwiegen, sobald die App meldet: an einem Haus, das den Wert nie hatte, meldeten sie nur sein Fehlen. Mit dem Umzug des ersten Standorts in die App schwiegen
+# sie auch dort, wo es den Wert gibt -- faellt er aus, erfuhr es niemand. Nicht wer meldet, entscheidet: Eine Regel spricht, wenn sie an diesem Haus schon einmal
+# zufrieden war (Merker war_da im Stand), hoechstens WAR_DA_S lang nach dem letzten guten Wert. Nie da gewesen: still wie bisher.
+# Schluessel -> (Rolle, an der der Wert haengt; Muster der Saetze, die einen Ausfall nennen, oder None = alle Saetze der Regel).
+# kennlinie haengt am Deckel-Zeugen: Die Felder stehen in jedem Haus im Plan, gelesen werden sie nur dort, wo es ihn gibt.
+# Still bleiben wp_aufnahme, b2_quelle, h_3em, h_kaelte_voraus, h_lauf_protokoll, h_prognose_quelle: Ihr Ausfall aendert keinen Plan und keinen Schaltbefehl.
+WAR_DA = {'faktor': ('pv.faktor_7t', None), 'pv_guete': ('regler.pv_guete_p25', None), 'wp_bedarf': ('wp.bedarf_heute_kwh', None), 'deckel_zeuge': ('aus.deckel_zeuge', None),
+          'kennlinie': ('aus.deckel_zeuge', None), 'floor_wp': ('akku.floor_wp', None), 'floor_haus': ('akku.floor_effektiv', None),
+          'wunsch_eta': ('regler.heizkurve_haus_wunsch', None), 'h_kern': ('aus.modell', re.compile(r'Kern(: \S+ (fehlt|ohne Zeitstempel)| still seit)'))}
+WAR_DA_S = 30 * 86400
+WAR_DA_AB_S = {'h_kern': 86400}   # erst so lange nach dem letzten guten Takt: der Kern lernt einmal am Tag. Ein Neustart, ein ausgefallener Takt oder ein verpasster Lauf (die App war gerade aus)
+# heilt mit dem naechsten von selbst; ohne diese Frist stuende bis dahin fast einen Tag lang etwas Gelbes, gegen das niemand etwas tun kann
+WAR_DA_MERKER = 'war_da'   # Feld im Stand: {Regel: Zeit des letzten guten Werts}
+
+
+def war_da(L, k, f):
+    """WERT_WAR_DA_V1 -> {'texte', 'np'}, wenn Regel/Hinweis k hier spricht (auch: ist zufrieden), sonst None (still wie bisher). Merkt sich in L.war_da, wann sie zuletzt zufrieden war"""
+    if not (WERT_WAR_DA and k in WAR_DA):
+        return None
+    rolle, muster = WAR_DA[k]
+    alt = L.vorher.get(WAR_DA_MERKER)
+    zuletzt = fl(alt.get(k), 0) if isinstance(alt, dict) else 0
+    war = zuletzt > 0 and L.jetzt - zuletzt <= WAR_DA_S   # liegt er in der Zukunft, geht die Uhr gerade nach: er bleibt stehen, bis sie wieder stimmt
+    try:
+        t = [_ohne_verweis(L, js(x)) for x in f(L)]
+        t = [x for x in t if muster is None or muster.match(x)]
+        if not t and L.s(L.n(rolle)) not in TOT:
+            zuletzt, war = L.jetzt, True
+        erg = {'texte': t if k not in WAR_DA_AB_S or L.jetzt - zuletzt >= WAR_DA_AB_S[k] else [], 'np': None} if war else None
+    except NichtDa:
+        erg = None
+    except Exception as e:
+        erg = {'texte': [], 'np': 'Fehler: %s: %s' % (type(e).__name__, str(e)[:120])} if war else None
+    if zuletzt > 0:   # auch, wenn sie laengst schweigt: springt die Uhr nur fuer einen Takt weit vor, spricht sie danach wieder
+        L.war_da[k] = zuletzt
+    return erg
+
+
 VERWEIS_RE = re.compile(r' ?\(Div\. [0-9/]+\)')
 
 
@@ -5270,8 +5413,9 @@ def rechne(L):
         if YAML_ABBAU and k in ABGEBAUT:   # YAML_ABBAU_V1: die alte HA-Logik ist weg -- still, nie gelesen
             erg[k] = {'texte': [], 'np': None}
             continue
-        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1: Erzeuger nur auf dem Rechner -- nicht pruefbar mit Grund, nie gelesen
-            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}
+        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1: Erzeuger nur auf dem Rechner -- nicht pruefbar mit Grund
+            erg[k] = war_da(L, k, f) or {'texte': [], 'np': OHNE_RECHNER_GRUND}
+            L.bisher += erg[k]['texte'] if k not in NACH_V68 else []
             continue
         try:
             erg[k] = {'texte': [_ohne_verweis(L, js(t)) for t in f(L)], 'np': None}
@@ -5296,9 +5440,12 @@ def rechne_hinweise(L, befunde=None):
     for k, f, _ in HINWEISE:
         if still or (YAML_ABBAU and k in ABGEBAUT):   # YAML_ABBAU_V1
             erg[k] = {'texte': [], 'np': None}
+            alt = fl((L.vorher.get(WAR_DA_MERKER) or {}).get(k), 0) if WERT_WAR_DA and isinstance(L.vorher.get(WAR_DA_MERKER), dict) else 0
+            if alt > 0:   # im Anlauf wird nichts gefragt, vergessen wird auch nichts
+                L.war_da[k] = alt
             continue
         if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1
-            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}
+            erg[k] = war_da(L, k, f) or {'texte': [], 'np': OHNE_RECHNER_GRUND}
             continue
         try:
             erg[k] = {'texte': [_ohne_verweis(L, js(t)) for t in f(L)], 'np': None}
@@ -5377,6 +5524,8 @@ def stand_rechnen(L, erg, herb):
             fehler.append('netz_ok_zuletzt: %s' % type(e).__name__)
     st_ = {'befunde': bef, 'hinweise': hin, 'befund_merk': merk, 'befund_reif': reif, 'befund_neu': neu, 'luefter_soll_seit': lss,
            'netz_ok_zuletzt': noz, 'letzter_start': L.vorher.get('letzter_start') or 'unbekannt', 'isg_entry': L.extra.get('isg_entry'), 'fehler': fehler}
+    if L.war_da:   # WERT_WAR_DA_V1: nur, wo es solche Werte gibt
+        st_[WAR_DA_MERKER] = dict(L.war_da)
     if _eingang_an(L):   # EINGANG_TOT_V1
         try:
             st_[EINGANG_MERKER] = eingang_stand(L)
@@ -5398,6 +5547,15 @@ def stand_rechnen(L, erg, herb):
                 fehler.append('%s: %s' % (AKKU_BLIND_MERKER, type(e).__name__))
         if ab_ is not None:
             st_[AKKU_BLIND_MERKER] = ab_
+    if WAERME_WEG_MELDEN:   # WAERME_WEG_MELDEN_V1
+        try:
+            ww_ = waerme_weg_stand(L)
+        except Exception as e:
+            ww_ = L.vorher.get(WAERME_WEG_MERKER)
+            if not isinstance(e, NichtDa):
+                fehler.append('%s: %s' % (WAERME_WEG_MERKER, type(e).__name__))
+        if ww_ is not None:
+            st_[WAERME_WEG_MERKER] = ww_
     if _fremd(L):   # FREMD_KLAR_V1
         try:
             st_[ERSTER_PLAN] = erster_plan_stand(L)
@@ -5718,6 +5876,19 @@ def plan_lage_app(home, jetzt):
     return None
 
 
+KERN_LAGE_MAX_S = 7200   # start.py schreibt die Datei alle fuenf Minuten, auch waehrend einer Sperre; ist sie aelter, laeuft dort kein Lernteil mehr
+
+
+def kern_lage_app(home, jetzt):
+    """KERN_FREI_V1: {gesperrt, sperren} des Lernteils aus start.py /data/kern_status.json, sonst None (auf dem Rechner gibt es die Datei nicht). Wirft nie."""
+    try:
+        with open(os.path.join(home, 'kern_status.json'), encoding='utf-8') as f:
+            d = json.loads(f.read(262144))
+        return {'gesperrt': d.get('gesperrt'), 'sperren': int(d['sperren'])} if d.get('fassung') == 'KERN_STATUS_V1' and jetzt - ts(d.get('stand'), 0) <= KERN_LAGE_MAX_S else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def namen_lesen(pfad=None):
     """-> (Tabelle, Fehler oder None). Fehlt sie: leere Tabelle (alle Namen 'nicht da'), Fehler genannt."""
     p = pfad or os.path.join(os.path.dirname(os.path.abspath(__file__)), NAMEN_DATEI)
@@ -5917,6 +6088,9 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     pl_ = plan_lage_app(home, jetzt)
     if pl_:
         ex_['plan_lage'] = pl_   # PLAN_LAGE_V1
+    kl_ = kern_lage_app(home, jetzt)
+    if kl_:
+        ex_['kern_lage'] = kl_   # KERN_FREI_V1
     if WAERME_FEHLT:
         wf_ = waerme_fehlt_haus(katalog, next((g_ for g_ in ge_ or [] if g_.get('stellweg') == 'sg_ready'), None), lambda: L0.s(L0.n_opt('regler.wp_puffer_ziel_temp')))
         if wf_ is not None:
@@ -6383,6 +6557,27 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("        if pe_:\n", "        if False:\n", 'PV_ERSTER_WERT_V1: der Merker fehlt im Stand'),
     ("VERWEIS_RE.sub('', t) if _fremd(L) else t", "t", 'FREMD_KLAR P1-C15: interne Nummern'),
     ("/ 60 < AKKU_BLIND_MIN:", "/ 60 < 0:", 'AKKU_BLIND_MELDEN_V1: jeder Neustart meldet'),
+    ("/ 60 < WAERME_WEG_MIN or", "/ 60 < 0 or", 'WAERME_WEG_MELDEN_V1: jeder Neustart meldet'),
+    ("< WAERME_WEG_MIN or _kein_plan(L):", "< WAERME_WEG_MIN:", 'WAERME_WEG_MELDEN_V1: doppelt mit Kein Plan'),
+    ("    st = waerme_weg_stand(L) if WAERME_WEG_MELDEN else None", "    st = None", 'WAERME_WEG_MELDEN_V1: stumm'),
+    ("alt = dict(alt or {'seit': L.jetzt, 'dauer': 0, 'um': L.jetzt}, was=", "alt = dict({'seit': L.jetzt, 'dauer': 0, 'um': L.jetzt}, was=", 'WAERME_WEG_MELDEN_V1: die Uhr faengt mit jedem Plan neu an'),
+    (" else d + min(max(jetzt - um, 0), TAKT_LUECKE_S)\n", " else jetzt - alt['seit']\n", 'UHR_GESTELLT_V1: nach dem Zurueckstellen der Uhr schweigt die Meldung, bis die Uhr den Beginn einholt'),
+    ("0 if alt.get('dauer') == 0 else _eingang_zahl(alt.get('dauer'))", "_eingang_zahl(alt.get('dauer'))", 'UHR_GESTELLT_V1: gleich nach dem ersten Takt gestellt, zaehlt wieder die Uhr'),
+    ("min(max(jetzt - um, 0), TAKT_LUECKE_S)", "max(jetzt - um, 0)", 'UHR_GESTELLT_V1: springt die Uhr vor, kommt die Meldung sofort'),
+    ("    return b if b < m['seit'] - 1 else m['seit']", "    return m['seit']", 'UHR_GESTELLT_V1: fehlt seit einer Zeit, die erst kommt'),
+    (" and not (x in WAERME_WEG_MIT and set(heiz) & set(g['namen']))]", "]", 'WAERME_WEG_MELDEN_V1: die ganze Waermepumpe weg, zwei Meldungen'),
+    (" and set(heiz) & set(g['namen']))]", " and heiz)]", 'WAERME_WEG_MELDEN_V1: ein eigener Ausfall der Aussentemperatur bleibt stumm'),
+    ("        else:\n            alt = None\n    L._c[WAERME_WEG_MERKER]", "    L._c[WAERME_WEG_MERKER]", 'WAERME_WEG_MELDEN_V1: keine Entwarnung'),
+    ("    heiz = WAERME_WEG_NAMEN if waerme_weg_sagt(L) else ()", "    heiz = ()", 'WAERME_WEG_MELDEN_V1: doppelt mit Keine Werte'),
+    ("        N = [x for x in g['namen'] if x not in heiz and not (", "        N = [x for x in g['namen'] if not (", 'WAERME_WEG_MELDEN_V1: Heizung und Hausakku zugleich, die Heizung zweimal genannt'),
+    ("    if any(isinstance(t, str) and t.startswith('Die Heizung fehlt im Plan') for t in L.vorher_liste('befunde')):\n        return True\n", "", 'WAERME_WEG_MELDEN_V1: die Meldung wechselt mitten im Ausfall den Text'),
+    ("_eingang_zahl(alt.get('seit')) else None   # liegt der Beginn", "_eingang_zahl(alt.get('seit')) and alt['seit'] <= L.jetzt else None   # liegt der Beginn", 'WAERME_WEG_MELDEN_V1: nach einem Uhrsprung ein Beginn vor vierzig Tagen'),
+    ("_eingang_zahl(alt.get('seit')) else None   # UHR_ZURUECK", "_eingang_zahl(alt.get('seit')) and alt['seit'] <= L.jetzt else None   # UHR_ZURUECK", 'AKKU_BLIND: nach einem Uhrsprung ein Beginn vor vierzig Tagen'),
+    (" if WAERME_WEG_MELDEN or r_ != VORGABE_HEIZUNG) if m)", ") if m)", 'WAERME_WEG_MELDEN_V1: der Rueckweg laesst die fehlende Vorgabe unerwaehnt'),
+    ("and not WAERME_WEG_NAMEN >= set(g['namen'])", "and False", 'WAERME_WEG_MELDEN_V1: eine Ursache, zwei Meldungen'),
+    ("    if any(g.get('scharf') is True for g in wp):", "    if wp:", 'WAERME_WEG_MELDEN_V1: behauptet Schalten, wo die App nur zeigt'),
+    ("    (VORGABE_HEIZUNG, None),", "", 'WAERME_WEG_MELDEN_V1: doppelt mit Ohne gueltigen Auftrag'),
+    ("            st_[WAERME_WEG_MERKER] = ww_\n", "            pass\n", 'WAERME_WEG_MELDEN_V1: der Merker fehlt im Stand'),
     ("if st.get('schlaf') and (hell is None or hell <= EINGANG_HELL_MIN):", "if False:", 'AKKU_BLIND_MELDEN_V1: der Schlaf meldet jede Nacht'),
     ("blind=False) if alt.get('schlaf') and nacht else None", "blind=False) if False else None", 'AKKU_BLIND_MELDEN_V1: kurz wach'),
     ("mit = _eingang_an(L) and not SCHLAF_MIT_PV or bool(P) and all(", "mit = True or all(", 'AKKU_BLIND_MELDEN_V1: Ausfall am Abend verschwiegen'),
@@ -6517,6 +6712,32 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("    return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and (k in OHNE", "    return OHNE_RECHNER and (k in OHNE", 'V13: nur ohne Rechner still'),
     ("    return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and (k in OHNE", "    return False and (k in OHNE", 'V13: ohne Rechner schweigt die Liste'),
     ("        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1\n", "        if False:   # OHNE_RECHNER_V1\n", 'V13: Hinweise der Liste still'),
+    ("            erg[k] = war_da(L, k, f) or {'texte': [], 'np': OHNE_RECHNER_GRUND}\n            L.bisher", "            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}\n            L.bisher", 'WERT_WAR_DA_V1: Regeln schweigen, sobald die App meldet'),
+    ("            erg[k] = war_da(L, k, f) or {'texte': [], 'np': OHNE_RECHNER_GRUND}\n            continue", "            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}\n            continue", 'WERT_WAR_DA_V1: Hinweise schweigen, sobald die App meldet'),
+    ("war = zuletzt > 0 and L.jetzt - zuletzt <= WAR_DA_S", "war = True", 'WERT_WAR_DA_V1: meldet, was es nie gab'),
+    ("war = zuletzt > 0 and L.jetzt - zuletzt <= WAR_DA_S", "war = zuletzt > 0", 'WERT_WAR_DA_V1: meldet Abgeschafftes fuer immer'),
+    ("L.jetzt - zuletzt <= WAR_DA_S", "L.jetzt - zuletzt < WAR_DA_S", 'WERT_WAR_DA_V1: Grenze ausgeschlossen'),
+    ("zuletzt = fl(alt.get(k), 0) if isinstance(alt, dict) else 0", "zuletzt = min(L.jetzt, fl(alt.get(k), 0)) if isinstance(alt, dict) else 0", 'WERT_WAR_DA_V1: die Uhr geht zurueck und wieder vor, danach schweigt die Regel'),
+    ("t if k not in WAR_DA_AB_S or L.jetzt - zuletzt >= WAR_DA_AB_S[k] else []", "t", 'WERT_WAR_DA_V1: nach jedem Neustart und jedem verpassten Lauf einen Tag gelb'),
+    ("L.jetzt - zuletzt >= WAR_DA_AB_S[k]", "False", 'WERT_WAR_DA_V1: dass der Kern nicht mehr lernt, sagt niemand'),
+    ("    if not WERT_WAR_DA or e is None or L.u63()[0]:", "    if e is None or L.u63()[0]:", 'WERT_WAR_DA_V1: der Rueckweg laesst eine Regel stehen'),
+    ("' h' if an is not None else '')", "' h' if True else '')", 'WERT_WAR_DA_V1: ein Neustart vor 9999 Stunden'),
+    ("            zuletzt, war = L.jetzt, True", "            war = True", 'WERT_WAR_DA_V1: merkt sich keinen guten Wert'),
+    ("            if alt > 0:   # im Anlauf", "            if False:   # im Anlauf", 'WERT_WAR_DA_V1: jeder Neustart von Home Assistant loescht den Merker'),
+    ("    if zuletzt > 0:   # auch", "    if war:   # auch", 'WERT_WAR_DA_V1: springt die Uhr fuer einen Takt weit vor, schweigt die Regel danach fuer immer'),
+    ("        L.war_da[k] = zuletzt", "        L.war_da[k] = L.jetzt", 'WERT_WAR_DA_V1: der Merker laeuft mit, solange nichts kommt'),
+    ("        t = [x for x in t if muster is None or muster.match(x)]\n", "", 'WERT_WAR_DA_V1: ein Lernwert zum Nachsehen gilt als Ausfall'),
+    ("        st_[WAR_DA_MERKER] = dict(L.war_da)", "        pass", 'WERT_WAR_DA_V1: der Merker steht nicht im Stand'),
+    ("        if not _sollwerte_gehalten(L):   # WERT_WAR_DA_V1", "        if True:   # WERT_WAR_DA_V1", 'WERT_WAR_DA_V1: eine haengende Waermepumpe faellt niemandem auf'),
+    ("z is not None and z.state in ('on', 'off')\n\n\n@regel('wp_haengt'", "True\n\n\n@regel('wp_haengt'", 'WERT_WAR_DA_V1: eine satte Waermepumpe haengt'),
+    ("    if z is None and not _fremd(L):   # ein Haus", "    if False:   # ein Haus", 'WERT_WAR_DA_V1: meldet eine Vorlage, die es nie gab'),
+    ("if z is None or s in TOT else []", "if s in TOT else []", 'WERT_WAR_DA_V1: eine verschwundene Untergrenze faellt niemandem auf'),
+    ("if not WERT_WAR_DA or e is None or L.u63()[0]:\n        return []\n    z = L.z(e)", "if not WERT_WAR_DA or e is None:\n        return []\n    z = L.z(e)", 'WERT_WAR_DA_V1: Untergrenze ohne Hausakku'),
+    ("if n >= KERN_SPERREN_MIN else []", "if n > KERN_SPERREN_MIN else []", 'KERN_FREI_V1: Grenze ausgeschlossen'),
+    ("KERN_SPERREN_MIN = 2 ", "KERN_SPERREN_MIN = 1 ", 'KERN_FREI_V1: meldet, was von selbst heilt'),
+    ("jetzt - ts(d.get('stand'), 0) <= KERN_LAGE_MAX_S", "True", 'KERN_FREI_V1: eine Datei vom Vormonat sagt, der Lernteil sei gesperrt'),
+    ("KERN_LAGE_MAX_S = 7200", "KERN_LAGE_MAX_S = 600", 'KERN_FREI_V1: haelt ein langer Lauf die Datei auf, verschwindet die Meldung'),
+    ("        ex_['kern_lage'] = kl_ ", "        pass ", 'KERN_FREI_V1: der Lauf liest die Lage des Lernteils nicht'),
     ("    if r == 'ja':\n        return 'rechner'", "    if r != 'nein':\n        return 'rechner'", 'V13: unbekannt bleibt unbekannt'),
     ("    if env.get('ES_IN_APP') != '1':\n        return 'rechner'", "    if False:\n        return 'rechner'", 'V13: Rechner ohne ES_IN_APP'),
     ("    kopf['melder'] = {'wer': wer_, 'grund': wg_}", "    pass", 'V13: Feld melder in der Datei'),
@@ -6767,6 +6988,7 @@ BASIS = {
     'akku.deckel_effektiv': {'s': '80'},
     'aus.byd_manager_modus': {'s': 'scharf', 'a': {'auto_deckel_betrieb': 'scharf', 'regler_betrieb': 'scharf', 'schreibfehler_folge': 0, 'verteiler_betrieb': 'scharf'}},
     'akku.floor_wp': {'s': '30', 'lc': 3600, 'a': {'version': 'FLOOR_WP_V2', 'quelle': 'Plan'}},
+    'akku.floor_effektiv': {'s': '10'},   # WERT_WAR_DA_V1
     'heizstab.w': {'s': '0'}, 'host_disk_free': {'s': '20'},
     'aus.platte_frei': {'s': '13', 'a': {'publiziert_um': '{T-120}', 'influx_status': 'OK', 'influx_alter_min': 1, 'sg4_status': 'OK', 'sg4_auto_off_s': 1200,
                                          'puls_status': 'OK', 'puls': {}, 'freigaben_status': 'OK: 13 Freigaben da', 'rollen_status': 'OK', 'treiber_status': 'OK',
@@ -7519,6 +7741,29 @@ _ST = lambda **k: {'steht': dict({'quellen': {}, 'gruppen': [], 'akku': ['20', 0
 _HA = lambda s_, stand=30: {'_extra': {'geraete': [{'id': 'wp', 'name': 'Waermepumpe', 'kanal': {'stand': '{T-%d}' % stand, 'am_geraet_aus': '{T-%d}' % s_}}]}}
 _AB = lambda s_: {'akku.soc': {'s': 'unavailable'}, 'aus.verteiler': {'a': {'status': 'OK', 'akku_blind': 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn'}},
                   '_vorher': {'akku_blind': {'seit': '{E-%d}' % s_, 'schlaf': False, 'blind': True}}}
+_WW = lambda s_, mods=None, vor=(), **v_: _et(dict({'aus.verteiler': {'a': dict({'status': 'OK', 'waerme_weg': 'Die Werte der Heizung fehlen, der Plan rechnet solange ohne sie',
+                                                                           'waerme_weg_grund': 'Fuehler der Waermepumpe am Puffer: kein Wert (letzter Wert 91 min alt, Frist 20 min)'}, **v_)},
+                                           '_extra': {'geraete': [{'id': 'wp', 'name': 'Waermepumpe', 'stellweg': 'sg_ready', 'scharf': True}]}}, **(mods or {})),
+                                     waerme_weg={'seit': '{E-%d}' % s_, 'was': 'x'}, befunde=list(vor))
+_WT = 'Die Heizung fehlt im Plan seit 10.11. 10:45 (Fuehler der Waermepumpe am Puffer) -- ihre Werte kommen nicht an, das uebrige Haus wird weiter geplant'
+_WE = '; die Waermepumpe startet solange nur bei Einspeisung'
+FAELLE += [   # WAERME_WEG_MELDEN_V1
+    ('waerme_weg', 'gesund', _et({}), []),
+    ('waerme_weg', 'seit 50 min ohne die Heizung', _WW(3000), [_WT + _WE]),
+    ('waerme_weg', 'ohne Rechner wie mit', dict(_WW(3000), _melder='rechner'), [_WT + _WE]),
+    ('waerme_weg', 'seit 40 min', _WW(2400), []),
+    ('waerme_weg', 'der Plan ist wieder ganz', _WW(3000, waerme_weg=None), []),
+    ('waerme_weg', 'die App zeigt nur an', _WW(3000, {'_extra': {'geraete': [{'id': 'wp', 'name': 'Waermepumpe', 'stellweg': 'sg_ready', 'scharf': False}]}}), [_WT]),
+    ('waerme_weg', 'ein Grund ohne Namen steht nicht im Text', _WW(3000, waerme_weg_grund='Waermeplan zeiten fehlt'), [_WT.replace(' (Fuehler der Waermepumpe am Puffer)', '') + _WE]),
+    ('waerme_weg', 'es gibt gar keinen Plan: das sagt Kein Plan', _WW(3000, status='FEHLER: x'), []),
+    ('waerme_weg', 'der Puffer ist die Ursache: eine Meldung', _WW(3000, {'puffer.oben_c': _U}), [_WT + _WE]),
+    ('waerme_weg', 'mit dem Hausakku zusammen: das sagt Keine Werte', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}), []),
+    ('eingang_tot', 'der Puffer fehlt, das sagt schon die Heizung', _WW(3000, {'puffer.oben_c': _U}), []),
+    ('eingang_tot', 'der Puffer fehlt mit dem Hausakku', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}), [_S + 'Hausakku, Pufferspeicher']),
+    ('eingang_tot', 'der Puffer fehlt mit dem Hausakku, die Heizung ist schon gemeldet', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}, vor=[_WT]), [_S + 'Hausakku']),
+    ('waerme_weg', 'mit dem Hausakku zusammen, schon gemeldet: es bleibt dabei', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}, vor=[_WT]), [_WT + _WE]),
+    ('eingang_tot', 'der Puffer fehlt, der Plan rechnet noch mit ihm', _WW(3000, {'puffer.oben_c': _U}, waerme_weg=None), [_S + 'Pufferspeicher']),
+]
 FAELLE += [   # STEHT_V1
     ('akku_blind', 'gesund', {}, []),
     ('akku_blind', 'der Plan rechnet seit 50 min ohne ihn', _AB(3000), ['Der Hausakku meldet keinen Ladestand seit 10.11. 10:45 -- der Plan rechnet ohne ihn, er regelt sich solange selbst (in Home Assistant: {e:akku.soc})']),
@@ -8284,7 +8529,44 @@ FAELLE += [   # STEHT_SELBST_V1 (24.12.2026)
     ('waerme_fehlt', 'steht von selbst: im Urlaub', _ws(vt={'urlaub': {'aktiv': True}}), []),
     ('waerme_fehlt', 'steht von selbst: 8 C draussen', _ws(wm={'t_aussen': [8.0] * 48}), []),
     ('waerme_fehlt', 'steht von selbst: gleich kommt Holz', _ws(haus={'holz': True}, vt=_WF_R(19.5, ['10.11. 13:00'])), []),
-    ('wp_haengt', 'ohne eigenen Rechner ist eine satte Waermepumpe kein Fehler', {'_melder': 'integration', 'wp.sg4': {'s': 'on', 'lc': 9000}, 'wp.verdichter': {'s': 'off', 'lc': 9000}}, []),
+    ('wp_haengt', 'ohne eigenen Rechner ist eine satte Waermepumpe kein Fehler', {'_melder': 'integration', 'isg_soll_abweichung': None, 'wp.sg4': {'s': 'on', 'lc': 9000}, 'wp.verdichter': {'s': 'off', 'lc': 9000}}, []),
+]
+
+
+def _wd(k, seit, *mods, **m):
+    """WERT_WAR_DA_V1: die App meldet; Regel k war vor seit Sekunden zuletzt zufrieden (None: noch nie)"""
+    return _mit(*mods, dict({'_melder': 'integration', '_vorher': {} if seit is None else {WAR_DA_MERKER: {k: '{E-%d}' % seit}}}, **m))
+
+
+_WD_TOT = (('faktor', {'pv.faktor_7t': {'s': 'unavailable'}}, 'Faktor-Sensor tot (unavailable)'), ('pv_guete', {'regler.pv_guete_p25': {'s': 'unavailable'}}, '{o:regler.pv_guete_p25} = unavailable'),
+           ('wp_bedarf', {'wp.bedarf_heute_kwh': {'s': 'unknown'}}, '{o:wp.bedarf_heute_kwh} unknown: Mittelwert'), ('deckel_zeuge', {'aus.deckel_zeuge': {'s': 'unknown'}}, 'Deckel-Zeuge: {e:aus.deckel_zeuge} leer oder tot'),
+           ('kennlinie', {'aus.zeitreihe_plan_48h': {'a': {'kennlinie_status': 'FEHLER: x'}}}, 'Kennlinie meldet FEHLER: x'), ('floor_wp', {'akku.floor_wp': None}, 'Floor WP: Entity fehlt'),
+           ('floor_haus', {'akku.floor_effektiv': {'s': 'unavailable'}}, 'Untergrenze des Hausakkus unlesbar ({e:akku.floor_effektiv}: unavailable)'), ('floor_haus', {'akku.floor_effektiv': None}, 'Untergrenze des Hausakkus unlesbar ({e:akku.floor_effektiv}: fehlt)'),
+           ('wunsch_eta', {'regler.heizkurve_haus_wunsch': {'s': 'unavailable'}}, 'Haus-Wunsch fehlt oder unlesbar ({e:regler.heizkurve_haus_wunsch}: unavailable)'))
+FAELLE += [x for k_, m_, t_ in _WD_TOT for x in ((k_, 'App meldet, Wert war da', _wd(k_, 3600, m_), [t_]), (k_, 'App meldet, Wert nie da', _wd(k_, None, m_), 'np'),
+                                                 (k_, 'App meldet, seit 30 Tagen weg', _wd(k_, WAR_DA_S, m_), [t_]), (k_, 'App meldet, seit ueber 30 Tagen weg', _wd(k_, WAR_DA_S + 1, m_), 'np'), (k_, 'App meldet, gesund', _wd(k_, None, {}), []))]
+FAELLE += [
+    ('floor_haus', 'mit Rechner, tot', {'akku.floor_effektiv': {'s': 'unknown'}}, ['Untergrenze des Hausakkus unlesbar ({e:akku.floor_effektiv}: unknown)']),
+    ('floor_haus', 'ein Haus ohne diese Vorlage', {'akku.floor_effektiv': None}, []),
+    ('floor_haus', 'ohne Hausakku', {'akku.floor_effektiv': {'s': 'unknown'}, 'aus.verteiler': {'a': {'z4b_status': 'OK: kein Hausakku'}}}, []),
+    ('b2_quelle', 'App meldet, schweigt weiter', _wd('b2_quelle', 3600, {'regler.wp_heizgrenze': {'s': 'unavailable'}}), 'np'),
+    ('wp_haengt', 'App meldet, das Haus haelt ihre Sollwerte', {'_melder': 'integration', 'wp.sg4': {'s': 'on', 'lc': 9000}, 'wp.verdichter': {'s': 'off', 'lc': 9000}}, ['WP-Sitzung haengt: SG4 an seit']),
+    ('wp_haengt', 'eigener Rechner, ohne Zeuge der Sollwerte', {'isg_soll_abweichung': None, 'wp.sg4': {'s': 'on', 'lc': 9000}, 'wp.verdichter': {'s': 'off', 'lc': 9000}}, ['WP-Sitzung haengt: SG4 an seit']),
+    ('wp_haengt', 'App meldet, Zeuge der Sollwerte tot', {'_melder': 'integration', 'isg_soll_abweichung': {'s': 'unavailable'}, 'wp.sg4': {'s': 'on', 'lc': 9000}, 'wp.verdichter': {'s': 'off', 'lc': 9000}}, []),
+]
+FAELLE_H += [
+    ('h_kern', 'App meldet, war da, still 27 h', _wd('h_kern', 90000, {'aus.modell': {'a': {'stand': '{T-97200}'}}}), ['Kern still seit 27 h (Grenze 26)']),
+    ('h_kern', 'App meldet, war da, ohne stand', _wd('h_kern', 86400, {'aus.modell': {'a': {'stand': DEL}}}), ['Kern: {e:aus.modell} ohne Zeitstempel']),
+    ('h_kern', 'App meldet, vor kurzem noch da, ohne stand', _wd('h_kern', 86399, {'aus.modell': {'a': {'stand': DEL}}}), []),
+    ('h_kern', 'App meldet, vor kurzem noch da, fehlt', _wd('h_kern', 3600, {'aus.modell': None, 'anlauf': None}), []),
+    ('h_kern', 'App meldet, seit einem Tag weg, ohne Anlauf-Merker', _wd('h_kern', 90000, {'aus.modell': None, 'anlauf': None}), ['Kern: {e:aus.modell} fehlt -- modell.py']),
+    ('h_kern', 'App meldet, war da, fehlt', _wd('h_kern', 97200, {'aus.modell': None, 'anlauf': {'lc': 97200}}), ['Kern: {e:aus.modell} fehlt seit dem Neustart vor 27 h']),
+    ('h_kern', 'App meldet, nie da', _wd('h_kern', None, {'aus.modell': {'a': {'stand': '{T-97200}'}}}), []),
+    ('h_kern', 'App meldet, laeuft, ein Lernwert zum Nachsehen', _wd('h_kern', 90000, {'aus.modell': {'s': 'PRUEFEN', 'a': {'hinweis': 'Nachtbilanz 30 % daneben -- pruefen'}}}), []),
+    ('h_kern_gesperrt', 'zweimal in Folge', {'_extra': {'kern_lage': {'gesperrt': 'Lauf nacht aenderte 1 Datei', 'sperren': 2}}}, ['Lernteil gesperrt: 2 Mal in Folge, zuletzt: Lauf nacht aenderte 1 Datei']),
+    ('h_kern_gesperrt', 'einmal heilt von selbst', {'_extra': {'kern_lage': {'gesperrt': 'Lauf nacht aenderte 1 Datei', 'sperren': 1}}}, []),
+    ('h_kern_gesperrt', 'nie', {'_extra': {'kern_lage': {'gesperrt': None, 'sperren': 0}}}, []),
+    ('h_kern_gesperrt', 'zweimal, der dritte Versuch laeuft', {'_extra': {'kern_lage': {'gesperrt': None, 'sperren': 2}}}, ['Lernteil gesperrt: 2 Mal in Folge, zuletzt: inzwischen wieder frei']),
 ]
 
 

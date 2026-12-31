@@ -372,6 +372,15 @@ def _ab_teil_fehlt(platz, name):
     return {'platz': platz, 'status': 'FEHLER: %s nicht gerechnet (Programmfehler)' % name, 'zeilen': []}
 
 
+def _ab_heizung_fehlt(sw):
+    """WAERME_WEG_V1: jeder Stellweg, dessen Ding dieser Lauf weglaesst, ist da und traegt FEHLER -- der Treiber stellt, was ohne Plan gilt (wie TEIL_FEHLT_V1), nie bleibt ein alter Auftrag stehen"""
+    for d_ in _VT_ANLAGE.ohne_dinge():
+        g_ = d_.get('geraet') if isinstance(d_.get('geraet'), dict) else None
+        N_ = ['sg_ready'] if d_.get('platz') == 'waermepumpe' else []
+        if g_ is not None: N_.append(g_.get('stellweg') or (_GT_DING_VOR + str(d_.get('id'))))
+        for n_ in N_: sw[n_] = {'platz': d_.get('platz'), 'status': 'FEHLER: Werte der Heizung fehlen', 'zeilen': []}
+
+
 def _ab_geraete_fehlen(sw):
     """TEIL_FEHLT_V1: scheitert die Schleife der Geraete, bekommt jedes FEHLER. Wirft, wenn die Geraete unlesbar sind: dann weiss niemand, welche fehlen (keine Absicht)."""
     for gid, platz, g, _f in _gt_geraete():
@@ -400,6 +409,7 @@ def absicht_bilden(E, out, a):
         teil('geraete_vorgabe', lambda: geraet_absicht(E, out, a, sw), lambda: _ab_geraete_fehlen(sw))   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
         teil('evcc_rahmen', lambda: rahmen_absicht(E, out, a, sw), lambda: _ab_eigen_fehlt(sw, 'evcc_rahmen'))   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
         teil('texte', lambda: _ab_gemeinsam(out, a, sw))   # GEMEINSAM_TEXT_V1
+        if E.get('waerme_weg'): _ab_heizung_fehlt(sw)   # WAERME_WEG_V1
         for t_ in list(_TEILE_FEHL):   # TEIL_FEHLT_V1: was an einem gescheiterten Teil haengt, geht in den Normalzustand
             for n_ in _TEILE[t_][0]:
                 if n_ in sw: sw[n_] = _ab_teil_fehlt((sw[n_] or {}).get('platz'), t_)

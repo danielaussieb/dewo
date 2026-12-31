@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
 
 Die App traegt den Motor (motor/, basis/) als DIESELBEN Dateien wie der Rechner, auf dem er bisher laeuft (eine Wahrheit). Dieses Skript
 passt nur die Umgebung an, nie den Motor:
@@ -46,12 +46,13 @@ import select     # PROTOKOLL_V1 (TEE_V1)
 import tempfile   # MERGE_APP_V1
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V80'   # V80 Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1.67.0 (App 0.70.0); aeltere Fassungen: ein/claude/geschichte/start.md
+VERSION = 'APP_START_V81'   # V81 Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0 (App 0.71.0); aeltere Fassungen: ein/claude/geschichte/start.md
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -93,7 +94,7 @@ def prot():
             _PROT[0] = P_.Schreiber(PROT_ORDNER)
         except Exception as x:   # noqa: BLE001
             _PROT[0] = False
-            print('[energiesteuerung] PROTOKOLL aus: %s' % str(x)[:200], flush=True)
+            log('PROTOKOLL aus: %s' % str(x)[:200])   # log faengt auch die volle Platte ab
     return _PROT[0] or None
 
 
@@ -105,7 +106,10 @@ def lauf_id(quelle):
 
 
 def log(text, quelle='app'):
-    print('[energiesteuerung] %s' % text, flush=True)
+    try:
+        print('[energiesteuerung] %s' % text, flush=True)
+    except (OSError, ValueError):   # FADEN_LEBT_V1: eine Zeile, die niemand annimmt (Platte voll, Ausgabe zu), beendet keinen Faden; sonst las auch niemand mehr mit, was das Lesetor sagt
+        pass
     p_ = prot()
     if p_ is not None:
         p_.zeile(quelle, text, getattr(_LAUF, 'id', '-'))
@@ -1332,6 +1336,12 @@ STUETZE_ZEIT_S = 15
 STUETZE_ABRUF_S = float(os.environ.get('ES_STUETZE_ABRUF_S') or 30)      # FRIST_V1: Gesamtfrist je Abruf (ES_: nur Proben)
 STUETZE_ABGLEICH_S = float(os.environ.get('ES_STUETZE_ABGLEICH_S') or 120)   # FRIST_V1: Gesamtfrist je Abgleich
 TOR_NEUSTART_S = 10
+TOR_STUMM_S = 300       # FADEN_LEBT_V1: ein Lesetor, das lebt und so lange auf keine Frage antwortet, wird beendet; die Wache startet ein neues
+FADEN_LEBT = True       # FADEN_LEBT_V1 (30.12.2026): Planen und Schalten endeten nach einer einzigen unerwarteten Ausnahme bis zum Neustart der App; ebenso, wenn ein Prozess
+# beim Beenden noch auf die Platte wartete oder die Nutzer-Probe unter Last ueber 30 s brauchte. Jetzt faellt nur dieser eine Schritt aus, und eine Sperre wird erneut
+# geprueft (gesperrt laeuft weiter nichts). Rueckweg: sed -i 's/^FADEN_LEBT = True/FADEN_LEBT = False/' start.py
+FADEN_PAUSE_S = 30      # so lange wartet ein gescheiterter Start der Faeden bis zum naechsten Versuch
+SPERRE_NEU_S = (30, 120, 600)   # Abstand der Versuche, eine Sperre zu loesen
 TOR_PAUSE_MAX_S = 600   # Startfehler des Lesetors (rc 2): Pause waechst x3 bis hierher, nie ein Neustart im Sekundentakt
 STUETZE_DATEI_MAX = 5 * 1024 * 1024
 STUETZE_SUMME_MAX = 40 * 1024 * 1024
@@ -1478,6 +1488,11 @@ KERN_VERMERK = os.path.join(DATA, 'kern_paket.json')     # KERN_PAKET_VERMERK_V1
 KERN_STATUS = os.path.join(DATA, 'kern_status.json')     # Auskunft kern_status (KERN_STATUS_V1)
 KERN_AUSSEN_NEBEN = re.compile(r'verteiler/(?:lern_ausnahmen\.json|\.lern_ausnahmen\.json\.[^/]+\.neu)\Z|treiber/(?:waechter\.json(?:\.neu)?|sperre_[^/]+\.lock|prozess_[^/]+\.lock|[^/]+/(?:prozess\.lock|test\.json|\.test\.json\.[^/]+\.tmp))\Z')
                                                          # KERN_AUSSEN_V2: was der Motor und seine Schalt-Tests im Kettenheim nebenher schreiben (ohne die eine Sperre) -- nie ein Werk des Kerns
+KERN_FREI = True   # KERN_FREI_V1 (30.12.2026): der Lernteil sperrte sich bis zum Neustart der App, sobald jemand waehrend seines Laufs etwas speicherte ("kein Auto", ein Ladepunkt, der
+# Test eines Fernstarts); nach 72 h galt kein gelernter Wert mehr. Eine geaenderte Datei beweist nicht, wer sie schrieb, ihr Besitzer schon: der Kern laeuft als eigener Nutzer, Motor und
+# Schalt-Tests schreiben als root (immer eine neue Datei). Und keine Sperre gilt mehr fuer immer: nach KERN_SPERRE_S laeuft er wieder. Rueckweg: sed -i 's/^KERN_FREI = True/KERN_FREI = False/' start.py
+KERN_SPERRE_S = 6 * 3600   # kuerzer als ein Tag: derselbe Lauf bekommt am naechsten Tag seinen Versuch; einer, der in die Frist faellt (mitapp 10:11 nach modell 9:41), faellt einmal aus
+KERN_FEHLT_MAX = 2   # eine Datei, die hinterher fehlt, nennt keinen Taeter: erst beim zweiten Mal in Folge nach demselben Lauf gilt es als Werk des Kerns
 LERN_VERSUCHE = 3   # LERN_AUSNAHME_V1: so viele Slots versucht die App es je Aenderung, dann erst wieder der Tageslauf
 LERN_AUSNAHMEN = 'verteiler/lern_ausnahmen.json'         # LERN_AUSNAHME_V1: schreibt der Motor (POST /api/v1/lernen), liest modell.py
 KERN_MERKER = os.path.join(DATA, 'kern_ablage.json')     # Stand der Ablage des Lesetors vor einem Tageslauf (Rest nach einem Absturz)
@@ -3423,7 +3438,8 @@ def kern_einlesen(ids, jetzt=None, rechner=True):
 
 def kern_aussen():
     """{rel: (Groesse, mtime_ns)} aller Dateien des Kettenheims AUSSERHALB des Kernheims (ohne tmp/ und Logs) -- der Kern darf dort nichts aendern.
-    KERN_AUSSEN_V2: ohne die Dateien, die der Motor nebenher schreibt (KERN_AUSSEN_NEBEN: die Meldung des Waechters alle 60 s, Schalt-Tests)"""
+    KERN_AUSSEN_V2: ohne die Dateien, die der Motor nebenher schreibt (KERN_AUSSEN_NEBEN: die Meldung des Waechters alle 60 s, Schalt-Tests).
+    KERN_FREI_V1: dazu der Besitzer (kern_taten)"""
     out = {}
     for w, ds, fs, dfd in os.fwalk(KETTE):
         if w == KETTE:
@@ -3436,10 +3452,17 @@ def kern_aussen():
                 if KERN_AUSSEN_NEBEN.match(rel):
                     continue
                 s_ = os.stat(f, dir_fd=dfd, follow_symlinks=False)
-                out[rel] = (s_.st_size, s_.st_mtime_ns)
+                out[rel] = (s_.st_size, s_.st_mtime_ns, s_.st_uid)
             except OSError:
                 pass
     return out
+
+
+def kern_taten(vorher, nachher, uid):
+    """KERN_FREI_V1: zwei Bilder von kern_aussen, uid des Kerns (None: laeuft ohne eigenen Nutzer, dann ist kein Besitzer ein Beweis) -> (neu oder geaendert und vom Kern,
+    hinterher verschwunden). Was einem anderen Nutzer gehoert, kann der Kern nicht geschrieben haben: er darf keine Datei verschenken."""
+    neu = sorted(k for k, w in nachher.items() if (vorher.get(k) or ())[:2] != w[:2] and not (KERN_FREI and uid is not None and w[2] != uid))
+    return neu, sorted(k for k in vorher if k not in nachher)
 
 
 def ruecksetzen_lesen():
@@ -4705,12 +4728,15 @@ class Schatten:
         self.erst = {'offen': False, 'versuche': 0, 'mono': None}   # ERST_PLAN_V1
         self.kette_laeuft = None   # START_KETTE_V1: {seit, warum}, solange die Kette gleich nach dem Start laeuft
         self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None, 'laeuft': None}   # GRUPPE_GEN24_V1; laeuft: LAEUFT_V1 (V10)
-        self.kern = {'heim': None, 'paket': None, 'laeufe': {}, 'ausgelassen': 0, 'tag': {}, 'gesperrt': None, 'laeuft': None,   # KERN_SCHATTEN_V1
+        self.kern = {'heim': None, 'paket': None, 'laeufe': {}, 'ausgelassen': 0, 'tag': {}, 'gesperrt': None, 'sperren': {}, 'laeuft': None,   # KERN_SCHATTEN_V1
                      'mitschnitt': None, 'kopien': None, 'erster': 0, 'erster_nein': 0}   # erster: LERNT_SELBST_V1, gestartete erste Laeufe
         self.lern_versuch = (None, 0)   # LERN_AUSNAHME_V1
         self.mitapp = (None, 0)   # MIT_APP_V1: (Tag, Laeufe an diesem Tag)
         self.kern_sofort = os.environ.get('ES_KERN_SOFORT') == '1'    # nur Proben: modell und lernen gleich nach dem ersten Abgleich
         self.kern_bild = (None, 0.0)
+        self.fehler_folge = {}   # FADEN_LEBT_V1: {Schritt: Fehler in Folge}
+        self.tor_stumm_ab = None   # FADEN_LEBT_V1: seit wann das Lesetor lebt und nicht antwortet (monoton)
+        self.sperre_neu = None   # FADEN_LEBT_V1: {art, ab, n}: wann eine Sperre erneut geprueft wird; None: sie gilt bis zum Neustart (kein Nutzer im Container)
         self.rs = None                                                 # RUECKSETZEN_V1: Ergebnis des Auftrags beim Start
         self.gen24_probe, self.probe_halt = None, None                 # ANMELDEPROBE_V1
         self.gen24 = {'an': False, 'grund': 'Schreibtor noch nicht gestartet'}   # GRUPPE_GEN24_V1: Gen24-Ziel des Schreibtors beim letzten Start
@@ -4750,6 +4776,52 @@ class Schatten:
         if immer or self.letzt_log.get(schluessel) != text:
             log(text)
         self.letzt_log[schluessel] = text
+
+    def arbeit(self, wer, tue, *a):
+        """FADEN_LEBT_V1: ein Schritt eines Dauerfadens -- wirft er, faellt nur dieser Schritt aus. -> True, wenn er ohne Ausnahme lief."""
+        if not FADEN_LEBT:
+            tue(*a)
+            return True
+        try:
+            tue(*a)
+        except Exception as x:   # noqa: BLE001
+            n = self.fehler_folge[wer] = self.fehler_folge.get(wer, 0) + 1
+            if n <= 3 or n % 60 == 0:
+                f_ = (traceback.extract_tb(x.__traceback__) or [None])[-1]
+                log('FEHLER %s: %s%s, %d-mal in Folge -- dieser Schritt faellt aus, die App macht weiter' % (
+                    wer, type(x).__name__, ' (%s Zeile %s)' % (os.path.basename(f_.filename), f_.lineno) if f_ else '', n))
+            return False
+        n = self.fehler_folge.pop(wer, 0)
+        if n:
+            log('%s laeuft wieder (nach %d Fehler(n) in Folge)' % (wer, n))
+        return True
+
+    def sperren(self, art, grund):
+        """fail closed: ab jetzt laeuft kein Skript. FADEN_LEBT_V1: art 'reste' oder 'probe' -- sperre_pruefen fragt erneut, statt bis zum Neustart zu warten."""
+        n = self.sperre_neu['n'] + 1 if self.sperre_neu else 0
+        self.sperre_neu = {'art': art, 'n': n, 'ab': time.monotonic() + SPERRE_NEU_S[min(n, len(SPERRE_NEU_S) - 1)]}
+        self.gesperrt = grund
+
+    def sperre_pruefen(self):
+        """FADEN_LEBT_V1: ist die Frist um, dieselbe Pruefung noch einmal, unter der Sperre der Kette (solange laeuft nichts) -> True, wenn die App wieder rechnet."""
+        N = self.sperre_neu
+        if not self.gesperrt or N is None or time.monotonic() < N['ab']:
+            return not self.gesperrt
+        with self.kette_sperre:
+            if N['art'] == 'reste':
+                uebrig = nutzer_reste_beenden(self.ids[0], self.ids[1])[1]
+                if uebrig:
+                    self.sperren('reste', self.gesperrt)
+                else:
+                    self.sperre_neu, self.gesperrt = None, None   # die Frist zuerst und nie spaeter: sperrt gleich wieder etwas, bleibt dessen neue Frist stehen
+            else:   # die Probe braucht ein laufendes Lesetor: neu starten, die Wache prueft es (nutzer_pruefen loest die Sperre oder erneuert sie)
+                self.tor_wache(trotz_sperre=True)
+                if self.gesperrt and self.sperre_neu is N:   # das Tor kam nicht hoch
+                    self.sperren('probe', self.gesperrt)
+            frei_ = not self.gesperrt
+        if frei_:
+            log('SCHATTEN wieder frei: die Pruefung (%s) ist jetzt gut' % ('Prozesse des Nutzers' if N['art'] == 'reste' else 'Rechte des Nutzers'))
+        return not self.gesperrt
 
     # ---- Lesetor
     def tor_starten(self):
@@ -4808,7 +4880,7 @@ class Schatten:
                 pass   # das Tor ist schon weg (rc 2): die Tor-Wache meldet es
             finally:
                 os.close(w_)
-        self.tor_start = time.time()
+        self.tor_start, self.tor_stumm_ab = time.monotonic(), None
 
         def weiterreichen(p):
             for z in p.stdout:
@@ -4829,10 +4901,10 @@ class Schatten:
         except Exception:   # noqa: BLE001
             return None
 
-    def tor_wache(self):
+    def tor_wache(self, trotz_sperre=False):
         """stirbt das Tor, wird es neu gestartet (hoechstens alle TOR_NEUSTART_S); -> Zustand oder None. KETTE_NUTZER_V1: nach jedem neuen
-        Tor-Prozess die Probe als der Nutzer; scheitert sie, ist der Schatten gesperrt (kein Tor, kein Lauf)."""
-        if self.stopp.is_set() or self.gesperrt:
+        Tor-Prozess die Probe als der Nutzer; scheitert sie, ist der Schatten gesperrt (kein Tor, kein Lauf). trotz_sperre: nur sperre_pruefen."""
+        if self.stopp.is_set() or (self.gesperrt and not trotz_sperre):
             return None
         if self.tor is not None and self.tor.poll() is not None:
             if self.tor.returncode == 2:   # Startfehler (Ziel, Zugang, Port belegt): Neustart erst nach wachsender Pause (10, 30, 90 ... 600 s)
@@ -4842,7 +4914,7 @@ class Schatten:
             else:
                 self.melde('tor', 'SCHATTEN Lesetor beendet (rc %s) -- kein Lauf ohne Tor, Neustart' % self.tor.returncode)
             self.tor = None
-        if self.tor is None and time.time() - self.tor_start >= self.tor_pause:
+        if self.tor is None and (not self.tor_start or time.monotonic() - self.tor_start >= self.tor_pause):   # FADEN_LEBT_V1: nie an der Uhr des Hauses, sie kann gestellt werden
             self.tor_starten()
             for _i in range(50):
                 if self.tor_zustand() is not None or self.tor.poll() is not None or self.stopp.is_set():
@@ -4851,17 +4923,26 @@ class Schatten:
         z = self.tor_zustand()
         self.melde('tor', 'SCHATTEN Lesetor laeuft (Tor 127.0.0.1:%d, Auskunft %s:%d)' % (TOR_PORT, AUSKUNFT_BIND, AUSKUNFT_PORT) if z
                    else 'SCHATTEN Lesetor antwortet nicht -- kein Lauf')
+        if FADEN_LEBT and z is None and self.tor is not None and self.tor.poll() is None:   # FADEN_LEBT_V1: es lebt und antwortet nicht
+            if self.tor_stumm_ab is None:
+                self.tor_stumm_ab = time.monotonic()
+            elif time.monotonic() - self.tor_stumm_ab >= TOR_STUMM_S:
+                log('SCHATTEN Lesetor antwortet seit %d s nicht -- beendet, ein neues folgt' % (time.monotonic() - self.tor_stumm_ab))
+                self.tor_stumm_ab = None
+                self.tor.kill()
+        else:
+            self.tor_stumm_ab = None
         if z:
             self.tor_zuletzt = z
             self.tor_startfehler, self.tor_pause = None, TOR_NEUSTART_S
             if self.ids and self.tor is not None and self.probe_pid != self.tor.pid:   # KETTE_NUTZER_V1
                 with self.kette_sperre:   # STELLEN_V1: die Probe laeuft als der Nutzer (danach Reste beendet)
-                    self.nutzer_pruefen()
+                    self.nutzer_pruefen(trotz_sperre)
                 if self.gesperrt:
                     return None
         return z
 
-    def nutzer_pruefen(self):
+    def nutzer_pruefen(self, trotz_sperre=False):
         """KETTE_NUTZER_V1: die Probe als der Nutzer gegen DIESEN Tor-Prozess. Gut -> probe 'ok' (Protokoll einmal); sonst Grund, gesperrt, eine
         Protokoll-Zeile, das Tor wird beendet -- der Schatten laeuft nicht (fail closed)."""
         t_ = self.tor
@@ -4873,12 +4954,14 @@ class Schatten:
         if bef:
             self.melde('nutzer_befund', 'SCHATTEN BEFUND Nutzer: %s' % bef)
         if g is None:
+            if trotz_sperre:   # FADEN_LEBT_V1: die Sperre galt nur dieser Probe
+                self.sperre_neu, self.gesperrt = None, None
             self.nutzer['probe'] = 'ok'
             self.melde('nutzer', 'SCHATTEN Nutzer %s (uid %d): die Skripte laufen ohne Rechte -- Probe ok (Umgebung von PID 1, App und Lesetor, '
                                  '.wp_env verschlossen)' % (NUTZER_NAME, self.ids[0]))
             return
         self.nutzer['probe'] = g
-        self.gesperrt = g
+        self.sperren('probe', g)
         log('SCHATTEN NUTZER-PROBE FEHL: %s -- der Schatten laeuft nicht (fail closed)' % g)
         t_.terminate()
         try:
@@ -4941,6 +5024,8 @@ class Schatten:
             d['lesetor']['schutz'] = z.get('schutz') if isinstance(z.get('schutz'), dict) else None
         if self.nutzer is not None:   # KETTE_NUTZER_V1
             d['nutzer'] = dict(self.nutzer)
+        if self.fehler_folge:   # FADEN_LEBT_V1
+            d['fehler_in_folge'] = dict(self.fehler_folge)
         try:
             if os.path.isfile(KETTE_STATUS + '.neu') and not os.path.islink(KETTE_STATUS + '.neu'):
                 os.remove(KETTE_STATUS + '.neu')   # Rest eines abgebrochenen Schreibens
@@ -5061,7 +5146,7 @@ class Schatten:
             self.nutzer['reste_beendet'] = int(self.nutzer.get('reste_beendet') or 0) + n
             log('SCHATTEN Nutzer: %d Prozess(e) nach %s beendet (hinterlassen)%s' % (n, wo, '' if not uebrig else ' -- %d bleiben, Schatten gesperrt' % uebrig))
             if uebrig:
-                self.gesperrt = 'Prozesse des Nutzers lassen sich nicht beenden (%d) -- der Schatten laeuft nicht' % uebrig
+                self.sperren('reste', 'Prozesse des Nutzers lassen sich nicht beenden (%d) -- der Schatten laeuft nicht' % uebrig)
 
     def beende_kind(self):
         k = self.kind
@@ -5368,65 +5453,84 @@ class Schatten:
 
     def takt(self):
         """Faden: Tor starten, dann je Viertel die Fenster der Kette (KETTE_SCHATTEN_V2) bzw. im Proben-Takt alle Schritte nacheinander;
-        das Tor wird alle 5 s bewacht."""
+        das Tor wird alle 5 s bewacht. FADEN_LEBT_V1: jeder Schritt fuer sich, eine Ausnahme beendet den Faden nie."""
         try:
-            os.makedirs(KETTE, exist_ok=True)
-            if self.nutzer is not None:   # KETTE_NUTZER_V1
-                if self.gesperrt:
-                    log('SCHATTEN NUTZER %s' % self.gesperrt)
-                    self.status_schreiben()
-                    return
-                if self.ids:
-                    data_verschliessen()
-                else:
-                    log('SCHATTEN Nutzer: %s' % self.nutzer['probe'])
-            self.ruecksetzen()   # RUECKSETZEN_V1: vor allem anderen (kein Skript laeuft, kein Tor)
-            if KERN:
-                self.kern_start()
-            self.tor_starten()
-            for _i in range(50):
-                if self.tor_zustand() is not None or self.stopp.is_set():
-                    break
-                time.sleep(0.2)
-            self.zeitzone()
-            log('SCHATTEN Zeitzone der Skripte %s (%s)' % (self.tz or '-', self.tz_quelle))
-            self.tor_wache()
-            self.status_schreiben()
-            if STELLEN:   # STELLEN_V1: eigener Faden, gleiche Sperre wie die Kette
-                self.stellen_raeumen('App-Start', alle=True)
-                if LESER:   # LESER_V1: die Auskunft gleich beim Start (stellen_raeumen nahm eine alte Schreiber-Datei schon weg)
-                    self.leser_auskunft()
-                threading.Thread(target=self.stellen_takt, name='steller', daemon=True).start()
+            while not self.arbeit('App-Start', self.takt_start) and not self.stopp.is_set():
+                self.stopp.wait(FADEN_PAUSE_S)
+            if self.gesperrt and self.sperre_neu is None:
+                return   # KETTE_NUTZER_V1: ohne den Nutzer im Container laeuft hier nie etwas
             sofort = os.environ.get('ES_KETTE_SOFORT') == '1'
             takt_s = float(os.environ.get('ES_KETTE_TAKT_S') or 0)
             start_kette = self.kette_sofort(takt_s, sofort)   # START_KETTE_V1: der erste Lauf der Kette gleich nach dem Start
-            letzte, naechster = {}, time.time() + takt_s
+            letzte, naechster, bild = {}, time.time() + takt_s, None
             self.erst['offen'] = self.erst_fehlt(takt_s, sofort)   # ERST_PLAN_V1
             if start_kette and not self.stopp.is_set() and not self.gesperrt:
-                self.start_kette_fahren()
-            while not self.stopp.is_set() and not self.gesperrt:
+                self.arbeit('Kette', self.start_kette_fahren)
+            while not self.stopp.is_set() and (FADEN_LEBT or not self.gesperrt):
+                if self.gesperrt != bild:
+                    bild = self.gesperrt
+                    self.arbeit('Status', self.status_schreiben)
+                if self.gesperrt:
+                    self.arbeit('Sperre', self.sperre_pruefen)
+                    self.stopp.wait(5)
+                    continue
                 if sofort or (takt_s and time.time() >= naechster):
                     sofort = False
-                    self.zyklus_zaehlen('begonnen')
-                    for s_ in KETTE_SCHRITTE:
-                        if not self.stopp.is_set():
-                            self.lauf(s_)
-                    if not self.stopp.is_set():
-                        self.zyklus_zaehlen('fertig')
+                    self.arbeit('Kette', self.zyklus_probe)
                     naechster = time.time() + takt_s
                 elif not takt_s:
-                    self.erst_plan_takt(letzte)   # ERST_PLAN_V1
-                    self.viertel_takt(letzte)
+                    self.arbeit('Erster Plan', self.erst_plan_takt, letzte)   # ERST_PLAN_V1
+                    self.arbeit('Kette', self.viertel_takt, letzte)
                     if MELDEN and STELLEN and LESER and not self.stopp.is_set():   # ABWEICHUNG_APP_V1 / NACHHOLEN_V1 (V12)
-                        self.abweichung_takt()
+                        self.arbeit('Abweichung', self.abweichung_takt)
                     if PLAN_NACH_GERAET and MELDEN and STELLEN and LESER and not self.stopp.is_set():   # PLAN_NACH_GERAET_V1 (V22)
-                        self.geraet_plan_takt()
-                self.tor_wache_frei()   # TOR_EIN_FADEN_V1
+                        self.arbeit('Plan nach Geraet', self.geraet_plan_takt)
+                self.arbeit('Lesetor', self.tor_wache_frei)   # TOR_EIN_FADEN_V1
                 self.stopp.wait(2 if takt_s else 5)
             if self.gesperrt:
                 self.status_schreiben()
-        except Exception as x:   # noqa: BLE001
+        except Exception as x:   # noqa: BLE001 -- nur noch mit FADEN_LEBT = False
             log('SCHATTEN Faden beendet: %s' % type(x).__name__)
+
+    def takt_start(self):
+        """einmal vor dem Takt; darf nach einem Fehler von vorn beginnen (FADEN_LEBT_V1): was schon laeuft, startet nicht noch einmal"""
+        os.makedirs(KETTE, exist_ok=True)
+        if self.nutzer is not None and not self.sperre_neu:   # KETTE_NUTZER_V1
+            if self.gesperrt:
+                log('SCHATTEN NUTZER %s' % self.gesperrt)
+                self.status_schreiben()
+                return
+            if self.ids:
+                data_verschliessen()
+            else:
+                log('SCHATTEN Nutzer: %s' % self.nutzer['probe'])
+        self.ruecksetzen()   # RUECKSETZEN_V1: vor allem anderen (kein Skript laeuft, kein Tor)
+        if KERN:
+            self.kern_start()
+        if self.tor is None or self.tor.poll() is not None:
+            self.tor_starten()
+        for _i in range(50):
+            if self.tor_zustand() is not None or self.stopp.is_set():
+                break
+            time.sleep(0.2)
+        self.zeitzone()
+        log('SCHATTEN Zeitzone der Skripte %s (%s)' % (self.tz or '-', self.tz_quelle))
+        self.tor_wache()
+        self.status_schreiben()
+        if STELLEN:   # STELLEN_V1: eigener Faden, gleiche Sperre wie die Kette
+            self.stellen_raeumen('App-Start', alle=True)
+            if LESER:   # LESER_V1: die Auskunft gleich beim Start (stellen_raeumen nahm eine alte Schreiber-Datei schon weg)
+                self.leser_auskunft()
+            threading.Thread(target=self.stellen_takt, name='steller', daemon=True).start()
+
+    def zyklus_probe(self):
+        """nur Proben (ES_KETTE_SOFORT, ES_KETTE_TAKT_S): alle Schritte der Kette nacheinander"""
+        self.zyklus_zaehlen('begonnen')
+        for s_ in KETTE_SCHRITTE:
+            if not self.stopp.is_set():
+                self.lauf(s_)
+        if not self.stopp.is_set():
+            self.zyklus_zaehlen('fertig')
 
     def kette_sofort(self, takt_s, sofort, jetzt=None):
         """START_KETTE_V1 (21.12.2026): -> True, wenn die Kette gleich nach dem Start einmal laufen soll. Vorher lief sie erst in Minute 7 des
@@ -5565,33 +5669,49 @@ class Schatten:
 
     # ---- STELLEN_V1 (APP_START_V7): der Zusatzakku in der App -- je Lauf frisch (a)-(d), sonst nichts scharf
     def stellen_takt(self):
-        """STELLEN_V1: Faden -- jede Minute in Sekunde MANAGER_SEKUNDE ein Lauf --live, zu den Minuten 1-59/15 davor der 15-min-Lauf."""
-        letzte = None
+        """STELLEN_V1: Faden -- jede Minute in Sekunde MANAGER_SEKUNDE ein Lauf --live, zu den Minuten 1-59/15 davor der 15-min-Lauf.
+        FADEN_LEBT_V1: jeder Schritt der Minute fuer sich; wirft einer, geht das Schreibtor zu, der naechste oeffnet es fuer sich neu."""
+        def tue(wer, was):
+            gut = self.arbeit(wer, was)
+            if not gut:
+                with self.kette_sperre:   # nie mitten in einen Lauf des anderen Fadens
+                    scharf_datei_weg()
+                    schreiber_datei_weg()
+            return gut
+        letzte, gesperrt, gleich_ab = None, False, 0.0
         try:
-            while not self.stopp.is_set() and not self.gesperrt:
+            while not self.stopp.is_set() and (FADEN_LEBT or not self.gesperrt):
+                if self.gesperrt:   # sperre_pruefen (Faden schatten) loest sie; bis dahin steht nichts scharf
+                    if not gesperrt:
+                        self.stellen_raeumen('gesperrt', alle=True)
+                    gesperrt = True
+                    self.stopp.wait(2)
+                    continue
+                gesperrt = False
                 lt = time.localtime()
                 k_ = (lt.tm_year, lt.tm_yday, lt.tm_hour, lt.tm_min)
                 if k_ != letzte and lt.tm_sec >= MANAGER_SEKUNDE:
                     letzte = k_
                     for art in (('cron', 'live_nach_cron') if lt.tm_min % 15 == 1 else ('live',)):   # ZP_V1 (SOLL-3)
                         if not self.stopp.is_set():
-                            self.stellen_lauf(art)
+                            tue('Zusatzakku', lambda: self.stellen_lauf(art))   # noqa: B023 -- laeuft sofort
                     if GERAETE_TREIBER and not self.stopp.is_set():   # GERAETE_TREIBER_V1: der Geraete-Treiber je Minute, direkt nach d2
-                        self.geraete_lauf()
+                        tue('Geraete', self.geraete_lauf)
                     if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
-                        self.gruppe_minute(lt)
-                        self.gen24_anmeldeprobe(lt)   # ANMELDEPROBE_V1
+                        tue('Hausakku', lambda: self.gruppe_minute(lt))   # noqa: B023
+                        tue('Anmeldeprobe', lambda: self.gen24_anmeldeprobe(lt))   # noqa: B023 -- ANMELDEPROBE_V1
                     if TEST_EIGEN and not self.stopp.is_set():   # TEST_EIGEN_V1: nach d2 und der Gruppe (deren Lage ist frisch)
-                        self.test_eigen_minute(lt)
+                        tue('Schalt-Test', lambda: self.test_eigen_minute(lt))   # noqa: B023
                     if LESER and not self.stopp.is_set():   # LESER_V1 (3a): nach d2, Gruppe und Anmeldeprobe, VOR dem Kern
-                        self.leser_minute(lt)
-                        self.plan_lage()   # PLAN_LAGE_V1
+                        tue('Leser', lambda: self.leser_minute(lt))   # noqa: B023
+                        tue('Lage des Plans', self.plan_lage)   # PLAN_LAGE_V1
                     if KERN and not self.stopp.is_set():   # KERN_SCHATTEN_V1: nach den Stellern
-                        self.kern_minute(lt)
-                elif GLEICH and GERAETE_TREIBER:   # GLEICH_V1
-                    self.nachsehen_takt(lt.tm_sec)
+                        tue('Kern', lambda: self.kern_minute(lt))   # noqa: B023
+                elif GLEICH and GERAETE_TREIBER and time.monotonic() >= gleich_ab:   # GLEICH_V1; nach einem Fehler erst in einer Minute wieder
+                    if not tue('Geraete gleich', lambda: self.nachsehen_takt(lt.tm_sec)):   # noqa: B023
+                        gleich_ab = time.monotonic() + 60
                 self.stopp.wait(0.5)
-        except Exception as x:   # noqa: BLE001
+        except Exception as x:   # noqa: BLE001 -- nur noch mit FADEN_LEBT = False
             log('STELLEN Faden beendet: %s' % type(x).__name__)
         finally:
             self.stellen_raeumen('Faden beendet', alle=True)
@@ -6734,7 +6854,10 @@ class Schatten:
         if self.gesperrt:
             return self.gesperrt
         if self.kern.get('gesperrt'):
-            return self.kern['gesperrt']
+            if not KERN_FREI or time.monotonic() - float(self.kern.get('gesperrt_ab') or 0.0) < KERN_SPERRE_S:
+                return self.kern['gesperrt']
+            log('KERN Sperre nach %d h zu Ende, naechster Versuch' % (KERN_SPERRE_S // 3600))   # KERN_FREI_V1
+            self.kern['gesperrt'] = None
         if self.kern.get('heim'):
             self.kern['heim'] = kern_heim(self.ids)
             if self.kern['heim']:
@@ -6761,6 +6884,18 @@ class Schatten:
             if g:
                 return g
         return None
+
+    def kern_uid(self):
+        """KERN_FREI_V1: Nutzer, als der der Kern laeuft; None ohne eigenen Nutzer (nur Proben)"""
+        return self.ids[0] if self.ids else None
+
+    def kern_sperren(self, job, grund, rec):
+        """KERN_FREI_V1: der Kern ruht KERN_SPERRE_S lang (kern_lage gibt ihn dann frei), nicht mehr bis zum Neustart; steht in kern_status, der Waechter liest dort sperren
+        (wie oft in Folge derselbe Lauf dazu fuehrte; ein sauberer setzt es zurueck)."""
+        self.kern['gesperrt'] = (grund + (' -- der Kern ruht %d h' % (KERN_SPERRE_S // 3600) if KERN_FREI else ' -- der Kern laeuft nicht mehr, bis die App neu startet'))[:300]
+        self.kern['gesperrt_ab'], self.kern['sperren'][job] = time.monotonic(), self.kern['sperren'].get(job, 0) + 1
+        rec['fehler'] = self.kern['gesperrt']
+        log('KERN %s' % self.kern['gesperrt'])
 
     def kern_ablage_raeumen(self):
         """Der Kern legt am Lesetor ab (modell.py POSTet seinen Sensor). Eine Ablage waere ein Overlay fuer eine Entity, die der Rechner schreibt
@@ -6828,7 +6963,7 @@ class Schatten:
         try:
             K = self.kern
             _atomar_json(KERN_STATUS, {'fassung': 'KERN_STATUS_V1', 'stand': jetzt_iso(), 'app': VERSION, 'an': bool(KERN), 'heim': K.get('heim'),
-                                       'gesperrt': K.get('gesperrt'), 'paket': K.get('paket'), 'mitschnitt': K.get('mitschnitt'),
+                                       'gesperrt': K.get('gesperrt'), 'sperren': max(K['sperren'].values(), default=0), 'paket': K.get('paket'), 'mitschnitt': K.get('mitschnitt'),
                                        'laeufe': K['laeufe'], 'laeuft': K.get('laeuft'), 'ausgelassen': K['ausgelassen'], 'kopien': K.get('kopien'),
                                        'takte': {j: ('%02d:%02d' % KERN_JOBS[j][4] if KERN_JOBS[j][4] else 'jede Minute') for j in sorted(KERN_JOBS)},
                                        'ruecksetzen': self.rs})
@@ -6909,21 +7044,24 @@ class Schatten:
                        fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
             if um:
                 rec['ablage_entfernt'] = self.kern_ablage_raeumen()
-                nachher = kern_aussen()
-                anders = sorted(k for k in set(aussen) | set(nachher) if aussen.get(k) != nachher.get(k))
+                anders, fehlt_ = kern_taten(aussen, kern_aussen(), self.kern_uid())   # KERN_FREI_V1
                 if ae_ or self.akku_evcc_lebt():   # KERN_AUSSEN_V3: der Dauerlauf des Hausakkus ueber evcc schreibt alle AKKU_EVCC_TAKT_S seinen Kanal, sein Marker bleibt geprueft
-                    anders = [k for k in anders if not k.startswith('treiber/%s/' % AKKU_EVCC_STELLWEG) or k.endswith('/SCHARF_OK')]
+                    anders, fehlt_ = [[k for k in x_ if not k.startswith('treiber/%s/' % AKKU_EVCC_STELLWEG) or k.endswith('/SCHARF_OK')] for x_ in (anders, fehlt_)]
+                fz_ = self.kern.setdefault('fehlte', {})   # je Lauf gezaehlt: ein sauberer eines anderen Laufs sagt nichts ueber diesen
+                fz_[job] = fz_.get(job, 0) + 1 if fehlt_ else 0
+                if fehlt_ and (not KERN_FREI or fz_[job] >= KERN_FEHLT_MAX):
+                    anders = sorted(anders + fehlt_)
+                elif fehlt_:
+                    rec['verschwunden'] = fehlt_[:3]
+                    log('KERN Lauf %s: hinterher fehlen ausserhalb des Kernheims %d Datei(en) (%s)' % (job, len(fehlt_), ', '.join(fehlt_[:3])))
                 if anders:
-                    self.kern['gesperrt'] = ('Lauf %s aenderte %d Datei(en) ausserhalb des Kernheims (%s) -- der Kern laeuft nicht mehr, bis die App '
-                                             'neu startet' % (job, len(anders), ', '.join(anders[:3])))[:300]
-                    rec['fehler'] = self.kern['gesperrt']
-                    log('KERN %s' % self.kern['gesperrt'])
+                    self.kern_sperren(job, 'Lauf %s aenderte %d Datei(en) ausserhalb des Kernheims (%s)' % (job, len(anders), ', '.join(anders[:3])), rec)
             elif ablage_stand() != vor_abl:   # grundlast legt im Schatten nie ab (SCHATTEN_DATEI_V1) -- tut es das doch: Kern aus, Ablage weg
                 _atomar_json(KERN_MERKER, {'fassung': 'KERN_ABLAGE_V1', 'um': jetzt_iso(), 'lauf': job, 'ablage': vor_abl})
                 rec['ablage_entfernt'] = self.kern_ablage_raeumen()
-                self.kern['gesperrt'] = 'grundlast legte am Lesetor ab (grundlast.py aelter als V6?) -- der Kern laeuft nicht mehr, bis die App neu startet'
-                rec['fehler'] = self.kern['gesperrt']
-                log('KERN %s' % self.kern['gesperrt'])
+                self.kern_sperren(job, 'grundlast legte am Lesetor ab (grundlast.py aelter als V6?)', rec)
+            if rc == 0 and not self.kern['gesperrt']:
+                self.kern['sperren'].pop(job, None)
             self.kern['kopien'] = self.kern_kopien()
             if rc == 0 and um and frei_kern:   # KERN_MELDET_V1: die Ergebnisse von modell und lernen dorthin, wo der Planer liest
                 rec['uebergeben'] = self.kern_uebergeben(job)
@@ -7384,7 +7522,7 @@ class Schatten:
         if n < NEUSTART_NACHLAUF_MAX:
             self.neustart_n, self.neustart_ab = (seit, n + 1), time.monotonic() + NEUSTART_NACHLAUF_AB_S
             E['nachholen_jetzt'] = True
-            self.melde('neustart_nachlauf', 'KETTE noch einmal: kein Plan, Home Assistant ist gerade erst gestartet (%d von %d)' % (n + 1, NEUSTART_NACHLAUF_MAX), immer=True)
+            self.melde('neustart_nachlauf', 'KETTE noch einmal: kein ganzer Plan, Home Assistant ist gerade erst gestartet (%d von %d)' % (n + 1, NEUSTART_NACHLAUF_MAX), immer=True)
 
     def preise_wieder_da(self):
         """PREIS_ZUERST_V1: der Leser hat Preise nach HA gelegt. Rechnete die Zeitreihe zuletzt ohne sie (nach einem Neustart: die Kette des Viertels wartet nicht, und in ihren
@@ -8444,7 +8582,7 @@ class Schatten:
             self.melde('gen24', 'STELLEN Schreibtor mit Gen24-Ziel (Zugang aus %s, Passwort ueber eine Pipe)' % GEN24_KONFIG)
         else:
             self.melde('gen24', 'STELLEN Schreibtor ohne Gen24-Ziel: %s' % g24_grund)
-        self.st_tor_start = time.time()
+        self.st_tor_start = time.monotonic()
 
         def weiterreichen(p):
             for z in p.stdout:
@@ -8461,7 +8599,7 @@ class Schatten:
             self.st_tor_pause = min(self.st_tor_pause * 3, TOR_PAUSE_MAX_S) if self.st_tor.returncode == 2 else TOR_NEUSTART_S
             self.melde('schreibtor', 'STELLEN Schreibtor beendet (rc %s) -- Neustart in %d s' % (self.st_tor.returncode, self.st_tor_pause))
             self.st_tor = None
-        if self.st_tor is None and time.time() - self.st_tor_start >= self.st_tor_pause:
+        if self.st_tor is None and (not self.st_tor_start or time.monotonic() - self.st_tor_start >= self.st_tor_pause):
             self.st_tor_starten()
             for _i in range(50):
                 if self.st_tor_zustand() is not None or self.st_tor.poll() is not None or self.stopp.is_set():
@@ -9310,17 +9448,19 @@ def dienst():
     def beobachten():
         url = MOTOR_URL[0] = 'http://127.0.0.1:%d/api/v1/' % port
         ende = time.time() + int(os.environ.get('ES_WARTE_GESUND') or 60)
-        version = None
+        version, gesagt = None, False
         while not stopp.is_set() and kind.poll() is None:
             try:
                 _c, d = http_json(url + 'gesund', zeit=3)
                 version = d.get('version')
                 break
             except Exception:   # noqa: BLE001
-                if time.time() > ende:
+                if time.time() > ende and not gesagt:
+                    gesagt = True
                     log('FEHLER: Motor antwortet nicht binnen %s s -- keine Discovery' % os.environ.get('ES_WARTE_GESUND', 60))
-                    return
-                stopp.wait(2)
+                    if not FADEN_LEBT:   # FADEN_LEBT_V1: ein langsamer Start (alter Rechner, grosses Update) heisst nicht nie: weiter fragen
+                        return
+                stopp.wait(10 if gesagt else 2)
         if version is None:
             return
         log('Motor lebt (%s)' % version)

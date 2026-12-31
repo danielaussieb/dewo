@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.68.0 (Integration) und 0.71.0 (App)
+
+- **Schalt-Test:** Schaltet beim Test etwas anderes dazwischen, nennt dir die App die Automation oder das Skript, wenn Home Assistant es aufgeschrieben hat. Nach bestandenem Test ist der Weg bis zum letzten Schritt fertig, und Meldungen nennen den wahren Grund.
+- **Sicherheit im Zeitstrahl:** Klammern zeigen, welche Stunden des Strom-Plans sicher und welche voraussichtlich so kommen. Dein Haus misst das selbst. Die ersten Klammern erscheinen fr&uuml;hestens drei bis vier Tage nach dem Update.
+- **Farben:** Jede Sache hat &uuml;berall dieselbe Farbe, in den Kacheln, im Diagramm und im Zeitplan. Die Sonnenvorhersage ist gelb, Geplantes ist blasser oder gestrichelt.
+- **Warmwasser in der Kostenkarte:** Steuert die App dein elektrisches Warmwasser, zeigt die Kostenkarte jetzt auch, was das gebracht hat.
+- **Auto mit Ladeplan in evcc:** Der Plan zeigt das Auto mit der Leistung, mit der evcc wirklich l&auml;dt.
+- **Ausf&auml;lle:** Fehlen die Werte der Heizung, plant die App Akku, Auto und Ger&auml;te weiter und sagt dir das. Mit unm&ouml;glichen F&uuml;hlerwerten rechnet sie nicht mehr, und nach einem kurzen Fehler macht sie von selbst weiter.
+- **Einrichtung:** Hat dein Haus zwei D&auml;cher, w&auml;hlt sie nicht mehr nur eines als ganze Anlage vor. Beim Zusatzakku fragt sie, wie viel er abgibt. Die &Uuml;bersicht nennt mehr, was noch fehlt.
+- **Sperren:** Dein Sperrschalter gilt jetzt auch an Klimager&auml;t und Thermostat. Kann ein eingetragener Schalter die W&auml;rmepumpe gar nicht sperren, sagt die Einrichtung das und schaltet sie nicht ein.
+- **Preis:** Mit Tag- und Nachtpreis steht der Preis von jetzt auf der Kachel.
+
 ## 1.67.0 (Integration) und 0.70.0 (App)
 
 - **Ersteinrichtung am St&uuml;ck:** Fehlt die App oder die Integration, f&uuml;hrt dich der andere Teil hin. Die Integration installiert die App auf Wunsch selbst, danach geht es mit der Einrichtung weiter.

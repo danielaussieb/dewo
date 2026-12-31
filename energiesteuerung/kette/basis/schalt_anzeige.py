@@ -115,19 +115,20 @@ class Anzeige(object):
         self.offen = str(k)
         self._raus(dict({'los': str(k), 'um': self.um()}, **({'text': text_kurz(text)} if text else {})))
 
-    def fertig(self, k, ok, text=None, offen=None):
+    def fertig(self, k, ok, text=None, offen=None, fremd=None):   # fremd: WER_WAR_ES_V1
         self.offen = None
-        self._raus(dict({'fertig': str(k), 'ok': ok if ok is None else bool(ok), 'um': self.um()}, **dict(({'text': text_kurz(text)} if text else {}), **({'offen': text_kurz(offen)} if offen else {}))))
+        self._raus(dict({'fertig': str(k), 'ok': ok if ok is None else bool(ok), 'um': self.um()}, **({'text': text_kurz(text)} if text else {}), **({'offen': text_kurz(offen)} if offen else {}),
+                        **({'fremd': text_kurz(fremd)} if fremd is not None else {})))
 
     def sieht(self, text):
         """was der laufende Schritt gerade sieht (Zwischenstand beim Warten)"""
         if self.offen is not None:
             self.los(self.offen, text)
 
-    def scheitert(self, text=None):
+    def scheitert(self, text=None, fremd=None):
         """der laufende Schritt ist gescheitert (Ausnahme, Abbruch) -- laeuft keiner, nichts"""
         if self.offen is not None:
-            self.fertig(self.offen, False, text)
+            self.fertig(self.offen, False, text, fremd=fremd)
 
 
 def _zeilen(roh):
@@ -179,6 +180,8 @@ def lesen(roh):
                 e['um'] = um
                 if text_kurz(d.get('offen')):   # WIRKUNG_OFFEN_V1
                     e['offen'] = text_kurz(d['offen'])
+                if isinstance(d.get('fremd'), str):   # WER_WAR_ES_V1: etwas anderes hat waehrend des Tests geschaltet; '' = der Name ist nicht bekannt
+                    e['fremd'] = text_kurz(d['fremd'])
             zuletzt = I[k]
     laeuft = [i for i, e in enumerate(L) if e['stand'] == 'laeuft']
     for i in laeuft[:-1]:   # nie als erledigt ausgeben, was sein Ende nicht gemeldet hat

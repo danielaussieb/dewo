@@ -39,14 +39,14 @@ RECHNUNG = 1   # hochzaehlen, wenn rechnen() anders rechnet: dann rechnet dauer(
 ROH_REL = os.path.join('modell', 'kosten.csv')
 TAG_REL = os.path.join('modell', 'kosten_tage.csv')
 KAP_REL = os.path.join('modell', 'parameter.json')
-GESTELLT_REL = os.path.join('modell', 'gestellt.json')   # basis/gestellt.py: Haushaltsgeraete und Autos
+GESTELLT_REL = os.path.join('modell', 'gestellt.json')   # basis/gestellt.py: Haushaltsgeraete, Autos und Warmwasser
 GESTELLT = True   # GESTELLT_V1: sie zaehlen mit. Rueckweg: sed -i 's/^GESTELLT = True/GESTELLT = False/' basis/nutzen.py (alles rechnet wie vorher)
 FLUSS = ('bezug', 'einsp', 'laden', 'entladen', 'wp', 'pv', 'geregelt')   # kWh je Viertelstunde
 KOPF_ROH = ['viertel', 'preis_ct', 'verg_ct'] + list(FLUSS) + ['soc', 'verg_ang', 'stellt']   # viertel: Beginn, Ortszeit mit Versatz; soc: Prozent am Ende, leer ohne Hausakku;
 #   geregelt: was Autos und Heizstab nahmen und ein zweiter Akku nahm oder gab; verg_ang: 1 = die Verguetung ist angenommen, der Standort nennt keine
-TEILE = ('akku', 'wp', 'geraete', 'auto')   # EUR je Tag: was die Steuerung dort gebracht hat
+TEILE = ('akku', 'wp', 'geraete', 'auto', 'wasser')   # EUR je Tag: was die Steuerung dort gebracht hat
 STELLT = {'hausakku': 'A', 'waermepumpe': 'W'}   # Spalte stellt: was die App an diesem Tag gestellt hat
-KOPF_TAG = ['d', 'ist', 'akku', 'wp', 'geraete', 'auto', 'ohne', 'bezug', 'einsp', 'wp_kwh', 'wp_tags', 'um', 'unsicher', 'rest', 'stellt', 'rechnung']   # ein Tag aus rechnen(); leer: None
+KOPF_TAG = ['d', 'ist', 'akku', 'wp', 'geraete', 'auto', 'wasser', 'ohne', 'bezug', 'einsp', 'wp_kwh', 'wp_tags', 'um', 'unsicher', 'rest', 'stellt', 'rechnung']   # ein Tag aus rechnen(); leer: None
 TAGE_MAX = 120        # so viele Tage bleiben in der Datei
 FEST_TAGE = 40        # so alt steht ein gerechneter Tag fest. Laenger als ZEITRAUM: was die Seite zuletzt gezeigt hat, bleibt. Viel kuerzer als TAGE_MAX: am aeltesten Tag der
 #                       Rohwerte faengt der gedachte Akku neu an, und die Kennlinie ist die von heute
@@ -79,7 +79,7 @@ KW_MIN = 3.0          # ohne Angabe: so viel schafft ein Hausakku mindestens
 # sich im Mittel aufhebt: wp_kwh in EUR je kWh der Waermepumpe, akku_tag in EUR. Was sich nicht aufhebt: akku_fest in EUR je Tag (Verluste, die die Angabe nicht nennt), wr: so weit
 # kann WR danebenliegen, wp_fest in EUR je kWh und wp_tag in EUR je Tag (niemand weiss, wann die Waermepumpe ohne App liefe); mehr, wenn schon
 # eine Nachtabsenkung (TAGS) mehr ausmacht.
-UNSICHER = {'wp_kwh': 0.02, 'akku_tag': 0.08, 'akku_fest': 0.023, 'wr': 0.05, 'wp_fest': 0.03, 'wp_tag': 0.05, 'geraete': 0.05, 'auto': 0.05}
+UNSICHER = {'wp_kwh': 0.02, 'akku_tag': 0.08, 'akku_fest': 0.023, 'wr': 0.05, 'wp_fest': 0.03, 'wp_tag': 0.05, 'geraete': 0.05, 'auto': 0.05, 'wasser': 0.10}   # wasser: gemessen an 576 gewuerfelten Boilern (Fuehler bis 5 K daneben, Schaltabstand 5 bis 15 K), neun von zehn liegen darin
 
 
 def _z(v):
@@ -416,6 +416,38 @@ class _Mehr:
         self.lager = lagern(self.lager, self.W[i], ct)
 
 
+class _Wasser(_Mehr):
+    """WASSER_GESTELLT_V1: elektrisches Warmwasser ohne die App. e: {'mehr': [kWh, die es in dieser Viertelstunde mehr genommen haette], 'steht': [so viele kWh steckten danach mehr in seinem Wasser], 'vor': dasselbe am
+    Anfang des Tages}. Anders als ein Lauf oder ein Auto verliert Wasser Waerme: gebucht wird, was es nahm, im Lager bleibt nur, was noch darin steht. Der Rest ist ausgegeben."""
+    def __init__(self, e, stand, p):
+        kwh, eur, offen = stand
+        neu = [kwh, eur]
+        if e and abs(e['vor'] - kwh) > 1e-6:   # hier faengt eine neue Reihe an: was davor war, ist weder gewonnen noch verloren
+            neu = [e['vor'], eur * e['vor'] / kwh if e['vor'] * kwh > 0.0 and abs(e['vor']) < abs(kwh) else e['vor'] * p]
+        super().__init__([], neu)
+        self.offen, self.e, self.bis, self.rest = neu[1] - eur, e, -1, offen   # bis: bis dahin steckt die Messung in rest oder im Lager
+
+    def jetzt(self, i):
+        if self.e and i > self.bis:   # in einer Luecke davor sammelt es sich
+            self.rest, self.bis = self.rest + sum(self.e['mehr'][self.bis + 1:i + 1]), i
+        if abs(self.rest) > 1e-9:
+            return self.rest
+        self._setzen(0.0)
+        return 0.0
+
+    def _setzen(self, ct):
+        if self.e and self.bis >= 0:
+            self.lager = lagern(self.lager, self.e['steht'][self.bis], ct)
+
+    def lagern(self, i, ct):
+        self.eur += abs(self.rest * ct) / 100.0
+        self.lager, self.rest = lagern(self.lager, self.lager[0] + self.rest, ct), 0.0
+        self._setzen(ct)
+
+    def stand(self):
+        return self.lager + [self.rest]
+
+
 def gestellt_heil(A):
     """hat gestellt.json durchweg die Form, mit der alle rechnen? Sonst zaehlt nichts davon, und der naechste Lauf rechnet sie neu"""
     zahl, text = lambda v: isinstance(v, (int, float)) and _z(v) is not None, lambda x, *k: all(isinstance(x.get(a), str) for a in k)
@@ -425,10 +457,16 @@ def gestellt_heil(A):
         for x in A['laeufe']:
             if 'teile' in x and [dt.datetime.fromisoformat(x[k]).tzinfo for k in ('start', 'um', 'seit')].count(None):
                 return False
+        for d, e in (A.get('wasser') or {}).items():
+            dt.date.fromisoformat(d)
+            if not (e['mehr'] and len(e['mehr']) == len(e['steht']) and all(zahl(v) for v in e['mehr'] + e['steht'] + [e['vor']])):
+                return False
+        if not all(len(x) == 4 and isinstance(x[0], str) and zahl(x[1]) and zahl(x[2]) and isinstance(x[3], str) for x in A.get('wasser_regel') or []):
+            return False
         return A['fassung'] == 'GESTELLT_V1' and all(isinstance(W, list) and W and all(zahl(v) for v in W) for W in A['auto'].values()) and all(int(i) >= 0 and zahl(v) for F in A['auto_frei'].values() for i, v in F.items()) \
             and all(text(x, 'ding', 'name', 'start', 'um') and isinstance(x['starts'], list) and all(isinstance(s, str) for s in x['starts']) and ('teile' in x or text(x, 'grund')) for x in A['laeufe']) \
             and all(int(i) >= 0 and zahl(v) for x in A['laeufe'] for t in (x.get('teile') or {}).values() for i, v in t.items()) \
-            and all(isinstance(n, str) for n in A['zaehlt']) and all(isinstance(n, list) and len(n) == 2 and all(isinstance(y, str) for y in n) for n in A['nicht'])
+            and all(isinstance(n, str) for n in A['zaehlt'] + (A.get('wasser_zaehlt') or []) + (A.get('wasser_wartet') or []) + list((A.get('wasser_je') or {}).values())) and all(isinstance(n, list) and len(n) == 2 and all(isinstance(y, str) for y in n) for n in A['nicht'])
     except (KeyError, TypeError, ValueError, AttributeError):
         return False
 
@@ -493,12 +531,13 @@ def _anders(T, K, A):
 
 def rechnen(T, akku=None, A=None):
     """{Tag: Zeilen} aus ordnen() -> [{'d', 'ist' (EUR, gemessen), 'akku', 'wp', 'geraete', 'auto' (EUR: was die Steuerung des Hausakkus, der Waermepumpe, der Haushaltsgeraete und
-    der Autos an diesem Tag gebracht hat, gerechnet; None: nicht gestellt oder nicht messbar), 'ohne' (EUR = ist + diese vier; None, wenn alle None sind), 'bezug', 'einsp' (kWh, gemessen), 'wp_kwh' (verglichener Strom der Waermepumpe),
+    der Autos an diesem Tag gebracht hat, 'wasser': dasselbe fuers elektrische Warmwasser, gerechnet; None: nicht gestellt oder nicht messbar), 'ohne' (EUR = ist + diese vier; None, wenn alle None sind), 'bezug', 'einsp' (kWh, gemessen), 'wp_kwh' (verglichener Strom der Waermepumpe),
     'wp_tags' (EUR: um so viel aenderte sich wp mit der Gegenannahme TAGS),
     'um' (EUR: um so viel aenderte sich akku, waere WR um eins kleiner), 'unsicher', 'rest' (EUR: so weit koennen geraete und auto danebenliegen; rest nur am letzten Tag einer Reihe), 'fehlt' (Buchstaben STELLT: gestellt, aber nicht messbar), 'stellt' (Buchstaben: was die App an dem Tag gestellt hat)}] je zaehlendem Tag, der aelteste zuerst. A: gestellt_lesen()."""
     K, null, out, vor = kennlinie(T, akku), _null(T), [], None
     Ge, Au, Av, Fr, tG, tA, _l = _anders(T, K, A) if A else ({}, {}, {}, {}, set(), set(), [])
-    # fuenf gedachte Haeuser: 0 ohne Steuerung des Akkus, 1 dazu ohne die der Waermepumpe, 2 wie 1 mit der Gegenannahme TAGS, 3 wie 1 und dazu ohne die der Haushaltsgeraete, 4 dazu ohne die der Autos.
+    Wa = {d: e for d, e in ((A or {}).get('wasser') or {}).items() if d in T and len(e['mehr']) == len(T[d])}
+    # sechs gedachte Haeuser: 0 ohne Steuerung des Akkus, 1 dazu ohne die der Waermepumpe, 2 wie 1 mit der Gegenannahme TAGS, 3 wie 1 und dazu ohne die der Haushaltsgeraete, 4 dazu ohne die der Autos, 5 dazu ohne die des Warmwassers.
     # vor: Stand am Abend davor
     for d in sorted(T):
         Z = T[d]
@@ -507,7 +546,7 @@ def rechnen(T, akku=None, A=None):
         tag, G = dt.date.fromisoformat(d), {i for i, z in enumerate(Z) if heil(z)}
         ist = sum(Z[i]['bezug'] * Z[i]['preis_ct'] - Z[i]['einsp'] * Z[i]['verg_ct'] for i in G) / 100.0
         x = {'d': d, 'ist': ist, 'akku': None, 'wp': None, 'ohne': None, 'bezug': sum(Z[i]['bezug'] for i in G), 'einsp': sum(Z[i]['einsp'] for i in G), 'wp_kwh': 0.0, 'wp_tags': 0.0,
-             'um': 0.0, 'geraete': None, 'auto': None, 'unsicher': 0.0, 'rest': 0.0, 'fehlt': '', 'stellt': ''.join(sorted({b for z in Z for b in z['stellt']}))}
+             'um': 0.0, 'geraete': None, 'auto': None, 'wasser': None, 'unsicher': 0.0, 'rest': 0.0, 'fehlt': '', 'stellt': ''.join(sorted({b for z in Z for b in z['stellt']}))}
         out.append(x)
         soc = [z['soc'] for z in Z if z['soc'] is not None]
         st = set(x['stellt'])
@@ -518,35 +557,38 @@ def rechnen(T, akku=None, A=None):
             x['fehlt'] = STELLT['hausakku'] if st else ''
             continue
         g_akku, g_wp = hat and STELLT['hausakku'] in st, STELLT['waermepumpe'] in st and _da(Z, 'wp')
-        g_ger, g_auto = d in tG, d in tA
+        g_ger, g_auto, g_was = d in tG, d in tA, d in Wa
         x['fehlt'] = STELLT['waermepumpe'] if STELLT['waermepumpe'] in st and not g_wp else ''
         G = {i for i in G if (not g_wp or Z[i]['wp'] is not None) and (not hat or _hat_akku(Z[i]))}
         if vor is None or (tag - vor['tag']).days != 1:   # neuer Anfang: der gedachte Akku steht, wo der echte steht
             erst = next(i for i, z in enumerate(Z) if z['soc'] is not None) if hat else 0
             s0 = soc[0] - (Z[erst]['laden'] or 0.0) / K['rein'] + (Z[erst]['entladen'] or 0.0) / K['raus'] if hat else 0.0   # ein Ladestand steht am Ende seiner Viertelstunde
-            vor = {'s': [s0] * 5, 'rest': None, 'v': s0, 'loch': False}
+            vor = {'s': [s0] * 6, 'rest': None, 'v': s0, 'loch': False}
         p, wege = sum(Z[i]['preis_ct'] for i in G) / len(G) / 100.0, [None] * 3
         if g_wp:
             m = sum(Z[i]['wp'] for i in G)
             tags = {i for i in G if TAGS[0] * 4 <= _platz(Z[i]) < TAGS[1] * 4}
             wege[1:] = {i: m / len(G) for i in G}, {i: m / len(tags) if i in tags else 0.0 for i in G}
-        lager = vor.get('lager') or [[0.0, 0.0], [Av.get(d, 0.0), Av.get(d, 0.0) * p]]
+        lager = vor.get('lager') or [[0.0, 0.0], [Av.get(d, 0.0), Av.get(d, 0.0) * p], [Wa[d]['vor'], Wa[d]['vor'] * p, 0.0] if g_was else [0.0, 0.0, 0.0]]
         if vor['rest'] is None:   # ein neuer Anfang: was die Autos schon mehr haben, ist bezahlt
-            vor['rest'] = [0.0] * 4 + [-lager[1][1]]
+            vor['rest'] = [0.0] * 4 + [-lager[1][1], -lager[1][1] - lager[2][1]]
         R = [_tag(Z, G, K if hat else None, vor['s'][0], vor['v'], vor['loch'], None)]
         R += [_tag(Z, G, K if hat else None, vor['s'][j], vor['v'], vor['loch'], wege[j]) for j in (1, 2)] if g_wp else [R[0]] * 2
         mg = [_Mehr(Ge.get(d) or [0.0] * len(Z), lager[0]) for _j in (3, 4)]
         ma = _Mehr(Au.get(d) or [lager[1][0]] * len(Z), lager[1], Fr.get(d))
-        for j, X in ((3, mg[:1]), (4, [mg[1], ma])):   # nur rechnen, wo etwas anders ist
-            still = vor['s'][j] == vor['s'][j - 1 if j == 4 else 1] and not X[-1].frei and not any(X[-1].jetzt(i) for i in range(len(Z)))
-            R.append(R[3 if j == 4 else 1] if still else _tag(Z, G, K if hat else None, vor['s'][j], vor['v'], vor['loch'], wege[1], mehr=X, p=p))
+        mw = [_Mehr(Ge.get(d) or [0.0] * len(Z), lager[0]), _Mehr(Au.get(d) or [lager[1][0]] * len(Z), lager[1], Fr.get(d)), _Wasser(Wa.get(d), lager[2], p)]
+        for j, X in ((3, mg[:1]), (4, [mg[1], ma]), (5, mw)):   # nur rechnen, wo etwas anders ist
+            still = vor['s'][j] == vor['s'][j - 1 if j > 3 else 1] and (not (g_was or mw[2].rest) if j == 5 else not X[-1].frei and not any(X[-1].jetzt(i) for i in range(len(Z))))
+            R.append(R[j - 1 if j > 3 else 1] if still else _tag(Z, G, K if hat else None, vor['s'][j], vor['v'], vor['loch'], wege[1], mehr=X, p=p))
         ma.jetzt(len(Z) - 1)   # was in einer Luecke bis Mitternacht verfiel
-        lager = [mg[0].lager, ma.lager]
-        guthaben = [0.0, 0.0, 0.0, lager[0][1], lager[0][1] + lager[1][1]]
+        mw[2].jetzt(len(Z) - 1)
+        lager = [mg[0].lager, ma.lager, mw[2].stand()]
+        guthaben = [0.0, 0.0, 0.0, lager[0][1], lager[0][1] + lager[1][1], lager[0][1] + lager[1][1] + lager[2][1]]
         rest = [((soc[-1] - y[1]) * K['raus'] * WR * p if hat else 0.0) - g for y, g in zip(R, guthaben)]
         teil = sum(Z[i]['bezug'] * Z[i]['preis_ct'] - Z[i]['einsp'] * Z[i]['verg_ct'] for i in G) / 100.0   # dieselben Viertelstunden wie in der Rechnung
         mehr = [y[0] - teil + a - b for y, a, b in zip(R, rest, vor['rest'])]
         mehr[4] += ma.offen   # weder gewonnen noch verloren
+        mehr[5] += ma.offen + mw[2].offen
         if g_akku:
             netz = {i: min(Z[i]['laden'], Z[i]['bezug']) for i in G}
             x['akku'], x['um'] = mehr[0], sum((Z[i]['entladen'] + netz[i]) * Z[i]['preis_ct'] - (Z[i]['laden'] - netz[i]) * Z[i]['verg_ct'] for i in G) / 100.0 - R[0][2]
@@ -556,17 +598,19 @@ def rechnen(T, akku=None, A=None):
             x['geraete'] = mehr[3] - mehr[1]
         if g_auto:
             x['auto'], x['rest'] = mehr[4] - mehr[3], abs(lager[1][1] - lager[1][0] * p)
-        x['unsicher'] = (UNSICHER['geraete'] * mg[0].eur if g_ger else 0.0) + (UNSICHER['auto'] * ma.eur + abs(ma.offen) if g_auto else 0.0)
+        if g_was:
+            x['wasser'], x['rest'] = mehr[5] - mehr[4], x['rest'] + abs(lager[2][1] - lager[2][0] * p)
+        x['unsicher'] = (UNSICHER['geraete'] * mg[0].eur if g_ger else 0.0) + (UNSICHER['auto'] * ma.eur + abs(ma.offen) if g_auto else 0.0) + (UNSICHER['wasser'] * mw[2].eur + abs(mw[2].offen) if g_was else 0.0)
         if hat and not g_akku:   # der Hausakku laeuft ohne die App: so weit tut er etwas anderes, als er von Werk aus taete
-            x['unsicher'] += min(abs(mehr[0]), abs(x['geraete'] or 0.0) + abs(x['auto'] or 0.0))
-        if g_akku or g_wp or g_ger or g_auto:
+            x['unsicher'] += min(abs(mehr[0]), abs(x['geraete'] or 0.0) + abs(x['auto'] or 0.0) + abs(x['wasser'] or 0.0))
+        if g_akku or g_wp or g_ger or g_auto or g_was:
             x['ohne'] = ist + sum(x[k] or 0.0 for k in TEILE)
         ende = soc[-1] if hat else 0.0
         S = [y[1] for y in R]
         if not (g_akku or g_wp or not hat):   # an einem Tag ohne Steuerung faengt der gedachte Akku neu beim echten an; was Geraete und Autos darin und in sich vorgezogen haben, bleibt
             S = [ende] * 3 + [min(max(ende + s - S[1], min(ende, K['min_pct'])), 100.0) for s in S[3:]]
-            rest = [(ende - s) * K['raus'] * WR * p - g for s, g in zip(S, guthaben)] if g_ger or g_auto else None
-            S = S if rest else [ende] * 5
+            rest = [(ende - s) * K['raus'] * WR * p - g for s, g in zip(S, guthaben)] if g_ger or g_auto or g_was else None
+            S = S if rest else [ende] * 6
         vor = {'tag': tag, 's': S, 'rest': rest, 'lager': lager if rest else None, 'v': ende, 'loch': R[0][3]}
     return out
 
@@ -590,10 +634,10 @@ def summe(L):
     M = [x for x in L if x['ohne'] is not None]
     A, W = [x for x in M if x['akku'] is not None], [x for x in M if x['wp'] is not None]
     s = lambda X, k: sum(x[k] for x in X)
-    Y = {k: [x for x in M if x.get(k) is not None] for k in ('geraete', 'auto')}
+    Y = {k: [x for x in M if x.get(k) is not None] for k in ('geraete', 'auto', 'wasser')}
     folge = lambda x, y: y is not None and y['d'] and (dt.date.fromisoformat(y['d']) - dt.date.fromisoformat(x['d'])).days == 1   # morgen rechnet dieselbe Reihe weiter: dann ist sein Rest noch nicht der letzte
     return {'n': len(L), 'ist': s(L, 'ist'), 'm': len(M), 'wp_fehlt': sum(1 for x in M if x['wp'] is None and STELLT['waermepumpe'] in x['stellt']), 'ist_m': s(M, 'ist'), 'ohne': s(M, 'ohne'), 'akku': s(A, 'akku') if A else None, 'wp': s(W, 'wp') if W else None,
-            'geraete': s(Y['geraete'], 'geraete') if Y['geraete'] else None, 'auto': s(Y['auto'], 'auto') if Y['auto'] else None,
+            'geraete': s(Y['geraete'], 'geraete') if Y['geraete'] else None, 'auto': s(Y['auto'], 'auto') if Y['auto'] else None, 'wasser': s(Y['wasser'], 'wasser') if Y['wasser'] else None,
             'genau': math.sqrt(sum((UNSICHER['wp_kwh'] * x['wp_kwh']) ** 2 for x in W) + len(A) * UNSICHER['akku_tag'] ** 2) + len(A) * UNSICHER['akku_fest']
             + UNSICHER['wr'] * abs(s(A, 'um')) + max(UNSICHER['wp_fest'] * s(W, 'wp_kwh'), abs(s(W, 'wp_tags'))) + UNSICHER['wp_tag'] * len(W)
             + sum(x.get('unsicher') or 0.0 for x in M) + sum(x['rest'] for x, y in zip(M, M[1:] + [None]) if x.get('rest') and not folge(x, y))}
@@ -686,7 +730,7 @@ def anzeige(pf, akku=None, heute=None):
     ve = max((z for z in T[L[-1]['d']] if z['verg_ct'] is not None), key=lambda z: z['verg_ct'], default=None)   # bei negativem Boersenpreis kann sie viertelstundenweise null sein
     fehlt = sorted(k for k, b in STELLT.items() if len(L) >= MESS_TAGE and all(b in x['fehlt'] for x in L[-MESS_TAGE:]))
     stellt = {b for z in T[max(T)] for b in z['stellt']}
-    null = _null(T) and bool(stellt or A.get('zaehlt'))
+    null = _null(T) and bool(stellt or A.get('zaehlt') or A.get('wasser_zaehlt') or A.get('wasser_wartet'))
     je = {}   # die verschobenen Laeufe an dem Tag, an dem sie liefen
     for x in (_anders(T, K, A)[6] if A else []):
         je.setdefault(x['um'][:10], []).append({k: x[k] for k in ('name', 'seit', 'um')})
@@ -696,7 +740,7 @@ def anzeige(pf, akku=None, heute=None):
     vergleichbar = S['m'] > 0 or bool(stellt) and not null and not ({'hausakku', 'akku_groesse'} & set(fehlt) or stellt <= {STELLT[k] for k in fehlt})
     bis = heute if max(T) >= (heute - dt.timedelta(days=1)).isoformat() else heute - dt.timedelta(days=1)
     return {'tage': [dict({k: c(x[k]) if k != 'd' else x[k] for k in ('d', 'ist', 'ohne', 'bezug', 'einsp')}, teile={k: c(x[k]) for k in TEILE if x[k] is not None}, laeufe=sorted(je.get(x['d'], []), key=lambda y: y['um'])) for x in L],
-            'gestellt': {k: A.get(k) for k in ('zaehlt', 'nicht', 'seit')} if A else None, 'summe': {k: x if isinstance(x, int) else c(x) for k, x in S.items()},
+            'gestellt': dict({k: A.get(k) for k in ('zaehlt', 'nicht', 'seit')}, **({'wasser': A.get('wasser_zaehlt') or [], 'wartet': A.get('wasser_wartet') or [], 'regel': A.get('wasser_regel') or []} if A.get('wasser_zaehlt') or A.get('wasser_wartet') else {})) if A else None, 'summe': {k: x if isinstance(x, int) else c(x) for k, x in S.items()},
             'vergleich': S['m'] >= TAGE_MIN, 'noch': max(0, TAGE_MIN - S['m']) if vergleichbar else None, 'fehlt': fehlt, 'null': null,
             'luecken': max(0, (bis - dt.date.fromisoformat(max(min(T), ab))).days - len(L)), 'verg_ct': ve and ve['verg_ct'], 'verg_ang': bool(ve and ve['verg_ang']),
             'min_pct': K and round(K['min_pct']), 'monate': M, 'jahr': J, 'grund': None, 'autark': autark(T, heute)}
@@ -912,6 +956,37 @@ def selbsttest():
     nachts_ = dict(kw, sonne=lambda h: 0.0, kap=10, regel=lambda h, n_, s_: 0.0)
     L[1] = rechnen(ordnen(haus(laeuft, tage=6, **nachts_)), {'kap_kwh': 10, 'eta': 0.9}, G_([versch(laeuft, waere)]))
     ck(L[1][2]['unsicher'] >= abs(L[1][2]['geraete']) - 1e-9 and abs(L[1][2]['geraete']) > 0.05, 'und die Genauigkeit sagt, dass er nicht wie von Werk aus lief', (L[1][2]['unsicher'], L[1][2]['geraete']))
+    # WASSER_GESTELLT_V1: Tag 1 nachts 4 kWh vorgeheizt, ohne die App waeren es an Tag 3 abends 3 kWh gewesen: bis dahin ist 1 kWh davon als Waerme verloren
+    heizt = lambda q: 0.5 if 96 + 8 <= q < 96 + 16 else 0.0
+    waer = lambda q: 0.5 if 3 * 96 + 72 <= q < 3 * 96 + 78 else 0.0
+
+    def was_(tage=range(6), vor=0.0):
+        x, W = vor, {}
+        for q in range(96 * 6):
+            m = waer(q) - heizt(q); verl = 0.0125 if 2 * 96 <= q < 2 * 96 + 80 else 0.0   # der Verlust faellt an Tag 2
+            e = W.setdefault(tag_(q // 96), {'mehr': [], 'steht': [], 'vor': round(x, 6)}); x = x + m + verl
+            e['mehr'].append(m); e['steht'].append(round(x, 6))
+        return {'fassung': 'GESTELLT_V1', 'laeufe': [], 'auto': {}, 'auto_an': [], 'wasser': {tag_(k): W[tag_(k)] for k in tage}}
+    Zw = ordnen(_mitlast(welt, 6, '', heizt, kw)); r3 = lambda L_: [None if x['wasser'] is None else round(x['wasser'], 3) for x in L_]
+    L = rechnen(Zw, None, was_())
+    ck(r3(L) == [0.0, 0.0, -0.15, 0.9, 0.0, 0.0], 'Wasser vorgeheizt: was davon verloren geht, kostet gleich, gewonnen ist es erst, wenn es sonst teurer geheizt haette', (r3(L), sum(r3(L))))
+    ck(abs(sum(x['wasser'] for x in L) - (3 * 0.45 - 4 * 0.15)) < 1e-6 and all(x['auto'] is None and abs(x['ohne'] - x['ist'] - x['wasser']) < 1e-9 for x in L) and L[1]['rest'] > 0.3 and L[5]['rest'] < 1e-9, 'zusammen genau der Unterschied der beiden Stromrechnungen', [(x['wasser'], x['rest']) for x in L])
+    L = rechnen({d: Z for d, Z in Zw.items() if d >= tag_(3)}, None, was_(range(3, 6)))
+    ck(abs(L[0]['wasser'] - 3 * (0.45 - 0.2875)) < 1e-6, 'faengt die Aufzeichnung mittendrin an, ist der Vorsprung im Wasser nicht geschenkt', r3(L))
+    L = rechnen({d: Z for d, Z in Zw.items() if d != tag_(2)}, None, was_((0, 1, 3, 4, 5)))
+    ck(abs(L[1]['wasser']) < 1e-9 and abs(L[2]['wasser'] - 3 * (0.45 - 0.2875)) < 1e-6, 'nach einem Tag ohne Messung ebenso', r3(L))
+    ck(rechnen(Zw, None, was_(())) == rechnen(Zw), 'ohne gestelltes Warmwasser rechnet alles wie bisher')
+    L = [r3(rechnen(Zw, None, was_(k))) for k in ((0, 1, 3, 4, 5), (0, 2, 3, 4, 5))]
+    ck(L[0] == [0.0, 0.0, None, 0.9, 0.0, 0.0] and L[1][1] is None and abs(L[1][2] + 0.2875) < 1e-3 and abs(L[1][3] - 0.4875) < 1e-3, 'fehlt nur dem Wasser ein Tag, ist der Sprung danach weder Gewinn noch Verlust', L)
+    x = was_(); x['wasser'][tag_(1)]['mehr'].append(1.0); x['wasser'][tag_(1)]['steht'].append(1.0)
+    ck(r3(rechnen(Zw, None, x))[1] is None, 'passt ein Tag nicht zu seinen Viertelstunden, zaehlt er nicht')
+    y = _mitlast(welt, 6, '', heizt, kw); y = [dict(z, bezug='') if 96 + 10 <= k < 96 + 13 else z for k, z in enumerate(y)]
+    ck(abs(sum(x['wasser'] for x in rechnen(ordnen(y), None, was_())) - 0.75 - 1.4 * 0.07) < 1e-6, 'eine Luecke mitten im Lauf verliert keinen Strom, nur sein Preis ist ungenau')   # danach auf einmal gebucht, und 1,4 kWh davon waeren Einspeisung (8 statt 15 ct)
+    beide = dict(was_(), auto=W_, auto_an=[tag_(1)]); L = rechnen(ordnen(_mitlast(welt, 6, '', lambda q: heizt(q) + laedt(q), kw)), None, beide)
+    ck(abs(sum(x['wasser'] or 0.0 for x in L) - 0.75) < 1e-6 and abs(sum(x['auto'] or 0.0 for x in L) - 1.2) < 1e-6, 'neben einem Auto zaehlt jedes fuer sich', [(x['auto'], x['wasser']) for x in L])
+    teurer = lambda Z: ordnen([dict(z, preis_ct=z['preis_ct'] * (1.5 if k >= 2 * 96 else 1.0)) for k, z in enumerate(Z)])
+    wie = [sum(x['wasser'] or 0.0 for x in rechnen(teurer(_mitlast(welt, 6, st, heizt, dict(akk, sonne=lambda h: 0.25 if 9 <= h < 15 else 0.0))), {'kap_kwh': 10, 'eta': 0.9}, was_())) for st in ('', 'A')]
+    ck(abs(wie[0] - wie[1]) < 0.01 and abs(wie[0]) > 0.01, 'laeuft der Hausakku wie von Werk aus, ist es gleich, ob die App ihn stellt', wie)
     # Summen und Anzeige
     x = {'d': '', 'stellt': 'AW', 'ist': 1.0, 'ohne': 2.0, 'akku': 0.5, 'wp': 0.5, 'wp_kwh': 10.0, 'wp_tags': 0.1, 'um': 3.0}; U = UNSICHER
     ck(abs(summe([x, x])['genau'] - (math.sqrt(2 * (10 * U['wp_kwh']) ** 2 + 2 * U['akku_tag'] ** 2) + 2 * (U['akku_fest'] + U['wr'] * 3.0 + U['wp_fest'] * 10.0 + U['wp_tag']))) < 1e-12, 'Genauigkeit: was sich aufhebt, waechst mit der Wurzel der Tage, der Rest mit den Tagen')
@@ -970,7 +1045,7 @@ def selbsttest():
         ck(dauer(E, [dict(x, ohne=None) for x in L], h60)['2026-12-01']['ohne'] == E['2026-12-01']['ohne'], 'ein Vergleich, der feststeht, geht nicht verloren')
         ck(list(dauer(E, L[-5:], h60)) == list(dauer(E, [], dt.date(1970, 1, 1))) == list(E), 'Tage ohne Rohwerte bleiben, auch wenn die Uhr falsch geht')
         with open(pt, 'a') as f:
-            f.write('2026-02-30,1,,,,,,1,1,0,0,0,,,,1\nx\n"2026-10-01,1,,,,,,1,1,0,0,0,,,,1\n2026-11-30,,,,,,,1,1,0,0,0,,,,1\n2026-11-29,1,,,,,,0,0,0,0,0,,,,1\n')
+            f.write('2026-02-30,1,,,,,,,1,1,0,0,0,,,,1\nx\n"2026-10-01,1,,,,,,,1,1,0,0,0,,,,1\n2026-11-30,,,,,,,,1,1,0,0,0,,,,1\n2026-11-29,1,,,,,,,0,0,0,0,0,,,,1\n')
         ck(sorted(set(tage_lesen(pt)) - set(E)) == ['2026-11-29'], 'kaputte Zeilen fallen weg, auch ein verirrtes Anfuehrungszeichen kostet nur seine')
         for t in (b'', b'viertel,preis_ct\n1,2\n', b'\xff\xfe\x00'):
             open(pt, 'wb').write(t)
@@ -985,7 +1060,7 @@ def selbsttest():
         M, J = monate(bau(dt.date(2026, 12, 1), 34), dt.date(2027, 1, 4))
         ge = lambda y, n_: round(summe([y] * n_)['genau'], 2)
         ck(M == [{'d': '2026-12', 'n': 31, 'ist': 31.0, 'ohne': 46.5, 'genau': ge(x, 31), 'bezug': 124.0, 'einsp': 31.0}, {'d': '2027-01', 'n': 3, 'ist': 3.0, 'ohne': None, 'genau': None, 'bezug': 12.0, 'einsp': 3.0}]
-           and J == {'n': 34, 'ist': 34.0, 'm': 34, 'ist_m': 34.0, 'ohne': 51.0, 'akku': 17.0, 'wp': None, 'geraete': None, 'auto': None, 'genau': ge(x, 34), 'wp_fehlt': 0, 'vergleich': True}, 'Monate und Jahr; drei Tage sind noch kein Vergleich', (M, J))
+           and J == {'n': 34, 'ist': 34.0, 'm': 34, 'ist_m': 34.0, 'ohne': 51.0, 'akku': 17.0, 'wp': None, 'geraete': None, 'auto': None, 'wasser': None, 'genau': ge(x, 34), 'wp_fehlt': 0, 'vergleich': True}, 'Monate und Jahr; drei Tage sind noch kein Vergleich', (M, J))
         mix = lambda y, n_: monate(dict(bau(dt.date(2026, 12, 1), 34), **bau(dt.date(2026, 12, 1), n_, y)), dt.date(2027, 1, 4))
         M, J = mix(frei, 10)
         ck((M[0]['ohne'], M[0]['genau']) == (41.5, ge(x, 21)) and (J['n'], J['m'], J['ist_m'], J['ohne'], J['genau']) == (34, 24, 24.0, 36.0, ge(x, 24)), 'hat die App nichts gestellt, waere der Tag ohne sie derselbe; die Summe vergleicht nur Tage mit Vergleich', (M[0], J))

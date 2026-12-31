@@ -874,7 +874,7 @@ const wpHeute = (v) => { const h = v.heute("Laufzeit"), n = v.heute("Starts"); r
 const PLAN_ALT_MS = 7200000;
 function planReihe(v, name) {
   const P = v.plan(), alt = P ? Date.now() - Date.parse(P.um) : NaN, r = alt < PLAN_ALT_MS && Array.isArray(P.reihen) ? P.reihen.find((x) => x && x.name === name) : null;
-  return r && Array.isArray(r.punkte) && r.punkte.length > 1 ? r.punkte.map((q, i, L) => ({ a: q[0] * 1000, b: (i + 1 < L.length ? L[i + 1][0] : 2 * q[0] - L[i - 1][0]) * 1000, n: Number(q[1]) })) : null;
+  return r && Array.isArray(r.punkte) && r.punkte.length > 1 ? r.punkte.map((q, i, L) => ({ a: q[0] * 1000, b: (i + 1 < L.length ? L[i + 1][0] : 2 * q[0] - L[i - 1][0]) * 1000, n: Number(q[1]), leer: q[1] === null })) : null;
 }
 function pvPlan(v, tag) {   // tag 0 = der Rest von heute, 1 = morgen; reicht der Plan nicht bis zum Ende des Tages, keine Zahl
   const R = planReihe(v, "pv");
@@ -883,6 +883,10 @@ function pvPlan(v, tag) {   // tag 0 = der Rest von heute, 1 = morgen; reicht de
   if (R[0].a > von || R[R.length - 1].b < bis || R.some((x) => !isFinite(x.n))) return null;
   const kwh = R.reduce((s, x) => s + x.n * Math.max(0, Math.min(x.b, bis) - Math.max(x.a, von)) / 3600000, 0);
   return tag ? "morgen ~" + zk(Math.round(kwh), 0) + " kWh" : "noch ~" + kwhT(kwh) + " kWh";
+}
+function preisPlan(v) {   // PREIS_JETZT_V1: kein eigener Preis-Sensor (B\u00f6rsenpreis der App, Tag- und Nachtpreis): der Preis, mit dem der Plan jetzt rechnet; ein fester Preis hei\u00dft weiter so
+  const R = planReihe(v, "preis"), jetzt = Date.now(), n = R && R.find((x) => x.a <= jetzt && x.b > jetzt);
+  return n && !n.leer && isFinite(n.n) && R.some((x) => !x.leer && x.n !== n.n) ? "Preis " + fCt(n.n, "ct/kWh") : null;
 }
 function wpPlan(v) {
   if (!v.puffer() || !planReihe(v, "puffer")) return null;   // ohne Puffer rechnet der Plan ihren Strom nur als Last, die Reihe ist dann immer null
@@ -897,41 +901,41 @@ function wpPlan(v) {
 // bild (Sinnbild), zf (Farbe der Zahl), kurve (Rollen fuer den Verlauf im Fenster), form ('tank' = Speicherbild, 'klein' = flache Kachel)
 // v.n(f) Zahl oder NaN, v.s(f) Rohwort oder null, v.hat(f) Rolle am Standort, v.t(f, fmt) formatiert / 'nicht verfuegbar' / null.
 const KACHEL = {
-  netz: { kurz: "Netz", haupt: "w", streifen: "#868e96", bild: "netz", kurve: ["w"],
+  netz: { kurz: "Netz", haupt: "w", streifen: "#f45d1a", bild: "netz", kurve: ["w"],
     zahl: (v) => { const p = v.n("w"); return Math.abs(p) > SCHWELLE_NETZ_BEZUG_W ? fW(p) : Math.round(Math.max(0, p)) + " W"; },
     wort: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "wenig Bezug" : "Bezug") : p < -SCHWELLE_NETZ_BEZUG_W ? "Einspeisung" : "kein Bezug"; },
-    ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "" : "rot") : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
-    unter: [(v) => v.t("preis_jetzt", (w) => "Preis " + fCt(w.n, w.einheit), "Preis") || (v.ding && v.ding.festpreis_ct > 0 ? "Preis fest " + fCt(v.ding.festpreis_ct, "ct/kWh") : null),   // FESTPREIS_V1
+    ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "" : "netz") : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
+    unter: [(v) => v.t("preis_jetzt", (w) => "Preis " + fCt(w.n, w.einheit), "Preis") || preisPlan(v) || (v.ding && v.ding.festpreis_ct > 0 ? "Preis fest " + fCt(v.ding.festpreis_ct, "ct/kWh") : null),   // FESTPREIS_V1
             (v) => heuteT(v, "Bezug", "bezogen"),   // HEUTE_V1
             (v) => heuteT(v, "Einspeisung", "eingespeist")] },
-  pv: { kurz: "PV", haupt: "w", ersatz: "ac_w", streifen: "#eab308", bild: "pv", kurve: ["#haupt"],
+  pv: { kurz: "PV", haupt: "w", ersatz: "ac_w", streifen: "#f2b233", bild: "pv", kurve: ["#haupt"],
     zahl: (v) => fW(pvPlus(v.n(v.hf))),
     wort: (v) => PV_WORT(v.n(v.hf)),
     ton: (v) => (v.n(v.hf) < 5 ? "" : "gelb"),
     unter: [pvHeute,
             (v) => v.t("prognose_rest_kwh", (w) => "noch ~" + kwhT(w.n) + " kWh", "noch") || pvPlan(v, 0),
             (v) => v.t("prognose_morgen_kwh", (w) => "morgen ~" + zk(Math.round(w.n), 0) + " kWh", "morgen") || pvPlan(v, 1)] },
-  pv_zusatzakku: { kurz: "PV am Zusatzakku", haupt: "w", ersatz: "prognose_rest_kwh", streifen: "#eab308", bild: "pv", kurve: ["w"],
+  pv_zusatzakku: { kurz: "PV am Zusatzakku", haupt: "w", ersatz: "prognose_rest_kwh", streifen: "#f2b233", bild: "pv", kurve: ["w"],
     zahl: (v) => (zusatzPvLiest(v) ? fW(v.n("w")) : kwhT(v.n("prognose_rest_kwh")) + " kWh"),
     wort: (v) => (!zusatzPvLiest(v) ? "heute noch" : Math.round(v.n("w") / 10) === 0 ? "aus" : "liefert"),
     ton: (v) => (zusatzPvLiest(v) && Math.round(v.n("w") / 10) !== 0 ? "gelb" : ""),
     unter: [pvHeute,
             (v) => (zusatzPvLiest(v) ? v.t("prognose_rest_kwh", (w) => "noch ~" + kwhT(w.n) + " kWh", "noch") : null),
             (v) => v.t("prognose_morgen_kwh", (w) => "morgen ~" + kwhT(w.n) + " kWh", "morgen")] },
-  hausakku: { kurz: "Akku", haupt: "soc", streifen: "#2f9e44", bild: "akku", zf: "#2f9e44", kurve: ["soc"], kurve2: ["lade_w", "entlade_w"],
+  hausakku: { kurz: "Akku", haupt: "soc", streifen: "#219c54", bild: "akku", zf: "#219c54", kurve: ["soc"], kurve2: ["lade_w", "entlade_w"],
     zahl: (v) => fPct(v.n("soc")),
     wort: (v) => akkuWort(ladeW(v)),
     ohne: (v) => akkuWort(ladeW(v)),
     ton: (v) => akkuTon(ladeW(v)),
     unter: [] },
-  zusatzakku: { kurz: "Zusatzakku", haupt: "soc", streifen: "#2f9e44", bild: "akku", zf: "#2f9e44", kurve: ["soc"], kurve2: ["netto_w"],
+  zusatzakku: { kurz: "Zusatzakku", haupt: "soc", streifen: "#219c54", bild: "akku", zf: "#219c54", kurve: ["soc"], kurve2: ["netto_w"],
     zahl: (v) => fPct(v.n("soc")),
     ohne: (v) => akkuWort(ladeW(v)),
     wort: (v) => (v.s("erreichbar") === "offline" ? "nicht erreichbar" : akkuWort(ladeW(v))),
     ton: (v) => akkuTon(ladeW(v)),
     unter: [(v) => v.t("ladegrenze", (w) => "Ladeziel " + fPct(w.n), "Ladeziel"),
             (v) => v.t("entladegrenze", (w) => "Untergrenze " + fPct(w.n), "Untergrenze")] },
-  auto: { kurz: "Auto", haupt: "lade_kw", streifen: "#7048e8", bild: "auto", kurve: ["lade_kw"],
+  auto: { kurz: "Auto", haupt: "lade_kw", streifen: "#03b5be", bild: "auto", kurve: ["lade_kw"],
     zahl: (v) => zk(Math.max(0, v.n("lade_kw")), 1) + " kW",
     ohne: (v) => (v.s("verbunden") === "off" ? "kein Auto" : v.s("laedt") === "on" ? "l\u00e4dt" : v.s("verbunden") === "on" ? "wartet" : ""),
     wort: (v) => {
@@ -942,36 +946,36 @@ const KACHEL = {
       if (v.s("betriebsart") === "off") return "Laden aus";
       return v.hat("verbunden") || v.hat("laedt") ? "wartet" : "l\u00e4dt nicht";   // ohne beide weiss niemand, ob ein Auto da steht
     },
-    ton: (v) => (autoLaedt(v) ? "violett" : ""),
+    ton: (v) => (autoLaedt(v) ? "gruen" : ""),
     unter: [(v) => (v.s("betriebsart") === null ? v.t("betriebsart", () => "", "Modus") : "Lademodus " + (AUTO_MODUS[v.s("betriebsart")] || v.s("betriebsart"))),
             (v) => (v.s("verbunden") === "on" && v.st("rest_kwh") !== "unknown" ? v.t("rest_kwh", (w) => "noch " + kwhT(w.n) + " kWh", "Rest") : null),
             (v) => (v.s("verbunden") === "on" && v.st("rest_dauer") !== "unknown" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
-  waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#e8820c", bild: "wp", kurve: ["#haupt"],
+  waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#9469f1", bild: "wp", kurve: ["#haupt"],
     zahl: (v) => fW(v.n(v.hf)),
     wort: (v) => (!wpLaeuft(v) ? "steht" : v.s("kuehlt") === "on" ? "k\u00fchlt" : "l\u00e4uft"),   // KUEHLT_WORT_V1
     ton: (v) => (wpLaeuft(v) ? "gruen" : ""),
     ohne: (v) => (v.s("laeuft") === "on" && v.s("kuehlt") === "on" ? "k\u00fchlt" : ({ on: "l\u00e4uft", off: "steht" })[v.s("laeuft")] || ""),
-    unter: [(v) => v.t("speicher_c", (w) => "Puffer (WP-F\u00fchler) " + fC(w.n), "Puffer (WP-F\u00fchler)"),
+    unter: [(v) => v.t("speicher_c", (w) => "F\u00fchler an der W\u00e4rmepumpe " + fC(w.n), "F\u00fchler an der W\u00e4rmepumpe"),
             (v) => wpHeute(v) || v.t("ruecklauf_c", (w) => "R\u00fccklauf " + fC(w.n), "R\u00fccklauf"),
             (v) => wpPlan(v) || v.t("freigabe", (w) => "Freigabe " + (ROH_WORT[w.s] || w.s), "Freigabe")] },
-  heizstab: { kurz: "Heizstab", haupt: "el_w", streifen: "#e8820c", bild: "blitz", form: "klein", kurve: ["el_w"],
+  heizstab: { kurz: "Heizstab", haupt: "el_w", streifen: "#cb0a96", bild: "blitz", form: "klein", kurve: ["el_w"],
     zahl: (v) => fW(v.n("el_w")),
     wort: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "heizt" : "aus"),
-    ton: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "orange" : ""),
+    ton: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "gruen" : ""),
     unter: [] },
-  holzkessel: { kurz: "Holzkessel", haupt: "abgas_c", ersatz: ["kessel_c", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Volllast" }[hf] || "Abgas"), streifen: "#e8820c", bild: "flamme", kurve: ["abgas_c", "kessel_c"],
+  holzkessel: { kurz: "Holzkessel", haupt: "abgas_c", ersatz: ["kessel_c", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Volllast" }[hf] || "Abgas"), streifen: "#885e27", bild: "flamme", kurve: ["abgas_c", "kessel_c"],
     zahl: (v) => kesselZahl(v),
     wort: (v) => (holzBrennt(v) ? ["brennt", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus"),
-    ton: (v) => (holzBrennt(v) ? "orange" : ""),
+    ton: (v) => (holzBrennt(v) ? "gruen" : ""),
     ohne: (v) => (v.st("brennt") === "ok" ? (holzBrennt(v) ? ["brennt", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus") : ""),
     unter: [(v) => (v.hf === "kessel_c" ? null : v.t("kessel_c", (w) => "Kessel " + fC(w.n), "Kessel"))] },   // KESSEL_V1
-  heizkessel: { kurz: "Heizkessel", haupt: "kessel_c", ersatz: ["verbrauch_kwh", "verbrauch_m3", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Laufzeit" }[hf] || "Z\u00e4hler"), streifen: "#e8820c", bild: "flamme", kurve: ["kessel_c"],   // KESSEL_V1: Gas, Oel, Pellets, Fernwaerme
+  heizkessel: { kurz: "Heizkessel", haupt: "kessel_c", ersatz: ["verbrauch_kwh", "verbrauch_m3", "volllast_h"], was: (hf) => ({ kessel_c: "Kessel", volllast_h: "Laufzeit" }[hf] || "Z\u00e4hler"), streifen: "#885e27", bild: "flamme", kurve: ["kessel_c"],   // KESSEL_V1: Gas, Oel, Pellets, Fernwaerme
     zahl: (v) => kesselZahl(v),
     wort: (v) => (v.hat("brennt") ? v.t("brennt", (w) => (w.s === "on" ? ["l\u00e4uft", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus"), "") : v.s("ww_laedt") === "on" ? v.laedt() : v.s("ww_laedt") === "off" ? "Warmwasser aus" : ""),
-    ton: (v) => (v.s(v.hat("brennt") ? "brennt" : "ww_laedt") === "on" ? "orange" : ""),
+    ton: (v) => (v.s(v.hat("brennt") ? "brennt" : "ww_laedt") === "on" ? "gruen" : ""),
     ohne: (v) => (v.st("brennt") === "ok" ? (v.s("brennt") === "on" ? ["l\u00e4uft", v.laedt()].filter(Boolean).join(" \u00b7 ") : "aus") : !v.hat("brennt") && v.st("ww_laedt") === "ok" ? (v.s("ww_laedt") === "on" ? v.laedt() : "Warmwasser aus") : v.ding && Object.keys(v.ding.rollen).length ? "" : NUR_GEZEIGT_WORT),
     unter: [] },
-  solarthermie: { kurz: "Solarthermie", haupt: "kollektor_c", was: "Kollektor", streifen: "#e8820c", bild: "solar", kurve: ["kollektor_c"],
+  solarthermie: { kurz: "Solarthermie", haupt: "kollektor_c", was: "Kollektor", streifen: "#f2b233", bild: "solar", kurve: ["kollektor_c"],
     zahl: (v) => fC(v.n("kollektor_c")),
     wort: (v) => (!v.hat("pumpe") ? "" : solarPumpe(v) ? v.laedt() || "Pumpe l\u00e4uft" : v.t("pumpe", () => "Pumpe aus", "Pumpe")),
     ton: (v) => (solarPumpe(v) ? "gruen" : ""),
@@ -987,21 +991,21 @@ const KACHEL = {
     fuehler: [["oben_c", "oben"], ["c", "am Kessel", "oben_c"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],   // WW_OBEN_V1: c steht fuer oben, nur ohne oben_c
     zahl: (v) => fC(v.n(v.hf)),
     wort: (v) => wwWort(v),   // WW_REICHT_V1: bis wann das Warmwasser laut Plan reicht
-    ton: (v) => (wwLaedt(v) ? "orange" : wwReicht(v).ton),
+    ton: (v) => (wwLaedt(v) ? "gruen" : wwReicht(v).ton),
     ohne: (v) => wwWort(v),   // WW_REICHT_V2: ohne Fuehler die geschaetzte Reichweite des Plans
     unter: [] },
-  haus: { kurz: "Wohnhaus", haupt: "raum_c", ersatz: "mittel_c", was: "Wohnraum", streifen: "#1c7ed6", bild: "haus", kurve: ["raum_c", "vorlauf_c"],
+  haus: { kurz: "Wohnhaus", haupt: "raum_c", ersatz: "mittel_c", was: "Wohnraum", streifen: "#2f6db9", bild: "haus", kurve: ["raum_c", "vorlauf_c"],
     zahl: (v) => fC(v.n(v.hf), 1),
     wort: (v) => heizkreisWort(v, true),
-    ton: (v) => (pumpeAn(v) ? "orange" : ""),
+    ton: (v) => (pumpeAn(v) ? "gruen" : ""),
     ohne: (v) => heizkreisWort(v, true),
     unter: [(v) => (v.hf === "mittel_c" ? null : v.t("mittel_c", (w) => "Mittel aller R\u00e4ume " + fC(w.n, 1), "Mittel aller R\u00e4ume")),
             (v) => (pumpeAn(v) && Math.abs(v.n("vorlauf_soll_c") - v.n("vorlauf_c")) < 1 || v.n("vorlauf_soll_c") <= 0.5 ? null : v.t("vorlauf_soll_c", (w) => "Ziel Vorlauf " + fC(w.n), "Ziel Vorlauf"))] },   // KREIS_AUS_V1: das Ziel nur, wo es etwas anderes sagt als der Heizkreis
-  nebengebaeude: { kurz: "Nebengeb\u00e4ude", haupt: "vorlauf_soll_c", was: "Ziel Vorlauf", streifen: "#1c7ed6", bild: "geb", kurve: ["vorlauf_soll_c"],
+  nebengebaeude: { kurz: "Nebengeb\u00e4ude", haupt: "vorlauf_soll_c", was: "Ziel Vorlauf", streifen: "#2f6db9", bild: "geb", kurve: ["vorlauf_soll_c"],
     zahl: (v) => fC(v.n("vorlauf_soll_c")),
     aus: (v) => (v.n("vorlauf_soll_c") <= 0.5 && !pumpeAn(v) ? "Heizkreis aus" : ""),   // KREIS_AUS_V1: 0 Grad Ziel heisst abgeschaltet, nie eine Temperatur
     wort: (v) => heizkreisWort(v, false),
-    ton: (v) => (pumpeAn(v) ? "orange" : ""),
+    ton: (v) => (pumpeAn(v) ? "gruen" : ""),
     ohne: (v) => heizkreisWort(v, false),
     unter: [] },
   aussen: { kurz: "au\u00dfen", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
@@ -1148,8 +1152,19 @@ const gruppenKennung = (ids) => "@" + ids.slice().sort().join("+");   // KACHEL_
 const SCHALTER_ART = /^(switch|input_boolean|light|fan)\./, SCHALTER_WARTET_MS = 20000, SCHALTER_FEHLER_MS = 8000, SCHALTER_RUHE_MS = 1200;   // KACHEL_SCHALTER_V1: Arten wie SCHALTER_ARTEN in kacheln.py
 const eigenEids = (k) => Array.from(new Set([k.haupt].concat(k.werte || [], k.pegel, k.schalter).filter((e) => typeof e === "string" && e)));   // EIGENE_KACHEL_V1: alles, was eine eigene Kachel zeigt, der grosse Wert zuerst
 const HAUPT_VORRANG = ["w", "soc", "el_w", "el_phasen_w", "c", "oben_c", "raum_c", "unten_c", "kollektor_c", "abgas_c", "vorlauf_c", "lade_kw"];
-const HERKUNFT_FARBEN = ["#c92a2a", "#fcc419", "#868e96"];   // LADE_HERKUNFT_V1: Netz, Sonne, unbekannt
+const HERKUNFT_FARBEN = ["#f45d1a", "#f2b233", "#868e96"];   // LADE_HERKUNFT_V1: Netz, Sonne, unbekannt
 const RUHE_LADEN_W = 50;   // darunter laedt der Akku nicht
+// FARBEN_V1: eine Kachel ohne festen Platz traegt die Farbe dessen, was das Geraet laut Einrichtung ist; was keinen Strom braucht, bleibt grau
+const SACHE_FARBE = { wwstrom: "#f77cad", heizstrom: "#95365c", heizstab: "#cb0a96", geraete: "#96c2fb" };
+function sacheFarbe(d) { const s = (d.strom && d.strom.in) || d.sache; return SACHE_FARBE[s] || (d.klasse === "verbraucher" && d.seite === "strom" ? SACHE_FARBE.geraete : "#b9c2cc"); }
+// Die erste Linie im Fenster einer Kachel hat deren Farbe (Geraete dunkler, Sonne satter: duenn waeren sie auf Weiss zu blass); die uebrigen aus der Liste, ohne die, die ihr gleicht
+const LINIE_STATT = { "#96c2fb": "#2f6db9", "#f2b233": "#d99a00" };
+const LINIE_NAH = { "#f45d1a": ["#e8820c"], "#d99a00": ["#e8820c"], "#219c54": ["#2f9e44"], "#2f6db9": ["#1c7ed6"], "#9469f1": ["#7048e8"], "#03b5be": ["#0c8599"], "#cb0a96": ["#d6336c"], "#f77cad": ["#d6336c"], "#95365c": ["#d6336c"], "#885e27": ["#e8820c"] };
+function kurvenFarben(streifen) {
+  if (!/^#[0-9a-f]{6}$/.test(streifen || "") || streifen === "#b9c2cc") return KURVE_FARBEN;
+  const f = LINIE_STATT[streifen] || streifen;
+  return [f].concat(KURVE_FARBEN.filter((c) => (LINIE_NAH[f] || []).indexOf(c) < 0));
+}
 const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8", "#d6336c", "#0c8599", "#868e96"];
 
 // PV_FLAECHEN_ZEIGEN_V1 (27.12.2026): je eingerichteter Flaeche Name und Leistung. F = Feld flaechen des Dings pv (basis/anzeige.py pv_flaechen), lies(ids) = {st, n, lc}
@@ -1204,7 +1219,7 @@ function akkuWort(p) {   // p > 0 laedt
   if (!isFinite(p)) return "";
   return p > SCHWELLE_WORT_AKKU_W ? "l\u00e4dt " + fW(p) : p < -SCHWELLE_WORT_AKKU_W ? "entl\u00e4dt " + fW(p) : "Ruhe";
 }
-function akkuTon(p) { return !isFinite(p) ? "" : p > SCHWELLE_WORT_AKKU_W ? "gruen" : p < -SCHWELLE_WORT_AKKU_W ? "orange" : ""; }
+function akkuTon(p) { return !isFinite(p) ? "" : p > SCHWELLE_WORT_AKKU_W ? "gruen" : ""; }
 function wpLaeuft(v) {
   if (v.hat("laeuft") && (v.s("laeuft") === "on" || v.s("laeuft") === "off")) return v.s("laeuft") === "on";
   return v.n(v.hf) > SCHWELLE_W;
@@ -1504,7 +1519,7 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .au { display: grid; grid-template-columns: minmax(48px, auto) minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 4px 0; }
 .au + .au { border-top: 1px solid ${GESTALT.rahmen}; margin-top: 3px; padding-top: 7px; }
 .au b { font-size: 20px; line-height: 24px; font-weight: ${GESTALT.zahl_gewicht}; white-space: nowrap; }
-.au.laedt b { color: #7048e8; }
+.au.laedt b { color: #027a82; }
 .au.fern b { color: ${GESTALT.grau}; }
 .au span { font-size: 13px; font-weight: 600; line-height: 17px; overflow-wrap: anywhere; }
 .au small { display: block; font-size: 11.5px; font-weight: 400; line-height: 15px; color: ${GESTALT.grau}; }
@@ -1601,7 +1616,7 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .e-gross.gut { color: var(--success-color, #2f9e44); } .e-gross.schlecht { color: #e8820c; }   /* KENNZAHLEN_V1 */
 .kachel.kpi.auf { cursor: pointer; }   /* KOPF_OBEN_V1 */
 .e-name { font-size: 12.5px; font-weight: 700; color: var(--secondary-text-color); }
-.e-gross { font-size: 20px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; } .e-gross.netz { color: #e8820c; }
+.e-gross { font-size: 20px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; } .e-gross.netz { color: #f45d1a; }
 .e-unter { font-size: 12px; line-height: 1.35; color: var(--secondary-text-color); } .e-unter:empty { display: none; }
 .zusatz { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: ${GESTALT.abstand_px}px; margin-top: 28px; align-items: stretch; }
 .hoch .zusatz, .bild.oben-leer.hoch .kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: ${NACHRUECK_PX}px 20px; margin-top: 26px; }
@@ -1614,7 +1629,7 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 .ton-gruen .k-wort { color: var(--success-color, #2f9e44); }
 .ton-orange .k-wort { color: #e8820c; }
 .ton-gelb .z { color: #c99a06; }
-.ton-violett .k-wort { color: #7048e8; }
+.ton-netz .z, .ton-netz .k-wort { color: #d9480f; }
 .g-zeile { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; min-height: ${GESTALT.zeilen_abstand_px}px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; }
 .g-name { flex: 1 1 0; min-width: min-content; max-width: 100%; overflow-wrap: break-word; color: ${GESTALT.grau}; }
 .g-wert { flex: 0 0 auto; font-weight: 600; }
@@ -1644,8 +1659,8 @@ svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; po
 :host(.ruhe) .fluss { animation-play-state: paused; }
 @keyframes es-lauf { from { stroke-dashoffset: 0px; } to { stroke-dashoffset: calc(-1 * (var(--es-fs, ${GESTALT.strich_min}px) + var(--es-fl, ${GESTALT.luecke_min}px))); } }   /* mit px: ohne Einheit springt die Animation (Zweitpruefer e2712a) */
 @media (prefers-reduced-motion: reduce) { .fluss { animation: none; } }
-.f-gelb { stroke: #eab308; } .f-rot { stroke: #e03131; } .f-gruen { stroke: #2f9e44; } .f-violett { stroke: #7048e8; }
-.f-blau { stroke: #1c7ed6; } .f-orange { stroke: #e8820c; }
+.f-gelb { stroke: #f2b233; } .f-rot { stroke: #f45d1a; } .f-gruen { stroke: #219c54; } .f-violett { stroke: #9469f1; } .f-tuerkis { stroke: #03b5be; } .f-braun { stroke: #885e27; } .f-rosa { stroke: #f77cad; } .f-pink { stroke: #cb0a96; }
+.f-blau { stroke: #2f6db9; } .f-orange { stroke: #c8574a; }   /* FARBEN_V1: rot = Netz, gelb = Sonne, orange = Waerme ohne bekannte Quelle */
 dialog { border: none; border-radius: 14px; padding: 0; width: min(620px, 94vw); max-height: 88vh; overflow: hidden;
   background: var(--card-background-color, #fff); color: var(--primary-text-color, #2b3440); }
 dialog[open] { display: flex; flex-direction: column; }
@@ -2231,7 +2246,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       this._planP = p && typeof p === "object" ? p : null;
       this._socVerfolgen();
       if (!this._modell || !this._hass) return;
-      for (const x of this._modell.ansichten) if (x.ding && (x.ding.geraet || ["auto", "pv", "waermepumpe"].indexOf(x.ding.platz) >= 0) && x.knoten) this._zeichneAnsicht(x);
+      for (const x of this._modell.ansichten) if (x.ding && (x.ding.geraet || ["auto", "pv", "waermepumpe", "netz"].indexOf(x.ding.platz) >= 0) && x.knoten) this._zeichneAnsicht(x);
       for (const g of this._gruppen) this._zeichneAnsicht(g.x);   // GRUPPE_ALLES_V1
       if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); }
     });
@@ -2406,7 +2421,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (geraete.length || hausRolle) {
       const ding = { id: "#haus", platz: "#haus", klasse: "verbraucher", seite: "strom", rollen: hausRolle || {} };
       ansichten.push({ id: "#haus", art: "haus", ding: ding, geraete: geraete, bereich: "strom", rang: rangFuer("#haus"), folge: -1,
-        def: { name: this._nameVon("#haus") || (hausRolle ? "Verbrauch" : "Ger\u00e4te"), hf: "w", streifen: "#1c7ed6", bild: "haus", zf: "#1c7ed6", kurve: hausRolle ? ["w"] : [] } });
+        def: { name: this._nameVon("#haus") || (hausRolle ? "Verbrauch" : "Ger\u00e4te"), hf: "w", streifen: "#2f6db9", bild: "haus", zf: "#2f6db9", kurve: hausRolle ? ["w"] : [] } });
     }
     // Kanten: Enden aufloesen ('hausnetz' -> Schiene, Verbraucher -> Hausverbrauch; ohne Ansicht -> keine Kante)
     const hat = new Map(ansichten.map((x) => [x.id, x]));
@@ -2572,26 +2587,27 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
   _nameVon(id) { const N = this._namenGilt || this._namen, n = Object.prototype.hasOwnProperty.call(N, id) ? N[id] : null; return typeof n === "string" && n.trim() ? n.trim() : ""; }
   _defRoh(d) {
-    if (d._eigen) return { kurz: d.name, name: d.name, hf: "haupt", haupt: "haupt", streifen: "#4dabf7", kurve: [],
+    if (d._eigen) return { kurz: d.name, name: d.name, hf: "haupt", haupt: "haupt", streifen: "#96c2fb", kurve: [],
       bild: typeof d._eigen.bild === "string" && Object.prototype.hasOwnProperty.call(SINNBILD, d._eigen.bild) ? d._eigen.bild : "",
       pegel: !!(d.rollen.pegel),   // ZUSATZ_PEGEL_V1: Balken fuer einen Fuellstand in % (0..100)
       zahl: () => this._eigenText(d.rollen.haupt.entity_id), wort: () => "", unter: [] };
     if (d._pvTeil) return { kurz: d.name, name: d.name, hf: "w", haupt: "w", streifen: KACHEL.pv.streifen, bild: "pv", kurve: [], unter: d._pvTeil.zusatz ? KACHEL.pv_zusatzakku.unter : [pvHeute] };   // PV_EINE_KACHEL_V1
-    if (d.geraet && d.art === "gezeigt") return { kurz: "Warmwasser", name: "Warmwasser", hf: "c", haupt: "c", streifen: "#e0733c", bild: "tropfen", kurve: ["c"], wasser: true,   // SEITE_KOMPAKT_V1
-      zahl: (v) => fC(v.n("c")), wort: (v) => (wwLaedt(v) ? "l\u00e4dt " + fW(v.n("w")) : this._wwWorte(d).wort), ton: (v) => (wwLaedt(v) ? "orange" : ""),   // WW_STROM_V1: was es gerade zieht, geht dem Plan vor
+    if (d.geraet && d.art === "gezeigt") return { kurz: "Warmwasser", name: "Warmwasser", hf: "c", haupt: "c", streifen: "#f77cad", bild: "tropfen", kurve: ["c"], wasser: true,   // SEITE_KOMPAKT_V1
+      zahl: (v) => fC(v.n("c")), wort: (v) => (wwLaedt(v) ? "l\u00e4dt " + fW(v.n("w")) : this._wwWorte(d).wort), ton: (v) => (wwLaedt(v) ? "gruen" : ""),   // WW_STROM_V1: was es gerade zieht, geht dem Plan vor
       unter: [(v) => (wwLaedt(v) ? this._wwWorte(d).wort : ""), () => this._wwWorte(d).unter] };
     let k = KACHEL[d.platz];
     const hat = (f) => !!(d.rollen[f] && this._ids(d.rollen[f]).length);
     if (k) {
       const hf = hat(k.haupt) ? k.haupt : ([].concat(k.ersatz || []).find(hat) || k.haupt);
       if (d.platz === "heizkessel" && d.text) k = Object.assign({}, k, { kurz: d.name || d.text });   // KESSEL_V1: "Fernw\u00e4rme", "Pelletkessel" -- wie die Einrichtung ihn nennt
+      if (d.platz === "heizstab" && ((d.strom && d.strom.in) || d.sache) === "wwstrom") k = Object.assign({}, k, { streifen: SACHE_FARBE.wwstrom });   // FARBEN_V1: ein Elektroboiler ist Warmwasser, wie im Verlauf
       return Object.assign({}, k, { hf: hf, name: k.kurz, was: !hat(hf) ? "" : typeof k.was === "function" ? k.was(hf) : k.was });   // OHNE_MESSWERT_V1: ohne Zahl auch kein Wort an der Zahl
     }
     const felder = Object.keys(d.rollen).filter(hat);
-    if (!felder.length) return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: "", haupt: "", streifen: "#b9c2cc", form: d.klasse === "speicher" && d.seite === "waerme" ? "" : "klein", kurve: [],   // DASHBOARD_SCHEMA_V1
+    if (!felder.length) return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: "", haupt: "", streifen: sacheFarbe(d), form: d.klasse === "speicher" && d.seite === "waerme" ? "" : "klein", kurve: [],   // DASHBOARD_SCHEMA_V1
       bild: d.seite === "strom" ? "blitz" : d.klasse === "speicher" ? "tropfen" : "flamme", zahl: () => WORT.ohne, wort: () => "", ohne: () => (d.art === "gezeigt" ? d.wort || NUR_GEZEIGT_WORT : ""), unter: [] };
     const hf = HAUPT_VORRANG.find(hat) || felder[0];
-    return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: hf, haupt: hf, streifen: "#b9c2cc", kurve: ["#haupt"],
+    return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: hf, haupt: hf, streifen: sacheFarbe(d), kurve: ["#haupt"],
       zahl: (v) => fEinheit(v.w(hf)), wort: () => "", unter: [] };
   }
 
@@ -4288,7 +4304,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       else if (z.ding.klasse === "gebaeude") aktiv = waermeZiel(vz);
       let strich = null;   // zum Gebaeude: Farbe nach der Vorlauftemperatur (wie das alte Bild)
       if (z.ding.klasse === "gebaeude") { const tv = isFinite(vz.n("vorlauf_c")) ? vz.n("vorlauf_c") : vz.n("vorlauf_soll_c"); if (isFinite(tv)) strich = tempFarbe(tv); }
-      return { p: aktiv === null ? NaN : aktiv ? 1500 : 0, farbe: "orange", nennwert: true, strich: strich };
+      return { p: aktiv === null ? NaN : aktiv ? 1500 : 0, farbe: ({ waermepumpe: "violett", heizstab: ((q.ding.strom && q.ding.strom.in) || q.ding.sache) === "wwstrom" ? "rosa" : "pink", holzkessel: "braun", heizkessel: "braun", solarthermie: "gelb" })[q.ding.platz] || "orange", nennwert: true, strich: strich };
     }
     const dingEnde = k.von === "hausnetz" ? k.nach : k.von;
     const x = this._ansicht(dingEnde);
@@ -4305,10 +4321,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     else if (FLUSS_ZUM_NETZ[platz]) { const zn = FLUSS_ZUM_NETZ[platz](v); p = k.von === "hausnetz" ? -zn : zn; }
     else p = NaN;
     let farbe = "blau";
-    if (platz === "netz") farbe = p > 0 ? "rot" : "gruen";
+    if (platz === "netz") farbe = p > 0 ? "rot" : "gelb";
     else if (platz === "pv" || platz === "pv_zusatzakku") farbe = "gelb";
     else if (platz === "hausakku" || platz === "zusatzakku") farbe = "gruen";
-    else if (platz === "auto") farbe = "violett";
+    else if (platz === "auto") farbe = "tuerkis";
     return { p: p, farbe: farbe, netz: platz === "netz", akku: platz === "hausakku" || platz === "zusatzakku" };
   }
   // LADEWEG_V1 (27.12.2026, Nutzer: "Er zeigt an, dass er gleichzeitig in den grossen und in den Warmwasserspeicher fuellt"): wohin die Waerme eines Erzeugers geht,
@@ -4896,7 +4912,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.addEventListener("click", (ev) => this._sicher(() => { if (ev.target === dlg) this._dialogZu(); }));
     dlg.addEventListener("close", () => this._sicher(() => { dlg.remove(); if (this._dlg === dlg) { this._dlg = null; this._dlgSchalter = []; this._dlgZeilen = []; this._dlgStand = null; this._dlgGeraet = null; } }));
     this._bild.appendChild(dlg);
-    this._dlg = dlg;
+    this._dlg = dlg; dlg._farben = kurvenFarben(x && x.def && x.def.streifen);   // FARBEN_V1
     this._dlgStand = { x: x, z: sz, w: sw, a: sa, fl: fl };
     this._dlgGeraet = { kasten: gk, zeilen: gz, letzt: new Map() };   // SATZ_ANZEIGE_V1
     this._dialogWerte();
@@ -5336,6 +5352,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       if (!mit.length && !stat.fehler) return;   // ohne Aufzeichnung kein leerer Abschnitt; dass der Verlauf fehlt, sagt die Kurve
       const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], aus = [el("div", "d-abschnitt", "Je Tag")];
       let luecke = false;
+      const farben = (this._dlg && this._dlg._farben) || KURVE_FARBEN;   // FARBEN_V1
       mit.forEach((r, k) => {
         const hoch = Math.max.apply(null, r.T.map((x) => x.v).concat(1e-9)), box = el("div", "d-tage-r");
         box.setAttribute("data-reihe", r.name);
@@ -5344,7 +5361,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
           luecke = luecke || halb;
           const b = el("i");
           b.style.height = da ? Math.max(x.v > 0 ? 2 : 0, Math.round(48 * x.v / hoch)) + "px" : "0";
-          b.style.background = KURVE_FARBEN[k % KURVE_FARBEN.length];
+          b.style.background = farben[k % farben.length];
           s.append(el("b", null, !da ? "\u2013" : (r.ganz ? String(x.v) : zk(x.v, x.v < 10 ? 1 : 0)) + (halb ? "*" : "")), b, el("small", null, x.t === r.T[TAGE_N - 1].t ? "heute" : wt[new Date(x.t).getDay()]));
           box.appendChild(s);
         }
@@ -5494,6 +5511,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       herSatz = el("div", "d-satz", "In dieser Zeit geladen: " + kwhT(kwh[0]) + " kWh " + worte[0] + ", " + kwhT(kwh[1]) + " kWh " + worte[1] + ". Nimmt das Haus w\u00e4hrend des Ladens Strom aus dem Netz, z\u00e4hlt er zuerst zum Ladestrom." + (fehlt ? " Zeitweise fehlt der Messwert am Netz, dort ist die Kurve nicht gef\u00e4rbt und die Ladung nicht mitgez\u00e4hlt." : ""));
       herSatz.setAttribute("data-rolle", "herkunft");
     }
+    const reihenFarben = (this._dlg && this._dlg._farben) || KURVE_FARBEN;   // FARBEN_V1
     linien.forEach((l, k) => {
       let d = "", offen = false;
       for (let i = 0; i < n; i++) {
@@ -5502,7 +5520,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         d += (offen ? " L" : " M") + r1(xf(i)) + " " + r1(yf(v));
         offen = true;
       }
-      const c = KURVE_FARBEN[k % KURVE_FARBEN.length];
+      const c = reihenFarben[k % reihenFarben.length];
       const p = svgEl("path", { "class": "linie", d: d.trim(), "data-reihe": l.r.feld });
       p.style.stroke = c;
       svg.appendChild(p);

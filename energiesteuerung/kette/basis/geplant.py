@@ -27,7 +27,7 @@ REIHEN = (('wp_laeuft', 'waermepumpe', 'laeuft', 0.5), ('heizstab', 'heizstab', 
           ('holz', 'holzkessel', 'anheizen', 0.5), ('netzladen', 'hausakku', 'laedt', 0.05))
 REIHE_WEG = {'netzladen': 'hausakku'}   # dieser Stellweg fuehrt die Reihe aus: stellt ihn die App nicht, wird daraus nichts
 # jede Reihe der Plan-Datei ist eingeordnet: steckt in REIHEN (Name dort) oder ist kein Geraet (None)
-PLAN_REIHEN = dict({k: None for k in ('pv', 'haushalt', 'netz', 'export', 'bedarf', 'tier2', 'erwartet', 'live', 'ww_strom', 'heiz_strom', 'wwstrom', 'heizstrom', 'floor_eff', 'unten', 'puffer', 'puffer_oben', 'soc', 'defizit',
+PLAN_REIHEN = dict({k: None for k in ('pv', 'haushalt', 'netz', 'export', 'bedarf', 'tier2', 'erwartet', 'live', 'ww_strom', 'heiz_strom', 'wp_strom', 'wwstrom', 'heizstrom', 'floor_eff', 'unten', 'puffer', 'puffer_oben', 'soc', 'defizit',
                                       'ww_c', 'zusatzakku', 'akku_ein', 'akku_aus',   # was der Zusatzakku liefert, steht in geplant_geraete; der Ladestand und die Leistung des Hausakkus stehen als Kurve im Diagramm
                                       'ww_holz', 'ww_solar', 'ww_abbrand', 'ww_puffer', 'wp_th', 'wp_akku', 'wp_netz', 'auto_pv', 'auto_akku', 'auto_netz')},   # Teile einer Reihe, die selbst dasteht
                    wp_el='wp_laeuft', wp_an='wp_laeuft', ohm='heizstab', holz='holz', solar='solar', auto='auto', netzladen='netzladen')
@@ -194,7 +194,8 @@ def bilden(P, reihen, absicht, dinge, jetzt):
     for n, platz, was, ab in REIHEN:
         if n == 'auto' and lp:
             continue
-        dazu(fenster(R.get(n), was, ab) or (fenster(R.get('wp'), was, 0.05) if n == 'wp_laeuft' else []), platz=platz, stellweg=REIHE_WEG.get(n))
+        # WP_STROM_V1: sagt der Plan selbst, wann sie laeuft, gilt das; der Strom einer Waermepumpe ohne Puffer steht auch da, wenn sie von sich aus heizt
+        dazu(fenster(R.get(n), was, ab) or (fenster(R.get('wp'), was, 0.05) if n == 'wp_laeuft' and not _liste(R.get(n)) else []), platz=platz, stellweg=REIHE_WEG.get(n))
     weiter = {}   # was der Verteiler ueber die naechsten zwei Viertel hinaus weiss, je Stellweg oder Ding
     for k, e in enumerate(_liste(_dict(A.get('geplant_geraete')).get('liste'))):
         if isinstance(e, dict):
@@ -264,6 +265,7 @@ def selbsttest():
     x = B(R=[re_('wp_laeuft', 0, 1, 1, 0, 1), re_('holz', 0, 0.6), re_('netzladen', 0, 0, 2.0)])['liste']
     ck([(e['platz'], e['fenster']) for e in x] == [('waermepumpe', [[q + 900, q + 2700, 'laeuft'], [q + 3600, q + 4500, 'laeuft']]), ('holzkessel', [[q + 900, q + 1800, 'anheizen']]),
                                                    ('hausakku', [[q + 1800, q + 2700, 'laedt']])], 'Reihen des Plans je Platz: zusammenhaengende Viertel, getrennte Laeufe getrennt')
+    ck([[e['fenster'] for e in B(R=r_)['liste']] for r_ in ([re_('wp', 0.8, 0.8), re_('wp_laeuft', 0, 0)], [re_('wp', 0.8, 0)])] == [[], [[[q, q + 900, 'laeuft']]]], 'WP_STROM_V1 heizt sie von sich aus, ist das nicht geplant; ohne die Reihe, wann sie laeuft, gilt ihr Strom')
     ck(fenster([[q + 900, 9.0], [q, 9.0], [q + 5400, 9.0], [q + 1800, 'x']], 'versorgt') == [[q, q + 1800, 'versorgt'], [q + 5400, q + 6300, 'versorgt']], 'Viertel in beliebiger Folge')
     x = L(S={'ding_neu': {'zeilen': [zl(0, 5, 'aus'), zl(5, 9, 'irgendwas')]}})
     ck(x['neu']['fenster'] == [[q + 4500, q + 8100, 'laeuft']] and x['neu']['name'] == 'Neues Ger\u00e4t' and not x['neu']['bedarf'], 'ein neues Geraet mit einem neuen Wort steht von selbst da')

@@ -136,6 +136,11 @@ def einsetzen(d, Z):
     return dict(d, hoch_c=max(h, e), eigen_c=min(e, h))
 
 
+def eigener_zaehler(d, L):
+    """misst sein Zaehler nur dieses Geraet? L: geraete(). Teilen sich zwei einen, zaehlte derselbe Strom doppelt"""
+    return bool(d['messung']) and not any(set(d['messung']) & set(x['messung']) for x in L if x['id'] != d['id'])
+
+
 def untergrenze(eigen_c, eigen_k):
     """hier gibt ein gesperrtes Geraet von selbst frei: so kalt wuerde es auch mit dem eigenen Regler. Eine Regel fuer Plan und Treiber."""
     return eigen_c - eigen_k

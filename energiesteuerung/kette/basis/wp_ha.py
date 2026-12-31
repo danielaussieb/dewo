@@ -1080,7 +1080,7 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             Basis._reset(self)
             self.G, self.G_fehler = griffe_thermostat(self.g)
             self.rollen = {}
-            self._heizt_nicht = None   # Text, wenn nicht angehoben wird
+            self._heizt_nicht, self._nur_sperre = None, False   # Text, wenn nicht angehoben wird; nur wegen einer Sperre aus der Einrichtung
             self._aus = False   # off: die App stellt gar nichts
             self._tief = None   # URLAUB_ALLE_V1: die Soll-Temperatur in der Abwesenheit
 
@@ -1105,6 +1105,39 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
         def _min_lauf_s(self):
             return max(0.0, _zahl((self.g.get('schutz') or {}).get('min_lauf_min')) or 0.0) * 60.0
 
+        def werte_lesen(self):   # THERMOSTAT_SPERRE_V1: auch, was Sperrschalter und Sperren nennen
+            W = Basis.werte_lesen(self)
+            for e in tg.entities_des_geraets({'schutz': self.g.get('schutz')}):
+                if e not in W:
+                    self._frist()
+                    z = self.ha.zustand(e)
+                    if isinstance(z, dict):
+                        W[e] = z
+            return W
+
+        def _gesperrt(self):
+            """THERMOSTAT_SPERRE_V1 (30.12.2026): Sperrschalter und Sperren aus der Einrichtung -> Text oder None. Sie standen dort zur Wahl, und die App hob trotzdem an."""
+            sz, t = self.g.get('schutz') or {}, self.uhr()
+            fm = _zahl(sz.get('frische_min'))
+            try:
+                if sz.get('freigabe'):
+                    w, u, tx = tg.bedingung(sz['freigabe'], self._werte, t, fm)
+                    if not w:
+                        return ('Sperrschalter nicht lesbar: %s -- eigene Soll-Temperatur' if u else 'aus von Hand: %s -- eigene Soll-Temperatur') % tx
+                for s in sz.get('sperren') or []:
+                    w, _u, tx = tg.bedingung(s, self._werte, t, fm)
+                    if w:
+                        return 'gesperrt: %s -- eigene Soll-Temperatur' % tx
+            except tg._Fehler as e:   # noqa: SLF001 -- eine Sperre, die niemand lesen kann, hebt nicht an
+                return 'Sperre unlesbar (%s) -- eigene Soll-Temperatur' % str(e)[:80]
+            return None
+
+        def _last_soll(self, soll):
+            if self._heizt_nicht and soll.get('wort') == self.LAST_WORT:   # THERMOSTAT_SPERRE_V1: wer nicht anhebt, belegt am Hausanschluss keinen Platz und wartet auf keinen
+                self._P().pop('last_sperre', None)
+                return soll, None
+            return Basis._last_soll(self, soll)
+
         def _betriebsart(self):
             e = (self.g.get('schalten') or {}).get('entity')
             return _state(self._werte, e) if isinstance(self._werte, dict) else None
@@ -1115,7 +1148,8 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
             if not WP_HA or self.G_fehler or b in ak.UNLESBAR:
                 return r
             self._aus = b == 'off'
-            self._heizt_nicht = None if b in HEIZT_T else 'Thermostat ist aus -- die App stellt nichts' if self._aus else 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur'
+            self._nur_sperre = b in HEIZT_T
+            self._heizt_nicht = self._gesperrt() if b in HEIZT_T else 'Thermostat ist aus -- die App stellt nichts' if self._aus else 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur'
             if self._aus and not r.get('ok') and ak.ist_wert(self._werte, self.G['anheben'][0]['entity']) is None:   # aus nennen viele keine Soll-Temperatur: kein Fehler, der Merker bleibt
                 self._ok = True
                 return {'ok': True, 'wort': (zustand.get('zuletzt') or {}).get('wort'), 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': None,
@@ -1160,6 +1194,8 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
         def entscheiden(self, soll, zustand):
             plan = bool(soll) and soll.get('quelle') == 'Absicht'
             wort = soll.get('wort') if plan else None
+            if wort == 'absenken' and self._nur_sperre:   # THERMOSTAT_SPERRE_V1: die Sperre gilt gegen das Anheben; im Urlaub bleibt es abgesenkt
+                self._heizt_nicht = None
             hebt = wort == 'vorladen' and not self._heizt_nicht
             self._tief = self._absenken(soll.get('zusatz') or {}, zustand) if wort == 'absenken' and not self._heizt_nicht else None
             self.G.pop('sperren', None)

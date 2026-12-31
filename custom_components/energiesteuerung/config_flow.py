@@ -3488,7 +3488,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             else:   # Pflicht ohne Kandidat an einem Platz mit Ja
                 vb, grund, ang = ([] if liste else None), 'kein Kandidat gefunden', [c['entity'] for c in (self._V.get(k) or [])[:_kern.ANGEBOT]]
             if k in self._gebraucht or k in self._empfohlen:   # STELLER_BRAUCHT_V1, LADEKABEL_V1: warum die Seite nach einem freiwilligen Wert fragt
-                grund = ', '.join(x for x in ('Stellweg: gebraucht' if k in self._gebraucht else 'Strom zaehlt' if k in _kern.WERTE_ANGEBOT else 'Laden zaehlt', grund) if x)
+                grund = ', '.join(x for x in ('Stellweg: gebraucht' if k in self._gebraucht else _kern.WERTE_GRUND.get(k, 'Laden zaehlt'), grund) if x)
             for x in _rekonf.liste((self._heute_wahl() or {}).get(k)):   # TEIL_STAND_V1: warum der heutige Wert keinen Messwert zeigt
                 if self._unbekannt(x):
                     grund = ', '.join(y for y in ('Bisher: ' + x, grund) if y)
@@ -4956,7 +4956,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                                                                                                       for k, v in sorted(_kern.ziele_sichtbar(E).items()))   # V9; ABSCHLUSS_KURZ_V1: WP-Ziele nur mit WP; ABSCHLUSS_KNAPP_V1
         weg_ = [k for k in E.get('fehlt_hier') or [] if (k == 'netz.w' or (k,) in self._bestaetigt) and k not in {x for x in self._gibt_nicht if x != 'netz.w'}]   # LEER_KLAR_V1 (22.12.2026): ein leer gelassener Pflichtwert heisst nie "alles da"
         lu_, leer_ = self._luecken(), self._pflicht_leer(E)   # FEHLT_OBEN_V1; was dort fehlt, steht darunter nicht noch einmal
-        pr = ([] if (weg_ or lu_ or self._groessen_offen(E)) and not AB['pruefe'] else ['Pr\u00fcfung: alles Wichtige ist da.' if not AB['pruefe'] else 'Noch offen (%d):' % len(AB['pruefe'])]) + ['Es fehlt: **%s**. %s' % (_kern.anzeige(self._KAT, k), self._folge(k)) for k in weg_] + lu_   # ABSCHLUSS_KLAR_V1
+        pr = ([] if (weg_ or lu_ or self._groessen_offen(E) or self._offen_antworten()) and not AB['pruefe'] else ['Pr\u00fcfung: alles Wichtige ist da.' if not AB['pruefe'] else 'Noch offen (%d):' % len(AB['pruefe'])]) + ['Es fehlt: **%s**. %s' % (_kern.anzeige(self._KAT, k), self._folge(k)) for k in weg_] + lu_   # ABSCHLUSS_KLAR_V1
         schwer = lambda x: 0 if ('keine Zuordnung' in x or x.startswith('Baustein') or 'dieselbe Entity' in x) else 1   # V8 (Pruefer Gegner Nacht 9): die schweren zuerst
         pb = sorted(AB['pruefe'], key=schwer)
         pr += ['- %s' % _kern.klartext(self._KAT, x).replace(': keine Zuordnung', ': nicht zugeordnet') for x in pb[:8]] + (['- \u2026 und %d weitere' % (len(pb) - 8)] if len(pb) > 8 else [])   # V9: Kennungen als Text
@@ -5013,7 +5013,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             ['Ohne deinen Stromverbrauch plant die App erst nach ein paar Tagen.'] if ohne_v else []) + (
             [] if hp_gut else ['**Bitte pr\u00fcfen:** ' + hp_]) + (
             ['%s noch offen, siehe Einzelheiten.' % ('Ein Punkt ist' if n_ == 1 else '%d Punkte sind' % n_)] if n_ else []) + (
-            (['**Achtung:** Etwas, das heute l\u00e4uft, f\u00e4llt damit weg. Was genau, steht vor dem \u00dcbernehmen da.'] if self._rekonf is not None else ['Ein Wert z\u00e4hlt nur an einer Stelle, siehe Einzelheiten.']) if faellt else [])) or 'Alles Wichtige ist da.')
+            (['**Achtung:** Etwas, das heute l\u00e4uft, f\u00e4llt damit weg. Was genau, steht vor dem \u00dcbernehmen da.'] if self._rekonf is not None else ['Ein Wert z\u00e4hlt nur an einer Stelle, siehe Einzelheiten.']) if faellt else [])) or ('' if self._offen_antworten() else 'Alles Wichtige ist da.'))
         if self._evcc_url and not self._evcc_z:   # EVCC_DIREKT_V1
             kurz.append('**evcc hat nicht geantwortet, darum fehlt dein Auto noch im Plan.** L\u00e4uft evcc wieder, geh unter \u201eTeil hinzuf\u00fcgen oder \u00e4ndern\u201c noch einmal durch \u201e%s\u201c.' % next(t[1] for t in _kern.HB_TEILE if t[0] == 'hb.strom'))
         elif self._ohne_evcc_laden():   # AUTO_EVCC_V1
@@ -5024,7 +5024,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         else:
             kurz.append(('Bitte beantworte noch, was unten gefragt wird. Danach' if self._hinweise else 'Danach') + ' kommt **\u00dcbernehmen**. Erst dann arbeitet die App damit.')
         return self.async_show_form(step_id='abschluss', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
-            'kurz': '\n\n'.join(kurz), 'zusammenfassung': zus, 'pruefung': '\n'.join(pr), 'hinweise': '\n'.join('- %s' % x for x in hw), 'vorzeichen': vz})
+            'kurz': '\n\n'.join(x for x in kurz if x), 'zusammenfassung': zus, 'pruefung': '\n'.join(pr), 'hinweise': '\n'.join('- %s' % x for x in hw), 'vorzeichen': vz})
 
     def _danach(self):
         """DANACH_V1 (23.12.2026, Leser: "meine Warmwasser-Waermepumpe ist weg"): was erst nach der Einrichtung unter "Geraete" eingerichtet wird -> [Satz]; nur bei der Ersteinrichtung."""
@@ -5035,14 +5035,20 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             L.append('die Warmwasser-W\u00e4rmepumpe')
         if a.get('stab_regelt') == 'app':
             L.append('der Heizstab' if {'puffer', 'boiler', 'wo'} & set(a.get('stab') or ()) else 'der Elektroboiler')
-        return ['**Danach noch unter \u201eGer\u00e4te\u201c einrichten:** %s.' % ', '.join(L)] if L else []
+        O = self._offen_antworten()
+        return (['**Noch zu kl\u00e4ren:** %s Wei\u00dft du es, beantworte es unter \u201eTeil hinzuf\u00fcgen oder \u00e4ndern\u201c.' % ' '.join(O)] if O else []) + (
+            ['**Danach noch unter \u201eGer\u00e4te\u201c einrichten:** %s.' % ', '.join(L)] if L else [])
+
+    def _offen_antworten(self):
+        """OFFEN_BLEIBT_V1 (30.12.2026): "Wei\u00df ich nicht" stand nur einmal unter dem Bild; am Ende hie\u00df es "Alles Wichtige ist da", und die Heizung fehlte im Plan -> [Satz]; nur bei der Ersteinrichtung."""
+        return [_kern.hausbild().OFFEN[k] for k in _kern.hb_standort(self._antw)[1]['offen']] if self._rekonf is None and _kern.hb_da(self._antw) else []
 
     def _groessen_offen(self, E):
         """GROESSE_GENANNT_V1 (23.12.2026, Leser: die Speichergr\u00f6\u00dfe blieb leer und stand am Ende nirgends): womit der Plan rechnet, solange die Gr\u00f6\u00dfe fehlt -> [Text]; nur bei der Ersteinrichtung."""
         if self._rekonf is not None:
             return []
         D = {d.get('platz'): d.get('kennwerte') or {} for d in E['dinge']}
-        return ['%s mit 500 Litern' % n for p, n in (('puffer', 'Pufferspeicher'), ('warmwasser', 'Warmwasserspeicher')) if p in D and (D[p].get('volumen_l') is None or p == 'puffer' and D[p]['volumen_l'] == _kern.HB_PUFFER_L and self._angabe.get('puffer.volumen_l') is None)]
+        return ['%s mit %d Litern' % (n, l) for p, n, l in (('puffer', 'Pufferspeicher', _kern.HB_PUFFER_L), ('warmwasser', 'Warmwasserspeicher', _kern.ww_liter(D))) if p in D and (D[p].get('volumen_l') is None or p == 'puffer' and D[p]['volumen_l'] == _kern.HB_PUFFER_L and self._angabe.get('puffer.volumen_l') is None)]
 
     def _erste(self):
         """OFFEN_GENANNT_V1: Ersteinrichtung, auch wenn ihr erster Entwurf noch auf das \u00dcbernehmen wartet und wieder ge\u00f6ffnet wird."""

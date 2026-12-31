@@ -266,10 +266,31 @@ def _tq_liste(E, q):
     """KERN_SCHNELL_V1: _tq fuer alle Viertel des Plans; wo es keine gibt, die feste Quelle (wie wp_cop)"""
     return [P['wp_sole_c'] if t is None else t for t in (_tq(E, q, k) for k in range(N))]
 
+LPL_ENDE_KW = 1.0             # so wenig nimmt ein Auto nach evccs Rechnung kurz vor 100 % (core/soc/estimator.go, minChargePower)
+
+
+def _lpl_ende(kw, std, kwh):
+    """LADEPLAN_VOLL_V1 (30.12.2026): evcc laedt mit voller Leistung und haelt nur am Ende Zeit frei, weil ein fast volles Auto weniger nimmt (und als Reserve). Bis dahin stand die Menge gleichmaessig ueber
+    alle Viertel verteilt da, also mit einer Leistung, die es nie gibt (9 statt 11 kW). -> (so viele Stunden am Ende laedt es langsamer, mit so viel kW im Mittel). Rein."""
+    fehlt = kw * std - kwh
+    if fehlt <= 1e-3 or std <= 0: return 0.0, kw
+    mitte = (kw + LPL_ENDE_KW) / 2.0; h = fehlt / (kw - mitte) if kw > mitte else std + 1.0
+    return (h, mitte) if h <= std else (std, max(0.0, kwh) / std)   # so viel Reserve laesst sich nur gleichmaessig verteilen
+
+
 def _ladeplan_viertel(L, q, preis):
     """LADEPLAN_VIERTEL_V1: evccs Ladeplan (lpl_lesen, vt_03) -> [kWh je Viertel]: seine eigenen Viertel, dazu die billigsten nach unserer Vorhersage fuer das, was evcc erst mit den
     naechsten Preisen verteilt. Reicht das Ziel ueber den Plan hinaus, entscheidet evcc spaeter. Rein."""
-    d = dt.timedelta(minutes=15); voll = L['kw'] * DT_H; o = [min(1.0, sum(max(0.0, (min(b, t + d) - max(a, t)).total_seconds()) for a, b in L['viertel']) / 900.0) * voll for t in q[:N]]
+    d = dt.timedelta(minutes=15); voll = L['kw'] * DT_H; o = [0.0] * N; std = sum((b - a).total_seconds() for a, b in L['viertel']) / 3600.0; vor = 0.0
+    q = [t.astimezone(dt.timezone.utc) for t in q]   # in Ortszeit liegt t + 15 Minuten in der Nacht der Zeitumstellung eine Stunde daneben
+    langsam, kw_ende = _lpl_ende(L['kw'], std, L['kwh'] - L['offen_kwh'])   # LADEPLAN_VOLL_V1
+    for a, b in L['viertel']:
+        for i, t in enumerate(q[:N]):
+            x, y = max(a, t), min(b, t + d)
+            if y <= x: continue
+            h = (y - x).total_seconds() / 3600.0; h0 = vor + (x - a).total_seconds() / 3600.0; schnell = min(h, max(0.0, std - langsam - h0))
+            o[i] = min(voll, o[i] + schnell * L['kw'] + (h - schnell) * kw_ende)
+        vor += (b - a).total_seconds() / 3600.0
     off = L['offen_kwh']
     if off > 0 and L['bis'] <= q[0] + N * d:
         ab = L['offen_ab'] or max(q[0], L['bis'] - dt.timedelta(hours=off / L['kw']))
@@ -594,6 +615,8 @@ def peak_vorher(outdir, jetzt):
                 continue                          # derselbe Viertel (Dry-Run, Doppellauf) zaehlt nicht
             if (q0 - floor_q(st)).total_seconds() > PEAK_VORHER_MIN * 60:
                 return None, 'Vorplan aelter %d min' % PEAK_VORHER_MIN
+            if (d.get('attr') or {}).get('waerme_weg'):   # WAERME_WEG_V1: er sagt zum Start nichts, der davor gilt
+                continue
             pk = (d.get('attr') or {}).get('wp_peak') or {}
             if pk.get('entscheid') != 'wartet' or not pk.get('start'):
                 return None, 'Vorplan %s: %s' % (st.strftime('%H:%M'), str(pk.get('entscheid'))[:20])
@@ -3814,9 +3837,10 @@ def _rand(kwh, decke):
     return kwh * min(1.0, decke / 50.0) if decke and decke > 0.0 else kwh
 
 
-def vorplan_lesen(outdir, jetzt):
+def vorplan_lesen(outdir, jetzt, ohne_heizung=False):
     """GEDAECHTNIS_V1 -> der juengste Plan aus einem frueheren Viertel (hoechstens G_VORPLAN_MIN alt) als
-    {'stand', 'zeiten' (datetime), 'reihen', 'preis'} oder None. Wirft nie."""
+    {'stand', 'zeiten' (datetime), 'reihen', 'preis'} oder None. Ein Plan ohne die Werte der Heizung (WAERME_WEG_V1) zaehlt nur fuer einen ebensolchen:
+    sonst gaelte seine leere Waerme als Fahrplan, und die Waermepumpe wartete. Wirft nie."""
     try:
         q0 = floor_q(jetzt)
         kand = sorted((x for x in os.listdir(outdir) if x.startswith('plan_') and x.endswith('.json')), reverse=True)
@@ -3828,6 +3852,8 @@ def vorplan_lesen(outdir, jetzt):
                 continue
             if (q0 - floor_q(st)).total_seconds() > G_VORPLAN_MIN * 60:
                 return None
+            if (d.get('attr') or {}).get('waerme_weg') and not ohne_heizung:
+                continue
             return {'stand': st, 'zeiten': [parse_iso(t) for t in d['zeiten']], 'reihen': d['reihen'], 'preis': d.get('preis_ct'),
                     'akku_blind': (d.get('attr') or {}).get('akku_blind'),   # AKKU_BLIND_V1
                     'holz': (d.get('attr') or {}).get('holz_ladung'),   # HOLZ_HALTEN_V1
@@ -4884,6 +4910,8 @@ def basis_haus(E, jetzt, outdir, schreiben, halt=None):
             txt = 'aus: Urlaub abgesenkt'
         elif angehoben:
             txt = 'haelt: Anhebung laeuft'
+        elif E.get('waerme_weg'):   # WAERME_WEG_V1: der Bedarf ist hier nur unbekannt, nicht null; die Ruhe von BASIS_RUHE_H laeuft weiter
+            txt = 'haelt %g: Werte der Heizung fehlen' % b
         elif isinstance(bedarf, list) and bedarf and sum(bedarf[:24]) <= 96 * P['rl_bedarf_min_kwh']:   # im Sommer ist es ohne Heizung warm: das sagt nichts ueber die Heizkurve
             txt = 'haelt %g: das Haus braucht gerade keine Heizwaerme' % b
             seit = jetzt

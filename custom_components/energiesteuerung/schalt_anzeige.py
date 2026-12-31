@@ -132,7 +132,17 @@ def text_lauf(e, jetzt):
 EINZELHEITEN = 'Was dabei genau geschaltet wurde, steht auf der Seite \u201eStrom + W\u00e4rme\u201c unter \u201eWas die App geregelt hat\u201c.'   # STELLJOURNAL_V1
 
 
-def text_ergebnis(e, jetzt, danach=''):
+def fremd_satz(e, an):
+    """FREMD_KLAR_V1: der Test scheiterte, weil etwas anderes dasselbe Geraet schaltet -> was zu tun ist (an: die Automatik ist an), sonst ''. Rein."""
+    f = _d(e).get('fremd')
+    if wort(e) != 'fehl' or not isinstance(f, str):
+        return ''
+    n = glatt(f)
+    wer = 'Schalte \u201e%s\u201c in Home Assistant aus' % n if n else 'War es jemand von Hand, teste einfach noch einmal. Sonst such, was es noch schaltet, zum Beispiel eine Automation in Home Assistant, evcc oder ein Energiemanager, und schalte es dort aus'
+    return 'Nur eins darf dieses Ger\u00e4t schalten. %s und teste dann noch einmal.%s' % (wer, ' Soll es dort bleiben, schalte hier die Automatik aus.' if an else '')
+
+
+def text_ergebnis(e, jetzt, danach='', an=False):
     """was nach dem Test dasteht: Ergebnis mit Uhrzeit und Alter, Grund, Gueltigkeit, die Schritte; danach: was jetzt gilt (ein Satz des Aufrufers)."""
     w = wort(e)
     if w == 'keiner':
@@ -144,7 +154,7 @@ def text_ergebnis(e, jetzt, danach=''):
     bis = zeit(_d(e).get('gilt_bis'))
     gilt = 'Gilt bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y') if bis is not None and bis > jetzt else ''
     if gilt and w != 'bestanden':
-        gilt = 'Der letzte bestandene Test gilt noch bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y')
+        gilt = 'Der letzte bestandene Test gilt noch bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y') if not (an and w == 'fehl') else ''   # FREMD_KLAR_V1: an der eingeschalteten Automatik las sich das wie "erfolgreich"; danach sagt, was gilt
     if gilt and _d(e).get('selbst') is True:
         gilt += ' Die App erneuert ihn rechtzeitig selbst.'
     elif gilt and w == 'bestanden':   # GILT_DANACH_V1 (Paket 56): solange die Automatik an ist, erneuert der Motor auch die uebrigen Tests (motor.py tests_erneuern)

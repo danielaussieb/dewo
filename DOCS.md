@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.70.0 (App) mit der Integration 1.67.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.71.0 (App) mit der Integration 1.68.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -311,7 +311,7 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 - **Alles Eingeplante:** Was die App einplant, steht von selbst als Balken da, auch bei Ger&auml;ten, die du sp&auml;ter hinzuf&uuml;gst.
 - **Zu einer Uhrzeit nachsehen:** Zieh die senkrechte Linie, im Diagramm oder auf den Zeilen der Ger&auml;te. Die Uhrzeit bleibt beim Scrollen oben stehen.
 - **Fr&uuml;here Tage im Diagramm:** Mit den Pfeilen oder &uuml;ber den Kalender siehst du jeden vergangenen Tag, so weit Home Assistant Werte aufhebt. Gestrichelt liegt daneben, was am Tag davor an Sonnenstrom vorhergesagt war, dazu beide Summen des Tages.
-- **Wie sicher der Strom-Plan ist:** Das steht im schmalen Streifen unter den Uhrzeiten: kr&auml;ftig hei&szlig;t sicher, zart eher sicher, leer noch offen, weil es noch von Sonne und Verbrauch abh&auml;ngt. Oben steht dazu ein Satz, zum Beispiel &bdquo;Strom sicher erst ab 15 Uhr&ldquo;. Rechnet dein Ger&auml;t daf&uuml;r zu langsam, fehlen Streifen und Satz. Wann du Holz anheizt, wei&szlig; die App nicht, darum z&auml;hlt es hier nicht mit.
+- **Wie sicher der Strom-Plan ist:** Das zeigen Klammern unter den Uhrzeiten. Eine volle gr&uuml;ne Klammer mit Haken hei&szlig;t sicher, eine gestrichelte voraussichtlich. Ohne Klammer ist es noch offen, weil es noch von Sonne und Verbrauch abh&auml;ngt. Die App vergleicht dazu in deinem Haus laufend, ob ihre fr&uuml;heren Pl&auml;ne so geblieben sind. &bdquo;Sicher&ldquo; steht nur da, wo das in mindestens neun von zehn F&auml;llen so war, die Zahl steht unter dem Diagramm. In den ersten drei Tagen steht dort nur, wie lange die App noch vergleicht. Weiter als zw&ouml;lf Stunden voraus dauert es mindestens sieben Tage. Oben steht dazu ein Satz, zum Beispiel &bdquo;Strom sicher erst ab 15 Uhr&ldquo;. Rechnet dein Ger&auml;t daf&uuml;r zu langsam, fehlen Klammern und Satz. Wann du Holz anheizt, wei&szlig; die App nicht, darum z&auml;hlt es hier nicht mit.
 - **Womit das Warmwasser warm wird:** Unter der Warmwasser-Kurve steht im Plan, woher die W&auml;rme kommt, zum Beispiel &bdquo;Holz&ldquo; oder &bdquo;Sonne&ldquo;.
 - **Linien ausblenden:** Tippe in der Legende auf einen Namen, dann verschwindet seine Fl&auml;che oder Linie. Noch einmal tippen, und sie ist wieder da.
 - **Ger&auml;t antippen:** Dann stehen dort zuletzt, jetzt und geplant, mit dem Grund, und die Kn&ouml;pfe zum Bedienen.
