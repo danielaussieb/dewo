@@ -53,6 +53,7 @@ LERNER = {
     'ladungen': ('Groesse der Autoladungen', 'alles', 'verteiler.py'),
     'fahrten': ('Fahrten der Autos', 'alles', 'verteiler.py'),   # GEMEINSAM_AUTO (vt_15): Abfahrt, Ankunft und Verbrauch je Wochentag
     'stromheizung': ('Heizbedarf der Raeume mit elektrischer Heizung', 'alles', 'basis/stromheizung.py'),   # je Geraet, nur mit Leistungsmessung
+    'brenndauer': ('Dauer einer Kesselfuellung', 'alles', 'basis/brenndauer.py'),   # nur mit Abgasfuehler oder Zustand des Kessels
     'warmwasser': ('Warmwasserverbrauch', 'alles', 'basis/warmwasser.py'),   # je Geraet, nur mit Leistungsmessung
     'preis_prognose': ('Boersenpreis hinter dem bekannten Ende', None, 'basis/preis_prognose.py')}
 ENTWEDER = (('haus_kw_k', 'heizbedarf'),)   # modell.py hb_aus(): wo haus_kw_k misst, ist heizbedarf aus

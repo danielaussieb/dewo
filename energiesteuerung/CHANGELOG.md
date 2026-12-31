@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.72.0
+
+- **Holz:** Steht bei K&auml;lte schon bald das n&auml;chste Feuer an, bittet die App gleich um zwei F&uuml;llungen nacheinander. So wird das Haus seltener k&uuml;hl.
+- **Brenndauer:** Die App misst selbst, wie lange eine F&uuml;llung im Holzkessel heizt, und plant damit das n&auml;chste Anheizen. Daf&uuml;r muss die W&auml;rme je F&uuml;llung eingetragen sein und ein F&uuml;hler das Feuer sehen. Nach drei Feuern gilt die Messung.
+- **Zusatzakku:** Begonnenes Nachladen bricht nicht mehr ab. Kommt rechtzeitig eigene Sonne, wartet er auf sie, statt vorher Netzstrom zu laden.
+- **Kalender:** Bei Urlaub, gro&szlig;em Verbrauch und &bdquo;Kein Holz bis&ldquo; &ouml;ffnet sich am Android-Handy jetzt ein Kalender statt des Drehrads.
+- **Autos:** Die Kachel &bdquo;Autos&ldquo; nennt den n&auml;chsten Ladeplan aus evcc mit Ziel und Uhrzeit.
+- **Kostenkarte:** Sie zeigt weiter, was die App gespart h&auml;tte, bis sie zum ersten Mal wirklich etwas anders steuert.
+- **Einrichtung:** Auf der Startseite siehst du jetzt bei jedem Teil, ob die App ihn schaltet (an oder aus) oder ob er nur eingerichtet ist, auch bei zugeklappten Gruppen.
+- **Zwei Programme:** Steuert ein zweites Programm wie EOS denselben Akku, sagt die App das jetzt deutlich und nennt, was zu tun ist.
+
 ## 0.71.0
 
 - **Schalt-Test:** Schaltet beim Test etwas anderes dazwischen, nennt dir die App die Automation oder das Skript, wenn Home Assistant es aufgeschrieben hat. Nach bestandenem Test ist der Weg bis zum letzten Schritt fertig, und Meldungen nennen den wahren Grund.

@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V82, 31.12.2026, App 0.72.0, Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0. Davor APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
 
 Die App traegt den Motor (motor/, basis/) als DIESELBEN Dateien wie der Rechner, auf dem er bisher laeuft (eine Wahrheit). Dieses Skript
 passt nur die Umgebung an, nie den Motor:
@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V81'   # V81 Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0 (App 0.71.0); aeltere Fassungen: ein/claude/geschichte/start.md
+VERSION = 'APP_START_V82'   # V82 Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0 (App 0.72.0); aeltere Fassungen: ein/claude/geschichte/start.md
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -3334,7 +3334,7 @@ APP_STELLT_PLATZ = {'hausakku': 'hausakku', 'ladeziel': 'hausakku', 'sg_ready': 
 def kern_app_stellt(jetzt=None):
     """KOSTEN_V1 (23.12.2026, Paket 45): an welchen der letzten Tage (Ortszeit) die App den Hausakku und die Waermepumpe wirklich gestellt hat -- {Platz: [JJJJ-MM-TT]} aus dem
     Stelljournal des Schreibtors und der Treiber, ohne Schalt-Tests und gescheiterte Befehle. Ein Befehl wirkt weiter, auch wenn tagelang keiner folgt: ist der Stellweg freigegeben
-    (SCHARF_OK), zaehlt jeder Tag seit dem ersten. modell.py schreibt es an den Tag: nur dort vergleicht die App mit ohne Steuerung (basis/nutzen.py). Wirft nie."""
+    (SCHARF_OK), zaehlt jeder Tag seit dem ersten; mit 'Nur zeigen' (motor/not_aus.json) hoert das an dem Tag auf, an dem es begann (HAETTE_BLEIBT_V1). modell.py schreibt es an den Tag: nur dort vergleicht die App mit ohne Steuerung (basis/nutzen.py). Wirft nie."""
     try:
         if APP not in sys.path:
             sys.path.insert(0, APP)
@@ -3346,9 +3346,19 @@ def kern_app_stellt(jetzt=None):
         for e_ in sj_.lesen(pf_):
             if e_.get('test') is not True and e_.get('ok') is True and e_.get('sw') in APP_STELLT_PLATZ:
                 je_.setdefault(e_['sw'], set()).add(e_['_t'].astimezone().date())
+        bis_ = heute_   # HAETTE_BLEIBT_V1
+        try:
+            with open(os.path.join(GERAETE_MOTOR_ORDNER, 'not_aus.json'), encoding='utf-8') as f_:
+                n_ = json.load(f_)
+            if n_.get('art') == 'nur_zeigen':
+                bis_ = datetime.datetime.fromisoformat(n_['seit']).astimezone().date()
+        except FileNotFoundError:
+            pass
+        except Exception:   # noqa: BLE001 -- unlesbar: der Treiber stellt dann auch nichts
+            bis_ = datetime.date.min
         for sw_, tage_ in je_.items():
             frei_ = os.path.exists(os.path.join(T_, sw_, 'SCHARF_OK'))
-            out.setdefault(APP_STELLT_PLATZ[sw_], set()).update(t_.isoformat() for t_ in T7_ if t_ in tage_ or frei_ and t_ >= min(tage_))
+            out.setdefault(APP_STELLT_PLATZ[sw_], set()).update(t_.isoformat() for t_ in T7_ if t_ in tage_ or frei_ and min(tage_) <= t_ <= bis_)
         return {k_: sorted(v_) for k_, v_ in out.items() if v_}
     except Exception:   # noqa: BLE001
         return {}

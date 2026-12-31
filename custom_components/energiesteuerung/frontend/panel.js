@@ -537,10 +537,11 @@ class EnergiesteuerungPanel extends HTMLElement {
         this._wasserSetzen();
       }).catch((e) => { this._stand.title = "Warmwasser nicht geladen: " + fehlerText(e); });
     }
+    const fv = teile["zeitfeld.js"], zeitfeld = () => import(basis + "/zeitfeld.js?v=" + fv);   // ZEITFELD_V1: Datum und Uhrzeit, fuer Urlaub und Vorhaben
     const uv = teile["urlaub.js"];
     if (uv) {   // URLAUB_ALLE_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
-      import(basis + "/urlaub.js?v=" + uv).then((m) => {
-        this._url = new m.Urlaub({ ort: this._urlOrt, unter: this._fUrl.querySelector(".k-unter"), huelle: this._fUrl,
+      Promise.all([import(basis + "/urlaub.js?v=" + uv), zeitfeld()]).then(([m, z]) => {
+        this._url = new m.Urlaub({ ort: this._urlOrt, unter: this._fUrl.querySelector(".k-unter"), huelle: this._fUrl, Zeitfeld: z.Zeitfeld,
           holen: () => this._hass.callWS({ type: this._domain() + "/urlaub" }).catch(() => ({ ok: false })),
           senden: (ab, bis) => this._hass.callWS({ type: this._domain() + "/urlaub_setzen", ab, bis }) });
         if (this._plan) this._url.plan(this._plan);
@@ -549,10 +550,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     const vv = teile["vorhaben.js"];
     if (vv) {   // VORHABEN_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
-      import(basis + "/vorhaben.js?v=" + vv).then((m) => {
+      Promise.all([import(basis + "/vorhaben.js?v=" + vv), zeitfeld()]).then(([m, z]) => {
         const ruf = (typ, d) => this._hass.callWS(Object.assign({ type: this._domain() + "/" + typ }, d)), neu = () => this._vorhabenLaden();
-        this._vb = new m.Verbrauch({ ort: this._vbOrt, unter: this._fVb.querySelector(".k-unter"), huelle: this._fVb, senden: (d) => ruf("verbrauch_setzen", d), neu });
-        this._hp = new m.HolzPause({ ort: this._hpOrt, unter: this._fHp.querySelector(".k-unter"), huelle: this._fHp, senden: (bis) => ruf("holz_setzen", { bis }), neu });
+        this._vb = new m.Verbrauch({ ort: this._vbOrt, unter: this._fVb.querySelector(".k-unter"), huelle: this._fVb, Zeitfeld: z.Zeitfeld, senden: (d) => ruf("verbrauch_setzen", d), neu });
+        this._hp = new m.HolzPause({ ort: this._hpOrt, unter: this._fHp.querySelector(".k-unter"), huelle: this._fHp, Zeitfeld: z.Zeitfeld, senden: (bis) => ruf("holz_setzen", { bis }), neu });
         if (this._plan) for (const k of [this._vb, this._hp]) k.plan(this._plan);
         neu();
       }).catch((e) => { this._stand.title = "Vorhaben nicht geladen: " + fehlerText(e); });

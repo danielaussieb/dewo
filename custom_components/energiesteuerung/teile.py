@@ -148,15 +148,15 @@ def _geraet(g, pause, nur_zeigen):
         return FEHLT, 'Test l\u00e4uft', 'Danach geht es weiter'
     if g.get('steht'):
         return FEHLT, 'schaltet nicht', g.get('stand') or ''
-    if g['art'] == 'an' and g.get('test') == 'fehl' and not nur_zeigen:   # TEST_FEHL_SICHTBAR_V1, auch hier: vorher stand 'fertig' da
+    if g['art'] == 'an' and g.get('test') == 'fehl' and not nur_zeigen:   # TEST_FEHL_SICHTBAR_V1, auch hier: vorher sah es fertig aus
         return FEHLT, 'Test nicht bestanden', 'Schaltet weiter nach Plan. Bitte ansehen'
     if g['art'] == 'an':
-        return FERTIG, 'fertig', 'Schaltet nach Plan' if not nur_zeigen else 'Geplant, schaltet noch nicht'
+        return (FERTIG, 'an', 'Schaltet nach Plan') if not nur_zeigen else (AUS, 'zeigt nur an', 'Geplant, schaltet noch nicht')   # AN_AUS_V1
     if g['art'] == 'aus' and nur_zeigen:
         return AUS, 'zeigt nur an', 'Schaltet erst nach \u201eAb jetzt stellen\u201c'
     if g['art'] == 'aus':
-        return AUS, 'ausgeschaltet' if g.get('hand') else 'aus', 'Von dir ausgeschaltet' if g.get('hand') else 'Die App plant hier nur'
-    return FERTIG, 'fertig', 'Gibt nur Tipps' if g['art'] == 'rat' else 'Wird nur gemessen'
+        return AUS, 'aus', 'Von dir ausgeschaltet' if g.get('hand') else 'Die App plant hier nur'
+    return FERTIG, 'eingerichtet', 'Gibt nur Tipps' if g['art'] == 'rat' else 'Wird nur gemessen'
 
 
 def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None):
@@ -254,22 +254,23 @@ def _zustand(t, Z, H, lebt, sonne=False):
     if x and any(not z[0].get('hand') for z in Z):   # HEBT_NICHT_V1: nur, wo die App sie ueberhaupt stellen soll
         return FEHLT, 'Angabe fehlt', 'Noch nicht eingetragen: %s. Bis dahin l\u00e4sst die App sie mit eigenem Strom nicht st\u00e4rker heizen' % x
     if t['id'] == GERAETE:
-        an = sum(1 for z in Z if z[0]['art'] == 'an')
-        return FERTIG, 'fertig', ('1 Ger\u00e4t' if len(Z) == 1 else '%d Ger\u00e4te' % len(Z)) + (', %d nach Plan' % an if an else ', nur gemessen' if all(z[0]['art'] == 'messen' for z in Z) else '')
+        an = sum(1 for z in Z if z[0]['art'] == 'an' and z[1] != AUS)
+        return FERTIG, 'eingerichtet', ('1 Ger\u00e4t' if len(Z) == 1 else '%d Ger\u00e4te' % len(Z)) + (', %d nach Plan' % an if an else ', nur gemessen' if all(z[0]['art'] == 'messen' for z in Z) else '')
     aus = [z for z in Z if z[1] == AUS]
     if aus:
-        alle = len(aus) == len(Z)
-        return AUS, aus[0][2], aus[0][3] if alle else ', '.join(z[0]['name'] for z in aus)
+        an = [z for z in Z if z[0]['art'] == 'an' and z[1] == FERTIG]
+        return (FERTIG, '%d von %d an' % (len(an), len(an) + len(aus)), 'Aus: ' + ', '.join(z[0]['name'] for z in aus)) if an else (AUS, *aus[0][2:])   # AN_AUS_V1: der Satz nennt, was aus ist
     if Z:
-        return FERTIG, 'fertig', Z[0][3]
+        x = next((z for z in Z if z[0]['art'] == 'an'), Z[0])
+        return FERTIG, x[2], x[3]
     if H and all(not h['werte'] and str(h.get('grund') or '').startswith(WW_WP_MACHT) for h in H):   # WARMWASSER_PLAN_V1
-        return FERTIG, 'fertig', 'Macht die Warmwasser-W\u00e4rmepumpe'
+        return FERTIG, 'eingerichtet', 'Macht die Warmwasser-W\u00e4rmepumpe'
     if any(h.get('als_geraet') for h in H):
-        return FERTIG, 'fertig', 'Als Ger\u00e4t eingerichtet'
+        return FERTIG, 'eingerichtet', 'Als Ger\u00e4t eingerichtet'
     if not W:
-        return FERTIG, 'fertig', 'Steht nur im Bild' if not any(h['werte'] for h in H) else 'Kein Messwert angegeben'
+        return FERTIG, 'eingerichtet', 'Steht nur im Bild' if not any(h['werte'] for h in H) else 'Kein Messwert angegeben'
     vorn = next((w for r in WERT_VORN.get(t['id'], ()) for w in W if w['rolle'] == r and w.get('wert')), None)
-    return FERTIG, 'fertig', ('Jetzt ' if t['id'] == 'netz' else 'Wird gemessen, ') + _rund(vorn['wert'].split(', ')[0]) if vorn else 'Wird gemessen'
+    return FERTIG, 'eingerichtet', ('Jetzt ' if t['id'] == 'netz' else 'Wird gemessen, ') + _rund(vorn['wert'].split(', ')[0]) if vorn else 'Wird gemessen'
 
 
 def _rund(t):

@@ -730,7 +730,7 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
     if any(os.path.isfile(os.path.join(home, *x, 'verteiler', 'fahrten.json')) for x in ((), ('kette',))):
         pk.fehlt.append('daten/verteiler/fahrten.json: mit Absicht nicht dabei (die gelernten Fahrten der Autos)')
     if any(os.path.isfile(os.path.join(home, *x, 'grundlast', 'autos.json')) for x in ((), ('kern',))):   # AUTOS_V1
-        pk.fehlt.append('daten/grundlast/autos.json: mit Absicht nicht dabei (Name und Ladestand der Autos)')
+        pk.fehlt.append('daten/grundlast/autos.json: mit Absicht nicht dabei (Name, Ladestand und Ladeplan der Autos)')
     # 4 Mitschnitte des Planers (die juengsten Tage)
     if mt != 0:
         mvon = 0.0 if mt is None else jetzt - mt * 86400

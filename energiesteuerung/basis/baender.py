@@ -57,7 +57,6 @@ def _wie(n):
     return name_klar(n)
 
 
-
 def zahl(x):
     if isinstance(x, bool):
         return None
@@ -145,8 +144,17 @@ def _kanal(s, g, jetzt):
     seit = sek(k.get('unlesbar_seit'))
     if seit is not None and 0 <= t - seit and jetzt - seit < UNLESBAR_S:
         return 'ok', UNLESBAR_SATZ
+    if 'zweiter Schreiber: evcc' in st:   # evcc selbst: Optimierer, Preisgrenze, Entladesperre, Waerme-Ladepunkt
+        return 'fehler', EVCC_SELBST_SATZ
+    if 'FREMD: HA-Regel' in st and 'steht auf on' in st:   # treiber_geraet nimmt das STOPP davor weg; fehlt oder unlesbar ist kein anderes Programm
+        return 'fehler' if 'STOPP' in st else 'hinsehen', 'Ein anderes Programm verstellt dieses Ger\u00e4t'
     if st.startswith('FEHLER') and 'nicht lesbar' in st or 'STOPP' in st:
-        return 'fehler', 'Home Assistant bekommt gerade keine Werte von diesem Ger\u00e4t' if 'nicht lesbar' in st else 'Ein anderes Programm verstellt dieses Ger\u00e4t'
+        if 'TEST:' in st:   # ZWEI_KLAR_V1: nur ein zweites Programm heisst so; vorher hiess jeder Halt so, auch ein Schalt-Test oder ein Akku, den evcc nicht stellen kann
+            return 'hinsehen', 'Ein Schalt-Test l\u00e4uft gerade'
+        return 'fehler', ('Home Assistant bekommt gerade keine Werte von diesem Ger\u00e4t' if 'nicht lesbar' in st else 'Ein anderes Programm verstellt dieses Ger\u00e4t'
+                          if 'zweiter Schreiber' in st else 'Die App kann dieses Ger\u00e4t gerade nicht verstellen')
+    if st.startswith('PAUSE'):
+        return 'hinsehen', 'Etwas anderes hat dieses Ger\u00e4t verstellt, die App wartet eine Weile'
     return ('fehler', 'Die letzte Einstellung ist nicht angekommen') if st.startswith('FEHLER') else ('hinsehen', None)
 
 
@@ -162,7 +170,8 @@ def handschalter(b):
 
 RANG = {'fehler': 4, 'hinsehen': 3, 'hand': 2, 'ok': 1, 'zeigt': 0}
 TUN = {'fehler': 'Ist das Ger\u00e4t eingeschaltet und in Home Assistant erreichbar? Die App versucht es von selbst weiter.',
-       'fremd': 'In Home Assistant eine Automation suchen, die dieses Ger\u00e4t auch schaltet, und sie ausschalten.',
+       'fremd': 'Nur eines darf es steuern: das andere Programm (zum Beispiel EOS oder eine Automation in Home Assistant) hier nicht mehr schalten lassen, dann \u00fcbernimmt die App von selbst wieder.',
+       'evcc': 'In evcc ausschalten, was dieses Ger\u00e4t steuert (Optimierer, Preisgrenze zum Laden, Entladesperre oder den Modus am Ladepunkt).',
        'grundzustand': 'Meist l\u00f6st es sich von selbst. Bleibt es so, das Ger\u00e4t pr\u00fcfen.',
        'stumm': 'Bis zu einer halben Stunde warten. Bleibt es so, die App neu starten.',
        'folgt': 'Pr\u00fcfen, ob das Ger\u00e4t erreichbar ist und ob es jemand von Hand verstellt hat.',
@@ -170,6 +179,7 @@ TUN = {'fehler': 'Ist das Ger\u00e4t eingeschaltet und in Home Assistant erreich
 
 
 ANLAUF_SATZ = 'Die App ist gerade neu gestartet und \u00fcbernimmt in wenigen Minuten wieder'   # ANLAUF_BAND_V1
+EVCC_SELBST_SATZ = 'evcc steuert dieses Ger\u00e4t auch selbst'   # ZWEI_KLAR_V1
 RUECKFALL_SATZ = 'Die App hat es vorsorglich in den Grundzustand gestellt'
 UNLESBAR_SATZ = 'Gerade kommen keine Werte von diesem Ger\u00e4t, die App liest es gleich wieder'   # UNLESBAR_SEIT_V1
 WP_HALT_FRIST_S = 600   # WP_STEHT_V1: der Treiber laeuft jede Minute, eine Hersteller-Cloud braucht laenger
@@ -222,7 +232,7 @@ def lage_sw(sw, schutz, geraete, jetzt):
     if schutz.get('anlauf') and gr and (gr.startswith('Seit ') or gr == RUECKFALL_SATZ):   # nach laengerem Stillstand ist auch der letzte Plan alt: bis zum naechsten gilt der Grundzustand; ANLAUF_ALT_V1: stand die App laenger still (Stromausfall), ist jede letzte Rueckmeldung alt -- das sagt noch nichts ueber die Geraete
         return dict(z, zustand='ok', grund=ANLAUF_SATZ)
     if zu in ('fehler', 'hinsehen'):
-        t = 'fremd' if gr and gr.startswith('Ein anderes') else 'stumm' if gr and gr.startswith('Noch keine') else 'grundzustand' if zu == 'hinsehen' else 'fehler'
+        t = 'fremd' if gr and gr.startswith('Ein anderes') else 'evcc' if gr == EVCC_SELBST_SATZ else 'stumm' if gr and gr.startswith('Noch keine') else 'grundzustand' if zu == 'hinsehen' else 'fehler'
         return dict(z, zustand=zu, grund=gr, tun=TUN[t])
     if gr == UNLESBAR_SATZ:
         return dict(z, zustand='ok', grund=gr)
@@ -362,7 +372,8 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
                   'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': haelt, 'grund': gr,
                   'folge': 'Die App kann es gerade nicht steuern.' if z['zustand'] == 'fehler' else None, 'tun': z['tun'],
                   'plan': [f for f in F if f[1] > jetzt], 'bedarf': bool(bedarf and not F), 'erwartet': erwartung(G) if bedarf and not F else None, 'voraus_fehlt': voraus_fehlt(G), 'vorplan': vp, 'hand': hand, 'nur': bool(z.get('nur')),
-                  'letzte': [{'um': int(sek(x.get('um')) or 0), 'satz': x.get('satz'), 'grund': x.get('grund')} for x in gg]})
+                  'letzte': [{'um': int(sek(x.get('um')) or 0), 'satz': x.get('satz'), 'grund': x.get('grund')} for x in gg],
+                  **({'fuellungen': 2} if F and any(e.get('fuellungen') == 2 for e in N) else {})})   # HOLZ_ZWEI_V1
     for e in EP:   # eingeplant, aber keine Zeile: sie bekommt eine
         if any(e is x for x in gezeigt) or e.get('vorschlag') or not e.get('fenster'):
             continue
@@ -374,10 +385,11 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         alt_ = next((x for x in Z if x['id'] == i), None)
         if alt_ is not None:
             alt_['plan'] = GP.vereinen(alt_['plan'] + e['fenster'])
+            if e.get('fuellungen') == 2: alt_['fuellungen'] = 2
             continue
         Z.append({'id': i, 'name': (NAME.get(e.get('platz')) if e.get('ding') is None else None) or _wie(e.get('name') or i)[:60], 'platz': e.get('platz'), 'sw': [sw] if sw else [],
                   'mess': None, 'schalter': None, 'zustand': z['zustand'], 'wort': z['wort'], 'gesperrt': bool(z['gesperrt']), 'haelt': False, 'grund': z['grund'], 'folge': None, 'tun': z['tun'],
-                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'erwartet': None, 'voraus_fehlt': False, 'vorplan': [], 'hand': [], 'nur': bool(z.get('nur')), 'letzte': []})
+                  'plan': [f for f in e['fenster'] if f[1] > jetzt], 'bedarf': False, 'erwartet': None, 'voraus_fehlt': False, 'vorplan': [], 'hand': [], 'nur': bool(z.get('nur')), 'letzte': [], **({'fuellungen': 2} if e.get('fuellungen') == 2 else {})})   # HOLZ_ZWEI_V1
     n = {z['id']: k for k, z in enumerate(Z)}
     Z.sort(key=lambda z: (FOLGE.index(z['platz']) if z['platz'] in FOLGE else len(FOLGE) + (0 if z['sw'] else 1), n[z['id']]))
     F_, H_ = [z for z in Z if z['zustand'] == 'fehler'], [z for z in Z if z['zustand'] == 'hinsehen']
@@ -404,201 +416,16 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
     return {'fassung': FASSUNG, 'stand': int(jetzt), 'lage': lage, 'plan': {'ok': pok, 'um': plan.get('um'), 'grund': None if pok else plan.get('grund')}, 'zeilen': Z}
 
 
-# ---------------- Selbsttest ----------------
-def selbsttest():
-    f = []
-
-    def ck(b, t):
-        f.append(bool(b))
-        print('  %s %s' % ('ok  ' if b else 'FEHL', t))
-    J = 1797932880.0   # 22.12.2026 10:48
-    ck(handschalter({'entity': 'input_boolean.x', 'op': '==', 'wert': 'on'}) == 'input_boolean.x' and handschalter({'alle': [{'entity': 'sensor.t'}, {'entity': 'switch.y'}]}) == 'switch.y'
-       and handschalter({'entity': 'sensor.t'}) is None and handschalter(None) is None, 'Schalter von Hand: aus der Freigabe, nur echte Schalter')
-    iso = lambda t: dt.datetime.fromtimestamp(t).astimezone().isoformat()
-    ding = lambda i, p, art='waermeerzeuger', **r: {'id': i, 'platz': p, 'art': art, 'text': i, 'name': None, 'rollen': {k: {'entity_id': v} for k, v in r.items()}}
-    M = {'dinge': [ding('netz', 'netz', 'quelle', w='sensor.n'), ding('akku', 'hausakku', 'stromspeicher', lade_w='sensor.l', entlade_w='sensor.e', soc='sensor.s'),
-                   ding('d2', 'zusatzakku', 'stromspeicher', netto_w='sensor.d'), ding('wp', 'waermepumpe', laeuft='binary_sensor.v'), ding('holz', 'holzkessel', abgas_c='sensor.a'),
-                   ding('geschirrspueler', None, 'verbraucher', w='sensor.g'), ding('bad', None, 'verbraucher'), ding('leer', None, 'verbraucher'),
-                   ding('auto', 'auto', 'stromspeicher', lade_kw='sensor.kw')]}
-    bad = {'name': 'Bad-Heizkoerper', 'schalten': {'art': 'schalter', 'kontakte': [{'entity': 'switch.b'}]}}
-    kan = lambda st='OK: x', a=60: {'status': st, 'stand': iso(J - a)}
-    sw = lambda **k: dict({'scharf': True, 'marker': True, 'kanal': kan()}, **k)
-    S = {'not_aus': None, 'wp_angehalten': None, 'stellwege': {'hausakku': sw(), 'ladeziel': sw(), 'd2': sw(), 'sg_ready': sw(), 'ding_bad': sw()}}
-    G = {'ding_bad': dict(kan(), id='bad', scharf=True, grund='aus von Hand: Schalter aus', grund_klartext='Steuerung von Hand aus'), 'sg_ready': dict(kan(), id='wp', scharf=True, art='wp', grund='Ruhe')}
-    q = int(J) // 900 * 900
-    P = {'ok': True, 'um': 'x', 'reihen': [{'name': 'wp_laeuft', 'punkte': [[q, 0], [q + 900, 1], [q + 1800, 1], [q + 2700, 0], [q + 3600, 1]]}, {'name': 'holz', 'punkte': [[q, 1.0]]}],
-         'absicht': [{'stellweg': 'hausakku', 'wort': 'halten', 'grund': 'roh'}, {'stellweg': 'sg_ready', 'wort': 'gesperrt', 'grund': 'kein X'}]}
-    roh = {'delta2': {'viertel': [iso(q - 900), iso(q + 7200), iso(q + 8100)]}, 'auto': {'angesteckt': False},
-           'geraete': {'Geschirrsp\u00fcler': {'start': iso(q + 900), 'ende': iso(q + 9000), 'angemeldet': False, 'ersparnis_eur': 0.2}}}
-    alt = [(J - 7200, {'q0': q - 7200, 'wp_el': [0, 0, 0, 0, 0.4, 0.4, 0, 0]}), (J - 1800, {'q0': q - 1800, 'wp_el': [0.4] * 8})]
-    def B(**k):
-        k = dict(dict(modell=M, schutz=S, geraete=G, plan=P, roh=roh, alt=alt, dinge={'bad': bad}, jetzt=J, grund_text=lambda g, s: 'Klar: %s' % g), **k)
-        if k['plan'].get('ok') and 'geplant' not in k['plan']:   # wie zeitstrahl.py
-            k['plan'] = dict(k['plan'], geplant=GP.bilden({'attr': k['roh']}, k['plan']['reihen'], k.pop('absicht', None), k['modell']['dinge'], k['jetzt']))
-        return bilden(**{a_: b_ for a_, b_ in k.items() if a_ != 'absicht'})
-    b = B()
-    z = {x['id']: x for x in b['zeilen']}
-    ck([x['id'] for x in b['zeilen']] == ['akku', 'd2', 'wp', 'auto', 'holz', 'bad', 'geschirrspueler'], 'Reihenfolge; ohne Netz und ohne ein Ding, das weder misst noch stellt %s' % list(z))
-    ck(b['lage']['art'] == 'ok' and z['wp']['zustand'] == 'ok' and z['wp']['gesperrt'] and z['wp']['grund'] == 'Klar: kein X', 'alles gut, die WP gesperrt mit Grund')
-    ck([next(x_ for x_ in B(geraete=dict(G, sg_ready=dict(G['sg_ready'], grund_klartext=t_)))['zeilen'] if x_['id'] == 'wp')['grund'] for t_ in ('L\u00e4uft noch bis 11:05 Uhr (Mindestlaufzeit)', 'Startet in ein bis zwei Minuten', None)]
-       == ['L\u00e4uft noch bis 11:05 Uhr (Mindestlaufzeit)', 'Klar: kein X', 'Klar: kein X'], 'LAUF_GRUND_V1: im Mindestlauf steht, bis wann sie laeuft')
-    ck(z['wp']['plan'] == [[q + 900, q + 2700, 'laeuft'], [q + 3600, q + 4500, 'laeuft']], 'Vorschau: zusammenhaengende Viertel, getrennte Laeufe getrennt')
-    ck(z['wp']['vorplan'] == [[q - 2700, q - 1800]], 'geplant war: nur der Plan, der mindestens eine Stunde vorher galt %s' % z['wp']['vorplan'])
-    fs_ = lambda **k: messung({'rollen': {}, 'art': 'verbraucher'}, {'leistung': {'w': 2000, 'messung': 'sensor.w'}, 'schalten': dict({'art': 'fernstart', 'status': {'entity': 'sensor.st', 'laeuft': ['spuelt']}}, **k)})
-    ck(fs_() == {'art': 'watt', 'e': ['sensor.w'], 'ab': 50.0, 'zustand': {'e': 'sensor.st', 'an': ['spuelt']}}, 'STATUS_LAEUFT_V1: der Status des Geraets steht neben der Leistung')
-    ck(fs_(status={'entity': 'sensor.st'})['zustand']['an'] == list(FS_LAEUFT) and all('zustand' not in fs_(**k_) for k_ in ({'status': None}, {'status': {}}, {'status': {'entity': 'x'}}, {'art': 'schalter'})), 'STATUS_LAEUFT_V1: Vorgabe der Zustaende; ohne Status wie bisher')
-    ck(messung({'rollen': {}}, {'schalten': {'art': 'fernstart', 'status': {'entity': 'sensor.st'}}})['e'] == [], 'STATUS_LAEUFT_V1: ohne Leistungsmessung zaehlt der Status allein')
-    ck(messung({'rollen': {}}, {'schalten': None, 'leistung': {'messung': 'sensor.w'}}) == {'art': 'watt', 'e': ['sensor.w'], 'ab': 50.0}, 'STATUS_LAEUFT_V1: ein Geraet ohne Schaltweg')
-    ck([next(x_ for x_ in B(plan=dict(P, gemeinsam={'status': st_, 'geraete': {'hausakku': {'weil': {'art': a_}}}}))['zeilen'] if x_['id'] == 'akku')['haelt'] for st_, a_ in (('OK', 'leer'), ('OK', 'spaeter_teurer'), ('RUECKFALL', 'leer'))] == [False, True, True], 'GEMEINSAM_TEXT_V1: spart Strom auf steht nur da, wo das der Grund ist')
-    ck(z['akku']['haelt'] and z['akku']['mess']['art'] == 'akku' and z['d2']['plan'] == [[q + 7200, q + 9000, 'versorgt']], 'Akkus: haelt zurueck, Vorschau ohne vergangene Viertel')
-    ck(z['bad']['zustand'] == 'hand' and z['bad']['wort'] == 'von Hand aus' and z['bad']['name'] == 'Bad-Heizk\u00f6rper' and z['bad']['mess'] == {'art': 'an', 'e': ['switch.b']}, 'von Hand aus ist kein Fehler; Name mit Umlaut')
-    ck(z['holz']['plan'][0][2] == 'anheizen' and z['holz']['mess']['art'] == 'grad' and z['holz']['zustand'] == 'zeigt', 'Holz: Bitte an den Menschen')
-    ck(z['geschirrspueler']['plan'] == [[q + 900, q + 9000, 'starten']] and z['auto']['grund'] == 'Nicht angesteckt', 'Haushaltsgeraet: guter Zeitpunkt; Auto nicht angesteckt')
-    def spk(E_, _P=P, _R=roh, _B={}, **k):   # noqa: B006
-        g_ = dict(dict(kan(), id='geschirrspueler', scharf=True, grund='wartet auf den Start 12:00', grund_klartext='Wartet auf den Start um 12:00 Uhr', einmal=E_), **k)
-        return next(x_ for x_ in B(geraete=dict(G, ding_g=g_), plan=_P, roh=_R, **_B)['zeilen'] if x_['id'] == 'geschirrspueler')
-    ve_ = {'start': iso(q + 5400), 'ende': iso(q + 12600)}
-    v_ = [spk(None, scharf=s_, empfehlung=e_, grund='x', grund_klartext='Beste Startzeit') for s_, e_ in ((False, ve_), (True, ve_), (False, None), (False, {'start': 'x', 'ende': None}))]
-    ck([x_['plan'] for x_ in v_] == [[[q + 5400, q + 12600, 'starten']]] * 2 + [[[q + 900, q + 9000, 'starten']]] * 2 and v_[0]['wort'] == 'beste Startzeit %s' % dt.datetime.fromtimestamp(q + 5400).strftime('%H:%M')
-       and v_[0]['grund'] == 'Beste Startzeit' and v_[0]['zustand'] in ('ok', 'zeigt') and v_[2]['wort'] is None, 'EMPFEHLUNG_PLAN_V1 Nur empfehlen: der gute Zeitpunkt, mit Uhrzeit in der Zeile %s' % [(x_['zustand'], x_['wort'], x_['plan']) for x_ in v_])
-    ra_ = dict(roh, geraete=dict((n_, dict(x_, angemeldet=True)) for n_, x_ in roh['geraete'].items()))
-    ck(spk(None, scharf=False, empfehlung=ve_, _R=ra_)['plan'] == [[q + 900, q + 9000, 'laeuft']], 'EMPFEHLUNG_PLAN_V1 im Popup angemeldet geht vor')
-    wa_ = {'phase': 'wartet', 'geplant': iso(q + 4500), 'geplant_ende': iso(q + 14100)}
-    r_ = [spk(x_) for x_ in (wa_, dict(wa_, phase='laeuft', start=iso(q - 900)), dict(wa_, geplant=None, geplant_ende=None), dict(wa_, phase='fertig'), dict(wa_, geplant_ende='x'))]
-    uhr_ = 'geplant %s\u2013%s' % tuple(dt.datetime.fromtimestamp(x_).strftime('%H:%M') for x_ in (q + 4500, q + 14100))
-    ck([x_['plan'] for x_ in r_] == [[[q + 4500, q + 14100, 'laeuft']], [[q - 900, q + 14100, 'laeuft']], [], [[q + 900, q + 9000, 'starten']], []]
-       and [x_['wort'] for x_ in r_] == [uhr_, None, 'wartet auf den Start', None, 'wartet auf den Start'] and r_[0]['zustand'] == 'ok',
-       'BAND_EINMAL_V1 von der App uebernommen: genau ihr Lauf von Start bis Ende, mit Uhrzeit in der Zeile, kein anderer guter Zeitpunkt daneben %s' % [(x_['plan'], x_['wort']) for x_ in r_])
-    nb_ = {'schutz': dict(S, not_aus={'von': 'Anna', 'art': 'nur_zeigen'})}
-    r_ = [spk(x_, _B=nb_) for x_ in (dict(wa_, phase='laeuft', start=iso(q - 900)), wa_)]
-    ck([(x_['plan'], x_['wort'], x_['nur']) for x_ in r_] == [([[q - 900, q + 14100, 'laeuft']], 'l\u00e4uft', True), ([[q + 900, q + 9000, 'starten']], None, True)],
-       'NUR_ZEIGEN_V1 ein begonnener Lauf steht als Lauf da, ein wartender nur als guter Zeitpunkt %s' % [(x_['plan'], x_['wort']) for x_ in r_])
-    pa_ = dict(P, absicht=P['absicht'] + [{'stellweg': 'ding_g', 'wort': 'aus', 'grund': 'Plansatz'}])
-    ck(spk(wa_, _P=pa_)['grund'] == 'Wartet auf den Start um 12:00 Uhr', 'BAND_EINMAL_V1 der Grund des Geraets geht vor dem Satz aus dem Plan')
-    ck(spk(dict(wa_, phase='laeuft', start=iso(q - 900)), _P=pa_, grund='laeuft seit 11:00', grund_klartext='L\u00e4uft seit 11:00 Uhr')['grund'] == 'L\u00e4uft seit 11:00 Uhr', 'GRUND_LAUF_V1 im Lauf steht, seit wann es laeuft, nicht mehr die geplante Startzeit')
-    u_ = spk(dict(wa_, unbereit=iso(J)), _P=pa_)
-    ck((u_['zustand'], u_['wort'], bool(u_['tun'])) == ('hinsehen', 'nicht startbereit', True), 'BAND_EINMAL_V1 nicht startbereit: bitte hinsehen, mit Abhilfe')
-    g_ = spk(wa_, grund='gesperrt: X')
-    ck(g_['wort'] is None and [q + 4500, q + 14100, 'laeuft'] not in g_['plan'], 'BAND_EINMAL_V1 gesperrt: kein geplanter Lauf')
-    ck(spk(wa_, _P={'ok': False})['plan'] == [], 'BAND_EINMAL_V1 ohne aktuellen Plan kein Band')
-    rA = dict(roh, geraete={'Geschirrsp\u00fcler': dict(roh['geraete']['Geschirrsp\u00fcler'], angemeldet=True)})
-    ck(spk(dict(wa_, geplant=None), _R=rA)['plan'] == [[q + 900, q + 9000, 'laeuft']], 'BAND_EINMAL_V1 im Popup angemeldet, noch keine Zeit am Geraet: das Fenster des Plans')
-    ck(spk(wa_, **{'scharf': False})['plan'] != [[q + 4500, q + 14100, 'laeuft']], 'BAND_EINMAL_V1 Automatik aus: kein geplanter Lauf')
-    r2 = dict(roh, geraete={'Geschirrsp\u00fcler': dict(roh['geraete']['Geschirrsp\u00fcler'], ersparnis_eur=0.0)})
-    ck({x['id']: x for x in B(roh=r2)['zeilen']}['geschirrspueler']['plan'] == [], 'ohne Vorteil kein Vorschlag')
-    st = lambda n, **k: dict(S, stellwege=dict(S['stellwege'], **{n: sw(**k)}))
-    x = [{y['id']: y for y in B(schutz=dict(st('d2', kanal=k_), anlauf=True))['zeilen']}['d2'] for k_ in (kan(a=3600), kan('FEHLER: x'))]
-    ck([(y['zustand'], y['grund'] == ANLAUF_SATZ) for y in x] == [('ok', True), ('fehler', False)], 'ANLAUF_ALT_V1 nach langem Stillstand rot nur, was seit dem Start wirklich scheitert %s' % [(y['zustand'], y['grund']) for y in x])
-    x = [{y['id']: y for y in B(schutz=st('d2', kanal=dict(kan('FEHLER: Geraet nicht lesbar: x'), **({'unlesbar_seit': dt.datetime.fromtimestamp(J - s_).astimezone().isoformat()} if s_ else {}))))['zeilen']}['d2']
-         for s_ in (120, UNLESBAR_S, None)]
-    ck([(y['zustand'], y['grund'] == UNLESBAR_SATZ) for y in x] == [('ok', True), ('fehler', False), ('fehler', False)], 'UNLESBAR_SEIT_V1 nach einem Neustart kurz ohne Werte: kein Fehler; laenger oder ohne Beginn schon %s' % x)
-    x = [{y['id']: y for y in B(schutz=dict(st('d2', kanal=kan('RUECKFALL: Absicht alt')), anlauf=a_))['zeilen']}['d2'] for a_ in (True, False)]
-    ck([(y['zustand'], y['grund'] == ANLAUF_SATZ) for y in x] == [('ok', True), ('hinsehen', False)], 'ANLAUF_ALT_V1 nach einem Stromausfall ist der letzte Plan alt: kein Hinweis, bis der naechste da ist %s' % x)
-    x = B(schutz=st('d2', kanal=kan(a=3600)))
-    ck(x['lage']['art'] == 'fehler' and x['lage']['text'] == 'Zusatzakku reagiert nicht' and x['lage']['tun'], 'alte Rueckmeldung: Fehler mit Abhilfe')
-    x = B(schutz=st('ladeziel', kanal=kan('FEHLER: kaputt')))
-    ck({y['id']: y for y in x['zeilen']}['akku']['zustand'] == 'fehler', 'der schlechtere von zwei Stellwegen zaehlt')
-    x = B(schutz=st('d2', kanal=kan('RUECKFALL: x')))
-    ck(x['lage']['art'] == 'hinsehen' and 'Zusatzakku' in x['lage']['text'], 'Rueckfall: hinsehen')
-    x = {y['id']: y for y in B(schutz=st('d2', scharf=False, von='Anna', seit='x'))['zeilen']}['d2']
-    ck(x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' and x['hand'] == ['d2'], 'Automatik von Hand aus')
-    x = [{y['id']: y for y in B(schutz=st('d2', scharf=False, marker=False, von=v_, seit=s_))['zeilen']}['d2'] for v_, s_ in (('Anna', 'x'), ('Motor', 'x'), (None, None))]
-    y_ = {y['id']: y for y in B(schutz=st('ladeziel', scharf=False, marker=False, von='Anna', seit='x'))['zeilen']}['akku']
-    ck(y_['zustand'] == 'ok' and y_['wort'] is None and y_['hand'] == ['ladeziel'], 'AUS_SICHTBAR_V1 nur das Ladeziel aus: der Hausakku folgt weiter dem Plan %s' % [y_['zustand'], y_['wort'], y_['hand']])
-    ck([(y['zustand'], y['wort']) for y in x] == [('hand', 'Automatik aus'), ('hinsehen', 'Automatik aus'), ('zeigt', None)], 'AUS_SICHTBAR_V1 ausgeschaltet, Marker weg: Automatik aus; nie eingeschaltet: nur gezeigt %s' % [(y['zustand'], y['wort']) for y in x])
-    x = [{y['id']: y for y in B(schutz=S_)['zeilen']}['akku'] for S_ in (st('hausakku', scharf=False, marker=False, von='Anna', seit='x'), S)]
-    ck((x[0]['zustand'], x[0]['wort'], x[0]['hand']) == ('ok', 'Automatik teils aus', ['hausakku']) and 'teils' not in str(x[1]['wort']), 'TEILS_AUS_V1 Hausakku aus, Ladeziel an: teils aus %s' % [(y['zustand'], y['wort'], y['hand']) for y in x])
-    x = [{y['id']: y for y in B(schutz=dict(st('d2', scharf=True, marker=False, test=t_), anlauf=a_))['zeilen']}['d2'] for t_, a_ in (('2026-12-01', True), ('2026-12-01', False), (None, True))]
-    ck([(y['zustand'], y['grund']) for y in x] == [('ok', ANLAUF_SATZ), ('zeigt', None), ('zeigt', None)], 'ANLAUF_BAND_V1 gleich nach dem Neustart bleibt es ein Geraet der App, spaeter oder ohne Test nicht %s' % [(y['zustand'], y['grund']) for y in x])
-    x = B(schutz=st('d2', scharf=False, von='Motor', seit='x'))
-    ck(x['lage']['art'] == 'hinsehen', 'die App hat selbst ausgeschaltet: hinsehen')
-    ck(B(schutz=dict(S, not_aus={'von': 'Anna'}))['lage']['text'] == 'Steuerung angehalten', 'Not-Aus')
-    nz_, ok_ = dict(S, not_aus={'von': 'Anna', 'art': 'nur_zeigen'}), B(schutz=S)   # NUR_ZEIGEN_V1
-    n1, o1 = B(schutz=nz_), {y['id']: y for y in ok_['zeilen']}
-    m1 = {y['id']: y for y in n1['zeilen']}
-    ck(n1['lage']['art'] == 'zeigt' and n1['lage']['text'] == 'Nur Anzeige, es wird nichts geschaltet' and {i_: y['plan'] for i_, y in m1.items() if y['nur']} == {i_: o1[i_]['plan'] for i_, y in m1.items() if y['nur']}
-       and any(y['nur'] and y['plan'] for y in m1.values()) and not any(y['zustand'] in ('ok', 'hinsehen', 'fehler') for y in m1.values()), 'NUR_ZEIGEN_V1 alles Geplante bleibt stehen, nichts gilt als gesteuert (%s)' % [(i_, y['zustand'], y['wort'], len(y['plan'])) for i_, y in m1.items()])
-    leer_ = dict(nz_, stellwege={k_: dict(v_, scharf=False, seit=None, von=None, marker=False) for k_, v_ in S['stellwege'].items()})
-    n2 = {y['id']: y for y in B(schutz=leer_, geraete={})['zeilen']}
-    ck(all(n2[i_]['plan'] == y['plan'] for i_, y in m1.items() if y['nur'] and y['sw'] and i_ in n2) and any(y['nur'] and y['plan'] for y in n2.values()), 'NUR_ZEIGEN_V1 auch am neuen Haus, in dem noch nichts eingeschaltet ist (%s)' % [(i_, y['nur'], len(y['plan'])) for i_, y in n2.items()])
-    a_ = {y['id']: y for y in B(schutz=dict(st('ladeziel', scharf=False, marker=False, von='Anna', seit='x'), not_aus=nz_['not_aus']))['zeilen']}['akku']
-    ck(a_['nur'] and a_['wort'] != 'Automatik aus' and a_['hand'] == ['ladeziel'], 'NUR_ZEIGEN_V1 nur das Ladeziel aus: der Hausakku zeigt weiter seinen Plan %s' % [a_['zustand'], a_['wort'], a_['hand']])
-    n3 = {y['id']: y for y in B(schutz=dict(nz_, wp_angehalten={'von': 'Anna'}))['zeilen']}
-    ck(n3['wp']['zustand'] == 'hand' and n3['wp']['plan'] == [], 'NUR_ZEIGEN_V1 eigens angehalten bleibt angehalten')
-    x = {y['id']: y for y in B(schutz=dict(S, wp_angehalten={'von': 'Anna'}))['zeilen']}
-    ck(x['wp']['wort'] == 'angehalten' and x['d2']['zustand'] == 'ok', 'nur die WP angehalten')
-    def hl(um=3600, **h):   # WP_STEHT_V1
-        x_ = B(schutz=dict(S, wp_angehalten={'von': 'Anna', 'seit': iso(J - um)}, wp_haelt=dict({'kann': True, 'wie': 'aus', 'warum': None, 'steht': None, 'wartet': False}, **h)))
-        y_ = {y['id']: y for y in x_['zeilen']}['wp']
-        return y_['zustand'], y_['wort'], x_['lage']['art'], x_['lage']['text']
-    ck([hl(), hl(steht=True)] == [('hand', 'angehalten', 'hand', 'W\u00e4rmepumpe angehalten')] * 2, 'WP_STEHT_V1: sie steht oder die App weiss es nicht: angehalten')
-    ck(hl(steht=True, wie='tiefer') == ('hand', 'abgesenkt', 'hand', 'W\u00e4rmepumpe abgesenkt'), 'WP_STEHT_V1: nur abgesenkt heisst nicht angehalten')
-    ck([hl(steht=False, wartet=True), hl(60, steht=False)] == [('hand', 'wird angehalten', 'hand', 'W\u00e4rmepumpe wird angehalten')] * 2, 'WP_STEHT_V1: im Mindestlauf und kurz nach dem Druecken: wird angehalten (%s)' % (hl(steht=False, wartet=True),))
-    ck(hl(60, steht=False, warum='Y.')[:3] == ('hinsehen', 'nicht angehalten', 'hinsehen'), 'WP_STEHT_V1: ein bekannter Grund steht gleich da')
-    ck([hl(steht=False)[:3], hl(kann=False, warum='X.')[:3]] == [('hinsehen', 'nicht angehalten', 'hinsehen'), ('hinsehen', 'l\u00e4uft weiter', 'hinsehen')], 'WP_STEHT_V1: sie steht nicht: nie angehalten')
-    x = B(plan={'ok': False, 'grund': 'alt'})
-    ck(x['lage']['text'] == 'Kein aktueller Plan' and all(not y['plan'] for y in x['zeilen']), 'ohne Plan keine Vorschau')
-    x = B(vorgaenge=[{'sw': 'd2', 'art': 'test', 'folgt': False, 'um': iso(J - 60)}, {'sw': 'd2', 'art': 'regelung', 'folgt': False, 'ok': True, 'um': iso(J - 600)}])
-    ck(x['lage']['art'] == 'hinsehen' and B(vorgaenge=[{'sw': 'd2', 'art': 'regelung', 'folgt': False, 'um': iso(J - 9000)}])['lage']['art'] == 'ok', 'folgt nicht: hinsehen, aber nicht ewig; Tests zaehlen nicht')
-    x = bilden(M, {}, {}, P, jetzt=J)
-    ck(x['lage']['art'] == 'ok' and all(y['zustand'] == 'zeigt' for y in x['zeilen']), 'ein Haus, in dem die App noch nichts stellt')
-    x = B(schutz=st('d2', kanal=None))
-    ck(x['lage']['art'] == 'hinsehen' and 'Zusatzakku' in x['lage']['text'], 'nach Plan, aber nie gemeldet: hinsehen, nie "alles in Ordnung"')
-    ck(B(schutz=st('d2', scharf=False, grund='scharf-Datei unlesbar'))['lage']['art'] == 'hinsehen' and B(schutz=dict(S, fehler='x'))['lage']['art'] == 'hinsehen', 'Einstellungen unlesbar: hinsehen')
-    x = B(schutz=dict(S, wp_angehalten={'von': 'Anna'}))
-    ck(x['lage']['text'] == 'W\u00e4rmepumpe angehalten' and {y['id']: y for y in x['zeilen']}['wp']['plan'] == [], 'WP angehalten: steht oben, kein Plan im Band')
-    ck(B(schutz=dict(S, not_aus={'von': 'Anna'}))['lage']['folge'].endswith('folgt weiter dem Plan.'), 'Not-Aus nimmt die WP aus')
-    ck(B(schutz=dict(st('sg_ready', kanal=kan('FEHLER: x')), not_aus={'von': 'A'}), geraete={})['lage']['art'] == 'fehler', 'ein Fehler der WP steht vor dem Not-Aus')
-    M2 = {'dinge': M['dinge'] + [dict(ding('zoe', 'auto', 'stromspeicher', lade_kw='sensor.kw2'), name='Zoe'), ding('wp2', 'waermepumpe', laeuft='binary_sensor.v2'), ding('akku3', None, 'stromspeicher', netto_w='sensor.n3')]}
-    x = {y['id']: y for y in B(modell=M2)['zeilen']}
-    ck(x['zoe']['name'] == 'Zoe' and x['wp2']['plan'] == [] and x['wp2']['sw'] == [] and x['wp']['plan'] and x['wp']['name'] != x['wp2']['name'] and x['akku3']['mess']['art'] == 'akku', 'zwei am selben Platz: eigene Namen, der Plan nur beim ersten; dritter Akku')
-    # GEPLANT_V1: nichts Eingeplantes fehlt
-    zl = lambda a, b_, w, **z_: {'ab': iso(q + a * 900), 'bis': iso(q + b_ * 900), 'wort': w, 'zusatz': z_}
-    ab_ = lambda **k: {'stellwege': {a_: {'status': 'OK', 'zeilen': b_} for a_, b_ in k.items()}}
-    gn = dict(kan(), id='leer', scharf=True, grund='x')
-    x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(4, 8, 'gern')]), geraete=dict(G, ding_leer=gn))['zeilen']}
-    ck(x['leer']['plan'] == [[q + 3600, q + 7200, 'laeuft']] and x['leer']['sw'] == ['ding_leer'], 'GEPLANT_V1: ein neues Geraet ohne Messung und ohne eigene Regel hier steht mit seinem Fenster da')
-    x = {y['id']: y for y in B(absicht=ab_(ding_fremd=[zl(4, 8, 'gern')]), geraete=dict(G, ding_fremd=dict(gn, id='nicht_im_modell')))['zeilen']}
-    ck(x['ding_fremd']['plan'] == [[q + 3600, q + 7200, 'laeuft']] and x['ding_fremd']['zustand'] == 'ok' and x['ding_fremd']['name'] == 'Fremd', 'GEPLANT_V1: auch ein Stellweg, den das Modell nicht kennt, bekommt eine Zeile')
-    x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(4, 8, 'gern')], ding_bad=[zl(4, 8, 'gern')]))['zeilen']}
-    ck('leer' not in x and x['bad']['plan'] == [], 'GEPLANT_V1: was die App nicht stellt oder von Hand aus ist, ist nicht eingeplant')
-    x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(0, 2, 'gern')]), geraete=dict(G, ding_leer=gn))['zeilen']}
-    ck(x['leer']['bedarf'] and not x['leer']['plan'] and not x['wp']['bedarf'], 'GEPLANT_V1: entscheidet die App jedes Viertel neu, sagt die Zeile es statt eine Uhrzeit zu erfinden')
-    ck(x['leer']['erwartet'] is None and all('erwartet' in y for y in x.values()), 'PUMPE_ERWARTET_V1: ohne bekannte Temperaturen bleibt der allgemeine Satz')
-    wv_ = lambda **k_: next(y_ for y_ in B(absicht=ab_(ding_leer=[zl(0, 2, 'gern')]), geraete=dict(G, ding_leer=gn), dinge={'leer': dict({'vorlage': 'ww_waermepumpe', 'schalten': {'art': 'betriebsart'}}, **k_)})['zeilen'] if y_['id'] == 'leer')['voraus_fehlt']
-    ck(wv_() is True and wv_(wasser={'liter': 300}) is False and wv_(vorlage='pool_entfeuchter') is False and wv_(schalten={'art': 'empfehlung'}) is False and x['leer']['voraus_fehlt'] is False,
-       'VORAUS_FEHLT_V1: nur die Warmwasser-Waermepumpe ohne Angaben zum Speicher')
-    import json, os
-    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage', 'katalog.json'), encoding='utf-8') as fh_:
-        pu_ = json.load(fh_)['geraete_vorlagen']['umwaelzpumpe']['vorschlag']
-    y = next(y_ for y_ in B(absicht=ab_(ding_leer=[zl(0, 2, 'frei')]), geraete=dict(G, ding_leer=gn), dinge={'leer': pu_})['zeilen'] if y_['id'] == 'leer')   # vt_09 sagt ihr immer 'frei'
-    ck(y['bedarf'] and 'unter 52' in y['erwartet'] and 'mindestens 5 Grad' in y['erwartet'], 'PUMPE_ERWARTET_V1: die Zeile sagt, bei welchen Temperaturen sie laeuft: %s' % ascii(y['erwartet']))
-    for an_, soll in ((True, [[q + 3600, q + 7200, 'laeuft']]), (False, [[q, q + 9000, 'laeuft']])):
-        x = {y['id']: y for y in B(absicht=ab_(ding_leer=[zl(4, 8, 'gern')]), geraete=dict(G, ding_leer=dict(gn, scharf=an_)), roh={'buchung': {'leer': {'von': iso(q), 'bis': iso(q + 9000)}}})['zeilen']}
-        ck(x['leer']['plan'] == soll, 'GEPLANT_V1: Lauf der App vor der Buchung; stellt sie das Geraet nicht, gilt die Buchung (%s)' % an_)
-    x = {y['id']: y for y in bilden(M, S, G, {k: v for k, v in P.items() if k != 'geplant'}, jetzt=J)['zeilen']}
-    ck('geplant' not in P and x['wp']['plan'][0] == [q + 900, q + 2700, 'laeuft'], 'GEPLANT_V1: ein Plan von vor dem Einspielen zeigt wenigstens seine Reihen')
-    M3 = {'dinge': [y for y in M['dinge'] if y['id'] != 'holz']}
-    x = {y['id']: y for y in B(modell=M3)['zeilen']}
-    ck(x['plan_holzkessel']['name'] == 'Holz' and x['plan_holzkessel']['plan'][0][2] == 'anheizen' and 'plan_geschirrspueler' not in x, 'GEPLANT_V1: geplantes Holz ohne Messung am Kessel bekommt eine Zeile')
-    hk_ = lambda **R_: messung({'platz': 'holzkessel', 'rollen': {k_: w_ if isinstance(w_, dict) else {'entity_id': w_} for k_, w_ in R_.items()}})   # KESSEL_V1
-    ck(hk_(abgas_c='sensor.a', brennt='binary_sensor.b')['art'] == 'grad' and hk_(brennt='binary_sensor.b') == {'art': 'an', 'e': ['binary_sensor.b']}
-       and hk_(abgas_c='sensor.a', brennt={'entity_id': 'binary_sensor.v', 'ableitung': True})['e'] == ['binary_sensor.v'] and hk_(kessel_c='sensor.k') is None,
-       'KESSEL_V1: die Vorlage des Standorts, sonst die Abgastemperatur, sonst der Zustand, den der Kessel meldet')
-    M4 = {'dinge': M['dinge'] + [ding('bwwp', 'warmwasser')]}
-    x = {y['id']: y for y in B(modell=M4, absicht=ab_(ding_bwwp=[zl(4, 8, 'gern')]), geraete=dict(G, ding_bwwp=dict(gn, id='bwwp')))['zeilen']}
-    ck(x['bwwp']['plan'] == [[q + 3600, q + 7200, 'laeuft']], 'GEPLANT_V1: ein gestelltes Geraet am Warmwasser hat eine Zeile')
-    x = {y['id']: y for y in B(plan=dict(P, reihen=P['reihen'] + [{'name': 'auto', 'punkte': [[q, 11.0]]}, {'name': 'ladepunkt_1', 'titel': 'Kwauto', 'punkte': [[q, 0]]}, {'name': 'ladepunkt_2', 'titel': 'Garage', 'punkte': [[q + 900, 11.0]]}]),
-                                modell={'dinge': [dict(y, rollen={'lade_kw': {'entity_id': 'sensor.evcc_kwauto_power'}}) if y['id'] == 'auto' else y for y in M['dinge']]})['zeilen']}
-    ck(x['auto']['plan'] == [] and x['plan_Garage']['name'] == 'Garage' and x['plan_Garage']['plan'] == [[q + 900, q + 1800, 'laedt']], 'GEPLANT_V1: das Auto am zweiten Ladepunkt hat seine eigene Zeile')
-    x = {y['id']: y for y in B(plan=dict(P, reihen=P['reihen'] + [{'name': 'auto', 'punkte': [[q, 11.0]]}, {'name': 'ladepunkt_1', 'titel': 'Kwauto', 'punkte': [[q, 0]]}, {'name': 'ladepunkt_2', 'titel': 'Garage', 'punkte': [[q + 900, 11.0]]}]),
-                                modell={'dinge': [dict(y, rollen={'lade_kw': {'entity_id': 'sensor.evcc_kwauto_power'}}) if y['id'] == 'auto' else y for y in M['dinge']]
-                                        + [{'id': 'wb2', 'art': 'verbraucher', 'platz': None, 'text': 'Wallbox Garage', 'rollen': {'w': {'entity_id': 'sensor.evcc_garage_charge_power'}}}]})['zeilen']}
-    ck('plan_Garage' not in x and x['wb2']['name'] == 'Wallbox Garage' and x['wb2']['plan'] == [[q + 900, q + 1800, 'laedt']] and x['wb2']['mess'], 'WALLBOX_MESSUNG_V1: die zweite Wallbox mit eigener Messung steht einmal da, mit Verlauf und Fahrplan')
-    ck(bilden(None, jetzt=J)['zeilen'] == [] and bilden({'dinge': [{}]}, plan={'ok': True, 'reihen': [{}]}, jetzt=J)['zeilen'] == [], 'leere und kaputte Eingaben')
-    print('SELBSTTEST %s: %d Pruefungen, %d Fehler' % (FASSUNG, len(f), f.count(False)))
-    return 1 if False in f else 0
+def __getattr__(name):   # PRUEFTEIL_V1: Selbsttest und Attrappen liegen in pruef/baender_teil.py und kommen erst, wenn jemand sie braucht
+    if name not in ('selbsttest',):
+        raise AttributeError(name)
+    import os
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'baender', name)
 
 
 if __name__ == '__main__':
-    sys.exit(selbsttest() if '--selbsttest' in sys.argv else 2)
+    sys.exit(__getattr__('selbsttest')() if '--selbsttest' in sys.argv else 2)

@@ -1491,7 +1491,7 @@ def attrs(E, out, status, verletz):
         if out['ww'].get('gekappt'): a['warmwasser']['min_gekappt'] = True   # WW_WIRKT_V1: Angabe min_c ueber dem Erreichbaren -- gerechnet mit 2 K darunter
         if out['ww'].get('heizt'): a['warmwasser']['heizt'] = dict(out['ww']['heizt'])   # WW_QUELLE_V1
         if out['ww'].get('lau'): a['warmwasser']['hinweis'] = lau_text(out['ww']['lau'])   # WW_LAU_V1 (V156)
-    if out.get('holz_ladung') is not None: a['holz_ladung'] = out['holz_ladung']   # HOLZ_LADUNG_V1 (nur mit Schalter an)
+    if out.get('holz_ladung') is not None: a['holz_ladung'] = dict(out['holz_ladung'], fuellungen=2) if holz_zwei(E, out) else out['holz_ladung']   # HOLZ_ZWEI_V1: Leser zeitstrahl.py, anlagenbild.js; HOLZ_LADUNG_V1 (nur mit Schalter an)
     if E.get('stellschrauben'): a['stellschrauben'] = E['stellschrauben']   # STELLSCHRAUBEN_V1: eine Zeile < 120 B
     if NETZ_WP and out.get('wp_netz') is not None: a['wp_netz'] = out['wp_netz']   # NETZ_WP_V1: < 300 B (Leser: Waechter, Holz-Popup)
     if E.get('verbrauch_an'): a['verbrauch_an'] = E['verbrauch_an']   # VORHABEN_V1: nur Plan-Datei (ger_ha_reihen nimmt es raus), Leser zeitstrahl.py

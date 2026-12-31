@@ -81,7 +81,8 @@ def melden_pruefen(umg=None):   # MELDEN_APP_V1: vor jedem paho-Weg -- meldet di
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # ROLLEN_WF_V1 (nur B): geladen per Datei (winterprobe) liegt ~/basis sonst nicht im Suchpfad
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # ROLLEN_WF_V1 (nur B)
 from basis import anlage as basis_anlage   # ROLLEN_WF_V1 (nur B)
-from basis import heizlerner   # HEIZ_LERNER_V1
+from basis import brenndauer   # BRENNDAUER_V1
+from basis import heizlerner, lernregel   # HEIZ_LERNER_V1
 from basis import norm as basis_norm   # FUEHLER_ECHT_V1
 def _rolle(schluessel):   # ROLLEN_WF_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (HTTP 404 wie ein toter Sensor)
     try:   # ROLLEN_WF_V1 (nur B)
@@ -173,6 +174,12 @@ HAUS_MITTEL_OHNE = 'kein Fuehler fuer die Haustemperatur eingerichtet'   # OHNE_
 #   Rueckweg: sed -i 's/^ABBRAND_UHR = True/ABBRAND_UHR = False/' ~/waermefelder.py
 ABBRAND_UHR = True
 ABBRAND_REST_MIN_H = 0.25
+# BRENNDAUER_V1 (30.12.2026, Div. 329): wie schnell eine Kesselfuellung ihre Waerme abgibt, misst der Waermeplan an jedem Feuer (basis/brenndauer.py) und
+#   rechnet ab dem dritten damit, wenn die Menge je Fuellung (ladung_kwh) angegeben ist, sonst und vorher mit der Angabe brenn_h, ohne sie mit 6 h. Gemessen an 25 Feuern im Dezember: 74 kWh in 3,0 h statt 12,7 kWh/h
+#   ueber 6 h; waehrend es brannte, zaehlte der Plan bis zu 54 kWh, die nicht mehr kamen, und sagte das naechste Feuer im Mittel 16 h zu spaet an.
+#   brenn_gemessen_h im Sensor sagt es dem Verteiler (er rechnet geplante Feuer genauso). Gelernt wird nur in Laeufen mit --publish.
+#   Rueckweg: sed -i 's/^BRENNDAUER = True/BRENNDAUER = False/' ~/waermefelder.py
+BRENNDAUER = True
 # WETTER_SPEICHER_V1 (02.11.2026, b0211w, Div. 332): Open-Meteo antwortete am 02.11. zwischen 14:21 und 16:36 sechsmal HTTP 503
 #   (ueberlastet), der Waermeplan brach jedes Mal ab, um 16:36 verwarf der Verteiler den 45 min alten Waermeplan: 15 min ohne Plan,
 #   BYD-Manager und Auto-Deckel im Rueckfall. Jetzt landet jede gute Antwort (7 Tage statt 4), die die Planstunden abdeckt, in
@@ -1500,7 +1507,7 @@ def selftest():
             return b, round(r, 1)
         for _was, _a, _soll in (('Abgas 150 brennt', (150, None), (True, 2.0)), ('Abgas 30 brennt nicht, auch wenn der Zustand an sagt', (30, 'on'), (False, 0.0)), ('ohne Abgas, Zustand an', (None, 'on'), (True, 2.1)),
                                 ('ohne Abgas, Zustand aus', (None, 'off'), (False, 0.0)), ('Abgas nicht verfuegbar, Zustand an', ('unavailable', 'on'), (True, 2.1)),
-                                ('beides unbekannt', ('unknown', 'unavailable'), (False, 0.0)), ('beides fehlt', (None, None), (False, 0.0))):
+                                ('beides unbekannt', ('unknown', 'unavailable'), (None, 0.0)), ('beides fehlt', (None, None), (None, 0.0))):
             _ist = _kfall(*_a)
             chk('KESSEL_V1: %s (%s)' % (_was, _ist), _ist == _soll)
         for _was, _r3, _soll in (('abends angeheizt, vorher lange aus', [(8, 'off'), (1, 'on')], 3.0), ('Tuer kurz auf', [(8, 'off'), (3, 'on'), (0.1, 'off'), (0.05, 'on')], 1.0),
@@ -1728,6 +1735,7 @@ def selftest():
     selftest_angabe(chk)
     selftest_fuehler_tot(chk)
     selftest_heizlerner(chk)
+    selftest_brenndauer(chk)
     print('SELFTEST %s' % ('BESTANDEN' if ok[0] else 'FEHLGESCHLAGEN'))
     sys.exit(0 if ok[0] else 1)
 
@@ -1843,6 +1851,37 @@ def selftest_angabe(chk):
         chk('WF_ANGABE: Standort mit Befund -> nie "fehlt"', b2_regler_fehlen() is False)
     finally:
         basis_anlage, ha, _ohne, _rolle, _zugang = alt
+
+
+def selftest_brenndauer(chk):
+    """BRENNDAUER_V1: Lernen und Lesen an einem Merkblatt im Wegwerf-Ordner (die ganzen Laeufe prueft ein/claude/brenndauer_gate.py). Fragt nichts ab."""
+    import tempfile
+    global HOME, FS, BRENNDAUER
+    alt = HOME, globals().get('FS'), BRENNDAUER
+    try:
+        with tempfile.TemporaryDirectory() as heim:
+            HOME = heim; FS = type('FS', (), {'ABBRAND_KWH_H': 12.7, 'ABBRAND_DAUER_H': 6.0}); p = os.path.join(heim, brenndauer.REL)
+            brenn_lernen(None, 20.0, True)
+            chk('BRENNDAUER_V1: sieht kein Fuehler das Feuer, entsteht keine Datei, es gilt die Vorgabe', not os.path.exists(p) and brenn_messung() == (6.0, 'Vorgabe', False))
+            brenn_lernen(True, 20.0, False)
+            chk('BRENNDAUER_V1: ein Trockenlauf schreibt nichts', not os.path.exists(p))
+            brenn_lernen(False, 20.0, True); brenn_lernen(True, 20.0, True); l_ = brenndauer.lesen(heim).get('laeuft') or {}
+            chk('BRENNDAUER_V1: mit --publish beginnt ein Feuer, schon das erste zaehlt', l_.get('start') == 20.0 and 'halb' not in l_)
+            brenndauer.schreiben(heim, {'fassung': brenndauer.FASSUNG, 'feuer': [{'h': 3.0, 'kwh': 84.0}] * 3})
+            chk('BRENNDAUER_V1: drei Feuer gemessen, die Messung geht der Angabe vor', brenn_messung(76.2, 0.0, 6.0) == (2.75, 'gemessen an 3 Feuern', True) and brenn_messung(60.0, 2.0, 5.0)[0] == 2.0)
+            with open(os.path.join(heim, heizlerner.AUSNAHME_REL), 'w') as f:
+                json.dump({'fassung': 'LERN_AUSNAHME_V1', 'werte': {'alles': {'aus': {'um': 'x'}}}}, f)
+            chk('BRENNDAUER_V1: Lernen angehalten -> wieder die Angabe', brenn_messung(76.2, 0.0, 6.0) == (6.0, 'Angabe', False))
+            w_ = [60.0, 50.0, 40.0]; chk('BRENNDAUER_V1: aus dem Ersatzwert eines toten Fuehlers wird nichts gelernt', (brenn_inhalt(9.0, w_, {'t': w_}), brenn_inhalt(9.0, [60.0, 50.0, 41.0], {'t': w_}), brenn_inhalt(9.0, w_, None)) == (9.0, None, None))
+            vor = open(p).read(); brenn_lernen(True, 20.0, True)
+            chk('BRENNDAUER_V1: Lernen angehalten -> das Merkblatt bleibt stehen', open(p).read() == vor)
+            os.remove(os.path.join(heim, heizlerner.AUSNAHME_REL)); BRENNDAUER = False
+            chk('BRENNDAUER_V1: Rueckweg -> wieder die Angabe, ohne sie 6 h', brenn_messung(76.2, 0.0, 5.0)[:2] == (5.0, 'Angabe') and brenn_messung(76.2)[0] == 6.0)
+            BRENNDAUER = True; os.remove(p); os.mkdir(p)
+            brenn_lernen(True, 20.0, True)
+            chk('BRENNDAUER_V1: ein Fehler beim Schreiben kostet nie den Waermeplan', brenn_messung()[0] == 6.0)
+    finally:
+        HOME, FS, BRENNDAUER = alt
 
 
 def selftest_heizlerner(chk):
@@ -2740,7 +2779,7 @@ def _fs_abbrand_rest_h(dauer_h=None, melder=None):
 
 def holz_brennt(dauer):
     """KESSEL_V1: -> (brennt, Rest in Stunden). Die Abgastemperatur geht vor; ohne sie (keine Rolle, nicht lesbar) sagt es der Zustand des Kessels
-    (Rolle kessel.brennt). Weiss es keiner: kein Abbrand, gemeldet. Wirft nie."""
+    (Rolle kessel.brennt). Weiss es keiner: None, der Plan rechnet ohne Abbrand, gemeldet. Wirft nie."""
     try:
         brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
         return brennt, _fs_abbrand_rest_h(dauer) if brennt else 0.0
@@ -2754,7 +2793,41 @@ def holz_brennt(dauer):
         return z == 'on', _fs_abbrand_rest_h(dauer, melder) if z == 'on' else 0.0
     except (Exception, SystemExit) as ex:
         print('Abgas nicht lesbar, Abbrand = 0. %s; Zustand des Kessels: %s' % (grund, str(ex)[:120]))
-        return False, 0.0
+        return None, 0.0
+
+
+def _brenn_aus():
+    return lernregel.lern_aus((heizlerner._json(os.path.join(HOME, heizlerner.AUSNAHME_REL)) or {}).get('werte'), 'alles')
+
+
+def brenn_messung(ladung_kwh=None, haus_kwh_h=0.0, angabe_h=None):
+    """BRENNDAUER_V1: -> (Stunden je Fuellung, Text, gemessen True/False). Wirft nie: ohne Messung die Angabe, ohne sie die Vorgabe; so auch, wenn der Mensch
+    das Lernen angehalten hat (Karte, 'alles'); das Merkblatt bleibt dann stehen."""
+    menge = FS.ABBRAND_KWH_H * FS.ABBRAND_DAUER_H if ladung_kwh is None else ladung_kwh
+    try:
+        return brenndauer.dauer(brenndauer.lesen(HOME) if BRENNDAUER and not _brenn_aus() else {}, menge, angabe_h, FS.ABBRAND_DAUER_H, 0.0 if ladung_kwh is None else haus_kwh_h, ladung_kwh is not None)
+    except Exception as ex:
+        print('BRENNDAUER_V1: Merkblatt nicht benutzt (%s: %s).' % (type(ex).__name__, str(ex)[:120]))
+        return brenndauer.dauer({}, menge, angabe_h, FS.ABBRAND_DAUER_H)
+
+
+def brenn_inhalt(best, werte, echt):
+    """BRENNDAUER_V1: Inhalt des Puffers zum Lernen, None sobald puffer_lesen einen toten Fuehler ersetzt hat (dann sind die Werte nicht die gemessenen)."""
+    return best if echt and echt.get('t') is werte else None
+
+
+def brenn_lernen(brennt, inhalt_kwh, schreiben):
+    """BRENNDAUER_V1: ein Lauf mehr im Merkblatt; brennt None (kein Fuehler lesbar) lernt nichts. Ein Fehler hier kostet nie den Waermeplan."""
+    if not (BRENNDAUER and schreiben):
+        return
+    try:
+        if _brenn_aus():
+            return
+        alt = brenndauer.lesen(HOME); neu = brenndauer.fortschreiben(alt, brennt, inhalt_kwh, dt.datetime.now(dt.timezone.utc))
+        if neu != alt and (alt or neu['feuer'] or 'laeuft' in neu or 'kalt' in neu):   # im Haus ohne Kessel (brennt None) entsteht keine Datei
+            brenndauer.schreiben(HOME, neu)
+    except Exception as ex:
+        print('BRENNDAUER_V1: Merkblatt nicht fortgeschrieben (%s: %s).' % (type(ex).__name__, str(ex)[:120]))
 
 
 def abbrand_uhr(kern, brennt, rest_h, achse, kwh_h, jetzt=None):
@@ -2933,8 +3006,8 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     p_t, echt = puffer_lesen(ETA_PUFFER)   # WF_FUEHLER_TOT_V1
     best = bestand_kwh(p_t) * f
     FS_ABGAS = _rolle('kessel.abgas_c')
-    dauer = basis_anlage.angabe('holzkessel', 'brenn_h', FS.ABBRAND_DAUER_H)
     ladung = basis_anlage.angabe('holzkessel', 'ladung_kwh')
+    dauer, dauer_q, gemessen = brenn_messung(ladung, sum(bedarf[:24]) / 24.0, basis_anlage.angabe('holzkessel', 'brenn_h'))   # BRENNDAUER_V1
     if ladung is None:
         rate = FS.ABBRAND_KWH_H * FS.ABBRAND_DAUER_H / dauer
     else:   # brutto -> netto wie der Verteiler (HOLZ_ANGABE_V1)
@@ -2942,6 +3015,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     brennt, rest = False, 0.0
     if not _ohne('holzkessel'):
         brennt, rest = holz_brennt(dauer)   # KESSEL_V1
+        brenn_lernen(brennt, brenn_inhalt(best, p_t, echt), '--publish' in ARGS)
     zeiten = [naiv(x) for x in achse]
     g = [x / 1000.0 for x in gti] if (sol and gti) else None
     ab = basis_anlage.angabe('solarthermie', 'ww_abschlag_kwh_tag', FS.SOLAR_ABSCHLAG_KWH_TAG)
@@ -2955,7 +3029,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
             'solar_brutto_kwh': [round(x, 3) for x in l['solar_brutto']], 'solar_abschlag_kwh': [round(x, 3) for x in l['solar_abschlag']],
             'solar_unten_c': [round(x, 1) for x in l['solar_unten_c']], 'solar_verlust_kwh_k': round(FS.SOLAR_Q * ((sol[0] / SOLAR_REF_M2) if sol else 1.0), 4),   # SOLAR_BOILER_V1: der Verteiler rechnet damit nach, was gegen einen waermeren Boiler uebrig bleibt
             'solar_quelle': 'aus' if not sol else ('gti ' + sol[3]) if g else 'aus (keine Einstrahlung in der Antwort)',
-            'abbrand_kwh': ab_uhr, 'abbrand_laeuft': bool(brennt), 'abbrand_rest_h': round(rest, 2),
+            'abbrand_kwh': ab_uhr, 'abbrand_laeuft': bool(brennt), 'abbrand_rest_h': round(rest, 2), 'brenn_gemessen_h': dauer if gemessen else None, 'brenn_quelle': '%.2f h, %s' % (dauer, dauer_q),
             'abbrand_uhr': ('ab Stunde 0 + %.2f h' % ab_v) if ab_v is not None else 'wie der Kern (ab jetzt)',
             'reichweite_h': rw['h'], 'reichweite_offen': bool(rw['offen']), 'reichweite_von': _fs_iso(rw['von']), 'reichweite_bis': _fs_iso(rw['bis']),
             'letzte_gelegenheit': _fs_iso(gel), 'holz_text': FS.holz_text(rw, gel) if not _ohne('holzkessel') else ''}
@@ -3615,13 +3689,17 @@ def main():
 
             # --- laufender Abbrand ------------------------------------------------
             fs_rest = 0.0
-            fs_brennt = False
+            fs_brennt = None
+            _bl = basis_anlage.angabe('holzkessel', 'ladung_kwh'); _bh = sum(bedarf[:24]) / 24.0
+            fs_dauer, fs_dauer_q, fs_gemessen = brenn_messung(_bl, _bh)   # BRENNDAUER_V1: ohne Messung oder ohne ladung_kwh hier wie bisher 12,7 kWh/h ueber 6 h
+            fs_rate = FS.ABBRAND_KWH_H if not fs_gemessen else max(0.25 * _bl / fs_dauer, _bl / fs_dauer - _bh)
             try:
                 fs_brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
                 if fs_brennt:
-                    fs_rest = _fs_abbrand_rest_h()
+                    fs_rest = _fs_abbrand_rest_h(fs_dauer)
             except SystemExit as ex:
                 print('Fortschreibung: Abgas nicht lesbar, Abbrand = 0. %s' % ex)
+            brenn_lernen(fs_brennt, best, '--publish' in ARGS)
 
             # --- Solarthermie: SOLARTERM_V1, Kollektorbilanz mit Verlustschwelle --
             # Der alte Term (Kollektor > 40 C -> 0,7 kWh in Stunde 0) ist widerlegt:
@@ -3674,7 +3752,7 @@ def main():
             # --- der eine Lauf (FS_WP_V2: der WP-Vorschlag ist gestrichen) ---------
             fs_ohne = FS.lauf(best, bedarf, t_aussen=t_aussen,
                               abbrand_rest_h=fs_rest, solar_erste_stunde=fs_solar,
-                              gti_kwh=fs_gti, solar_tage=fs_tage)
+                              gti_kwh=fs_gti, solar_tage=fs_tage, abbrand_kwh_h=fs_rate)
             fs_rw = FS.reichweite(fs_ohne['bestand'], fs_zeiten)
             fs_gel = FS.letzte_gelegenheit(fs_zeiten, fs_rw['von'])
             fs_txt = FS.holz_text(fs_rw, fs_gel)
@@ -3707,14 +3785,14 @@ def main():
                   % (fs_rw['h'], fs_rw['h_frueh'], fs_rw['h_spaet']))
             print('  %s' % fs_txt)
 
-            _ab_uhr, _ab_v = abbrand_uhr(fs_ohne['abbrand'], fs_brennt, fs_rest, achse, FS.ABBRAND_KWH_H)   # ABBRAND_UHR_V1
+            _ab_uhr, _ab_v = abbrand_uhr(fs_ohne['abbrand'], fs_brennt, fs_rest, achse, fs_rate)   # ABBRAND_UHR_V1
             FS_ERG = {
                 'bestand_kwh': [round(x, 2) for x in fs_ohne['bestand']],
                 'stehverlust_kwh': [round(x, 3) for x in fs_ohne['stehverlust']],
                 'solar_kwh': [round(x, 3) for x in fs_ohne['solar']],
                 'abbrand_kwh': _ab_uhr,
                 'abbrand_laeuft': bool(fs_brennt),
-                'abbrand_rest_h': round(fs_rest, 2),
+                'abbrand_rest_h': round(fs_rest, 2), 'brenn_gemessen_h': fs_dauer if fs_gemessen else None, 'brenn_quelle': '%.2f h, %s' % (fs_dauer, fs_dauer_q),
                 'abbrand_uhr': ('ab Stunde 0 + %.2f h' % _ab_v) if _ab_v is not None else 'wie der Kern (ab jetzt)',
                 'reichweite_h': fs_rw['h'],
                 'reichweite_offen': bool(fs_rw['offen']),

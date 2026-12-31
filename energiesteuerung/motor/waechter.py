@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V35'   # V35 (Paket 72, 31.12.2026): die Heizung fehlt im Plan (WAERME_WEG_MELDEN_V1); aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V36'   # V36 (Paket 73, 31.12.2026): ZWEI_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -3886,6 +3886,7 @@ EVCC_KANAL_WORTE = ((r'^(Ruhe nach Folge-Befund|batteryMode \S+ folgt dem extern
                     (r'evcc-Optimierer', 'der Optimierer von evcc steuert mit, bitte dort ausschalten'),
                     (r'^evcc-Netzladegrenze', 'in evcc ist eine Preisgrenze zum Laden des Hausakkus gesetzt, bitte dort entfernen'),
                     (r'^evcc-Entladesperre', 'in evcc ist die Entladesperre des Hausakkus an, bitte dort ausschalten'))
+EVCC_KANAL_ZWEI = ((r'ein anderes Programm stellt denselben Hausakku', 'ein zweites Programm steuert ihn auch, zum Beispiel EOS; die App steuert ihn so lange nicht'),)   # ZWEI_KLAR_V1: vor den Worten oben, evcc selbst hat damit nichts zu tun. Rueckweg: = ()
 GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
 GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
 GERAET_FUEHLER_MIN = 180   # FUEHLER_FEHLT_V1: so lange ohne lesbare Temperatur, dann meldet der Waechter (ein Batteriefuehler in einem ruhigen Raum schweigt Stunden und meldet sich, sobald es kuehler wird)
@@ -4153,7 +4154,7 @@ def evcc_kanal_stand(L):   # EVCC_KANAL_V1
         else:
             t = re.sub(r'^(FEHLER|STOPP):? *(Geraet nicht lesbar: |zweiter Schreiber: )?(RuntimeError: )?', '', js(k.get('status')))
             t = re.sub(r' (\(battery.devices.*|-- nichts geschrieben|-- stellt nicht( mehr)?)$', '', t)
-            x = ('fehler', next((w for m, w in EVCC_KANAL_WORTE if EVCC_KANAL_STOPP and re.search(m, t)), t)[:100])
+            x = ('fehler', next((w for m, w in EVCC_KANAL_ZWEI + EVCC_KANAL_WORTE if EVCC_KANAL_STOPP and re.search(m, t)), t)[:100])
             if seit and isinstance(v.get('grund'), str) and x[1] != v['grund']:   # schon gemeldet: der Text bleibt, bis der Treiber eine Weile am Stueck dieselbe andere Ursache nennt
                 n = v.get('neu') if isinstance(v.get('neu'), dict) and v['neu'].get('grund') == x[1] else {}
                 ab = min(_eingang_zahl(n.get('ab')) or L.jetzt, L.jetzt)

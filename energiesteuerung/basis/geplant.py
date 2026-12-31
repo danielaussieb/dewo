@@ -8,6 +8,7 @@ Die EINE Liste "was ist wann eingeplant". Sie entsteht aus dem fertigen Plan und
   Eintrag: {ding, stellweg, platz, name, fenster [[von, bis, was], ...], bedarf, vorschlag, statt}   Zeiten in Sekunden seit 1970
   was: laeuft | laedt | versorgt | anheizen (Bitte an den Menschen) | starten (guter Zeitpunkt) | senkt (Heizung abgesenkt)
   bedarf: der Plan nennt keine Uhrzeit, die App entscheidet jedes Viertel neu . vorschlag: nur ein Rat, nichts Eingeplantes
+  fuellungen: nur am Holz und nur, wenn der Verteiler es sagt (HOLZ_ZWEI_V1): 2 = beim naechsten Anheizen zwei Fuellungen nacheinander
   statt: gilt nur, solange die App diesen Stellweg nicht stellt; sonst steht dort ihr eigener Lauf (ob sie stellt, weiss erst baender.py)
 Quellen, in dieser Folge: Reihen des Plans je Platz (REIHEN) . Ladepunkte . was der Verteiler je Geraet weiter voraus weiss (attr.geplant_geraete, vt_11) .
 Absicht je Stellweg, auch ihre Absenkung im Urlaub . angemeldete und empfohlene Haushaltsgeraete (attr.geraete) . Buchungen (attr.buchung).
@@ -181,12 +182,12 @@ def bilden(P, reihen, absicht, dinge, jetzt):
     R = {r['name']: r.get('punkte') for r in _liste(reihen) if isinstance(r, dict) and isinstance(r.get('name'), str)}
     out = []
 
-    def dazu(F, ding=None, stellweg=None, platz=None, name=None, bedarf=False, vorschlag=False, statt=None):
+    def dazu(F, ding=None, stellweg=None, platz=None, name=None, bedarf=False, vorschlag=False, statt=None, fuellungen=None):
         F = [[f[0], f[1], f[2] if f[2] in TUN else 'laeuft'] for f in F if f[1] > jetzt]
         if F or bedarf:
             out.append({'ding': (ding or {}).get('id'), 'stellweg': stellweg, 'platz': platz if platz is not None else (ding or {}).get('platz'),
                         'name': str(name or _dict((ding or {}).get('geraet')).get('name') or (ding or {}).get('name') or (ding or {}).get('text') or stellweg or platz or 'Ger\u00e4t')[:60],
-                        'fenster': F, 'bedarf': bool(bedarf and not F), 'vorschlag': bool(vorschlag), 'statt': statt})
+                        'fenster': F, 'bedarf': bool(bedarf and not F), 'vorschlag': bool(vorschlag), 'statt': statt, **({'fuellungen': 2} if fuellungen == 2 else {})})
 
     lp = _ladepunkte(P, reihen, D)
     for d, t, p in lp:
@@ -195,7 +196,7 @@ def bilden(P, reihen, absicht, dinge, jetzt):
         if n == 'auto' and lp:
             continue
         # WP_STROM_V1: sagt der Plan selbst, wann sie laeuft, gilt das; der Strom einer Waermepumpe ohne Puffer steht auch da, wenn sie von sich aus heizt
-        dazu(fenster(R.get(n), was, ab) or (fenster(R.get('wp'), was, 0.05) if n == 'wp_laeuft' and not _liste(R.get(n)) else []), platz=platz, stellweg=REIHE_WEG.get(n))
+        dazu(fenster(R.get(n), was, ab) or (fenster(R.get('wp'), was, 0.05) if n == 'wp_laeuft' and not _liste(R.get(n)) else []), platz=platz, stellweg=REIHE_WEG.get(n), fuellungen=_dict(A.get('holz_ladung')).get('fuellungen') if n == 'holz' else None)
     weiter = {}   # was der Verteiler ueber die naechsten zwei Viertel hinaus weiss, je Stellweg oder Ding
     for k, e in enumerate(_liste(_dict(A.get('geplant_geraete')).get('liste'))):
         if isinstance(e, dict):
@@ -267,6 +268,8 @@ def selbsttest():
                                                    ('hausakku', [[q + 1800, q + 2700, 'laedt']])], 'Reihen des Plans je Platz: zusammenhaengende Viertel, getrennte Laeufe getrennt')
     ck([[e['fenster'] for e in B(R=r_)['liste']] for r_ in ([re_('wp', 0.8, 0.8), re_('wp_laeuft', 0, 0)], [re_('wp', 0.8, 0)])] == [[], [[[q, q + 900, 'laeuft']]]], 'WP_STROM_V1 heizt sie von sich aus, ist das nicht geplant; ohne die Reihe, wann sie laeuft, gilt ihr Strom')
     ck(fenster([[q + 900, 9.0], [q, 9.0], [q + 5400, 9.0], [q + 1800, 'x']], 'versorgt') == [[q, q + 1800, 'versorgt'], [q + 5400, q + 6300, 'versorgt']], 'Viertel in beliebiger Folge')
+    ck([[e.get('fuellungen') for e in B({'attr': {'holz_ladung': h_}}, R=[re_('wp_laeuft', 0, 1), re_('holz', 0, 0.6)])['liste']] for h_ in ({'fuellungen': 2}, {}, None, 7, {'fuellungen': 'x'})] == [[None, 2]] + [[None, None]] * 4,
+       'HOLZ_ZWEI_V1 zwei Fuellungen stehen am Holz und nur dort; kaputte Angaben sagen nichts')
     x = L(S={'ding_neu': {'zeilen': [zl(0, 5, 'aus'), zl(5, 9, 'irgendwas')]}})
     ck(x['neu']['fenster'] == [[q + 4500, q + 8100, 'laeuft']] and x['neu']['name'] == 'Neues Ger\u00e4t' and not x['neu']['bedarf'], 'ein neues Geraet mit einem neuen Wort steht von selbst da')
     ck(L(S={'noch_nie_gesehen': {'zeilen': [zl(0, 8, 'gern')]}})['noch_nie_gesehen']['fenster'] == [[q, q + 7200, 'laeuft']], 'auch ein Stellweg ohne Ding')

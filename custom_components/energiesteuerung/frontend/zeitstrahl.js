@@ -1729,14 +1729,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (i < 0) return "";
     let j = i;
     while (j < p.length && p[j][1] > 0) j++;
-    const uhr = (t) => uhrVoll(t) + " Uhr";
+    const uhr = (t) => uhrVoll(t) + " Uhr", gl = (this._plan && this._plan.geplant && this._plan.geplant.liste) || [];
+    const zwei = Array.isArray(gl) && gl.some((x) => x && x.fuellungen === 2);   // HOLZ_ZWEI_V1: der Plan bittet um zwei nacheinander; am Handy steht es in der Zeile "Holz" und auf der Kachel
     const ab = p[i][0], bis = j < p.length ? " bis " + uhr(p[j][0]) : "";
-    if (ab <= this._jetzt + VIERTEL) return "Holz anheizen|" + bis;
+    if (ab <= this._jetzt + VIERTEL) return "Holz anheizen|" + (zwei ? ", zwei F\u00fcllungen" : bis);
     const tag = this._tagName(ab + 1800000, this._jetzt), heute = this._tagName(ab, this._jetzt) === "heute";
     const wann = heute ? "ab " + (new Date(ab).getMinutes() ? hm(ab) : uhr(ab)) : tag + " " + uhr(ab);   // HOLZ_UHR_V1: heute auf das Viertel genau wie in der Zeile "Holz" darunter
     // ANHEIZEN_WANN_V1: am Handy heisst "Holz anheizen" jetzt; spaeter steht die Zeit statt "anheizen" da, hinter dem Bildrand nichts
     if (this._schmal) return ab < this._geo.T1 ? "Holz " + wann + "|" : "";
-    return "Holz anheizen| " + wann;
+    return (zwei ? "2 F\u00fcllungen Holz| " : "Holz anheizen| ") + wann;
   }
   // EINE Regel fuer Band und Wort: laden schlaegt gesperrt (eine Sperre haelt nur das Entladen an)
   _akkuWort(p, n, halt, soc, pv) {

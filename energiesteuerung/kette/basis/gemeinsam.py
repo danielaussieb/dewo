@@ -649,159 +649,16 @@ def ausgabe(g, x):
     return o
 
 
-def selbsttest():
-    """Faelle mit bekannter Antwort. Ohne den Loeser wird nur geprueft, dass der Kern das sagt, statt zu werfen."""
-    import random
-    n = [0, 0]
-
-    def ck(ok, text):
-        n[0 if ok else 1] += 1; print('  %s %s' % ('ok  ' if ok else 'FEHL', text))
-    A = lambda **k: dict(dict(name='a', jetzt_kwh=2.0, min_kwh=1.0, max_kwh=10.0, laden_kw=4.0, entladen_kw=4.0, eta_laden=0.9, eta_entladen=1.0, verschleiss_ct=0.0, netzladen=False), **k)
-    H = lambda preis, last, pv=0.0, sp=None, dt=1.0, **k: dict(dict(dt_h=[dt] * len(preis), strom=dict(preis_ct=preis, einspeisung_ct=8.0, pv_kwh=pv, last_kwh=last), stromspeicher=sp if sp is not None else [A()]), **k)
-    import tempfile
-    global _prozessor
-    with tempfile.TemporaryDirectory() as td:   # RECHENPAKET_V1
-        def cpu(t):
-            with open(os.path.join(td, 'cpu'), 'w', encoding='ascii') as f: f.write(t)
-            return os.path.join(td, 'cpu')
-        ck([_prozessor(cpu(t)) for t in ('processor\t: 0\nflags\t\t: fpu sse sse2 pni cx16 hypervisor\n', 'flags\t\t: fpu sse2 ssse3 cx16 sse4_1 sse4_2 popcnt avx\n', 'processor\t: 0\nFeatures\t: fp asimd evtstrm crc32\n')]
-           == ['ssse3 sse4_1 sse4_2 popcnt', '', ''] and _prozessor(os.path.join(td, 'fehlt')) == '', 'Prozessor: ohne SSE4.2 fehlt etwas, ARM und unlesbar sperren nichts')
-        p0 = _prozessor
-        try: _prozessor = lambda: 'sse4_2'; r = loese(H([20, 40, 30], 1.0))
-        finally: _prozessor = p0
-        ck(r['status'] == 'Loeser fehlt: dieser Prozessor kann es nicht (sse4_2)', 'auf so einem Prozessor wird gar nicht erst geladen: ' + r['status'])
-        alt = {k: sys.modules.pop(k) for k in list(sys.modules) if k.split('.')[0] in ('highspy', 'numpy')}
-        try:
-            sys.path.insert(0, td); os.makedirs(os.path.join(td, 'numpy'))
-            for t, w in (("raise ImportError('libstdc++ fehlt')\n", 'nicht installiert (libstdc++ fehlt)'), ("raise RuntimeError('baseline')\n", 'laedt nicht (RuntimeError: baseline)')):
-                for k in [k for k in sys.modules if k.split('.')[0] in ('highspy', 'numpy')]: del sys.modules[k]
-                with open(os.path.join(td, 'numpy', '__init__.py'), 'w') as f: f.write(t + '#' * len(w) + '\n')
-                r = loese(H([20, 40, 30], 1.0)); ck(r['status'] == 'Loeser fehlt: ' + w, 'kaputtes Paket: ' + r['status'])
-        finally:
-            sys.path.remove(td)
-            for k in [k for k in sys.modules if k.split('.')[0] in ('highspy', 'numpy')]: del sys.modules[k]
-            sys.modules.update(alt)
-    r = loese(H([20, 40, 30], 1.0))
-    if r['status'] != 'OK':
-        ck(r['status'].startswith('Loeser fehlt'), 'ohne highspy: der Kern sagt es und wirft nicht: ' + r['status']); print('%s SELBSTTEST ohne Loeser: %d ok, %d FEHL' % (FASSUNG, n[0], n[1])); return 1 if n[1] else 0
-    rd = lambda L: [round(x, 3) for x in L]
-    a = r['stromspeicher']['a']; ck(rd(a['entladen']) == [0, 1, 0] and rd(r['netz']) == [1, 0, 1], 'eine kWh Vorrat geht an die teuerste Stunde: %s' % rd(a['entladen']))
-    N_ = lambda **k: dict(dict(max_kw=4.0, min_kwh=0.25, beginn_ct=4.0, marge_ct=1.0), **k)
-    r = loese(H([10, 40, 40], [0, 2, 2], sp=[A(jetzt_kwh=1.0, netz=N_())])); a = r['stromspeicher']['a']; ck(rd(a['aus_netz'])[0] == 4.0 and abs(sum(a['entladen']) - 3.6) < 1e-6, 'billig laden, teuer abgeben, mit Verlust: %s %s' % (rd(a['aus_netz']), rd(a['entladen'])))
-    r = loese(H([35, 40, 40], [0, 2, 2], sp=[A(jetzt_kwh=1.0, netz=N_())])); ck(sum(r['stromspeicher']['a']['aus_netz']) < 1e-9, 'der Preisabstand traegt den Verlust nicht: kein Laden')
-    r = loese(H([10, 40], [0, 0.1], sp=[A(jetzt_kwh=1.0, netz=N_(beginn_ct=0.0))])); ck(sum(r['stromspeicher']['a']['aus_netz']) in (0.0,) or min(x for x in r['stromspeicher']['a']['aus_netz'] if x > 1e-9) >= 0.25 - 1e-6, 'nie weniger als die Mindestmenge')
-    r = loese(H([20, 20, 20, 60], [0, 0, 0, 2], sp=[A(jetzt_kwh=1.0, netz=N_(beginn_ct=0.0, frueh_ct_h=0.01))]), luecke_ct=1e-4, luecke=1e-6); ck(rd(r['stromspeicher']['a']['aus_netz'])[:3] == [2.222, 0, 0], 'bei gleichem Preis laedt er frueher: %s' % rd(r['stromspeicher']['a']['aus_netz']))
-    r = loese(H([10, 11, 12, 40], [0, 0, 0, 3], sp=[A(jetzt_kwh=1.0, laden_kw=1.0, netz=N_(max_kw=1.0, laeuft=True))])); ck(rd(r['stromspeicher']['a']['aus_netz'])[:3] == [1, 1, 1], 'ein laufender Block geht weiter')
-    r = loese(H([20, 40], 1.0, sp=[A(jetzt_kwh=2.0, entladen_min_kwh=[1.0, 0.0])])); ck(rd(r['stromspeicher']['a']['entladen']) == [1, 0], 'was der Speicher abgeben muss, gibt er ab')
-    def weich(last): h = H([10, 40], last); h['strom'].update(netz_weich_kw=[2.0, None], netz_weich_ct=1000.0); r = loese(h); return r['status'], rd(r['netz'])
-    ck(weich([3.0, 1.0]) == ('OK', [2, 1]) and rd(loese(H([10, 40], [3.0, 1.0]))['netz']) == [3, 0], 'weiche Netzgrenze: der Speicher hilft in der billigen Stunde, statt fuer die teure zu warten: %s' % (weich([3.0, 1.0]),))
-    ck(weich([5.0, 1.0]) == ('OK', [4, 1]), '... reicht er nicht, bleibt so wenig wie moeglich darueber: %s' % (weich([5.0, 1.0]),))
-    r = loese(H([30, 30, 30], 1.0, sp=[A(warten_ct_h=0.05)])); ck(rd(r['stromspeicher']['a']['entladen']) == [1, 0, 0], 'bei gleichem Preis lieber jetzt')
-    r = loese(H([1, 1], [0, 0], pv=[3.0, 0], sp=[A(jetzt_kwh=5.0, verschleiss_ct=0.0)])); ck(rd(r['export']) == [3, 0] or abs(sum(r['export']) - 3) < 1e-6, 'eingespeist wird nur Sonne, nie der Speicher: %s' % rd(r['export']))
-    r = loese(H([25.0, 25.0], [0, 3.0], pv=[2.0, 0], sp=[A(jetzt_kwh=0.0, netz=N_(beginn_ct=0.0, marge_ct=-1.0))])); ck(sum(r['stromspeicher']['a']['aus_netz']) < 1e-6, '... und die eigene Sonne gibt sich nicht als Netzladung aus')
-    a_ = lambda s: loese(H([30.0, 30.5, 8.0, 31.0], [1.0, 0, 0, 2.0], pv=[0, 0, 1.0, 0], sp=[A(jetzt_kwh=2.0, max_kwh=3.2, ueberlauf=[dict(k=2, streuung_kwh=s, ct=20.0)])]))['stromspeicher']['a']['entladen'][0]
-    ck(a_(0.0) < 0.01 and a_(2.0) > 0.99, 'fuer 1 ct wird nur aufgehoben, wenn sicher ist, dass der Speicher bis dahin nicht vollaeuft')
-    from math import erf, exp, pi, sqrt
-    ck(max(abs(sum(a * max(0.0, z - x / 20) for z, a in UEBERLAUF) - (exp(-(x / 20) ** 2 / 2) / sqrt(2 * pi) - x / 20 * (1 - erf(x / 20 / sqrt(2))) / 2)) for x in range(0, 61)) < 0.03, '... die zwei Geraden treffen den Erwartungswert')
-    k2 = dict(name='b', jetzt_kwh=0.5, min_kwh=0.2, max_kwh=1.0, laden_kw=0.0, entladen_kw=0.4, eta_laden=1.0, eta_entladen=1.0, zufluss_kwh=[0, 0.5, 0, 0], verlust_kwh=0.0, netzladen=False, min_weich=False)
-    r = loese(H([20, 30, 40, 50], 1.0, sp=[A(jetzt_kwh=2.0), k2])); a, b = r['stromspeicher']['a']['entladen'], r['stromspeicher']['b']['entladen']
-    ck(rd(b)[3] == 0.4 and rd(b)[2] == 0.4 and abs(sum(a) - 1) < 1e-6 and rd(r['netz'])[3] == 0.0, 'zwei Speicher zusammen: teuerste Stunde ganz gedeckt, der kleine nutzt seine eigene Sonne: %s %s' % (rd(a), rd(b)))
-    r = loese(H([10, 60], [0, 2], sp=[A(jetzt_kwh=5.0, netzladen=True, ende_ct=1.0), dict(k2, max_kwh=9.0, laden_kw=4.0, entladen_kw=4.0, netzladen=True, ende_ct=40.0, zufluss_kwh=0.0)])); a, b = r['stromspeicher']['a'], r['stromspeicher']['b']
-    ck(rd(a['entladen'])[0] == 0.0 and rd(b['laden'])[0] == rd(r['netz'])[0] == 4.0 and sum(a['entladen']) + sum(b['entladen']) <= 2 + 1e-6, 'ein Speicher laedt nie den anderen: %s %s %s' % (rd(a['entladen']), rd(b['laden']), rd(r['netz'])))
-    z = random.Random(7); schlecht = []
-    for v in range(40):   # Zufall: Bilanz, Grenzen, nie zugleich laden und abgeben, nie teurer als ohne Speicher
-        K = 48; pr = [z.uniform(5, 45) for _ in range(K)]; pv = [max(0, z.gauss(0, 1)) for _ in range(K)]; la = [z.uniform(0, 1) for _ in range(K)]
-        sp = [A(jetzt_kwh=z.uniform(1, 10), verschleiss_ct=3.0, netz=N_() if v % 2 else None), dict(k2, zufluss_kwh=z.uniform(0, 0.1))]; r = loese(H(pr, la, pv=pv, sp=sp, dt=0.5))
-        if r['status'] != 'OK': schlecht.append((v, r['status'])); continue
-        a, b = r['stromspeicher']['a'], r['stromspeicher']['b']; s = sp[0]['jetzt_kwh']
-        for k in range(K):
-            s += 0.9 * a['laden'][k] - a['entladen'][k]; bil = pv[k] + r['netz'][k] + a['entladen'][k] + b['entladen'][k] - la[k] - a['laden'][k] - r['export'][k] - r['abgeregelt'][k]
-            if abs(bil) > 1e-5 or abs(s - a['stand'][k]) > 1e-5 or not 1 - 1e-5 <= s <= 10 + 1e-5 or (v % 2 and a['aus_netz'][k] > 1e-6 and a['entladen'][k] > 1e-6) or r['export'][k] > max(0, pv[k] - la[k]) + 1e-6: schlecht.append((v, k, bil, s)); break
-        if v % 2 == 0 and sum(a['laden'][k] > max(0, pv[k] - la[k]) + 1e-6 for k in range(K)): schlecht.append((v, 'laedt aus dem Netz'))
-    ck(not schlecht, '40 Zufallsaufgaben: Bilanz, Grenzen, kein Netzladen ohne Erlaubnis %s' % schlecht[:2])
-    r = Rechner(H([20, 40, 30], 1.0)); x = r.rechne(); j = r.g['stromspeicher'][0]['ent'][1]; r.grenze(j, 0, 0); y = r.rechne(); ck(abs(y['ct'] - x['ct'] - 10) < 1e-6, 'die andere Entscheidung nachgerechnet: 10 ct teurer')
-    w = dict(dt_h=[1.0] * 6, strom=dict(preis_ct=[30.0] * 6, einspeisung_ct=8.0, pv_kwh=[0, 0, 4, 4, 0, 0], last_kwh=0.3), waermespeicher=[dict(name='p', jetzt_kwh=6.0, min_kwh=0.0, max_kwh=30.0, bedarf_kwh=2.0, fehlt_ct=50.0)],
-             erzeuger=[dict(name='wp', netz='nie', start_ct=5.0, ziele={'p': dict(el_kwh=2.0, th_kwh=6.0)})]); r = loese(w); ck(r['erzeuger']['wp']['an'] in ([0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0]), 'Waermepumpe ohne Netzstrom: laeuft nur in der Sonne: %s' % r['erzeuger']['wp']['an'])
-    zw = H([30, 30, 5, 30, 30, 30], 0.0, 0.5, [A(jetzt_kwh=1.0)], geraete=[dict(name=x_, profil_kwh_h=[2.0], erlaubt=[k_ in (0, 2) for k_ in range(6)]) for x_ in 'ab']); r = loese(zw, luecke=0, luecke_ct=0.001)
-    ck(r['geraete'] == {'a': 2, 'b': 2} and r['stromspeicher']['a']['laden'][2] < 1e-6, 'zwei Geraete nehmen mehr als die Sonne gibt: beide duerfen in die billige Stunde, der Speicher laedt dort nichts: %s' % r['geraete'])
-    zf = dict(zw, geraete=[dict(z_, erlaubt=[k_ == (0 if z_['name'] == 'a' else 2) for k_ in range(6)]) for z_ in zw['geraete']]); an_ = r['rechner'].anders(r['x'], 'a', 0); g_ = loese(zf, luecke=0, luecke_ct=0.001)['ct'] - r['ct']
-    ck(an_ is not None and abs(an_ - g_) < 0.05 and r['rechner'].anders(r['x'], 'a', 1) is None and abs(r['rechner'].rechne()['ct'] - r['ct']) < 0.01, 'ein Geraet jetzt statt spaeter: %.2f ct teurer (genau %.2f), danach steht alles wie vorher' % (an_ or 0, g_))
-    zw = H([30, 30, 5, 30, 30, 30], 0.0, 0.5, [A(jetzt_kwh=1.0)], waermespeicher=[dict(name='p', jetzt_kwh=0.0, min_kwh=0.0, max_kwh=20.0, bedarf_kwh=[0, 0, 0, 0, 0, 6.0])], erzeuger=[dict(name='wp', ziele={'p': dict(el_kwh=2.0, th_kwh=6.0)})],
-           geraete=[dict(name='a', profil_kwh_h=[2.0], erlaubt=[k_ in (0, 2) for k_ in range(6)])]); r = loese(zw, luecke=0, luecke_ct=0.001)
-    ck(r['geraete'] == {'a': 2} and r['erzeuger']['wp']['an'] == [0, 0, 1, 0, 0, 0], 'Waermepumpe und Geraet zusammen in der billigen Stunde trotz Sonne: %s, %s' % (r['geraete'], r['erzeuger']['wp']['an']))
-    # ---- Auto als Speicher ueber viele Fahrten (GEMEINSAM_AUTO_V1)
-    C = lambda **k: dict(dict(name='1', stand_kwh=10.0, min_kwh=0.0, max_kwh=30.0, fahrt_kwh=[0, 0, 8.0, 0], eta=0.8, max_kw=10.0, erlaubt=[1, 1, 0, 1], fehlt_ct=90.0), **k); L_ = lambda r: rd(r['autos']['1']['laden']); S_ = lambda r: rd(r['autos']['1']['stand'])
-    r = loese(H([30, 10, 5, 20], 0.0, sp=[], autos=[C(min_kwh=[0, 0, 0, 10.0])])); ck(L_(r) == [0, 10, 0, 0] and S_(r) == [10, 18, 10, 10] and r['autos']['1']['fehlt'] < 1e-6, 'Auto: laedt die Fahrt in der billigsten Stunde vor, in der es da ist: %s %s' % (L_(r), S_(r)))
-    r = loese(H([30, 10, 5, 20], 0.0, sp=[], autos=[C(min_kwh=[0, 0, 0, 10.0], max_kwh=14.0)])); ck(L_(r) == [0, 5, 0, 5], '... nie ueber das Ladelimit, der Rest danach: %s' % L_(r))
-    r = loese(H([30, 10, 5, 20], 0.0, sp=[], autos=[C(stand_kwh=2.0, erlaubt=0.0)])); ck(r['status'] == 'OK' and abs(r['autos']['1']['fehlt'] - 6.0) < 1e-6, '... ohne Gelegenheit zu laden geht die Rechnung auf und sagt, was fehlt: %s' % r['autos'])
-    h_ = H([-40, 20], 0.0, pv=[4.0, 0.0], sp=[], autos=[C(fahrt_kwh=0.0, erlaubt=[1.0, 1.0], min_kwh=12.4, max_kwh=12.4)]); q = loese(h_); h_['strom']['ein_zaehler'] = True; r = loese(h_)
-    ck(sum(r['netz']) < 1e-6 and abs(L_(r)[0] - 3.0) < 1e-6 and abs(sum(r['export']) - 1.0) < 1e-6 and sum(q['netz']) > 1.0, 'ein Zaehler: neben der eigenen Sonne kauft er nicht, auch nicht bei minus 40 ct: %s, ohne die Angabe %s' % (rd(r['netz']), rd(q['netz'])))
-    zk_ = lambda p_, pv_, **k: loese(dict(dt_h=[0.25] * 4, strom=dict(preis_ct=p_, einspeisung_ct=8.0, pv_kwh=pv_, last_kwh=0.0, ein_zaehler=True, netz_max_kw=11.0), stromspeicher=[A(jetzt_kwh=5.0, laden_kw=5.0, entladen_kw=0.0, ende_ct=20.0, **k)],
-                                     autos=[C(stand_kwh=30.0, max_kwh=32.0, fahrt_kwh=0.0, eta=0.85, max_kw=11.0, erlaubt=1.0, ende_ct=17.0)]), luecke_ct=0.0, luecke=0)
-    r = zk_([-42.0] * 4, 1.6); a = r['stromspeicher']['a']['laden']; ck(len([1 for x in r['netz'] if x > 1e-6]) == 1 and abs(sum(r['netz']) - (2.0 / 0.85 - 1.6)) < 1e-6 and all(x < 1e-6 or y < 1e-6 for x, y in zip(a, r['netz'])) and abs(sum(a) - 3.75) < 1e-6,
-        'ein Zaehler: zieht das Auto aus dem Netz, laedt der Hausakku in dieser Zeit nicht, auch nicht bei minus 42 ct: Netz %s, Akku %s' % (rd(r['netz']), rd(a)))
-    r = zk_([-42.0, -42.0, -42.0, 5.0], [1.6, 1.6, 1.6, 0.0], netz=dict(max_kw=[0, 0, 0, 5.0], min_kwh=0.0)); ck(rd(r['stromspeicher']['a']['laden'])[3] == rd(r['netz'])[3] == 1.25 and abs(sum(r['netz']) - 1.25 - (2.0 / 0.85 - 1.6)) < 1e-6, '... wo er selbst aus dem Netz laden darf, laedt er: %s' % rd(r['netz']))
-    for p_ in (-42.0, 5.0):
-        r = loese(dict(dt_h=[0.25] * 4, strom=dict(preis_ct=p_, einspeisung_ct=8.0, pv_kwh=0.3, last_kwh=0.0, ein_zaehler=True, netz_max_kw=11.0),
-                  stromspeicher=[A(jetzt_kwh=2.0, laden_kw=5.0, entladen_kw=0.0, ende_ct=20.0, netz=dict(max_kw=5.0, min_kwh=0.1))]), luecke_ct=0.0, luecke=0)
-        ck(rd(r['stromspeicher']['a']['laden']) == [1.25] * 4 and rd(r['netz']) == [0.95] * 4, '... und nimmt die Sonne daneben mit (%d ct): Laden %s, Netz %s' % (p_, rd(r['stromspeicher']['a']['laden']), rd(r['netz'])))
-    r = loese(H([40, 40], 0.0, sp=[A(jetzt_kwh=9.0)], autos=[C(fahrt_kwh=0.0, erlaubt=1.0, min_kwh=[0, 14.0], akku_anteil=0.4)])); ck(abs(sum(r['netz']) - 3.0) < 1e-6 and abs(sum(L_(r)) - 5.0) < 1e-6, '... hoechstens 40 Prozent der Ladung aus dem Speicher: Netz %s' % rd(r['netz']))
-    r = loese(H([30, 30], 0.0, dt=0.25, sp=[], autos=[C(fahrt_kwh=0.0, erlaubt=[1.0, 0.5], min_kwh=[0, 13.0])])); ck(L_(r) == [2.5, 1.25], '... halb da, halb so viel: %s' % L_(r))
-    I_ = lambda **k: C(**dict(dict(fahrt_kwh=0.0, erlaubt=1.0, min_kwh=0.0, stand_kwh=10.0, max_kwh=20.0, eta=1.0, immer_kw=2.0), **k))
-    r = loese(H([10, 30, 40, 50, 20, 5], 0.0, sp=[], autos=[I_()]), luecke_ct=0.0); ck(L_(r) == [10, 0, 0, 0, 0, 0], 'Auto laedt immer wenigstens 2 kW: jetzt voll laden ist billiger als weiter mit 2 kW: %s' % L_(r))
-    r = loese(H([50, 40, 30, 20, 5, 5], 0.0, sp=[], autos=[I_()]), luecke_ct=0.0); ck(L_(r)[:4] == [2, 2, 2, 2] and abs(sum(L_(r)) - 10.0) < 1e-6, '... spaeter billiger: bis dahin trotzdem 2 kW: %s' % L_(r))
-    r = loese(H([50, 5, 40, 30], 0.0, sp=[], autos=[I_(max_kwh=22.0, fahrt_kwh=[0, 0, 4.0, 0], erlaubt=[1, 1, 0, 1])]), luecke_ct=0.0); ck(L_(r) == [2, 2, 0, 2], '... nach der Fahrt wieder: %s' % L_(r))
-    r = loese(H([25, 40, 40, 40, 40, 18], 0.0, sp=[], autos=[I_(max_kwh=20.0, immer_bis_kwh=14.0, min_kwh=[0, 0, 0, 0, 0, 20.0])]), luecke_ct=0.0); ck(L_(r) == [4, 0, 0, 0, 0, 6], '... nur bis zum Ladelimit, das Ladeziel darueber ist frei: %s' % L_(r))
-    h_ = H([40, 40], 0.0, sp=[A(jetzt_kwh=9.0)], autos=[I_(max_kwh=40.0, akku_anteil=0.25, akku_fest=1.5)]); r = loese(h_, luecke_ct=0.0); ck(L_(r) == [2, 2] and sum(r['netz']) < 1e-6, '... die Mindestladung kommt ganz aus dem Speicher: Netz %s' % rd(r['netz']))
-    r = loese(H([10, 30, 40, 50, 20, 5], 0.0, sp=[], autos=[I_()]), luecke_ct=0.0); R_ = r['rechner']; R_.fest(r['x']); R_.frei_voll('1', 2.0); j_ = R_.g['autos'][0]['p'][0]; w_ = []
-    for x_ in (2.0, 10.0): R_.grenze(j_, x_, x_); w_.append(R_.rechne()['ct'])
-    ck(abs(w_[1] - 100.0) < 1e-6 and abs(w_[0] - (20 + 240)) < 1e-6, '... was jetzt voll laden wert ist, mit freiem Ende: %s' % w_)
-    h_ = lambda o: loese(H([40, 40], 0.0, sp=[A(jetzt_kwh=9.0)], autos=[C(fahrt_kwh=0.0, erlaubt=1.0, min_kwh=[0, 13.2], ohne_akku=o)])); r = h_(False); q = h_(True)
-    ck(sum(r['netz']) < 1e-6 and abs(sum(q['netz']) - 4.0) < 1e-6 and sum(q['stromspeicher']['a']['entladen']) < 1e-6, '... aus dem Hausakku nur, wo er es darf: %s %s' % (rd(r['netz']), rd(q['netz'])))
-    # ---- Waerme (GEMEINSAM_WAERME_V1)
-    def W(preis, bedarf, sp=(), wp=(), pv=0.0, last=0.0, **k):
-        K = len(preis); return dict(dict(dt_h=[1.0] * K, strom=dict(preis_ct=preis, pv_kwh=pv, last_kwh=last), waermespeicher=[dict(dict(name='p', jetzt_kwh=6.0, max_kwh=20.0, bedarf_kwh=bedarf, fehlt_ct=60.0), **dict(sp))],
-                                erzeuger=[dict(dict(name='wp', ziele={'p': dict(dict(el_kwh=2.0, th_kwh=6.0), **dict(wp).pop('ziel', {}))}), **{a_: b_ for a_, b_ in dict(wp).items() if a_ != 'ziel'})]), **k)
-    an = lambda r: r['erzeuger']['wp']['an']; stand = lambda r, z='p': rd(r['waermespeicher'][z]['stand'])
-    pr = [30.0, 10.0, 30.0, 30.0]
-    r = loese(W(pr, 2.0, sp=dict(weich_kwh=4.0, weich_ct=0.0, weich_hoechstens=0.0))); ck(an(r) in ([1, 0, 0, 1], [1, 0, 1, 0]) or min(stand(r)) >= 4 - 1e-6, 'nie kaelter: keine Stunde unter der Untergrenze, auch wenn es sonst billiger waere: %s' % stand(r))
-    r = loese(W([40.0, 40.0, 40.0, 10.0], 2.0, sp=dict(weich_kwh=4.0, weich_ct=0.0, weich_hoechstens=6.0))); ck(an(r) == [0, 0, 0, 1] and stand(r)[:3] == [4, 2, 0], 'so kalt wie heute darf es sein (2 + 4 kWh mal Stunde), dann wartet sie auf den billigen Strom: %s' % stand(r))
-    r = loese(W([40.0, 40.0, 40.0, 10.0], 2.0, sp=dict(weich_kwh=4.0, weich_ct=0.0, weich_hoechstens=5.0, fehlt_hoechstens=0.0))); ck(sum(an(r)[:3]) >= 1, '... eine kWh-Stunde weniger erlaubt: sie laeuft frueher: %s' % an(r))
-    r = loese(W([10.0, 10.0, 60.0, 60.0], [1.0, 1.0, 6.0, 6.0], sp=dict(jetzt_kwh=7.0), wp=dict(ziel=dict(bis_kwh=8.0)))); ck(all(not a_ or s_ <= 8 + 1e-6 for a_, s_ in zip(an(r), stand(r))), 'laedt nie ueber das Ladeziel: %s %s' % (an(r), stand(r)))
-    r = loese(W([10.0] * 4, 2.0, wp=dict(ziel=dict(bis_kwh=10.0, platz_kwh=9.0), start_ct=1.0))); ck(an(r)[0] == 0 and an(r)[1] == 0, 'startet nicht, solange zu wenig Platz ist: %s' % an(r))
-    r = loese(W([30.0] * 3, 2.0, sp=dict(jetzt_kwh=0.0), wp=dict(ziel=dict(el_je_kwh=0.1, th_je_kwh=0.2)))); q = r['erzeuger']['wp']['ziele']['p']; ck(an(r)[0] == 1 and abs(q['th'][0] - 6.0) < 1e-6 and (not an(r)[1] or abs(q['th'][1] - (6 - 0.2 * stand(r)[0])) < 1e-3), 'waermerer Speicher, weniger Waerme je Lauf: %s' % rd(q['th']))
-    w = W([30.0] * 3, [0.0, 0.0, 3.0], sp=dict(jetzt_kwh=0.0), wp=dict(daneben=['b'])); w['waermespeicher'].append(dict(name='b', jetzt_kwh=0.0, max_kwh=3.0, bedarf_kwh=[0.0, 0.0, 3.0], fehlt_ct=60.0)); r = loese(w)
-    ck(sum(an(r)) == 1 and sum(r['waermespeicher']['p']['fehlt'] + r['waermespeicher']['b']['fehlt']) < 1e-6, 'ein Lauf fuellt Puffer und Boiler nebeneinander: %s' % an(r))
-    w = W([30.0] * 4, 0.5, sp=dict(jetzt_kwh=0.5), wp=dict(erlaubt=False)); w['feuer'] = [dict(name='holz', ziel='p', ladung_kwh=4.0, dauer_h=2.0, preis_ct=5.0, gang_ct=[0.0, 0.0, 0.0, 9.0], dazu_kwh=1.0, hoechstens=1)]; r = loese(w)
-    ck(len(r['feuer']['holz']) == 1 and r['feuer']['holz'][0] <= 1 and sum(r['waermespeicher']['p']['fehlt']) < 1e-6 and stand(r)[1] >= 2.5 - 1e-6, 'Feuer, bevor es fehlt, und es heizt das Haus mit: %s %s' % (r['feuer'], stand(r)))
-    w['feuer'][0]['muss'] = [3]; r = loese(w); ck(r['feuer']['holz'] == [3], 'ein angesagtes Feuer bleibt')
-    w = W([30.0] * 3, 0.0, sp=dict(jetzt_kwh=5.0, ende_ct=9.0), pv=2.0, wp=dict(erlaubt=False)); w['heizstab'] = [dict(name='hs', ziel='p', max_kw=2.0, bis_kwh=8.0)]; r = loese(w); ck(rd(r['heizstab']['hs']) != [2, 2, 2] and max(stand(r)) <= 8 + 1e-6, 'der Heizstab hoert an seiner Grenze auf: %s' % stand(r))
-    w = W([30.0] * 4, 1.5, wp=dict(netz='nie', akku_frei_kwh=2.0, akku_je_kwh=2.0), sp=dict(jetzt_kwh=0.0)); w['stromspeicher'] = [dict(name='a', jetzt_kwh=9.0, min_kwh=0.0, max_kwh=9.0, laden_kw=5.0, entladen_kw=5.0)]; r = loese(w)
-    ck(sum(an(r)) == 1, 'der Haushalt zuerst: aus dem Akku nur, was nach ihm frei ist, ein Lauf statt zwei: %s' % an(r)); w['erzeuger'][0]['akku_voll'] = [0, 2]; r = loese(w); ck(sum(an(r)) == 2 and sum(an(r)[:2]) == 1, '... nach dem naechsten vollen Akku wieder: %s' % an(r))
-    r = loese(W([30.0, 30.0, 30.0], 0.0, sp=dict(jetzt_kwh=0.0, ende_ct=8.0), pv=0.8, wp=dict(stufenlos=0.3, start_ct=1.0, ziel=dict(el_je_kwh=0.02, th_je_kwh=0.05)))); ck(an(r) == [1, 1, 1] and sum(r['netz']) < 1e-6, 'stufenlos: laeuft mit der Sonne mit, auch wenn die Leistung am Speicher haengt: %s %s' % (an(r), rd(r['netz'])))
-    r = loese(W([90.0] * 3, 0.0, wp=dict(muss=[True, True, False], start_ct=1.0))); ck(an(r) == [1, 1, 0], 'ein Lauf, den niemand abbricht: %s' % an(r))
-    r = loese(W([90.0] * 4, [1.0, 1.0, 1.0, 1.0], sp=dict(jetzt_kwh=5.0, weich_kwh=8.0, weich_ct=80.0, fehlt_bis_kwh=2.0), wp=dict(erlaubt=False))); ck(stand(r) == [4, 3, 2, 1] or stand(r) == [4, 3, 2, 2], 'was fehlt, macht den Speicher nicht voller: %s' % stand(r))
-    r = loese(W([30.0, 10.0, 10.0, 30.0], 0.0, sp=dict(jetzt_kwh=0.0, ende_ct=8.0), wp=dict(netz_nie=[False, True, False, False]))); ck(an(r)[1] == 0 and an(r)[2] == 1, 'kein Netz in den gesperrten Stunden: %s' % an(r))
-    r = loese(W([90.0, 10.0, 90.0], 0.0, sp=dict(jetzt_kwh=0.0, max_kwh=5.0, ende_ct=20.0), wp=dict(min_lauf_h=2.0, kurz_ct=3.0, start_ct=1.0))); ck(an(r) == [0, 1, 0], 'voll vor dem Mindestlauf: der Lauf darf enden, wo es einen Preis hat: %s' % an(r))
-    zf = random.Random(9); schlecht = []; geholt = [0.0, 0.0]   # vom bekannten Plan aus: nie teurer als er, und nie besser als die ganze Aufgabe
-    for v in range(12):
-        K = 16; w = W([zf.uniform(5, 45) for _ in range(K)], [zf.uniform(0.5, 2.5) for _ in range(K)], sp=dict(weich_kwh=3.0, weich_ct=2.0), wp=dict(start_ct=8.0, min_lauf_h=2.0, min_pause_h=1.0, ziel=dict(bis_kwh=17.0))); plan = {'an': {'wp': [1 if k % 6 < 2 else 0 for k in range(K)]}}
-        g_ = loese(w); r = loese(w, plan=plan, fenster=dict(breite_h=6.0, vor_h=3.0, je_s=1.0)); f_ = loese(w, plan=plan, fenster=dict(ende_s=0.0))
-        geholt[0] += f_['ct'] - r['ct']; geholt[1] += f_['ct'] - g_['ct']
-        if not (g_['status'] == r['status'] == f_['status'] == 'OK' and an(f_) == plan['an']['wp'] and g_['ct'] - 0.6 <= r['ct'] <= f_['ct'] + 1e-6 and abs(r['start_ct'] - f_['ct']) < 1e-4): schlecht.append((v, g_.get('ct'), r.get('ct'), f_.get('ct')))
-    ck(not schlecht, '12 Zufallsaufgaben vom bekannten Plan aus: nie teurer als er, nie besser als das Optimum: %s' % schlecht[:3])
-    ck(geholt[0] > 0.8 * geholt[1] > 1.0, '... und Stueck fuer Stueck holt er das meiste von dem, was die ganze Aufgabe holt: %.1f von %.1f ct' % tuple(geholt))
-    x_ = Rechner(w, 5.0); vor_ = (list(x_.m.lo), list(x_.m.hi), list(x_.h.getLp().integrality_)); x_.fenster(plan, je_s=1.0); lp_ = x_.h.getLp()
-    ck((x_.m.lo, x_.m.hi, list(lp_.integrality_)) == vor_ and list(lp_.col_lower_) == vor_[0] and list(lp_.col_upper_) == vor_[1], 'nach der Suche in Stuecken ist jede Entscheidung wieder frei wie vorher')
-    a_ = Rechner(w, 60.0); b_ = Rechner(w, 60.0); y_, z_ = (q.fenster(plan, je_s=60.0, arbeit=3, stuecke=2) for q in (a_, b_)); e_ = Rechner(w, 60.0).fenster(plan, je_s=60.0, arbeit=3, stuecke=0)
-    ck(y_['x'] == z_['x'] and y_['stuecke'] == 2 and not y_['uhr'] and e_['ct'] == e_['start_ct'] and e_['stuecke'] == 0, 'nach Arbeit begrenzt: zweimal dieselbe Loesung, und nach zwei Stuecken ist Schluss: %s' % [y_['ct'], z_['ct'], y_['stuecke'], y_['uhr']])
-    ck(Rechner(w, 60.0).fenster(plan, je_s=60.0, ende_s=0.0, arbeit=3, stuecke=2)['uhr'], 'greift die Notbremse, steht es in der Loesung')
-    ck(a_.rechne()['fertig'] == 'Optimal', '... und danach rechnet er wieder ohne Grenze')
-    K = 48; w = W([zf.uniform(5, 45) for _ in range(K)], [zf.uniform(0.5, 2.5) for _ in range(K)], sp=dict(weich_kwh=3.0, weich_ct=2.0), wp=dict(start_ct=8.0, min_lauf_h=2.0, ziel=dict(bis_kwh=17.0))); b_ = Rechner(w, 60.0, luecke_ct=5.0); y_ = b_.rechne(); u_ = b_.h.getRunTime()
-    b_.zeit_s = u_ * 0.9; b_.fest(y_['x']); z_ = b_.rechne(); ck(z_['status'] == 'OK' and z_['ct'] <= y_['ct'] + 0.01, 'hat die Suche ihre Zeit verbraucht (%.2f s), geht das Nachrechnen trotzdem (%.3f s): %s' % (u_, z_['zeit_s'], z_['status']))
-    print('%s SELBSTTEST: %d ok, %d FEHL' % (FASSUNG, n[0], n[1])); return 1 if n[1] else 0
+def __getattr__(name):   # PRUEFTEIL_V1: Selbsttest und Attrappen liegen in pruef/gemeinsam_teil.py und kommen erst, wenn jemand sie braucht
+    if name not in ('selbsttest',):
+        raise AttributeError(name)
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'gemeinsam', name)
 
 
 if __name__ == '__main__':
-    if '--selbsttest' in sys.argv: sys.exit(selbsttest())
+    if '--selbsttest' in sys.argv: sys.exit(__getattr__('selbsttest')())
     print(__doc__); sys.exit(2)

@@ -404,23 +404,6 @@ def modul3(standard, hoch, niedrig, fenster_hoch, fenster_niedrig, quartale=(1, 
     return Z, hin
 
 
-def einspeise_vorschlag(kwp, inbetrieb, smartmeter_seit=None, heute=None):
-    """Vorschlag fuer die Einrichtung (deutsche Hausanlage unter 100 kW mit fester Verguetung), kein Rechtsrat -- der Mensch bestaetigt oder aendert ihn. inbetrieb, smartmeter_seit: date.
-    -> {'grenze_pct', 'einspeise_grenze_kw': Zahl oder None, 'einspeisung_null_negativ': 0/1}. Quellen (23.12.2026): Par. 9 und Par. 100 Abs. 46 EEG (ab 25.02.2025: 60 % bis zum Einbau von
-    Smart Meter und Steuerbox), Par. 51 Abs. 2 EEG (0 ct erst nach dem Jahr, in dem der Smart Meter kam); ab 2027 50 % (EEG 2027, vom Bundesrat am 18.12.2026 gebilligt, Verkuendung
-    und Zustimmung der EU standen noch aus). Ob die Steuerbox eingebaut ist, weiss nur der Mensch: mit Smart Meter schlaegt die App die Grenze weiter vor."""
-    k = _zahl(kwp)
-    if k is None or not 0 < k < 100:
-        raise ValueError('Bitte die Leistung der PV-Anlage in kWp angeben, unter 100')
-    inbetrieb, smartmeter_seit = (x.date() if isinstance(x, _dt.datetime) else x for x in (inbetrieb, smartmeter_seit))
-    if not isinstance(inbetrieb, _dt.date):
-        raise ValueError('Bitte das Datum der Inbetriebnahme angeben')
-    heute = heute or _dt.date.today()
-    pct = None if inbetrieb < _dt.date(2025, 2, 25) else 60 if inbetrieb < _dt.date(2027, 1, 1) else 50
-    null = pct is not None and smartmeter_seit is not None and smartmeter_seit.year < heute.year
-    return {'grenze_pct': pct, 'einspeise_grenze_kw': None if pct is None else round(k * pct / 100.0, 2), 'einspeisung_null_negativ': 1 if null else 0}
-
-
 def _zonen_dazu(erg, jetzt, tz, Z):
     """ZONEN_V1: Tibber-Form -> dieselbe mit Zu- und Abschlaegen (neues Objekt). Wirft ValueError, wenn eine Liste nicht zu ihrem Tag passt: dann gilt kein Preis statt eines falschen."""
     a = dict(erg['attributes'])
@@ -601,182 +584,17 @@ def gegenprobe(norm_zustand, kennwerte=None):
         return None
 
 
-def selbsttest():
-    import json
-    from zoneinfo import ZoneInfo
-    global _UM
-    tz = ZoneInfo('Europe/Berlin')
-    F = {'EUR/kWh': 100.0, '\u20ac/kWh': 100.0, 'ct/kWh': 1.0, 'EUR/MWh': 0.1, 'c/kWh': None}
-
-    def attrappe(w, von, nach):   # nur Faktoren fuer den Test; im Betrieb norm.umrechnen
-        if nach != 'ct/kWh' or F.get(von) is None:
-            raise ValueError('nicht umrechenbar')
-        return w * F[von]
-    alt, _UM = _UM, attrappe
-    ok, fehl = [0], []
-
-    def ck(b, t):
-        if b:
-            ok[0] += 1
-        else:
-            fehl.append(t)
-            print('FEHL ' + t)
-    try:
-        tag = _dt.date(2026, 12, 20)
-        jetzt = _dt.datetime(2026, 12, 20, 13, 7, tzinfo=tz)
-        a0 = _dt.datetime(2026, 12, 20, tzinfo=tz)
-
-        def iso(k, schritt_min=60, sep='T'):
-            return (a0 + _dt.timedelta(minutes=schritt_min * k)).isoformat(sep=sep)
-        # EPEX Spot: Stunden, EUR/kWh, data mit start/end, 48 h
-        ep = {'state': '0.25', 'attributes': {'unit_of_measurement': '\u20ac/kWh', 'data': [
-            {'start_time': iso(i), 'end_time': iso(i + 1), 'price_per_kwh': 0.10 + 0.01 * (i % 24)} for i in range(48)]}}
-        z = aus_zustand(ep, jetzt, tz)
-        A = z['attributes']
-        ck(len(A['heute_viertel']) == 96 and len(A['morgen_viertel']) == 96, 'EPEX Stunden -> 96/96 Viertel')
-        ck(A['heute_viertel'][13 * 4 + 2] == {'t': '13:30', 'ct': 23.0} and z['state'] == '23.0000', 'EPEX 13:30 = 23 ct, jetzt 23 (%s)' % z['state'])
-        ck(A['quelle'] == 'liste:data' and A['raster_min'] == 60 and A['viertel_status'] == 'OK', 'Form/Raster/Status EPEX')
-        # Brutto: (23 + 17) x 1,19
-        zb = aus_zustand(ep, jetzt, tz, {KW_AUFSCHLAG: 17, KW_MWST: 19})
-        ck(abs(float(zb['state']) - 47.6) < 1e-6 and 'brutto' in zb['attributes'], 'Netto -> brutto (23+17)x1,19 = 47,6')
-        bo = dict(ep, attributes=dict(ep['attributes'], data=[dict(x, price_per_kwh=x['price_per_kwh'] - 0.12) for x in ep['attributes']['data']]))
-        zbo = aus_zustand(bo, jetzt, tz)
-        ck(gegenprobe(zbo) is not None and gegenprobe(zbo, {KW_AUFSCHLAG: 17}) is None and gegenprobe(z) is None,
-           'Gegenprobe fragt bei Boersenpreis (9,5 ct), nicht mit Aufschlag, nicht bei 21,5 ct')
-        # ENTSO-E: str(datetime) mit Leerzeichen, EUR/MWh, prices_today + prices_tomorrow, Viertel
-        en = {'state': '100', 'attributes': {'unit_of_measurement': 'EUR/MWh',
-              'prices_today': [{'time': iso(i, 15, ' '), 'price': 100.0 + i} for i in range(96)],
-              'prices_tomorrow': [{'time': iso(96 + i, 15, ' '), 'price': 50.0} for i in range(96)]}}
-        ze = aus_zustand(en, jetzt, tz)
-        ck(ze['attributes']['heute_viertel'][52] == {'t': '13:00', 'ct': 15.2} and ze['attributes']['raster_min'] == 15, 'ENTSO-E MWh -> ct, Viertel 13:00 = 15,2')
-        ck(ze['attributes']['morgen_viertel'][0]['ct'] == 5.0, 'ENTSO-E morgen')
-        enl = dict(en, attributes=dict(en['attributes'], prices_today=[x for i, x in enumerate(en['attributes']['prices_today']) if i != 60]))
-        zel = aus_zustand(enl, jetzt, tz)
-        ck(zel['state'] == 'unavailable' and 'kommende' in zel['attributes']['grund'],
-           'ENTSO-E ohne Ende, Viertel 15:00 fehlt -> Luecke bleibt (nicht mit 14:45 gefuellt)')
-        for w_, wie in ((None, True), ('', True), ('unknown', True), (float('nan'), True), ('kaputt', False)):   # PREIS_LEER_V1: morgen gelistet, aber noch leer -> heute gilt; Text statt Zahl bleibt fremde Form
-            zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_tomorrow=[dict(x, price=w_) for x in en['attributes']['prices_tomorrow']])), jetzt, tz)
-            ck((zl['state'] == ze['state'] and 'morgen_viertel' not in zl['attributes']) == wie and (zl['state'] == 'unavailable') != wie, 'morgen %r (%s)' % (w_, zl['state']))
-        zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_today=[dict(x, price=None) if i == 60 else x for i, x in enumerate(en['attributes']['prices_today'])])), jetzt, tz)
-        ck(zl['state'] == 'unavailable' and 'kommende' in zl['attributes']['grund'], 'ein leeres Viertel heute bleibt eine Luecke, nie der Wert davor')
-        zl = aus_zustand(dict(en, attributes=dict(en['attributes'], prices_today=[dict(x, price=None) if i % 2 else x for i, x in enumerate(en['attributes']['prices_today'])])), jetzt, tz)
-        ck(zl['state'] == 'unavailable' and intervalle(dict(en, attributes={'unit_of_measurement': 'EUR/MWh', 'prices_today': [dict(x, price=None) if i % 2 else x for i, x in enumerate(en['attributes']['prices_today'])]}), tz)['raster_min'] == 15,
-           'jedes zweite Viertel leer: das Raster bleibt 15 min, nichts wird gefuellt')
-        ck(intervalle(dict(en, attributes={'unit_of_measurement': 'EUR/MWh', 'prices_today': [dict(x, price=None) for x in en['attributes']['prices_today']]}), tz)['form'] is None, 'nur leere Preise: keine Reihe')
-        # Nordpool HACS: raw_today/raw_tomorrow start/end/value, price_in_cents
-        npl = {'state': '20', 'attributes': {'price_in_cents': True, 'unit': 'c/kWh',
-               'raw_today': [{'start': iso(i), 'end': iso(i + 1), 'value': 20.0} for i in range(24)], 'raw_tomorrow': []}}
-        zn = aus_zustand(npl, jetzt, tz)
-        zm = aus_zustand(dict(npl, attributes=dict(npl['attributes'], unit='MWh')), jetzt, tz)
-        ck(zm['state'] == 'unavailable', 'Nordpool HACS Cent je MWh -> nicht still als ct/kWh (%s)' % zm['state'])
-        ck(zn['state'] == '20.0000' and 'morgen_viertel' not in zn['attributes'] and 'morgen noch offen' in zn['attributes']['viertel_status'],
-           'Nordpool HACS in Cent, morgen leer -> kein morgen_viertel')
-        # ha-evcc rates (komprimiert), Viertel ab jetzt-Viertel (Vergangenes fehlt) -> ergaenzt
-        q_jetzt = _dt.datetime(2026, 12, 20, 13, 0, tzinfo=tz)
-        rates = {'start_utc': q_jetzt.astimezone(_dt.timezone.utc).isoformat(), 'deltas_in_minutes': [15] * 199, 'values': [0.3] * 200}
-        zr = aus_zustand({'state': '0.3', 'attributes': {'unit_of_measurement': 'EUR/kWh', 'rates': rates}}, jetzt, tz)
-        ck(zr['state'] == '30.0000' and '52 vergangene Viertel ergaenzt' in zr['attributes']['viertel_status'], 'evcc rates, Vergangenes ergaenzt (%s)' % zr['attributes'].get('viertel_status'))
-        # Aktions-Spiegel der Integration: reihe [[start, ende, wert]], 5-min-Raster -> gemittelt
-        rh = [[iso(i, 5), iso(i + 1, 5), 0.20 if i % 3 else 0.50] for i in range(288)]
-        zh = aus_zustand({'state': '0.2', 'attributes': {'reihe': rh, 'reihe_einheit': 'EUR/kWh'}}, jetzt, tz)
-        ck(abs(zh['attributes']['heute_viertel'][0]['ct'] - 30.0) < 1e-9, '5-min-Raster gemittelt: (50+20+20)/3 = 30')
-        rh2 = [x for i, x in enumerate(rh) if i != 14 * 12 + 1]   # ein 5-min-Stueck um 14:05 fehlt -> Viertel 14:00 nicht ganz
-        zh2 = aus_zustand({'state': '0.2', 'attributes': {'reihe': rh2, 'reihe_einheit': 'EUR/kWh'}}, jetzt, tz)
-        ck(zh2['state'] == 'unavailable', 'Viertel nur teils ueberdeckt -> fehlt (kommend: unavailable)')
-        # Schnittstelle REIHE_V1 (norm.py): normiert(zustaende, form, eintrag, ...) und pruefe_form
-        E_ = {'gruppe': 'rolle', 'einheit': 'ct/kWh'}
-        fo = {'reihe': 'preis', 'quelle': 'sensor.epex', 'aufschlag_ct_kwh': 17, 'mwst_pct': 19}
-        ck(pruefe_form('preis.tibber', fo, E_) == [], 'pruefe_form gut')
-        ck(len(pruefe_form('preis.tibber', {'reihe': 'preis', 'summe': ['a.b', 'c.d'], 'mwst_pct': 40}, E_)) == 4, 'pruefe_form: summe, MwSt zu hoch, ohne Aufschlag, ohne quelle')
-        zf = normiert({'sensor.epex': ep}, fo, E_, jetzt, tz, None)
-        ck(abs(float(zf['state']) - 47.6) < 1e-6, 'normiert ueber die Form: Aufschlag und MwSt aus der Form')
-        ck(normiert({'sensor.epex': {'state': '1', 'attributes': {'data': ep['attributes']['data']}}}, dict(fo, einheit='EUR/kWh'), E_, jetzt, tz)['state'] != 'unavailable',
-           'einheit in der Form ersetzt die fehlende Einheit')
-        # Tibber-Form unveraendert
-        tb = {'state': '28.1', 'attributes': {'heute_viertel': [{'t': '00:00', 'ct': 28.1}], 'viertel_abruf': 'x'}}
-        ck(aus_zustand(tb, jetzt, tz)['attributes']['heute_viertel'] == tb['attributes']['heute_viertel'], 'Tibber-Form durchgereicht')
-        # Umstelltag Maerz: 92 Viertel
-        a3 = _dt.datetime(2026, 3, 29, tzinfo=tz)
-        u3 = {'state': '1', 'attributes': {'unit_of_measurement': 'ct/kWh', 'data': [
-            {'start_time': (a3.astimezone(_dt.timezone.utc) + _dt.timedelta(hours=i)).isoformat(), 'price_per_kwh': 25.0} for i in range(30)]}}
-        z3 = aus_zustand(u3, _dt.datetime(2026, 3, 29, 12, 0, tzinfo=tz), tz)
-        ck(len(z3['attributes']['heute_viertel']) == 92, 'Umstelltag 92 Viertel')
-        # Gegenproben, die beissen muessen
-        ck(aus_zustand({'state': '1', 'attributes': {'data': ep['attributes']['data']}}, jetzt, tz)['state'] == 'unavailable', 'ohne Einheit -> unavailable')
-        ck(aus_zustand({'state': '1', 'attributes': {'unit_of_measurement': 'kWh/EUR', 'data': ep['attributes']['data']}}, jetzt, tz)['state'] == 'unavailable',
-           'fremde Einheit -> unavailable')
-        luecke = dict(ep, attributes=dict(ep['attributes'], data=[x for i, x in enumerate(ep['attributes']['data']) if i != 15]))
-        zl = aus_zustand(luecke, jetzt, tz)
-        ck(zl['state'] == 'unavailable' and 'kommende' in zl['attributes']['grund'], 'Luecke 15 Uhr (kommend) -> unavailable')
-        luecke2 = dict(ep, attributes=dict(ep['attributes'], data=[x for i, x in enumerate(ep['attributes']['data']) if i != 30]))
-        ck('morgen_viertel' not in aus_zustand(luecke2, jetzt, tz)['attributes'], 'Luecke morgen -> kein morgen_viertel')
-        ck(aus_zustand({'state': 'unavailable', 'attributes': ep['attributes']}, jetzt, tz)['state'] == 'unavailable', 'tote Entity -> unavailable')
-        ck(aus_zustand(None, jetzt, tz)['state'] == 'unavailable' and aus_zustand({'state': '1', 'attributes': {}}, jetzt, tz)['state'] == 'unavailable', 'nichts -> unavailable')
-        kap = dict(ep, attributes=dict(ep['attributes'], data=ep['attributes']['data'][:5] + [{'start_time': 'x', 'price_per_kwh': 1}]))
-        ck(aus_zustand(kap, jetzt, tz)['state'] == 'unavailable', 'kaputter Eintrag -> unavailable')
-        ck(aus_zustand({'state': '1', 'attributes': {'unit_of_measurement': 'EUR/kWh', 'rates': dict(rates, deltas_in_minutes=[15] * 10)}}, jetzt, tz)['state']
-           == 'unavailable', 'rates mit falscher Laenge -> unavailable')
-        K_ = kandidaten({'sensor.epex': ep, 'sensor.npl': npl, 'sensor.tib': {'state': '28', 'attributes': {'heute_viertel': [{'t': '00:00', 'ct': 28}]}},
-                         'sensor.leer': {'state': '1', 'attributes': {}}, 'sensor.es_norm_preis_tibber': ep}, jetzt, tz)
-        ck([c['entity'] for c in K_] == ['sensor.tib', 'sensor.epex', 'sensor.npl'] and K_[1]['normierung'] == {'reihe': 'preis', 'quelle': 'sensor.epex'}
-           and K_[0]['normierung'] is None and K_[1]['morgen'] and not K_[2]['morgen'], 'Kandidaten: Tibber-Form zuerst, dann mit morgen, Norm-Entities nie')
-        json.dumps(z)
-        # ZONEN_V1: Modul 3 wie E.DIS 2027 (Hoch 10,12, Standard 6,52, Niedrig 0,65 ct brutto; die Lage der Fenster ist hier ein Beispiel)
-        Z3 = [{'von': '16:45', 'bis': '20:15', 'ct': 3.6, 'quartale': [1, 4]}, {'von': '23:45', 'bis': '4:45', 'ct': -5.87, 'quartale': [1, 4]}]
-        ct = lambda e, h, m=0, k='heute_viertel': e['attributes'][k][h * 4 + m // 15]['ct']   # noqa: E731
-        zo = aus_zustand(ep, jetzt, tz, {KW_ZONEN: Z3})
-        ck([ct(zo, *x) for x in ((16, 30), (16, 45), (20, 0), (20, 15), (23, 30), (23, 45), (4, 30), (4, 45))] == [26.0, 29.6, 33.6, 30.0, 33.0, 27.13, 8.13, 14.0] and ct(zo, 0, 0, 'morgen_viertel') == 4.13
-           and zo['state'] == '23.0000' and zo['attributes'][KW_ZONEN] == Z3, 'Fenster auf Viertel genau, ueber Mitternacht, morgen auch (%s)' % zo['state'])
-        ck(aus_zustand(ep, jetzt.replace(hour=17), tz, {KW_ZONEN: Z3})['state'] == '30.6000' and ct(aus_zustand(ep, jetzt, tz, {KW_AUFSCHLAG: 17, KW_MWST: 19, KW_ZONEN: Z3}), 17) == round(44 * 1.19 + 3.6, 4),
-           'der Preis jetzt mit Fenster; die Fenster sind brutto, nach Aufschlag und Mehrwertsteuer')
-        tv = {'state': '30', 'attributes': {'heute_viertel': [{'t': 'x', 'ct': 30.0}] * 96, 'heute': [{'h': 0, 'ct': 30}], 'viertel_abruf': jetzt.isoformat()}}
-        tz_ = aus_zustand(tv, jetzt.replace(hour=18), tz, {KW_ZONEN: Z3})
-        ck(tz_['state'] == '33.6000' and ct(tz_, 3) == 24.13 and 'heute' not in tz_['attributes'] and tv['attributes']['heute_viertel'][72]['ct'] == 30.0, 'auch auf die Tibber-Form, das Original bleibt')
-        ck(aus_zustand({'state': '1', 'attributes': dict(tv['attributes'], heute_viertel=[{'t': 'x', 'ct': 30.0}] * 95)}, jetzt, tz, {KW_ZONEN: Z3})['state'] == 'unavailable'
-           and aus_zustand({'state': '1', 'attributes': dict(tv['attributes'], viertel_abruf=None)}, jetzt, tz, {KW_ZONEN: Z3})['state'] == 'unavailable', 'Liste passt nicht zum Tag -> kein Preis, nie ein falscher')
-        ff = {'reihe': 'preis', 'quelle': FEST_EID, KW_FEST: 32, KW_ZONEN: Z3}
-        for t_, n_, w_ in ((_dt.datetime(2026, 7, 1, 18, tzinfo=tz), 96, '32.0000'), (_dt.datetime(2026, 3, 29, 18, tzinfo=tz), 92, '35.6000'), (_dt.datetime(2026, 10, 25, 3, tzinfo=tz), 100, '26.1300')):
-            x_ = normiert({}, ff, E_, t_, tz)
-            ck(x_['state'] == w_ and len(x_['attributes']['heute_viertel']) == n_ and x_['attributes']['heute_viertel'][-1] == {'t': '23:45', 'ct': 32.0 if n_ == 96 else 26.13},
-               'fester Preis mit Fenstern, Quartal und Umstelltag %s (%s)' % (t_.date(), x_['state']))
-        we = aus_zustand(ep, jetzt, tz, {KW_ZONEN: [{'von': '00:00', 'bis': '24:00', 'ct': -5, 'tage': [5, 6]}]})   # 20.12.2026 ist ein Sonntag
-        ck(ct(we, 0) == 5.0 and ct(we, 0, 0, 'morgen_viertel') == 10.0, 'nur am Wochenende')
-        ck(pruefe_form('preis.tibber', ff, E_) == [] and pruefe_form('preis.tibber', dict(fo, zonen=Z3), E_) == [], 'pruefe_form: Fenster gut')
-        for b_ in ([], 'x', [{}], [dict(Z3[0], von='16:50')], [dict(Z3[0], bis='16:45')], [dict(Z3[0], bis='25:00')], [dict(Z3[0], von='24:00')], [dict(Z3[0], ct='3')], [dict(Z3[0], ct=float('nan'))], [dict(Z3[0], x=1)],
-                   [dict(Z3[0], quartale=[])], [dict(Z3[0], quartale=[0])], [dict(Z3[0], quartale=[True])], [dict(Z3[0], tage=[7])], [Z3[0], {'von': '20:00', 'bis': '21:00', 'ct': 1}], [Z3[0]] * 25):
-            ck(pruefe_form('preis.tibber', dict(fo, zonen=b_), E_) != [] and aus_zustand(ep, jetzt, tz, {KW_ZONEN: b_})['state'] == 'unavailable', 'kaputte Fenster %r' % (b_,))
-        zs_ = {'state': '30.0', 'attributes': {'heute_viertel': [30.0] * 96, 'morgen_viertel': [], 'viertel_abruf': (jetzt - _dt.timedelta(days=2)).isoformat(), 'viertel_status': 'OK', 'unit_of_measurement': ZIEL}}
-        zg_ = [{'von': '00:00', 'bis': '24:00', 'ct': 3.5}]
-        ck(aus_zustand(zs_, jetzt, tz, {KW_ZONEN: zg_})['state'] == '33.5000', 'Quelle steht still: der Preis jetzt traegt den Zuschlag trotzdem (%s)' % aus_zustand(zs_, jetzt, tz, {KW_ZONEN: zg_})['state'])
-        ck(fenster_text('von 22 bis 6 Uhr') == [('22:00', '06:00')] and fenster_text('16\u201420') == [('16:00', '20:00')], 'Fenster wie gesprochen')
-        for f_ in (lambda: modul3(8, 12, 2, '16-20', '1-5', None), lambda: modul3(8, 12, 2, '16-20', '1-5', [5]), lambda: einspeise_vorschlag(10, None)):
-            try:
-                f_(); gut_ = False
-            except ValueError as x_:
-                gut_ = str(x_).startswith('Bitte')
-            ck(gut_, 'Fehlerhafte Angabe: ein Satz fuer den Menschen')
-        ck(zonen_fehler([Z3[0], dict(Z3[0], quartale=[2, 3], ct=1)]) == [], 'dieselbe Uhrzeit in anderen Quartalen ist keine Ueberschneidung')
-        for b_ in ({KW_FEST: None}, {KW_FEST: 0.32}, {KW_FEST: '32'}, {'quelle': 'sensor.x'}, {KW_AUFSCHLAG: 3}):
-            ck(pruefe_form('preis.tibber', dict(ff, **b_), E_) != [], 'fester Preis falsch %r' % (b_,))
-        D_ = _dt.date
-        ck([tuple(einspeise_vorschlag(10, *x).values()) for x in ((D_(2024, 5, 1), D_(2025, 1, 1), D_(2026, 12, 23)), (D_(2025, 2, 25), None, D_(2026, 12, 23)), (D_(2025, 6, 1), D_(2026, 3, 1), D_(2026, 12, 23)),
-            (D_(2025, 6, 1), D_(2026, 3, 1), D_(2027, 1, 1)), (D_(2027, 1, 1), None, D_(2027, 2, 1)))] == [(None, None, 0), (60, 6.0, 0), (60, 6.0, 0), (60, 6.0, 1), (50, 5.0, 0)], 'Vorschlag Einspeisung je Jahrgang')
-        ck(modul3(6.52, 10.12, 0.65, '16:45 - 20:15', '23:45 bis 4:45', [1, 4]) == ([dict(Z3[0]), dict(Z3[1], bis='04:45')], []), 'modul3 wie im Preisblatt')
-        ck(fenster_text('6-8 Uhr; 17.30\u201319 und 23 Uhr bis 24:00') == [('06:00', '08:00'), ('17:30', '19:00'), ('23:00', '24:00')] and fenster_text('') == [], 'Schreibweisen der Fenster')
-        ck([len(modul3(*x)[1]) for x in ((6, 13, 2, '16-20', '1-5'), (6, 9, 3, '16-20', '1-5'), (6, 9, 2, '16-17', '1-5'), (6, 9, 2, '16-20', '1-5', [1]), (6, 9, 2, '16-20', '1-5'))] == [1, 1, 1, 1, 0], 'weiche Hinweise')
-        for x_ in ((6, 5, 2, '16-20', ''), (6, 9, 7, '16-20', ''), (6, 9, 2, '', ''), (6, 9, 2, '16-20', '19-21'), (6, 9, 2, '16:50-20', ''), (6, 9, 2, 'abends', ''), (6, None, 2, '16-20', ''), (0, 9, 0, '16-20', '')):
-            try:
-                modul3(*x_)
-                ck(False, 'modul3 nimmt %r' % (x_,))
-            except ValueError as e_:
-                ck(len(str(e_)) > 20, 'modul3 sagt, was falsch ist')
-        ck(pruefe_form('preis.tibber', {k: v for k, v in ff.items() if k != KW_ZONEN}, E_) != [], 'fester Preis ohne Fenster gehoert in den Kennwert')
-    finally:
-        _UM = alt
-    print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
-    return 0 if not fehl else 1
+def __getattr__(name):   # PRUEFTEIL_V1: Selbsttest und Attrappen liegen in pruef/preis_quelle_teil.py und kommen erst, wenn jemand sie braucht
+    if name not in ('selbsttest',):
+        raise AttributeError(name)
+    import os
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'preis_quelle', name)
 
 
 if __name__ == '__main__':
     import sys
-    sys.exit(selbsttest() if '--selbsttest' in sys.argv else 2)
+    sys.exit(__getattr__('selbsttest')() if '--selbsttest' in sys.argv else 2)

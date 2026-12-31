@@ -427,6 +427,20 @@ def rahmen_wartet(s, t, jetzt):
     return {'probe': 'schaltet nicht: ' + g, 'steht': True}
 
 
+def haelt_fremd(s, jetzt):
+    """ZWEI_KLAR_V1: Die Automatik ist eingeschaltet, die App haelt sich aber zurueck, weil ein anderes Programm dasselbe Geraet stellt -> {'probe': Satz, 'steht': True}, sonst {}.
+    Dieselben Meldungen wie basis/baender.py _kanal; eine alte Rueckmeldung sagt nichts. Rein."""
+    k = _d(s.get('kanal'))
+    st, t = str(k.get('status') or ''), sa.zeit(k.get('stand'))
+    if t is None or (jetzt - t).total_seconds() > RAHMEN_WARTET_S:
+        return {}
+    if 'zweiter Schreiber: evcc' in st:
+        return {'probe': 'schaltet nicht: evcc steuert dieses Ger\u00e4t auch selbst', 'steht': True}
+    if 'STOPP' in st and 'zweiter Schreiber' in st or 'FREMD: HA-Regel' in st and 'steht auf on' in st:   # treiber_geraet nimmt bei einer fremden Regel das STOPP davor weg
+        return {'probe': 'schaltet nicht: Ein anderes Programm verstellt dieses Ger\u00e4t', 'steht': True}
+    return {}
+
+
 def geraete_wahl(zustand, standort, jetzt=None):
     """zustand (GET zustand) + standort (GET standort) -> [{stellweg, id, name, quelle, scharf, steller, profil, zahl, test, block}] in der Reihenfolge
     des Zustands. quelle: das Feld des Motors, sonst app, wenn die id im Overlay steht, sonst basis. block: der Block GERAET aus dem Overlay (nur app)."""
@@ -475,6 +489,9 @@ def geraete_wahl(zustand, standort, jetzt=None):
             x['test'], x['ansehen'] = sa.wort(e_), sa.wort(e_) != 'keiner'
         elif x.get('test') == 'laeuft':
             x['ansehen'] = True
+    for x in out:   # ZWEI_KLAR_V1: sonst stuende auf der Startseite der Einrichtung "an, schaltet nach Plan", waehrend Kachel und Meldung das Gegenteil sagen
+        if x['scharf'] and not x.get('steht') and x.get('test') != 'laeuft':
+            x.update(haelt_fremd(_d(S.get(x['stellweg'])), jetzt or dt_util.now()))
     return out
 
 

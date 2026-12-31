@@ -1,10 +1,9 @@
 // Energiesteuerung -- Karten "Gro\u00dfer Verbrauch geplant" und "Kein Holz bis" (VORHABEN_V1 28.12.2026; Nutzer 28.12.: "Ja, fuer jedes Haus").
-// Teile der Seite wie urlaub.js: new Verbrauch/HolzPause({ort, unter, huelle, senden, neu}). daten(d) nimmt den Teil aus energiesteuerung/vorhaben, plan(p) den Plan der Seite
+// Teile der Seite wie urlaub.js: new Verbrauch/HolzPause({ort, unter, huelle, Zeitfeld, senden, neu}). daten(d) nimmt den Teil aus energiesteuerung/vorhaben, plan(p) den Plan der Seite
 // (Felder verbrauch, holzpause); senden(...) -> {ok, grund}; neu() laedt danach nach. Ruft HA nie selbst, setzt nur Text. Die Felder sind reine Eingabe: was gilt, steht als
 // Liste darueber, darum schreibt hier nie jemand in ein Feld, in dem gerade getippt wird (UHRZEIT_TIPPEN_V1). Reines ASCII: Umlaute als \u-Escapes.
 
 export const VERSION = "VORHABEN_V1";
-const WEIT = "9999-12-31T23:59";
 const PLAN_H = 48;   // so weit reicht der Plan der App
 
 function el(tag, klasse, text) {
@@ -54,17 +53,14 @@ class Karte {
   _lange() { return Date.now() - this._seit > 20 * 60000; }
 
   _zeitfeld(text, rolle) {
-    const l = el("label", "vh-feld"), i = el("input", "");
-    i.type = "datetime-local"; i.step = "900"; i.max = WEIT; i.setAttribute("data-rolle", rolle);
-    l.append(el("span", "", text), i);
-    return [l, i];
+    const f = new this._o.Zeitfeld(text, rolle);   // ZEITFELD_V1
+    return [f.ort, f];
   }
   _knopf(text, rolle, los, haupt) {
     const b = el("button", haupt ? "vh-haupt" : "", text);
     b.type = "button"; b.setAttribute("data-rolle", rolle); b.addEventListener("click", los);
     return b;
   }
-  _halb(i) { return i.validity.badInput || (!!i.value && !(+i.value.slice(0, 4) >= 2000)); }
   _rahmen() {
     this._w = el("div", "vh"); this._meldung = el("div", "vh-meldung", ""); this._meldung.setAttribute("role", "alert");
     this._w.append(this._stil());
@@ -113,7 +109,7 @@ export class Verbrauch extends Karte {
       this._liste, z, el("p", "vh-klein", "Zum Sch\u00e4tzen: Backofen 2 bis 3 kW, Auto an der Steckdose 2 kW, Sauna 6 bis 9 kW, Auto an der Wallbox meist 11 kW."), this._meldung, k);
   }
   _eintragen() {
-    if (this._halb(this._ab) || this._halb(this._bis) || !this._ab.value || !this._bis.value) { this._meldung.textContent = "Bitte Beginn und Ende vollst\u00e4ndig eintragen."; return; }
+    if (this._ab.halb || this._bis.halb || !this._ab.value || !this._bis.value) { this._meldung.textContent = "Bitte Beginn und Ende vollst\u00e4ndig eintragen."; return; }
     const t = this._kw.value.trim().replace(/\s*kw$/i, "").replace(",", ".");
     if (!/^\d+(\.\d+)?$/.test(t)) { this._meldung.textContent = "Bitte die Leistung als Zahl eintragen, zum Beispiel 3,5."; return; }
     this._los(() => this._o.senden({ ab: this._ab.value, bis: this._bis.value, kw: +t }), () => { this._ab.value = this._bis.value = this._kw.value = ""; });
@@ -142,7 +138,7 @@ export class HolzPause extends Karte {
     let a;
     [a, this._bis] = this._zeitfeld("Kein Holz bis", "holz-bis");
     this._speichern = this._knopf("Speichern", "holz-speichern", () => {
-      if (this._halb(this._bis) || !this._bis.value) { this._meldung.textContent = "Bitte Tag und Uhrzeit vollst\u00e4ndig eintragen."; return; }
+      if (this._bis.halb || !this._bis.value) { this._meldung.textContent = "Bitte Tag und Uhrzeit vollst\u00e4ndig eintragen."; return; }
       this._los(() => this._o.senden(this._bis.value), () => { this._bis.value = ""; });
     }, true);
     this._weg = this._knopf("Ab sofort wieder Holz", "holz-loeschen", () => this._los(() => this._o.senden(null), () => {}));

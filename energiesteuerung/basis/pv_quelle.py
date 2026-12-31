@@ -541,162 +541,17 @@ def vorschlag(K, gruppen=None):
     return v
 
 
-def selbsttest():
-    from zoneinfo import ZoneInfo
-    global _UM
-    tz = ZoneInfo('Europe/Berlin')
-    alt, _UM = _UM, (lambda w, v, n: w * 1000.0 if (v, n) == ('kW', 'W') else (_ for _ in ()).throw(ValueError('x')))
-    ok, fehl = [0], []
-
-    def ck(b, t):
-        if b:
-            ok[0] += 1
-        else:
-            fehl.append(t)
-            print('FEHL ' + t)
-    try:
-        a0 = _dt.datetime(2026, 12, 20, tzinfo=tz)
-        u0 = a0.astimezone(_dt.timezone.utc)
-        jetzt = _dt.datetime(2026, 12, 20, 12, 30, tzinfo=tz)
-
-        def iso(m):
-            return (u0 + _dt.timedelta(minutes=m)).astimezone(tz).isoformat()
-        sonne = lambda h: 1000.0 if 9 <= (h % 24) < 15 else 0.0   # 6 h zu 1000 W je Tag = 6 kWh
-        # Open-Meteo Solar: wh_period je Tag-Sensor; zwei Tage als zwei Entities
-        om_h = {'state': '6.0', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(24)}, 'watts': {iso(0): 0}}}
-        om_m = {'state': '6.0', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(24, 48)}}}
-        Z = {'sensor.om_h': om_h, 'sensor.om_m': om_m}
-        E_ = {'gruppe': 'rolle', 'einheit': 'kWh'}
-        r = normiert(Z, {'reihe': 'pv', 'summe': ['sensor.om_h', 'sensor.om_m']}, E_, jetzt, tz)
-        ck(r['state'] == '6.000' and r['attributes']['tage'] == {'2026-12-20': 6.0, '2026-12-21': 6.0} and r['attributes']['horizont_tage'] == 2,
-           'Open-Meteo zwei Tage: heute 6 kWh, Tage (%s)' % r['attributes'].get('tage'))
-        rest = normiert(Z, {'reihe': 'pv_tag', 'summe': ['sensor.om_h', 'sensor.om_m'], 'tag': 'rest'}, E_, jetzt, tz)
-        ck(rest['state'] == '2.500', 'Rest ab 12:30 = 2,5 kWh (%s)' % rest['state'])
-        ck(normiert(Z, {'reihe': 'pv_tag', 'summe': ['sensor.om_h', 'sensor.om_m'], 'tag': 'morgen'}, E_, jetzt, tz)['state'] == '6.000', 'morgen 6 kWh')
-        ue = normiert(Z, {'reihe': 'pv_tag', 'summe': ['sensor.om_h', 'sensor.om_m'], 'tag': 'uebermorgen'}, E_, jetzt, tz)
-        ck(ue['state'] == 'unavailable' and 'deckt' in ue['attributes']['grund'], 'uebermorgen nicht gedeckt -> unavailable')
-        # Solcast: detailedForecast 30 min in kW (1 kW = 500 Wh je halbe Stunde)
-        sc = {'state': '6', 'attributes': {'detailedForecast': [{'period_start': iso(30 * i), 'pv_estimate': sonne(i // 2) / 1000.0,
-                                                                  'pv_estimate10': 0.1} for i in range(48)]}}
-        k_ = kurve(sc, tz)
-        ck(k_['form'] == 'detailedForecast' and abs(kwh(k_['wh'], *tag_grenzen(a0.date(), tz)) - 6.0) < 1e-9, 'Solcast 30 min kW -> 6 kWh')
-        sh = {'state': '6', 'attributes': {'detailedHourly': [{'period_start': iso(60 * h), 'pv_estimate': sonne(h) / 1000.0} for h in range(24)],
-                                           'detailedForecast': [{'period_start': iso(0), 'pv_estimate': 99.0}]}}
-        ck(kurve(sh, tz)['form'] == 'detailedHourly' and abs(sum(kurve(sh, tz)['wh'].values()) - 6000.0) < 1e-6, 'Solcast detailedHourly vor detailedForecast')
-        # ha-evcc timeseries: Punkte W, 15 min, Trapez (Flanken je halbes Viertel)
-        pts = [sonne((i * 15) // 60) for i in range(96)]
-        ev = {'state': '1', 'attributes': {'timeseries': {'start_utc': u0.isoformat(), 'deltas_in_minutes': [15] * 95, 'values': pts}}}
-        ab_ = {'state': '1', 'attributes': {'reihe': [[iso(15 * i), 1000.0 if i < 60 else 0.0] for i in range(50, 96)]}}   # evcc: beginnt erst um 12:30
-        ka = kurve(ab_, tz)
-        ck(abs((tag_kwh(ka['wh'], 'rest', jetzt, tz, ka['deckung'])[0] or 0) - 2.375) < 1e-6, 'Rest, Kurve beginnt um 12:30: die angebrochene Stunde zaehlt ganz (%s)' % (tag_kwh(ka['wh'], 'rest', jetzt, tz, ka['deckung']),))
-        ke = kurve(ev, tz)
-        ck(ke['form'] == 'timeseries' and abs(kwh(ke['wh'], *tag_grenzen(a0.date(), tz)) - 6.0) < 0.01, 'evcc timeseries Trapez 6,0 kWh (%s)' % (ke.get('wh') and kwh(ke['wh'], *tag_grenzen(a0.date(), tz))))
-        # App-Overlay reihe [[iso, W]]
-        ra = {'state': '6', 'attributes': {'reihe': [[iso(15 * i), pts[i]] for i in range(96)]}}
-        ck(kurve(ra, tz)['form'] == 'reihe', 'App-Overlay reihe')
-        # 15-min-Wh nur, wenn wh_period fehlt
-        q15 = {'state': '6', 'attributes': {'wh_period_15m': {iso(15 * i): sonne((15 * i) // 60) / 4.0 for i in range(96)}}}
-        ck(abs(sum(kurve(q15, tz)['wh'].values()) - 6000.0) < 1e-6 and len(kurve(q15, tz)['wh']) == 24, 'wh_period_15m -> Stunden')
-        # Umstelltag Oktober (25 Stunden)
-        a10 = _dt.datetime(2026, 10, 25, tzinfo=tz).astimezone(_dt.timezone.utc)
-        o = {'state': '1', 'attributes': {'wh_period': {(a10 + _dt.timedelta(hours=h)).isoformat(): 100.0 for h in range(25)}}}
-        ck(normiert({'s.o': o}, {'reihe': 'pv', 'quelle': 's.o'}, E_, _dt.datetime(2026, 10, 25, 12, tzinfo=tz), tz)['state'] == '2.500', 'Umstelltag 25 h')
-        # Gegenproben
-        ck(kurve({'state': 'unavailable', 'attributes': om_h['attributes']}, tz)['form'] is None, 'tote Entity -> keine Kurve')
-        ck(kurve({'state': '1', 'attributes': {'wh_period': {'x': 1, iso(0): 2}}}, tz)['form'] is None, 'kaputter Zeitstempel -> keine Kurve')
-        ck(kurve({'state': '1', 'attributes': {'friendly_name': 'x'}}, tz)['form'] is None, 'ohne Kurve -> keine')
-        ck(normiert({'sensor.om_h': om_h}, {'reihe': 'pv', 'summe': ['sensor.om_h', 'sensor.fehlt']}, E_, jetzt, tz)['state'] == 'unavailable',
-           'Summe mit fehlender Entity -> unavailable (kein Teil-Ergebnis)')
-        spaet = {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(10, 24)}}}
-        ck(normiert({'s': spaet}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'heute'}, E_, jetzt, tz)['state'] == 'unavailable', 'heute ab 10 Uhr -> nicht gedeckt')
-        ck(normiert({'s': spaet}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'rest'}, E_, jetzt, tz)['state'] == '2.500', 'rest ab jetzt gedeckt')
-        K_ = kandidaten({'sensor.om_today': om_h, 'sensor.om_tomorrow': om_m, 'sensor.sc': sc, 'sensor.leer': {'state': '1', 'attributes': {}}}, jetzt, tz)
-        ck([c['entity'] for c in K_] == ['sensor.om_today', 'sensor.om_tomorrow', 'sensor.sc'] and K_[2]['horizont_tage'] == 1, 'Kandidaten mit Kurve, Horizont')
-        V_ = vorschlag(K_)
-        ck(V_['pv.prognose_kurve'] == {'summe': ['sensor.om_today', 'sensor.om_tomorrow'], 'reihe': 'pv'} and V_['pv.prognose_rest_kwh']['tag'] == 'rest',
-           'Vorschlag: Open-Meteo-Tage zusammen (2 Tage schlaegt Solcast mit 1)')
-        ck(vorschlag([]) == {}, 'kein Kandidat -> kein Vorschlag')
-        # DECKUNG_V1: Luecke mitten am Tag ist nie 0 Wh
-        lm = {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(48) if h != 12}}}
-        rl = kurve(lm, tz)
-        ck(normiert({'s': lm}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'heute'}, E_, jetzt, tz)['state'] == 'unavailable'
-           and normiert({'s': lm}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'morgen'}, E_, jetzt, tz)['state'] == '6.000',
-           'Luecke 12 Uhr: heute unavailable, morgen 6 kWh')
-        ck(ganze_tage(rl, _dt.datetime(2026, 12, 20, 6, tzinfo=tz), tz) == {}, 'ganze_tage: heute ungedeckt -> nichts (zusammenhaengend)')
-        ck(len(ganze_tage(kurve(om_m, tz), _dt.datetime(2026, 12, 21, 6, tzinfo=tz), tz)) == 24, 'ganze_tage: ein gedeckter Tag')
-        # Forecast.Solar-Form: nur Sonnenstunden (Raender klein), zwei Tage -> Nacht und Raender gelten als 0
-        fs = {'state': '1', 'attributes': {'wh_period': {iso(60 * h): (20.0 if h % 24 in (8, 15) else sonne(h)) for h in range(48) if 8 <= h % 24 <= 15}}}
-        rf = kurve(fs, tz)
-        ck(normiert({'s': fs}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'morgen'}, E_, jetzt, tz)['state'] == '6.040'
-           and len(ganze_tage(rf, _dt.datetime(2026, 12, 20, 6, tzinfo=tz), tz)) == 16, 'Forecast.Solar nur Sonnenstunden: Nacht = 0, beide Tage')
-        # SONNENSTUNDEN_V1: Winter, 8 bis 16 Uhr, die Raender tragen 20 % der Spitze
-        wi = lambda n, weg=(): {'state': '1', 'attributes': {'wh_period': {iso(60 * h): (200.0 if h % 24 in (8, 15) else 1000.0) for h in range(24 * n) if 8 <= h % 24 <= 15 and h not in weg}}}
-        frueh = _dt.datetime(2026, 12, 20, 6, tzinfo=tz)
-        gt = lambda z, j=frueh: len(ganze_tage(kurve(z, tz), j, tz))
-        ck(gt(wi(3)) == 24 and normiert({'s': wi(3)}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'heute'}, E_, jetzt, tz)['state'] == '6.400', 'nur Sonnenstunden im Winter: drei Tage gedeckt (%s)' % gt(wi(3)))
-        ck(gt(wi(1)) == 0, 'ein einzelner Tag mit hohem Rand hat keinen Zwilling -> nicht gedeckt')
-        ck(gt(wi(2, (13, 14, 15))) == 0 and gt(wi(2, (36,))) == 8 and gt(wi(3, (61, 62, 63))) == 16, 'heute um 13 Uhr abgebrochen / morgen ein Loch / letzter Tag abgebrochen -> dieser Tag zaehlt nicht')
-        ck(gt(wi(2, (8, 9, 10))) == 0 and gt(wi(2, (8, 9, 10)), _dt.datetime(2026, 12, 20, 11, 10, tzinfo=tz)) == 13, 'Reihe erst ab 11 Uhr: frueh nicht gedeckt, um 11:10 heute ab jetzt')
-        ck(gt(wi(3, range(24, 48))) == 8, 'der mittlere Tag fehlt ganz -> nur heute')
-        def wx(z, **neu):   # einzelne Stunden ersetzen: h30=300
-            z['attributes']['wh_period'].update({iso(60 * int(k[1:])): float(v) for k, v in neu.items()})
-            return z
-        ck(gt(wx(wi(3, (13, 14, 15)), h12=300)) == 0 and gt(wx(wi(3, (32, 33, 34)), h35=300)) == 8, 'Abbruch 13 Uhr bzw. Beginn morgen 11 Uhr bei Wolken (300 Wh) -> nicht gedeckt')
-        vi = {'state': '1', 'attributes': {'wh_period': {iso(15 * q): (50.0 if q // 4 % 24 in (8, 15) else 250.0) for q in range(288) if 8 <= q // 4 % 24 <= 15 and not 49 <= q < 96}}}
-        ck(gt(vi) == 0, 'Viertelstunden, Abbruch 12:15 bei voller Sonne -> nicht gedeckt (angeschnittene Stunde hochgerechnet)')
-        ck(gt(wx(wi(3, (39,)), h38=200)) == 8 and gt(wx(wi(3, (39,)), h38=200, h15=20, h63=20)) == 23, 'morgen endet eine Stunde frueher: nur gedeckt, wenn die anderen Tage dort fast nichts tragen')
-        zw = lambda x, y: len(ganze_tage(summe({'o': x, 'w': y}, ['o', 'w'], tz), frueh, tz))
-        ck(zw(wi(3), wi(3)) == 24 and zw(wi(3), wi(3, (12, 13, 14, 15))) == 0 and zw(wi(3), wi(3, (36, 37, 38, 39))) == 8, 'zwei Daecher: West bricht heute bzw. morgen um 12 Uhr ab -> der Tag zaehlt nicht')
-        ck(zw(om_h, om_m) > 24 and zw(wi(3), wi(3, range(48, 72))) == 16, 'getrennte Tag-Sensoren bleiben zwei Tage; Dach West ohne uebermorgen -> zwei Tage')
-        ck(zw(wi(3), wi(3, (60, 61, 62, 63))) == 16, 'Dach West bricht am letzten Tag ab -> zwei Tage')
-        ck(gt(wi(3, [h for h in range(72) if h % 24 > 12])) == 0, 'jeder Tag endet um 13 Uhr bei voller Sonne -> trotz Zwilling nicht gedeckt')
-        v3 = {'state': '1', 'attributes': {'wh_period': {iso(15 * q): (50.0 if q // 4 % 24 == 8 else 250.0) for q in range(288) if 32 <= q % 96 <= 48}}}
-        ck(gt(v3) == 0, 'jeder Tag endet um 12:15: die angeschnittene Stunde zaehlt als volle Leistung')
-        # DECKUNG_WEITER_V1: der ganze Weg normiert -> kurve -> ganze_tage traegt dieselbe Deckung wie die Summe
-        def weg(Z, j=frueh):
-            z = normiert(Z, {'reihe': 'pv', 'summe': sorted(Z)}, E_, j, tz)
-            return ganze_tage(kurve(z, tz), j, tz), ganze_tage(summe(Z, sorted(Z), tz), j, tz)
-        voll = lambda n, weg=(): {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(24 * n) if h not in weg}}}
-        for nm, Z, soll in (('West nur heute', {'sensor.o': voll(2), 'sensor.w': voll(1)}, 24), ('West bricht morgen um 12 ab', {'sensor.o': voll(2), 'sensor.w': voll(2, range(36, 48))}, 24),
-                            ('beide voll', {'sensor.o': voll(2), 'sensor.w': voll(2)}, 48), ('nur Sonnenstunden, West ohne letzten Tag', {'sensor.o': wi(3), 'sensor.w': wi(2)}, 16)):
-            x, y = weg(Z)
-            ck(len(x) == soll and x == y, 'Weg normiert -> Plan, %s: %s Stunden, Summe %s, soll %s' % (nm, len(x), len(y), soll))
-        zd = normiert({'sensor.o': voll(1), 'sensor.w': voll(1)}, {'reihe': 'pv', 'summe': ['sensor.o', 'sensor.w']}, E_, frueh, tz)
-        zd['attributes']['deckung'] = [['x', 'y']]
-        ck(kurve(zd, tz)['form'] is None, 'deckung unlesbar -> keine Kurve')
-        ut = lambda h0: {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(h0 + 1, h0 + 25)}}}
-        ck(len(ganze_tage(summe({'h': ut(0), 'm': ut(24)}, ['h', 'm'], tz), frueh, tz)) == 47, 'Tag-Sensoren in UTC (01:00 bis 01:00) bleiben zwei Tage')
-        aj = {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(12, 48)}}}
-        sj = summe({'a': aj, 'o': {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(48)}}}}, ['a', 'o'], tz)
-        mi = _dt.datetime(2026, 12, 20, 12, 10, tzinfo=tz)
-        ck(tag_kwh(sj['wh'], 'heute', mi, tz, sj['deckung'])[0] is None and len(ganze_tage(sj, mi, tz)) == 48, 'ein Dach erst ab jetzt: heute ist keine ganze Tagessumme, der Plan ab jetzt bleibt')
-        sn = lambda weg: {'state': '1', 'attributes': {'wh_period': {k: (0.0 if 32 <= h < 40 else x) for h, (k, x) in ((h, (iso(60 * h), 200.0 if h % 24 in (8, 15) else 1000.0)) for h in range(72)
-                                                                 if 8 <= h % 24 <= 15 and h not in weg)}}}
-        ck(gt(sn(())) == 24 and gt(sn((37, 38, 39))) == 8, 'Schneetag mit 0 Wh zaehlt, ein um 13 Uhr abgebrochener nicht')
-        fl = {'state': '1', 'attributes': {'wh_period': {iso(60 * h): sonne(h) for h in range(48) if 9 <= h % 24 <= 11 or (h >= 24 and 9 <= h % 24 <= 14)}}}
-        ck(normiert({'s': fl}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'heute'}, E_, jetzt, tz)['state'] == 'unavailable',
-           'Sonnenstunden brechen um 12 Uhr ab (Rand 1000 Wh) -> nicht gedeckt')
-        # evcc-Punkte mit 3 h Loch: nicht gerade verbunden
-        pl = [(i, x) for i, x in enumerate(pts) if not 40 <= i < 52]
-        kl = kurve({'state': '1', 'attributes': {'reihe': [[iso(15 * i), x] for i, x in pl]}}, tz)
-        ck(not deckt(kl['deckung'], a0.timestamp() + 4 * STUNDE, a0.timestamp() + 21 * STUNDE), 'Punkte mit 3-h-Loch -> nicht gedeckt')
-        ck(summe({'a': om_h}, ['a', 'a'], tz).get('grund') and len(pruefe_form('pv.x', {'reihe': 'pv', 'summe': ['sensor.a', 'sensor.a']}, E_)) == 1,
-           'doppelte Entity in summe -> Fehler')
-        ck([c['entity'] for c in kandidaten({'sensor.es_pv_ersatz': om_h, 'sensor.om': om_m}, jetzt, tz)] == ['sensor.om'], 'eigene Prognose ist kein Kandidat')
-        # Zweitpruefer 2: evcc ab dem laufenden Viertel (10:15) deckt heute ab jetzt (10:20); erster Schluessel neben dem Raster (08:15, 09:00 ..)
-        ev15 = {'state': '1', 'attributes': {'timeseries': {'start_utc': (u0 + _dt.timedelta(minutes=615)).isoformat(), 'deltas_in_minutes': [15] * 150,
-                                                            'values': [sonne((615 + 15 * i) // 60) for i in range(151)]}}}
-        ck(len(ganze_tage(kurve(ev15, tz), _dt.datetime(2026, 12, 20, 10, 20, tzinfo=tz), tz)) >= 24, 'evcc ab 10:15 bei jetzt 10:20 -> heute und morgen')
-        sr = {'state': '1', 'attributes': {'wh_period': dict([(iso(24 * 60 + 8 * 60 + 15), 0.0)] + [(iso(60 * h), sonne(h)) for h in range(33, 48)])}}
-        ck(normiert({'s': sr}, {'reihe': 'pv_tag', 'quelle': 's', 'tag': 'morgen'}, E_, jetzt, tz)['state'] == '6.000', 'erster Schluessel 08:15 -> Raster bleibt 60 min')
-        ck(pruefe_form('pv.prognose_rest_kwh', {'reihe': 'pv_tag', 'quelle': 'sensor.a', 'tag': 'heute'}, E_) == [], 'pruefe_form gut')
-        ck(len(pruefe_form('pv.x', {'reihe': 'pv_tag', 'summe': ['sensor.a'], 'tag': 'gestern', 'x': 1}, {'einheit': 'W'})) == 4, 'pruefe_form: 4 Fehler')
-    finally:
-        _UM = alt
-    print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
-    return 0 if not fehl else 1
+def __getattr__(name):   # PRUEFTEIL_V1: Selbsttest und Attrappen liegen in pruef/pv_quelle_teil.py und kommen erst, wenn jemand sie braucht
+    if name not in ('selbsttest',):
+        raise AttributeError(name)
+    import os
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'pv_quelle', name)
 
 
 if __name__ == '__main__':
     import sys
-    sys.exit(selbsttest() if '--selbsttest' in sys.argv else 2)
+    sys.exit(__getattr__('selbsttest')() if '--selbsttest' in sys.argv else 2)

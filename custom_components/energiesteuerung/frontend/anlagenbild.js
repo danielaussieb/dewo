@@ -1047,15 +1047,17 @@ function uhrWort(d) { return String(d.getHours()).padStart(2, "0") + ":" + Strin
 function tageBis(d, j) { return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(j.getFullYear(), j.getMonth(), j.getDate())) / 86400000); }
 function tagKurz(d, j) { const n = tageBis(d, j); return n === 0 ? "" : n === 1 ? "morgen " : n > -7 && n < 7 ? WT_KURZ[d.getDay()] + " " : d.getDate() + "." + (d.getMonth() + 1) + ". "; }
 // FAHRTAG_V1: was die App ueber die naechste Fahrt weiss (Feld fahrtag, aus Wecker, Kalender, Arbeitstag oder Schalter) und was sie dafuer an den Ladeplaenen in evcc geaendert hat (Feld ladeplan)
+// LADEZIEL_V1 (Rueckmeldung aus dem zweiten Haus: "morgen keine Fahrt" neben einem Ladeplan): der naechste Ladeplan aus evcc steht immer da (Feld ladeziel, gleich wer ihn eintrug; nur eine App vor Paket 73 kennt es nicht, dann der eigene). Das Signal
+// ist nur eine Erwartung; soll das Auto bis zum Ende von morgen geladen sein, widerspraeche "keine Fahrt" dem, was jemand in evcc eingetragen hat, und bleibt weg.
 function fahrtagText(a, j) {
   const f = a.fahrtag && a.fahrtag.tage ? a.fahrtag : null, p = a.ladeplan || {}, m = new Date(j.getFullYear(), j.getMonth(), j.getDate() + 1), T = [];
   const d = m.getFullYear() + "-" + String(m.getMonth() + 1).padStart(2, "0") + "-" + String(m.getDate()).padStart(2, "0"), um = f && f.um && f.um[d];
-  if (f && f.tage[d] === false) T.push("morgen keine Fahrt");
-  if (f && f.tage[d] === true) T.push("morgen Fahrt" + (um ? " ab " + um : ""));
+  const Z = [a.ladeziel === undefined ? p.einmal : a.ladeziel].map((x) => (x && x.um ? { soc: x.soc, kwh: x.kwh, um: new Date(x.um) } : null)).filter((x) => x && x.um > j && (x.soc > 0 || x.kwh > 0)).sort((x, y) => x.um - y.um)[0];
+  if (f && f.tage[d] === false && !(Z && tageBis(Z.um, j) <= 1)) T.push("morgen keine Fahrt erwartet");
+  if (f && f.tage[d] === true) T.push("morgen " + (um ? "ab " + um + " " : "") + "Fahrt erwartet");
   if (f && (f.fehlt || []).length) T.push("Fahrtage: eine Quelle fehlt in Home Assistant");
-  const bis = p.einmal ? new Date(p.einmal.um) : null;
   if (p.aus) T.push("Ladeplan ausgesetzt");
-  if (bis && bis > j) T.push("Ladeplan " + fPct(p.einmal.soc) + " bis " + tagKurz(bis, j) + uhrWort(bis));
+  if (Z) T.push((p.aus ? "n\u00e4chster " : "") + "Ladeplan " + (Z.soc > 0 ? fPct(Z.soc) : kwhT(Z.kwh) + "\u00a0kWh") + " bis " + tagKurz(Z.um, j) + uhrWort(Z.um));
   if (f && p.hand) T.push("Ladeplan von Hand ge\u00e4ndert, er gilt");
   return T;
 }
@@ -1133,9 +1135,9 @@ function planKennzahlen(a) {
   if ("holz_ab" in a) {
     const z = Array.isArray(a.zeiten_h) && a.zeiten_h.length ? wannWort(a.zeiten_h[a.zeiten_h.length - 1]) : "", k = Number(a.holz_kwh_48h);
     // holz_ab ist nur die Reichweite des Puffers: braucht (auch oder frueher) das Warmwasser Holz, sagt es warmwasser.holz, und reicht_bis sagt ab wann
-    const w = a.warmwasser && a.warmwasser.holz ? a.warmwasser : null, wann = a.holz_ab ? wannWort(a.holz_ab) : "", ww = w && w.reicht_bis ? wannWort(w.reicht_bis) : "";
-    if (w && !(wann && (!ww || new Date(a.holz_ab) <= new Date(w.reicht_bis)))) aus.holz = ww ? { titel: "Holz n\u00f6tig ab", wert: ww, unter: "f\u00fcrs Warmwasser", art: "schlecht" } : { titel: "Holz", wert: "n\u00f6tig", unter: "f\u00fcrs Warmwasser", art: "schlecht" };
-    else if (wann) aus.holz = { titel: "Holz n\u00f6tig ab", wert: wann, unter: k >= 1 ? "rund " + Math.round(k) + "\u00a0kWh Holz in zwei Tagen" : "", art: "schlecht" };
+    const zwei = a.holz_ladung && a.holz_ladung.fuellungen === 2 ? "am besten zwei F\u00fcllungen nacheinander" : "", w = a.warmwasser && a.warmwasser.holz ? a.warmwasser : null, wann = a.holz_ab ? wannWort(a.holz_ab) : "", ww = w && w.reicht_bis ? wannWort(w.reicht_bis) : "";
+    if (w && !(wann && (!ww || new Date(a.holz_ab) <= new Date(w.reicht_bis)))) aus.holz = ww ? { titel: "Holz n\u00f6tig ab", wert: ww, unter: zwei || "f\u00fcrs Warmwasser", art: "schlecht" } : { titel: "Holz", wert: "n\u00f6tig", unter: zwei || "f\u00fcrs Warmwasser", art: "schlecht" };
+    else if (wann) aus.holz = { titel: "Holz n\u00f6tig ab", wert: wann, unter: zwei ? zwei : k >= 1 ? "rund " + Math.round(k) + "\u00a0kWh Holz in zwei Tagen" : "", art: "schlecht" };
     else if (!a.holz_ab) aus.holz = { titel: "Holz", wert: "nicht n\u00f6tig", unter: z ? "die W\u00e4rme reicht bis " + z : "", art: "gut" };
   }
   if (akku) {

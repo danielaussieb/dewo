@@ -2933,6 +2933,11 @@ def holz_netto_kwh_h(brutto, bedarf):
     return max(0.25 * brutto, brutto - (sum(b_) / len(b_) if b_ else 0.0))
 
 
+def brenn_gemessen(v):
+    """BRENNDAUER_V1: Stunden je Kesselfuellung, wie sie der Waermeplan gemessen hat (Attribut brenn_gemessen_h) -> 1 bis 12 oder None (nicht gemessen, unlesbar). Rein."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 1.0 <= v <= 12.0 else None
+
+
 HOLZ_KLEIN_HAUS = True   # HOLZ_KLEIN_HAUS_V1: False = Rueckweg, ein kleiner Ofen gilt wieder als ganze Heizung des Hauses
 
 
@@ -4766,8 +4771,8 @@ def waerme_felder(E, sp, er):
             P['ohm_p_kw'] = e['p_kw']
         if e['kern'] and 'ladung_max' in e and e['ladung_max'] != P['holz_ladung_max']:   # (c) die Ladungen des Holzkessels
             P['holz_ladung_max'] = e['ladung_max']
-        if e['kern'] and ('ladung_kwh' in e or 'brenn_h' in e):   # HOLZ_ANGABE_V1 (V156): Waerme und Dauer einer Kesselfuellung; der Kern zaehlt netto (HOLZ_BRUTTO_V1: das Haus deckt der Abbrand daneben)
-            _h = e.get('brenn_h', _P_CODE['holz_ladung_h']); P['holz_ladung_h'] = _h
+        if e['kern'] and ('ladung_kwh' in e or 'brenn_h' in e or e['platz'] == 'holzkessel' and E.get('wf_brenn_h')):   # HOLZ_ANGABE_V1 (V156): Waerme und Dauer einer Kesselfuellung; der Kern zaehlt netto (HOLZ_BRUTTO_V1: das Haus deckt der Abbrand daneben)
+            _h = E.get('wf_brenn_h') or e.get('brenn_h', _P_CODE['holz_ladung_h']); P['holz_ladung_h'] = _h   # BRENNDAUER_V1: die Messung geht der Angabe vor
             P['holz_haus_kwh_h'] = holz_haus_kwh_h(e['ladung_kwh'] / _h, E.get('wf_bedarf')) if HOLZ_KLEIN_HAUS and 'ladung_kwh' in e else None
             P['holz_ladung_kwh_h'] = holz_netto_kwh_h(e['ladung_kwh'] / _h, E.get('wf_bedarf')) if 'ladung_kwh' in e else _P_CODE['holz_ladung_kwh_h'] * _P_CODE['holz_ladung_h'] / _h
     E['waermespeicher'] = sp; E['waermeerzeuger'] = er
@@ -5050,6 +5055,7 @@ def lese_eingaenge(ha):
         E['wf_steh'] = [f(v, 'stehverlust_kwh') for v in b['stehverlust_kwh']]
         E['wf_solar'] = [f(v, 'solar_kwh') for v in b['solar_kwh']]
         E['wf_abbrand'] = [f(v, 'abbrand_kwh') for v in b['abbrand_kwh']]
+        E['wf_brenn_h'] = brenn_gemessen(b.get('brenn_gemessen_h'))   # BRENNDAUER_V1
         _sb = b.get('solar_brutto_kwh')   # PLATZ_SOLAR_V1: brutto je Stunde -- den Tagesabschlag rechnet die Platz-Bilanz selbst ab 00:00
         E['wf_solar_brutto'] = [f(v, 'solar_brutto_kwh') for v in _sb] if isinstance(_sb, list) and len(_sb) == 48 else None
         E['wf_solar_unten'], E['wf_solar_q'] = solar_felder(b)   # SOLAR_BOILER_V1 (V160)

@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V66'   # V66 (Paket 72, 31.12.2026): ABSAGE_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V67'   # V67 (Paket 73, 31.12.2026): HAETTE_BLEIBT_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -5170,14 +5170,14 @@ class Motor:
                     return st.st_mtime_ns, st.st_size
                 except OSError:
                     return None
-            stellt = (not_aus_lesen(self.ort) or {}).get('art') != NUR_ZEIGEN and any(os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')) for n in MA.STELLWEGE)   # MIT_APP_V1
-            schl = tuple(stand(os.path.join(self.steller_home, r)) for r in (NZ.ROH_REL, NZ.TAG_REL, NZ.KAP_REL, NZ.GESTELLT_REL, LZ.REL, MA.TAG_REL)) + (heute, self.basis_stand, stellt)
+            frei = (not_aus_lesen(self.ort) or {}).get('art') != NUR_ZEIGEN and any(os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')) for n in MA.STELLWEGE)   # MIT_APP_V1
+            schl = tuple(stand(os.path.join(self.steller_home, r)) for r in (NZ.ROH_REL, NZ.TAG_REL, NZ.KAP_REL, NZ.GESTELLT_REL, LZ.REL, MA.TAG_REL)) + (heute, self.basis_stand, frei)
             alt = getattr(self, '_kosten_merker', None)
             if alt is None or alt[0] != schl:
                 alt = (schl, NZ.anzeige(pf, NZ.angaben(lambda p, n: A_.kennwert(p, n), self.steller_home), heute))
                 alt[1]['ladeziel'] = LZ.anzeige(os.path.join(self.steller_home, LZ.REL), heute, LZ.titel(os.path.join(self.steller_home, 'verteiler', 'fahrten.json')))
                 try:   # ein Fehler hier nimmt nur die Ersparnis mit, nicht die Kosten
-                    alt[1]['mitapp'] = MA.anzeige(os.path.join(self.steller_home, MA.TAG_REL), heute, stellt) if MITAPP_ZEIGEN else None
+                    alt[1]['mitapp'] = MA.anzeige(os.path.join(self.steller_home, MA.TAG_REL), heute, frei and NZ.stellt_zuletzt(pf, heute)) if MITAPP_ZEIGEN else None   # HAETTE_BLEIBT_V1
                     json.dumps(alt[1]['mitapp'], allow_nan=False)
                 except Exception:   # noqa: BLE001
                     alt[1]['mitapp'] = None

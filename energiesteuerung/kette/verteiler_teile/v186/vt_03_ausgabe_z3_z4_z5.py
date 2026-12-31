@@ -163,6 +163,7 @@ def gruende(E, out):
         g['holz'] = 'noetig ab %s, ~%.0f kWh bis Horizontende' % (out['holz_ab'].strftime('%d.%m. %H:%M'), out['holz_kwh'])
         if (out.get('holz_haus_kwh') or 0.0) > 0.05:   # HOLZ_BRUTTO_V1 (Schalter aus: der Text wie V70)
             g['holz'] += ' (%.0f in den Puffer, %.0f fuers Haus)' % (out['holz_kwh'] - out['holz_haus_kwh'], out['holz_haus_kwh'])
+        if holz_zwei(E, out): g['holz'] += '; zwei F\u00fcllungen nacheinander'   # HOLZ_ZWEI_V1
         import re as _re
         _hl = _re.match(r'Luecke ab (\d\d\.\d\d\. \d\d:\d\d), aber schon (\d+) Ladungen', str((out.get('holz_ladung') or {}).get('grund') or '')) if unten_netto(E) else None   # HOLZ_LADUNG_KLEIN_V1 (V156): vorher stand der Mangel nur im Attribut holz_ladung
         if _hl: g['holz'] += '; ab %s fehlt trotz %s Ladungen W\u00e4rme' % (_hl.group(1), _hl.group(2))
@@ -1862,7 +1863,7 @@ def ss_grenzen(K, weg=0.0):
 def ss_fuellen(soc0, K, pv, lief, pr, q, jetzt, haus=None):
     """ZUSATZ_FUELLEN_V1 (30.12.2026): Nachladen wie ein Mensch es einstellt -> wie ss_nachladen, dazu 'fuellt' (iso, solange er eine begonnene Fuellung zu Ende bringt).
     Faellt der Ladestand vor der naechsten eigenen PV-Ladung unter 'ab', laedt er bis 'bis' (ss_grenzen): in den guenstigsten Vierteln, bevor er unter 'sofort' faellt, und nur,
-    wenn es fuer _SS_MIN_MIN Minuten reicht; bei gleichem Preis erst unter 'ab'. Unter 'sofort' laedt er gleich, bis er wieder ueber 'ab' ist. Einmal begonnen, bringt er die Fuellung binnen _SS_FUELL_H Stunden
+    wenn es fuer _SS_MIN_MIN Minuten reicht; bei gleichem Preis erst unter 'ab'. Kommt die eigene Sonne vorher, beginnt er nicht. Unter 'sofort' laedt er gleich, bis er wieder ueber 'ab' ist. Einmal begonnen, bringt er die Fuellung binnen _SS_FUELL_H Stunden
     zu Ende (K['fuellt'], gemerkt in rv_merken): ohne das Merken schob jeder neue Plan den Rest in die naechste guenstige Nacht. Zuerst PV-Ueberschuss des Hauses, sonst Viertel ohne
     Waermepumpe. Rein bis auf die Uhr der Zeilen (q)."""
     S_ = K['schutz_pct']; kap = K['kap_kwh']; n_ = len(pv)
@@ -1876,15 +1877,17 @@ def ss_fuellen(soc0, K, pv, lief, pr, q, jetzt, haus=None):
     fu_ = K.get('fuellt') if s[0] < bi_ - max(1.0, 2.0 / 60.0 * p_akku / kap * 100.0) else None   # fertig: der Ladestand kommt in ganzen Prozent, geschaltet wird in ganzen Minuten
     if S_ <= 0 or not n_ or not (fu_ or ab_ - tief > _SS_EPS_PCT):
         return r
-    if T == 0:   # die eigene PV laedt ihn jetzt schon: kein Netzladen
+    if T == 0 and s[0] >= so_ - 1e-9:   # die eigene PV laedt ihn jetzt schon: kein Netzladen; unter 'sofort' doch, die Module koennen verschneit sein
         r['status'] = 'eigene PV l\u00e4dt'; return dict(r, fuellt=iso(fu_) if fu_ else None)
+    if not fu_ and 0 < T < n_ and tief >= so_ + 1.0 and mx_ is None and max(s[T:T + 96]) >= s[0]:   # AUF_SONNE_WARTEN_V1: die eigene Sonne kommt, bevor er unter 'sofort' faellt, und macht ihn mindestens so voll wie jetzt -- sie laedt ihn umsonst; mit einer Preisgrenze nicht: abends koennte sie das Nachladen sperren
+        r['status'] = 'wartet auf die eigene Sonne %s' % ger_zeit(q[T], jetzt); return r
     not_ = s[0] < so_ - 1e-9 or s[0] <= 0.5
     ziel_ = min(bi_, max(ab_, so_ + 5.0)) if not_ else bi_
     if not_:
         fen = list(range(n_))
     elif fu_:
         if fu_ <= jetzt: fu_ = jetzt + dt.timedelta(hours=_SS_FUELL_H)
-        fen = [i for i in range(n_) if i == 0 or q[i] < fu_]
+        fen = [i for i in range(T) if i == 0 or q[i] < fu_]   # wie beim Beginn nur bis zur eigenen Sonne: dahinter ist er von selbst voller, und das billige Viertel dort braeche die Fuellung ab (Echtfall 31.12.)
     else:
         fen = [i for i in range(T) if s[i] <= max(ab_, bi_ - max(2.5, _SS_MIN_MIN / 60.0 * p_akku / kap * 100.0))]
     v0_ = min(15, int(max(0.0, (jetzt - q[0]).total_seconds()) // 60)) if _NACHLADEN_JETZT else 0   # NACHLADEN_JETZT_V1

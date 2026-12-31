@@ -328,138 +328,17 @@ def zustaende(state, jetzt, tz):
     return {'zustaende': Z, 'gruende': G}
 
 
-def selbsttest():
-    from zoneinfo import ZoneInfo
-    tz = ZoneInfo('Europe/Berlin')
-    ok, fehl = [0], []
-
-    def ck(b, t):
-        if b:
-            ok[0] += 1
-        else:
-            fehl.append(t)
-            print('FEHL ' + t)
-
-    def demo(tag, stunden=96, preis_tage=4, solar_w=1000.0):
-        a = _dt.datetime(tag.year, tag.month, tag.day, tzinfo=tz).timestamp()
-        ts = [[a + VIERTEL_S * i, solar_w if 40 <= (i % 96) < 64 else 0.0] for i in range(stunden * 4)]
-        gr = [[a + VIERTEL_S * i, a + VIERTEL_S * (i + 1), 0.2 + 0.01 * (i % 4)] for i in range(preis_tage * 96)]
-        return {'forecast': {'solar': {'scale': 1.03, 'today': {'energy': 2500.0, 'complete': True}, 'tomorrow': {'energy': 6000.0, 'complete': True},
-                                       'dayAfterTomorrow': {'energy': 6000.0, 'complete': False}, 'timeseries': ts}, 'grid': gr,
-                             'co2': [[1, 2, 3]]},
-                'influx': {'url': 'http://x', 'token': 'GEHEIM-T', 'password': 'GEHEIM-P'}, 'mqtt': {'password': 'GEHEIM-M'}, 'tariffGrid': 0.2}
-
-    tag = _dt.date(2026, 12, 19)
-    jetzt = _dt.datetime(2026, 12, 19, 13, 7, tzinfo=tz)
-    S = demo(tag)
-    a = auszug(S)
-    ck('influx' not in a and 'mqtt' not in a and 'GEHEIM' not in repr(a) and 'co2' not in a['forecast'], 'auszug: keine Zugangsdaten, nur Felder')
-    r = zustaende(S, jetzt, tz)
-    Z = r['zustaende']
-    ck('GEHEIM' not in repr(r), 'zustaende ohne Zugangsdaten')
-    # 24 Viertel a 1000 W = 6 kWh; Trapez: die Flanken je halbes Viertel -> 6,0 kWh (Anstieg und Abfall je 0,125 kWh dazu/weg)
-    hk = float(Z['sensor.es_evcc_pv_heute_kwh']['state'])
-    ck(abs(hk - 6.0) < 0.01, 'PV heute aus der Reihe 6,0 kWh (%s)' % hk)
-    ck(Z['sensor.es_evcc_pv_rest_kwh']['state'] == '2.500' and Z['sensor.es_evcc_pv_morgen_kwh']['state'] == '6.000', 'PV rest/morgen aus evcc')
-    ck('sensor.es_evcc_pv_uebermorgen_kwh' not in Z and any('unvollstaendig' in g for g in r['gruende']), 'uebermorgen unvollstaendig -> kein Zustand')
-    ck(Z['sensor.es_evcc_pv_heute_kwh']['attributes']['skala'] == 1.03, 'Skala durchgereicht')
-    K = Z['sensor.es_pv_evcc']
-    ck(K['state'] == '6.000' and len(K['attributes']['reihe']) == 384 and K['attributes']['reihe'][0][0] == '2026-12-19T00:00:00+01:00', 'Kurve: alle Punkte (%s)' % K['state'])
-    Sj = demo(tag); Sj['forecast']['solar']['timeseries'] = [p for p in Sj['forecast']['solar']['timeseries'] if p[0] >= jetzt.timestamp()]
-    Zj = zustaende(Sj, jetzt, tz)['zustaende']
-    ck('sensor.es_evcc_pv_heute_kwh' not in Zj and 2.5 < float(Zj['sensor.es_pv_evcc']['state']) < 3.0, 'Kurve: beginnt die Reihe erst jetzt, gibt es sie trotzdem (heute gesamt nicht)')
-    Se = demo(tag, stunden=13)
-    ck('sensor.es_pv_evcc' not in zustaende(Se, jetzt, tz)['zustaende'], 'Kurve: eine Reihe von gestern bis jetzt ist keine Prognose')
-    # SOLAR_FORM_V1: dieselben Werte aus allen drei Formen
-    F0 = demo(tag)['forecast']['solar']; F0['dayAfterTomorrow']['complete'] = True; ts0 = F0.pop('timeseries')
-    t0 = lambda n: _dt.datetime(2026, 12, 19 + n, tzinfo=tz).timestamp()
-    tg = [{'ts': t0(n), 'energy': e, 'complete': True} for n, e in enumerate((2500.0, 6000.0, 5000.0, 4000.0))]
-    F0['dayAfterTomorrow']['energy'] = 5000.0
-    pv_ = lambda so, **k: {e: z for e, z in zustaende({'loadpoints': [], 'forecast': dict({'solar': so}, **k)}, jetzt, tz)['zustaende'].items() if '_pv_' in e or e.endswith('pv_evcc')}
-    fr_ = lambda so, **k: (solar_fremd({'forecast': dict({'solar': so}, **k)}, tz), zustaende({'loadpoints': [], 'forecast': dict({'solar': so}, **k)}, jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']['attributes']['solar_fremd'])
-    V0 = pv_(dict(F0, timeseries=ts0))
-    ck(len(V0) == 5 and V0['sensor.es_evcc_pv_uebermorgen_kwh']['state'] == '5.000' and pv_(ts0, solarDetails=F0) == V0 and pv_(ts0, solarDetails={'scale': 1.03, 'days': tg}) == V0, 'SOLAR_FORM_V1: die alte und beide neuen Formen geben dieselben Werte')
-    ck([fr_(dict(F0, timeseries=ts0)), fr_(ts0, solarDetails=F0), fr_(ts0, solarDetails={'days': tg}), fr_(None), fr_([]), fr_({}), fr_(dict(F0)), fr_(ts0), fr_(ts0, solarDetails={}), fr_(None, solarDetails={'days': []})] == [(False, False)] * 10, 'SOLAR_FORM_V1: Bekanntes und Leeres ist nicht fremd')
-    L_ = pv_(ts0, solarDetails={'days': tg[:1] + tg[2:]})
-    ck('sensor.es_evcc_pv_morgen_kwh' not in L_ and L_['sensor.es_evcc_pv_uebermorgen_kwh']['state'] == '5.000', 'SOLAR_FORM_V1: fehlt morgen in der Liste, rutscht uebermorgen nicht nach')
-    ck([fr_(x, **k) for x, k in ((ts0, {'solarDetails': {'daily': tg}}), (ts0, {'solarDetails': {'days': [{'date': 'x', 'energy': 1}]}}), (ts0, {'solarDetails': {'days': {'0': tg[0]}}}), ({'rates': ts0}, {}), ([{'t': 1, 'w': 2}] * 3, {}), ('x', {}), (dict(F0, timeseries={'a': 1}), {}))]
-       == [(True, True)] * 7 and len(pv_(ts0, solarDetails={'daily': tg})) == 2, 'SOLAR_FORM_V1: eine unbekannte Form wird genannt, die lesbare Reihe gilt weiter')
-    # so nennt evcc die Preise: [Beginn, Ende, Wert]
-    dr, rm = [[t, t + 900.0, w] for t, w in ts0], [[t * 1000.0, w] for t, w in ts0]
-    gr_ = {'grid': demo(tag)['forecast']['grid']}
-    ck(all(fr_(x, **k) == (True, True) and not [e for e in pv_(x, **k) if e.endswith(('pv_evcc', 'heute_kwh'))] and 'sensor.es_evcc_preis' in zustaende({'forecast': dict(gr_, solar=x, **k)}, jetzt, tz)['zustaende']
-           for x, k in ((dr, {}), (rm, {}), (dict(F0, timeseries=dr), {}), (dict(F0, timeseries=rm), {}), (0, {'solarDetails': 0}))), 'SOLAR_FORM_V1: Dreierpunkte, Millisekunden und Zahlen statt einer Reihe: genannt, nie gelesen, der Preis bleibt')
-    ck([fr_(ts0, solarDetails=x)[0] for x in ({'days': [{'ts': tg[0]['ts'], 'yield': 1.0}]}, {'today': 1.0}, {'today': {'kwh': 1.0}}, {'today': None})] == [True, True, True, False], 'SOLAR_FORM_V1: ein Tag ohne lesbare Menge ist eine unbekannte Form')
-    ck(pv_([[str(int(t)), w] for t, w in ts0], solarDetails=F0) == V0, 'SOLAR_FORM_V1: Zeiten als Zahl-Text wie bisher')
-    ms = {'days': [dict(d, ts=d['ts'] * 1000.0) for d in tg]}
-    ck(fr_(ts0, solarDetails=ms) == (True, True) and len(pv_(ts0, solarDetails=ms)) == 2 and any('unbekannten Form' in g for g in zustaende({'loadpoints': [], 'forecast': {'solar': ts0, 'solarDetails': ms}}, jetzt, tz)['gruende']),
-       'SOLAR_FORM_V1: Zeiten in Millisekunden sind eine unbekannte Form, mit Grund')
-    tm = _dt.datetime(2026, 3, 28, 12, 0, tzinfo=tz)
-    ck([zustaende({'forecast': {'solar': [], 'solarDetails': {'days': [{'ts': _dt.datetime(2026, 3, 28 + n, tzinfo=tz).timestamp(), 'energy': 1000.0 * n, 'complete': True} for n in range(3)]}}}, tm, tz)['zustaende'][e]['state']
-        for e in ('sensor.es_evcc_pv_morgen_kwh', 'sensor.es_evcc_pv_uebermorgen_kwh')] == ['1.000', '2.000'], 'SOLAR_FORM_V1: ueber die Zeitumstellung der richtige Tag')
-    P = Z['sensor.es_evcc_preis']
-    ck(len(P['attributes']['heute_viertel']) == 96 and len(P['attributes']['morgen_viertel']) == 96, 'Preis 96/96 Viertel')
-    ck(P['attributes']['heute_viertel'][1] == {'t': '00:15', 'ct': 21.0} and P['state'] == '20.0000', 'Preis in ct/kWh, jetzt = Viertel 13:00 (%s)' % P['state'])
-    # Umstelltag 29.03.2026: 92 Viertel
-    t2 = _dt.date(2026, 3, 29)
-    S2 = demo(t2)
-    a2 = _dt.datetime(2026, 3, 29, tzinfo=tz).timestamp()
-    S2['forecast']['grid'] = [[a2 + VIERTEL_S * i, a2 + VIERTEL_S * (i + 1), 0.3] for i in range(400)]
-    S2['forecast']['solar']['timeseries'] = [[a2 + VIERTEL_S * i, 0.0] for i in range(400)]
-    Z2 = zustaende(S2, _dt.datetime(2026, 3, 29, 12, 0, tzinfo=tz), tz)['zustaende']
-    ck(len(Z2['sensor.es_evcc_preis']['attributes']['heute_viertel']) == 92, 'Umstelltag Maerz: 92 Viertel')
-    # morgen fehlt
-    S3 = demo(tag, preis_tage=1)
-    r3 = zustaende(S3, jetzt, tz)
-    ck('morgen_viertel' not in r3['zustaende']['sensor.es_evcc_preis']['attributes'], 'Preis morgen fehlt -> kein morgen_viertel')
-    # heute nicht ganz -> kein Preis
-    S4 = demo(tag)
-    S4['forecast']['grid'] = S4['forecast']['grid'][10:]
-    ck('sensor.es_evcc_preis' not in zustaende(S4, jetzt, tz)['zustaende'], 'Preisreihe ohne Tagesanfang -> kein Preis')
-    # Reihe kaputt / fehlt
-    S5 = demo(tag)
-    S5['forecast']['solar']['timeseries'][3] = ['x', 1]
-    ck('sensor.es_evcc_pv_heute_kwh' not in zustaende(S5, jetzt, tz)['zustaende'], 'kaputte Reihe -> kein PV heute')
-    S6 = demo(tag)
-    S6['forecast']['solar']['timeseries'] = S6['forecast']['solar']['timeseries'][40:]
-    ck('sensor.es_evcc_pv_heute_kwh' not in zustaende(S6, jetzt, tz)['zustaende'], 'PV-Reihe ohne Tagesanfang -> kein PV heute')
-    ck(zustaende(None, jetzt, tz)['zustaende'] == {}, 'kein State -> nichts')
-    ck(zustaende({'forecast': 'x'}, jetzt, tz)['zustaende'] == {}, 'forecast kein Objekt -> nichts')
-    # EVCC_ABGLEICH_V1
-    G = {'battery': {'devices': [{'controllable': True}, {'controllable': False}]}, 'loadpoints': [{'title': 'Auto', 'mode': 'pv'}], 'optimizer': False, 'optimizerAutomatic': 'off',
-         'batteryDischargeControl': False, 'influx': {'token': 'GEHEIM-T'}}
-    s_ = lambda **k: schalter(dict(G, **k)); f_ = lambda s, akku=True, streng=False, wp=False: [x['feld'] for x in mitsteuern(s, akku, streng, wp)]
-    ck(f_(s_()) == [] and f_(s_(), True, True, True) == [] and s_()['steuerbar'] is True and s_()['preisgrenze'] is False and 'GEHEIM' not in repr(auszug(G)), 'Abgleich: alles aus -> nichts zu tun')
-    ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.0, batteryGridDischarge=True)) == ['batteryDischargeControl', 'batteryGridChargeLimit', 'batteryGridDischarge'], 'Abgleich: Entladesperre, Netzladen (auch 0 ct), Netzentladen')
-    ck(f_(s_(batteryDischargeControl=True, batteryGridChargeLimit=0.1), False, True) == [] and f_(s_(batteryDischargeControl=True, battery={'devices': [{'controllable': False}]})) == [], 'Abgleich: fuehrt die App den Akku nicht oder kann evcc ihn nicht stellen, stoert nichts')
-    ck(f_(s_(optimizer=True)) == [] and f_(s_(optimizer=True), True, True) == [] and [f_(s_(optimizer=True, optimizerAutomatic=w), True, True) for w in (None, False, 'full')] == [['optimizer']] * 3 and f_(s_(optimizer=True, optimizerAutomatic='battery')) == ['optimizer'] and f_(s_(optimizerAutomatic='full'), False, False) == []
-       and f_(s_(optimizerAutomatic='full'), False, True) == ['optimizer'], 'OPT_NUR_RAT_V1 Abgleich: der Optimizer stoert mit seiner Automatik, ueber evcc auch, solange evcc sie nicht ausdruecklich aus nennt')
-    W_ = [{'title': ' WP  Keller ', 'chargerFeatureHeating': True, 'mode': 'pv'}, {'title': 'Stab', 'chargerFeatureHeating': True, 'mode': 'off'}, {'smartCostLimit': 0.1}, 'x']
-    ck(f_(s_(loadpoints=W_), wp=True) == ['waerme_ladepunkt'] and f_(s_(loadpoints=W_)) == [] and s_(loadpoints=W_)['waerme'] == ['WP Keller'] and s_(loadpoints=W_)['preisgrenze'] is True and s_(loadpoints=W_)['preisgrenze_lp'] == [3], 'Abgleich: Waerme-Ladepunkt nur, wenn die App die Waermepumpe fuehrt')
-    m_ = lambda s, **k: [(x['feld'], x['text']) for x in mitsteuern(s, k.pop('akku', False), False, k.pop('wp', False), **k)]
-    ck([m_(s_(loadpoints=W_), wp=a, ww=b)[0][1].split(' deine ')[1].split('?')[0] for a, b in ((True, False), (False, True), (True, True))] == ['W\u00e4rmepumpe', 'Warmwasser-W\u00e4rmepumpe', 'W\u00e4rmepumpe'] and m_(s_(), ww=True) == [],
-       'WW_DOPPELT_V1: fuehrt evcc auch die Warmwasser-Waermepumpe, steht es da')
-    F_ = s_(batteryModeExternal='holddischarge')
-    ck([f for f, _t in m_(F_, akku=True, fremd=True)] == ['batteryModeExternal'] and m_(F_, akku=True) == [] and m_(F_, fremd=True) == [] and m_(s_(batteryModeExternal='unknown'), akku=True, fremd=True) == [],
-       'FREMD_AKKU_V1: ein anderes Programm stellt den Hausakku ueber evcc; nicht, wenn es die App selbst sein kann')
-    ck(unvollstaendig(s_(battery={'power': 1})) and unvollstaendig(s_(optimizer=None, optimizerAutomatic=None)) and not unvollstaendig(s_(battery=[])) and not unvollstaendig(s_()) and s_(batteryModeExternal='unknown')['modus_extern'] is None
-       and s_(batteryModeExternal='hold')['modus_extern'] == 'hold' and not unvollstaendig(s_(optimizer=None, optimizerAutomatic=None, batteryDischargeControl=True)), 'Abgleich: sagt evcc es nicht, gilt es als unbekannt')
-    ck(schalter(None) is None and schalter({'forecast': {}}) is None and mitsteuern(None, True, True, True) == [] and auszug(auszug(G)) == auszug(G), 'Abgleich: kein evcc, nichts; der Auszug vom Auszug ist derselbe')
-    A_ = zustaende(dict(demo(tag), **G), jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']
-    ck(A_['state'] == 'OK' and A_['attributes']['preis_ab'] == int(_dt.datetime(2026, 12, 19, 13, 0, tzinfo=tz).timestamp()) and A_['attributes']['preis_ct'][:5] == [20.0, 21.0, 22.0, 23.0, 20.0]
-       and len(A_['attributes']['preis_ct']) == 144 and A_['attributes']['pv_morgen_kwh'] == 6.0 and 'GEHEIM' not in repr(A_), 'Abgleich: Preis je Viertel ab jetzt, PV morgen')
-    ck(zustaende(dict(G, forecast={'grid': [[a_ * 3600 + 1.7e9, a_ * 3600 + 1.7e9 + 3600, 0.3] for a_ in range(3)]}), jetzt, tz)['zustaende']['sensor.es_evcc_abgleich']['attributes']['preis_ct'] == [], 'Abgleich: eine alte Preisreihe gibt keinen Preis')
-    q_ = 1800000000; ap = [30.0 + 5.0 * math.sin(i / 8.0) for i in range(144)]; app = {q_ + 900 * i: x for i, x in enumerate(ap)}; v_ = lambda ct, a__=None: (preis_vergleich(q_, ct, app if a__ is None else a__) or {}).get('art', '-')
-    ck(v_(ap) is None and v_([x + 1.5 for x in ap]) is None and v_([x - 14.0 for x in ap]) == 'hoehe' and v_(ap[72:] + ap[:72]) == 'zeit' and v_([30.0] * 144) == 'evcc_fest' and v_(ap, dict.fromkeys(app, 30.0)) == 'app_fest'
-       and v_([30.0] * 144, dict.fromkeys(app, 30.4)) is None and v_([25.0] * 144, dict.fromkeys(app, 30.4)) == 'hoehe', 'Abgleich Preis: gleich, ohne Netzentgelt, andere Stunden, fest gegen wechselnd')
-    ck(v_(ap[:31]) == '-' and v_([None] * 20 + ap[20:60]) is None and v_('x') == '-' and v_([sum(ap[i // 4 * 4:i // 4 * 4 + 4]) / 4.0 for i in range(144)]) is None, 'Abgleich Preis: zu wenig Viertel -> kein Urteil; Stunden gegen Viertel ist kein Unterschied')
-    ck(v_([20.0] * 40 + [30.0] * 104, dict(zip(sorted(app), [24.0] * 16 + [20.0] * 24 + [30.0] * 104))) is None, 'Abgleich Preis: gelten viele Stunden als gleich billig, zaehlen alle')
-    ck(preis_vergleich(q_, [x - 14.0 for x in ap], app)['evcc_ct'] < preis_vergleich(q_, [x - 14.0 for x in ap], app)['app_ct'] - 13.9, 'Abgleich Preis: die Zahlen gehoeren zur richtigen Seite')
-    ck([(pv_vergleich(x, y) or {}).get('weit') for x, y in ((12.0, 14.0), (4.0, 9.5), (3.0, 7.0), (0.0, 5.0), (None, 5.0), (30.0, 16.0))] == [False, True, False, True, None, False], 'Abgleich PV: weit erst ab 5 kWh und dem Doppelten')
-    print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
-    return 0 if not fehl else 1
+def __getattr__(name):   # PRUEFTEIL_V1: Selbsttest und Attrappen liegen in pruef/evcc_quelle_teil.py und kommen erst, wenn jemand sie braucht
+    if name not in ('selbsttest',):
+        raise AttributeError(name)
+    import os
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'evcc_quelle', name)
 
 
 if __name__ == '__main__':
     import sys
-    sys.exit(selbsttest() if '--selbsttest' in sys.argv else 2)
+    sys.exit(__getattr__('selbsttest')() if '--selbsttest' in sys.argv else 2)

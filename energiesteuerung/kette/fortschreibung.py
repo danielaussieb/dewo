@@ -36,7 +36,6 @@ ABBRAND_KWH_H   = 12.7   # Netto-Anstieg, median [gemessen, 89 Abbraende]
 ABBRAND_DAUER_H = 6.0    # Median-Dauer          [gemessen, 89 Abbraende]
 ABGAS_AN_C      = 80.0   # liegt in der Luecke P70=41 / P80=208 [gemessen]
 
-SOLAR_KWH_H     = 0.7    # median Zufluss bei warmem Kollektor [gemessen, 70 h]
 KOLLEKTOR_AN_C  = 40.0
 
 # --- SOLARTERM_V1 (28.08.2026) - Kollektorbilanz mit Verlustschwelle --------
@@ -326,286 +325,6 @@ def _achse(n, start=None):
     return [t0 + timedelta(hours=i) for i in range(n)]
 
 
-def _nah(a, b, tol=1e-6):
-    return abs(a - b) <= tol
-
-
-def selftest():
-    p = []
-
-    def pruef(name, ok):
-        p.append((name, bool(ok)))
-
-    # --- Bestand <-> Temperatur ---------------------------------------------
-    pruef('bestand_aus_t(23,23,23) = 0', _nah(bestand_aus_t([23.0] * 3), 0.0))
-    pruef('t_aus_bestand(0) = 23 C', _nah(t_aus_bestand(0.0), 23.0))
-    pruef('Hin und zurueck bei 60 C',
-          _nah(t_aus_bestand(bestand_aus_t([60.0] * 3)), 60.0, 1e-9))
-    pruef('169,7 kWh -> 59,6 C', _nah(t_aus_bestand(169.7), 59.57, 0.02))
-
-    # --- Stehverlust ---------------------------------------------------------
-    for form, taus in (('fest20', None), ('ursprung', None), ('aussen', STEH_ANKER_TAUS)):
-        pruef('Anker %s: 0,71 kWh/h bei 56 C' % form,
-              _nah(stehverlust(STEH_ANKER_T, form, taus), STEH_ANKER_KWH_H, 1e-9))
-    pruef('Stehverlust nie negativ (10 C)', stehverlust(10.0, 'fest20') >= 0.0)
-    pruef('Stehverlust steigt mit T',
-          stehverlust(60.0, 'fest20') > stehverlust(40.0, 'fest20'))
-
-    # --- Monotonie -----------------------------------------------------------
-    r = lauf(170.0, [3.0] * 24)
-    pruef('ohne Zufluesse faellt der Bestand streng monoton',
-          all(r['bestand'][i] > r['bestand'][i + 1] for i in range(len(r['bestand']) - 1)))
-    pruef('Bestand nie negativ', all(b >= 0.0 for b in lauf(5.0, [9.0] * 24)['bestand']))
-
-    # --- Doppelzaehlung ------------------------------------------------------
-    r = lauf(100.0, [4.0] * 6, abbrand_rest_h=3.0)
-    pruef('Abbrandstunde zieht keinen Bedarf ab', _nah(r['bedarf'][0], 0.0))
-    pruef('nach dem Abbrand zieht der Bedarf wieder', _nah(r['bedarf'][4], 4.0))
-    pruef('Abbrandstunde steigt netto', r['bestand'][0] > 100.0)
-
-    # --- Abbrand-Deckel ------------------------------------------------------
-    r = lauf(100.0, [0.0] * 10, abbrand_rest_h=1.0)
-    pruef('Abbrand-Deckel: nur 1 Stunde Anstieg',
-          _nah(r['abbrand'][0], ABBRAND_KWH_H) and _nah(r['abbrand'][1], 0.0))
-    r = lauf(100.0, [4.0] * 4, abbrand_rest_h=0.5)
-    pruef('Teilstunde: halber Anstieg', _nah(r['abbrand'][0], ABBRAND_KWH_H * 0.5))
-    pruef('Teilstunde: halber Bedarf', _nah(r['bedarf'][0], 2.0))
-
-    # --- Solar: SOLARTERM_V1 (Spez 6.1.1) -------------------------------------
-    import math as _m
-
-    def _gti_tag(sp):
-        """Attrappe eines Tagesgangs: Sonne 05-19 Uhr, sinusfoermig."""
-        return [sp * _m.sin(_m.pi * ((h - 5) / 14.0))
-                if 0.0 < (h - 5) / 14.0 < 1.0 else 0.0 for h in range(24)]
-
-    # Die Bestaende kommen aus bestand_aus_t(), nicht aus Literalen: der Test
-    # bleibt richtig, wenn PUFFER_BASIS/KWH_JE_K je einmal nachgezogen werden.
-    _B56 = bestand_aus_t([56.0] * 3)
-    _T20 = [20.0] * 24
-    _NULL = [0.0] * 24
-    # gerechnet, nicht geraten: Spitze fuer brutto 23,400 kWh bei dT 26,97 K
-    _SP_KLAR, _SP_TRUEB, _SP_SCHWACH = 0.5704, 0.1141, 0.2029
-    _gk = _gti_tag(_SP_KLAR)
-
-    # T0 - die Attrappe wird selbst gezaehlt, BEVOR sie etwas beweisen darf:
-    # ohne echten Tagesgang koennten T2, T3 und T6 gar nicht greifen. Acht
-    # distinkte Werte sind das Maximum, weil der Sinus um Mittag symmetrisch ist.
-    pruef('Solar T0: Attrappe 24 h, echter Tagesgang, gti nicht konstant',
-          len(_gk) == 24 and len(set(round(x, 4) for x in _gk)) >= 6
-          and max(_gk) > 0.0 and min(_gk) == 0.0)
-
-    def _tag_lauf(sp, best=None, tage=None, n=24):
-        rr = lauf(_B56 if best is None else best, [0.0] * n,
-                  t_aussen=_T20 * (n // 24), gti_kwh=_gti_tag(sp) * (n // 24),
-                  solar_tage=tage)
-        return sum(rr['solar_brutto']), sum(rr['solar']), rr
-
-    r = lauf(_B56, _NULL, t_aussen=_T20, gti_kwh=_NULL)
-    pruef('Solar T1: gti = 0 -> brutto 0,0 EXAKT in jeder Stunde',
-          all(_nah(x, 0.0) for x in r['solar_brutto']))
-
-    # T2 - gerechnet aus den Eichwerten: gti_min = Q*dT/P
-    #      dT 20/30/40/50 K -> 0,0896 / 0,1343 / 0,1791 / 0,2239 kWh/m2/h
-    #      Spez 2.4.5 nennt 0,090 / 0,134 / 0,179 / 0,224 - unabhaengig getroffen.
-    _ok2 = True
-    for _dtv in (20.0, 30.0, 40.0, 50.0):
-        _bb = bestand_aus_t([_dtv + 20.0 + SOLAR_DT_UNTEN] * 3)
-        _gmin = SOLAR_Q * _dtv / SOLAR_P
-        # NUR Stunde 0: ab Stunde 1 hat der Stehverlust den Bestand gesenkt,
-        # damit sinkt dT und die Schwelle rutscht unter das Test-gti. Die
-        # Attrappe hat genau das gefangen - ein Test ueber drei Stunden waere
-        # an der Physik des Wirts gescheitert, nicht am Term.
-        _rr = lauf(_bb, [0.0], t_aussen=[20.0], gti_kwh=[_gmin * 0.999])
-        _ok2 = _ok2 and _nah(_rr['solar_brutto'][0], 0.0)
-    pruef('Solar T2: gti knapp unter der Schwelle Q*dT/P -> brutto 0,0 (vier dT)', _ok2)
-
-    pruef('Solar T3: mehr Einstrahlung liefert nie weniger',
-          _tag_lauf(_SP_KLAR)[0] >= _tag_lauf(_SP_KLAR * 0.5)[0])
-
-    # T4 - die Rueckkopplung, STRENG: bei Gleichheit waere sie ausgebaut
-    _a40 = _tag_lauf(_SP_KLAR, best=bestand_aus_t([40.0] * 3))[0]
-    _a56 = _tag_lauf(_SP_KLAR, best=bestand_aus_t([56.0] * 3))[0]
-    _a70 = _tag_lauf(_SP_KLAR, best=bestand_aus_t([70.0] * 3))[0]
-    pruef('Solar T4: heisserer Puffer liefert STRIKT weniger (40 > 56 > 70 C)',
-          _a40 > _a56 > _a70)
-
-    _, _, _r6 = _tag_lauf(_SP_KLAR)
-    pruef('Solar T6: brutto[h] <= P*gti[h] in JEDER Stunde',
-          all(b <= SOLAR_P * g + 1e-9 for b, g in zip(_r6['solar_brutto'], _gk)))
-
-    # T7 - der gemessene Median ist 23,4 kWh/Tag ueber ALLE Stunden mit GTI > 0
-    #      (Spez 2.4.5), NICHT die 25,2 aus 79: andere Grundgesamtheit.
-    #      Mit der Rueckkopplung liefert der Lauf 22,931 - im Band 18,72..28,08.
-    _b7 = _tag_lauf(_SP_KLAR)[0]
-    pruef('Solar T7: klarer Augusttag im Band 23,4 +-20 % (18,72..28,08)',
-          18.72 <= _b7 <= 28.08)
-
-    # T8 - gemessen an trueben Tagen: -0,3 und -1,0 kWh/Tag (79.7 B).
-    #      Ein linearer Faktor haette hier 3,2-3,7 kWh ERFUNDEN (Spez 2.4.2).
-    pruef('Solar T8: trueber Tag -> brutto unter 1,0 kWh', _tag_lauf(_SP_TRUEB)[0] < 1.0)
-
-    _b9, _n9, _ = _tag_lauf(_SP_KLAR)
-    pruef('Solar T9: netto == max(0, brutto - 6,0) und nie negativ',
-          _nah(_n9, max(0.0, _b9 - SOLAR_ABSCHLAG_KWH_TAG)) and _n9 >= 0.0)
-
-    # T10 - brutto STRIKT zwischen 0 und dem Abschlag. Ohne das "strikt groesser
-    #       0" pruefte der Test nur max(0, ...) und der Abschlag bliebe ungedeckt.
-    _b10, _n10, _ = _tag_lauf(_SP_SCHWACH)
-    pruef('Solar T10: brutto unter dem Abschlag -> Tag exakt 0',
-          0.0 < _b10 < SOLAR_ABSCHLAG_KWH_TAG and _nah(_n10, 0.0))
-
-    # T11 - EINE Stunde bei bekanntem Bestand: die Rueckkopplung darf die
-    #       Erwartung nicht verwaschen. Gerechnet: P*gti - Q*((56 - 9,03) - 20).
-    _X11 = 0.400
-    _SOLL11 = SOLAR_P * _X11 - SOLAR_Q * ((56.0 - SOLAR_DT_UNTEN) - 20.0)
-    _r11 = lauf(_B56, [0.0], t_aussen=[20.0], gti_kwh=[_X11])
-    pruef('Solar T11: Arbeitspunkt 56/20 C, gti 0,400 -> brutto exakt',
-          _nah(_r11['solar_brutto'][0], _SOLL11, 1e-9))
-
-    # T12 - der Abschlag gilt JE KALENDERTAG, nicht einmal je Lauf
-    _r12 = lauf(_B56, [0.0] * 48, t_aussen=_T20 * 2, gti_kwh=_gk * 2,
-                solar_tage=[0] * 24 + [1] * 24)
-    pruef('Solar T12: zwei Tage ziehen 2 x 6,0 kWh ab',
-          _nah(sum(_r12['solar_abschlag']), 2 * SOLAR_ABSCHLAG_KWH_TAG))
-
-    # T13 - Rueckwaertskompatibilitaet: ohne gti_kwh das ALTE Verhalten.
-    #       Das ist der Test, der die drei Fremdleser schuetzt.
-    r = lauf(100.0, [0.0] * 5, solar_erste_stunde=SOLAR_KWH_H)
-    pruef('Solar T13: ohne gti_kwh unveraendert - Solar nur in Stunde 0',
-          _nah(r['solar'][0], SOLAR_KWH_H) and all(_nah(x, 0.0) for x in r['solar'][1:]))
-
-    try:
-        lauf(_B56, _NULL, gti_kwh=_gk)
-        pruef('Solar T14: gti ohne t_aussen bricht hart ab', False)
-    except ValueError:
-        pruef('Solar T14: gti ohne t_aussen bricht hart ab', True)
-
-    # --- FS_WP_V2: der WP-Vorschlag ist gestrichen ----------------------------
-    bed = [4.0] * 48
-    ohne = lauf(110.0, bed)
-    z = _achse(48)
-    rw_o = reichweite(ohne['bestand'], z)
-    pruef('FS_WP_V2: lauf() liefert keine WP-Reihe und keine Aufnahme mehr',
-          not any(k in ohne for k in ('wp' + '_w', 'wp' + '_kwh_th', 'auf' + 'nahme')))
-    pruef('FS_WP_V2: keine COP-Konstante mehr im Modul', 'C' + 'OP' not in globals() and 'P_EL' + '_W' not in globals())
-
-    # --- Reichweite und Band -------------------------------------------------
-    pruef('Band: von liegt vor bis', rw_o['h_frueh'] <= rw_o['h_spaet'])
-    pruef('Band: der State liegt dazwischen',
-          rw_o['h_frueh'] <= rw_o['h'] <= rw_o['h_spaet'])
-    off = reichweite(lauf(170.0, [0.0] * 48)['bestand'], z)
-    pruef('Horizontrand: offen=True und h=48', off['offen'] and off['h'] == 48)
-    pruef('Horizontrand: kein None, kein 999', isinstance(off['h'], int))
-
-    # --- Gelegenheit ---------------------------------------------------------
-    g = letzte_gelegenheit(z, rw_o['von'])
-    pruef('Gelegenheit liegt im Fenster 07-20',
-          g is not None and GELEGENHEIT_VON <= g.hour <= GELEGENHEIT_BIS)
-    pruef('Gelegenheit liegt vor dem fruehen Bandende', g < rw_o['von'])
-
-    # --- Klartext ------------------------------------------------------------
-    txt = holz_text(rw_o, g)
-    pruef('Klartext nennt eine Spanne, keine Schwelle',
-          ' bis ' in txt and 'Schwelle' not in txt)
-    pruef('Klartext nennt den Estrich', 'Estrich' in txt)
-    # Der Fall, der vorher still danebenging: Anfang bekannt, Ende jenseits 48 h.
-    halb = reichweite(lauf(80.0, [1.4] * 48)['bestand'], z)
-    pruef('halb offenes Band: Anfang bekannt, Ende jenseits',
-          halb['von'] is not None and halb['bis'] is None)
-    t2 = holz_text(halb, None)
-    pruef('halb offenes Band: Text nennt Anfang UND Horizont',
-          'mindestens' in t2 and 'hinaus' in t2 and 'None' not in t2)
-    for probe in (lauf(170.0, [0.0] * 48), lauf(5.0, [9.0] * 48), lauf(80.0, [1.4] * 48)):
-        rp = reichweite(probe['bestand'], z)
-        pruef('Text ohne None in jedem Bandfall (h_frueh=%d)' % rp['h_frueh'],
-              'None' not in holz_text(rp, None))
-
-    # --- Argumentpruefung ----------------------------------------------------
-    try:
-        lauf(100.0, [1.0] * 5, t_aussen=[0.0] * 4)
-        pruef('Laengenpruefung t_aussen greift', False)
-    except ValueError:
-        pruef('Laengenpruefung t_aussen greift', True)
-    try:
-        stehverlust(50.0, 'phantasie')
-        pruef('unbekannte Form bricht hart ab', False)
-    except ValueError:
-        pruef('unbekannte Form bricht hart ab', True)
-
-    # --- FS_GROESSE_V1: ein anderer Standort im Verhaeltnis zum gemessenen ----
-    _gb = dict(bedarf_kwh=[2.0] * 30, t_aussen=[5.0] * 30, abbrand_rest_h=2.5, gti_kwh=[0.6 if 9 <= h % 24 <= 15 else 0.0 for h in range(30)],
-               solar_tage=[h // 24 for h in range(30)])
-    _g1 = lauf(100.0, **_gb)
-    pruef('Groesse 1 = ohne Angabe, Bit fuer Bit', _g1 == lauf(100.0, groesse=1.0, solar_groesse=1.0, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG, abbrand_kwh_h=ABBRAND_KWH_H, **_gb))
-    _gk = dict(_gb, bedarf_kwh=[0.5] * 30)
-    _g4 = lauf(25.0, groesse=0.25, solar_groesse=0.25, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG * 0.25, abbrand_kwh_h=ABBRAND_KWH_H * 0.25, **_gk)
-    pruef('ein Viertel von allem: jede Reihe ein Viertel', all(_nah(x, y / (1.0 if k == 'solar_unten_c' else 4.0), 1e-9) for k in _g1 for x, y in zip(_g4[k], _g1[k])))
-    pruef('kleiner Puffer, gleiche Temperatur: Stehverlust im selben Verhaeltnis', _nah(lauf(50.0, [0.0], groesse=0.5)['stehverlust'][0], 0.5 * lauf(100.0, [0.0])['stehverlust'][0], 1e-9))
-    pruef('doppelte Flaeche: doppelter Bruttoertrag der ersten Stunde', _nah(lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8], solar_groesse=2.0)['solar_brutto'][0],
-                                                                       2.0 * lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8])['solar_brutto'][0], 1e-9))
-    pruef('Abschlag 0: brutto = netto', (lambda r: r['solar'] == r['solar_brutto'] and sum(r['solar_abschlag']) == 0.0)(lauf(100.0, solar_abschlag=0.0, **_gb)))
-
-    _gm = dict(bedarf_kwh=[0.05] * 48, t_aussen=[24.0] * 48, gti_kwh=[0.85 if 8 <= h % 24 <= 17 else 0.0 for h in range(48)], solar_tage=[h // 24 for h in range(48)], groesse=0.125, solar_groesse=0.9)
-    _m0, _m1 = lauf(10.0, **_gm), lauf(10.0, max_c=75.0, **_gm)
-    _tm = lambda r: max(t_aus_bestand(b / 0.125) for b in r['bestand'])
-    pruef('500 l und viel Sonne: hoechstens max_c (ohne die Grenze %.0f C)' % _tm(_m0), _tm(_m0) > 90.0 and 74.0 < _tm(_m1) <= 75.0 + 1e-9 and sum(_m1['solar']) < sum(_m0['solar']))
-    pruef('eine Grenze, die nie erreicht wird, aendert nichts', lauf(100.0, max_c=200.0, **_gb) == _g1)
-
-    # --- Gegenproben: sie muessen BEISSEN ------------------------------------
-    gegen = []
-
-    def gegenprobe(name, marke, test):
-        _MUT.add(marke)
-        try:
-            gefallen = not test()
-        except Exception:
-            gefallen = True
-        finally:
-            _MUT.discard(marke)
-        gegen.append((name, gefallen))
-
-    gegenprobe('Doppelschutz ausgebaut -> Test faellt', 'kein_doppelschutz',
-               lambda: _nah(lauf(100.0, [4.0] * 6, abbrand_rest_h=3.0)['bedarf'][0], 0.0))
-    gegenprobe('Stehverlust-Clamp ausgebaut -> Test faellt', 'kein_clamp',
-               lambda: stehverlust(10.0, 'fest20') >= 0.0)
-    gegenprobe('Abbrand-Deckel ausgebaut -> Test faellt', 'kein_abbrand_deckel',
-               lambda: _nah(lauf(100.0, [0.0] * 10, abbrand_rest_h=1.0)['abbrand'][1], 0.0))
-
-    gegenprobe('Solar G1: max(0,..) ausgebaut -> T1 faellt', 'solar_kein_max0',
-               lambda: all(_nah(x, 0.0) for x in
-                           lauf(_B56, _NULL, t_aussen=_T20, gti_kwh=_NULL)['solar_brutto']))
-    gegenprobe('Solar G2: dT ignoriert -> T4 Antitonie faellt', 'solar_kein_dt',
-               lambda: (_tag_lauf(_SP_KLAR, best=bestand_aus_t([40.0] * 3))[0]
-                        > _tag_lauf(_SP_KLAR, best=bestand_aus_t([56.0] * 3))[0]
-                        > _tag_lauf(_SP_KLAR, best=bestand_aus_t([70.0] * 3))[0]))
-    gegenprobe('Solar G3: Verlustterm K_V = 0 -> T8 faellt (die Gerade kommt zurueck)',
-               'solar_kein_verlust', lambda: _tag_lauf(_SP_TRUEB)[0] < 1.0)
-    gegenprobe('Solar G4: dT auf die Puffermitte statt unten -> T11 faellt',
-               'solar_dt_mitte',
-               lambda: _nah(lauf(_B56, [0.0], t_aussen=[20.0],
-                                 gti_kwh=[_X11])['solar_brutto'][0], _SOLL11, 1e-9))
-    gegenprobe('Solar G5: Abschlag entfernt -> T10 faellt', 'solar_kein_abschlag',
-               lambda: _nah(_tag_lauf(_SP_SCHWACH)[1], 0.0))
-
-    # --- Ausgabe -------------------------------------------------------------
-    schlecht = [n for n, ok in p if not ok]
-    stumpf = [n for n, ok in gegen if not ok]
-    for n, ok in p:
-        if not ok:
-            print('  FEHLER  %s' % n)
-    for n, ok in gegen:
-        if not ok:
-            print('  STUMPF  %s' % n)
-    print('Selbsttest: %d/%d Pruefungen, %d/%d Gegenproben beissen'
-          % (len(p) - len(schlecht), len(p), len(gegen) - len(stumpf), len(gegen)))
-    if schlecht or stumpf:
-        print('NICHT BESTANDEN')
-        return 1
-    print('BESTANDEN')
-    return 0
-
-
 # ---------------------------------------------------------------------------
 # Demo
 # ---------------------------------------------------------------------------
@@ -628,10 +347,21 @@ def demo():
     return 0
 
 
+def __getattr__(name):   # PRUEFTEIL_V1: der Selbsttest liegt in basis/pruef/fortschreibung_teil.py und kommt erst, wenn jemand ihn braucht
+    if name not in ('selftest',):
+        raise AttributeError(name)
+    import os
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location('_pruefteil', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'basis', 'pruef', '__init__.py'))
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m.dazu(globals(), 'fortschreibung', name)
+
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if '--selftest' in a:
-        sys.exit(selftest())
+        sys.exit(__getattr__('selftest')())
     if '--demo' in a:
         sys.exit(demo())
     print(__doc__)

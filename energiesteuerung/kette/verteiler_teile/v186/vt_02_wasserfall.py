@@ -2178,6 +2178,21 @@ def holz_ladung_start(q, luecke_i, ladungen, fab=None, fbis=None, ab_min=0):
         if im(k): return k
     return None
 
+def holz_zwei(E, out):
+    """HOLZ_ZWEI_V1 (31.12.2026, Betreiber): soll der Mensch beim naechsten Anheizen gleich zwei Fuellungen nacheinander verbrennen? Ja, wenn das Feuer danach hoechstens HOLZ_ZWEI_H Stunden
+    spaeter geplant ist, die zweite Fuellung noch im Nachlege-Fenster drankommt und beide in den Puffer passen. Gemessen im gestoerten Testhaus (Holz kommt Stunden nach der Ansage): das eine
+    Feuer reichte dann oft nicht bis zum naechsten. Nur eine Bitte: der Plan rechnet weiter mit einer Ladung je Feuer, die App liest das naechste Feuer am Puffer ab. Nicht im Urlaub, nicht
+    wenn nur das Warmwasser ruft (ein Boiler braucht keine zweite Fuellung). Text, Attribut und Seite fragen nur hier. Rein, wirft nie."""
+    try:
+        lad = sorted(out.get('_holz_q') or ()); hl = out.get('holz_ladung') or {}; q = out['q']; lq = int(round(P['holz_ladung_h'] / DT_H))
+        if not HOLZ_ZWEI or len(lad) < 2 or hl.get('ww') or not lq <= lad[1] - lad[0] <= HOLZ_ZWEI_H / DT_H or _urlaub_nah(E, q[0]): return False
+        if any(a_ > 0 for a_ in list(E.get('wf_abbrand') or ())[:1]): return False   # es brennt schon: die naechste Bitte gilt erst dem naechsten Feuer
+        j = lad[0] + lq
+        if not stell(E, 'holz_nachlegen_ab_h') <= q[j].astimezone(TZ).hour < stell(E, 'holz_nachlegen_bis_h'): return False
+        mx = E['puffer_max_kwh'] if E.get('puffer_max_kwh') is not None else (PUFFER_MAX_C - P['holz_t_bezug_c']) * P['holz_kwh_je_k']
+        return bool((out.get('_holz_puffer') or out['R']['puffer'])[j - 1] + P['holz_ladung_kwh_h'] * P['holz_ladung_h'] <= mx + 1e-9)
+    except Exception: return False
+
 def feuer_zu(brennt, zu, k, mn):
     """WP_NEBEN_HOLZ_V1 (V156): brennt in den naechsten mn Vierteln ab k ein Feuer -> um so viel aendert sich der Puffer von k bis zu seinem Ende (kWh), sonst None. Rein."""
     a = next((x for x in range(k, min(N, k + mn)) if brennt[x]), None)
@@ -2805,6 +2820,7 @@ def holz_ansage(o, mit, m):
     if m.get('bis'):
         for k_ in ('holz_ab', 'holz_kwh', 'holz_haus_kwh', '_holz_q'):
             if k_ in mit: o[k_] = mit[k_]
+        o['_holz_puffer'] = mit.get('_holz_puffer') or mit['R']['puffer']   # HOLZ_ZWEI_V1: Platz fuer die zweite Fuellung zaehlt im Plan, in dem die erste brennt
         o['holz_ladung'] = dict(mit['holz_ladung'])
         if o.get('ww') and (mit.get('ww') or {}).get('holz'): o['ww'] = dict(o['ww'], holz=True, **({'holz_um': mit['ww']['holz_um']} if mit['ww'].get('holz_um') else {}))
     o['holz_ladung']['ohne_feuer'] = m
@@ -2812,6 +2828,8 @@ def holz_ansage(o, mit, m):
 WW_ANKUNFT_Q = 8      # WW_ANKUNFT_V1 (V166): so viele Viertel vor der Ankunft darf der Boiler mindestens geladen werden, auch ohne Vorheizen. Gesetzt
 URLAUB_PREIS = True   # URLAUB_PREIS_V1 (V166): Rueckweg sed -i 's/^URLAUB_PREIS = True/URLAUB_PREIS = False/' (Ordner v168, diese Datei), dann wie V165
 
+HOLZ_ZWEI = True      # HOLZ_ZWEI_V1: Rueckweg False
+HOLZ_ZWEI_H = 16.0    # Gemessen: Feuer, die laut Plan bis 16 h auseinander liegen
 HOLZ_WASSER = True    # HOLZ_WASSER_V1: Rueckweg False
 
 HOLZ_HAUS_KNAPP = True    # HOLZ_HAUS_KNAPP_V1: Rueckweg False

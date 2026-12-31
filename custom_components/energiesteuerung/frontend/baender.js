@@ -524,7 +524,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (z.zustand === "fehler") return z.wort || "reagiert nicht";
     if (z.wort && t && z.wort.indexOf("Automatik ") === 0) return eng ? z.wort : WAS[t] + " \u00b7 " + z.wort;   // TEILS_AUS_V1: ein Akku, der gerade laedt, verschweigt sonst, dass seine Automatik aus ist
     if (z.wort && !t) return z.wort;
-    if (n && n[2] === "anheizen" && !t && tag(n[0], Date.now()) === "heute") return n[0] <= Date.now() ? "bitte jetzt anheizen" : "bitte ab " + hm(n[0]) + " anheizen";
+    if (n && n[2] === "anheizen" && !t && tag(n[0], Date.now()) === "heute") { const jz = n[0] <= Date.now(); return z.fuellungen === 2 ? (jz ? "jetzt" : "ab " + hm(n[0])) + " zwei F\u00fcllungen" : jz ? "bitte jetzt anheizen" : "bitte ab " + hm(n[0]) + " anheizen"; }   // HOLZ_ZWEI_V1
     const soc = z.mess && z.mess.soc && z.mess.soc[0] && (this._hass.states || {})[z.mess.soc[0]], p = soc ? Number(soc.state) : NaN;
     const a = t === null ? (z.mess ? "Messwert fehlt" : z.gesperrt ? "gesperrt" : "") : t ? (eng && KURZ[t]) || WAS[t] : z.haelt ? "spart Strom auf" : z.mess && z.mess.art === "akku" ? "ruht" : z.platz === "auto" && z.grund === "Nicht angesteckt" ? "nicht angesteckt" : "aus";
     return (isFinite(p) ? Math.round(p) + " %" + (a ? " \u00b7 " : "") : "") + a;
@@ -793,7 +793,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (!ok) r("Geplant", "", "Gerade gibt es keinen aktuellen Plan.");
     else if (p && p[2] === "anheizen") {   // das Fenster ist der Abbrand: angeheizt wird an seinem Anfang
       const ab = (t) => (tag(t, j) === "heute" ? "um " : tag(t, j) + " um ") + hm(t);
-      r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
+      r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), z.fuellungen === 2 ? "Bitte zwei F\u00fcllungen nacheinander verbrennen, sonst ist bald wieder ein Feuer n\u00f6tig." : plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
     } else if (p) r("Geplant", (p[2] === "starten" ? "gut zum Starten: " : p[2] === "senkt" ? "abgesenkt " : z.platz === "hausakku" ? "aus dem Netz laden, " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
       plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere" : "") + "." : "");
     else if (z.bedarf && z.voraus_fehlt) r("Geplant", "Vorrat nur mit Sonnenstrom", "Die App l\u00e4dt vor, wenn genug davon \u00fcbrig ist. K\u00fchlt das Wasser ab, wird es wie gewohnt nachgeheizt.");   // VORAUS_FEHLT_V1
