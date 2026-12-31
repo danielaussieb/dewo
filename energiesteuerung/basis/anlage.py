@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V59'   # V59 (Paket 72, 31.12.2026): EIN_DACH_V1, D2_RICHTUNG_V1, FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
+VERSION = 'ANLAGE_V60'   # V60 (Paket 76, 31.12.2026): SPERRE_FOLGT_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -3832,6 +3832,63 @@ def geraet_erweiterbar(d, kat=None):
     return None
 
 
+SPERRE_FOLGT = True   # SPERRE_FOLGT_V1 (31.12.2026). Rueckweg: sed -i 's/^SPERRE_FOLGT = True/SPERRE_FOLGT = False/' basis/anlage.py
+
+
+FOLGT_NIE = (('schalten',), ('ziel', 'fuehler'), ('ziel', 'quelle'), ('ziel', 'ziel'))   # schalten gehoert zum bestandenen Schalt-Test; die Fuehler im Ziel hat der Mensch fuer dieses Geraet gewaehlt:
+# steht dort auch der Raumfuehler des Hauses, darf das Bad nicht nach einem anderen Raum heizen, nur weil das Haus einen neuen bekam
+
+
+def _folgt_stellen(g):
+    """SPERRE_FOLGT_V1, rein: -> [(Behaelter, Schluessel)] jeder Stelle im Block geraet, an der ein sensor oder binary_sensor steht und einer Wahl folgen darf (FOLGT_NIE nie, ein Attribut nie)"""
+    L = []
+    def geh(x, weg):
+        if weg in FOLGT_NIE:
+            return
+        for k, v in list(x.items()) if isinstance(x, dict) else list(enumerate(x)):
+            if isinstance(v, (dict, list)):
+                geh(v, weg + (k,))
+            elif isinstance(v, str) and _FOLGT_NAME.match(v) and not (isinstance(x, dict) and x.get('attribut') is not None):
+                L.append((x, k))
+    if isinstance(g, dict):
+        geh(g, ())
+    return L
+
+
+_FOLGT_NAME = re.compile(r'(?:binary_)?sensor\.[a-z0-9_]+\Z')
+
+
+def sperren_folgen(S, *vorher):
+    """SPERRE_FOLGT_V1: waehlt der Mensch fuer einen Messwert einen anderen Sensor, gilt der auch ueberall in den Bloecken der Geraete, wo der alte stand (Sperre, Freigabe, Regeln, Leistung) --
+    sonst hinge ein Geraet an einem Sensor, den es nicht mehr gibt. S = der neue Standort (wird geaendert), vorher = die Staende davor, der aelteste zuerst. Eine Stelle folgt nur, wenn der
+    Sensor am selben Geraet schon im Stand davor stand (was mit dem neuen Stand erst kam, ist gewollt) und klar ist, wohin: gehoerte er zu mehreren Messwerten, muessen alle denselben neuen haben.
+    Rechnet die App den neuen um (norm), steht dort der umgerechnete Name wie in der Rolle: das Lesetor liefert ihn. -> [(id, alt, neu)]. Wirft nie."""
+    def dinge(X): return [d for d in (X.get('dinge') if isinstance(X, dict) else None) or [] if isinstance(d, dict)]
+    def rollen(X):
+        R = {}
+        for d in dinge(X):
+            for f, v in (d['rollen'].items() if isinstance(d.get('rollen'), dict) else ()):
+                for i, e in enumerate(v if isinstance(v, list) else [v]):
+                    if isinstance(e, str):
+                        R[(d.get('platz') or '#%s' % d.get('id'), f, i, len(v) if isinstance(v, list) else 1)] = e   # eine Liste folgt nur in gleicher Laenge
+        return R
+    if not SPERRE_FOLGT:
+        return []
+    neu, W, G = rollen(S), [], []
+    for V in vorher:
+        M = {}
+        for k, e in rollen(V).items():
+            M.setdefault(e, set()).add(neu.get(k))
+        W.append(({d.get('id'): ({x[k] for x, k in _folgt_stellen(d.get('geraet'))}, {e for e in (d['rollen'].values() if isinstance(d.get('rollen'), dict) else ()) if isinstance(e, str)}) for d in dinge(V)},
+                  {e: n for e, N in M.items() if len(N) == 1 for n in N if n and n != e and n.split('.')[0] == e.split('.')[0]}))
+    for d in dinge(S):
+        for x, k in _folgt_stellen(d.get('geraet')):
+            n = next((m[x[k]] for da, m in W if x[k] in m and (x[k] in da.get(d.get('id'), ((), ()))[0] or k == 'messung' and x[k] in da.get(d.get('id'), ((), ()))[1])), None)   # messung: dieselbe wie die Rolle am selben Ding, auch wenn erst die App den Block dazugab
+            if n:
+                G.append((d.get('id'), x[k], n)); x[k] = n
+    return G
+
+
 def merge_app(basis, overlay, kat=None):
     """ANLAGE_V23 MERGE_APP_V1 (BAU2B par. 1): (Basis, Overlay der App) -> (merged, befunde). Rein: keine Datei (der Katalog aus kat, sonst katalog()).
     overlay None -> eine tiefe Kopie der Basis und []. Was ein Befund ist, wird nicht uebernommen (der Rest schon); der Motor schreibt nur, wenn
@@ -3987,6 +4044,8 @@ def merge_app(basis, overlay, kat=None):
                 if not isinstance(ziel_[0].get('rollen'), dict):
                     ziel_[0]['rollen'] = {}
                 ziel_[0]['rollen'][e['feld']] = list(v) if e.get('liste') else v
+        if ro:
+            sperren_folgen(M, basis)   # SPERRE_FOLGT_V1
     elif 'rollen' in ov:
         B.append('Overlay: rollen abgeschaltet (ROLLEN_APP = False) -- es gilt die Basis')
     # kennwerte: KENNWERTE_APP_V1 (V34) -- je Platz der Basis (genau ein Ding) Kennwerte des Katalogs mit Bereich, Zahl im Bereich (nie gekappt)

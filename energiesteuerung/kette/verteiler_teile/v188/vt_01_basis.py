@@ -2805,7 +2805,34 @@ def vorlage_fehlt(eid, e):   # VORLAGE_FREI_V1 (V121, Nacht 8 Block N4); FEHLT_S
 VORLAGE_TOT = True   # VORLAGE_TOT_V1 (31.12.2026). Rueckweg: sed -i 's/^VORLAGE_TOT = True/VORLAGE_TOT = False/' verteiler_teile/v185/vt_01_basis.py
 
 
-def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None, tot=None):   # VORLAGE_FREI_V1 (V121); tot: was statt des toten Werts gilt (VORLAGE_TOT_V1), None = kein Plan
+PUFFER_AUS_FUEHLERN = True   # PUFFER_AUS_FUEHLERN_V1 (31.12.2026). Rueckweg: sed -i 's/^PUFFER_AUS_FUEHLERN = True/PUFFER_AUS_FUEHLERN = False/' verteiler_teile/v187/vt_01_basis.py
+
+
+def puffer_aus_plan(ha, wpl, stand, jetzt):
+    """PUFFER_AUS_FUEHLERN_V1 -> kWh im Puffer, die der Waermeplan aus den in der Einrichtung gewaehlten Fuehlern gerechnet hat. Tote und unmoegliche Fuehler hat er schon ausgesondert, sind
+    alle tot, steht er. Darum gilt sein Wert nur, solange er frisch ist (BILD_ALT_MIN wie beim Pufferbild); sonst wirft es, und der Fehler der Vorlage bleibt. Der Weg mit der Heizgerade
+    (ohne puffer_quelle) ersetzt keinen Fuehler: dort muss hier noch einmal jeder echt sein, sonst startete die Waermepumpe fuer einen eiskalten Speicher (NULL_AUSSETZER_V1)."""
+    if not PUFFER_AUS_FUEHLERN or stand is None or not -5.0 <= (jetzt - stand).total_seconds() / 60.0 <= BILD_ALT_MIN: raise RuntimeError('Waermeplan zu alt fuer den Pufferinhalt')
+    if not str(wpl.get('puffer_quelle')).startswith('aus den Fuehlern') and (puffer_null(ha) or not wpl.get('puffer_t') or not all(WASSER_NULL_C <= float(t_) < 120.0 for t_ in wpl['puffer_t'])):
+        raise RuntimeError('ein Pufferfuehler misst gerade nicht')
+    von = wpl.get('puffer_fuehler_von'); da = {ent_o('puffer.%s_c' % n) for n in ('oben', 'mitte', 'unten')} - {None}   # von: die Fuehler, die dort wirklich gezaehlt haben. Fehlen zwei der
+    if isinstance(von, list) and (not von or len(da - set(von)) > (len(da) > 2)): raise RuntimeError('zu viele Pufferfuehler messen gerade nicht')   # drei gewaehlten (oder einer von zweien), steht fuer sie der oberste, und ein kalter Puffer gaelte als voll
+    v = f(wpl.get('puffer_kwh'), 'waermeplan puffer_kwh')
+    if v < 0.0: raise RuntimeError('waermeplan puffer_kwh negativ')
+    return v
+
+
+def puffer_ohne_vorlage(ha, wpl, stand, jetzt, gelesen):
+    """PUFFER_AUS_FUEHLERN_V1 -> kWh im Puffer an einem Haus, das die Vorlage nicht hat. Rechnet das Pufferbild (vt_02), ist der Wert nur der Rohwert daneben: es nimmt genau die Fuehler, die leben, und
+    liest sie selbst, wenn der Waermeplan steht. Sonst gilt dieselbe Pruefung wie bei einer Vorlage ohne Wert: zu alt oder zu viele Fuehler tot -> kein Inhalt, nie ein kalter Puffer als voll.
+    gelesen = puffer_fuehler_jetzt(): dieselbe Lesung, mit der danach das Bild rechnet (ein zweites Lesen koennte anders ausgehen)."""
+    if PUFFER_AUS_FUEHLERN:
+        F, live = gelesen; alt = None if stand is None else (jetzt - stand).total_seconds() / 60.0
+        if not (PUFFER_BILD and F and (live or alt is not None and -BILD_ALT_MIN <= alt <= BILD_ALT_MIN)): return puffer_aus_plan(ha, wpl, stand, jetzt)
+    return f(wpl.get('puffer_kwh'), 'waermeplan puffer_kwh')
+
+
+def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None, tot=None, tot_wert=None):   # VORLAGE_FREI_V1 (V121); tot: was statt des toten Werts gilt (VORLAGE_TOT_V1), None = kein Plan; tot_wert: Funktion fuer diesen Fall, wenn der Ersatz dort mehr pruefen muss
     """VORLAGE_FREI_V1: eingang() fuer eine Referenzstandort-Vorlage (Katalog-Gruppe ableitung, fester Name). Fehlt sie am Standort (vorlage_fehlt), rechnet
     der Verteiler mit dem Ersatz und nennt ihn im Status (E['ohne_vorlage'], main: 'OK . ohne Vorlage: ...'); sonst wie eingang() (tot, unlesbar:
     der Fehler). ersatz = Zahl oder Funktion ohne Argument; wirft sie, bleibt der Fehler der Vorlage. -> Zahl."""
@@ -2814,8 +2841,10 @@ def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None, tot=None):   # 
     except Exception as e:
         if not vorlage_fehlt(eid, e):
             if not VORLAGE_TOT or tot is None or 'HTTP 404' in str(e): raise   # VORLAGE_TOT_V1: da, aber ohne Wert und ueber der Frist -- der sichere Ersatz statt gar keines Plans
+            try: v = tot_wert() if tot_wert is not None else ersatz() if callable(ersatz) else ersatz
+            except Exception: raise e
             _LETZT['ersatz'].append('%s: %s' % (name, tot))
-            return ersatz() if callable(ersatz) else ersatz
+            return v
         try:
             v = ersatz() if callable(ersatz) else ersatz
         except Exception:
@@ -5078,10 +5107,10 @@ def lese_eingaenge(ha):
     lese_einspeisung(ha, E)   # K08_EINSPEISUNG_V1
     lese_einsp_wert(ha, E)   # EINSPEISE_WERT_V1 (V163)
     if _da('puffer'):
-        E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: f(_wpl.get('puffer_kwh'), 'waermeplan puffer_kwh'),
-                                       'Pufferinhalt aus dem Waermeplan')   # EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
+        _pfj = E['puffer_fuehler'], E['puffer_fuehler_live'] = puffer_fuehler_jetzt(ha, _wpl, E['wf_stand'], now_tz())   # PUFFER_BILD_V1: jeder Fuehler am Puffer mit seiner Hoehe (waermefelder.py liest und prueft sie); einmal gelesen fuer Inhalt und Bild
+        E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: puffer_ohne_vorlage(ha, _wpl, E['wf_stand'], now_tz(), _pfj),
+                                       'Pufferinhalt aus dem Waermeplan', tot='aus den gew\u00e4hlten F\u00fchlern gerechnet', tot_wert=lambda: puffer_aus_plan(ha, _wpl, E['wf_stand'], now_tz()))   # PUFFER_AUS_FUEHLERN_V1; EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
         E['puffer_schicht'] = puffer_schichtet()
-        E['puffer_fuehler'], E['puffer_fuehler_live'] = puffer_fuehler_jetzt(ha, _wpl, E['wf_stand'], now_tz())   # PUFFER_BILD_V1: jeder Fuehler am Puffer mit seiner Hoehe (waermefelder.py liest und prueft sie)
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
     _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
     if _da('waermepumpe') and _dwp is None:

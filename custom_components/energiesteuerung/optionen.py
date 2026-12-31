@@ -1123,6 +1123,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         return self.async_abort(reason='erledigt', description_placeholders=dict({'text': text + ('\n' + dazu if dazu else '')}, **({'dazu': dazu} if dazu else {}), **({'werte': ','.join(werte)} if werte is not None else {})))
 
     def _nein(self, grund):
+        if 'dieselbe Entity' in str(grund):   # DOPPELT_KLAR_V1
+            from . import rekonf as _rk
+            grund = _rk.doppelt_klar((self._an or {}).get('KAT') or self._K, lambda x: getattr(self.hass.states.get(x), 'name', None), grund)
         return self.async_abort(reason='abgelehnt', description_placeholders={'grund': str(grund or 'Die App hat keinen Grund genannt. Bitte gleich noch einmal.')[:300]})
 
     async def _befehl(self, pfad, body):
@@ -1232,7 +1235,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         test = einmal(name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST) and sw not in nein_)
         nur = einmal(name(sw) for sw in sorted(NS) if name(sw) not in test and sw not in nein_ and not (sw == 'auto' and RAHMEN_SW in st_ and RAHMEN_SW not in NS))   # evcc laedt das Auto im Rahmen der App: das ist mehr als Anzeigen
         gilt = einmal(name(sw) for sw in sorted(st_) if sw not in NS)
-        teile = [str(d.get('text') or d.get('id')).split(' (')[0] for d in (E.get('dinge') or []) if isinstance(d, dict)]
+        from .teile import NAMEN as TN_   # wie in der Uebersicht: "PV-Anlage mit ihrer Prognose" stand auch da, wenn die Prognose fehlt
+        PL_ = (self._K or {}).get('plaetze') or {}
+        teile = [TN_[d['platz']] if d.get('platz') in TN_ and d.get('text') in (None, (PL_.get(d['platz']) or {}).get('text')) else str(d.get('text') or d.get('id')).split(' (')[0] for d in (E.get('dinge') or []) if isinstance(d, dict)]
         D, aendert, L = self._einzeln(a), [], []
         if a.get('pruefstandort_vorher'):   # UEB_KLAR_V1: das erste Mal -- was die App ab jetzt kennt, nicht der Unterschied zu ihrem leeren Haus
             aendert = ['Danach rechnet die App mit deinem Haus.' if frage else 'Ab jetzt rechnet die App mit deinem Haus.', '', '- Teile: %s' % ', '.join(teile), '- Werte aus Home Assistant: %d' % n.get(UEB_ART['Rolle dazu'], 0)]
@@ -1640,8 +1645,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 bef += [('fehlt', None, t) for t in fe]
                 if form is not None and not self._an['norm'] and not fe:   # eine App vor MOTOR_V33 speicherte den Wert ohne Umrechnung (kW als W)
                     bef.append(('fehlt', None, 'daf\u00fcr muss die App umrechnen. Bitte zuerst die App aktualisieren' if self._an['da'] else 'die App antwortet gerade nicht. Bitte in einer Minute noch einmal'))
-                hart = [_kern.griff_doppelt(x, p) for x, p in bel.items() if x in el] + [t for art, _x, t in bef if art in _kern.FELD_HART]
-                weich = [t for art, _x, t in bef if art in _kern.FELD_WEICH]
+                hart = [_cf.mit_name(Z, x, _kern.griff_doppelt(x, p)) for x, p in bel.items() if x in el] + [t for art, _x, t in bef if art in _kern.FELD_HART]
+                gilt_ = set(_rk.liste(alt)) | {alt_minus}   # FREMD_WORT_V1: was hier schon gilt, fragt niemand noch einmal
+                weich = [t for art, x_, t in bef if art in _kern.FELD_WEICH and not (art == 'anders' and x_ in gilt_)]
                 if k == 'pv.w' or k in _kern.AKKU_HALB:
                     weich += self._akku_doppelt({k: w})
                 weich += [x[-1] for x in _cf.reihe_falsch(KAT, Z, dict(S['wahl'], **{k: w}), (k,))]   # FUEHLER_REIHE_V1
@@ -1778,6 +1784,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         """AKKU_RICHTUNG_V1 (22.12.2026): der Name des Sensors sagt nicht, ob er nur Laden (oder nur Entladen) zeigt. Zeigt er beides, kommen beide Werte aus ihm; sonst hielte die App
         das Laden fuer Verbrauch im Haus."""
         from . import config_flow as _cf, kern as _kern
+        from . import rekonf as _rk
         k, w = self._an_rolle, self._an_akku
         Z, KAT, S, NM = self._an['Z'], self._an['KAT'], self._an['S'], self._an['formen']
         heute = _kern.akku_halb_plus(NM) or (None, None)
@@ -1795,9 +1802,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             else:
                 form = _kern.akku_halb(KAT, w, a)
                 z = {x: dict(Z.get(x) or {}, state=str(abs(_cf._wert_zahl(Z, x)))) if _cf._wert_zahl(Z, x) else Z.get(x) for x in L}   # ein Minus ist hier kein Fehler
-                bef = _kern.feld_befund(KAT, k, L, dict(Z, **z))
+                bef = _cf.befund(KAT, k, L, dict(Z, **z), self._an['kann'])
                 hart = [t for art, _x, t in bef if art in _kern.FELD_HART]
-                weich = [t for art, _x, t in bef if art in _kern.FELD_WEICH] + self._akku_doppelt({k: w})
+                gilt_ = {x for r_ in _kern.AKKU_HALB for x in _rk.liste(S['wahl'].get(r_))}   # FREMD_WORT_V1
+                weich = [t for art, x_, t in bef if art in _kern.FELD_WEICH and not (art == 'anders' and x_ in gilt_)] + self._akku_doppelt({k: w})
                 if hart or (weich and self._an_weich != (k, json.dumps([w, a]))):
                     self._an_weich = (k, json.dumps([w, a]))
                     fehler['base'], text = ('anlage_hart' if hart else 'anlage_weich'), '\n'.join('- ' + _kern.klartext(KAT, t) for t in (hart or weich)[:6])

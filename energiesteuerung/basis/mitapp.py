@@ -8,7 +8,7 @@ GEMESSEN ist der Tag, wie er war (modell/kosten.csv, basis/nutzen.py). GERECHNET
                           ihm zuletzt aufgetragen war. Jeder Auftrag gilt erst ab dem Augenblick, in dem der Plan damals fertig war, und hoechstens PLAN_ALT_S lang.
   Was wirklich geschah    Sonne, Verbrauch und Preise kommen aus den Zaehlern dieses Tages. Traf die Vorhersage nicht, trifft es den gedachten Akku wie den echten.
 Es zaehlt nur, was die App in genau diesem Haus stellen kann (E334, was_zaehlt): der Hausakku, Warmwasser-Waermepumpen und Elektroboiler mit eigener Messung (Speicher) und bei den Autos an evcc
-unsere Preisgrenze, sonst nichts (Autos). Alles laeuft in einer Rechnung, dieselbe Sonne zaehlt einmal. Haushaltsgeraete, Heizstab am Puffer und die Waermepumpe der Heizung bleiben, wie sie gelaufen
+unsere Preisgrenze, sonst nichts (Autos). Laedt ein Auto nach der Sonne, bekommt es im gedachten Haus soviel, wie evcc ihm neben dem gedachten Hausakku gaebe (SONNE_TEILEN_V1). Alles laeuft in einer Rechnung, dieselbe Sonne zaehlt einmal. Haushaltsgeraete, Heizstab am Puffer und die Waermepumpe der Heizung bleiben, wie sie gelaufen
 sind, und die Seite nennt sie (NICHT). Fehlt eine Angabe oder Messung, zaehlt das Geraet nicht mit; geschaetzt wird nichts.
 Der gedachte Akku hat Groesse, Verluste, Leistung und Regelfehler des echten (nutzen.kennlinie). Er laeuft von Tag zu Tag durch; was abends mehr oder weniger darin ist als im echten,
 steht zum mittleren Preis des Tages in 'mit' und wird am naechsten Tag wieder abgezogen (nutzen.rechnen, dieselbe Regel).
@@ -78,6 +78,7 @@ def _zone(k, name):
     return zoneinfo.ZoneInfo._unpickle
 
 
+LAEDT_KW = 0.3         # SONNE_TEILEN_V1: darunter laedt ein Auto nicht (Standby der Wallbox)
 EFF_AUTO = 0.85        # so viel vom Ladestrom kommt im Auto an: damit rechnet evcc (soc.ChargeEfficiency) und die App (GA_ETA)
 
 
@@ -204,12 +205,14 @@ class Planer:
             nr, x, mensch = str(n + 1), stand.get(auto) or {}, NZ._z(lp.get('smartCostLimit'))
             ist = {'auto': auto, 'titel': str(lp.get('title') or '')[:40], 'alle': alle, 'kennt': kennt, 'soc': soc, 'kap': kap, 'limit': limit, 'min': max(NZ._z(v.get('minSoc')) or 0.0, NZ._z(lp.get('effectiveMinSoc')) or 0.0),
                    'plan': NZ._z(lp.get('effectivePlanSoc')) or 0.0, 'plan_an': bool(lp.get('planActive')), 'plan_bis': _ts(lp.get('effectivePlanTime')), 'mensch': mensch, 'grenze': None}
+            ist['sonne'], ist['sofort'], ist['aus'] = self._sonne(E, j, lp, v), str(lp.get('mode') or '').lower() == 'now', str(lp.get('mode') or '').lower() == 'off'
+            ist['plan_eur'] = max([y for y in (NZ._z(y.get('value')) for y in lp.get('plan') or () if isinstance(y, dict)) if y is not None], default=None) if isinstance(lp.get('plan'), list) else None
             ist['kw'] = (NZ._z(lp.get('effectiveMaxCurrent')) or 0.0) * (NZ._z(lp.get('phasesActive')) or NZ._z(lp.get('phasesConfigured')) or 3.0) * g['AUTO_U_V'] / 1000.0
             L[nr] = ist
             if merk.get(nr) is not None:
                 lp['smartCostLimit'] = max(merk[nr], -9.0 if mensch is None else mensch)
             if x.get('weg'):
-                neu = min(100.0, soc + 100.0 * x['weg'] / kap)
+                neu = max(1.0, min(100.0, soc + 100.0 * x['weg'] / kap))   # SONNE_TEILEN_V1: es kann auch weniger darin sein
                 lp.update(vehicleSoc=round(neu), chargeRemainingEnergy=max(0.0, limit - neu) * kap * 10.0 / EFF_AUTO, charging=x['kw'] > 0.05, chargePower=x['kw'] * 1000.0)
                 if ist['plan'] and isinstance(lp.get('plan'), list):   # mit mehr darin braucht evcc fuer sein Ziel nur die billigsten Stuecke
                     k = int(math.ceil(max(0.0, ist['plan'] - neu) / 100.0 * kap / EFF_AUTO / max(0.1, ist['kw']) * 4.0 - 1e-9))
@@ -231,6 +234,20 @@ class Planer:
         E['evcc_autos'] = g['ga_lesen'](j, jetzt)
         E['spaet_autos'], E['_ga_fahrten'] = E['evcc_autos'], copy.deepcopy(a['fahrten'])
         return L
+
+    def _sonne(self, E, j, lp, v=None):
+        """SONNE_TEILEN_V1: wie evcc an diesem Ladepunkt die Sonne zwischen Hausakku und Auto teilt -> {} , wenn es nicht nach der Sonne laedt oder das nicht zu lesen ist. v: das Auto in evcc"""
+        A = self.g['auto_ladung_lesen'](j, None, lp)
+        if str(A.get('modus')) not in self.g['AUTO_MODI_PV'] or not A.get('p_min_kw') or not A.get('p_max_kw'):
+            return {}
+        z = lambda k: NZ._z(j.get(k)) or 0.0
+        eins, mehr = A['p_min_kw'], A['p_max_kw']
+        if NZ._z(lp.get('phasesConfigured')) == 0.0:   # evcc schaltet die Phasen selbst um: nach der Sonne beginnt es mit einer und geht bis zu allen, die das Auto kann
+            eins, ph = A.get('p_immer_kw') or eins, NZ._z(lp.get('phasesActive')) or 3.0
+            mehr *= max(1.0, (NZ._z((v or {}).get('phases')) or 3.0) / ph)
+        am = self.g['auto_am_akku'](E)   # sonst gibt der Hausakku dem Auto dort nichts, auch wenn evcc es erlaubt
+        return {'prio': z('prioritySoc'), 'an_ab': z('bufferStartSoc') if am else 0.0, 'halt_ab': z('bufferSoc') if am else 0.0, 'res': max(0.0, z('residualPower')) / 1000.0, 'min': eins, 'immer': (A.get('p_immer_kw') or eins) if A.get('immer') else 0.0,
+                'max': mehr, 'rang': NZ._z(lp.get('effectivePriority')) or NZ._z(lp.get('priority')) or 0.0}
 
     def grenzen(self, E, A, alt, ct=None):
         """was der Treiber in evcc gesetzt haette (preis_ziele): nur, wenn evcc jetzt sonst etwas anderes taete -> {Ladepunkt: EUR}; traegt es in die Lage A ein.
@@ -356,7 +373,9 @@ def kennlinie(T, akku):
     if K is None:
         return None
     boden, steht = akku.get('min_pct'), False
-    L = sorted(z['soc'] for Z in T.values() for z in Z if z['soc'] is not None and (z['entladen'] or 0.0) > ZEILE_KWH)
+    A = [z for Z in T.values() for z in Z]
+    spr = lambda v, z: None not in (v['soc'], z['laden']) and NZ._sprung(z, z['soc'] - v['soc'] - z['laden'] / K['rein'] + z['entladen'] / K['raus'], K)
+    L = sorted(z['soc'] for v, z in zip([{'soc': None}] + A, A) if z['soc'] is not None and (z['entladen'] or 0.0) > ZEILE_KWH and not spr(v, z))   # nicht, wo die Anzeige erst hinsprang (HUB_SPRUNG_V1)
     L = L[int(0.01 * len(L)):][:1]
     if boden is None:
         S = []
@@ -496,14 +515,28 @@ def _ts(x):
         return None
 
 
+def sonnenladen(x, u, s, lade, ab, lief):
+    """SONNE_TEILEN_V1: was evcc einem Auto gibt, das nach der Sonne laedt (kW). x: Planer._sonne, u: Sonne minus Haus ohne dieses Auto (kW), s: Ladestand des Hausakkus in Prozent, lade, ab: soviel nimmt und
+    gibt er (kW), lief: laedt es schon. Unter prioritySoc nimmt zuerst der Akku. Ab bufferStartSoc beginnt es und ueber bufferSoc bleibt es mit der Mindestleistung, solange der Akku sie traegt. Wie auto_profil im Verteiler."""
+    if s < x['prio']:
+        u -= min(max(0.0, u), lade)
+    if u - x['res'] >= x['min']:
+        return min(u - x['res'], x['max'])
+    if s >= x['prio'] and x['min'] - max(0.0, u) <= ab and (0.0 < x['an_ab'] <= s or lief and 0.0 < x['halt_ab'] < s):
+        return x['min']
+    return x['immer']
+
+
 class Autos:
-    """Die Autos an evcc. evcc fuehrt Modus, Ladeziele und Ladelimit; die App setzt nur die Preisgrenze je Ladepunkt (treiber_evcc PREISGRENZE_V1), und nur die ist hier gedacht: laedt evcc darauf hin vor, steckt im
-    Auto mehr als wirklich ('weg', kWh). Danach braucht evcc fuer Mindeststand, Ladeplan und Ladelimit entsprechend weniger. Gefahren wird, was wirklich gefahren wurde. Ohne unsere Grenze
-    laedt jedes Auto genau wie wirklich."""
+    """Die Autos an evcc. evcc fuehrt Modus, Ladeziele und Ladelimit; die App setzt nur die Preisgrenze je Ladepunkt (treiber_evcc PREISGRENZE_V1): laedt evcc darauf hin vor, steckt im
+    Auto mehr als wirklich ('weg', kWh). Danach braucht evcc fuer Mindeststand, Ladeplan und Ladelimit entsprechend weniger. Gefahren wird, was wirklich gefahren wurde.
+    SONNE_TEILEN_V1: Laedt es nach der Sonne, entscheidet der Ladestand des Hausakkus, wer sie bekommt. Steht der gedachte anders als der echte, laedt das gedachte Auto anders, und es kann ihm auch etwas fehlen (weg
+    negativ). Das holt evcc nach, sobald es ohnehin aus dem Netz laedt. Alles andere laedt genau wie wirklich."""
 
     def __init__(self, R, stand=None):
         """R: {Titel des Ladepunkts: [kWh je Viertelstunde]}, '' der eine, den der Standort nennt"""
         self.R, self.weg = R, dict(stand or {})
+        self.lief = {}   # {Auto: (das echte, das gedachte lud zuletzt)}
         self.ist, self.kw, self.lage = {}, {}, None   # kWh im echten Auto . kW des gedachten . der Plan, aus dem ist stammt
 
     def _kwh(self, x, i):
@@ -511,16 +544,20 @@ class Autos:
         R = self.R.get(x['titel']) or ([y for y in x['alle'] if y not in self.R] == [x['titel']] and self.R.get(''))
         return R[i] if R else None
 
-    def lauf(self, i, h, plan, L, Z):
-        """ein Stueck der Viertelstunde i, h lang; plan: welcher Plan gilt, L: seine Lage aus Planer.autos (leer: kein Auto steckt), Z: der Tag -> kWh mehr als wirklich an allen Ladepunkten"""
+    def lauf(self, i, h, plan, L, Z, akku=None):
+        """ein Stueck der Viertelstunde i, h lang; plan: welcher Plan gilt, L: seine Lage aus Planer.autos (leer: kein Auto steckt), Z: der Tag -> kWh mehr als wirklich an allen Ladepunkten
+        akku: {'n': kWh am Netzzaehler ohne Akku mit den echten Autos (negativ: Ueberschuss), 'echt', 's': Ladestand des echten und des gedachten Hausakkus, 'lade', 'ab': (kW, die der echte, der gedachte nimmt, gibt)}"""
         self.kw = {}
         if not L:
             return 0.0
         mehr = 0.0
         if self.lage != plan:   # ein Auto, das evcc nicht mehr kennt, hat auch kein Guthaben mehr
-            self.weg = {a: y for a, y in self.weg.items() if a in next(iter(L.values())).get('kennt', [a])}
-        for n, x in L.items():
-            a, v = x['auto'], self._kwh(x, i)
+            self.weg = {a: y for a, y in self.weg.items() if y < 0.0 or a in next(iter(L.values())).get('kennt', [a])}   # was ihm fehlte, ist aber nicht geschenkt
+        V = {n: self._kwh(x, i) for n, x in L.items()}
+        if akku:
+            u = [(-akku['n'] + h * sum(v for v in V.values() if v)) / h * 4.0] * 2   # Sonne minus Haus ohne Autos (kW), beim echten und beim gedachten
+        for n, x in sorted(L.items(), key=lambda y: -(y[1].get('sonne') or {}).get('rang', 0.0)):
+            a, v = x['auto'], V[n]
             if self.lage != plan:
                 self.ist[a] = x['soc'] / 100.0 * x['kap']
                 if a in self.weg:   # mehr als voll geht nicht: es hat wohl unterwegs geladen
@@ -532,23 +569,79 @@ class Autos:
             platz = lambda pct: max(0.0, pct / 100.0 * x['kap'] - ist - D) / EFF_AUTO
             p = Z[i]['preis_ct'] / 100.0 + (x['preis'] - x['ct'] / 100.0 if x.get('preis') is not None and x.get('ct') is not None else 0.0)
             unser = x['grenze'] is not None and p <= x['grenze'] + 1e-9 and not (x['mensch'] is not None and p <= x['mensch'] + 1e-9)
+            netz = x['mensch'] is not None and p <= x['mensch'] + 1e-9 or not x.get('sonne') or x['plan_an'] and x['plan'] and v > 0.0   # evcc laedt ohne Ruecksicht auf die Sonne
             if unser:
                 e = min(max(voll, v), platz(x['limit']))
+            elif D < -1e-6 and not x.get('aus') and (y := self._nachholen(i, x, v, voll, D, ist, p, h, Z)) > v:
+                e = y
+            elif akku and not netz and ist >= x['min'] / 100.0 * x['kap'] - 1e-6:
+                e = min(self._teilen(a, x['sonne'], v, u, akku, h, ist >= x['limit'] / 100.0 * x['kap'] - 0.01 * x['kap'] and D < -1e-6), max(platz(x['limit']), v - max(0.0, D) / EFF_AUTO))
             elif D <= 1e-6:
                 e = v
-            elif ist < x['min'] / 100.0 * x['kap'] - 1e-6:
-                e = min(v, platz(x['min']))
-            elif x['plan_an'] and x['plan'] and v > 0.0:
-                e = min(v, self._plan(i, x, platz(x['plan']), Z) * h)
             else:
-                e = min(v, platz(x['limit']))
-            e = max(e, v - D / EFF_AUTO)   # weniger laedt es nur um das, was schon darin ist
-            self.weg[a] = max(0.0, D + EFF_AUTO * (e - v))
+                if ist < x['min'] / 100.0 * x['kap'] - 1e-6:
+                    e = min(v, platz(x['min']))
+                elif x['plan_an'] and x['plan'] and v > 0.0:
+                    e = min(v, self._plan(i, x, platz(x['plan']), Z) * h)
+                else:
+                    e = min(v, platz(x['limit']))
+                e = max(e, v - D / EFF_AUTO)   # weniger laedt es nur um das, was schon darin ist
+            self.weg[a] = D + EFF_AUTO * (e - v)
             self.ist[a] = ist + EFF_AUTO * v
             self.kw[a] = e / h * 4.0
+            self.lief[a] = (v / h * 4.0 > LAEDT_KW, self.kw[a] > LAEDT_KW)
+            if akku:
+                u = [u[0] - v / h * 4.0, u[1] - self.kw[a]]
             mehr += e - v
         self.lage = plan
         return mehr
+
+    def _teilen(self, a, x, v, u, akku, h, voll):
+        """SONNE_TEILEN_V1 -> kWh, die das gedachte Auto in diesem Stueck bekommt. Gemessen gilt, wo evcc bei beiden Hausakkus dasselbe taete. Laedt das echte anders als die Regel sagt, weil sein Ladestand knapp neben
+        einer Schwelle steht, gilt der Abstand auch fuer den gedachten; ist es auch dann nicht zu erklaeren, laedt es wie wirklich. voll: das echte nimmt nichts mehr, dem gedachten fehlt noch etwas"""
+        kw, lief = v / h * 4.0, self.lief.get(a, (False, False))
+        ja = kw > LAEDT_KW
+        for d in (0.0, 2.0, 4.0):
+            t = d if ja else -d
+            r = sonnenladen(x, u[0], akku['echt'] + t, akku['lade'][0], akku['ab'][0], lief[0])
+            if (r > 0.0) == ja:
+                break
+        else:
+            if not voll:
+                return v
+            t = 0.0
+        g = sonnenladen(x, u[1], akku['s'] + t, akku['lade'][1], akku['ab'][1], lief[1])
+        if g <= 0.0 or not ja:
+            return g * 0.25 * h
+        return max(0.0, min(max(x['max'], kw), kw + (g - r if abs(g - r) > 0.1 else 0.0))) * 0.25 * h
+
+    def _nachholen(self, i, x, v, voll, D, ist, p, h, Z):
+        """SONNE_TEILEN_V1: dem gedachten Auto fehlt etwas (D < 0). Laedt evcc ohnehin aus dem Netz, laeuft es dort laenger -> kWh in diesem Stueck"""
+        viel, darin = min(max(v, voll), v - D / EFF_AUTO), ist + D
+        if x['mensch'] is not None and p <= x['mensch'] + 1e-9 or x.get('sofort'):
+            return min(viel, max(0.0, x['limit'] / 100.0 * x['kap'] - darin) / EFF_AUTO)
+        if darin < x['min'] / 100.0 * x['kap'] - 1e-6:
+            return max(v, min(viel, (x['min'] / 100.0 * x['kap'] - darin) / EFF_AUTO))
+        t = dt.datetime.fromisoformat(Z[i]['viertel']).timestamp()
+        if not x['plan'] or x['plan_bis'] is None or t >= x['plan_bis']:
+            return v
+        if x['plan_bis'] > dt.datetime.fromisoformat(Z[-1]['viertel']).timestamp() + VIERTEL_S and (x.get('plan_eur') is None or p > x['plan_eur'] + 1e-9):
+            return v   # die Nacht steht noch aus: jetzt nur, wenn es so billig ist wie evccs teuerstes Stueck
+        L = []
+        for k in range(i, len(Z)):
+            if k > i and dt.datetime.fromisoformat(Z[k]['viertel']).timestamp() >= x['plan_bis']:
+                break
+            frei = x['kw'] * 0.25 - (self._kwh(x, k) or 0.0)
+            if frei > 0.01 and Z[k]['preis_ct'] is not None:
+                L.append((Z[k]['preis_ct'], k, frei))
+        fehlt = min(-D, x['plan'] / 100.0 * x['kap'] - darin) / EFF_AUTO
+        for _p, k, frei in sorted(L):
+            if k == i:
+                return v + max(0.0, min(fehlt, frei * h, max(0.0, voll - v)))
+            fehlt -= frei
+            if fehlt <= 0.0:
+                break
+        return v
 
     def _plan(self, i, x, fehlt, Z):
         """evcc laedt bis zu seinem Ziel in den billigsten Viertelstunden: von denen, in denen es wirklich lud, bleiben die billigsten -> kWh in Viertelstunde i"""
@@ -566,13 +659,13 @@ class Autos:
         return 0.0
 
     def stand(self):
-        return {a: {'weg': round(x, 3), 'kw': round(self.kw.get(a, 0.0), 3)} for a, x in self.weg.items() if x > 0.01}
+        return {a: {'weg': round(x, 3), 'kw': round(self.kw.get(a, 0.0), 3)} for a, x in self.weg.items() if abs(x) > 0.01}
 
     def kwh(self):
         return sum(self.weg.values()) / EFF_AUTO
 
     def ende(self):
-        return {a: round(x, 4) for a, x in self.weg.items() if x > 0.01}
+        return {a: round(x, 4) for a, x in self.weg.items() if abs(x) > 0.01}
 
 
 def ladepreis(T):
@@ -686,7 +779,10 @@ class Tageslauf:
             if self.W or self.A:
                 anders = 0.0
                 if self.A and a is not None:
-                    anders = self.A.lauf(i, h, self.gilt[0], self.gilt[1][0][1].get('a'), self.Z)
+                    z, w_, q = self.Z[i], (t - self.t[i]) / float(VIERTEL_S), self.K
+                    kann = lambda k, w: 4.0 * (q[k] if a.get(w) is None else min(q[k], max(0.0, a[w]) / 4000.0))   # was unser Auftrag dem gedachten erlaubt
+                    anders = self.A.lauf(i, h, self.gilt[0], self.gilt[1][0][1].get('a'), self.Z, {'n': n * h, 's': x1, 'echt': self.v[i] + ((self.v[i] if z['soc'] is None else z['soc']) - self.v[i]) * w_,
+                                                                                                 'lade': (4.0 * max(q['lade'], z['laden']), kann('lade', 'lade')), 'ab': (4.0 * max(q['entlade'], z['entladen']), kann('entlade', 'halt'))})
                     dazu['auto'] = dazu.get('auto', 0.0) + anders
                 for j, w in self.W.items():
                     x = w.lauf(i, (t - self.t[i]) / float(VIERTEL_S), h, ((a or {}).get('w') or {}).get(j))

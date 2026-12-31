@@ -527,6 +527,7 @@ def _teil_klasse():
 
     class AkkuTeil(tg.GeraetTeil):
         """der Hausakku ueber Griffe (Rahmen-Schnittstelle basis.treiber)"""
+        fremd_im_rahmen = True   # FREMD_GERAET_V1: die Hand meldet er nur dem Rahmen; Waermepumpe und Thermostat (basis/wp_ha.py) erben es
 
         def _reset(self):
             tg.GeraetTeil._reset(self)

@@ -80,7 +80,7 @@ const TAT = {
   sonne_mehr: "mehr Sonnenstrom gespeichert, weniger eingespeist", sonne_weniger: "weniger Sonnenstrom gespeichert, mehr eingespeist", klein: "Alles \u00dcbrige zusammen" };
 const GERAET = {   // je Geraet: (Name, "1,2 kWh ")
   wasser_mehr: (w, k) => w + ": " + k + "mehr geheizt", wasser_weniger: (w, k) => w + ": " + k + "weniger geheizt",
-  auto_mehr: (_w, k) => "Autos: " + k + "mehr geladen", auto_weniger: (_w, k) => "Autos: " + k + "weniger geladen, weil schon genug darin war" };
+  auto_mehr: (_w, k) => "Autos: " + k + "mehr geladen", auto_weniger: (_w, k) => "Autos: " + k + "weniger geladen" };
 export function tat(z, zaehlt) {   // eine Zeile aus basis/mitapp.zeilen(), zaehlt: was mitgerechnet ist -> [Zeit, was die App anders gemacht haette, Betrag]
   const e = euro(Math.abs(z.eur)) + (z.eur > 0 ? " mehr" : " weniger");
   const wo = nurAkku(zaehlt) ? "im Akku" : zaehlt.includes("akku") ? "in Akku, Warmwasser oder Auto" : "in Warmwasser oder Auto";
@@ -150,6 +150,13 @@ export function gebracht(t) {
     L.push([Z.map(lief).join(", ") || wort, T[k]]);
   }
   return L;
+}
+// ANTEIL_REIHE_V1 (31.12.2026): basis/nutzen.py nimmt die Steuerung der Reihe nach weg, den Hausakku zuerst. Was danach kommt, rechnet mit einem Akku wie von Werk und kann dort teurer sein,
+// obwohl es im echten Haus aus dem billig geladenen Akku lief. Die Summe stimmt, der Anteil allein fuehrt in die Irre: das sagen. T: Anteile EINES Tages (in der Summe
+// ueber viele Tage kann das Minus von Tagen ohne Akkusteuerung stammen). Ist das Minus groesser als der Vorteil des Akkus, erklaert er es nicht: dann steht nichts da
+export function reihe(T) {
+  const c = (k) => (T && istZahl(T[k]) ? Math.round(T[k] * 100) : 0), minus = TEILE.reduce((a, [k]) => a - (k === "akku" ? 0 : Math.min(0, c(k))), 0);
+  return minus > 0 && minus <= c("akku") ? "Es z\u00e4hlt, was unterm Strich steht. Den Vorteil des g\u00fcnstig geladenen Hausakkus rechnet die App ganz dem Hausakku zu, darum hei\u00dft ein Minus daneben nicht unbedingt, dass die Startzeit schlecht war." : "";
 }
 
 // gestellt, aber nicht messbar: das sagen, statt ewig herunterzuzaehlen
@@ -322,6 +329,8 @@ export class Stromkosten {
     ort.append(el("div", "ko-taten-titel", "Das hat die App an diesem Tag gebracht (gerechnet)"));
     for (const [was, v] of L) this._tat(ort, "", was, wort(v));
     if (L.length > 1) this._tat(ort, "", "Unterm Strich", wort(L.reduce((a, z) => a + c(z[1]), 0)), " ko-tat-summe");
+    const h = reihe(t.teile);
+    if (h) { const z = el("div", "ko-reihe", h); z.setAttribute("data-rolle", "kosten-reihe"); ort.append(z); }
   }
 
   _ladeziel(d) {
@@ -417,7 +426,7 @@ export class Stromkosten {
 .ko-ohne { height: 2.5px; margin-bottom: -1px; background: var(--primary-text-color, #1f2933); box-shadow: 0 0 0 1px var(--card-background-color, #fff); }
 .ko-enden { display: flex; justify-content: space-between; margin-top: 3px; font-size: 12px; color: var(--secondary-text-color, #727272); } .ko-satz { margin: 8px 0 12px; font-weight: 600; }
 .ko-taten { margin: 0 0 12px; max-width: 640px; } .ko-taten:empty { display: none; } .ko-taten-titel { font-size: 13px; margin-bottom: 4px; } .ko-tat { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--ko-r); }
-.ko-tat-was { min-width: 0; } .ko-tat-zeit { display: block; font-size: 12px; color: var(--secondary-text-color, #727272); } .ko-tat-eur { white-space: nowrap; text-align: right; } .ko-tat-summe { font-weight: 600; }
+.ko-tat-was { min-width: 0; } .ko-tat-zeit { display: block; font-size: 12px; color: var(--secondary-text-color, #727272); } .ko-tat-eur { white-space: nowrap; text-align: right; } .ko-tat-summe { font-weight: 600; } .ko-reihe { font-size: 12px; color: var(--secondary-text-color, #727272); padding-top: 4px; }
 .ko-fuss { border-top: 1px solid var(--ko-r); padding-top: 10px; color: var(--secondary-text-color, #727272); font-size: 13px; } .ko-wie-viel summary { cursor: pointer; } .ko-wie-viel ul { margin: 6px 0 0; padding-left: 18px; } .ko-wie-viel li { margin-bottom: 4px; max-width: 640px; }
 `;
     return s;

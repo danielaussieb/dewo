@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V68'   # V68 (Paket 75, 31.12.2026): PUFFER_BILD_V1, AKKU_PRUEF_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V69'   # V69 (Paket 76, 31.12.2026): SPERRE_FOLGT_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -550,6 +550,18 @@ GERAET_AN = True   # GERAET_AN_V1 (MOTOR_V37): ein Geraet der App haengt sich an
 
 def overlay_ids(ov):   # STANDORT_APP_V1: die ids der Geraete des Overlays
     return {x.get('id') for x in (ov or {}).get('dinge_dazu') or [] if isinstance(x, dict) and isinstance(x.get('id'), str)}
+
+
+def geltender_block(A, basis, ov, gid, g):
+    """SPERRE_FOLGT_V1 (rein): der Block geraet g von gid, wie ihn die Oberflaeche sieht: folgt darin etwas einem neu gewaehlten Messwert, mit dem neuen Sensor. Sonst g. Wirft nie."""
+    try:
+        if not isinstance(g, dict) or not isinstance(ov, dict) or not ov.get('rollen'):
+            return g
+        m = next((d.get('geraet') for d in A.merge_app(basis, ov)[0].get('dinge') or [] if isinstance(d, dict) and d.get('id') == gid), None)
+        ohne = lambda b: re.sub(r'"(?:binary_)?sensor\.[a-z0-9_]+"', '"x"', json.dumps(b, sort_keys=True))   # derselbe Block, nur die Sensoren duerfen andere sein
+        return m if isinstance(m, dict) and ohne(m) == ohne(g) else g
+    except Exception:   # noqa: BLE001
+        return g
 
 
 def block_md5(b):
@@ -3354,6 +3366,7 @@ class Motor:
                         return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t des Overlays' % gid[:40]}
                 sw = 'ding_' + gid
                 da_g = next((x_.get('geraet') for x_ in neu['dinge_dazu'] if isinstance(x_, dict) and x_.get('id') == gid), da_.get('geraet') if hat_ else None)
+                da_g = geltender_block(A, basis, alt, gid, da_g)   # SPERRE_FOLGT_V1
                 stellt_ = (gid in overlay_ids(neu) or hat_) and (sws is None or (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True))
                 im_betrieb = WERTE_IM_BETRIEB and stellt_ and sws is not None and TEST_BLEIBT and aktion == 'geraet_uebernehmen' and schalt_gleich(da_g, G)   # WERTE_IM_BETRIEB_V1: derselbe Schalter, der Treiber liest den Block jede Minute neu -- er stellt ohne Pause weiter
                 if stellt_ and not im_betrieb:

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.0
+
+- **Einrichtung:** Klingt ein Messwert oder Relais nach einem anderen Ger&auml;t, fragt die App einmal nach. W&auml;hlst Du einen Messwert neu, benutzen ihn auch die Regeln der Ger&auml;te aus der Einrichtung. Hinweise und die Liste beim &Uuml;bernehmen nennen Namen statt Kennungen, und fehlt in Home Assistant der Ort, steht das jetzt auch an der PV-Anlage.
+- **Pufferspeicher:** Wer andere Pufferf&uuml;hler w&auml;hlt, muss nichts weiter umstellen: Hat der alte kWh-Wert keinen Wert mehr, rechnet der Plan mit den gew&auml;hlten F&uuml;hlern. Fallen zu viele davon aus, h&auml;lt der Plan einen kalten Puffer nicht mehr f&uuml;r voll.
+- **Kosten:** Springt die Ladeanzeige des Hausakkus oder steht die Messung still, rechnet die Ersparnis trotzdem mit der richtigen Akkugr&ouml;&szlig;e. &bdquo;H&auml;tte gespart&ldquo; ber&uuml;cksichtigt jetzt, dass evcc die Sonne anders auf Auto und Hausakku verteilt, wenn der Akku anders geladen ist. Steht ein Ger&auml;t im Minus, weil der Vorteil beim Hausakku z&auml;hlt, sagt die Karte das dazu.
+- **Meldungen:** Stellt eine Automation oder ein anderes Programm ein Ger&auml;t immer wieder um, sagt die App das jetzt. Ebenso, wenn sie nach dem Ausschalten etwas in evcc nicht zur&uuml;cknehmen kann, weil evcc nicht antwortet.
+- **Anzeige:** Solarfl&auml;chen zeigen nachts 0 W statt &bdquo;Messwert fehlt&ldquo;, Ger&auml;te stehen nach einem Neustart der App nicht mehr doppelt da, und ein ausgefallener Z&auml;hler verf&auml;lscht den Verbrauch im Bild nicht mehr.
+
 ## 0.73.0
 
 - **Pufferspeicher:** Die App sch&auml;tzt jetzt auch mit wenigen Temperaturf&uuml;hlern verl&auml;sslicher, wie viel W&auml;rme im Puffer steckt. Bis zu f&uuml;nf F&uuml;hler und ihre H&ouml;he lassen sich eintragen, alles freiwillig.

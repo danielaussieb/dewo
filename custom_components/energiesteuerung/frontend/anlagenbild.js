@@ -1184,6 +1184,20 @@ const PV_PASST_W = 150, PV_PASST_ANTEIL = 0.2, PV_NACHTS_W = 100;   // so weit d
 const PV_PASST_NACH_MS = 120000, PV_PASST_STUMM_MS = 600000, PV_LUECKE_MS = 300000;   // (zehn, solange einer der beteiligten Sensoren seither nichts Neues gemeldet hat: mancher Sensor kommt nur alle paar Minuten) eine Wolke zieht durch, bevor alle Sensoren sie melden: erst nach zwei Minuten ein Widerspruch; nach einer Luecke (Seite im Hintergrund) neu zaehlen
 const PV_WORT = (n) => (n >= 5 ? "liefert" : n <= -PV_NACHTS_W ? "zieht Strom" : "aus");
 const pvPlus = (n) => (n < 0 && n > -PV_NACHTS_W ? 0 : n);   // nachts zieht ein Wechselrichter ein paar Watt: 0 W. Mehr ist keins von beidem und bleibt sichtbar (falsches Vorzeichen, Akku aus dem Netz geladen)
+// PV_SCHLAEFT_V1: ohne Sonne schaltet mancher Wechselrichter ab und meldet nichts mehr. Das ist kein fehlender Messwert. Ohne sun.sun weiss es niemand, dann bleibt es bei "Messwert fehlt"
+const PV_MODULE = new Set(["pv", "pv_zusatzakku", "pv_teil"]);   // was mit der Sonne schlafen geht
+const PV_WACH_GRAD = 3;   // so hoch muss die Sonne stehen, vorher gehen sie morgens nicht an und abends schon aus
+export function pvSchlaeft(st, states) {
+  const o = (states || {})["sun.sun"], a = (o && o.attributes) || {};
+  return (st === "unavailable" || st === "unknown") && !!o && (o.state === "below_horizon" || o.state === "above_horizon" && typeof a.elevation === "number" && a.elevation < PV_WACH_GRAD);
+}
+// schlafende Glieder zaehlen als 0, der Rest wie gemessen; ein anderes fehlendes Glied laesst den Wert fehlen. w: Ergebnis von _wertRoh
+export function pvWach(w, states) {
+  const T = (w && w.teile) || [], zu = T.filter((t) => pvSchlaeft(t.st, states)), da = T.filter((t) => t.st === "ok" && isFinite(t.n));
+  if (!zu.length || zu.length + da.length !== T.length || new Set(da.map((t) => t.einheit)).size > 1) return w;
+  const n = da.reduce((a, t) => a + t.n, 0);
+  return Object.assign({}, w, { st: "ok", n: n, s: String(n), schlaeft: !da.length });
+}
 export function pvFlaechen(F, lies) {
   return (Array.isArray(F) ? F : []).filter((f) => f && Array.isArray(f.nr) && f.nr.length).map((f) => {
     const nm = f.namen || {}, wr = Object.keys(nm).find((k) => k.indexOf("wr") === 0);
@@ -1191,8 +1205,9 @@ export function pvFlaechen(F, lies) {
     const ids = Array.isArray(f.ids) ? f.ids : [], z = { name: f.nr.length > 1 && wr ? nm[wr] : teile.join(" + "), teile: teile, kwp: f.kwp, eid: ids[0] || null, n: NaN, st: "fehlt", lc: null, wort: "", hinweis: "" };
     if (!ids.length) return Object.assign(z, { wort: "kein Messwert" });
     if (f.grund) return Object.assign(z, { wort: "nicht nutzbar", hinweis: f.grund });
-    const w = lies(ids);
-    if (w.fremd) return Object.assign(z, { fremd: true, wort: "nicht nutzbar", hinweis: "Der Messwert nennt keine Leistung in W oder kW." });
+    const w0 = lies(ids), w = w0.wach || w0;
+    if (w0.fremd) return Object.assign(z, { fremd: true, wort: "nicht nutzbar", hinweis: "Der Messwert nennt keine Leistung in W oder kW." });
+    if (w.schlaeft) return Object.assign(z, { st: "ok", n: 0, lc: w.lc, wort: "schl\u00e4ft, keine Sonne" });
     Object.assign(z, { st: w.st, n: w.st === "ok" ? w.n : NaN, lc: w.lc, wort: w.st === "ok" ? "" : WORT[w.st] || w.st });
     if (Array.isArray(f.akku) && z.st === "ok") {   // Ausgang eines Hybrid-Wechselrichters: was der Akku laedt, kam von den Modulen, was er abgibt, nicht
       const l = lies([f.akku[0]]), e = lies([f.akku[1]]);
@@ -2560,6 +2575,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       }
       for (const k of x.ding && x.ding._eigen ? [x.ding._eigen] : this._eigenBei.get(x.id) || []) for (const id of eigenEids(k)) this._eidZu.set(id, (this._eidZu.get(id) || new Set()).add(x.id));   // EIGENE_KACHEL_V1
       for (const d of ds) for (const id of x.teilVon ? [].concat(...d.flaechen.map((f) => f.ids.concat(f.akku || []))) : this._pvEids(d)) this._eidZu.set(id, (this._eidZu.get(id) || new Set()).add(x.id));   // PV_FLAECHEN_ZEIGEN_V1
+      if (ds.some((d) => d && PV_MODULE.has(d.platz))) this._eidZu.set("sun.sun", (this._eidZu.get("sun.sun") || new Set()).add(x.id));   // PV_SCHLAEFT_V1: geht die Sonne auf oder unter, gilt ein stummer Wert anders
     }
     this._socVerfolgen();
     this._querAb = Math.max(HOCH_UNTER_PX, nStrom * QUER_JE_STROM_PX);
@@ -2662,9 +2678,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     return null;
   }
   _wert(d, feld) {
-    const w = this._wertRoh(d, feld);
+    const roh = this._wertRoh(d, feld), w = feld === "w" && PV_MODULE.has(d.platz) ? pvWach(roh, this._hass && this._hass.states) : roh;   // PV_SCHLAEFT_V1; nicht am Ausgang (ac_w), dort kann der Akku liefern
     const ab = this._pvAbzug(d, feld);   // PV_OHNE_ZUSATZAKKU_V1
-    if (!ab || w.st !== "ok") return w;
+    if (!ab || w.st !== "ok" || w.schlaeft) return w;
     const z = this._wertRoh(ab.ding, ab.feld);
     if (z.st !== "ok" || !isFinite(z.n)) return w;   // tot: pv.w roh (wie zeitstrahl.py)
     const m = z.n < 0 && ab.hoch ? this._wertRoh(ab.module, "w") : null, n = pvModule(w.n, z.n, m && m.st === "ok" ? m.n : NaN);   // PV_EINE_KACHEL_V1: was die Module am Zusatzakku in ihn laden, kommt nicht am Haus an, ist aber Sonne
@@ -4096,7 +4112,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
   _pvLies(ids) {   // Summe der Entities in W; fremd = eine davon nennt keine Leistung
     const w = this._wertRoh({ rollen: { w: { entity_ids: ids, einheit: "W" } } }, "w"), st = (this._hass && this._hass.states) || {};
-    return Object.assign(w, { fremd: ids.some((id) => { const u = ((st[id] || {}).attributes || {}).unit_of_measurement; return u ? !/^(W|kW|MW)$/.test(u) : w.st === "ok"; }) });
+    return Object.assign(w, { wach: pvWach(w, st), fremd: ids.some((id) => { const u = ((st[id] || {}).attributes || {}).unit_of_measurement; return u ? !/^(W|kW|MW)$/.test(u) : w.st === "ok"; }) });
   }
   // zaehlt diese Flaeche fuer den Strom ins Haus? Nicht, wenn darin der Hausakku stecken kann (der hat seine eigene Linie), und neben einem Wechselrichter-Ausgang nur die Module am Zusatzakku
   _pvInsHaus(f, d) { return !f.offen && !f.grund && (!!f.zusatz || !this._ids(d.rollen.ac_w).length); }
@@ -4485,7 +4501,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     for (const k of this._kanten) {
       if (k === hk || k.seite !== "strom" || k.inGruppe || (k.von !== "hausnetz" && k.nach !== "hausnetz")) continue;
       const z = this._flussZustand(k);
-      if (!isFinite(z.p)) { const a = this._ansicht(k.nach); if (istWasser(a) || a && a.ding && a.ding.art === "gezeigt") continue; return 0; }   // WW_STROM_V1: was nur gezeigt wird, nimmt der Bilanz nichts; ein toter Zaehler am Warmwasser auch nicht
+      if (!isFinite(z.p)) { const a = this._ansicht(k.nach); if (istWasser(a) || a && a.ding && (a.ding.art === "gezeigt" || HAUS_DOPPELT_PLATZ.has(a.ding.platz))) continue; return 0; }   // WW_STROM_V1, ZAEHLER_TOT_V1: ein stummer Verbraucher zieht hoechstens Strom. Steckt er in Haus gesamt, stimmt die Bilanz genau, sonst liegt sie nur noch hoeher: die Antwort bleibt dieselbe
       if (z.netz) netz = true;
       rest += k.nach === "hausnetz" ? z.p : -z.p;
     }

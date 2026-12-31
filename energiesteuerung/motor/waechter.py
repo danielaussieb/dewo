@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V37'   # V37 (Paket 75, 31.12.2026): weitere Pufferfuehler (PUFFER_BILD_V1); aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V38'   # V38 (Paket 76, 31.12.2026): FREMD_GERAET_V1, EVCC_ZURUECK_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -3416,6 +3416,15 @@ LADEN_FEHLT_TEXT = {'folgt': 'Der Auftrag der App steht, er folgt ihm nicht. Bit
                     'nein': 'Die App konnte ihn nicht stellen. Bitte nachsehen, ob er in Home Assistant und evcc erreichbar ist'}
 
 
+def _laden_springt(L):   # FREMD_GERAET_V1
+    """sagt laden_fehlt gerade, dass etwas anderes den Hausakku umstellt?"""
+    try:
+        m = laden_fehlt_stand(L)
+    except Exception:   # noqa: BLE001 -- dort gibt es diese Regel nicht
+        return False
+    return bool(m and m.get('an') and not m.get('still') and m.get('grund') in ('springt', 'fremd'))
+
+
 @regel('laden_fehlt', r'^Der Hausakku hat nicht aus dem Netz geladen')
 def r_laden_fehlt(L):   # LADEN_FEHLT_V1 (23.12.2026): der Plan rechnet mit billigem Strom im Akku, der nie ankommt -- bis V17 fiel das niemandem auf
     m = laden_fehlt_stand(L)
@@ -3825,7 +3834,7 @@ def r_speicher_ladeschalter(L):   # WAECHTER_V10 LADESCHALTER_KANAL_V1 (Verteile
     out = []
     for g in G:
         t = ladeschalter_lage(g, sws, L.z(g['ladeschalter'].get('kontakt')), L.jetzt, bool(L.extra.get('not_aus')), L.vorher.get(LADESCHALTER_MERKER))
-        if t:
+        if t and not (t.startswith('Speicher-Nachladen geplant') and fremd_stellt(L, g)):   # FREMD_GERAET_V1: warum er aus bleibt, sagt geraet_zeuge
             out.append(t[:240])
     return out
 
@@ -3875,12 +3884,17 @@ def r_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1
 GERAET_ZEUGE = True        # Rueckweg: sed -i 's/^GERAET_ZEUGE = True/GERAET_ZEUGE = False/' motor/waechter.py
 GERAET_ZEUGE_MIN = 15      # der Zeuge meldet erst, wenn App und alte Regel laenger als ein Viertel auseinanderliegen (BAU_2026-12-51 par. 4 Nr. 6)
 GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) laeuft nicht
+FREMD_STELLT = True        # FREMD_GERAET_V1 (31.12.2026): etwas anderes verstellt ein Geraet, das die App stellt, immer wieder (Feld fremd im Kanal, basis/treiber.py). Bisher stand der Kanal auf OK, und
+                           # niemand sagte etwas. Rueckweg: sed -i 's/^FREMD_STELLT = True/FREMD_STELLT = False/' motor/waechter.py
 EVCC_KANAL = True          # EVCC_KANAL_V1 (23.12.2026, Paket 46). Rueckweg: sed -i 's/^EVCC_KANAL = True/EVCC_KANAL = False/' motor/waechter.py
 EVCC_KANAL_MERKER = 'evcc_kanal_seit'   # Feld des Stands {stellweg: {seit, grund: sobald gemeldet, art: weg oder stumm, gut}} -- nur, solange ein Stellweg ueber evcc nicht folgt
 EVCC_KANAL_MIN = 4         # so lange am Stueck: der zweite Takt des Waechters (alle 5 min); ein Neustart von evcc ist kuerzer
 RAHMEN_WARTET, RAHMEN_WARTET_S = True, 3600   # RAHMEN_WARTET_V1 (Paket 48). Rueckweg: sed -i 's/^RAHMEN_WARTET, RAHMEN_WARTET_S = True/RAHMEN_WARTET, RAHMEN_WARTET_S = False/' motor/waechter.py
 EVCC_KANAL_NAMEN = {'sg_ready': 'Waermepumpe', 'hausakku': 'Hausakku', 'evcc_rahmen': 'Autoladen'}   # auch die Reihenfolge im Text
 EVCC_KANAL_STUMM = re.compile(r'FEHLER: Geraet nicht lesbar: (evcc nicht erreichbar|RuntimeError: evcc /api/state HTTP|(?!(Runtime|Value|Key|Type|Attribute)Error))')   # basis/treiber_evcc.py: evcc selbst antwortet nicht
+EVCC_ZURUECK = True        # EVCC_ZURUECK_V1 (31.12.2026): schaltet jemand einen Stellweg ueber evcc aus, waehrend evcc nicht antwortet, bleibt stehen, was die App dort eingestellt hat. Beim Autoladen sagte das
+                           # niemand, bei Waermepumpe und Hausakku hiess es "folgt dem Plan nicht". Rueckweg: sed -i 's/^EVCC_ZURUECK = True/EVCC_ZURUECK = False/' motor/waechter.py
+EVCC_ZURUECK_STUMM = re.compile(r'FEHLER: NICHT SCHARF: (.* -- Zuruecknehmen gescheitert: )?(evcc nicht erreichbar|RuntimeError: evcc /api/state HTTP|(URLError|Connection\w*|Timeout\w*|timeout|gaierror|JSONDecodeError|RemoteDisconnected|IncompleteRead|BadStatusLine): )')
 EVCC_KANAL_STOPP = True    # EVCC_KANAL_STOPP_V1 (23.12.2026, Paket 47). Rueckweg: sed -i 's/^EVCC_KANAL_STOPP = True/EVCC_KANAL_STOPP = False/' motor/waechter.py
 EVCC_KANAL_NEU_MIN = 10    # EVCC_KANAL_NEU_V1: nennt der Treiber so lange am Stueck eine andere Ursache, gilt sie; Rueckweg: 1e9
 EVCC_KANAL_GUT_MIN = 10    # nach einem Folge-Befund ruht der Treiber 15 min und versucht es neu: erst so lange am Stueck gut heisst, evcc folgt wieder
@@ -3998,7 +4012,8 @@ def eigen_steht(heim_, sw, home=None):   # NUR_GEWOLLT_V1
             return 'now' in (w.get('wir'), w.get('gesendet'))
         if sw == 'evcc_rahmen':
             w = z.get('rahmen') or {}
-            return any(w.get(n) for n in ('wir', 'gesendet', 'preis', 'preis_weg'))
+            aus_ = [x for y in (w.get('plaene') or {}).values() for x in (y.get('aus') or {}).values()] if EVCC_ZURUECK else []   # EVCC_ZURUECK_V1: ein Wochenplan in evcc, den die App ausgesetzt hat
+            return any(w.get(n) for n in ('wir', 'gesendet', 'preis', 'preis_weg')) or any(x.get('gesendet') for x in aus_)
         return bool(z.get('evcc_modus') or z.get('evcc_geplant'))
     except Exception:   # noqa: BLE001
         return True
@@ -4064,6 +4079,16 @@ def geraet_neu(L, i):
     return _erster_plan(L) or _fremd(L) and eben or isinstance(u, (int, float)) and 0 <= L.jetzt - u <= GERAET_NEU_MIN * 60
 
 
+def fremd_stellt(L, g):   # FREMD_GERAET_V1
+    """-> seit wann (Epoche) etwas anderes das Geraet g immer wieder verstellt, waehrend die App es stellt; sonst None"""
+    k = g.get('kanal')
+    f = k.get('fremd') if FREMD_STELLT and isinstance(k, dict) else None
+    if not isinstance(f, dict) or k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:
+        return None
+    t = ts(f.get('seit'), 0)
+    return t if 0 < t <= L.jetzt else None
+
+
 def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
     """je Geraet mit Steller ha_profil (L.extra['geraete']): hoechstens eine Kanal-Ursache, dazu der Zeuge (> GERAET_ZEUGE_MIN)."""
     G = L.extra.get('geraete')
@@ -4088,10 +4113,15 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
         still = nicht_gewollt(L, g)
         if still and NUR_GEWOLLT_STILL.match(st):   # NUR_GEWOLLT_V1
             pass
+        elif st.startswith('FEHLER: Zuruecklesen: ') and fremd_stellt(L, g):   # FREMD_GERAET_V1: der andere nahm es sofort zurueck, das steht gleich darunter
+            pass
         elif st.startswith('FEHLER'):
             out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): ' + st[6:].lstrip(': ')[:120])
         elif st.startswith('ABGELEHNT') and ' kann der Treiber ' in st:   # ABGELEHNT_SICHTBAR_V1 (P1-B40): der Plan will etwas, das der Treiber nicht versteht -- das Geraet steht, und bisher sagte es niemand
             out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): der Plan wird abgelehnt, ' + st[9:].lstrip(': ')[:100])
+        fs_ = fremd_stellt(L, g)
+        if fs_ and not (g.get('stellweg') == 'hausakku' and _laden_springt(L)):   # FREMD_GERAET_V1; beim Hausakku kann laden_fehlt es schon sagen
+            out.append('Immer wieder verstellt: ' + i + ' (' + nm + ') seit ' + _eingang_uhr(fs_) + ' -- etwas anderes stellt dieses Geraet auch: eine Automation, ein anderes Programm oder das Geraet selbst')
         z = k.get('zeuge')
         if isinstance(z, dict) and z.get('gleich') is False:
             seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit
@@ -4152,11 +4182,12 @@ def evcc_kanal_stand(L):   # EVCC_KANAL_V1
             if not (seit and v.get('grund') == EVCC_KANAL_WORTE[0][1] and js(k.get('status')).startswith('OK') and (L.jetzt - gut) / 60 < EVCC_KANAL_GUT_MIN):
                 continue
             x = ('fehler', v['grund'], gut)   # EVCC_KANAL_STOPP_V1: der neue Versuch zaehlt erst, wenn er haelt
-        elif EVCC_KANAL_STUMM.match(js(k.get('status'))):
+        elif EVCC_KANAL_STUMM.match(js(k.get('status'))) or EVCC_ZURUECK and EVCC_ZURUECK_STUMM.match(js(k.get('status'))):
             x = ('stumm', '')
         else:
             t = re.sub(r'^(FEHLER|STOPP):? *(Geraet nicht lesbar: |zweiter Schreiber: )?(RuntimeError: )?', '', js(k.get('status')))
             t = re.sub(r' (\(battery.devices.*|-- nichts geschrieben|-- stellt nicht( mehr)?)$', '', t)
+            t = re.sub(r'^NICHT SCHARF: (.* -- Zuruecknehmen gescheitert: )?', '', t) if EVCC_ZURUECK else t
             x = ('fehler', next((w for m, w in EVCC_KANAL_ZWEI + EVCC_KANAL_WORTE if EVCC_KANAL_STOPP and re.search(m, t)), t)[:100])
             if seit and isinstance(v.get('grund'), str) and x[1] != v['grund']:   # schon gemeldet: der Text bleibt, bis der Treiber eine Weile am Stueck dieselbe andere Ursache nennt
                 n = v.get('neu') if isinstance(v.get('neu'), dict) and v['neu'].get('grund') == x[1] else {}
@@ -4182,17 +4213,21 @@ def evcc_kanal_texte(L):   # EVCC_KANAL_V1
     reif = lambda n: (L.jetzt - min(S_[x][1] for x in n)) / 60 >= EVCC_KANAL_MIN
     satz = lambda n: ' und '.join([', '.join(n[:-1]), n[-1]] if n[1:] else n) + (' folgen' if n[1:] else ' folgt') + ' dem Plan nicht'
     A = [g['stellweg'] for g in L.extra.get('evcc_kanaele') or []]
+    aus = [g['stellweg'] for g in L.extra.get('evcc_kanaele') or [] if EVCC_ZURUECK and nicht_gewollt(L, dict(g, eigen=False), True)]   # EVCC_ZURUECK_V1: hier stellt die App gerade nichts, nimmt aber noch zurueck
+    offen = lambda n: 'Noch nicht zurueckgenommen: ' + ', '.join(EVCC_KANAL_NAMEN[x] for x in n) + ' seit ' + _eingang_uhr(min(S_[x][1] for x in n)) + ' -- '   # noqa: E731
+    dran = lambda n: [x for x in n if x not in aus]   # noqa: E731
     stumm, weg = [x for x in A if x in S_ and S_[x][0] == 'stumm'], [x for x in A if x in S_ and S_[x][0] == 'weg']
+    if getattr(L, 'evcc_da', True) is False:   # EVCC_ZURUECK_V1: ohne Adresse kann die App nichts mehr zuruecknehmen und nichts mehr nachsehen: das steht einen Tag lang da; den Akku-Modus laesst evcc nach einer Minute selbst fallen
+        weg = [x for x in weg if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]
     if stumm and reif(stumm):
         N = stumm if any(x not in S_ for x in A) else [x for x in A if S_[x][0] != 'fehler']
-        if N != ['evcc_rahmen']:
-            out.append(('evcc antwortet nicht seit ' + _eingang_uhr(min(S_[x][1] for x in stumm)) + ' -- ' + satz([EVCC_KANAL_NAMEN[x] for x in N]) + ', bitte evcc pruefen', N))
-        elif not (_eingang_an(L) and eingang_stand(L)['evcc_tot']) and (L.jetzt - S_[N[0]][1]) / 60 > S['ausfall_max_min']:   # nur das Auto haengt daran: das sagt eingang_tot
-            out.append(('evcc antwortet nicht seit ' + _eingang_uhr(S_[N[0]][1]) + ' -- ' + satz([EVCC_KANAL_NAMEN[N[0]]]) + ', bitte evcc pruefen', N))
+        if N != ['evcc_rahmen'] or not (_eingang_an(L) and eingang_stand(L)['evcc_tot']) and (L.jetzt - S_[N[0]][1]) / 60 > S['ausfall_max_min']:   # nur das Auto haengt daran: das sagt eingang_tot
+            out.append((('evcc antwortet nicht seit ' + _eingang_uhr(min(S_[x][1] for x in stumm)) + ' -- ' + satz([EVCC_KANAL_NAMEN[x] for x in dran(N)]) if dran(N) else
+                         offen(N) + 'evcc antwortet nicht') + ', bitte evcc pruefen', N))
         weg = [x for x in weg if x not in N]
     ha = [g.get('kanal') for g in L.extra.get('geraete') or []]
     if weg and reif(weg) and not any(isinstance(k, dict) and L.jetzt - ts(k.get('stand'), 0) > GERAET_KANAL_MAX_S for k in ha):
-        out.append((satz([EVCC_KANAL_NAMEN[x] for x in weg]) + ' seit ' + _eingang_uhr(min(S_[x][1] for x in weg)) + ' -- ' +
+        out.append(((satz([EVCC_KANAL_NAMEN[x] for x in dran(weg)]) + ' seit ' + _eingang_uhr(min(S_[x][1] for x in weg)) + ' -- ' if dran(weg) else offen(weg)) +
                     ('die Adresse von evcc fehlt in der App' if getattr(L, 'evcc_da', True) is False else 'die App erreicht die Steuerung ueber evcc nicht, bitte die App neu starten'), weg))
     try:
         hut = ' '.join(r_evcc_hut(L))
@@ -4200,7 +4235,7 @@ def evcc_kanal_texte(L):   # EVCC_KANAL_V1
         hut = ''
     for x in A:
         if x in S_ and S_[x][0] == 'fehler' and reif([x]) and not (hut and x != 'sg_ready' and any(S_[x][2] == w for _m, w in EVCC_KANAL_WORTE[2:]) and (S_[x][2] != EVCC_KANAL_WORTE[2][1] or 'Optimierer' in hut)):   # das sagt schon evcc_hut
-            out.append((satz([EVCC_KANAL_NAMEN[x]]) + ' seit ' + _eingang_uhr(S_[x][1]) + ' -- ueber evcc: ' + S_[x][2], [x]))
+            out.append(((satz([EVCC_KANAL_NAMEN[x]]) + ' seit ' + _eingang_uhr(S_[x][1]) + ' -- ueber evcc: ' if x not in aus else offen([x])) + S_[x][2], [x]))
     return out
 
 
@@ -4327,8 +4362,8 @@ def r_einrichtung_gilt(L):   # EINRICHTUNG_GILT_V1
     return [t + ' -- bitte die App neu starten. Der Grund: ' + (re.sub(r'^neuer Befund am Standort mit Overlay: ', '', x['grund'])[:80] or 'unbekannt')]
 
 
-GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt ', r'^Geraetemeldung ', r'^Geraeteformel ', r'^Temperatur fehlt: ',
-                                                  r'^evcc antwortet nicht seit .* dem Plan nicht', r'^(Waermepumpe|Hausakku|Autoladen).* dem Plan nicht seit '))   # NIEMAND_STELLT_V1: dritte Ursache; V7: Meldung, Formel
+GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt ', r'^Geraetemeldung ', r'^Geraeteformel ', r'^Temperatur fehlt: ', r'^Immer wieder verstellt: ',
+                                                  r'^evcc antwortet nicht seit .* dem Plan nicht', r'^Noch nicht zurueckgenommen: ', r'^(Waermepumpe|Hausakku|Autoladen).* dem Plan nicht seit '))   # NIEMAND_STELLT_V1: dritte Ursache; V7: Meldung, Formel
 
 
 def geraete_regel(an):   # GERAET_ZEUGE_V1
@@ -4509,7 +4544,7 @@ def evcc_an(katalog, home):   # NUR_GEWOLLT_V1
 
 
 def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
-    """-> [{stellweg, kanal, kanal_grund, scharf (NUR_GEWOLLT_V1; None: unbekannt)}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft oder laufen muesste).
+    """-> [{stellweg, kanal, kanal_grund, scharf (NUR_GEWOLLT_V1; None: unbekannt)}] der Stellwege, die an diesem Haus ueber evcc laufen (Waermepumpe und Hausakku mit Steller evcc, der Rahmen nur, solange er scharf laeuft, laufen muesste oder noch etwas von ihm in evcc steht).
     Wirft nie."""
     out = []
     if not EVCC_KANAL or katalog is None:
@@ -4530,8 +4565,10 @@ def evcc_kanaele_lesen(katalog, home):   # EVCC_KANAL_V1
             if w != ('eigen' if sw == 'evcc_rahmen' else 'evcc'):
                 continue
             k, g = GT.kanal_lesen(sh, sw)
-            if sw != 'evcc_rahmen' or isinstance(k, dict) and k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein' or rahmen_steht(katalog, home, k, time.time()):
-                out.append({'stellweg': sw, 'kanal': k, 'kanal_grund': g, 'scharf': None if an is None else sw in an or sw == 'evcc_rahmen', 'eigen': eigen_steht(sh, sw)})
+            da, eigen = os.environ.get('ES_EVCC') != 'nein', eigen_steht(sh, sw)
+            soll = sw == 'evcc_rahmen' and (isinstance(k, dict) and k.get('betrieb') == 'scharf' and da or rahmen_steht(katalog, home, k, time.time()))
+            if sw != 'evcc_rahmen' or soll or EVCC_ZURUECK and eigen and da:   # EVCC_ZURUECK_V1: auch ausgeschaltet, solange dort noch etwas von der App steht
+                out.append({'stellweg': sw, 'kanal': k, 'kanal_grund': g, 'scharf': None if an is None else sw in an or soll, 'eigen': eigen})
     except Exception:   # noqa: BLE001 -- ohne lesbaren Standort wie bisher
         return []
     return out
@@ -5466,6 +5503,9 @@ def liste_befunde(erg):
     return list(m) + [t for k, f, _ in REGELN if k != 'motor_schweigt' for t in erg[k]['texte']]
 
 
+MERK_GERAET = r'(Geraetekanal|Geraetezeuge|Geraetemeldung|Geraeteformel|Niemand stellt|Immer wieder verstellt:) [^ :]+'
+
+
 def merk_schluessel(t):
     """SYSCHECK_V43/V62: Text ohne Ziffern (40 Zeichen); 'Rolle ...' bis zum ersten ': ' (60 Zeichen)"""
     t = js(t)
@@ -5473,7 +5513,11 @@ def merk_schluessel(t):
         return t.split(': ')[0][:60]
     if re.match('(Der|Ein) Hausakku meldet keinen Ladestand', t):
         return 'Hausakku meldet keinen Ladestand'
-    return t.split(': ')[0][:60] if t.startswith('Rolle ') else re.sub('[0-9]+', '#', t)[:40]
+    if t.startswith('Rolle '):
+        return t.split(': ')[0][:60]
+    g = re.match(MERK_GERAET, t) if FREMD_STELLT else None   # FREMD_GERAET_V1: die Kennung des Geraets ganz und mit Ziffern, sonst sind Steckdose 1 und 2 (oder zwei lange Namen) dieselbe Meldung
+    k = g.group(0) if g else ''
+    return k + re.sub('[0-9]+', '#', t[len(k):])[:max(40 - len(k), 14)]
 
 
 def reife(L, befunde):
@@ -6423,6 +6467,33 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", "k.get('betrieb') != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", 'FREMD_GERAET_V1: ein uebersprungener Lauf nimmt die Meldung weg'),
+    ("        elif st.startswith('FEHLER: Zuruecklesen: ') and fremd_stellt(L, g):", '        elif False:', 'FREMD_GERAET_V1: zwei Meldungen, wenn der andere sofort zurueckstellt'),
+    ('re.match(MERK_GERAET, t) if FREMD_STELLT else None', 'None', 'FREMD_GERAET_V1: Steckdose 1 und 2 sind eine Meldung'),
+    ("if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", "if x not in aus or x != 'hausakku']", 'EVCC_ZURUECK_V1: ohne Adresse steht es fuer immer da'),
+    ("if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", 'if x not in aus or L.jetzt - S_[x][1] < 86400]', 'EVCC_ZURUECK_V1: ohne Adresse auch beim Hausakku, dessen Modus evcc selbst fallen laesst'),
+    ("if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", "if x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", 'EVCC_ZURUECK_V1: was eingeschaltet ist, schweigt ohne Adresse nach einem Tag'),
+    ("    return NUR_GEWOLLT and not g.get('eigen') and (ruht or g.get('scharf') is False and not g.get('ha_regel'))", '    return False', 'F19: wo die App nur zeigt oder nichts eingeschaltet ist, folgt wieder etwas dem Plan nicht'),
+    ("(ruht or g.get('scharf') is False and not g.get('ha_regel'))", 'ruht', 'F19: noch nicht eingeschaltet'),
+    ("(ruht or g.get('scharf') is False and not g.get('ha_regel'))", "(g.get('scharf') is False and not g.get('ha_regel'))", 'F19: Nur zeigen'),
+    ("            out.append('Immer wieder verstellt: ' + i +", "            (lambda x: None)('Immer wieder verstellt: ' + i +", 'FREMD_GERAET_V1: zwei stellen dasselbe Geraet, und niemand sagt es'),
+    ("or k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt", 'or not 0 <= L.jetzt', 'FREMD_GERAET_V1: meldet, obwohl die App nur zeigt'),
+    ('    return t if 0 < t <= L.jetzt else None\n\n\ndef r_geraet_zeuge', '    return t\n\n\ndef r_geraet_zeuge', 'FREMD_GERAET_V1: ein Beginn aus der Zukunft gilt'),
+    ("if fs_ and not (g.get('stellweg') == 'hausakku' and _laden_springt(L)):", 'if fs_:', 'FREMD_GERAET_V1: zwei Meldungen fuer dieselbe Ursache am Hausakku'),
+    ("g.get('stellweg') == 'hausakku' and _laden_springt(L)", '_laden_springt(L)', 'FREMD_GERAET_V1: springt der Hausakku, schweigen alle Geraete'),
+    ("m.get('grund') in ('springt', 'fremd')", "m.get('grund')", 'FREMD_GERAET_V1: ein anderer Grund am Hausakku verdeckt den zweiten Schreiber'),
+    ("if t and not (t.startswith('Speicher-Nachladen geplant') and fremd_stellt(L, g)):", 'if t:', 'FREMD_GERAET_V1: zwei Meldungen am Ladeschalter'),
+    ("t.startswith('Speicher-Nachladen geplant') and fremd_stellt(L, g)", 'fremd_stellt(L, g)', 'FREMD_GERAET_V1: ein Ladeschalter, der ohne Plan an ist, bleibt still'),
+    (" or any(x.get('gesendet') for x in aus_)\n", '\n', 'EVCC_ZURUECK_V1: ein ausgesetzter Wochenplan zaehlt nicht als stehengeblieben'),
+    (" or EVCC_ZURUECK and EVCC_ZURUECK_STUMM.match(js(k.get('status'))):", ':', 'EVCC_ZURUECK_V1: evcc antwortet beim Zuruecknehmen nicht, und der Grund steht als Kauderwelsch da'),
+    ("            t = re.sub(r'^NICHT SCHARF: (.* -- Zuruecknehmen gescheitert: )?', '', t) if EVCC_ZURUECK else t\n", '', 'EVCC_ZURUECK_V1: der ganze Vorspann steht in der Meldung'),
+    ('if EVCC_ZURUECK and nicht_gewollt(L, dict(g, eigen=False), True)]', 'if False]', 'EVCC_ZURUECK_V1: ausgeschaltet heisst es weiter, es folge dem Plan nicht'),
+    ('nicht_gewollt(L, dict(g, eigen=False), True)]', 'True]', 'EVCC_ZURUECK_V1: auch was eingeschaltet ist, heisst nicht zurueckgenommen'),
+    ('satz([EVCC_KANAL_NAMEN[x] for x in dran(N)]) if dran(N)', 'satz([EVCC_KANAL_NAMEN[x] for x in N]) if dran(N)', 'EVCC_ZURUECK_V1: neben einem, das folgen soll, heisst auch das Ausgeschaltete so'),
+    ('satz([EVCC_KANAL_NAMEN[x] for x in dran(weg)])', 'satz([EVCC_KANAL_NAMEN[x] for x in weg])', 'EVCC_ZURUECK_V1: ohne Rahmen der App ebenso'),
+    (' or EVCC_ZURUECK and eigen and da:', ':', 'EVCC_ZURUECK_V1: Autoladen aus, evcc stumm, und niemand sagt es'),
+    ('or EVCC_ZURUECK and eigen and da:', 'or EVCC_ZURUECK and eigen:', 'EVCC_ZURUECK_V1: auch wenn der Bewohner evcc abgewaehlt hat'),
+    ("sw in an or soll, 'eigen': eigen}", "sw in an or sw == 'evcc_rahmen', 'eigen': eigen}", 'EVCC_ZURUECK_V1: ausgeschaltetes Autoladen gilt als eingeschaltet'),
     ("if isinstance(x, dict) and getattr(self, 'melder', None) == 'integration':", "if isinstance(x, dict):", 'ZEUGE_APP_V1: zaehlt auch, wenn der Rechner meldet'),
     ("            return Zst('', {'state': '0', 'attributes': x}), 0", "            pass", 'ZEUGE_APP_V1: niemand liest den Zeugen der App'),
     ("    if ZEUGE_APP and wer_ == 'integration':", "    if ZEUGE_APP:", 'ZEUGE_APP_V1: zwei messen, mit Rechner'),
@@ -6497,7 +6568,7 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("                if sw in z['stellwege'] if q == p else z.get('stellweg') == sw:", "                if False:", 'NUR_GEWOLLT_V1: der Schalter steht noch auf unserem Wert'),
     ("                if json.load(f).get('gesendet'):", "                if False:", 'NUR_GEWOLLT_V1: ein Schalt-Test liess die Waermepumpe an'),
     ("            if any(os.path.lexists(os.path.join(d, n)) for n in ('SCHARF_OK', 'test.json')):", "            if False:", 'NUR_GEWOLLT_V1: der Treiber darf noch stellen'),
-    (", 'eigen': eigen_steht(sh, sw)})", "})", 'NUR_GEWOLLT_V1: der Merker kommt nicht an (evcc)'),
+    ("sw in an or soll, 'eigen': eigen})", "sw in an or soll})", 'NUR_GEWOLLT_V1: der Merker kommt nicht an (evcc)'),
     (", 'eigen': eigen_steht(sh, e['stellweg'], home or heim())})", "})", 'NUR_GEWOLLT_V1: der Merker kommt nicht an (Geraete)'),
     ("(L.extra.get('sperre_lage') or {}).get('ruht')) if evcc else geraet_ruht(L, g)", "False) if evcc else geraet_ruht(L, g)", 'NUR_GEWOLLT_V1: Fehlalarm im Not-Aus'),
     ("        if still and NUR_GEWOLLT_STILL.match(st):", "        if False:", 'NUR_GEWOLLT_V1: Fehlalarm am anderen Geraet'),
@@ -6516,10 +6587,10 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("    ja = ja | {EINGANG_WALLBOX} if stumm else ja\n", "", 'EVCC_KANAL_V1: zweite Meldung fuer die Wallbox'),
     ("if EINGANG_WALLBOX in ja and not stumm:", "if EINGANG_WALLBOX in ja:", 'EVCC_KANAL_V1: zweite Meldung aus eingang_tot'),
     ("            if 'hausakku' in n:", "            if False:", 'EVCC_KANAL_V1: laden_fehlt meldet dasselbe noch einmal'),
-    ("if N != ['evcc_rahmen']:", "if True:", 'EVCC_KANAL_V1: nur der Rahmen meldet nach zwei Takten'),
+    ("if N != ['evcc_rahmen'] or not", "if True or not", 'EVCC_KANAL_V1: nur der Rahmen meldet nach zwei Takten'),
     ("(L.jetzt - S_[N[0]][1]) / 60 > S['ausfall_max_min']:", "True:", 'EVCC_KANAL_V1: der Rahmen meldet sofort'),
     ("not (_eingang_an(L) and eingang_stand(L)['evcc_tot'])", "True", 'EVCC_KANAL_V1: Rahmen doppelt zu eingang_tot'),
-    ("elif EVCC_KANAL_STUMM.match(js(k.get('status'))):", "elif False:", 'EVCC_KANAL_V1: evcc weg gibt je Stellweg eine Meldung'),
+    ("elif EVCC_KANAL_STUMM.match(js(k.get('status'))) or", "elif", 'EVCC_KANAL_V1: evcc weg gibt je Stellweg eine Meldung'),
     ("(?!(Runtime|Value", "((Runtime|Value", 'EVCC_KANAL_V1: fehlender Ladepunkt heisst: evcc antwortet nicht'),
     ("not -60 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n            x", "False:\n            x", 'EVCC_KANAL_V1: alter Kanal bleibt still'),
     ("and seit is None and geraet_neu(", "and geraet_neu(", 'EVCC_KANAL_V1: die Schonfrist entwarnt'),
@@ -6530,8 +6601,8 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("            seit = max(seit, os.path.getmtime(p))\n", "", 'RAHMEN_WARTET_V1: nur der alte Test zaehlt'),
     ("or e is not None and e.get('scharf') is not True:", "or False:", 'RAHMEN_WARTET_V1: von Hand aus wird gemeldet'),
     ("or 'evcc_rahmen' in (katalog.A.nicht_scharf() or {}):", "or False:", 'RAHMEN_WARTET_V1: vom Haus gesperrt wird gemeldet'),
-    ("os.environ.get('ES_EVCC') != 'nein' or rahmen_steht(katalog, home, k, time.time()):", "os.environ.get('ES_EVCC') != 'nein':", 'RAHMEN_WARTET_V1: der Ausfall bleibt still'),
-    ("k.get('betrieb') == 'scharf' and os.environ.get('ES_EVCC') != 'nein'", "True", 'EVCC_KANAL_V1: ein Rahmen, der nicht laeuft, meldet'),
+    ("k.get('betrieb') == 'scharf' and da or rahmen_steht(katalog, home, k, time.time()))", "k.get('betrieb') == 'scharf' and da)", 'RAHMEN_WARTET_V1: der Ausfall bleibt still'),
+    ("(isinstance(k, dict) and k.get('betrieb') == 'scharf' and da or", "(True or", 'EVCC_KANAL_V1: ein Rahmen, der nicht laeuft, meldet'),
     ("    geraete_regel(ge_ is not None or bool(ek_) or bool(ef_))", "    geraete_regel(ge_ is not None or bool(ef_))", 'EVCC_KANAL_V1: ohne andere Geraete bleibt es still'),
     ("            if an and test_jung(home, sw, st, jetzt, 3650) is not None:", "            if an:", 'TEST_FRIST_EVCC_V1: meldet auch, was nie getestet wurde'),
     ("or e is None and sw != 'hausakku'", "or e is None", 'TEST_FRIST_EVCC_V1: meldet den Hausakku, der nie eingeschaltet war'),

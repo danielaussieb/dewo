@@ -753,6 +753,11 @@ class EnergiesteuerungPanel extends HTMLElement {
   _baenderSetzen() {
     this._melderSetzen();
     const k = customElements.get("energiesteuerung-baender"), z = customElements.get("energiesteuerung-zeitstrahl");
+    if (this._teile.baender && this._teile.zeit && z && z.mitBaendern) {   // BAENDER_EINMAL_V1: der Zeitstrahl kam spaeter (Neustart der App) und traegt sie selbst: die Zeilen von hier gehen
+      this._teile.baender.remove();
+      this._teile.baender = null;
+      this._bHuelle.style.display = "none";
+    }
     if (!k || this._teile.baender || (this._teile.zeit && z && z.mitBaendern === true)) return;
     const el = document.createElement("energiesteuerung-baender");
     this._platz.baender = { box: this._bHuelle, satz: null };
@@ -844,6 +849,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._teile[name] = el;
     this._platz[name].satz.replaceWith(el);
     this._platz[name].box.classList.add("da");   // SEITE_KOMPAKT_V1: das Teil traegt seine Ueberschrift selbst
+    if (name === "zeit") this._baenderSetzen();
     this._wasserSetzen();
     this._zeichnen();
   }

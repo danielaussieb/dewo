@@ -11,6 +11,7 @@ eine Entity, die Home Assistant nicht kennt, wird nicht vorbelegt (dort steht de
 Der Rechenkern (kern.py) wird erst in den Funktionen des Dialogs geladen: das Gesicht (energiesteuerung/aendern_vormerken) braucht nur rolle_gueltig,
 merken und holen und laedt den Kern nie."""
 
+
 VERSION = 'REKONF_V3'   # V3 (GERAET_NAME_V1, 22.12.2026): app_geraete -- die Geraete, die die App schaltet, mit ihrem Messwert. V2 (HAUSBILD_V1, 22.12.2026): hb_antworten, Gezeigtes ist kein Platz, die halbe Akku-Leistung waehlt niemand
 VORMERK = 'energiesteuerung_aendern_vormerk'   # Schluessel in hass.data: {user_id: (rolle, ablauf_monotonic)}
 VORMERK_S = 600                                # die vorgemerkte Rolle gilt 10 min fuer den naechsten Neu-konfigurieren-Flow dieses Nutzers
@@ -514,26 +515,55 @@ def einsprung(KAT, seiten, rolle, antworten, ohne_frage=()):
     return S, j, ''
 
 
+def name_eigen(e):
+    """NAME_STATT_KENNUNG_V1 (31.12.2026, Durchgaenge ohne Vorwissen: beim Uebernehmen standen Kennungen statt Namen), rein: wie ein Wert heisst, den die App selbst holt oder rechnet
+    (Home Assistant kennt ihn nicht) -> Text oder None."""
+    from . import kern as _kern
+    return {_kern.PROGNOSE_APP: _kern.PROGNOSE_APP_NAME, _kern.PROGNOSE_EVCC: 'Solar-Prognose aus evcc', _kern.BOERSE_EID: 'B\u00f6rsenpreis, den die App holt', _kern.preis_fest_eid(): 'dein eingetragener Preis'}.get(e) \
+        or ('von der App berechnet' if str(e).startswith(('sensor.es_norm_', 'binary_sensor.es_norm_')) else None)
+
+
+def doppelt_klar(KAT, name_von, grund):
+    """DOPPELT_KLAR_V1 (31.12.2026, Durchgang ohne Vorwissen), rein: die App lehnt einen Messwert ab, der schon woanders steht, und nennt dabei nur Kennungen ("geraet.x_w und pv.w: dieselbe Entity sensor.y")
+    -> derselbe Satz mit Namen. Jeder andere Grund bleibt, wie er ist."""
+    import re
+    E = (KAT or {}).get('eintraege') or {}
+
+    def rolle(k):
+        e = E.get(k.split('[')[0]) or {}
+        return '\u201e%s\u201c' % str(e.get('anzeige') or e.get('text')).split(' (')[0] if e else 'ein Ger\u00e4t'
+
+    def satz(m):
+        a, b = dict.fromkeys((rolle(m[1]), rolle(m[2]))), '\u201e%s\u201c' % (name_von(m[3]) or name_eigen(m[3]) or m[3])
+        if m[1] != m[2] and m[1].startswith('Ding ') and m[2].startswith('Ding '):
+            a = ('ein Ger\u00e4t', 'ein zweites')
+        return '%s ist schon zugeordnet und kann nicht %s. Bitte w\u00e4hle einen anderen Messwert.' % (b, 'zugleich f\u00fcr %s gelten' % ' und '.join(a) if len(a) > 1 else 'zweimal f\u00fcr %s z\u00e4hlen' % next(iter(a)))
+    K_ = r'(Ding [^\s:]+|[\w.]+(?:\[\d+\])?)'
+    return re.sub(K_ + ' und ' + K_ + r': dieselbe Entity ([a-z_]+\.[a-z0-9_]+)[.;]?', satz, str(grund))
+
+
 def aenderungen(KAT, einzeln, name_von):
     """UEB_KLARTEXT_V1 (25.12.2026, Nutzer nach dem Uebernehmen: mir ist nicht klar, was uebernommen ist und was nicht), rein: die Antwort der App (einzeln: anders, gleich) ->
     {'anders': [{'art', 'platz', 'teil', 'was', 'alt', 'neu'}], 'gleich': [Teil], 'mehr': n}. alt/neu None = gab es nicht bzw. faellt weg; mehr = Aenderungen ohne Namen fuer Laien.
     name_von(entity) -> ihr Name in Home Assistant."""
     from . import kern as _kern
+    from .teile import NAMEN   # der Teil heisst wie in der Uebersicht
     PL, K = KAT.get('plaetze') or {}, KAT.get('eintraege') or {}
     E = einzeln if isinstance(einzeln, dict) else {}
     texte = {}
 
     def teil(p, text=None):
-        if text:
+        if text and text != (PL.get(p) or {}).get('text'):
             texte[p] = str(text).split(' (')[0]
-        return texte.get(p) or str((PL.get(p) or {}).get('text') or (p[5:] if p.startswith('ding_') else p)).split(' (')[0]
+        return texte.get(p) or NAMEN.get(p) or str((PL.get(p) or {}).get('text') or (p[5:] if p.startswith('ding_') else p)).split(' (')[0]
 
     def sensoren(L, L2):
         if not L:
             return None
-        N = [name_von(x) or x for x in L]
-        if L2 and sorted(N) == sorted(name_von(x) or x for x in L2):   # derselbe Name: dann sagt nur die Kennung, was anders ist
-            N = list(L)
+        n = lambda x: name_von(x) or name_eigen(x) or '%s (in Home Assistant gerade nicht da)' % x   # noqa: E731
+        N = [n(x) for x in L]
+        if L2 and sorted(N) == sorted(n(x) for x in L2):   # derselbe Name: dann sagt nur die Kennung, was anders ist
+            N = ['%s (%s)' % (n(x), x) for x in L]
         return ' + '.join(N)
 
     def zahl(w, e):
@@ -585,12 +615,17 @@ def aenderungen(KAT, einzeln, name_von):
             p, n = k.split('.', 1)
             e = ((PL.get(p) or {}).get('kennwerte') or {}).get(n) or {}
             z = {'platz': p, 'teil': teil(p), 'was': e.get('anzeige'), 'alt': zahl(alt, e), 'neu': zahl(neu, e)}
+            wa = _kern.ANGABEN_WAHL.get((p, n))   # "45 \u00b0C bei Frost", gefragt war "Fu\u00dfbodenheizung oder Heizk\u00f6rper?": die Antwort in den Worten der Frage
+            if wa and {alt, neu} - {None} <= {x_ for x_, _t in wa[2]}:
+                z.update(was=wa[0], alt=dict(wa[2]).get(alt), neu=dict(wa[2]).get(neu))
         elif art == 'ziel':
             e = (KAT.get('ziele') or {}).get(k) or {}
             t = str(e.get('anzeige') or '')
             t = t[:t.index('?') + 1] if '?' in t else t
             W = e.get('werte_anzeige') or {}
             z = {'platz': None, 'teil': 'Ziele', 'was': t or None, 'alt': W.get(alt), 'neu': W.get(neu)}
+            if z['alt'] and alt == e.get('vorgabe'):   # vielleicht hat das nie jemand beantwortet: dann galt die Vorgabe
+                z['alt'] += ' (voreingestellt)'
         elif art == 'steller':
             p = ((KAT.get('stellwege') or {}).get(k) or {}).get('platz') or k
             z = {'platz': p, 'teil': teil(p), 'was': 'Wer schaltet: ' + ('Ladeziel' if k == 'ladeziel' else str(((KAT.get('stellwege') or {}).get(k) or {}).get('text') or teil(p)).split(':', 1)[0]), 'alt': steller(k, alt), 'neu': steller(k, neu)}

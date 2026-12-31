@@ -327,7 +327,10 @@ export function verteilen(text, felder) {   // "- **Antwort**: Erklaerung" an di
     const c = /^\s*[-*]\s+([^*].*?): (.+)$/.exec(z);
     const a = /^\s*[-*]\s+\*\*(.+?)\*\*:?\s*(.+)$/.exec(z), b = /^\s*[-*]\s+([^*].*?):\s+((?:ohne Angabe|bisher|heute).+)$/.exec(z);
     if (a && N[einfach(a[1])]) { const f = N[einfach(a[1])]; f.hilfe = f.hilfe || a[2]; continue; }
-    if (pruefen && c && N[einfach(c[1])]) { N[einfach(c[1])].weich = c[2]; continue; }
+    if (pruefen && c) {   // FELD_MIT_DOPPELPUNKT_V1 (31.12.2026): "Netz: Leistung jetzt: ..." -- der Feldname darf selbst einen Doppelpunkt haben, der laengste passende gilt
+      const t = z.replace(/^\s*[-*]\s+/, ""), I = [...t.matchAll(/: /g)].map((m) => m.index).filter((i) => N[einfach(t.slice(0, i))]), i = I[I.length - 1];
+      if (i) { const f = N[einfach(t.slice(0, i))]; f.weich = (f.weich ? f.weich + " " : "") + t.slice(i + 2); continue; }
+    }
     if (a && O[einfach(a[1])]) { for (const [f, w] of O[einfach(a[1])]) (f.erklaert = f.erklaert || {})[w] = a[2]; continue; }
     if (b && N[einfach(b[1])]) { const f = N[einfach(b[1])]; f.hilfe = f.hilfe || b[2][0].toUpperCase() + b[2].slice(1) + (/[.!?]$/.test(b[2]) ? "" : "."); continue; }
     rest.push(z);
@@ -804,7 +807,8 @@ class Einrichtung extends HTMLElement {
     if (offen.length) { const g = offen[0], [wort, was] = SCHRITT[g.fehlt]; karte("w", "Fast fertig: " + plural(offen.length, "1 Schritt fehlt", "Schritte fehlen"), offen.length === 1 ? was.replace("X", g.name) : offen.map((x) => x.name + ": " + FEHLT[x.fehlt]).join(", ") + ". Ohne das schaltet die App dort nichts.", (offen.length > 1 ? g.name + ": " : "") + wort, () => this._darf(() => this._naechster(g))); }
     for (const g of G.filter((x) => x.test === "laeuft" && o.geraet !== x.id)) karte("neu", "Der Schalt-Test l\u00e4uft: " + g.name, "Danach geht es hier weiter.", "Ansehen", () => this._darf(() => this._geraet(g)));
     const luecken = T.filter((x) => x.zustand === "fehlt" && !gleich && !x.geraete.some((id) => { const g = G.find((y) => y.id === id); return g && (g.fehlt || g.angehalten || g.test === "laeuft" || this._vorausOffen(g)) || P.some((p) => p.id === id); }));   // mehrere: eine Karte, die Zeilen in den Gruppen sagen, was genau fehlt
-    if (luecken.length > 1) karte("w", "Bei " + luecken.length + " Teilen fehlt noch etwas", reihung(luecken.map((t) => t.name)) + ".", luecken[0].name + " ansehen", () => this._darf(() => this._teil(luecken[0].id)));
+    if (luecken.length === 1 && luecken[0].wort === "Ort fehlt") karte("w", "Der Ort fehlt noch", "Ohne ihn kennt die App weder Wetter noch Sonne.", "Ort ansehen", () => this._darf(() => this._teil("*ort")));   // ORT_STATUS_V1: behoben wird es dort, nicht am Teil
+    else if (luecken.length > 1) karte("w", "Bei " + luecken.length + " Teilen fehlt noch etwas", reihung(luecken.map((t) => t.name)) + ".", luecken[0].name + " ansehen", () => this._darf(() => this._teil(luecken[0].id)));
     else for (const t of luecken) karte("w", t.name + ": " + t.wort, t.satz.replace(/\.?$/, "."), "Ansehen", () => this._darf(() => this._teil(t.id)));
     const mel = (U.mehr || []).find((m) => m.fehlt);   // ES_FEHLT_V1: es schaltet schon etwas, aber niemand hat je gesagt, wer davon erfahren soll
     if (mel && o.schluessel !== mel.id) karte("w", "Wer bekommt Meldungen?", "Noch ist kein Handy ausgew\u00e4hlt. Nachrichten der App stehen dann nur in Home Assistant.", "Handy ausw\u00e4hlen", () => this._darf(() => this._gang({ schluessel: mel.id, name: ohneBild(mel.text), art: "opt", pfad: mel.pfad })));
@@ -963,6 +967,7 @@ class Einrichtung extends HTMLElement {
     else if (offen.length) { const g = offen[0], [wort, was] = SCHRITT[g.fehlt]; I.append(this._karteBauen({ art: "w", titel: "N\u00e4chster Schritt: " + FEHLT[g.fehlt], text: was.replace("X", g.name), knopf: wort, tun: () => this._naechster(g) }, true)); }
     else if (nz) I.append(this._karteBauen(this._nzKarte(), true));
     else I.append(el("p", "satz1", this._marken(t.zustand, t.zustand === "fertig" ? "eingerichtet" : t.wort, this._anAus([{ z: t.zustand, wort: t.wort, G }])), " " + t.satz));
+    if (t.wort === "Ort fehlt") I.append(knopf("vor", () => this._teil("*ort"), "Ort ansehen"));   // ORT_STATUS_V1
     const anlegen = H.map((x) => x[1]).find((h) => h.einrichten);
     if (anlegen) {   // BWWP_DA_V1
       I.append(this._karteBauen({ art: "w", titel: "N\u00e4chster Schritt: Ger\u00e4t einrichten", text: "Zeig der App, wor\u00fcber sie die " + t.name + " schaltet. Danach steht sie im Plan.", knopf: "Jetzt einrichten", tun: () => this._anlegen(anlegen) }, true),
@@ -1384,7 +1389,7 @@ class Einrichtung extends HTMLElement {
     const ein = el("div", "ein");
     if (amGeraet) r = Object.assign({}, r, { text: String(r.text || "").replace(o.name + " \u00b7 ", "").replace(/^./, (x) => x.toUpperCase()) });
     ein.append(absaetze(TEXT[r.schritt] || (zeit ? "Die App sucht davor die g\u00fcnstigste Zeit. Es z\u00e4hlt, wann du das Ger\u00e4t startbereit machst." : "") || verteilen(r.text, r.felder).split(/\n\s*\n/).filter((x) => !/^(Vorgew\u00e4hlt:|Neu konfigurieren:)/.test(x.trim())).join("\n\n")
-      .replace("unter Konfigurieren \u2192 Ger\u00e4te einschaltest", "danach hier einschaltest").replace(/\*\*Schritt \d+ von \d+\*\*\s*[\u25cf\u25cb]*\s*/, "").replace(/\s*Zum Suchen ins Feld tippen\./, "").replace(/\s*\((alle beantwortet|noch \d+ offen)\)/, "").replace(/ {2,}/g, " ")));
+      .replace("unter Konfigurieren \u2192 Ger\u00e4te einschaltest", "danach hier einschaltest").replace(/\*\*Schritt \d+ von \d+\*\*\s*[\u25cf\u25cb]*\s*/, "").replace(/\s*Zum Suchen ins Feld tippen\./, "").replace(/\s*\((\u00fcberall ist schon etwas vorgew\u00e4hlt|ohne Vorwahl: \d+ Fragen?)\)/, "").replace(/ {2,}/g, " ")));
     if (r.preisbild) { const p = [...ein.children].find((x) => /Strompreis holt die App/.test(x.textContent)); if (p) p.after(this._preisbild(r.preisbild)); }
     const ez = [...ein.children].find((p) => p.textContent.trim() === "Einzelheiten");
     if (ez) { const d = el("details", "", el("summary", "", "Einzelheiten")); while (ez.nextSibling) d.append(ez.nextSibling); ez.replaceWith(d); }
@@ -1516,7 +1521,7 @@ class Einrichtung extends HTMLElement {
     o.beruehrt = true;   // nach "Weitermachen" stehen die Antworten wieder da und sind weiter nicht gespeichert
     this._felder = [];
     this._inhalt.replaceChildren(this._ueber("Eingaben verwerfen?"), el("p", "ein", "\u201e" + this._wegName({ ort: o, merk: this._merk }) + "\u201c ist noch nicht gespeichert. Gespeichert wird erst " + (this._ort && (this._ort.art === "opt" || SPEICHERT.includes((this._ort.r || {}).schritt)) ? "mit \u201eSpeichern\u201c." : "ganz am Ende.")));
-    this._knoepfe("Verwerfen", () => { this._vergessen(o.schluessel); o.beruehrt = false; this._frage = null; this._felder = []; tun(); }, "Weitermachen", () => { los(); this._zeigen(alt); });
+    this._knoepfe("Verwerfen", () => { this._vergessen(o.schluessel); o.beruehrt = false; this._frage = null; this._felder = []; tun(); }, "Zur\u00fcck zu den Eingaben", () => { los(); this._zeigen(alt); });
     this._inhalt.append(knopf("k", spaeter, el("span", "txt", el("b", "", "Sp\u00e4ter weitermachen"), el("small", "", "Deine Antworten bleiben auf diesem Ger\u00e4t eine Woche liegen. Du findest sie oben in der \u00dcbersicht."))));
     this._frage = Object.assign(() => { los(); this._zeigen(alt); }, { felder: F });
     this._inhalt.querySelector("h3").focus({ preventScroll: true });

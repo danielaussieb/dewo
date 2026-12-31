@@ -953,7 +953,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     plan = await _op.entwurf_plan(hass, 'Einrichtung') if wartet else None
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     nz = _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G)
-    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt, await _evcc_lage(hass, k, st))
+    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt, await _evcc_lage(hass, k, st), _cfl.ort_da(hass))
     return {'kurz': True, 'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'teile': T, 'ganz': rest, 'ziele_neu': ziele, 'plan': plan, 'startet': st.get('neustart') is True or not st.get('ok'), 'neustart': st.get('neustart') is True,
             'pause': [dict(p, id=sw) for sw, p in pause.items()], 'stand': dict(stand, um=um) if um else None,

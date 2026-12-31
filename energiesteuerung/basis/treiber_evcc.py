@@ -92,7 +92,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 from basis import fahrplan   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V11'   # V11 (Paket 72, 31.12.2026): ABSAGE_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/treiber_evcc.md
+FASSUNG = 'TREIBER_EVCC_V12'   # V12 (Paket 76, 31.12.2026): FREMD_GERAET_V1, EVCC_ZURUECK_V1; aeltere Fassungen: ein/claude/geschichte/treiber_evcc.md
 
 
 def evcc_kennung(url):
@@ -1173,6 +1173,11 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_
         rahmen._kanal(d, e)
     except Exception as x:
         e['status'] = 'FEHLER: NICHT SCHARF: %s' % rahmen.fehler_text(x)
+        try:   # EVCC_ZURUECK_V1: auch das gehoert in den Kanal, sonst weiss niemand, dass der eigene Wert noch steht
+            if e.get('fassung'):
+                rahmen._kanal(d, e)
+        except Exception:   # noqa: BLE001 -- der Ordner ist nicht bestimmbar
+            pass
     return e
 
 

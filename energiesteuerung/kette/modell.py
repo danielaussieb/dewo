@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V52'   # V52 (Paket 72, 31.12.2026): FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/modell.md
+VERSION = 'MODELL_V53'   # V53 (Paket 76, 31.12.2026): MESS_STAND_V1; aeltere Fassungen: ein/claude/geschichte/modell.md
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -2421,6 +2421,22 @@ def ko_stellt(roh, tag):
         return ''
 
 
+def ko_still(Z):
+    """MESS_STAND_V1: die Messwerte standen still (evcc oder Home Assistant kam nicht an sie heran), und HA zeigt so lange den letzten Wert. Zu erkennen ist es sicher am Ladestand des Hausakkus: alles
+    steht viermal exakt gleich, und danach springt er, obwohl kein Strom floss. Diese Viertelstunden sind dann nicht gemessen, statt still zu zaehlen. Aendert Z (ko_tag)."""
+    F = ('bezug', 'einsp', 'laden', 'entladen', 'pv', 'soc')
+    i = 0
+    while i < len(Z):
+        j = i
+        while j + 1 < len(Z) and all(Z[j + 1][k] == Z[i][k] for k in F):
+            j += 1
+        n = Z[j + 1] if j + 1 < len(Z) else None
+        if j - i >= 3 and n and '' not in (Z[i]['soc'], n['soc'], n['laden'], n['entladen']) and abs(n['soc'] - Z[i]['soc']) > nutzen.OHNE_STROM_PCT and n['laden'] + n['entladen'] < nutzen.NULL_KWH:
+            for z in Z[i + 1:j + 1]:
+                z.update({k: '' for k in nutzen.FLUSS + ('soc',)})
+        i = j + 1
+
+
 def ko_tag(m, tag, Q, P, stellt='', frist=None):
     """Ein Kalendertag, Zaehler Q aus zg_quellen(), Preise P -> ([Zeile nutzen.KOPF_ROH] je Viertelstunde, [Groessen, die es hier gibt, die aber den ganzen Tag fehlen]). Was nicht
     messbar ist, bleibt leer. Wirft wie zg_tag."""
@@ -2436,6 +2452,7 @@ def ko_tag(m, tag, Q, P, stellt='', frist=None):
         pr = P.get(int(t.timestamp())) or [None, None, None]
         Z.append(dict({k: _r(I[k][i], 4) for k in nutzen.FLUSS}, viertel=t.astimezone(TZ).isoformat(timespec='minutes'), preis_ct=_r(pr[0], 3), verg_ct=_r(pr[1], 3), verg_ang=pr[2] or '',
                       soc=_r(wert_an(soc, t + dt.timedelta(seconds=KO['schritt_s'])), 1), stellt=stellt))
+    ko_still(Z)
     tot = [k for k, n in (('netz', 'bezug'), ('laden', 'laden'), ('entladen', 'entladen'), ('wp', 'wp')) if Q[k] and all(v is None for v in I[n])]
     return Z, tot + (['soc'] if Q['soc'] and all(z['soc'] == '' for z in Z) else [])
 

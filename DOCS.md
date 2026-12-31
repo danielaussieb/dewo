@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.73.0 (App) mit der Integration 1.70.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.74.0 (App) mit der Integration 1.71.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -329,7 +329,7 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; &ouml;ffnest du das Men&uuml; mit den drei Punkten und tr&auml;gst unter &bdquo;Urlaub&ldquo; ein, wann niemand zu Hause ist: &bdquo;Urlaub ab&ldquo; und &bdquo;Urlaub bis&ldquo;. Das gilt f&uuml;r alles, was die App plant oder stellt, auch f&uuml;r Ger&auml;te, die du sp&auml;ter hinzuf&uuml;gst. Zur R&uuml;ckkehr sind Haus und Warmwasser wieder warm, soweit die Anlage das schafft; sonst steht es dort.
 
 - **Heizung**: Die App senkt sie nur ab, wenn sie deine Heizung wirklich stellt und einen Messwert vom Raumf&uuml;hler hat. Sonst sagt dir die Karte, was du vor der Abreise selbst niedriger stellst.
-- **Warmwasser und elektrische Raumheizungen**: Sie bleiben aus oder halten nur die Mindesttemperatur und laufen rechtzeitig vor der R&uuml;ckkehr wieder. Einen Elektroboiler, den die App vorausplant, l&auml;sst sie aus und l&auml;dt ihn vor der R&uuml;ckkehr. Eine Warmwasser-W&auml;rmepumpe l&auml;dt sie nicht zus&auml;tzlich; ihre gewohnte Temperatur h&auml;lt sie selbst, daf&uuml;r stell sie am Ger&auml;t auf Urlaub.
+- **Warmwasser und elektrische Raumheizungen**: Sie bleiben aus oder halten nur die Mindesttemperatur und laufen rechtzeitig vor der R&uuml;ckkehr wieder. Einen Elektroboiler, den die App vorausplant, l&auml;sst sie aus und l&auml;dt ihn vor der R&uuml;ckkehr. Eine Warmwasser-W&auml;rmepumpe l&auml;dt sie nicht zus&auml;tzlich; ihre gewohnte Temperatur h&auml;lt sie selbst, daf&uuml;r stell sie am Ger&auml;t auf Urlaub. Ist sie gew&ouml;hnlich aus und heizt nur, wenn die App sie einschaltet, l&auml;sst die App sie im Urlaub aus, sofern sie die Wassertemperatur und die Gr&ouml;&szlig;e des Speichers kennt, und du musst nichts am Ger&auml;t stellen.
 - **Nachtspeicherheizung**: Sie l&auml;dt weniger, wenn ein Raumf&uuml;hler misst, sonst wie immer.
 - **Laufen weiter**: L&uuml;fter, ein Heizstab im Pufferspeicher (nur mit &Uuml;berschuss), Pool, eigene Schalter, Aufgaben mit Frist (zum Beispiel gegen Legionellen) und angemeldete Haushaltsger&auml;te.
 - **Fr&uuml;her zur&uuml;ck?** L&ouml;sch den Urlaub, dann heizt die App normal.

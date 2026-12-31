@@ -399,6 +399,17 @@ def von_vorn(S0, SE, KAT):
     return S, E
 
 
+def _folgen():
+    """SPERRE_FOLGT_V1: sperren_folgen aus basis/anlage.py, auch wenn dieses Modul einzeln geladen ist (motor._ueb_mod)"""
+    try:
+        from basis import anlage as A_
+    except ImportError:
+        import importlib.util as ilu
+        sp_ = ilu.spec_from_file_location('ueb_anlage', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage.py'))
+        A_ = ilu.module_from_spec(sp_); sp_.loader.exec_module(A_)
+    return A_.sperren_folgen
+
+
 def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None, evcc_bisher=None):
     """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
     steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
@@ -421,6 +432,8 @@ def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None, evcc
     if SE.get('von_vorn') is True and not pruef:   # verglichen wird unten weiter mit dem, was wirklich lief
         ab, SE_ = von_vorn(ab, SE, KAT)
     S, U = uebernehmen(ab, SE_, KAT)
+    if not pruef and any(isinstance((d_ or {}).get('geraet'), dict) for d_ in S.get('dinge') or []):   # SPERRE_FOLGT_V1: danach steht die Fuehlerwahl in der Basis -- ohne das hier bliebe die Sperre eines Geraets am alten Sensor stehen
+        U += [('Bedingung folgt', '%s: %s -> %s' % x_) for x_ in _folgen()(S, *([S0] if ab is S0 else [S0, ab]))]
     sw_alt = {} if pruef else dict(steller_von(S0) or {})
     sw_ns = dict(steller_von(S) or {})
     gn_ = [] if pruef else geraet_wechsel(KAT, S0, S, sw_alt, sw_ns, evcc_bisher)[0]   # GERAET_PLATZ_V1: ein anderes Geraet ist ungeprueft, auch wenn derselbe Steller schon scharf war

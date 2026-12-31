@@ -604,13 +604,35 @@ def regeln_lesen(KAT, antworten, L, ZF, eingabe, angabe, bestaetigt, art='bereic
     return W, FZ, fehler, saetze
 
 
+def ort_da(hass):
+    """ORT_STATUS_V1: kennt Home Assistant den Ort des Hauses? Wie ortVon in einrichten.js: 0/0 heisst nicht eingetragen."""
+    a, b = hass.config.latitude, hass.config.longitude
+    return isinstance(a, (int, float)) and isinstance(b, (int, float)) and bool(a or b)
+
+
+def _vorwahl_text(n):
+    """Leser: "noch 3 offen" stand auf der Seite, waehrend man sie beantwortete, und stimmte dann nicht mehr. Gezaehlt wird, was ohne Vorwahl dasteht; das bleibt wahr."""
+    return 'ohne Vorwahl: %d %s' % (n, 'Frage' if n == 1 else 'Fragen') if n else '\u00fcberall ist schon etwas vorgew\u00e4hlt'
+
+
+def _heisst(Z, x):
+    """NAME_STATT_KENNUNG_V1: der Name in Anfuehrungszeichen; hat der Wert keinen, die Kennung."""
+    n = ((Z.get(x) or {}).get('attributes') or {}).get('friendly_name') or _rekonf.name_eigen(x)
+    return '\u201e%s\u201c' % n if n else str(x)
+
+
+def mit_name(Z, x, t):
+    """NAME_STATT_KENNUNG_V1: beginnt der Satz t mit der Kennung x, steht dort der Name."""
+    return _heisst(Z, x) + t[len(str(x)):] if x and str(t).startswith((str(x) + ' ', str(x) + ':')) else t
+
+
 def befund(KAT, k, w, Z, kann):
-    """kern.feld_befund, dazu LISTE_NORM_V1: eine Liste in kW nimmt eine aeltere App nicht an."""
+    """kern.feld_befund, dazu LISTE_NORM_V1: eine Liste in kW nimmt eine aeltere App nicht an. NAME_STATT_KENNUNG_V1: der Mensch hat im Feld den Namen gewaehlt, also nennt ihn auch der Satz."""
     B = _kern.feld_befund(KAT, k, w, Z)
     if (KAT['eintraege'].get(k) or {}).get('liste') and kann is not None and 'liste_norm' not in kann and not any(b[0] in _kern.FELD_HART for b in B) and _kern.rollen_form(KAT, Z, k, w)[1]:
         B = B + [('einheit', x, '%s misst nicht in %s. Umrechnen kann das erst eine neuere App. Bitte zuerst die App \u201eDEWO Energiesteuerung\u201c aktualisieren oder das Feld leer lassen' % (
             x, KAT['eintraege'][k].get('einheit'))) for x in _rekonf.liste(w)[:1]]
-    return B
+    return [(a, x, mit_name(Z, x, t)) for a, x, t in B]
 
 
 def zusammen_label(Z, x):
@@ -2576,7 +2598,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         n = self._n_offen(L) + self._ziele_offen(1)
         return self.async_show_form(step_id='stufe1', data_schema=mit_eingabe(self._baum_schema(L, 1), fehler, user_input), errors=fehler, description_placeholders={
             'rekonf': ''.join('**%s**\n\n' % t_ for _k, t_ in rueck) or self._rekonf_text(),   # REKONF_V1
-            'offen': ('noch %d offen' % n) if n else 'alle beantwortet',
+            'offen': _vorwahl_text(n),
             'ziele': '\n\n'.join(_kern.anzeige(self._KAT, z) for z in self._ziel_namen(1).values())})   # V9; BAUM_V2: nur die Ziele dieser Seite
 
     def _ziele_voll(self):
@@ -2636,7 +2658,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_zweiter()
         n = self._n_offen(L)
         return self.async_show_form(step_id='stufe2', data_schema=mit_eingabe(self._baum_schema(L, 0), fehler, user_input), errors=fehler,
-                                    description_placeholders={'offen': ('noch %d offen' % n) if n else 'alle beantwortet'})
+                                    description_placeholders={'offen': _vorwahl_text(n)})
 
     async def async_step_zweiter(self, user_input=None) -> ConfigFlowResult:
         """ZWEITER_EINMAL_V1 (22.12.2026, Leser: dreimal dieselbe Frage, mit Nein vorgewaehlt): einmal ankreuzen, wo noch etwas anderes schaltet. Vorgewaehlt ist nur, was
@@ -2758,7 +2780,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             L = self._schalten()
             fehler = {name: 'steller' for name, f in L if f['id'] in geht_nicht}
             if fehler:
-                return self.async_show_form(step_id='stufe2', data_schema=self._baum_schema(L, 0), errors=fehler, description_placeholders={'offen': 'alle beantwortet'})
+                return self.async_show_form(step_id='stufe2', data_schema=self._baum_schema(L, 0), errors=fehler, description_placeholders={'offen': _vorwahl_text(self._n_offen(L))})
             self._E = E1   # STELLER_OHNE_FRAGE_V1 (22.12.2026, Zufallsprobe: ohne Ende zurueck auf dieselbe Seite): das Geraet gibt es nicht mehr, darum fragt keine Seite danach -- es gilt, was der Kern sagt
             self._antw.update({i: E1['antworten'].get(i) for i in geht_nicht})
         self._wahl = {o['rolle']: o['entity'] for o in self._E['ohne_frage'] if not self._leer_still(o['rolle']) and not set(_rekonf.liste(o['entity'])) & set(self._griff_belegt(o['rolle']))}   # ZWEI_SCHREIBER_V1
@@ -3746,7 +3768,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if PLAUSIBEL:   # PLAUSIBEL_V1: jeder Eintrag geprueft, bevor es weitergeht
                 self._befund = self._plausibel(info, user_input, fehler, gn_, ein_)
             self._befund = [t_ for t_, _x in dop_ if t_] + (self._befund or [])
-            self._befund = [_kern.griff_doppelt(x, p_)
+            self._befund = [mit_name(self._Z, x, _kern.griff_doppelt(x, p_))
                             for k, name, *_r in info if fehler.get(name) == 'griff_fremd' for x, p_ in self._griff_belegt(k).items() if x in _rekonf.liste(user_input.get(name))] + (self._befund or [])
             W = self._angaben_lesen(angz, user_input, fehler)   # V13
             weg_ = _kern.platz_ohne(self._KAT, {k: user_input.get(name) for k, name, *_r in info}, gn_)   # AKKU_GROESSE_V1: faellt der Akku weg (kein Ladezustand), fragt niemand mehr seine Groesse
@@ -3952,6 +3974,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             user_input = dict(user_input, **{name: ein for k, name, *_r in info if k in _kern.AKKU_HALB and not user_input.get(name) and name not in fehler})   # sie fuellt beide
         for k, name, _vb, _ang, liste, _g2 in info:
             if name in fehler:
+                if fehler[name] == 'plausibel_weich':   # EINE_RUNDE_V1: steht er schon woanders, ist die Wahl gerade gefragt; das zweite Weiter nimmt sie
+                    self._bestaetigt.update(('anders', k, x) for x in _rekonf.liste(user_input.get(name)))
                 continue
             w = user_input.get(name)
             el = [x for x in (w if isinstance(w, list) else [w]) if x not in (None, '')]
@@ -3977,7 +4001,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if any(isinstance(x, str) and '.es_norm_' in x for x in el):
                     B.append(('summe', None, 'bitte nur die einzelnen Werte w\N{LATIN SMALL LETTER A WITH DIAERESIS}hlen'))
             hart = [b for b in B if b[0] in _kern.FELD_HART or b[0] == 'summe']
-            weich = [b for b in B if b[0] in _kern.FELD_WEICH and (k, b[1]) not in self._bestaetigt]
+            weich = [b for b in B if b[0] in _kern.FELD_WEICH and (k, b[1]) not in self._bestaetigt and (b[0], k, b[1]) not in self._bestaetigt]
             if hart:
                 fehler[name] = 'plausibel'
                 saetze += ['%s: %s.' % (_kern.anzeige(self._KAT, k), b[2]) for b in hart]
@@ -4479,19 +4503,22 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler[name] = 'sg_sperrt_nicht'; continue
                 fr_ = _kern.griff_gehoert(a, x, self._G, vergeben)   # auf der naechsten Seite gibt es kein Feld mehr, um es zu aendern
                 if fr_ is not None:
-                    fehler[name] = 'griff_fremd'; satz.append(fr_[1] + '.'); continue
+                    fehler[name] = 'griff_fremd'; satz.append(mit_name(self._Z, x, fr_[1]) + '.'); continue
                 if i > 0 and not user_input.get(next(n_ for g_, i_, n_, _d, _p in F if g_ == g and i_ == 0)):
                     fehler[name] = 'griff_ohne_erstes'; continue
                 w_ = None if (tot_.get((g, i)) or {}).get('entity') == x else _kern.griff_waehlbar(self._Z, a, g, i, x)   # Zweitpruefer M1/M2: was die naechste Seite nicht aendern kann, hier; GRIFF_TOT_V1
                 if w_ is not None:
-                    fehler[name] = w_[0]; satz.append(w_[1]); continue
+                    fehler[name] = w_[0]; satz.append(mit_name(self._Z, x, w_[1])); continue
+                if relais and _kern.relais_anders(self._Z, x) and ('relais_anders', x) not in self._bestaetigt and self._gr_ent.get((g, i)) != x and x not in ((self._stand or {}).get('kontakt') or {}).values():   # FREMD_WORT_V1: einmal gefragt, dann gilt die Wahl
+                    self._bestaetigt.add(('relais_anders', x))
+                    fehler[name] = 'plausibel_weich'; satz.append('%s klingt nicht nach der W\u00e4rmepumpe. H\u00e4ngt es wirklich an ihrem SG-Ready-Eingang?' % _heisst(self._Z, x))
                 E_[(g, i)] = x
             if not fehler and a == 'hausakku' and not any(g_ != 'dazu' for g_, _i in E_):   # die gemeinsame Betriebsart allein ist keine Aufgabe
                 fehler['base'] = 'griff_keiner'
             leer_ = nichts_ = not any(user_input.get(n_) not in (None, '') for _g, _i, n_, _d, _p in F)
             if not leer_:
                 self._bestaetigt.discard(('griff_leer', a))
-            if fehler and set(fehler.values()) in ({'relais_sperre'}, {'griff_sperre'}):   # RELAIS_OHNE_ZWEITES_V1: hat er kein zweites Relais, nimmt dasselbe noch einmal die Seite an -- ohne Sperre schaltet die App sie nicht (nie Netzstrom)
+            if fehler and set(fehler.values()) - {'plausibel_weich'} in ({'relais_sperre'}, {'griff_sperre'}):   # RELAIS_OHNE_ZWEITES_V1: hat er kein zweites Relais, nimmt dasselbe noch einmal die Seite an -- ohne Sperre schaltet die App sie nicht (nie Netzstrom)
                 k_ = ('relais_ohne', tuple(sorted(E_.items())))
                 if k_ in self._bestaetigt:
                     leer_ = True
@@ -4626,7 +4653,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         """ZWEI_SCHREIBER_V1 (Gegenleser 24.12.2026): traegt ein Haus von frueher dieselbe Einstellung an zwei Aufgaben (Waermepumpe und Heizkurve an einer Zahl), lehnt die App jedes
         Uebernehmen ab, auch wenn der Mensch nur den Tarif aendert -> [Satz] fuer den Abschluss."""
         aus = _kern.hk_nein(self._antw)
-        return [_kern.griff_doppelt(x, p) + ' (%s)' % _kern.anzeige(self._KAT, k) for k, w in sorted(self._wahl.items()) if (self._KAT['eintraege'].get(k) or {}).get('adapter') not in aus
+        return [mit_name(self._Z, x, _kern.griff_doppelt(x, p)) + ' (%s)' % _kern.anzeige(self._KAT, k) for k, w in sorted(self._wahl.items()) if (self._KAT['eintraege'].get(k) or {}).get('adapter') not in aus
                 for x, p in self._griff_belegt(k).items() if x in _rekonf.liste(w)]
 
     async def async_step_griffe_wert(self, user_input=None) -> ConfigFlowResult:
@@ -4913,8 +4940,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     def _ohne_ort(self):
         """ORT_FEHLT_V1 (27.12.2026, Durchgang ohne Vorwissen): die Uebersicht nannte den fehlenden Ort, der Abschluss nicht. Wie ortVon in einrichten.js: 0/0 heisst nicht eingetragen."""
-        a, b = self.hass.config.latitude, self.hass.config.longitude
-        return not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and (a or b))
+        return not ort_da(self.hass)
 
     def _luecken(self):
         """FEHLT_OBEN_V1 (22.12.2026, Pruefer): was der App zum Rechnen fehlt oder was sie nur annimmt -> [Satz]; der Abschluss nennt es zuerst."""

@@ -159,7 +159,7 @@ def _geraet(g, pause, nur_zeigen):
     return FERTIG, 'eingerichtet', 'Gibt nur Tipps' if g['art'] == 'rat' else 'Wird nur gemessen'
 
 
-def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None):
+def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None, ort=True):
     """-> ([Teil], [mehr-ids fuers ganze Haus], Zahl der Aenderungen ausserhalb der Teile). Teil: {id, name, zustand, wort, satz, haus [Stelle in haus], geraete [id], mehr [id], angaben [Name], schalten [{id, text}], neu [Satz]}."""
     da, T = {h['platz'] for h in haus}, {}
     nach = lambda p: WOHIN[p] if p in WOHIN and (WOHIN[p] == UMFELD or WOHIN[p] in da) else p
@@ -204,14 +204,14 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
     sonne = any(g.get('sonne') and not g.get('hand') for g in geraete)
     for p, t in T.items():
         t['angabe_fehlt'] = next((x for x in ('leer', 'offen') if any(haus[i].get(x) for i in t['haus'])), None)   # ANGABE_FEHLT_V1: dieselbe Lage in der Zeile "Angaben"
-        t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt, sonne)))
+        t.update(zip(('zustand', 'wort', 'satz'), _zustand(t, [Z[i] for i in t['geraete']], [haus[i] for i in t['haus']], lebt, sonne, ort)))
         t['neu'], t['gruppe'] = len(t['neu']), GRUPPE.get(p, GERAETE)
         t.pop('evcc', None)
     L = sorted(T.values(), key=lambda t: (t['id'] in (GERAETE, UMFELD), t['id'] == UMFELD, REIHE.index(t['id']) if t['id'] in REIHE else len(REIHE), t['name'].lower()))
     return L, rest, sum(1 for x in fremd if not x['platz'])   # ein neuer Teil hat noch keine Zeile; dass er wartet, steht oben auf der Karte
 
 
-def _zustand(t, Z, H, lebt, sonne=False):
+def _zustand(t, Z, H, lebt, sonne=False, ort=True):
     W = [w for h in H for w in h['werte'] if w['da']]
     schlimm = [z for z in Z if z[1] == FEHLT]
     if t['neu']:
@@ -246,6 +246,8 @@ def _zustand(t, Z, H, lebt, sonne=False):
     p = next((h['pv'] for h in H if h.get('pv')), None)
     if p and p['quelle'] is None:   # PV_OHNE_SONNE_V1 (30.12.2026): die PV hiess "fertig", im Plan kam kein Solarstrom vor
         return FEHLT, 'Angabe fehlt', ('Solar-Prognose ist nicht gew\u00e4hlt' if p['flaechen'] else 'Module oder Solar-Prognose fehlen') + '. Bis dahin plant die App ohne Solarstrom'
+    if p and p['quelle'] == 'app' and not ort:   # ORT_STATUS_V1 (31.12.2026): nur die Startseite nannte den fehlenden Ort, die PV hiess weiter eingerichtet
+        return FEHLT, 'Ort fehlt', 'In Home Assistant ist kein Ort eingetragen. Bis dahin plant die App ohne Solarstrom'
     for feld, vorn in (('leer', 'Noch nicht eingetragen: '), ('offen', 'Nur angenommen: ')):   # ANGABE_FEHLT_V1
         x_ = [x for h in H for x in h.get(feld) or ()]
         if x_:

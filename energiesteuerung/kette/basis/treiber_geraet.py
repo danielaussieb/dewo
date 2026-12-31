@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V34'   # V34 (Paket 72, 31.12.2026): FUEHLER_ECHT_V1; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
+FASSUNG = 'TREIBER_GERAET_V35'   # V35 (Paket 76, 31.12.2026): FREMD_GERAET_V1; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -3434,6 +3434,44 @@ class GeraetTeil(object):
                 'grund': self._fremd if self._fremd else ('Empfehlung: der Treiber stellt nie' if self.art() == 'empfehlung' else getattr(self, '_fremd_text', None)),
                 'hinweise': hin}
 
+    @property
+    def fremd_pause_s(self):
+        return (self.hand_min() or 0.0) * 60.0
+
+    def _fremd_verstellt(self, zustand, m, z, g, lc, t, wer=''):
+        """FREMD_GERAET_V1: dort (Zustand z) steht nicht mehr g. m['um'] = [wann, was]: unsere letzte bestaetigte Sendung dort. -> rahmen.fremd_merken. Nicht gezaehlt: was wir gar nicht gestellt haben,
+        ein angemeldetes Haushaltsgeraet (dort schaltet ein Mensch ein) und alles nach einer Laufluecke (dann stellte der Schutz in Home Assistant zurueck)."""
+        um = self._um(m)
+        if um is None or um[1] != g or ist_einmal(self.g) or (self.ablage and rahmen._weg_min(self.ablage, dt.datetime.fromtimestamp(t, dt.timezone.utc)) is not None):
+            return
+        rahmen.fremd_merken(zustand, t, max(0.0, (t if lc is None else lc) - um[0]), rahmen.fremd_programm(z), self.fremd_pause_s, wer)
+
+    def _fremd_weg(self, zustand, m, steht, t, wer=''):
+        um = self._um(m)
+        if steht and um is not None and um[1] == m.get('geschrieben'):
+            rahmen.fremd_steht(zustand, t, t - um[0], self.fremd_pause_s, wer)
+
+    @staticmethod
+    def _um(m):   # FREMD_GERAET_V1: [wann, was] oder None (nie gestellt, unlesbar)
+        um = m.get('um')
+        return um if isinstance(um, list) and len(um) == 2 and _zahl(um[0]) is not None else None
+
+    def _sofort_zurueck(self, zustand, offen):
+        """FREMD_GERAET_V1: nach unserem Befehl steht dort wieder, was vorher stand, aber Home Assistant hat seitdem eine Aenderung gesehen -- unser Wert kam an, und etwas anderes nahm ihn
+        sofort zurueck (eine Automation braucht dafuer Sekundenbruchteile). Bleibt HA beim alten Zustand, kam der Befehl nur nicht an: das zaehlt nicht."""
+        t, zahl = self.uhr(), self.art() == 'zahl'
+        for d_ in offen:
+            m = zustand.setdefault('g_zahl', {}) if zahl else zustand.setdefault('g_kontakte', {}).setdefault(d_[2], {})
+            try:
+                z = self.ha.zustand(d_[0])
+            except Exception:   # HA antwortet gerade nicht: das Zaehlen faellt aus, der Lauf geht weiter wie ohne
+                continue
+            wand, lc = _zahl((m.get('verlangt') or {}).get('wand')) if zahl else _zahl(m.get('verlangt_wand')), _t((z or {}).get('last_changed'))
+            if wand is None or lc is None or lc < wand or _state({d_[0]: z}, d_[0]) != _state(self._werte, d_[0]):
+                continue
+            m['um'] = [wand, d_[1]]
+            self._fremd_verstellt(zustand, m, z, d_[1], lc, t, '' if zahl else d_[2])
+
     def ist_kurz(self):
         if self.art() == 'zahl':
             return {'wert': _zahl(_state(self._werte, self.g['schalten'].get('entity')))}
@@ -3495,6 +3533,7 @@ class GeraetTeil(object):
                     hin.append('%s: Stand %s von der HA-Regel uebernommen' % (k['id'], st))
                     g = st
                 elif st != g and (g is not None or st == nn) and not kz.get('hand_seit'):   # HAND_V1: Hand ist nur ein fremder Nicht-Normal-Wert ('on'; NORMAL_AN_V1: 'off')
+                    self._fremd_verstellt(zustand, kz, self._werte.get(k['entity']), g, lc, t, k['id'])   # FREMD_GERAET_V1
                     if v is not None and st != v:
                         hin.append('%s: Befehl %s noch nicht angekommen' % (k['id'], v))
                     bis_ = _zahl(kz.get('bis'))
@@ -3527,6 +3566,8 @@ class GeraetTeil(object):
                 else:
                     self._pausiert[k['id']] = kz.get('hand') or 'Hand'
                     hin.append('%s: Hand -- ruht %s' % (k['id'], 'bis er wieder aus ist' if hm is None else 'bis %s' % dt.datetime.fromtimestamp(hs + hm * 60.0).strftime('%H:%M')))
+            elif not self._fremd:
+                self._fremd_weg(zustand, kz, kz.get('geschrieben') == st, t, k['id'])
             if st == 'off':   # TAKT_SCHUTZ_V1
                 kz.pop('lauf_start', None)
                 if _zahl(kz.get('aus_seit')) is None:
@@ -3594,6 +3635,7 @@ class GeraetTeil(object):
                 pass
             else:
                 text = 'Wert steht auf %s, zuletzt geschrieben %s' % (ist, g)
+                self._fremd_verstellt(zustand, zz, self._werte.get(sch.get('entity')), g, _t((self._werte.get(sch.get('entity')) or {}).get('last_changed')), t)   # FREMD_GERAET_V1
                 for x in ('geschrieben', 'verlangt', 'bis', 'angehoben'):
                     zz.pop(x, None)
                 if self.hand_min() is None:   # bis zum Normalzustand (die Regel pausiert)
@@ -3605,6 +3647,7 @@ class GeraetTeil(object):
         b_ = _zahl(zz.get('basis'))
         g_ = _zahl(zz.get('geschrieben'))
         if not self._fremd and b_ is not None and g_ is not None and abs(ist - g_) <= TOL and abs(g_ - b_) > TOL:   # HERZSCHLAG_V1
+            self._fremd_weg(zustand, zz, True, t)
             bis = _zahl(zz.get('bis'))
             if bis is not None and bis >= t:
                 zz['bis'] = t + self.ablauf_s()
@@ -3614,7 +3657,7 @@ class GeraetTeil(object):
 
     def _bestaetigen_kontakt(self, kz, ziel, wand=None):
         t = self.uhr()
-        kz['geschrieben'] = ziel
+        kz['geschrieben'], kz['um'] = ziel, [t if wand is None else wand, ziel]   # um: FREMD_GERAET_V1
         kz.pop('verlangt', None)
         nan_ = normal_an(self.g)   # NORMAL_AN_V1: der Ablauf gilt unserem Nicht-Normal-Wert ('off'); Lauf und Pause bleiben physikalisch
         if ziel == 'on':
@@ -3639,7 +3682,7 @@ class GeraetTeil(object):
     def _bestaetigen_zahl(self, zz, ziel, basis_neu=False, wand=None):
         t = self.uhr()
         b = _zahl(zz.get('basis'))
-        zz['geschrieben'] = ziel
+        zz['geschrieben'], zz['um'] = ziel, [t if wand is None else wand, ziel]   # um: FREMD_GERAET_V1
         zz.pop('verlangt', None)
         if basis_neu:
             for k in ('basis', 'rueck', 'bis', 'angehoben'):
@@ -3948,6 +3991,7 @@ class GeraetTeil(object):
                     rest.append(d_)
             offen = rest
             if offen and self.mono() - t0 >= ZURUECK_WARTE_S:
+                self._sofort_zurueck(zustand, offen)   # FREMD_GERAET_V1
                 return {'ok': False, 'fehler': '%s nach %.0f s nicht auf dem Soll -- wird wiederholt' % (', '.join(x[0] for x in offen), self.mono() - t0)}
             if offen:
                 self._warte(0.5)
@@ -4294,7 +4338,8 @@ class _BaHa(object):
         s = ba_stufe(self.sch, z.get('state'))
         n = len(ba_stufen(self.sch))
         st = 'unavailable' if s is None else ('on' if (n if s == 'fremd' else s) >= k else 'off')
-        return {'entity_id': eid, 'state': st, 'attributes': {}, 'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated')}
+        return {'entity_id': eid, 'state': st, 'attributes': {}, 'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated'),
+                'context': z.get('context')}
 
     def alle(self, eids):
         return dict((e, self.zustand(e)) for e in eids if self.zustand(e) is not None)
@@ -4663,7 +4708,8 @@ class _LsHa(object):
                 return None
             w = self.ist_w(z)
             return {'entity_id': eid, 'state': 'unavailable' if w is None else ('on' if w > 0.5 else 'off'), 'attributes': {},
-                    'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated')}
+                    'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated'),
+                'context': z.get('context')}
         if eid == '%s#eigen' % E:
             return None if self.eigen_w is None else {'entity_id': eid, 'state': str(self.eigen_w), 'attributes': {}, 'last_changed': None, 'last_updated': None}
         return self.ha.zustand(eid)
@@ -4836,6 +4882,7 @@ class LeistungTeil(GeraetTeil):
         if eigen and not kz.get('hand_seit'):   # einer der letzten eigenen Werte (die Entity meldet spaet): unserer
             L['wert_w'] = gw = ist
         if gw is not None and abs(ist - gw) > tol and kz.get('geschrieben') == 'on' and not kz.get('hand_seit'):
+            self._fremd_verstellt(zustand, kz, z, 'on', _t((z or {}).get('last_changed')), t, k['id'])   # FREMD_GERAET_V1
             for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis'):
                 kz.pop(x, None)
             L.pop('wert_w', None)
@@ -4936,6 +4983,7 @@ class LeistungTeil(GeraetTeil):
             self._warte(0.5)
         begrenzt = not da and bool(ziel) and w is not None and w > 0.5 and (vor is None or abs(w - vor) > self.ha.tol_w(z))
         if not da and not begrenzt:
+            self._sofort_zurueck(zustand, [] if self._ls_nur_wert else self._diff)   # FREMD_GERAET_V1
             return {'ok': False, 'fehler': '%s nach %.0f s nicht auf %.0f W -- wird wiederholt' % (self._entity(), self.mono() - t0, ziel or 0.0)}
         if ziel:
             L['wert_w'] = w
@@ -5833,10 +5881,14 @@ class WpTeil(GeraetTeil):
             hin.append('fremdes an: gilt als Lauf (seit %s), Stopp nach den Regeln' % _hhmm(WZ['lauf']['start']))
         elif st == 'off' and L is not None:   # fremdes aus: gilt als Stopp; Heartbeat B setzt die Ruhe-Parameter
             if L.get('unser'):
+                if _zahl(L.get('start')) is not None and lc is not None and rahmen._weg_min(self.ablage, dt.datetime.fromtimestamp(t, dt.timezone.utc)) is None:
+                    rahmen.fremd_merken(zustand, t, lc - L['start'], rahmen.fremd_programm(self._werte.get(K)))   # FREMD_GERAET_V1: er ging wirklich an und gleich wieder aus
                 WZ['ruhe_offen'] = t   # die Ruhe-Parameter stehen noch aus (Heartbeat B bzw. im Rueckzug halten_aus)
             WZ.pop('lauf', None)
             WZ.pop('totmann_bis', None)
             hin.append('Kontakt aus ohne eigene Folge (fremdes aus, z. B. Totmann des Shelly) -- gilt als Stopp')
+        elif st == 'on' and L.get('unser') and _zahl(L.get('start')) is not None:
+            rahmen.fremd_steht(zustand, t, t - L['start'])   # FREMD_GERAET_V1
         self._ok = True
         zl = (zustand.get('zuletzt') or {}).get('wort')
         return {'ok': True, 'wort': zl, 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': None, 'frist_tot': None, 'stellbar': True,
@@ -6861,7 +6913,7 @@ def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5)
            'meldungen': [], 'soll': None, 'ist': None, 'geschrieben': False, 'wuerde_schreiben': False}
     if alt.get('betrieb'):
         erg['betrieb_echt'] = alt.get('betrieb_echt', alt['betrieb'])   # RUHT_V1: ist seine Automatik aus oder nur dieser Lauf ausgefallen?
-    for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund', 'knopf', 'folgt', 'am_geraet_aus', 'geraet_aus_merk', 'ausfall', 'unlesbar_seit', 'vorher'):   # knopf, folgt: ohne sie drueckt die Integration beim Ausfall den Knopf nicht und haelt die Leistung fuer eine Hand
+    for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund', 'knopf', 'folgt', 'am_geraet_aus', 'geraet_aus_merk', 'ausfall', 'unlesbar_seit', 'vorher', 'fremd'):   # knopf, folgt: ohne sie drueckt die Integration beim Ausfall den Knopf nicht und haelt die Leistung fuer eine Hand
         if k in alt:
             erg[k] = alt[k]
     if UEBERSPRUNGEN_FELDER:   # UEBERSPRUNGEN_FELDER_V1 (Paket 10): die Auskunft des letzten echten Laufs bleibt stehen (sonst stand formel null)

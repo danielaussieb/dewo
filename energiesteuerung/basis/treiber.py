@@ -60,6 +60,14 @@ FRISCH_MIN = 30.0          # ABSICHT_V1: Frische-Regel der Leser
 ZUKUNFT_MIN = 5.0          # ein Stand mehr als 5 min in der Zukunft ist kein echter Zeitstempel -> gilt nicht
 WEG_AB_MIN = 10            # RUECKKEHR_V1: so lange ohne Lauf heisst 'die Steuerung war aus' (ein Lauf kommt jede Minute)
 HAND_PAUSE_S = 900.0       # Vorgabe, wenn der Stellweg kein hand_pause_s nennt (Betriebsentscheidung des Nutzers, offen) [BEREINIGT_V1]
+FREMD_GERAET = True        # FREMD_GERAET_V1 (31.12.2026): eine Automation stellte eine Warmwasser-Waermepumpe zurueck, sobald die App sie einschaltete; die App schaltete jede Minute dagegen und
+                           # sagte nichts. Jeder Treiber merkt sich jetzt, wie oft etwas anderes seinen Wert gleich wieder verstellt (fremd_merken), der Waechter meldet es (Feld fremd im Kanal).
+                           # Rueckweg: sed -i 's/^FREMD_GERAET = True/FREMD_GERAET = False/' basis/treiber.py
+FREMD_SCHNELL_S = 300.0    # so bald nach unserem Stellen zurueckgestellt: kein Abschalttimer im Geraet (NACHLADEN_V1 kennt die ab 5 min) und kaum ein Mensch, wenn es sich wiederholt
+FREMD_N = 3                # so oft in FREMD_FENSTER_S, dann stellen zwei dasselbe Geraet. Geschaltet wird danach genau wie vorher: eine Ruhezeit war gebaut und fiel wieder weg (31.12.2026), denn
+                           # in ihr gehoerte ein laufendes Geraet niemandem, auch nicht dem Not-Aus, und nach einer Funkstoerung blieb es eine Stunde kalt
+FREMD_FENSTER_S = 6 * 3600.0
+FREMD_GUT_S = 600.0        # steht unser Wert so lange (oder doppelt so lange, wie er bisher hielt), ist es vorbei
 SPERRE_WARTE_S = 20.0      # so lange wartet ein Lauf auf die Geraete-Sperre, dann Ausfall dieses Laufs (gemeldet)
 LAUF_MAX_S = 300.0         # Gesamt-Zeitgrenze je Lauf (an das Geraet gereicht)
 KANN_FRISCH_S = 3600.0     # ENDE_KANN_V1: so lange gilt nach dem Ende, was das Geraet zuletzt konnte (wie im evcc-Treiber)
@@ -443,6 +451,51 @@ def _loslassen(name, geraet, zustand, erg, darf, d, pause=False):
     erg['meldungen'].append('zurueckgenommen: %s' % w.get('text') if w.get('ok') else 'nicht zurueckgenommen: %s' % w.get('fehler'))
 
 
+def fremd_programm(z):
+    """FREMD_GERAET_V1: nennt Home Assistant am Zustand z als Ausloeser etwas in Home Assistant (context.parent_id: eine Automation oder ein Skript hat reagiert)? Ein Mensch, ein Timer im Geraet
+    und eine Automation nach der Uhr haben keinen."""
+    return bool(((z if isinstance(z, dict) else {}).get('context') or {}).get('parent_id'))
+
+
+def fremd_merken(zustand, t, seit, programm=False, pause_s=0.0, wer=''):
+    """FREMD_GERAET_V1: etwas anderes hat verstellt, was die App vor seit Sekunden gestellt hat (t: Epoche). Gezaehlt wird, was gleich danach kommt oder sicher ein Programm war;
+    mehrere Kontakte (wer) in einem Lauf zaehlen einmal."""
+    if not FREMD_GERAET or seit is None or seit < 0 or not (programm or seit < FREMD_SCHNELL_S):   # unter 0: der Wert stand schon vorher so, unserer kam nie an
+        return
+    f = _fremd_stand(zustand, t, pause_s)
+    if not f['log'] or t - f['log'][-1][0] >= 1.0:
+        f['log'] = (f['log'] + [[round(t, 1), round(seit, 1), wer]])[-10:]
+    f.update(ab=f['ab'] if f['ab'] is not None else f['log'][0][0], an=f['an'] or len(f['log']) >= FREMD_N)
+    zustand['g_fremd_stellt'] = f
+
+
+def _fremd_stand(zustand, t, pause_s=0.0):
+    """der Merker ohne das, was zu lange her ist. Wer nach einer Hand lange wartet (pause_s), braucht fuer dieselbe Zahl von Versuchen laenger. an: einmal erkannt, gilt es, solange noch zwei
+    im Fenster stehen (sonst kaeme und ginge die Meldung, wenn der andere nur alle zwei bis drei Stunden stellt)"""
+    f = zustand.get('g_fremd_stellt')
+    f = f if isinstance(f, dict) else {}
+    zahl = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)   # noqa: E731
+    fenster = max(FREMD_FENSTER_S, (FREMD_N + 0.5) * (pause_s or 0.0))
+    log = [x for x in (f.get('log') if isinstance(f.get('log'), list) else []) if isinstance(x, list) and len(x) == 3 and zahl(x[0]) and zahl(x[1]) and 0 <= t - x[0] < fenster]
+    return {'log': log, 'ab': f.get('ab') if log and zahl(f.get('ab')) and 1e9 < f['ab'] <= t else log[0][0] if log else None, 'an': len(log) >= FREMD_N or f.get('an') is True and len(log) >= 2}
+
+
+def fremd_steht(zustand, t, seit, pause_s=0.0, wer=''):
+    """FREMD_GERAET_V1: unser Wert steht seit seit Sekunden unveraendert -> haelt er deutlich laenger als bisher, ist der andere weg und die Zaehlung vergessen"""
+    f = _fremd_stand(zustand, t, pause_s)
+    hier = [2 * x[1] for x in f['log'] if x[2] == wer]
+    if hier and seit is not None and seit >= max(hier + [FREMD_GUT_S]):
+        f['log'] = [x for x in f['log'] if x[2] != wer]
+        zustand['g_fremd_stellt'] = dict(f, ab=f['log'][0][0] if f['log'] else None)
+
+
+def fremd_lage(zustand, t, pause_s=0.0):
+    """FREMD_GERAET_V1 -> {n, seit, zuletzt} fuer den Kanal, wenn zwei dasselbe Geraet stellen, sonst None"""
+    f = _fremd_stand(zustand, t, pause_s)
+    um = lambda x: iso(_dt.datetime.fromtimestamp(x, _dt.timezone.utc).astimezone())   # noqa: E731
+    return {'n': len(f['log']), 'seit': um(f['ab']), 'zuletzt': um(f['log'][-1][0])} if FREMD_GERAET and f['an'] else None
+
+
 def hand_pause_s(sw):
     return float(sw.get('hand_pause_s', HAND_PAUSE_S))
 
@@ -694,6 +747,16 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         return
     mel.extend(ist.get('hinweise') or [])
     erg['faehigkeiten'] = ist.get('faehigkeiten') or geraet.faehigkeiten()
+    if getattr(geraet, 'fremd_im_rahmen', False):   # FREMD_GERAET_V1: Hausakku, Waermepumpe und Thermostat ueber ihre Entities -- sie melden die Hand nur hierher
+        ab_ = zustand.get('g_wort_ab') if zustand.get('zuletzt') and not zustand.get('hand_seit') else None
+        ab_ = t.timestamp() - ab_ if isinstance(ab_, (int, float)) else None
+        if ist.get('hand'):   # nach einer Laufluecke (WEG_AB_MIN) ist ab_ laengst zu gross
+            fremd_merken(zustand, t.timestamp(), ab_, False, hand_pause_s(sw))
+        elif not ist.get('hand') and (zustand.get('zuletzt') or {}).get('wort') != sw['normal']['wort']:
+            fremd_steht(zustand, t.timestamp(), ab_, hand_pause_s(sw))
+    fr_ = fremd_lage(zustand, t.timestamp(), getattr(geraet, 'fremd_pause_s', hand_pause_s(sw)))
+    if fr_:
+        erg['fremd'] = fr_
     # 2. Soll (auch fuer Empfehlung und Meldung)
     a, ga = absicht_lesen(absicht_pfad, t)
     if hasattr(geraet, 'vorrang'):   # WP_STEHT_V1: die angehaltene Waermepumpe geht dem Plan vor
@@ -825,6 +888,8 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         _journal(name, geraet, d, absicht_pfad)   # STELLJOURNAL_V1
         return
     if not warte:   # GERAET_ANGESAGT_V1: ging nur ein Teil hinaus, steht das neue Wort noch nicht
+        if getattr(geraet, 'fremd_im_rahmen', False) and (zustand.get('zuletzt') or {}).get('wort') != soll['wort']:   # FREMD_GERAET_V1: seit wann die App dieses Wort stellt, auch wenn sie die Zahl dazu jede Minute nachfuehrt
+            zustand['g_wort_ab'] = t.timestamp()
         zustand['zuletzt'] = {'wort': soll['wort'], 'zusatz': soll['zusatz'], 'zeit': iso(t)}
     # 10. zuruecklesen
     try:

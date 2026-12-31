@@ -243,25 +243,44 @@ def _null(T):
     return sum(1 for Z in T.values() if sum(1 for z in Z if ab(z)) >= ABR_VIERTEL) >= 2
 
 
-def _huebe(T):
+def _stuecke(P, K):
+    """HUB_SPRUNG_V1: ein lueckenloser Tag [(Ladestand oder None, kWh hinein, kWh heraus)] -> die Stuecke zwischen zwei Spruengen des Ladestands: dort hat der Akku ihn neu bestimmt, und was ein
+    Sprung ueberbrueckt, ist kein Hub. Ein Sprung (_sprung) ist es nur, wenn die Anzeige sich dabei von dem entfernt, was seit Beginn des Stuecks floss. Naehert sie sich, holt sie nur nach:
+    viele Akkus melden ihren Ladestand spaet oder selten. Steht sie still, waehrend Strom fliesst (sie zeigt schon voll), ist es auch keiner."""
+    out, X, w, a, l, e = [], [], None, 0.0, 0.0, 0.0   # w: letzter Ladestand, a: so weit liegt er ueber dem, was seit Beginn des Stuecks floss, l, e: Strom seit w
+    for x in P:
+        l, e = l + x[1], e + x[2]
+        if x[0] is not None:
+            d = 0.0 if w is None else x[0] - w - l / K['rein'] + e / K['raus']
+            if w is not None and abs(x[0] - w) > OHNE_STROM_PCT and abs(a + d) > abs(a) and _sprung({'laden': l, 'entladen': e}, d, K):
+                out.append(X); X, a, d = [], 0.0, 0.0
+                x = (x[0], 0.0, 0.0)   # was im Sprung floss, zaehlt nirgends
+            w, a, l, e = x[0], a + d, 0.0, 0.0
+        X.append(x)
+    return out + [X]
+
+
+def _huebe(T, K=None):
     """Der Hausakku aus seinen Zaehlern -> ([(Hub des Ladestands, [(kWh hinein, kWh heraus) je Viertelstunde])] der letzten HUB_LETZTE lueckenlosen Tage ab HUB_PCT, (Aenderung des Ladestands, kWh hinein,
-    kWh heraus) ueber alle Zeit ohne Luecke)."""
+    kWh heraus) ueber alle Zeit ohne Luecke). K: {rein, raus}, soweit bekannt: dann zaehlt von jedem Tag nur das Stueck mit dem groessten Hub zwischen zwei Spruengen (_stuecke)."""
     H, ges, v, ab = [], [0.0, 0.0, 0.0], None, None   # v: letzter Ladestand, ab: der am Anfang dieses Stuecks
     for d in T:
-        S, F = [] if v is None else [v], []
+        P = [(v, 0.0, 0.0)]
         for z in T[d]:
             if None in (z['laden'], z['entladen']):
                 ges[0] += v - ab if None not in (v, ab) else 0.0
-                S, F, v, ab = [], None, None, None
+                P, v, ab = None, None, None
                 continue
             if ab is not None:
                 ges[1] += z['laden']; ges[2] += z['entladen']
-            if F is not None:
-                F.append((z['laden'], z['entladen']))
+            if P is not None:
+                P.append((z['soc'], z['laden'], z['entladen']))
             if z['soc'] is not None:
-                S.append(z['soc']); v = z['soc']; ab = v if ab is None else ab
-        if F and S and max(S) - min(S) >= HUB_PCT:
-            H.append((max(S) - min(S), F))
+                v = z['soc']; ab = v if ab is None else ab
+        hub = lambda X: (lambda S: max(S) - min(S) if S else 0.0)([x[0] for x in X if x[0] is not None])
+        X = max(_stuecke(P, K) if K else [P], key=hub) if P else []
+        if hub(X) >= HUB_PCT:
+            H.append((hub(X), [x[1:] for x in X]))
     ges[0] += v - ab if None not in (v, ab) else 0.0
     return H[-HUB_LETZTE:], ges
 
@@ -291,11 +310,17 @@ def kennlinie(T, akku=None):
     H, (ds, l, e) = _huebe(T)
     eta0 = eta = A['eta'] if A['eta'] and 0.5 < A['eta'] <= 1.0 else 0.9
     r = None
-    if len(H) >= HUB_N:
-        for _ in range(4):   # Groesse aus den Tagesspannen, Verluste aus dem, was in der ganzen Zeit hinein- und herausging
-            r = _mitte([_spanne(F, eta) / x for x, F in H])
-            if r > 0.0 and l >= FAHRT_PCT * r and l > ds * r and 0.65 < e / (l - ds * r) <= 1.02:
-                eta = min(1.0, e / (l - ds * r))
+    ab = (A['kap_kwh'] or 0.0) / 100.0   # HUB_SPRUNG_V1: was ein Sprung ist, sagt erst die Groesse. Sie kommt zuerst aus den ganzen Tagen; Spruenge machen sie dort zu klein, ist sie viel zu klein, gilt zum Suchen die Angabe
+    for _ in range(4):
+        if len(H) >= HUB_N:   # sonst bleibt der Wert davor
+            for _ in range(4):   # Groesse aus den Tagesspannen, Verluste aus dem, was in der ganzen Zeit hinein- und herausging
+                r = _mitte([_spanne(F, eta) / x for x, F in H])
+                if r > 0.0 and l >= FAHRT_PCT * r and l > ds * r and 0.65 < e / (l - ds * r) <= 1.02:
+                    eta = min(1.0, e / (l - ds * r))
+        if not r:
+            break
+        ab = ab if r < KAP_AB * ab else 0.0   # nur, wo der Wert sonst verworfen wuerde: eine etwas zu grosse Angabe liest ein Nachlaufen als Sprung
+        H, ab = _huebe(T, {'rein': max(r, ab), 'raus': max(r, ab) * eta})[0], 0.0
     gemessen = bool(r and r > 0.0) and not r < KAP_AB * (A['kap_kwh'] or 0.0) / 100.0
     if not gemessen:   # die Messung reicht nicht: die Angabe
         if not (A['kap_kwh'] and A['kap_kwh'] > 0.0 and any(z['soc'] is not None for d in T for z in T[d])):
