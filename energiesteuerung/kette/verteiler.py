@@ -138,9 +138,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V186'   # V186 (31.12.2026, Paket 73, auf V185): Bitte um zwei Fuellungen Holz nacheinander (HOLZ_ZWEI_V1), gemessene Dauer einer Fuellung (BRENNDAUER_V1), begonnenes Nachladen des Zusatzakkus kommt durch und wartet auf eigene Sonne (AUF_SONNE_WARTEN_V1)
-# V185 (31.12.2026, Paket 72, auf V184): Ladeplan aus evcc mit voller Leistung (LADEPLAN_VOLL_V1), das Haus wird auch ohne die Werte der Heizung geplant (WAERME_WEG_V1), Klammern fuer die Sicherheit (SICHER_KLAMMER_V1), Strom der Waermepumpe ohne Puffer (WP_STROM_V1)
-# V184 (30.12.2026, Paket 71, auf V183): Zusatzakku in guenstigen Stunden nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), eigene Ladegrenze des Geraets erkennen
+VERSION = 'VERTEILER_V187'   # V187 (31.12.2026, Paket 75, auf V186): Der Pufferinhalt kommt aus einem Schichtenbild, das zwischen den Fuehlern weiterrechnet, fuer ein bis fuenf Fuehler in jeder Hoehe (PUFFER_BILD_V1)
+# aeltere Fassungen: ein/claude/geschichte/verteiler.md
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 
 # ---------------- Schalter (E1 = A: alle hier, in der Reihenfolge der alten Datei) ----------------
@@ -161,7 +160,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v186')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v187')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -273,6 +272,8 @@ def main():
         lese_last_live(ha, E, jetzt); live_zuschlag(E, jetzt)   # LAST_LIVE_V1: die gemessene Last als Startwert, einmal je Lauf, wirft nie
         if not args.cron: print('LAST   %s . gemessen %s kW . Nachlauf %s' % (E.get('live_status'), None if E.get('live_kw') is None else round(E['live_kw'], 2), E.get('nachlauf_quelle')))
         if not args.cron: print(haus_zeile(E))
+        E['puffer_bild_info'] = puffer_bild(E, jetzt, os.path.join(OUTDIR, 'puffer_bild.json') + ('.ohne' if E.get('waerme_weg') else ''), args.apply and not E.get('waerme_weg'))   # PUFFER_BILD_V1, wirft nie
+        if not args.cron: print('PUFFER %s' % json.dumps(E['puffer_bild_info'], ensure_ascii=True))
         try:   # V9: der echte Platz; ein Fehler hier -> Plan wie V8 (Dreiklang), Status im Attribut raum
             E['raum_kwh'], rinfo = raum_fortschreiben(E, jetzt, os.path.join(OUTDIR, 'raum.json') + ('.ohne' if E.get('waerme_weg') else ''), args.apply and not E.get('waerme_weg'))   # WAERME_WEG_V1: der gemerkte Platz im Puffer bleibt, wie er war
         except Exception as e_r:
@@ -294,6 +295,8 @@ def main():
         heizkoerper_wetter(ha, E, jetzt)   # HEIZKOERPER_FREMD_V1 (V164): ohne Puffer entscheidet das Wetter, ob der elektrische Heizkoerper gebraucht wird, wirft nie
         stromheizung_einplanen(ha, E, jetzt, bool(args.apply) and not args.probe)   # STROMHEIZUNG_PLAN_V1 (V163): elektrische Heizungen als Last in den Plan, wirft nie
         if E.get('stromheizung_status') and not args.cron: print('STROMHEIZUNG %s' % E['stromheizung_status'].encode('ascii', 'replace').decode())
+        for x_ in ('status', 'merken'):   # PUFFER_BILD_V1: auch im Betrieb sichtbar, der Plan steht trotzdem
+            if str(E['puffer_bild_info'].get(x_, '')).startswith('FEHLER'): status += ' . Puffer: ' + E['puffer_bild_info'][x_][8:]
         if str(E.get('stromheizung_status', '')).startswith('FEHLER'): status += ' . Stromheizung: ' + E['stromheizung_status'][8:]
         wasser_einplanen(ha, E, jetzt, bool(args.apply) and not args.probe)   # WARMWASSER_PLAN_V1: Warmwasser-Waermepumpe und Elektroboiler, wirft nie
         if E.get('wasser_status') and not args.cron: print('WASSER %s' % E['wasser_status'].encode('ascii', 'replace').decode())

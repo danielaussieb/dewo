@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.72.0 (App) mit der Integration 1.69.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.73.0 (App) mit der Integration 1.70.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -134,6 +134,10 @@ Soll die App deine Heizkurve auf Dauer nachstellen, wenn es l&auml;nger zu kalt 
 beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)&ldquo; und &bdquo;Heizung oder Fernw&auml;rme, mit eigenem Warmwasserspeicher&ldquo;; dann fragt die
 Einrichtung, was ihn heizt. Einen Heizstab kreuzt du an derselben Stelle an; in welchem Speicher er steckt, fragt sie nur, wenn es zwei gibt. Beim Kombispeicher fragt sie, wie viele Personen im Haus wohnen. L&auml;dt die W&auml;rmepumpe den Pufferspeicher
 auf weniger als 50 &deg;C, wird das Warmwasser nicht 45 &deg;C warm; das sagt die Einrichtung.
+
+**Temperaturf&uuml;hler am Pufferspeicher:** Einer reicht, am besten oben. Mit einem zweiten unten rechnet die App genauer, bis zu f&uuml;nf nimmt sie. Zwischen den F&uuml;hlern rechnet sie selbst mit, wie weit das warme Wasser
+nach unten reicht: was das Haus holt, was W&auml;rmepumpe, Kessel und Solarthermie bringen. Jeder F&uuml;hler berichtigt die Rechnung. Auf der Kachel steht, wie viel W&auml;rme darin ist und wie genau die App das wei&szlig;, etwa &bdquo;&plusmn;&nbsp;5&nbsp;kWh&ldquo;.
+Wei&szlig;t du, wie hoch ein F&uuml;hler sitzt, tr&auml;gst du es unter Konfigurieren in Prozent ein (0 = ganz unten, 100 = ganz oben). Ohne Angabe nimmt sie an, dass die F&uuml;hler gleichm&auml;&szlig;ig verteilt sind.
 
 **Warmwasser-W&auml;rmepumpe:** Das ist ein eigenes Ger&auml;t nur f&uuml;rs Duschwasser, oft mit eingebautem Speicher. Du kreuzt sie beim Warmwasser an, auch wenn Gas oder &Ouml;l das Haus heizt. Danach fragt die Einrichtung,
 ob die App sie schalten soll, und f&uuml;hrt dich daf&uuml;r zum Einrichten des Ger&auml;ts. Bis dahin steht im Bild &bdquo;noch einrichten&ldquo;. Wie die App dann l&auml;dt, steht unter &bdquo;Warmwasserspeicher vorausplanen&ldquo;.

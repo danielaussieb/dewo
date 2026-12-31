@@ -70,6 +70,14 @@ HALTEN_H = 48
 RUECK_H = 48            # so weit rechnet jeder Lauf mit dem Wetter von jetzt neu: eine Vorhersage, die den Schnee zu spaet oder zur falschen Stunde nannte, wird so berichtigt
 ANTEIL_MAX = 3.0        # misst der Messwert ein Vielfaches des Erwarteten, gehoert er nicht zu dieser Flaeche (falsche Einheit, ganze Anlage)
 HYBRID_JA, HYBRID_NEIN = 1, 2   # HYBRID_PV_V1: Kennwert wr<k>_akku: der Messwert traegt den Hausakku mit; er zeigt nur die Module; 0 = weiss niemand
+AKKU_PRUEF = True       # AKKU_PRUEF_V1: die Angabe 'der Hausakku steckt in diesem Messwert' am Messwert pruefen. Rueckweg: False (dann gilt die Angabe)
+AKKU_PRUEF_W = 150.0    # gibt der Akku wenigstens so viel ab, muss es am Ausgang zu sehen sein: ...
+AKKU_FEHLT, AKKU_DA = 0.1, 0.5   # ... unter diesem Anteil fehlt er dort, ab diesem kann er darin stecken, dazwischen sagt es nichts
+AKKU_PROBEN, AKKU_STUNDEN, AKKU_SPANNE_H, AKKU_MEHR = 12, 3, 24, 2   # so viele Messungen in so vielen Stunden, die erste und die letzte so weit auseinander, widerlegen die Angabe, wenn es so viel mal mehr sind als die dafuer (ein Ausgang, der eine Nacht lang auf 0 haengt, reicht nicht) ...
+AKKU_GROB_W = 1500.0    # zeigt ein Ausgang nur ganze kW, muss der Akku wenigstens so viel abgeben
+AKKU_PRUEF_TAGE = 14    # ... aus den letzten Tagen: danach zaehlt sie nicht mehr, und die Angabe gilt wieder
+SAGEN_W, SAGEN_W_JE_KWP, SAGEN_W_MAX = 30.0, 30.0, 100.0   # MESS_SAGEN_V1: genannt wird Leistung bei Nacht erst ab hier; darunter ist es der Eigenverbrauch, den mancher Sensor ohne Vorzeichen zeigt
+ZUVIEL_K, ZUVIEL_W, ZUVIEL_KWP = 1.3, 50.0, 0.2   # mehr als das je kWp (und so viel dazu) bringt keine Flaeche im Mittel einer Stunde; unter einem Modul sagt die Groesse nichts
 ANTEIL_MIN = 0.1        # was eine Flaeche am gemeinsamen Messwert ausmachen muss, damit er etwas ueber sie sagt
 
 
@@ -187,7 +195,7 @@ def messen(stand, G, hole, jetzt):
     M = stand.setdefault('mess', {})
     if not isinstance(M, dict):
         M = stand['mess'] = {}
-    for k in [k for k, m in M.items() if not isinstance(m, dict) or not isinstance(m.get('h', {}), dict) or any(m.get(x) is not None and _zahl(m[x]) is None for x in ('akku', 'still')) or not isinstance(m.get('lud', {}), dict) or any(_zahl(x) is None for x in m.get('lud', {})) or not all(isinstance(x, list) and len(x) == 5 for x in m.get('h', {}).values())]:
+    for k in [k for k, m in M.items() if not isinstance(m, dict) or not isinstance(m.get('h', {}), dict) or any(m.get(x) is not None and _zahl(m[x]) is None for x in ('akku', 'still', 'nachts')) or not isinstance(m.get('lud', {}), dict) or any(_zahl(x) is None for x in m.get('lud', {})) or not all(isinstance(x, list) and len(x) == 5 for x in m.get('h', {}).values())]:
         del M[k]   # beschaedigt gespeichert: von vorn
     h = str(int(jetzt.timestamp() // 3600 * 3600))
     for g in G:
@@ -222,6 +230,64 @@ def messen(stand, G, hole, jetzt):
             del m['lud'][k]
 
 
+def _akku_wr(kennwerte, akku):
+    """AKKU_PRUEF_V1: {Wechselrichter: (Schluessel, [Sensoren])}, an deren Messwert laut Angabe der Hausakku haengt; der Schluessel nennt auch die zwei Leistungen des Akkus"""
+    k = kennwerte if isinstance(kennwerte, dict) else {}
+    if not AKKU_PRUEF or not isinstance(akku, (list, tuple)):
+        return {}
+    W = {w: [e for e in (x.strip() for x in str(k.get('wr%d_mess' % w) or '').split(',')) if e] for w in range(1, 7) if int(_zahl(k.get('wr%d_akku' % w)) or 0) == HYBRID_JA}
+    return {w: ('+'.join(sorted(set(S)) + list(akku)), sorted(set(S))) for w, S in W.items() if S}
+
+
+def akku_pruefen(stand, kennwerte, akku, hole, jetzt):
+    """AKKU_PRUEF_V1 (31.12.2026, zweites Haus: ein Mikro-Wechselrichter mit 6 W stand mit 1,7 kW da, weil der Hausakku als mitgemessen angegeben war): eine Probe je Wechselrichter, an dem
+    der Hausakku haengen soll. Gibt der Akku kraeftig ab und am Ausgang kommt nichts davon an, steckt er nicht darin; das gilt bei Tag und Nacht, denn Module machen den Ausgang nur
+    groesser. Laden sagt nichts: bei Sonne geht alles in den Akku, und mancher Ausgang zeigt beim Netzladen 0. Fuehrt stand['akku_pruef'] = {Schluessel: {Stunde: [fehlt, da]}} und
+    stand['akku_nicht'] = [[Wechselrichter, sein Messwert], ...], deren Angabe widerlegt ist (mit Messwert: nach einer Aenderung der Einrichtung gilt es nicht mehr). stand['akku_ab'] =
+    die letzte Abgabe des Akkus: steht sie still, ist es keine neue Messung."""
+    P = stand.get('akku_pruef')
+    P = {n: {h: x for h, x in S.items() if _zahl(h) is not None and float(h) >= jetzt.timestamp() - AKKU_PRUEF_TAGE * 86400.0 and isinstance(x, list) and len(x) == 2 and all(type(y) is int and y >= 0 for y in x)}
+         for n, S in P.items() if isinstance(S, dict)} if isinstance(P, dict) else {}
+    W, h, nicht = _akku_wr(kennwerte, akku), str(int(jetzt.timestamp() // 3600 * 3600)), []
+    ab = stand.get('akku_ab')
+    for w, (n, S) in sorted(W.items()):
+        L, grob = [], False
+        for e in S + list(akku):
+            try:
+                z = hole(e)
+                L.append(_watt(z))
+                grob = grob or (e in S and z['attributes'].get('unit_of_measurement') == 'kW' and '.' not in str(z['state']))
+            except Exception:   # noqa: BLE001   eine tote Quelle ist keine Probe
+                L.append(None)
+        neu = L[-1] is not None and ab is not None and L[-1] != ab
+        stand['akku_ab'] = L[-1]
+        J = P.setdefault(n, {})
+        if None not in L and neu and L[-1] >= (AKKU_GROB_W if grob else AKKU_PRUEF_W) and L[-2] <= _no.HYBRID_RUHE_W:
+            a = sum(L[:-2]) / L[-1]
+            if abs(a) < AKKU_FEHLT or a >= AKKU_DA:
+                x = J.setdefault(h, [0, 0])
+                x[0 if abs(a) < AKKU_FEHLT else 1] += 1
+        f, d, H = sum(x[0] for x in J.values()), sum(x[1] for x in J.values()), [t for t, x in J.items() if x[0] > x[1]]
+        if f >= AKKU_PROBEN and len(H) >= AKKU_STUNDEN and max(map(float, H)) - min(map(float, H)) >= AKKU_SPANNE_H * 3600.0 and f >= AKKU_MEHR * d:   # am Tag kann auch ein Wechselrichter ohne Akku so viel bringen, wie der Akku gerade abgibt
+            nicht.append([w, ','.join(S)])
+    stand['akku_pruef'], stand['akku_nicht'] = {n: P[n] for n, _s in W.values()}, nicht
+    return nicht
+
+
+def wirksam(kennwerte, nicht):
+    """AKKU_PRUEF_V1, rein: die Kennwerte, mit denen gerechnet wird: wo die Messung den Akku am Ausgang widerlegt hat, zeigt der Messwert nur die Module"""
+    k = kennwerte if isinstance(kennwerte, dict) else {}
+    if not AKKU_PRUEF or not isinstance(nicht, list):
+        return k
+    N = [x for x in nicht if isinstance(x, (list, tuple)) and len(x) == 2 and type(x[0]) is int and isinstance(x[1], str)]
+    return dict(k, **{'wr%d_akku' % w: HYBRID_NEIN for w, m in N if int(_zahl(k.get('wr%d_akku' % w)) or 0) == HYBRID_JA and ','.join(sorted({e.strip() for e in str(k.get('wr%d_mess' % w) or '').split(',')} - {''})) == m})
+
+
+def _zuviel(m, kwp):
+    """bringt der Messwert im Mittel einer Stunde mehr, als diese Module je koennen? Dann misst er etwas anderes (die ganze Anlage, falsche Einheit), oder die Groesse stimmt nicht"""
+    return kwp >= ZUVIEL_KWP and any(x[0] >= PROBEN_MIN and x[1] / x[0] > ZUVIEL_K * 1000.0 * kwp + ZUVIEL_W for x in m['h'].values())
+
+
 def _steht(x):
     """stundenlang genau derselbe Wert, und nicht null: er steht nur noch da"""
     return x[0] > 0 and x[2] == x[3] != 0.0
@@ -242,6 +308,8 @@ def _nachts(m, erw, kwp, jetzt_h, hybrid=False):
                 f = 'still'
             if f == 'still' or not _steht(x):
                 m[f] = max(h, m.get(f) or 0.0)
+                if f == 'akku' and x[1] / x[0] > min(max(SAGEN_W, SAGEN_W_JE_KWP * kwp), SAGEN_W_MAX):   # er bringt etwas (ein Eigenverbrauch bei Nacht ist kein falscher Messwert)
+                    m['nachts'] = max(h, m.get('nachts') or 0.0)
 
 
 def _mittel(x, hybrid=False):
@@ -372,6 +440,10 @@ def nachziehen(stand, D, R, je, G, kennwerte, jetzt):
             continue
         e = _pe.kappen({n: je[n] for n in g['flaechen']}, kennwerte)
         _nachts(m, e, sum(kwp[n] for n in g['flaechen']), H, bool(g.get('akku')))
+        if (m.get('nachts') or 0.0) > max(m.get('still') or 0.0, H - 2 * 86400.0):   # MESS_SAGEN_V1: nur, solange die juengste Nacht es zeigt
+            b['falsch'] = 'akku' if g.get('akku') else 'nachts'   # 'akku': gerechnet aus Ausgang und Akku, die nicht zusammenpassen
+        elif _zuviel(m, sum(kwp[n] for n in g['flaechen'])):
+            b['falsch'] = 'akku' if g.get('akku') else 'zuviel'
         if (m.get('akku') or 0.0) > H - AKKU_TAGE * 86400.0:
             b['grund'] = 'liefert auch nachts'
         elif (m.get('still') or 0.0) <= H - NACHT_TAGE * 86400.0:

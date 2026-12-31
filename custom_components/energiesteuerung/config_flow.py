@@ -990,6 +990,8 @@ def dach_weiter(KAT, D, i, ein, bestaetigt, benannt=True, W=None, Z=None, hybrid
         elif set(mess) & set(hybrid) and mess != _kern.dach_mess(D[i].get('mess') if i < len(D) else None) and not ((W or {}).get(wr) or {}).get('akku') == 1 and ('dach_akku', i, ','.join(mess)) not in bestaetigt:   # PV_KLAR_V1: der Ausgang eines Hybrids; gehoert er zu seinem Wechselrichter, rechnet die App den Akku heraus
             bestaetigt.add(('dach_akku', i, ','.join(mess)))
             F[N['mess']] = 'dach_mess_akku'
+    if B.get('kwp') == 'leer' and weiter and not F and i + 1 >= len(D):   # DACH_ERST_V1: leer und "weitere Flaeche: Ja" fuehrte ohne ein Wort auf dieselbe Seite
+        return D, i, False, {N['weiter']: 'dach_erst'}
     for t, art in B.items():
         merk = ('dach', i, art, d.get('kwp'))
         if art in ('leer', 'viel'):
@@ -1041,14 +1043,16 @@ def wr_geraete(G, sensoren):
 WR_AKKU = [('1', 'Ja: Es ist der Ausgang (AC), Module und Hausakku zusammen'), ('2', 'Nein: Es sind nur die Module, zum Beispiel die Eing\u00e4nge (MPPT, DC)'), ('0', 'Wei\u00df ich nicht')]   # HYBRID_PV_V1
 
 
-def wr_mess_wahl(kann, KAT, Z, G, V, wahl, akku):
+def wr_mess_wahl(kann, KAT, Z, G, V, wahl, akku, formen=None, nicht=()):
     """HYBRID_PV_V1 (26.12.2026, Nutzer: "bei dem Gen 24 bin ich mir nicht mal sicher, ob ich hier die AC-Leistung nehmen kann", "im Suchfeld kommen die nicht"): kann die App Messwerte mit
     Hausakku (Kennwert wr<k>_akku)? -> {'angebot': [(Entity, Text)] aller Leistungen, 'akku': fragt die Seite nach dem Hausakku, 'hybrid': {Entity}, von denen schon feststeht, dass er darin
-    steckt} oder None (dann waehlt man wie bisher nur aus den Ausgaengen, die die App schon liest)."""
+    steckt} oder None (dann waehlt man wie bisher nur aus den Ausgaengen, die die App schon liest).
+    formen: Normierung des Standorts; nicht (AKKU_PRUEF_V1): [Wechselrichter, Messwert], an denen die App den Akku widerlegt hat."""
     if 'wr_akku' not in kann or not _kern.kennwert_katalog(KAT, 'pv', 'wr1_akku'):
         return None
     return {'angebot': [(e, _wahl_label(Z, e)) for e in _kern.wr_mess_angebot(Z, G, wahl)], 'akku': bool(akku), 'hybrid': (h_ := _kern.ausgang_mit_akku(V, G, (wahl or {}).get('akku.soc')) if akku else set()),
-            'sicher': _kern.ausgang_sicher(h_, G, (wahl or {}).get('akku.soc'))}   # PV_KLAR_V1: ein zweiter Wechselrichter derselben Marke traegt den Akku nicht
+            'sicher': _kern.ausgang_sicher(h_, G, (wahl or {}).get('akku.soc')),   # PV_KLAR_V1: ein zweiter Wechselrichter derselben Marke traegt den Akku nicht
+            'wahl': wahl, 'formen': formen, 'nicht': tuple(nicht or ())}
 
 
 def wr_hilfe(M):
@@ -1093,12 +1097,18 @@ def wr_weiter(KAT, W, D, nr, ein, bestaetigt, namen=None, M=None, Z=None):
         if _kern.dach_mess_fehler(Z or {}, L):
             F[WR_FELD['mess']] = _kern.dach_mess_fehler(Z or {}, L)
         akku = {'1': 1, '2': 2}.get(ein.get(WR_FELD['akku'])) if M['akku'] else akku
-        andere = any(w.get('akku') == 1 for n, w in W.items() if n != nr)
+        nein_ = lambda n, m: [n, ','.join(sorted(set(_kern.dach_mess(m))))] in [list(x) for x in M.get('nicht') or () if isinstance(x, (list, tuple))]
+        irrt = {n for n, w in W.items() if n != nr and w.get('akku') == 1 and nein_(n, w.get('mess'))}   # dort ist er widerlegt, also ist er noch zu vergeben
+        andere = any(w.get('akku') == 1 for n, w in W.items() if n != nr and n not in irrt)
+        belegt = bool(mess) and nein_(nr, mess)   # AKKU_PRUEF_V1: die App hat es an diesem Messwert ueber Stunden gesehen ...
+        gibt = _kern.akku_fehlt(KAT, Z or {}, mess, M.get('wahl'), M.get('formen')) if mess and M['akku'] else None   # ... oder er zeigt es gerade
         if not mess:
             akku = None
         elif akku == 1 and andere:   # Laden und Entladen kennt die App nur einmal
             F[WR_FELD['akku']] = 'wr_akku_zwei'
-        elif akku is None and set(L) & set(M['hybrid']) and not andere:   # die App weiss es: der Akku haengt am selben Geraet
+        elif akku is None and belegt:
+            akku = 2
+        elif akku is None and set(L) & set(M['hybrid']) and not andere and gibt is None:   # die App weiss es: der Akku haengt am selben Geraet
             akku = 1
         elif akku is None and M['akku'] and all(_kern.nennt_module(Z, e, True) for e in L):   # PV_KLAR_V1: der Name sagt es
             akku = 2
@@ -1106,7 +1116,10 @@ def wr_weiter(KAT, W, D, nr, ein, bestaetigt, namen=None, M=None, Z=None):
         t = None if not (mess and M['akku'] and M['hybrid']) else ('mess', 'Der Ausgang und die Eing\u00e4nge zusammen z\u00e4hlen die Module doppelt. Nimm nur eines von beiden') if nur_ and set(L) & set(M['hybrid']) else (
             'akku', 'Nach dem, was Home Assistant zeigt, steckt der Hausakku in diesem Messwert. ' + ('Den hat aber schon ein anderer Wechselrichter. Nimm hier die Eing\u00e4nge der Module (MPPT, DC)' if andere else 'Dann ist \u201eJa\u201c richtig')) if akku == 2 and not nur_ else (
             'akku', 'Nach dem, was Home Assistant zeigt, steckt der Hausakku in einem anderen Messwert, dem Ausgang (AC). F\u00fcr die Eing\u00e4nge der Module ist \u201eNein\u201c richtig') if akku == 1 and nur_ else None
-        if t is None and mess and M['akku'] and akku == 1 and all(_kern.nennt_module(Z, e, True) for e in L):   # PV_KLAR_V1
+        if mess and M['akku'] and (belegt or gibt is not None):   # AKKU_PRUEF_V1: die Messung geht vor dem, was Home Assistant ueber das Geraet sagt
+            t = ('akku', ('Der Hausakku gibt gerade %s ab, an diesem Messwert kommt davon nichts an' % ('%s kW' % _kern._zahl_text(round(gibt / 1000, 1)) if gibt >= 1000 else '%d W' % round(gibt, -1)) if gibt is not None
+                          else 'Gibt der Hausakku Strom ab, kommt an diesem Messwert nichts davon an') + '. Dann ist \u201eNein\u201c richtig. Bleibt es bei \u201eJa\u201c, pr\u00fcft die App es weiter und rechnet nach ihrer Messung') if akku == 1 else None if t and t[0] == 'akku' else t
+        elif t is None and mess and M['akku'] and akku == 1 and all(_kern.nennt_module(Z, e, True) for e in L):   # PV_KLAR_V1
             t = ('akku', 'Dem Namen nach misst das nur die Module (MPPT, String). Dann ist \u201eNein\u201c richtig')
         if t and not F and ('wr_akku', nr, mess, akku) not in bestaetigt:   # Zweitpruefer: einmal nachfragen, wenn die App es anders sieht
             bestaetigt.add(('wr_akku', nr, mess, akku))
@@ -1134,6 +1147,8 @@ def wr_weiter(KAT, W, D, nr, ein, bestaetigt, namen=None, M=None, Z=None):
             T += ['- %s: %s.%s' % (WR_FELD['kw'], t, ' Meinst du Watt? %d Watt sind %s kW' % (kw, ('%g' % (kw / 1000)).replace('.', ',')) + '.' if kw >= 100 else '')]
     if F:
         return W, D, F, T
+    if M and akku == 1:   # AKKU_PRUEF_V1: der Akku steckt hier, am anderen hat die Messung ihn widerlegt
+        W = {n: dict(w, akku=2) if n in irrt else w for n, w in W.items()}
     return {**W, nr: {'name': name, 'kw': kw, 'mess': mess, **({'akku': akku} if akku else {})}}, D, {}, []
 
 
@@ -3219,7 +3234,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             kann_ = app_kann(await _standort_holen(self.hass))
             self._wr = _kern.wr_lesen(self._KAT, kw_) if 'pv_wr' in kann_ and _kern.wr_kann(self._KAT) else None   # PV_WR_V1
             self._dach_mess = dach_mess_wahl(kann_, self._KAT, self._Z, self._G, self._wahl)   # PV_SCHNEE_V1
-            self._wr_mess = wr_mess_wahl(kann_, self._KAT, self._Z, self._G, self._V, self._wahl, 'hausakku' in _kern.baum(self._antw)[0])   # HYBRID_PV_V1
+            self._wr_mess = wr_mess_wahl(kann_, self._KAT, self._Z, self._G, self._V, self._wahl, 'hausakku' in _kern.baum(self._antw)[0], self._norm_form)   # HYBRID_PV_V1
             self._dach_benannt = 'dach_name' in kann_   # DACH_NAME_V1: eine \u00e4ltere App lehnte den ganzen Entwurf ab
         fehler = {}
         if user_input is not None:

@@ -107,6 +107,7 @@ function fehlerText(e) {
   return String(f);
 }
 const KLEIN_KW = 0.05;               // darunter gilt eine Leistung in der Ablese-Leiste als 0 (Rauschen der Zaehler)
+const PUFFER_LUECKE_MS = 45 * 60000;   // PUFFER_BILD_V1
 const PUFFER_FASSUNG = "PUFFER_VOLL_V1";   // PUFFER_PROZENT_V1: Feld puffer_voll der Plan-Datei (zeitstrahl.py V12)
 
 // Reihen. rollen = Alternativen; jede Alternative = Liste von Rollen-Schluesseln, deren Entities summiert werden ('-' davor: abziehen).
@@ -366,7 +367,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (k !== null && k === this._planKey) return;
     this._planKey = k;
     if (this._tag) { this._fort.plan = neu; return; }   // er gilt fuer "jetzt"; der Tag davor bleibt stehen
-    this._plan = neu; this._planEinhaengen(); this._zeichnen();
+    this._plan = neu; this._rechnen(); this._planEinhaengen(); this._zeichnen();   // PUFFER_BILD_V1: der Verlauf des Puffers kommt mit dem Plan
   }
   get plan() { return this._plan; }
 
@@ -832,6 +833,33 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (this._vor.size) for (let i = 0; i < n; i++) { const v = this._vor.get(stundeAb(this._T0 + i * SLOT)); if (v !== undefined) r.mess[i] = v; }
     }
     for (const r of this._reihen) if (r.abgeleitet === "einspeisung" && nach.netz) r.mess = nach.netz.mess.map((v) => (isFinite(v) ? Math.max(0, -v) : NaN));   // EINSPEISUNG_V1
+    this._pufferVerlauf(n);
+  }
+  // PUFFER_BILD_V1: der Inhalt des Puffers, wie ihn der Plan zu seiner Zeit rechnete (Feld puffer_jetzt.verlauf), statt der Fuehler: sie zeigen nur ihre Hoehe, die Linie fiele sonst in Stufen. Deckt er den
+  // gezeigten Tag nicht ab (weiter zurueck, App neu), bleiben die Fuehler
+  _pufferVerlauf(n) {
+    const r = this._reihen.find((x) => x.def.name === "puffer" && !x.nurPlan);
+    if (!r || !r.mess) return;
+    const war = !!r.altFuehler;
+    this._pufferQuelle(r, n);
+    if (!!r.altFuehler !== war) r.live = [];   // die Live-Werte gehoeren zur alten Quelle (Fuehler oder Plan): sonst ein falscher Zacken
+  }
+  _pufferQuelle(r, n) {
+    if (r.altFuehler) { r.altIdx = r.altFuehler[0]; r.einheit = r.altFuehler[1]; r.altFuehler = null; }
+    const P = this._tag ? this._fort && this._fort.plan : this._plan, V = P && P.ok === true && P.puffer_jetzt && P.puffer_jetzt.verlauf;
+    if (!Array.isArray(V) || !n) return;
+    const pk = V.filter((x) => Array.isArray(x) && isFinite(Number(x[0])) && isFinite(Number(x[1]))).map((x) => [Number(x[0]) * 1000, Number(x[1])]), m = new Float64Array(n).fill(NaN);
+    let k = -1, da = 0;
+    for (let i = 0; i < n; i++) {
+      const t = this._T0 + (i + 0.5) * SLOT;
+      while (k + 1 < pk.length && pk[k + 1][0] <= t) k++;
+      const a = pk[k], b = pk[k + 1];
+      if (a && b && b[0] - a[0] <= PUFFER_LUECKE_MS) m[i] = a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);
+      else if (a && t - a[0] <= PUFFER_LUECKE_MS / 2) m[i] = a[1];
+      if (isFinite(m[i])) da++;
+    }
+    if (da < 0.8 * n) return;
+    r.altFuehler = [r.altIdx, r.einheit]; r.altIdx = 0; r.einheit = "kWh"; r.mess = m; r.pufferNeu = pk[pk.length - 1][1];
   }
 
   // ---- Plan ----
@@ -1267,8 +1295,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       }
     }
     for (const r of geaendert) {
-      const v = wert[r.def.name];
       const l = r.live;
+      const v = r.altFuehler ? r.pufferNeu : wert[r.def.name];   // PUFFER_BILD_V1: bis zum naechsten Plan gilt der Inhalt des letzten
       if (l.length && jetzt - l[l.length - 1][0] < 30000) l[l.length - 1] = [jetzt, v];
       else l.push([jetzt, v]);
       if (l.length > LIVE_MAX) l.splice(0, l.length - LIVE_MAX);

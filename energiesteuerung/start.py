@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V82, 31.12.2026, App 0.72.0, Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0. Davor APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V83, 31.12.2026, App 0.73.0, Paket 75: Pufferspeicher mit ein bis fuenf Fuehlern (PUFFER_BILD_V1), Messwerte der PV-Flaechen geprueft (AKKU_PRUEF_V1, MESS_SAGEN_V1), fehlende Angaben genannt (WOZU_V1); Plan V187, Anlage V56, Schwelle Integration 1.70.0. Davor APP_START_V82, 31.12.2026, App 0.72.0, Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0. Davor APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
 
 Die App traegt den Motor (motor/, basis/) als DIESELBEN Dateien wie der Rechner, auf dem er bisher laeuft (eine Wahrheit). Dieses Skript
 passt nur die Umgebung an, nie den Motor:
@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V82'   # V82 Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0 (App 0.72.0); aeltere Fassungen: ein/claude/geschichte/start.md
+VERSION = 'APP_START_V83'   # V83 Paket 75: Pufferspeicher mit ein bis fuenf Fuehlern (PUFFER_BILD_V1), Messwerte der PV-Flaechen geprueft (AKKU_PRUEF_V1, MESS_SAGEN_V1), fehlende Angaben genannt (WOZU_V1); Plan V187, Anlage V56, Schwelle Integration 1.70.0 (App 0.73.0); aeltere Fassungen: ein/claude/geschichte/start.md
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -2003,7 +2003,18 @@ def pv_schnee_lauf(st, pfad, kennwerte, wetter, akku, hole, lege, jetzt, tz):
             if not isinstance(st, dict) or not isinstance(st.get('mess', {}), dict):
                 st = {}
         D, _b = pe_.daecher(kennwerte)
-        vor_ = (st.get('module'), st.get('bis'))
+
+        def schreiben():
+            try:
+                with open(pfad + '.neu', 'w', encoding='utf-8') as fh:
+                    json.dump(st, fh, sort_keys=True)
+                os.replace(pfad + '.neu', pfad)
+            except OSError as x_:   # Platte voll: der Stand im Speicher gilt trotzdem
+                out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
+        vor_, nicht_ = (st.get('module'), st.get('bis')), st.get('akku_nicht') or []
+        kennwerte = ps_.wirksam(kennwerte, ps_.akku_pruefen(st, kennwerte, akku, hole, jetzt))   # AKKU_PRUEF_V1: vor allem anderen, es braucht kein Wetter
+        if st['akku_nicht'] != nicht_:
+            schreiben()   # die Seite liest es aus der Datei
         ps_.messen(st, ps_.gruppen(kennwerte, D, akku), hole, jetzt)
         if not wetter or ps_.schluessel(wetter[0]) != ps_.schluessel(D) or not 0 <= jetzt.timestamp() - wetter[2] <= PV_SCHNEE_WETTER_ALT_S:
             out['grund'] = 'kein frisches Wetter'
@@ -2012,14 +2023,10 @@ def pv_schnee_lauf(st, pfad, kennwerte, wetter, akku, hole, lege, jetzt, tz):
         out.update(zustand=z['state'], flaechen=z['attributes'].get('flaechen'), gemessen=z['attributes'].get('gemessen'), grund=z['attributes'].get('grund'))
         if z['state'] == 'unavailable':
             return st, out
-        st['sicht'] = {'stand': jetzt.isoformat(timespec='seconds'), 'flaechen': z['attributes']['flaechen']}   # liest der Motor (GET standort) fuer die PV-Seite
+        st['sicht'] = {'stand': jetzt.isoformat(timespec='seconds'), 'flaechen': z['attributes']['flaechen'],
+                       'falsch': [{'flaechen': b_['flaechen'], 'art': b_['falsch']} for b_ in z['attributes']['gemessen'] if b_.get('falsch')]}   # liest der Motor (GET standort) fuer die PV-Seite; falsch: MESS_SAGEN_V1
         if (st.get('module'), st.get('bis')) != vor_:
-            try:
-                with open(pfad + '.neu', 'w', encoding='utf-8') as fh:
-                    json.dump(st, fh, sort_keys=True)
-                os.replace(pfad + '.neu', pfad)
-            except OSError as x_:   # Platte voll: der Stand im Speicher gilt trotzdem
-                out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
+            schreiben()
         c = lege(ps_.EID, z)
         if c in (200, 201):
             out['n'] = 1

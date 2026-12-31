@@ -436,8 +436,12 @@ def ereignis_entscheid(jetzt, stand, wp_plan, zust, letzt_ts):
 def lies_ereignisse():
     """EREIGNIS_V1 -> ([(kurz, state, last_changed)], fehler oder ''). Je Entity einzeln (Zweitpruefer b0811b M1: eine umbenannte darf die
     andere nicht mitnehmen); was nicht lesbar ist, steht im Fehlertext."""
+    paare = [(k, eid) for k, eid in (('SG4', _rolle('wp.sg4')), ('Verdichter', _rolle('wp.verdichter')))   # die Rollen liest der Verteiler genauso
+             if not eid.startswith('sensor.rolle_fehlt_')]   # OHNE_WP_RUHIG_V1: was es an diesem Haus nicht gibt, wird nicht gefragt (sonst dort in jeder Minute zwei Anfragen und FEHLER im Status)
+    if not paare:
+        return [], ''
     url, tok = ha_env(); z = []; f = []
-    for k, eid in (('SG4', _rolle('wp.sg4')), ('Verdichter', _rolle('wp.verdichter'))):   # die Rollen liest der Verteiler genauso
+    for k, eid in paare:
         try:
             st = ha_get(url, tok, '/api/states/' + eid)
             z.append((k, st.get('state'), iso_t(st['last_changed']) if st.get('last_changed') else None))

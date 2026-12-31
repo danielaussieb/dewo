@@ -248,11 +248,18 @@ PV_GRUND = {'in diesem Messwert steckt der Hausakku': 'Im Messwert steckt der Ha
             'Laden und Entladen des Hausakkus misst niemand': 'Im Messwert steckt der Hausakku, und f\u00fcr Laden und Entladen des Akkus fehlt der Messwert.'}
 
 
-def pv_flaechen(D, kw):
+PV_AKKU_NICHT = 'In der Einrichtung steht, dass der Hausakku in diesem Messwert steckt. Die Messung zeigt das Gegenteil, darum rechnet die App ihn nicht hinein. W\u00e4hle dort am Wechselrichter \u201eNein\u201c.'   # AKKU_PRUEF_V1
+PV_FALSCH = {'akku': 'Dieser Messwert und der Hausakku passen nicht zusammen. Pr\u00fcf in der Einrichtung am Wechselrichter die Frage, ob der Hausakku in diesem Messwert steckt. Stimmt die Antwort, pr\u00fcf die Gr\u00f6\u00dfe in kWp.',
+             'nachts': 'Dieser Messwert zeigt auch nachts Leistung. Von den Modulen kommt sie nicht, vielleicht steckt ein Akku darin. Pr\u00fcf in der Einrichtung, ob es der richtige ist.',
+             'zuviel': 'Dieser Messwert zeigt mehr, als Module dieser Gr\u00f6\u00dfe liefern k\u00f6nnen. Pr\u00fcf in der Einrichtung den Messwert und die Gr\u00f6\u00dfe in kWp.'}   # MESS_SAGEN_V1
+
+
+def pv_flaechen(D, kw, befund=None):
     """PV_FLAECHEN_ZEIGEN_V1 (27.12.2026): die eingerichteten Modulflaechen fuer Kachel und Fenster, in der Reihenfolge der Einrichtung. Was zusammen gemessen wird, steht als
     eine Zeile da (dieselbe Regel wie beim Schnee: basis/pv_schnee.gruppen). -> [{'nr': [1], 'namen': {'dach1_name': ...}, 'kwp', 'ids': [Entity], dazu 'akku': [Laden, Entladen]
     = aus dem Ausgang eines Hybrid-Wechselrichters herauszurechnen, 'grund' = warum der Messwert hier nichts sagt, 'offen': True = ob der Hausakku mitgemessen wird, ist nicht
-    angegeben, 'wr' = {'nr', 'wrN_name'} ihr Wechselrichter}]. Die Namen heissen wie die Kennwerte: so macht sie auch hier das Protokoll unkenntlich (basis/weitergabe.py). Ohne Flaechen: []."""
+    angegeben, 'wr' = {'nr', 'wrN_name'} ihr Wechselrichter}]. Die Namen heissen wie die Kennwerte: so macht sie auch hier das Protokoll unkenntlich (basis/weitergabe.py). Ohne Flaechen: [].
+    befund (AKKU_PRUEF_V1, motor._pv_befund): wo die Messung den Hausakku am Ausgang widerlegt, wird er nicht hineingerechnet; 'hinweis' = was an diesem Messwert nicht stimmt."""
     try:
         from . import pv_ersatz, pv_schnee
     except ImportError:
@@ -264,6 +271,8 @@ def pv_flaechen(D, kw):
     ak = next((d for d in D if d.get('platz') == 'hausakku'), None)
     zwei = [(ak.get('rollen') or {}).get(f) for f in ('lade_w', 'entlade_w')] if ak else []
     akku = False if ak is None else tuple(zwei) if all(isinstance(x, str) and x for x in zwei) else True
+    b = befund if isinstance(befund, dict) else {}
+    kw0, kw = kw, pv_schnee.wirksam(kw, b.get('akku_nicht') or [])
     G = pv_schnee.gruppen(kw, F, akku)
     da = {n for g in G for n in g['flaechen']}
     G = G + [{'flaechen': [n], 'sensoren': [], 'art': 'flaeche'} for n in kwp if n not in da]
@@ -285,6 +294,11 @@ def pv_flaechen(D, kw):
             z['grund'] = PV_GRUND.get(g['grund'], 'Der Messwert passt nicht zu dieser Fl\u00e4che.')
         elif g.get('akku'):
             z['akku'] = list(g['akku'])
+        art = next((x.get('art') for x in b.get('falsch') or [] if isinstance(x, dict) and sorted(x.get('flaechen') or []) == nr), None)
+        if any(kw0.get('wr%d_akku' % w) != kw.get('wr%d_akku' % w) and set(g['sensoren']) & {e.strip() for e in str(kw.get('wr%d_mess' % w) or '').split(',')} for w in range(1, 7)):
+            z['hinweis'] = PV_AKKU_NICHT
+        elif art in PV_FALSCH and g['sensoren'] and not z.get('grund'):
+            z['hinweis'] = PV_FALSCH[art]
         out.append(z)
     return out
 
@@ -323,7 +337,7 @@ def preis_zeiten(A):
     return any(x.get('reihe') == 'preis' and x.get('zonen') for x in _formen(A).values())
 
 
-def bilden(A):
+def bilden(A, pv_befund=None):
     """basis.anlage (der heutige Standort) -> das Modell ANZEIGE_V1."""
     K = A.katalog()
     E = K.get('eintraege') or {}
@@ -386,7 +400,7 @@ def bilden(A):
     for x, d in zip(dinge, D):   # PV_FLAECHEN_ZEIGEN_V1
         if x['platz'] == 'pv':
             try:
-                fl = pv_flaechen(D, d.get('kennwerte'))
+                fl = pv_flaechen(D, d.get('kennwerte'), pv_befund)
             except Exception:   # noqa: BLE001 -- eine unbrauchbare Angabe nimmt die Flaechen weg, nie das Bild
                 fl = []
             if fl:

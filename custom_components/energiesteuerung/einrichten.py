@@ -615,20 +615,56 @@ def tag_aus(hass, L):
     return {x: {'name': ' und '.join(_helfer.name(hass, y) for y in G[x]['aus']), 'satz': _helfer.satz(hass, G[x]), 'tag': G[x]['art'] == 'tag', 'aus': G[x]['aus']} for x in L if x in G}
 
 
-async def _haus(hass, dazu=None):
-    """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
-    from . import config_flow as _cf, kern as _kern, optionen as _op, rekonf as _rk, teile as _teile
+async def _standort(hass):
+    """-> (KAT, S, st, f): Katalog, der Standort von heute, die Auskunft der App und ein OptionenFlow, der sie kennt; None, wenn der Standort gerade nicht lesbar ist."""
+    from . import optionen as _op, rekonf as _rk
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     res = await hass.async_add_executor_job(_op.anzeige_lesen, hass.config.path(*_op.ANZEIGE_DATEI))
     S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') and KAT else None
     if S is None:
-        return []
+        return None
     st = await _op.standort_holen(hass)
     roh_ = S['wahl']
     S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True, KAT=KAT)
     S = _op.gerade_gilt(hass, S, roh_)   # PV_KLAR_V1
     f = _op.OptionenFlow()
     f._an = {'KAT': KAT, 'S': S, 'ww_kessel': f._ww_kessel(S, st), 'pv': (st.get('kennwerte') or {}).get('pv') if st.get('ok') and isinstance(st.get('kennwerte'), dict) else None}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
+    return KAT, S, st, f
+
+
+def _angaben_heute(hass, KAT, S, st, f, Z):
+    """TEILE_V1: dieselben Fragen wie "Angaben zum Haus" -> (Antworten, [Frage]); der Jahresverbrauch der Heizung hat seine eigene Seite und ist dabei (kern.VERBRAUCH)."""
+    from . import config_flow as _cf, kern as _kern
+    KW = st['kennwerte']
+    antw = f._antworten_jetzt(S, KW, st)   # noqa: SLF001
+    fe_ = _kern.fehlt_fest(KAT, Z)   # genau wie die Seite, die danach fragt: sonst hiesse es "Angabe fehlt", und dort steht kein Feld dafuer
+    return antw, [q for q in _kern.angaben(KAT, antw, S['wahl'], fe_, Z) if q['platz'] in S['plaetze'] and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None)
+                  and not (q['kennwert'] == 'pv_wr_kw' and _kern.wr_genau(KAT, KW.get('pv')))]   # PV_WR_V1
+
+
+async def angaben_fehlen(hass):
+    """WOZU_V1 (31.12.2026): welche Angaben dem Plan heute fehlen, fuer "Was dem Plan fehlt" (gesicht.py ws_lernen) -> Liste oder None (nicht zu sagen). Dieselbe Liste, nach der die
+    Einrichtung fragt. Wirft nie."""
+    from . import config_flow as _cf, kern as _kern, optionen as _op
+    try:
+        r = await _standort(hass)
+        if r is None or not r[2].get('ok') or not isinstance(r[2].get('kennwerte'), dict):
+            return None
+        KAT, S, st, f = r
+        KW = st['kennwerte']
+        return _kern.angaben_fehlen(KAT, _angaben_heute(hass, KAT, S, st, f, _cf.zustaende(hass))[1], KW, _op.annahmen_offen(st, KW), S['wahl'], S['plaetze'], 'puffer.inhalt_kwh' not in (st.get('ohne_vorlage') or ()))
+    except Exception:   # noqa: BLE001 -- ohne die Liste steht dort nur, was die App selbst nennt
+        LOGGER.info('Was dem Plan fehlt: die Angaben sind gerade nicht zu lesen', exc_info=True)
+        return None
+
+
+async def _haus(hass, dazu=None):
+    """-> [{'platz', 'name', 'werte': [{'rolle', 'name', 'sensor', 'wert'}]}]: jeder Messwert, den man tauschen kann, mit seinem Wert jetzt. dazu (dict) bekommt die Angaben je Teil (TEILE_V1)."""
+    from . import config_flow as _cf, kern as _kern, optionen as _op, teile as _teile
+    r = await _standort(hass)
+    if r is None:
+        return []
+    KAT, S, st, f = r
     R, teil = f._an_rollen()       # noqa: SLF001
     Z, H = _cf.zustaende(hass), {}
     for k in R:
@@ -648,12 +684,12 @@ async def _haus(hass, dazu=None):
             H[p]['abgabe_fehlt'] = _kern.anzeige(KAT, k)
     if dazu is not None and st.get('ok') and isinstance(st.get('kennwerte'), dict):   # TEILE_V1: dieselben Fragen wie "Angaben zum Haus"
         KW = st['kennwerte']
-        antw, off_ = f._antworten_jetzt(S, KW, st), _op.annahmen_offen(st, KW)   # noqa: SLF001
+        antw, Q_ = _angaben_heute(hass, KAT, S, st, f, Z)
+        off_ = _op.annahmen_offen(st, KW)
         if 'waermepumpe' in H:
             H['waermepumpe']['hebt_nicht'] = _teile.hebt_nicht(KW, S['wahl'], S['plaetze'])   # HEBT_NICHT_V1
-        fe_ = _kern.fehlt_fest(KAT, Z)   # genau wie die Seite, die danach fragt: sonst hiesse es "Angabe fehlt", und dort steht kein Feld dafuer
-        for q in _kern.angaben(KAT, antw, S['wahl'], fe_, Z):
-            if q['platz'] in S['plaetze'] and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH) and not ((q['platz'], q['kennwert']) in _kern.ANGABEN_NUR_DE and _cf.mwst_vor(hass) is None) and not (q['kennwert'] == 'pv_wr_kw' and _kern.wr_genau(KAT, KW.get('pv'))):   # PV_WR_V1
+        for q in Q_:
+            if not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH):
                 da_ = (KW.get(q['platz']) or {}).get(q['kennwert']) is not None
                 dazu.setdefault(q['platz'], []).append(da_)
                 k_ = '%s.%s' % (q['platz'], q['kennwert'])   # ANGABE_FEHLT_V1: was die App nur annimmt, sagt der Teil; den Verbrauch misst sie nach ein paar Tagen selbst

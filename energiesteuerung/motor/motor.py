@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V67'   # V67 (Paket 73, 31.12.2026): HAETTE_BLEIBT_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V68'   # V68 (Paket 75, 31.12.2026): PUFFER_BILD_V1, AKKU_PRUEF_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -4314,6 +4314,14 @@ class Motor:
         except Exception:   # noqa: BLE001 -- kein Schneestand ist kein Fehler
             return None
 
+    def _pv_befund(self, ad):   # AKKU_PRUEF_V1, MESS_SAGEN_V1: was die Messung ueber die Messwerte der PV sagt -> {'akku_nicht': [[Wechselrichter, Messwert]], 'falsch': [{'flaechen', 'art'}]}. Wirft nie.
+        try:
+            d, _g = _schutz_json(os.path.join(os.path.dirname(ad), 'pv_schnee.json'))
+            L_, F_ = d.get('akku_nicht') if isinstance(d, dict) else None, (self._pv_schnee(ad) or {}).get('falsch')
+            return {'akku_nicht': [w_ for w_ in L_ if isinstance(w_, list) and len(w_) == 2 and type(w_[0]) is int and isinstance(w_[1], str)] if isinstance(L_, list) else [], 'falsch': [x_ for x_ in F_ if isinstance(x_, dict) and isinstance(x_.get('art'), str) and isinstance(x_.get('flaechen'), list)] if isinstance(F_, list) else []}
+        except Exception:   # noqa: BLE001 -- ohne Befund gilt die Angabe
+            return {'akku_nicht': [], 'falsch': []}
+
     def standort_lesen(self):   # STANDORT_APP_V1: GET /api/v1/standort
         """-> {overlay, befunde, basis_md5, einstellungen: [{id, wert, quelle}], ziele}. Wirft nie (Grund im Feld grund bzw. fehler)."""
         out = {'overlay': None, 'befunde': [], 'basis_md5': None, 'einstellungen': [], 'ziele': {}}
@@ -4369,6 +4377,7 @@ class Motor:
         if getattr(self, 'neustart_noetig', False):   # WIEDER_AN_V1: uebernommen, aber noch nicht neu gestartet
             out['neustart'] = True
         out['pv_schnee'] = self._pv_schnee(ad)   # PV_SCHNEE_V1
+        out['pv_befund'] = self._pv_befund(ad)   # AKKU_PRUEF_V1
         ov, g_ = overlay_lesen(ad)
         out['overlay'] = ov
         if KENNWERTE_APP:   # KENNWERTE_APP_V1: die Zahlen-Kennwerte, die heute gelten (Basis mit Overlay), je Platz -- fuer "Angaben zum Haus"
@@ -4683,7 +4692,7 @@ class Motor:
                 if w_ not in sys.path:
                     sys.path.append(w_)
                 from basis import anzeige as AZ
-            return {'anzeige': AZ.bilden(b[0]), 'grund': None}
+            return {'anzeige': AZ.bilden(b[0], self._pv_befund(self._ordner())), 'grund': None}
         except Exception as x:   # noqa: BLE001
             return {'anzeige': None, 'grund': 'Anzeige-Modell nicht gebildet (%s: %s)' % (type(x).__name__, str(x)[:120]), 'fehler': True}
 
@@ -8131,7 +8140,7 @@ MUTANTEN = [
     ("                if zg_['fuehrt'] or zg_['evcc']:", "                if False:", 'V41: ein schon uebernommenes Haus bekommt es nachgeholt'),
     ("        if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and self._am_pruefstandort():", "        if False:", 'V20: am Pruefstandort nur Uebernehmen'),
     ("        if self._am_pruefstandort():\n            return {'anzeige': None", "        if False:\n            return {'anzeige': None", 'V34: der Pruefstandort hat kein Anzeige-Modell'),
-    ("            return {'anzeige': AZ.bilden(b[0]), 'grund': None}", "            return {'anzeige': AZ.bilden(self.basis[0]) if self.basis_stand is None else {}, 'grund': None}", 'V34: das Modell des Standorts, nicht leer'),
+    ("            return {'anzeige': AZ.bilden(b[0], self._pv_befund(self._ordner())), 'grund': None}", "            return {'anzeige': AZ.bilden(self.basis[0]) if self.basis_stand is None else {}, 'grund': None}", 'V34: das Modell des Standorts, nicht leer'),
     ("str(x)[:120]), 'fehler': True}", "str(x)[:120])}", 'V34: ein Fehler am Modell heisst fehler'),
     ("for x_ in ('paar', 'summe')):", "for x_ in ()):", 'V34: paar und summe sind Listen'),
     ("elif ANZEIGE_APP and u.path == ANZEIGE_PFAD:", "elif u.path == ANZEIGE_PFAD:", 'V34: Schalter aus -> 404'),

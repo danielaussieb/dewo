@@ -694,7 +694,7 @@ FUEHLER_ECHT = True   # FUEHLER_ECHT_V1 (31.12.2026). Rueckweg: sed -i 's/^FUEHL
 ECHT_WASSER = (1.0, 110.0)    # Wasser im Haus hat nie 0 Grad (NULL_AUSSETZER_V1); ueber 110 haelt kein Speicher
 ECHT_LUFT = (-50.0, 60.0)
 ECHT_ABGAS = (-50.0, 800.0)   # ein Fehlerwert darueber hiess: der Holzkessel brennt, fuer immer -- der Plan rechnete mit Waerme, die nie kommt
-ECHT = {'puffer.oben_c': ECHT_WASSER, 'puffer.mitte_c': ECHT_WASSER, 'puffer.unten_c': ECHT_WASSER, 'wp.puffer_c': ECHT_WASSER, 'ww.oben_c': ECHT_WASSER, 'ww.unten_c': ECHT_WASSER,
+ECHT = {'puffer.oben_c': ECHT_WASSER, 'puffer.mitte_c': ECHT_WASSER, 'puffer.oben_mitte_c': ECHT_WASSER, 'puffer.mitte_unten_c': ECHT_WASSER, 'puffer.unten_c': ECHT_WASSER, 'wp.puffer_c': ECHT_WASSER, 'ww.oben_c': ECHT_WASSER, 'ww.unten_c': ECHT_WASSER,
         'haus.eg_c': ECHT_LUFT, 'haus.mittel_c': ECHT_LUFT, 'aussen.kessel_c': ECHT_LUFT, 'kessel.abgas_c': ECHT_ABGAS}
 ECHT_NIE_NULL = ('haus.eg_c', 'haus.mittel_c')   # im Raum heisst um 0 Grad "misst nicht" (wie stromheizung.grad_echt), draussen ist es Wetter
 

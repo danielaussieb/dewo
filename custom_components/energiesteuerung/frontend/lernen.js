@@ -133,7 +133,7 @@ export function gescheitert(d) {
 
 // WAS_FEHLT_V1 (29.12.2026, Nutzer: die App soll sagen, was ihr noch fehlt, um besser zu werden): d.fehlt der App (basis/lernkarte.py fehlt) und die Karten -> die Teile der Zeile,
 // null = die App sagt nichts dazu, dann fehlt die Zeile. offen passt nicht zur Messung (gelb), hilft fehlt und lohnt sich, klein bringt nur Cent, still = ein ruhiger Satz ohne Aufgabe.
-// Ein Teil: {t Titel, x was ist los, w was es bewirkt, k Knopf, z Ziel in der Einrichtung, karte oder die Zeile darunter}
+// d.angaben: was in der Einrichtung fehlt oder nur angenommen ist (WOZU_V1). Ein Teil: {t Titel, x was ist los, w was es bewirkt, k Knopf, z Ziel in der Einrichtung, karte oder die Zeile darunter}
 const TEIL = { netz: "Netz", pv: "PV", hausakku: "Hausakku" };
 function und(L) { const N = (Array.isArray(L) ? L : []).map((x) => TEIL[x]).filter(Boolean); return N.length > 1 ? N.slice(0, -1).join(", ") + " und " + N[N.length - 1] : N[0] || "den Messwerten"; }
 export function wasFehlt(d) {
@@ -165,7 +165,11 @@ export function wasFehlt(d) {
   if (n && NAME[n.id]) still.push("Am unsichersten im Plan: " + NAME[n.id] + ". An " + n.n + " Tagen lag er im Mittel " + zahl(n.fehler, 1) + "\u00a0kWh daneben, gemessen wurden " + zahl(n.ist, 1) + "\u00a0kWh am Tag." + (n.lernt ? " Daran lernt die App jeden Tag selbst." : ""));
   if (L.length) still.push("Das lernt die App gerade selbst: " + L.map((l) => NAME[l.id] + " (" + l.n + " von " + l.von + " Messungen)").join(", ") + ".");
   if (!still.length) still.push("Die App sieht jeden Tag nach, ob ihre Angaben zu den Messungen passen.");
-  return { eigen: alle(F.offen), offen: alle(F.offen).concat(unten), hilft: alle(F.hilft), klein: alle(F.klein), still };
+  // WOZU_V1 (31.12.2026): dazu die Angaben, die niemand eingetragen hat (die Liste der Einrichtung, d.angaben). Was dort zuletzt am weitesten danebenlag, steht vorn; was die Zeilen darunter schon sagen, nicht noch einmal
+  const nah = { wp: ["waermepumpe", "puffer", "haus"], sonne: ["pv"] }[(n || {}).id] || [], bedarf = K.some((k) => k.id === "heizbedarf" && (k.vorschlag || k.angenommen)), falsch = K.filter(angabeFalsch).map((k) => ({ akku: "kap_kwh", wp: "aufnahme_kw" }[k.id]));
+  const A = (Array.isArray(d.angaben) ? d.angaben : []).filter((a) => a && a.t && !(bedarf && a.kennwert === "heizwaerme_kwh_jahr") && !(falsch.includes(a.kennwert) && a.platz !== "zusatzakku")), vorn = (a) => (nah.includes(a.platz) ? 0 : 1);
+  const angabe = (h) => A.filter((a) => (a.hebel === "lohnt") === h).sort((a, b) => vorn(a) - vorn(b)).map((a, i) => ({ t: a.t, x: a.x, w: a.w + (h && i === 0 && !vorn(a) && NAME[n.id] ? " Hier lag der Plan zuletzt am weitesten daneben." : ""), k: "Eintragen", z: "?platz=" + encodeURIComponent(a.platz), angabe: true }));
+  return { eigen: alle(F.offen), offen: alle(F.offen).concat(unten), hilft: alle(F.hilft).concat(angabe(true)), klein: alle(F.klein).concat(angabe(false)), still };
 }
 
 export class Gelerntes {
@@ -209,7 +213,7 @@ export class Gelerntes {
 
   _zeichnen(immer) {
     if (!this._d || !this._d.ok) return;
-    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.fehlt, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, gescheitert(this._d), this._o.admin(), new Date(jetzt).getDate()]);
+    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.fehlt, this._d.angaben, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, gescheitert(this._d), this._o.admin(), new Date(jetzt).getDate()]);
     if (!immer && sig === this._sig) return;
     this._sig = sig;
     const H = auffaellig(this._d.karten, jetzt), V = this._d.karten.some((k) => k.vorschlag), A = this._d.karten.filter(angabeFalsch).map((k) => NAME[k.id]), S = schadet(this._d.karten), alles = this._alles(), G = gescheitert(this._d), F = wasFehlt(this._d), E = F ? F.eigen.length : 0, box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
@@ -251,7 +255,7 @@ export class Gelerntes {
     const auf = this._auf === "fehlt", box = el("div", "lk-e lk-fehlt"), b = el("button", "lk-kopf"), t = el("span", "lk-text"), n = F.offen.length, h = F.hilft.length;
     box.setAttribute("data-karte", "fehlt");
     b.type = "button"; b.setAttribute("aria-expanded", String(auf));
-    t.append(el("b", "", "Was dem Plan fehlt"), el("span", n ? "lk-hin" : "lk-satz", n ? (n === 1 ? "eine Angabe passt nicht" : n + " Angaben passen nicht") : h ? (h === 1 ? "ein Messwert w\u00fcrde helfen" : h + " Messwerte w\u00fcrden helfen") : "nichts, was sich lohnt"));
+    t.append(el("b", "", "Was dem Plan fehlt"), el("span", n ? "lk-hin" : "lk-satz", n ? (n === 1 ? "eine Angabe passt nicht" : n + " Angaben passen nicht") : h ? (F.hilft.some((f) => f.angabe) ? (h === 1 ? "eine Angabe w\u00fcrde helfen" : h + " Angaben w\u00fcrden helfen") : h === 1 ? "ein Messwert w\u00fcrde helfen" : h + " Messwerte w\u00fcrden helfen") : "nichts, was sich lohnt"));
     b.append(el("span", "lk-pkt " + (n ? "lk-y" : h ? "lk-steht" : "lk-ok"), n ? "!" : h ? "+" : "\u2713"), t, el("span", "lk-pfeil", auf ? "\u2304" : "\u203a"));
     b.firstChild.title = n ? "bitte ansehen" : h ? "w\u00fcrde helfen" : "in Ordnung";
     b.addEventListener("click", () => { this._auf = auf ? null : "fehlt"; this._wahl = null; this._text = ""; this._zeichnen(true); });

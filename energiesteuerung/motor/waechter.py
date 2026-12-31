@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V36'   # V36 (Paket 73, 31.12.2026): ZWEI_KLAR_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V37'   # V37 (Paket 75, 31.12.2026): weitere Pufferfuehler (PUFFER_BILD_V1); aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -2209,11 +2209,13 @@ EINGANG_AKKU, EINGANG_NETZ, EINGANG_PV, EINGANG_WALLBOX, EINGANG_PROGNOSE = 'Hau
 EINGANG_AKKU_W = 'Leistung des Hausakkus'
 EINGANG_PREIS = 'Strompreis'
 EINGANG_OHNE_PLAN = ('Pufferspeicher', 'Aussentemperatur')   # gibt es ohne einen dieser Werte keinen neuen Plan, war er die Ursache (den Pufferspeicher ersetzt seit WAERME_WEG_V1 ein Plan ohne die Heizung)
+EINGANG_PUFFER_MEHR = 'Weitere Fuehler am Pufferspeicher'   # PUFFER_BILD_V1: die zwei Fuehler zwischen oben, Mitte und unten; ohne sie rechnet der Plan mit den uebrigen weiter
 EINGANG_TEILE = ((EINGANG_NETZ, 'die Steuerung sieht weder Netzbezug noch Einspeisung', ('netz.w',)),
                  (EINGANG_AKKU, 'der Plan rechnet ohne ihn, er regelt sich solange selbst', ('akku.soc',)),
                  (EINGANG_AKKU_W, 'der Verbrauch im Haus ist nicht zu berechnen', ('akku.lade_w', 'akku.entlade_w')),
                  (EINGANG_PV, 'die Steuerung sieht keinen Solarstrom', ('pv.w',)),
                  ('Pufferspeicher', 'der Plan kennt den Vorrat an Waerme nicht', ('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c')),
+                 (EINGANG_PUFFER_MEHR, 'der Plan rechnet mit den uebrigen Fuehlern weiter', ('puffer.oben_mitte_c', 'puffer.mitte_unten_c')),
                  ('Warmwasserspeicher', 'der Plan kennt den Vorrat an Warmwasser nicht', ('ww.oben_c', 'ww.unten_c')),
                  ('Aussentemperatur', 'der Plan kennt den Waermebedarf nicht', ('aussen.kessel_c',)),
                  (EINGANG_PROGNOSE, 'der Plan rechnet mit einem Ersatzwert', ('pv.prognose_rest_kwh', 'pv.prognose_heute_kwh', 'pv.prognose_morgen_kwh')),
@@ -2574,7 +2576,7 @@ def r_eingang_tot(L):   # EINGANG_TOT_V1
     ja = ja | {EINGANG_WALLBOX} if stumm else ja
     heiz = WAERME_WEG_NAMEN if waerme_weg_sagt(L) else ()   # das sagt schon r_waerme_weg
     for g in st['gruppen']:
-        N = [x for x in g['namen'] if x not in heiz and not (x in WAERME_WEG_MIT and set(heiz) & set(g['namen']))]
+        N = [x for x in g['namen'] if x not in heiz and not (x in WAERME_WEG_MIT and (set(heiz) - {EINGANG_PUFFER_MEHR}) & set(g['namen']))]   # ein weiterer Pufferfuehler faellt auch allein aus: dann sagt die Meldung zur Heizung nichts ueber das Warmwasser
         if not N:
             continue
         if EINGANG_WALLBOX in ja and _eingang_mit_evcc(L, g, st['evcc_tot']):   # EVCC_EINMAL_V1: das sagt schon 'evcc antwortet nicht'; bleibt der Wert weg, wenn evcc wieder da ist, kommt er dann
@@ -2705,7 +2707,7 @@ def r_akku_blind(L):   # AKKU_BLIND_MELDEN_V1
 # Meldung weg, dass die Waermepumpe ohne Auftrag ist. Zeuge ist der Plan selbst: sein Attribut waerme_weg.
 WAERME_WEG_MELDEN = True          # Rueckweg: sed -i 's/^WAERME_WEG_MELDEN = True/WAERME_WEG_MELDEN = False/' motor/waechter.py
 WAERME_WEG_MERKER, WAERME_WEG_MIN = 'waerme_weg', 45   # Feld im Stand; so lange (drei Plaene) duerfen sie fehlen
-WAERME_WEG_NAMEN = frozenset(('Pufferspeicher', 'Waermepumpe'))   # dieselbe Ursache in r_eingang_tot
+WAERME_WEG_NAMEN = frozenset(('Pufferspeicher', EINGANG_PUFFER_MEHR, 'Waermepumpe'))   # dieselbe Ursache in r_eingang_tot
 WAERME_WEG_MIT = frozenset(('Warmwasserspeicher', 'Aussentemperatur', 'Raumthermometer'))   # misst die Waermepumpe oft mit: fallen sie zugleich mit ihr aus, ist es eine Ursache
 
 
@@ -2734,7 +2736,7 @@ def waerme_weg_sagt(L):
         return False
     if any(isinstance(t, str) and t.startswith('Die Heizung fehlt im Plan') for t in L.vorher_liste('befunde')):
         return True
-    return not (_eingang_an(L) and any(WAERME_WEG_NAMEN & set(g['namen']) and not WAERME_WEG_NAMEN >= set(g['namen']) for g in eingang_stand(L)['gruppen']))
+    return not (_eingang_an(L) and any((WAERME_WEG_NAMEN - {EINGANG_PUFFER_MEHR}) & set(g['namen']) and not WAERME_WEG_NAMEN >= set(g['namen']) for g in eingang_stand(L)['gruppen']))
 
 
 @regel('waerme_weg', r'^Die Heizung fehlt im Plan seit ')
@@ -2760,6 +2762,7 @@ STEHT = True                      # Rueckweg: sed -i 's/^STEHT = True/STEHT = Fa
 STEHT_MERKER = 'steht'            # Feld im Stand
 STEHT_TEILE = ((EINGANG_AKKU, 'Ladestand des Hausakkus', ('akku.soc',), None),
                ('Pufferspeicher', 'Pufferspeicher', ('puffer.oben_c', 'puffer.mitte_c', 'puffer.unten_c'), 2880),
+               (EINGANG_PUFFER_MEHR, EINGANG_PUFFER_MEHR, ('puffer.oben_mitte_c', 'puffer.mitte_unten_c'), 2880),
                ('Warmwasserspeicher', 'Warmwasserspeicher', ('ww.oben_c', 'ww.unten_c'), 2880),
                ('Aussentemperatur', 'Aussentemperatur', ('aussen.kessel_c',), 2160),
                ('Raumthermometer', 'Raumthermometer', ('haus.eg_c',), None))   # (Name wie EINGANG_TEILE, Wort im Text, Rollen, nach so vielen Minuten auf derselben Zahl nie gesund)
@@ -2852,7 +2855,7 @@ def steht_stand(L):
             e = L.n_opt(ref)
             for q in () if e is None else quellen_von(L, e) if L.z(e) is not None else [e] if e in va else ():   # fehlt sie beim Start von Home Assistant kurz ganz, bleibt der Merker
                 w = _steht_grad(L, q)
-                f = None if name in ('Pufferspeicher', 'Warmwasserspeicher') and not (w is not None and w >= STEHT_WARM_C) else frist
+                f = None if name in ('Pufferspeicher', EINGANG_PUFFER_MEHR, 'Warmwasserspeicher') and not (w is not None and w >= STEHT_WARM_C) else frist
                 if q not in Q:
                     Q[q], t = _steht_quelle(L, q, va.get(q), um, start, f)
                     if (L.z(q) is None or L.z(q).state in TOT) and Q[q].get('zahl') and _steht_genannt(L, name):
@@ -6566,8 +6569,9 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("0 if alt.get('dauer') == 0 else _eingang_zahl(alt.get('dauer'))", "_eingang_zahl(alt.get('dauer'))", 'UHR_GESTELLT_V1: gleich nach dem ersten Takt gestellt, zaehlt wieder die Uhr'),
     ("min(max(jetzt - um, 0), TAKT_LUECKE_S)", "max(jetzt - um, 0)", 'UHR_GESTELLT_V1: springt die Uhr vor, kommt die Meldung sofort'),
     ("    return b if b < m['seit'] - 1 else m['seit']", "    return m['seit']", 'UHR_GESTELLT_V1: fehlt seit einer Zeit, die erst kommt'),
-    (" and not (x in WAERME_WEG_MIT and set(heiz) & set(g['namen']))]", "]", 'WAERME_WEG_MELDEN_V1: die ganze Waermepumpe weg, zwei Meldungen'),
-    (" and set(heiz) & set(g['namen']))]", " and heiz)]", 'WAERME_WEG_MELDEN_V1: ein eigener Ausfall der Aussentemperatur bleibt stumm'),
+    (" and not (x in WAERME_WEG_MIT and (set(heiz) - {EINGANG_PUFFER_MEHR}) & set(g['namen']))]", "]", 'WAERME_WEG_MELDEN_V1: die ganze Waermepumpe weg, zwei Meldungen'),
+    (" and (set(heiz) - {EINGANG_PUFFER_MEHR}) & set(g['namen']))]", " and heiz)]", 'WAERME_WEG_MELDEN_V1: ein eigener Ausfall der Aussentemperatur bleibt stumm'),
+    ("(set(heiz) - {EINGANG_PUFFER_MEHR}) & set(g['namen']))]", "set(heiz) & set(g['namen']))]", 'PUFFER_BILD_V1: ein weiterer Pufferfuehler verschweigt das Warmwasser'),
     ("        else:\n            alt = None\n    L._c[WAERME_WEG_MERKER]", "    L._c[WAERME_WEG_MERKER]", 'WAERME_WEG_MELDEN_V1: keine Entwarnung'),
     ("    heiz = WAERME_WEG_NAMEN if waerme_weg_sagt(L) else ()", "    heiz = ()", 'WAERME_WEG_MELDEN_V1: doppelt mit Keine Werte'),
     ("        N = [x for x in g['namen'] if x not in heiz and not (", "        N = [x for x in g['namen'] if not (", 'WAERME_WEG_MELDEN_V1: Heizung und Hausakku zugleich, die Heizung zweimal genannt'),
@@ -7763,6 +7767,8 @@ FAELLE += [   # WAERME_WEG_MELDEN_V1
     ('eingang_tot', 'der Puffer fehlt mit dem Hausakku', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}), [_S + 'Hausakku, Pufferspeicher']),
     ('eingang_tot', 'der Puffer fehlt mit dem Hausakku, die Heizung ist schon gemeldet', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}, vor=[_WT]), [_S + 'Hausakku']),
     ('waerme_weg', 'mit dem Hausakku zusammen, schon gemeldet: es bleibt dabei', _WW(3000, {'puffer.oben_c': _U, 'akku.soc': _U}, vor=[_WT]), [_WT + _WE]),
+    ('waerme_weg', 'ein weiterer Pufferfuehler faellt mit dem Hausakku aus: er ist nicht der Grund', _WW(3000, {'puffer.oben_mitte_c': _U, 'akku.soc': _U}), [_WT + _WE]),   # PUFFER_BILD_V1
+    ('eingang_tot', 'ein weiterer Pufferfuehler faellt mit dem Warmwasser aus: das Warmwasser bleibt genannt', _WW(3000, {'puffer.oben_mitte_c': _U, 'ww.oben_c': _U}), [_S + 'Warmwasserspeicher']),   # PUFFER_BILD_V1
     ('eingang_tot', 'der Puffer fehlt, der Plan rechnet noch mit ihm', _WW(3000, {'puffer.oben_c': _U}, waerme_weg=None), [_S + 'Pufferspeicher']),
 ]
 FAELLE += [   # STEHT_V1
@@ -7777,6 +7783,9 @@ FAELLE += [   # STEHT_V1
     ('eingang_steht', 'Wetter steht 73 h, sendet aber noch', _et({'aussen.kessel_c': {'s': '4', 'lc': 262800, 'lu': 30}}), ['Unveraendert seit 07.11. 10:35: Aussentemperatur']),
     ('eingang_steht', 'Speicher 22 C in Fahrenheit', _et({'puffer.oben_c': {'s': '72', 'lc': 400000, 'lu': 400000, 'a': {'unit_of_measurement': '\u00b0F'}}}), []),
     ('eingang_steht', 'Speicher 60 C in Fahrenheit', _et({'puffer.oben_c': {'s': '140', 'lc': 400000, 'lu': 400000, 'a': {'unit_of_measurement': '\u00b0F'}}}), ['Unveraendert seit ']),
+    ('eingang_steht', 'ein weiterer Pufferfuehler haengt', _et({'puffer.oben_mitte_c': {'s': '50', 'lc': 180000, 'lu': 180000, 'a': {'unit_of_measurement': '\u00b0C'}}}), ['Unveraendert seit 08.11. 09:35: Weitere Fuehler am Pufferspeicher']),   # PUFFER_BILD_V1, bis kalt
+    ('eingang_steht', 'ein weiterer Pufferfuehler haengt kalt', _et({'puffer.oben_mitte_c': {'s': '22', 'lc': 180000, 'lu': 180000, 'a': {'unit_of_measurement': '\u00b0C'}}}), []),
+    ('eingang_tot', 'ein weiterer Pufferfuehler ist tot', _et({'puffer.oben_mitte_c': _U}), [_S + 'Weitere Fuehler am Pufferspeicher -- der Plan rechnet mit den uebrigen Fuehlern weiter']),   # PUFFER_BILD_V1
     ('eingang_steht', 'mit Rechner', dict(_et({'aussen.kessel_c': {'s': '4', 'lc': 133200, 'lu': 133200}}), _melder='rechner'), []),
 ]
 _LW_SEIT = 1.7e9   # ANSCHLUSS_LAST_V1

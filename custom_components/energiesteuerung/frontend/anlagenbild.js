@@ -981,11 +981,13 @@ const KACHEL = {
     ton: (v) => (solarPumpe(v) ? "gruen" : ""),
     ohne: (v) => (v.st("pumpe") === "ok" ? (solarPumpe(v) ? v.laedt() || "Pumpe l\u00e4uft" : "Pumpe aus") : ""),
     unter: [] },
-  puffer: { kurz: "Puffer", haupt: "inhalt_kwh", ersatz: ["oben_c", "mitte_c", "unten_c"], streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c"],
-    fuehler: [["oben_c", "oben"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],
+  puffer: { kurz: "Puffer", haupt: "inhalt_kwh", ersatz: ["oben_c", "mitte_c", "unten_c", "oben_mitte_c", "mitte_unten_c"], streifen: "temp", form: "tank", kurve: ["oben_c", "oben_mitte_c", "mitte_c", "mitte_unten_c", "unten_c"],
+    fuehler: [["oben_c", "oben"], ["oben_mitte_c", "dazwischen"], ["mitte_c", "Mitte"], ["mitte_unten_c", "dazwischen"], ["unten_c", "unten"]],
     was: (hf) => (hf === "inhalt_kwh" ? "W\u00e4rme" : FUEHLER_WORT[hf] || "oben"),
-    zahl: (v) => (v.hf === "inhalt_kwh" ? kwhT(v.n("inhalt_kwh")) + " kWh" : fC(v.n(v.hf))),
-    wort: (v) => { const o = v.n("oben_c"), u = v.n("unten_c"); return !isFinite(o) || !isFinite(u) ? "" : o > u + 2 ? "gut geschichtet" : "durchmischt"; },
+    wasJetzt: (v) => (pufferJetzt(v) ? "W\u00e4rme" : null),   // PUFFER_BILD_V1
+    schichten: (v) => (pufferJetzt(v) || {}).schichten,
+    zahl: (v) => { const p = pufferJetzt(v); return p ? kwhT(p.kwh) + " kWh" : v.hf === "inhalt_kwh" ? kwhT(v.n("inhalt_kwh")) + " kWh" : fC(v.n(v.hf)); },
+    wort: (v) => { const p = pufferJetzt(v); if (p) return (p.schichten[0] > p.schichten[7] + 2 ? "gut geschichtet" : "durchmischt") + " \u00b7 \u00b1\u00a0" + zk(Math.max(1, p.unsicher_kwh), 0) + "\u00a0kWh"; const o = v.n("oben_c"), u = v.n("unten_c"); return !isFinite(o) || !isFinite(u) ? "" : o > u + 2 ? "gut geschichtet" : "durchmischt"; },
     unter: [] },
   warmwasser: { kurz: "Warmwasser", haupt: "unten_c", ersatz: ["c", "oben_c"], was: (hf) => FUEHLER_WORT[hf] || "", streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c", "c"],
     fuehler: [["oben_c", "oben"], ["c", "am Kessel", "oben_c"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],   // WW_OBEN_V1: c steht fuer oben, nur ohne oben_c
@@ -1014,6 +1016,13 @@ const KACHEL = {
 // WW_REICHT_V1 (21.12.2026, Plan V151 WW_WIRKT_V1): Attribut warmwasser der eigenen Ausgabe aus.verteiler (Rolle plan aus der Ableitung) {min_c, reicht_bis (ISO | null), holz, geschaetzt}. Nur ein frischer
 // Plan (Attribut stand hoechstens WW_PLAN_MAX_MIN alt) spricht; ohne Attribut (Plan ohne Warmwasser) bleibt das Wort leer. Orange, wenn es binnen WW_KNAPP_H knapp wird.
 const WW_PLAN_MAX_MIN = 45, WW_KNAPP_H = 12;
+// PUFFER_BILD_V1: Inhalt und Schichten des Puffers aus der Plan-Datei (Feld puffer_jetzt), wie der Plan sie rechnet: ein Fuehler sieht nur seine Hoehe. Ohne frischen Plan null, dann gelten die Fuehler
+function pufferJetzt(v) {
+  const P = v && v.plan ? v.plan() : null, p = P && P.ok === true ? P.puffer_jetzt : null;
+  if (!p || typeof p !== "object" || !isFinite(Number(p.kwh)) || !isFinite(Number(p.unsicher_kwh)) || !Array.isArray(p.schichten) || p.schichten.length !== 8 || !p.schichten.every((x) => typeof x === "number")) return null;
+  const alt = (Date.now() - new Date(P.um).getTime()) / 60000;
+  return isFinite(alt) && alt <= WW_PLAN_MAX_MIN ? p : null;
+}
 function wwReicht(v) {
   const x = v.hat("plan") ? v.w("plan") : null;
   const s = x && x.eid && v.aus ? v.aus(x.eid) : null;
@@ -1191,6 +1200,7 @@ export function pvFlaechen(F, lies) {
       z.n = Math.max(0, z.n + Math.max(0, l.n) - Math.max(0, e.n));
     }
     if (f.offen) z.hinweis = "Ob in diesem Wert der Hausakku steckt, ist noch nicht angegeben. Beantworte die Frage am Wechselrichter in der Einrichtung.";
+    else if (typeof f.hinweis === "string") z.hinweis = f.hinweis;   // AKKU_PRUEF_V1: was die Messung ueber diesen Messwert sagt
     z.n = pvPlus(z.n);
     return z;
   });
@@ -2248,7 +2258,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       this._planP = p && typeof p === "object" ? p : null;
       this._socVerfolgen();
       if (!this._modell || !this._hass) return;
-      for (const x of this._modell.ansichten) if (x.ding && (x.ding.geraet || ["auto", "pv", "waermepumpe", "netz"].indexOf(x.ding.platz) >= 0) && x.knoten) this._zeichneAnsicht(x);
+      for (const x of this._modell.ansichten) if (x.ding && (x.ding.geraet || ["auto", "pv", "waermepumpe", "netz", "puffer"].indexOf(x.ding.platz) >= 0) && x.knoten) this._zeichneAnsicht(x);
       for (const g of this._gruppen) this._zeichneAnsicht(g.x);   // GRUPPE_ALLES_V1
       if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); }
     });
@@ -2810,7 +2820,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const zahl = el("div", "k-zahl");
     const z = el("span", "z", "\u2013");
     zahl.appendChild(z);
-    if (x.def.was) zahl.appendChild(el("span", "was", x.def.was));
+    const was = x.def.was ? el("span", "was", x.def.was) : null;
+    if (was) zahl.appendChild(was);
     const wort = el("div", "k-wort", "\u00a0");
     const alter = el("div", "k-alter", "\u00a0");
     fuss.appendChild(zahl);
@@ -2818,7 +2829,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     fuss.appendChild(alter);
     k.appendChild(koerper);
     k.appendChild(fuss);
-    x.el = { z: z, wort: wort, unter: [], alter: alter, koerper: koerper, fuehler: fuehler };
+    x.el = { z: z, was: was, wort: wort, unter: [], alter: alter, koerper: koerper, fuehler: fuehler };
     x.tonAlt = "";
     x.verlaufAlt = "";
     this._antippbar(k, x);
@@ -4058,7 +4069,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         setzeText(f.w, w.st === "ok" ? fGrad(w.n) : (WORT[w.st] || w.st));
         temps.push(w.st === "ok" ? w.n : NaN);
       }
-      const verlauf = tankVerlauf(temps);   // TANK_VERLAUF_V1
+      const lagen = def.schichten ? def.schichten(v) : null, was = def.wasJetzt ? def.wasJetzt(v) : null;   // PUFFER_BILD_V1
+      if (x.el.was) setzeText(x.el.was, was || x.def.was || "");
+      const verlauf = tankVerlauf(lagen || temps);   // TANK_VERLAUF_V1
       if (verlauf !== x.verlaufAlt) { x.el.koerper.style.setProperty("--es-verlauf", verlauf); x.verlaufAlt = verlauf; }
     } else if (def.streifen === "temp") {
       const f = tempFarbe(v.n(def.hf));

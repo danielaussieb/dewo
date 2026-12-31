@@ -1590,7 +1590,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         ent, form, minus, halb = None, None, None, None
         fehler, befund = {}, ''
         leerbar = bool(alt) and self._an['rolle_leer'] and not e.get('pflicht') and not e.get('adapter')   # FELD_LEER_V1 (26.12.2026, Nutzer: "ich kann nicht das Feld leer bekommen"): ein freiwilliger Messwert
-        self._an_pflicht = set() if leerbar else {'wert'}   # was sich nicht leeren laesst, sagt es am Feld
+        offen = leerbar or not alt and not e.get('pflicht')   # ein neuer freiwilliger Messwert: was schon dasteht, laesst sich wieder wegnehmen
+        self._an_pflicht = set() if offen else {'wert'}   # was sich nicht leeren laesst, sagt es am Feld
         bel = self._an['belegt'](k)   # ZWEI_SCHREIBER_V1: was die App schon woanders stellt (Griff der Waermepumpe, Relais eines Geraets)
         if user_input is not None:
             eig_ = {x: z for x, z in Z.items() if x == _kern.EIGENER_PREIS}   # PREIS_GLEICH_V1: eben geholt
@@ -1617,7 +1618,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 if self._an_weich == (k, 'leer'):
                     return await self._rolle_leeren(k)
                 self._an_weich = (k, 'leer')
-                fehler['base'], befund = 'anlage_weich', '- Das Feld ist leer. Dann liest die App diesen Wert nicht mehr und rechnet ohne ihn'
+                fehler['base'], befund = 'anlage_weich', '- Das Feld ist leer. Dann liest die App diesen Wert nicht mehr und rechnet ohne ihn.'
             elif not el:
                 fehler['base'] = 'anlage_leer'
             elif any(not isinstance(x, str) or len(x) > 255 or not _cf._EID.fullmatch(x) or x not in Z for x in el):
@@ -1692,7 +1693,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                                                                      multiple=mehr, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         if mehr and vor and not isinstance(vor, list):
             vor = [vor]
-        key = (vol.Optional if leerbar else vol.Required)('wert', description={'suggested_value': vor}) if vor else vol.Optional('wert')
+        key = (vol.Optional if offen else vol.Required)('wert', description={'suggested_value': vor}) if vor else vol.Optional('wert')
         S_ = {key: feld}
         if paar:
             vm = (user_input.get('minus') or halb) if user_input is not None else alt_minus
@@ -1701,7 +1702,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 options=[selector.SelectOptionDict(value=x, label=_cf._wahl_label(Z, x)) for x in mo], custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         h = e.get('hilfe') if isinstance(e.get('hilfe'), dict) else {}
         self.summe = {'wert'} if _kern.NORM_WAHL and k in _kern.NORM_SUMME else set()   # PV_KLAR_V1: mehrere Sensoren werden zusammengezaehlt, die Seite sagt es, sobald zwei gewaehlt sind
-        self.frei = {'wert'} if leerbar else set()
+        self.frei = {'wert'} if offen else set()
         self.gleich_ok = bool(_cf.zaehler_fragen(KAT, Z, k, _rk.liste(alt), _rk.liste(alt)))   # PV_KLAR_V1: eingetragen ist ein Gesamtzaehler. Derselbe Sensor noch einmal macht daraus den Wert von heute, die Seite haelt das nicht auf
         if self.gleich_ok and not befund:
             befund = '- Eingetragen ist ein Gesamtz\u00e4hler, er z\u00e4hlt alles seit der Inbetriebnahme. Lass ihn stehen und tippe auf den Knopf unten: Die Einrichtung macht daraus den Wert von heute'
@@ -2079,7 +2080,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             self._dach_benannt, self._dach_ok = True, set()
             self._dach, self._wr, self._dach_alt = _kern.dach_lesen(KAT, self._pv), _kern.wr_lesen(KAT, self._pv), _kern.dach_zahl(KAT, self._pv)
             self._dach_mess = _cf.dach_mess_wahl(_cf.app_kann(st), KAT, self._an['Z'], self._an['G'], self._an['S']['wahl'])   # PV_SCHNEE_V1
-            self._wr_mess = _cf.wr_mess_wahl(_cf.app_kann(st), KAT, self._an['Z'], self._an['G'], self._an['V'], self._an['S']['wahl'], 'hausakku' in self._an['S']['plaetze'])   # HYBRID_PV_V1
+            self._wr_mess = _cf.wr_mess_wahl(_cf.app_kann(st), KAT, self._an['Z'], self._an['G'], self._an['V'], self._an['S']['wahl'], 'hausakku' in self._an['S']['plaetze'], self._an['formen'], (st.get('pv_befund') or {}).get('akku_nicht'))   # HYBRID_PV_V1, AKKU_PRUEF_V1
             self._schnee = _kern.schnee_flaechen(st.get('pv_schnee'), self._pv, KAT)
         D, W = self._dach, self._wr
         O = [('f%d' % (i + 1), '%s \u2013 %s%s' % (_kern.dach_heisst(d, i + 1), _kern.dach_text(d), ', ' + _kern.wr_heisst(W, d['wr']) if d.get('wr') else '')) for i, d in enumerate(D)]
@@ -2127,6 +2128,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             w_ = lambda v: '%s kW' % _kern._zahl_text(round(v / 1000, 1)) if abs(v) >= 1000 else '%d W' % (round(v, -1) or 0)
             if j is None:
                 return ''
+            if x.get('akku') == 1 and [nr, ','.join(sorted(set(_kern.dach_mess(x.get('mess')))))] in [list(p_) for p_ in (self._wr_mess or {}).get('nicht') or () if isinstance(p_, (list, tuple))]:   # AKKU_PRUEF_V1
+                return '%s zeigt gerade %s. Eingetragen ist, dass der Hausakku darin steckt. Die Messung zeigt das Gegenteil, darum rechnet die App ihn nicht hinein. W\u00e4hle am Wechselrichter \u201eNein\u201c.' % (_kern.wr_heisst(self._wr, nr), w_(j['aus']))
             if x.get('akku') == 1:
                 if j['module'] is None:
                     da_ = all(self._an['S']['wahl'].get(k) or (self._an['formen'] or {}).get(k) for k in _kern.AKKU_HALB)
@@ -2473,6 +2476,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         ohne = [q for q in Q if jetzt(q) is None]
         self._an_pflicht = {name(q) for q in Q if (q['platz'], q['kennwert']) in _kern.ANGABEN_HART and jetzt(q) is not None} if self._ang_leer else set()   # FELD_LEER_V1: die einzigen, die sich nicht leeren lassen, sagen es am Feld
         self._an_angenommen = {name(q) for q in Q if '%s.%s' % (q['platz'], q['kennwert']) in self._ang_angenommen}
+        self._an_wichtig = {name(q) for q in Q if jetzt(q) is None and any((x['platz'], x['kennwert'], x['hebel']) == (q['platz'], q['kennwert'], 'lohnt') for x in _kern.angaben_fehlen(self._an['KAT'], Q, KW, {}, self._an['S']['wahl'], self._an['S']['plaetze'], not self._ang_puffer))}   # WOZU_V1: leer, und es lohnt sich -- dieselbe Liste wie "Was dem Plan fehlt"
         return self.async_show_form(step_id='anlage_angaben', data_schema=mit_eingabe(vol.Schema(S_), fehler, user_input), errors=fehler, description_placeholders={
             'thema': getattr(self, '_ang_thema', None) or 'Angaben zum Haus',
             'pruefen': ('\n\n**Bitte pr\u00fcfen:**\n' + '\n'.join(satz)) if satz else '',

@@ -82,6 +82,7 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # ROLLEN_WF_V1 
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # ROLLEN_WF_V1 (nur B)
 from basis import anlage as basis_anlage   # ROLLEN_WF_V1 (nur B)
 from basis import brenndauer   # BRENNDAUER_V1
+from basis import puffer_schaetzer as PS   # PUFFER_BILD_V1
 from basis import heizlerner, lernregel   # HEIZ_LERNER_V1
 from basis import norm as basis_norm   # FUEHLER_ECHT_V1
 def _rolle(schluessel):   # ROLLEN_WF_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (HTTP 404 wie ein toter Sensor)
@@ -2480,9 +2481,12 @@ def puffer_echt_lesen():
 WASSER_AB_C = 1.0   # NULL_AUSSETZER_V1 (28.12.2026): Wasser im Haus hat nie 0 Grad, so meldet sich ein ausgefallener Fuehler
 
 
+PUFFER_TOT = []   # PUFFER_BILD_V1: welche der drei puffer_lesen zuletzt ersetzt hat
+
+
 def puffer_lesen(eids):
     """WF_FUEHLER_TOT_V1: die drei Pufferfuehler -> (Werte, puffer_echt fuer den Sensor); ein toter wird aus den uebrigen ersetzt und gemeldet, sind alle tot: ABBRUCH (zahl)."""
-    w, fehler = [], None
+    w, fehler = [], None; del PUFFER_TOT[:]
     for e in eids:
         try:
             v = zahl(e)
@@ -2495,6 +2499,7 @@ def puffer_lesen(eids):
     if heiss:
         fuehler_tot('Pufferf\u00fchler unten zeigt %.0f \u00b0C und damit viel mehr als oben, er z\u00e4hlt nicht. Sind oben und unten vertauscht?' % w[2])
         fehler = fehler or SystemExit('ABBRUCH: %s ist viel waermer als oben' % eids[2]); w[2] = None
+    PUFFER_TOT.extend(n for n, v in zip(('oben', 'mitte', 'unten'), w) if v is None)   # PUFFER_BILD_V1
     if fehler is None:
         alt_ = max([HA_ALTER.get('/api/states/' + e, 0) for e in eids])   # AUSSETZER_V1: gemessen wurde der Abstand mit dem aeltesten der drei
         return w, {'um': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=alt_)).isoformat(timespec='seconds'), 't': w}
@@ -2506,6 +2511,47 @@ def puffer_lesen(eids):
     if tot:
         fuehler_tot('Pufferf\u00fchler %s liefert nichts, es gelten die \u00fcbrigen' % ' und '.join(tot))
     return [round(x, 1) for x in r], echt
+
+
+PUFFER_VON = []   # PUFFER_BILD_V1: die Sensoren zu puffer_fuehler, in derselben Reihe: steht dieser Plan, liest der Verteiler sie selbst
+
+
+def puffer_fuehler(p_t, tot=()):
+    """PUFFER_BILD_V1: alle Fuehler, die es am Puffer wirklich gibt -> [[Hoehe (0 = ganz oben, 1 = ganz unten), Grad C], ...] von oben nach unten. p_t = oben, Mitte, unten, wie puffer_lesen sie nannte;
+    ein ersetzter (tot oder am Standort derselbe Sensor wie ein anderer) zaehlt nicht mit, die freiwilligen dazwischen kommen dazu. Die Hoehen: Angabe am Puffer oder gleichmaessig. Wirft nie; None: nicht zu sagen."""
+    del PUFFER_VON[:]
+    try:
+        eid = {n: None for n in PS.HOEHE}; wert = dict(zip(('oben', 'mitte', 'unten'), p_t)); eid.update(zip(('oben', 'mitte', 'unten'), ETA_PUFFER))
+        z = basis_anlage.standort().get('zuordnung') or {}
+        wo = lambda n: n if z.get('puffer.%s_c' % n) else next((m for m in PS.HOEHE if z.get('puffer.%s_c' % m) == eid[n]), n)   # wo der Sensor wirklich sitzt
+        nb, ges = {}, set()
+        for n in ('oben', 'unten', 'mitte'):
+            if eid[n] is not None and eid[n] not in ges and n not in tot and wert.get(n) is not None: ges.add(eid[n]); nb[wo(n)] = wert[n]
+        for n in ('oben_mitte', 'mitte_unten'):
+            if z.get('puffer.%s_c' % n):
+                try:
+                    v = zahl(z['puffer.%s_c' % n])
+                    ob = [t for m, t in nb.items() if PS.HOEHE[m] < PS.HOEHE[n]]; un = [t for m, t in nb.items() if PS.HOEHE[m] > PS.HOEHE[n]]
+                    if not WASSER_AB_C <= v < 120.0: continue
+                    if basis_norm.unten_echt(v, ob) and basis_norm.unten_echt(max(un, default=None), [v]): eid[n], wert[n] = z['puffer.%s_c' % n], v
+                    else: fuehler_tot('Einer der Pufferf\u00fchler misst wohl falsch: Der weitere F\u00fchler zwischen %s zeigt %.0f \u00b0C, das passt nicht zu den anderen. Er z\u00e4hlt nicht mit' % ('oben und Mitte' if n == 'oben_mitte' else 'Mitte und unten', v))
+                except (SystemExit, ValueError, TypeError): pass
+        F, da = [], set()
+        for n in ('oben', 'unten', 'mitte', 'oben_mitte', 'mitte_unten'):   # derselbe Sensor fuer mehrere Hoehen: er sitzt dort, wo ihn der Standort eingetragen hat
+            e = eid[n]; eigen = n if z.get('puffer.%s_c' % n) else next((m for m in PS.HOEHE if z.get('puffer.%s_c' % m) == e), n)
+            if e is None or e in da or n in tot or wert.get(eigen, wert.get(n)) is None: continue
+            h = basis_anlage.angabe('puffer', 'hoehe_%s_pct' % eigen); da.add(e); F.append((PS.HOEHE[eigen], None if h is None else 1.0 - h / 100.0, round(wert[n], 1), e))
+        F.sort(key=lambda x: x[0]); F = sorted((round(h, 3), t, e) for h, (_v, _a, t, e) in zip(PS.hoehen([(x[0], x[1]) for x in F]), F))
+        PUFFER_VON.extend(e for _h, _t, e in F); return [[h, t] for h, t, _e in F] or None
+    except Exception as x:
+        print('PUFFER_BILD_V1: Fuehler nicht zu ordnen (%s)' % str(x)[:120]); return None
+
+
+def bestand_fuehler(p_t, F):
+    """PUFFER_BILD_V1: Inhalt des Puffers in kWh am Referenz-Puffer: wie bestand_kwh; mit mehr als drei Fuehlern oder eingetragenen Hoehen zaehlt jeder fuer sein Stueck."""
+    if F and (len(F) > 3 or any(basis_anlage.angabe('puffer', 'hoehe_%s_pct' % n) is not None for n in ('oben', 'oben_mitte', 'mitte', 'mitte_unten', 'unten'))):
+        return 3.0 * KWH_JE_K * sum(a * max(0.0, t - PUFFER_BASIS) for a, (_h, t) in zip(PS.anteile([h for h, _t in F]), F))
+    return bestand_kwh(p_t)
 
 
 def zahl(eid):
@@ -3004,7 +3050,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     import fortschreibung as FS
     f = basis_anlage.puffer_faktor()
     p_t, echt = puffer_lesen(ETA_PUFFER)   # WF_FUEHLER_TOT_V1
-    best = bestand_kwh(p_t) * f
+    fue = puffer_fuehler(p_t, PUFFER_TOT); best = bestand_fuehler(p_t, fue) * f   # PUFFER_BILD_V1
     FS_ABGAS = _rolle('kessel.abgas_c')
     ladung = basis_anlage.angabe('holzkessel', 'ladung_kwh')
     dauer, dauer_q, gemessen = brenn_messung(ladung, sum(bedarf[:24]) / 24.0, basis_anlage.angabe('holzkessel', 'brenn_h'))   # BRENNDAUER_V1
@@ -3024,7 +3070,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     ab_uhr, ab_v = abbrand_uhr(l['abbrand'], brennt, rest, achse, rate)
     rw = FS.reichweite([b / f for b in l['bestand']], zeiten)
     gel = FS.letzte_gelegenheit(zeiten, rw['von'])
-    return {'puffer_t': p_t, 'puffer_echt': echt, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
+    return {'puffer_t': p_t, 'puffer_fuehler': fue, 'puffer_fuehler_von': list(PUFFER_VON), 'puffer_echt': echt, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
             'stehverlust_kwh': [round(x, 3) for x in l['stehverlust']], 'solar_kwh': [round(x, 3) for x in l['solar']],
             'solar_brutto_kwh': [round(x, 3) for x in l['solar_brutto']], 'solar_abschlag_kwh': [round(x, 3) for x in l['solar_abschlag']],
             'solar_unten_c': [round(x, 1) for x in l['solar_unten_c']], 'solar_verlust_kwh_k': round(FS.SOLAR_Q * ((sol[0] / SOLAR_REF_M2) if sol else 1.0), 4),   # SOLAR_BOILER_V1: der Verteiler rechnet damit nach, was gegen einen waermeren Boiler uebrig bleibt
@@ -3616,7 +3662,7 @@ def main():
     p_t = [zahl(e) for e in ETA_PUFFER]
     if min(p_t) < WASSER_AB_C:
         raise SystemExit('ABBRUCH: ein Pufferfuehler meldet %.0f Grad C' % min(p_t))   # NULL_AUSSETZER_V1: wie ein Fuehler, der gar nichts meldet
-    best = bestand_kwh(p_t)
+    fue = puffer_fuehler(p_t); best = bestand_fuehler(p_t, fue)   # PUFFER_BILD_V1
     try:
         ww_t = zahl(ETA_WW)
         if ww_t < WASSER_AB_C:
@@ -3828,11 +3874,12 @@ def main():
 
 
     ERGEBNIS = {'lauf': plan.get('lauf'), 'zeiten': achse, 't_aussen': t_aussen, 'ghi': ghi,
-                'waermebedarf_kwh': bedarf, 'puffer_t': p_t, 'puffer_kwh': round(best, 2),
+                'waermebedarf_kwh': bedarf, 'puffer_t': p_t, 'puffer_fuehler': fue, 'puffer_fuehler_von': list(PUFFER_VON), 'puffer_kwh': round(best, 2),
                 'ww_t': ww_t, 'quelle': 'open-meteo', 'guete': GUETE_P25,
                 'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1)}   # NG_KREIS_V1: bedarf_24h_kwh = sensor.wp_bedarf_heute_kwh
     ERGEBNIS.update(HK_INFO)   # HK_MODELL_V1: bedarf_quelle, hk_pumpe (48 x 0/1), bedarf_alt_48h_kwh
     ERGEBNIS.update(FS_ERG)
+    if FUEHLER_TOT: ERGEBNIS['fuehler_tot'] = '; '.join(FUEHLER_TOT)   # WF_FUEHLER_TOT_V1, PUFFER_BILD_V1: auch hier
     if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
     ERGEBNIS.update(weit_felder(omj, TZ, TAG_Q, bedarf, BEDARF_B2, dt.datetime.now(dt.timezone.utc)))   # WEITBLICK_V1: Folgetage und Schnee, wirft nie

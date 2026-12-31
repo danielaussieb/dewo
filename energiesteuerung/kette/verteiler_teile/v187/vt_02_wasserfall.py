@@ -1076,10 +1076,169 @@ def fall_start(E):
         return None
 
 
+# PUFFER_BILD_V1 (31.12.2026): ein Puffer hat meist drei Fuehler oder weniger. Bis dahin zaehlte jeder ganz fuer sein Stueck: erreichte die Grenze zwischen warmem und kaltem Wasser einen Fuehler, fehlten im
+#   Plan in wenigen Stunden bis zu 30 kWh, die das Haus nie verbraucht hatte, und 'Holz noetig ab' sprang um Stunden (22. bis 30.12.). Jetzt rechnet basis/puffer_schaetzer.py von Lauf zu Lauf mit, wie warm es
+#   in jeder Hoehe ist, und gleicht es mit jedem Fuehler ab -- dasselbe Verfahren fuer einen, zwei, drei oder fuenf Fuehler. Daraus kommen der Inhalt und was davon warm genug fuers Haus ist.
+#   Rueckweg: PUFFER_BILD = False (Dreiklang, SCHICHT_*, NUR_OBEN_* wie V186). Der Inhalt aus waermefelder.py (bestand_fuehler) zaehlt vier und fuenf Fuehler und eingetragene Hoehen auch dann.
+PUFFER_BILD = True
+BILD_LUECKE_H = 2.0       # laengere Luecke zwischen zwei Laeufen: neu anfangen, niemand weiss, was inzwischen lief
+BILD_ERZEUGER_H = 1.0     # so lange gilt hoechstens weiter, was beim vorigen Lauf hineinfloss (Waermepumpe, Feuer, Sonne)
+BILD_STAB = {True: 'solar', False: 'heiss'}   # so waermt ein Heizstab im Bild: mit einem Fuehler unten von unten nach oben, der zeigt, wenn es anders ist; ohne ihn oben, das ergibt nie zu viel Waerme unten
+BILD_STAB_H = 2.5   # so lange, bis die Unsicherheit nach dem Heizstab zur Haelfte abgebaut ist: der ruhige Fuehler oben sagt nichts darueber, wo die Waerme liegt
+BILD_ALT_MIN = 45.0       # so alt duerfen die Fuehler hoechstens sein: sie kommen mit dem Waermeplan, alle 15 min. Steht er, waeren sie eine Messung von vorhin, die jeder Lauf neu bestaetigt
+BILD_KALT_K = 5.0         # so viel kaelter, als das Haus es oben braucht, kommt das Wasser zurueck. Gesetzt, wie im Kreis der Testhaeuser
+BILD_RESERVE = 0.5        # so viel der Unsicherheit zieht der Plan von der Waerme ab, die fuers Haus noch reicht
+BILD_UNTEN = True         # sitzt kein Fuehler unten, kommt 'unten' aus dem Bild
+BILD_VERLAUF_H = 54.0     # so weit zurueck merkt er sich den Inhalt fuers Diagramm (heute und gestern)
+_VT_PS = []
+
+
+def puffer_rechner():
+    if not _VT_PS:
+        sp_ = _vt_ilu.spec_from_file_location('vt_puffer_schaetzer', os.path.join(os.path.dirname(os.path.dirname(_VT_ANLAGE_PY)), 'basis', 'puffer_schaetzer.py'))
+        m_ = _vt_ilu.module_from_spec(sp_); sp_.loader.exec_module(m_); _VT_PS.append(m_)
+    return _VT_PS[0]
+
+
+def puffer_fuehler_jetzt(ha, wpl, stand, jetzt):
+    """PUFFER_BILD_V1 -> (Fuehler [[Hoehe, C], ...], True = hier und jetzt selbst gelesen). Sie kommen mit dem Waermeplan. Steht er laenger als BILD_ALT_MIN, liest der Verteiler dieselben Sensoren selbst:
+    ein Haus ohne eigenen Sensor fuer den Inhalt rechnete sonst stundenlang mit dem vollen Puffer von vorhin. Was nichts liefert oder nicht stimmen kann, zaehlt nicht mit. Wirft nie."""
+    F = wpl.get('puffer_fuehler')
+    try:
+        if stand is not None and abs((jetzt - stand).total_seconds()) <= (BILD_ALT_MIN - 5.0) * 60.0: return F, False   # fuenf Minuten vor puffer_bild(): das fragt mit einer etwas spaeteren Uhr
+        L = []
+        for (h, _c), e in zip(F or [], wpl.get('puffer_fuehler_von') or []):
+            try: c = float(ha.state(e)['state'])
+            except Exception: continue
+            if WASSER_NULL_C <= c < 120.0 and (not L or c <= max(x[1] for x in L) + 15.0): L.append([h, c])   # so viel waermer als alles darueber wird Wasser unten nie (norm.UNTEN_K)
+        if L: return L, True
+    except Exception: pass
+    return F, False
+
+
+def stab_puffer(ha, E):
+    """PUFFER_BILD_V1 -> kW, die ein Heizstab im Puffer gerade abgibt (gemessen); 0.0 ohne ihn, ohne Messwert oder wenn er im Warmwasser sitzt. Wirft nie."""
+    try:
+        e = ent_o('heizstab.w')
+        if not e or (E.get('ww_kette') or {}).get('heizstab') != ('puffer',): return 0.0
+        z = ha.state(e); w = float(z['state']) * (1000.0 if (z.get('attributes') or {}).get('unit_of_measurement') == 'kW' else 1.0); return w / 1000.0 if 50.0 <= w < 50000.0 else 0.0
+    except Exception: return 0.0
+
+
+def bild_fluesse(E, jetzt):
+    """was jetzt im Puffer fliesst -> {'aus' (Haus und Duschwasser), 'wp', 'heiss' (Holz), 'solar', 'steh'} in kW, wie in raum_fortschreiben. 'solar' ist brutto, wo der
+    Waermeplan es kennt ('brutto': True); den Tagesabschlag fuers Duschwasser zieht bild_solar ab (PLATZ_SOLAR_V1: netto steht im ersten Viertel fast immer 0)"""
+    n = 0
+    if E.get('puffer_fuehler_live'): n = min(47, max(0, int((jetzt - E['wf_zeiten'][0]).total_seconds() // 3600)))   # der Waermeplan steht: seine Stunde fuer jetzt, sonst brennte sein Feuer von vorhin weiter
+    ab = max(0.0, E['wf_abbrand'][n]); q = E['wf_bedarf'][n]
+    if HOLZ_BRUTTO: q -= min(q, P['holz_haus_kwh_h'] or 1e9) * min(1.0, ab / P['holz_ladung_kwh_h'])   # im Abbrand deckt das Holz das Haus, abbrand_kwh ist der Rest
+    wp = min(wp_pel_kw(E['isg_unten_c']) * wp_cop(E['isg_unten_c'], E['guetegrad'], _tq_jetzt(E, jetzt)), paar(E, 'plan')['pth_kw']) if E['sg4'] and E['verdichter'] else 0.0
+    return {'aus': max(0.0, q + (0.0 if im_urlaub(E, jetzt) else ww_abfluss_h(E, jetzt))), 'wp': wp, 'heiss': ab, 'solar': max(0.0, (E.get('wf_solar_brutto') or E['wf_solar'])[n]), 'brutto': bool(E.get('wf_solar_brutto')), 'steh': max(0.0, E['wf_steh'][n]), 'stab': max(0.0, E.get('stab_puffer_kw') or 0.0)}
+
+
+def bild_solar(alt, dt_h, heute):
+    """-> (kW Sonne, die seit dem vorigen Lauf in den Puffer gingen, Rest des Tagesabschlags kWh): von der Brutto-Waerme geht erst der Abschlag des Kalendertags ab, wie in raum_fortschreiben"""
+    ab = P['solar_abschlag_kwh_tag']
+    if not alt: return 0.0, ab
+    if alt.get('abschlag_tag') == heute: ab = min(ab, max(0.0, float(alt.get('abschlag_rest', ab))))
+    kw = max(0.0, float(alt['fluss']['solar'])); dt_ = min(dt_h, BILD_ERZEUGER_H)
+    if not alt['fluss'].get('brutto') or dt_ <= 0.0: return kw, ab
+    weg = min(ab, kw * dt_); return kw - weg / dt_, ab - weg
+
+
+def puffer_bild(E, jetzt, pfad, schreiben):
+    """PUFFER_BILD_V1: setzt E['puffer_bild'] (Zustand des Schaetzers), dazu puffer_kwh = Inhalt daraus (die Fuehler allein: puffer_roh_kwh) -> {'status', ...} fuer die Ausgabe. Ohne Puffer, ohne lesbaren
+    Fuehler oder bei einem Fehler bleibt alles, wie die Fuehler es sagen. Wirft nie."""
+    E['puffer_bild'] = None
+    try:
+        F = [(float(h), float(c)) for h, c in E.get('puffer_fuehler') or []]
+        if not PUFFER_BILD or not F or E.get('ohne_waermespeicher'): return {'status': 'aus'}
+        if not all(0.0 <= h <= 1.0 and -10.0 < c < 130.0 for h, c in F): raise ValueError('ein Fuehler ohne brauchbaren Wert')
+        alt_min = None if E.get('wf_stand') is None else (jetzt - E['wf_stand']).total_seconds() / 60.0
+        steht = alt_min is None or not -BILD_ALT_MIN <= alt_min <= BILD_ALT_MIN
+        if steht and not E.get('puffer_fuehler_live'): return {'status': 'aus: die Fuehler im Waermeplan sind %s' % ('ohne Zeit' if alt_min is None else '%.0f min alt' % alt_min)}   # sie waren auch selbst nicht zu lesen (puffer_fuehler_jetzt): der Plan rechnet wie ohne Bild. Den stehenden Waermeplan meldet der Waechter
+        S = puffer_rechner(); k = P['holz_kwh_je_k']; on = schicht_grenze(E)[1]
+        if on is None: return {'status': 'aus: keine Untergrenze'}
+        try: alt = json.load(open(pfad)); dt_h = (jetzt - parse_iso(alt['stand'])).total_seconds() / 3600.0; Z = S.gelesen(alt['bild']); fl = {k_: float(alt['fluss'][k_]) for k_ in ('aus', 'wp', 'heiss', 'solar', 'steh')}; fl['stab'] = float(alt['fluss'].get('stab', 0.0)); alt['kwh_je_k'] = float(alt['kwh_je_k']); alt['abschlag_rest'] = float(alt.get('abschlag_rest', 0.0)); alt['stab_lage'] = float(alt.get('stab_lage') or 0.0)
+        except Exception: alt = Z = fl = None; dt_h = 0.0
+        if alt and (abs(alt['kwh_je_k'] - k) > 0.01 or not -0.05 < dt_h <= BILD_LUECKE_H): Z = None
+        dt_h = max(0.0, dt_h); s_lage = 0.0; heute = jetzt.date().isoformat(); so, ab_rest = bild_solar(alt if Z is not None else None, dt_h, heute); an = min(1.0, BILD_ERZEUGER_H / dt_h) if dt_h > 0.0 else 1.0
+        if Z is not None:
+            tief = max(h for h, _c in F) >= 0.6; lage = Z['lage']
+            wp = max(0.0, fl['wp'] - boiler_nahm(E, jetzt, alt, dt_h)); L = [(an * wp, 'wp', E['ziel_c'] + E.get('ziel_mehr_k', 0.0) + 5.0), (an * fl['heiss'], 'heiss', puffer_max_c(E)), (an * so, 'solar', puffer_max_c(E))] + ([(an * fl['stab'], BILD_STAB[tief], puffer_max_c(E))] if fl['stab'] > 0.0 else [])   # der Heizstab waermt wie die Sonne von unten nach oben
+            Z = S.weiter(Z, F, dt_h, k, fl['aus'], L, on - BILD_KALT_K, fl['steh'])
+            if not tief: s_lage = min(S.LAGE_MAX, max(0.0, alt['stab_lage'])) * 0.5 ** (dt_h / BILD_STAB_H); Z['lage'] = max(Z['lage'], s_lage)
+            if fl['stab'] > 0.0 and not tief:   # wo der Heizstab sitzt, weiss die App nicht, und kein Fuehler unten zeigt es: die Unsicherheit waechst mit seiner Waerme, statt am Fuehler oben zu schrumpfen
+                s_lage = Z['lage'] = min(S.LAGE_MAX, max(Z['lage'], lage + 0.5 * an * fl['stab'] * dt_h / (k * max(10.0, Z['t'][0] - Z['rl']))))
+        else: Z = S.start(F, on - BILD_KALT_K)
+        x = S.inhalt(Z, k, P['holz_t_bezug_c']); u = S.unsicher(Z, k)
+        if not (math.isfinite(x) and math.isfinite(u)): raise ValueError('keine Zahl')
+        try: vl = [[int(a), round(float(b), 1)] for a, b in (alt or {}).get('verlauf') or [] if 0 < jetzt.timestamp() - a <= BILD_VERLAUF_H * 3600.0]
+        except Exception: vl = []
+        vl.append([int(jetzt.timestamp()), round(x, 1)]); neu = {'puffer_roh_kwh': E['puffer_kwh'], 'puffer_kwh': x, 'puffer_bild': Z, 'puffer_verlauf': vl}; neu_p = {}; info = {'status': 'OK', 'kwh': round(x, 1), 'unsicher_kwh': round(u, 1), 'fuehler': len(F)}
+        if BILD_UNTEN and unten_netto(E) and max(h for h, _c in F) < 0.6 and (wp_fuehler_lage() != 'unten' or E.get('fuehler_tot')):   # kein Fuehler unten, auch kein eigener der Waermepumpe (oder er liefert nichts): der Plan nimmt fuer 'unten', was der Schaetzer dort sieht, nicht den Fuehler weiter oben (EIN_FUEHLER_V1, NUR_OBEN_V1)
+            neu.update(isg_unten_c=S.temperatur(Z, S.HOEHE['unten']), puffer_schicht=True)
+            alt_p = {k_: P[k_] for k_ in ('stopp_unten_k', 'start_unten_k', 'rl_c')}; P.update(stopp_unten_k=STOPP_FREMD_K, start_unten_k=STOPP_FREMD_K + START_FREMD_K)   # erst die Abstaende: aus ihnen kommt die Schranke, aus ihr der Ruecklauf
+            try: neu_p = {'stopp_unten_k': P['stopp_unten_k'], 'start_unten_k': P['start_unten_k'], 'rl_c': min(_P_CODE['rl_c'], unten_grenzen(E)[1] - _START_RUECKLAUF_K)}
+            finally: P.update(alt_p)
+        if schreiben:
+            try:
+                tmp = pfad + '.neu'; merk = {'stand': jetzt.isoformat(timespec='seconds'), 'kwh_je_k': k, 'bild': S.zum_merken(Z), 'fluss': bild_fluesse(E, jetzt), 'ww_c': E.get('ww_c'), 'verlauf': vl, 'abschlag_tag': heute, 'abschlag_rest': round(ab_rest, 3), 'stab_lage': round(s_lage, 4)}
+                with open(tmp, 'w') as f_: json.dump(merk, f_)
+                os.replace(tmp, pfad)
+            except Exception as e: info['merken'] = ('FEHLER: nicht gemerkt, der naechste Lauf faengt neu an (%s)' % e)[:120]   # dieser Lauf rechnet trotzdem mit dem Bild
+        E.update(neu); P.update(neu_p); return info   # erst hier: ein Fehler davor laesst nichts halb Gesetztes zurueck
+    except Exception as e:
+        return {'status': ('FEHLER: %s' % e)[:120]}
+
+
+def bild_oben(E):
+    """PUFFER_BILD_V1 -> so warm ist der Puffer oben (C), wo dort kein Fuehler sitzt; None: ohne Bild. Wirft nie."""
+    try: return puffer_rechner().temperatur(E['puffer_bild'], puffer_rechner().HOEHE['oben']) if E.get('puffer_bild') else None
+    except Exception: return None
+
+
+def schichten_jetzt(E, oben_c, p0):
+    """PUFFER_BILD_V1 -> die Schichten, mit denen die Vorschau des Warmwassers startet (von oben nach unten in C, im Mittel p0 kWh ueber dem Bezug): aus dem Bild, ohne Bild aus den drei Fuehlern (PUFFER_SCHICHTEN_V1). Wirft nie."""
+    try:
+        if E.get('puffer_bild'):
+            t = E['puffer_bild']['t']; n = PUFFER_SCHICHTEN; m = P['holz_t_bezug_c'] + max(0.0, p0) / P['holz_kwh_je_k']; g = [int(round(k * len(t) / n)) for k in range(n + 1)]
+            return puffer_schichten_mittel([max(m, oben_c)] + [min(max(m, oben_c), sum(t[g[k]:g[k + 1]]) / (g[k + 1] - g[k])) for k in range(1, n)], m)
+    except Exception: pass
+    kv = E.get('kurve') if isinstance(E.get('kurve'), dict) else {}
+    return puffer_schichten_start(oben_c, kv.get('mitte_c'), E.get('isg_unten_c'), p0)
+
+
+def bild_attr(E):
+    """PUFFER_BILD_V1: das Feld puffer_bild fuer die Seite (nur Plan-Datei, Leser zeitstrahl.py) -> {'kwh', 'unsicher_kwh', 'schichten' (acht, von oben nach unten in C), 'fuehler' (Zahl), 'verlauf' [[Zeit, kWh]]} oder None. Wirft nie."""
+    try:
+        Z = E.get('puffer_bild')
+        if not Z: return None
+        S = puffer_rechner(); i = E['puffer_bild_info']
+        return {'kwh': i['kwh'], 'grenze_kwh': round(float(holz_grenze_jetzt(E)), 1), 'unsicher_kwh': i['unsicher_kwh'], 'fuehler': i['fuehler'], 'schichten': [round(S.temperatur(Z, (n + 0.5) / 8.0), 1) for n in range(8)], 'verlauf': E.get('puffer_verlauf') or []}
+    except Exception:
+        return None
+
+
+def bild_start(E):
+    """PUFFER_BILD_V1 -> der Start des Plans in kWh: Untergrenze plus was oben noch warm genug fuers Haus ist, abzueglich eines Teils der Unsicherheit; None: ohne Bild. Wirft nie."""
+    try:
+        Z = E.get('puffer_bild')
+        if not Z: return None
+        S = puffer_rechner(); k = P['holz_kwh_je_k']; on = schicht_grenze(E)[1]; w = S.nutzbar(Z, k, on, min(h for h, _c in E['puffer_fuehler']), on - BILD_KALT_K)
+        km = float(holz_grenze_jetzt(E)); return km + max(0.0, w - BILD_RESERVE * S.unsicher(Z, k)) if w > 0.0 else min(km, E['puffer_kwh'])   # oben zu kuehl: mehr als die Untergrenze ist nie darin
+    except Exception:
+        return None
+
+
 def puffer_start(E, decke, raum, t0, zuschlag=False):
     """SCHICHT_START_V1: der Puffer, mit dem der Plan startet -- V130 max(Decke - Platz, Dreiklang), ohne Platz der Dreiklang; bei Schichtung
     hoechstens schicht_kwh, mit SCHICHT_WEICH_V1 dazu der Zuschlag, solange oben reicht. Eine Formel fuer _plane_kern und raum_fortschreiben.
     zuschlag=True: (Start, der Teil davon, der keine Waerme im Puffer ist)."""
+    b_ = bild_start(E)   # PUFFER_BILD_V1
+    if b_ is not None:
+        f = fall_start(E); x = b_ if f is None else min(b_, f)
+        return (x, x - min(x, E['puffer_kwh'])) if zuschlag else x
     p = max(decke - raum, E['puffer_kwh']) if raum is not None else E['puffer_kwh']
     s, _t, c = schicht_start(E, p, t0)
     x = min(p, s) if s is not None else p
@@ -1109,6 +1268,7 @@ def ww_kalt_seit(alt, jetzt):
 def schicht_attr(E, out):
     """SCHICHT_START_V1: das Attribut schicht -> None (die Regel greift nicht: das Attribut fehlt, Ausgabe wie V130) oder
     {'status': 'Schichtung: Start x statt y kWh (...)', 'schicht_kwh': x} bzw. {'status': 'Schichtung ungeprueft: ...' | 'Abbrand laeuft ...'}. Wirft nie."""
+    if E.get('puffer_bild'): return None   # PUFFER_BILD_V1: Feld puffer_bild sagt es
     try:
         r0 = out.get('raum0'); p = max(out['decke'] - r0, E['puffer_kwh']) if r0 is not None else E['puffer_kwh']
         s, t, _c = schicht_start(E, p, out['q'][0])
@@ -1364,7 +1524,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         puffer = E['puffer_kwh']; _sx0 = 0.0
     if _ww_pu:
         _po0, _pz, _pa = puffer_oben_start(E, puffer, WW_ZONE if _ruht else WW_ZONE_HEIZ)
-        if _wwk['wp_puffer'] and not _nur_ww: _kv = E.get('kurve') if isinstance(E.get('kurve'), dict) else {}; _ps0 = puffer_schichten_start(_po0, _kv.get('mitte_c'), E.get('isg_unten_c'), puffer)   # PUFFER_SCHICHTEN_V1
+        if _wwk['wp_puffer'] and not _nur_ww: _ps0 = schichten_jetzt(E, _po0, puffer)   # PUFFER_SCHICHTEN_V1
         _kw = _pz * P['holz_kwh_je_k'] * max(0.0, _wwk['oben_wp'] - P['holz_t_bezug_c']); kmin_x = [max(k_, _kw) for k_ in kmin_q]
         if _ww_so:
             decke = sommer_decke(decke, _wwk['oben_soll'], _pa, (sum(_wwk['kombi_q'] or ()) + (sum(_wwk['ab_q']) if _wwk['aus_puffer'] or _wwk['wp_ww'] else 0.0) + sum(steh)) * 24.0 / (N * DT_H), _ps0 is not None)
@@ -2287,11 +2447,11 @@ OHNE_APP_VOLL_K = 2.0    # OHNE_APP_V1: um so viel weiter als sonst (STOPP_FREMD
 
 def ohne_app_haus(E, out):
     """OHNE_APP_V1: was ohne_app_lauf vom Haus braucht (je Viertel: Entnahme, heisse Zufuhr, Vorlauf, Waerme der Waermepumpe, Zapfung), aus dem Plan. Rein."""
-    R = out['R']; q = out['q']; w = ww_kern(E, q); kv = E.get('kurve') if isinstance(E.get('kurve'), dict) else {}; kk = P['holz_kwh_je_k']; bz = P['holz_t_bezug_c']; pth = paar(E, 'plan')['pth_kw']; g = E.get('guetegrad')
+    R = out['R']; q = out['q']; w = ww_kern(E, q); kk = P['holz_kwh_je_k']; bz = P['holz_t_bezug_c']; pth = paar(E, 'plan')['pth_kw']; g = E.get('guetegrad')
     po = puffer_oben_start(E, E['puffer_kwh'], WW_ZONE_HEIZ)[0]; ap = bool(w['aus_puffer']); kombi = w['kombi_q'] is not None
     def th(u, k): return OHNE_APP_TH * DT_H * min(pth, wp_pel_kw(u) * wp_cop(u, g, _tq(E, q, k)))
     zu = out['_zu']; W = [(th(25.0, k), th(45.0, k)) for k in range(N)]
-    return {'T': puffer_schichten_start(po, kv.get('mitte_c'), E.get('isg_unten_c'), E['puffer_kwh']), 'b': E.get('ww_c') if ap else None, 'aus': [max(0.0, -z) for z in zu], 'heiss': [max(0.0, z) for z in zu],
+    return {'T': schichten_jetzt(E, po, E['puffer_kwh']), 'b': E.get('ww_c') if ap else None, 'aus': [max(0.0, -z) for z in zu], 'heiss': [max(0.0, z) for z in zu],
             'vl': [bz + k_ / kk for k_ in out['kmin_q']], 'th': W, 'zapf': w['ab_q'] if ap else w['kombi_q'] if kombi else [0.0] * N, 'kombi': kombi and not ap, 'heiss_c': puffer_max_c(E), 'ziel': E['ziel_c'],
             'su': out['stopp_u'] + OHNE_APP_VOLL_K, 'an': bool(E['sg4'] and E['verdichter']), 'ruhe': out.get('_ruhe') or [False] * N, 'c': kk / PUFFER_SCHICHTEN, 'cb': P['ww_kwh_je_k'], 'mn': paar(E, 'plan')['min_lauf_viertel'],
             'feuer': next((k for k in range(N) if R['holz'][k] > 0.0), N)}   # ab dem ersten Feuer ist oben heiss; ob der Puffer davor zurueckfiel, saehe man danach nicht mehr, und vielleicht macht es niemand an

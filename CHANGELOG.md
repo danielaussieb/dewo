@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.0 (Integration) und 0.73.0 (App)
+
+- **Pufferspeicher:** Die App sch&auml;tzt jetzt auch mit wenigen Temperaturf&uuml;hlern verl&auml;sslicher, wie viel W&auml;rme im Puffer steckt. Bis zu f&uuml;nf F&uuml;hler und ihre H&ouml;he lassen sich eintragen, alles freiwillig.
+- **PV-Fl&auml;chen:** Die App pr&uuml;ft jetzt selbst, ob der Hausakku wirklich in einem Messwert steckt, und zeigt im PV-Fenster, wenn ein Messwert nicht stimmen kann.
+- **Was dem Plan fehlt:** Die App nennt jetzt selbst, welche Angaben zu deinem Haus ihr noch fehlen, womit sie bis dahin rechnet und wof&uuml;r sie sie braucht. Der Knopf &bdquo;Eintragen&ldquo; f&uuml;hrt direkt hin.
+- **Einrichtung:** Bleibt eine Modulfl&auml;che leer und du sagst, dass es weitere gibt, erkl&auml;rt die Seite jetzt, was fehlt. Vorher blieb sie ohne ein Wort stehen.
+- **H&auml;user ohne W&auml;rmepumpe:** Die App fragt nicht mehr nach Sensoren, die es dort nicht gibt.
+
 ## 1.69.0 (Integration) und 0.72.0 (App)
 
 - **Holz:** Steht bei K&auml;lte schon bald das n&auml;chste Feuer an, bittet die App gleich um zwei F&uuml;llungen nacheinander. So wird das Haus seltener k&uuml;hl.

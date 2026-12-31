@@ -1503,6 +1503,8 @@ def attrs(E, out, status, verletz):
         a['waerme_weg'] = E['waerme_weg']; a['waerme_weg_grund'] = E['waerme_weg_grund']; a['estrich'] = 'aus: Werte der Heizung fehlen'
         if 'aufheiz' in a: a['aufheiz'] = a['estrich']
     if isinstance(E.get('kurve'), dict): a['kurve'] = E['kurve'].get('zeile')   # HOLZ_D_V2: was die Grenze nimmt, < 120 B, 'RUECKFALL ...' (Leser: Waechter V53)
+    _pbi = bild_attr(E)   # PUFFER_BILD_V1
+    if _pbi is not None: a['puffer_bild'] = _pbi
     _sch = teil('texte', lambda: schicht_attr(E, out))   # SCHICHT_START_V1 (V131): nur wenn die Regel greift oder ungeprueft ist (Leser: --probe und wer das Attribut ansieht; kein Leser in HA)
     if _sch is not None: a['schicht'] = _sch
     a['puffer_h'] = [round(out['R']['puffer'][i], 1) for i in range(0, N, 4)]

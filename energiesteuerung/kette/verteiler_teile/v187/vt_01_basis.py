@@ -4112,7 +4112,7 @@ def speicher_summe(E, eintraege):
 WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
-WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'start_kwh': 'platz', 'stopp_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'heizpause': 'masse', 'ww_max_c': 'grenze',
+WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'start_kwh': 'platz', 'stopp_kwh': 'platz', 'hoehe_oben_pct': 'platz', 'hoehe_oben_mitte_pct': 'platz', 'hoehe_mitte_pct': 'platz', 'hoehe_mitte_unten_pct': 'platz', 'hoehe_unten_pct': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'vorlauf_frost_c': 'masse', 'raum_max_c': 'masse', 'raum_soll_c': 'masse', 'raum_min_c': 'masse', 'heizpause': 'masse', 'ww_max_c': 'grenze',
                             'volumen_l': ('grenze', 'platz'), 'max_c': ('grenze', 'platz'), 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze', 'speicher': 'platz'}   # WW_AUS_PUFFER_V1 (V156): speicher am Puffer = der Warmwasserspeicher, den er heizt   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
@@ -4466,6 +4466,7 @@ def puffer_oben_start(E, p0, zone):
     so viel des Puffers ist so warm wie oben (Inhalt / Inhalt bei ueberall oben), Zone = ab da faellt oben (hoechstens zone; ist sie schon kleiner, die von jetzt). Rein."""
     k_ = P['holz_kwh_je_k']; b_ = P['holz_t_bezug_c']; p0 = max(0.0, p0); kv = E.get('kurve')
     o = kv.get('oben_c') if isinstance(kv, dict) else None
+    if o is None: o = bild_oben(E)   # PUFFER_BILD_V1
     o = max(b_ + p0 / k_, float(o) if o is not None else b_ + p0 / k_ + holz_schicht_k(p0))
     an = min(1.0, max(0.15, p0 / (k_ * (o - b_)))) if o > b_ + 1.0 else 1.0
     return o, min(zone, an), an
@@ -5080,10 +5081,11 @@ def lese_eingaenge(ha):
         E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: f(_wpl.get('puffer_kwh'), 'waermeplan puffer_kwh'),
                                        'Pufferinhalt aus dem Waermeplan')   # EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
         E['puffer_schicht'] = puffer_schichtet()
+        E['puffer_fuehler'], E['puffer_fuehler_live'] = puffer_fuehler_jetzt(ha, _wpl, E['wf_stand'], now_tz())   # PUFFER_BILD_V1: jeder Fuehler am Puffer mit seiner Hoehe (waermefelder.py liest und prueft sie)
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
     _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
     if _da('waermepumpe') and _dwp is None:
-        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten'); unten_pruefen(E['isg_unten_c'], _pt)
+        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten'); unten_pruefen(E['isg_unten_c'], [x_[1] for x_ in E['puffer_fuehler']] if E.get('puffer_fuehler_live') else _pt)
         except Exception:   # WF_FUEHLER_TOT_V1 (V161): an einem Haus aus Angaben gilt der untere Pufferfuehler, wie ihn der Waermeplan gelesen oder ersetzt hat; der Ausfall steht im Status
             if not _pt: raise
             E['isg_unten_c'] = f(_pt[2], 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
@@ -5201,6 +5203,7 @@ def lese_eingaenge(ha):
     waerme_felder(E, _wsp, _wer)   # WAERME_LISTE_V1 (V116): die Listen, die Kennwerte in P, Hinweis und AUSFALL -- nach allen Fragen von V115
     E['ww_im_plan'] = ww_braucht_fuehler(_wsp, _wer)   # WW_SPUR_V1 (V150): die Reihe ww_c nur, wo ein Erzeuger im Kern das Warmwasser heizt
     ww_felder(E, _wsp, _wer)   # WW_SPEICHER_V1 (V149): Kette, Verbrauch und Grenzen des Warmwassers -- ohne Kennwerte nichts (Referenzstandort wie V148)
+    E['stab_puffer_kw'] = stab_puffer(ha, E)   # PUFFER_BILD_V1: was der Heizstab gerade in den Puffer gibt; nach ww_felder(), das weiss, wo er sitzt
     if _dwp is not None:
         direkt_lesen(ha, E, _dwp, _wsp)   # DIREKT_PAAR_V1 (V128): lebt sie, Grundbedarf als Last, Obergrenzen -- wirft nie
     if E.get('ohne_vorlage'):   # VORLAGE_FREI_V1 (V121): jeder Ersatz steht im Status (main: 'OK . ohne Vorlage: ...'), nie still
