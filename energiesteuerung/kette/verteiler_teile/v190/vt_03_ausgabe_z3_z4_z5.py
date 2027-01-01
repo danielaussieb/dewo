@@ -156,7 +156,8 @@ def gruende(E, out):
     if R['akku_ein'][0] > 0: g['akku'] = 'laedt %.1f kW (bis %s)' % (R['akku_ein'][0] / DT_H, 'Floor' if R['soc'][0] <= out['floor_kwh'] + 0.05 else 'Deckel %.0f %%' % E['deckel_pct'])
     elif R['akku_aus'][0] > 0: g['akku'] = 'entlaedt %.1f kW fuer %s' % (R['akku_aus'][0] / DT_H, 'WP (Tier 2)' if R['wp_an'][0] else ('Haushalt und Auto' if (out.get('auto0') or [0.0, 0.0, 0.0])[1] > 1e-9 else 'Haushalt'))   # V15
     else: g['akku'] = 'haelt %.1f kWh (Floor %.1f, Deckel %.1f)' % (R['soc'][0], out['floor_kwh'], out['deckel_kwh'])
-    g['warmwasser'] = ('Ohmpilot nimmt %.1f kW' % (R['ohm'][0] / DT_H)) if R['ohm'][0] > 0 else ('WW %.0f C >= %.0f: Ohmpilot aus' % (E['ww_c'], P['ohm_grenze_c']) if E['ww_c'] >= P['ohm_grenze_c'] else 'kein Rest-Export fuer den Ohmpilot')
+    _hsg = E['hs_grenze_c'] if E.get('hs_grenze_c') is not None else P['ohm_grenze_c']   # HEIZSTAB_GRENZE_V1
+    g['warmwasser'] = ('Ohmpilot nimmt %.1f kW' % (R['ohm'][0] / DT_H)) if R['ohm'][0] > 0 else ('WW %.0f C >= %.0f: Ohmpilot aus' % (E['ww_c'], _hsg) if E['ww_c'] >= _hsg else 'kein Rest-Export fuer den Ohmpilot')
     if E.get('ww_ersatz'): g['warmwasser'] = 'WW-Fuehler unlesbar: WW voll angenommen'   # EINGANG_LETZT_V1: nicht 'WW 52 C' behaupten
     _wwh = (out.get('ww') or {}); _wwh = (_wwh.get('holz_um') or _wwh['unter']) if _wwh.get('holz') else None   # WW_WIRKT_V1 (V151): das Warmwasser braucht Holz ab
     if out['holz_ab']:

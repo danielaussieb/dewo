@@ -55,6 +55,7 @@ LERNER = {
     'stromheizung': ('Heizbedarf der Raeume mit elektrischer Heizung', 'alles', 'basis/stromheizung.py'),   # je Geraet, nur mit Leistungsmessung
     'brenndauer': ('Dauer einer Kesselfuellung', 'alles', 'basis/brenndauer.py'),   # nur mit Abgasfuehler oder Zustand des Kessels
     'warmwasser': ('Warmwasserverbrauch', 'alles', 'basis/warmwasser.py'),   # je Geraet, nur mit Leistungsmessung
+    'waermeplaner': ('Bedarf, Puffer und Warmwasser im Waermeplaner', 'alles', 'basis/waermekern.py'),   # Faktoren zu den Angaben, nur im neuen Waermeplaner
     'preis_prognose': ('Boersenpreis hinter dem bekannten Ende', None, 'basis/preis_prognose.py')}
 ENTWEDER = (('haus_kw_k', 'heizbedarf'),)   # modell.py hb_aus(): wo haus_kw_k misst, ist heizbedarf aus
 # modell.py misst sie, der Plan rechnet nicht damit

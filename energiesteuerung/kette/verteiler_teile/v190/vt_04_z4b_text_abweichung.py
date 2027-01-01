@@ -46,7 +46,7 @@ _AKKU_EIGEN = True   # AKKU_EIGEN_V1 (V161). Rueckweg: sed -i 's/^_AKKU_EIGEN = 
 
 def akku_auftrag(ab, jetzt):
     """AKKU_EIGEN_V1 (V161): was die App dem Hausakku fuer das laufende Viertel zuletzt selbst aufgetragen hat (Datei _AB_DATEI, danach stellt ihr Treiber) ->
-    {'grenze_w': W|None, 'netzladen': bool}, oder None (keine gueltige Zeile fuer jetzt). An einem fremden Haus gibt es den Akku-Manager des Referenzstandorts nicht;
+    {'grenze_w': W|None, 'netzladen': bool, 'lade_w': W (nur bei einer Netzladung)}, oder None (keine gueltige Zeile fuer jetzt). An einem fremden Haus gibt es den Akku-Manager des Referenzstandorts nicht;
     ohne dieses Wissen begann jeder Plan, als staende der Akku frei: Halten wechselte an einem Abend elfmal, eine Nachtladung zerfiel in fuenf Stuecke. Es gilt dieselbe
     Frist wie im Treiber (basis/treiber_hausakku.py: hoechstens 30 min alt, 5 min Zukunft, Plan OK). Rein, wirft nie."""
     try:
@@ -56,7 +56,7 @@ def akku_auftrag(ab, jetzt):
         for z in ab['stellwege']['hausakku']['zeilen']:
             if parse_iso(z['ab']).timestamp() <= j < parse_iso(z['bis']).timestamp():   # echte Zeit, nicht Wanduhr (Umstellnacht)
                 zs = z.get('zusatz') or {}; g = zs.get('entladen_max_w')
-                return {'grenze_w': None if g is None else float(g), 'netzladen': zs.get('ladeleistung_w') is not None}
+                return {'grenze_w': None if g is None else float(g), 'netzladen': zs.get('ladeleistung_w') is not None, **({} if zs.get('ladeleistung_w') is None else {'lade_w': zs['ladeleistung_w']})}   # lade_w: LADEN_RUHIG_V1
     except Exception:
         pass
     return None
@@ -85,6 +85,7 @@ def lese_z4b(ha, E):
             b = ha.state(ent('aus.byd_manager_modus')); ba = b.get('attributes') or {}
             z['byd'] = {'modus': str(b['state']), 'drossel_w': ba.get('drossel_w'), 'regler_w': ba.get('regler_w'),
                         'regler_betrieb': str(ba.get('regler_betrieb')), 'lauf': ba.get('lauf'),
+                        'fenster_w': (ba.get('fenster') or {}).get('leistung_w') if isinstance(ba.get('fenster'), dict) else None,   # LADEN_RUHIG_V1: mit welcher Leistung?
                         'fenster_art': (ba.get('fenster') or {}).get('art') if isinstance(ba.get('fenster'), dict) else None}   # NETZLADEN_GLATT_V1: laedt er gerade aus dem Netz?
         except Exception as e:
             z['status'] = ('AUSFALL: byd_manager nicht lesbar (%s)' % e)[:200]
@@ -485,13 +486,22 @@ def _z4b_max_w():
     return max(Z4B_ENTLADE['max_watt'], float(P['akku_entlade_max_kw']) * 1000.0)
 
 
+AKKU_FUER_HAUS = True   # AKKU_FUER_HAUS_V1 (31.12.2026): Rueckweg sed -i 's/^AKKU_FUER_HAUS = True/AKKU_FUER_HAUS = False/' (diese Datei)
+
+
+def akku_nur_haus():
+    """AKKU_FUER_HAUS_V1: Darf die Waermepumpe kein Netz nehmen, wird der Akku auch nicht fuer sie aufgehoben: Sonst kauft der Haushalt nachts Strom, damit sie spaeter laufen kann,
+    und das ist Netzstrom auf einem Umweg. Sie nimmt, was der Haushalt uebrig laesst."""
+    return AKKU_FUER_HAUS and ziel_netz_fuer_wp() == 'nie'
+
+
 def _z4b_defizit(E, out, k):
     """DEFIZIT_AKKU_V1: was der Akku ab Viertel k je Viertel hoechstens tragen kann. Was nie aus ihm kommt, haelt ihn auch nicht: das Auto am Auto-Deckel, der Lauf der Waermepumpe nach ihrer
     eigenen Regel, mehr als seine Leistung (vorher blieb er dafuer stundenlang gesperrt, 0,15 bis 0,20 EUR je Fall). Gilt im bisherigen Weg; die gemeinsame Rechnung (vt_12) begrenzt es ebenso."""
-    R = out['R']; abw = set(out.get('_akku_wp') or ()); aa = auto_am_akku(E); an = R.get('auto_netz') or [0.0] * N; o = []
+    R = out['R']; abw = set(out.get('_akku_wp') or ()); aa = auto_am_akku(E); an = R.get('auto_netz') or [0.0] * N; nh = akku_nur_haus(); o = []
     for i in range(k, N):
         d = R['akku_aus'][i] + R['netz'][i]
-        if i > k: d = R['akku_aus'][i] if R['wp_el'][i] > 1e-9 and i not in abw else max(R['akku_aus'][i], min(d - (0.0 if aa else min(d, an[i])), P['akku_entlade_max_kw'] * DT_H))
+        if i > k: d = (min(R['akku_aus'][i], max(0.0, R['haushalt'][i] + (R['auto'][i] if aa else 0.0) - R['pv'][i])) if nh else R['akku_aus'][i]) if R['wp_el'][i] > 1e-9 and i not in abw else max(R['akku_aus'][i], min(d - (0.0 if aa else min(d, an[i])), P['akku_entlade_max_kw'] * DT_H))
         o.append(d)
     return o
 
@@ -1008,6 +1018,15 @@ def _nl_laeuft(E, out):
         return -20.0 <= alter <= 20.0
     except Exception:
         return False
+
+def _nl_ist_kw(E, out):
+    """LADEN_RUHIG_V1: mit welcher Leistung (kW, Sonne eingeschlossen) die Netzladung gerade laeuft -> float | None (laeuft keine, oder unlesbar). Rein, wirft nie."""
+    try:
+        if not _nl_laeuft(E, out): return None
+        z = E.get('z4b_in') or {}; w = (z.get('eigen') or {}).get('lade_w') if z.get('eigen') else (z.get('byd') or {}).get('fenster_w')
+        w = float(w) / 1000.0; return w if math.isfinite(w) and w > 0 else None
+    except Exception:
+        return None
 
 def _nl_block(E, out, sperre, bloecke):
     """Eine Netzladung nur in den Bloecken, je Block mit gleicher Leistung. -> (R, gewinn). Wirft bei kaputtem Eingang."""

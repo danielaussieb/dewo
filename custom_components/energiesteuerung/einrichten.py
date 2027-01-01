@@ -558,6 +558,48 @@ def planen_setzen(haus, name, st):
     return haus if x.get('app') or x.get('block') else [dict(h, planen=x.get('id') or '') if h['platz'] == 'heizstab' else h for h in haus]
 
 
+def wert_text(_kern, q, w):
+    """BEIM_TEIL_V1, rein: der heutige Wert einer Angabe oder Regel, wie ihr Feld ihn zeigt; None, wenn nichts eingetragen ist."""
+    if w is None:
+        return None
+    t = next((t for x, t in q['wahl'][2] if str(x) == _kern._zahl_text(w) or x == w), None) if q.get('wahl') else None   # noqa: SLF001
+    return t.split(' \u2013 ')[0] if t else ('%s %s' % (_kern._zahl_text(w), (_kern._angabe_teile(q)[1] or q.get('einheit') or '').replace('Grad C', '\u00b0C'))).strip()   # noqa: SLF001
+
+
+async def beim_teil(hass, nutzer, eintrag):
+    """BEIM_TEIL_V1 (01.01.2027): Ziele, Regeln und Einstellungen mit dem, was heute gilt, und dem Teil, zu dem sie gehoeren -> ([{art, name, wert, teil, gruppe}], [Frage des
+    Stromvertrags]) -- dieselben Seiten, die danach aufgehen, damit hier nie etwas steht, was es dort nicht gibt. Wirft nie: ohne die Liste stehen die Punkte wie vorher fuers ganze Haus."""
+    from . import kern as _kern, optionen as _op, teile as _teile
+    W, F = [], []
+    s = None
+    try:
+        s, _r = await beginnen(hass, nutzer, eintrag, 'opt', [], merken=False)
+        f = s.flow
+        if f is None or await f._katalog() is not None:   # noqa: SLF001
+            return [], []
+        for z, frage, werte, vor in f._ziele_felder()[0]:   # noqa: SLF001
+            W.append({'art': 'ziel', 'name': frage, 'wert': next((t.split(' \u2013 ')[0].split(' (')[0] for w, t in werte if w == vor), None), 'teil': _teile.ZIEL_ZU.get(z, _teile.HAUS)})
+        stand = _op.einst_stand(f._st)   # noqa: SLF001
+        for g in _op.einst_gruppen(f._E):   # noqa: SLF001
+            for fort in (False, True):
+                for x in _op.einst_felder(f._E, g, fort, stand, f._weg()):   # noqa: SLF001
+                    e = f._E[x['id']]   # noqa: SLF001
+                    W.append({'art': 'einst', 'name': e['text'], 'wert': None if x['vor'] is None else 'Keine Grenze' if x['id'] == 'netz_max_kw' and not x['vor'] else ('%s %s' % (('%g' % x['vor']).replace('.', ','), e.get('einheit') or '')).strip(), 'teil': _teile.einst_platz(e), 'gruppe': 'einst|' + g, 'fest': not _op.einst_schreibbar(x)})
+        if _op.HAUS_REGELN and (await f.async_step_regeln()).get('type') == 'form':
+            G = f._rg   # noqa: SLF001
+            schon = f._angaben_da(f._an['KAT'], G['antw'])   # noqa: SLF001
+            W += [{'art': 'regel', 'name': q['wahl'][0] if q.get('wahl') else _kern.angabe_name(q).split(' (')[0], 'wert': wert_text(_kern, q, q['gilt']), 'teil': q['platz'], 'folge': q.get('folge') or ''} for q in G['L'] if (q['platz'], q['kennwert']) not in schon]
+            W += [{'art': 'regel', 'name': z['text'], 'wert': _kern.ruhe_text(z['heute']) or 'Keine', 'teil': z['wo'][0]} for z in G['ZF']]
+        if f._an is not None:   # noqa: SLF001
+            F = [{'id': i, 'text': t, 'plaetze': (_teile.FRAGE_ZU[i],)} for i, t in f._teile_wahl(_kern) if i in _teile.FRAGE_ZU]   # noqa: SLF001
+    except Exception:   # noqa: BLE001
+        LOGGER.exception('Einrichtungsseite: Ziele und Regeln je Teil sind gerade nicht zu lesen')
+    finally:
+        if s is not None:
+            _weg(_daten(hass), s)
+    return W, F
+
+
 def _bwwp_offen(st):
     """BWWP_DA_V1 (25.12.2026, zweiter Standort: "die hat er nicht wirklich drin"), rein: die Warmwasser-Waermepumpe soll die App schalten (dann ist sie ein eigenes Geraet), aber
     niemand hat dieses Geraet bisher angelegt."""
@@ -691,14 +733,16 @@ async def _haus(hass, dazu=None):
         for q in Q_:
             if not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH):
                 da_ = (KW.get(q['platz']) or {}).get(q['kennwert']) is not None
-                dazu.setdefault(q['platz'], []).append(da_)
-                k_ = '%s.%s' % (q['platz'], q['kennwert'])   # ANGABE_FEHLT_V1: was die App nur annimmt, sagt der Teil; den Verbrauch misst sie nach ein paar Tagen selbst
+                w_, k_ = (KW.get(q['platz']) or {}).get(q['kennwert']), '%s.%s' % (q['platz'], q['kennwert'])
+                a_ = {'name': q['wahl'][0] if q.get('wahl') else _kern.angabe_name(q).split(' (')[0], 'wert': wert_text(_kern, q, _kern.angabe_heute(q['platz'], q['kennwert'], w_)) or ('keine Grenze' if da_ else None), 'folge': q.get('folge') or ''}   # BEIM_TEIL_V1
+                dazu.setdefault(q['platz'], []).append(a_)
+                # ANGABE_FEHLT_V1: was die App nur annimmt, sagt der Teil; den Verbrauch misst sie nach ein paar Tagen selbst
                 if q['platz'] in H and k_ != 'netz.jahresverbrauch_kwh' and k_ in off_ and da_:
-                    H[q['platz']].setdefault('offen', []).append(_kern.angabe_wert(KAT, q['platz'], q['kennwert'], off_[k_]))
+                    H[q['platz']].setdefault('offen', []).append(_kern.angabe_wert(KAT, q['platz'], q['kennwert'], off_[k_])); a_['fehlt'] = 'offen'
                 elif q['platz'] in H and not da_ and k_ == 'warmwasser.volumen_l':
-                    H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt %d Liter an' % _kern.ww_liter(KW))
+                    H[q['platz']].setdefault('leer', []).append('Gr\u00f6\u00dfe des Speichers, die App nimmt %d Liter an' % _kern.ww_liter(KW)); a_['fehlt'] = 'leer'
                 elif q['platz'] in H and not da_ and k_ != 'netz.jahresverbrauch_kwh' and _kern.angabe_pflicht(q, antw, S['wahl']):
-                    H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text'])
+                    H[q['platz']].setdefault('leer', []).append(q['wahl'][0].rstrip('?') if q.get('wahl') else q['text']); a_['fehlt'] = 'leer'
     if 'pv' in H and _op.OptionenFlow._pv_da(st):   # noqa: SLF001 -- PV_JE_FLAECHE_V1
         H['pv']['pv'] = pv_block(_kern, KAT, st['kennwerte']['pv'], S['wahl'], Z, st.get('pv_schnee'))
         H['pv']['pv']['heute'] = await _pv_heute(hass, st['kennwerte']['pv']) if H['pv']['pv']['quelle'] == 'app' else None
@@ -898,6 +942,7 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     except Exception:   # noqa: BLE001 -- die Geraete und alles andere bleiben erreichbar
         LOGGER.exception('Einrichtungsseite: das Haus ist nicht lesbar')
         haus, fehler, ang = [], 'Der Stand des Hauses ist gerade nicht lesbar.', {}
+    werte, fragen = await beim_teil(hass, nutzer, eintrag) if haus else ([], [])
     schalt = []
     if haus:   # was es hier nicht gibt, steht auch nicht zur Wahl (Nutzer 22.12.2026: was nicht da ist, wird nicht gefragt)
         from . import kern as _kern
@@ -953,7 +998,9 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
     plan = await _op.entwurf_plan(hass, 'Einrichtung') if wartet else None
     KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
     nz = _op.nur_zeigen(k.data) and any(g['art'] in ('an', 'aus') for g in G)
-    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, schalt, await _evcc_lage(hass, k, st), _cfl.ort_da(hass))
+    T, rest, ziele = _teile.zeilen(KAT, haus, G, mehr, plan, pause, nz, lambda e: (hass.states.get(e).state if hass.states.get(e) else None) not in _teile.TOT, ang, fragen + schalt, await _evcc_lage(hass, k, st), _cfl.ort_da(hass), werte)
+    ohne_ = [x['teil'] for x in werte if x['art'] == 'ziel' and not any(x['teil'] == t['id'] for t in T)]   # BEIM_TEIL_V1: fuers ganze Haus nur noch die Ziele, die zu keinem Teil gehoeren
+    mehr = [dict(m, teil=','.join(sorted({_teile.HAUS, *ohne_}))) if m['id'] == 'ziele' and werte else m for m in mehr]
     return {'kurz': True, 'neu': neu, 'haus': haus, 'geraete': G, 'mehr': mehr, 'wartet': wartet, 'fest': st.get('fest') is True, 'fehler': fehler, 'app': bool(k.last_update_success),
             'teile': T, 'ganz': rest, 'ziele_neu': ziele, 'plan': plan, 'startet': st.get('neustart') is True or not st.get('ok'), 'neustart': st.get('neustart') is True,
             'pause': [dict(p, id=sw) for sw, p in pause.items()], 'stand': dict(stand, um=um) if um else None,

@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V61'   # V61 (Paket 77, 01.01.2027): GRIFF_MINUS_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
+VERSION = 'ANLAGE_V62'   # V62 (Paket 78, 01.01.2027): AKKU_ZUERST_V1, SMART_EIN_V1 (aus); aeltere Fassungen: ein/claude/geschichte/anlage.md
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -1668,7 +1668,7 @@ GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Gerae
 GERAET_FASSUNG = 'GERAET_V1'
 _GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen', 'waerme', 'wasser')   # waerme: WAERME_V1 (V43); zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
-_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche', 'einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s', 'programm', 'wecken', 'aktion')   # LEISTUNG_V1: die letzten fuenf nur bei art leistung   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche', 'einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s', 'programm', 'wecken', 'aktion', 'smart_ein')   # LEISTUNG_V1: die letzten fuenf nur bei art leistung   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
 _DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
 BA_STUFEN_MAX = 6
 AKKU_HA = True   # AKKU_HA_V1 (Hausakku ueber HA-Entities): schalten art akku (griffe je Faehigkeit) mit ziel art absicht am Stellweg hausakku. Rueckweg: sed -i 's/^AKKU_HA = True/AKKU_HA = False/' basis/anlage.py (dann ist art akku ein Befund)
@@ -1708,6 +1708,7 @@ _DOMAINS_KNOPF = ('button', 'input_button', 'script')   # V28 FERNSTART_V1: der 
 _FS_STATUS_SCHLUESSEL = ('entity', 'bereit', 'laeuft', 'schlaf', 'nur_wenn')   # FS_PROGRAMM_V1: schlaf (Zustaende, in denen es sich ausgeschaltet hat), nur_wenn (Tuer zu, Fernstart an)
 FS_START_NAMEN = ('home_connect.start_selected_program',)   # START_WEGE_V1: wie treiber_geraet FS_STARTAKTIONEN und geraete_tabelle START_OHNE_NUMMER
 _DOMAINS_START_WAHL = ('select', 'input_select')   # START_WEGE_V1: eine Auswahl, deren option das Geraet startet
+SMART_EIN = False   # SMART_EIN_V1: fragt die Einrichtung, ob die App ein auf SmartStart eingestelltes und dann ausgegangenes Geraet einschalten darf? Scharf zusammen mit treiber_geraet.SMART_EIN; der Eintrag schalten.smart_ein gilt in jedem Fall (ohne den Treiber bewirkt er nichts)
 FS_AKTIONEN_NAMEN = ('miele.set_program',)   # FS_PROGRAMM_V1: wie treiber_geraet FS_AKTIONEN und geraete_tabelle START_AKTIONEN
 _HEX32 = re.compile(r'^[0-9a-f]{32}\Z')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
@@ -2803,6 +2804,15 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f.append('%s: schalten stufen nur bei art betriebsart' % wo)
         if ka != 'leistung' and any(k in sch for k in _LS_SCHLUESSEL):   # LEISTUNG_V1
             f.append('%s: schalten %s nur bei art leistung' % (wo, ', '.join(k for k in _LS_SCHLUESSEL if k in sch)))
+        se_ = sch.get('smart_ein')   # SMART_EIN_V1
+        if 'smart_ein' in sch and ka != 'fernstart':
+            f.append('%s: schalten smart_ein nur mit art fernstart' % wo)
+        elif se_ is not None and not (isinstance(se_, dict) and set(se_) == {'entity'} and _eid_ok(se_['entity']) and se_['entity'].split('.', 1)[0] == 'switch'):
+            f.append('%s: schalten smart_ein -- {entity: switch.*} oder null' % wo)
+        elif se_ is not None and (sch.get('programm') is not None or sch.get('aktion') is not None):
+            f.append('%s: schalten smart_ein nur an einem Geraet, das allein sein Start-Knopf startet' % wo)
+        elif se_ is not None and not any(isinstance(b, dict) and b.get('zustand') == 'off' for b in _d_(sch.get('status')).get('nur_wenn') or []):
+            f.append('%s: schalten smart_ein ohne Tuer in status nur_wenn -- die App saehe nicht, ob jemand die Waesche herausnahm' % wo)
         if ka != 'fernstart' and ('programm' in sch or 'wecken' in sch or 'aktion' in sch):   # FS_PROGRAMM_V1, START_WEGE_V1
             f.append('%s: schalten programm/wecken/aktion nur mit art fernstart' % wo)
         if ka != 'fernstart' and 'status' in sch:   # V28 FERNSTART_V1
@@ -3033,6 +3043,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         zf = su.get('zeitfenster')
         if zf is not None and (not isinstance(zf, list) or not zf or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in p) for p in zf)):
             f.append('%s: schutz zeitfenster -- [["HH:MM", "HH:MM"], ...] oder null' % wo)
+        if 'akku_zuerst' in su and not isinstance(su['akku_zuerst'], bool):   # AKKU_ZUERST_V1: fehlt es, gilt ja
+            f.append('%s: schutz akku_zuerst %r -- true oder false' % (wo, su['akku_zuerst']))
         if not isinstance(su['sperren'], list):
             f.append('%s: schutz sperren -- eine Liste von Bedingungen' % wo)
         else:

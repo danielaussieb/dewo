@@ -428,7 +428,7 @@ class OhmErlaubt(OhmEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         s = self.g.o.sperre
-        return {'temperatur_max': self.g.o.werte.get('tmax_c'), 'temperatur_max_erlaubt': s['alt'][1] / 10.0 if s and s['alt'][0] else None if s else self.g.o.werte.get('tmax_c')}
+        return {'eigenlauf': self.g.o.werte.get('status') in _o.STATUS_EIGEN, 'temperatur_max': self.g.o.werte.get('tmax_c'), 'temperatur_max_erlaubt': s['alt'][1] / 10.0 if s and s['alt'][0] else None if s else self.g.o.werte.get('tmax_c')}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.g.erlaube(True)

@@ -18,6 +18,12 @@ WOHIN = {'pv_zusatzakku': 'zusatzakku', 'aussen': UMFELD, 'heizraum': UMFELD}   
 GERAET_ZU = {'evcc_rahmen': 'auto', 'heizkurve': 'haus', 'd2': 'zusatzakku', 'ladeziel': 'hausakku'}
 MEHR_ZU = {'anlage_prognose': ('pv',), 'anlage_pv': ('pv',), 'anlage_waerme': ('warmwasser', 'puffer'), 'anlage_verbrauch': ('haus',), 'ohmpilot': ('heizstab', 'warmwasser'), 'einst|W\u00e4rmepumpe': ('waermepumpe',),
            'einst|Holz': ('holzkessel',), 'einst|Puffer': ('puffer',), 'einst|Akku': ('hausakku', 'zusatzakku'), 'einst|Netz': ('netz',), 'einst|Haushalt': (GERAETE,)}   # der erste, den es gibt
+# BEIM_TEIL_V1 (01.01.2027, Nutzer suchte die Fuehlerhoehen beim Pufferspeicher und fand sie nicht): jede Angabe, jedes Ziel, jede Regel und jede Einstellung, die zu einem Teil gehoert,
+# steht dort mit Namen und heutigem Wert. Ein neues Ziel gehoert hier hinein; was hier fehlt, gilt fuers ganze Haus (test_beim_teil.py)
+ZIEL_ZU = {'netz_fuer_wp': 'waermepumpe', 'wp_quelle': 'waermepumpe', 'akku_laden': 'hausakku', 'akku_zellart': 'hausakku', 'preis_prognose': 'netz', 'heizkurve_selbst': 'haus'}
+EINST_ZU = {'W\u00e4rmepumpe': 'waermepumpe', 'Holz': 'holzkessel', 'Puffer': 'puffer', 'Akku': 'hausakku', 'Netz': 'netz', 'Haushalt': GERAETE}
+FRAGE_ZU = {'hb.vertrag': 'netz', 'hb.netzentgelt': 'netz'}   # Teile der Einrichtung, die sonst nur unter "Teil hinzufuegen oder aendern" stehen
+HAUS = '*'   # gilt fuers ganze Haus
 REIHE = ('netz', 'pv', 'hausakku', 'zusatzakku', 'auto', 'waermepumpe', 'haus', 'nebengebaeude', 'puffer', 'warmwasser', 'bwwp', 'heizstab', 'holzkessel', 'heizkessel', 'solarthermie')
 # GRUPPEN_V1 (26.12.2026, vom Nutzer am Bild bestaetigt): die Uebersicht zeigt die Teile in aufklappbaren Gruppen. Was hier fehlt, steht unter GERAETE, nie nirgends
 GRUPPE = {**dict.fromkeys(('netz', 'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku'), 'strom'), 'auto': 'auto', UMFELD: 'ganz', GERAETE: GERAETE,
@@ -72,6 +78,12 @@ def _wann(g):
     billig = ge.get('absicht') is False and ge.get('netz_bis_ct') is not None and not isinstance(ge.get('ueberschuss'), dict)
     dazu = [t for k, t in (('akku_bis_pct', 'dem Akku'), ('netz_bis_ct', 'dem Netz')) if ge.get(k) is not None and not (billig and k == 'netz_bis_ct')]
     return (WAS_BILLIG if billig else WAS_SONNE if isinstance(ge.get('ueberschuss'), dict) else WAS_PLAN) + (', in deinen Grenzen auch mit Strom aus ' + ' und '.join(dazu) if dazu else '')
+
+
+def einst_platz(x):
+    """BEIM_TEIL_V1, rein: zu welchem Teil eine Einstellung des Katalogs gehoert -- der eine Teil, ohne den sie nichts bewirkt, sonst der ihrer Gruppe."""
+    n = x.get('nur_mit')
+    return n[0] if isinstance(n, list) and len(n) == 1 else EINST_ZU.get(x.get('gruppe'), HAUS)
 
 
 def was_automatik(sw, block, da):
@@ -159,13 +171,13 @@ def _geraet(g, pause, nur_zeigen):
     return FERTIG, 'eingerichtet', 'Gibt nur Tipps' if g['art'] == 'rat' else 'Wird nur gemessen'
 
 
-def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None, ort=True):
-    """-> ([Teil], [mehr-ids fuers ganze Haus], Zahl der Aenderungen ausserhalb der Teile). Teil: {id, name, zustand, wort, satz, haus [Stelle in haus], geraete [id], mehr [id], angaben [Name], schalten [{id, text}], neu [Satz]}."""
+def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, lebt=lambda e: True, angaben=None, schalten=None, evcc=None, ort=True, werte=None):
+    """-> ([Teil], [mehr-ids fuers ganze Haus], Zahl der Aenderungen ausserhalb der Teile). Teil: {id, name, zustand, wort, satz, haus [Stelle in haus], geraete [id], mehr [id], angaben [{name, wert, ...}], werte [{art, name, wert, teil}], schalten [{id, text}], neu [Satz]}."""
     da, T = {h['platz'] for h in haus}, {}
     nach = lambda p: WOHIN[p] if p in WOHIN and (WOHIN[p] == UMFELD or WOHIN[p] in da) else p
 
     def teil(p, name=None):
-        return T.setdefault(p, {'id': p, 'name': name or NAMEN.get(p) or p, 'haus': [], 'geraete': [], 'mehr': [], 'angaben': [], 'schalten': [], 'neu': []})
+        return T.setdefault(p, {'id': p, 'name': name or NAMEN.get(p) or p, 'haus': [], 'geraete': [], 'mehr': [], 'angaben': [], 'werte': [], 'schalten': [], 'neu': []})
     for i, h in enumerate(haus):
         p = nach(h['platz'])
         teil(p, NAMEN.get(p) or h['name'])['haus'].append(i)
@@ -180,12 +192,16 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
             g_ = (FEHLT, 'Messwert fehlt', 'L\u00e4uft nicht mit PV-\u00dcberschuss, solange \u201e%s\u201c fehlt' % ohne)
         Z[g['id']] = (g, *g_)
     rest = []
+    mehr = beim_teil(mehr, {nach(p) for p in angaben or ()}, [dict(x, da=nach(x['teil']) in T) for x in werte or ()], set(T))
     for m in mehr:
         p = next((x for x in MEHR_ZU.get(m['id'], ()) if x in T), None)
         (T[p]['mehr'] if p else rest).append(m['id'])
     for p, L in (angaben or {}).items():
         if nach(p) in T:
             T[nach(p)]['angaben'] += L
+    for x in werte or ():
+        if nach(x['teil']) in T:
+            T[nach(x['teil'])]['werte'].append(x)
     for x in schalten or ():
         p = next((nach(q) for q in x['plaetze'] if nach(q) in T), None)
         if p:
@@ -209,6 +225,17 @@ def zeilen(KAT, haus, geraete, mehr, plan=None, pause=None, nur_zeigen=False, le
         t.pop('evcc', None)
     L = sorted(T.values(), key=lambda t: (t['id'] in (GERAETE, UMFELD), t['id'] == UMFELD, REIHE.index(t['id']) if t['id'] in REIHE else len(REIHE), t['name'].lower()))
     return L, rest, sum(1 for x in fremd if not x['platz'])   # ein neuer Teil hat noch keine Zeile; dass er wartet, steht oben auf der Karte
+
+
+def beim_teil(mehr, angaben, werte, da):
+    """BEIM_TEIL_V1, rein: was vollstaendig bei seinen Teilen steht, steht nicht noch einmal fuers ganze Haus -> mehr ohne diese Punkte."""
+    L = []
+    for m in mehr:
+        W = [x for x in werte if x['art'] == 'ziel'] if m['id'] == 'ziele' else [x for x in werte if x['art'] == 'einst' and x.get('gruppe') == m['id']]
+        if m['id'] == 'anlage_angaben' and angaben and angaben <= da or W and all(x['da'] for x in W):
+            continue
+        L.append(m)
+    return L
 
 
 def _zustand(t, Z, H, lebt, sonne=False, ort=True):

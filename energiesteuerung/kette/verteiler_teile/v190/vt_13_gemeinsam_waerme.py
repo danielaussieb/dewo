@@ -596,7 +596,7 @@ def gem_waerme_plan(E, out, jetzt=None, stuecke=None, zuege=None):
 def gem_waerme_rufen(E, out):
     """GEMEINSAM_WAERME_V1: der Aufruf in halten_und_laden() -> der Plan mit der Waerme aus einer Rechnung oder out selbst; was dabei herauskam, steht in E['_gem_waerme']. Wirft nie."""
     E.pop('_gem_waerme', None)
-    if not (GEMEINSAM and GEMEINSAM_WAERME) or E.get('_wp_wunsch'): return out   # nachgerechnet wird mit der Waermepumpe von damals (basis/mitapp.py), wie in _gem_suche (vt_14)
+    if not (GEMEINSAM and GEMEINSAM_WAERME) or E.get('_wp_wunsch') or E.get('_waermeplan'): return out   # WAERMEPLANER_V1 (vt_17) hat sie schon geplant; nachgerechnet wird mit der Waermepumpe von damals (basis/mitapp.py), wie in _gem_suche (vt_14)
     p, info = gem_waerme_plan(E, out); E['_gem_waerme'] = info
     return p
 

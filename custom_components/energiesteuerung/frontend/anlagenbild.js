@@ -139,6 +139,7 @@ const TANK_UNTEN_PX = 10;
 const TANK_STUFEN = 8;            // TANK_VERLAUF_V1: Zwischenstufen je Fuehler-Paar
 const GRUPPE_INNEN = 0.25;         // GRUPPE_V1: zusammenlegen nur, wenn der Zeiger so weit (Anteil je Seite) innerhalb des Ziels losgelassen wird
 const GRUPPEN_MAX = 50, GRUPPE_TEILE_MAX = 50;   // GRUPPE_V1: dieselben Grenzen wie gesicht.py gruppen_pruefen
+const HEIL_MS = [0, 5000, 15000, 60000];   // FEHLER_GEHT_V1: Abstand bis zum naechsten ganzen Zeichnen nach einem Fehler; der letzte gilt weiter
 const UHR_MS = 30000;              // Alter-Angaben laufen mit dieser Uhr weiter (ohne Neuzeichnen)
 const HOCH_UNTER_PX = 760;         // eigene Breite darunter: Hochformat (Handy)
 const QUER_JE_STROM_PX = 134;      // ... oder wenn die Strom-Kacheln nebeneinander schmaler wuerden als etwa 118 px
@@ -1445,7 +1446,7 @@ const STIL = `
 .bild > :not(dialog) { --primary-text-color: ${GESTALT.tinte}; --secondary-text-color: #6b7785; --disabled-text-color: #9aa5b1; }
 .bild.hoch { max-width: 600px; padding: 6px 12px 10px; }
 .fehler { padding: 10px 12px; border-left: 6px solid var(--error-color, #c62828); background: ${GESTALT.karte}; color: ${GESTALT.tinte};
-  border-radius: 8px; font-size: 14px; margin: 4px 0; }
+  border-radius: 8px; font-size: 14px; margin: 4px auto 8px; width: calc(100% - 24px); max-width: 1144px; }
 .fehler:empty { display: none; }
 .oben { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; max-width: 1180px; margin: 0 auto 6px; padding: 4px 18px 0; }
 .werkzeug { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-left: auto; font-size: 12px; }
@@ -2204,6 +2205,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._io = null;
     this._sichtHandler = () => this._sicher(() => this._ruhe());
     this._rafId = 0;
+    this._fertig = false;        // FEHLER_GEHT_V1: das Bild ist ganz gebaut
+    this._gestoert = false;      // seit dem letzten ganzen Zeichnen gab es einen Fehler
+    this._heilUm = 0;
+    this._heilMal = 0;
+    this._fehlerZeile = null;
     this._kurveNr = 0;
     this._heuteT = 0;            // HEUTE_V1
     this._heute = null;
@@ -2234,7 +2240,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   // ---- Eigenschaften ----
   set anzeige(a) { this._sicher(() => { this._anzeige = a; this._bauen(); }); }
   get anzeige() { return this._anzeige; }
-  set hass(h) { this._sicher(() => { this._hass = h; if (this._modell && this._pvZusatzIds && !this._bearbeiten && this._pvQuellenSig() !== this._pvQuellen) this._bauen(); else if (this._modell) { raffAnstoss = false; this._aktualisieren(false); if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); } this._werkzeugZeichnen(); this._heuteTakt(); } }); }
+  set hass(h) { this._sicher(() => { this._hass = h; if (this._modell && this._pvZusatzIds && !this._bearbeiten && this._pvQuellenSig() !== this._pvQuellen) this._bauen(); else if (this._modell) { raffAnstoss = false; this._aktualisieren(false); if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); } this._werkzeugZeichnen(); this._heuteTakt(); } }); this._sicher(() => this._heilen()); }
   // STELLJOURNAL_V1: von der Rahmen-Seite (stellt.js); ohne sie kein Abschnitt "Zuletzt gestellt"
   set stellt(s) { this._stellt = s && typeof s.fenster === "function" ? s : null; }
   // EIGENE_KACHEL_V1: von der Rahmen-Seite, vor dem Modell; geprueft hat sie die Integration (kacheln.py)
@@ -2308,7 +2314,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
 
   connectedCallback() {
     this._sicher(() => {
-      if (!this._uhr) this._uhr = window.setInterval(() => this._sicher(() => this._uhrTick()), UHR_MS);
+      if (!this._uhr) this._uhr = window.setInterval(() => { this._sicher(() => this._uhrTick()); this._sicher(() => this._heilen()); }, UHR_MS);
       if (!this._ro && typeof ResizeObserver !== "undefined") {
         this._ro = new ResizeObserver((e) => this._sicher(() => this._groesse(e)));
         this._ro.observe(this);
@@ -2348,9 +2354,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   _sicher(f) {
     try { return f(); } catch (e) {
       try {
-        const z = this.shadowRoot && this.shadowRoot.querySelector(".fehler");
-        const t = "Anlagenbild: Fehler beim Zeichnen \u2013 " + (e && e.message ? e.message : String(e));
-        if (z) setzeText(z, t); else this._zeile(t);
+        if (Date.now() - this._heilUm > 2 * HEIL_MS[HEIL_MS.length - 1]) this._heilMal = 0;   // lange her: ein neuer Fehler
+        this._gestoert = true;
+        const t = "Ein Teil des Bildes lie\u00df sich gerade nicht zeichnen. Die Seite versucht es von selbst noch einmal. (" + (e && e.message ? e.message : String(e)) + ")";
+        if (this._fehlerZeile && this._fehlerZeile.parentNode) setzeText(this._fehlerZeile, t); else this._zeile(t);
         if (window.console) console.warn(VERSION, e);
       } catch (e2) { /* nichts mehr zu tun */ }
       return undefined;
@@ -2362,6 +2369,26 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const z = el("div", "fehler", t);
     z.setAttribute("data-rolle", "fehler");
     root.replaceChildren(s, z);
+    this._fehlerZeile = z;
+  }
+  // FEHLER_GEHT_V1 (01.01.2027, Echtfall): eine Fehlerzeile gilt nur, solange der Fehler da ist. Nach einem Fehler wird mit den naechsten Werten (oder der Uhr)
+  // alles neu gezeichnet -- gelingt es, geht die Zeile; bleibt er, in wachsendem Abstand. War schon das Bauen gescheitert, wird neu gebaut, nie unter einem offenen Fenster.
+  _heilen() {
+    if (!this._gestoert || this._zug || !this._fertig && (this._dlg || this._bearbeiten)) return;
+    if (Date.now() - this._heilUm < HEIL_MS[Math.min(this._heilMal, HEIL_MS.length - 1)]) return;
+    this._heilUm = Date.now();
+    this._heilMal++;
+    if (!this._fertig) { this._bauen(); return; }
+    this._allesNeu();
+    this._wege();
+    this._werkzeugZeichnen();
+    this._heuteTakt();
+    this._gestoert = false;
+    this._fehlerZeile.textContent = this._hinweisText();   // nicht setzeText: dort wird Leeres zum festen Leerzeichen, der rote Kasten bliebe
+  }
+  _hinweisText() {
+    return this._anordnungGrund ? "Gespeicherte Anordnung nicht verwendet: " + this._anordnungGrund + " \u2013 das Bild steht im Standard."
+      : this._eigenGrund ? this._eigenGrund + " \u2013 sie fehlen im Bild, alles andere gilt." : "";   // EIGENE_KACHEL_V1
   }
   _ruhe() {
     const ruhe = !this._sichtbar || document.hidden;
@@ -2380,6 +2407,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   // ---- einmal bauen ----
   _bauen() {
     const root = this.shadowRoot;
+    this._fertig = false;   // FEHLER_GEHT_V1
+    this._gestoert = false;
     this._ansichten = new Map();
     this._eidZu = new Map();
     this._letzte = new Map();
@@ -2486,7 +2515,6 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     fehler.setAttribute("data-rolle", "fehler");
     const svg = svgEl("svg", { "class": "fluesse", "aria-hidden": "true" });
     bild.appendChild(svg);
-    bild.appendChild(fehler);
     const kopf = el("div", "kopf"), strom = el("div", "strom"), waerme = el("div", "waerme");
     kopf.setAttribute("data-bereich", "kopf");
     strom.setAttribute("data-bereich", "strom");
@@ -2563,7 +2591,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     oben.append(this._werkzeug);
     bild.appendChild(this._kpiOrt);   // KPI_STUECK_V1: die KPI-Kacheln sind Stuecke des Bildes
     if (this._kopfZiel) bild.classList.add("oben-leer");
-    root.replaceChildren(stil, oben, bild);
+    this._fehlerZeile = fehler;
+    root.replaceChildren(stil, oben, fehler, bild);   // ueber dem Bild: darin laege die Zeile hinter den Kacheln
     const auch = this._auchBauen(dinge.filter((d) => zeile.has(d.id)));
     if (auch) root.appendChild(auch);
     // verfolgte Entities
@@ -2591,8 +2620,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._hausKpis();
     this._allesNeu();   // Autos und Flaechen bekommen ihre Zeilen erst hier, die Hoehe war vorher gemessen
     this._werkzeugZeichnen();
-    if (this._anordnungGrund) setzeText(fehler, "Gespeicherte Anordnung nicht verwendet: " + this._anordnungGrund + " \u2013 das Bild steht im Standard.");
-    else if (this._eigenGrund) setzeText(fehler, this._eigenGrund + " \u2013 sie fehlen im Bild, alles andere gilt.");   // EIGENE_KACHEL_V1
+    fehler.textContent = this._hinweisText();
+    this._fertig = true;
   }
 
   // SEITE_KOMPAKT_V1: die Zeile unter dem Bild; angetippt steht je Teil da, warum die App es nicht steuert
@@ -3991,7 +4020,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const hw = v.w(def.hf);
     const ok = hw.st === "ok", aus = ok && def.aus ? def.aus(v) : "";
     if (aus) return { st: "ohne", zahl: aus, was: "", wort: "", lc: hw.lc, v: v, ton: "" };
-    return { st: hw.st, was: def.was, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: (ok || istWasser(x) && wwLaedt(v)) && def.wort ? def.wort(v) : ok ? "" : teilSumme((this._hass.states || {})[hw.eid]), lc: ok && def.hf === "soc" ? socSeit(v, hw.lc) : hw.lc, ruht: ok && def.hf === "soc" && akkuRuht(v) && socSeit(v, hw.lc) === hw.lc, v: v,
+    return { st: hw.st, was: def.was, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: (ok || istWasser(x) && wwLaedt(v)) && def.wort ? def.wort(v) : ok ? "" : teilSumme(((this._hass && this._hass.states) || {})[hw.eid]), lc: ok && def.hf === "soc" ? socSeit(v, hw.lc) : hw.lc, ruht: ok && def.hf === "soc" && akkuRuht(v) && socSeit(v, hw.lc) === hw.lc, v: v,
       ton: def.ton ? def.ton(v) : "" };
   }
   // OHNE_MESSWERT_V1: dem Ding fehlt der Messwert fuer die grosse Zahl. "ohne Messwert" heisst: nie zugeordnet. Ein zugeordneter Sensor, der gerade
@@ -5301,7 +5330,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (!def) return null;
     const rolle = (f, von) => {
       const y = von || x, feld = f === "#haupt" ? y.def.hf : f, r = this._pvRolle(y.ding, feld), ids = this._ids(r), ab = this._pvAbzug(y.ding, feld);
-      const eh = r && (r.einheit || (((this._hass.states || {})[ids[0]] || {}).attributes || {}).unit_of_measurement);
+      const eh = r && (r.einheit || ((((this._hass && this._hass.states) || {})[ids[0]] || {}).attributes || {}).unit_of_measurement);
       return ids.length ? { ids: ids, einheit: eh || "", je: aufEinheit(eh, "kW"), leistung: aufEinheit(eh, "kW") !== 1 || eh === "kW", abzug: ab ? ab.eid : null, hoch: ab ? ab.hoch : null, betrag: feld === "el_phasen_w" } : null;
     };
     const reihen = def.reihen.map(([name, f, teil, nacht]) => { const r = rolle(f); return r && r.leistung ? Object.assign(r, { name: name, teil: teil, nacht: !!nacht }) : null; }).filter(Boolean);

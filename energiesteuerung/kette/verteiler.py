@@ -138,9 +138,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V189'   # V189 (01.01.2027, Paket 77, auf V188): Im Urlaub plant niemand Warmwasser oder ein heimkommendes Auto (URLAUB_WASSER_V1, URLAUB_AUTO_V1); steuert niemand den Hausakku, kein Laden aus dem Netz im Plan (NETZLADEN_NIEMAND_V1)
-# V188 (31.12.2026, Paket 76, auf V187): Hat der alte Sensor fuer den Pufferinhalt keinen Wert mehr, gilt der Inhalt aus den gewaehlten Fuehlern (PUFFER_AUS_FUEHLERN_V1); Haeuser ohne diesen Sensor bekommen dieselbe Pruefung; Urlaub: eine von der App geschaltete Warmwasser-Waermepumpe heisst 'bleibt aus'
-# V187 (31.12.2026, Paket 75, auf V186): Der Pufferinhalt kommt aus einem Schichtenbild, das zwischen den Fuehlern weiterrechnet, fuer ein bis fuenf Fuehler in jeder Hoehe (PUFFER_BILD_V1)
+VERSION = 'VERTEILER_V190'   # V190 (01.01.2027, Paket 78, auf V189): Neuer Waermeplaner drei Tage voraus, vt_17 (WAERMEPLANER_V1); Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1); haengende Fuehler an Puffer und Boiler (FUEHLER_STEHT_V1, WW_STEHT_V1)
+# aeltere Fassungen: ein/claude/geschichte/verteiler.md
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 
@@ -161,8 +160,8 @@ Z4_VERSICHERUNG = True
 D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^D2_STANDBY = True/D2_STANDBY = False/' ~/verteiler.py -- Liefer-Viertel ohne Ruheverlust wie V66
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
-_VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v189')
+_VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan', 'vt_17_waermeplaner')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v190')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:
@@ -314,12 +313,14 @@ def main():
         if getattr(ha, 'alter', None): E['eingang_ersatz'] = (' . '.join(_LETZT['ersatz']))[:200]   # AUSSETZER_V1: auch was nach lese_eingaenge kam
         _E0 = plan_sicher_eingang(E) if args.apply else None   # PLAN_SICHER_V1
         plan_uhr(E, _VT_START if not (waerme_weg_an() or {}).get('start_s') else min(_VT_START, waerme_weg_an()['start_s']), _t1)   # PLAN_FRIST_V1; WAERME_WEG_V1: der erste Anlauf zaehlt mit
+        E['_wk'] = waermeplaner_lesen()   # WAERMEPLANER_V1 (vt_17)
         _tp = time.time(); out = optimiere(E, jetzt); _t2 = time.time(); out = halten_und_laden(E, out); _t3 = time.time(); verletz = pruefe(E, out)
         if verletz and _TEILE_FEHL:   # TEIL_FEHLT_V1: ein Schritt scheiterte, und danach stimmt eine Regel nicht -> der Regelplan ohne die Schritte
-            out = plane(E, jetzt); out['opt'] = {'status': 'FEHLER: Teil nicht gerechnet, Regelplan', 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0}; out['halten'] = _teil_halten(); out['netzladen'] = _teil_halten(); verletz = pruefe(E, out)
+            E.pop('_waermeplan', None); out = plane(E, jetzt); out['opt'] = {'status': 'FEHLER: Teil nicht gerechnet, Regelplan', 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0}; out['halten'] = _teil_halten(); out['netzladen'] = _teil_halten(); verletz = pruefe(E, out)
         # V8: Regel + Optimierer (faellt bei Ausnahme auf die Regel); HALTEN_IM_PLAN_V1: danach das Halten in die Reihen
         if E.get('direkt') is not None: teil('direkt_anhebung', lambda: direkt_anhebung(E, out))   # DIREKT_PAAR_V1 (V128): die Anhebung ohne Puffer am fertigen Plan (R bleibt), nur mit dem Paar ohne Puffer
         if args.apply and isinstance(out.get('opt'), dict): out['opt']['mitschnitt'] = teil('mitschnitt', lambda: mitschnitt(E, jetzt, out), 'FEHLER')   # EINGANG_MITSCHNITT_V1, wirft nie
+        if args.apply: teil('waermeplaner', lambda: waermeplaner_schreiben(E.get('_wk')))   # WAERMEPLANER_V1
         if verletz: status = 'FEHLER: %d Regelverletzungen im Plan' % len(verletz)
         zeiten = pruefe_zeiten(E, out)   # ZEITEN_PRUEFEN_V1: der Plan steht, der Status sagt es
         if zeiten: status += ' . Selbstpruefung: ' + zeiten[0]

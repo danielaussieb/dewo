@@ -279,6 +279,12 @@ def _glieder(g, prof=None, fremd=()):
             if not mw or mw.group(1) != 'switch':
                 return [], 'schalten.wecken: kein Schalter'
             W = [{'domain': 'switch', 'dienst': 'turn_on', 'feld': None, 'entity_id': we, 'bereich': None, 'kontakt': None, 'teil': 'wecken'}]
+        if s.get('smart_ein') is not None:   # SMART_EIN_V1: auf SmartStart eingestellt und ausgegangen -- einschalten startet es; nie ausschalten, nie neben einem Programm
+            se = s['smart_ein'].get('entity') if isinstance(s['smart_ein'], dict) else None
+            ms = _EID.match(se) if isinstance(se, str) else None
+            if not ms or ms.group(1) != 'switch' or s.get('programm') is not None or ak is not None:
+                return [], 'schalten.smart_ein: kein Schalter oder neben einem Programm'
+            W.append({'domain': 'switch', 'dienst': 'turn_on', 'feld': None, 'entity_id': se, 'bereich': None, 'kontakt': None, 'teil': 'wecken'})
         KN = [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] if m.group(1) in KNOPF_DIENSTE else []
         if ak is not None:   # START_WEGE_V1: nur bekannte Dienste, genau dieses Geraet, nie zugleich ein Programm
             d = tuple(ak['dienst'].split('.', 1)) if isinstance(ak, dict) and isinstance(ak.get('dienst'), str) else None

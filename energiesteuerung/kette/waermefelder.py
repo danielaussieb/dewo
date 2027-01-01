@@ -1744,7 +1744,7 @@ def selftest():
 
 def selftest_fuehler_tot(chk):
     """WF_FUEHLER_TOT_V1: ein toter Aussen- oder Pufferfuehler wird ersetzt und genannt. Fragt nichts ab."""
-    global ha, aussen_ist, WF_FUEHLER_TOT, _rolle
+    global HOME, ha, aussen_ist, WF_FUEHLER_TOT, _rolle
     chk('WF_FUEHLER_TOT: ein toter Pufferfuehler aus den uebrigen (Mitte: Mittel von oben und unten; oben, unten: die Mitte)', [puffer_ersatz(w_) for w_ in ([60.0, None, 40.0], [None, 50.0, 40.0], [60.0, 50.0, None], [60.0, None, None], [None, None, 40.0], [None] * 3)]
         == [[60.0, 50.0, 40.0], [50.0, 50.0, 40.0], [60.0, 50.0, 50.0], [60.0] * 3, [40.0] * 3, None])
     chk('WF_FUEHLER_TOT: oben tot -> der letzte echte Abstand (62 gegen 35), nach 3 h der halbe, nach 6 h keiner; faellt die Mitte, faellt oben mit',
@@ -1786,6 +1786,15 @@ def selftest_fuehler_tot(chk):
             [round(e_[0][0]) for e_ in erg] == [62, 56, 50, 50, 50] and erg[1][1]['t'] == [62.0, 50.0, 40.0] and abs((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(erg[1][1]['um'])).total_seconds() / 3600.0 - 3.0) < 0.1 and erg[2][1] is None)
         Z.update(o='unavailable', m=None, u='unavailable'); t = _text(puffer_lesen, ['o', 'm', 'u'])
         chk('WF_FUEHLER_TOT: alle tot -> ABBRUCH, nichts erfunden', str(t).startswith('SystemExit ABBRUCH'))
+        import tempfile; alt_h = HOME; erg = []   # FUEHLER_STEHT_V1: was der Verteiler als haengend gemerkt hat, zaehlt nicht, solange es dieselbe Zahl zeigt
+        with tempfile.TemporaryDirectory() as td_:
+            HOME = td_; os.makedirs(os.path.join(td_, 'verteiler')); seit_ = dt.datetime(2027, 1, 1, 6, 30).timestamp()
+            for st_, e_ in (({}, None), ({'u': 40.0}, None), ({'u': 40.0}, {'um': um(0), 't': [60.0, 50.0, 40.0]}), ({'u': 41.0}, None), ({'o': 60.0, 'm': 50.0, 'u': 40.0}, None)):
+                del FUEHLER_TOT[:]; Z.update(o='60', m='50', u='40', plan={'attributes': {'puffer_echt': e_}}); open(os.path.join(td_, 'verteiler', 'puffer_bild.json'), 'w').write(json.dumps({'steht': {k_: [v_, seit_] for k_, v_ in st_.items()}}))
+                t = _text(puffer_lesen, ['o', 'm', 'u']); erg.append((t[:58] if isinstance(t, str) else t[0], list(FUEHLER_TOT)))
+        HOME = alt_h; Z['u'] = 'unavailable'; ein_ = ([60.0, 50.0, 50.0], ['Pufferf\u00fchler unten zeigt seit 01.01. 06:30 immer 40 \u00b0C, obwohl W\u00e4rme abflie\u00dft, er z\u00e4hlt nicht'])
+        chk('FUEHLER_STEHT_V1: einer haengt -> er zaehlt nicht, auch nicht ueber den letzten Plan, und wird genannt; alle -> ABBRUCH; zeigt er etwas anderes, gilt er %s' % erg,
+            erg == [([60.0, 50.0, 40.0], []), ein_, ein_, ([60.0, 50.0, 40.0], []), ('SystemExit ABBRUCH: o meldet immer nur 60 Grad C', [])])
         Z.update(o='60', m='50'); WF_FUEHLER_TOT = False; t = _text(puffer_lesen, ['o', 'm', 'u']); WF_FUEHLER_TOT = True
         chk('WF_FUEHLER_TOT: Schalter aus -> ABBRUCH wie vorher', str(t).startswith('SystemExit ABBRUCH'))
         erg = []
@@ -2484,15 +2493,24 @@ WASSER_AB_C = 1.0   # NULL_AUSSETZER_V1 (28.12.2026): Wasser im Haus hat nie 0 G
 PUFFER_TOT = []   # PUFFER_BILD_V1: welche der drei puffer_lesen zuletzt ersetzt hat
 
 
+def fuehler_haengt(eid, c):
+    """FUEHLER_STEHT_V1 -> seit wann dieser Pufferfuehler auf c haengt (Zeit in s), None: er lebt. Gemerkt hat es der Verteiler (puffer_bild), der die Waermemengen kennt. Wirft nie."""
+    try:
+        with open(os.path.join(HOME, 'verteiler', 'puffer_bild.json')) as fh: return PS.haengt_seit(json.load(fh), eid, c)
+    except Exception: return None
+
+
 def puffer_lesen(eids):
     """WF_FUEHLER_TOT_V1: die drei Pufferfuehler -> (Werte, puffer_echt fuer den Sensor); ein toter wird aus den uebrigen ersetzt und gemeldet, sind alle tot: ABBRUCH (zahl)."""
-    w, fehler = [], None; del PUFFER_TOT[:]
+    w, fehler, haengt = [], None, []; del PUFFER_TOT[:]
     for e in eids:
         try:
             v = zahl(e)
-            w.append(v if WASSER_AB_C <= v < 120.0 else None)   # NULL_AUSSETZER_V1
+            still = fuehler_haengt(e, v)   # FUEHLER_STEHT_V1
+            if still is not None: haengt.append((('oben', 'Mitte', 'unten')[len(w)], v, still))
+            w.append(v if WASSER_AB_C <= v < 120.0 and still is None else None)   # NULL_AUSSETZER_V1
             if w[-1] is None:
-                fehler = fehler or SystemExit('ABBRUCH: %s meldet %.0f Grad C' % (e, v))
+                fehler = fehler or SystemExit('ABBRUCH: %s meldet %s%.0f Grad C' % (e, 'immer nur ' if still is not None else '', v))
         except (SystemExit, ValueError, TypeError) as x:
             fehler = fehler or x; w.append(None)
     heiss = not basis_norm.unten_echt(w[2], w[:2])   # FUEHLER_ECHT_V1
@@ -2503,11 +2521,13 @@ def puffer_lesen(eids):
     if fehler is None:
         alt_ = max([HA_ALTER.get('/api/states/' + e, 0) for e in eids])   # AUSSETZER_V1: gemessen wurde der Abstand mit dem aeltesten der drei
         return w, {'um': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=alt_)).isoformat(timespec='seconds'), 't': w}
-    echt, h = puffer_echt_lesen() if WF_FUEHLER_TOT else (None, None)
+    echt, h = puffer_echt_lesen() if WF_FUEHLER_TOT and not haengt else (None, None)   # FUEHLER_STEHT_V1: der letzte Abstand enthielte die haengende Zahl
     r = puffer_ersatz(w, echt and echt['t'], h)
     if r is None or not WF_FUEHLER_TOT:
         raise fehler if isinstance(fehler, SystemExit) else SystemExit('ABBRUCH: Pufferfuehler unlesbar (%s)' % str(fehler)[:80])
-    tot = [n for n, v in zip(('oben', 'Mitte', 'unten'), w) if v is None and not (heiss and n == 'unten')]
+    for n, v, seit in haengt:
+        fuehler_tot('Pufferf\u00fchler %s zeigt seit %s immer %.0f \u00b0C, obwohl W\u00e4rme abflie\u00dft, er z\u00e4hlt nicht' % (n, dt.datetime.fromtimestamp(seit).strftime('%d.%m. %H:%M'), v))
+    tot = [n for n, v in zip(('oben', 'Mitte', 'unten'), w) if v is None and not (heiss and n == 'unten') and n not in [x[0] for x in haengt]]
     if tot:
         fuehler_tot('Pufferf\u00fchler %s liefert nichts, es gelten die \u00fcbrigen' % ' und '.join(tot))
     return [round(x, 1) for x in r], echt
@@ -2532,7 +2552,7 @@ def puffer_fuehler(p_t, tot=()):
                 try:
                     v = zahl(z['puffer.%s_c' % n])
                     ob = [t for m, t in nb.items() if PS.HOEHE[m] < PS.HOEHE[n]]; un = [t for m, t in nb.items() if PS.HOEHE[m] > PS.HOEHE[n]]
-                    if not WASSER_AB_C <= v < 120.0: continue
+                    if not WASSER_AB_C <= v < 120.0 or fuehler_haengt(z['puffer.%s_c' % n], v) is not None: continue
                     if basis_norm.unten_echt(v, ob) and basis_norm.unten_echt(max(un, default=None), [v]): eid[n], wert[n] = z['puffer.%s_c' % n], v
                     else: fuehler_tot('Einer der Pufferf\u00fchler misst wohl falsch: Der weitere F\u00fchler zwischen %s zeigt %.0f \u00b0C, das passt nicht zu den anderen. Er z\u00e4hlt nicht mit' % ('oben und Mitte' if n == 'oben_mitte' else 'Mitte und unten', v))
                 except (SystemExit, ValueError, TypeError): pass

@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V36'   # V36 (Paket 77, 01.01.2027): STECKER_AUS_V1, HAND_ENDE_V2, SMART_STEHT_V1, FUEHLER_REGT_V1, URLAUB_STILL_V1, SPERR_WARTET_V1; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
+FASSUNG = 'TREIBER_GERAET_V37'   # V37 (Paket 78, 01.01.2027): AKKU_ZUERST_V1, SMART_EIN_V1 (aus); aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -274,7 +274,9 @@ SMART_PROGRAMM = True   # SMART_PROGRAMM_V1 (27.12.2026, Geschirrspueler): auch 
 SMART_WEG_S = 180.0   # SMART_PROGRAMM_V1: so lange steht es statt dessen zum Fernstart bereit, dann hat der Mensch sich umentschieden
 SMART_WIEDER_S = 480.0       # SMART_PROGRAMM_V1: so lange nach dem Knopf wartet die Reserve (27.12.2026 gemessen: es lief sofort, Home Assistant meldete den Lauf erst 130 s nach dem Druck); unter FS_ANLAUF_S, danach folgt nie mehr ein Befehl
 SMART_STEHT = True   # SMART_STEHT_V1 (31.12.2026, Waschtrockner): Miele meldete nach dem Start am Geraet weiter 'programmed' statt 'waiting_to_start', der Start-Knopf blieb gesperrt. Ob schon Start gedrueckt ist, sieht die App dann nicht: sie sagt nur, was sie weiss. Rueckweg: False
+SMART_EIN_WARTE_S, SMART_EIN_LUECKE_S = 300.0, 1200.0   # SMART_EIN_V1: laesst es sich so lange nach dem Ausgehen nicht einschalten, sagt es die App; in einer so langen Luecke kann es ungesehen gelaufen sein
 SMART_STEHT_AUS_S, SMART_STEHT_MERK_S, SMART_STEHT_LUECKE_S = 480.0, 86400.0, 150.0   # so lange unveraendert gewaehlt und dann aus: es hat sich selbst ausgeschaltet (Miele nach 9 bis 15 min ohne Start), kein Mensch, der es sich anders ueberlegt; so lange steht die Meldung
+SMART_EIN = False   # SMART_EIN_V1 (01.01.2027, Waschtrockner): auf SmartStart eingestellt, nie 'waiting_to_start' gemeldet und dann aus -- die App schaltet es zur besten Zeit ueber den Hersteller ein (schalten.smart_ein), dann laeuft das gewaehlte Programm an. Bis der Versuch am Geraet gelungen ist: aus. Scharf: hier und in anlage.py auf True
 FS_SMART = 'waiting_to_start'              # SMARTSTART_V1: so heisst der Status, solange es wartet
 MELDET_ALT_S = 24 * 3600.0                 # so lange gilt, was es vor dem Ausschalten meldete
 LAUF_KWH, LAUF_LUECKE_S, LAUF_MERK = (0.02, 12.0), 600.0, 40   # LAUF_MERKEN_V1: glaubhafter Verbrauch eines Laufs, laengste Luecke, so viele Laeufe
@@ -1017,6 +1019,192 @@ def freigabe_nur(g):   # HEIZSTAB_FREIGABE_V1 (Paket 67): ein Heizstab, den der 
     return (g or {}).get('vorlage') == 'heizstab_freigabe' and normal_an(g)
 
 
+AKKU_ZUERST = True   # AKKU_ZUERST_V1 (Paket 79, 01.01.2027): ein Wechselrichter gab dem Heizstab Strom, den der Hausakku haette nehmen koennen, und sogar aus dem Akku (1,76 kWh bei 75 %). Die App nahm an,
+# er bediene den Akku von selbst zuerst; jetzt misst sie es. Rueckweg: sed -i 's/^AKKU_ZUERST = True/AKKU_ZUERST = False/' basis/treiber_geraet.py
+AZ_GRUND = 'der Akku kommt zuerst'
+AZ_FENSTER_S, AZ_WH, AZ_ANTEIL, AZ_MIN_N = 900.0, 100.0, 0.5, 5   # gesperrt wird erst, wenn er in 15 min mindestens 100 Wh und die Haelfte seines Stroms dem Akku nahm: eine Wolke ist kuerzer
+AZ_LAEUFT_W, AZ_RUHT_W, AZ_EXPORT_W, AZ_KURZ_S = 300.0, 100.0, 300.0, 300.0   # so viel Einspeisung 5 min lang: dann ist wirklich etwas uebrig
+AZ_PLATZ_PCT, AZ_VOLL_PCT = 90.0, 95.0
+AZ_MAX_S, AZ_PROBE_S, AZ_PLATZ_AUS_S, AZ_LUECKE_S = 3 * 3600.0, 600.0, 4 * 3600.0, 900.0
+AZ_STRENG_S, AZ_RUHIG_S, AZ_TRAEGT, AZ_VORFALL_S = 3600.0, 1800.0, 0.8, 12 * 3600.0   # nahm er binnen einer Stunde nach der Freigabe wieder Akkustrom, muss die Einspeisung ihn beim naechsten Mal fast ganz tragen, sonst pendelt es
+AZ_MIN_C, AZ_LUFT_K, AZ_WW_MIN = 45.0, 3.0, 180.0   # darunter geht warmes Wasser vor (Mindesttemperatur der Einrichtung, sonst 45); ein laenger stummer Fuehler gilt nicht
+
+
+def _az_messung(g, werte, t, R, aus):
+    """AKKU_ZUERST_V1 -> {w, netz, ent, lade, soc, ww} oder None: ohne eigene Strommessung, Netz und jede Akku-Entladung weiss die App nicht, woher der Strom kommt, und sperrt nie.
+    aus = der Schalter ist aus: dann ist eine Messung, die mit ihm ausgeht, 0 W. lade None = nicht von jedem Akku bekannt."""
+    m = (g.get('leistung') or {}).get('messung')
+    M = [x for x in (m if isinstance(m, list) else [m]) if x]
+    if not M or not R.get('netz_w') or not R.get('akku_entlade_w') or R.get('akku_fehlt'):
+        return None
+    W = [_watt(werte, x) for x in M]
+    W = [0.0 if x is None and aus else x for x in W]
+    netz = _watt(werte, R['netz_w'])
+    E = [(R['akku_entlade_w'], R.get('akku_faktor'))] + [(e_, f_) for e_, f_, _n in R.get('akku_weitere') or []]
+    A = [_watt(werte, e_) for e_, _f in E]
+    if None in W or None in A or netz is None:
+        return None
+    A = [a_ * (-1.0 if f_ == -1 else 1.0) for a_, (_e, f_) in zip(A, E)]
+    w = max(0.0, sum(W))
+    if w >= AZ_LAEUFT_W and not all(_gemeldet(werte, x, t, 15) for x in M) or any(a_ > AZ_RUHT_W and not _gemeldet(werte, e_, t, 15) for a_, (e_, _f) in zip(A, E)) or not _gemeldet(werte, R['netz_w'], t, 15):
+        return None
+    LA = [(R['akku_lade_w'], R.get('akku_lade_faktor'))] + [(e_, 1) for e_ in R.get('akku_lade_weitere') or []] if R.get('akku_lade_w') and not R.get('akku_lade_unklar') else []
+    V = [_watt(werte, e_) for e_, _f in LA]
+    lade = None if not V or None in V or any(abs(v) > AZ_RUHT_W and not _gemeldet(werte, e_, t, 15) for v, (e_, _f) in zip(V, LA)) else \
+        sum(max(0.0, v * (-1.0 if f_ == -1 else 1.0)) for v, (_e, f_) in zip(V, LA)) + sum(max(0.0, -a_) for a_ in A[1:])
+    C = [x for x in (_zahl(_roh(werte, e_)) for e_ in R.get('ww_c') or [] if _gemeldet(werte, e_, t, AZ_WW_MIN)) if x is not None and 5.0 <= x <= 110.0]
+    soc = _zahl(_roh(werte, R['akku_soc'])) if R.get('akku_soc') and _gemeldet(werte, R['akku_soc'], t, AZ_WW_MIN) else None
+    return {'w': w, 'netz': netz * (-1.0 if R.get('netz_faktor') == -1 else 1.0), 'ent': sum(max(0.0, a_) for a_ in A), 'lade': lade, 'soc': soc, 'ww': max(C) if C else None}
+
+
+def akku_zuerst(g, werte, zn, t, umfeld, teile):
+    """AKKU_ZUERST_V1 -> Grund der Sperre oder None (er darf). Nimmt der Heizstab, den ein anderer regelt, seinen Strom aus dem Akku, oder heizt er mit der Sonne, waehrend der Akku Platz hat und kaum laedt?
+    Reiner Netzbezug zaehlt nicht: das kann ein gewollter Lauf des Geraets sein (Legionellen, Mindesttemperatur). Frei wird er, sobald genug eingespeist wird, der Akku voll ist oder die Sonne trotz Sperre
+    nicht nimmt, sofort bei zu kaltem Wasser, spaetestens nach 3 h. Gezaehlt wird erst, wenn der Schalter wirklich aus ist. Ohne Wassertemperatur nur ein Hinweis."""
+    if not AKKU_ZUERST or (g.get('schutz') or {}).get('akku_zuerst') is False:
+        zn.pop('g_akku_zuerst', None)
+        teile.pop('akku_zuerst', None)
+        return None
+    R = (umfeld or {}).get('rollen') if isinstance((umfeld or {}).get('rollen'), dict) else {}
+    K = (g.get('schalten') or {}).get('kontakte') or []
+    Z = [_z(werte, k.get('entity')) or {} for k in K]
+    aus = bool(Z) and all(z_.get('state') == 'off' for z_ in Z)
+    M = _az_messung(g, werte, t, R, aus)
+    S = dict(zn['g_akku_zuerst']) if isinstance(zn.get('g_akku_zuerst'), dict) else {}
+    S['tage'] = [x for x in S.get('tage') if isinstance(x, str)] if isinstance(S.get('tage'), list) else []
+    for k, hoch in (('bis', AZ_MAX_S), ('seit', 0.0), ('aus', 0.0), ('ok', 0.0), ('frei', 0.0), ('zt', 0.0), ('platz_aus', AZ_PLATZ_AUS_S)):   # unlesbar oder die Uhr sprang zurueck
+        if k in S and (_zahl(S[k]) is None or _zahl(S[k]) > t + hoch + 60.0):
+            S.pop(k)
+        elif k in S:
+            S[k] = _zahl(S[k])
+
+    def zaehle(wann):   # binnen zwoelf Stunden ist es derselbe Vorfall, auch ueber Mitternacht
+        tag = dt.datetime.fromtimestamp(wann).strftime('%Y-%m-%d')
+        if tag not in S['tage'] and not ('zt' in S and 0 <= wann - S['zt'] < AZ_VORFALL_S):
+            S['tage'], S['zt'] = (S['tage'] + [tag])[-7:], wann
+
+    def frei():
+        for k in ('bis', 'seit', 'art', 'aus', 'w', 'lade0'):
+            S.pop(k, None)
+        S['L'] = []
+
+    def fertig(grund=None):
+        if len(S) > 1 or S['tage']:
+            zn['g_akku_zuerst'] = S
+        else:
+            zn.pop('g_akku_zuerst', None)
+        if S['tage'] or grund:
+            teile['akku_zuerst'] = {'sperrt': bool(grund), 'tage': S['tage']}
+        return grund
+    if not (S.get('bis') and S.get('seit')) and (S.get('bis') or S.get('seit')):
+        frei()
+    eigen = any((z_.get('attributes') or {}).get('eigenlauf') is True for z_ in Z)   # Boost, Legionellenschutz, Mindesttemperatur am Geraet: gewollt
+    KZ = zn.get('g_kontakte') if isinstance(zn.get('g_kontakte'), dict) else {}
+    hand = any(isinstance(KZ.get(k.get('id')), dict) and KZ[k.get('id')].get('hand_seit') for k in K)   # von Hand eingeschaltet: gewollt
+    if eigen or hand:
+        if S.get('bis') or S.get('L'):
+            frei()
+        return fertig()
+    if M is None:   # eine kurze Luecke der Messung schaltet nicht
+        if S.get('bis') and t < S['bis'] and t - (S.get('ok') or 0.0) <= AZ_LUECKE_S:
+            return fertig(AZ_GRUND)
+        if S.get('bis') or S.get('L'):
+            frei()
+        return fertig()
+    L = [p for p in (S.get('L') if isinstance(S.get('L'), list) else []) if isinstance(p, list) and len(p) == 7 and all(_zahl(x) is not None for x in p) and t - AZ_FENSTER_S < p[0] <= t]
+    dt_h = min(120.0, max(0.0, t - L[-1][0]) if L else 60.0) / 3600.0
+    platz = M['soc'] is not None and M['soc'] < AZ_PLATZ_PCT and not t < (S.get('platz_aus') or 0.0)
+    nimmt = min(M['w'], max(0.0, M['ent'] + min(0.0, M['netz']))) if M['w'] >= AZ_LAEUFT_W else 0.0   # was der Akku ins Netz gibt, nimmt nicht der Heizstab
+    vor = bool(M['w'] >= AZ_LAEUFT_W and platz and M['lade'] is not None and M['lade'] < AZ_ANTEIL * M['w'] and M['ent'] < AZ_RUHT_W and -AZ_EXPORT_W < M['netz'] < AZ_RUHT_W)   # mit Sonne, und der Akku bekommt weniger als halb so viel
+    L.append([t, M['w'] * dt_h, (M['w'] if vor else nimmt) * dt_h, M['netz'], M['ent'], M['lade'] or 0.0, M['w']])
+    S['L'], S['ok'] = [[round(x, 2) for x in p] for p in L], t
+    if M['ww'] is not None:
+        S['ww'] = [t, M['ww']]
+    elif S.get('bis') and isinstance(S.get('ww'), list) and len(S['ww']) == 2 and None not in (_zahl(S['ww'][0]), _zahl(S['ww'][1])) and 0 <= t - S['ww'][0] <= AZ_LUECKE_S:   # auch dem Wasserfuehler schadet eine kurze Luecke nicht
+        M['ww'] = S['ww'][1]
+    mind = R.get('ww_min_c') if _zahl(R.get('ww_min_c')) is not None else AZ_MIN_C
+
+    def mittel(i, sek):   # (Zahl der Messungen, Mittel) der letzten sek Sekunden, seit der Schalter aus ist
+        P = [p[i] for p in L if p[0] > max(S['aus'] if 'aus' in S else t, t - sek)]
+        return len(P), sum(P) / len(P) if P else 0.0
+    if S.get('bis'):
+        if not aus:
+            S.pop('aus', None)
+        elif 'aus' not in S:
+            S['aus'] = t
+        n, netz = mittel(3, AZ_KURZ_S)
+        ent, streng = mittel(4, AZ_KURZ_S)[1], _zahl(S.get('streng')) or 0
+        ruhig = 'aus' in S and t - S['aus'] >= AZ_RUHIG_S * streng   # jedes Mal laenger
+        n10, netz10 = mittel(3, AZ_PROBE_S)
+        ent10, lade10 = mittel(4, AZ_PROBE_S)[1], mittel(5, AZ_PROBE_S)[1]
+        sonne = n10 >= 9 and ent10 < AZ_RUHT_W and netz10 < AZ_RUHT_W   # zehn Minuten aus, und Akku und Netz geben nichts: die Sonne reicht noch
+        mehr = (_zahl(S.get('lade0')) or 0.0) + max(AZ_RUHT_W, 0.25 * (_zahl(S.get('w')) or 0.0))   # so viel laedt er, wenn die Sperre ihm hilft
+        if S.get('art') == 'platz':
+            nutzlos = sonne and lade10 < mehr
+        else:   # laedt er auch nicht, regelt der Wechselrichter ab; ist das Laden nicht bekannt, nach einer halben Stunde ein Versuch
+            nutzlos = sonne and netz10 > -AZ_EXPORT_W and ruhig and lade10 < AZ_RUHT_W and (M['lade'] is not None or t - S['aus'] >= AZ_RUHIG_S)
+        export = n >= 4 and -netz >= (max(AZ_EXPORT_W, AZ_TRAEGT * (_zahl(S.get('w')) or 0.0)) if streng else AZ_EXPORT_W)
+        voll = n >= 4 and (M['soc'] or 0.0) >= AZ_VOLL_PCT and ent < AZ_RUHT_W and ruhig
+        if not (t >= S['bis'] or M['ww'] is None or M['ww'] < mind or export or voll or nutzlos):
+            return fertig(AZ_GRUND)
+        if S.get('art') == 'platz':
+            if nutzlos or export and (M['soc'] or 0.0) < AZ_VOLL_PCT and mittel(5, AZ_KURZ_S)[1] < mehr:   # der Akku nimmt auch ohne den Heizstab nicht mehr (kalt, Ladeziel, am Anschlag): kein Fehler des Reglers
+                S['platz_aus'] = t + AZ_PLATZ_AUS_S
+            elif 'aus' in S and t - S['aus'] >= AZ_PROBE_S or export or voll:   # erst jetzt ist belegt, dass der Heizstab ihm die Sonne nahm
+                zaehle(S['seit'])
+        frei()
+        S['frei'] = t
+        return fertig()
+    if S.get('frei') and t - S['frei'] > AZ_STRENG_S:
+        for k in ('frei', 'streng'):
+            S.pop(k, None)
+    L = S['L']
+    heiz, weg = sum(p[1] for p in L), sum(p[2] for p in L)
+    if len(L) >= AZ_MIN_N and weg >= AZ_WH and weg >= AZ_ANTEIL * heiz:
+        art = 'platz' if vor else 'akku'
+        sperrt = M['ww'] is not None and M['ww'] >= mind + AZ_LUFT_K
+        if art == 'akku':   # ob der Akku mehr genommen haette, zeigt erst die Sperre
+            zaehle(t)
+        if sperrt:
+            an = [p for p in L if p[6] >= AZ_LAEUFT_W] or L
+            S.update(art=art, seit=t, bis=t + AZ_MAX_S, w=round(sum(p[6] for p in an) / len(an), 1), lade0=round(sum(p[5] for p in an) / len(an), 1))
+            if S.get('frei'):
+                S['streng'] = min(6, int(_zahl(S.get('streng')) or 0) + 1)
+            return fertig(AZ_GRUND)
+    return fertig()
+
+
+def az_rollen(anlage_mod=None):   # AKKU_ZUERST_V1 -> was akku_zuerst misst, je Rolle die Entity; {} ohne Hausakku oder Netzzaehler. Wirft nie.
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+
+        def e(r):
+            try:
+                x = anlage_mod.ent(r)
+                return x if isinstance(x, str) and '.' in x else None
+            except Exception:
+                return None
+        R = dict(akku_rollen(anlage_mod), akku_soc=e('akku.soc'), akku_lade_w=e('akku.lade_w'), netz_w=e('netz.w'), ww_c=[x for x in (e('ww.unten_c'), e('ww.oben_c')) if x])
+        for k, r in (('akku_lade_faktor', 'akku.lade_w'), ('netz_faktor', 'netz.w')):
+            R[k] = anlage_mod.faktor(r) if e(r) else 1
+        for d in anlage_mod.dinge('stromspeicher'):   # ein weiterer Akku mit netto_w sagt auch das Laden, einer mit entlade_w nur mit lade_w daneben
+            r = d.get('rollen') or {}
+            if d.get('platz') in ('auto', 'hausakku') or not (isinstance(r.get('entlade_w'), str) and '.' in r['entlade_w']):
+                continue
+            if isinstance(r.get('lade_w'), str) and '.' in r['lade_w']:
+                R.setdefault('akku_lade_weitere', []).append(r['lade_w'])
+            else:
+                R['akku_lade_unklar'] = True
+        try:
+            R['ww_min_c'] = anlage_mod.kennwert('warmwasser', 'min_c')
+        except Exception:
+            R['ww_min_c'] = None
+        return R
+    except Exception:
+        return {}
+
+
 def _boiler(g, werte, wort, az, zn, ids, t, teile):
     """WARMWASSER_PLAN_V1: der Schalter vor einem Elektroboiler -> (Kontakte an, Grund). Gesperrt wird nur mit frischer Temperatur und nur, solange das Wasser waermer ist, als es mit dem
     eigenen Regler je wuerde (basis/warmwasser.py untergrenze). Darunter heizt er bis eigen_c, ohne auf den Plan zu warten. Aendert zn."""
@@ -1253,6 +1441,9 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
     f = _ueberschuss(g, ue, werte, t, zn, umfeld, teile) if isinstance(ue, dict) else None   # B7: der Minutenwert laeuft immer mit
     P = _verweise(g, werte, t)
     teile['an'] = an
+    az_t = (zn.get('g_akku_zuerst') if isinstance(zn.get('g_akku_zuerst'), dict) else {}).get('tage') if freigabe_nur(g) and AKKU_ZUERST and sz.get('akku_zuerst') is not False else None
+    if isinstance(az_t, list) and az_t:   # AKKU_ZUERST_V1: die Tage stehen im Kanal, was immer der Plan gerade sagt, sonst kaeme und ginge die Meldung
+        teile['akku_zuerst'] = {'sperrt': False, 'tage': list(az_t)}
     _regung(g, werte, zn, t, an)   # FUEHLER_REGT_V1: jede Minute, was immer der Plan gerade sagt
     mx_tag = tagesmenge(g, werte, t)   # TAGESMENGE_V1: gezaehlt wird jede Minute, auch wenn jemand von Hand einschaltet
     selbst = isinstance((g.get('woraus') or {}).get('budget'), dict) and g['woraus']['budget'].get('heute_kwh') is None   # BUDGET_SELBST_V1: ohne eigenen Tageszaehler zaehlt der Treiber mit (Messung, sonst Leistung mal Laufzeit)
@@ -1395,7 +1586,8 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
     elif art == 'absicht' and waerme_bauart(g) == 'speicher':   # STROMHEIZUNG_V1: aus kam oben; sonst laedt er, gern nennt nur den Grund
         return ende(ids, 'Speicherheizung laedt nach Plan' if wort in ('gern', 'vorladen') else 'Speicherheizung bleibt an')
     elif freigabe_nur(g):   # HEIZSTAB_FREIGABE_V1: aus kam oben; wie viel er nimmt, regelt der Wechselrichter
-        return ende(ids, 'darf heizen, der Wechselrichter regelt')
+        az_ = akku_zuerst(g, werte, zn, t, umfeld, teile)   # AKKU_ZUERST_V1
+        return ende([] if az_ else ids, 'gesperrt: %s' % az_ if az_ else 'darf heizen, der Wechselrichter regelt')
     elif art in ('ueberschuss', None) or (FRIST and art == 'frist') or art == 'absicht' and wasser_block(g) is not None:   # FRIST_V1 (Verteiler V147): die Aufgabe mit Frist folgt dem Wort des Plans (gern an, aus aus)
         if immer:
             quelle = 'noetig'
@@ -1849,8 +2041,72 @@ def fs_smart_steht(g, werte, E, zn, t, angemeldet, tut):   # SMART_STEHT_V1: Sma
         return (None, None) if M is not None and not M.get('aus') and 0 <= t - M['letzt'] <= SMART_STEHT_LUECKE_S else weg()   # beim Ausschalten fallen Startzeit, Programm oder SmartGrid vor dem Status weg
     if M is None or M.get('aus') or M.get('prog') != p or abs(M['start'] - a) > SMART_NEU_S:   # verglichen mit dem letzten Lauf: eine Startzeit, die mit der Uhr mitlaeuft, ist dieselbe Wahl
         M = {'seit': t, 'prog': p}
-    zn['g_smart_steht'] = dict(M, start=a, letzt=t)
+    e, r = _t(_state(werte, E['ende'])) if E.get('ende') else None, meldet_werte(E, werte).get('restzeit')
+    e = e if e is not None and e > a else a + r * 60.0 if r else M.get('ende') if abs((_zahl(M.get('start')) or 0.0) - a) <= SMART_NEU_S else None   # SMART_EIN_V1: im Aus meldet es nichts mehr
+    zn['g_smart_steht'] = dict(M, start=a, letzt=t, **({'ende': e} if e is not None else {}))
     return a, None
+
+
+def fs_ein_entity(g):   # SMART_EIN_V1: der Schalter des Herstellers, mit dem die App ein ausgegangenes Geraet startet, oder None
+    e = (g.get('schalten') or {}).get('smart_ein')
+    return e.get('entity') if SMART_EIN and SMART_STEHT and SMARTSTART and isinstance(e, dict) and not fs_programm(g) else None
+
+
+def fs_smart_ein(g, werte, zn, t, aus, aktiv, dauer, angemeldet=False):   # SMART_EIN_V1: es ging aus, ohne je auf SmartStart zu warten, und behielt seine Wahl -> Merker {aus, start, ende, prog, geht, bot} oder None. gesehen: zuletzt lesbar aus
+    # g_smart_ein: entsteht aus g_smart_steht (dort steht, woran 'von selbst ausgegangen' haengt) und lebt, solange es aus ist. um = eingeschaltet: je Beladung genau einmal, frei erst nach einem gesehenen Lauf, offener Tuer oder FS_MERKER_S.
+    N = zn.get('g_smart_ein')
+    if not isinstance(N, dict) or any(_zahl(N.get(k)) is None for k in ('aus', 'start', 'ende')):
+        N = None
+    def weg():
+        if zn.get('g_smart_ein') is not None:
+            zn['g_smart_ein'] = None   # nicht entfernen: der Treiber uebernimmt nur, was dasteht
+        return None
+    S = (g.get('schalten') or {}).get('status')
+    if not fs_ein_entity(g) or not isinstance(S, dict):
+        return weg()
+    W, M = zn.get('g_ein_wahl'), zn.get('g_smart_steht')   # {start, prog, seit, nein}: die letzte Wahl am Geraet; nein = nicht starten. Ueberlebt die Tuer, endet mit Lauf, Ausgehen, anderer Wahl
+    W = W if isinstance(W, dict) and _zahl(W.get('start')) is not None else None
+    if isinstance(M, dict) and _zahl(M.get('start')) is not None and not M.get('aus'):
+        gl_ = bool(W and W.get('prog') == M.get('prog') and abs(W['start'] - M['start']) <= SMART_NEU_S)
+        W = {'start': M['start'], 'prog': M.get('prog'), 'seit': (_zahl(W.get('seit')) if gl_ else None) or t, 'nein': bool(gl_ and W.get('nein') and not angemeldet)}
+    if aktiv:
+        W = None
+    if W is not None or zn.get('g_ein_wahl') is not None:
+        zn['g_ein_wahl'] = W
+    auf = any(_fs_tuer(werte, b) and str(_state(werte, b.get('entity'))).lower() not in TOT + ('none', str(b.get('zustand')).lower()) for b in S.get('nur_wenn') or [])
+    if auf and zn.get('g_smart_steht') is not None:
+        zn['g_smart_steht'] = None
+    if aktiv or auf:   # gelaufen, oder jemand war an der Waesche: auch was vor dem Ausgehen gewaehlt war, gilt nicht mehr
+        return weg()
+    if N and N.get('um') is not None:
+        return None if 0 <= t - (_zahl(N['um']) or 0.0) < FS_MERKER_S else weg()
+    st = str(_state(werte, S.get('entity')))
+    if st.lower() in TOT + ('none', 'not_connected'):
+        return dict(N, geht=False) if N else None
+    if st not in FS_AUS and st not in [str(x) for x in S.get('schlaf') or []]:   # jemand hat es eingeschaltet
+        return weg()
+    if N:
+        lc_ = _t((_z(werte, S.get('entity')) or {}).get('last_changed'))
+        if t - (_zahl(N.get('gesehen')) or N['aus']) >= SMART_EIN_LUECKE_S and lc_ is not None and lc_ > N['aus'] + LUECKE_S:   # App oder Miele lange weg, und es war nicht durchgehend aus: vielleicht ist die Waesche fertig
+            return weg()
+        N['gesehen'] = t
+    if N is None:
+        M, nein = zn.get('g_smart_steht'), bool(W and W.get('nein') and not angemeldet)
+        if isinstance(M, dict) and nein:
+            zn['g_smart_steht'] = None   # einen Lauf lang steht das Nein noch da, damit auch die Nachricht ausbleibt
+            return None
+        if W is not None:
+            zn['g_ein_wahl'] = None
+        if aus is None or not isinstance(M, dict) or _zahl(M.get('start')) is None:
+            return None
+        e = _zahl(M.get('ende'))
+        N = {'aus': aus, 'start': M['start'], 'ende': e if e is not None and e > M['start'] else M['start'] + dauer * 60.0, 'prog': M.get('prog'), 'gesehen': t}
+        zn['g_smart_ein'], zn['g_smart_steht'] = N, None
+    if t >= N['start']:   # seine eigene Startzeit ist vorbei: nie hinterher
+        return weg()
+    geht = str(_state(werte, fs_ein_entity(g))).lower() == 'off' and fs_nebenbei(g, werte, True) is None   # 'off' heisst bei Miele auch: es laesst sich gerade einschalten; sonst ist der Schalter nicht verfuegbar
+    N['bot'] = bool(N.get('bot') or geht)
+    return dict(N, geht=geht)
 
 
 def _fs_tuer(werte, b):   # ist diese Bedingung die Tuer?
@@ -2359,7 +2615,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     w = None if (not ml or any(x is None for x in mw)) else sum(mw)
     fw = verweis(z.get('fertig_w', EINMAL_FERTIG_W), werte, t, fm, wo='ziel.fertig_w')
     fmin = verweis(z.get('fertig_min', EINMAL_FERTIG_MIN), werte, t, fm, wo='ziel.fertig_min')
-    bereit, fs_text, smart, smart_bis = False, None, None, None
+    bereit, fs_text, smart, smart_bis, ein, N_ = False, None, None, None, False, None
     g0 = g
     if fs:
         g = fs_smart_sicht(g, werte, (umfeld or {}).get('meldet'), zn, anm, M, t)   # SMART_PROGRAMM_V1
@@ -2402,7 +2658,19 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             elif schlaeft and fehlt and anm is not None:
                 fs_text = fehlt
         teile['fernstart'] = {'aktiv': aktiv, 'bereit': bereit, 'lage': fs_text}
-        smart_bis, sf_ = fs_smart_steht(g0, werte, (umfeld or {}).get('meldet'), zn, t, anm is not None, aktiv or bereit)   # SMART_STEHT_V1
+        an_ein = anm is not None and fs_ein_entity(g0) and not (F_.get('seit') == anm.get('seit') and F_.get('druecke'))   # SMART_EIN_V1: der Mensch stellt es noch einmal neu ein, waehrend es schon eingeplant ist
+        smart_bis, sf_ = fs_smart_steht(g0, werte, (umfeld or {}).get('meldet'), zn, t, anm is not None and not an_ein, aktiv or bereit)   # SMART_STEHT_V1
+        dv_ = z.get('dauer_min', EINMAL_DAUER_MIN)
+        N_ = fs_smart_ein(g0, werte, zn, t, sf_, aktiv, _zahl(dv_.get('vorgabe') if isinstance(dv_, dict) else dv_) or EINMAL_DAUER_MIN, anm is not None and (M or {}).get('phase') != 'fertig')   # SMART_EIN_V1
+        if fs_ein_entity(g0) and (zn.get('g_ein_wahl') or {}).get('nein'):   # abgemeldet, solange es noch an war
+            sf_ = None
+        if N_:
+            ruhe_, ein = False, N_['geht']   # es wartet auf uns: sonst gaelte 'Nicht starten' nicht
+            sf_ = N_['aus'] if t - N_['aus'] >= SMART_EIN_WARTE_S and (not ein and not N_.get('bot') or (zn.get('g_erkennen') or {}).get('grund') == 'keine Anmeldung') else None   # nie angeboten, oder der Motor meldete es nicht an
+            fs_text = 'ausgeschaltet, wird zum Start eingeschaltet' if ein else 'ausgeschaltet, laesst sich gerade nicht einschalten'
+            if ein:
+                bereit, smart = True, {'start': N_['start'], 'ende': N_['ende']}
+            teile['fernstart'].update(bereit=bereit, lage=fs_text, ein=ein)
         if sf_ is not None:
             teile['smart_aus'] = _iso_lokal(sf_)
         if smart:   # SMARTSTART_V1: Leser Motor (Frist der Anmeldung)
@@ -2413,19 +2681,27 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             teile['fernstart'].update(programm=prog, nummer=fs_nummer(g, prog), schlaeft=schlaeft, dauer_min=fs_dauer(g, zn, prog))
         if MELDET:   # GERAET_MELDET_V1, LAUF_MERKEN_V1
             jetzt_ = meldet_werte((umfeld or {}).get('meldet'), werte)
-            steht_ = smart is not None or sst in [str(x) for x in ((sch.get('status') or {}).get('bereit') or FS_BEREIT)]
+            steht_ = (smart is not None and not ein) or sst in [str(x) for x in ((sch.get('status') or {}).get('bereit') or FS_BEREIT)]
             meldet_merken(zn, jetzt_, t, steht_ and (not fs_programm(g) or not prog or jetzt_.get('programm') == prog), bool(fs_programm(g) and (zn.get('g_programm') or {}).get('geweckt')))   # wieder eingeschaltet zeigt es sein Standardprogramm: gemerkt bleibt, was gewaehlt war
             vor_ = meldet_gilt(zn, jetzt_.get('programm'), t)
             if (umfeld or {}).get('meldet') or zn.get('g_messung'):
                 lauf_merken(zn, t, aktiv, sst in FS_ENDE, w, vor_ or {k: v for k, v in jetzt_.items() if k != 'restzeit'}, sst != 'None' and sst.lower() not in TOT)
-            was_ = {} if aktiv or not (bereit or fs_programm(g) and prog) else meldet_gilt(zn, prog if fs_programm(g) else jetzt_.get('programm'), t)
+            was_ = {} if aktiv or not (bereit or fs_programm(g) and prog) else meldet_gilt(zn, prog if fs_programm(g) else N_.get('prog') if ein else jetzt_.get('programm'), t)
             if was_:
                 d_, k_ = lauf_erwartet(zn, was_)
                 teile['fernstart'].update(programm=was_.get('programm'), kwh=k_, **({'dauer_min': d_, 'dauer_von': 'geraet'} if d_ is not None else {}))
     erk = bool(ERKENNEN and not fs and z.get('start_erkennen') is True)
 
+    def kein_ein():   # SMART_EIN_V1: diese Waesche startet die App nicht mehr, ob das Geraet schon aus ist oder noch ausgeht; eine neue Wahl am Geraet ist eine neue
+        if isinstance(zn.get('g_smart_ein'), dict) and zn['g_smart_ein'].get('um') is None:
+            zn['g_smart_ein'] = None
+        if isinstance(zn.get('g_ein_wahl'), dict):
+            zn['g_ein_wahl'] = dict(zn['g_ein_wahl'], nein=True)
+
     def ende(on_ids, grund):
         soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
+        if fs and M is not None and M.get('phase') == 'fertig' and (zn.get('g_verpasst') or {}).get('t') == t and fs_ein_entity(g0):
+            kein_ein()   # SMART_EIN_V1: die Frist ist verpasst, dieselbe Waesche wird nicht noch einmal angemeldet
         if MELDET and erk:   # LAENGE_V1
             le_ = laenge_erwartet(zn)
             if le_:
@@ -2509,6 +2785,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             return ende([], zu_gr)
     if anm is None:   # ohne Anmeldung: Normalzustand (an) -- das Geraet laeuft wie ohne Steuerung
         war = (M is not None and M.get('phase') != 'fertig') or bool(fs and knopf_geraet and zn.get('g_nachlauf'))   # NACH_LAUF_V2: steht es nach dem Lauf noch startbereit da (Samsung, LG: 'stop' mit Fernstart an), ist das keine neue Waesche
+        if fs and war and fs_ein_entity(g0) and isinstance(zn.get('g_ein_wahl'), dict) and (luecke_ or (_zahl(zn['g_ein_wahl'].get('seit')) or 0.0) < t):   # erst in diesem Lauf gewaehlt: die alte Anmeldung galt einer anderen Waesche
+            kein_ein()   # Nicht starten, solange es noch an war
         zn.pop('g_einmal', None)
         M = None
         if fs or erk:
@@ -2522,7 +2800,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     if M is None or M.get('seit') != anm.get('seit'):   # eine neue Anmeldung beginnt von vorn
         M = zn['g_einmal'] = {'seit': anm.get('seit'), 'phase': 'wartet', 'wartet_seit': t, 'popup_k': (M or {}).get('popup_k')}
     if smart:   # SMARTSTART_V1
-        M['selbst'] = smart['start'] if smart['start'] is not None else M.get('selbst')
+        M['selbst'] = None if ein else smart['start'] if smart['start'] is not None else M.get('selbst')   # SMART_EIN_V1: gemessen 01.01.2027, ausgegangen startet es nicht von selbst
         re_ = _t(anm.get('smart') or anm.get('smart_war'))   # mit welchem Ende der Motor rechnet; nichts genannt: nichts zu vergleichen
         if re_ is None or smart['ende'] is None or abs(smart['ende'] - SMART_RAND_S - re_) < SMART_NEU_S:
             M['smart_neu'] = None
@@ -2536,7 +2814,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         popup_k = M.get('popup_k')
     PG = fs and fs_programm(g)
     dr_ = [x for x in F_.get('druecke') or [] if isinstance(x, (int, float))] if fs and F_.get('seit') == M.get('seit') else []   # schon gesendete Starts dieser Anmeldung
-    if dr_ and g is g0 and not F_.get('test') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:   # FS_ECHT_V1: selbst gesendet, und es lief
+    if dr_ and g is g0 and not F_.get('test') and not F_.get('ein') and any(an.values()) and 0 <= t - dr_[-1] <= FS_ANLAUF_S:   # FS_ECHT_V1: selbst gesendet, und es lief
         zn['g_echt'] = {'um': dr_[-1], 'marke': fs_echt_marke(g)}
     if PG:   # FS_PROGRAMM_V1: g_start {um, seit, lief} = der letzte Start, unabhaengig von der Anmeldung (sie kann ausfallen oder sich aendern)
         S_ = dict(zn['g_start']) if isinstance(zn.get('g_start'), dict) else None
@@ -2568,7 +2846,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             zn['g_verpasst'] = {'t': t, 'text': 'bis %s nicht gestartet, Geraet war nicht startbereit' % _hhmm(alt_)}
     if fs and M.get('phase') == 'wartet':   # KNOPF_WARTET_V1
         ub_ = _zahl(M.get('unbereit_ab'))
-        if bereit or any(an.values()):
+        if bereit or any(an.values()) or (an_ein and smart_bis is not None):   # SMART_EIN_V1: eben neu eingestellt
             if smart and ub_ is not None:
                 M['smart_ab'] = t   # SMARTSTART_V1: eben wieder eingestellt: BEDENKZEIT_V1 beginnt neu
             M['unbereit_ab'] = None
@@ -2603,6 +2881,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     fest_ = bool(anm.get('fertig_bis') or anm.get('von') == 'popup' or popup_k)   # START_ZEITEN_V1: eine Zeit nur fuer diesen Lauf ('jetzt starten', Popup) geht vor, wenn sie mit den Startzeiten nicht zu halten ist
     sp_ = start_spaet(z, frist, _t(M['seit']) or t)
     frist = frist if sp_ is None else sp_
+    if ein:   # SMART_EIN_V1: nach seiner eigenen Startzeit schaltet die App nichts mehr ein, also auch bei abweichender Laufdauer davor
+        frist = min(frist, N_['start'] - SMART_RAND_S)
     M['spaet'] = frist if (FRIST_LUECKE and not anm.get('fertig_bis') and anm.get('von') != 'popup' and not popup_k and not dr_ and _zahl(M.get('unbereit_ab')) is None
                            and not (fs and len(F_.get('geweckt') or []) >= FS_WECKE)) else None   # FRIST_LUECKE_V1: nur die Frist je Tageszeit rueckt weiter, und nur, solange noch nichts gesendet ist
     if M.get('frist_ab') != anm.get('frist_ab'):   # die Frist ist weitergerueckt: der alte Plan zaehlt nicht mehr
@@ -2685,6 +2965,9 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
             if t - dr_[-1] >= FS_ANLAUF_S:   # vielleicht lief es laengst: nie ein zweites Mal wecken oder starten
                 return dict(ende([], 'Start um %s gesendet, kein Lauf gesehen -- bitte am Geraet nachsehen (%s)' % (_hhmm(dr_[-1]), fs_text)), fehler=True)
             return ende([], 'Start gesendet um %s -- wartet auf den Anlauf (%s)' % (_hhmm(dr_[-1]), fs_text))
+        if fs and F_.get('ein') and not F_.get('knopf') and dr_ and smart and not ak and not M.get('ueber') and not luecke_:   # SMART_EIN_V1: eingeschaltet wartet es jetzt doch auf SmartStart -> einmal sein Start-Knopf
+            M.pop('ruhte', None)
+            return ende(ids, 'eingeschaltet, wartet auf SmartStart')
         if fs and not PG and dr_ and not ak and not M.get('ueber'):   # NACH_LAUF_V2: gesendet, kein Lauf gesehen -- vielleicht lief er in einer Luecke
             if not bereit or luecke_ or t - dr_[0] >= FS_ANLAUF_S:
                 M['luecke'] = True   # ab jetzt nie ein zweiter Druck
@@ -3419,6 +3702,7 @@ def entities_des_geraets(g, umfeld=None):
         if isinstance(e_, str) and '.' in e_:
             E.add(e_)
     E.update(x_[0] for x_ in ((umfeld or {}).get('rollen') or {}).get('akku_weitere') or [])   # AKKUS_ALLE_V1
+    E.update(x_ for n_ in ('ww_c', 'akku_lade_weitere') for x_ in ((umfeld or {}).get('rollen') or {}).get(n_) or [])   # AKKU_ZUERST_V1
     for g2 in (umfeld or {}).get('geraete') or []:
         if isinstance(g2, dict) and g2.get('id') != g.get('id'):
             walk({'leistung': g2.get('leistung')})
@@ -5364,7 +5648,13 @@ class FernstartTeil(GeraetTeil):
                 return False
             self._diff = [((self.g.get('schalten') or {})['wecken']['entity'], 'druck', 'wecken')]
             return True
-        einmal = bool(F.get('test') or (fs_programm(self.g) and not L.get('smart_weg')) or fs_aktion(self.g)) or str(self._knopf()).split('.', 1)[0] not in ('button', 'input_button')   # eine traege Cloud liefe sonst zweimal
+        einmal = bool(F.get('test') or F.get('ein') or L.get('ein') or (fs_programm(self.g) and not L.get('smart_weg')) or fs_aktion(self.g)) or str(self._knopf()).split('.', 1)[0] not in ('button', 'input_button')   # eine traege Cloud liefe sonst zweimal
+        if F.get('ein') and dr and L.get('smart') and not L.get('ein') and not F.get('knopf'):   # SMART_EIN_V1: meldet es nach drei Minuten immer noch, dass es wartet, ist das kein Nachhinken
+            if t - dr[-1] < FS_WIEDER_S or t >= (_t(L['smart'].get('start')) or math.inf):
+                E['grund'] = '%s; eingeschaltet um %s' % (E['grund'], _hhmm(dr[-1]))
+                return False
+            self._diff = [(self._knopf(), 'druck', 'start')]
+            return True
         if dr and t - dr[-1] < (FS_ANLAUF_S if einmal else SMART_WIEDER_S if L.get('smart_weg') else FS_WIEDER_S):
             E['grund'] = '%s; gedrueckt um %s -- wartet auf den Anlauf' % (E['grund'], _hhmm(dr[-1]))
             return False
@@ -5375,7 +5665,7 @@ class FernstartTeil(GeraetTeil):
             E['grund'] = 'Fernstart %d-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten' % len(dr)
             E['fehler'] = True
             return False
-        self._diff = [(self._knopf(), 'druck', 'start')]
+        self._diff = [(fs_ein_entity(self.g), 'druck', 'wecken') if L.get('ein') else (self._knopf(), 'druck', 'start')]
         return True
 
     def schreiben(self, soll, ist, zustand):
@@ -5405,19 +5695,31 @@ class FernstartTeil(GeraetTeil):
                 a = 'ohne Bestaetigung: %s' % str(x)[:40]
             return {'ok': True, 'gesendet': [{'dienst': '%s.turn_on' % w.split('.', 1)[0], 'daten': {'entity_id': w}, 'antwort': str(a or '')[:60]}]}
         dom, dn, daten, f_ = fs_befehl(g_, L.get('nummer'))
+        if L.get('ein'):   # SMART_EIN_V1: das Einschalten ist der Start
+            dom, dn, daten, f_ = 'switch', 'turn_on', {'entity_id': fs_ein_entity(self.g)}, None
         if f_:
             return {'ok': False, 'fehler': f_, 'gesendet': gesendet}
         self._frist()
         self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst
-        vor_ = {k: copy.deepcopy(zustand.get(k)) for k in ('g_fernstart', 'g_start', 'g_nachlauf')}   # NICHT_GESENDET_V1
+        vor_ = {k: copy.deepcopy(zustand.get(k)) for k in ('g_fernstart', 'g_start', 'g_nachlauf') + (('g_smart_ein',) if L.get('ein') else ())}   # NICHT_GESENDET_V1
         F = zustand.setdefault('g_fernstart', {'seit': (zustand.get('g_einmal') or {}).get('seit'), 'druecke': []})
         if not P:
             zustand['g_nachlauf'] = True   # NACH_LAUF_V2
         if P:
             zustand['g_start'] = {'um': self.uhr(), 'seit': (zustand.get('g_einmal') or {}).get('seit'), 'lief': False}
+        if F.get('ein'):
+            F['knopf'] = True
+        if L.get('ein'):
+            F['ein'] = True
+            zustand['g_smart_ein'] = dict(zustand.get('g_smart_ein') or {}, um=self.uhr())
         F.setdefault('druecke', []).append(self.uhr())   # vor dem Senden gemerkt: ein Absturz danach drueckt nie doppelt
         self.speichern()
-        a = self._senden(zustand, vor_, dom, dn, daten)
+        try:
+            a = self._senden(zustand, vor_, dom, dn, daten)
+        except OSError as x:   # wie WECK_ANTWORT_V1: eine Fehlermeldung heisst nicht, dass es aus blieb; das sieht der naechste Lauf
+            if not L.get('ein') or fs_nicht_gesendet(x):
+                raise
+            a = 'ohne Bestaetigung: %s' % str(x)[:40]
         gesendet.append({'dienst': '%s.%s' % (dom, dn), 'daten': daten, 'antwort': str(a or '')[:60]})
         return {'ok': True, 'gesendet': gesendet}
 
@@ -7054,6 +7356,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     if bezug_zaehlt(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')):   # BEZUG_V1
         dev.umfeld['rollen'] = dict(dev.umfeld.get('rollen') or {}, **akku_rollen(anlage_mod))
         dev.umfeld['ruht'] = ruhende(geraete or [], g, ordner, t.timestamp())   # TAGESMENGE_V1, RUHT_V1
+    if freigabe_nur(g):   # AKKU_ZUERST_V1
+        dev.umfeld['rollen'] = dict(dev.umfeld.get('rollen') or {}, **az_rollen(anlage_mod))
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
     if pm:   # PROBE_V1: eine kaputte/fremde probe.json einmal je Lauf im Kanal
         erg['meldungen'].append('PROBE: %s' % pm)

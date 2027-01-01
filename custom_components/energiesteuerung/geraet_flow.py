@@ -291,7 +291,7 @@ START_WORTE = ('start', 'starten', 'programm starten', 'start program', 'program
 _REGEL = re.compile(r'\s*ab\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s+bis\s+([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*Uhr)?\s*$', re.I)
 
 
-APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'messung_kw': True, 'start_zeiten': True, 'wasser': True, 'elektroheizung': True, 'im_betrieb': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
+APP_KANN = {'fertig_regeln': True, 'fs_programm': True, 'smart_ein': False, 'messung_kw': True, 'start_zeiten': True, 'wasser': True, 'elektroheizung': True, 'im_betrieb': True, 'akku_zuerst': True}   # KANN_V1: was die laufende App tut (GET standort: kann); die Integration kann neuer sein als sie. Beim Oeffnen gelesen (_vorlagen)
 
 
 def app_kann_lesen(st):
@@ -1252,6 +1252,8 @@ PROG_OHNE_JA = 'Ohne Programme weiter \u2013 die App dr\u00fcckt nur auf Start, 
 PROG_WIE = ('Du w\u00e4hlst dein Programm wie gewohnt am Ger\u00e4t. Die App merkt es sich und startet es zur besten Zeit. Schaltet sich das Ger\u00e4t bis dahin aus, ist die Wahl dort verloren. '
             'Deshalb darf die App es zum Start wieder einschalten.')
 PROG_STUMM_NOCH = 'Das Ger\u00e4t nennt seine Programme noch immer nicht. Nach dem Einschalten dauert es manchmal eine Minute. Du kannst auch ohne Programme weitermachen und es sp\u00e4ter nachholen.'
+PROG_EIN = ('Stellst du das Ger\u00e4t auf SmartStart, schaltet es sich manchmal aus, bevor die App es starten kann. Programm und Einstellungen beh\u00e4lt es. '
+            'Die App kann es dann zur besten Zeit einschalten, und es l\u00e4uft los.')   # SMART_EIN_V1
 PROG_STUMM = 'Das Ger\u00e4t nennt seine Programme gerade nicht. Schalte es bitte kurz ein und sieh dann noch einmal nach.'
 
 
@@ -1768,11 +1770,14 @@ def _f_rang(g):
     return _f_zahl('rang', 'Reihenfolge unter den Ger\u00e4ten (kleiner kommt zuerst)', g.get('rang'), lo=0, hi=999, ganz=True)
 
 
+H_AKKU_ZUERST = 'Sperren, wenn der Heizstab dem Hausakku den Strom wegnimmt (ausschalten, wenn er selbst gegen Legionellen heizt)'   # AKKU_ZUERST_V1
+
+
 def felder_schutz(g, V):
     vs = _vs(g, V)
     s, sv = _d(g.get('schutz')), _d(vs.get('schutz'))
-    if freigabe_nur(vs):
-        return []
+    if freigabe_nur(vs):   # AKKU_ZUERST_V1
+        return [{'id': 'akku_zuerst', 'k': H_AKKU_ZUERST, 'art': 'bool', 'vor': s.get('akku_zuerst') is not False, 'pflicht': False}] if APP_KANN['akku_zuerst'] and _d(g.get('leistung')).get('messung') else []
     if nur_geplant(vs):   # GEPLANT_FRAGEN_V1; GERAET_KURZ_V1: was die Regel nicht traegt, sondern nur verfeinert
         z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
         return (_felder_einmal(z, zv, ('fertig_w', 'fertig_min')) if MODI else []) + ([] if _popup_da(z) else _felder_popup(z)) + _felder_start(z) + [_f_rang(g)] \
@@ -2297,6 +2302,10 @@ def nimm_schutz(g, V, W, F):
     g = _kopie(g)
     vs = _vs(g, V)
     if freigabe_nur(vs):
+        if 'akku_zuerst' in W:   # AKKU_ZUERST_V1: ja ist die Vorgabe und steht nicht im Geraet
+            g['schutz'].pop('akku_zuerst', None)
+            if W['akku_zuerst'] is False:
+                g['schutz']['akku_zuerst'] = False
         return g, F
     s, sv = g['schutz'], _d(vs.get('schutz'))
     if _wasser_neu(g, V):   # WARMWASSER_PLAN_V1
@@ -2688,12 +2697,22 @@ class AssistentMixin:
             return None
         return _prog.teile(self.hass, _d((_l(sch.get('kontakte')) or [None])[0]).get('entity'))
 
+    def _prog_seite(self):   # SMART_EIN_V1: dieselbe Seite fragt auch am Waschgeraet, ob die App es einschalten darf
+        t = self._fs()
+        return _prog.moeglich(t) or APP_KANN['smart_ein'] and _prog.ein_moeglich(t)
+
     async def async_step_programm(self, user_input=None):
         """PROGRAMM_FRAGE_V1: der Mensch waehlt sein Programm am Geraet, die App merkt es sich und startet es. Gefragt wird nur, was sie dafuer nicht wissen kann: womit das Geraet
         nach dem Einschalten von selbst dasteht (das ist keine Wahl), und ob sie es einschalten darf."""
         t, fehler = self._fs(), {}
-        if not _prog.moeglich(t):
+        if not self._prog_seite():
             return await self._weiter('programm')
+        if not _prog.moeglich(t):   # SMART_EIN_V1
+            sch = _prog.ergaenzen(self._g['schalten'], t)
+            if user_input is not None:
+                self._g = dict(self._g, schalten=dict(sch, smart_ein={'entity': t['strom']} if user_input.get(PROG_WECKEN) else None))
+                return await self._weiter('programm')
+            return self.async_show_form(step_id='programm', data_schema=vol.Schema({vol.Required(PROG_WECKEN, default=sch.get('smart_ein', True) is not None): selector.BooleanSelector()}), errors={}, description_placeholders={'wie': PROG_EIN})
         sch = _prog.ergaenzen(self._g['schalten'], t)   # PROGRAMM_NACH_V1: Tuer und Fernstart gehoeren zum Programm, auch wenn die Seite davor nie abgeschickt wurde
         P = _d(sch.get('programm'))
         if self._nummern is None or self._nummern[0] != t['geraet'] or not self._nummern[1]:
@@ -2769,7 +2788,7 @@ class AssistentMixin:
     def _schritte(self):
         """die Schritte mit Feldern; beim Aendern ohne user (die Art des Geraets bleibt)."""
         L = [s for s in SCHRITTE if not (self._aendern and s == 'user') and self._felder(s)]
-        return [x for s in L for x in ((s, 'programm') if s == 'schalten' and _prog.moeglich(self._fs()) else (s,))]
+        return [x for s in L for x in ((s, 'programm') if s == 'schalten' and self._prog_seite() else (s,))]
 
     async def _schritt(self, sid, user_input, eingabe=None, befund=None):
         """eingabe: das Formular kommt mit neuen Feldern noch einmal; was schon eingetragen ist, bleibt stehen. befund: {id: Fehler}, der erst beim \u00dcbernehmen auffiel."""
@@ -2988,9 +3007,9 @@ class AssistentMixin:
     async def _weiter(self, sid):
         """die naechste Seite. GERAET_KURZ_V1: neu ist nur, was noch nicht dran war; die Feineinstellungen und beim Aendern alles nur, wenn dort etwas fehlt."""
         self._dran = (self._dran or set()) | {sid}
-        if sid == 'schalten' and _prog.moeglich(self._fs()) and ('programm' not in self._dran or not _d(self._g['schalten']).get('programm')):   # PROGRAMM_FRAGE_V1
+        if sid == 'schalten' and self._prog_seite() and ('programm' not in self._dran or _prog.moeglich(self._fs()) and not _d(self._g['schalten']).get('programm')):   # PROGRAMM_FRAGE_V1
             return await self.async_step_programm()
-        if sid == 'user' and self._aendern and _prog.fehlt(_d(self._g).get('schalten'), self._fs()):   # PROGRAMM_NACH_V1: vor der Programmfrage eingerichtet -- beim Aendern kommt sie von selbst
+        if sid == 'user' and self._aendern and (_prog.fehlt(_d(self._g).get('schalten'), self._fs()) or not _prog.moeglich(self._fs()) and self._prog_seite() and 'smart_ein' not in _d(_d(self._g).get('schalten'))):   # PROGRAMM_NACH_V1: vor der Programmfrage eingerichtet -- beim Aendern kommt sie von selbst
             return await self.async_step_programm()
         sid = 'schalten' if sid == 'programm' else sid
         for s in SCHRITTE if KURZ else SCHRITTE[SCHRITTE.index(sid) + 1:]:

@@ -2827,7 +2827,7 @@ def puffer_ohne_vorlage(ha, wpl, stand, jetzt, gelesen):
     liest sie selbst, wenn der Waermeplan steht. Sonst gilt dieselbe Pruefung wie bei einer Vorlage ohne Wert: zu alt oder zu viele Fuehler tot -> kein Inhalt, nie ein kalter Puffer als voll.
     gelesen = puffer_fuehler_jetzt(): dieselbe Lesung, mit der danach das Bild rechnet (ein zweites Lesen koennte anders ausgehen)."""
     if PUFFER_AUS_FUEHLERN:
-        F, live = gelesen; alt = None if stand is None else (jetzt - stand).total_seconds() / 60.0
+        F, live = gelesen[:2]; alt = None if stand is None else (jetzt - stand).total_seconds() / 60.0
         if not (PUFFER_BILD and F and (live or alt is not None and -BILD_ALT_MIN <= alt <= BILD_ALT_MIN)): return puffer_aus_plan(ha, wpl, stand, jetzt)
     return f(wpl.get('puffer_kwh'), 'waermeplan puffer_kwh')
 
@@ -3236,6 +3236,7 @@ _TEILE = {   # Name -> (Stellwege, die dann im Normalzustand sind; was der Mensc
     'haus_anzeige': ((), 'die bereinigte Anzeige'), 'abweichung': ((), 'den Vergleich mit dem vorigen Plan'), 'geraete': ((), 'die Hinweise zu den Haushaltsgeraeten'), 'sterne': ((), 'die Sterne der Geraete'),
     'weitblick': ((), 'den Blick auf die Woche'), 'texte': ((), 'einen Teil der Anzeige'), 'geplant': ((), 'die Geraete im Zeitplan'), 'mitschnitt': ((), 'den Mitschnitt'), 'merken': ((), 'die gemerkten Werte'),
     'wasser_karte': ((), 'die Karte zum Warmwasser'), 'legio_offen': ((), 'die Meldung zum Lauf gegen Legionellen'),
+    'waermeplan': ((), 'den neuen Waermeplaner, es gilt der bisherige Weg'), 'waermeplaner': ((), 'das Merken dessen, was der Waermeplan gelernt hat'),
     'prognose': ((), 'das Ablegen der Prognose')}
 _TEILE_FEHL = {}   # Name -> Grund, je Lauf (main leert es)
 _TEILE_ZETTEL = {}   # was teile_fehl.json am Anfang des Laufs sagte
@@ -4282,6 +4283,23 @@ def ww_felder(E, sp, er):
     return E
 
 
+HEIZSTAB_GRENZE = True     # HEIZSTAB_GRENZE_V1 (31.12.2026): bis zu welcher Temperatur der Heizstab heizt, steht im Geraet; der Plan liest es dort, statt eine feste Zahl anzunehmen. Rueckweg: HEIZSTAB_GRENZE = False
+
+
+def heizstab_grenze(ha):
+    """HEIZSTAB_GRENZE_V1 -> die Temperaturgrenze (Grad C), die das Geraet am Platz heizstab an seinem Schalter meldet (temperatur_max_erlaubt; temperatur_max ist waehrend einer Sperre
+    abgesenkt), sonst None: dann gilt P['ohm_grenze_c']. Wirft nie."""
+    if not HEIZSTAB_GRENZE: return None
+    try:
+        for d_ in _VT_ANLAGE.dinge():
+            if d_.get('platz') != 'heizstab' or not isinstance(d_.get('geraet'), dict): continue
+            for k_ in (d_['geraet'].get('schalten') or {}).get('kontakte') or ():
+                a_ = ha.state(k_['entity']).get('attributes') or {}; v_ = a_.get('temperatur_max_erlaubt')
+                if v_ is not None and 30.0 <= float(v_) <= 90.0: return float(v_)
+    except Exception: pass
+    return None
+
+
 def ww_kern(E, q):
     """WW_SPEICHER_V1: -> die Groessen des Warmwassers fuer einen Lauf des Kerns ueber die Viertel q. ab_q = Verbrauch je Viertel (kWh): mit
     E['ww_zapf_h'] je Ortsstunde / 4, sonst je Viertel der Ausdruck von V148 (P['ww_abfluss_kwh_h'] * DT_H); kombi_q dasselbe fuer den Puffer
@@ -4293,9 +4311,10 @@ def ww_kern(E, q):
         ab_q = [zh[t_.astimezone(TZ).hour] * DT_H for t_ in q]
     else:
         ab_q = [P['ww_abfluss_kwh_h'] * DT_H] * len(q)
+    _hsg = E['hs_grenze_c'] if E.get('hs_grenze_c') is not None else P['ohm_grenze_c']   # HEIZSTAB_GRENZE_V1
     d_ = {'ab_q': ab_q, 'kombi_q': [kz[t_.astimezone(TZ).hour] * DT_H for t_ in q] if kz is not None else None,
-            'max_c': E['ww_max_c'] if E.get('ww_max_c') is not None else max(P['ohm_grenze_c'], min(WW_HOLZ_MAX_C, puffer_max_c(E) - WW_ABSTAND_K)) if k_.get('holzkessel', ('puffer',))[0] == 'warmwasser' else P['ohm_grenze_c'],   # WW_HOLZ_MAX_V1 (V156)
-            'hs_grenze_c': min(P['ohm_grenze_c'], E['ww_max_c']) if E.get('ww_max_c') is not None else P['ohm_grenze_c'],   # der Heizstab nie ueber max_c
+            'max_c': E['ww_max_c'] if E.get('ww_max_c') is not None else max(_hsg, min(WW_HOLZ_MAX_C, puffer_max_c(E) - WW_ABSTAND_K)) if k_.get('holzkessel', ('puffer',))[0] == 'warmwasser' else _hsg,   # WW_HOLZ_MAX_V1 (V156)
+            'hs_grenze_c': min(_hsg, E['ww_max_c']) if E.get('ww_max_c') is not None else _hsg,   # der Heizstab nie ueber max_c
             'hs_kappe': E.get('ww_max_c') is not None or P['ww_kwh_je_k'] != _P_CODE['ww_kwh_je_k'],   # V156: auch mit Angabe volumen_l -- ein grosser Heizstab schoesse in einem kleinen Speicher sonst im letzten Viertel weit ueber die Grenze
             'solar_ww': k_.get('solarthermie', ('puffer',))[0] == 'warmwasser' and bool(E.get('wf_solar_brutto')),   # ohne brutto ist der Abschlag schon abgezogen: dann wie V148
             'holz_ww': k_.get('holzkessel', ('puffer',))[0] == 'warmwasser',
@@ -4430,6 +4449,46 @@ def ww_merker(E, jetzt, alt, oben_c):
 
 WW_OHNE_FUEHLER = True    # WW_OHNE_FUEHLER_V1 (V166): Rueckweg sed -i 's/^WW_OHNE_FUEHLER = True/WW_OHNE_FUEHLER = False/' (Ordner v168, diese Datei), dann wie V165
 WW_BLIND_WAERME = 0.67    # so viel von dem, was die Waermepumpe liefert, zaehlt als im Boiler angekommen: ihr Lauf darf dann gut die Haelfte laenger dauern als gerechnet. Ist er frueher voll, hoert sie von selbst auf. Gesetzt
+
+
+# WW_STEHT_V1 (01.01.2027, frischer Blick 20): faellt der Fuehler im Boiler aus, zeigt Home Assistant manchmal seine letzte Zahl weiter (Batterie leer, Funk weg). Stand er auf 52 Grad, lud die App nicht mehr
+#   nach, und am naechsten Morgen war die Dusche kalt. Jetzt rechnet sie daneben mit, wie warm das Wasser ohne Fuehler waere (ww_merker_direkt). Haette er sich laengst bewegen muessen, gilt die Rechnung,
+#   bis er wieder etwas anderes zeigt. Ein Fuehler, der 'oben' heisst, sitzt oft nur in der Mitte, und in manchem Boiler mischt sich das Wasser: er zaehlt als Mitte. Rueckweg: WW_STEHT = False
+WW_STEHT = True
+WW_STEHT_H = 8.0          # eine Nacht ohne Duschen aendert manchen Fuehler nicht
+WW_STEHT_KALT_C = 12.0    # so kalt kommt das Wasser aus der Leitung
+WW_STEHT_LANG_H = 12.0    # danach zaehlt auch ein Fuehler in der Mitte wie einer ganz unten
+WW_STEHT_TAG_H = 24.0     # so lange zeigt keiner dieselbe Zahl, auch wenn niemand duscht: ein sehr gut gedaemmter Boiler verliert am Tag mehr als ein Grad. Zaehlt er groeber, entsprechend laenger
+WW_STEHT_K = 5.0          # so viel weiter muss der Boiler abgekuehlt sein, als bis das kalte Wasser von unten den Fuehler erreicht
+
+
+def ww_haengt(eid, c):
+    """WW_STEHT_V1 -> True: der Fuehler im Boiler haengt auf c (gemerkt in raum_fortschreiben, raum.json). Wirft nie."""
+    try:
+        with open(os.path.join(OUTDIR, 'raum.json')) as fh_: return WW_STEHT and puffer_rechner().haengt_seit(json.load(fh_), eid, c) is not None
+    except Exception: return False
+
+
+def ww_geheizt(E, jetzt, lauf, grob):
+    """WW_STEHT_V1 -> kann seit dem vorigen Lauf etwas den Boiler geheizt haben? Mehrmals am Tag wieder voll geladen, zeigt ein guter Fuehler, der nur ganze Grad zaehlt, tagelang dieselbe Zahl. Die
+    Waermepumpe laedt ihn nach ihrem eigenen Regler mit, auch wenn sie fuers Haus laeuft. Sitzt ein Heizstab darin, dessen Leistung niemand misst, zaehlen nur feine Fuehler: bei ihnen saehe man es."""
+    k_ = ww_kern(E, [jetzt]); stab = (E.get('ww_kette') or {}).get('heizstab', ('warmwasser',))[0] == 'warmwasser'
+    return bool(lauf or E.get('verdichter') or E.get('wp_meldung_tot') or 'warmwasser' in (E.get('nachgeheizt') or {}) or k_['solar_ww'] and E['wf_solar_brutto'][0] > 0.0 or k_['holz_ww'] and E['wf_abbrand'][0] > 0.0
+                or stab and (grob > 0.5 if E.get('stab_kw', 0.0) is None else E.get('stab_kw', 0.0) > 0.0))
+
+
+def ww_steht(E, jetzt, alt, lauf, wp_th_h, selbst):
+    """WW_STEHT_V1 -> was raum.json dazu merkt: ww_blind [C am Fuehler, seit (s), C ohne ihn gerechnet, laedt, K allein durch Stillstand, kleinster Schritt K] und, haengt er, steht {Sensor: [C, seit]}
+    samt ww_c, mit dem der naechste Lauf weiterrechnet. Ob wirklich jemand geduscht hat, weiss die Rechnung nicht: Dazu muss er schon durch den Stillstand weiter gefallen sein, oder ein Tag ist um.
+    Im Urlaub und sobald etwas den Boiler geheizt haben kann (ww_geheizt), faengt das Zaehlen neu an."""
+    c = float(E['ww_c']); um = jetzt.timestamp(); b = (alt or {}).get('ww_blind'); S = puffer_rechner(); grob = float(b[5]) if b else S.RUHE_GROB_K; gleich = bool(b) and abs(b[0] - c) <= S.GLEICH_K
+    if b and not gleich: grob = min(grob, max(0.1, abs(b[0] - c)))
+    if not gleich or im_urlaub(E, jetzt) or ww_geheizt(E, jetzt, lauf or alt.get('lauf'), grob): return {'ww_blind': [c, um, c, bool((alt or {}).get('ww_laedt')), 0.0, grob]}
+    w, laedt = ww_merker_direkt(E, jetzt, dict(alt, ww_c=b[2], ww_laedt=b[3]), lauf, wp_th_h, selbst); dt_h = max(0.0, min(WW_MERK_MAX_H, (jetzt - parse_iso(alt['stand'])).total_seconds() / 3600.0))
+    h = S.HOEHE['unten' if E['ww_von'] == ent_o('ww.unten_c') else 'mitte']; fall = b[4] + dt_h * S.ruhe_verlust_h(P['ww_kwh_je_k']) * max(0.0, c - S.STEH_C); std = (um - b[1]) / 3600.0; neu = {'ww_blind': [c, b[1], round(w, 2), laedt, round(fall, 4), grob]}
+    if std >= WW_STEHT_H and c - w > WW_STEHT_K + (0.0 if std >= WW_STEHT_LANG_H else (1.0 - h) * max(0.0, c - WW_STEHT_KALT_C)) and (fall >= S.RUHE_SCHRITTE * grob or std >= WW_STEHT_TAG_H * max(1.0, grob)):
+        neu.update(steht={E['ww_von']: [c, b[1]]}, ww_c=round(w, 2))
+    return neu
 
 
 def ww_merker_direkt(E, jetzt, alt, lauf, wp_th_h, selbst):
@@ -5107,17 +5166,22 @@ def lese_eingaenge(ha):
     lese_einspeisung(ha, E)   # K08_EINSPEISUNG_V1
     lese_einsp_wert(ha, E)   # EINSPEISE_WERT_V1 (V163)
     if _da('puffer'):
-        _pfj = E['puffer_fuehler'], E['puffer_fuehler_live'] = puffer_fuehler_jetzt(ha, _wpl, E['wf_stand'], now_tz())   # PUFFER_BILD_V1: jeder Fuehler am Puffer mit seiner Hoehe (waermefelder.py liest und prueft sie); einmal gelesen fuer Inhalt und Bild
+        _pfj = E['puffer_fuehler'], E['puffer_fuehler_live'], E['puffer_fuehler_von'] = puffer_fuehler_jetzt(ha, _wpl, E['wf_stand'], now_tz())   # PUFFER_BILD_V1: jeder Fuehler am Puffer mit seiner Hoehe (waermefelder.py liest und prueft sie); einmal gelesen fuer Inhalt und Bild
+        if E['puffer_fuehler'] == [] and _wpl.get('puffer_fuehler'): raise RuntimeError('Pufferf\u00fchler stehen still, obwohl W\u00e4rme abflie\u00dft')   # FUEHLER_STEHT_V1: alle -- der Plan laeuft ohne die Heizung weiter, sie regelt selbst
         E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: puffer_ohne_vorlage(ha, _wpl, E['wf_stand'], now_tz(), _pfj),
                                        'Pufferinhalt aus dem Waermeplan', tot='aus den gew\u00e4hlten F\u00fchlern gerechnet', tot_wert=lambda: puffer_aus_plan(ha, _wpl, E['wf_stand'], now_tz()))   # PUFFER_AUS_FUEHLERN_V1; EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
         E['puffer_schicht'] = puffer_schichtet()
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
     _pt = _wpl.get('puffer_t') if _wpl is not None and str(_wpl.get('puffer_quelle')).startswith('aus den Fuehlern') else None
     if _da('waermepumpe') and _dwp is None:
-        try: E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten'); unten_pruefen(E['isg_unten_c'], [x_[1] for x_ in E['puffer_fuehler']] if E.get('puffer_fuehler_live') else _pt)
+        try:
+            E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten')
+            if fuehler_haengt(ent('wp.puffer_c'), E['isg_unten_c']) is not None: raise RuntimeError('Eingang isg_unten: zeigt immer dieselbe Zahl')   # FUEHLER_STEHT_V1
+            unten_pruefen(E['isg_unten_c'], [x_[1] for x_ in E['puffer_fuehler']] if E.get('puffer_fuehler_live') else _pt)
         except Exception:   # WF_FUEHLER_TOT_V1 (V161): an einem Haus aus Angaben gilt der untere Pufferfuehler, wie ihn der Waermeplan gelesen oder ersetzt hat; der Ausfall steht im Status
-            if not _pt: raise
-            E['isg_unten_c'] = f(_pt[2], 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
+            _pu = _pt[2] if _pt else E['puffer_fuehler'][-1][1] if E.get('puffer_fuehler') and E['puffer_fuehler'][-1][0] >= 0.5 and fuehler_haengt(ent('wp.puffer_c'), E.get('isg_unten_c')) is not None else None   # FUEHLER_STEHT_V1: haengt er, und am Puffer lebt einer in der unteren Haelfte, gilt der unterste
+            if _pu is None: raise
+            E['isg_unten_c'] = f(_pu, 'waermeplan puffer_t'); E['fuehler_tot'] = 'F\u00fchler der W\u00e4rmepumpe unten am Puffer liefert nichts, es gilt der Pufferf\u00fchler'
         puffer_regler_lesen(ha, E, _wsp)   # REGLER_OHNE_HELFER_V1, PUFFER_LITER_V1, REGLER_BLEIBT_V1
     elif _dwp is not None:
         dinge_null(E, 'waermepumpe')   # DIREKT_PAAR_V1 (V128): fuer den Kern gesperrt wie ohne Speicher (V127); gelesen wird in direkt_lesen
@@ -5191,18 +5255,21 @@ def lese_eingaenge(ha):
                     # Bis V155 blieb hier Floor WP 100 % stehen: die Waermepumpe bekam an keinem anderen Haus Strom aus dem Akku, Ueberschuss erst nach dem vollen Akku, und auto_frei war nie lesbar
                     E['floor_pct'] = E['floor_static_pct'] = max(5.0, float(_fl)); E.pop('floor_static_fehler', None)
                     E['ohne_vorlage'] = [x_ for x_ in E['ohne_vorlage'] if not x_.startswith('Floor WP 100 %')]
+    _hsg = heizstab_grenze(ha) if _da('heizstab') else None
+    if _hsg is not None: E['hs_grenze_c'] = _hsg   # HEIZSTAB_GRENZE_V1
     # EINGANG_LETZT_V1 (fest seit V105): WW bis WW_FRIST_MIN aus dem letzten Lesen, danach WW voll angenommen (ww = ohm_grenze_c); ohm_w ohne Leser
     if ww_braucht_fuehler(_wsp, _wer):   # WAERME_LISTE_V1 (V116): nur ein Heizstab an seinem Warmwasser liest dessen Fuehler; WW_SPEICHER_V1 (V149): jeder Erzeuger im Kern mit dem Warmwasser in der Kette
         try:
             _wwf = rolle_erste(('ww.unten_c', 'ww.oben_c'))   # WW_FUEHLER_V1 (V156): viele Speicher haben nur einen Fuehler, und der heisst oft 'oben' -- besser er als 'voll angenommen'
-            E['ww_c'] = eingang(ha, _wwf, 'ohmpilot_temperatur', WW_FRIST_MIN); E['ww_ersatz'] = False
+            E['ww_c'] = eingang(ha, _wwf, 'ohmpilot_temperatur', WW_FRIST_MIN); E['ww_ersatz'] = False; E['ww_von'] = _wwf
+            if ww_haengt(_wwf, E['ww_c']): raise RuntimeError('zeigt immer dieselbe Zahl')   # WW_STEHT_V1: weiter wie ohne Fuehler
         except Exception as e_ww:
-            E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = True
+            E['ww_c'] = E.get('hs_grenze_c', P['ohm_grenze_c']); E['ww_ersatz'] = True
             if ww_aus_puffer(_wsp, _wer): E['ww_geschaetzt'] = True   # WW_AUS_PUFFER_V1 (V156): haengt der Speicher am Puffer, rechnet der Plan ihn aus 'Puffer oben', nicht voll
             if E.get('ww_geschaetzt') and isinstance(e_ww, LookupError): E.setdefault('ohne_vorlage', []).append('Warmwasser ohne F\u00fchler: aus dem Puffer gesch\u00e4tzt')   # der Standort hat keinen Fuehler: kein Ausfall
             else: _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, %s (%s)' % ('aus dem Puffer geschaetzt' if E.get('ww_geschaetzt') else 'WW voll angenommen', grund_klar(e_ww)))[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
     elif 'ww_c' not in E:   # WW_SPEICHER_V1: Heizstab im Puffer, kein Erzeuger liest das Warmwasser -- WW voll angenommen (wie gesperrt in V148)
-        E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = False
+        E['ww_c'] = E.get('hs_grenze_c', P['ohm_grenze_c']); E['ww_ersatz'] = False
     if _da('heizstab') and (not waerme_frei(_wer, 'heizstab') or wasser_statt_heizstab(_wer)):   # BOILER_EINMAL_V1 (Paket 58): plant ihn die App als Elektroboiler, steht er als dessen Last im Plan und nimmt nicht noch einmal Ueberschuss. WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
         _ww_gel = (E.get('ww_c'), E.get('ww_ersatz')) if ww_braucht_fuehler(_wsp, _wer) else None   # WW_SPEICHER_V1: liest ein anderer Erzeuger das Warmwasser, bleibt der gelesene Wert
         waerme_gesperrt(E, _wer, 'heizstab')
@@ -5232,7 +5299,7 @@ def lese_eingaenge(ha):
     waerme_felder(E, _wsp, _wer)   # WAERME_LISTE_V1 (V116): die Listen, die Kennwerte in P, Hinweis und AUSFALL -- nach allen Fragen von V115
     E['ww_im_plan'] = ww_braucht_fuehler(_wsp, _wer)   # WW_SPUR_V1 (V150): die Reihe ww_c nur, wo ein Erzeuger im Kern das Warmwasser heizt
     ww_felder(E, _wsp, _wer)   # WW_SPEICHER_V1 (V149): Kette, Verbrauch und Grenzen des Warmwassers -- ohne Kennwerte nichts (Referenzstandort wie V148)
-    E['stab_puffer_kw'] = stab_puffer(ha, E)   # PUFFER_BILD_V1: was der Heizstab gerade in den Puffer gibt; nach ww_felder(), das weiss, wo er sitzt
+    E['stab_kw'] = stab_kw(ha, E); E['stab_puffer_kw'] = stab_puffer(E)   # PUFFER_BILD_V1: was der Heizstab gerade in den Puffer gibt; nach ww_felder(), das weiss, wo er sitzt
     if _dwp is not None:
         direkt_lesen(ha, E, _dwp, _wsp)   # DIREKT_PAAR_V1 (V128): lebt sie, Grundbedarf als Last, Obergrenzen -- wirft nie
     if E.get('ohne_vorlage'):   # VORLAGE_FREI_V1 (V121): jeder Ersatz steht im Status (main: 'OK . ohne Vorlage: ...'), nie still

@@ -622,7 +622,7 @@
       },
       "regeln": {
         "title": "\ud83d\udccb What applies in your house",
-        "description": "{pruefen}The app plans by these rules.\n\n**Change these under goals and settings**\n\n{auch}\n\n{regeln}"
+        "description": "{pruefen}The app plans by these rules.\n\n**Change these at the part they belong to or under goals**\n\n{auch}\n\n{regeln}"
       },
       "ziele": {
         "title": "Goals of the house",

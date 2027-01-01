@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V39'   # V39 (Paket 77, 01.01.2027): MONAT_JUNG_V1, ALTER_QUELLEN_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V40'   # V40 (Paket 78, 01.01.2027): AKKU_ZUERST_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -3902,6 +3902,7 @@ def r_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1
 GERAET_ZEUGE = True        # Rueckweg: sed -i 's/^GERAET_ZEUGE = True/GERAET_ZEUGE = False/' motor/waechter.py
 GERAET_ZEUGE_MIN = 15      # der Zeuge meldet erst, wenn App und alte Regel laenger als ein Viertel auseinanderliegen (BAU_2026-12-51 par. 4 Nr. 6)
 GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) laeuft nicht
+AKKU_NIMMT = True          # AKKU_ZUERST_V1 (Paket 79): der Heizstab nimmt dem Hausakku an mehreren Tagen den Strom -> Meldung. Rueckweg: False
 FREMD_STELLT = True        # FREMD_GERAET_V1 (31.12.2026): etwas anderes verstellt ein Geraet, das die App stellt, immer wieder (Feld fremd im Kanal, basis/treiber.py). Bisher stand der Kanal auf OK, und
                            # niemand sagte etwas. Rueckweg: sed -i 's/^FREMD_STELLT = True/FREMD_STELLT = False/' motor/waechter.py
 EVCC_KANAL = True          # EVCC_KANAL_V1 (23.12.2026, Paket 46). Rueckweg: sed -i 's/^EVCC_KANAL = True/EVCC_KANAL = False/' motor/waechter.py
@@ -4107,6 +4108,14 @@ def fremd_stellt(L, g):   # FREMD_GERAET_V1
     return t if 0 < t <= L.jetzt else None
 
 
+def akku_nimmt(L, g):   # AKKU_ZUERST_V1
+    """-> an wie vielen der letzten sieben Tage der Heizstab, den ein anderer regelt, dem Hausakku den Strom nahm (ab zwei, der letzte hoechstens zwei Tage her), sonst 0"""
+    k = g.get('kanal')
+    a = (k.get('teile') or {}).get('akku_zuerst') if AKKU_NIMMT and isinstance(k, dict) and isinstance(k.get('teile'), dict) else None
+    D = sorted({d_ for d_ in (ts(str(x) + 'T12:00:00+00:00', 0) for x in (a.get('tage') if isinstance(a, dict) and isinstance(a.get('tage'), list) else [])) if 0 < d_ and L.jetzt - 7.5 * 86400 < d_ < L.jetzt + 86400})
+    return len(D) if len(D) >= 2 and L.jetzt - D[-1] < 2.5 * 86400 else 0
+
+
 def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
     """je Geraet mit Steller ha_profil (L.extra['geraete']): hoechstens eine Kanal-Ursache, dazu der Zeuge (> GERAET_ZEUGE_MIN)."""
     G = L.extra.get('geraete')
@@ -4140,6 +4149,9 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
         fs_ = fremd_stellt(L, g)
         if fs_ and not (g.get('stellweg') == 'hausakku' and _laden_springt(L)):   # FREMD_GERAET_V1; beim Hausakku kann laden_fehlt es schon sagen
             out.append('Immer wieder verstellt: ' + i + ' (' + nm + ') seit ' + _eingang_uhr(fs_) + ' -- etwas anderes stellt dieses Geraet auch: eine Automation, ein anderes Programm oder das Geraet selbst')
+        az = akku_nimmt(L, g)
+        if az:   # AKKU_ZUERST_V1
+            out.append('Heizstab vor dem Akku: ' + i + ' (' + nm + ') an ' + js(az) + ' Tagen -- der Regler des Heizstabs nimmt Strom, den der Hausakku braucht')
         z = k.get('zeuge')
         if isinstance(z, dict) and z.get('gleich') is False:
             seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit
@@ -4385,7 +4397,7 @@ def r_einrichtung_gilt(L):   # EINRICHTUNG_GILT_V1
     return [t + ' -- bitte die App neu starten. Der Grund: ' + (re.sub(r'^neuer Befund am Standort mit Overlay: ', '', x['grund'])[:80] or 'unbekannt')]
 
 
-GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt ', r'^Geraetemeldung ', r'^Geraeteformel ', r'^Temperatur fehlt: ', r'^Immer wieder verstellt: ',
+GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt ', r'^Geraetemeldung ', r'^Geraeteformel ', r'^Temperatur fehlt: ', r'^Immer wieder verstellt: ', r'^Heizstab vor dem Akku: ',
                                                   r'^evcc antwortet nicht seit .* dem Plan nicht', r'^Noch nicht zurueckgenommen: ', r'^(Waermepumpe|Hausakku|Autoladen).* dem Plan nicht seit '))   # NIEMAND_STELLT_V1: dritte Ursache; V7: Meldung, Formel
 
 
@@ -5526,7 +5538,7 @@ def liste_befunde(erg):
     return list(m) + [t for k, f, _ in REGELN if k != 'motor_schweigt' for t in erg[k]['texte']]
 
 
-MERK_GERAET = r'(Geraetekanal|Geraetezeuge|Geraetemeldung|Geraeteformel|Niemand stellt|Immer wieder verstellt:) [^ :]+'
+MERK_GERAET = r'(Geraetekanal|Geraetezeuge|Geraetemeldung|Geraeteformel|Niemand stellt|Immer wieder verstellt:|Heizstab vor dem Akku:) [^ :]+'
 
 
 def merk_schluessel(t):
@@ -6499,6 +6511,9 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     (' and ts(m[1], 0) < ab for m in', ' and False for m in', 'MONAT_JUNG_V1: ein Neustart am 1. laesst einen alten Ausfall verstummen'),
     ("k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", "k.get('betrieb') != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", 'FREMD_GERAET_V1: ein uebersprungener Lauf nimmt die Meldung weg'),
     ("        elif st.startswith('FEHLER: Zuruecklesen: ') and fremd_stellt(L, g):", '        elif False:', 'FREMD_GERAET_V1: zwei Meldungen, wenn der andere sofort zurueckstellt'),
+    ('return len(D) if len(D) >= 2 and', 'return len(D) if', 'AKKU_ZUERST_V1: ein einzelner Tag meldet schon'),
+    (' and L.jetzt - D[-1] < 2.5 * 86400 else 0', ' else 0', 'AKKU_ZUERST_V1: laengst behoben und noch gemeldet'),
+    ("            out.append('Heizstab vor dem Akku: '", "            (lambda x: None)('Heizstab vor dem Akku: '", 'AKKU_ZUERST_V1: niemand sagt es'),
     ('re.match(MERK_GERAET, t) if FREMD_STELLT else None', 'None', 'FREMD_GERAET_V1: Steckdose 1 und 2 sind eine Meldung'),
     ("if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", "if x not in aus or x != 'hausakku']", 'EVCC_ZURUECK_V1: ohne Adresse steht es fuer immer da'),
     ("if x not in aus or x != 'hausakku' and L.jetzt - S_[x][1] < 86400]", 'if x not in aus or L.jetzt - S_[x][1] < 86400]', 'EVCC_ZURUECK_V1: ohne Adresse auch beim Hausakku, dessen Modus evcc selbst fallen laesst'),
@@ -6508,7 +6523,7 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("(ruht or g.get('scharf') is False and not g.get('ha_regel'))", "(g.get('scharf') is False and not g.get('ha_regel'))", 'F19: Nur zeigen'),
     ("            out.append('Immer wieder verstellt: ' + i +", "            (lambda x: None)('Immer wieder verstellt: ' + i +", 'FREMD_GERAET_V1: zwei stellen dasselbe Geraet, und niemand sagt es'),
     ("or k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt", 'or not 0 <= L.jetzt', 'FREMD_GERAET_V1: meldet, obwohl die App nur zeigt'),
-    ('    return t if 0 < t <= L.jetzt else None\n\n\ndef r_geraet_zeuge', '    return t\n\n\ndef r_geraet_zeuge', 'FREMD_GERAET_V1: ein Beginn aus der Zukunft gilt'),
+    ('    return t if 0 < t <= L.jetzt else None\n\n\ndef akku_nimmt', '    return t\n\n\ndef akku_nimmt', 'FREMD_GERAET_V1: ein Beginn aus der Zukunft gilt'),
     ("if fs_ and not (g.get('stellweg') == 'hausakku' and _laden_springt(L)):", 'if fs_:', 'FREMD_GERAET_V1: zwei Meldungen fuer dieselbe Ursache am Hausakku'),
     ("g.get('stellweg') == 'hausakku' and _laden_springt(L)", '_laden_springt(L)', 'FREMD_GERAET_V1: springt der Hausakku, schweigen alle Geraete'),
     ("m.get('grund') in ('springt', 'fremd')", "m.get('grund')", 'FREMD_GERAET_V1: ein anderer Grund am Hausakku verdeckt den zweiten Schreiber'),

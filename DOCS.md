@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.75.0 (App) mit der Integration 1.72.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.76.0 (App) mit der Integration 1.73.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -162,7 +162,7 @@ den ganzen Tag, kreuzt du das an. Die App legt Laden und Haushaltsger&auml;te da
 Niedrigtarif in Cent, die Zeiten und die Monate, in denen sie gelten. Alles steht auf dem Preisblatt des Netzbetreibers. Die erste Einrichtung fragt nicht danach. Zusammen mit einem Tag- und Nachtpreis
 rechnet die App es nicht.
 
-**Einspeisung:** Darf deine Anlage nur begrenzt einspeisen oder bekommst du bei negativem B&ouml;rsenpreis nichts, tr&auml;gst du das auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Dein Haus&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; beim
+**Einspeisung:** Darf deine Anlage nur begrenzt einspeisen oder bekommst du bei negativem B&ouml;rsenpreis nichts, tr&auml;gst du das auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Strom und Tarif&ldquo; beim
 Strom ein. Die App legt Ger&auml;te dann in die Mittagssonne und h&auml;lt dem Akku daf&uuml;r Platz frei, wenn sie seine Ladeleistung begrenzen kann. Ein leeres Feld hei&szlig;t: keine Grenze.
 
 **Mehrere Akkus:** Zeigen zwei Akkus ihre Leistung einzeln und gibt es keinen Gesamtwert, steht die Summe zur Wahl. Am Ende rechnet die Einrichtung nach, wie viel dein Haus gerade verbraucht; kommt dabei etwas
@@ -195,7 +195,7 @@ l&auml;dt oder abgibt, steht auf seiner Kachel. Kann die App einmal nicht so rec
 **Auto an evcc g&uuml;nstig vorladen:** Kennt die App die Fahrten eines Autos seit sieben Tagen und ist &bdquo;Autoladen abstimmen&ldquo; eingeschaltet, setzt sie in evcc eine Preisgrenze, sobald Laden jetzt billiger ist
 als sp&auml;ter. evcc f&uuml;hrt weiter Wallbox, Ladeziel und Ladelimit. &Auml;nderst du die Preisgrenze selbst in evcc, l&auml;sst die App sie 6 Stunden in Ruhe. Unter deine eigene Grenze geht sie nie, und f&auml;llt die App aus, kommt dein Wert zur&uuml;ck.
 
-**Gr&ouml;&szlig;e des Zusatzakkus:** Plant die App deinen Zusatzakku mit, rechnet sie ohne Angabe mit 1 kWh. Ist deiner gr&ouml;&szlig;er oder hat er Zusatzbatterien, trag die Gr&ouml;&szlig;e in der Einrichtung unter &bdquo;Dein Haus&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; ein.
+**Gr&ouml;&szlig;e des Zusatzakkus:** Plant die App deinen Zusatzakku mit, rechnet sie ohne Angabe mit 1 kWh. Ist deiner gr&ouml;&szlig;er oder hat er Zusatzbatterien, trag die Gr&ouml;&szlig;e in der Einrichtung beim Zusatzakku ein.
 
 **Hausakku ohne Ladestand:** meldet der Hausakku keinen Ladestand (manche Wechselrichter schlafen nachts), plant die App ohne ihn weiter. Er regelt sich so lange selbst, sein Ladeziel bleibt, und &uuml;ber dem Diagramm steht ein Satz dazu.
 
@@ -497,15 +497,15 @@ keinen, f&auml;llt die Angabe weg. Hast du sie schon bei der Einrichtung gemacht
 
 ## Ziele des Hauses
 
-Seite &bdquo;Einrichtung&ldquo; &rarr; &bdquo;Ziele und Grenzen&ldquo; &rarr; **&bdquo;Ziele des Hauses&ldquo;** &ndash; einige Fragen f&uuml;r das ganze Haus: worauf die Steuerung optimiert, wie viel Akku immer dem Haus
-bleibt, und ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf. Mit dynamischem Strompreis kommt dazu, womit die App rechnet, wenn der Preis noch nicht bekannt ist. Mit W&auml;rmepumpe fragt die Seite auch, woher sie ihre W&auml;rme holt.
+Worauf die Steuerung f&uuml;r das ganze Haus optimiert, steht auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Regeln und Ziele&ldquo; &rarr; **&bdquo;Ziele des Hauses&ldquo;**. Alles andere steht bei dem Teil, zu dem es geh&ouml;rt:
+ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf und woher sie ihre W&auml;rme holt bei der W&auml;rmepumpe, wie viel Akku immer dem Haus bleibt beim Hausakku, und womit die App rechnet, wenn ein dynamischer Strompreis noch nicht bekannt ist, unter &bdquo;Strom und Tarif&ldquo;.
 Beim Netzstrom f&uuml;r die W&auml;rmepumpe ist die Vorgabe &bdquo;Nein &ndash; nur eigener Strom aus PV und Akku&ldquo;: die W&auml;rmepumpe l&auml;uft nur mit eigenem Strom aus PV und
 Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nein&ldquo;.
 &bdquo;Ja, f&uuml;r den Grundbedarf&ldquo; hei&szlig;t: Die W&auml;rmepumpe heizt nach ihrer eigenen Regelung und darf daf&uuml;r Netzstrom nehmen; mehr gibt die App nur frei, wenn eigener Strom &uuml;brig ist.
 Bei &bdquo;Ja, wenn der eigene Strom nicht reicht&ldquo; nimmt die W&auml;rmepumpe Netzstrom nur, wenn die Kilowattstunde W&auml;rme daraus billiger ist als aus Holz (Einstellung
 &bdquo;Was eine Kilowattstunde W&auml;rme aus Holz kostet&ldquo;); sonst plant die Steuerung Holz. Fragen nach Ger&auml;ten, die das Haus nicht hat, erscheinen nicht.
 
-Mit Hausakku stehen dort zwei weitere Fragen:
+Beim Hausakku stehen dazu zwei Fragen:
 
 - **&bdquo;Wie soll der Hausakku aus der Sonne laden?&ldquo;** Drei Stufen, von viel Reserve bis zu wenig Alterung. &bdquo;Ausgewogen &ndash; so sp&auml;t wie m&ouml;glich voll&ldquo; ist die Vorgabe: Er l&auml;dt so sp&auml;t, wie die Sonne noch sicher reicht, und oben langsam. F&uuml;llt die Sonne ihn morgen und &uuml;bermorgen sicher wieder, h&ouml;rt er oft schon bei 50 bis 70 % auf, und einmal im Monat l&auml;dt er ganz. Mit einem Auto wird er oft trotzdem ganz voll. Bei tr&uuml;bem Wetter l&auml;dt er sofort. &bdquo;Viel Reserve &ndash; m&ouml;glichst fr&uuml;h voll&ldquo; l&auml;dt, sobald die Sonne reicht. &bdquo;Stark schonen &ndash; nur so voll wie n&ouml;tig&ldquo; wartet noch l&auml;nger und h&ouml;rt schon bei 40 bis 60 % auf, wenn die Sonne ihn am n&auml;chsten Tag wieder f&uuml;llt; daf&uuml;r ist abends und bei Stromausfall weniger Vorrat da. Die Frage kommt nur, wo die App die Ladeleistung begrenzen oder das Laden sperren kann. Damit das Ger&auml;t nicht st&auml;ndig umgestellt wird, bleibt eine Ladegrenze mindestens eine halbe Stunde stehen; nur am Ladeziel sperrt die App sofort.
 - **&bdquo;Aus welchen Zellen besteht der Hausakku?&ldquo;** Die Angabe ist freiwillig. Bei NMC oder NCA rechnet die App mit mehr Abnutzung je Kilowattstunde, sonst wie bei Eisenphosphat (LFP).
@@ -522,14 +522,14 @@ planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist al
 Auf der Seite **&bdquo;Einrichtung&ldquo;** passt du die Anlage sp&auml;ter an, ohne alles neu einzurichten. Die Seite &ouml;ffnet der Knopf &bdquo;Einrichtung&ldquo; auf &bdquo;Strom + W&auml;rme&ldquo; oder &bdquo;Konfigurieren&ldquo; an der Integration (nur Administratoren).
 Vorn stehen vier Bereiche: **&bdquo;Ger&auml;te&ldquo;** (siehe oben), **&bdquo;Ziele und Grenzen&ldquo;** mit allem, was in deinem Haus gilt, **&bdquo;Dein Haus&ldquo;** mit jedem Teil, seinen Messwerten und den Angaben dazu, und **&bdquo;Meldungen und Zug&auml;nge&ldquo;**. Ist etwas angefangen und nicht fertig, steht es dar&uuml;ber. Gezeigt wird nur, was es in deinem Haus gibt.
 
-**Wenn die Seite nicht aufgeht:** Dann &ouml;ffnet &bdquo;Konfigurieren&ldquo; einen Dialog mit denselben Punkten, das meiste davon unter &bdquo;Anlage &auml;ndern&ldquo;. &Uuml;bernommen wird dort mit **&bdquo;Entwurf der Einrichtung &uuml;bernehmen&ldquo;** (nur Administratoren)
+**Wenn die Seite nicht aufgeht:** Dann &ouml;ffnet &bdquo;Konfigurieren&ldquo; einen Dialog mit denselben Punkten, das meiste davon unter &bdquo;Anlage &auml;ndern&ldquo;. Zahlen wie Strompreis, Stromverbrauch und Warmwasser stehen dort zusammen unter **&bdquo;Angaben zum Haus&ldquo;**. &Uuml;bernommen wird dort mit **&bdquo;Entwurf der Einrichtung &uuml;bernehmen&ldquo;** (nur Administratoren)
 und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo;. &bdquo;Zum Anfang&ldquo; f&uuml;hrt zur&uuml;ck ins Men&uuml;.
 
 Das findest du auf der Seite &bdquo;Einrichtung&ldquo;:
 
 - **Sensor austauschen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen. Dort siehst du je Messwert den Sensor von heute und was er gerade misst; &bdquo;Verlauf ansehen&ldquo; zeigt die letzten Stunden. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Wer schaltet was&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **Sensor in Home Assistant umbenannt?** Bei Messwerten &uuml;bernimmt die App den neuen Namen nach etwa einer halben Minute von selbst und sagt es in einer Benachrichtigung. Schalter und Regler, die sie stellt, w&auml;hlst du selbst neu aus. Tr&auml;gt inzwischen ein anderer Messwert den alten Namen (ein neues Ger&auml;t, oder du hast zwei Namen getauscht), bleibt sie bei diesem Namen und sagt auch das: W&auml;hle dann selbst aus, was sie lesen soll. Ein neu angelegtes Ger&auml;t mit einem anderen Namen erkennt sie nicht wieder: Tausche dann den Sensor.
-- **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. Hat die App eine Zahl nur angenommen, steht es dabei, bis du sie best&auml;tigst oder &auml;nderst. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
+- **Angaben, Vorgaben und Feineinstellungen**: unter &bdquo;Dein Haus&ldquo; den Teil antippen, zum Beispiel &bdquo;Pufferspeicher&ldquo; oder &bdquo;W&auml;rmepumpe&ldquo;. Dort steht alles, was zu ihm geh&ouml;rt, mit dem heutigen Wert, oder womit die App ohne Angabe rechnet. Strompreis, Einspeisung und Stromverbrauch stehen unter &bdquo;Strom und Tarif&ldquo;. Hat die App eine Zahl nur angenommen, steht es dabei, bis du sie best&auml;tigst oder &auml;nderst. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **Holzkessel, Gas, &Ouml;l, Pellets, Fernw&auml;rme**: Unter &bdquo;Dein Haus&ldquo; kannst du dem Kessel zuordnen, was er misst: ob er gerade l&auml;uft, seine Temperatur, seine Betriebs- oder Volllaststunden und bei Gas und Co. den Verbrauch (Z&auml;hler in kWh oder Gasz&auml;hler in m&sup3;). Alles ist freiwillig. Mit den Angaben Leistung, Energie je Kubikmeter Gas und Preis zeigt sein Fenster auf &bdquo;Strom + W&auml;rme&ldquo; W&auml;rme oder Verbrauch und die Kosten, je heute und diesen Monat. Hat dein Holzkessel keinen Abgasf&uuml;hler, erkennt die App das Feuer an seinem Zustand. Aus den Volllaststunden schl&auml;gt sie auch vor, wie viel W&auml;rme eine F&uuml;llung bringt; eintragen musst du es selbst. Gas, &Ouml;l, Pellets und Fernw&auml;rme zeigt die App nur, sie schaltet sie nicht. Ist dein Haus schon eingerichtet und siehst du den Kessel dort noch nicht, geh einmal durch &bdquo;Neu konfigurieren&ldquo; und &uuml;bernimm es.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.

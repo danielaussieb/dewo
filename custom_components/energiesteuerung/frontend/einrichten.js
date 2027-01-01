@@ -32,6 +32,8 @@ const BEREIT_MS = 30000, NACHSEHEN_MS = 20000, STAND = (u) => JSON.stringify(u |
 const SAGT_AUS = ["Test fehlt", "noch aus", "fehlt noch", "kurz aus", "Grundzustand", "Test l\u00e4uft", "schaltet nicht", "geht nicht"];   // AN_AUS_V1: Woerter, nach denen kein "aus" mehr noetig ist (teile.py, _autoStand)
 const LEGENDE = [["an", "an", "eingerichtet, die App schaltet hier nach Plan"], ["aus", "aus", "eingerichtet, die App schaltet hier nicht"], ["ein", "eingerichtet", "alles angegeben, hier gibt es nichts einzuschalten"], ["fehlt", "fehlt noch", "auch \u201eAngabe fehlt\u201c oder \u201eTest fehlt\u201c, der Grund steht daneben"], ["neu", "nicht \u00fcbernommen", "deine \u00c4nderung wartet noch"]];
 const WEG4 = ["Angaben", "\u00dcbernehmen", "Testen", "L\u00e4uft"];   // EIN_ABSCHLUSS_V1: ein Weg fuer alles, oben immer zu sehen
+const BEIM = { ang: "Angaben", ziel: "Vorgaben", regel: "Regeln", einst: "Feineinstellungen" };   // BEIM_TEIL_V1
+const beimTeil = (o) => { const [a, b] = String((o || {}).schluessel || "").split("|"); return b && BEIM[a] ? a : ""; };
 const plural = (n, eins, viele) => (n === 1 ? eins : n + " " + viele);
 const reihung = (L) => (L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " und " + L[L.length - 1]);
 const WO = { regeln: "Alles auf einen Blick, das meiste gleich \u00e4nderbar", ziele: "Worauf die App achten soll", anlage_schalten: "Was die App schaltet und was etwas anderes", tests: "Die letzten Ergebnisse",
@@ -81,6 +83,7 @@ const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege ander
   [/\u201e?Konfigurieren\u201c? \u2192 \u201e?Entwurf der Einrichtung \u00fcbernehmen\u201c?/g, "in der \u00dcbersicht \u201e\u00dcbernehmen\u201c"],
   [/(unter )?\u201e?(?:Konfigurieren|Anlage \u00e4ndern)\u201c? \u2192 \u201e?(Ger\u00e4te|Zug\u00e4nge der App|Anlage \u00e4ndern|Angaben zum Haus|Solar-Prognose|Ziele des Hauses)\u201c?/g, "in der \u00dcbersicht unter \u201e$2\u201c"],
   [/unter \u201eAnlage \u00e4ndern\u201c bei \u201eevcc direkt verbinden\u201c/g, "in der \u00dcbersicht unter \u201eMeldungen und Zug\u00e4nge \u2192 evcc direkt verbinden\u201c"],   // AUTO_EVCC_V1
+  [/\u201eAngaben zum Haus\u201c und \u201eSensor austauschen\u201c/g, "\u201eDein Haus\u201c beim jeweiligen Teil"], [/\u201eAngaben zum Haus\u201c/g, "\u201eDein Haus\u201c beim jeweiligen Teil"],   // BEIM_TEIL_V1
   [/Unter in der \u00dcbersicht unter/g, "In der \u00dcbersicht unter"], [/\u201eAnlage \u00e4ndern\u201c/g, "\u201eDein Haus\u201c"],
   [/ unter Konfigurieren\b/g, " in der \u00dcbersicht"], [/ \(siehe oben\)/g, ""], [/In Klammern steht, was m\u00f6glich ist\.[ \t]*/g, ""],
   [/unter \u201eSensor austauschen\u201c( beim Strompreis)?/g, "unter \u201eDein Haus\u201c beim jeweiligen Teil"], [/Jetzt kannst du das Ger\u00e4t einschalten\./g, "Jetzt kannst du die Automatik einschalten."], [/Vorgaben an evcc/g, "Autoladen abstimmen"],
@@ -918,7 +921,7 @@ class Einrichtung extends HTMLElement {
     if (teil) { const x = this._punktZeile(teil); N.append(dazu(x.name, x.sub, x.tun, x.da)); }
   }
   _offen() { let o = this._ort; if (o && o.art === "gang") o = o.von; return o ? (o.art === "teil" ? o.id : o.teil) : null; }   // welcher Teil links hervorgehoben ist
-  _punktZeile(m) { const o = this._ort || {}, t = ohneBild(m.text).replace(/\s*\([^)]*\)$/, ""); return { name: t, sub: m.steht || WO[m.id], z: null, wort: "", tun: () => this._darf(() => this._gang({ schluessel: m.id, name: t, art: "opt", pfad: m.pfad })), da: o.schluessel === m.id }; }
+  _punktZeile(m) { const o = this._ort || {}, t = ohneBild(m.text).replace(/\s*\([^)]*\)$/, ""); return { name: t, sub: m.steht || WO[m.id], z: null, wort: "", tun: () => this._darf(() => this._gang({ schluessel: m.id, name: t, art: "opt", pfad: m.pfad, ...(m.teil ? { teil: m.teil } : {}) })), da: o.schluessel === m.id }; }
   _punkt(m) { const x = this._punktZeile(m); return this._reihe(x.name, x.sub, x.z, x.wort, x.tun, x.da); }
   _wann(um) {   // "heute um 10:04" | "am 24.12. um 9:12"
     const d = new Date(um), h = new Date(), zwei = (x) => String(x).padStart(2, "0"); if (isNaN(d)) return "";
@@ -991,17 +994,30 @@ class Einrichtung extends HTMLElement {
     }
     const pl = H.map((x) => x[1]).find((h) => h.planen !== undefined);
     if (pl && !G.length) R.unshift(this._reihe("Mit Sonne oder billigem Strom heizen", "Zeig der App, wor\u00fcber sie den Boiler schaltet", null, "", () => this._gang({ schluessel: "g|" + pl.planen, name: pl.name, art: "neu", pfad: pl.planen ? [{ [FRAGE]: pl.planen }] : [], teil: "elektroboiler", leiste: true })));
-    const ang = (U.mehr || []).find((m) => m.id === "anlage_angaben");
-    if (t.angaben.length && ang && !(pv && U.mehr.some((m) => m.id === "anlage_pv") && !t.angabe_fehlt && !pv.pv.alle)) { const n = t.angaben.filter(Boolean).length; R.push(this._reihe(pv && pv.pv.alle ? "Grenze f\u00fcr alle Wechselrichter zusammen" : "Angaben", pv && pv.pv.alle ? "H\u00f6chstens " + pv.pv.alle + " kW. Gilt, bis jede Fl\u00e4che ihren Wechselrichter mit seiner Leistung hat" : t.angabe_fehlt ? (t.angabe_fehlt === "leer" ? "Bitte eintragen" : "Bitte ansehen und best\u00e4tigen") : n === t.angaben.length ? "Alles ausgef\u00fcllt" : n ? n + " eingetragen, sonst gilt der \u00fcbliche Wert" : "Zahlen zu diesem Teil. Ohne Angabe gilt der \u00fcbliche Wert", hat("angabe") ? "neu" : t.angabe_fehlt ? "fehlt" : "fertig", hat("angabe") ? "nicht \u00fcbernommen" : t.angabe_fehlt ? "Angabe fehlt" : "eingerichtet", () => this._gang({ schluessel: "ang|" + t.id, name: t.name + ": Angaben", art: "opt", pfad: ang.pfad, teil: plaetze.join(",") }))); }
+    if (pv && t.angaben.length && (!U.mehr.some((m) => m.id === "anlage_pv") || t.angabe_fehlt || pv.pv.alle)) R.push(this._reihe(pv.pv.alle ? "Grenze f\u00fcr alle Wechselrichter zusammen" : "Angaben", pv.pv.alle ? "H\u00f6chstens " + pv.pv.alle + " kW. Gilt, bis jede Fl\u00e4che ihren Wechselrichter mit seiner Leistung hat" : t.angabe_fehlt ? (t.angabe_fehlt === "leer" ? "Bitte eintragen" : "Bitte ansehen und best\u00e4tigen") : "Zahlen zu diesem Teil", hat("angabe") ? "neu" : t.angabe_fehlt ? "fehlt" : "fertig", hat("angabe") ? "nicht \u00fcbernommen" : t.angabe_fehlt ? "Angabe fehlt" : "eingerichtet", () => this._beimTeil(t, "ang", plaetze.join(","))));
     for (const s of t.schalten) { const m = /^(.*?) \((z)um Beispiel (.*)\)$/.exec(s.text); R.push(this._reihe(m ? m[1] : s.text, m ? "Zum Beispiel " + m[3] : "Ansehen oder \u00e4ndern", s.id !== "sw.zweiter" && hat("steller", "geraet") ? "neu" : null, "nicht \u00fcbernommen", () => this._gang({ schluessel: "t|" + s.id, name: t.name, art: "haus", teil: s.id }))); }
     if (t.id === "geraete") for (const g of G) { const [z, w, satz] = this._autoStand(g); R.push(this._reihe(g.name, satz, z, w, () => this._geraet(g), false, this._anAus([{ z, wort: w, G: [g] }]))); }
     if (pv) { const m = this._u.mehr.find((x) => x.id === "anlage_prognose"), q = pv.pv.quelle, n = pv.pv.heute; if (m && t.mehr.includes(m.id)) R.unshift(this._reihe("Solar-Prognose", q === "app" ? "Rechnet die App aus deinen Fl\u00e4chen" + (n === null || n === undefined ? "" : ", heute " + String(Math.round(n)) + " kWh") : q === "evcc" ? "Kommt aus evcc" : q ? "Kommt von " + q : WO[m.id] || "Woher sie kommt", null, "", () => this._gang({ schluessel: m.id, name: "Solar-Prognose", art: "opt", pfad: m.pfad }))); }
     if (R.length) I.append(...(pv ? [el("h4", "", "Gilt f\u00fcr die ganze Anlage")] : []), el("div", "k liste1", ...R));
     if (t.id !== "geraete") for (const g of G) this._automatik(I, g, steuer.length > 1);
+    this._eigenes(I, t, pv ? [] : t.angaben, plaetze, hat("angabe"));
     const M = t.mehr.filter((id) => !pv || !["anlage_pv", "anlage_prognose"].includes(id)).map((id) => (U.mehr || []).find((m) => m.id === id)).filter(Boolean);
     if (M.length) I.append(el("h4", "", "Mehr dazu"), el("div", "k liste1", ...M.map((m) => { const b = this._punkt(m); if (m.id.startsWith("einst|")) { b.querySelector("b").textContent = "Grenzen und Werte"; if (!b.querySelector("small")) b.querySelector(".txt").append(el("small", "", "Feineinstellungen, m\u00fcssen nicht ge\u00e4ndert werden")); } return b; })));
     if (t.id === "geraete") I.append(knopf("k", () => this._gang({ schluessel: "neu|" + Date.now(), name: "Neues Ger\u00e4t", art: "neu", pfad: [], leiste: true }), el("span", "txt", el("b", "", "Ger\u00e4t hinzuf\u00fcgen"))));
     I.append(...this._legende());
+  }
+  // BEIM_TEIL_V1 (01.01.2027, der Nutzer suchte die Fuehlerhoehen beim Pufferspeicher, dort stand nur "Angaben, 1 eingetragen"): alles, was sich zu einem Teil einstellen laesst, steht mit Namen und heutigem Wert da
+  _beimTeil(t, art, teil, gruppe) {
+    const pfad = { ang: [{ next_step_id: "anlage" }, { next_step_id: "anlage_angaben" }], ziel: [{ next_step_id: "ziele" }], regel: [{ next_step_id: "regeln" }], einst: [{ next_step_id: "einstellungen" }, { "Welche Einstellungen?": String(gruppe).split("|")[1] }] }[art];
+    this._gang({ schluessel: art + "|" + t.id + (gruppe ? "|" + gruppe : ""), name: t.name + ": " + BEIM[art], art: "opt", pfad, teil });
+  }
+  _eigenes(I, t, A, plaetze, neu) {
+    const kurz = (n) => { for (const [a, b] of ANDERS) n = n.replace(a, b); const j = n.indexOf(": "); if (j > 0 && n.slice(0, j) === t.name) n = n.slice(j + 2); return n.slice(0, 1).toUpperCase() + n.slice(1); };
+    const satz = (x) => x.wert !== null && x.wert !== undefined ? x.wert + (x.fehlt ? ", nur angenommen. Bitte pr\u00fcfen" : x.fest ? ", hier nicht \u00e4nderbar" : "") : x.folge ? x.folge.slice(0, 1).toUpperCase() + x.folge.slice(1).split(/\. |\s\(/)[0] : "Nichts eingetragen";
+    const W = t.werte || [], zeile = (x, art, teil) => this._reihe(kurz(x.name), satz(x), x.fehlt ? "fehlt" : null, x.fehlt ? "Angabe fehlt" : "", () => this._beimTeil(t, art, teil, x.gruppe));
+    const V = [...A.map((x) => zeile(x, "ang", plaetze.join(","))), ...["ziel", "regel"].flatMap((a) => W.filter((x) => x.art === a).map((x) => zeile(x, a, x.teil)))], E = W.filter((x) => x.art === "einst").map((x) => zeile(x, "einst", x.teil));
+    if (V.length) I.append(el("h4", "", "Angaben"), neu ? el("p", "hilfe", "Eine \u00c4nderung ist noch nicht \u00fcbernommen.") : "", el("div", "k liste1", ...V));
+    if (E.length) I.append(el("h4", "", "Feineinstellungen"), el("p", "hilfe", "M\u00fcssen nicht ge\u00e4ndert werden."), el("div", "k liste1", ...E));
   }
   _pvFlaechen(I, p) {   // PV_JE_FLAECHE_V1 (26.12.2026, Ansage des Nutzers "alles je PV-Flaeche gemeinsam"): je Flaeche eine Zeile mit allem, was zu ihr gehoert; ein Wechselrichter fuer mehrere Flaechen steht einmal da
     const m = (this._u.mehr || []).find((x) => x.id === "anlage_pv");
@@ -1371,7 +1387,9 @@ class Einrichtung extends HTMLElement {
     if (r.schritt !== "uebernehmen") o.laeuft = 0;
     const P = r.schritt === "uebernehmen" && !o.rueck && r.plan || null;
     if (P) { o.plan = P; o.laeuft = 0; r = Object.assign({}, r, { text: "" }); }
-    const titel = P ? this._planTitel(P) : r.schritt === "uebernehmen" ? (o.erst ? "Fertig, jetzt \u00fcbernehmen" : "\u00dcbernehmen") : r.schritt === "satz" && o.schluessel.startsWith("a|") ? "Werte \u00e4ndern" : zeit ? "Bis wann soll es fertig sein?" : amGeraet ? o.name : r.schritt === "schalten" && r.felder.length === 1 && /^Leistungsmessung/.test(r.felder[0].titel) ? "Misst ein Stecker mit?" : TITEL[r.schritt] || ohneBild(r.titel);
+    const beim = beimTeil(o);
+    if (beim) r = Object.assign({}, r, { text: (r.text || "").replace("Diese Fragen gelten f\u00fcr das ganze Haus.", "").replace(/\*\*Beim jeweiligen Teil oder [^*]*\*\*/, "").trim() });
+    const titel = P ? this._planTitel(P) : r.schritt === "uebernehmen" ? (o.erst ? "Fertig, jetzt \u00fcbernehmen" : "\u00dcbernehmen") : r.schritt === "satz" && o.schluessel.startsWith("a|") ? "Werte \u00e4ndern" : zeit ? "Bis wann soll es fertig sein?" : amGeraet ? o.name : r.schritt === "schalten" && r.felder.length === 1 && /^Leistungsmessung/.test(r.felder[0].titel) ? "Misst ein Stecker mit?" : beim ? BEIM[beim] : TITEL[r.schritt] || ohneBild(r.titel);
     { const m = /^\s*([^.\n]{3,40})\. (?=\S)/.exec(r.text || ""); if (m && titel && titel.endsWith(": " + m[1])) r = Object.assign({}, r, { text: r.text.slice(m[0].length) }); }   // die Ueberschrift sagt es schon
     this._kopfZeile(o.name);
     const schrift = /(\d+)\D+(\d+)\D+(\d+)/.exec(getComputedStyle(this._blatt).color);
@@ -1774,7 +1792,7 @@ class Einrichtung extends HTMLElement {
     };
     const g = o.gelernt, gem = (f) => g && typeof g.kwh === "number" && g.n >= 5 && /^(Energie je Lauf|So lange l\u00e4uft es)/.test(f.titel);
     const einmal = (f) => /^(\u201eFertig bis\u201c aus einem Feld|Anmelden auch \u00fcber)/.test(f.titel);
-    const neben = (f) => r.schritt === "ziele" && /^(Woher holt die W\u00e4rmepumpe|Womit rechnet die App)/.test(f.titel);
+    const neben = (f) => r.schritt === "ziele" && !beimTeil(this._ort) && /^(Woher holt die W\u00e4rmepumpe|Womit rechnet die App)/.test(f.titel);
     const regler = (f) => /aus einem Regler in Home Assistant/.test(f.titel);   // dieselbe Zahl, nur aus einem Helfer: wer das nicht kennt, braucht es nicht
     const selten = (f) => !regler(f) && r.schritt === "woraus" && F.length > 4 && !/^Woraus darf|: an ab|^H\u00f6chstens am Tag|^Bei viel PV-Strom h\u00f6chstens/.test(f.titel);
     const teile = (f) => r.schritt === "zugaenge" && f.name === "teile";

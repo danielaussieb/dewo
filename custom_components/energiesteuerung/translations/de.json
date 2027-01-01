@@ -622,7 +622,7 @@
       },
       "regeln": {
         "title": "\ud83d\udccb Das gilt in deinem Haus",
-        "description": "{pruefen}Danach plant die App.\n\n**Unter Ziele und Einstellungen \u00e4nderbar**\n\n{auch}\n\n{regeln}"
+        "description": "{pruefen}Danach plant die App.\n\n**Beim jeweiligen Teil oder unter \u201eZiele des Hauses\u201c \u00e4nderbar**\n\n{auch}\n\n{regeln}"
       },
       "ziele": {
         "title": "Ziele des Hauses",

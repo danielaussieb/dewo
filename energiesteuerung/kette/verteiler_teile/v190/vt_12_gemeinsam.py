@@ -36,6 +36,7 @@ GEM_GRUND = (('Loeser fehlt', 'in dieser App fehlt ein Rechenbaustein'), ('Hausr
 GEM_RUHE_CT = 1.0           # so viel darf alles Glaetten in einem Plan zusammen kosten (HALTEN_GLATT_V1 nahm 4 ct; an 43 Haeusern verschenkte das 1 ct je Plan); 0,5 schaltet in trueben Wochen doppelt so oft um
 GEM_JETZT_CT = 0.4          # davon hoechstens so viel fuer das, was der Akku JETZT tut (mit GEM_TEIL_CT zusammen 0,5, REGELN 7): der ganze Betrag verschenkte in 11 von 129 fremden Lagen 0,5 bis 1,6 ct in einem Viertel
 GEM_TEIL_CT = 0.1           # so viel darf es kosten, im laufenden Viertel ganz frei zu geben statt mit einer Teilgrenze zu halten
+LADEN_RUHIG = True          # LADEN_RUHIG_V1 (Betreiber 01.01.2027: eine angemessene Hysterese). Rueckweg: False, dann gilt fuer einen laufenden Block wieder der kleine Betrag und jede neue Leistung sofort
 GEM_MARGE_CT = 0.2          # Aufschlag je kWh Laden aus dem Netz: fuer Bruchteile eines Cents wird nicht geladen
 GEM_FRUEH_CT_H = 0.02       # eine Stunde spaeter aus dem Netz laden: bei gleichem Preis lieber jetzt (der heutige Preis steht fest, der der naechsten Nacht ist geschaetzt)
 GEM_BEGINN_CT = 1.0         # was ein Beginn einer Netzladung (mit seinem Ende) im Plan kostet
@@ -53,9 +54,9 @@ def _gem_wochenreihe(E, out, bis):
     q = out['q']; R = out['R']; tage = E.get('plan_tage'); prof = E.get('plan_profil_kw')
     if not isinstance(tage, dict) or not isinstance(prof, dict) or any(len(prof.get(k) or ()) != 24 for k in ('werktag', 'wochenende')):
         return []
-    wp = [0.0] * 24; pr = [[] for _ in range(24)]; pg = E.get('preis_prognose') or {}
+    wp = [0.0] * 24; pr = [[] for _ in range(24)]; pg = E.get('preis_prognose') or {}; mit = not akku_nur_haus()
     for i in range(max(0, N - 96), N):
-        h = q[i].astimezone(TZ).hour; wp[h] += R['wp_el'][i]; pr[h].append(float(out['preis'][i]))
+        h = q[i].astimezone(TZ).hour; wp[h] += R['wp_el'][i] if mit else 0.0; pr[h].append(float(out['preis'][i]))
     t = q[-1] + dt.timedelta(minutes=15); o = []
     while t < bis:
         lt = t.astimezone(TZ); d = (60 - lt.minute) / 60.0; tag = tage.get(lt.date().isoformat())
@@ -410,11 +411,31 @@ class _Gem:
     def bloecke_gleich(self):
         """NETZLADEN_GLATT_V1: ein zusammenhaengender Block laedt mit gleicher Leistung, wenn das hoechstens einen Wechsel kostet; laedt der Steller nur mit voller Leistung (evcc), bleibt es dabei"""
         if not self.h['nl'] or _nl_voll(): return
-        nl = [self.x[j] for j in self.h['nl'][:N]]
+        nl = [self.x[j] for j in self.h['nl'][:N]]; ruhig = LADEN_RUHIG and self.weiter_laden(nl)
         for a, b in _nl_laeufe(nl):
             t = sum(nl[a:b + 1]) / (b - a + 1)
+            if ruhig and a == 0: continue
             if b == a or max(nl[a:b + 1]) - min(nl[a:b + 1]) < 1e-3: continue
-            self.nimm({self.h['nl'][i]: (0.0, min(self.r.m.hi[self.h['nl'][i]], t + 1e-6)) for i in range(a, b + 1)}, jetzt=a == 0)
+            self.nimm({self.h['nl'][i]: (0.0, min(self.r.m.hi[self.h['nl'][i]], t + 1e-6)) for i in range(a, b + 1)}, jetzt=a == 0 and not LADEN_RUHIG)   # LADEN_RUHIG_V1: das ist der Preis des ganzen Blocks, nicht des laufenden Viertels (das begrenzt zu_teuer); mit dem kleinen Betrag wurde aus dem gleichmaessig geplanten Block nach dem Start ein Wechsel zwischen voller und kleinster Leistung
+
+    def weiter_laden(self, nl):
+        """LADEN_RUHIG_V1: laedt der Akku gerade aus dem Netz, behaelt er seine Leistung; was sich an der Menge aendert, aendert das Ende des Blocks und nicht die Leistung. Nur wenn der ganze Plan dadurch
+        hoechstens um den Ruhe-Betrag teurer wird; zu viel fuer das laufende Viertel nimmt zu_teuer zurueck. Die Grenze am Hausanschluss steht in der Obergrenze jedes Viertels und geht vor -> bool"""
+        ist = _nl_ist_kw(self.E, self.out); L = _nl_laeufe(nl); H = self.h
+        if ist is None or not L or L[0][0] != 0: return False
+        b = L[0][1]; rest = sum(nl[:b + 1]); w = []
+        for i in range(N):   # so viel laedt er je Viertel mit seiner Leistung neben der Sonne, auch ueber das geplante Ende hinaus, solange er dort darf
+            if i > b and sum(w) >= rest - 1e-6: break
+            x = min(self.r.m.hi[H['nl'][i]], ist * DT_H - max(0.0, self.x[H['lad'][i]] - nl[i]))
+            if x < NETZLADEN_MIN_KWH - 1e-6: break
+            w.append(x)
+        m = next((i for i in range(len(w)) if sum(w[:i + 1]) >= rest - 1e-6), None)   # im Viertel m ist er fertig
+        if m is None: return False   # mit dieser Leistung geht es nicht auf
+        frei = m if rest - sum(w[:m]) >= NETZLADEN_MIN_KWH else m - 1   # ein Rest unter der kleinsten Ladung: die letzten zwei Viertel teilen ihn sich
+        if frei <= 0: return self.nimm({H['nl'][0]: (w[0] - 1e-6, w[0] + 1e-6), H['z'][0]: (1.0, 1.0)}, jetzt=True)   # das letzte Viertel: auch dafuer wird die Leistung nicht noch einmal umgestellt, wenn das fast nichts kostet
+        g = {H['nl'][i]: (w[i] - 1e-6, w[i] + 1e-6) if i < frei else (0.0, w[i] + 1e-6) if i <= m else (0.0, 0.0) for i in range(max(m, b) + 1)}
+        g.update({H['z'][i]: (1.0, 1.0) if i <= m else (0.0, 0.0) for i in range(max(m, b) + 1)})
+        return self.nimm(g)
 
     def brocken(self):
         """einzelne Viertel, fuer die der Zusatzakku nur wegen eines Rests umschalten wuerde, fallen weg oder haengen sich an eine andere Lieferung; was gerade laeuft, darf auslaufen"""
@@ -446,9 +467,9 @@ class _Gem:
             self.x, self.ct = x, ct
             for k in range(len(a)):
                 if m.lo[k] != a[k] or m.hi[k] != b[k]: self.r.grenze(k, a[k], b[k])
-        def zu_teuer():   # der beste Plan mit genau dieser Entscheidung fuer jetzt gegen den besten Plan
+        def zu_teuer():   # der beste Plan mit genau dieser Entscheidung fuer jetzt gegen den besten Plan; hat weiter_laden() das Ende der Ladung verschoben, gilt das mit (sonst fehlte die Menge, die nun spaeter kommt)
             if all(abs(self.x[k] - x0[k]) <= 1e-6 for k in jetzt): return False
-            nun = stand(); g = {k: (max(lo[k], self.x[k] - 1e-6), min(hi[k], self.x[k] + 1e-6)) for k in jetzt}; zurueck(x0, ct0, lo, hi); o = self.versuch(g); zurueck(*nun)
+            nun = stand(); g = {k: (max(lo[k], self.x[k] - 1e-6), min(hi[k], self.x[k] + 1e-6)) for k in jetzt}; g.update({k: (m.lo[k], m.hi[k]) for k in (self.h['z'] or ()) if (m.lo[k], m.hi[k]) != (lo[k], hi[k])}); zurueck(x0, ct0, lo, hi); o = self.versuch(g); zurueck(*nun)
             return o is not None and o['ct'] - ct0 > GEM_JETZT_CT + GEM_TEIL_CT
         def schritte(): self.brocken(); self.bloecke_gleich(); self.ab_ein_cent(); self.ruhe()
         schritte(); self.ganz_frei()

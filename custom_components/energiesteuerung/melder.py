@@ -112,6 +112,8 @@ KLAR = (
     (r'^Ger(?:\u00e4|ae)tekanal .+? meldet FEHLER \((.+?)\): (.+)$', '{0}: Das Schalten klappt gerade nicht ({1}).', 'Sieh nach, ob das Ger\u00e4t in Home Assistant erreichbar ist.', None),
     (r'^Immer wieder verstellt: \S+ \((.+)\) seit (.+?) -- .*$', '{0}: Etwas anderes stellt dieses Ger\u00e4t seit {1} immer wieder um. So kann die App es nicht nach Plan schalten.',
      'Sieh nach, ob daf\u00fcr noch eine Automation oder ein anderes Programm l\u00e4uft, und schalte es dort aus. Oder schalte unter Einrichtung die Automatik der App f\u00fcr dieses Ger\u00e4t aus.', 'geraete'),
+    (r'^Heizstab vor dem Akku: \S+ \((.+)\) an (\d+) Tagen -- .*$', '{0}: Der Heizstab hat an {1} der letzten Tage Strom genommen, den der Hausakku gebraucht h\u00e4tte.',
+     'Sieh im Wechselrichter oder am Regler des Heizstabs nach, ob der Akku vor dem Heizstab an der Reihe ist.', None),
     (r'^W(?:\u00e4|ae)rmepumpe: Ihre Verbindung zu Home Assistant (.+)$', 'Die Verbindung der W\u00e4rmepumpe zu Home Assistant {0}.', 'Sieh in Home Assistant unter Einstellungen, Ger\u00e4te und Dienste nach der Integration der W\u00e4rmepumpe.', None),
     (r'^nach einer Unterbrechung um (.+?) Uhr neu gestartet$', 'Die App hat um {0} Uhr neu gestartet und l\u00e4uft wieder.', NICHTS, None),
     (r'^.+ -- (.+?) im Normalzustand, bis ein Admin sie wieder nach Plan schaltet$', 'Die App ist abgest\u00fcrzt und l\u00e4uft wieder. Sicherheitshalber ausgeschaltet: {0}.', 'Schalte sie unter Einrichtung wieder ein.', 'geraete'),

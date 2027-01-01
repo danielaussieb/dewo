@@ -38,7 +38,7 @@ Die App holt Wetter und Strompreise, und nur, wenn dein Zuhause sie braucht. Dei
   danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
   fr&uuml;hestens nach einer halben Stunde.
   Nur wenn es keine Vorhersage gibt, zum Beispiel weil der Dienst l&auml;nger als 26 Stunden ausf&auml;llt, plant die App mit den Preisen des letzten bekannten Tages. Im Diagramm steht am Strompreis, was gerade gilt:
-  &bdquo;Vorhersage&ldquo; oder &bdquo;wie am Vortag&ldquo;. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ziele des Hauses&ldquo;.
+  &bdquo;Vorhersage&ldquo; oder &bdquo;wie am Vortag&ldquo;. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Strom und Tarif&ldquo;.
   Bei einem festen Tarif holt die App keine Vorhersage. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
   nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
 

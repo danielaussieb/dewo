@@ -81,6 +81,7 @@ from . import kacheln   # EIGENE_KACHEL_V1
 from . import uebernommen as ue   # UEBERNOMMEN_V1
 from . import vorhaben as _vorhaben   # VORHABEN_V1
 from . import geraet_flow as _gf
+from . import teile as _teile   # BEIM_TEIL_V1
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
 from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, grund_klar, mit_eingabe, schaltet_schon, stellwege_griffe, vorhandene
 from .evcc_ha import EvccOptionen, kennt_ha as _kennt_evcc, url_aus as _evcc_url   # EVCC_DIREKT_V1
@@ -388,8 +389,8 @@ def aus_satz(x):
 def an_satz(x):
     """HEIZSTAB_FREIGABE_V1: der erste Satz vor dem Einschalten. Rein."""
     if _d(x.get('block')).get('vorlage') == 'heizstab_freigabe':
-        return ('Danach sperrt die App %s, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub bis kurz vor der R\u00fcckkehr. Sonst gibt sie ihn frei. Wie viel er heizt, regelt weiter der Wechselrichter. '
-                'F\u00e4llt Home Assistant aus, w\u00e4hrend er gesperrt ist, bleibt er gesperrt, bis es wieder l\u00e4uft.' % x['name'])
+        return ('Danach sperrt die App %s, solange Auto oder W\u00e4rmepumpe den Sonnenstrom brauchen, und im Urlaub bis kurz vor der R\u00fcckkehr%s. Sonst gibt sie ihn frei. Wie viel er heizt, regelt weiter der Wechselrichter. '
+                'F\u00e4llt Home Assistant aus, w\u00e4hrend er gesperrt ist, bleibt er gesperrt, bis es wieder l\u00e4uft.' % (x['name'], '' if not _gf.APP_KANN['akku_zuerst'] or _d(x['block'].get('schutz')).get('akku_zuerst') is False or not _d(x['block'].get('leistung')).get('messung') else ', und wenn er dem Hausakku den Strom wegnimmt, solange das Wasser warm genug ist'))
     return 'Danach schaltet die App %s von selbst, wenn es g\u00fcnstig ist.' % x['name']
 
 
@@ -2571,11 +2572,15 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             r = await self._anlage_laden()
             if r is not None:
                 return r
+        return self._teil_merken('anlage_teil', self._teile_wahl(_kern), user_input)
+
+    def _teile_wahl(self, _kern):
+        """die Teile der Einrichtung, die sich hier einzeln durchgehen lassen -> [(id, Text)]"""
         T = _kern.teil_auswahl(self._an['KAT']) if hasattr(_kern, 'teil_auswahl') else [(k_, k_) for k_ in getattr(_kern, 'BAUM', ())]
         fest = _kern.preis_zonen_heute(self._an['formen'])[0]
         if not self._an['zeiten'] or _kern.zeiten_aus(fest):   # PREIS_ZEITEN_V1: nur, wenn die App es rechnen kann, und nicht neben einem Tag- und Nachtpreis
             T = [t for t in T if t[0] != 'hb.netzentgelt']
-        return self._teil_merken('anlage_teil', T, user_input)
+        return T
 
     async def async_step_anlage_schalten(self, user_input=None):
         """SCHALT_TEILE_V1 (22.12.2026): wer was schaltet -- eine Frage der Einrichtung einzeln (Waermepumpe, Heizkurve, Akku, Wallbox, Steuerbox), nur was es hier gibt.
@@ -3390,6 +3395,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 F.append((z, frage, W, ziel_vorgabe(K, z, st)))
         akf = einst_felder(E, ak['gruppe'], bool(ak.get('fortgeschritten')), einst_stand(st), self._weg()) if ak else []
         akf = [f for f in akf if f['id'] == (ak or {}).get('id')]
+        np = getattr(self, 'nur_platz', None)
+        if np:   # BEIM_TEIL_V1: nur, was zu diesem Teil gehoert; der Akku-Anteil steht beim Hausakku unter den Feineinstellungen
+            F, akf = [x for x in F if _teile.ZIEL_ZU.get(x[0], _teile.HAUS) in np], []
         if akf:
             akf[0]['k'] = ZIEL_AKKU
         return F, akf
@@ -3421,7 +3429,11 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             pause = None
             if neu and 'heizpause' in _cf.app_kann(st) and {'haus', 'puffer'} <= set(S['plaetze']) and _kern.pause_da(KAT, antw, _cf.eigener_regler(self.hass, KAT), weg):   # HEIZPAUSE_V1
                 pause = _d(KW.get(_kern.PAUSE[0])).get(_kern.PAUSE[1]) or []
-            self._rg = {'L': L, 'ZF': _cf.zeit_felder(ruhe, selbst, pause), 'antw': antw, 'angabe': angabe, 'ok': set()}
+            ZF = _cf.zeit_felder(ruhe, selbst, pause)
+            if getattr(self, 'nur_platz', None):   # BEIM_TEIL_V1: nur die Regeln dieses Teils, die nicht schon bei seinen Angaben stehen
+                schon = self._angaben_da(KAT, antw)
+                L, ZF = [q for q in L if q['platz'] in self.nur_platz and (q['platz'], q['kennwert']) not in schon], [z for z in ZF if z['wo'][0] in self.nur_platz]
+            self._rg = {'L': L, 'ZF': ZF, 'antw': antw, 'angabe': angabe, 'ok': set()}
         G = self._rg
         L, ZF, fehler, saetze = G['L'], G['ZF'], {}, []
         if user_input is not None:
@@ -3467,7 +3479,12 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 return self._fertig('\n'.join((['\u2705 Gespeichert: %s.%s' % ('; '.join(T), fertig)] if T else []) + ['Bleibt, wie es bei der Einrichtung eingetragen wurde: %s. Wegnehmen kannst du es unter \u201eAlles noch einmal durchgehen\u201c.' % '; '.join(bleibt)] * bool(bleibt)))
         return self.async_show_form(step_id='regeln', data_schema=mit_eingabe(vol.Schema(_cf.regeln_schema(L, ZF)), fehler, user_input), errors=fehler, description_placeholders={
             'pruefen': ('**Bitte pr\u00fcfen:**\n' + '\n'.join('- ' + x for x in saetze) + '\n\n') if saetze else '',
-            'auch': '\n'.join(self._regeln_auch()), 'regeln': _cf.regeln_hilfe(L, ZF)})
+            'auch': '' if getattr(self, 'nur_platz', None) else '\n'.join(self._regeln_auch()), 'regeln': _cf.regeln_hilfe(L, ZF)})
+
+    def _angaben_da(self, KAT, antw):
+        """BEIM_TEIL_V1: was schon unter den Angaben eines Teils steht -> {(platz, kennwert)}"""
+        from . import kern as _kern
+        return {(q['platz'], q['kennwert']) for q in _kern.angaben(KAT, antw, self._an['S']['wahl'], self._an.get('fehlt') or (), self._an['Z'])}
 
     def _regeln_auch(self):
         """Was sonst gilt und wo es sich aendern laesst: Ziele, Einstellungen (ohne die fortgeschrittenen), am Referenzstandort der Regler fuer das Haus -> [Zeile]."""
@@ -3574,7 +3591,7 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         if not S:
             return self.async_abort(reason='keine_ziele')
         return self.async_show_form(step_id='ziele', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler,
-                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), *(ziel_hinweise(self._K, z_) if any(z == z_ for z, *_r in F) else '' for z_ in ('preis_prognose', 'akku_laden', 'akku_zellart', 'heizkurve_selbst')), einst_text(self._E, akf) if akf else ''] if x)})
+                                    description_placeholders={'hinweise': '\n'.join(x for x in [*(ziel_hinweise(self._K, z_) if any(z == z_ for z, *_r in F) or z_ == 'optimierung' and not getattr(self, 'nur_platz', None) else '' for z_ in ('optimierung', 'preis_prognose', 'akku_laden', 'akku_zellart', 'heizkurve_selbst')), einst_text(self._E, akf) if akf else ''] if x)})
 
     async def async_step_einstellungen(self, user_input=None):
         if user_input is None:
@@ -3595,7 +3612,10 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
     async def _einst_schritt(self, sid, fort, user_input):
         weg = self._weg()
         L = einst_felder(self._E, self._gruppe, fort, einst_stand(self._st), weg)
-        mehr = not fort and bool(einst_felder(self._E, self._gruppe, True, einst_stand(self._st), weg))
+        np = getattr(self, 'nur_platz', None)
+        if np:   # BEIM_TEIL_V1: alles zu diesem Teil auf einer Seite
+            L = [f for a in (False, True) for f in einst_felder(self._E, self._gruppe, a, einst_stand(self._st), weg) if _teile.einst_platz(self._E[f['id']]) in np]
+        mehr = not np and not fort and bool(einst_felder(self._E, self._gruppe, True, einst_stand(self._st), weg))
         self._einst_felder.update({f['id']: f for f in L})
         if mehr and not L and user_input is None:   # keine Grundeinstellung: keine Seite, auf der nur "fortgeschritten?" steht
             return await self.async_step_einst_fort()

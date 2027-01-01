@@ -410,6 +410,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       if (el.parentNode) el.replaceWith(satz);
       this._platz[name].box.classList.remove("da");
       this._platz[name].satz = satz;
+      this._wartet = true;   // FEHLER_GEHT_V1: der naechste Takt setzt den Teil neu ein, der Satz bleibt nicht bis zum Neuladen
+      this._baldNachholen();
     }
   }
 
@@ -765,6 +767,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       this._teile.baender = null;
       this._bHuelle.style.display = "none";
     }
+    if (this._platz.baender && this._platz.baender.satz && k) { this._platz.baender.satz.remove(); this._platz.baender.satz = null; }   // FEHLER_GEHT_V1
     if (!k || this._teile.baender || (this._teile.zeit && z && z.mitBaendern === true)) return;
     const el = document.createElement("energiesteuerung-baender");
     this._platz.baender = { box: this._bHuelle, satz: null };
@@ -851,6 +854,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       el.hass = this._hassTeile();
     } catch (e) {
       this._satz(name, teilFehlt(e));
+      this._wartet = true;   // FEHLER_GEHT_V1
+      this._baldNachholen();
       return;
     }
     this._teile[name] = el;
@@ -872,8 +877,12 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._wartet = false;
     const teile = this._cfg().teile || {};
     this._anzeigeHolen().then((a) => {
+      const steht = !!(this._teile.bild || this._teile.zeit) && a && a.ok && this._anzeige && this._anzeige.ok;
+      if (steht) a = Object.assign({}, this._anzeige, { anordnung: a.anordnung, anordnung_grund: a.anordnung_grund });   // FEHLER_GEHT_V1: neben einem stehenden Teil gilt dessen Modell, das neue bekommen danach beide zugleich
       if (teile["anlagenbild.js"] && customElements.get("energiesteuerung-anlagenbild")) this._teilEinsetzen("bild", "energiesteuerung-anlagenbild", a);
       if (teile["zeitstrahl.js"] && customElements.get("energiesteuerung-zeitstrahl")) this._teilEinsetzen("zeit", "energiesteuerung-zeitstrahl", a);
+      this._baenderSetzen();   // FEHLER_GEHT_V1: auch die Baender ohne Zeitstrahl
+      if (steht) this._modellNachziehen();
     });
   }
 

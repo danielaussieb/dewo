@@ -859,6 +859,11 @@ _HPF = {}; _HPF_SIG = {}; _HPF_ZAHL = [0, 0]   # MERKEN_V1: Ergebnisse, Kennunge
 # aus, Urlaub-Notlauf) bleiben wie V88. Rein, wirft nie: Fehler -> V88 mit Text.
 # Rueckweg: sed -i 's/^AKKU_VOR_WP = True/AKKU_VOR_WP = False/' ~/verteiler_teile/v141/vt_02_wasserfall.py
 AKKU_VOR_WP = True
+# SONNE_JETZT_V1 (31.12.2026): bringt die Sonne gerade mehr als vorhergesagt, steht das schon in der Plan-PV; die Reserve des Haushalts rechnete trotzdem mit der alten Vorhersage mal Band und
+# fuellte erst den Akku. Die Waermepumpe wartete, danach war der Akku voll und der Rest ging ins Netz. Jetzt wirkt das Band auf das Hoehere von beidem. An 160 echten Plaenen geprueft
+# (9 bis 14 Uhr, sieben Tage): die Sonne blieb in 14 % der Faelle unter der Annahme, vorher in 8 %, das Band meint 25 %. Nur in Haeusern, die der neue Waermeplaner rechnet: fuer die uebrigen
+# ist es nicht uebers Jahr gemessen, sie planen Zeichen fuer Zeichen wie vorher.
+SONNE_JETZT = True
 AVW_ZUSATZ = ' kWh in den Akku fuer Abend und Nacht'   # AKKU_VOR_WP_V2 (V90): das Ende des Grundes, an dem Z3 'Akku zuerst' erkennt
 
 def akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, rw_pv, rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, pflicht):
@@ -1076,11 +1081,15 @@ def fall_start(E):
         return None
 
 
+# FUEHLER_STEHT_V1 (01.01.2027, frischer Blick 19): faellt ein Fuehler aus, zeigt Home Assistant manchmal seine letzte Zahl weiter (Batterie leer, Funk weg). Standen alle auf 50 Grad, galt der Puffer als voll,
+#   die Waermepumpe blieb aus, und ein Haus fiel bei -8 Grad an einem Tag von 21 auf 15 Grad. Ging so viel Waerme ab, dass sich laengst einer haette bewegen muessen,
+#   und alle zeigen noch dieselbe Zahl, zaehlen sie nicht mehr (fuehler_ruhen, puffer_schaetzer.haengen): Es gibt keinen Waermeplan, die Heizung regelt selbst (WAERME_WEG_V1), bis sich eine Zahl bewegt.
 # PUFFER_BILD_V1 (31.12.2026): ein Puffer hat meist drei Fuehler oder weniger. Bis dahin zaehlte jeder ganz fuer sein Stueck: erreichte die Grenze zwischen warmem und kaltem Wasser einen Fuehler, fehlten im
 #   Plan in wenigen Stunden bis zu 30 kWh, die das Haus nie verbraucht hatte, und 'Holz noetig ab' sprang um Stunden (22. bis 30.12.). Jetzt rechnet basis/puffer_schaetzer.py von Lauf zu Lauf mit, wie warm es
 #   in jeder Hoehe ist, und gleicht es mit jedem Fuehler ab -- dasselbe Verfahren fuer einen, zwei, drei oder fuenf Fuehler. Daraus kommen der Inhalt und was davon warm genug fuers Haus ist.
 #   Rueckweg: PUFFER_BILD = False (Dreiklang, SCHICHT_*, NUR_OBEN_* wie V186). Der Inhalt aus waermefelder.py (bestand_fuehler) zaehlt vier und fuenf Fuehler und eingetragene Hoehen auch dann.
 PUFFER_BILD = True
+FUEHLER_STEHT = True      # FUEHLER_STEHT_V1 (01.01.2027, frischer Blick 19): Rueckweg sed -i 's/^FUEHLER_STEHT = True/FUEHLER_STEHT = False/' verteiler_teile/v190/vt_02_wasserfall.py
 BILD_LUECKE_H = 2.0       # laengere Luecke zwischen zwei Laeufen: neu anfangen, niemand weiss, was inzwischen lief
 BILD_ERZEUGER_H = 1.0     # so lange gilt hoechstens weiter, was beim vorigen Lauf hineinfloss (Waermepumpe, Feuer, Sonne)
 BILD_STAB = {True: 'solar', False: 'heiss'}   # so waermt ein Heizstab im Bild: mit einem Fuehler unten von unten nach oben, der zeigt, wenn es anders ist; ohne ihn oben, das ergibt nie zu viel Waerme unten
@@ -1100,29 +1109,48 @@ def puffer_rechner():
     return _VT_PS[0]
 
 
+def fuehler_haengt(eid, c):
+    """FUEHLER_STEHT_V1 -> seit wann dieser Pufferfuehler auf c haengt (Zeit in s), None: er lebt. Gemerkt hat es puffer_bild() im Lauf davor. Wirft nie."""
+    try:
+        with open(os.path.join(OUTDIR, 'puffer_bild.json')) as fh_: return puffer_rechner().haengt_seit(json.load(fh_), eid, c) if FUEHLER_STEHT else None
+    except Exception: return None
+
+
 def puffer_fuehler_jetzt(ha, wpl, stand, jetzt):
     """PUFFER_BILD_V1 -> (Fuehler [[Hoehe, C], ...], True = hier und jetzt selbst gelesen). Sie kommen mit dem Waermeplan. Steht er laenger als BILD_ALT_MIN, liest der Verteiler dieselben Sensoren selbst:
-    ein Haus ohne eigenen Sensor fuer den Inhalt rechnete sonst stundenlang mit dem vollen Puffer von vorhin. Was nichts liefert oder nicht stimmen kann, zaehlt nicht mit. Wirft nie."""
-    F = wpl.get('puffer_fuehler')
+    ein Haus ohne eigenen Sensor fuer den Inhalt rechnete sonst stundenlang mit dem vollen Puffer von vorhin. Was nichts liefert oder nicht stimmen kann, zaehlt nicht mit. Wirft nie.
+    An dritter Stelle die Sensoren zu den Fuehlern, in derselben Reihe (None: nicht bekannt). FUEHLER_STEHT_V1: wer haengt, zaehlt nicht mit."""
+    F = wpl.get('puffer_fuehler'); von = wpl.get('puffer_fuehler_von')
+    if F and isinstance(von, list) and len(von) == len(F):
+        X = [(x, e) for x, e in zip(F, von) if fuehler_haengt(e, x[1]) is None]; F, von = [x for x, _e in X], [e for _x, e in X]
+    else: von = None
     try:
-        if stand is not None and abs((jetzt - stand).total_seconds()) <= (BILD_ALT_MIN - 5.0) * 60.0: return F, False   # fuenf Minuten vor puffer_bild(): das fragt mit einer etwas spaeteren Uhr
-        L = []
-        for (h, _c), e in zip(F or [], wpl.get('puffer_fuehler_von') or []):
+        if stand is not None and abs((jetzt - stand).total_seconds()) <= (BILD_ALT_MIN - 5.0) * 60.0: return F, False, von   # fuenf Minuten vor puffer_bild(): das fragt mit einer etwas spaeteren Uhr
+        L, LV = [], []
+        for (h, _c), e in zip(wpl.get('puffer_fuehler') or [], wpl.get('puffer_fuehler_von') or []):
             try: c = float(ha.state(e)['state'])
             except Exception: continue
-            if WASSER_NULL_C <= c < 120.0 and (not L or c <= max(x[1] for x in L) + 15.0): L.append([h, c])   # so viel waermer als alles darueber wird Wasser unten nie (norm.UNTEN_K)
-        if L: return L, True
+            if WASSER_NULL_C <= c < 120.0 and fuehler_haengt(e, c) is None and (not L or c <= max(x[1] for x in L) + 15.0): L.append([h, c]); LV.append(e)   # so viel waermer als alles darueber wird Wasser unten nie (norm.UNTEN_K)
+        if L: return L, True, LV
     except Exception: pass
-    return F, False
+    return F, False, von
 
 
-def stab_puffer(ha, E):
-    """PUFFER_BILD_V1 -> kW, die ein Heizstab im Puffer gerade abgibt (gemessen); 0.0 ohne ihn, ohne Messwert oder wenn er im Warmwasser sitzt. Wirft nie."""
+def stab_kw(ha, E):
+    """PUFFER_BILD_V1 -> kW, die der Heizstab gerade abgibt (gemessen), 0.0: er ist aus, oder es gibt keinen; None: niemand misst ihn. Gefragt wird er nur, wo es zaehlt: sitzt er
+    im Puffer, oder laedt die Waermepumpe den Boiler (ww_geheizt); sonst 0.0. Wirft nie."""
+    k_ = E.get('ww_kette') or {}
+    if 'heizstab' in (E.get('dinge_null') or ()) or 'puffer' not in k_.get('heizstab', ()) and k_.get('waermepumpe', ('puffer',))[0] != 'warmwasser': return 0.0
     try:
         e = ent_o('heizstab.w')
-        if not e or (E.get('ww_kette') or {}).get('heizstab') != ('puffer',): return 0.0
-        z = ha.state(e); w = float(z['state']) * (1000.0 if (z.get('attributes') or {}).get('unit_of_measurement') == 'kW' else 1.0); return w / 1000.0 if 50.0 <= w < 50000.0 else 0.0
-    except Exception: return 0.0
+        if not e: return None
+        z = ha.state(e); w = float(z['state']) * (1000.0 if (z.get('attributes') or {}).get('unit_of_measurement') == 'kW' else 1.0); return None if not w < 50000.0 else w / 1000.0 if w >= 50.0 else 0.0
+    except Exception: return None
+
+
+def stab_puffer(E):
+    """PUFFER_BILD_V1 -> kW, die ein Heizstab im Puffer gerade abgibt; 0.0 ohne ihn, ohne Messwert oder wenn er im Warmwasser sitzt"""
+    return E.get('stab_kw') or 0.0 if (E.get('ww_kette') or {}).get('heizstab') == ('puffer',) else 0.0
 
 
 def bild_fluesse(E, jetzt):
@@ -1146,6 +1174,40 @@ def bild_solar(alt, dt_h, heute):
     weg = min(ab, kw * dt_); return kw - weg / dt_, ab - weg
 
 
+def puffer_ungeheizt(E):
+    """FUEHLER_STEHT_V1 -> ist sicher, dass jetzt nichts den Puffer waermt? Haelt ihn eine Therme, Fernwaerme oder die Waermepumpe nach ihrem eigenen Regler warm, stehen auch gute Fuehler still. Ihr Kontakt
+    sagt das nicht allein (viele heizen auch ohne ihn), ebenso wenig eine Meldung, die fehlt. Feuer, Sonne und Heizstab stehen in den Waermemengen (fuehler_ruhen), ausser niemand misst den Stab. Rein."""
+    return not (E.get('stab_kw', 0.0) is None and 'puffer' in (E.get('ww_kette') or {}).get('heizstab', ())) and not (E.get('sg4') or E.get('verdichter') or E.get('wp_meldung_tot')) and 'puffer' not in (E.get('nachgeheizt') or {}) and not (wp_heizt_selbst(E) and not ent_o('wp.verdichter'))
+
+
+RUHE_RAUM_K = 1.5          # so viel kuehler muss der kaelteste Raum sein als beim letzten Heizen
+
+
+def haus_zieht(E, jetzt, frost_c, raum_ab):
+    """FUEHLER_STEHT_V1 -> holt das Haus nach der laengsten Heizpause sicher Waerme aus dem Puffer? Nur im Frost und wenn jemand da ist. Kennt die App die Raumtemperatur, muss es drinnen auch kuehler
+    geworden sein (raum_ab: als zuletzt etwas heizte): Waermt ein Ofen oder die Klimaanlage, bleibt es warm, und der Puffer steht zu Recht. Kuehlt ein Zimmer neben dem Ofen trotzdem aus, sieht das
+    aus wie ein haengender Fuehler: Dann plant die App die Heizung nicht, bis sich eine Zahl bewegt, und sie regelt selbst. Rein."""
+    ta = (E.get('wf_t_aussen') or [None])[0]; r = E.get('raum_c')
+    return ta is not None and ta < frost_c and not im_urlaub(E, jetzt) and (r is None or raum_ab is None or r <= raum_ab - RUHE_RAUM_K)
+
+
+def fuehler_ruhen(E, S, alt, jetzt, dt_h, fl, k, on):
+    """FUEHLER_STEHT_V1 -> fuers Merkblatt puffer_bild.json: ruht {Sensor: was S.ruhen zaehlt}, steht {Sensor: [C, seit]} der haengenden, still (heizt gerade sicher nichts?), raum_ab. Ab dem naechsten
+    Lauf zaehlt ein haengender nicht mit, solange er dieselbe Zahl zeigt: fuehler_haengt() fragt hier, wer die Fuehler liest (vt_01 und waermefelder.py). fl = {'ab', 'zu'} kW seit dem vorigen Lauf,
+    None: nicht bekannt. Wirft nie."""
+    try:
+        F, von = E.get('puffer_fuehler') or [], E.get('puffer_fuehler_von') or []
+        if not FUEHLER_STEHT or len(F) != len(von): return {}
+        H = {n: float(h) for n, (h, _c) in zip(von, F)}; C = {n: float(c) for n, (_h, c) in zip(von, F)}; w = ent_o('wp.puffer_c')
+        if w and w not in H and E.get('isg_unten_c') is not None and not E.get('fuehler_tot'): H[w], C[w] = S.HOEHE['unten'], float(E['isg_unten_c'])
+        um = jetzt.timestamp(); alt = alt or {}; still = puffer_ungeheizt(E); ruhig = bool(alt.get('still')) and still and fl is not None and fl['zu'] <= 0.0
+        raum_ab = alt.get('raum_ab') if ruhig and alt.get('raum_ab') is not None else E.get('raum_c')
+        R = S.ruhen(alt.get('ruht') or {}, list(C.items()), um, dt_h, fl['ab'] if fl else 0.0, ruhig, haus_zieht(E, jetzt, S.RUHE_FROST_C, raum_ab), k)
+        tot = {n: x for n, x in (alt.get('steht') or {}).items() if n not in C}; tot.update((n, x[:2]) for n, x in R.items() if S.haengen(R, H, um, k, on - BILD_KALT_K, on))
+        return {'ruht': R, 'steht': tot, 'still': still, 'raum_ab': raum_ab}
+    except Exception: return {}
+
+
 def puffer_bild(E, jetzt, pfad, schreiben):
     """PUFFER_BILD_V1: setzt E['puffer_bild'] (Zustand des Schaetzers), dazu puffer_kwh = Inhalt daraus (die Fuehler allein: puffer_roh_kwh) -> {'status', ...} fuer die Ausgabe. Ohne Puffer, ohne lesbaren
     Fuehler oder bei einem Fehler bleibt alles, wie die Fuehler es sagen. Wirft nie."""
@@ -1163,6 +1225,7 @@ def puffer_bild(E, jetzt, pfad, schreiben):
         except Exception: alt = Z = fl = None; dt_h = 0.0
         if alt and (abs(alt['kwh_je_k'] - k) > 0.01 or not -0.05 < dt_h <= BILD_LUECKE_H): Z = None
         dt_h = max(0.0, dt_h); s_lage = 0.0; heute = jetzt.date().isoformat(); so, ab_rest = bild_solar(alt if Z is not None else None, dt_h, heute); an = min(1.0, BILD_ERZEUGER_H / dt_h) if dt_h > 0.0 else 1.0
+        ruht = fuehler_ruhen(E, S, alt, jetzt, dt_h, {'ab': fl['aus'] + fl['steh'], 'zu': fl['wp'] + fl['heiss'] + so + fl['stab']} if fl and Z is not None else None, k, on)
         if Z is not None:
             tief = max(h for h, _c in F) >= 0.6; lage = Z['lage']
             wp = max(0.0, fl['wp'] - boiler_nahm(E, jetzt, alt, dt_h)); L = [(an * wp, 'wp', E['ziel_c'] + E.get('ziel_mehr_k', 0.0) + 5.0), (an * fl['heiss'], 'heiss', puffer_max_c(E)), (an * so, 'solar', puffer_max_c(E))] + ([(an * fl['stab'], BILD_STAB[tief], puffer_max_c(E))] if fl['stab'] > 0.0 else [])   # der Heizstab waermt wie die Sonne von unten nach oben
@@ -1183,7 +1246,7 @@ def puffer_bild(E, jetzt, pfad, schreiben):
             finally: P.update(alt_p)
         if schreiben:
             try:
-                tmp = pfad + '.neu'; merk = {'stand': jetzt.isoformat(timespec='seconds'), 'kwh_je_k': k, 'bild': S.zum_merken(Z), 'fluss': bild_fluesse(E, jetzt), 'ww_c': E.get('ww_c'), 'verlauf': vl, 'abschlag_tag': heute, 'abschlag_rest': round(ab_rest, 3), 'stab_lage': round(s_lage, 4)}
+                tmp = pfad + '.neu'; merk = {'stand': jetzt.isoformat(timespec='seconds'), 'kwh_je_k': k, 'bild': S.zum_merken(Z), 'fluss': bild_fluesse(E, jetzt), 'ww_c': E.get('ww_c'), 'verlauf': vl, 'abschlag_tag': heute, 'abschlag_rest': round(ab_rest, 3), 'stab_lage': round(s_lage, 4), **ruht}
                 with open(tmp, 'w') as f_: json.dump(merk, f_)
                 os.replace(tmp, pfad)
             except Exception as e: info['merken'] = ('FEHLER: nicht gemerkt, der naechste Lauf faengt neu an (%s)' % e)[:120]   # dieser Lauf rechnet trotzdem mit dem Bild
@@ -1366,6 +1429,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         pv_roh_kwh, _ = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_pv_w_roh']], q, 'pv_w_roh', teilen=4.0)
     else:
         pv_roh_kwh = pv_kwh
+    pv_vor_kwh = [max(_r, _p) for _r, _p in zip(pv_roh_kwh, pv_kwh)] if SONNE_JETZT and waermeplaner_fremd(dict(E, _wp_wunsch=None)) is None else pv_roh_kwh   # SONNE_JETZT_V1: worauf das Band p25 fuer die Reserve des Haushalts wirkt
     _pp = paar(E, 'plan'); _mn = _pp['min_lauf_viertel']   # PAAR_KERN_V1 (V117): Mindestlauf, Pause, Startrahmen, Decke und Waerme-Decke des Paars plan (vt_01 paar)
     pth_q = _pp['pth_kw'] * DT_H   # PTH_DECKE_V1
     last_kwh, _ = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_last_w']], q, 'last_w', teilen=4.0)
@@ -1663,7 +1727,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     except Exception:
         _kw = min(1.0, band) if band else 1.0
     _rw_pv, _rw_la, _rw_txt = reserve_weit(E, q[-1], _kw, urlaub) if rechenbar else ([], [], 'nicht rechenbar')
-    floor_wp, _avw_q, _avw_txt = _spur_teil(_sp, ('vor_wp', _sk, tuple(_pf)), lambda: akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, _rw_pv, _rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, _pf))
+    floor_wp, _avw_q, _avw_txt = _spur_teil(_sp, ('vor_wp', _sk, tuple(_pf)), lambda: akku_vor_wp(floor_eff, pv_kwh, pv_vor_kwh, band, last_kwh, a_fest, a_weich, _rw_pv, _rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, _pf))
 
     def haus_pfad_frei(j0, soc_start):
         """V30: wie viel Akku ab soc_start frei ist, ohne dass der Haushalt ab Viertel j0 (PV x Band, mit Auto) spaeter unter die
@@ -1674,7 +1738,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         # MERKEN_V1 (16.10.2026, Div. 307): dieselben Eingaben -> dasselbe Ergebnis. Die Reihen und Groessen dieses plane()-Laufs
         # (nach ihrer Bildung oben nicht mehr veraendert) bekommen beim ersten Aufruf EINE Kennung; Schluessel = (Kennung, j0, soc_start)
         if not _hpf_kenn:
-            sig = (floor_static, deckel_kwh, band, eta, e_max, p_max, N, tuple(pv_kwh), None if pv_roh_kwh is None else tuple(pv_roh_kwh),
+            sig = (floor_static, deckel_kwh, band, eta, e_max, p_max, N, tuple(pv_kwh), None if pv_vor_kwh is None else tuple(pv_vor_kwh),
                    tuple(last_kwh), tuple(a_plan), tuple(_rw_pv), tuple(_rw_la))
             if len(_HPF) > 200000 or len(_HPF_SIG) > 200:
                 _HPF.clear(); _HPF_SIG.clear()
@@ -1691,7 +1755,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     def _hpf_rechnen(j0, soc_start, pool0):
         cap_ = max(0.0, deckel_kwh - floor_static); pv_k = []; la_k = []; pool = []; x_ = pool0
         for j in range(j0, N):
-            pv_j = pv_kwh[j] * band if pv_roh_kwh is None else min(pv_kwh[j], pv_roh_kwh[j] * band); la_j = last_kwh[j] + a_plan[j]; d = pv_j - la_j   # PV_FAKTOR_V1: roh x Band, nie ueber der Plan-PV
+            pv_j = pv_kwh[j] * band if pv_vor_kwh is None else min(pv_kwh[j], pv_vor_kwh[j] * band); la_j = last_kwh[j] + a_plan[j]; d = pv_j - la_j   # PV_FAKTOR_V1: roh x Band, nie ueber der Plan-PV
             if d < 0: x_ = max(0.0, x_ + max(d, -e_max))
             else: x_ = min(cap_, x_ + min(d, p_max) * eta)
             pool.append(x_); pv_k.append(pv_j * 1000.0); la_k.append(la_j * 1000.0)   # V31: AUTO_FREI_V1 rechnet in W x dt_h = Wh je Viertel (wie reserve_alle_bloecke)
@@ -1911,6 +1975,9 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             if wp_fix is not None:   # V26: Anzeige-Plan -- die WP wie im Steuerplan (nur die Aufnahme muss ohne Netz gehen)
                 tier2 = max(0.0, soc - floor_kwh); R['tier2'][i] = tier2
                 will = bool(wp_fix[i]); g = 'Anzeige: WP wie im Steuerplan (%s)' % ('an' if will else 'aus')
+                if E.get('_waermeplan') and wp_fix is E['_waermeplan']['wp']:   # WAERMEPLANER_V1: der Steuerplan selbst
+                    tier2 = tier2_frei(i, soc); R['tier2'][i] = tier2   # dieselbe Freigabe des Akkus wie im bisherigen Steuerplan: jetzt die Live-Untergrenze, spaeter die des Hauses mit der Reserve
+                    g = 'Optimierer: nicht jetzt' + (' (Lauf endet)' if wp_an else '') if not will else 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H) if s >= pel else 'Optimierer: Tier 2 Akku %.1f kWh frei traegt %.2f kW' % (tier2, (pel - s) / DT_H)
                 pfl = will and _pf[i]   # NETZ_WP_V1: im Anzeige-Plan dieselben Pflicht-Viertel wie im Steuerplan
             elif i < _KUEHLT_VIERTEL and _ru is not None and _ru[i] and E.get('wp_kuehlt'):   # WP_KUEHLT_V1
                 g = 'kuehlt gerade'
@@ -2258,6 +2325,14 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                      'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else '%s hoechstens %.2g h' % ('Netzstrom erlaubt:' if _raum_netz else 'ohne Raumfuehler', _lk_h) if _raum_nie else '6 h fest'},   # RAUM_VORSCHAU_V1
            'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': list(auto_split) if isinstance(auto_split, list) else auto_split, 'auto_info': a_info,
            'auto_offen': max(0.0, float(a_info.get('rest_kwh') or 0.0) + float(a_info.get('weg_kwh') or 0.0) - sum(R['auto'])), 'peak': pk, 'last_live': live_info}
+    if E.get('_reserve_q'):   # WAERMEPLANER_V1: der Ladestand, den der Haushalt nach jedem Viertel bis zur naechsten Sonne braucht (dieselben Reihen wie haus_pfad_frei / tier2_frei)
+        _rn = 0.0; _rf = floor_static if eine_res else floor_kwh; _rc = max(0.0, deckel_kwh - _rf); _rq = [0.0] * N
+        for _p, _l in list(zip(_rw_pv, _rw_la))[::-1] if eine_res else ():
+            _d = _p - _l; _rn = min(_rc, _rn + min(-_d, e_max * RESERVE_WEIT_SCHRITT)) if _d < 0 else max(0.0, _rn - min(_d, p_max * RESERVE_WEIT_SCHRITT) * eta)
+        for _k in range(N - 1, -1, -1):
+            _rq[_k] = _rf + _rn; _p = pv_kwh[_k] if not eine_res else pv_kwh[_k] * band if pv_vor_kwh is None else min(pv_kwh[_k], pv_vor_kwh[_k] * band)
+            _d = _p - last_kwh[_k] - a_plan[_k]; _rn = min(_rc, _rn + min(-_d, e_max)) if _d < 0 else max(0.0, _rn - min(_d, p_max) * eta)
+        _rq[0] = max(_rq[0], wp_floor_q[0]); out['reserve_q'] = _rq
     if 'ww_c' in R:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser? (erstes Viertel, an dessen Ende es unter min_c liegt; None = ueber den Horizont)
         _wwu = next((k for k in range(N) if R['ww_c'][k] < _wwk['min_c'] - _wtol), None); _wwe = bool(E.get('ww_ersatz')) and not _wwk['aus_puffer']   # am Puffer ist es geschaetzt, nicht voll angenommen: dort gilt die Reichweite
         if _wdir: _wwk['min_c'] = _wdtief; _wwu = next((k for k in range(N) if R['ww_c'][k] < _wdtief - 1e-9 and not (urlaub is not None and _udq <= k < _uiq)), None)   # WW_DIREKT_V1: sie laedt ihn unterwegs nach; gemeldet wird erst, wenn er zu kalt zum Duschen wird, und nicht, solange alle weg sind
@@ -3120,6 +3195,10 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
         n_grund = (n_grund + '; danach nach Preis' if _npr else 'nach Preis')[:80] if not _gbs else (n_grund + '; danach eigene Regelung' if _npr else 'eigene Regelung')[:80]
     lad = list(E.get('_holz_fix') or ()) if (aktiv and wp_fix is not None) else []; lad_ww = False; grund = 'keine Luecke nach der Ueberbrueckung'   # HOLZ_SOFORT_V1 (V157): der Anzeige-Plan brennt dasselbe Holz
     if E.get('holz_halten') is not None and not lad and holz_max(E) > 0 and (wp_fix is None or not aktiv): lad = [E['holz_halten'][0]]; lad_ww = E['holz_halten'][1]; grund = ''   # HOLZ_HALTEN_V1
+    _wkp = E.get('_waermeplan') if not aktiv and uk is None and ukh is None and not _wph else None   # WAERMEPLANER_V1 (vt_17): Waermepumpe und Feuer stehen fest, gerechnet wird nur ihr Verlauf
+    if _wkp:
+        lad = list(_wkp['feuer']); lad_ww = False; grund = '' if lad else 'das Haus braucht keins'
+        if wp_fix is None: wp_fix = _wkp['wp']
     pfx = sorted(set(E.get('_pflicht_fix') or ())) if (aktiv and wp_fix is not None) else []
     if _wph: pfx = _wpr   # WP_ANHALTEN_V1 (V134): nur der Rest des laufenden Mindestlaufs
     blk = []; fen = []; nb = nbp = 0; nw = ''; ib = None   # NETZ_WP_V1: Bloecke (start, laenge); je Strecke ein Fenster [Beginn, d, erster Block]; nb zaehlt die Versuche
@@ -3173,6 +3252,7 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
         pfl = sorted(set(pfx) | set(k for j_, L_ in blk for k in range(j_, j_ + L_)))
         _kibw = uk['iq'] if _upr and nabw < uk['iq'] else ib; _kib = uk['iq'] if _upr and nab < uk['iq'] else ib   # URLAUB_PREIS_V1: eine Strecke, die in der Abwesenheit begann, zaehlt ab der Ankunft neu (dann darf auch das Holz helfen), bis sie dort versorgt ist
         out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl if aktiv else None, aktiv, nab, _kib, uk or ukh, wab, klein, nabw, _kibw, ladw)
+        if _wkp: break   # WAERMEPLANER_V1
         if aktiv and ib is None:   # NETZ_WP_V1: das erste Viertel, das nicht ganz vor der Frist liegt
             ib = next((k for k in range(N) if out['q'][k] + dt.timedelta(minutes=15) > bis), N)
         while warte:   # HOLZ_SOFORT_V1: endet der Lauf vor dem Holz und ist es dann noch zu kalt, im Anschluss weiter
@@ -3663,12 +3743,16 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
         E['ww_kalt_seit'] = neu['ww_kalt_seit'] = ww_kalt_seit(alt, jetzt) if E['ww_c'] < ww_kern(E, [jetzt])['min_c'] - 1e-9 else None
     if WW_OHNE_FUEHLER and 'ww_c' not in neu and unten_netto(E) and E.get('ww_c') is not None and not E.get('ww_ersatz') and E.get('ww_im_plan') and ww_kern(E, [jetzt])['wp_ww']:
         neu['ww_c'] = round(float(E['ww_c']), 2)   # WW_OHNE_FUEHLER_V1: faellt der Fuehler aus, geht es bei seinem letzten Wert weiter
+        if WW_STEHT and E.get('ww_von') and _pp['im_kern']:
+            try: _wso = ww_kern(E, [jetzt])['soll_c']; neu.update(ww_steht(E, jetzt, alt, lauf, min(_pp['pth_kw'], wp_pel_kw(_wso) * wp_cop(_wso, E['guetegrad'], _tq_jetzt(E, jetzt))), selbst_gestoppt(E)))
+            except Exception as e_: neu['ww_blind_fehler'] = str(e_)[:80]
     if ww_schwelle(E) and E.get('ww_c') is not None and not E.get('ww_ersatz') and ww_kern(E, [jetzt])['wp_ww']:   # WW_SCHWELLE_V1: laedt sie den Boiler gerade? Sonst vergaesse es jeder neue Plan, und der Lauf endete zu frueh
         _wk = ww_kern(E, [jetzt])
         try: _frisch = (jetzt - parse_iso(alt['stand'])).total_seconds() <= WW_MERK_MAX_H * 3600.0
         except Exception: _frisch = False   # kein Merker, oder von vor Tagen: dann zaehlt nur die Schwelle
         if 'ww_laedt' not in neu: neu['ww_laedt'] = E['ww_c'] <= ww_direkt_an(_wk)[0] + 0.05 or bool(_frisch and alt.get('ww_laedt')) and E['ww_c'] < _wk['soll_c'] - 0.3 and (lauf or not selbst_gestoppt(E))   # hoerte sie von selbst auf, ist er voll, auch knapp unter dem Soll
         E['ww_laedt'] = neu['ww_laedt']
+    if (alt or {}).get('steht') and 'ww_blind' not in neu and (E.get('ww_gerechnet') or E.get('ww_ersatz') is not False): neu['steht'] = alt['steht']; neu.setdefault('ww_c', alt.get('ww_c'))   # WW_STEHT_V1: bis der Fuehler etwas anderes zeigt, auch wenn die Waermepumpe zwischendurch gesperrt ist
     if schreiben:
         tmp = pfad + '.tmp'
         with open(tmp, 'w') as fh:
@@ -3812,7 +3896,7 @@ def weitsicht(E, basis):
         cop = wp_cop(t_isg, E['guetegrad'], (sum(_tqr) / len(_tqr)) if _tqr else None); pel = wp_pel_kw(t_isg)
         pv48 = sum(R['pv']); k_sol = (sum(R['solar']) / pv48) if pv48 > 1.0 else 0.0
         kap = kap_plan(E) * max(0.0, E['deckel_pct'] - E['floor_pct']) / 100.0
-        frei = 0.0; bed = 0.0; _wt = (E.get('wf_weit_tage') or {}) if WEIT_BEDARF else {}; _n_t = 0   # WEIT_BEDARF_V1 (V146, vt_10)
+        frei = 0.0; bed = 0.0; _tag_l = E['_weit_tage'] = []; _wt = (E.get('wf_weit_tage') or {}) if WEIT_BEDARF else {}; _n_t = 0   # WEIT_BEDARF_V1 (V146, vt_10)
         _steh24 = sum(E['wf_steh'][max(0, nb - 24):])
         for d in liste:
             need_d = need
@@ -3828,7 +3912,7 @@ def weitsicht(E, basis):
             sur = [max(0.0, a - b) for a, b in zip(pv_h, ld_h)]
             akku = min(kap, sum(max(0.0, b - a) for a, b in zip(pv_h, ld_h)))   # die Nacht des Haushalts zuerst in den Akku
             wp_el = min(sum(min(pel, s) for s in sur), max(0.0, sum(sur) - akku)) if _wp else 0.0   # OPT_STANDORT_V1: ohne Waermepumpe kein WP-Strom
-            frei += min(need_d, wp_el * cop + k_sol * sum(pv_h)); bed += need_d
+            frei += min(need_d, wp_el * cop + k_sol * sum(pv_h)); bed += need_d; _tag_l.append((need_d, wp_el * cop + k_sol * sum(pv_h)))
         r = 1.0 if bed < 1.0 else min(1.0, frei / bed)
         _ww = P['waerme_wert_eur_kwh'] + (P['holz_gang_eur'] / 100.0 if PREIS_GETRENNT else 0.0)   # PREIS_GETRENNT_V1: der Gang je ~100 kWh Ladung
         roh = r * (P['einspeisung_eur'] / cop if _wp else 0.0) + (1.0 - r) * (W_HOLZ_ANTEIL * _ww if _hand else P['waerme_wert_eur_kwh'])   # OPT_STANDORT_V1
@@ -4592,7 +4676,7 @@ def optimiere(E, jetzt):
         _VB = None; _SZEN = None
 
 def _optimiere(E, jetzt, t0):
-    for k_ in ('holz_halten', 'holz_lauf', 'holz_ohne', '_holz_mit'): E.pop(k_, None)
+    for k_ in ('holz_halten', 'holz_lauf', 'holz_ohne', '_holz_mit', '_waermeplan', '_waermeplaner_info'): E.pop(k_, None)
     def ohne_():   # TEIL_FEHLT_V1: der Plan ohne die Ansage
         for k_ in ('holz_halten', 'holz_lauf'): E.pop(k_, None)
         return frei_, None
@@ -4612,6 +4696,13 @@ def _optimiere(E, jetzt, t0):
             E['akku_ende_eur'] = a_ende
         else:
             E.pop('akku_ende_eur', None)
+        E['_weit_info'] = w_info; neu_ = waermeplaner_plan(E, jetzt, basis)   # WAERMEPLANER_V1 (vt_17)
+        if neu_ is not None:
+            _gj = grund_jetzt(basis, neu_)
+            if _gj is not None: neu_['R']['grund_wp'][0] = grund_posten(E, basis, neu_, _gj)
+            neu_['peak'] = basis.get('peak'); neu_['opt'] = {'status': 'OK', 'waermeplaner': E['_waermeplaner_info'], 'zuege': [], 'bewertungen': 0, 'gewinn_eur': 0.0, 'ende': 'Waermeplaner', 'rechenzeit_s': round(time.time() - t0, 2),
+                           'weitsicht': w_info, 'akku_weitsicht': a_info}
+            neu_['rechenzeit_s'] = round(time.time() - t0, 3); return neu_
         m_info = mitte_vorbereiten(E, jetzt, basis)   # MITTE_V1: vor dem ersten Rechenprozess (fork erbt _SZEN)
         nh = lauf_halten_n(E, basis); n_lh = 0   # LAUF_HALTEN_V1
         s0, n0 = ziel(E, jetzt, basis, None)
@@ -4734,6 +4825,7 @@ def _optimiere(E, jetzt, t0):
         if s2info is not None: best['opt']['suche2'] = s2info   # SUCHE2_V1
         if WEITSICHT: best['opt']['weitsicht'] = w_info   # WEITSICHT_V1
         best['opt']['akku_weitsicht'] = a_info   # AKKU_WEITSICHT_V1
+        best['opt']['waermeplaner'] = E.get('_waermeplaner_info')   # WAERMEPLANER_V1
         if MITTE: best['opt']['mitte'] = m_info   # MITTE_V1
         best['rechenzeit_s'] = round(time.time() - t0, 3)
         return best

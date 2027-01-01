@@ -62,9 +62,10 @@ def teile(hass, knopf):
         aus[t] = L[0] if len(L) == 1 else None   # zwei Tueren: nicht raten
     s = startet(k.platform, k.translation_key, knopf)
     aus['option'], aus['dienst_start'] = (s[1], M.get('dienst_start')) if s else (None, None)
+    aus['strom'] = None   # SMART_EIN_V1: der Schalter, mit dem ein Geraet, das nur sein Knopf startet, nach dem Ausgehen anlaeuft
     aus['nur_knopf'] = _andere_art(hass, R, aus, M['nur']) if 'nur' in M else True
     if aus['nur_knopf']:
-        aus['wecken'] = None
+        aus['strom'], aus['wecken'] = aus['wecken'] if aus['tuer'] and 'smartgrid' in meldet(hass, [knopf]) else None, None
     return aus
 
 
@@ -146,6 +147,8 @@ def ergaenzen(sch, t):
     if P is not None and (t is None or t['nur_knopf'] is True or (P.get('aktion') or {}).get('geraet') != t['geraet']):
         sch.pop('programm', None)
         sch.pop('wecken', None)
+    if sch.get('smart_ein') is not None and (t is None or t['strom'] != _ent(sch['smart_ein'])):   # SMART_EIN_V1: gehoert einem anderen Geraet
+        sch.pop('smart_ein')
     if t is not None and isinstance(sch.get('status'), dict):
         F = freigaben(t)
         sch['status'] = dict(sch['status'], **({'nur_wenn': F} if F else {}), **({'schlaf': list(MARKEN[t['marke']]['schlaf'])} if t['wecken'] else {}))
@@ -160,6 +163,15 @@ def ergaenzen(sch, t):
     if 'kontakte' in sch:
         sch['kontakte'] = K
     return sch
+
+
+def _ent(x):
+    return x.get('entity') if isinstance(x, dict) else None
+
+
+def ein_moeglich(t):
+    """SMART_EIN_V1: stellt der Mensch es auf SmartStart und geht es dann aus, kann die App es einschalten. Gefragt wird das nur, wenn die App es kann (kann: smart_ein)."""
+    return bool(t and t['strom'])
 
 
 def moeglich(t):
@@ -214,6 +226,8 @@ def satz(sch):
     """ein Satz zum Block oder ''."""
     P, W = sch.get('programm') or {}, [b.get('text') for b in ((sch.get('status') or {}).get('nur_wenn') or [])]
     L = ['Es l\u00e4uft das Programm, das du am Ger\u00e4t w\u00e4hlst.'] if P else []
+    if _ent(sch.get('smart_ein')):
+        L.append('Geht es nach dem Einstellen von SmartStart aus, schaltet die App es zum Start wieder ein.')
     if P and sch.get('wecken'):
         L.append('Hat sich das Ger\u00e4t ausgeschaltet, schaltet die App es zum Start wieder ein.')
     if W:

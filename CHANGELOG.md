@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.73.0 (Integration) und 0.76.0 (App)
+
+- **Plan:** In H&auml;usern mit Holzkessel und vermessenem Pufferspeicher, deren W&auml;rmepumpe keinen Netzstrom nehmen darf, plant die App W&auml;rmepumpe, Heizstab, Hausakku und Holz jetzt drei Tage im Voraus in einer gemeinsamen Rechnung. Absehbare Sonne nutzt sie fr&uuml;her im Haus, &uuml;bers Jahr wird etwas weniger Strom eingespeist. Bei wechselnden Wolken l&auml;uft die W&auml;rmepumpe daf&uuml;r &ouml;fter nur kurz. Auf ein angesagtes Feuer verl&auml;sst sich der Plan nicht.
+- **Hausakku:** Darf die W&auml;rmepumpe keinen Netzstrom nehmen, kauft der Haushalt nachts keinen Strom mehr zu, nur um den Akku f&uuml;r sie aufzuheben. L&auml;dt der Akku aus dem Netz, beh&auml;lt er seine Leistung, statt bei fast gleichen Preisen st&auml;ndig zu wechseln.
+- **Grenze des Heizstabs:** Meldet das Ger&auml;t seine eigene Temperaturgrenze, rechnet der Plan mit ihr statt mit einem festen Wert.
+- **Heizstab am Wechselrichter:** Nimmt er dem Hausakku den Strom weg, sperrt ihn die App, solange das Wasser warm genug ist, und sagt Bescheid, wenn es &ouml;fter vorkommt.
+- **Ausgefallene Temperaturf&uuml;hler:** Zeigen alle F&uuml;hler am Puffer nur noch ihre letzte Zahl, merkt die App das nach einigen Stunden und verl&auml;sst sich nicht mehr darauf. Dasselbe gilt f&uuml;r den F&uuml;hler im Warmwasser, wenn eine W&auml;rmepumpe es heizt.
+- **Anzeige:** Beim &Ouml;ffnen der Seite steht keine Fehlermeldung mehr hinter dem Anlagenbild. Klappt das Zeichnen einmal nicht, verschwindet der Hinweis von selbst, sobald es wieder geht.
+- **Einrichtung:** Jede Angabe steht jetzt direkt bei ihrem Ger&auml;t, mit Namen und heutigem Wert, zum Beispiel die H&ouml;he der F&uuml;hler beim Pufferspeicher. &bdquo;Angaben zum Haus&ldquo; entf&auml;llt daf&uuml;r.
+
 ## 1.72.0 (Integration) und 0.75.0 (App)
 
 - **Haushaltsger&auml;te:** Schaltest Du die Steckdose einer Waschmaschine oder eines Trockners von Hand aus, bleibt sie aus, bis Du sie wieder einschaltest. Steht ein Miele-Ger&auml;t auf SmartStart und geht vor dem Start wieder aus, sagt Dir das jetzt eine Nachricht aufs Handy. Steht der Sperrschalter auf Aus, startet eine wartende Maschine erst, wenn er wieder auf An steht.
