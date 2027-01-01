@@ -4,6 +4,8 @@ SCHUTZ_V1: 'Not-Aus' (an = aktiv; seit, von, grund, nicht_im_not_aus) und je Ste
 Plan; aus = Normalzustand) -- aus zustand.schutz, nur lesend; geschaltet wird ueber den Knopf bzw. die Kommandos der Seite (gesicht.py)."""
 from __future__ import annotations
 
+import re
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -127,6 +129,29 @@ class WpAngehalten(SchutzEntity, BinarySensorEntity):
 NACH_PLAN_WORT = {'evcc_rahmen': 'Autoladen abstimmen', 'sg_ready': 'W\u00e4rmepumpe', 'heizkurve': 'Heizkurve', 'heizkurve_ng': 'Heizkurve Nebengeb\u00e4ude', 'auto': 'Wallbox'}
 
 
+# (Muster, Ersatz): jede Form, in der ein Treiber ein Alter in seinen Status schreibt
+ALTER = ((r' \(-?\d+ min\)', ''), (r'\(-?\d+ min, ', '('), (r'\bseit \d+ s, ', ''), (r'-?\d+ min alt\b', 'alt'))
+
+
+def ohne_alter(t: Any) -> Any:
+    """STILLE_WERTE_V1 (sensor.py): 'Absicht frisch (3 min)' -> 'Absicht frisch' -- das Alter wechselt mit jedem Lauf, der Rest ist die Aussage. Rein."""
+    if isinstance(t, str):
+        for muster, neu in ALTER:
+            t = re.sub(muster, neu, t)
+    return t
+
+
+KANAL_STEHT_S = 2700   # die langsamsten Kanaele laufen alle 15 bis 25 min
+
+
+def steht_seit(stand: Any) -> str | None:
+    """STILLE_WERTE_V1: der Stand eines Kanals nur, wenn er steht (aelter als KANAL_STEHT_S) -- dann ist er fest; frisch oder ohne Stand None"""
+    try:
+        return stand if datetime.now().astimezone().timestamp() - datetime.fromisoformat(stand).timestamp() > KANAL_STEHT_S else None
+    except (TypeError, ValueError):
+        return None
+
+
 class NachPlan(SchutzEntity, BinarySensorEntity):
     """SCHUTZ_V1: '<Name> nach Plan' -- an = scharf und die App stellt ihn hier wirklich (NACH_PLAN_ECHT_V1), aus = Normalzustand oder hier stellt sie
     nichts (Attribute scharf und stellt sagen, was von beidem); fehlt der Stellweg im Zustand: nicht verfuegbar. Angehalten zaehlt nur scharf."""
@@ -179,7 +204,7 @@ class NachPlan(SchutzEntity, BinarySensorEntity):
         stt = stt if isinstance(stt, dict) else {}
         sw = e.get('sperre_wirkt')   # SCHUTZ_V1 (Nachbesserung): false = Not-Aus/Abschalten erreicht diesen Akku nicht (Marke oder Freigabe fehlt)
         return {'stellweg': self._n, 'scharf': self._scharf(), 'stellt': self._stellt(), 'seit': e.get('seit'), 'von': e.get('von'), 'grund': e.get('grund'),
-                'kanal_status': ka.get('status'), 'kanal_stand': ka.get('stand'), 'test_bis': te.get('gilt_bis'),
+                'kanal_status': ohne_alter(ka.get('status')), 'kanal_steht_seit': steht_seit(ka.get('stand')), 'test_bis': te.get('gilt_bis'),
                 'an_moeglich': am if isinstance(am, bool) else None, 'an_grund': e.get('an_grund'),
                 'sperre_wirkt': sw if isinstance(sw, bool) else None, 'marker': e.get('marker'), 'freigabe': e.get('freigabe'),
                 'selbsttest_status': stt.get('status'), 'selbsttest_grund': stt.get('grund')}
@@ -214,7 +239,8 @@ class SystemcheckProblem(BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         L = self._m.lage
         if self._m.tot():
-            g = 'der W\u00e4chter meldet sich nicht (Stand %s min alt)' % (self._m.alter_min() if self._m.alter_min() is not None else '?')
+            su = L.get('stand_um')   # STILLE_WERTE_V1: eine feste Uhrzeit, kein Alter
+            g = 'die App bekommt keine Werte aus Home Assistant' if self._m.ohne_werte() else 'der W\u00e4chter meldet sich nicht (%s)' % (datetime.fromtimestamp(su).astimezone().strftime('letzter Stand %d.%m. %H:%M') if su else 'noch kein Stand')
         elif not self._m.frisch():
             g = L.get('grund') or self._m.fehler or 'noch kein frischer Stand des W\u00e4chters'
         else:

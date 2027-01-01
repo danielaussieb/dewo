@@ -502,7 +502,7 @@ def _gt_urlaub_liste(E, L, weg):
     for g, name in L:
         tut = _gt_abwesend(E, g)
         if tut == 'plan': continue
-        if tut == 'selbst' and _ss_scharf(name) and _gt_ruhe_aus(g) and (g.get('ziel') or {}).get('fuehler'): tut = 'aus' if isinstance(g.get('wasser'), dict) else 'weiter'   # ohne Fuehler laesst der Treiber sie an, dann regelt sie sich selbst; ohne Angaben zum Speicher haelt er sie warm wie immer
+        if tut == 'selbst' and _ss_scharf(name) and _gt_ruhe_aus(g) and (g.get('ziel') or {}).get('fuehler'): tut = 'aus' if isinstance(g.get('wasser'), dict) else 'weiter'   # ohne eingerichteten Fuehler laesst der Treiber sie an, dann regelt sie sich selbst; ohne Angaben zum Speicher haelt er sie warm wie immer
         if tut not in ('weiter', 'selbst') and not _ss_scharf(name): tut = 'hand'
         elif tut == 'weniger' and not (weg['speicher'] if weg is not None else E.get('raum_c') is not None and (E.get('raum_alter_min') or 0) <= URLAUB_RAUM_ALT_MIN): tut = 'weiter'
         r.append([str(g.get('name') or name)[:40], 'aus' if tut == 'sonne' else tut])

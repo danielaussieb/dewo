@@ -1730,7 +1730,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const quelle = (t, plan) => {
       const an = (n, ab) => { const v = this._imViertel(this._name(n), t, plan); return isFinite(v) && v > ab; };
-      return an("holz", 0.3) ? (plan ? "holzplan" : "holz") : an("wp_laeuft", 0.3) || an("wp", 0.3) ? "wp" : an("heizstab", 0.3) ? "heizstab" : an("solar", 0.3) ? "solar" : "";
+      return an("holz", 0.3) ? (plan && this._holzBitte(t) ? "holzplan" : "holz") : an("wp_laeuft", 0.3) || an("wp", 0.3) ? "wp" : an("heizstab", 0.3) ? "heizstab" : an("solar", 0.3) ? "solar" : "";
     };
     const pu = this._name("puffer");
     if (pu && !(pu.plan && pu.plan.eigen && !pu.mess)) this._zst.puffer = this._viertel(g, (t, plan) => {
@@ -1750,10 +1750,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return f && f.fassung === WW_QUELLE_FASSUNG && f.schritt === 900 && typeof f.viertel === "string" && i >= 0 && i < f.viertel.length ? WW_QUELLE[f.viertel[i]] || null : "";
   }
   // Holz im Plan ist eine Bitte an einen Menschen, kein Ereignis: der naechste geplante Abbrand als Satz am Puffer ("" = keiner oder es brennt schon)
+  // HOLZ_BRENNT_V1: in der Reihe steckt auch das Feuer, das gerade noch brennt; gebeten wird nur, wo der Plan Holz verlangt
+  _holzBitte(t) {
+    const L = (this._plan && this._plan.geplant && this._plan.geplant.liste) || [], e = Array.isArray(L) ? L.find((x) => x && x.platz === "holzkessel" && Array.isArray(x.fenster)) : null;
+    return !e || !e.fenster.some((f) => f[2] === "laeuft" && t >= f[0] * 1000 && t < f[1] * 1000);
+  }
   _anheizen() {
     const h = this._name("holz");
     if (!h || !h.plan || this._juengster(h) > 0) return "";
-    const p = h.plan.punkte.filter((q) => q[0] + VIERTEL > this._jetzt), i = p.findIndex((q) => q[1] > 0);
+    const p = h.plan.punkte.filter((q) => q[0] + VIERTEL > this._jetzt), i = p.findIndex((q) => q[1] > 0 && this._holzBitte(q[0]));
     if (i < 0) return "";
     let j = i;
     while (j < p.length && p[j][1] > 0) j++;
@@ -2481,7 +2486,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (ans.length) {   // ein fehlender Verlauf heisst nie "aus": ohne Wert -> "keine Daten"
       const kurz = (p) => p[0].indexOf("hk_") === 0 ? "Heizkreise" : p[1].split(" ")[0], kurz2 = kurz;
       const nieGemessen = (n) => { const x = this._reihen.find((y) => y.def.name === n); return !!(x && !x.terme && !x.abgeleitet); };   // nur im Plan: das Haus misst es nicht
-      const jaw = ans.filter((p) => an(p[0]) === true).map((p) => p[0] === "holz" && plan ? "Holz anheizen" : p[1] + (p[0].indexOf("hk_") === 0 ? " an" : ""));
+      const jaw = ans.filter((p) => an(p[0]) === true).map((p) => p[0] === "holz" && plan && this._holzBitte(t) ? "Holz anheizen" : p[1] + (p[0].indexOf("hk_") === 0 ? " an" : ""));
       const nein = [...new Set(ans.filter((p) => an(p[0]) === false).map(kurz))], ohne = [...new Set(ans.filter((p) => an(p[0]) === null && !nieGemessen(p[0])).map(kurz2))];
       const ohneSensor = [...new Set(ans.filter((p) => an(p[0]) === null && nieGemessen(p[0])).map(kurz2))];
       const teil = [];
@@ -2591,7 +2596,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       let wort = "";
       if (an) wort = an[4] ? "keine Daten" : an[0].replace("W\u00e4rmepumpe ", "");
       else if (r && a.art === "tag") { const m = this._laufMin(r); wort = !isFinite(m) ? "keine Daten" : m < 1 ? "aus" : dauerWort(m); }
-      else if (r) { const w = this._wertBei(r, a.art === "jetzt" ? Math.min(a.t, this._jetzt - 1) : a.t); wort = !isFinite(w.v) ? (a.art === "Plan" ? "kein Plan" : r.terme && !r.nurPlan ? "keine Daten" : "ohne Messwert") : w.v > 0 ? (zl.z === "holz" && w.plan ? "anheizen" : zl.z === "holz" ? "brennt" : zl.z === "solar" ? "liefert" : "an") : "aus"; }
+      else if (r) { const w = this._wertBei(r, a.art === "jetzt" ? Math.min(a.t, this._jetzt - 1) : a.t); wort = !isFinite(w.v) ? (a.art === "Plan" ? "kein Plan" : r.terme && !r.nurPlan ? "keine Daten" : "ohne Messwert") : w.v > 0 ? (zl.z === "holz" && w.plan && this._holzBitte(a.t) ? "anheizen" : zl.z === "holz" ? "brennt" : zl.z === "solar" ? "liefert" : "an") : "aus"; }
       h += '<div class="zl bz" style="top:' + Math.round(zl.y) + 'px">' + nameVon(r ? r.def.name : zl.z, zl.titel) + '<span class="neben" data-wert="' + esc(zl.z) + '">' + esc(wort) + "</span></div>";
     }
     this._karte.classList.toggle("eng", eng);

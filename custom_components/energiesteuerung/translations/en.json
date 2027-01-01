@@ -258,6 +258,9 @@
       "griff_keiner": "Please choose at least one setting. If there is none: press the button below again, then nobody sets the battery and the control only plans with it.",
       "griff_einheit": "This setting is not a power value (see above). Please choose another one.",
       "griff_null": "This setting does not allow 0 (see above). Please choose another one.",
+      "griff_ladestand": "This is a state of charge, not a power value (see above). Please choose another one.",
+      "griff_sollwert": "This number is not a limit (see above). Please choose another one.",
+      "griff_steil": "This is the slope of the heating curve (see above). Please choose another one.",
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
       "dach_name": "The name is too long, 30 characters at most.",
       "dach_mess": "That is not a power value. Choose a reading in watts or kilowatts.",
@@ -350,12 +353,6 @@
           },
           "zeuge": {
             "name": "Evidence"
-          },
-          "stand": {
-            "name": "Updated"
-          },
-          "alter_s": {
-            "name": "Age in seconds"
           }
         }
       },
@@ -487,6 +484,7 @@
         "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
         "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
         "messung_haus": "This sensor already measures: {misst}. Please choose the sensor of this device. If it is right anyway, press the button below once more.",
+        "fuehler_dose": "This is probably only the heat of the smart plug or relay itself: \u201c{misst}\u201d. Please choose the sensor that measures where it should get warm. If it is right anyway, press the button below once more.",
         "schalter_vergeben": "{wer} already switches this. Please choose something else.",
         "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",
         "fernstart_start": "This entity does not start the appliance. Choose the start button, for Samsung and LG the operation selection, for Bosch and Siemens the operation state.",
@@ -1067,6 +1065,7 @@
       "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
       "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
       "messung_haus": "This sensor already measures: {misst}. Please choose the sensor of this device. If it is right anyway, press the button below once more.",
+      "fuehler_dose": "This is probably only the heat of the smart plug or relay itself: \u201c{misst}\u201d. Please choose the sensor that measures where it should get warm. If it is right anyway, press the button below once more.",
       "schalter_vergeben": "{wer} already switches this. Please choose something else.",
       "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",
       "fernstart_start": "This entity does not start the appliance. Choose the start button, for Samsung and LG the operation selection, for Bosch and Siemens the operation state.",

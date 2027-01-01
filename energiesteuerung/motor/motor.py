@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V69'   # V69 (Paket 76, 31.12.2026): SPERRE_FOLGT_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V70'   # V70 (Paket 77, 01.01.2027): SMART_STEHT_V1, GRIFF_MINUS_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -3111,6 +3111,10 @@ class Motor:
                         out[sw]['grund_klartext'] = AUTOMATIK_AUS_TEXT if aus_ else (plan_lage_lesen(self.home, jetzt) or WARTET_PLAN) if wa_ == WARTET_ERST else WARTET_START
                 if START_MELDUNG and isinstance(k, dict) and isinstance(k.get('einmal'), dict) and 'programm' in k['einmal']:   # START_MELDUNG_V1: nur Geraete, deren Programm die App kennt (sonst byte-gleich)
                     out[sw]['einmal'] = {f_: (str(k['einmal'][f_])[:60] if k['einmal'].get(f_) is not None else None) for f_ in ('phase', 'start', 'geplant', 'geplant_ende', 'fertig_bis', 'programm', 'unbereit', 'ohne_lauf') + (('selbst',) if k['einmal'].get('selbst') else ())}   # selbst: SMARTSTART_V1
+                if START_MELDUNG and KLARTEXT_ZUSTAND and isinstance(k, dict) and not an_.get(sw) and (me_.get(sw) or {}).get('smartgrid'):   # SMART_STEHT_V1: auf SmartStart eingestellt und dann von selbst ausgegangen (nur dann steht das Feld da)
+                    sf_ = k['teile'].get('smart_aus') if isinstance(k.get('teile'), dict) and 'fernstart' in k['teile'] else '-'   # '-': dieser Lauf hat nichts gerechnet, eine Nachricht bleibt stehen
+                    if isinstance(sf_, str):
+                        out[sw]['smart_aus'] = sf_[:60]
                 if MELDET and KLARTEXT_ZUSTAND and out[sw].get('horcht') and me_.get(sw):   # GERAET_MELDET_V1: die Integration sieht, was der Motor schon weiss
                     out[sw]['meldet'] = me_[sw]
                 if FRIST_WAHL and KLARTEXT_ZUSTAND and isinstance(an_.get(sw), dict) and isinstance(k, dict) and (k.get('einmal') or {}).get('phase') == 'wartet':   # FRIST_WAHL_V1, LAENGE_V1
@@ -4348,7 +4352,7 @@ class Motor:
         except Exception:   # noqa: BLE001 -- sonst eben nicht
             pz_ = False
         out['kann'] = [n_ for n_, da_ in (('fertig_regeln', 'fertig_regeln' in getattr(A, 'EINMAL_V2', ())), ('fs_programm', hasattr(A, 'FS_AKTIONEN_NAMEN')), ('preis_zeiten', pz_),
-                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('heizpause', _heizpause_da(A)), ('nachladen_grenzen', _nachladen_grenzen_da(A)), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('evcc_sperrt_laden', self._evcc_sperrt_laden()), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
+                                         ('liste_norm', getattr(getattr(A, '_norm', None), 'LISTE_NORM', False) is True), ('evcc_name', _evcc_name_da(A)), ('hausregeln', _hausregeln_da(A)), ('heizpause', _heizpause_da(A)), ('nachladen_grenzen', _nachladen_grenzen_da(A)), ('griff_minus', 'minus' in getattr(A, '_AKKU_SETZUNG', ())), ('dach_name', getattr(A, 'DACH_NAME', False) is True), ('pv_wr', getattr(A, 'PV_WR', False) is True), ('dach_mess', getattr(A, 'DACH_MESS', False) is True), ('wr_akku', getattr(A, 'WR_AKKU', False) is True), ('kessel_ww', getattr(A, 'KESSEL_WW', False) is True), ('kennwert_leer', getattr(A, 'KENNWERT_LEER', False) is True), ('heizkurve_selbst', _heizkurve_selbst_da(A)), ('akku_schonen', _akku_schonen_da(A)), ('akku_stufen', _akku_stufen_da(A)), ('evcc_sperrt_laden', self._evcc_sperrt_laden()), ('messung_kw', True), ('start_zeiten', 'start_zeiten' in getattr(A, 'EINMAL_V2', ())), ('wasser', getattr(A, 'WASSER', False) is True and hasattr(A, 'WASSER_VORLAGEN')), ('umbenannt', UMBENANNT and hasattr(A, 'umbenannt_plan')), ('von_vorn', self._von_vorn_da(A)), ('elektroheizung', hasattr(A, 'DRAUSSEN_C')), ('im_betrieb', WERTE_IM_BETRIEB and TEST_BLEIBT)) if da_]   # KANN_V1: die Integration fragt nur, was diese App auch tut (sie kann neuer sein als die App)
         try:
             K_ = A.katalog()
             for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:

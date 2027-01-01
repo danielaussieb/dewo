@@ -119,6 +119,7 @@ OFFEN_FREIGABE_BLIND = 'Sperren und Freigeben kommen an. Ob der Heizstab beim Sp
 FREIGABE_HEIZT_W = 100.0   # darunter ist es der Ruhestrom seines Reglers, kein Heizen
 OFFEN_STECKER = ('Der Strom geht an und aus. Ob die Maschine danach von allein losl\u00e4uft, zeigt erst der erste Start mit gew\u00e4hltem Programm.')
 VORSCHAU = 'VORSCHAU '   # ECHT_TEST_V1: so faengt die eine Zeile an, die der Motor liest
+OFFEN_LADEN = 'Ob der Akku wirklich aus dem Netz l\u00e4dt, blieb ungepr\u00fcft (%s). Mach den Test sp\u00e4ter noch einmal.'   # GRIFF_MINUS_V1
 OFFEN_RUHT = 'Der Akku ruhte gerade. Ob er folgt, l\u00e4sst sich nur messen, w\u00e4hrend er l\u00e4dt oder entl\u00e4dt: Mach den Test dann noch einmal.'
 OFFEN_START = sa.OFFEN_START
 WIRKUNG_TEST = True   # WIRKUNG_TEST_V1 (22.12.2026): waehrend der Griff steht, muss die gemessene Leistung des Akkus folgen. Rueckweg: sed -i 's/^WIRKUNG_TEST = True/WIRKUNG_TEST = False/' werkzeug/stellweg_test_ha.py
@@ -625,18 +626,26 @@ class EchtTeil(object):
         ls = {'laeufe': [], 'misst': w is not None, 'name': str(g.get('name') or 'Der Akku'), 'dauer_s': 180.0}
         ls['was'] = 'Der Akku h\u00f6rt gleich kurz auf zu %s und arbeitet danach weiter wie vorher.' % ('entladen' if n == 'halten' else 'laden')
         ls['ohne_messung'] = w is None
-        if w is None or w >= WIRKUNG_AB_W:
+        G = b.get('griffe') or {}
+        if w is None or (w >= WIRKUNG_AB_W and 'netzladen' not in G):
             return ls
+        arbeitet = w >= WIRKUNG_AB_W   # GRIFF_MINUS_V1 (01.01.2027): das Laden aus dem Netz wird immer mitgeprueft -- an der falschen Richtung (Plus statt Minus) entlaedt er sonst die ganze Nacht
         ls['ohne_messung'], ls['offen'] = True, OFFEN_RUHT
         from basis import akku_ha as ak
-        G = b.get('griffe') or {}
         soc = self._rolle_w('akku.soc')
+        if arbeitet:
+            ls['offen'] = OFFEN_LADEN % ('sein Ladestand ist nicht lesbar' if soc is None else 'er ist gerade voll' if soc >= ECHT_VOLL_PCT else 'seine Ladeleistung misst kein Sensor')
         W = _WerteJetzt(self.ha)
-        if 'netzladen' in G and soc is not None and soc < ECHT_VOLL_PCT:
+        lade = self.akku_leistung('nicht_laden')
+        if 'netzladen' in G and lade is not None and lade >= ECHT_LADE_W * 0.4:   # er laedt schon, meist mit Sonne: daran waere nicht zu sehen, ob der Befehl laedt oder entlaedt
+            ls['offen'] = OFFEN_LADEN % 'er l\u00e4dt gerade schon'
+        elif 'netzladen' in G and soc is not None and soc < ECHT_VOLL_PCT and lade is not None:
             Z, R, _teile, f = ak.soll_werte(G, {'ladeleistung_w': ECHT_LADE_W}, W)
             if not f and Z:
                 ls['laden'], ls['ohne_messung'] = [(e, Z[e]) for e in R], False
-                ls['was'] = 'Der Akku ruht gerade. Er l\u00e4dt gleich etwa eine Minute wirklich, auch aus dem Netz, und arbeitet danach weiter wie vorher.'
+                ls['was'] = ls['was'].replace(' und arbeitet danach weiter wie vorher.', '. Danach l\u00e4dt er etwa eine Minute wirklich, auch aus dem Netz, und arbeitet dann weiter wie vorher.') if arbeitet else 'Der Akku ruht gerade. Er l\u00e4dt gleich etwa eine Minute wirklich, auch aus dem Netz, und arbeitet danach weiter wie vorher.'
+            elif f:
+                ls['offen'] = OFFEN_LADEN % ('die Einstellung nimmt die Ladeleistung nicht an: %s' % str(f)[:120])
         return ls
 
     def lief_echt(self, name, g):
@@ -887,6 +896,11 @@ class EchtTeil(object):
         self._tj_um = self.uhr()
         self.anzeige.los('7a')
         gesetzt = []
+        vor = self.akku_leistung('nicht_laden')
+        if vor is not None and vor >= ECHT_LADE_W * 0.4:   # GRIFF_MINUS_V1: inzwischen laedt er schon von selbst -- daran waere nicht zu sehen, was der Befehl tut
+            E['ohne_messung'], E['offen'] = True, OFFEN_LADEN % 'er l\u00e4dt gerade schon'
+            schritt('7a', 'Laden nicht geprueft: er laedt schon mit %.0f W' % vor, None, 'Der Akku l\u00e4dt gerade schon von selbst. Ob er auch aus dem Netz l\u00e4dt, ist daran nicht zu sehen')
+            return
         for eid, w in E['laden']:
             if eid not in ist:
                 raise Abbruch('Laden: %s ist nicht gesichert' % eid)
@@ -904,7 +918,7 @@ class EchtTeil(object):
             self.schlaf(3.0)
         gut = w is not None and w >= ECHT_LADE_W * 0.4
         schritt('7a', 'Laden: %s W nach %.0f s' % ('?' if w is None else '%.0f' % w, self.uhr() - t0), gut if w is not None else None,
-                'Der Akku l\u00e4dt wirklich (%d W)' % round(w) if gut else 'Ob der Akku l\u00e4dt, misst hier kein Sensor' if w is None else 'Der Befehl kommt an, aber der Akku l\u00e4dt nicht (%d W)' % round(w))
+                'Der Akku l\u00e4dt wirklich (%d W)' % round(w) if gut else 'Ob der Akku l\u00e4dt, misst hier kein Sensor' if w is None else 'Der Befehl kommt an, aber der Akku l\u00e4dt nicht (%d W)%s' % (round(w), '. Gibt er stattdessen Strom ab, sind bei der Einrichtung Plus und Minus vertauscht' if any((te._zahl((ist[e_].get('attr') or {}).get('min')) or 0) < 0 for e_, _w in E['laden']) else ''))
         for eid in reversed(gesetzt):
             g_, w_, _d = senden(eid, ist[eid]['wert'], ist[eid]['attr'])
             if not g_:

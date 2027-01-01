@@ -500,6 +500,15 @@ def hand_pause_s(sw):
     return float(sw.get('hand_pause_s', HAND_PAUSE_S))
 
 
+def hand_gilt_s(geraet, zustand, sw):
+    """HAND_EIN_V1: so lange gilt dieser Griff des Menschen; ein Geraet darf mehr geben (wp_ha.py: wer die gesperrte Waermepumpe einschaltet, will es warm haben). Wirft nie."""
+    p = hand_pause_s(sw)
+    try:
+        return max(p, float(geraet.hand_gilt_s(zustand, p))) if hasattr(geraet, 'hand_gilt_s') else p
+    except Exception:   # noqa: BLE001
+        return p
+
+
 def normal_soll(sw, grund):
     n = sw['normal']
     return {'wort': n['wort'], 'zusatz': dict(n.get('zusatz') or {}), 'quelle': 'Normalzustand', 'grund': grund, 'text': n.get('text'),
@@ -747,14 +756,15 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         return
     mel.extend(ist.get('hinweise') or [])
     erg['faehigkeiten'] = ist.get('faehigkeiten') or geraet.faehigkeiten()
+    fp_ = getattr(geraet, 'fremd_pause_s', None) or hand_pause_s(sw)
     if getattr(geraet, 'fremd_im_rahmen', False):   # FREMD_GERAET_V1: Hausakku, Waermepumpe und Thermostat ueber ihre Entities -- sie melden die Hand nur hierher
         ab_ = zustand.get('g_wort_ab') if zustand.get('zuletzt') and not zustand.get('hand_seit') else None
         ab_ = t.timestamp() - ab_ if isinstance(ab_, (int, float)) else None
         if ist.get('hand'):   # nach einer Laufluecke (WEG_AB_MIN) ist ab_ laengst zu gross
-            fremd_merken(zustand, t.timestamp(), ab_, False, hand_pause_s(sw))
+            fremd_merken(zustand, t.timestamp(), ab_, False, fp_)
         elif not ist.get('hand') and (zustand.get('zuletzt') or {}).get('wort') != sw['normal']['wort']:
-            fremd_steht(zustand, t.timestamp(), ab_, hand_pause_s(sw))
-    fr_ = fremd_lage(zustand, t.timestamp(), getattr(geraet, 'fremd_pause_s', hand_pause_s(sw)))
+            fremd_steht(zustand, t.timestamp(), ab_, fp_)
+    fr_ = fremd_lage(zustand, t.timestamp(), fp_)
     if fr_:
         erg['fremd'] = fr_
     # 2. Soll (auch fuer Empfehlung und Meldung)
@@ -803,7 +813,6 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         _loslassen(name, geraet, zustand, erg, darf, d)
         return
     # 5. Handvorrang: Pause fuer hand_pause_s, gilt weiter, auch wenn das Geraet inzwischen zurueckfaellt
-    pause = hand_pause_s(sw)
     zl = zustand.get('zuletzt')
     ist_wort = ist.get('wort')
     neu_hand = ist.get('hand') or (zl and ist_wort is not None and ist_wort != zl.get('wort')
@@ -813,8 +822,9 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         zustand['hand_grund'] = str(neu_hand)[:160]
         zustand['hand_weg_min'] = _weg_min(d, t)   # RUECKKEHR_V1
     if zustand.get('hand_seit'):
-        dauer = (t - parse_iso(zustand['hand_seit'])).total_seconds()
+        dauer, pause = (t - parse_iso(zustand['hand_seit'])).total_seconds(), hand_gilt_s(geraet, zustand, sw)
         if dauer < pause:
+            erg['hand_bis'] = iso(parse_iso(zustand['hand_seit']) + _dt.timedelta(seconds=pause))   # HAND_BIS_V1
             weg = zustand.get('hand_weg_min')
             if weg:
                 erg['weg_min'] = weg   # RUECKKEHR_V1: fuer den Grund auf der Seite (wp_ha.py)

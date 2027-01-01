@@ -22,6 +22,7 @@ const WAS = { laeuft: "l\u00e4uft", laedt: "l\u00e4dt", versorgt: "versorgt das 
 // FARBEN_V1: dieselben Farben wie Diagramm und Kacheln (farben_gate.py vergleicht sie), dazu die Schrift, die darauf lesbar ist
 const SACHE = { waermepumpe: ["#9469f1", "#fff"], heizstab: ["#cb0a96", "#fff"], holzkessel: ["#885e27", "#fff"], heizkessel: ["#885e27", "#fff"], solarthermie: ["#f2b233", "#1f2933"], hausakku: ["#219c54", "#fff"], zusatzakku: ["#219c54", "#fff"],
   warmwasser: ["#f77cad", "#1f2933"], wwstrom: ["#f77cad", "#1f2933"], auto: ["#03b5be", "#1f2933"], haus: ["#2f6db9", "#fff"], nebengebaeude: ["#2f6db9", "#fff"], heizstrom: ["#95365c", "#fff"], geraete: ["#96c2fb", "#1f2933"] };
+const wasWort = (z, w) => (z.platz === "holzkessel" && w === "laeuft" ? "brennt" : WAS[w]);   // HOLZ_BRENNT_V1
 const KURZ = { zieht: "Strom", versorgt: "versorgt", starten: "g\u00fcnstig" };
 // LAUF_GANZ_V1 (26.12.2026, fremdes Haus: Geschirrspueler und Gastherme standen nur in ihren Heizphasen als "an" da). Gemessene Spuelgaenge: zwischen zwei
 // Heizphasen 10 bis 70 W, in Ruhe 1 W; die Pausen dauern bis zu zwei Stunden. Ein Lauf beginnt und endet deshalb bei NEBEN_W, nicht erst bei der vollen Leistung.
@@ -522,11 +523,11 @@ class EnergiesteuerungBaender extends HTMLElement {
   _jetzt(z) { return tut(z, (e) => { const s = (this._hass.states || {})[e]; return s ? this._lies(e)(s.state) * this._faktor(e) : NaN; }); }
   _wort(z, t, n, eng) {
     if (z.zustand === "fehler") return z.wort || "reagiert nicht";
-    if (z.wort && t && z.wort.indexOf("Automatik ") === 0) return eng ? z.wort : WAS[t] + " \u00b7 " + z.wort;   // TEILS_AUS_V1: ein Akku, der gerade laedt, verschweigt sonst, dass seine Automatik aus ist
+    if (z.wort && t && z.wort.indexOf("Automatik ") === 0) return eng ? z.wort : wasWort(z, t) + " \u00b7 " + z.wort;   // TEILS_AUS_V1: ein Akku, der gerade laedt, verschweigt sonst, dass seine Automatik aus ist
     if (z.wort && !t) return z.wort;
     if (n && n[2] === "anheizen" && !t && tag(n[0], Date.now()) === "heute") { const jz = n[0] <= Date.now(); return z.fuellungen === 2 ? (jz ? "jetzt" : "ab " + hm(n[0])) + " zwei F\u00fcllungen" : jz ? "bitte jetzt anheizen" : "bitte ab " + hm(n[0]) + " anheizen"; }   // HOLZ_ZWEI_V1
     const soc = z.mess && z.mess.soc && z.mess.soc[0] && (this._hass.states || {})[z.mess.soc[0]], p = soc ? Number(soc.state) : NaN;
-    const a = t === null ? (z.mess ? "Messwert fehlt" : z.gesperrt ? "gesperrt" : "") : t ? (eng && KURZ[t]) || WAS[t] : z.haelt ? "spart Strom auf" : z.mess && z.mess.art === "akku" ? "ruht" : z.platz === "auto" && z.grund === "Nicht angesteckt" ? "nicht angesteckt" : "aus";
+    const a = t === null ? (z.mess ? "Messwert fehlt" : z.gesperrt ? "gesperrt" : "") : t ? (eng && KURZ[t]) || wasWort(z, t) : z.haelt ? "spart Strom auf" : z.mess && z.mess.art === "akku" ? "ruht" : z.platz === "auto" && z.grund === "Nicht angesteckt" ? "nicht angesteckt" : "aus";
     return (isFinite(p) ? Math.round(p) + " %" + (a ? " \u00b7 " : "") : "") + a;
   }
 
@@ -544,7 +545,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     const TG = !!(this._achse && this._achse.tag);   // TAGE_BLAETTERN_V1
     if (TG && d) this._tagLaden();
     const Z = d && TG ? d.zeilen.filter((z) => z.mess || this._wwDing(z)).map((z) => { const war = this._warTag(z); return { z: Object.assign({}, z, { zustand: "zeigt" }), war, t: "", plan: [], voll: [], wort: this._wortTag(war, z) }; }) : d ? d.zeilen.map((z) => {
-      const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt), plan = voll.filter((p) => p[0] < g.T1);
+      const war = this._war(z), t = war.t, voll = z.plan.map((p) => [p[0] * 1000, p[1] * 1000, p[2]]).filter((p) => p[1] > g.jetzt && !(z.platz === "holzkessel" && t === "" && p[2] === "laeuft")), plan = voll.filter((p) => p[0] < g.T1);
       return { z, war, t, plan, voll };   // PLAN_VOLL_V1: aufgeklappt steht alles Eingeplante, auch was am Handy rechts neben dem Bild liegt
     }) : [];
     const w0 = this._eigen("schweigt", "binary_sensor."), stumm = !!(w0 && w0.state === "on"), veraltet = !!(d && d.stand && Date.now() - d.stand * 1000 > ALT_MS) || ((this._fehlt || 0) >= 2 && Date.now() - this._gutUm > WARTE_NEU_MS), unklar = stumm || veraltet;   // NEUSTART_STILL_V1: ein Neustart der App dauert keine f\u00fcnf Minuten
@@ -722,10 +723,10 @@ class EnergiesteuerungBaender extends HTMLElement {
       const seg = (a, e, w, k) => {
         const l = this._x(a, g), r = this._x(e, g);
         if (r <= l) return;
-        const s = el("span", "b-s w-" + w + (k ? " " + k : "")), br = Math.max(3, r - l), txt = [WAS[w], KURZ[w]].find((q) => q && q.length * 7 + 10 < br);
+        const s = el("span", "b-s w-" + w + (k ? " " + k : "")), br = Math.max(3, r - l), txt = [wasWort(z, w), KURZ[w]].find((q) => q && q.length * 7 + 10 < br);
         s.style.left = Math.min(l, W - 3) + "px"; s.style.width = br + "px";
         if (txt) s.textContent = txt;
-        s.title = WAS[w] + " " + spanne(a, e, g.jetzt) + (k ? " (geplant)" : "");
+        s.title = wasWort(z, w) + " " + spanne(a, e, g.jetzt) + (k ? " (geplant)" : "");
         band.appendChild(s);
       };
       if (!kurve) for (const w of war.luecken) if (w[1] > g.T0) { const s = el("span", "b-luecke"), l = this._x(w[0], g); s.style.left = l + "px"; s.style.width = this._x(w[1], g) - l + "px"; s.title = "nicht aufgezeichnet"; band.appendChild(s); }
@@ -778,7 +779,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (!ww || z.folge || z.tun || sn || z.gesperrt || (z.zustand !== "ok" && z.zustand !== "zeigt")) r("Jetzt", (wort || ZWORT[z.zustand]).replace(/^bitte /, "Bitte "), sn ? "Der Schalter \u201e" + sn + "\u201c in Home Assistant ist aus. Einschalten, dann steuert die App es wieder." : z.grund && z.grund.toLowerCase() !== String(wort).toLowerCase() ? z.grund.replace(/\.$/, "") + "." : "", z.folge, z.tun);
     const dauer = (k) => war.reduce((q, w) => q + (w[2] === k ? w[1] - w[0] : 0), 0);
     if (t === "zieht" || dauer("zieht") > dauer("laeuft")) r("Hinweis", "", "Gemessen wird nur, wie viel Strom das Ger\u00e4t zieht, " + (war.length ? "in den letzten 24 Stunden h\u00f6chstens " : "gerade ") + war.hoch + " W. Ob eine Heizung gerade heizt, ist daran nicht zu erkennen.");   // ZIEHT_STROM_V1
-    const p = plan[0], ok = this._d.plan && this._d.plan.ok && !this._unklar;
+    const p = plan[0], l0 = war[war.length - 1], ok = this._d.plan && this._d.plan.ok && !this._unklar;
     if (ww && ok && z.zustand !== "hand") {   // SEITE_KOMPAKT_V1: Satz, Legionellen und Verbrauch in den Worten von wasser.js
       const n = (Array.isArray(ww.laeufe) ? ww.laeufe : []).find((q) => q && !q.legionellen && Date.parse(q.bis) > j), a = n ? Date.parse(n.ab) : 0;
       if (n && !ww.fehler) r("Geplant", a <= j ? "jetzt bis " + (tag(Date.parse(n.bis), j) === "heute" ? "" : tag(Date.parse(n.bis), j) + " ") + hm(Date.parse(n.bis)) : spanne(a, Date.parse(n.bis), j), WM.womit(n).replace(/^./, (q) => q.toUpperCase()) + ".", plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + "." : "", WM.warmZeiten(ww));
@@ -793,7 +794,11 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (!ok) r("Geplant", "", "Gerade gibt es keinen aktuellen Plan.");
     else if (p && p[2] === "anheizen") {   // das Fenster ist der Abbrand: angeheizt wird an seinem Anfang
       const ab = (t) => (tag(t, j) === "heute" ? "um " : tag(t, j) + " um ") + hm(t);
-      r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), z.fuellungen === 2 ? "Bitte zwei F\u00fcllungen nacheinander verbrennen, sonst ist bald wieder ein Feuer n\u00f6tig." : plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
+      const nach = t && p[0] <= j && l0 && j - l0[1] < 2 * SLOT && l0[0] + 2 * SLOT < Date.parse(this._d.plan.um);   // HOLZ_BRENNT_V1: der Plan kannte das Feuer schon und will trotzdem Holz. Ein juengeres (auch eines, das der Verlauf noch nicht kennt) ist die Antwort auf seine Bitte
+      r("Geplant", (p[0] > j ? "anheizen " + ab(p[0]) + ", brennt " : nach ? "brennt, bitte jetzt nachlegen, dann " : t ? "brennt " : "jetzt anheizen, brennt ") + "bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), z.fuellungen === 2 ? "Bitte zwei F\u00fcllungen nacheinander verbrennen, sonst ist bald wieder ein Feuer n\u00f6tig." : plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
+    } else if (p && p[2] === "laeuft" && z.platz === "holzkessel") {   // HOLZ_BRENNT_V1: das Feuer von jetzt, keine Bitte
+      const q = plan.find((w) => w[2] === "anheizen");
+      r("Geplant", "brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), q ? "Danach wieder anheizen " + (tag(q[0], j) === "heute" ? "um " : tag(q[0], j) + " um ") + hm(q[0]) + (z.fuellungen === 2 ? ", dann bitte zwei F\u00fcllungen nacheinander" : "") + "." : "");
     } else if (p) r("Geplant", (p[2] === "starten" ? "gut zum Starten: " : p[2] === "senkt" ? "abgesenkt " : z.platz === "hausakku" ? "aus dem Netz laden, " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
       plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere" : "") + "." : "");
     else if (z.bedarf && z.voraus_fehlt) r("Geplant", "Vorrat nur mit Sonnenstrom", "Die App l\u00e4dt vor, wenn genug davon \u00fcbrig ist. K\u00fchlt das Wasser ab, wird es wie gewohnt nachgeheizt.");   // VORAUS_FEHLT_V1

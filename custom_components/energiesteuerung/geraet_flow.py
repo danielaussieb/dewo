@@ -120,6 +120,9 @@ GEWAEHLT = 'Vorgew\u00e4hlt: %s. Passt das nicht? Tippen durchsucht alles.'   # 
 WAHL_LEER = 'Gibt es passende Vorschl\u00e4ge, stehen sie oben. Tippen durchsucht alles.'
 BA_HINWEIS = ' Dr\u00fcck danach auf OK: Dann stehen seine Betriebsarten zur Wahl.'
 BA_NORMAL = 'Gewohnte Betriebsart (gilt, wenn die App nichts schaltet)'
+ECHT_WARM = {'speicher', 'puffer', 'warmwasser', 'wasser', 'tank', 'water', 'storage', 'vorlauf', 'rucklauf'}   # GEHAEUSE_V1: so (nach _glatt) heisst keine Elektronik
+FUEHLER_SATZ = 'Temperatur-F\u00fchler: %s.'
+BA_FEHLT = ' (nennt das Ger\u00e4t gerade nicht)'
 BA_KEINE = '-'   # RUHE_AUSFALL_V1: eine freiwillige Stufe laesst sich wieder abwaehlen
 BA_STUFE = {'wp': 'Betriebsart bei \u00dcberschuss (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart bei viel \u00dcberschuss (mit Heizstab)'}
 # LEISTUNG_V1 (21.12.2026, Katalog Vorlage heizstab_stufenlos): schalten.art leistung -- eine Zahl traegt die Leistung (W, kW oder %). Gefragt wird die
@@ -616,6 +619,24 @@ def _stufen(g):
     return len(_l(sch.get('kontakte'))) if sch.get('art') == 'schalter' else 0
 
 
+def ba_umziehen(g, e, O):
+    """MODUS_ERKANNT_V1: der Block an einer anderen Entity mit den Betriebsarten O -- was es dort nicht gibt, faellt weg, samt Leistung und Schwellen dieser Stufe."""
+    g = _kopie(g)
+    sch = g['schalten']
+    S = _l(sch.get('stufen'))
+    sch['entity'] = e
+    if sch.get('normal') not in O:
+        sch['normal'] = None
+    da = [i for i, x in enumerate(S) if _d(x).get('wert') in O]
+    if len(da) < len(S) and any(_d(x).get('wert') for x in S):
+        sch['stufen'] = [S[i] for i in da]
+        u = _d(_d(_d(g.get('woraus')).get('gern')).get('ueberschuss'))
+        for d, k in ((_d(g.get('leistung')), 'w'), (u, 'ein_w'), (u, 'aus_w')):
+            if isinstance(d.get(k), list) and len(d[k]) == len(S):
+                d[k] = [d[k][i] for i in da or [0]]
+    return g
+
+
 def ba_optionen(st):
     """BETRIEBSART_V1: Zustand einer Entity ({state, attributes}) -> ihre Betriebsarten (options bzw. operation_list, Texte, ohne Doppelte) oder None."""
     a = _d(_d(st).get('attributes'))
@@ -696,6 +717,35 @@ def misst_leistung(e, Z, R):
     return any(_d(R.get(x)).get('geraet') == g and _d(_d(Z.get(x)).get('attributes')).get('unit_of_measurement') in ('W', 'kW') for x in Z)
 
 
+def dosenwaerme(e, Z, R):
+    """GEHAEUSE_V1 (1.1.2027): misst der Sensor nur die Elektronik der Steckdose oder des Relais? Home Assistant nennt solche Werte 'Diagnose'. Ein Geraet mit mehr solchen Temperaturen als Schaltern
+    ist eine Waermepumpe, ein Regler: dort kann auch ein Diagnosewert das Wasser messen."""
+    r = _d(R.get(e))
+    grad = lambda x: x.startswith('sensor.') and _d(_d(Z.get(x)).get('attributes')).get('unit_of_measurement') in ('\u00b0C', '\u00b0F')
+    if not isinstance(e, str) or not grad(e) or r.get('kat') != 'diagnostic' or r.get('geraet') is None:
+        return False
+    da = [x for x in Z if _d(R.get(x)).get('geraet') == r['geraet']]
+    n = sum(x.startswith(('switch.', 'light.')) and not _d(R.get(x)).get('kat') for x in da)
+    return 0 < n >= sum(grad(x) and _d(R.get(x)).get('kat') == 'diagnostic' for x in da)   # ein angesteckter Fuehler ist keine Diagnose und zaehlt nicht
+
+
+def _dose_hinten(e, Z, R):
+    """GEHAEUSE_V1: steht die Steckdosenwaerme hinten? Nicht, wenn nur der Sensor (nicht auch der Schalter daneben) nach dem Speicher heisst -- nachgefragt wird trotzdem."""
+    if not dosenwaerme(e, Z, R):
+        return False
+    g = R[e]['geraet']
+    sch = {w for x in Z if x.startswith(('switch.', 'light.')) and _d(R.get(x)).get('geraet') == g for w in _name_von(x, Z, R).split()}
+    return not (set(_eigen(e, Z, R).split()) - sch) & ECHT_WARM
+
+
+def fuehler_in(g):
+    """die Temperatur-Fuehler, nach denen das Geraet laeuft: Entities ohne Doppelte."""
+    z = _d(_d(g).get('ziel'))
+    L = [x.get('entity') if isinstance(x, dict) else x for gr in (z['fuehler'] if isinstance(z.get('fuehler'), list) else []) + [z.get('quelle'), z.get('ziel')] for x in _l(_d(gr).get('entities'))]
+    L += [z.get('fuehler'), _d(_d(g).get('wasser')).get('fuehler')]
+    return list(dict.fromkeys(x for x in L if isinstance(x, str) and x))
+
+
 def popup_paar(Z, R, name):
     """GERAET_WAHL_V2: der Helfer "<Ger\u00e4t> angemeldet" und das Feld "<Ger\u00e4t> fertig bis" -> {'anmelde_schalter', 'fertig_feld'}, nur beide zusammen und nur, wenn es je
     genau einen gibt, der genau so hei\u00dft wie das Ger\u00e4t (heisst_so: Trockner neben Waschtrockner), sonst {}."""
@@ -760,7 +810,7 @@ def passt(f, e, Z, R, vs):
     if e.split('.', 1)[0] in DOM_THERMO[1:] and f.get('dom') == DOM_THERMO:   # FUEHLER_KLIMA_V1
         return 2 if _zahl(a.get('current_temperature')) is not None else 0
     if f.get('dom') in (DOM_FUEHLER, DOM_THERMO):   # die uebrigen Sensoren sind Temperaturen
-        return 2 if u in ('\u00b0C', '\u00b0F') else 0
+        return (1 if _dose_hinten(e, Z, R) else 2) if u in ('\u00b0C', '\u00b0F') else 0   # GEHAEUSE_V1
     return 2
 
 
@@ -1026,14 +1076,16 @@ MODUS_MERKMALE = ('schalten.art', 'schalten.normal', 'ziel.art', 'ziel.modus')
 
 
 def modus_von(g, V0):
-    """ein fertiger Block -> der Modus seiner Vorlage, dessen Vorschlag in den Merkmalen (Art des Schaltens, Normalzustand, Art und Modus des
-    Ziels) mit dem Block uebereinstimmt (der erste), sonst die Vorgabe; ohne modi None."""
+    """ein fertiger Block -> der Modus seiner Vorlage, zu dem er gehoert; ohne modi None. MODUS_ERKANNT_V1: die Art des Schaltens muss stimmen, danach zaehlt, was am besten passt. Der Block
+    traegt, was der Mensch eingetragen hat (die gewohnte Betriebsart, die geplante Warmwassermenge), der Vorschlag nicht: Gleichheit in allem erkannte so ein Geraet nie wieder."""
     vid = _d(g).get('vorlage')
+    art, *rest = MODUS_MERKMALE
+    M = []
     for m in modi(V0.get(vid)):
         vs = modus_setzen(V0, vid, m['id'])[vid]['vorschlag']
-        if all(_pfad_lesen(g, k) == _pfad_lesen(vs, k) for k in MODUS_MERKMALE):
-            return m['id']
-    return modus_vorgabe(V0.get(vid))
+        if _pfad_lesen(g, art) == _pfad_lesen(vs, art):
+            M.append((sum(_pfad_lesen(g, k) == _pfad_lesen(vs, k) for k in rest), m['id']))
+    return max(M, key=lambda x: x[0])[1] if M else modus_vorgabe(V0.get(vid))   # bei Gleichstand der erste
 
 
 def modus_ist(g, V):
@@ -1284,13 +1336,17 @@ def felder_schalten(g, V):
         L.append(_f_ent('ba_entity', BA_ENTITY, sch.get('entity'), DOM_BETRIEBSART, pflicht=True))
         bo = _d(_d(V.get(g.get('vorlage'))).get('_ba_optionen'))
         O = bo.get('optionen') if bo.get('entity') == sch.get('entity') and isinstance(bo.get('optionen'), list) else None
+        ist = {_d(x).get('id'): _d(x).get('wert') for x in _l(sch.get('stufen'))}
+        T = [(o, o) for o in O or ()]
+        if sch.get('entity'):   # MODUS_ERKANNT_V1: was gewaehlt ist, steht da und laesst sich abwaehlen, auch wenn Home Assistant es gerade nicht nennt (Geraet offline, Betriebsart weg)
+            T += [(w, w + BA_FEHLT) for w in dict.fromkeys([sch.get('normal'), *ist.values()]) if isinstance(w, str) and w and w not in (O or ())]
+        O = [o for o, _t in T]
         if O:
-            ist = {_d(x).get('id'): _d(x).get('wert') for x in _l(sch.get('stufen'))}
-            L.append({'id': 'ba_normal', 'k': BA_NORMAL, 'art': 'wahl', 'optionen': [(o, o) for o in O], 'vor': sch.get('normal') if sch.get('normal') in O else None, 'pflicht': True})
+            L.append({'id': 'ba_normal', 'k': BA_NORMAL, 'art': 'wahl', 'optionen': T, 'vor': sch.get('normal') if sch.get('normal') in O else None, 'pflicht': True})
             vst = _l(_d(vs['schalten']).get('stufen'))
             for i, x in enumerate(vst):
                 w_ = ist.get(_d(x).get('id'))
-                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst), _wasser_neu(g, V)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O] + ([] if i == 0 else [(BA_KEINE, 'Keine')]),
+                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst), _wasser_neu(g, V)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': T + ([] if i == 0 else [(BA_KEINE, 'Keine')]),
                           'vor': w_ if w_ in O else None, 'pflicht': i == 0})
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1
         K0 = (_l(sch.get('kontakte')) or [None])[0]
@@ -1315,6 +1371,9 @@ def felder_schalten(g, V):
         vk = _l(_d(vs['schalten']).get('stufen' if art == 'betriebsart' else 'kontakte'))   # BETRIEBSART_V1: je Betriebsart eine Stufe
         w = _l(le.get('w')) if isinstance(le.get('w'), list) else [le['w']] if _zahl(le.get('w')) is not None else []
         wv = _l(lv.get('w'))
+        I, J = ([_d(k).get('id') for k in x] for x in (_l(sch.get('stufen' if art == 'betriebsart' else 'kontakte')), vk))
+        if I and not _ein_heizkoerper(g) and I == [k for k in J if k in I]:   # MODUS_ERKANNT_V1: der Block zaehlt nur die Stufen, die es gibt -- eine ausgelassene in der Mitte schoebe sonst die Leistungen
+            w = [w[I.index(k)] if k in I and I.index(k) < len(w) else wv[i] if i < len(wv) else None for i, k in enumerate(J)]
         for i in range(1 if _ein_heizkoerper(g) else max(len(vk), 1)):
             L.append(_f_zahl('leistung_%d' % i, 'Leistung (W)' if _ein_heizkoerper(g) else ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else 'Leistung des Heizstabs dazu (W)' + OPT if _wasser_neu(g, V) and i == 1 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
                              pflicht=(i == 0), lo=lo if i == 0 else 0, hi=100000, einheit='W'))
@@ -1565,7 +1624,7 @@ def felder_ziel(g, V):
         L.append(_f_zahl('w_plus', W_PLUS, w.get('plus_k', wv.get('plus_k')), lo=0.5, hi=5, einheit='K'))
     if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1: welcher Speicher (genau einer: vorbelegt)
         o = [tuple(x) for x in _l(_d(V.get(g.get('vorlage'))).get(SPEICHER_WAHL))]
-        vor = z.get('speicher') if z.get('speicher') in [x[0] for x in o] else (o[0][0] if len(o) == 1 else None)
+        vor = z.get('speicher') if z.get('speicher') in [x[0] for x in o] else (o[0][0] if len(o) == 1 and not z.get('speicher') else None)
         if o:   # ohne Speicher mit Lieferplan am Standort keine Frage (der Planer meldet dann: Speicher ohne Lieferplan, der Stecker bleibt aus)
             L.append({'id': 'speicher', 'k': SPEICHER_FRAGE, 'art': 'wahl', 'optionen': o, 'vor': vor, 'pflicht': True})
     return L
@@ -2321,21 +2380,27 @@ def _behalten(o, a, b):
     return _kopie(b)
 
 
-def _stufen_angleichen(alt, g, V):
+def _stufen_angleichen(alt, g, V, urs=None):
     """STUFEN_V1: kommt beim Aendern eine Schaltstufe dazu oder faellt eine weg, bekommt jede Stufe wieder ihre Schwelle. Eine eigene Schwelle bleibt an ihrer Stufe, solange dort dieselbe
-    Leistung zusammenkommt; die uebrigen stehen auf dem Vorschlag, nie unter der Stufe davor."""
+    Leistung zusammenkommt; die uebrigen stehen auf dem Vorschlag, nie unter der Stufe davor.
+    urs: das Geraet beim Oeffnen -- eine Stufe, die beim Wechsel der Entity nur anders heisst (ba_umziehen), findet dort ihre eigene Schwelle wieder."""
     u = _d(_d(_d(g.get('woraus')).get('gern')).get('ueberschuss'))
-    A, I = ([_d(k).get('id') for k in _l(_d(x.get('schalten')).get('stufen' if _d(x.get('schalten')).get('art') == 'betriebsart' else 'kontakte'))] for x in (alt, g))
+    ids = lambda x: [_d(k).get('id') for k in _l(_d(x.get('schalten')).get('stufen' if _d(x.get('schalten')).get('art') == 'betriebsart' else 'kontakte'))]
+    A, I = ids(alt), ids(g)
     if not u or A == I or not I:
         return
     o = _kopie(g)
     o['woraus']['gern']['ueberschuss'] = None
-    (ve, va), ka, kn = _schwellen_vorschlag(g) if u.get('bezug_zaehlt') is True else _schwellen(o, V), _w_stufen(alt), _w_stufen(g)
+    (ve, va), kn = _schwellen_vorschlag(g) if u.get('bezug_zaehlt') is True else _schwellen(o, V), _w_stufen(g)
+    Q = [(A, _w_stufen(alt), _l(u.get('ein_w')), _l(u.get('aus_w')))]
+    uu = _d(_d(_d(_d(urs).get('woraus')).get('gern')).get('ueberschuss'))
+    if uu and _d(_d(urs).get('schalten')).get('art') == 'betriebsart' == _d(g.get('schalten')).get('art'):
+        Q.append((ids(urs), _w_stufen(urs), _l(uu.get('ein_w')), _l(uu.get('aus_w'))))
     ein, aus, mehr = [], [], 0
     for i, k in enumerate(I):
-        j = A.index(k) if k in A else len(A)
-        if j < min(len(_l(u.get('ein_w'))), len(_l(u.get('aus_w'))), len(ka)) and ka[j] == kn[i]:
-            ein.append(u['ein_w'][j]); aus.append(u['aus_w'][j])
+        x = next(((E[a.index(k)], X[a.index(k)]) for a, w, E, X in Q if k in a and a.index(k) < min(len(E), len(X), len(w)) and w[a.index(k)] == kn[i]), None)
+        if x:
+            ein.append(x[0]); aus.append(x[1])
             mehr = max(0, (_zahl(ein[i]) or 0) - ve[i])
         else:
             ein.append(_ganz(ve[i] + mehr)); aus.append(_ganz(va[i] + mehr))
@@ -2367,7 +2432,7 @@ def nimm_aendern(sid, g, V, L, E, W, F, lies, urs=None):
         return n1, F
     r = _behalten(g, n0, n1)
     if sid == 'schalten':
-        _stufen_angleichen(g, r, V)
+        _stufen_angleichen(g, r, V, urs and urs[0])
     return r, F
 
 
@@ -2685,10 +2750,21 @@ class AssistentMixin:
             return [dict(f, vor=ELEKTRO) if f['id'] == 'vorlage' and self._elektro and ELEKTRO in dict(f['optionen']) else f for f in L]
         if sid == 'heizart':
             return felder_heizart(self._g, self._V0, self._elektro) if self._elektro else []
+        if sid == 'schalten':
+            self._ba_lesen()
         L = FELDER[sid](self._g, self._V)
         if sid == 'schalten' and self._elektro and self._elektro.get('misst'):
             return [dict(f, k=f['k'].replace(OPT, ''), pflicht=True) if f['id'] == 'messung' else f for f in L if f['id'] != 'messung' or self._elektro['misst'] == 'ja']
         return L
+
+    def _ba_lesen(self):
+        """MODUS_ERKANNT_V1: steht die Entity mit den Betriebsarten schon im Block, stehen auch die gewaehlten Betriebsarten gleich da, nicht erst nach einem Weiter."""
+        sch, v = _d(_d(self._g).get('schalten')), _d(self._V.get(_d(self._g).get('vorlage')))
+        e_ = sch.get('entity')
+        if BETRIEBSART and sch.get('art') == 'betriebsart' and isinstance(e_, str) and _d(v.get('_ba_optionen')).get('entity') != e_:
+            o_ = ba_optionen(self._lies(e_))
+            if o_:
+                v['_ba_optionen'] = {'entity': e_, 'optionen': o_}
 
     def _schritte(self):
         """die Schritte mit Feldern; beim Aendern ohne user (die Art des Geraets bleibt)."""
@@ -2724,10 +2800,12 @@ class AssistentMixin:
                 vid = self._g['vorlage']
                 if o_ and _d(self._V[vid].get('_ba_optionen')) != {'entity': e_, 'optionen': o_}:
                     self._V[vid]['_ba_optionen'] = {'entity': e_, 'optionen': o_}
-                    self._g = _kopie(self._g)
-                    self._g['schalten']['entity'] = e_
-                    return await self._schritt(sid, None, user_input)
+                    self._g = ba_umziehen(self._g, e_, o_)
+                    alt_ = {f['k'] for f in L if f['id'].startswith(('ba_normal', 'ba_stufe_')) and user_input.get(f['k']) not in (*o_, BA_KEINE)}   # die Betriebsarten der vorigen Entity gibt es hier nicht
+                    return await self._schritt(sid, None, {k: x for k, x in user_input.items() if k not in alt_})
             W, F = lesen(L, {f['id']: user_input.get(f['k']) for f in L}, self._lies)
+            if sid == 'schalten' and W.get('ba_entity') and W['ba_entity'] != _d(self._g.get('schalten')).get('entity') and not ba_optionen(self._lies(W['ba_entity'])):
+                F.setdefault('ba_entity', 'betriebsart')   # sonst staenden die Betriebsarten der vorigen Entity an einer, die keine hat
             for i_ in [i for i, w in W.items() if i.startswith(EIGENE_NIE) and _prog.eigene(self.hass, w)]:
                 F[i_] = 'eigene_entity'
             if isinstance(W.get('budget_zaehler'), str):   # GESAMT_TAG_V1: mit einem Gesamtzaehler waere das Tagesbudget immer verbraucht
@@ -2784,6 +2862,20 @@ class AssistentMixin:
                 if was and W['messung'] not in self._bestaetigt:
                     self._bestaetigt = set(self._bestaetigt) | {W['messung']}
                     F['messung'] = 'messung_haus'
+            dosen_ = []
+            for f in L:   # GEHAEUSE_V1: einmal nachfragen, das zweite Weiter nimmt ihn
+                w_ = [x for x in (W.get(f['id']) if isinstance(W.get(f['id']), list) else [W.get(f['id'])]) if isinstance(x, str)] if f['art'] == 'entity' and (f['id'].startswith(('fuehler', 'wa_fuehler')) or f['id'] in ('quelle', 'ziel')) and f['id'] not in F else []
+                neu_ = [x for x in w_ if x not in _l(f.get('vor')) + [f.get('vor')] and x not in self._bestaetigt]
+                if neu_:
+                    from . import config_flow as _cf
+                    Z_ = _cf.zustaende(self.hass)
+                    neu_ = [x for x in neu_ if dosenwaerme(x, Z_, self._registry())]
+                if neu_:
+                    self._bestaetigt = set(self._bestaetigt) | set(neu_)
+                    dosen_ += [x for x in (_cf._wert_satz(Z_, e) for e in neu_) if x not in dosen_]
+                    i_ = f['id']
+                    F[i_] = 'fuehler_dose'
+                    was = '\u201c und \u201e'.join(dosen_)
             if self._aendern:   # WERTE_BLEIBEN_V1
                 g, F = nimm_aendern(sid, self._g, self._V, L, {f['id']: user_input.get(f['k']) for f in L}, W, F, self._lies, self._urs)
             else:
@@ -2821,7 +2913,7 @@ class AssistentMixin:
             fehler = {k.get(i, 'base'): c for i, c in F.items()}
         L = self._mit_angebot(sid, L)
         self.grenzen = {f['k']: [f['lo'], f['hi']] for f in L if f.get('art') == 'zahl' and f.get('lo') is not None and f.get('hi') is not None}   # BLAETTERN_V1: die Seite nennt sie, wenn eine Zahl nicht passt
-        return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema(L), fehler or eingabe, user_input or eingabe), errors=fehler,
+        return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema([dict(f, vor=eingabe[f['k']]) if eingabe and not user_input and f['art'] in ('wahl', 'bool') and eingabe.get(f['k']) is not None else f for f in L]), fehler or eingabe, user_input or eingabe), errors=fehler,
                                     description_placeholders=dict(self._platz(sid, L, user_input or eingabe), wer=schaltet_schon((self._da or []) + self._griffe, user_input, (self._aendern or self._an or {}).get('id')) or 'ein anderes Ger\u00e4t der App', misst=was or ''))
 
     async def _misst_das_haus(self, e):
@@ -3018,6 +3110,11 @@ class AssistentMixin:
         self.kurz = kurz(g, self._lies, _prog.smart(self.hass, g.get('schalten')))
         lies = lies_angabe(g, self._lies, _d(await standort_holen(self.hass)).get('kennwerte')) if 'puffer_ziel_temp' in _d(_d(g.get('ziel')).get('w')) else self._lies   # SATZ_ANGABE_V1
         satz, womit = regel_text(g, lies) or _satz.satz(g, self._werte()), _prog.satz(_d(g.get('schalten')))
+        FU_ = fuehler_in(g)
+        if FU_:   # GEHAEUSE_V1: ein falscher Fuehler faellt hier zum letzten Mal auf
+            from . import config_flow as _cf
+            Z_ = _cf.zustaende(self.hass)
+            womit = '\n\n'.join(filter(None, (womit, FUEHLER_SATZ % ' und '.join('\u201e%s\u201c' % _cf._wert_satz(Z_, e) for e in FU_))))
         ueb = await self._darf_uebernehmen()
         nie = _d(g.get('schalten')).get('art') == 'empfehlung'
         ww_ = ladepumpe_plan(g, await standort_holen(self.hass), self._V0) if ueb and g.get('vorlage') in _satz.OHNE_PLANSIGNAL else None   # LADEPUMPE_V1: wird mit uebernommen, also vorher gesagt

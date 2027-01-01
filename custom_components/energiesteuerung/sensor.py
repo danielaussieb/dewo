@@ -6,19 +6,23 @@ vorher (kein Schluessel mehr). Keine Meldung (persistent_notification) -- das Ge
 Gesicht (GESICHT_V1): Sensoren aus dem Motor -- Status, Heartbeat, Laeufe heute. Nur lesend.
 GERAETE_GESICHT_V1 (GESICHT_V16, Bau 1): dazu je Geraet des Standorts sensor.energiesteuerung_geraet_<id> (GeraetSensor) aus zustand.geraete des
 Hauptmotors -- Zustand ein Wort aus GERAET_WORTE, Attribute grund, stufe, steller, scharf, stellt_hier (ja/nein: stellt die App hier etwas;
-die Kennungen bleiben im Zustand), zeuge, stand, alter_s. Neue Geraete entstehen
+die Kennungen bleiben im Zustand), zeuge; STILLE_WERTE_V1: kein Stand, kein Alter. Neue Geraete entstehen
 beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das Feld: keine Geraete-Sensoren, kein Fehler. Nur lesend.
 SATZ_ANZEIGE_V1 (GESICHT_V19, Paket 11): dazu die Attribute formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als
 ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert durchgereicht aus zustand.geraete.<stellweg> (geraet_durch); fehlt ein Feld oder hat es die
 falsche Form: None. Keine eigene Rechnung in HA.
 SYSTEMCHECK_V1 (19.12.2026, Paket P2, melder.py MELDER_V1): dazu sensor.energiesteuerung_systemcheck -- der Systemcheck des Waechters der App
 (GET /api/v1/waechter, liest der Melder): Zustand = Zahl der Befunde (wie der Systemcheck am Referenzstandort), Attribute befunde, hinweise (Wortliste),
-ampel, text, stand, alter_min, wer_meldet (Klartext), gemeldet; ohne frischen Stand des Waechters unbekannt mit grund. Kein CoordinatorEntity: er
+ampel, text, stand (nur, wenn er nicht frisch ist: STILLE_WERTE_V1), wer_meldet (Klartext), gemeldet; ohne frischen Stand des Waechters unbekannt mit grund. Kein CoordinatorEntity: er
 zeigt gerade dann etwas, wenn der Motor schweigt. Nur lesend; gemeldet wird im Melder (nur ohne Rechner).
 ANMELDEN_V1 (GESICHT_V20, Paket 13): dazu grund_klartext, test, anmeldung, quelle aus zustand.geraete.<stellweg> (geraet_mehr) -- nur die Felder, die
 der Motor liefert; ohne sie sind die Attribute wie V19.
 SCHALT_TEST_ANZEIGE_V1 (Paket 39): dazu sensor.energiesteuerung_schalt_test -- der laufende, sonst der juengste Schalt-Test aus zustand.schalt_tests:
-Zustand laeuft/bestanden/nicht_bestanden/nicht_gelaufen/keiner, Attribute geraet, schritt, schritte, start, stand, grund, tests. Nur lesend."""
+Zustand laeuft/bestanden/nicht_bestanden/nicht_gelaufen/keiner, Attribute geraet, schritt, schritte, start, stand, grund, tests. Nur lesend.
+STILLE_WERTE_V1 (Paket 77, 01.01.2027): kein Attribut einer Entity traegt einen Wert, der sich mit jeder Abfrage aendert (Alter, Uhrzeit des letzten
+Laufs). HA schreibt sonst je Abfrage eine Zeile in seine Datenbank, auch wenn sich nichts getan hat (gemessen: elf Geraete, 42 MB am Tag);
+_unrecorded_attributes spart nur die Attribute, nicht die Zeile. Steht etwas, sagt es seit wann (eine feste Uhrzeit); das genaue Alter hat die App.
+Dauertest: ein/claude/dialog/test_stille_werte.py (jede Entity)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -220,7 +224,7 @@ class Systemcheck(SensorEntity):
         su = L.get('stand_um')
         return {'befunde': b, 'hinweise': h, 'ampel': 'rot' if nb or self._m.tot() else 'wartet' if not fr and self._m.gerade_neu() else ('gelb' if nh or not fr else 'gruen'), 'text': text,
                 'anlauf': self._m.im_anlauf(), 'beobachtet': still,
-                'stand': datetime.fromtimestamp(su).astimezone().isoformat(timespec='seconds') if su else None, 'alter_min': self._m.alter_min(),
+                'stand': datetime.fromtimestamp(su).astimezone().isoformat(timespec='seconds') if su and not fr and not self._m.ohne_werte() else None,   # STILLE_WERTE_V1: steht er, ist er fest
                 'grund': None if fr else (L.get('grund') or self._m.fehler), 'wer_meldet': _melder.WER_TEXT.get(m.get('wer')),
                 'gemeldet': sorted((m.get('gemeldet') or {}).values()), 'melder': _melder.MELDER_VERSION, 'klar': [_melder.klar(x) for x in b + h]}   # MELDUNG_KLAR_V1
 
@@ -299,7 +303,6 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         e = self._e() or {}
         st = e.get('stufe')
-        al = e.get('alter_s')
         b = lambda x: x if isinstance(x, bool) else None
         t = lambda x: x if isinstance(x, str) else None
         w_ = getattr(self.coordinator, 'aussen', None)
@@ -307,7 +310,6 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
         gr = geraet_wort(e)[1] if e else None
         return {'grund': ('%s -- %s' % (gr, at) if gr else at) if at else gr, 'stufe': st if isinstance(st, int) and not isinstance(st, bool) else None,
                 'steller': t(e.get('steller')), 'scharf': b(e.get('scharf')), 'stellt_hier': geraet_stellt(e.get('stellt_hier')) if e else None, 'zeuge': e.get('zeuge'),
-                'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None,
                 **geraet_durch(e), **geraet_mehr(e)}   # SATZ_ANZEIGE_V1: formel, probe, satz aus dem Motor, sonst None; ANMELDEN_V1: grund_klartext, test, anmeldung, quelle
 
 

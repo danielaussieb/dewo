@@ -40,7 +40,7 @@ from basis import nutzen as NZ   # noqa: E402
 from basis import warmwasser as WW   # noqa: E402
 
 FASSUNG = 'MIT_APP_V1'
-RECHNUNG = 4          # hochzaehlen, wenn anders gerechnet wird: dann rechnet der Lauf neu, wovon es noch Rohwerte und Mitschnitte gibt
+RECHNUNG = 5          # hochzaehlen, wenn anders gerechnet wird: dann rechnet der Lauf neu, wovon es noch Rohwerte und Mitschnitte gibt
 TAG_REL = os.path.join('modell', 'mitapp.json')          # die Tage, geht mit ins Kettenheim
 STAND_REL = os.path.join('modell', 'mitapp_stand.json')   # wo der naechste Lauf weitermacht, bleibt beim Lernkern
 GERAETE_REL = os.path.join('modell', 'geraete.csv')   # Strom und Temperatur je Viertelstunde (modell.py)
@@ -155,7 +155,7 @@ class Planer:
             if da is None:
                 continue   # damals stumm: das waere er auch fuer den gedachten Speicher
             M[i]['t_mess'] = x['t']
-            Z[d['fuehler']].update(state=str(x['t']), attributes={'unit_of_measurement': '\u00b0C'}, last_reported=jetzt.isoformat())   # der gedachte Speicher hat seinen eigenen Wert, von jetzt (FUEHLER_RUHIG_V1)
+            Z[d['fuehler']].update(state=str(x['t']), attributes={'unit_of_measurement': '\u00b0C'}, last_reported=jetzt.isoformat(), last_updated=jetzt.isoformat())   # der gedachte Speicher hat seinen eigenen Wert, von jetzt (FUEHLER_RUHIG_V1)
             V[d['fuehler']] = [(dt.datetime.fromtimestamp(t, jetzt.tzinfo), str(v)) for t, v in x['verlauf']]
             for j, e in enumerate(d['messung']):
                 Z[e] = dict(Z.get(e) or {}, state=str(0.0 if j else x['kw'] * 1000.0), attributes={'unit_of_measurement': 'W'})
@@ -1079,7 +1079,7 @@ def plan_fertig(name, pf):
 
 
 def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=lambda s: None, wasser=(), autos=(), stellbar=True):
-    """wasser: die Geraete aus warmwasser.lesen, die mitzaehlen (was_zaehlt), autos: die Ladepunkte an evcc, die mitzaehlen (ladepunkte), stellbar: kann die App den Hausakku hier stellen? Rechnet jeden fehlenden Tag der letzten TAGE_ZURUECK, der aelteste zuerst. planer() -> Planer (erst, wenn einer gebraucht wird), akku: nutzen.angaben, frist: gegen uhr().
+    """wasser: die Geraete aus warmwasser.lesen, die mitzaehlen (was_zaehlt), autos: die Ladepunkte an evcc, die mitzaehlen (ladepunkte), stellbar: kann die App den Hausakku hier stellen? Rechnet jeden fehlenden Tag der letzten TAGE_ZURUECK, der aelteste zuerst, danach die, die es nur noch nach einer aelteren RECHNUNG gibt. planer() -> Planer (erst, wenn einer gebraucht wird), akku: nutzen.angaben, frist: gegen uhr().
     -> (Zeilen je Tag, Zahl neuer Tage, noch offene Tage). Der gedachte Akku laeuft nur von einem gerechneten Tag in den naechsten durch. Stellt die App inzwischen selbst, rechnet er
     nichts mehr nach."""
     pf, ps, ordner = os.path.join(heim, TAG_REL), os.path.join(heim, STAND_REL), os.path.join(heim, EINGANG_REL)
@@ -1089,8 +1089,12 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
     da = [d for d in sorted(T) if ab <= d < heute.isoformat()]
     offen = lambda d: d not in D or D[d].get('rechnung') != RECHNUNG or D[d].get('grund') in NOCHMAL or D[d].get('grund') == 'fehler' and D[d].get('versuche', 0) < VERSUCHE and D[d].get('am') != heute.isoformat()
 
+    veraltet = lambda d: D.get(d, {}).get('rechnung', RECHNUNG) != RECHNUNG   # es gibt ihn nur nach einer aelteren RECHNUNG
+    danach = lambda d, n: (dt.date.fromisoformat(d) + dt.timedelta(days=n)).isoformat()
+
     def fertig():   # was angefangen war, wird nicht mehr gebraucht, und die App muss nicht noch einmal laufen
-        if S.pop('halb', None):
+        if S.pop('halb', None) or S.pop('warte', None):
+            S.pop('warte', None)
             _schreiben(ps, json.dumps(S))
         if offen_lesen(pf):
             tage_schreiben(pf, D, 0, heute)
@@ -1106,7 +1110,7 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
     raus = [] if stellt else [d for d, x in D.items() if not x.get('grund') and not set(x.get('zaehlt', ['akku'])) <= set(dabei)]
     if raus and not (leer and not mehr):   # da zaehlte etwas mit, das die App hier nicht mehr stellt: diese Tage werden ohne es neu gerechnet
         D = {d: x for d, x in D.items() if d not in raus}
-        S.pop('abend', None)
+        S.pop('abend', None), S.pop('davor', None)
         _schreiben(ps, json.dumps(S))
         tage_schreiben(pf, D, 0, heute)
     if not any(map(offen, da)) or (leer or ohne) and not mehr:   # nichts zu tun
@@ -1118,11 +1122,12 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
     weg = 'null' if null else 'boden' if K0 and K0['steht'] else None
     if weg and not stellt and any(not D[d].get('grund') for d in da if d in D):   # erst jetzt zu erkennen: dann waeren auch die Tage davor geschoent
         D = {d: x if x.get('grund') or d not in da else {'d': d, 'grund': weg, 'rechnung': RECHNUNG} for d, x in D.items()}
-        S.pop('abend', None)
+        S.pop('abend', None), S.pop('davor', None)
         _schreiben(ps, json.dumps(S))
         tage_schreiben(pf, D, 0, heute)
     faellig = [(d, 'gestellt' if any(z['stellt'] for z in T[d]) else 'null' if null else tag_grund(T[d], K0)) for d in da if offen(d)]
     faellig = [(d, g) for d, g in faellig if not (g and D.get(d, {}).get('grund') == g and D[d].get('rechnung') == RECHNUNG) and not (stellt and g is None)]
+    faellig.sort(key=lambda x: veraltet(x[0]))   # NEUES_ZUERST_V1: wird nach einer neuen RECHNUNG alles noch einmal gerechnet, dauert das auf einem Raspberry Pi Tage. Der Tag von gestern wartet nicht darauf
     if not faellig:
         fertig()
         return D, 0, 0
@@ -1137,8 +1142,14 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
         nonlocal P, dauer, gerechnet
         tag, x = dt.date.fromisoformat(d), {'d': d, 'grund': None, 'rechnung': RECHNUNG}
         schluessel = json.dumps([d, V, dabei, len(Z), round(sum(z['bezug'] or 0.0 for z in Z), 6)], sort_keys=True)
-        W = S.get('halb')
-        if not (isinstance(W, dict) and W.get('schluessel') == schluessel and isinstance(W.get('plaene'), dict) and isinstance(W.get('K'), dict)):
+        W, passt = S.get('halb'), lambda x: isinstance(x, dict) and x.get('schluessel') == schluessel
+        if isinstance(W, dict) and not passt(W):   # NEUES_ZUERST_V1: ein neuer Tag kam dazwischen. Der angefangene alte wartet und geht danach weiter
+            W, S['warte'] = S.get('warte'), W
+        elif W is None:
+            W = S.get('warte')
+        if passt(W) and S.get('warte') is W:
+            S.pop('warte')
+        if not (passt(W) and isinstance(W.get('plaene'), dict) and isinstance(W.get('K'), dict)):
             W = {'schluessel': schluessel, 'plaene': {}, 'K': K0}
         K, merk, fehler, zuletzt = W['K'], {'m': (V or {}).get('merk') or {}}, [0], uhr()   # die Kennlinie bleibt fuer den ganzen Tag die, mit der er angefangen hat
         M = mitschnitte(ordner, tag, tag)
@@ -1214,14 +1225,14 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
             x.update(zaehlt=([] if ohne else ['akku']) + sorted(Ws) + (['auto'] if A else []), nicht=nicht, rest=round(R['offen'], 5))
         if V is None:
             x['neu'] = True   # schliesst nicht an den Vortag an
-        S['abend'] = {'d': d, 'ohne': ohne, 'weiter': R['weiter'], 'merk': merk['m']}
+        Q = sorted((y for y in ({'d': d, 'ohne': ohne, 'weiter': R['weiter'], 'merk': merk['m']}, S.get('abend'), S.get('davor')) if isinstance(y, dict) and y.get('d')), key=lambda y: y['d'], reverse=True)
+        S['abend'], S['davor'] = Q[0], next((y for y in Q[1:] if veraltet(danach(y['d'], 1))), None)   # der neueste gerechnete Tag . der letzte der alten, an den der naechste alte anschliesst
         return x
 
     for j, (d, grund) in enumerate(faellig):
         x = {'d': d, 'grund': grund, 'rechnung': RECHNUNG}
         if grund is None:
-            V = S.get('abend')
-            V = V if isinstance(V, dict) and V.get('ohne') == ohne and V.get('d') == (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat() and isinstance(V.get('weiter'), dict) and all(k in V['weiter'] for k in WEITER) else None
+            V = next((V for V in (S.get('abend'), S.get('davor')) if isinstance(V, dict) and V.get('ohne') == ohne and V.get('d') == danach(d, -1) and isinstance(V.get('weiter'), dict) and all(k in V['weiter'] for k in WEITER)), None)
             try:
                 x = rechne(d, T[d], V, len(faellig) - j)
             except Spaet:
@@ -1232,8 +1243,7 @@ def lauf(heim, heute, planer, akku, frist=math.inf, uhr=time.monotonic, melde=la
             except Exception as e:   # noqa: BLE001 -- ein Tag haelt die anderen nicht auf
                 melde('%s: %s: %s' % (d, type(e).__name__, str(e)[:120]))
                 x['grund'] = 'fehler'
-                S.pop('abend', None)
-        S.pop('halb', None)
+            S.pop('halb', None)
         if x['grund'] == 'fehler':
             x.update(am=heute.isoformat(), versuche=(D.get(d) or {}).get('versuche', 0) + 1)
         if x['grund'] in ('plan', 'fehler') and d in D and not D[d].get('grund'):

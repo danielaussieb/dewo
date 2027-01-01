@@ -3383,8 +3383,8 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
                 continue   # LADEN_SPAET_V1: nichts fragen, was hier nichts bewirkt
             if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT and (z != 'optimierung' or ziel_vorgabe(K, z, st) in (None, 'kosten')):   # 'netz' sperrt Geraete, die nach dem Preis laufen: das muss sich zuruecknehmen lassen
                 continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom
-            if z == 'heizkurve_selbst' and ('heizkurve_selbst' not in (st.get('kann') or ()) or _d(st.get('steller')).get('heizkurve') != 'eigen' or ziel_vorgabe(K, z, st) != 'ja' and not (getattr(self, '_rollen_da', None) or {}).get('hk.schieber_stellwert')):
-                continue   # BASIS_HAUS_V1: nur, wo die App die Heizkurve verschiebt
+            if z == 'heizkurve_selbst' and (ziel_vorgabe(K, z, st) != 'ja' or 'heizkurve_selbst' not in (st.get('kann') or ()) or _d(st.get('steller')).get('heizkurve') != 'eigen'):
+                continue   # BASIS_HAUS_V1: nur, wo die App die Heizkurve verschiebt. HK_EHRLICH_V1 (01.01.2027): \u00fcber den eigenen Weg verstellt sie heute niemand -- angeboten wird es erst wieder mit dem Schaltweg, zur\u00fccknehmen geht
             W = ziel_werte(K, z)
             if W:
                 F.append((z, frage, W, ziel_vorgabe(K, z, st)))

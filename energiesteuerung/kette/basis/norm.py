@@ -38,6 +38,11 @@ ATTRIBUTE = {'current_temperature': 'temperatur'}   # Zusatzangabe -> Groesse
 ATTRIBUT_DOMAENEN = ('water_heater', 'climate')
 ZUSTAND_SCHLUESSEL = ('quelle', 'an_wenn', 'an_wenn_text', 'einheit')   # ZUSTAND_V1: an/aus aus einer Zahl oder einem Text (wp.verdichter aus Hz, %, W, Text)
 OPS = ('>', '>=', '<', '<=', '==', '!=')
+ALTER_QUELLEN = True   # ALTER_QUELLEN_V1 (01.01.2027, frischer Blick 2 und 67) -- Rueckweg: sed -i 's/^ALTER_QUELLEN = True/ALTER_QUELLEN = False/' basis/norm.py
+# Verrechnet eine Rolle mehrere Quellen, war sie so alt wie die aelteste. Von Bezug und Einspeisung steht aber immer eine still auf 0: nach 10 bis 15 Minuten galt der Netzwert als
+# tot, die Waermepumpe ging im Sonnenlauf aus und die Ueberschussgeraete liefen nie an. Jetzt zaehlt, wer etwas beitraegt (alter_der_quellen), wie im Waechter (netz_min).
+TEILSUMME = True   # TEILSUMME_V1 (01.01.2027, frischer Blick 67) -- Rueckweg: sed -i 's/^TEILSUMME = True/TEILSUMME = False/' basis/norm.py
+# Fehlt eine Quelle einer Summe, bleibt die Rolle ohne Wert (nie still falsch), nennt aber, was die uebrigen zusammen ergeben: attributes teilsumme und fehlt.
 # REIHE_V1 (Schnittstelle fuer die Threads Preis/Prognose, doku BAU_2026-12-70 par. 2a): eine Form mit "reihe" rechnet nicht hier, sondern im
 # Modul der Reihe: normiert(zustaende, form, eintrag, jetzt, tz, kennwerte) -> {state, attributes} und pruefe_form(schluessel, form, eintrag) -> [..].
 REIHEN = {'preis': 'preis_quelle', 'pv': 'pv_quelle', 'pv_tag': 'pv_quelle'}
@@ -399,6 +404,25 @@ def _iso(t):
     return t.astimezone(_dt.timezone.utc).isoformat()
 
 
+def gemeldet(z):
+    """ALTER_ECHT_V1: wann eine Quelle sich zuletzt gemeldet hat, auch mit demselben Wert -> datetime oder None"""
+    return max((t for t in (_zeit(z.get(k)) for k in ('last_updated', 'last_reported')) if t), default=None) if isinstance(z, dict) else None
+
+
+def _schweigt(z):   # TEILSUMME_V1: keine Zahl da; eine falsche Einheit ist ein Fehler der Einrichtung, kein Ausfall
+    return not isinstance(z, dict) or _zahl(z.get('state')) is None
+
+
+def alter_der_quellen(L, meldet=False):
+    """ALTER_QUELLEN_V1, rein: [(Beitrag, Zeit)] -> die Zeit, von der eine verrechnete Rolle ist. Wer nichts beitraegt, ruht: Bezug, waehrend eingespeist wird, ein verschneiter
+    Wechselrichter. Das ist kein Ausfall. Es zaehlt die aelteste Quelle mit einem Beitrag; ruhen alle, die juengste. None, sobald eine keine Zeit nennt.
+    meldet: eine davon meldet auch denselben Wert immer wieder; dann zaehlt, ruhen alle, doch die aelteste: schweigt daneben eine, ist sie tot, und ihre 0 verschwiege den Bezug."""
+    if not L or any(t is None for _w, t in L):
+        return None
+    an = [t for w, t in L if w]
+    return min(an) if an else (min if meldet else max)(t for _w, t in L)
+
+
 ZITTERN_ANTEIL, ZITTERN_ABS = 0.001, 0.01   # NORM_V1 Zweitpruefer: ein Ruecksprung bis 0,1 % (mind. 0,01 kWh) ist Rundungszittern, kein Reset
 RESET_ANTEIL = 0.5                          # faellt der Zaehler unter die Haelfte des Tagesanfangs, ist er neu gestartet (Tausch, Reset)
 
@@ -456,7 +480,8 @@ def zustand(schluessel, form, eintrag, zustaende, basis=None, anzeige=None, jetz
         at['device_class'] = dc
     at['state_class'] = 'total_increasing' if form.get('zaehler') is None and EINHEITEN.get(soll, ('',))[0] == 'energie' and 'quelle' in form \
         and ((ein.get('attributes') or {}).get('state_class') == 'total_increasing') else ('total' if form.get('zaehler') == 'tag' else 'measurement')
-    out = {'entity_id': eid_n, 'state': 'unavailable', 'attributes': at, 'last_changed': stand, 'last_updated': stand, 'last_reported': stand}
+    gem = [gemeldet(zustaende.get(q)) for q in qs]
+    out = {'entity_id': eid_n, 'state': 'unavailable', 'attributes': at, 'last_changed': stand, 'last_updated': stand, 'last_reported': _iso(min(gem)) if gem and None not in gem else stand}
     f = pruefe_form(schluessel, form, eintrag)
     if f:
         at['grund'] = f[0]
@@ -487,9 +512,13 @@ def zustand(schluessel, form, eintrag, zustaende, basis=None, anzeige=None, jetz
         if isinstance(r.get('stand'), _dt.datetime):   # ZONEN_V1: eine Reihe ohne Quelle in Home Assistant nennt ihren Stand selbst
             out.update({k: _iso(r['stand']) for k in ('last_changed', 'last_updated', 'last_reported')})
         return out
-    werte = []
+    werte, weg = [], []
     for q in qs:
         w, g = _wert_von(q, zustaende.get(q), form, soll)
+        if g and TEILSUMME and 'summe' in form and _schweigt(zustaende.get(q)):   # TEILSUMME_V1
+            at.setdefault('grund', g)
+            weg.append(q)
+            continue
         if g:
             at['grund'] = g
             return out
@@ -514,7 +543,19 @@ def zustand(schluessel, form, eintrag, zustaende, basis=None, anzeige=None, jetz
             if verm:
                 at['vermerk'] = '%s: %s' % (q, verm)
         werte.append(w)
-    out['state'] = repr(_rund(_rechne([abs(w) for w in werte] if (eintrag or {}).get('liste') and 'summe' in form else werte, form)))   # LISTE_NORM_V1: je Phase der Betrag
+    da = [q for q in qs if q not in weg]
+    if weg and not da:
+        return out
+    fd = dict(form, summe=da) if weg else form
+    x = _rund(_rechne([abs(w) for w in werte] if (eintrag or {}).get('liste') and 'summe' in form else werte, fd))   # LISTE_NORM_V1: je Phase der Betrag
+    if weg:
+        at.update(teilsumme=x, fehlt=weg)
+        return out
+    out['state'] = repr(x)
+    if ALTER_QUELLEN and len(qs) > 1:   # ALTER_QUELLEN_V1
+        t, g = alter_der_quellen([(w, _zeit(zustaende[q].get('last_updated'))) for q, w in zip(qs, werte)]), alter_der_quellen(list(zip(werte, gem)), any(x != _zeit(zustaende[q].get('last_updated')) for q, x in zip(qs, gem)))
+        if t is not None and g is not None:
+            out.update(last_changed=_iso(t), last_updated=_iso(t), last_reported=_iso(max(t, g)))
     return out
 
 

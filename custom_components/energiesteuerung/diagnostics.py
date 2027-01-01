@@ -255,6 +255,16 @@ def melder_teil(hass: HomeAssistant, entry: ConfigEntry, namen: tuple[str, ...])
         return {'geladen': None, 'fehler': schwaerzen('%s: %s' % (type(x).__name__, x), namen)}
 
 
+def ohmpilot_teil(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any] | None:
+    """STILLE_WERTE_V1: nur Zahlen aus dem Geraet; ohne Ohmpilot None. Wirft nie."""
+    try:
+        from . import ohmpilot_ha as _ohm
+        g = _ohm.holen(hass, entry)
+        return None if g is None else {x: g.o.werte.get(x) for x in ('status', 'modus', 'soll', 'uhr', 'w')}
+    except Exception as x:   # noqa: BLE001 -- die Diagnose stirbt nie am Ohmpiloten
+        return {'fehler': type(x).__name__}
+
+
 async def _motor(hass: HomeAssistant, k: Any) -> dict[str, Any]:
     """Die vier LESENDEN Pfade des Motors, gleichzeitig, je mit gesicht.motor_holen (nur GET, Zeitablauf ZEIT_S). -> {pfad: Antwort | {'fehler': Text}}"""
     if k is None or not getattr(k, 'adresse', None):
@@ -304,7 +314,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                       'stellwege_mit_test': [kennung(n) for n in k.stellwege]})
         if aus is not None:
             at = aus.attribute()
-            koord['aussen'] = {'minuten': at.get('minuten'), 'grenze_min': at.get('grenze_min'), 'text': schwaerzen(at.get('text'), namen),
+            koord['aussen'] = {'minuten': aus.minuten(), 'grenze_min': at.get('grenze_min'), 'text': schwaerzen(at.get('text'), namen),
                                'gestellt': [{'ok': e.get('ok'), 'ist': schwaerzen(e.get('ist'), namen)} for e in at.get('gestellt') or []]}
     ents = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     klassen: dict[str, int] = {'wert': 0, 'nicht verfuegbar': 0, 'unbekannt': 0, 'ohne Zustand': 0}
@@ -329,5 +339,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         'entities': {'anzahl': len(ents), 'zustaende': klassen, 'je_art': dict(sorted(je.items()))},
         'standort': rollen_teil(anz, zv, kat),
         'melder': melder_teil(hass, entry, namen),   # DIAGNOSE_V5
+        'ohmpilot': ohmpilot_teil(hass, entry),   # STILLE_WERTE_V1: die Rohwerte zum Nachmessen, frueher Attribute am Sensor Status
     }
     return async_redact_data(out, SCHWARZ)

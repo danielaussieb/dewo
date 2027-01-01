@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.74.0 (App) mit der Integration 1.71.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.75.0 (App) mit der Integration 1.72.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -122,13 +122,10 @@ Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App blei
 &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; w&auml;hlst du dann &bdquo;Heizstab, den der Wechselrichter regelt &ndash; die App sperrt nur&ldquo;. Die App sperrt ihn, solange Auto oder W&auml;rmepumpe den Sonnenstrom brauchen, und gibt ihn danach
 wieder frei. Beim direkt verbundenen Ohmpilot nimmst du daf&uuml;r seinen Schalter **&bdquo;Heizen erlaubt&ldquo;**, bei anderen Reglern einen eigenen Schalter. Bis du das Ger&auml;t anlegst und einschaltest, fasst die App ihn nicht an.
 
-**Heizkurve:** die Einrichtung fragt, ob die Steuerung die Heizkurve deiner Heizung verschieben darf (so holt sie Sonnenstrom als W&auml;rme
-ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
-Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
-du &bdquo;Nein&ldquo;. Unter &bdquo;Alles noch einmal durchgehen&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
-
-Soll die App deine Heizkurve auf Dauer nachstellen, wenn es l&auml;nger zu kalt ist, w&auml;hlst du das unter Einstellungen, &bdquo;Ziele des Hauses&ldquo;. Sie geht h&ouml;chstens einen Schritt am Tag und h&ouml;chstens f&uuml;nf Schritte
-&uuml;ber deinen Wert. Wird es zu warm, geht sie wieder zur&uuml;ck, aber nie unter deinen Wert. Verstellst du die Heizkurve selbst, geht sie von deinem neuen Wert aus. Ab Werk ist das aus.
+**Heizkurve:** die Einrichtung fragt, ob die App mit der Heizkurve deiner Heizung rechnen soll. Dann wei&szlig; sie genauer, wie warm das Heizwasser
+im Pufferspeicher sein muss. Verstellt wird die Heizkurve nicht, das kann die App in einem neuen Haus noch nicht. W&auml;hle &bdquo;Ja&ldquo; nur, wenn der Heizungsregler
+seine Heizkurve in Home Assistant zeigt; im Zweifel &bdquo;Nein&ldquo;. Bei &bdquo;Nein&ldquo; entfallen alle Fragen zur Heizkurve. Willst du die W&auml;rmepumpe
+&uuml;ber eine Verschiebung der Heizkurve (Shift, Niveau) mehr oder weniger heizen lassen, w&auml;hlst du diese Zahl bei der W&auml;rmepumpe aus.
 
 **Warmwasser und Speicher:** Ein Pufferspeicher h&auml;lt Wasser f&uuml;r die Heizung, ein Warmwasserspeicher (Boiler) das Wasser zum Duschen und Sp&uuml;len. Ein Kombispeicher macht
 beides in einem Ger&auml;t. Beim Warmwasser gibt es daf&uuml;r zwei Antworten: &bdquo;Aus dem Pufferspeicher, ohne eigenen Warmwasserspeicher (Kombispeicher oder Frischwasserstation)&ldquo; und &bdquo;Heizung oder Fernw&auml;rme, mit eigenem Warmwasserspeicher&ldquo;; dann fragt die
@@ -266,7 +263,7 @@ Alles hier findest du auf der Seite &bdquo;Einrichtung&ldquo; unter **&bdquo;Ger
   aus dem Akku oder billigen Netzstrom erlauben; ohne Eintrag passiert das nie. Stellt schon ein anderes Ger&auml;t
   die Leistung (zum Beispiel der Wechselrichter), schalte dort die Regelung ab, bevor du ihn hier einschaltest.
 - **Weitere Arten:** elektrischer Heizk&ouml;rper, Entfeuchter und andere Ger&auml;te an einem Schalter laufen mit Solar-&Uuml;berschuss. Eine Ladepumpe bringt W&auml;rme vom Puffer ins Warmwasser, ein L&uuml;fter bl&auml;st
-  W&auml;rme aus einem warmen Raum in einen kalten. Die Heizkurve stellt die Heizung w&auml;rmer oder k&uuml;hler, ein Ladeschalter l&auml;dt einen Zusatzakku in g&uuml;nstigen Stunden aus dem Netz nach. Ab welchem Ladestand, wann sofort und bis wohin, steht unter Konfigurieren auf der Seite &bdquo;Das gilt in deinem Haus&ldquo;.
+  W&auml;rme aus einem warmen Raum in einen kalten. Ein Ladeschalter l&auml;dt einen Zusatzakku in g&uuml;nstigen Stunden aus dem Netz nach. Ab welchem Ladestand, wann sofort und bis wohin, steht unter Konfigurieren auf der Seite &bdquo;Das gilt in deinem Haus&ldquo;.
 - **Aufgabe mit Frist:** **Warmwasser-W&auml;rmepumpe**, **Legionellenschaltung** und **Pflichtlauf** k&ouml;nnen eine Aufgabe tragen, die sp&auml;testens alle
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.
@@ -323,6 +320,9 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 - **&bdquo;Automatik aus&ldquo;:** Das Ger&auml;t ist angelegt, aber nicht eingeschaltet. Die App schaltet dort nichts.
 - **W&auml;rmepumpe am Ger&auml;t ausgeschaltet:** Nach 30 Minuten plant die App ohne sie und sagt, seit wann. Schaltest du sie wieder ein, plant sie wieder mit ihr.
 - **Darunter, zugeklappt:** &bdquo;Fr&uuml;here Tage&ldquo;, &bdquo;Anhalten und Automatik&ldquo;, &bdquo;Was der Strom gekostet hat&ldquo;, &bdquo;Was die App gelernt hat&ldquo; und &bdquo;F&uuml;r Fachleute&ldquo;. Antippen klappt auf.
+
+**Du greifst selbst ein:** Schaltest du die W&auml;rmepumpe ein oder stellst sie h&ouml;her, w&auml;hrend die App sie sperrt, bleibt es vier Stunden dabei. Danach gilt wieder der Plan; die Seite sagt, bis wann. Ab dem vierten Mal an einem
+Tag ist es nur noch die kurze Zeit: Dann schaltet vermutlich ein anderes Programm. Was du sonst an der W&auml;rmepumpe verstellst, l&auml;sst die App eine Viertelstunde stehen (einstellbar). Nimmt ein Schalter der W&auml;rmepumpe beim Sperren den Strom, sperrt die App sie damit nicht, wenn es drau&szlig;en k&auml;lter als 3 &deg;C ist, damit ihr Frostschutz arbeitet.
 
 ## Urlaub eintragen
 
@@ -739,3 +739,6 @@ Schalte nach dem ersten Start auf der Seite der App im Reiter **Info** den Schal
 sie dann von selbst wieder. Ohne den Schalter bleibt sie aus, bis jemand sie startet.
 
 So oder so bekommst du nach rund 25 Minuten die Meldung &bdquo;Steuerung meldet sich nicht&ldquo;, wenn sie nicht l&auml;uft, und eine zweite, wenn sie wieder rechnet.
+
+**Was mit der W&auml;rmepumpe passiert:** F&auml;llt nur die App aus, stellt Home Assistant sie nach 10 bis 20 Minuten zur&uuml;ck, und sie regelt sich selbst. F&auml;llt der ganze Rechner mit Home Assistant aus, stellt niemand etwas:
+War sie gerade gesperrt, bleibt sie gesperrt, bis der Rechner wieder l&auml;uft. Wird es zu kalt, schalte sie am Ger&auml;t selbst wieder ein. Sperrt die App sie &uuml;ber ein Relais, stellst du das Relais von Hand zur&uuml;ck.

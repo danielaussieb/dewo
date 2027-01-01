@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V60'   # V60 (Paket 76, 31.12.2026): SPERRE_FOLGT_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
+VERSION = 'ANLAGE_V61'   # V61 (Paket 77, 01.01.2027): GRIFF_MINUS_V1; aeltere Fassungen: ein/claude/geschichte/anlage.md
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 DACH_NAME = True   # DACH_NAME_V1 (25.12.2026): Kennwerte dach<n>_name am Platz pv; der Motor sagt es unter kann, sonst fragt die Integration keinen Namen
@@ -1675,7 +1675,7 @@ AKKU_HA = True   # AKKU_HA_V1 (Hausakku ueber HA-Entities): schalten art akku (g
 AKKU_GRIFFE = ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: gleich basis/akku_ha.py GRIFFE
 AKKU_GRIFF_W = ('entladen_grenze', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: nur diese Griffe nehmen $w (die Leistung der Zeile)
 _AKKU_DOMAINS = {'number': 'zahl', 'input_number': 'zahl', 'select': 'auswahl', 'input_select': 'auswahl', 'switch': 'schalter', 'input_boolean': 'schalter', 'button': 'knopf', 'input_button': 'knopf'}   # KNOPF_V1 (22.12.2026): ein Knopf uebernimmt die Zahlen desselben Griffs
-_AKKU_SETZUNG = ('entity', 'wert', 'einheit', 'nenn_w', 'spannung_v', 'weich', 'erneuern_s', 'nachlesen_s', 'ablauf')   # weich: gibt nach, wenn ein zweiter Griff dieselbe Zahl begrenzt; erneuern_s: so oft neu senden; nachlesen_s: nach einem Druck mit Fehler so lange warten, dann im Geraet nachlesen (basis/akku_ha.py)
+_AKKU_SETZUNG = ('entity', 'wert', 'einheit', 'nenn_w', 'spannung_v', 'weich', 'erneuern_s', 'nachlesen_s', 'ablauf', 'minus')   # minus: negative Werte laden (GRIFF_MINUS_V1); weich: gibt nach, wenn ein zweiter Griff dieselbe Zahl begrenzt; erneuern_s: so oft neu senden; nachlesen_s: nach einem Druck mit Fehler so lange warten, dann im Geraet nachlesen (basis/akku_ha.py)
 _AKKU_EINHEITEN = ('W', 'kW', 'MW', '%', 'A')
 AKKU_STELLWEG = 'hausakku'
 WP_HA = True   # WP_HA_V1 (Paket 29, basis/wp_ha.py): schalten art wp (griffe anheben/sperren) mit ziel art absicht am Stellweg sg_ready -- die Waermepumpe ueber die
@@ -2300,6 +2300,8 @@ def _akku_fehler(sch, wo, vl):
                 f.append('%s: wert %r -- eine Option' % (wz, w))
             elif a is None and not (_zahl20(w) or (isinstance(w, str) and w.strip())):
                 f.append('%s: wert %r -- Zahl, on/off, Option oder $w' % (wz, w))
+            if z.get('minus') is not None and not (z['minus'] is True and w == '$w' and n == 'netzladen'):   # GRIFF_MINUS_V1
+                f.append('%s: minus %r -- true, nur an $w von netzladen' % (wz, z['minus']))
             if z.get('weich') is not None and z['weich'] is not True:
                 f.append('%s: weich %r -- true' % (wz, z['weich']))
             if z.get('erneuern_s') is not None and not (_zahl20(z['erneuern_s']) and 60 <= z['erneuern_s'] <= 86400):

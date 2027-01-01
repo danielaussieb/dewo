@@ -13,6 +13,7 @@ derselben Nachricht, ohne Ton.
 GLEICH_V1: der Horcher hoert auf die Sensoren, die der Motor je Geraet mit Fernstart nennt (geraete.<sw>.horcht: Status, Programm, Tuer, Fernstart). Haben sie sich
 geaendert und kurz nicht mehr bewegt, bittet er den Motor nachzusehen (POST /api/v1/nachsehen) und holt den Zustand einige Male gleich. Er entscheidet nichts.
 FRIST_WEITER_V1: hat der Motor die naechste Frist genommen (anmeldung.frist_statt), sagt die Nachricht, welche nicht mehr zu schaffen war.
+SMART_STEHT_V1: war es auf SmartStart eingestellt und hat sich dann selbst ausgeschaltet, startet es nicht mehr: geraete.<sw>.smart_aus (seit) -> eine Nachricht je Mal.
 Regeln (meldungen(), rein): je Anmeldung hoechstens eine Nachricht mit Ton; wer sich selbst
 angemeldet hat, bekommt keine; laeuft das Geraet oder ist die Anmeldung weg, verschwindet die Nachricht (ihr Knopf gilt dann nicht mehr).
 Knopf: Ereignis mobile_app_notification_action -> POST /api/v1/anmeldung {an: false} ueber gesicht.motor_befehl, nur solange genau diese Anmeldung
@@ -230,6 +231,15 @@ def meldungen(L: dict[str, dict[str, Any]], merk: dict[str, Any], jetzt: float, 
         elif s is None and m.get('offen') and _vorbei(e, m.get('seit')):
             a.append({'art': 'weg', 'id': i})
             m = neu[i] = dict(m, offen=False)
+        f = e.get('smart_aus') if e.get('scharf') is True and s is None else None   # SMART_STEHT_V1
+        if _ts(f) is not None and (neu.get(i) or {}).get('sm_aus') != f:
+            a.append({'art': 'smart_aus', 'id': i, 'titel': '%s ist ausgegangen' % _name(e, i), 'text': 'Es war auf SmartStart eingestellt und hat sich vor der Startzeit ausgeschaltet. So startet es wahrscheinlich nicht von selbst. '
+                      'Schalte es am Ger\u00e4t wieder ein: Vielleicht l\u00e4uft es dann sofort los. Wenn nicht, w\u00e4hle das Programm neu und starte es.'})
+            m = neu[i] = dict(neu.get(i) or {}, sm_aus=f, sm_aus_da=True)
+        elif f is None and (neu.get(i) or {}).get('sm_aus_da') and e.get('scharf') is not None and e.get('alter_s') is not None:
+            if s is None and not any(x['id'] == i for x in a):   # sonst steht unter demselben Namen schon die Nachricht mit der Startzeit
+                a.append({'art': 'weg', 'id': i})
+            m = neu[i] = dict(neu[i], sm_aus_da=False)
         o = (e.get('einmal') or {}).get('ohne_lauf') if e.get('scharf') is True and isinstance(e.get('anmeldung'), dict) else None
         if o and (neu.get(i) or {}).get('ohne') != o:   # OHNE_LAUF_V1, auch wenn er selbst angemeldet hat
             a.append({'art': 'ohne_lauf', 'id': i, 'titel': '%s ist nicht angelaufen' % _name(e, i), 'text': 'Der Strom ist an, die Maschine l\u00e4uft aber nicht. Bitte am Ger\u00e4t starten, die App h\u00e4lt sie dann nicht an.'
@@ -344,7 +354,7 @@ class StartMelder:
                         self._wieder[x['id']] = _jetzt() + WARTE_S
                 elif x['art'] == 'weg':
                     await self._weg(x['id'])
-                elif x['art'] in ('popup', 'unbereit', 'ohne_lauf'):
+                elif x['art'] in ('popup', 'unbereit', 'ohne_lauf', 'smart_aus'):
                     await self._senden(x['id'], x['titel'], x['text'], notiz=True)
             if neu != self.merk:
                 self.merk = neu

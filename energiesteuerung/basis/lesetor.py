@@ -67,6 +67,7 @@ import http.client
 import http.server
 import io
 import json
+import math
 import os
 import re
 import select
@@ -111,6 +112,10 @@ _norm = _norm_laden()   # NORM_TOR_V1
 AUSSETZER = True                       # AUSSETZER_V1 (24.12.2026, BAU 90 §8, Paket 53): kurzer Aussetzer von HA. Ein Planer schickt an GET den Kopf X-Lesetor-Letzt: <Sekunden>
                                        # und bekommt dafuer eine zweite Frage und, wenn auch die scheitert, den letzten gelesenen Zustand (Tor.fest). Ohne den Kopf (Treiber,
                                        # Waechter, Geraete) aendert sich nichts. False: der Kopf wird nicht beachtet, wie LESETOR_V3
+ALTER_ECHT = True                      # ALTER_ECHT_V1 (01.01.2027, frischer Blick 3): GET /api/states nennt last_reported eingefroren -- Home Assistant merkt sich je Zustand die fertige Antwort und
+                                       # gibt sie wieder aus, bis sich der Wert aendert (mit 2026.12.0 gemessen). Ein Fuehler, der jede Minute dieselbe Zahl meldet, galt darum nach drei Stunden als
+                                       # ausgefallen. Eine Vorlage sieht die echte Zeit: das Tor fragt sie fuer alle Entities des Standorts und setzt sie ein. False: wie bis 31.12.2026
+ALTER_FRISCH_S, ALTER_FRIST_S, ALTER_PAUSE_S, ALTER_MAX_EIDS = 20, 2.0, 120, 1500   # so lange gilt eine Antwort . laenger wartet niemand darauf (die Treiber geben nach 5 s auf) . nach einem Fehler . je Frage
 LETZT_KOPF, ALTER_KOPF, WEG_KOPF = 'X-Lesetor-Letzt', 'X-Lesetor-Alter-S', 'X-Lesetor-Weg'
 AUSSETZER_PAUSE_S = 1.0                # vor der zweiten Frage
 AUSSETZER_SCHNELL_S = 3.0              # eine zweite Frage nur, wenn die erste schnell scheiterte
@@ -171,6 +176,7 @@ GLEICHZEITIG_TOR = 48                  # gleichzeitige Verbindungen je Lauscher;
 GLEICHZEITIG_AUSKUNFT = 16
 
 RE_EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
+RE_EID_GANZ = re.compile(r'^(?!.+__)[a-z][a-z0-9_]*(?<!_)\.(?!_)[a-z0-9_]+(?<!_)\Z')   # ALTER_ECHT_V1: streng wie Home Assistant, sonst scheitert die ganze Vorlage
 RE_TOT = re.compile(rb'"state": *"(unavailable|unknown)"')   # AUSSETZER_V1
 RE_NAME = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$')
 RE_ZEIT = re.compile(r'^(?:[0-9A-Za-z:._+-]|%(?:2[bB]|3[aA]))+$')
@@ -838,6 +844,7 @@ class Tor:
                      'letzter_fehler': None if (self.norm_dir or not norm_anlage) else
                      {'zeit': jetzt_iso(), 'grund': 'basis/norm.py fehlt neben dem Lesetor' if _norm is None else 'NORM_TOR aus'}}
         self.norm_gewollt = bool(norm_anlage)
+        self._alter, self._alter_lock = {'zeit': {}, 'um': 0.0, 'ab': 0.0, 'fehler': None, 'von': None, 'eids': []}, threading.Lock()   # ALTER_ECHT_V1
         self.unecht = {}                       # FUEHLER_ECHT_V1: {eid: zuletzt als "misst nicht" gelesen}
         # AUSSETZER_V1: letzter gelesener Zustand je eid und die eids, die es zuletzt nicht gab; ueberlebt den Neustart des Tors
         self._tls = threading.local()
@@ -912,6 +919,7 @@ class Tor:
                     'ws': dict(self.ws, erlaubt=list(WS_LESEN)),
                     'schutz': {'dumpable': ist_auslesbar(), 'zugang_weg': self.zugang_weg},   # NICHT_AUSLESBAR_V1: jetzt nachgelesen
                     'aussetzer': dict(self.aussetzer, gemerkt=len(self._letzt)),   # AUSSETZER_V1
+                    'alter': {'n': len(self._alter['zeit']), 'fehler': self._alter['fehler']},   # ALTER_ECHT_V1
                     'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None),
                     **({'norm': dict(self.norm, eids=list(self.norm['eids']), unecht=dict(self.unecht))} if self.norm_gewollt else {})}   # NORM_TOR_V1: nur mit --norm-anlage
 
@@ -996,7 +1004,7 @@ class Tor:
         Z = {}
         for q in _norm.quellen(f):
             o = self.overlay_holen(q)   # NORM_OVERLAY_V1 (22.12.2026): eine Quelle der App (sensor.es_boersenpreis) steht nur im Overlay, nie in HA -- wie im Listen-GET
-            z = json.loads(o.decode('utf-8')) if o is not None else self._norm_json_holen('/api/states/' + q)
+            z = json.loads(o.decode('utf-8')) if o is not None else self.mit_alter(self._norm_json_holen('/api/states/' + q))   # ALTER_ECHT_V1
             if isinstance(z, dict):
                 Z[q] = z
         z = _norm.zustaende_dazu(Z, {eid: sp[eid]}, **self.norm_zeit({eid: sp[eid]}))[eid]
@@ -1021,6 +1029,83 @@ class Tor:
         with self.lock:
             self.norm['liste'] += 1
         return (s[:-1] + (',' if Z or L else '') + teil + ']').encode('utf-8')
+
+    def standort_eids(self):
+        """ALTER_ECHT_V1: jede Entity, die der Standort irgendwo nennt (Rollen, Geraete, Quellen der Normierung)"""
+        d = self._norm_json('anlage.json')
+        if self._alter['von'] is not d:
+            E, L = set(), [d]
+            while L:
+                x = L.pop()
+                if isinstance(x, dict):
+                    L.extend(x.values())
+                elif isinstance(x, list):
+                    L.extend(x)
+                elif isinstance(x, str) and RE_EID_GANZ.match(x) and not _norm.ist_norm(x):
+                    E.add(x)
+            self._alter.update(von=d, eids=sorted(E)[:ALTER_MAX_EIDS])
+        return self._alter['eids']
+
+    def alter_echt(self):
+        """ALTER_ECHT_V1: {eid: Sekunden, wann sie sich zuletzt gemeldet hat}. Eine Frage hoechstens alle ALTER_FRISCH_S; scheitert sie, gelten die Zeiten der letzten weiter (zu alt, nie zu
+        jung). Wirft nie und beruehrt AUSSETZER_V1 nicht."""
+        A = self._alter
+        if not (ALTER_ECHT and self.norm_dir):
+            return {}
+        if not self._alter_lock.acquire(timeout=ALTER_FRIST_S + 1.0):
+            return A['zeit']
+        try:
+            if A['um'] <= time.time() < A['ab']:   # um: die Uhr sprang zurueck
+                return A['zeit']
+            merk = {k: getattr(self._tls, k, None) for k in ('ende', 'aus', 'gestoert')}
+            try:
+                E = self.standort_eids()
+                if not E:
+                    return {}
+                rest = merk['ende'] - time.monotonic() if merk['ende'] is not None else ALTER_FRIST_S
+                self._tls.ende = time.monotonic() + min(ALTER_FRIST_S, max(1.0, rest))
+                t = '{%% for e in %s %%}{%% set z = states[e] %%}{%% if z %%}{{ e }} {{ z.last_reported.timestamp() }};{%% endif %%}{%% endfor %%}' % json.dumps(E)
+                st, _ct, b = self.weiter('POST', '/api/template', '', json.dumps({'template': t}).encode('utf-8'))
+                if st != 200:
+                    raise ValueError('Status %s' % st)
+                Z = {}
+                for x in b.decode('utf-8').split(';'):
+                    e, _l, s = x.strip().partition(' ')
+                    if s and RE_EID_GANZ.match(e):
+                        Z[e] = float(s)
+                if not all(math.isfinite(s) for s in Z.values()):
+                    raise ValueError('keine Zeit')
+                A.update(zeit=Z, um=time.time(), ab=time.time() + ALTER_FRISCH_S, fehler=None)
+            except Exception as x:
+                A.update(um=time.time(), ab=time.time() + ALTER_PAUSE_S, fehler=type(x).__name__)
+            finally:
+                for k, w in merk.items():
+                    setattr(self._tls, k, w)
+            return A['zeit']
+        finally:
+            self._alter_lock.release()
+
+    def mit_alter(self, z, Z=None):
+        """ALTER_ECHT_V1: Zustand (dict) von HA -> derselbe, last_reported auf die echte Zeit gestellt; nie zurueck. z selbst, wenn nichts zu tun ist."""
+        s = (self.alter_echt() if Z is None else Z).get(z.get('entity_id')) if isinstance(z, dict) else None
+        alt = [t for t in (_norm._zeit(z.get(k)) for k in ('last_updated', 'last_reported')) if t] if s is not None else []
+        return z if s is None or not alt or s <= max(alt).timestamp() else dict(z, last_reported=dt.datetime.fromtimestamp(s, dt.timezone.utc).isoformat())
+
+    def alter_setzen(self, eid, b):
+        """ALTER_ECHT_V1: Antwort von HA (bytes) auf einen Zustand oder (eid None) die Liste -> dieselbe mit den echten Zeiten; jeder andere Eintrag bleibt Byte fuer Byte. Wirft nie."""
+        try:
+            Z = self.alter_echt()
+            if not Z or eid is not None and eid not in Z:
+                return b
+            d = json.loads(b.decode('utf-8'))
+            if eid is not None:
+                y = self.mit_alter(d, Z)
+                return b if y is d else json.dumps(y, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            neu = {x['entity_id']: y for x, y in ((x, self.mit_alter(x, Z)) for x in d if isinstance(x, dict)) if y is not x}
+            return self.liste_ersetzen(b, {e: json.dumps(y, ensure_ascii=False, separators=(',', ':')).encode('utf-8') for e, y in neu.items()})[0] if neu else b
+        except Exception as x:
+            self._alter['fehler'] = type(x).__name__
+            return b
 
     def echt(self, eid, b):
         """FUEHLER_ECHT_V1: Antwort (bytes) auf einen Zustand oder (eid None) die Liste -> dieselbe; eine Temperatur, die an ihrem Ort niemand messen kann, steht darin als unavailable.
@@ -1818,6 +1903,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return (502, {'message': 'Lesetor: Home Assistant nicht erreichbar oder Antwort unbrauchbar (%s)' % type(e).__name__})
         with tor.lock:
             tor.zaehler['gelesen'] += 1
+        if m == 'GET' and st == 200 and (eid is not None or pfad == '/api/states'):
+            b = tor.alter_setzen(eid, b)   # ALTER_ECHT_V1: vor dem Overlay und vor den Norm-Entities, die ihr Alter aus den Quellen nehmen
         if m == 'GET' and pfad == '/api/states' and st == 200 and tor.overlay_an:
             try:
                 b2, n_ov = tor.liste_mischen(b)

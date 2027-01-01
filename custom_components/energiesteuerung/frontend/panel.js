@@ -163,6 +163,12 @@ export function normVerlauf(f, je, einheiten) {
   });
   return aus;
 }
+// TEILSUMME_V1: antwortet von mehreren Quellen eine nicht, gibt es keine Summe; was die uebrigen ergeben, steht dabei wie in basis/norm.py
+function normTeil(f, q) {
+  const ohne = (o) => !o || !isFinite(normZahl(o.state)), fehlt = f.summe.filter((id, i) => ohne(q[i])), da = q.filter((o) => !ohne(o)), g = Object.assign({}, f, { summe: f.summe.filter((id) => fehlt.indexOf(id) < 0) });
+  const v = da.length && fehlt.length ? Number(normZustand(g, da.map((o) => o.state), da.map((o) => (o.attributes || {}).unit_of_measurement))) : NaN;
+  return isFinite(v) ? { teilsumme: v, fehlt: fehlt, quellen: Object.assign({}, ...f.summe.map((id) => ({ [id]: {} }))) } : {};
+}
 // hass fuer die Teile: dieselben Zustaende, dazu die umgerechneten; Verlauf und Statistik einer Norm-Entity kommen aus ihren Quellen.
 // merk (Map) haelt einen Zustand fest, solange seine Quellen dieselben sind: die Teile erkennen eine Aenderung am Objekt.
 export function normHass(hass, N, merk) {
@@ -175,6 +181,7 @@ export function normHass(hass, N, merk) {
     const a = { friendly_name: f.text || eid }, dc = f.attribut ? "temperature" : (((q[0] || {}).attributes) || {}).device_class;
     const zeit = q.filter((o) => o).map((o) => (f.attribut && o.last_updated) || o.last_changed || o.last_updated).sort((x, y) => Date.parse(x) - Date.parse(y)).pop();   // die juengste Quelle, wie das Bild bei Listen: nachts steht die Einspeisung stundenlang auf 0
     if (!normZustandsform(f)) { a.unit_of_measurement = f.soll; a.state_class = "measurement"; if (dc) a.device_class = dc; }
+    if (st === "unavailable" && f.summe && f.soll === "W") Object.assign(a, normTeil(f, q));
     const o = { entity_id: eid, state: st, attributes: a, last_changed: zeit, last_updated: zeit };
     merk.set(eid, { f: f, q: q, o: o });
     dazu[eid] = o;

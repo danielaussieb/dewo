@@ -100,6 +100,16 @@ RUHIG_RAUF, RUHIG_RUNTER = (300.0, 0.1), (500.0, 0.3)   # (W, Anteil der stehend
 RUHIG_HALT_S = 1800.0   # LADEGRENZE_HALT_V1 (26.12.2026): so lange steht eine Ladegrenze mindestens. Mit wechselnden Wolken aendert jeder Plan seine Meinung (300 W, gesperrt, frei): am sonnigen Junitag
 # 57 Wechsel am Geraet. Netzladen, alles beim Entladen und jeder Rueckzug auf den Grundwert gelten weiter sofort. Rueckweg: sed -i 's/^RUHIG_HALT_S = 1800.0/RUHIG_HALT_S = 0.0/' basis/akku_ha.py
 NIE_GESTELLT_S = 600.0  # ein Grundwert ohne angekommene Sendung wird so lange nach dem letzten Versuch vergessen (sonst ueberschreibt er spaeter einen Wert des Menschen)
+EIGEN_MERK = True   # EIGEN_MERK_V1 (01.01.2027, frischer Blick 16 und 17): steht an einer Einstellung ploetzlich ein fremder Wert, vergisst die App nicht mehr, was sie dort gestellt hatte und
+# was vorher galt. Steht ihr Wert wieder da (Home Assistant zeigte kurz den alten Zustand; ein Thermostat mit Tag- und Nachtprogramm ist wieder im ersten), ist es ihrer, mit dem alten
+# Grundwert. Vorher galt der eigene Wert dann als der des Menschen: eine ausgeschaltete Waermepumpe blieb fuer immer aus, und "um 5 Grad absenken" zog jeden Tag weitere 5 Grad ab.
+# Rueckweg: sed -i 's/^EIGEN_MERK = True/EIGEN_MERK = False/' basis/akku_ha.py, dazu an Thermostaten mit Zeitprogramm HAND_EIN = False in basis/wp_ha.py
+EIGEN_LANG_S = 8 * 86400.0   # so lange gilt unsere Zahl im anderen Zeitprogramm des Geraets: auch in einem, das nur einmal in der Woche laeuft
+EIGEN_PAARE = 8
+HAND_LUECKE_S = 900.0
+FACH_NAME, FACH_NICHT, FACH_WAHL, FACH_N = 'program(me|m)?(_name|_mode)?$', 'next|last|prev|default|start|end', 'preset ', 12   # so heisst das Attribut mit dem laufenden Zeitprogramm
+FACH_HAND = 'manu|hold|overrid|forced|tempor|veto|none'   # so heisst das Programm, in das ein Geraet wechselt, wenn jemand stellt, und das manchmal das normale ist: aus ihm allein folgt nicht, dass die Temperatur haelt
+FACH_KURZ_S, FACH_RUHE_S, FACH_UHR_MIN, FACH_WERTE = 600.0, 300.0, 30, 6   # so schnell zeigt Home Assistant, was wir gestellt haben; so lange zeigt es nach einem Wechsel hoechstens noch den Wert des vorigen Programms
 WIRKUNG = True   # WIRKUNG_V1. Rueckweg: sed -i 's/^WIRKUNG = True/WIRKUNG = False/' basis/akku_ha.py
 WIRKUNG_NACH_S = 300.0   # so lange steht der Griff mindestens, bevor die Messung zaehlt
 WIRKUNG_W = 300.0        # darunter gilt der Akku als ruhig (Ruheverbrauch, Regelabweichung)
@@ -195,6 +205,8 @@ def griffe(g):
                 F.append('Griff %s: %s braucht on oder off' % (n, s['entity']))
             elif a == 'auswahl' and (not isinstance(w, str) or not w):
                 F.append('Griff %s: %s braucht eine Option' % (n, s['entity']))
+            elif s.get('minus') is not None and not (s['minus'] is True and w == '$w' and n == 'netzladen'):   # GRIFF_MINUS_V1
+                F.append('Griff %s: minus nur an $w von netzladen' % n)
             elif w == '$w' and s.get('einheit') == '%' and not (_zahl(s.get('nenn_w')) or 0) > 0:
                 F.append('Griff %s: Einheit %% braucht nenn_w > 0' % n)
             elif w == '$w' and s.get('einheit') == 'A' and not (_zahl(s.get('spannung_v')) or 0) > 0:
@@ -326,7 +338,7 @@ def wirkung(teile, W, rollen, faktoren, jetzt):
     """WIRKUNG_V1: -> (art, Text): 'folgt', 'folgt_nicht' oder None (nicht zu sagen: nicht gemessen, zu alt, keine Leistung). Rein. Ein Akku mit einem Wert fuer
     beide Richtungen: der Faktor der Rolle macht daraus Abgabe bzw. Aufnahme > 0."""
     offen = None
-    for griff, rolle, tut in (('halten', 'entladen', 'gibt weiter Strom ab'), ('nicht_laden', 'laden', 'laedt weiter')):
+    for griff, rolle, tut in (('halten', 'entladen', 'gibt weiter Strom ab'), ('nicht_laden', 'laden', 'laedt weiter'), ('netzladen', 'entladen', 'gibt Strom ab, statt zu laden')):   # GRIFF_MINUS_V1: netzladen
         if griff not in teile:
             continue
         e = (rollen or {}).get(rolle)
@@ -388,6 +400,8 @@ def einheit_wert(w, s, W):
     lo, hi = _zahl(_attr(W, eid, 'min')), _zahl(_attr(W, eid, 'max'))
     x = math.floor(x / st + 1e-9) * st
     x = round(x, 6)
+    if s.get('minus') is True and x:   # GRIFF_MINUS_V1: bei diesem Akku laden negative Werte
+        x = -x
     if lo is not None and x < lo - TOL:
         return None, '%s: %s %s unter dem Minimum %s' % (eid, x, u, lo)
     if hi is not None and x > hi + TOL:
@@ -427,6 +441,20 @@ def soll_werte(G, zusatz, W):
                 R.append(eid)
             Z[eid], weich[eid] = v, we and weich.get(eid, True)
     return Z, R, teile, None
+
+
+def _minute(t):
+    d = dt.datetime.fromtimestamp(t)
+    return d.hour * 60 + d.minute
+
+
+def _um_die_zeit(t, u):
+    return min(abs(_minute(t) - u), 1440 - abs(_minute(t) - u)) <= FACH_UHR_MIN
+
+
+def _tiefer(a, b):
+    a, b = _zahl(a), _zahl(b)
+    return a is not None and b is not None and a < b
 
 
 def _gleich(a, b):
@@ -532,7 +560,7 @@ def _teil_klasse():
         def _reset(self):
             tg.GeraetTeil._reset(self)
             self.G, self.G_fehler = griffe(self.g)
-            self._ziele, self._reihe, self._teile, self._soll_fehler, self._erneuern = {}, [], [], None, set()
+            self._ziele, self._reihe, self._teile, self._soll_fehler, self._erneuern, self._unruhig = {}, [], [], None, set(), set()
             self._schutz_grund = None
             self.rollen = getattr(self, 'rollen', None) or {}
             self.max_kw = getattr(self, 'max_kw', None)   # ANSCHLUSS_V1
@@ -572,7 +600,9 @@ def _teil_klasse():
                 and _gleich(ist_wert(self._werte, k), m.get('geschrieben'))
 
         def _ruht(self, M, k):
-            """GRIFF_MODUS_V1: die Soll-Temperatur, solange wir die Betriebsart derselben Entity halten"""
+            """GRIFF_MODUS_V1: die Soll-Temperatur, solange wir die Betriebsart derselben Entity halten, oder solange ihre Anzeige noch nicht zusammenpasst (_anzeige_ruhig)"""
+            if k in self._unruhig:
+                return True
             aus = [s.get('wert') for s in self.G.get('sperren') or [] if schluessel(s) == k + MODUS]   # nur das Ausschalten: neben einer Betriebsart zum Anheben zaehlt die Hand
             return not ist_modus(k) and k.split('.', 1)[0] in SOLL_DOMAINS and self._haelt(M, k + MODUS) and any(_gleich(M[k + MODUS].get('geschrieben'), w) for w in aus)
 
@@ -717,6 +747,7 @@ def _teil_klasse():
             fehlt = [e for e in entities(self.G) if ist_wert(self._werte, e) is None and not self._spaet_ok(zustand, e)]
             fehlt += [e for e in sorted(set(x for L in knoepfe(self.G).values() for x in L)) if _state(self._werte, e) in (None, 'unavailable')]   # KNOPF_V1: 'unknown' = nie gedrueckt
             self._motor = tg.te.motor_grund(t, self.motor_ordner)   # MOTOR_STOPP_V1
+            self._eigen_pause(zustand, t, not (kaputt or fehlt))
             if kaputt or fehlt:   # NOT_RUECKZUG_V1 (Zweitpruefer 1): stellt nichts Neues -- aber was von uns lesbar noch steht, geht nach dem Ablauf zurueck
                 self._not_ablauf(zustand, t)
                 return {'ok': False, 'fehler': kaputt or 'unlesbar: %s' % ', '.join(fehlt)[:200]}
@@ -752,6 +783,7 @@ def _teil_klasse():
             lud = zustand.get('netz_lud') is True
             ohne_w = lud and WAECHTER_PFLICHT and not akku_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, t)[0]
             self._nur_waechter = True
+            self._programme(zustand, t, hin)
             for e, m in list(M.items()):
                 ist = ist_wert(self._werte, e)
                 if ist is None and self._merk_behalten(e):   # WP_LEISTUNG_V1: ihr Merker wartet, bis sie wieder lesbar ist
@@ -801,6 +833,12 @@ def _teil_klasse():
                         m['bis'] = None
                         hin.append('%s: der Befehl kam nicht im Geraet an' % e)
                         continue
+                    w_ = self._wieder_unser(zustand, e, ist, t)   # EIGEN_MERK_V1: ein Wert, den wir hier schon gestellt hatten
+                    wie_ = self._eigen_merken(zustand, e, m, t)
+                    if w_ is not None:
+                        self._eigen_zurueck(zustand, e, w_, t, hin)
+                        continue
+                    self._hand_war(zustand, e, m, ist, t, wie_)
                     hand = hand or 'Hand: %s steht auf %s, zuletzt geschrieben %s' % (e, ist, g)
                     M.pop(e, None)   # der Wert des Menschen gilt -- der Grundwert entsteht neu beim naechsten eigenen Griff
                     self._grenze_weg(zustand, e)
@@ -812,10 +850,205 @@ def _teil_klasse():
                     else:
                         self._nur_waechter = self._nur_waechter and bis is not None and bis >= t
                         self._abgelaufen.append(e)
+            self._eigen_suchen(zustand, t, hin)
             self._ablage_sync()
             self._ok = True
             return {'ok': True, 'wort': (zustand.get('zuletzt') or {}).get('wort'), 'roh': {'ist': self.ist_kurz()}, 'zweiter': None,
                     'hand': hand, 'frist_tot': None, 'stellbar': self._fremd is None, 'grund': self._fremd, 'hinweise': hin}
+
+        # --- EIGEN_MERK_V1: zustand['g_eigen'][eid] = {hand um, paare [[Grundwert, unser Wert, um, Fach]] fuer die laufende Handpause, und fuer eine Soll-Temperatur mit Zeitprogrammen:
+        #     fach zuletzt gesehenes Programm, seh [Fach, Temperatur], die zuletzt zusammenpassten, anders: seit wann die Anzeige davon abweicht, prog {Fach: {frei: Wert ohne uns, um [Minute des Tages]: begann ohne uns, unser: [[Wert, zuletzt dort, Grundwert]]}}, sand: was wir gerade gestellt haben
+        #     [[Wert, um, Fach dabei, Grundwert, gezaehlt]], haelt: die Temperatur bleibt in dem Programm, in dem sie gestellt wird (None: noch nicht gesehen),
+        #     mit {Fach: [Minute des Tages]}: begann, als wir stellten, vor: die Temperatur, die beim letzten Programmwechsel dastand, eigene: hat jedes Programm seine eigene Temperatur? (fehlt: noch nicht gesehen)};
+        #     in prog je Fach ausserdem frag: unsere Zahl stand dort, als es zum ersten Mal begann, vielleicht war es zufaellig seine eigene ---
+        def _eigen_hier(self, e):
+            return EIGEN_MERK and not self._fremd and e not in self._folgt() and (domain_art(e) in ('zahl', 'auswahl', 'schalter') or e.split('.', 1)[0] in SOLL_DOMAINS)
+
+        def _eigen_pause(self, zustand, t, lesbar):
+            """die Handpause ist vorbei, oder die App war so lange weg, dass inzwischen ein Mensch gestellt haben kann: was damals verdraengt wurde, gilt nicht mehr als unseres"""
+            for y in (zustand.get('g_eigen') or {}).values():
+                if y.get('hand') is not None:
+                    y['hand'] = t if zustand.get('hand_seit') and 0 <= t - y['hand'] <= HAND_LUECKE_S else None
+                if y.get('hand') is None and lesbar:
+                    y['paare'] = []
+
+        def _fach(self, e):
+            """zu welchem Zeitprogramm die Soll-Temperatur gerade gehoert (ViCare: active_vicare_program), sonst zu welcher Voreinstellung; None: das Geraet nennt keins"""
+            if ist_modus(e) or e.split('.', 1)[0] not in SOLL_DOMAINS:
+                return None
+            at = (self._werte.get(e) or {}).get('attributes') or {}
+            x = '|'.join(at[k] for k in sorted(at) if isinstance(at[k], str) and re.search(FACH_NAME, k, re.I) and not re.search(FACH_NICHT, k, re.I))
+            if not x and isinstance(at.get('preset_mode'), str):
+                x = FACH_WAHL + at['preset_mode']
+            return x or None
+
+        def _prog(self, F, fach):
+            P = F.setdefault('prog', {})
+            P[fach] = P.pop(fach, None) or {'frei': None, 'unser': []}
+            if len(P) > FACH_N:
+                P.pop(next(iter(P)))
+            return P[fach]
+
+        def _dort(self, F, fach, w, t, b):
+            p = self._prog(F, fach)
+            p['unser'] = ([x for x in p['unser'] if not _gleich(x[0], w)] + [[w, t, b]])[-FACH_WERTE:]
+
+        def _gesendet(self, zustand, e, w, b):
+            """gerade an e gestellt: das Geraet speichert es in dem Programm, das in dieser Minute gilt. Meist dem, das wir zuletzt gesehen haben"""
+            fach, t = self._fach(e), self.uhr()
+            if fach is None or b is None or not self._eigen_hier(e):
+                return
+            F = zustand.setdefault('g_eigen', {}).setdefault(e, {})
+            F['sand'] = ([x for x in F.get('sand') or [] if t - x[1] <= 3 * FACH_KURZ_S and not (_gleich(x[0], w) and x[2] == fach)] + [[w, t, fach, b, False]])[-FACH_WERTE:]
+            if not _gleich(w, b):
+                self._dort(F, fach, w, t, b)
+
+        def _anzeige_ruhig(self, F, fach, ist, t):
+            """Temperatur und Programm kommen nicht immer zugleich: wechselt nur eins von beiden, gehoeren sie vielleicht noch nicht zusammen. Dann FACH_RUHE_S lang weder stellen noch daraus lernen,
+            ausser die neue Temperatur ist die, die wir gerade gestellt haben"""
+            a = F.get('seh')
+            if a and (a[0] == fach) != _gleich(a[1], ist) and not (a[0] == fach and any(_gleich(x[0], ist) and 0 <= t - x[1] <= FACH_KURZ_S for x in F.get('sand') or [])):
+                if 0 <= t - F.setdefault('anders', t) < FACH_RUHE_S:
+                    return False
+            F.pop('anders', None)
+            if a and a[0] != fach:
+                F['vor'] = a[1]
+            F['seh'] = [fach, ist]
+            return True
+
+        def _programme(self, zustand, t, hin):
+            """vor der Handerkennung: steht in dem Programm, das jetzt gilt, eine Zahl von uns, bekommt sie den Grundwert dieses Programms. Manche Geraete wechseln in ein eigenes,
+            sobald jemand stellt (haelt False): dort steht immer der letzte Wert, auch der des Menschen, und das Programm sagt nichts"""
+            M, self._unruhig = self._M(zustand), set()
+            for e in entities(self.G):
+                ist, fach = ist_wert(self._werte, e), self._fach(e)
+                if ist is None or fach is None or not self._eigen_hier(e) or self._ruht(M, e):
+                    continue
+                F = zustand.setdefault('g_eigen', {}).setdefault(e, {})
+                if not self._anzeige_ruhig(F, fach, ist, t):
+                    self._unruhig.add(e)
+                    continue
+                neu, p, m, mit = F.get('fach') not in (None, fach), self._prog(F, fach), M.get(e), F.setdefault('mit', {})
+                F['sand'] = S = [x for x in F.get('sand') or [] if 0 <= t - x[1] <= 3 * FACH_KURZ_S]
+                hand = bool(re.search(FACH_HAND, fach, re.I))
+                s = next((x for x in reversed(S) if _gleich(x[0], ist) and t - x[1] <= FACH_KURZ_S), None)   # gerade erst gestellt
+                if s is not None and s[2] != fach and not s[4]:
+                    s[4], mit[fach] = True, (mit.get(fach) or [])[-3:] + [_minute(t)]
+                    if any(not _um_die_zeit(t, u) for u in mit[fach]):   # zu verschiedenen Zeiten: nicht die Uhr, unser Stellen beginnt es
+                        F['haelt'] = False
+                if neu and s is None:
+                    p['um'] = (p.get('um') or [])[-3:] + [_minute(t)]
+                if len(mit) > 1 or fach not in mit and not hand and any(x[2] == fach and _gleich(x[0], ist) and t - x[1] >= FACH_KURZ_S for x in S):   # zwei verschiedene: das war die Uhr
+                    F['haelt'], F['mit'] = True, {}
+                haelt, b = F.get('haelt'), None
+                if neu and s is None and F.get('vor') is not None:   # hat jedes Programm seine eigene Temperatur? Ja, wenn sie mit ihm wechselt. Nein, wenn die alte stehen bleibt und dort nie jemand diese gestellt hat
+                    if not _gleich(F['vor'], ist):
+                        F['eigene'] = True
+                    elif p['frei'] is not None and not _gleich(p['frei'], ist) and not any(_gleich(x[0], ist) for x in p['unser']):
+                        if m and _gleich(ist, m.get('geschrieben')) and F.get('eigene', not fach.startswith(FACH_WAHL)) and any(_gleich(x[0], m['basis']) for q in F['prog'].values() for x in q['unser']):
+                            b = p['frei']   # wir hielten unsere Zahl im anderen schon fuer seine eigene
+                        F['eigene'] = False
+                eigene = F.get('eigene', haelt is False or not fach.startswith(FACH_WAHL))
+                for q in F['prog'].values() if haelt and eigene else ():
+                    w = q.pop('frag', None)
+                    if w is not None:   # es war doch seine eigene: was wir seither dorthin gestellt haben, ist unser
+                        q['unser'], q['frei'] = q['unser'] + ([] if q['frei'] is None else [[q['frei'], t, w]]), w
+                if b is not None:
+                    pass
+                elif s is not None and (haelt is False or s[2] == fach):
+                    if not _gleich(ist, s[3]) and not (m and any(_gleich(ist, x) for x in (m.get('geschrieben'), m.get('verlangt')))):
+                        b = s[3]   # Home Assistant zeigte dazwischen noch einmal etwas Altes
+                elif s is not None:   # gestellt, waehrend das Programm wechselte
+                    b = s[3]
+                    if eigene and p['frei'] is not None and (haelt or not hand and (any(_um_die_zeit(t, u) for u in p.get('um') or []) or not p.get('um') and _tiefer(b, p['frei']))):   # noch nicht gesehen, ob es haelt: im Zweifel waermer
+                        b = p['frei']
+                elif eigene and haelt is False and neu and F['fach'] and fach not in mit and m and _gleich(ist, m.get('geschrieben')):
+                    b = ist   # was wir stellen, steht nur in dem Programm, das dabei beginnt: hier ist es seine eigene
+                elif eigene and neu and any(_gleich(x[0], ist) and 0 <= t - x[1] <= EIGEN_LANG_S for x in p['unser']):
+                    x = next(x for x in p['unser'] if _gleich(x[0], ist))
+                    if haelt or p['frei'] is not None and fach not in mit and (m or not hand or fach.endswith('none')) or _tiefer(ist, x[2]):
+                        b = x[2] if p['frei'] is None else p['frei']
+                elif neu and m and m.get('verlangt') is not None and p['frei'] is not None and _gleich(ist, p['frei']):
+                    M.pop(e)   # unser Auftrag ging noch ans alte Programm, das neue zeigt seinen eigenen Wert: von dem aus neu stellen
+                elif eigene and neu and F['fach'] and (haelt or fach not in mit and _gleich(ist, p['frei'])) and m and _gleich(ist, m.get('geschrieben')) and not any(_gleich(x[0], ist) for x in p['unser']):
+                    b = ist   # dieselbe Zahl, aber die eigene des Programms: unsere steht im anderen
+                if b is None:
+                    if m and _gleich(ist, m.get('geschrieben')) and not _gleich(ist, m['basis']):
+                        if p['frei'] is None and (haelt is None or not eigene) and _tiefer(m['basis'], ist):   # nie ohne uns gesehen, und unsere Zahl bleibt stehen:
+                            p['frag'] = ist   # vielleicht ist es seine eigene, zufaellig dieselbe
+                        if not _gleich(ist, p['frei']) and not any(_gleich(x[0], ist) for x in p['unser']):   # gestellt, als niemand das Programm nannte, oder von einer aelteren Fassung
+                            self._dort(F, fach, ist, t, m['basis'])
+                    continue
+                if not (m and _gleich(ist, m.get('geschrieben')) and m.get('verlangt') is None):
+                    self._eigen_zurueck(zustand, e, [b, ist], t, hin)
+                M[e]['basis'] = b
+                if _gleich(b, ist):
+                    M.pop(e)
+
+        def _eigen_merken(self, zustand, e, m, t):
+            """ein fremder Wert hat unseren verdraengt -> 'fach' (im Geraet gilt jetzt ein anderes Programm, in seinem eigenen steht unsere Zahl noch), 'wahl' (ebenso, aber die
+            Voreinstellung waehlt meist ein Mensch) oder 'hand'"""
+            b, fach = m.get('basis'), self._fach(e)
+            if not self._eigen_hier(e) or b is None:
+                return 'hand'
+            F = zustand.setdefault('g_eigen', {}).setdefault(e, {})
+            if F.get('haelt') and fach is not None and fach != F.get('fach'):
+                return 'wahl' if fach.startswith(FACH_WAHL) else 'fach'
+            for g in (m.get('geschrieben'), m.get('verlangt')):
+                if g is not None and not _gleich(g, b):
+                    F['paare'] = ([x for x in F.get('paare') or [] if not _gleich(x[1], g)] + [[b, g, t, F.get('fach')]])[-EIGEN_PAARE:]
+            return 'hand'
+
+        def _wieder_unser(self, zustand, e, ist, t):
+            """-> das Paar, wenn ist ein Wert ist, den wir hier gestellt hatten und den jetzt niemand sonst gestellt haben kann, sonst None: solange der Griff gilt, der ihn verdraengt hat
+            (Home Assistant zeigte kurz den alten Zustand, oder der Mensch nimmt ihn zurueck)"""
+            if not self._eigen_hier(e):
+                return None
+            F = (zustand.get('g_eigen') or {}).get(e) or {}
+            return next((x for x in reversed(F.get('paare') or []) if _gleich(ist, x[1]) and x[3] in (None, self._fach(e))), None)
+
+        def _eigen_zurueck(self, zustand, e, x, t, hin):
+            """der Merker ist wieder da; war sie der Grund fuer die Handpause, ist die vorbei"""
+            E = zustand['g_eigen']
+            E[e]['paare'] = [y for y in E[e].get('paare') or [] if y is not x]
+            self._M(zustand)[e] = {'basis': x[0], 'geschrieben': x[1], 'bis': t + self.ablauf_s()}
+            hin.append('%s steht wieder auf unserem Wert %s (Grundwert %s)' % (e, x[1], x[0]))
+            if E[e].pop('hand', None) is not None and not any(y.get('hand') is not None for y in E.values()):
+                for k in ('hand_seit', 'hand_grund', 'hand_weg_min'):
+                    zustand.pop(k, None)
+
+        def _hand_war(self, zustand, e, _m, _ist, t, _wie):
+            if self._eigen_hier(e):
+                zustand.setdefault('g_eigen', {}).setdefault(e, {})['hand'] = t
+
+        def _eigen_suchen(self, zustand, t, hin):
+            """Entities ohne Merker: steht dort unser Wert von vorhin? Sonst ist er der eigene des Programms, das gerade gilt"""
+            M = self._M(zustand)
+            for e in entities(self.G):
+                ist, fach = ist_wert(self._werte, e), self._fach(e)
+                if ist is None or not self._eigen_hier(e) or self._ruht(M, e):
+                    continue
+                x = self._wieder_unser(zustand, e, ist, t) if e not in M else None
+                F = (zustand.get('g_eigen') or {}).get(e) or {}
+                if x is None and fach is not None:
+                    F = zustand.setdefault('g_eigen', {}).setdefault(e, {})
+                    p = self._prog(F, fach)
+                    y = next((y for y in p['unser'] if _gleich(y[0], ist) and not _gleich(p['frei'], ist)), None)
+                    if e in M:
+                        if y is not None:
+                            y[1] = t
+                    elif y is None or t - y[1] > HAND_LUECKE_S:
+                        if not _gleich(ist, p['frei']) and not any(_gleich(x_[0], ist) for x_ in F.get('sand') or []):   # das war ein Mensch
+                            p.pop('frag', None)
+                        p['frei'], p['unser'] = ist, [y for y in p['unser'] if t - y[1] <= HAND_LUECKE_S]
+                    elif _tiefer(ist, y[2]):   # eben noch unsere Zahl, schon zurueckgestellt, und sie steht wieder da
+                        x = [y[2], ist]
+                if x is not None:
+                    self._eigen_zurueck(zustand, e, x, t, hin)   # traegt danach wieder einen Merker
+                if fach != F.get('fach') and (F or fach is not None):
+                    F['fach'] = fach or ''
+                    if e not in M:   # im Programm, das jetzt wieder gilt, steht etwas anderes als unsere Zahl
+                        F['paare'] = [y for y in F.get('paare') or [] if y[3] != fach]
 
         # --- Haken fuer Unterklassen (WP_LEISTUNG_V1): eine Zahl, die jede Minute folgt, an Geraeten, die runden oder spaet melden; hier: genau ---
         def _merk_behalten(self, _eid):
@@ -986,8 +1219,8 @@ def _teil_klasse():
             E = self.entscheiden(soll, zustand)
             M = self._M(zustand)
             ziel = E['soll']
-            zurueck = self._reihe_zurueck(zustand, [e for e in reversed(entities(self.G)) if e in ziel and e not in self._reihe and not _gleich(ist_wert(self._werte, e), ziel[e])])
-            neu = [e for e in self._reihe if not _gleich(ist_wert(self._werte, e), ziel[e])]
+            zurueck = self._reihe_zurueck(zustand, [e for e in list(reversed(entities(self.G))) + self._merk_entities() if e in ziel and e not in self._reihe and not _gleich(ist_wert(self._werte, e), ziel[e])])
+            neu = [e for e in self._reihe if not _gleich(ist_wert(self._werte, e), ziel[e]) and e not in self._unruhig]
             GE = zustand.get('g_erneuert') if isinstance(zustand.get('g_erneuert'), dict) else {}
             self._erneuern = set(schluessel(s) for n in self._teile for s in self.G.get(n) or [] if _zahl(s.get('erneuern_s')) and schluessel(s) not in neu   # ERNEUERN_V1: der Befehl laeuft im Geraet ab
                                  and self.uhr() - (_zahl(GE.get(schluessel(s))) or 0) >= _zahl(s['erneuern_s']))
@@ -1129,6 +1362,7 @@ def _teil_klasse():
             if 'basis' not in m and vor is not None:
                 m['basis'] = vor   # der Grundwert: der Wert vor unserer ersten Aenderung
             m['verlangt'], m['wand'] = ziel, self.uhr()
+            self._gesendet(zustand, eid, ziel, m.get('basis'))
             kn = knoepfe(self.G).get(eid) or []
             if any(nachlesen_s(self.G, x) for x in kn):   # DRUCK_LESEN_V1
                 m['vor'] = vor
@@ -1498,7 +1732,7 @@ def wirkung_pruefen(dev, d, erg, anlage_mod=None):
         z, _g = rahmen.json_lesen(zp)
         if not isinstance(z, dict):
             return erg
-        T = [x for x in dev._teile if x in ('halten', 'nicht_laden')] if str(erg.get('status')).startswith('OK') and erg.get('betrieb') == 'scharf' else []
+        T = [x for x in dev._teile if x in ('halten', 'nicht_laden', 'netzladen')] if str(erg.get('status')).startswith('OK') and erg.get('betrieb') == 'scharf' else []
         alt, t = z.get('g_wirkung'), dev.uhr()
         if not T:
             if alt is not None:
@@ -1524,7 +1758,7 @@ def wirkung_pruefen(dev, d, erg, anlage_mod=None):
         erg['wirkung'] = {'art': a, 'text': text}
         if a == 'folgt_nicht' and min(t - P['seit'], t - P['nicht_seit']) >= WIRKUNG_NACH_S:
             erg['status'] = 'FEHLER: %s' % text
-            erg['meldungen'].append('WIRKUNG: die gewaehlte Einstellung haelt den Akku nicht an -- unter Konfigurieren eine andere waehlen')
+            erg['meldungen'].append('WIRKUNG: %s' % ('der Akku gibt Strom ab, statt zu laden -- unter Konfigurieren pruefen, ob Betriebsart und Ladeleistung stimmen, und wo danach gefragt wird, ob Plus oder Minus laedt' if 'statt zu laden' in text else 'die gewaehlte Einstellung haelt den Akku nicht an -- unter Konfigurieren eine andere waehlen'))
     except Exception as e:
         erg.setdefault('meldungen', []).append('Wirkung: %s' % rahmen.fehler_text(e, 100))
     return erg
@@ -1551,6 +1785,8 @@ def kanal_fertig(dev, d, erg):
         erg['fassung_akku'] = FASSUNG
         erg['absicht_soll'] = erg.get('soll') if isinstance(erg.get('soll'), dict) and 'wort' in (erg.get('soll') or {}) else erg.get('absicht_soll')
         erg['grund'] = (E or {}).get('grund') if E else (erg.get('status') if not str(erg.get('status')).startswith('OK') else None)
+        if erg.get('hand_bis') and not erg.get('weg_min'):   # HAND_BIS_V1: die Seite sagt, wie lange
+            erg['grund'] = 'von Hand verstellt -- gilt bis %s' % str(erg['hand_bis'])[11:16]
         erg['stufe'] = (E or {}).get('stufe')
         erg['soll'] = (E or {}).get('soll')
         erg['teile'] = (E or {}).get('teile')

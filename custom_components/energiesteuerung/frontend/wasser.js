@@ -49,7 +49,7 @@ export function legionellen(g) {
   else if (h.nicht_erreicht) S.push("Das Wasser wurde heute nicht lange genug hei\u00df. Die App versucht es morgen wieder. Steht der Regler am Ger\u00e4t hoch genug?");
   else if (h.geplant) S.push("Geplant " + tagWort(h.geplant, g.ab) + " gegen " + teile(h.geplant).uhr + ".");
   else S.push("Noch nicht n\u00f6tig. Die App sucht daf\u00fcr sonnige oder billige Stunden.");
-  if (z) S.push("Zuletzt " + (h.wie === "gemessen" ? grund + " " + tagWort(z, g.ab) + (istZahl(h.minuten) ? ", " + h.minuten + " Minuten lang gemessen." : " gemessen.") : tagWort(z, g.ab) + " gelaufen, die Temperatur ist nicht gemessen."));
+  if (z) S.push("Zuletzt " + (h.wie === "gemessen" ? grund + " " + tagWort(z, g.ab) + (istZahl(h.minuten) ? ", " + h.minuten + " Minuten lang gemessen." : " gemessen.") : tagWort(z, g.ab) + " gelaufen, die Temperatur ist nicht gemessen. Hei\u00df genug wurde es nur, wenn am Ger\u00e4t selbst mindestens " + Math.round(h.c + 2) + "\u00a0\u00b0C eingestellt sind."));
   else S.push("Bisher ist noch kein Lauf gemessen.");
   return { text: S.join(" "), frist: (h.ueberfaellig ? "\u00fcberf\u00e4llig seit " : "sp\u00e4testens ") + tagWort(h.frist, g.ab), rot: !!(h.ueberfaellig || h.nicht_erreicht) };
 }

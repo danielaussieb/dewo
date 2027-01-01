@@ -797,6 +797,12 @@ function geraetTexte(o) {
   return { satz: txt(at.satz), wort: tot ? WORT.unavailable : s, ton: tot ? "rot" : (GERAET_TON[s] || ""),
     stand: tot ? (o.last_changed || null) : (txt(at.stand) || null), grund: g };
 }
+// TEILSUMME_V1 (01.01.2027, frischer Blick 67): fehlt einer von mehreren Wechselrichtern, gibt es keine Summe, aber die uebrigen messen weiter. Rueckweg: TEILSUMME = false.
+const TEILSUMME = true;
+function teilSumme(o) {
+  const at = (TEILSUMME && o && o.state === "unavailable" && o.attributes) || {}, n = Array.isArray(at.fehlt) ? at.fehlt.length : 0;
+  return !n || typeof at.teilsumme !== "number" ? "" : n + " von " + Object.keys(at.quellen || {}).length + (n === 1 ? " antwortet" : " antworten") + " nicht, \u00fcbrige " + fW(at.teilsumme);
+}
 function tempFarbe(t) {   // Temperaturfarbe wie im alten Bild (heiss = orange, Rot nur Alarm)
   const stops = [[18, [24, 100, 171]], [27, [34, 139, 230]], [34, [32, 201, 151]], [40, [250, 214, 30]], [50, [245, 159, 0]], [60, [236, 118, 14]], [70, [214, 92, 8]], [85, [158, 64, 14]]];
   if (!isFinite(t)) return "#9aa5b1";
@@ -1195,8 +1201,9 @@ export function pvSchlaeft(st, states) {
 export function pvWach(w, states) {
   const T = (w && w.teile) || [], zu = T.filter((t) => pvSchlaeft(t.st, states)), da = T.filter((t) => t.st === "ok" && isFinite(t.n));
   if (!zu.length || zu.length + da.length !== T.length || new Set(da.map((t) => t.einheit)).size > 1) return w;
-  const n = da.reduce((a, t) => a + t.n, 0);
-  return Object.assign({}, w, { st: "ok", n: n, s: String(n), schlaeft: !da.length });
+  const wach = zu.map((t) => ((states[t.id] || {}).attributes || {}).teilsumme).filter((x) => TEILSUMME && typeof x === "number");   // TEILSUMME_V1: von mehreren Wechselrichtern schlaeft erst einer
+  const n = da.reduce((a, t) => a + t.n, 0) + wach.reduce((a, x) => a + x, 0);
+  return Object.assign({}, w, { st: "ok", n: n, s: String(n), schlaeft: !da.length && !wach.length });
 }
 export function pvFlaechen(F, lies) {
   return (Array.isArray(F) ? F : []).filter((f) => f && Array.isArray(f.nr) && f.nr.length).map((f) => {
@@ -3984,7 +3991,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const hw = v.w(def.hf);
     const ok = hw.st === "ok", aus = ok && def.aus ? def.aus(v) : "";
     if (aus) return { st: "ohne", zahl: aus, was: "", wort: "", lc: hw.lc, v: v, ton: "" };
-    return { st: hw.st, was: def.was, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: (ok || istWasser(x) && wwLaedt(v)) && def.wort ? def.wort(v) : "", lc: ok && def.hf === "soc" ? socSeit(v, hw.lc) : hw.lc, ruht: ok && def.hf === "soc" && akkuRuht(v) && socSeit(v, hw.lc) === hw.lc, v: v,
+    return { st: hw.st, was: def.was, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: (ok || istWasser(x) && wwLaedt(v)) && def.wort ? def.wort(v) : ok ? "" : teilSumme((this._hass.states || {})[hw.eid]), lc: ok && def.hf === "soc" ? socSeit(v, hw.lc) : hw.lc, ruht: ok && def.hf === "soc" && akkuRuht(v) && socSeit(v, hw.lc) === hw.lc, v: v,
       ton: def.ton ? def.ton(v) : "" };
   }
   // OHNE_MESSWERT_V1: dem Ding fehlt der Messwert fuer die grosse Zahl. "ohne Messwert" heisst: nie zugeordnet. Ein zugeordneter Sensor, der gerade

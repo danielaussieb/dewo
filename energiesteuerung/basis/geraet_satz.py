@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V29'   # V29 (Paket 76, 31.12.2026): Foerderrichtung in Laiensprache. V28 (Paket 72, 31.12.2026): THERMOSTAT_SPERRE_V1. V27 (Paket 70, 30.12.2026): EINGESCHALTET_V1. V26 (Paket 67, 29.12.2026): HEIZSTAB_FREIGABE_V1. V25 (Paket 63, 27.12.2026): Elektroheizung. V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V30'   # V30 (Paket 77, 01.01.2027): STECKER_AUS_V1, SMART_STEHT_V1, URLAUB_STILL_V1, FUEHLER_REGT_V1. V29 (Paket 76, 31.12.2026): Foerderrichtung in Laiensprache. V28 (Paket 72, 31.12.2026): THERMOSTAT_SPERRE_V1. V27 (Paket 70, 30.12.2026): EINGESCHALTET_V1. V26 (Paket 67, 29.12.2026): HEIZSTAB_FREIGABE_V1. V25 (Paket 63, 27.12.2026): Elektroheizung. V24 (Paket 62, 26.12.2026): SMARTSTART_V1. V23 (Paket 61): VORAUS_FEHLT_V1. V22 (Paket 60): RUHE_AUSFALL_V1. V21 (Paket 58): WARMWASSER_PLAN_V1. V20 (Paket 55, 25.12.2026): ROHFEHLER_V1 (kein "Regel des Geraets" mehr, wenn der Grund unbekannt ist). V19 (Paket 53, 25.12.2026): EVCC_FENSTER_V1 (Saetze der Waermepumpe ueber evcc), FRIST_KURZ_V1 (drei Fristen am Tag kurz genannt), KONTAKT_EINZELN_V1, GERAET_RUECKFALL_V1. V18 (Paket 52, 24.12.2026): ANSAGE_TEXT_V1 (derselbe Satz fuer Start und neuen Wert). V17 (Paket 51, 24.12.2026): PUMPE_ERWARTET_V1 (wann die Umwaelzpumpe laeuft), FRIST_LUECKE_V1. V16 (Paket 50, 24.12.2026): GEMEINSAM_TEXT_V1 (ein fertiger Satz ersetzt den Grund), SATZ_WERT_V1 (die Untergrenze des Akkus steht als Mindestwert da). V15 (Paket 49, 24.12.2026): NUR_ZEIGEN_V1. V14 (Paket 48, 24.12.2026): FRIST_SATZ_V1 (der Satz nennt die Fristen je Tageszeit), Gruende im Urlaub und bei jetzt starten. V13 (Paket 48, 24.12.2026): BEDINGUNG_KLAR_V1 (kurze Texte von Bedingungen und Orte als Satz). V12 (Paket 47, 24.12.2026): START_ANGESAGT_V1 (Start der Waermepumpe ueber evcc wird angesagt). SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -688,13 +688,16 @@ GRUENDE = [
     (r'bleibt an', 'bleibt an'),
     (r'heizt gegen Legionellen bis ' + GRUND_N + ' Grad', 'heizt gegen Legionellen bis {1} ' + GRAD_C),
     (r'Wasser ' + GRUND_N + r' Grad -- heizt bis ' + GRUND_N + ' Grad', 'das Wasser hat nur noch {1} ' + GRAD_C + ' ' + STRICH + ' heizt bis {2} ' + GRAD_C),
+    (r'Urlaub: Fuehler liefert keine Temperatur -- bleibt aus', 'bleibt aus: niemand ist da, und der F' + UE + 'hler meldet keine Temperatur'),
     (r'Fuehler liefert keine Temperatur -- wartet', 'bleibt aus: der F' + UE + 'hler meldet gerade keine Temperatur, nach zehn Minuten heizt sie trotzdem'),
     (r'Fuehler liefert keine Temperatur -- bleibt an', 'bleibt an: der F' + UE + 'hler meldet keine Temperatur'),
     (r'Fuehler liefert keine Temperatur -- heizt nicht hoeher', 'heizt nicht h\u00f6her: der F' + UE + 'hler meldet keine Temperatur'),
+    (r'Fuehler ruehrt sich nicht -- heizt nicht hoeher', 'heizt nicht h\u00f6her: der F' + UE + 'hler zeigt seit Stunden denselben Wert'),   # FUEHLER_REGT_V1
     (r'heizt auf ' + GRUND_N + ' Grad', 'heizt auf {1} ' + GRAD_C),
     (r'heizt auf ' + GRUND_N + r' Grad \(Urlaub\)', 'Urlaub: heizt nur bis {1} ' + GRAD_C),   # URLAUB_ALLE_V1
     (r'Urlaub: Soll-Temperatur auf ' + GRUND_N + ' Grad gesenkt', 'Urlaub: eingestellte Temperatur auf {1} ' + GRAD_C + ' gesenkt'),
     (r'heizt vor auf ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor auf {1} ' + GRAD_C),
+    (r'Raumfuehler ruehrt sich nicht -- heizt nicht', 'heizt nicht: der F' + UE + 'hler im Raum zeigt seit Stunden denselben Wert'),
     (r'Raumfuehler liefert keine Temperatur -- heizt nicht', 'heizt nicht: der F' + UE + 'hler im Raum meldet keine Temperatur'),
     (r'Soll-Temperatur angehoben: ' + GRUND_N + r' \+ ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor, eingestellt {1} ' + GRAD_C + ' plus {2} ' + GRAD_C),
     (r'eigene Soll-Temperatur', 'es gilt die am Thermostat eingestellte Temperatur'),
@@ -712,6 +715,7 @@ GRUENDE = [
     (r'Leistung (\d+) W von Hand -- das Geraet ruht', 'von Hand auf {1} W gestellt ' + STRICH + ' die Steuerung wartet'),
     (r'aus: Netzleistung unlesbar', 'Aus: die Netzleistung ist nicht lesbar'),
     (r'aus: Netzleistung aelter als (\d+) min', 'aus: die Netzleistung ist ' + AE + 'lter als {1} Minuten'),
+    (r'aus: Netzleistung steht seit ueber (\d+) min still', 'aus: die Netzleistung zeigt seit ' + UE + 'ber {1} Minuten denselben Wert'),   # FUEHLER_REGT_V1
     (r'aus: Entladung des Hausakkus unlesbar', 'Aus: die Leistung des Hausakkus ist nicht lesbar'),
     (r'aus: Entladung von (.+) unlesbar', 'Aus: die Leistung von {1} ist nicht lesbar'),
     (r'aus: Entladeleistung von (.+) fehlt in der Einrichtung', 'Aus: f' + UE + 'r {1} fehlt in der Einrichtung die Entladeleistung'),
@@ -730,8 +734,11 @@ GRUENDE = [
     (r'ausserhalb der Zeitfenster', 'au' + SZ + 'erhalb der erlaubten Zeit'),
     (r'aus von Hand: (.+) -- eigene Soll-Temperatur', 'Steuerung von Hand aus ({1}) ' + STRICH + ' es gilt die eigene Soll-Temperatur'),   # THERMOSTAT_SPERRE_V1
     (r'gesperrt: (.+) -- eigene Soll-Temperatur', 'gesperrt ({1}) ' + STRICH + ' es gilt die eigene Soll-Temperatur'),
+    (r'Sperrschalter nicht lesbar: (.+) -- wartet bis sp(?:ae|' + AE + r')testens (\d\d:\d\d)', 'Sperrschalter nicht lesbar ' + STRICH + ' wartet, startet sp' + AE + 'testens um {2} Uhr'),
     (r'Sperrschalter nicht lesbar: .*', 'der Sperrschalter ist nicht lesbar ' + STRICH + ' es gilt die eigene Soll-Temperatur'),
     (r'Sperre unlesbar .*', 'eine Sperre ist nicht lesbar ' + STRICH + ' es gilt die eigene Soll-Temperatur'),
+    (r'aus von Hand: (.+) -- startet nicht', 'Sperrschalter steht auf Aus ' + STRICH + ' startet erst, wenn er wieder auf An steht'),   # SPERR_WARTET_V1
+    (r'gesperrt: (.+) -- startet nicht', 'gesperrt ({1}) ' + STRICH + ' startet erst danach'),
     (r'aus von Hand: (.+) -- Normalzustand \(an\)', 'Steuerung von Hand aus ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
     (r'aus von Hand: (.+)', 'Steuerung von Hand aus ({1})'),
     (r'gesperrt: (.+) -- startet erst wieder in den erlaubten Zeiten', 'gesperrt ({1}) ' + STRICH + ' startet erst wieder in den erlaubten Zeiten'),   # START_ZEITEN_V1
@@ -748,6 +755,7 @@ GRUENDE = [
     (r'Motor .* -- nur der Normalzustand', 'Steuerung angehalten ' + STRICH + ' nur der Grundzustand'),
     # -- Teile hinter dem Grund (je Kontakt)
     (r'\w+: Hand ruht', 'von Hand gestellt'),
+    (r'\w+: Hand ruht, bleibt aus', 'die Steckdose ist von Hand aus ' + STRICH + ' sie bleibt aus, bis du sie wieder einschaltest'),   # STECKER_AUS_V1
     (r'von Hand ausgeschaltet -- die App wartet', 'von Hand ausgeschaltet ' + STRICH + ' die Steuerung wartet'),
     (r'Plan abgelehnt -- die App stellt nichts', 'Fehler ' + STRICH + ' die App kann den Plan hier nicht ausf' + UE + 'hren'),
     (r'\w+: unlesbar', 'ein Schalter ist nicht lesbar'),
@@ -845,6 +853,7 @@ GRUENDE = [
     (r'Geraet laesst sich nicht wecken \(\d+-mal versucht\) -- bitte am Geraet starten', 'Ger' + AE + 't l' + AE + 'sst sich nicht einschalten ' + STRICH + ' bitte am Ger' + AE + 't starten'),
     (r'wieder ab der naechsten Wahl am Geraet', 'geplant wird wieder ab der n' + AE + 'chsten Wahl am Ger' + AE + 't'),
     (r'am Geraet neu eingestellt -- wartet auf den Plan', 'am Ger' + AE + 't neu eingestellt ' + STRICH + ' wartet auf den Plan'),   # SMARTSTART_V1
+    (r'auf SmartStart bis ' + GRUND_HM + r' eingestellt, die App kann es gerade nicht starten', 'auf SmartStart eingestellt ' + STRICH + ' ist am Ger' + AE + 't Start gedr' + UE + 'ckt, startet es sp' + AE + 'testens um {1} Uhr selbst; fr' + UE + 'her starten kann die App es gerade nicht'),   # SMART_STEHT_V1
     (r'startbereit, aber es wartet noch nicht auf SmartStart', 'das Programm ist gew' + AE + 'hlt, das Ger' + AE + 't wartet aber noch nicht auf die App ' + STRICH + ' bitte dort SmartGrid einschalten, beim Programm SmartStart mit der sp' + AE + 'testen Zeit w' + AE + 'hlen und Start dr' + UE + 'cken, oder T' + UE + 'r schlie' + SZ + 'en und Fernstart einschalten'),   # SMARTSTART_V1
     (r'startbereit, aber sein Start-Knopf ist gesperrt', 'das Ger' + AE + 't ist startbereit, l' + AE + 'sst sich so aber nicht aus der Ferne starten ' + STRICH + ' bitte T' + UE + 'r schlie' + SZ + 'en und Fernstart am Ger' + AE + 't einschalten; ist beides schon so, unter Konfigurieren nachsehen, was noch fehlt'),   # KNOPF_ZU_V1
     (r'zeigt nur sein Standardprogramm', 'das Standardprogramm steht am Ger' + AE + 't; soll es geplant laufen, bitte hier anmelden'),
@@ -893,10 +902,16 @@ GRUENDE = [
     (r'ABGELEHNT: Mindestlauf: \w+ erst ab ' + GRUND_HM + '.*', L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
     (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*nur mit dem Waechter in Home Assistant.*', 'wartet auf die Schutz-Automatik in Home Assistant'),
     (r'frei nicht mehr stellbar: die Waermepumpe wird erst wieder eingeschaltet.*', 'wird gerade wieder eingeschaltet'),
+    (r'sperren nicht stellbar: Frost \(.*ihr Strom aus, nicht durch die App.*', 'am Schalter ist ihr Strom aus ' + STRICH + ' bei Frost arbeitet dann auch ihr Frostschutz nicht'),
+    (r'sperren nicht stellbar: Frost \(draussen ' + GRUND_N + r' Grad\), .*', 'drau' + SZ + 'en {1} ' + GRAD_C + ' ' + STRICH + ' sie beh' + AE + 'lt ihren Strom, sonst fiele ihr Frostschutz aus'),   # FROST_STROM_V1
+    (r'sperren nicht stellbar: Frost \(.*', 'Au' + SZ + 'entemperatur unbekannt ' + STRICH + ' sie beh' + AE + 'lt ihren Strom, damit ihr Frostschutz arbeiten kann'),
     (r'gesperrt ohne Griff sperren -- .*', 'der Plan braucht sie gerade nicht ' + STRICH + ' sie arbeitet von selbst'),
     (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*', 'l' + AE + 'sst sich gerade nicht wie geplant stellen'),
     (r'Laufzeit \S+ wird nach dem Umschalten nicht bedienbar -- naechster Versuch in (\d+) min', 'das Ger' + AE + 't nimmt die Laufzeit nicht an ' + STRICH + ' n' + AE + 'chster Versuch in {1} Minuten, unter Konfigurieren geht es auch ohne'),   # GERAET_RUECKFALL_V1
     (r'\S+ wird nach dem Umschalten nicht bedienbar -- naechster Versuch in (\d+) min', 'das Ger' + AE + 't nimmt den Wert nicht an ' + STRICH + ' n' + AE + 'chster Versuch in {1} Minuten'),
+    (r'von Hand eingeschaltet -- gilt bis ' + GRUND_HM, 'von Hand eingeschaltet ' + STRICH + ' dabei bleibt es bis {1} Uhr, dann gilt wieder der Plan'),   # HAND_EIN_V1
+    (r'von Hand hoeher gestellt -- gilt bis ' + GRUND_HM, 'von Hand h\u00f6her gestellt ' + STRICH + ' dabei bleibt es bis {1} Uhr, dann gilt wieder der Plan'),
+    (r'von Hand verstellt -- gilt bis ' + GRUND_HM, 'von Hand verstellt ' + STRICH + ' die Steuerung wartet bis {1} Uhr'),   # HAND_BIS_V1
     (r'PAUSE: Handvorrang -- .*', 'von Hand verstellt ' + STRICH + ' die Steuerung wartet'),
     (r'PAUSE: die Steuerung war .* aus, in der Zeit wurde das Geraet umgestellt', 'umgestellt, w' + AE + 'hrend die Steuerung aus war'),
     (r'sie wartet noch -- .*', 'die Steuerung wartet'),

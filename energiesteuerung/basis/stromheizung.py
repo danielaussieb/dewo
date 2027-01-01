@@ -217,7 +217,41 @@ def bedarf_kw(d, t_aussen, tag_c=None):
     """Waermebedarf in kW bei dieser Aussentemperatur; an Tagen ab GRENZE_C (oder der eigenen Grenze, DRAUSSEN_V1) im Mittel keiner."""
     if tag_c is not None and tag_c >= d.get('grenze', GRENZE_C):
         return 0.0
-    return d['je_k'] * max(0.0, GRENZE_C - t_aussen) * d['sicher']
+    return je_grad(d, max(0.0, GRENZE_C - t_aussen)) * d['sicher']
+
+
+KALT_VORSICHT = True   # KALT_VORSICHT_V1 (01.01.2027, frischer Blick 21): ein Haus, das erst unter 13 Grad heizt, braucht bei Frost viel mehr je Grad, als es im milden Herbst zeigt. Der Ofen
+# lud in der ersten Kaelte zu wenig, wurde nie mehr voll, lernte darum nichts dazu, und abends war es wochenlang kalt. Gemessenes gilt jetzt nur so weit, wie es kalt war, als gemessen
+# wurde; fuer jedes Grad darunter gilt die vorsichtige Schaetzung ohne Messung. Dann wird er auch in der Kaelte voll und lernt sie. Rueckweg: KALT_VORSICHT = False
+KALT_LADUNGEN = 3      # so viele der kaeltesten Ladungen sagen, was er dort braucht
+KALT_ALT_K = 5.0       # eine Ladung aus der Zeit davor sagt nicht, wie kalt es war: sie zaehlt, als waeren es so viele Kelvin unter GRENZE_C gewesen
+
+
+def ladungen(m):
+    """die gelernten Ladungen des Merkers, jede mit Dauer 'h'. Alte ohne Dauer zaehlen als mild gemessen: wer sie wegwirft, lernt nach dem Update aus wenigen neuen, und waren die sparsam (niemand da,
+    Kaminofen), wird der Ofen nie mehr voll"""
+    return [t if t.get('h') else dict(t, h=t['kh'] / KALT_ALT_K) for t in m.get('ladungen') or [] if isinstance(t, dict) and t.get('kh')]
+
+
+def je_grad(d, x):
+    """kW Waerme, wenn es x Kelvin unter der Heizgrenze ist: je_k je Kelvin, mit 'kurve' [(x, kW)] (kalt_kurve) Stueck fuer Stueck, darueber hinaus 'steil' je Kelvin"""
+    a = p = 0.0
+    for b, q in d.get('kurve') or []:
+        if x <= b:
+            return p + (q - p) * (x - a) / (b - a)
+        a, p = b, q
+    return p + (d['steil'] if a else d['je_k']) * (x - a)
+
+
+def kalt_kurve(d, m, g):
+    """KALT_VORSICHT_V1: d = der Speicher mit seiner Schaetzung, g = gelernt(): kW je Kelvin im Mittel aller Ladungen -> {'kurve', 'steil'}: dieses Mittel, dann die kaeltesten Ladungen"""
+    v = sorted(ladungen(m), key=lambda t: t['kh'] / t['h'])
+    je = lambda L: max(LERN_KLEMME[0] * d['je_k'], min(LERN_KLEMME[1] * d['je_k'], sum(t['kwh'] for t in L) * d['cop'] / sum(t['kh'] for t in L)))
+    x = lambda L: sum(t['kh'] for t in L) / sum(t['h'] for t in L)
+    K = [(x(v), g * x(v))]; k = v[-KALT_LADUNGEN:]
+    if x(k) > K[0][0] + 1.0:
+        K.append((x(k), max(g, je(k)) * x(k)))
+    return {'kurve': K, 'steil': max(d['je_k'] * SICHER_UNBEKANNT / SICHER, K[-1][1] / K[-1][0])}
 
 
 def gelernt(d, m):
@@ -275,24 +309,24 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None, weg=False):
     frei_vorher = alt.get('an') is True; km = strom_seither(d, Z, kw)
     offen = wie == 'gemessen' or erlaubt(d['laden'], jetzt)   # ein geschlossener Schalter laedt nur, wenn der Nachtstrom frei ist
     if std is not None and std > 0:
-        n = d['je_k'] * max(0.0, GRENZE_C - t_aussen) * d['sicher']
+        n = je_grad(d, max(0.0, GRENZE_C - t_aussen)) * d['sicher']
         q = (km or 0.0) * d['cop'] if std <= LUECKE_H and offen else 0.0
         x = x * max(0.0, 1.0 - d['verlust_h'] * std) + (q - n) * std
         if wie == 'gemessen' and std <= LUECKE_H and not ruht(d, Z) and not weg:
             t = tage.setdefault(jetzt.date().isoformat(), {'kwh': 0.0, 'kh': 0.0, 'h': 0.0})
             t['kwh'] = round(t['kwh'] + km * std, 4); t['kh'] = round(t['kh'] + max(0.0, GRENZE_C - t_aussen) * std, 3); t['h'] = round(t['h'] + std, 4)
-    lad = [dict(x_) for x_ in alt.get('ladungen') or [] if isinstance(x_, dict)]; seit = alt.get('seit_voll') if isinstance(alt.get('seit_voll'), dict) and not weg else None
+    lad = [dict(x_) for x_ in alt.get('ladungen') or [] if isinstance(x_, dict)]; seit = alt.get('seit_voll') if isinstance(alt.get('seit_voll'), dict) and ('h' in alt['seit_voll'] or not KALT_VORSICHT) and not weg else None   # eine angefangene Ladung ohne Dauer stammt von vorher: von vorn
     if seit is not None and std is not None and std > 0:
-        seit = {'kwh': round(seit.get('kwh', 0.0) + km * std, 4), 'kh': round(seit.get('kh', 0.0) + max(0.0, GRENZE_C - t_aussen) * std, 3)} if wie == 'gemessen' and std <= LUECKE_H else None
+        seit = {'kwh': round(seit.get('kwh', 0.0) + km * std, 4), 'kh': round(seit.get('kh', 0.0) + max(0.0, GRENZE_C - t_aussen) * std, 3), 'h': round(seit.get('h', 0.0) + (std if t_aussen < GRENZE_C else 0.0), 3)} if wie == 'gemessen' and std <= LUECKE_H else None
     auf = [(Z.get(e) or {}).get('state') == 'on' for e in d['kontakte']]
     frei = bool(auf) and all(auf); grenze = VOLL_ANTEIL * d['kw'] / max(1, len(d['kontakte']))   # bei mehreren Oefen: auch der letzte laedt nicht mehr
     lief = frei and wie == 'gemessen' and (kw >= grenze or alt.get('lief') is True)   # seit dieser Freigabe floss Strom
     if d['bauart'] == 'speicher' and lief and frei_vorher and kw < grenze and erlaubt(d['laden'], jetzt):
         x = max(x, min([d['voll_kwh'], 24.0 * n_tag] + ([] if tag_kwh is None else [tag_kwh])))   # sie hat geladen und nimmt nichts mehr: sie hat, was sie fuer einen Tag will. Physisch voll muss sie nicht sein (viele laden nach dem Wetter)
         if seit is None:
-            seit = None if weg else {'kwh': 0.0, 'kh': 0.0}
+            seit = None if weg else {'kwh': 0.0, 'kh': 0.0, 'h': 0.0}
         elif seit['kh'] >= LERN_LADUNG_KH and alt.get('voll') is not True:   # eben voll geworden: eine Ladung ist abgeschlossen
-            lad = (lad + [seit])[-LERN_TAGE:]; seit = {'kwh': 0.0, 'kh': 0.0}
+            lad = (lad + [seit])[-LERN_TAGE:]; seit = {'kwh': 0.0, 'kh': 0.0, 'h': 0.0}
         voll = True
     if d['bauart'] == 'raum':
         t_, s_ = None, None
@@ -720,6 +754,8 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, pause=
         alt = (m.get('dinge') or {}).get(str(d['id']))
         g = None if m.get('lernen_aus') else gelernt(d, alt or {})   # vor dem Fortschreiben: der Inhalt laeuft mit demselben Bedarf leer, mit dem geplant wird
         if g:
+            if d['bauart'] == 'speicher' and KALT_VORSICHT:
+                d = dict(d, **kalt_kurve(d, alt or {}, g[0]))
             f = g[0] / d['je_k']   # mehr Verlust je Grad heisst beim Raum auch mehr Masse
             d = dict(d, je_k=g[0], je_k_quelle=g[1], voll_kwh=d['voll_kwh'] * (f if d['bauart'] == 'raum' else 1.0), sicher=SICHER if d['bauart'] == 'speicher' else 1.0)
         stellt = scharf is None or bool(scharf(d['stellweg']))

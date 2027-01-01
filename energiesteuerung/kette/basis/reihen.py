@@ -125,6 +125,26 @@ def _ortszone():
         return None
 
 
+def _faellt(L):
+    """zaehlt er je Tag? Dann faellt er in dieser Reihe einmal auf weniger als die Haelfte; ein Gesamtzaehler faellt nie"""
+    W = [v for _t, v in L if v is not None]
+    return any(y < 0.5 * x for x, y in zip(W, W[1:]))
+
+
+def _stand_bis_nachts(L, taeglich, n, tz):
+    """AUSFALL_REIHE_V1: ein Zaehler (kWh) behaelt seinen Stand, auch wenn sein Geraet schlaeft. Zaehlt er je Tag, dann nur bis Mitternacht: danach gaelte sonst der Ertrag von gestern fuer heute,
+    bis er sich wieder meldet."""
+    out = []
+    for i, (t, v) in enumerate(L):
+        if v is not None:
+            out.append((t, v))
+        elif taeglich:
+            m = n.mitternacht(n.mitternacht(t, tz) + _dt.timedelta(hours=30), tz).astimezone(_UTC)   # die naechste, auch am Tag der Zeitumstellung
+            if i + 1 == len(L) or L[i + 1][0] > m:
+                out.append((m, None))
+    return out
+
+
 def _norm_punkte(eid, sp, a, b, o, info):
     """NORM_REIHEN_V1: Punkte einer Norm-Entity im Bereich [a, b) -> [(t, wert, einheit der Rolle)] aus den Rohpunkten ihrer Quellen
     (je Punkt nach seiner Einheit umgerechnet; zwischen zwei Punkten gilt der letzte Wert jeder Quelle, wie basis/norm.reihe).
@@ -139,17 +159,21 @@ def _norm_punkte(eid, sp, a, b, o, info):
     if f.get('zaehler') == 'tag':
         a0 = n.mitternacht(_dt.datetime.fromtimestamp(a, _UTC), tz).timestamp()
     R = {}
-    for q in n.quellen(f):
+    Q = n.quellen(f); aus = AUSFALL_REIHE and len(Q) > 1 and (soll in ('W', 'kW', 'MW') or soll in ('Wh', 'kWh', 'MWh') and f.get('zaehler') != 'tag')
+    for q in Q:
         L = []
         for tag in _tage(a0, b):
-            for t, w, u in _ordner_punkte(q, tag, a0, b, o, info):
+            for t, w, u in _ordner_punkte(q, tag, a0, b, o, info, aus):
                 try:
-                    v = n.umrechnen(w, n.einheit(f.get('einheit') or u), soll)
+                    v = None if w is None else n.umrechnen(w, n.einheit(f.get('einheit') or u), soll)
                 except Exception:
                     v = None
                 L.append((_dt.datetime.fromtimestamp(t, _UTC), v))
         L.sort(key=lambda p: p[0])
         R[q] = L
+    if aus and soll not in ('W', 'kW', 'MW'):
+        je_tag = any(_faellt(L) for L in R.values())   # einer genuegt: die Zaehler einer Summe zaehlen gleich, und wer gleich am ersten Tag fuer immer ausfiel, zeigt es selbst nicht mehr
+        R = {q: _stand_bis_nachts(L, je_tag, n, tz) for q, L in R.items()}
     f2 = {kk: vv for kk, vv in f.items() if kk != 'einheit'}
     out = []
     for t, v in n.reihe(k, f2, x, R, {q: (x or {}).get('einheit') for q in R}, tz):
@@ -287,11 +311,15 @@ def entities(oid, start, stop, ordner=None):
     return sorted(e for e in gef if e.split('.', 1)[-1] == oid)
 
 
-def _ordner_punkte(entity_id, tag, a, b, o, info):
+AUSFALL_REIHE = True   # AUSFALL_REIHE_V1 (01.01.2027, frischer Blick 67). Rueckweg: sed -i 's/^AUSFALL_REIHE = True/AUSFALL_REIHE = False/' basis/reihen.py
+
+
+def _ordner_punkte(entity_id, tag, a, b, o, info, ausfall=False):
     """Punkte einer entity_id aus EINEM Ordner-Tag (.jsonl.gz, dann .jsonl) im Bereich [a, b) -> [(t, wert, einheit)] nach t.
     Ohne i-Zeilen, nur Werte mit Feld value (wert_ha); Dubletten (gleiche Einheit, gleiche Mikrosekunde, z. B. derselbe Punkt in
     .jsonl und .jsonl.gz) einmal, der zuletzt gelesene gilt (F9). Ein Punkt steht nur im Ordner seines Ortstags (Schnittstelle
-    Abschnitt 5) -- ueber Ordner hinweg wird nicht entdoppelt (spart den Speicher fuer 60 Tage)."""
+    Abschnitt 5) -- ueber Ordner hinweg wird nicht entdoppelt (spart den Speicher fuer 60 Tage).
+    ausfall (AUSFALL_REIHE_V1): 'unavailable' und 'unknown' kommen als Punkt ohne Wert mit. Wer mehrere Quellen verrechnet, rechnete sonst mit dem letzten Wert der toten weiter."""
     je = {}
     for p in (os.path.join(o, tag, entity_id + '.jsonl.gz'), os.path.join(o, tag, entity_id + '.jsonl')):
         if not os.path.exists(p):
@@ -302,7 +330,7 @@ def _ordner_punkte(entity_id, tag, a, b, o, info):
             if not (a <= t < b):
                 continue
             w = wert_ha(d.get('v'))
-            if w is None:
+            if w is None and not (ausfall and d.get('v') in ('unavailable', 'unknown')):
                 continue
             u = d.get('u')
             u = None if u in (None, '') else str(u)

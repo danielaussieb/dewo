@@ -27,15 +27,19 @@ Woerter des Stellwegs sg_ready (wie TREIBER_HA_V3 SgReadyGeraet, fuer den Kontak
 Schutz (Katalog stellwege.sg_ready.schutz), nur in die harmlose Richtung:
   stopp_bei_netzbezug  angehoben, Wort frei ohne netz_erlaubt, Netzbezug (Rolle netz.w, > 0 Bezug) ueber STOPP_NETZ_W seit STOPP_NETZ_DAUER_S,
                        oder Netzwert unlesbar/aelter als NETZ_MAX_ALTER_S -> Grundwerte. Ein Start wartet ebenso (ABGELEHNT 'Start wartet').
-  mindestlauf          ein angehobener Lauf haelt min_lauf_min (schutz.min_lauf_min, sonst MIN_LAUF_MIN_VORGABE; ohne frische Absicht hoechstens
+  mindestlauf          ein angehobener Lauf haelt min_lauf_min (das Laengere aus schutz.min_lauf_min und der Angabe zum Haus, LAUF_ANGABE_V1, sonst MIN_LAUF_MIN_VORGABE; ohne frische Absicht hoechstens
                        MIN_LAUF_OHNE_ABSICHT_MIN): gesperrt/normal davor -> ABGELEHNT mit Uhrzeit, ausser der Netz-Stopp ist faellig.
   totmann_schalter     gilt_bis vorbei -> Grundwerte (nach dem Mindestlauf); der Herzschlag je Wert (schutz.ablauf_s, Vorgabe 900 s) wie am Akku.
 Waechter (WP_WAECHTER_V1): Integrations-Werte laufen nie von selbst ab -- anheben und sperren nur, solange <ordner>/waechter.json frisch ist und
   wp WP_SCHUTZ_V1 traegt (die Integration stellt ohne App jede eigene Entity auf ihren Grundwert, GESICHT WP_SCHUTZ_V1); sonst ABGELEHNT.
 NETZ_NIE_V1 (24.12.2026, HAUSREGELN Luecke 3): wo der Plan die Waermepumpe sperrt, wenn er sie nicht freigibt (Puffer da, Ziel netz_fuer_wp nicht grundbedarf), genuegen die
   Grundwerte nach dem Netz-Stopp nicht: sie regelte selbst und naehme den Strom weiter aus dem Netz. Dort folgt auf den Netz-Stopp sperren -- frueher als min_lauf_min nach dem
-  Start stehen so lange die Grundwerte (der Verdichter laeuft zu Ende) -- und nach der Sperre startet sie erst wieder nach schutz.pause_min (MIN_PAUSE_MIN_VORGABE). Ebenso
+  Start stehen so lange die Grundwerte (der Verdichter laeuft zu Ende) -- und nach der Sperre startet sie erst wieder nach der Mindestpause (schutz.pause_min oder Angabe, MIN_PAUSE_MIN_VORGABE). Ebenso
   sperrt sie, waehrend ein Start auf Sonne wartet (sonst stuende dort der Grundwert, wenn vorher nichts gesperrt war). netz_erlaubt oder ohne Griff sperren: wie bisher.
+Der Mensch: schaltet er die gesperrte Waermepumpe ein oder stellt sie waermer, bleibt es HAND_EIN_MIN dabei (HAND_EIN_V1), jeder andere Griff gilt hand_min. Steht danach wieder da, was
+  die App gestellt hatte, ist es wieder ihres (EIGEN_MERK_V1, akku_ha.py). Ein Schalter, der ihr den Strom nimmt, sperrt sie bei Frost nicht (FROST_STROM_V1).
+Ausfall: geht die App, stellt Home Assistant die Grundwerte zurueck. Geht der ganze Rechner, stellt niemand etwas: eine gesperrte Waermepumpe bleibt gesperrt, bis er wieder laeuft
+  oder jemand sie am Geraet einschaltet; Einrichtung und Handbuch sagen das (RECHNER_AUS_V1).
 fail-safe: der Grundzustand (Grundwerte) -- die Waermepumpe regelt selbst. Ein Standort mit Ziel netz_fuer_wp nie braucht den Griff sperren
   (anlage.pruefe), sonst ist das Ziel dort nicht durchsetzbar.
 THERMOSTAT_V1 (STROMHEIZUNG_V1, 22.12.2026): dieselbe Mechanik fuer eine elektrische Heizung mit eigenem Thermostat (schalten.art 'thermostat', eine
@@ -74,6 +78,7 @@ DOMAINS = dict(ak.DOMAINS, climate='zahl', water_heater='zahl')   # GRIFF_SOLL_V
 STOPP_NETZ_W = 100.0          # wie TREIBER_HA_V3
 STOPP_NETZ_DAUER_S = 120.0
 NETZ_MAX_ALTER_S = 600.0
+NETZ_STEHT_S = 3600.0   # FUEHLER_REGT_V1 (01.01.2027, frischer Blick 3): am Hausanschluss aendert sich immer etwas. Steht der Wert so lange, haengt der Zaehler, auch wenn er weiter gemeldet wird. Rueckweg: 1e9, auch in basis/treiber_ha.py
 MIN_LAUF_MIN_VORGABE = 30.0
 MIN_LAUF_OHNE_ABSICHT_MIN = 30.0
 ABLAUF_S_VORGABE = 900.0
@@ -95,6 +100,18 @@ LEISTUNG_UNTERWEGS_S = 600.0  # so lange kann eine gesendete Zahl noch ankommen 
 LEISTUNG_NOCHMAL_S = 180.0    # solange wartet ein spaet meldendes Geraet, bevor dieselbe Zahl noch einmal gesendet wird
 LEISTUNG_NETZ_MAX_S = 900.0   # so lange darf der Netz-Stopp hoechstens auf die kleinere Leistung warten
 MIN_PAUSE_MIN_VORGABE = 30.0
+LAUF_ANGABE = True   # LAUF_ANGABE_V1 (01.01.2027, frischer Blick 30): wie lange sie mindestens laeuft und danach aus bleibt, sagt das Haus (Kennwerte min_lauf_min, min_pause_min am Platz waermepumpe)
+# oder das Geraet (schutz), es gilt das Laengere wie im Plan (vt_01 geraet_schutz); eine Pause von 0 im Geraet war nie eine Antwort, sie stand in der Vorlage. Vorher las der Treiber nur das
+# Geraet und startete den Verdichter nach einer Wolke nach drei Minuten wieder. Rueckweg: sed -i 's/^LAUF_ANGABE = True/LAUF_ANGABE = False/' basis/wp_ha.py
+HAND_EIN = True   # HAND_EIN_V1 (01.01.2027, frischer Blick 28): schaltet jemand die gesperrte Waermepumpe ein, bleibt es HAND_EIN_MIN dabei (im Geraet schutz.hand_ein_min). Vorher sperrte
+# die App sie nach einer Viertelstunde wieder, jedes Mal. Rueckweg: sed -i 's/^HAND_EIN = True/HAND_EIN = False/' basis/wp_ha.py
+HAND_EIN_MIN = 240.0
+HAND_EIN_N = 3   # so oft am Tag; danach gilt wieder die kurze Pause: schaltet ein anderes Programm sie jedes Mal ein, liefe sie sonst fast den ganzen Tag mit Netzstrom
+FROST_STROM = True   # FROST_STROM_V1 (01.01.2027, frischer Blick 29): ein Schalter, der ihr den Strom nimmt (Geraet schutz.strom_weg, die Einrichtung fragt danach), sperrt sie bei Frost nicht:
+# ohne Strom arbeitet auch ihr eigener Frostschutz nicht. Dann gelten die Grundwerte, sie regelt selbst. Rueckweg: sed -i 's/^FROST_STROM = True/FROST_STROM = False/' basis/wp_ha.py
+FROST_AB_C, FROST_BIS_C = 3.0, 5.0   # ab hier nicht mehr, wieder ab da (sonst schaltete sie an der Grenze hin und her)
+AUSSEN_MAX_ALTER_S = 3 * 3600.0
+WETTER_MAX_ALTER_S = 72 * 3600.0
 NETZ_NIE = True   # NETZ_NIE_V1. Rueckweg: sed -i 's/^NETZ_NIE = True/NETZ_NIE = False/' basis/wp_ha.py -> nach dem Netz-Stopp gelten wieder die Grundwerte
 NETZ_QUELLE = 'Netz-Stopp'
 LAST_QUELLE = 'Hausanschluss'   # ANSCHLUSS_LAST_V1
@@ -186,6 +203,13 @@ def griffe_thermostat(g):
     if not isinstance(e, str) or not e.startswith('climate.') or p is None or p <= 0:
         return {}, ['schalten.entity (climate.*) oder waerme.plus_k fehlt']
     return {'anheben': [{'entity': e, 'plus': p}]}, []
+
+
+def strom_weg(g):
+    """FROST_STROM_V1: die Schalter, die der Waermepumpe beim Sperren den Strom nehmen: schutz.strom_weg {Schalter: hat sie dann noch Strom? ja | nein | unklar} aus der
+    Einrichtung -> Menge der Schalter ohne 'ja'; nie gefragt: leer"""
+    x = ((g or {}).get('schutz') or {}).get('strom_weg')
+    return set(e for e, a in x.items() if a != 'ja') if isinstance(x, dict) else set()
 
 
 def kann(g):
@@ -299,9 +323,9 @@ def wp_waechter(ordner, jetzt, modus=False):
         return False, 'waechter.json unlesbar (%s)' % type(e).__name__
 
 
-def netz_w(W, eid, faktor, jetzt):
+def netz_w(W, eid, faktor, jetzt, steht_s=None):
     """-> (W mit > 0 Bezug, None) | (None, grund). Einheit nach unit_of_measurement (W, kW, MW; ohne: W), Alter aus last_reported/last_updated
-    (toter Wert gilt nie als 0). Rein."""
+    (toter Wert gilt nie als 0). steht_s: so lange darf der Wert derselbe sein (nur am Hausanschluss; ein Akku steht stundenlang auf 0). Rein."""
     if not eid:
         return None, 'Rolle netz.w hier nicht zugeordnet'
     z = (W or {}).get(eid)
@@ -321,6 +345,8 @@ def netz_w(W, eid, faktor, jetzt):
     alter = jetzt - max(st)
     if alter > NETZ_MAX_ALTER_S:
         return None, 'Netzleistung %s seit %.0f s ohne Meldung (Grenze %.0f s)' % (eid, alter, NETZ_MAX_ALTER_S)
+    if steht_s is not None and jetzt - st[-1] > steht_s:
+        return None, 'Netzleistung %s seit %.0f s auf demselben Wert' % (eid, jetzt - st[-1])
     u = (z.get('attributes') or {}).get('unit_of_measurement') or 'W'
     if u != 'W':
         try:
@@ -329,6 +355,32 @@ def netz_w(W, eid, faktor, jetzt):
         except Exception:
             return None, 'Netzleistung %s: Einheit %s nicht in W umrechenbar' % (eid, u)
     return w * (faktor or 1), None
+
+
+def draussen_c(W, eid, jetzt, datei=None):
+    """FROST_STROM_V1: -> die Aussentemperatur, im Zweifel die kleinere aus Fuehler (Rolle aussen.kessel_c) und Vorhersage dieser Stunde (waermefelder_om.json), None ohne beides. Wirft nie."""
+    x = []
+    z = (W or {}).get(eid) if eid else None
+    c = _zahl(z.get('state')) if isinstance(z, dict) else None
+    if c is not None:
+        try:
+            um = max(rahmen.parse_iso(z[k]).timestamp() for k in ('last_reported', 'last_updated') if z.get(k))
+            if jetzt - um <= AUSSEN_MAX_ALTER_S:
+                if str((z.get('attributes') or {}).get('unit_of_measurement')).endswith('F'):
+                    c = (c - 32.0) / 1.8
+                x.append(c)
+        except Exception:   # noqa: BLE001
+            pass
+    try:
+        with open(datei or os.path.join(os.path.expanduser('~'), 'waermefelder_om.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        if jetzt - rahmen.parse_iso(d['abruf']).timestamp() <= WETTER_MAX_ALTER_S:
+            h = d['antwort']['hourly']
+            s = dt.datetime.fromtimestamp(jetzt + float(d['antwort'].get('utc_offset_seconds') or 0), dt.timezone.utc).strftime('%Y-%m-%dT%H:00')
+            x.append(float(h['temperature_2m'][h['time'].index(s)]))
+    except Exception:   # noqa: BLE001
+        pass
+    return min(x) if x else None
 
 
 def _hhmm(t):
@@ -359,6 +411,7 @@ def _teil_klasse():
             self._an, self._netz, self._netz_grund, self._netz_faellig = False, None, None, None
             self._leistung_hin = None
             self._nie_grund = None   # NETZ_NIE_V1
+            self._frost_grund, self._alle, self._frost_zu = None, None, False   # FROST_STROM_V1: _alle = die Griffe, bevor bei Frost der Schalter herausfaellt; _frost_zu: er steht von uns auf aus
             self._erst_an = False   # dieser Lauf schaltet sie nur wieder ein, angehoben wird im naechsten
             self._last_u = None   # ANSCHLUSS_LAST_V1: das Urteil dieses Laufs
             self._gilt_bis, self._frei_nein = None, None   # _ohne_absicht setzt lauf() vor dem Rahmen (bleibt ueber _reset)
@@ -543,10 +596,16 @@ def _teil_klasse():
                 P = z['g_wph'] = {}
             return P
 
+        def _haus_min(self, name, geraet):
+            """LAUF_ANGABE_V1: Minuten aus dem Geraet und aus den Angaben zum Haus, das Laengere; None ohne beides"""
+            x = [v for v in (geraet, _zahl((getattr(self, 'angaben', None) or {}).get(name)) if LAUF_ANGABE else None) if v is not None and v > 0]
+            return max(x) if x else None
+
         def _min_lauf_s(self):
             ml = _zahl((self.g.get('schutz') or {}).get('min_lauf_min'))
             if isinstance((self.g.get('schutz') or {}).get('min_lauf_min'), dict):
                 ml = _zahl(self.g['schutz']['min_lauf_min'].get('vorgabe'))
+            ml = self._haus_min('min_lauf_min', ml)
             s = (ml if ml is not None and ml > 0 else MIN_LAUF_MIN_VORGABE) * 60.0
             return min(s, MIN_LAUF_OHNE_ABSICHT_MIN * 60.0) if getattr(self, '_ohne_absicht', False) else s
 
@@ -642,6 +701,7 @@ def _teil_klasse():
             S = self._P().get('netz_stopp')
             ab = _zahl(S.get('sperrt')) if isinstance(S, dict) else None
             m = _zahl((self.g.get('schutz') or {}).get('pause_min'))
+            m = self._haus_min('min_pause_min', m) if LAUF_ANGABE else m
             s_ = (m if m is not None and m >= 0 else MIN_PAUSE_MIN_VORGABE) * 60.0
             return ab + s_ if ab is not None and 0 <= self.uhr() - ab < s_ else None
 
@@ -789,6 +849,8 @@ def _teil_klasse():
             return False
 
         def lesen(self, zustand):
+            if not zustand.get('hand_seit') and isinstance(zustand.get('g_wph'), dict):
+                zustand['g_wph'].pop('hand_ein', None)
             r = Basis.lesen(self, zustand)
             if not WP_HA:
                 return {'ok': False, 'fehler': 'WP_HA aus (Schalter) -- stellt nichts'}
@@ -800,6 +862,7 @@ def _teil_klasse():
             t = self._jetzt
             P = self._P()
             M = self._M(zustand)
+            self._frost(zustand, P, t)
             for e in self.folgt:   # wieder auf dem Grundwert und keine Sendung mehr unterwegs: vergessen, sonst gaelte der naechste Griff des Menschen als Hand gegen uns
                 m, ist_ = M.get(e), ak.ist_wert(self._werte, e)
                 if ist_ is not None and not (isinstance(m, dict) and _gleich(ist_, m.get('basis'))) and (m or not self._P().get('leistung')):
@@ -820,7 +883,7 @@ def _teil_klasse():
                 P.pop('lauf_start', None)
                 P.pop('leistung', None)
             self._test_lauf(P, t)
-            w, gn = netz_w(self._werte, self.rollen.get('netz'), getattr(self, 'faktor_netz', None) or 1, t)
+            w, gn = netz_w(self._werte, self.rollen.get('netz'), getattr(self, 'faktor_netz', None) or 1, t, NETZ_STEHT_S)
             self._netz, self._netz_grund = w, gn
             if w is None:
                 P.pop('netz_ueber_seit', None)
@@ -840,11 +903,56 @@ def _teil_klasse():
             self._ablage_sync()
             return r
 
+        def _frost(self, zustand, P, t):
+            """FROST_STROM_V1: bei Frost (oder wenn niemand weiss, wie kalt es ist) faellt der Schalter, der ihr den Strom nimmt, aus dem Griff sperren; steht er von uns auf aus, geht er zurueck"""
+            weg, S = strom_weg(self.g), self.G.get('sperren') or []
+            L = [s for s in S if ak.schluessel(s) not in weg]
+            if not FROST_STROM or len(L) == len(S):
+                P.pop('frost', None)
+                return
+            c = draussen_c(self._werte, self.rollen.get('aussen'), t)
+            P['frost'] = c is None or c < FROST_AB_C or P.get('frost') is True and c < FROST_BIS_C
+            if P['frost']:
+                self._frost_grund = 'Aussentemperatur unbekannt' if c is None else 'draussen %.0f Grad' % c
+                M = zustand.get('g_akku') if isinstance(zustand.get('g_akku'), dict) else {}
+                zu = [ak.schluessel(s) in M for s in S if s not in L and _gleich(ak.ist_wert(self._werte, ak.schluessel(s)), s.get('wert'))]
+                self._frost_zu, self._frost_aus = any(zu), not all(zu)   # von uns ausgeschaltet; von einem Menschen
+                self._alle = self.G
+                self.G = dict([(k, v) for k, v in self.G.items() if k != 'sperren'] + ([('sperren', L)] if L else []))
+
+        # --- HAND_EIN_V1 ---
+        def _hand_war(self, zustand, e, m, ist, t, wie):
+            Basis._hand_war(self, zustand, e, m, ist, t, wie)
+            g, b = m.get('geschrieben'), m.get('basis')
+            if wie == 'fach' or g is None or b is None or not _gleich(g, self._gesperrter_wert(e, b)):   # das Zeitprogramm im Geraet hat gewechselt: kein Wunsch nach Waerme
+                return
+            zahl, P = domain_art(e) == 'zahl', self._P()
+            if not zahl or g < b and ist > g:   # eine Soll-Temperatur: waermer als unsere abgesenkte
+                um = [x for x in P.get('hand_ein_um') or [] if 0 <= t - x < 86400.0]
+                if len(um) < HAND_EIN_N:
+                    P['hand_ein'], P['hand_ein_um'] = 'hoeher gestellt' if zahl else 'eingeschaltet', um + [t]
+
+        def _eigen_zurueck(self, zustand, e, x, t, hin):
+            Basis._eigen_zurueck(self, zustand, e, x, t, hin)
+            if not zustand.get('hand_seit') and self._P().pop('hand_ein', None) is not None:   # es war keiner, oder er hat es gleich zurueckgenommen: zaehlt nicht
+                self._P()['hand_ein_um'] = (self._P().get('hand_ein_um') or [])[:-1]
+
+        @property
+        def fremd_pause_s(self):
+            return max((self.hand_min() or 0.0) * 60.0, HAND_EIN_MIN * 60.0 if HAND_EIN else 0.0)
+
+        def hand_gilt_s(self, zustand, pause):
+            P = zustand.get('g_wph')
+            if not HAND_EIN or not isinstance(P, dict) or not P.get('hand_ein') or zustand.get('hand_weg_min') or rahmen.wp_anhalten_lesen() is not None:   # war die App weg, hat der Schutz in Home Assistant sie eingeschaltet; wer sie in der App anhaelt, will die Hand nicht mehr
+                return pause
+            m = _zahl((self.g.get('schutz') or {}).get('hand_ein_min'))
+            return (m if m is not None and m >= 0 else HAND_EIN_MIN) * 60.0
+
         def sperre_steht(self, basis, stellt_hier):
             """haelt die App die Waermepumpe gerade gesperrt? Jede Setzung von sperren steht am Geraet, mindestens eine davon von uns -- auch solange ein Start wartet, die Hand pausiert oder
             ein Lauf misslingt. Leser: motor/waechter.py (WAERME_FEHLT_V1). Wirft nie."""
             try:
-                Z = soll_werte(self.G, 'sperren', self._werte, basis)[0]
+                Z = soll_werte(self._alle or self.G, 'sperren', self._werte, basis)[0]
                 return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and bool(set(Z) & set(stellt_hier or {}))
             except Exception:
                 return False
@@ -853,7 +961,7 @@ def _teil_klasse():
             """GERAET_AUS_V1 (P1-B33): hat jemand anders die Waermepumpe am Geraet ausgeschaltet? Jede Setzung von sperren steht, keine davon ist von uns. Nur mit festen
             Werten (eine um 5 Grad tiefere Soll-Temperatur ist kein Aus) und nur, wo die App sie nicht selbst mit anheben wieder einschaltet. Wirft nie."""
             try:
-                L = self.G.get('sperren') or []
+                L = (self._alle or self.G).get('sperren') or []
                 if self._fremd:   # eine Regel in HA stellt gerade: unsere Merker sind dann leer, der Sperrwert kann von uns sein
                     return False
                 Z = dict((ak.schluessel(s), s['wert']) for s in L if 'wert' in s and not (domain_art(ak.schluessel(s)) == 'zahl'))
@@ -866,7 +974,7 @@ def _teil_klasse():
         def aus_unklar(self):
             """laesst sich gerade nicht sagen, ob sie am Geraet aus ist (ein Sperr-Griff unlesbar, oder eine Regel in HA stellt)? Wirft nie."""
             try:
-                return bool(self._fremd) or not self._werte or any(ak.ist_wert(self._werte, ak.schluessel(s)) in ak.UNLESBAR for s in self.G.get('sperren') or [])
+                return bool(self._fremd) or not self._werte or any(ak.ist_wert(self._werte, ak.schluessel(s)) in ak.UNLESBAR for s in (self._alle or self.G).get('sperren') or [])
             except Exception:
                 return True
 
@@ -893,6 +1001,12 @@ def _teil_klasse():
             f = self._frei_grund(zusatz)
             if f and (self._an or self._leistung_steht(self._z or {}) or self._waechter_grund() and self._sperre_von_uns()):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet
                 self._frei_nein = f
+                return None
+            if f and self._frost_zu:   # FROST_STROM_V1: der Start geht gerade nicht, aber der Schalter steht noch von uns auf aus und muss zurueck
+                if self._nie_kann():
+                    self._nie_grund = f
+                else:
+                    self._frei_nein = f
                 return None
             if f and f.startswith('Start wartet') and self._P().get('last_sperre') and not self._nie_kann():   # gesperrt hatte die Grenze am Hausanschluss, nicht der Plan: ohne sie gilt der Grundwert
                 self._frei_nein = f
@@ -1026,6 +1140,9 @@ def _teil_klasse():
                             grund += ', Leistung %.0f W' % self._P()['leistung']['w'] + (' -- %s' % self._leistung_hin if self._leistung_hin else '')
                         elif self._leistung_weg:
                             grund += ', Leistung nicht lesbar (%s)' % self._leistung_weg
+                elif self._frost_grund:
+                    grund = grund_wert = 'sperren nicht stellbar: Frost (%s), %s -- Grundwerte' % (
+                        self._frost_grund, 'am Schalter ist ihr Strom aus, nicht durch die App' if self._frost_aus else 'der Schalter naehme ihr den Strom')
                 else:
                     grund = grund_wert = 'gesperrt ohne Griff sperren -- Grundwerte (die Waermepumpe regelt selbst)'
             elif soll and soll.get('quelle') == LAST_QUELLE:   # ANSCHLUSS_LAST_V1
@@ -1137,6 +1254,10 @@ def _teil_klasse_thermostat():   # THERMOSTAT_V1
                 self._P().pop('last_sperre', None)
                 return soll, None
             return Basis._last_soll(self, soll)
+
+        @property
+        def fremd_pause_s(self):   # HAND_EIN_V1 gilt nur der Waermepumpe
+            return (self.hand_min() or 0.0) * 60.0
 
         def _betriebsart(self):
             e = (self.g.get('schalten') or {}).get('entity')
@@ -1283,6 +1404,21 @@ def _aufnahme_w(anlage_mod=None):   # ANSCHLUSS_LAST_V1: elektrische Aufnahme im
         return None
 
 
+def _angaben(anlage_mod=None):   # LAUF_ANGABE_V1
+    """-> {min_lauf_min, min_pause_min} aus den Angaben zum Haus; was fehlt oder kaputt ist, fehlt. Wirft nie."""
+    r = {}
+    for k in ('min_lauf_min', 'min_pause_min'):
+        try:
+            if anlage_mod is None:
+                from basis import anlage as anlage_mod
+            x = _zahl(anlage_mod.kennwert('waermepumpe', k))
+            if x is not None:
+                r[k] = x
+        except Exception:   # noqa: BLE001
+            pass
+    return r
+
+
 def rollen_holen(anlage_mod=None):
     """-> {netz: entity|None}. Wirft nie."""
     out = {}
@@ -1319,6 +1455,12 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     dev.g0 = g
     dev.ablage = d
     dev.rollen = {} if th else rollen_holen(anlage_mod)
+    if not th and strom_weg(g):   # FROST_STROM_V1
+        try:
+            from basis import anlage as an_
+            dev.rollen['aussen'] = (anlage_mod or an_).ent('aussen.kessel_c')
+        except Exception:   # noqa: BLE001 -- ohne Fuehler gilt die Vorhersage
+            pass
     dev.haus_sperrt = not th and haus_sperrt(anlage_mod)
     try:
         dev.faktor_netz = anlage_mod.faktor('netz.w') if anlage_mod is not None and hasattr(anlage_mod, 'faktor') else None
@@ -1354,6 +1496,7 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     dev.uebernahme = tg._darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     dev._ohne_absicht = zl is None
     dev.anschluss = tg.anschluss_lage(ha, anlage_mod, t) if dev.uebernahme else None   # ANSCHLUSS_LAST_V1
+    dev.angaben = _angaben(anlage_mod) if not th else None
     dev.aufnahme_w = _aufnahme_w(anlage_mod) if (dev.anschluss or dev.haus_sperrt) and not th else None
     vor_ = rahmen.json_lesen(os.path.join(d, 'kanal.json'))[0] if not th else None   # GERAET_AUS_V1: seit wann
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
@@ -1379,6 +1522,8 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
         erg.pop('fassung_akku', None)
         erg['kann'] = [n for n in GRIFFE if n in dev.G]
         st_ = str(erg.get('status'))
+        if not th and erg.get('hand_bis') and not erg.get('weg_min') and dev._P().get('hand_ein'):   # HAND_EIN_V1
+            erg['grund'] = 'von Hand %s -- gilt bis %s' % (dev._P()['hand_ein'], str(erg['hand_bis'])[11:16])
         if th and dev._E is None and st_.startswith(('PAUSE', 'ABGELEHNT')):   # THERMOSTAT_V1: der Grund fuer die Bewohner
             erg['grund'] = ('Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet' if erg.get('weg_min') else 'Soll-Temperatur von Hand verstellt -- die App wartet') if st_.startswith('PAUSE') else 'Anheben wartet -- eigene Soll-Temperatur'
         rahmen._kanal(d, erg)

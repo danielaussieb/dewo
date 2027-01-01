@@ -890,10 +890,19 @@ def _netzladen_rechnen(E, out, sperre, cap=None, marge_ct=None):
             gewinn += g * (pr[j] * eta - pr[i] - zyk * eta)
     return R, gewinn
 
+def _nl_niemand():
+    """NETZLADEN_NIEMAND_V1: steuert niemand den Hausakku? Unlesbarer Standort: nein (dann gilt der Baustein). Wirft nie."""
+    try:
+        return _VT_ANLAGE.stellweg('hausakku').get('steller') == 'niemand'
+    except Exception:
+        return False
+
+
 def netzladen_geht():
     """NETZLADEN_KANN_V1 (V164, Gegenleser B2): darf der Hausakku aus dem Netz laden UND kann es, wer ihn stellt? Ueber evcc (nur halten) oder Griffe ohne Netzladen plante die Kette
-    ein Laden, das niemand tut, und gab davor den Akku her. Steller eigen und niemand: unveraendert der Baustein."""
-    if not hat('netzladen'):
+    ein Laden, das niemand tut, und gab davor den Akku her. Steller eigen: unveraendert der Baustein. NETZLADEN_NIEMAND_V1 (01.01.2027, frischer Blick 33): Steller niemand -> nein, sonst
+    stuende in einem fremden Haus jede billige Nacht eine Ladung im Plan, die nie stattfindet."""
+    if not hat('netzladen') or (NETZLADEN_KANN and _nl_niemand()):
         return False
     kann = _ab_akku_kann() if NETZLADEN_KANN else None
     return kann is None or 'netzladen' in kann
@@ -905,7 +914,7 @@ def netzladen_aus(E):
         return 'aus: kein Netzladen an diesem Standort (Baustein netzladen)'
     if not netzladen_geht():   # NETZLADEN_KANN_V1, LADEN_OFFEN_TEXT_V1
         return ('aus: das Laden aus dem Netz hat der Schalt-Test noch nicht best\u00e4tigt, die App pr\u00fcft es wieder' if _ab_evcc_ungeprueft()
-                else 'aus: wer den Hausakku hier stellt, kann ihn nicht aus dem Netz laden')
+                else 'aus: niemand steuert den Hausakku' if _nl_niemand() else 'aus: wer den Hausakku hier stellt, kann ihn nicht aus dem Netz laden')
     if _OPT_NETZ and E.get('optimierung') == 'netz':   # OPTIMIERUNG_V1 (V140, Vertrag BAU2B_V1 E5): Ziel wenig Netzstrom
         return 'aus: Ziel wenig Netzstrom (optimierung netz)'
     if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): der Preis fuer jetzt ist nur geschaetzt -- daraus wird kein Strom gekauft, der Verlust waere sicher, der Gewinn geraten

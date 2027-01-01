@@ -335,11 +335,10 @@ class OhmSensor(OhmEntity, SensorEntity):
 
 
 class OhmStatus(OhmEntity, SensorEntity):
-    """Klartext; der Code und die Rohwerte zum Nachmessen als Attribute"""
+    """Klartext; Code, Modus und Temperaturgrenze als Attribute"""
 
     _attr_icon = 'mdi:information-outline'
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _unrecorded_attributes = frozenset({'sollwert_gelesen', 'uhrzeit_gelesen'})
 
     @property
     def available(self) -> bool:
@@ -352,7 +351,7 @@ class OhmStatus(OhmEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         W = self.g.o.werte
-        return {'code': W.get('status'), 'modus': W.get('modus'), 'temperatur_max': W.get('tmax_c'), 'sollwert_gelesen': W.get('soll'), 'uhrzeit_gelesen': W.get('uhr')}
+        return {'code': W.get('status'), 'modus': W.get('modus'), 'temperatur_max': W.get('tmax_c')}   # STILLE_WERTE_V1 (sensor.py): Sollwert und Uhrzeit im Geraet stehen in der Diagnose
 
 
 class OhmFremd(OhmEntity, BinarySensorEntity):

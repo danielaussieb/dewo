@@ -129,7 +129,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V38'   # V38 (Paket 76, 31.12.2026): FREMD_GERAET_V1, EVCC_ZURUECK_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
+VERSION = 'WAECHTER_V39'   # V39 (Paket 77, 01.01.2027): MONAT_JUNG_V1, ALTER_QUELLEN_V1; aeltere Fassungen: ein/claude/geschichte/waechter.md
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -177,7 +177,7 @@ drueckt druecken Eintraege Eintraegen entfaellt enthaelt entlaedt erfuellt erhoe
 Fuehler geaendert Gebaeude gedaempft gedrueckt Gefaelle gehoeren gehoert geloescht genuegt geprueft Geraet Geraete Geraeten Geraets geschaetzt geschaetzte geschaetzten gestoert
 gewaehlt gewaehlten gewuenscht Gesamtzaehler gezaehlt Groesse Gruende gueltig gueltige gueltigen gueltiger gueltiges haelt haengen haengt Heizkoerper hoechste hoechsten hoechstens
 Hoechsttemperatur hoeher hoehere juenger juengster Kapazitaet koennen koennte kuehlt kuenftig kuehler Ladegeraet laedt laenger laesst laeufe laeuft Laufluecke loeschen Loesch-Regel Luecke Luecken moeglich
-muessen naechste naechsten naechster naechstes Nebengebaeude noetig nuetzt oeffnen Pruefung pruefbar pruefen prueft Raumfuehler Ruecklauf Ruecknahme Rueck-Sync Rueckzug schlaeft Schluessel schuetzt
+muessen naechste naechsten naechster naechstes Nebengebaeude noetig nuetzt oeffnen Pruefung pruefbar pruefen prueft Raumfuehler Ruecklauf Ruecknahme ruehrt Rueck-Sync Rueckzug schlaeft Schluessel schuetzt
 Sendeluecke spaet spaeter spaetestens Stoerung stoert taeglich Tagesablaeufe traegt Tuer ueber uebergeht ueberholt ueberlaesst uebermorgen uebernehmen uebernimmt uebernommen Ueberschuss
 ueberschuessig uebersprungen uebertraegt ueblich uebliche ueblichen uebrig uebrige uebrigen unabhaengig unberuehrt ungeprueft ungueltig ungueltigem unveraendert unvollstaendig urspruengliche
 veraendert verfaellt verfuegbar verlaesst vertraegt vollstaendig Waechter waehlen waehlt waehrend waere Waerme waermer Woerter wuerde wuerden zaehlen zaehlt Zaehler zufaellig zurueck
@@ -1098,6 +1098,22 @@ def r_preisregel(L):   # SYSCHECK_V21 Div. 169
     return out
 
 
+MONAT_JUNG_H = 48   # MONAT_JUNG_V1; Rueckweg: = 0
+MONAT_ANTEIL = ('kpi_solar',)   # Kacheln, die durch einen Monatszaehler teilen
+
+
+def monat_jung(L, ref, text):
+    """MONAT_JUNG_V1 (01.01.2027): ein Monatsanteil hat am Monatsanfang noch keinen Nenner (die Zaehler stehen auf 0) und ist darum nicht da. Das ist kein
+    Ausfall. Still nur, wenn er erst seit dem Monatswechsel fehlt, und hoechstens MONAT_JUNG_H Stunden. Ein Neustart von Home Assistant setzt last_changed neu:
+    was der Vortakt schon aus dem alten Monat kennt, wird weiter gemeldet."""
+    if ref not in MONAT_ANTEIL:
+        return False
+    ab = dt.datetime.fromtimestamp(L.jetzt).replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+    if any(ist_liste(m) and len(m) == 4 and m[0] == merk_schluessel(text) and ts(m[1], 0) < ab for m in L.vorher_liste('befund_merk')):
+        return False
+    return ts(L.z(L.n(ref)).last_changed, 0) >= ab and L.jetzt - ab < MONAT_JUNG_H * 3600
+
+
 @regel('kpi', r'^KPI-Kachel ')
 def r_kpi(L):   # SYSCHECK_V24, V64
     oh, oz = L.u63()
@@ -1107,7 +1123,9 @@ def r_kpi(L):   # SYSCHECK_V24, V64
         e = L.n(ref)
         ks = L.s(e)
         if ks in TOT and not (oh and e == deckel):
-            out.append("KPI-Kachel '" + js(lab) + "' blind: " + e + ' ist ' + ks + ' -- die Leiste zeigt einen Strich, sonst meldet es nichts')
+            t = "KPI-Kachel '" + js(lab) + "' blind: " + e + ' ist ' + ks + ' -- die Leiste zeigt einen Strich, sonst meldet es nichts'
+            if L.z(e) is None or not monat_jung(L, ref, t):
+                out.append(t)
     return out
 
 
@@ -4145,7 +4163,8 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
             falt = L.vorher.get(GERAET_FUEHLER_MERKER) if isinstance(L.vorher.get(GERAET_FUEHLER_MERKER), dict) else {}
             seit = ts(falt.get(i), 0)
             if seit > 0 and L.jetzt - seit > GERAET_FUEHLER_MIN * 60:
-                out.append('Temperatur fehlt: ' + nm + ' (' + i + ') seit ' + js(ii((L.jetzt - seit) / 60)) + ' min -- kein Fuehler liefert einen Wert, so lange bleibt die Heizung aus')
+                out.append('Temperatur fehlt: ' + nm + ' (' + i + ') seit ' + js(ii((L.jetzt - seit) / 60)) + ' min -- ' +
+                           ('der Fuehler zeigt seit Stunden immer denselben Wert' if geraet_fuehler_haengt(k) else 'kein Fuehler liefert einen Wert') + ', so lange bleibt die Heizung aus')
         if geraet_niemand(g, L.jetzt) and not geraet_ruht(L, g):   # NIEMAND_STELLT_V1
             nalt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
             seit = ts(nalt.get(i), 0)
@@ -4243,6 +4262,10 @@ def geraet_fuehler(k):   # FUEHLER_FEHLT_V1
     """Kanal k (dict) -> True, wenn der Treiber zu einem Kontakt keine Temperatur lesen konnte (teile.temperatur: Text statt Werte)"""
     t = (k.get('teile') or {}).get('temperatur') if isinstance(k.get('teile'), dict) else None
     return isinstance(t, dict) and any(isinstance(x, str) for x in t.values())
+
+
+def geraet_fuehler_haengt(k):   # FUEHLER_REGT_V1: wortgleich mit basis/treiber_geraet.py gruppe()
+    return any(isinstance(x, str) and x.endswith(' steht still') for x in k['teile']['temperatur'].values())
 
 
 def geraet_fuehler_merker(L):   # FUEHLER_FEHLT_V1
@@ -6349,6 +6372,8 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     FM = GERAET_FUEHLER_MERKER; tot_ = {'temperatur': {'oben': 'oben unlesbar', 'unten': {'t': 20.0}}}; gut_ = {'temperatur': {'oben': {'t': 20.0}}}
     fz = r([G(teile=tot_)], {FM: {'bad': I(-181 * 60)}})
     ck(len(fz) == 1 and fz[0].startswith('Temperatur fehlt: Bad-HK (bad) seit 181 min'), 'fuehler fehlt: 181 min -> ein Befund (%s)' % fz)
+    fz = r([G(teile={'temperatur': {'oben': 'oben steht still'}})], {FM: {'bad': I(-181 * 60)}})
+    ck(len(fz) == 1 and 'seit 181 min -- der Fuehler zeigt seit Stunden immer denselben Wert' in fz[0], 'FUEHLER_REGT_V1: er haengt statt zu schweigen -> der Befund sagt es (%s)' % fz)
     ck(r([G(teile=tot_)], {FM: {'bad': I(-179 * 60)}}) == [] and r([G(teile=tot_)]) == [] and r([G(teile=gut_)], {FM: {'bad': I(-72000)}}) == [], 'fuehler fehlt: 179 min, erster Takt, wieder da -> still')
     Lf = Lage({}, j, TAB_TEST, None, vorher={FM: {'bad': I(-600), 'weg': I(-60)}}, extra={'geraete': [G(teile=tot_), dict(G(teile=tot_), id='neu'), dict(G(teile=gut_), id='weg')]})
     ck(geraet_fuehler_merker(Lf) == {'bad': I(-600), 'neu': I(0)}, 'fuehler fehlt Merker: bleibt, neu = jetzt, wieder da -> weg')
@@ -6467,6 +6492,11 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    (' or not monat_jung(L, ref, t)', ' or True', 'MONAT_JUNG_V1: Fehlalarm an jedem Monatsanfang'),
+    ('    if ref not in MONAT_ANTEIL:\n        return False\n', '', 'MONAT_JUNG_V1: jede Kachel schweigt am Monatsanfang'),
+    (' and L.jetzt - ab < MONAT_JUNG_H * 3600', '', 'MONAT_JUNG_V1: ein Ausfall seit dem Monatswechsel wird nie gemeldet'),
+    ('return ts(L.z(L.n(ref)).last_changed, 0) >= ab and ', 'return ', 'MONAT_JUNG_V1: ein alter Ausfall verstummt am Monatsanfang'),
+    (' and ts(m[1], 0) < ab for m in', ' and False for m in', 'MONAT_JUNG_V1: ein Neustart am 1. laesst einen alten Ausfall verstummen'),
     ("k.get('betrieb_echt', k.get('betrieb')) != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", "k.get('betrieb') != 'scharf' or not 0 <= L.jetzt - ts(k.get('stand'), 0) <= GERAET_KANAL_MAX_S:\n        return None", 'FREMD_GERAET_V1: ein uebersprungener Lauf nimmt die Meldung weg'),
     ("        elif st.startswith('FEHLER: Zuruecklesen: ') and fremd_stellt(L, g):", '        elif False:', 'FREMD_GERAET_V1: zwei Meldungen, wenn der andere sofort zurueckstellt'),
     ('re.match(MERK_GERAET, t) if FREMD_STELLT else None', 'None', 'FREMD_GERAET_V1: Steckdose 1 und 2 sind eine Meldung'),

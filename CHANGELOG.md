@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.72.0 (Integration) und 0.75.0 (App)
+
+- **Haushaltsger&auml;te:** Schaltest Du die Steckdose einer Waschmaschine oder eines Trockners von Hand aus, bleibt sie aus, bis Du sie wieder einschaltest. Steht ein Miele-Ger&auml;t auf SmartStart und geht vor dem Start wieder aus, sagt Dir das jetzt eine Nachricht aufs Handy. Steht der Sperrschalter auf Aus, startet eine wartende Maschine erst, wenn er wieder auf An steht.
+- **W&auml;rmepumpe &uuml;ber Home Assistant:** Schaltest Du sie von Hand ein, bleibt es vier Stunden dabei. Thermostate mit Tag- und Nachtprogramm behalten ihre eigenen Temperaturen. Nimmt ein Schalter ihr den Strom, sperrt die App sie bei Frost nicht mehr. Mindestlaufzeit und Mindestpause aus Deinen Angaben gelten jetzt auch beim Schalten.
+- **Urlaub:** Solange niemand da ist, plant die App kein Warmwasser und kein heimkommendes Auto mehr ein. Eine Warmwasser-W&auml;rmepumpe, die sonst auf &bdquo;off&ldquo; steht, bleibt auch dann aus, wenn ihr Temperaturf&uuml;hler lange nichts meldet.
+- **Nachtspeicher:** Nach einem milden Herbst l&auml;dt er in der ersten K&auml;lte genug.
+- **Warmwasser ohne Temperaturf&uuml;hler:** Der Schutz gegen Legionellen l&auml;uft einmal je Woche und h&auml;lt das Wasser danach nicht mehr dauernd hei&szlig;. Schafft das Ger&auml;t die Temperatur nicht, sagt es die Seite, wenn sein Strom gemessen wird.
+- **Stromz&auml;hler und Wechselrichter:** Z&auml;hler mit getrenntem Bezug und Einspeisung gelten nicht mehr als ausgefallen, wenn eine Seite auf 0 steht. F&auml;llt einer von mehreren Wechselrichtern aus, zeigt die App den Rest und sagt, welcher fehlt.
+- **Heizen nach Temperatur:** Ein ruhiger Raum gilt nicht mehr als Ausfall, und nach einem h&auml;ngenden F&uuml;hler wird nicht mehr ohne Ende geheizt.
+- **Holz:** Um Holz bittet die App nur noch, wenn wirklich welches n&ouml;tig ist.
+- **Einrichtung:** &Ouml;ffnest Du ein Ger&auml;t wieder, steht auf jeder Seite, was Du gew&auml;hlt hast. Die App fragt beim Hausakku, ob Plus oder Minus l&auml;dt, und der Schalt-Test pr&uuml;ft es. Ein Mindest-Ladestand und die Steilheit der Heizkurve lassen sich nicht mehr versehentlich als Schalter w&auml;hlen, und die Temperatur einer Messsteckdose wird nicht mehr als Wassertemperatur vorgeschlagen. Enphase und Huawei kommen fertig eingestellt. Nach Dingen, die sie in Deinem Haus nicht steuern kann, fragt die App nicht mehr.
+- **Meldungen:** Am Monatsanfang meldet die App nicht mehr f&auml;lschlich, ein Teil der Steuerung arbeite nicht richtig.
+- **Kosten:** Die App rechnet die Tage bei &bdquo;h&auml;tte gespart&ldquo; mit der genaueren Rechnung f&uuml;r Autos noch einmal. Das dauert auf einem Raspberry Pi etwa zwei Tage.
+- **Datenbank:** Home Assistant speichert von der App nur noch, was sich wirklich &auml;ndert. Die Datenbank w&auml;chst dadurch deutlich langsamer.
+
 ## 1.71.0 (Integration) und 0.74.0 (App)
 
 - **Einrichtung:** Klingt ein Messwert oder Relais nach einem anderen Ger&auml;t, fragt die App einmal nach. W&auml;hlst Du einen Messwert neu, benutzen ihn auch die Regeln der Ger&auml;te aus der Einrichtung. Hinweise und die Liste beim &Uuml;bernehmen nennen Namen statt Kennungen, und fehlt in Home Assistant der Ort, steht das jetzt auch an der PV-Anlage.

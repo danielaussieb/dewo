@@ -132,8 +132,23 @@ def _ga_tag(m, d, je=None):
     return f and (f[0] / max(0.25, f[3]), f[1], f[2], 1.0)
 
 
-def ga_erwartet(l, D, S, jetzt, q0, preis, W=None):
-    """ERWARTET_V1: ein freier Ladepunkt, dessen Auto unterwegs ist -> die Vorschau fuer auto_profil (vt_02) mit 'erwartet' (so steckt es nach der Rueckkehr) oder None. Rein."""
+def ga_urlaub(E, jetzt):
+    """URLAUB_AUTO_V1 (31.12.2026, Echtfall zweites Haus: Urlaub eingetragen, das Auto stand trotzdem fuer den naechsten Mittag im Plan) -> (von, bis) der Abwesenheit oder None. Wirft nie."""
+    try: w = _gt_weg(E, jetzt)
+    except Exception: return None
+    return (w['von'], w['bis']) if w else None
+
+
+def ga_steht(u, jetzt, m=None):
+    """URLAUB_AUTO_V1: ein Auto, das waehrend der Abwesenheit steckt, ist dageblieben: es faehrt bis zur Rueckkehr nicht -> {Tag: False} wie ein Signal (FAHRTAG_V1). Vor der Abreise {}: ob es mitfaehrt, weiss niemand. Der Tag der Rueckkehr gilt wie immer, wenn die uebliche Abfahrt (m: ga_muster) erst danach liegt. Rein."""
+    if not u or not u[0] <= jetzt < u[1]: return {}
+    a, b = u[0].astimezone(TZ).date(), u[1].astimezone(TZ).date()
+    f = m and _ga_tag(m, b); x = u[1].astimezone(TZ); n = (b - a).days + (0 if f and f[1] >= x.hour + x.minute / 60.0 else 1)
+    return {(a + dt.timedelta(days=i)).isoformat(): False for i in range(n)}
+
+
+def ga_erwartet(l, D, S, jetzt, q0, preis, W=None, urlaub=None):
+    """ERWARTET_V1: ein freier Ladepunkt, dessen Auto unterwegs ist -> die Vorschau fuer auto_profil (vt_02) mit 'erwartet' (so steckt es nach der Rueckkehr) oder None. urlaub: ga_urlaub(). Rein."""
     A = l['ladung']; pm = A.get('p_max_kw')
     if not (ERWARTET and AUTO_VORSCHAU) or l.get('belegt') or A.get('angesteckt') or A.get('modus') not in AUTO_MODI_PV + ('now',) or not pm or not A.get('p_min_kw'): return None
     K = [(v['weg'], k) for k, v in D.items() if v.get('lp') == l['nr'] and v.get('steckt') is False and v.get('weg') and v.get('soc') and (v.get('evcc') or {}).get('kap') and (v['evcc'].get('grenze') or 0) > 0]
@@ -144,6 +159,7 @@ def ga_erwartet(l, D, S, jetzt, q0, preis, W=None):
     if not f: return None
     an = dt.datetime.combine(weg.date(), dt.time(0), TZ) + dt.timedelta(hours=f[2])
     if an <= weg or (jetzt - an).total_seconds() > GA_SPAET_H * 3600.0: return None
+    if urlaub and urlaub[0] <= an < urlaub[1]: return None   # URLAUB_AUTO_V1: verreist, es kommt heute nicht zur ueblichen Zeit heim
     i0 = max(1, int(math.ceil((an - q0).total_seconds() / 900.0)))
     if i0 >= N: return None
     kap = v['evcc']['kap']; ziel = float(v['evcc']['grenze']); kwh = f[0] / (f[3] if f[3] >= 0.25 else 1.0) * (_ga_mehr(_ga_grad(W, weg)) if W else 1.0); soc = max(5.0, min(ziel, v['soc'] - 100.0 * kwh / kap)); mn = min(float(v['evcc'].get('min') or 0.0), ziel)
@@ -411,12 +427,12 @@ def _ga_grund(ja, jetzt, wert):
 
 def _ga_rechnen(E, out):
     L = E.get('evcc_autos') or []; jetzt = out.get('jetzt') or out['q'][0]; D = E['_ga_fahrten'] = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten())   # LERN_AUS_V1: angehalten = wie ohne Fahrten
-    erg = {}; B = []; vor = E['_ga_vor'] = {}
+    erg = {}; B = []; vor = E['_ga_vor'] = {}; ul = ga_urlaub(E, jetzt)
     for l in L:
         A = l['ladung']; nr = str(l['nr']); m = ga_muster(D.get(A.get('fahrzeug')) or {}, jetzt, E.get('ga_wetter')); g = None; S = E.get('_ga_signal') or {}
-        if m: m['signal'] = (S.get(A.get('fahrzeug')) or {}).get('tage') or {}   # FAHRTAG_V1
+        if m: m['signal'] = (S.get(A.get('fahrzeug')) or {}).get('tage') or {}; m['signal'] = dict(m['signal'], **ga_steht(ul, jetzt, m))   # FAHRTAG_V1, URLAUB_AUTO_V1
         if not A.get('angesteckt'):
-            g = 'nicht angesteckt'; x = ga_erwartet(l, D, S, jetzt, out['q'][0], out['preis'], E.get('ga_wetter'))
+            g = 'nicht angesteckt'; x = ga_erwartet(l, D, S, jetzt, out['q'][0], out['preis'], E.get('ga_wetter'), ul)
             if x: vor[nr] = x
         elif A.get('modus') not in AUTO_MODI_PV: g = 'Modus in evcc: %s' % (A.get('modus') or '?')
         elif not str(A.get('status', '')).startswith('OK') or not A.get('soc') or not A.get('kap_kwh') or not A.get('ziel') or not A.get('p_max_kw'): g = 'evcc nennt keinen Ladestand'
