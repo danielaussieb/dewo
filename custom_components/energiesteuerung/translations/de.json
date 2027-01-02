@@ -632,6 +632,10 @@
         "title": "W\u00e4rmepumpe: Strom aus dem Netz erlauben?",
         "description": "Bisher gilt: die W\u00e4rmepumpe nimmt nie Strom aus dem Netz, nur eigenen Strom aus PV und Akku.\n\nNeu: **{neu}**\n\n{erklaerung}\n\nDas hei\u00dft: die W\u00e4rmepumpe kann ab jetzt Strom aus dem Netz kaufen, auch nachts und ohne Sonne. Zur\u00fcck geht es jederzeit hier mit \u201eNie\u201c."
       },
+      "ziele_nie_wasser": {
+        "title": "W\u00e4rmepumpe: wirklich nie Strom aus dem Netz?",
+        "description": "Bei dir macht nur die W\u00e4rmepumpe das Warmwasser.\n\nMit \u201eNie\u201c l\u00e4uft sie nur mit eigenem Strom aus PV und Akku. An Tagen mit wenig Sonne reicht der oft nicht: **Dann bleibt die Dusche kalt.**\n\nWillst du nur wenig Netzstrom kaufen, lass den Haken weg und w\u00e4hle bei den Zielen eine der anderen Antworten."
+      },
       "ziele_nie": {
         "title": "W\u00e4rmepumpe: wirklich nie Strom aus dem Netz?",
         "description": "Bei dir heizt au\u00dfer der W\u00e4rmepumpe keine andere Heizung das ganze Haus.\n\nMit \u201eNie\u201c l\u00e4uft sie nur mit eigenem Strom aus PV und Akku. An tr\u00fcben Wintertagen reicht der meist nicht: **Dann wird das Haus kalt, und das Warmwasser kann ausbleiben.**\n\nWillst du nur wenig Netzstrom kaufen, lass den Haken weg und w\u00e4hle bei den Zielen eine der anderen Antworten."

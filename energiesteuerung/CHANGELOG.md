@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.77.0
+
+- **Holz:** Kachel, Diagramm und Zeitplan nennen dieselbe Zeit zum Anheizen.
+- **Warmwasser:** Meldet der F&uuml;hler ein paar Stunden nichts, weil sich die Temperatur nicht &auml;ndert, heizt die App nicht mehr unn&ouml;tig nach.
+- **Strompreis:** F&auml;llt die Quelle f&uuml;r den Strompreis aus, rechnet die App mit den echten B&ouml;rsenpreisen aus einer zweiten Quelle weiter und sagt es.
+- **Solarprognose:** Die Korrektur nach dem echten Ertrag der letzten Tage passt jetzt immer zu der Vorhersage, mit der die App plant.
+- **W&auml;rmebedarf:** F&auml;llt ein Temperaturf&uuml;hler am Puffer eine Weile aus, lernt die App daraus nichts Falsches mehr.
+- **Schalt-Test:** K&uuml;hlt ein Klimager&auml;t gerade, sagt der Test das vorher, statt durchzufallen. Meldet ein Ger&auml;t st&auml;ndig &bdquo;heizt&ldquo;, besteht er mit dem Hinweis, selbst nachzusehen. L&auml;uft ein Heizstab oder Entfeuchter nicht an, nennt er den h&auml;ufigsten Grund.
+- **Nach einem Absturz:** Die App schaltet einmal den &bdquo;Watchdog&ldquo; von Home Assistant ein, der sie nach einem Absturz neu startet. Schaltest Du ihn danach aus, bleibt er aus.
+- **Meldungen:** Gibt es ein eingestelltes Handy nicht mehr, zum Beispiel nach einem Wechsel, steht das als Benachrichtigung in Home Assistant.
+- **Anlagenbild:** Auf schmalen Bildschirmen &uuml;berdecken sich Linien seltener.
+- **Nur zeigen:** Solange die App nur zeigt, steht bei jedem Ger&auml;t, was sie nach ihrem Plan t&auml;te und warum.
+- **Autos:** Hei&szlig;t der Sonnen-Modus in Deinem evcc schon &bdquo;smart&ldquo;, rechnet die App beim sp&auml;ten Laden des Hausakkus richtig mit dem Auto.
+- **Einrichtung:** Soll die W&auml;rmepumpe nie Netzstrom nehmen und macht nur sie das Warmwasser, fragt die App vorher nach. Liefert ein Preis-Sensor nur den Preis von jetzt, schl&auml;gt sie zuerst den B&ouml;rsenpreis vor, den sie selbst holt. Beim Stromtarif steht, wann ein dynamischer Tarif wirklich einer ist, und beim Pufferspeicher, womit sie ohne Gr&ouml;&szlig;e rechnet.
+- **Handbuch:** Was bei der Ersparnis mitz&auml;hlt, wo die Ziele stehen und wann die W&auml;rmepumpe Netzstrom nehmen darf, stimmt wieder mit der App &uuml;berein.
+
 ## 0.76.0
 
 - **Plan:** In H&auml;usern mit Holzkessel und vermessenem Pufferspeicher, deren W&auml;rmepumpe keinen Netzstrom nehmen darf, plant die App W&auml;rmepumpe, Heizstab, Hausakku und Holz jetzt drei Tage im Voraus in einer gemeinsamen Rechnung. Absehbare Sonne nutzt sie fr&uuml;her im Haus, &uuml;bers Jahr wird etwas weniger Strom eingespeist. Bei wechselnden Wolken l&auml;uft die W&auml;rmepumpe daf&uuml;r &ouml;fter nur kurz. Auf ein angesagtes Feuer verl&auml;sst sich der Plan nicht.

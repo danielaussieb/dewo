@@ -772,8 +772,8 @@ class EnergiesteuerungBaender extends HTMLElement {
     if (l && z.platz !== "hausakku") {
       const nah = vp.filter((p) => p[0] < l[1] + 3 * STUNDE && p[1] > l[0] - 3 * STUNDE), gr = L.find((q) => q.grund && Math.abs(q.um * 1000 - l[1]) < 15 * 60000);
       const v = nah.length ? [nah[0][0], nah[nah.length - 1][1]] : null, anders = v && (Math.abs(v[0] - l[0]) > ANDERS_MS || Math.abs(v[1] - l[1]) > ANDERS_MS);
-      r("Zuletzt", (z.platz === "zusatzakku" ? WAS[l[2]] + " " : l[2] === "zieht" ? "Strom gezogen " : "") + spanne(l[0], l[1], j), anders ? "Geplant war " + spanne(v[0], v[1], j) + "." : "", gr ? "Beendet: " + gr.grund + "." : "");
-    } else if (vp.length && !war.length && war.gemessen > 0.9) r("Zuletzt", "nichts", "Geplant war " + spanne(vp[0][0], vp[vp.length - 1][1], j) + ". Es kam anders.");
+      r("Zuletzt", (z.platz === "zusatzakku" ? WAS[l[2]] + " " : l[2] === "zieht" ? "Strom gezogen " : "") + spanne(l[0], l[1], j), anders ? (z.nur ? "Nach dem Plan der App w\u00e4re es " + spanne(v[0], v[1], j) + " gewesen." : "Geplant war " + spanne(v[0], v[1], j) + ".") : "", gr ? "Beendet: " + gr.grund + "." : "");
+    } else if (vp.length && !war.length && war.gemessen > 0.9) r("Zuletzt", "nichts", z.nur ? "Die App h\u00e4tte es " + spanne(vp[0][0], vp[vp.length - 1][1], j) + " laufen lassen." : "Geplant war " + spanne(vp[0][0], vp[vp.length - 1][1], j) + ". Es kam anders.");
     else if (z.platz === "hausakku" && L.length) r("Zuletzt", tag(L[0].um * 1000, j) + " " + hm(L[0].um * 1000), "Der Akku " + L[0].satz + ".", L[0].grund ? L[0].grund + "." : "");
     const sn = z.schalter && ((((this._hass.states || {})[z.schalter] || {}).attributes || {}).friendly_name || z.schalter);
     if (!ww || z.folge || z.tun || sn || z.gesperrt || (z.zustand !== "ok" && z.zustand !== "zeigt")) r("Jetzt", (wort || ZWORT[z.zustand]).replace(/^bitte /, "Bitte "), sn ? "Der Schalter \u201e" + sn + "\u201c in Home Assistant ist aus. Einschalten, dann steuert die App es wieder." : z.grund && z.grund.toLowerCase() !== String(wort).toLowerCase() ? z.grund.replace(/\.$/, "") + "." : "", z.folge, z.tun);

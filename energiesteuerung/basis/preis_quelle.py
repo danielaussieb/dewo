@@ -499,6 +499,9 @@ def _aus_zustand(zustand, jetzt, tz, kennwerte=None, einheit=None):
             a['morgen_viertel'] = m
         if br_txt:
             a['brutto'] = br_txt
+        ez = ((zustand or {}).get('attributes') or {}).get('ersatz')
+        if isinstance(ez, str) and ez:   # ZWEITE_QUELLE_V1: der Preis kommt gerade aus der zweiten Quelle (basis/boersenpreis.py)
+            a['ersatz'] = ez[:120]
         return {'state': '%.4f' % jw, 'attributes': a}
     except Exception as x:   # noqa: BLE001
         return tot('preis_quelle: %s' % type(x).__name__)

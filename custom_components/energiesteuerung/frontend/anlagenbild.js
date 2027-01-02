@@ -315,7 +315,7 @@ export function herkunft(eid, H, N, titel) {
   const f = (N || {})[eid] || {}, Q = typeof f.quelle === "string" ? [f.quelle] : Array.isArray(f.summe) ? f.summe : Array.isArray(f.paar) ? f.paar : [eid], W = [];
   for (const id of Q) {
     const e = ((H && H.entities) || {})[id], p = e && e.platform, g = p === GERAET_PLATTFORM && ((H && H.devices) || {})[e.device_id];   // evcc_ha.py: was die Integration selbst aus evcc holt, haengt am Geraet evcc
-    const w = /^sensor\.es_(evcc_|pv_evcc$)/.test(id) || (g && g.manufacturer === "evcc.io") ? "direkt aus evcc" : id === "sensor.es_boersenpreis" ? "direkt von Energy-Charts" : id === "sensor.es_pv_ersatz" ? "berechnet die App aus dem Wetter"
+    const w = /^sensor\.es_(evcc_|pv_evcc$)/.test(id) || (g && g.manufacturer === "evcc.io") ? "direkt aus evcc" : id === "sensor.es_boersenpreis" ? "B\u00f6rsenpreis, holt die App selbst" : id === "sensor.es_pv_ersatz" ? "berechnet die App aus dem Wetter"
       : p === GERAET_PLATTFORM ? "berechnet die App" : p === "evcc_intg" ? "aus evcc, \u00fcber Home Assistant" : p ? "aus Home Assistant (" + ((titel && titel(p)) || p) + ")" : ((H && H.states) || {})[id] ? "aus Home Assistant" : "";
     if (w && W.indexOf(w) < 0) W.push(w);
   }
@@ -2073,6 +2073,8 @@ function spurenLegen(G, k) {
     let c = a.lo > b.hi ? 1000 : a.c > b.c + 0.5 ? 0.3 : 0;
     for (const e of a.enden) if (e.zu > 0 && e.u > b.a + 0.5 && e.u < b.b - 0.5) c++;
     for (const e of b.enden) if (e.zu < 0 && e.u > a.a + 0.5 && e.u < a.b - 0.5) c++;
+    // ECKE_V1: biegt a am selben Ort nach hinten ab, an dem b von vorn kommt, liegen beide zwischen a und b aufeinander: schlimmer als jede Kreuzung
+    if (!verwandt(a, b)) for (const e of a.enden) for (const f of b.enden) if (e.zu > 0 && f.zu < 0 && Math.abs(e.u - f.u) < SPUR_ENG - 0.01) c += 20;
     return c;
   };
   const P = G.map((a) => G.map((b) => (a === b ? 0 : preis(a, b))));

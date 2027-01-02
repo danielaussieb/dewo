@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V53'   # V53 (Paket 76, 31.12.2026): MESS_STAND_V1; aeltere Fassungen: ein/claude/geschichte/modell.md
+VERSION = 'MODELL_V54'   # V54 (Paket 79, 02.01.2027): PM_HOLZ_OFFEN_V1; aeltere Fassungen: ein/claude/geschichte/modell.md
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -1560,6 +1560,11 @@ PM_SCHICHT = True
 #   Widerlegt: eine Nacht ohne Anhebung zieht weiter > 5 kWh mehr als geplant (dann liegt die Ursache woanders, Div. 296).
 #   Rueckweg sed -i 's/^PM_ANHEBUNG = True/PM_ANHEBUNG = False/' ~/modell.py
 PM_ANHEBUNG = True
+# PM_HOLZ_OFFEN_V1 (01.01.2027): der Plan von 17 Uhr zaehlt ein Feuer, das er fuer den Abend oder die Nacht ansagt. Zuendet niemand, steigt der Puffer im Plan und faellt in Wahrheit;
+#   die Seite meldete dann 'die Nacht zog 43 kWh mehr aus dem Puffer als geplant', obwohl das Haus zog wie immer. Eine solche Nacht vergleicht nichts und wird nicht gewertet.
+#   Rueckweg sed -i 's/^PM_HOLZ_OFFEN = True/PM_HOLZ_OFFEN = False/' ~/modell.py
+PM_HOLZ_OFFEN = True
+PM['holz_plan_kwh'] = 1.0   # ab so viel Holz im Plan der Nacht
 E_EST = _rolle('regler.estrich_an')   # PM_ANHEBUNG_V1: an waehrend jeder Anhebung (urlaub.yaml, Leser auch der Verteiler vt_01)
 PM['anhebung_min'] = 30.0
 KOPF_PM = ['datum', 'plan_stand', 'plan_von_kwh', 'plan_bis_kwh', 'plan_entnahme_kwh', 'mess_von_kwh', 'mess_bis_kwh',
@@ -1578,6 +1583,14 @@ def plan_puffer_bei(plan, t):
         if z == q:
             return _f(pu[i])
     return None
+
+
+def pm_holz_im_plan(plan, a, b):
+    """PM_HOLZ_OFFEN_V1 -> kWh Holz, die der Plan zwischen a und b verbrennt; 0.0 ohne die Reihe. Rein."""
+    try:
+        return sum(_f(v) or 0.0 for z, v in zip(plan['zeiten'], plan['reihen'].get('holz') or ()) if a <= dt.datetime.fromisoformat(z) < b)
+    except Exception:
+        return 0.0
 
 
 def pm_fall(plan, R, a, b, p=PM):
@@ -1614,6 +1627,8 @@ def pm_fall(plan, R, a, b, p=PM):
         ok, gr = 0, 'Holz unklar: Abgas unlesbar'
     elif max(ab) >= p['abgas_max_c']:
         ok, gr = 0, 'Holz: Abgas %.0f C' % max(ab)
+    elif PM_HOLZ_OFFEN and pm_holz_im_plan(plan, a, b) >= p.get('holz_plan_kwh', 1.0):
+        ok, gr = 0, 'Der Plan zaehlte ein Feuer (%.0f kWh), es brannte keins' % pm_holz_im_plan(plan, a, b)
     elif PM_ANHEBUNG and minuten_mit(R.get(E_EST, []), a, b, 'on') >= p.get('anhebung_min', 30.0):
         ok, gr = 0, 'Anhebung %.0f min (Aufheizen/Estrich) -- der Plan rechnet ohne' % minuten_mit(R.get(E_EST, []), a, b, 'on')
     elif any(x not in ('Ein', 'Aus') for x in ng + hp):

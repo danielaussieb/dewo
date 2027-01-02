@@ -95,7 +95,8 @@ def waermeplaner_rechnen(E, jetzt, simuliere=None, reserve=None):
     g_ = waermeplaner_nein(E, jetzt)
     if g_: return {'grund': g_}
     kv = E.get('kurve') or {}; vl = (lambda t: holz_vl2_c(kv, t, kv['s'])) if 'pm10' in kv and kv.get('s') is not None else None   # der Vorlauf, den die Heizkurve heute fordert
-    try: e = K.eingang(E, jetzt, P, L, vl, stell(E, 'holz_reserve_soll_k') if vl else None, reserve, tq)
+    Ek = E if E.get('ww_solar_bis_c') is not None else dict(E, ww_solar_bis_c=ww_kern(E, [floor_q(jetzt)])['solar_max_c'])   # SOLAR_BIS_FEHLT_V1: ohne diese Angabe gilt die Grenze, mit der plane() rechnet; vorher gab es jeden Lauf den RUECKFALL
+    try: e = K.eingang(Ek, jetzt, P, L, vl, stell(E, 'holz_reserve_soll_k') if vl else None, reserve, tq)
     except K.Nicht as x_: return {'grund': str(x_)[:80]}
     q0 = int(floor_q(jetzt).timestamp()); pp = paar(E, 'plan'); seit = max(0, int((jetzt - E['sg4_seit']).total_seconds() // 900)) if E.get('sg4_seit') is not None else 99
     an = bool(E['sg4'] and (E['verdichter'] or seit < WAERMEPLANER_ANLAUF)); e.wp0 = int(an)   # sg4_seit ist bei gerufener Pumpe der Ruf, nie eine Pause
@@ -224,6 +225,12 @@ def _waermeplaner_plan(E, jetzt, basis):
         E['_waermeplan'] = dict(r, **r['ruf'])
         try: mit = plane(E, jetzt)
         finally: E['_waermeplan'] = r
-        if mit.get('_holz_q') and mit.get('holz_ladung'): holz_ansage(o, mit, {'bis': True}); o['holz_ladung'].pop('ohne_feuer', None)
+        if mit.get('_holz_q') and mit.get('holz_ladung'):
+            holz_ansage(o, mit, {'bis': True}); o['holz_ladung'].pop('ohne_feuer', None)
+            if mit['R']['wp_an'] != o['R']['wp_an']:   # gezeigt wird das angesagte Feuer zu den Laeufen, die wirklich kommen
+                E['_waermeplan'] = dict(r, feuer=r['ruf']['feuer'])
+                try: mit = plane(E, jetzt)
+                finally: E['_waermeplan'] = r
+            o['_gezeigt'] = {k: mit['R'][k] for k in WAERME_REIHEN if k in mit['R']}   # HOLZ_EINE_ZEIT_V1
     E['_waermeplaner_info']['anders'] = sum(int(a) != b for a, b in zip(o['R']['wp_an'], r['wp']))   # Viertel, die Regeln oder der Strom des Hauses nicht zulassen
     return o

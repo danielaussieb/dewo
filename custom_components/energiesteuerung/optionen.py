@@ -3524,6 +3524,9 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
             if ziele.get('netz_fuer_wp') == NETZ_NIE and self._nie_allein():   # NIE_ALLEIN_V1
                 self._netz_offen = (ziele, AW, akf)
                 return await self.async_step_ziele_nie()
+            if ziele.get('netz_fuer_wp') == NETZ_NIE and self._nie_wasser():   # NIE_WASSER_V1
+                self._netz_offen = (ziele, AW, akf)
+                return await self.async_step_ziele_nie_wasser()
             return await self._ziele_schreiben(ziele, AW, akf)
         return self._form_ziele(F, akf, {})
 
@@ -3544,6 +3547,21 @@ class OptionenFlow(AssistentMixin, OhmpilotOptionen, EvccOptionen, OptionsFlow):
         """NIE_ALLEIN_V1: heizt bei diesem Haus ausser der Waermepumpe nichts? (Antworten der Einrichtung, GET standort)"""
         from . import kern as _kern
         return _kern.wp_allein(self._st.get('antworten'))
+
+    def _nie_wasser(self):
+        """NIE_WASSER_V1: macht bei diesem Haus nur die Waermepumpe das Duschwasser?"""
+        from . import kern as _kern
+        return _kern.ww_nur_wp(self._st.get('antworten'))
+
+    async def async_step_ziele_nie_wasser(self, user_input=None):
+        """NIE_WASSER_V1 (02.01.2027): die Raeume heizt auch etwas anderes, das Duschwasser nicht -- wie ziele_nie, mit eigenem Text."""
+        if self._netz_offen is None:
+            return self._fertig('Nichts ge\u00e4ndert.')
+        ziele, AW, akf = self._netz_offen
+
+        async def los():
+            return await self._ziele_schreiben(ziele, AW, akf)
+        return await self._bestaetigt('ziele_nie_wasser', JA_NIE, user_input, los, ph={})
 
     async def async_step_ziele_nie(self, user_input=None):
         """NIE_ALLEIN_V1 (23.12.2026): heizt nur die Waermepumpe, bleibt das Haus mit "Nie" an trueben Tagen kalt -- eigener Schritt, Vorgabe nein, wie ziele_netz."""

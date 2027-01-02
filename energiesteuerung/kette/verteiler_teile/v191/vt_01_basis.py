@@ -1183,7 +1183,7 @@ def spaet_auto_kwh(E):
             D = E.get('_ga_fahrten') or ({} if lern_aus('alles') else ga_fahrten()) if E.get('spaet_autos', E.get('evcc_autos')) else {}
             for l in E.get('spaet_autos', E.get('evcc_autos')) or ():
                 A = l['ladung']
-                if A.get('modus') not in ('pv', 'minpv'):
+                if A.get('modus') not in AUTO_MODI_PV:   # SPAET_SMART_V1: auch 'smart', so heisst 'pv' seit evcc 0.316
                     fest += float(A.get('rest_kwh') or 0.0) if A.get('angesteckt') and A.get('modus') == 'now' else 0.0
                     continue
                 if A.get('angesteckt'):
@@ -3515,6 +3515,14 @@ def preis_sicher(ha, E, jetzt):
     return tp
 
 
+def preis_herkunft(E, tp, jetzt):
+    """Die Saetze im Status zu E['preis_prognose'] und dem Preis tp. HAUSPREIS_WEG_V1 (02.01.2027): schweigt die Quelle des Hauses und traegt die App den umgerechneten Boersenpreis fuer
+    jetzt, rechnet der Plan damit (tibber_viertel) und sagt das. ZWEITE_QUELLE_V1: die App holt den Boersenpreis gerade aus ihrer zweiten Quelle -> E['preis_ersatz'] = ihr Satz."""
+    if E.get('preis_ohne') and int(floor_q(jetzt).timestamp()) in (E.get('preis_prognose') or {}):
+        E['preis_ohne'] = 'Strompreis nicht verf\u00fcgbar, gerechnet aus dem B\u00f6rsenpreis'
+    E['preis_ersatz'] = tp['ersatz'] if isinstance(tp.get('ersatz'), str) else None
+
+
 def tibber_lesen(ha, E, jetzt):
     """TIBBER_ZWISCHEN_V1: die Attribute des Preis-Sensors (Rolle preis.tibber); ein gutes Lesen (heute_viertel als Liste) merkt sich E['tib_roh'].
     Fehlt der Sensor oder traegt er keine heute_viertel: die Listen aus TIB_DATEI, wenn ihr Abruf von heute ist oder von gestern
@@ -5163,6 +5171,7 @@ def lese_eingaenge(ha):
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
     E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf'); E['tib_zonen'] = tp.get('zonen')   # DST_PREIS_V1; ZONEN_V1
     E['preis_prognose'] = {} if E.get('preis_flach') else preis_prognose_lesen(ha, now_tz())   # PREIS_PROGNOSE_V1 (V159), wirft nie; neben einem angenommenen gleichen Preis (PREIS_OHNE_V1) waere ihre andere Hoehe ein erfundener Preisabstand
+    preis_herkunft(E, tp, now_tz())   # HAUSPREIS_WEG_V1, ZWEITE_QUELLE_V1
     lese_einspeisung(ha, E)   # K08_EINSPEISUNG_V1
     lese_einsp_wert(ha, E)   # EINSPEISE_WERT_V1 (V163)
     if _da('puffer'):
@@ -5308,6 +5317,8 @@ def lese_eingaenge(ha):
         _tf = ' . ' + E['tarif_fest']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _tf; E['dinge_status'] = E.get('dinge_status', '') + _tf
     if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): derselbe Weg, der Plan steht und sagt es
         _po = ' . ' + E['preis_ohne']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _po; E['dinge_status'] = E.get('dinge_status', '') + _po
+    if E.get('preis_ersatz'):   # ZWEITE_QUELLE_V1: der Plan rechnet mit echten Preisen, nur aus der zweiten Quelle
+        _pz = ' . ' + E['preis_ersatz']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _pz; E['dinge_status'] = E.get('dinge_status', '') + _pz
     if ziel_netz_fuer_wp() == 'grundbedarf':   # ZIEL_GRUNDBEDARF_V1 (V127): das Ziel steht im Status (main: 'OK . ...'), nie still; nie (Referenzstandort) traegt nichts
         _zg = ' . ' + _ZIEL_GRUNDBEDARF_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zg; E['dinge_status'] = E.get('dinge_status', '') + _zg
     elif ziel_netz_fuer_wp() == 'nach_preis' and not wp_ohne_puffer():   # NACH_PREIS_V1: einmal im Status (ohne Puffer gilt der Satz darunter)

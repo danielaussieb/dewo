@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.76.0 (App) mit der Integration 1.73.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.77.0 (App) mit der Integration 1.74.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -319,7 +319,7 @@ was geplant ist. Der Plan ist eine Vorschau und &auml;ndert sich mit Wetter und 
 - **Haushaltsger&auml;te:** Wartet eines auf seinen Start, steht in seiner Zeile, von wann bis wann es geplant ist. Bei &bdquo;Nur empfehlen&ldquo; steht dort die beste Startzeit.
 - **&bdquo;Automatik aus&ldquo;:** Das Ger&auml;t ist angelegt, aber nicht eingeschaltet. Die App schaltet dort nichts.
 - **W&auml;rmepumpe am Ger&auml;t ausgeschaltet:** Nach 30 Minuten plant die App ohne sie und sagt, seit wann. Schaltest du sie wieder ein, plant sie wieder mit ihr.
-- **Darunter, zugeklappt:** &bdquo;Fr&uuml;here Tage&ldquo;, &bdquo;Anhalten und Automatik&ldquo;, &bdquo;Was der Strom gekostet hat&ldquo;, &bdquo;Was die App gelernt hat&ldquo; und &bdquo;F&uuml;r Fachleute&ldquo;. Antippen klappt auf.
+- **Darunter, zugeklappt:** &bdquo;Fr&uuml;here Tage&ldquo;, &bdquo;Steuerung&ldquo;, &bdquo;Was der Strom gekostet hat&ldquo;, &bdquo;Was die App gelernt hat&ldquo; und &bdquo;F&uuml;r Fachleute&ldquo;. Antippen klappt auf.
 
 **Du greifst selbst ein:** Schaltest du die W&auml;rmepumpe ein oder stellst sie h&ouml;her, w&auml;hrend die App sie sperrt, bleibt es vier Stunden dabei. Danach gilt wieder der Plan; die Seite sagt, bis wann. Ab dem vierten Mal an einem
 Tag ist es nur noch die kurze Zeit: Dann schaltet vermutlich ein anderes Programm. Was du sonst an der W&auml;rmepumpe verstellst, l&auml;sst die App eine Viertelstunde stehen (einstellbar). Nimmt ein Schalter der W&auml;rmepumpe beim Sperren den Strom, sperrt die App sie damit nicht, wenn es drau&szlig;en k&auml;lter als 3 &deg;C ist, damit ihr Frostschutz arbeitet.
@@ -374,7 +374,7 @@ er an mehr als drei gesteuerten Tagen fehlt. Die Summen oben z&auml;hlen nur Tag
   Die W&auml;rmepumpe verbraucht am Tag gleich viel Strom, aber gleichm&auml;&szlig;ig &uuml;ber den Tag verteilt, als g&auml;be es keine Zeitschaltung. L&auml;uft sie bei dir auch ohne die App
   nach einer Zeitschaltung, die zu Sonne oder Preis passt, z&auml;hlt das als gespart mit. Braucht sie mit der App mehr Strom, weil sie einen
   Speicher w&auml;rmer macht, sieht der Vergleich das nicht. Er ist bei ihr ungenauer als beim Akku.
-- Autos, Haushaltsger&auml;te, Heizstab und ein zweiter Akku bleiben im Vergleich, wie sie wirklich gelaufen sind. Was die App dort spart, z&auml;hlt nicht mit.
+- Autos, Haushaltsger&auml;te und elektrisches Warmwasser z&auml;hlen mit, sobald die App dort etwas verschoben hat. Heizstab und ein zweiter Akku bleiben im Vergleich, wie sie wirklich gelaufen sind.
   Ist der zweite Akku gro&szlig; und l&auml;dt die App den Hausakku nachts aus dem Netz, kann der Vergleich zu gut aussehen.
 - Was abends mehr oder weniger im Hausakku ist, rechnet die App zum mittleren Preis des Tages ein.
 - Den Vergleich gibt es ab sieben Tagen, an denen die App den Hausakku oder die W&auml;rmepumpe gestellt hat. Einzelne Tage k&ouml;nnen danebenliegen; wie genau die Summe ist,
@@ -500,7 +500,7 @@ keinen, f&auml;llt die Angabe weg. Hast du sie schon bei der Einrichtung gemacht
 Worauf die Steuerung f&uuml;r das ganze Haus optimiert, steht auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Regeln und Ziele&ldquo; &rarr; **&bdquo;Ziele des Hauses&ldquo;**. Alles andere steht bei dem Teil, zu dem es geh&ouml;rt:
 ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf und woher sie ihre W&auml;rme holt bei der W&auml;rmepumpe, wie viel Akku immer dem Haus bleibt beim Hausakku, und womit die App rechnet, wenn ein dynamischer Strompreis noch nicht bekannt ist, unter &bdquo;Strom und Tarif&ldquo;.
 Beim Netzstrom f&uuml;r die W&auml;rmepumpe ist die Vorgabe &bdquo;Nein &ndash; nur eigener Strom aus PV und Akku&ldquo;: die W&auml;rmepumpe l&auml;uft nur mit eigenem Strom aus PV und
-Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nein&ldquo;.
+Akku. Heizt bei dir nur die W&auml;rmepumpe oder macht nur sie das Warmwasser, darf sie Netzstrom nehmen, sonst bliebe es an tr&uuml;ben Tagen kalt. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nein&ldquo;.
 &bdquo;Ja, f&uuml;r den Grundbedarf&ldquo; hei&szlig;t: Die W&auml;rmepumpe heizt nach ihrer eigenen Regelung und darf daf&uuml;r Netzstrom nehmen; mehr gibt die App nur frei, wenn eigener Strom &uuml;brig ist.
 Bei &bdquo;Ja, wenn der eigene Strom nicht reicht&ldquo; nimmt die W&auml;rmepumpe Netzstrom nur, wenn die Kilowattstunde W&auml;rme daraus billiger ist als aus Holz (Einstellung
 &bdquo;Was eine Kilowattstunde W&auml;rme aus Holz kostet&ldquo;); sonst plant die Steuerung Holz. Fragen nach Ger&auml;ten, die das Haus nicht hat, erscheinen nicht.
@@ -520,7 +520,7 @@ planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist al
 ## Anlage &auml;ndern
 
 Auf der Seite **&bdquo;Einrichtung&ldquo;** passt du die Anlage sp&auml;ter an, ohne alles neu einzurichten. Die Seite &ouml;ffnet der Knopf &bdquo;Einrichtung&ldquo; auf &bdquo;Strom + W&auml;rme&ldquo; oder &bdquo;Konfigurieren&ldquo; an der Integration (nur Administratoren).
-Vorn stehen vier Bereiche: **&bdquo;Ger&auml;te&ldquo;** (siehe oben), **&bdquo;Ziele und Grenzen&ldquo;** mit allem, was in deinem Haus gilt, **&bdquo;Dein Haus&ldquo;** mit jedem Teil, seinen Messwerten und den Angaben dazu, und **&bdquo;Meldungen und Zug&auml;nge&ldquo;**. Ist etwas angefangen und nicht fertig, steht es dar&uuml;ber. Gezeigt wird nur, was es in deinem Haus gibt.
+Vorn stehen vier Bereiche: **&bdquo;Ger&auml;te&ldquo;** (siehe oben), **&bdquo;Regeln und Ziele&ldquo;** mit allem, was in deinem Haus gilt, **&bdquo;Dein Haus&ldquo;** mit jedem Teil, seinen Messwerten und den Angaben dazu, und **&bdquo;Meldungen und Zug&auml;nge&ldquo;**. Ist etwas angefangen und nicht fertig, steht es dar&uuml;ber. Gezeigt wird nur, was es in deinem Haus gibt.
 
 **Wenn die Seite nicht aufgeht:** Dann &ouml;ffnet &bdquo;Konfigurieren&ldquo; einen Dialog mit denselben Punkten, das meiste davon unter &bdquo;Anlage &auml;ndern&ldquo;. Zahlen wie Strompreis, Stromverbrauch und Warmwasser stehen dort zusammen unter **&bdquo;Angaben zum Haus&ldquo;**. &Uuml;bernommen wird dort mit **&bdquo;Entwurf der Einrichtung &uuml;bernehmen&ldquo;** (nur Administratoren)
 und &bdquo;Ja, &uuml;bernehmen&ldquo;, zur&uuml;ck geht es mit &bdquo;Zur&uuml;ck zum Stand vor der letzten &Uuml;bernahme&ldquo;. &bdquo;Zum Anfang&ldquo; f&uuml;hrt zur&uuml;ck ins Men&uuml;.
@@ -659,7 +659,7 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
   hast, was passiert ist, ungef&auml;hre Uhrzeit.
 - Kurzfassung ohne Haushaltsdaten: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; am Eintrag &rarr;
   **Diagnose herunterladen** (Fassungen, Zustand von Motor und Integration, je Rolle nur &bdquo;liefert&ldquo;, &bdquo;tot&ldquo; oder &bdquo;fehlt&ldquo;).
-- Zeigt die Seite unter &bdquo;Anhalten und Automatik&ldquo; eine rote oder orange Zeile, ihren Text mitschicken.
+- Zeigt die Seite unter &bdquo;Steuerung&ldquo; eine rote oder orange Zeile, ihren Text mitschicken.
 
 ## Update
 
@@ -712,7 +712,7 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
   | Open-Meteo | Solar-Prognose, wenn du deine Solarmodule eingetragen hast | gerundeter Standort (etwa ein Kilometer), Neigung und Richtung der Module |
   | Open-Meteo | Wetter f&uuml;r den W&auml;rmeplan, wenn die App Heizung oder Speicher mitplant | gerundeter Standort (etwa ein Kilometer), Zeitzone, Neigung und Richtung einer Fl&auml;che |
   | Energy-Charts | B&ouml;rsenstrompreis, wenn die App ihn selbst holen soll oder du bei negativem B&ouml;rsenpreis nichts f&uuml;r eingespeisten Strom bekommst | Datum und Preiszone |
-  | EPEX Predictor | Sch&auml;tzung der Strompreise f&uuml;r die Tage danach, nur bei dynamischem Tarif | Preiszone, Tag und Zahl der Stunden |
+  | EPEX Predictor | Sch&auml;tzung der Strompreise f&uuml;r die Tage danach, nur bei dynamischem Tarif; dazu der B&ouml;rsenstrompreis, wenn Energy-Charts ausf&auml;llt | Preiszone, Tag und Zahl der Stunden |
   | Tibber | deine Strompreise, nur wenn du einen Tibber-Schl&uuml;ssel eingetragen hast | dein Tibber-Schl&uuml;ssel, nur an Tibber |
   | OpenStreetMap | die Karte, auf der du die Himmelsrichtung deiner Module einstellst; nur, wenn du dort auf &bdquo;Karte zeigen&ldquo; tippst. Home Assistant holt sie | der Kartenausschnitt um dein Haus, also dein **genauer** Standort |
 
@@ -735,8 +735,8 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 
 ## Wenn die App einmal ausf&auml;llt
 
-Schalte nach dem ersten Start auf der Seite der App im Reiter **Info** den Schalter **Watchdog** ein. St&uuml;rzt die App ab, startet Home Assistant
-sie dann von selbst wieder. Ohne den Schalter bleibt sie aus, bis jemand sie startet.
+St&uuml;rzt die App ab, startet Home Assistant sie von selbst wieder. Daf&uuml;r schaltet sie beim ersten Start auf ihrer Seite im Reiter **Info** den Schalter **Watchdog** ein.
+Schaltest du ihn aus, bleibt er aus, und die App bleibt nach einem Absturz stehen, bis jemand sie startet.
 
 So oder so bekommst du nach rund 25 Minuten die Meldung &bdquo;Steuerung meldet sich nicht&ldquo;, wenn sie nicht l&auml;uft, und eine zweite, wenn sie wieder rechnet.
 

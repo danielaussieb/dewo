@@ -20,8 +20,8 @@ Diese Seite geh&ouml;rt zur App. Installation, Einrichtung und Bedienung stehen 
 
 ## Wenn die App einmal ausf&auml;llt
 
-Schalte im Reiter **Info** den Schalter **Watchdog** ein. St&uuml;rzt die App ab, startet Home Assistant sie dann von selbst wieder. Ohne den Schalter bleibt
-sie aus, bis jemand sie startet.
+St&uuml;rzt die App ab, startet Home Assistant sie von selbst wieder. Daf&uuml;r schaltet sie beim ersten Start im Reiter **Info** den Schalter **Watchdog** ein.
+Schaltest du ihn aus, bleibt er aus, und die App bleibt nach einem Absturz stehen, bis jemand sie startet.
 
 ## Daten aus dem Internet
 
@@ -34,6 +34,7 @@ Die App holt Wetter und Strompreise, und nur, wenn dein Zuhause sie braucht. Dei
 - **Tibber-Preise** von [Tibber](https://tibber.com/): nur wenn du unter &bdquo;Zug&auml;nge der App&ldquo; einen Tibber-Schl&uuml;ssel eingetragen hast. Der Schl&uuml;ssel geht nur an Tibber.
 - **B&ouml;rsenstrompreis** von [Energy-Charts](https://www.energy-charts.info/) des Fraunhofer ISE (Daten: Bundesnetzagentur | SMARD.de, CC BY 4.0): nur bei einem
   dynamischen Tarif, dessen Preis die App selbst holen soll, oder wenn du eingetragen hast, dass du bei negativem B&ouml;rsenpreis nichts f&uuml;r eingespeisten Strom bekommst. In der Einrichtung zeigt sie ihn dir dazu schon vorher. Nur f&uuml;r Deutschland und Luxemburg. Gesendet werden nur das Datum und die Preiszone.
+  F&auml;llt Energy-Charts aus, holt die App dieselben Preise beim EPEX Predictor (n&auml;chster Punkt), nur die schon feststehenden. Bei einem dynamischen Tarif steht das dann im Status des Plans.
 - **Preisvorhersage** von [EPEX Predictor](https://github.com/b3nn0/epexpredictor): nur bei einem dynamischen Tarif. Die B&ouml;rse nennt die Preise nur bis morgen; f&uuml;r die Tage
   danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
   fr&uuml;hestens nach einer halben Stunde.
@@ -41,6 +42,8 @@ Die App holt Wetter und Strompreise, und nur, wenn dein Zuhause sie braucht. Dei
   &bdquo;Vorhersage&ldquo; oder &bdquo;wie am Vortag&ldquo;. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Strom und Tarif&ldquo;.
   Bei einem festen Tarif holt die App keine Vorhersage. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
   nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
+  F&auml;llt die Preisquelle deines Hauses aus, zum Beispiel Tibber, rechnet die App bis zu sieben Tage lang mit dem B&ouml;rsenpreis von dort, umgerechnet auf deinen Tarif. In dieser Zeit l&auml;dt sie
+  den Hausakku nicht aus dem Netz.
 
 F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
 noch vier Stunden. Danach plant die App mit dem letzten brauchbaren Stand oder dem Mittel der letzten Tage statt ganz ohne Sonne.

@@ -138,7 +138,8 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan
 ent = _VT_ANLAGE.ent; hat = lambda n: _VT_ANLAGE.hat(n)   # ANLAGE_BAUSTEINE_V1 (V106): hat('auto'|'d2'|'netzladen'), erst beim Aufruf aufgeloest (liegt beim Tausch einen Augenblick noch anlage.py V1, faellt der Fehler in die try-Bloecke: AUSFALL bzw. Netzladen FEHLER). Katalog und Zuordnung aus anlage/ neben diesem basis/ (live ~/anlage), kein sys.path-Eingriff
 
-VERSION = 'VERTEILER_V190'   # V190 (01.01.2027, Paket 78, auf V189): Neuer Waermeplaner drei Tage voraus, vt_17 (WAERMEPLANER_V1); Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1); haengende Fuehler an Puffer und Boiler (FUEHLER_STEHT_V1, WW_STEHT_V1)
+VERSION = 'VERTEILER_V191'   # V191 (02.01.2027, Paket 79, auf V190): Eine Zeit fuers Holz (HOLZ_EINE_ZEIT_V1), Solarwaerme ins Warmwasser ohne Angabe (SOLAR_BIS_FEHLT_V1), Autos im Modus smart (SPAET_SMART_V1), Strompreis bei Ausfall (HAUSPREIS_WEG_V1)
+# V190 (01.01.2027, Paket 78, auf V189): Neuer Waermeplaner drei Tage voraus, vt_17 (WAERMEPLANER_V1); Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1); haengende Fuehler an Puffer und Boiler (FUEHLER_STEHT_V1, WW_STEHT_V1)
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
 # aeltere Fassungen: ein/claude/geschichte/verteiler.md
@@ -161,7 +162,7 @@ D2_STANDBY = True             # D2_STANDBY_V1 (17.10.2026): Rueckweg sed -i 's/^
 
 # ---------------- die Teile: EIN Namensraum, alte Reihenfolge ----------------
 _VT_TEILE = ('vt_01_basis', 'vt_02_wasserfall', 'vt_03_ausgabe_z3_z4_z5', 'vt_04_z4b_text_abweichung', 'vt_05_geraete', 'vt_06_last_haushalt', 'vt_07_sterne', 'vt_08_absicht', 'vt_09_geraete', 'vt_10_weitblick', 'vt_11_geplant', 'vt_12_gemeinsam', 'vt_13_gemeinsam_waerme', 'vt_14_gemeinsam_geraete', 'vt_15_gemeinsam_auto', 'vt_16_gemeinsam_fahrplan', 'vt_17_waermeplaner')
-_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v190')
+_VT_ORDNER = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'verteiler_teile', 'v191')
 _VT_PRUEF = os.path.join(_VT_ORDNER, 'verteiler_test.py')
 _VT_LADEFEHLER = None   # ENTWURF_STATUS_V1 (V123): ein Teil, der sich nicht laden laesst (Entwurf, kaputter Standort), wird als Lauf gemeldet, nie nur als Traceback
 try:

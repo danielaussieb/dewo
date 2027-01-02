@@ -19,7 +19,8 @@ hoechstens 0,013. Regelt eine Anlage fast den ganzen Tag ab, lernt sie nichts un
 Grenze: hat ein Haus mit geregeltem Heizstab seit SPEIST_EIN_TAGE nicht mehr eingespeist, gilt null dort wieder als abgeregelt.
 Grenze: bremst allein die Ladeleistung des Akkus (Nulleinspeisung, Akku noch nicht voll), ist das von aussen nicht zu sehen; es zaehlt weiter mit.
 Grenze: springt der Plan einen Tag auf eine andere Quelle, zaehlt dieser Tag mit.
-Rein, ohne Netz und Dateien; start.py ruft an und legt ab. Kein Aufrufer am Referenzstandort (die Vorlage lebt dort)."""
+Rein, ohne Netz und Dateien; start.py ruft an und legt ab. Lebt am Standort die Vorlage, legt die App nur dann einen eigenen Faktor ab, wenn der Plan mit einer
+anderen Prognose rechnet (FAKTOR_PASST_V1, start.py)."""
 import datetime as _dt
 import hashlib
 import json

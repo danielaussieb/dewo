@@ -52,7 +52,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V71'   # V71 (Paket 78, 01.01.2027): AKKU_ZUERST_V1, SMART_EIN_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
+VERSION = 'MOTOR_V72'   # V72 (Paket 79, 02.01.2027): NUR_ZEIGEN_TEXT_V1; aeltere Fassungen: ein/claude/geschichte/motor.md
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -177,6 +177,7 @@ GELERNT_DATEI = 'verbraucher_gelernt.json'   # LAENGE_V1: modell.py PROFILE_V1
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
 LAUF_DAUER = True   # LAUF_DAUER_V1 (Paket 49). Rueckweg: sed -i 's/^LAUF_DAUER = True/LAUF_DAUER = False/' motor/motor.py (Laufzeit wie zuvor aus dem Plan)
 AUTOMATIK_AUS = True   # AUTOMATIK_AUS_V1 (Paket 48, Echtfall 23.12.: "Nicht angemeldet" an einem Geraet, dessen Automatik nie eingeschaltet war). Rueckweg: sed -i 's/^AUTOMATIK_AUS = True/AUTOMATIK_AUS = False/' motor/motor.py
+NUR_ZEIGEN_TEXT = 'Die App zeigt nur an und stellt hier nichts'   # NUR_ZEIGEN_TEXT_V1
 AUTOMATIK_AUS_TEXT = 'Automatik aus \u2013 die App schaltet hier nichts'
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
 TEST_ANZEIGE = True   # TEST_ANZEIGE_V1 (MOTOR_V30, Paket 34): an_grund eines Stellwegs, der schon nach Plan stellt, sagt das statt "erst den Test laufen lassen". Rueckweg: sed -i 's/^TEST_ANZEIGE = True/TEST_ANZEIGE = False/' motor/motor.py
@@ -3107,6 +3108,8 @@ class Motor:
                     if (aus_ and out[sw].get('grund_klartext') and str(k.get('status')).startswith(('OK', 'SCHATTEN')) and not k.get('probe') and out[sw]['test'].get('phase') != 'laeuft'
                             and 'empfehlung' not in k):   # AUTOMATIK_AUS_V1: was die Regel gerade wartet, zaehlt nicht, solange hier niemand schaltet
                         out[sw]['grund_klartext'] = AUTOMATIK_AUS_TEXT
+                    elif (na_ or {}).get('art') == NUR_ZEIGEN and str(out[sw].get('grund_klartext')).startswith('kein aktueller Plan') and 'heizt nicht' not in out[sw]['grund_klartext']:   # NUR_ZEIGEN_TEXT_V1: der Plan ist da, der Treiber bekommt ihn nur nicht
+                        out[sw]['grund_klartext'] = NUR_ZEIGEN_TEXT
                     if wa_ and out[sw]['grund_klartext'] is None:   # WARTET_KLAR_V1: vor dem ersten Lauf des Treibers sagt das Fenster, worauf es wartet
                         out[sw]['grund_klartext'] = AUTOMATIK_AUS_TEXT if aus_ else (plan_lage_lesen(self.home, jetzt) or WARTET_PLAN) if wa_ == WARTET_ERST else WARTET_START
                 if START_MELDUNG and isinstance(k, dict) and isinstance(k.get('einmal'), dict) and 'programm' in k['einmal']:   # START_MELDUNG_V1: nur Geraete, deren Programm die App kennt (sonst byte-gleich)
@@ -4732,24 +4735,22 @@ class Motor:
                 b, t = self.boerse, self.uhr()
                 jetzt = dt.datetime.fromtimestamp(t, tz)
                 if b['um'] is None or not 0 <= t - b['um'] < (BOERSE_NOCHMAL_S if b['grund'] else BOERSE_GUT_S) or not (b['grund'] or BP.heute_lage(b['R'], jetzt, tz)):
-                    b.update(um=t, grund=None)
-                    try:
+                    def hole_(u):
                         if self.boerse_hole is not None:
-                            d = self.boerse_hole(BP.url(jetzt, tz))
-                        else:
-                            with urllib.request.urlopen(urllib.request.Request(BP.url(jetzt, tz), headers={'User-Agent': 'energiesteuerung'}), timeout=8) as r:
-                                d = json.loads(r.read(4194304).decode('utf-8'))
-                        b.update(R=BP.dazu(b['R'], BP.reihe(d), jetzt, tz), stand=jetzt_iso(t))
-                        if BP.heute_lage(b['R'], jetzt, tz) is None:   # gueltige Antwort ohne Preis fuer jetzt: wie ein Fehlschlag, sonst fragte jede Anfrage neu
-                            b['grund'] = 'F\u00fcr jetzt steht dort kein Preis'
-                    except Exception as x:   # noqa: BLE001
-                        b['grund'] = str(x)[:120] if isinstance(x, ValueError) and str(x).startswith('Energy-Charts') else 'Energy-Charts gerade nicht erreichbar (%s)' % type(x).__name__
+                            return self.boerse_hole(u)
+                        return BP.abrufen(u, 5.0)   # zwei Dienste nacheinander: zusammen unter der Frist der Einrichtung
+                    st_, g_, _h = BP.holen({k: b.get(k) for k in ('R', 'ersatz', 'um2', 'abruf')}, hole_, jetzt, tz)   # ZWEITE_QUELLE_V1
+                    b.update(st_, um=t, stand=st_.get('abruf'), grund=None)
+                    if g_:
+                        b['grund'] = g_[0].split(': ', 1)[1] if g_[0].startswith('ValueError: Energy-Charts') else 'Energy-Charts gerade nicht erreichbar (%s)' % g_[0].split(':')[0]
+                    elif BP.heute_lage(b['R'], jetzt, tz) is None:   # gueltige Antwort ohne Preis fuer jetzt: wie ein Fehlschlag, sonst fragte jede Anfrage neu
+                        b['grund'] = 'F\u00fcr jetzt steht dort kein Preis'
                 h = BP.heute_lage(b['R'], jetzt, tz)
             finally:
                 self.boerse_lock.release()
             if h is None:
                 return {'boerse': None, 'grund': b['grund'] or 'F\u00fcr jetzt steht dort kein Preis'}
-            return {'boerse': dict({k: round(v, 3) for k, v in h.items()}, einheit='ct/kWh', quelle=BP.QUELLE, stand=b.get('stand')), 'grund': None}
+            return {'boerse': dict({k: round(v, 3) for k, v in h.items()}, einheit='ct/kWh', quelle=BP.quelle(b['R'], b.get('ersatz')), stand=b.get('stand')), 'grund': None}
         except Exception as x:   # noqa: BLE001
             return {'boerse': None, 'grund': 'B\u00f6rsenpreis nicht lesbar (%s)' % type(x).__name__}
 

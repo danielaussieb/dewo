@@ -40,6 +40,10 @@ STORE_KEY = 'energiesteuerung.melder'
 WIEDER_S = 600   # ZWEITPRUEFUNG 1: eine gescheiterte Meldung kommt nach 10 min noch einmal
 STORE_FASSUNG = 1
 NOTIZ_BEFUND = 'energiesteuerung_systemcheck'
+NOTIZ_HANDY = 'energiesteuerung_handy_fehlt'   # HANDY_FEHLT_V1
+HANDY_TITEL = 'Handy f\u00fcr Meldungen fehlt'
+HANDY_TEXT = ('Ein Handy, das Meldungen der App bekommen soll, gibt es in Home Assistant nicht mehr, zum Beispiel nach einem Handywechsel. W\u00e4hle es neu: '
+              'Einrichtung, \u201eMeldungen und Zug\u00e4nge\u201c, \u201eWer bekommt Meldungen?\u201c.\n\nDie Meldung war: ')
 NOTIZ_TOT = 'energiesteuerung_systemcheck_tot'
 OPTION_ZIELE = 'melder_ziele'   # Option des Eintrags: Liste von Dienst-Namen der Domaene notify (mobile_app_*); der Dialog legt sie an
 ZIEL_FORM = 'mobile_app_'
@@ -556,6 +560,11 @@ class Melder:
                         e['fehler'] = ('%s: %s' % (n, type(y).__name__))[:200]
                 if zl and not gut:
                     e['ok'] = False
+                if any('gibt es nicht' in t_ for t_ in zf):   # HANDY_FEHLT_V1: sonst bliebe die Stoerung nach einem Handywechsel ungehoert; gleiche Kennung, es steht hoechstens eine da
+                    await self.hass.services.async_call('persistent_notification', 'create',
+                                                        {'notification_id': NOTIZ_HANDY, 'title': HANDY_TITEL, 'message': HANDY_TEXT + x['titel'] + '\n' + x['text']}, blocking=True)
+                else:
+                    await self.hass.services.async_call('persistent_notification', 'dismiss', {'notification_id': NOTIZ_HANDY}, blocking=True)
         except Exception as y:   # noqa: BLE001
             e['ok'], e['fehler'] = False, type(y).__name__
         self.letzt = (self.letzt + [e])[-20:]

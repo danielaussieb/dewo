@@ -156,7 +156,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V37'   # V37 (Paket 78, 01.01.2027): AKKU_ZUERST_V1, SMART_EIN_V1 (aus); aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
+FASSUNG = 'TREIBER_GERAET_V38'   # V38 (Paket 79, 02.01.2027): FUEHLER_STILL_V1; aeltere Fassungen: ein/claude/geschichte/treiber_geraet.md
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -1286,7 +1286,7 @@ def _im_wasser(g, werte, P, eid):
     return wasser_block(g) is not None or max(soll or [0.0]) >= (REGT_WARM_C * 1.8 + 32.0 if _roh(werte, eid, 'unit_of_measurement') in ('\u00b0F', 'F') else REGT_WARM_C)
 
 
-def _lebt(g, werte, zn, P, t, weg=None):
+def _lebt(g, werte, zn, P, t, weg=None, az=None):
     """FUEHLER_REGT_V1, FUEHLER_RUHIG_V1 -> f(Eintrag, Wert, Altersgrenze | None) fuer gruppe(): True gilt, 'ruhig' gilt, solange kein anderer lebt, False zu alt, None haengt
     (geheizt, und sein Wert steht). weg (Grad, Stunden), URLAUB_STILL_V1: niemand zapft und niemand heizt: ab so viel Grad gilt der Wert so lange, darunter wie jeder, der schweigt."""
     from basis import warmwasser as ww
@@ -1297,15 +1297,21 @@ def _lebt(g, werte, zn, P, t, weg=None):
         s, e = P.get('fuehler.0.0.soll', P.get('ziel.soll')), _zahl(w.get('eigen_c'))
         e = s - 5.0 if e is None and s is not None else e if s is None else min(e, s)
         e = None if e is None else ww.ruhig_ab(e, _zahl(w.get('eigen_k')) or ww.EIGEN_K)
+    zu = az.get('zusatz') if isinstance(az, dict) else None; tag = _zahl(zu.get('verbrauch_kwh_tag')) if isinstance(zu, dict) else None
     soll = {}
     for i, gr in enumerate((g.get('ziel') or {}).get('fuehler') or []):
         for j, x in enumerate(gr.get('entities') or []):
             x, s = x.get('entity') if isinstance(x, dict) else x, P.get('fuehler.%d.%d.soll' % (i, j), P.get('ziel.soll'))
             soll[x] = s if soll.get(x) is None else soll[x] if s is None else max(s, soll[x])
     try:
-        regt = ww.regt_h(ww.lesen(None, g)) if w is not None else REGT_OHNE_H
+        d = ww.lesen(None, g) if w is not None else None; regt = ww.regt_h(d) if d is not None else REGT_OHNE_H
     except (KeyError, TypeError, ValueError):   # ohne Groesse oder Leistung
-        regt = ww.REGT_HEIZT_H
+        d, regt = None, ww.REGT_HEIZT_H
+
+    def still(x, wert_h):   # FUEHLER_STILL_V1, dieselbe Regel wie im Plan
+        if d is None or e is None:
+            return 0.0
+        return ww.still_h(dict(d, eigen_c=e - ww.RUHIG_K + d['eigen_k'], ruhe_c=d['eigen_c'], ruht=gs_ruhe_aus(g)), x, dt.datetime.fromtimestamp(t - wert_h * 3600.0).astimezone(), tag)
 
     def lebt(ein, x, mh):
         z_ = _z(werte, ein['entity']) or {}
@@ -1321,7 +1327,8 @@ def _lebt(g, werte, zn, P, t, weg=None):
         if weg is not None:
             return melde < (weg[1] if x >= weg[0] else mh) and not (REGT and wert >= weg[1])
         if w is not None and 'max_alter_h' not in ein:
-            return ww.gilt_noch(x, wert if REGT else melde, melde, h if REGT else h_still, e, regt) and (melde < ww.ALTER_H or 'ruhig')
+            a_ = wert if REGT else melde
+            return ww.gilt_noch(x, a_, melde, h if REGT else h_still, e, regt, still(x, a_)) and (melde < ww.ALTER_H or 'ruhig')
         if mh is None:
             return True
         s_ = soll.get(ein['entity']); kalt = s_ is not None and x < s_ - (P.get('ziel.hysterese_k') or 0.0)   # hier wuerde geheizt: dann sagt h (oben), ob er haengt, nicht die Uhr
@@ -1342,7 +1349,7 @@ def _ruhe_aus(g, werte, az, zn, ids, t, P, an):
         return None
     z = g.get('ziel') or {}; w = wasser_block(g); gr = (z.get('fuehler') or [None])[0]
     unten, oben = gs.ruhe_grenzen(w, P.get('fuehler.0.0.soll', P.get('ziel.soll')), P.get('ziel.hysterese_k'))
-    zu = (az.get('zusatz') or {}) if isinstance(az, dict) else {}; still = _lebt(g, werte, zn, P, t) if gr else None   # FUEHLER_RUHIG_V1: ein warmer, ruhiger Speicher ist kein Ausfall
+    zu = (az.get('zusatz') or {}) if isinstance(az, dict) else {}; still = _lebt(g, werte, zn, P, t, az=az) if gr else None   # FUEHLER_RUHIG_V1: ein warmer, ruhiger Speicher ist kein Ausfall
     weg = zu.get('urlaub') is True
     if weg:
         from basis import warmwasser as ww
@@ -1549,7 +1556,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         plus = (P.get('ziel.plus_k') or 0.0) if vorladen else 0.0
         F = dict((gr.get('id'), (i, gr)) for i, gr in enumerate(z.get('fuehler') or []))
         berechtigt, tk = [], {}
-        lebt = _lebt(g, werte, zn, P, t)   # FUEHLER_REGT_V1
+        lebt = _lebt(g, werte, zn, P, t, az=az)   # FUEHLER_REGT_V1
         for k in K:
             if k.get('ziel') not in F:
                 raise _Fehler('Kontakt %s: Fuehler-Gruppe %r fehlt' % (k['id'], k.get('ziel')))

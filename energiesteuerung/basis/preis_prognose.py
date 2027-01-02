@@ -31,6 +31,7 @@ STUNDEN = 168
 VIERTEL_S = 900
 CT_MAX = 1000.0
 ALT_MAX_S = 26 * 3600        # aelter: das Wetter dahinter stimmt nicht mehr
+HAUS_TAGE = 7                # HAUSPREIS_WEG_V1: so lange gelten die letzten Preise des Hauses und ihre Umrechnung (wie _PREIS_OHNE_TAGE im Verteiler)
 TAGE = 7                     # so viele Tage zeigt der Vergleich
 NICHT_GENAU = 'Dein Strompreis folgt dem B\u00f6rsenpreis nicht genau genug'
 A_VON, A_BIS = 0.9, 1.4      # Mehrwertsteuer und Verluste; ausserhalb ist es nicht derselbe Boersenpreis
@@ -94,6 +95,30 @@ def echte(zustand, jetzt, tz):
             if w is not None:
                 out[s] = w
     return out
+
+
+def haus_gemerkt(h, eid, jetzt):
+    """HAUSPREIS_WEG_V1: die zuletzt gelesenen Preise des Hauses {'eid', 'zonen', 'preise'} -> ({Viertel: ct}, Fenster) oder None (andere Entity, kaputt, aelter als HAUS_TAGE)"""
+    try:
+        W = {int(s): _zahl(w) for s, w in h['preise']}
+        if h['eid'] != eid or not W or None in W.values() or not 0 <= jetzt.timestamp() - min(W) <= HAUS_TAGE * 86400:
+            return None
+        Z = h.get('zonen')
+        return W, Z if Z is not None and not _pq().zonen_fehler(Z) else None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def haus_lesen(z, jetzt):
+    """HAUSPREIS_WEG_V1, fuer zeitreihe.py (der Verteiler hat seinen eigenen Zwischenspeicher): die letzten bekannten Preise des Hauses am Zustand der EID, solange seine Quelle
+    schweigt -> {Viertel (unix): ct brutto}, sonst {}. Wirft nie."""
+    try:
+        a = z.get('attributes') or {}
+        t = _dt.datetime.fromisoformat(a['stand'])
+        h = haus_gemerkt({'eid': 0, 'preise': a['haus']}, 0, jetzt) if a.get('fassung') == FASSUNG and abs((jetzt - t).total_seconds()) <= 7200 else None
+        return h[0] if h else {}
+    except Exception:   # noqa: BLE001
+        return {}
 
 
 def _viertel(tag, tz):
@@ -250,13 +275,15 @@ def urteil(stand):
     return {'tage': len(L), 'fehler_prognose_ct': round(p / len(L), 2) if L else None, 'fehler_wiederholung_ct': round(w / len(L), 2) if L else None}
 
 
-def zustand(V, u, ur, abruf, jetzt, tz, grund=None):
-    """-> Koerper fuer EID. state: 'gilt' oder 'wiederholung' (dann ohne reihe, mit grund)"""
+def zustand(V, u, ur, abruf, jetzt, tz, grund=None, haus=None):
+    """-> Koerper fuer EID. state: 'gilt' oder 'wiederholung' (dann ohne reihe, mit grund). haus: die gemerkten Preise des Hauses, nur solange seine Quelle schweigt"""
     if grund is None and not V:
         grund = 'keine Vorhersage hinter den bekannten Preisen'
     a = {'friendly_name': 'Strompreis-Vorhersage', 'reihe_einheit': 'ct/kWh', 'quelle': QUELLE, 'abruf': abruf, 'stand': jetzt.astimezone(tz).isoformat(timespec='seconds'),
          'umrechnung': u if u and 'a' in u else None, 'vergleich': ur, 'grund': grund, 'fassung': FASSUNG}
     a['viertel'] = [] if grund else [[s, w] for s, w in sorted(V.items())]
+    if haus:
+        a['haus'] = [[s, w] for s, w in sorted(haus.items())]
     return {'state': 'wiederholung' if grund else 'gilt', 'attributes': a}
 
 

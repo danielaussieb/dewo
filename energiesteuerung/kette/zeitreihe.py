@@ -1726,20 +1726,27 @@ PREIS_SCHAETZUNG = True   # PREIS_PROGNOSE_ZR_V1 (22.12.2026, BAU_2026-12-70_PRE
 def _preis_schaetzung():
     """-> (Funktion Viertel -> EUR/kWh, Herkunft). Wirft nie; ohne bekannte Viertel der Mittelwert wie bisher."""
     mittel = (lambda t: PREIS_MITTEL), 'Mittelwert'
-    if not (PREIS_SCHAETZUNG and PREIS_Q):
+    if not PREIS_SCHAETZUNG:
         return mittel
     try:
         from basis import preis_prognose as _pp
         pg = {} if _fest_tarif() else _pp.lesen(S.get(_pp.EID), dt.datetime.now(UTC))
+        hb = {} if PREIS_Q or _fest_tarif() else _pp.haus_lesen(S.get(_pp.EID), dt.datetime.now(UTC))
+        if not (PREIS_Q or hb or _fest_tarif()):   # der Sensor lebt, sein Abruf ist aber zu alt fuer preis_serie: seine Preise stehen trotzdem fest
+            e_ = _pp.echte(S.get(_rolle('preis.tibber')), dt.datetime.now(UTC), BERLIN or LOKAL)
+            hb = (_pp.haus_gemerkt({'eid': 0, 'preise': list(e_.items())}, 0, dt.datetime.now(UTC)) or ({},))[0]
     except Exception:
-        pg = {}
-    letzter = max(t.date() for t in PREIS_Q)
-    tag = sorted(((t.hour * 60 + t.minute, p) for t, p in PREIS_Q.items() if t.date() == letzter))
+        pg, hb = {}, {}
+    bekannt = PREIS_Q or {ort(dt.datetime.fromtimestamp(s, UTC)): w / 100.0 for s, w in (hb or pg).items()}   # HAUSPREIS_WEG_V1 (02.01.2027): schweigt die Quelle des Hauses ganz, gelten ihre
+    if not bekannt:                                                                                         # letzten Preise und dahinter der umgerechnete Boersenpreis; ohne beides der Mittelwert
+        return mittel
+    letzter = max(t.date() for t in bekannt)
+    tag = sorted(((t.hour * 60 + t.minute, p) for t, p in bekannt.items() if t.date() == letzter))
     if len(tag) < 92:   # der letzte Tag ist nicht ganz bekannt: je Tageszeit der juengste Preis
-        tag = sorted({t.hour * 60 + t.minute: p for t, p in sorted(PREIS_Q.items())}.items())
+        tag = sorted({t.hour * 60 + t.minute: p for t, p in sorted(bekannt.items())}.items())
 
     def f(t):
-        x = pg.get(int(t.timestamp()))
+        x = hb.get(int(t.timestamp()), pg.get(int(t.timestamp())))
         if x is not None:
             return x / 100.0
         m = t.hour * 60 + t.minute

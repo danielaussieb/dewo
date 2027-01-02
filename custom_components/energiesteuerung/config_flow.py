@@ -4171,7 +4171,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         ks = [k for k in dict.fromkeys(self._still)]
         if self._teil is not None or (not ks and not [q for q in self._offen() if not self._angabe_gefragt(q)]):
             return L
-        L.append('F\u00fcr alles andere nimmt die App \u00fcbliche Werte. \u00c4ndern kannst du sie jederzeit unter \u201eAngaben zum Haus\u201c und \u201eSensor austauschen\u201c.')
+        L.append('F\u00fcr alles andere nimmt die App \u00fcbliche Werte. Nach dem \u00dcbernehmen kannst du sie jederzeit \u00e4ndern, unter \u201eAngaben zum Haus\u201c und \u201eSensor austauschen\u201c.')
         return L
 
     async def async_step_helfer(self, user_input=None) -> ConfigFlowResult:
@@ -5122,7 +5122,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         kw_ = next((d.get('kennwerte') or {} for d in E['dinge'] if d.get('platz') == 'netz'), {})
         ohne_v = self._rekonf is None and not {'jahresverbrauch_kwh', 'grundlast_w'} & set(kw_)
         kurz = ['Deine Anlage ist eingetragen. Die App liest daf\u00fcr %d Werte aus Home Assistant.' % nr if self._rekonf is None else 'Deine Antworten sind gespeichert.']
-        kurz.append(' '.join((['Es fehlt noch: **%s**%s.' % (', '.join(fe_ if len(fe_) < 5 else fe_[:3]), '' if len(fe_) < 5 else ' und %d weitere Angaben, siehe Einzelheiten' % (len(fe_) - 3))] if fe_ else []) + (['Vorerst angenommen: **%s**. \u00c4ndern kannst du das unter \u201eAngaben zum Haus\u201c.' % ', '.join(an_)] if an_ else []) + (
+        kurz.append(' '.join((['Es fehlt noch: **%s**%s.' % (', '.join(fe_ if len(fe_) < 5 else fe_[:3]), '' if len(fe_) < 5 else ' und %d weitere Angaben, siehe Einzelheiten' % (len(fe_) - 3))] if fe_ else []) + (['Vorerst angenommen: **%s**. \u00c4ndern kannst du das nach dem \u00dcbernehmen unter \u201eAngaben zum Haus\u201c.' % ', '.join(an_)] if an_ else []) + (
             ['Ohne Messwert nicht im Plan: **%s**.' % ', '.join(weg_n)] if weg_n else []) + (
             ['%s gerade nichts, siehe Einzelheiten.' % ('Ein gew\u00e4hlter Wert liefert' if tot_ == 1 else '%d gew\u00e4hlte Werte liefern' % tot_)] if tot_ else []) + (
             ['Ohne deinen Stromverbrauch plant die App erst nach ein paar Tagen.'] if ohne_v else []) + (

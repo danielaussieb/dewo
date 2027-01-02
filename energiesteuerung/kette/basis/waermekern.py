@@ -221,6 +221,7 @@ def _schichten(oben, unten, mittel, bild=None):
 
 
 STILL_KWH = 4.   # kWh vorhergesagter Bedarf, ueber die er den Abfall des Puffers misst
+RUHT_SCHRITTE, RUHT_GROB_K, RUHT_GLEICH_K, RUHT_NACH_S = 4., 2., .05, 7200.   # FUEHLER_RUHT_V1 (02.01.2027, Gegenleser 78), siehe _ruht(); Rueckweg: RUHT_SCHRITTE = 1e9
 FEHL_EUR_H = 4.8   # was eine fehlende kWh Waerme kostet, mal den Stunden, die das Haus ueberbruecken darf (Regler): 0,80 EUR bei 6 h
 VORRAT_H, VORRAT_NACHT, VORRAT_EUR = .5, .25, .2   # Vorrat ueber der Untergrenze des Hauses: Stunden Bedarf, dazu ein Teil dessen, was es braucht, seit zuletzt jemand haette anzuenden koennen; Preis je kWh, um die eine Senke darunter reicht (einmal je Senke, ihr tiefster Stand)
 
@@ -376,6 +377,18 @@ def _abfall(m, E):
     tb = max(1., sum(E['wf_bedarf'][:24])); T = list((m.get('tage') or {}).values()); return (sum(x[0] for x in T) + ANFANG['bedarf'] / ANFANG['puffer'] * 2 * tb) / (sum(x[1] for x in T) + 2 * tb)
 
 
+def _ruht(m, E, t, P):
+    """FUEHLER_RUHT_V1 -> zeigt ein Pufferfuehler so lange dieselbe Zahl, dass ihn schon die Kaelte ringsum um RUHT_SCHRITTE seiner eigenen Schritte haette fallen lassen? Dann haengt er, und aus dem Puffer ist nichts zu
+    lernen: Waehrend alle hingen, fiel nichts, und der Sprung danach galt als Verbrauch einer Viertelstunde (Bedarf 1,26 auf 1,40). Haengt nur der untere warm, fehlt seine Waerme im Abfall, und Holz kaeme zu spaet.
+    Ein Fuehler im kalten Wasser unten steht zu Recht stundenlang: dort zieht die Umgebung kaum. Irrt sich die Rechnung (sehr dichter Speicher), lernt er nur langsamer. Ohne einzelne Fuehler gilt das Mittel.
+    Misst der Fuehler wieder, holt das Bild des Puffers ueber mehrere Laeufe auf: erst RUHT_NACH_S spaeter zaehlt der Abfall wieder (laenger nie, auch wenn die Uhr einmal vorging)."""
+    rk = P['puffer_kwh_je_k']; mi = P['holz_t_bezug_c'] + E['puffer_kwh'] / rk; R = m.get('ruht') or {}; h = (t - R.get('t', t)) / 3600; f = stehverlust(E, mi, rk) / rk * h if 0 < h <= 2 / 3 else 0.; N_ = {}
+    for x, c in E.get('puffer_fuehler') or ((0., mi),):
+        k = '%.2f' % x; c = float(c); a = R.get(k)   # [C, K, die er seither haette fallen muessen, sein kleinster Schritt K]
+        N_[k] = [c, 0., RUHT_GROB_K] if a is None else [a[0], a[1] + f * max(0., c - STEH_C), a[2]] if abs(c - a[0]) <= RUHT_GLEICH_K else [c, 0., min(a[2], max(.1, abs(c - a[0])))]
+    bis = t + RUHT_NACH_S if any(a[1] >= RUHT_SCHRITTE * a[2] for a in N_.values()) else min(float(R.get('bis', 0.)), t + RUHT_NACH_S); m['ruht'] = dict(N_, t=t, bis=bis); return t < bis
+
+
 def lernen(m, E, jetzt, P, quelle=None):
     """Ein Schritt je Planlauf. m = Merkblatt (dict fuer JSON, leer am Anfang) -> m.
 
@@ -383,6 +396,7 @@ def lernen(m, E, jetzt, P, quelle=None):
     Waerme zeigt, wie viel der Puffer je Grad wirklich fasst. Beides zusammen trennt Bedarf und Puffer. Der Boiler lernt seinen Verbrauch im Tagesmittel."""
     t = jetzt.timestamp(); pu, ww = E.get('puffer_kwh'), None if E.get('ww_ersatz') else E.get('ww_c'); v = m.get('letzt'); wp = bool(E.get('sg4') and E.get('verdichter')); q = int(t) // 3600
     if pu is None or (E.get('urlaub') or {}).get('bis_ts', 0) and float(E['urlaub']['bis_ts']) > t: m.pop('letzt', None); m.pop('ladung', None); return m   # im Urlaub gilt der Verbrauch nicht
+    if _ruht(m, E, t, P): m.pop('letzt', None); m.pop('ladung', None); m.pop('fenster', None); return m
     bed = next((float(b) for z, b in zip(E['wf_zeiten'], E['wf_bedarf']) if int(z.timestamp()) // 3600 == q and b is not None), None)
     sonne = max((x or 0. for R_ in (E.get('wf_solar_brutto') or E.get('wf_solar') or (),) for z, x in zip(E['wf_zeiten'], R_) if abs(z.timestamp() + 1800 - t) < 5400), default=0.)   # Solarwaerme der Stunde und ihrer Nachbarn, kW
     tage = m.setdefault('tage', {}); lad = m.setdefault('ladungen', [])

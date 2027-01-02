@@ -311,10 +311,19 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
         v = next((v for v in vorgaenge if v.get('sw') in sws and v.get('art') != 'test'), None)
         if z['zustand'] == 'ok' and v is not None and (v.get('folgt') is False or v.get('ok') is False) and jetzt - (sek(v.get('um')) or 0) < FOLGT_NICHT_S:
             z = dict(z, zustand='hinsehen', grund='Das Ger\u00e4t hat den letzten Befehl nicht \u00fcbernommen', tun=TUN['folgt'], sw=v.get('sw'))
-        haelt, gr = False, z['grund']
+        haelt, gr, wuerde = False, z['grund'], None
         if z['zustand'] == 'ok' and z['wort'] is None and any(x['sw'] == sws[0] and x['zustand'] == 'hand' and x['wort'] == 'Automatik aus' for x in L):   # TEILS_AUS_V1 (25.12.2026): Hausakku ausgeschaltet, sein Ladeziel nicht -- der gruene Haken allein sagte, es sei alles an
             z, gr = dict(z, wort='Automatik teils aus'), 'Ein Teil der Automatik ist von Hand ausgeschaltet, den Rest steuert die App weiter'
         a = AB.get(sws[0]) if sws else None
+        if z.get('nur') and a:   # NUR_GRUND_V1: auch wer nur zuschaut, liest, was die App taete und warum
+            w = str(a.get('wort') or '')
+            if p == 'hausakku':
+                wuerde = 'w\u00fcrde Strom aufheben' if (w.startswith('halten') or w.startswith('sperr')) and GT.spart(plan.get('gemeinsam'), 'hausakku') else None
+            else:
+                wuerde = 'w\u00fcrde gerade sperren' if w.startswith('gesperrt') else None
+            if gr is None and grund_text is not None:
+                gr = grund_text(a.get('grund'), sws[0])
+                gr = gr and 'Nach dem Plan: ' + str(gr)   # nichts davon ist geschehen
         if z['zustand'] in ('ok', 'hinsehen') and a:
             w = str(a.get('wort') or '')
             if p == 'hausakku':
@@ -363,7 +372,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
             z['wort'] = 'l\u00e4uft'
         elif z.get('nur'):   # NUR_ZEIGEN_V1: was sie jetzt taete
             f_ = next((f for f in F if f[0] <= jetzt < f[1]), None)
-            z['wort'] = z['wort'] or (WUERDE.get(f_[2], 'w\u00fcrde jetzt laden' if p in ('hausakku', 'zusatzakku', 'auto') else 'w\u00fcrde jetzt laufen') if f_ else None)
+            z['wort'] = z['wort'] or (WUERDE.get(f_[2], 'w\u00fcrde jetzt laden' if p in ('hausakku', 'zusatzakku', 'auto') else 'w\u00fcrde jetzt laufen') if f_ else wuerde)
         gg = [x for x in vorgaenge if x.get('sw') in sws and x.get('art') != 'test'][:LETZTE]
         vp = _vorplan(alt, VORPLAN_REIHE[p], 0.02, jetzt) if p in VORPLAN_REIHE and haupt else []
         hand = [x['sw'] for x in L if x['wort'] == 'Automatik aus']

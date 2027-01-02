@@ -78,7 +78,7 @@ def reihe_aus(domain: str, antworten: list[Any], waehrung: str) -> tuple[list[li
             if domain == 'tibber':
                 p = a.get('prices')
                 if isinstance(p, dict) and len(p) > 1:   # nie raten, welches Heim gemeint ist
-                    return [], None, 'Tibber: %d Heime -- bitte die Preis-Entity des Heims in der Einrichtung waehlen' % len(p)
+                    return [], None, 'Tibber: %d Heime -- bitte in der Einrichtung den Boersenpreis waehlen, den die App selbst holt' % len(p)
                 L = next(iter(p.values()), None) if isinstance(p, dict) and p else None
                 if not isinstance(L, list):
                     return [], None, 'Tibber: Antwort ohne prices'
@@ -90,7 +90,7 @@ def reihe_aus(domain: str, antworten: list[Any], waehrung: str) -> tuple[list[li
                 einheit = EINHEIT_KWH % waehrung
             elif domain in ('nordpool', 'green_planet_energy'):
                 if domain == 'nordpool' and len(a) > 1:   # mehrere Preiszonen im Eintrag: nie raten
-                    return [], None, 'Nord Pool: %d Preiszonen -- bitte die Preiszone in der Einrichtung waehlen' % len(a)
+                    return [], None, 'Nord Pool: %d Preiszonen -- bitte in der Einrichtung den Boersenpreis waehlen, den die App selbst holt' % len(a)
                 L = a.get('prices') if domain == 'green_planet_energy' else next(iter(a.values()), None) if a else None
                 if not isinstance(L, list):
                     return [], None, '%s: Antwort ohne Preisliste' % domain

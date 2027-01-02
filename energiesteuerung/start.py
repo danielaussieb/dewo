@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V86, 01.01.2027, App 0.76.0, Paket 78: Neuer Waermeplaner fuer Haeuser mit Holz und Puffer, deren Waermepumpe nie aus dem Netz laeuft (WAERMEPLANER_V1), Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1), Heizstab nicht vor dem Akku (AKKU_ZUERST_V1), haengende Fuehler (FUEHLER_STEHT_V1, WW_STEHT_V1), jede Angabe beim Geraet (BEIM_TEIL_V1), Waschtrockner ueber Miele einschalten (SMART_EIN_V1, aus); Plan V190, Anlage V56, Schwelle Integration 1.73.0. Davor APP_START_V85, 01.01.2027, App 0.75.0, Paket 77: Steckdose von Hand aus bleibt aus (STECKER_AUS_V1, HAND_ENDE_V2), Nachricht bei SmartStart (SMART_STEHT_V1), Fuehler, Zaehler und Holz (ALTER_QUELLEN_V1, TEILSUMME_V1, AUSFALL_REIHE_V1, FUEHLER_REGT_V1, ALTER_ECHT_V1, HOLZ_BRENNT_V1), Urlaub (URLAUB_WASSER_V1, URLAUB_STILL_V1, URLAUB_AUTO_V1), Monatsanfang (MONAT_JUNG_V1), Datenbank (STILLE_WERTE_V1), Einrichtung (MODUS_ERKANNT_V1, GEHAEUSE_V1, GRIFF_MINUS_V1, GRIFF_LADESTAND_V1, GRIFF_STEIL_V1, HK_EHRLICH_V1, WP_VORWAHL_V1, NETZLADEN_NIEMAND_V1, FROST_STROM_V1, RECHNER_AUS_V1), Waermepumpe ueber Home Assistant (EIGEN_MERK_V1, HAND_EIN_V1, LAUF_ANGABE_V1), Sperrschalter (SPERR_WARTET_V1), Kosten (NEUES_ZUERST_V1); Plan V189, Anlage V56, Schwelle Integration 1.72.0. Davor APP_START_V84, 31.12.2026, App 0.74.0, Paket 76: Neu gewaehlte Fuehler gelten in Puffer und Geraeteregeln (PUFFER_AUS_FUEHLERN_V1, SPERRE_FOLGT_V1), Rueckfrage bei verwechselten Messwerten, Namen statt Kennungen, fehlender Ort (FREMD_WORT_V1, NAME_STATT_KENNUNG_V1, ORT_STATUS_V1), Ersparnis bei springender Ladeanzeige und mit Autoladen nach evcc (HUB_SPRUNG_V1, MESS_STAND_V1, SONNE_TEILEN_V1), Meldung bei fremdem Verstellen (FREMD_GERAET_V1, EVCC_ZURUECK_V1), Anzeige ohne falsche Meldung (PV_SCHLAEFT_V1, ZAEHLER_TOT_V1, BAENDER_EINMAL_V1); Plan V188, Anlage V56, Schwelle Integration 1.71.0. Davor APP_START_V83, 31.12.2026, App 0.73.0, Paket 75: Pufferspeicher mit ein bis fuenf Fuehlern (PUFFER_BILD_V1), Messwerte der PV-Flaechen geprueft (AKKU_PRUEF_V1, MESS_SAGEN_V1), fehlende Angaben genannt (WOZU_V1); Plan V187, Anlage V56, Schwelle Integration 1.70.0. Davor APP_START_V82, 31.12.2026, App 0.72.0, Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0. Davor APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V87, 02.01.2027, App 0.77.0, Paket 79: Eine Zeit fuers Holz (HOLZ_EINE_ZEIT_V1, PM_HOLZ_OFFEN_V1, SOLAR_BIS_FEHLT_V1), Warmwasser bei stillem Fuehler (FUEHLER_STILL_V1), zweite Quelle fuer den Boersenpreis (ZWEITE_QUELLE_V1, HAUSPREIS_WEG_V1), haengender Pufferfuehler (FUEHLER_RUHT_V1), Korrektur der Solarprognose passt zur Prognose des Plans (FAKTOR_PASST_V1), Autos im Modus smart zaehlen beim spaeten Laden (SPAET_SMART_V1), Schalt-Test bei Klimageraeten (TEST_HEIZT_V1, TEST_FEST_V1, TEST_SATT_V1), Watchdog von selbst an (WATCHDOG_V1), Nur zeigen mit Grund (NUR_GRUND_V1, NUR_ZEIGEN_TEXT_V1), Rueckfrage zum Duschwasser (NIE_WASSER_V1), fehlendes Handy (HANDY_FEHLT_V1), Boersenpreis vor festem Preis (PREIS_BOERSE_RAT_V1); Plan V191, Anlage V56, Schwelle Integration 1.74.0. Davor APP_START_V86, 01.01.2027, App 0.76.0, Paket 78: Neuer Waermeplaner fuer Haeuser mit Holz und Puffer, deren Waermepumpe nie aus dem Netz laeuft (WAERMEPLANER_V1), Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1), Heizstab nicht vor dem Akku (AKKU_ZUERST_V1), haengende Fuehler (FUEHLER_STEHT_V1, WW_STEHT_V1), jede Angabe beim Geraet (BEIM_TEIL_V1), Waschtrockner ueber Miele einschalten (SMART_EIN_V1, aus); Plan V190, Anlage V56, Schwelle Integration 1.73.0. Davor APP_START_V85, 01.01.2027, App 0.75.0, Paket 77: Steckdose von Hand aus bleibt aus (STECKER_AUS_V1, HAND_ENDE_V2), Nachricht bei SmartStart (SMART_STEHT_V1), Fuehler, Zaehler und Holz (ALTER_QUELLEN_V1, TEILSUMME_V1, AUSFALL_REIHE_V1, FUEHLER_REGT_V1, ALTER_ECHT_V1, HOLZ_BRENNT_V1), Urlaub (URLAUB_WASSER_V1, URLAUB_STILL_V1, URLAUB_AUTO_V1), Monatsanfang (MONAT_JUNG_V1), Datenbank (STILLE_WERTE_V1), Einrichtung (MODUS_ERKANNT_V1, GEHAEUSE_V1, GRIFF_MINUS_V1, GRIFF_LADESTAND_V1, GRIFF_STEIL_V1, HK_EHRLICH_V1, WP_VORWAHL_V1, NETZLADEN_NIEMAND_V1, FROST_STROM_V1, RECHNER_AUS_V1), Waermepumpe ueber Home Assistant (EIGEN_MERK_V1, HAND_EIN_V1, LAUF_ANGABE_V1), Sperrschalter (SPERR_WARTET_V1), Kosten (NEUES_ZUERST_V1); Plan V189, Anlage V56, Schwelle Integration 1.72.0. Davor APP_START_V84, 31.12.2026, App 0.74.0, Paket 76: Neu gewaehlte Fuehler gelten in Puffer und Geraeteregeln (PUFFER_AUS_FUEHLERN_V1, SPERRE_FOLGT_V1), Rueckfrage bei verwechselten Messwerten, Namen statt Kennungen, fehlender Ort (FREMD_WORT_V1, NAME_STATT_KENNUNG_V1, ORT_STATUS_V1), Ersparnis bei springender Ladeanzeige und mit Autoladen nach evcc (HUB_SPRUNG_V1, MESS_STAND_V1, SONNE_TEILEN_V1), Meldung bei fremdem Verstellen (FREMD_GERAET_V1, EVCC_ZURUECK_V1), Anzeige ohne falsche Meldung (PV_SCHLAEFT_V1, ZAEHLER_TOT_V1, BAENDER_EINMAL_V1); Plan V188, Anlage V56, Schwelle Integration 1.71.0. Davor APP_START_V83, 31.12.2026, App 0.73.0, Paket 75: Pufferspeicher mit ein bis fuenf Fuehlern (PUFFER_BILD_V1), Messwerte der PV-Flaechen geprueft (AKKU_PRUEF_V1, MESS_SAGEN_V1), fehlende Angaben genannt (WOZU_V1); Plan V187, Anlage V56, Schwelle Integration 1.70.0. Davor APP_START_V82, 31.12.2026, App 0.72.0, Paket 73: Holz (HOLZ_ZWEI_V1, BRENNDAUER_V1), Zusatzakku laedt zu Ende (AUF_SONNE_WARTEN_V1), Kalender (ZEITFELD_V1), Ladeplan auf der Autokachel (LADEZIEL_V1), haette gespart bleibt stehen (HAETTE_BLEIBT_V1), an und eingerichtet getrennt (AN_AUS_V1), zwei Programme an einem Geraet (ZWEI_KLAR_V1); Plan V186, Anlage V56, Schwelle Integration 1.69.0. Davor APP_START_V81, 31.12.2026, App 0.71.0, Paket 72: Einrichtung vollstaendig geprueft (GRIFF_BESTAND_V1, EIN_DACH_V1, PREIS_JETZT_V1, THERMOSTAT_SPERRE_V1), Ausfaelle (KERN_FREI_V1, FADEN_LEBT_V1, WERT_WAR_DA_V1, FUEHLER_ECHT_V1, WAERME_WEG_V1), Schalt-Test nennt den Verursacher (WER_WAR_ES_V1, ABSAGE_KLAR_V1), Klammern (SICHER_KLAMMER_V1), Farben (FARBEN_V1), Ladeplan (LADEPLAN_VOLL_V1), Warmwasser in den Kosten (WASSER_GESTELLT_V1); Plan V185, Anlage V56, Schwelle Integration 1.68.0. Davor APP_START_V80, 30.12.2026, App 0.70.0, Paket 71: Ersteinrichtung am Stueck (APP_HOLEN_V1, HINFUEHREN_V2, EIN_WEG_V2, ZURUECK_NACH_FEHLER_V1, EIN_AUFTRAG_V1), klare Fragen zu Waermepumpe und Hausakku (GRIFF_EINDEUTIG_V1), Zusatzakku guenstig nachladen (ZUSATZ_FUELLEN_V1, NACHLADEN_GRENZEN_V1), Anlernen Schritt fuer Schritt (ANLERNEN_V2); Plan V184, Anlage V56, Schwelle Integration 1. Fruehere Fassungen und was sie einfuehrten: ein/claude/geschichte/start.md).
 
 Die App traegt den Motor (motor/, basis/) als DIESELBEN Dateien wie der Rechner, auf dem er bisher laeuft (eine Wahrheit). Dieses Skript
 passt nur die Umgebung an, nie den Motor:
@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V86'   # V86 Paket 78: Neuer Waermeplaner fuer Haeuser mit Holz und Puffer, deren Waermepumpe nie aus dem Netz laeuft (WAERMEPLANER_V1), Reserve mit der gemessenen Sonne (SONNE_JETZT_V1), Akku nachts fuer den Haushalt (AKKU_FUER_HAUS_V1), Grenze des Heizstabs aus dem Geraet (HEIZSTAB_GRENZE_V1), Heizstab nicht vor dem Akku (AKKU_ZUERST_V1), haengende Fuehler (FUEHLER_STEHT_V1, WW_STEHT_V1), jede Angabe beim Geraet (BEIM_TEIL_V1), Waschtrockner ueber Miele einschalten (SMART_EIN_V1, aus); Plan V190, Anlage V56, Schwelle Integration 1.73.0 (App 0.76.0); aeltere Fassungen: ein/claude/geschichte/start.md
+VERSION = 'APP_START_V87'   # V87 Paket 79: Eine Zeit fuers Holz (HOLZ_EINE_ZEIT_V1, PM_HOLZ_OFFEN_V1, SOLAR_BIS_FEHLT_V1), Warmwasser bei stillem Fuehler (FUEHLER_STILL_V1), zweite Quelle fuer den Boersenpreis (ZWEITE_QUELLE_V1, HAUSPREIS_WEG_V1), haengender Pufferfuehler (FUEHLER_RUHT_V1), Korrektur der Solarprognose passt zur Prognose des Plans (FAKTOR_PASST_V1), Autos im Modus smart zaehlen beim spaeten Laden (SPAET_SMART_V1), Schalt-Test bei Klimageraeten (TEST_HEIZT_V1, TEST_FEST_V1, TEST_SATT_V1), Watchdog von selbst an (WATCHDOG_V1), Nur zeigen mit Grund (NUR_GRUND_V1, NUR_ZEIGEN_TEXT_V1), Rueckfrage zum Duschwasser (NIE_WASSER_V1), fehlendes Handy (HANDY_FEHLT_V1), Boersenpreis vor festem Preis (PREIS_BOERSE_RAT_V1); Plan V191, Anlage V56, Schwelle Integration 1.74.0 (App 0.77.0); aeltere Fassungen: ein/claude/geschichte/start.md
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1070,6 +1070,27 @@ def optionen_aufraeumen(tk):
         log('OPTIONEN nicht aufgeraeumt: %s' % type(x).__name__)
 
 
+WATCHDOG_MERKER = 'watchdog_gesetzt'
+
+
+def watchdog_an(tk):
+    """WATCHDOG_V1: Home Assistant startet eine abgestuerzte App nur mit dem Schalter "Watchdog", und der steht nach dem Installieren auf aus. Die App schaltet ihn
+    genau einmal ein; wer ihn danach ausschaltet, behaelt das. Wirft nie."""
+    m = os.path.join(DATA, WATCHDOG_MERKER)
+    if not tk or os.path.exists(m):
+        return
+    try:
+        _c, d = http_json(SUP + '/addons/self/info', tk=tk)
+        an = d['data']['watchdog']
+        if an is not True:
+            code, _d = http_json(SUP + '/addons/self/options', {'watchdog': True}, tk)
+            log('WATCHDOG eingeschaltet -> HTTP %s' % code)
+        with open(m, 'w') as f:
+            f.write('1')
+    except Exception as x:   # noqa: BLE001 -- beim naechsten Start noch einmal
+        log('WATCHDOG nicht eingeschaltet: %s' % type(x).__name__)
+
+
 HINFUEHREN = True   # HINFUEHREN_V1 (Betreiber 20.12.: Reihenfolge App/Integration egal, die App fuehrt hin): laeuft die Integration nicht, legt die App in HA
 # EINE Meldung mit dem Link zur Integration (HACS) an und nimmt sie weg, sobald sie laeuft. Nur mit Option discovery an (aus: in HA aendert sich nichts);
 # nur wenn HA sicher antwortet (/api/config ohne energiesteuerung) -- im Zweifel nichts. Rueckweg: HINFUEHREN = False.
@@ -2039,8 +2060,11 @@ def pv_schnee_lauf(st, pfad, kennwerte, wetter, akku, hole, lege, jetzt, tz):
 
 PV_FAKTOR_APP = True   # PV_FAKTOR_APP_V1 (22.12.2026, BAU_2026-12-70_PREIS_PV): fehlt am Standort die HA-Vorlage pv.faktor_7t (anlage.json ohne_vorlage), fuehrt die App den
                        # 7-Tage-Faktor der PV-Prognose selbst (basis/pv_faktor.py) und legt ihn als Overlay sensor.pv_faktor_7_tage ins Lesetor; der Verteiler liest ihn wie am
-                       # Referenzstandort. Dort lebt die Vorlage: kein Aufruf. Stand: DATA/pv_faktor.json.
-                       # Rueckweg: sed -i 's/^PV_FAKTOR_APP = True/PV_FAKTOR_APP = False/' start.py (das Overlay verfaellt nach PV_FAKTOR_VERFALL_S)
+                       # Referenzstandort. Dort lebt die Vorlage; sie gilt nur fuer ihre eigene Prognose (FAKTOR_PASST_V1). Stand: DATA/pv_faktor.json.
+                       # Rueckweg: sed -i 's/^PV_FAKTOR_APP = True/PV_FAKTOR_APP = False/' start.py (nur wo die Vorlage fehlt; sonst FAKTOR_PASST)
+FAKTOR_PASST = True   # FAKTOR_PASST_V1 (02.01.2027, BAU_2026-12-108): die Vorlage misst an ihrer eigenen Prognose. Waehlt der Standort eine andere Kurve (Rolle pv.prognose_kurve, zum Beispiel
+                      # die der App), gehoert ihr Faktor nicht zu dieser: am Referenzstandort kuerzte er sie eine Woche lang auf 0,66 statt 0,83. Dann fuehrt die App den Faktor selbst.
+                      # Rueckweg: sed -i 's/^FAKTOR_PASST = True/FAKTOR_PASST = False/' start.py (beim Start raeumt faktor_ablage_weg die eigene Ablage, dann gilt wieder die Vorlage)
 PV_FAKTOR_TAKT_S = 300      # wie die Vorlage (alle 5 min ein frischer Stand)
 PV_FAKTOR_VERFALL_S = 3600
 PV_SCHATTEN_APP = True   # PV_SCHATTEN_V1 (25.12.2026, Nutzer 11:01): aus denselben Tagen lernt die App, zu welcher Stunde ein Schatten auf den Modulen liegt (basis/pv_schatten.py), und legt
@@ -2058,6 +2082,11 @@ def pv_faktor_standort(ad):
         from basis import anlage as a_, pv_faktor as pf_
         a_.neu_laden()
         vorlage_ = 'pv.faktor_7t' not in a_.ohne_vorlage()
+        if vorlage_ and FAKTOR_PASST:
+            try:
+                vorlage_ = not a_.ent('pv.prognose_kurve')
+            except Exception:   # noqa: BLE001   keine Kurve gewaehlt: der Plan rechnet mit der Prognose, an der die Vorlage misst
+                pass
         if (vorlage_ and not PV_SCHATTEN_APP) or not a_.hat_platz('pv'):
             return None
         with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as fh:
@@ -2071,6 +2100,21 @@ def pv_faktor_standort(ad):
         return so_
     except Exception:   # noqa: BLE001
         return None
+
+
+def faktor_ablage_weg(ad, ablage):
+    """FAKTOR_PASST_V1: gilt (wieder) die Vorlage in Home Assistant, geht der eigene Faktor aus der Ablage, bevor das Lesetor startet: eine verfallene Ablage verdeckt den echten
+    Zustand sonst fuer immer als unavailable, und der Plan rechnete mit der vollen Prognose. -> True, wenn eine da war. Wirft nie."""
+    try:
+        if (pv_faktor_standort(ad) or {}).get('vorlage'):
+            from basis import pv_faktor as pf_
+            p_ = os.path.join(ablage, pf_.EID + '.json')
+            if os.path.lexists(p_):
+                os.remove(p_)
+                return True
+    except (OSError, ImportError):
+        pass
+    return False
 
 
 def pv_schatten_lauf(stand, pfad, lege, jetzt, tz, out):
@@ -2198,9 +2242,22 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
                     os.replace(pfad + '.neu', pfad)
                 except OSError as x_:   # Platte voll: die Vorhersage von jetzt gilt trotzdem
                     out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
-        zh_ = hole_zustand(eid); zo_ = pp_.zonen(zh_)   # ZONEN_V1: Preis nach Uhrzeit, z. B. zeitvariables Netzentgelt
+        try:
+            zh_, weg_ = hole_zustand(eid), None
+        except Exception as x_:   # noqa: BLE001
+            zh_, weg_ = None, x_
+        zo_ = pp_.zonen(zh_)   # ZONEN_V1: Preis nach Uhrzeit, z. B. zeitvariables Netzentgelt
         E_ = pp_.echte(zh_, jetzt, tz)   # zuerst der Preis des Hauses: ohne ihn wird nicht geholt
-        grund_, land_ = None if E_ else 'Dein Strompreis ist gerade nicht lesbar', None
+        H_ = E_   # HAUSPREIS_WEG_V1 (02.01.2027): schweigt die Preisquelle des Hauses, gelten ihre letzten Preise und ihre Umrechnung weiter; dahinter steht der Boersenpreis, umgerechnet
+        if E_:
+            neu_['haus'] = {'eid': eid, 'zonen': zo_, 'preise': [[s_, w_] for s_, w_ in sorted(E_.items())]}
+        else:
+            h_ = pp_.haus_gemerkt(neu_.get('haus'), eid, jetzt) if neu_.get('umrechnung') else None
+            if h_:
+                H_, zo_ = h_
+            elif weg_ is not None:
+                raise weg_
+        grund_, land_ = None if H_ else 'Dein Strompreis ist gerade nicht lesbar', None
         try:
             land_ = hole_land()
             neu_['zone'] = pp_.zone(land_)
@@ -2245,7 +2302,7 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
                 grund_ = pp_.NICHT_GENAU
             else:
                 ab_ = datetime.datetime.fromisoformat(neu_['abruf']).timestamp()
-                Eo_ = pp_.mit_zonen(E_, zo_, tz, -1)
+                Eo_ = pp_.mit_zonen(H_, zo_, tz, -1)
                 u_ = pp_.umrechnen(R_, Eo_, ab_, neu_.get('umrechnung'))
                 if 'grund' in u_:
                     grund_ = u_['grund']
@@ -2258,7 +2315,7 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
         neu_['vergleich'] = pp_.nachziehen(neu_.get('vergleich'), kenn_, E_, V_, tz, datetime.datetime.fromisoformat(neu_['abruf']).timestamp() if V_ else None)
         merke()
         ur_ = pp_.urteil(neu_['vergleich'])
-        z_ = pp_.zustand(V_, u_, ur_, neu_.get('abruf'), jetzt, tz, grund_)
+        z_ = pp_.zustand(V_, u_, ur_, neu_.get('abruf'), jetzt, tz, grund_, None if E_ else H_)
         out.update(gilt=z_['state'] == 'gilt', grund=z_['attributes']['grund'], vergleich=ur_, abruf=neu_.get('abruf'))
         st_ = lege(pp_.EID, z_)
         if st_ in (200, 201):
@@ -2272,7 +2329,7 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
 
 BOERSENPREIS_APP = True   # BOERSENPREIS_APP_V1 (22.12.2026, BAU_2026-12-70_PREIS_PV): nennt die Normierung des Standorts sensor.es_boersenpreis als Quelle (dynamischer
                           # Tarif ohne Preisquelle in Home Assistant), holt die App den Boersenpreis von Energy-Charts (basis/boersenpreis.py) und legt ihn als
-                          # Overlay ins Lesetor. Ohne diese Normierung: kein Abruf (Referenzstandort zeichengleich).
+                          # Overlay ins Lesetor; faellt er dort aus, vom EPEX Predictor (ZWEITE_QUELLE_V1). Ohne diese Normierung: kein Abruf (Referenzstandort zeichengleich).
                           # Rueckweg: sed -i 's/^BOERSENPREIS_APP = True/BOERSENPREIS_APP = False/' start.py
 BOERSENPREIS_TAKT_S = 3600        # Preise stehen einen Tag vorher fest: steht morgen schon da, wird bis Mitternacht nur neu gelegt, nicht geholt
 BOERSENPREIS_NOCHMAL_S = 600      # nach einem Fehlschlag (Energy-Charts erlaubt 2 Abfragen je Minute)
@@ -2307,17 +2364,18 @@ def boersenpreis_lauf(normierung, alt, hole_land, hole, lege, jetzt, tz):
         from basis import boersenpreis as bp_
         if not bp_.gewollt(normierung):
             return out
-        if not (alt and bp_.deckt_morgen(alt['R'], jetzt, tz) and bp_.deckt_rest(alt['R'], jetzt, tz)):
+        if not (alt and not alt.get('ersatz') and bp_.deckt_morgen(alt.get('R'), jetzt, tz) and bp_.deckt_rest(alt.get('R'), jetzt, tz)):
             try:
                 g_ = bp_.land_fehler(hole_land())
                 if g_:
                     out['gruende'].append(g_)
                     return out
-                alt = {'R': bp_.dazu((alt or {}).get('R'), bp_.reihe(hole(bp_.url(jetzt, tz))), jetzt, tz), 'abruf': jetzt.astimezone(tz).isoformat(timespec='seconds')}
-                out['speicher'], out['geholt'] = alt, True
+                alt, g_, out['geholt'] = bp_.holen(alt, hole, jetzt, tz)   # ZWEITE_QUELLE_V1: faellt Energy-Charts aus, dieselben Preise vom EPEX Predictor
+                out['speicher'] = alt
+                out['gruende'] += g_
             except Exception as x_:   # noqa: BLE001
                 out['gruende'].append(('%s: %s' % (type(x_).__name__, x_))[:120])
-        z = bp_.zustand((alt or {}).get('R'), jetzt, tz, (alt or {}).get('abruf'))
+        z = bp_.zustand((alt or {}).get('R'), jetzt, tz, (alt or {}).get('abruf'), (alt or {}).get('ersatz'))
         if z['state'] == 'unavailable':
             out['gruende'].append(str(z['attributes'].get('grund'))[:120])
             return out
@@ -4843,6 +4901,8 @@ class Schatten:
     # ---- Lesetor
     def tor_starten(self):
         os.makedirs(LT_ABLAGE, exist_ok=True)
+        if PV_FAKTOR_APP and faktor_ablage_weg(os.path.join(DATA, 'anlage'), LT_ABLAGE):
+            log('PV_FAKTOR: es gilt wieder die Vorlage in Home Assistant, eigener Faktor entfernt')
         env = {'LESETOR_TOKEN': self.tk, 'PATH': pfad_ohne_influx(), 'HOME': os.path.join(DATA, 'lesetor'), 'PYTHONDONTWRITEBYTECODE': '1', 'LANG': 'C.UTF-8'}
         if self.tz:
             env['TZ'] = self.tz
@@ -7847,8 +7907,8 @@ class Schatten:
                 return json.loads(r.read(1048576).decode('utf-8') or 'null').get('country')
 
         def hole(u):
-            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'energiesteuerung'}), timeout=10) as r:
-                return json.loads(r.read(4194304).decode('utf-8'))
+            from basis import boersenpreis as bp_
+            return bp_.abrufen(u, 10.0)
 
         def lege(eid, koerper):
             rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), data=json.dumps(koerper).encode('utf-8'), method='POST',
@@ -9482,6 +9542,7 @@ def dienst():
             return
         log('Motor lebt (%s)' % version)
         optionen_aufraeumen(tk)   # OPTIONEN_AUFGERAEUMT_V1
+        watchdog_an(tk)   # WATCHDOG_V1
         if o.get('discovery', True) is False:   # DISCOVERY_OPTION_V1
             log('DISCOVERY aus (Option discovery: false) -- die App meldet sich nicht bei der Integration, in Home Assistant aendert sich nichts')
         else:

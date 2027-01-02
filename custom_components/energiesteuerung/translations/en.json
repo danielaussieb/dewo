@@ -632,6 +632,10 @@
         "title": "Heat pump: allow power from the grid?",
         "description": "Until now the heat pump never takes power from the grid, only own power from PV and battery.\n\nNew: **{neu}**\n\n{erklaerung}\n\nThis means: from now on the heat pump can buy power from the grid, also at night and without sun. You can go back at any time here with \u201cNever\u201d."
       },
+      "ziele_nie_wasser": {
+        "title": "Heat pump: really never use grid power?",
+        "description": "In your home only the heat pump makes the hot water.\n\nWith \u201cNever\u201d it only runs on your own power from PV and battery. On days with little sun that is often not enough: **then the shower stays cold.**\n\nIf you just want to buy little grid power, leave the box unticked and choose one of the other answers under goals."
+      },
       "ziele_nie": {
         "title": "Heat pump: really never use grid power?",
         "description": "In your home nothing but the heat pump heats the whole house.\n\nWith \u201cNever\u201d it only runs on your own power from PV and battery. On dull winter days that is usually not enough: **the house will get cold, and there may be no hot water.**\n\nIf you just want to buy little grid power, leave the box unticked and choose one of the other answers under goals."

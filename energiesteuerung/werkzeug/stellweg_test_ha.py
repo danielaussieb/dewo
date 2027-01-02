@@ -113,6 +113,7 @@ TROTZ_WP = 'Die W\u00e4rmepumpe l\u00e4uft f\u00fcr diesen einen Test auch mit S
 ECHT_VOLL_PCT = 95.0
 WER_VERSUCHE = 4         # WER_WAR_ES_V1: so oft fragt der Test das Logbuch, je 3 s Abstand (Home Assistant schreibt es alle 5 s)
 ECHT_SPERRE_S = 300.0    # so oft verlaengert ein langer Lauf die Test-Sperre (sie gilt hoechstens 15 min: stirbt der Test, stellt der Treiber bald wieder)
+OFFEN_FEST = ('Der Befehl ist angekommen. Das Ger\u00e4t meldet aber durchgehend \u201eheizt\u201c, und kein Sensor misst seinen Strom: Hast du geh\u00f6rt oder gesehen, dass es aufgeh\u00f6rt hat, ist alles gut.')   # TEST_FEST_V1
 OFFEN_MESSUNG = ('Das Ger\u00e4t meldet, dass es geschaltet hat. Ob es wirklich lief, misst hier kein Sensor: Hast du es geh\u00f6rt oder gesehen, ist alles gut.')
 OFFEN_FREIGABE = ('Sperren und Freigeben kommen an. Der Heizstab hat gerade nicht geheizt: Ob er beim Sperren wirklich ausgeht, zeigt sich erst, wenn er heizt.')   # FREIGABE_TEST_V1
 OFFEN_FREIGABE_BLIND = 'Sperren und Freigeben kommen an. Ob der Heizstab beim Sperren wirklich ausgeht, misst hier kein Sensor.'
@@ -156,6 +157,16 @@ def say(s=''):
         sys.stdout.flush()
     except OSError:   # die Platte ist voll: das Protokoll darf das Zurueckstellen nicht verhindern
         pass
+
+
+SATT = (('heizstab', 'Vielleicht ist das Wasser gerade warm genug'), ('entfeucht', 'Vielleicht ist die Luft gerade trocken genug'))
+
+
+def satt_satz(g):
+    """TEST_SATT_V1: ein Geraet mit eigenem Regler (Wasser warm, Luft trocken) laeuft trotz Freigabe nicht an -- der Satz sagt das dazu. Rein, wirft nie."""
+    v = '%s %s' % ((g or {}).get('profil'), (g or {}).get('vorlage'))
+    t = next((t_ for w_, t_ in SATT if w_ in v), None)
+    return '' if t is None else '. ' + t + ', dann sp\u00e4ter noch einmal testen'
 
 
 class KeinTest(Exception):
@@ -474,6 +485,8 @@ class EchtTeil(object):
         G, F = wh.griffe_thermostat(g)
         if F or soll is None:
             raise KeinTest('Thermostat: %s' % ('; '.join(F) or 'ohne Soll-Temperatur'))
+        if (W.get(eid) or {}).get('state') in ('cool', 'dry', 'fan_only') or W[eid].get('state') != 'heat' and A.get('hvac_action') in ('cooling', 'drying', 'fan'):   # TEST_HEIZT_V1: gestellt wird nur das Heizen; ein kuehlendes Geraet hielte fuer den Test nur an
+            raise KeinTest('steht auf %s' % W[eid]['state'], 'Das Ger\u00e4t steht gerade nicht auf Heizen. Der Test geht, sobald du es auf Heizen stellst')
         heizt = lambda: str(((_WerteJetzt(self.ha).get(eid) or {}).get('attributes') or {}).get('hvac_action'))
         kennt = A.get('hvac_action') is not None
         if heizt() == 'heating' if kennt else p is not None and p >= max(ECHT_MIN_W, 0.2 * (nenn or 0.0)):   # THERMO_HEIZT_V1: ohne hvac_action sagt es der Strom
@@ -482,6 +495,7 @@ class EchtTeil(object):
             if z > soll - 1e-6:   # SOLL_GRENZE_V1: tiefer geht es nicht, derselbe Wert zeigt nichts
                 raise KeinTest('heizt und steht schon auf dem Minimum %s' % lo, 'Das Thermostat heizt gerade und steht schon auf seiner kleinsten Temperatur (%s Grad). Der Test geht, sobald der Raum warm genug ist' % sa.wert_text(soll))
             lauf([(eid, z)], False, warte_s=ECHT_THERMO_S, folgt=(lambda: heizt() != 'heating') if kennt else None, frei_zurueck=True)
+            ls['laeufe'][-1]['meldet_fest'] = kennt and not (g.get('leistung') or {}).get('messung')   # TEST_FEST_V1
             ls['was'] = '%s heizt gerade: Die Temperatur geht kurz auf %s Grad herunter und dann zur\u00fcck.' % (ls['name'], sa.wert_text(z))
             return
         z = max(soll + (te._zahl((g.get('waerme') or {}).get('plus_k')) or 1.0), (raum if raum is not None else soll) + 2.0)
@@ -814,12 +828,15 @@ class EchtTeil(object):
                 zahl = '' if p0 is None or self._p is None else ' (%d W, vorher %d W)' % (round(self._p), round(p0))
                 if gut:
                     schritt(nr + 'b', 'folgt nach %.0f s%s' % (self.uhr() - t0, zahl), True, ('Es l\u00e4uft wirklich' if an else 'Es ist wirklich aus') + zahl)
+                elif L.get('meldet_fest'):   # TEST_FEST_V1: manche Klimageraete melden "heizt", sobald Heizen gewaehlt ist; der Befehl ist zurueckgelesen, mehr ist ohne Strommesser nicht zu sehen
+                    schritt(nr + 'b', 'meldet weiter heating, niemand misst', None, 'Der Befehl ist angekommen. Ob es wirklich aufh\u00f6rt zu heizen, misst hier kein Sensor')
+                    E['ohne_messung'], E['offen'] = True, OFFEN_FEST
                 elif frei:
                     schritt(nr + 'b', 'am Stecker keine Aufnahme%s' % zahl, None, 'Der Strom ist an, die Maschine zieht gerade keinen')
                     E['ohne_messung'] = True
                 else:
                     merke(None)   # gemessen: es hat gar nicht umgeschaltet, da haelt kein Schutz
-                    schritt(nr + 'b', 'folgt nicht nach %.0f s%s' % (self.uhr() - t0, zahl), False, ('Der Befehl kommt an, aber das Ger\u00e4t l\u00e4uft nicht an' if an else 'Der Befehl kommt an, aber das Ger\u00e4t geht nicht aus') + zahl)
+                    schritt(nr + 'b', 'folgt nicht nach %.0f s%s' % (self.uhr() - t0, zahl), False, ('Der Befehl kommt an, aber das Ger\u00e4t l\u00e4uft nicht an' + zahl + satt_satz(g) if an else 'Der Befehl kommt an, aber das Ger\u00e4t geht nicht aus' + zahl))
                     raise Abbruch('%s: das Geraet folgt nicht' % nr)
             else:
                 schritt(nr + 'b', 'keine Messung', None, ('Er darf heizen, wann es passt' if an else 'Er heizt gerade nicht, am Sperren ist nichts zu messen' if E['misst'] else 'Ob er ausgeht, misst hier kein Sensor') if E.get('frei_g') else 'Ob es folgt, misst hier kein Sensor')

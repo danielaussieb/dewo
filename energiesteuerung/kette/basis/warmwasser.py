@@ -52,6 +52,7 @@ LERN_TAG_H = 20.0          # so viele Stunden muss ein Tag gesehen sein
 LERN_KLEMME = (0.25, 4.0)  # gegen die Schaetzung aus den Personen
 RUHIG_H = 8.0              # FUEHLER_RUHIG_V1: so lange gilt der letzte Wert eines Fuehlers, der nur bei einer Aenderung meldet, solange das Wasser damit klar warm ist
 RUHIG_K = 8.0              # FUEHLER_RUHIG_V1: klar warm heisst so weit ueber der Untergrenze
+STILL_ZAPF = 2.0           # FUEHLER_STILL_V1: naeher an der Untergrenze so lange, wie das Wasser auch beim Doppelten des ueblichen Verbrauchs noch warm genug waere, hoechstens RUHIG_H. Rueckweg: 0.0 (dann nur klar warm)
 RUHIG_HEIZT_H = 1.0        # FUEHLER_RUHIG_V1: so lange darf geheizt werden, ohne dass er sich ruehrt; danach gilt er als ausgefallen
 # FUEHLER_REGT_V1 (Paket 77, 01.01.2027): seit das Lesetor die echte Zeit der letzten Meldung kennt (ALTER_ECHT_V1), sagt sie allein nichts mehr: ein haengender Fuehler wird weiter gemeldet.
 # Darum zaehlt daneben, seit wann sein Wert steht und wie lange seitdem geheizt wurde. Rueckweg: sed -i 's/^REGT = True/REGT = False/' basis/warmwasser.py
@@ -150,7 +151,7 @@ def einsetzen(d, Z):
     if h is None:
         raise ValueError('keine Wunschtemperatur')
     e = d['eigen_c'] if d['eigen_c'] is not None else h - 5.0
-    return dict(d, hoch_c=max(h, e), eigen_c=min(e, h))
+    return dict(d, hoch_c=max(h, e), eigen_c=min(e, h), ruhe_c=e)
 
 
 def eigener_zaehler(d, L):
@@ -178,14 +179,29 @@ def ruhig_ab(eigen_c, eigen_k):
     return untergrenze(eigen_c, eigen_k) + RUHIG_K
 
 
+def still_h(d, v, seit, tag=None):
+    """FUEHLER_STILL_V1 (01.01.2027, Echtfall zweites Haus: bei 51 Grad sprang die Waermepumpe nachts dreimal an, jedes Mal genau 3 h 15 min nach der letzten Meldung) -> so viele Stunden ab seit (mit Zone) liegt
+    das Wasser auch ohne neue Meldung sicher ueber der Untergrenze. Ein Speicher ruht nachts viele Stunden auf demselben ganzen Grad. tag: kWh am Tag (None: geschaetzt). Eine Regel fuer Plan und Treiber. Rein."""
+    if STILL_ZAPF <= 0.0 or seit is None:
+        return 0.0
+    unten = untergrenze(max(d['eigen_c'], d.get('ruhe_c') or 0.0) if d.get('ruht') else d['eigen_c'], d['eigen_k']); tag = d['personen'] * KWH_PERSON if tag is None else max(0.0, tag); s, n = sum(ZAPF), 0
+    while n < RUHIG_H * 4.0:
+        v -= (STILL_ZAPF * tag * ZAPF[(seit + dt.timedelta(minutes=15 * n)).hour] / s + d['ua'] * (v - RAUM_C)) * 0.25 / d['c_k']
+        if v <= unten:
+            break
+        n += 1
+    return n / 4.0
+
+
 def regt_h(d):
     """FUEHLER_REGT_V1: nach so vielen Stunden mit voller Leistung muss sich der Wert geruehrt haben. Eine Regel fuer Plan und Treiber. d: lesen()"""
     return min(max(REGT_HEIZT_H, d['c_k'] * REGT_HUB_K / (d['kw'] * d['cop'])), REGT_HOECHST_H)
 
 
-def gilt_noch(v, wert_h, melde_h, heiz_h, ruhig, regt=REGT_HEIZT_H):
+def gilt_noch(v, wert_h, melde_h, heiz_h, ruhig, regt=REGT_HEIZT_H, still=0.0):
     """gilt der Wert eines Fuehlers im Wasser noch? v: Grad; wert_h: Stunden, die der Wert schon steht; melde_h: Stunden seit der letzten Meldung; heiz_h: Stunden, die geheizt wurde, seit er steht.
     Bis ALTER_H immer. ruhig (Grad, ruhig_ab): ab da bis RUHIG_H. Meldet er ganze Grad und nur bei einer Aenderung, steht ein warmer Speicher stundenlang still (Echtfall zweites Haus, 30.12.2026).
+    still: still_h(), so lange gilt er auch darunter (FUEHLER_STILL_V1).
     FUEHLER_REGT_V1: ebenso lange, wer denselben Wert weiter meldet, und unter der Untergrenze KALT_STILL_H, solange Heizen noch nichts bewegt haben muss. ruhig None (gesperrter Boiler): laenger nie, ein haengender Fuehler liesse das Wasser kalt werden."""
     if REGT and heiz_h >= regt:
         return False
@@ -193,18 +209,18 @@ def gilt_noch(v, wert_h, melde_h, heiz_h, ruhig, regt=REGT_HEIZT_H):
         return True
     if REGT and ruhig is not None and v < ruhig - RUHIG_K and heiz_h < RUHIG_HEIZT_H and melde_h < KALT_STILL_H:
         return True
-    return ruhig is not None and wert_h < RUHIG_H and (v >= ruhig and heiz_h < RUHIG_HEIZT_H or REGT and melde_h < ALTER_H)
+    return ruhig is not None and wert_h < RUHIG_H and ((v >= ruhig or wert_h < still) and heiz_h < RUHIG_HEIZT_H or REGT and melde_h < ALTER_H)
 
 
-def temperatur(Z, eid, ts=None, ruhig=None, heiz_h=0.0, regt=REGT_HEIZT_H):
-    """-> Grad Celsius oder None. ts (Sekunden): ein Fuehler, dessen Wert zu lange steht, zaehlt nicht (gilt_noch). Eine Regel fuer Plan und Treiber."""
+def temperatur(Z, eid, ts=None, ruhig=None, heiz_h=0.0, regt=REGT_HEIZT_H, still=None):
+    """-> Grad Celsius oder None. still: f(Grad, Sekunden) -> Stunden (still_h). ts (Sekunden): ein Fuehler, dessen Wert zu lange steht, zaehlt nicht (gilt_noch). Eine Regel fuer Plan und Treiber."""
     z = Z.get(eid) or {}; v = _zahl(z.get('state'))
     if v is None:
         return None
     g = _zeit(z.get('last_reported')) or _zeit(z.get('last_updated')); w = _zeit(z.get('last_updated')) or g
     if (z.get('attributes') or {}).get('unit_of_measurement') in ('\u00b0F', 'F'):
         v = (v - 32.0) / 1.8
-    if ts is not None and g is not None and not gilt_noch(v, (ts - (w if REGT else g).timestamp()) / 3600.0, (ts - g.timestamp()) / 3600.0, heiz_h, ruhig, regt):
+    if ts is not None and g is not None and not gilt_noch(v, (ts - (w if REGT else g).timestamp()) / 3600.0, (ts - g.timestamp()) / 3600.0, heiz_h, ruhig, regt, still(v, (w if REGT else g).timestamp()) if still is not None else 0.0):
         return None
     return glaubhaft(v)
 
@@ -653,7 +669,9 @@ def messwert(d, Z, jetzt, alt=None):
         return None, None, 0.0
     alt = alt or {}; vor = _zahl(alt.get('still_wert')); v = _zahl((Z.get(d['fuehler']) or {}).get('state')); v = vor if v is None else v   # setzt er kurz aus, steht er danach immer noch
     h = (_zahl(alt.get('still_h')) or 0.0) if v is not None and v == vor else 0.0
-    return temperatur(Z, d['fuehler'], jetzt.timestamp(), ruhig_ab(d['eigen_c'], d['eigen_k']) if d['weg'] == 'heben' else None, h, regt_h(d)), v, h
+    tag = d.get('tag'); tag = round(sum(verbrauch(d, alt)[0]), 1) if tag is None else tag
+    still = lambda c, ts: still_h(d, c, dt.datetime.fromtimestamp(ts, jetzt.tzinfo), tag)
+    return temperatur(Z, d['fuehler'], jetzt.timestamp(), ruhig_ab(d['eigen_c'], d['eigen_k']) if d['weg'] == 'heben' else None, h, regt_h(d), still), v, h
 
 
 def setzt_aus(d, Z, m, jetzt):
@@ -694,7 +712,9 @@ def fortschreiben(d, alt, Z, jetzt, zapf, weg=False):
         if kw is not None and std <= LUECKE_H and ist is None and not kurz:   # ihr eigener Regler verraet die Temperatur: er hoert am Soll auf und faengt am unteren Rand an
             oben = _soll_jetzt(d, alt, wort, std)
             unten = untergrenze(oben, d['eigen_k'])
-            if a1:   # springt sie gerade an, ist der untere Rand erreicht; laeuft sie noch, ist sie unter dem Soll
+            if a1 and not heizt and d.get('ruht') and wort == 0:   # FUEHLER_STILL_V1: das war die App (RUHE_AUS), es sagt nichts ueber das Wasser: aus 51 Grad wurden sonst 45. Danach regelt sie selbst
+                pass
+            elif a1:   # springt sie gerade an, ist der untere Rand erreicht; laeuft sie noch, ist sie unter dem Soll
                 T1 = unten if not heizt and oben == d['eigen_c'] else min(T1, oben - 0.5)
             elif Ts is not None and wort == 2:   # sie steht: geschafft hat sie es nur, wenn genug Waerme hineinging und sie weiter durfte. Sonst hoert ihr eigener Regler frueher auf, oder der Versorger sperrt
                 if heizt and steht_auf_an(d, Z) and T1 >= d['hygiene']['c'] - HYG_NAH_K:
@@ -977,7 +997,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None, weg=None, geschi
     for d in L:
         i_ = str(d['id']); alt = (m.get('dinge') or {}).get(i_); alt = alt if isinstance(alt, dict) else {}
         try:
-            d = einsetzen(d, Z); zapf, quelle = verbrauch(d, alt, bool(m.get('lernen_aus')))
+            d = einsetzen(d, Z); zapf, quelle = verbrauch(d, alt, bool(m.get('lernen_aus'))); d['tag'] = round(sum(zapf), 1)
             fort = weg is not None and weg['von'] <= jetzt < weg['bis']; stellt = (scharf is None or bool(scharf(d['stellweg']))) and darf_sperren(d)
             d = dict(d, ruht=bool(d.get('ruht') and (stellt or zeigen)))   # wen die App nicht stellt, den schaltet in der Abwesenheit auch niemand aus
             neu = fortschreiben(d, alt, Z, jetzt, zapf, fort); st = _zeit(alt.get('stand')); std = (jetzt - st).total_seconds() / 3600.0 if st is not None else None

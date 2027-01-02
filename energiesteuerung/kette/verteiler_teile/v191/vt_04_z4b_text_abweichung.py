@@ -1493,8 +1493,18 @@ def schoen_attrs(a):
         a['platz'] = {d: (dict(v, hinweis=schoen(v['hinweis'])) if isinstance(v, dict) and v.get('hinweis') else v) for d, v in pl.items()}
     return a
 
+# HOLZ_EINE_ZEIT_V1 (01.01.2027): Der neue Waermeplaner sagt Holz an, wenn es noetig ist, und rechnet fuer die Waermepumpe, als kaeme so bald niemand (HOLZ_NACH_BEDARF_V1). Ausgegeben wurden die
+# Reihen dieser Vorsicht: die Kachel sagte 'Holz noetig ab 19:00', das Diagramm 'anheizen morgen 6 Uhr' und ein Warmwasser, das nachts kalt wird. Ein Bewohner braucht eine Zeit: Ausgegeben wird
+# die Waerme, wie sie mit dem angesagten Feuer verlaeuft. Geschaltet wird weiter nach der vorsichtigen Rechnung: kein Stellweg liest _gezeigt. Rueckweg: False
+HOLZ_EINE_ZEIT = True
+WAERME_REIHEN = ('holz', 'solar', 'bedarf', 'floor_eff', 'unten', 'puffer', 'defizit', 'ww_c', 'ww_holz', 'ww_solar', 'ww_abbrand', 'ww_puffer')
+
+def gezeigt(out):
+    """HOLZ_EINE_ZEIT_V1 -> der Plan, wie ihn Seite und Plan-Datei zeigen. Rein."""
+    return dict(out, R=dict(out['R'], **out['_gezeigt'])) if HOLZ_EINE_ZEIT and out.get('_gezeigt') else out
+
 def attrs(E, out, status, verletz):
-    g = teil('texte', lambda: gruende(E, out), dict); tz = teil('texte', lambda: tageszahlen(out), dict); pz = teil('texte', lambda: platz_zahlen(out, 'waermepumpe' not in (E.get('dinge_null') or ())), dict)   # TEIL_FEHLT_V1: nur Anzeige
+    gz_ = gezeigt(out); g = teil('texte', lambda: gruende(E, out), dict); tz = teil('texte', lambda: tageszahlen(gz_), dict); pz = teil('texte', lambda: platz_zahlen(out, 'waermepumpe' not in (E.get('dinge_null') or ())), dict)   # TEIL_FEHLT_V1: nur Anzeige
     a = {'version': VERSION, 'stand': iso(out['jetzt']), 'status': status, 'rechenzeit_s': out['rechenzeit_s'],
          'plan_stand': iso(E['plan_stand']), 'waermeplan_stand': iso(E['wf_stand']), 'tibber_status': E['tib_status'] + (' . ' + E['tib_hinweis'] if E.get('tib_hinweis') else ''),
          'einspeisung_quelle': E.get('einspeisung_quelle'),   # K08_EINSPEISUNG_V1
@@ -1511,7 +1521,7 @@ def attrs(E, out, status, verletz):
          'grund': g, 'tage': tz, 'platz': pz, 'verletzungen': verletz[:5],
          'unit_of_measurement': 'kWh', 'friendly_name': 'Verteiler', 'icon': 'mdi:call-split', 'state_class': 'measurement'}
     for k in ('pv', 'haushalt', 'netz', 'wp_el', 'wp_th', 'akku_ein', 'akku_aus', 'ohm', 'export', 'holz'):
-        a[k + '_h'], z = stunden(out, k)
+        a[k + '_h'], z = stunden(gz_, k)
     a['zeiten_h'] = z
     if out.get('ww') is not None:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser (None = ueber den Plan), ab welcher Temperatur, kommt das Holz-Signal von ihm
         a['warmwasser'] = {'min_c': out['ww']['min_c'], 'reicht_bis': iso(out['ww']['unter']) if out['ww']['unter'] else None, 'holz': out['ww']['holz']}
@@ -1535,13 +1545,13 @@ def attrs(E, out, status, verletz):
     if _pbi is not None: a['puffer_bild'] = _pbi
     _sch = teil('texte', lambda: schicht_attr(E, out))   # SCHICHT_START_V1 (V131): nur wenn die Regel greift oder ungeprueft ist (Leser: --probe und wer das Attribut ansieht; kein Leser in HA)
     if _sch is not None: a['schicht'] = _sch
-    a['puffer_h'] = [round(out['R']['puffer'][i], 1) for i in range(0, N, 4)]
+    a['puffer_h'] = [round(gz_['R']['puffer'][i], 1) for i in range(0, N, 4)]
     a['soc_h'] = [round(out['R']['soc'][i], 2) for i in range(0, N, 4)]
     a.update(z3_felder(E, out))   # V6
     a['opt'] = out.get('opt') or {'status': 'aus (Regel)'}   # V8
     a['unten_c'] = round(E['isg_unten_c'], 1); a['schranke_c'] = out['schranke']
     a['stopp_unten_c'] = round(out['stopp_u'], 1) if out.get('stopp_u') is not None else None; a['satt_quelle'] = E.get('satt_quelle')   # V23
-    a['unten_h'] = [round(out['R']['unten'][i], 1) for i in range(0, N, 4)]
+    a['unten_h'] = [round(gz_['R']['unten'][i], 1) for i in range(0, N, 4)]
     _h = E.get('haushalt') or {}   # V26: die Reserve im Plan (je Geraet steht faellig in geraete, die Sauna in geraete_lage)
     a['haushalt'] = {'status': E.get('haushalt_status'), 'reserve': _h.get('reserve') or [], 'reserve_kwh': _h.get('reserve_kwh', 0.0)}
     a['wp_reserve'] = out.get('wp_reserve')   # V30
@@ -1665,7 +1675,7 @@ def schreibe_dateien(E, out, a):
     pf = os.path.join(OUTDIR, 'plan_%s.json' % out['jetzt'].strftime('%Y%m%d_%H%M'))
     with open(pf, 'w') as fh:
         json.dump({'version': VERSION, 'stand': iso(out['jetzt']), 'zeiten': [iso(t) for t in out['q']], 'preis_ct': out['preis'], 'preis_quelle': out['preis_q'],
-                   'reihen': {k: [round(x, 4) for x in v] for k, v in dict(out['R'], **strom_je_art(E, out)).items() if k != 'grund_wp'}, 'grund_wp': out['R']['grund_wp'], 'halten': out.get('halten'), 'attr': a}, fh)
+                   'reihen': {k: [round(x, 4) for x in v] for k, v in dict(gezeigt(out)['R'], **strom_je_art(E, out)).items() if k != 'grund_wp'}, 'grund_wp': out['R']['grund_wp'], 'halten': out.get('halten'), 'attr': a}, fh)
     lf = os.path.join(OUTDIR, 'log.csv'); neu = not os.path.exists(lf)
     with open(lf, 'a', newline='') as fh:
         w = csv.writer(fh)
